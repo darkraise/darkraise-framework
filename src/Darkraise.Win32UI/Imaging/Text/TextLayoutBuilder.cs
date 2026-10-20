@@ -36,7 +36,7 @@ internal sealed class TextLayoutBuilder
             0, // NULL collection ⇒ system font collection (Segoe UI resolves here)
             style.Weight.Value,
             ToNativeStyle(style.Style),
-            DWrite.FontStretchNormal,
+            (int)DWRITE_FONT_STRETCH.Normal,
             fontSizeDip,
             DefaultLocale,
             out var format
@@ -46,7 +46,7 @@ internal sealed class TextLayoutBuilder
         {
             Marshal.ThrowExceptionForHR(format.SetTextAlignment(ToNativeAlignment(style.Alignment)));
             Marshal.ThrowExceptionForHR(
-                format.SetWordWrapping(content.Kind == TextKind.Paragraph ? DWrite.WordWrappingWrap : DWrite.WordWrappingNoWrap)
+                format.SetWordWrapping(content.Kind == TextKind.Paragraph ? DWRITE_WORD_WRAPPING.Wrap : DWRITE_WORD_WRAPPING.NoWrap)
             );
             if (style.LineHeightFactor is double factor)
             {
@@ -100,11 +100,11 @@ internal sealed class TextLayoutBuilder
             if (o.FontFamily is string family)
                 Marshal.ThrowExceptionForHR(layout.SetFontFamilyName(family, range));
             if (o.Weight is FontWeight weight)
-                Marshal.ThrowExceptionForHR(layout.SetFontWeight(weight.Value, range));
+                Marshal.ThrowExceptionForHR(layout.SetFontWeight_Layout(weight.Value, range));
             if (o.Style is FontStyle fontStyle)
-                Marshal.ThrowExceptionForHR(layout.SetFontStyle(ToNativeStyle(fontStyle), range));
+                Marshal.ThrowExceptionForHR(layout.SetFontStyle_Layout(ToNativeStyle(fontStyle), range));
             if (o.SizePt is double sizePt)
-                Marshal.ThrowExceptionForHR(layout.SetFontSize(FontSizeDip(sizePt, ppi), range));
+                Marshal.ThrowExceptionForHR(layout.SetFontSize_Layout(FontSizeDip(sizePt, ppi), range));
         }
     }
 
@@ -120,12 +120,12 @@ internal sealed class TextLayoutBuilder
             _ => 0, // DWRITE_FONT_STYLE_NORMAL
         };
 
-    private static int ToNativeAlignment(TextAlignment alignment) =>
+    private static DWRITE_TEXT_ALIGNMENT ToNativeAlignment(TextAlignment alignment) =>
         alignment switch
         {
-            TextAlignment.Center => DWrite.TextAlignCenter,
-            TextAlignment.Right => DWrite.TextAlignTrailing,
-            TextAlignment.Justify => DWrite.TextAlignJustified,
-            _ => DWrite.TextAlignLeading,
+            TextAlignment.Center => DWRITE_TEXT_ALIGNMENT.Center,
+            TextAlignment.Right => DWRITE_TEXT_ALIGNMENT.Trailing,
+            TextAlignment.Justify => DWRITE_TEXT_ALIGNMENT.Justified,
+            _ => DWRITE_TEXT_ALIGNMENT.Leading,
         };
 }
