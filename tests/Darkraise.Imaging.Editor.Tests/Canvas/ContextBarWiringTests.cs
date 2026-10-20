@@ -159,6 +159,26 @@ public sealed class ContextBarWiringTests
     }
 
     [Fact]
+    public async Task TurningQuickMaskOn_HidesTheBar_WithoutAManualRefresh()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        await h.OpenAsync(MinimalHostTests.Fixture());
+        workspace.Canvas.ApplyView(new CanvasViewState(1.0, new PointD(0, 0)));
+        await workspace.Commands.InvokeAsync(CommandId.SelectAll);
+        workspace.RefreshAvailability();
+        Assert.True(workspace.ContextBarForTest.Root.Visible);
+
+        await workspace.Commands.InvokeAsync(CommandId.ToolQuickMask);
+        for (int i = 0; i < 200 && workspace.ContextBarForTest.Root.Visible; i++)
+            await Task.Delay(25, ct);
+
+        Assert.True(workspace.QuickMask.IsOn);
+        Assert.False(workspace.ContextBarForTest.Root.Visible);
+    }
+
+    [Fact]
     public async Task NoDocumentHidesTheBar()
     {
         await using var h = new EditorTestHost();
