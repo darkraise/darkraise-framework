@@ -577,6 +577,36 @@ public sealed class DevelopCompositeProviderTests
         Assert.True(dst[0] > 0x40, $"switching Tone back on did not brighten: {dst[0]}");
     }
 
+    /// <summary>Two compiled plans rather than an identity and one: with Presence moved, Tone off still compiles a real
+    /// plan, so the cache has to swap between two non-identity plans on each switch.</summary>
+    [Fact]
+    public void SwitchingASectionOffAndOn_BetweenTwoCompiledPlans_SwapsThePlanEachTime()
+    {
+        using var h = DevelopTestHarness.WithSolidSource(512, 512, 0x40, 0x80, 0xC0);
+        var on = DevelopParameters.Defaults with
+        {
+            Tone = new ToneSettings { ExposureEv = 1 },
+            Presence = new PresenceSettings { Vibrance = 40 },
+        };
+        var off = on with { DisabledSections = DevelopSections.Tone };
+        byte[] Render(DevelopParameters p)
+        {
+            var dst = NewTile();
+            h.Provider.RenderBaseTile(h.RevisionWithDevelop(p), new TileIndex(0, 0), dst);
+            return dst;
+        }
+
+        var first = Render(on);
+        int compiles = h.Provider.CompileCount;
+        var switchedOff = Render(off);
+        var backOn = Render(on);
+
+        Assert.NotEqual(first, switchedOff);
+        Assert.Equal(first, backOn);
+        Assert.Equal(compiles + 2, h.Provider.CompileCount);
+        Assert.Equal(Render(DevelopParameters.Defaults with { Presence = on.Presence }), switchedOff);
+    }
+
     [Fact]
     public void SwitchingOffASectionThatHoldsNoChange_ReusesTheCompiledPlan()
     {
