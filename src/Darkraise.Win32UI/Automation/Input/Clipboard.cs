@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
-using Darkraise.Win32UI.Automation.Interop;
+using Darkraise.Win32UI.Core;
 
 namespace Darkraise.Win32UI.Automation.Input;
 

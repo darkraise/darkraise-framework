@@ -251,7 +251,7 @@ internal static class InputDialogHelper
         SetForegroundWindow(hWnd);
 
         // The token is polled from this thread's own loop, so the close never races the window across threads.
-        Interop.TimerProc? cancelPoll = null;
+        Core.TimerProc? cancelPoll = null;
         nint cancelTimer = 0;
         if (cancellationToken.CanBeCanceled)
         {
@@ -260,7 +260,7 @@ internal static class InputDialogHelper
                 if (cancellationToken.IsCancellationRequested)
                     SendMessageW(hWnd, WM_CLOSE, 0, 0);
             };
-            cancelTimer = Interop.NativeMethods.SetTimer(
+            cancelTimer = Core.NativeMethods.SetTimer(
                 0,
                 0,
                 AutomationDialog.CancelPollMilliseconds,
@@ -282,7 +282,7 @@ internal static class InputDialogHelper
         }
 
         if (cancelTimer != 0)
-            Interop.NativeMethods.KillTimer(0, cancelTimer);
+            Core.NativeMethods.KillTimer(0, cancelTimer);
         GC.KeepAlive(cancelPoll);
 
         UnregisterClassW(className, hInstance);
