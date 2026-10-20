@@ -774,4 +774,18 @@ public class ToolRailViewTests
         rail.SetDevelopView(false);
         Assert.Equal(ToolId.Zoom, manager.Active.Id);
     }
+
+    [Fact]
+    public void InTheDevelopView_SelectingAHiddenTool_SwapsItForHand_AndLeavingRestoresIt()
+    {
+        var (manager, rail, _, _, _) = RailWithFoot();
+        rail.SetDevelopView(true);
+
+        // A host can select any tool through the manager, as the Surfaces demo does before each capture state.
+        manager.Select(ToolId.Move);
+        Assert.Equal(ToolId.Hand, manager.Active.Id);
+
+        rail.SetDevelopView(false);
+        Assert.Equal(ToolId.Move, manager.Active.Id);
+    }
 }
