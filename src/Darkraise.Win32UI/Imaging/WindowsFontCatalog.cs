@@ -46,7 +46,7 @@ public sealed class WindowsFontCatalog : IFontCatalog, IDisposable
                         // Nearest weight/style within the family; confirms a real font backs the request.
                         int mhr = matched.GetFirstMatchingFont(
                             weight.Value,
-                            DWrite.FontStretchNormal,
+                            (int)DWRITE_FONT_STRETCH.Normal,
                             ToNativeStyle(style),
                             out nint fontPtr
                         );
