@@ -348,6 +348,22 @@ public class ToolRailViewTests
     }
 
     [Fact]
+    public void EverySlot_CarriesACornerMark_ExactlyWhenItsGroupHasVariants()
+    {
+        var manager = NewManager();
+        var rail = ToolRailView.Build(manager);
+        var subtle = ThemeManager.Current.ForegroundSubtle;
+
+        foreach (var group in manager.Rail)
+        {
+            var ctx = new RecordingDrawingContext();
+            ToolRailView.PaintSlotForegroundForTest(rail, group.Key, ctx);
+            int markRows = ctx.Fills.Count(f => f.Color == subtle);
+            Assert.Equal((group.Key, group.Variants.Length > 1 ? EditorMetrics.VariantMark : 0), (group.Key, markRows));
+        }
+    }
+
+    [Fact]
     public void RetouchSlotsAndQuickMask_PaintTheImagingGlyphs()
     {
         var manager = NewManager();
@@ -557,6 +573,9 @@ public class ToolRailViewTests
         return (manager, rail, colors, invoked, opened);
     }
 
+    private static Control ChipsOf(ToolRail rail) =>
+        ((Panel)rail.Foot!).Children.Single(c => c.GetType().Name == "ColorChips");
+
     [Fact]
     public void ARailShorterThanItsTools_KeepsTheToolsAboveTheFoot_InAScrollingRegion()
     {
@@ -591,11 +610,16 @@ public class ToolRailViewTests
         Assert.Equal(2, ctx.Fills.Count);
         Assert.Equal(new RecordingDrawingContext.Fill(offset, offset, size, size, new Color(10, 120, 220, 255)), ctx.Fills[0]);
         Assert.Equal(new RecordingDrawingContext.Fill(0, 0, size, size, new Color(200, 30, 40, 255)), ctx.Fills[1]);
-        Assert.Equal(4, ctx.Outlines.Count);
-        Assert.Equal(ThemeManager.Current.Foreground, ctx.Outlines[0].Color);
-        Assert.Equal(ThemeManager.Current.SurfaceBase, ctx.Outlines[1].Color);
-        Assert.Equal(ThemeManager.Current.Foreground, ctx.Outlines[2].Color);
-        Assert.Equal(ThemeManager.Current.SurfaceBase, ctx.Outlines[3].Color);
+        var ink = ThemeManager.Current.Foreground;
+        var inset = ThemeManager.Current.SurfaceBase;
+        RecordingDrawingContext.Outline[] expected =
+        [
+            new(offset + 0.5f, offset + 0.5f, size - 1, size - 1, ink, 1f),
+            new(offset + 1.5f, offset + 1.5f, size - 3, size - 3, inset, 1f),
+            new(0.5f, 0.5f, size - 1, size - 1, ink, 1f),
+            new(1.5f, 1.5f, size - 3, size - 3, inset, 1f),
+        ];
+        Assert.Equal(expected, ctx.Outlines);
     }
 
     [Fact]
@@ -605,13 +629,25 @@ public class ToolRailViewTests
         int o = EditorMetrics.IconButton - EditorMetrics.ChipSize;
         int s = EditorMetrics.ChipSize;
 
+        ToolRailView.ClickChipForTest(rail, 0, s - 1);
+        ToolRailView.ClickChipForTest(rail, s - 1, 0);
         ToolRailView.ClickChipForTest(rail, o, o);
         ToolRailView.ClickChipForTest(rail, s - 1, s - 1);
         ToolRailView.ClickChipForTest(rail, s, o);
         ToolRailView.ClickChipForTest(rail, o, s);
         ToolRailView.ClickChipForTest(rail, o - 1, s);
 
-        Assert.Equal([ColorWell.Foreground, ColorWell.Foreground, ColorWell.Background, ColorWell.Background], opened);
+        Assert.Equal(
+            [
+                ColorWell.Foreground,
+                ColorWell.Foreground,
+                ColorWell.Foreground,
+                ColorWell.Foreground,
+                ColorWell.Background,
+                ColorWell.Background,
+            ],
+            opened
+        );
     }
 
     [Fact]
@@ -628,13 +664,17 @@ public class ToolRailViewTests
     [Fact]
     public void WithoutAPicker_TheChipsStillShow_AndSwapAndResetStillRun()
     {
-        var (_, rail, _, invoked, opened) = RailWithFoot(picker: false);
+        var (_, rail, _, invoked, _) = RailWithFoot(picker: false);
+        var ctx = new RecordingDrawingContext();
 
+        ToolRailView.PaintChipsForTest(rail, ctx);
         ToolRailView.ClickChipForTest(rail, 2, 2);
         ((Button)rail.Tooltips["X"].Target!).Command!.Execute(null);
         ((Button)rail.Tooltips["D"].Target!).Command!.Execute(null);
 
-        Assert.Empty(opened);
+        Assert.Equal(2, ctx.Fills.Count);
+        Assert.Equal(CursorType.Arrow, ChipsOf(rail).Cursor);
+        Assert.Equal(CursorType.Hand, ChipsOf(RailWithFoot().Rail).Cursor);
         Assert.Equal([CommandId.SwapColors, CommandId.ResetColors], invoked);
     }
 
