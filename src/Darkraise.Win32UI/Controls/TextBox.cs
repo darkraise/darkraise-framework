@@ -406,7 +406,7 @@ public class TextBox : Control, IFrameTickable
                 // A multi-line native EDIT only treats CRLF as a line break — feed it CRLF while the
                 // public value keeps bare LF. Single-line fields pass the value through unchanged.
                 var native = IsMultiline ? ToCrlf(value) : value;
-                NativeMethods.SendMessageString(_editHandle, NativeConstants.WM_SETTEXT, IntPtr.Zero, native);
+                NativeMethods.SendMessage(_editHandle, NativeConstants.WM_SETTEXT, IntPtr.Zero, native);
             }
             else if (EchoTextChangedOnSetForTest)
             {

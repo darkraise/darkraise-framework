@@ -38,7 +38,7 @@ internal static partial class NativeMethods
     internal static partial IntPtr DefWindowProcW(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 
     // Window visibility and state
-    [LibraryImport("user32.dll")]
+    [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool ShowWindow(IntPtr hWnd, int nCmdShow);
 
@@ -51,11 +51,11 @@ internal static partial class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool InvalidateRect(IntPtr hWnd, IntPtr lpRect, [MarshalAs(UnmanagedType.Bool)] bool bErase);
 
-    [LibraryImport("user32.dll")]
+    [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool GetClientRect(IntPtr hWnd, out RECT lpRect);
 
-    [LibraryImport("user32.dll")]
+    [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
 
@@ -73,11 +73,11 @@ internal static partial class NativeMethods
     internal static partial int ReleaseDC(IntPtr hWnd, IntPtr hDC);
 
     // Coordinate mapping
-    [LibraryImport("user32.dll")]
+    [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool ClientToScreen(IntPtr hWnd, ref POINT lpPoint);
 
-    [LibraryImport("user32.dll")]
+    [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool ScreenToClient(IntPtr hWnd, ref POINT lpPoint);
 
@@ -107,20 +107,20 @@ internal static partial class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool EnableWindow(IntPtr hWnd, [MarshalAs(UnmanagedType.Bool)] bool bEnable);
 
-    [LibraryImport("user32.dll")]
+    [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool SetForegroundWindow(IntPtr hWnd);
 
     internal const uint ASFW_ANY = uint.MaxValue;
 
-    [LibraryImport("user32.dll")]
+    [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool AllowSetForegroundWindow(uint dwProcessId);
 
     [LibraryImport("user32.dll")]
     internal static partial IntPtr SetFocus(IntPtr hWnd);
 
-    [LibraryImport("user32.dll", EntryPoint = "GetClassNameW")]
+    [LibraryImport("user32.dll", EntryPoint = "GetClassNameW", SetLastError = true)]
     internal static partial int GetClassNameW(IntPtr hWnd, IntPtr lpClassName, int nMaxCount);
 
     // Message loop
@@ -145,13 +145,13 @@ internal static partial class NativeMethods
     internal static partial IntPtr SendMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 
     [LibraryImport("user32.dll", EntryPoint = "SendMessageW", StringMarshalling = StringMarshalling.Utf16)]
-    internal static partial IntPtr SendMessageString(IntPtr hWnd, uint msg, IntPtr wParam, string lParam);
+    internal static partial IntPtr SendMessage(IntPtr hWnd, uint msg, IntPtr wParam, string lParam);
 
     // Timers
-    [LibraryImport("user32.dll")]
+    [LibraryImport("user32.dll", SetLastError = true)]
     internal static partial IntPtr SetTimer(IntPtr hWnd, IntPtr nIDEvent, uint uElapse, IntPtr lpTimerFunc);
 
-    [LibraryImport("user32.dll")]
+    [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool KillTimer(IntPtr hWnd, IntPtr uIDEvent);
 
@@ -187,7 +187,12 @@ internal static partial class NativeMethods
     internal static partial IntPtr SetCursor(IntPtr hCursor);
 
     // Module handle (kernel32, not user32)
-    [LibraryImport("kernel32.dll", EntryPoint = "GetModuleHandleW", StringMarshalling = StringMarshalling.Utf16)]
+    [LibraryImport(
+        "kernel32.dll",
+        EntryPoint = "GetModuleHandleW",
+        SetLastError = true,
+        StringMarshalling = StringMarshalling.Utf16
+    )]
     internal static partial IntPtr GetModuleHandle(string? lpModuleName);
 
     // DPI
@@ -199,10 +204,10 @@ internal static partial class NativeMethods
     internal static partial uint GetDpiForWindow(IntPtr hwnd);
 
     // Window long pointer (GWLP_USERDATA, etc.)
-    [LibraryImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+    [LibraryImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
     internal static partial IntPtr SetWindowLongPtrW(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
 
-    [LibraryImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    [LibraryImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
     internal static partial IntPtr GetWindowLongPtrW(IntPtr hWnd, int nIndex);
 
     // Subclassing: call the original window procedure of a subclassed window.
@@ -217,8 +222,8 @@ internal static partial class NativeMethods
     internal static partial int FillRect(IntPtr hDC, in RECT lprc, IntPtr hbr);
 
     // MessageBox
-    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
-    internal static partial int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
+    [LibraryImport("user32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    internal static partial int MessageBoxW(IntPtr hWnd, string text, string? caption, uint type);
 
     // Attention flash (blocked-owner cue) — flashes the taskbar button and/or caption
     [LibraryImport("user32.dll")]
@@ -311,7 +316,7 @@ internal static partial class NativeMethods
     [LibraryImport("user32.dll")]
     internal static partial IntPtr CreateIconIndirect(ref ICONINFO piconinfo);
 
-    [LibraryImport("user32.dll")]
+    [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool DestroyIcon(IntPtr hIcon);
 
