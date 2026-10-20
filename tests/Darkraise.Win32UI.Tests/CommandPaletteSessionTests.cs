@@ -279,6 +279,21 @@ public class CommandPaletteSessionTests
     }
 
     [Fact]
+    public void DisposeDropsALateFailure_AndKeepsTheStatus()
+    {
+        var files = new FakeSource(null, "Files");
+        var session = Session(200, files);
+        session.SetQuery("x");
+        var pending = files.Pending;
+
+        session.Dispose();
+        pending.SetException(new InvalidOperationException("Source offline"));
+
+        Assert.Equal("Loading…", session.Status);
+        Assert.Empty(session.Rows);
+    }
+
+    [Fact]
     public void ChangedFiresWhenRowsChange()
     {
         int changed = 0;
