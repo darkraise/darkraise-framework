@@ -581,6 +581,25 @@ public sealed class CompareCaptureTests
     }
 
     [Fact]
+    public async Task ACaptureDisposedMidCapture_PresentsTheNextFrame_AndKeepsNothing()
+    {
+        using var h = new Harness();
+        await h.StartCaptureAsync();
+        h.Port.HoldCompare = true;
+
+        h.Capture.Dispose();
+
+        Assert.Equal(DevelopCompareMode.Before, h.Port.CompareMode);
+        Assert.False(h.Capture.Withhold(Exact(), Frame, null));
+        Assert.False(h.Capture.HasFrame);
+        Assert.Equal(0, h.Capture.Revision);
+
+        h.Port.CompleteCompare();
+        await h.Capture.DrainForTest();
+        Assert.Equal(DevelopCompareMode.Off, h.Port.CompareMode);
+    }
+
+    [Fact]
     public async Task DisposingWhileWaiting_NeverCaptures()
     {
         var h = new Harness();
