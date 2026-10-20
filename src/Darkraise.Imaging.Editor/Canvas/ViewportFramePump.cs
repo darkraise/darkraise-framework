@@ -200,7 +200,31 @@ internal sealed class ViewportFramePump : IDisposable
         if (replaced is not null)
             ReturnBuffer(replaced.Buffer);
         if (dispatch)
+            DispatchOrTakeBack();
+    }
+
+    // UI thread. A dispatch fails only when the analysis thread cannot be created. The job it would have run is taken
+    // back, so its buffer returns to the pool and the next shown frame dispatches again instead of finding the run
+    // still pending for good.
+    private void DispatchOrTakeBack()
+    {
+        try
+        {
             Dispatch(AnalyseLatest);
+        }
+        catch
+        {
+            AnalysisJob? stranded;
+            lock (_jobGate)
+            {
+                stranded = _job;
+                _job = null;
+                _analysisPending = false;
+            }
+            if (stranded is not null)
+                ReturnBuffer(stranded.Buffer);
+            throw;
+        }
     }
 
     // UI thread.
