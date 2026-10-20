@@ -49,10 +49,10 @@ public sealed class OperationProgressViewTests
     [Fact]
     public void TheLine_IsTheFractionOfTheWidth_AndTheWholeWidthWhileTheFractionIsUnknown()
     {
-        Assert.Equal(250f, OperationProgressOverlay.LineWidth(0.25, 1000f));
-        Assert.Equal(1000f, OperationProgressOverlay.LineWidth(1.4, 1000f));
-        Assert.Equal(0f, OperationProgressOverlay.LineWidth(-0.2, 1000f));
-        Assert.Equal(1000f, OperationProgressOverlay.LineWidth(null, 1000f));
+        Assert.Equal(250f, OperationProgressSource.FilledWidth(0.25, 1000f));
+        Assert.Equal(1000f, OperationProgressSource.FilledWidth(1.4, 1000f));
+        Assert.Equal(0f, OperationProgressSource.FilledWidth(-0.2, 1000f));
+        Assert.Equal(1000f, OperationProgressSource.FilledWidth(null, 1000f));
     }
 
     [Fact]
