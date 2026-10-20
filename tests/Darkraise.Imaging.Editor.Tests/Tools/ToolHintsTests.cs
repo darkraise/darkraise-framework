@@ -110,6 +110,8 @@ public sealed class ToolHintsTests
     [InlineData(KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Shift, "Drag a corner to set the perspective.")]
     [InlineData(KeyModifiers.Alt, "Drag a handle to scale from the center.")]
     [InlineData(KeyModifiers.Shift, "Drag a corner to scale in proportion.")]
+    [InlineData(KeyModifiers.Ctrl | KeyModifiers.Alt, "Drag a corner to scale from the center, or an edge to skew.")]
+    [InlineData(KeyModifiers.Ctrl | KeyModifiers.Shift, "Drag a corner to scale in proportion, or an edge to skew.")]
     public void FreeTransformNamesTheChordItWillRead(KeyModifiers held, string expected)
     {
         IToolController transform = new FreeTransformController(
