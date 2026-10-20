@@ -41,9 +41,11 @@ public enum EditorScreenMode
 /// <summary>
 /// The editor's view half (editor spec D-ED1, §9.3, §10.2): the canvas and rulers, the tool rail and options
 /// bar, the panel pane, the tools and gestures, and the commands that read them. It is a component, not a
-/// control: a host docks <see cref="Canvas"/>, the rulers, <see cref="Rail"/>, <see cref="Options"/> and
-/// <see cref="Panels"/> itself, because GuiVerify samples the canvas through its bounds as a direct child of
-/// the window. The host decides which document is active and sets <see cref="ActiveDocument"/>.
+/// control: <see cref="CreateView"/> composes the parts for a host that docks nothing itself, with the canvas inside
+/// <see cref="CanvasHost"/> under its floating chrome. A host that docks the parts beside its own chrome docks
+/// <see cref="Canvas"/> (or <see cref="CanvasHost"/>), the rulers, <see cref="Rail"/>, <see cref="Options"/>,
+/// <see cref="Panels"/> and <see cref="IconStrip"/> itself, because GuiVerify samples the canvas through its bounds
+/// as a direct child of the window. The host decides which document is active and sets <see cref="ActiveDocument"/>.
 /// </summary>
 public sealed class ImageEditorWorkspace : IDisposable
 {
@@ -544,8 +546,9 @@ public sealed class ImageEditorWorkspace : IDisposable
                     : new Attachment(() => { });
             undo.Push(adjustmentsPanelAttachment.Dispose);
 
-            // Built once and following the active document itself, like the Adjustments panel: what it reads is this
-            // workspace's canvas. Its collapsed header shows its summary (spec §5.3).
+            // Built once, like the Adjustments panel, but where that panel reads the active document only when a tile
+            // is used, this one follows ActiveChanged itself: what it reads is this workspace's canvas. Its collapsed
+            // header shows its summary (spec §5.3).
             HistogramPanelAttachment? histogramPanel = EditorFeatureMap.IsPanelEnabled(PanelRegionView.HistogramPanelId, features)
                 ? HistogramPanelView.Attach(panels.HistogramHost, canvas, documents, postToUi)
                 : null;
@@ -909,6 +912,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 if (panels.LayersTabs is { } tabsToDetach)
                     tabsToDetach.ActiveTabChanged -= OnLayersTabChanged;
             });
+            undo.Push(panelLayoutAttachment.Dispose);
 
             // Edit ▸ Fill's predicate asks this; the Image menu's commands live in ImageCommandRegistrar.
             bool HasActiveDocument() => documents.Active is not null;
@@ -1888,6 +1892,13 @@ public sealed class ImageEditorWorkspace : IDisposable
             // The layer tree the summaries count, followed across document switches like the history above.
             ILayerTreeSource? summaryLayers = null;
             void OnLayersChangedForSummary() => refreshPanelSummaries?.Invoke();
+
+            // One set for both footers: the Layers and Properties buttons run the same gated layer commands.
+            var layerActions = new LayerActions(
+                id => _ = commands.InvokeAsync(id),
+                commands.CanExecute,
+                id => EditorFeatureMap.IsEnabled(id, features)
+            );
             void ShowActiveDocument(EditorDocument? incoming)
             {
                 if (ReferenceEquals(shown, incoming))
@@ -1977,11 +1988,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                             layersViewAttachment = LayersPanelView.Attach(
                                 panels.LayersHost,
                                 layersModel,
-                                new LayerActions(
-                                    id => _ = commands.InvokeAsync(id),
-                                    commands.CanExecute,
-                                    id => EditorFeatureMap.IsEnabled(id, features)
-                                ),
+                                layerActions,
                                 host.Settings.Current.LayerThumbnailSize,
                                 ChooseLayerThumbnailSize
                             );
@@ -2032,11 +2039,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                             panels.PropertiesHost,
                             propertiesModel,
                             new PropertiesFooter(
-                                new LayerActions(
-                                    id => _ = commands.InvokeAsync(id),
-                                    commands.CanExecute,
-                                    id => EditorFeatureMap.IsEnabled(id, features)
-                                ),
+                                layerActions,
                                 incoming.Surface.Layers,
                                 id =>
                                     layersModel is { } layers ? layers.ToggleVisibilityAsync(id, alt: false) : Task.CompletedTask
