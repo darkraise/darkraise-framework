@@ -626,8 +626,8 @@ public static class DevelopPanelView
         private readonly ComboBox? _curveChannelCombo;
         private readonly ComboBox? _hslModeCombo;
         private readonly List<(CheckBox Box, Func<DevelopPanelViewModel, bool> Get)> _cropChecks = [];
-        private ComboBox? _aspectCombo;
         private readonly List<(Button Button, DevelopSections Section)> _powerSwitches = [];
+        private ComboBox? _aspectCombo;
 
         /// <summary>The camera-profile combo's ONE backing list -- null at index 0 for "Embedded
         /// matrix", every <see cref="DevelopPanelViewModel.CameraProfiles"/> entry after it -- from

@@ -26,7 +26,10 @@ public sealed class PanelLayoutController
         Order = Resolve(settings.Current.PanelLayout.Order);
     }
 
-    /// <summary>Saved order, filtered to panels that still ship, with missing panels that lead the default order prepended and other missing panels appended.</summary>
+    /// <summary>
+    /// Saved order, filtered to panels that still ship, with missing panels that lead the default order prepended and
+    /// other missing panels appended.
+    /// </summary>
     public ImmutableArray<string> Order { get; private set; }
 
     public bool IsCollapsed(string panelId) => _settings.Current.PanelLayout.Collapsed.GetValueOrDefault(panelId, false);
