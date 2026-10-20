@@ -1,7 +1,7 @@
 namespace Darkraise.Win32UIShowcase;
 
-using Darkraise.Samples;
 using System.Runtime.InteropServices;
+using Darkraise.Samples;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;

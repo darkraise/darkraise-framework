@@ -1984,7 +1984,16 @@ public sealed partial class CanvasControl : Control, IFrameTickable
             ctx.DrawImageData(map.Pixels, map.Size.Width, map.Size.Height, x, y, viewport.Width, viewport.Height, interpolation);
         else
         {
-            ctx.DrawImageData(copy.Pixels, copy.Size.Width, copy.Size.Height, x, y, viewport.Width, viewport.Height, interpolation);
+            ctx.DrawImageData(
+                copy.Pixels,
+                copy.Size.Width,
+                copy.Size.Height,
+                x,
+                y,
+                viewport.Width,
+                viewport.Height,
+                interpolation
+            );
             if (clipping is { } overlay)
                 ctx.DrawImageData(
                     overlay.Pixels,
