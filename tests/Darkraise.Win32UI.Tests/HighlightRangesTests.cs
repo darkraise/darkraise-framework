@@ -100,6 +100,9 @@ public class HighlightRangesTests
     [InlineData(new[] { 1, 0 }, new[] { "abcdef" }, 0)] // a zero-length span paints nothing
     [InlineData(new[] { 4, 1, 0, 1 }, new[] { "a", "bcd", "e", "f" }, 2)] // unsorted spans paint in text order
     [InlineData(new[] { -2, 3 }, new[] { "a", "bcdef" }, 1)] // a span starting before the text keeps its visible part
+    [InlineData(new[] { 2, -1 }, new[] { "abcdef" }, 0)] // a negative-length span paints nothing
+    [InlineData(new[] { 9, 2 }, new[] { "abcdef" }, 0)] // a span starting past the end paints nothing
+    [InlineData(new[] { -5, 2 }, new[] { "abcdef" }, 0)] // a span wholly before the text paints nothing
     public void DegenerateSpansPaintOnlyTheirVisibleText(int[] spans, string[] runs, int pills)
     {
         var ranges = new MatchSpan[spans.Length / 2];
