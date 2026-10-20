@@ -1,3 +1,4 @@
+using Darkraise.Imaging.Editor.Dialogs;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Tools;
 using Darkraise.Win32UI.Controls;
@@ -109,7 +110,7 @@ public sealed class LayoutMenuViewTests
         await using var h = new EditorTestHost();
         var workspace = h.AddWorkspace();
         workspace.SaveLayoutAs("Mine");
-        var list = LayoutMenuView.BuildManageList(workspace, owner: null);
+        var list = LayoutMenuView.BuildManageList(workspace, ask: null);
         Assert.NotNull(Find<Button>(list, LayoutMenuView.RenameButtonName("Mine")));
 
         Find<Button>(list, LayoutMenuView.DeleteButtonName("Mine"))!.PerformClick();
@@ -118,6 +119,57 @@ public sealed class LayoutMenuViewTests
         Assert.Equal(LayoutLibrary.Painting, h.Settings.Current.ActiveLayout);
         var empty = Assert.IsType<Label>(Assert.Single(list.Children));
         Assert.Equal(LayoutMenuView.NoLayoutsText, empty.Text);
+    }
+
+    [Fact]
+    public async Task TheManageList_RenamesAnOwnLayout_ThroughThePrompt()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        workspace.SaveLayoutAs("Mine");
+        string? title = null;
+        string? initial = null;
+        var list = LayoutMenuView.BuildManageList(
+            workspace,
+            ask: prompt =>
+            {
+                title = prompt.Title;
+                initial = prompt.Text;
+                prompt.Text = "Ours";
+                return Task.FromResult(true);
+            }
+        );
+
+        Find<Button>(list, LayoutMenuView.RenameButtonName("Mine"))!.PerformClick();
+
+        Assert.Equal("Rename Layout", title);
+        Assert.Equal("Mine", initial);
+        Assert.Equal(["Ours"], workspace.Layouts.UserNames);
+        Assert.Equal("Ours", h.Settings.Current.ActiveLayout);
+        Assert.NotNull(Find<Button>(list, LayoutMenuView.RenameButtonName("Ours")));
+        Assert.Null(Find<Button>(list, LayoutMenuView.RenameButtonName("Mine")));
+    }
+
+    [Fact]
+    public async Task ACancelledRenamePrompt_LeavesTheLayoutAsItWas()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        workspace.SaveLayoutAs("Mine");
+        var list = LayoutMenuView.BuildManageList(
+            workspace,
+            ask: prompt =>
+            {
+                prompt.Text = "Ours";
+                return Task.FromResult(false);
+            }
+        );
+
+        Find<Button>(list, LayoutMenuView.RenameButtonName("Mine"))!.PerformClick();
+
+        Assert.Equal(["Mine"], workspace.Layouts.UserNames);
+        Assert.Equal("Mine", h.Settings.Current.ActiveLayout);
+        Assert.NotNull(Find<Button>(list, LayoutMenuView.RenameButtonName("Mine")));
     }
 
     [Fact]

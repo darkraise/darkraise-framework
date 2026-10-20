@@ -140,7 +140,7 @@ public static class LayoutMenuView
             Title = "Manage Layouts",
             Dismissible = true,
             ShowCloseButton = true,
-            Content = BuildManageList(workspace, owner),
+            Content = BuildManageList(workspace, prompt => TextPromptDialog.ShowAsync(owner, prompt)),
         };
         var close = new Button { Text = "Close", Variant = ButtonVariant.Primary };
         close.Click += () => dialog.IsOpen = false;
@@ -166,9 +166,12 @@ public static class LayoutMenuView
 
     /// <summary>
     /// One row per layout of the person's own — its name, Rename… and Delete — rebuilt after each change, or a line
-    /// saying there are none. Built-ins are not listed: they cannot be renamed or deleted.
+    /// saying there are none. Built-ins are not listed: they cannot be renamed or deleted. <paramref name="ask"/> shows
+    /// the rename prompt and answers whether it was accepted. It is a function rather than the owner window so a test
+    /// can answer the prompt, which a never-shown window's text box cannot: without an EDIT it raises no TextChanged.
+    /// Without it, Rename… does nothing.
     /// </summary>
-    internal static Panel BuildManageList(ImageEditorWorkspace workspace, Window? owner)
+    internal static Panel BuildManageList(ImageEditorWorkspace workspace, Func<TextPromptDialogViewModel, Task<bool>>? ask)
     {
         var tokens = ThemeManager.Current;
         var list = new Panel { Layout = new StackLayout(Orientation.Vertical, tokens.SpacingSm) };
@@ -214,7 +217,7 @@ public static class LayoutMenuView
 
         async Task RenameAsync(string name)
         {
-            if (owner is null)
+            if (ask is null)
                 return;
             var prompt = new TextPromptDialogViewModel(
                 "Rename Layout",
@@ -222,7 +225,7 @@ public static class LayoutMenuView
                 name,
                 text => workspace.Layouts.NameError(text, renaming: name)
             );
-            if (!await TextPromptDialog.ShowAsync(owner, prompt).ConfigureAwait(true))
+            if (!await ask(prompt).ConfigureAwait(true))
                 return;
             workspace.Layouts.Rename(name, prompt.Text);
             workspace.RefreshAvailability();
