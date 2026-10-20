@@ -18,7 +18,8 @@ public enum MouseTriggerEvent
 }
 
 /// <summary>
-/// Screen edge for edge triggers.
+/// Screen edge or corner for edge triggers. An edge is a monitor's own border where no other monitor continues; a corner
+/// is where two such edges meet, and matches only corner triggers.
 /// </summary>
 public enum ScreenEdge
 {
@@ -26,6 +27,10 @@ public enum ScreenEdge
     Right,
     Top,
     Bottom,
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
 }
 
 /// <summary>
@@ -56,6 +61,17 @@ public sealed class MouseTrigger
 
     /// <summary>If true, the mouse event is passed through to other applications. Default false (blocked).</summary>
     public bool ShareEvent { get; set; }
+
+    /// <summary>
+    /// How long the cursor must stay at the edge or corner before an edge trigger fires. Default zero: it fires on
+    /// arrival. Either way it fires once per visit and re-arms when the cursor leaves; an edge move is never blocked.
+    /// </summary>
+    public TimeSpan Dwell { get; set; }
+
+    // Visit state, read and written on the trigger manager's message thread only.
+    internal long? VisitStart { get; set; }
+
+    internal bool FiredThisVisit { get; set; }
 
     MouseTrigger(
         MouseTriggerEvent triggerEvent,
