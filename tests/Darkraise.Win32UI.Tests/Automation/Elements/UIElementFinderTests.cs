@@ -210,6 +210,37 @@ public class UIElementFinderTests
     }
 
     [Fact]
+    public void MaxDepth_CountsFromTheElementAPathReaches()
+    {
+        var root = new FakeAccessible("root", ElementRole.Client).Add(
+            new FakeAccessible("one").Add(new FakeAccessible("two").Add(new FakeAccessible("deep")))
+        );
+        Assert.Null(PathOf(Finder().WithPath(@"push button ""one""").WithName("deep").MaxDepth(1), root));
+        Assert.Equal(
+            @"push button ""one""/push button ""two""/push button ""deep""",
+            PathOf(Finder().WithPath(@"push button ""one""").WithName("deep").MaxDepth(2), root)
+        );
+    }
+
+    [Fact]
+    public void WithState_MatchesTheStateTheSearchReadOnce()
+    {
+        var stateReads = 0;
+        var root = new FakeAccessible("root", ElementRole.Client).Add(
+            new FakeAccessible("a") { State = ElementState.Focusable },
+            new FakeAccessible("b") { State = ElementState.Focusable | ElementState.Focused, OnStateRead = () => stateReads++ },
+            new FakeAccessible("c") { State = ElementState.Focusable }
+        );
+        Assert.Equal(@"push button ""b""", PathOf(Finder().WithState(ElementState.Focused), root));
+        Assert.Equal(1, stateReads);
+        Assert.Equal(
+            [@"push button ""a""", @"push button ""b""", @"push button ""c"""],
+            PathsOf(Finder().WithState(ElementState.Focusable), root)
+        );
+        Assert.Empty(PathsOf(Finder().WithState(ElementState.Selected), root));
+    }
+
+    [Fact]
     public void WithValue_StillReadsTheValue()
     {
         var root = new FakeAccessible("root", ElementRole.Client).Add(
@@ -260,6 +291,57 @@ public class UIElementFinderTests
         string[] expected = where == "children" ? ["root"] : ["root", "item-0", "item-1"];
         Assert.Equal(expected, visits);
         Assert.Equal(where == "children" ? 3 : 4, root.ChildReads);
+        FakeAccessible.AssertReleased(root.SelfAndDescendants);
+    }
+
+    [Theory]
+    [InlineData("list state")]
+    [InlineData("list children")]
+    [InlineData("item role")]
+    public void AWalkAlongAPath_CancelledPartway_StopsAndReleasesEverything(string where)
+    {
+        using var cts = new CancellationTokenSource();
+        var visits = new List<string>();
+        var list = new FakeAccessible("", ElementRole.List)
+        {
+            Visits = visits,
+            OnStateRead = () =>
+            {
+                if (where == "list state")
+                    cts.Cancel();
+            },
+            OnChildRead = index =>
+            {
+                if (where == "list children" && index == 1)
+                    cts.Cancel();
+            },
+        }.Add(
+            new FakeAccessible("a", ElementRole.ListItem) { Visits = visits },
+            new FakeAccessible("a", ElementRole.ListItem)
+            {
+                Visits = visits,
+                OnRoleRead = () =>
+                {
+                    if (where == "item role")
+                        cts.Cancel();
+                },
+            }
+        );
+        var root = new FakeAccessible("root", ElementRole.Client) { Visits = visits }.Add(
+            new FakeAccessible("OK") { Visits = visits },
+            list
+        );
+
+        Assert.ThrowsAny<OperationCanceledException>(() =>
+            Finder().WithPath(@"list/list item ""a""#2").FindFrom(root.ToElement(), cts.Token)
+        );
+        string[] expected = where switch
+        {
+            "list state" => ["root", "OK"],
+            "list children" => ["root", "OK", ""],
+            _ => ["root", "OK", "", "a"],
+        };
+        Assert.Equal(expected, visits);
         FakeAccessible.AssertReleased(root.SelfAndDescendants);
     }
 
