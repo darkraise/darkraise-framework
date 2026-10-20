@@ -156,7 +156,7 @@ internal static class WicMetadataBlocks
     {
         fixed (byte* p = bytes)
         {
-            return Wic.SHCreateMemStream((nint)p, (uint)bytes.Length);
+            return Core.NativeMethods.SHCreateMemStream((nint)p, (uint)bytes.Length);
         }
     }
 
@@ -169,7 +169,7 @@ internal static class WicMetadataBlocks
         {
             return null;
         }
-        nint stream = Wic.SHCreateMemStream(0, 0);
+        nint stream = Core.NativeMethods.SHCreateMemStream(0, 0);
         if (stream == 0)
         {
             return null;

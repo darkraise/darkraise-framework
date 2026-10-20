@@ -147,7 +147,7 @@ internal sealed class WicEncoder(WicFactory factory)
 
         var (buffer, pixelFormat, stride) = PrepareBuffer(pixels, size, fmt, container);
 
-        nint streamPtr = Wic.SHCreateMemStream(0, 0);
+        nint streamPtr = Core.NativeMethods.SHCreateMemStream(0, 0);
         if (streamPtr == 0)
         {
             throw new FileFormatException("Failed to allocate an encode stream.");
@@ -411,7 +411,7 @@ internal sealed class WicEncoder(WicFactory factory)
         {
             fixed (byte* p = bytes)
             {
-                stream = Wic.SHCreateMemStream((nint)p, (uint)bytes.Length);
+                stream = Core.NativeMethods.SHCreateMemStream((nint)p, (uint)bytes.Length);
             }
         }
         if (stream == 0)
