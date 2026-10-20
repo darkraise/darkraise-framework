@@ -1,4 +1,3 @@
-// tests/Darkraise.Imaging.Editor.Tests/Canvas/CanvasHostViewTests.cs
 using System.Reflection;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Win32UI.Controls;
