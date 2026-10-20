@@ -38,6 +38,12 @@ public enum CheckerSize
     Large,
 }
 
+/// <summary>
+/// Reads an unknown <see cref="CheckerSize"/> as Medium, the setting's default, rather than as Small, whose 4 px squares
+/// are the costliest to paint.
+/// </summary>
+public sealed class CheckerSizeJsonConverter() : LenientEnumConverter<CheckerSize>(CheckerSize.Medium);
+
 public sealed record PanelLayoutSettings
 {
     // Every member needs the same init-accessor normalizing as DarkfotoSettings.RecentFiles, and for
@@ -123,7 +129,8 @@ public sealed record ViewSettings(
     }
 
     // Spec §7.1, init members beside the positional ones so no constructor call changes. A file without them loads
-    // these defaults; an unknown enum name falls back to the enum's first member, as everywhere in this file.
+    // these defaults; an unknown enum name falls back to the enum's first member, as everywhere in this file, except
+    // CheckerSize, whose first member is the costliest to paint.
     [JsonConverter(typeof(LenientEnumConverter<CanvasSurround>))]
     public CanvasSurround Surround { get; init; }
 
@@ -134,7 +141,7 @@ public sealed record ViewSettings(
 
     public byte CustomSurroundB { get; init; } = 0x80;
 
-    [JsonConverter(typeof(LenientEnumConverter<CheckerSize>))]
+    [JsonConverter(typeof(CheckerSizeJsonConverter))]
     public CheckerSize CheckerSize { get; init; } = CheckerSize.Medium;
 
     // On by default: it only ever shows above 800 %, where a person is placing individual pixels.
