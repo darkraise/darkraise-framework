@@ -97,6 +97,8 @@ public class DialogKeyScopeTests
         var drawer = new Drawer { Dismissible = dismissible };
         drawer.OwnerWindow = window;
         drawer.IsVisualNode = true;
+        // Opening re-attaches the drawer (Detach, then Add) and Detach clears its visual-node flag, so the re-Add keeps
+        // OwnerWindow, and with it the focus scope the drawer pushes, only because the window is a visual node.
         window.IsVisualNode = true;
         drawer.Content = inner;
         window.Add(drawer);
