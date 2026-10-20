@@ -8,6 +8,9 @@ using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests.Panels;
 
+// Inside Darkraise.Imaging.* the bare name binds to the Darkraise.Imaging.Color namespace first.
+using Color = Darkraise.Win32UI.Graphics.Color;
+
 [Collection("ThemeManager")]
 public sealed class HistogramPainterTests
 {
@@ -129,7 +132,7 @@ public sealed class HistogramPainterTests
 
         var band = Assert.Single(ctx.Fills, f => Math.Abs(f.X - 50) < 0.01f);
         Assert.Equal(100d, (double)band.H, precision: 3);
-        Assert.Equal(HistogramPainter.OverlapColor(R | G | B, preview: false), band.Color);
+        Assert.Equal(new Color(0xEC, 0xEC, 0xEC, 210), band.Color);
     }
 
     [Fact]
@@ -143,11 +146,11 @@ public sealed class HistogramPainterTests
         Assert.Equal(2, bands.Count);
         // Bottom band: red and green together, half the height.
         Assert.Equal(50d, (double)bands[0].H, precision: 3);
-        Assert.Equal(HistogramPainter.OverlapColor(R | G, preview: false), bands[0].Color);
+        Assert.Equal(new Color(0xF2, 0xDC, 0x58, 210), bands[0].Color);
         // Top band: red alone, from half height to the top.
         Assert.Equal(50d, (double)bands[1].H, precision: 3);
         Assert.Equal(0d, (double)bands[1].Y, precision: 3);
-        Assert.Equal(HistogramPainter.OverlapColor(R, preview: false), bands[1].Color);
+        Assert.Equal(new Color(0xF0, 0x52, 0x52, 210), bands[1].Color);
     }
 
     [Fact]
@@ -159,7 +162,7 @@ public sealed class HistogramPainterTests
 
         var blue = Assert.Single(ctx.Fills, f => Math.Abs(f.X - 255) < 0.01f);
         Assert.Equal(25d, (double)blue.H, precision: 3);
-        Assert.Equal(HistogramPainter.OverlapColor(B, preview: false), blue.Color);
+        Assert.Equal(new Color(0x4A, 0x7C, 0xF2, 210), blue.Color);
     }
 
     [Fact]
@@ -229,6 +232,50 @@ public sealed class HistogramPainterTests
         Assert.True(red.R > red.G && red.R > red.B);
         Assert.True(green.G > green.R && green.G > green.B);
         Assert.True(yellow.R > yellow.B && yellow.G > yellow.B);
+    }
+
+    [Theory]
+    [InlineData(R, 0xF0, 0x52, 0x52)]
+    [InlineData(G, 0x4C, 0xC8, 0x5A)]
+    [InlineData(R | G, 0xF2, 0xDC, 0x58)]
+    [InlineData(B, 0x4A, 0x7C, 0xF2)]
+    [InlineData(R | B, 0xF2, 0x66, 0xE6)]
+    [InlineData(G | B, 0x56, 0xD8, 0xE8)]
+    [InlineData(R | G | B, 0xEC, 0xEC, 0xEC)]
+    public void Rgb_InTheDarkTheme_EachOverlapHasItsOwnHue(int channels, int r, int g, int b)
+    {
+        var hue = new Color((byte)r, (byte)g, (byte)b);
+
+        Assert.Equal(hue.WithAlpha(210), HistogramPainter.OverlapColor(channels, preview: false));
+        Assert.Equal(hue.WithAlpha(120), HistogramPainter.OverlapColor(channels, preview: true));
+    }
+
+    [Fact]
+    public void Rgb_InTheLightTheme_TheHuesAndAlphasAreTheLightOnes()
+    {
+        (int Channels, Color Hue)[] light =
+        [
+            (R, new Color(0xD2, 0x32, 0x32)),
+            (G, new Color(0x2C, 0x9C, 0x3C)),
+            (R | G, new Color(0xC8, 0xA0, 0x1E)),
+            (B, new Color(0x30, 0x5A, 0xD2)),
+            (R | B, new Color(0xB0, 0x40, 0xC0)),
+            (G | B, new Color(0x22, 0xA0, 0xB4)),
+            (R | G | B, new Color(0x84, 0x84, 0x84)),
+        ];
+        ThemeManager.SetTheme(AppTheme.Light);
+        try
+        {
+            foreach (var (channels, hue) in light)
+            {
+                Assert.Equal(hue.WithAlpha(180), HistogramPainter.OverlapColor(channels, preview: false));
+                Assert.Equal(hue.WithAlpha(100), HistogramPainter.OverlapColor(channels, preview: true));
+            }
+        }
+        finally
+        {
+            ThemeManager.SetTheme(AppTheme.Dark);
+        }
     }
 
     [Fact]
