@@ -107,6 +107,77 @@ public sealed class PresetThumbnailTileTests
     [Fact]
     public void TheTileTakesKeyboardFocus() => Assert.True(new PresetThumbnailTile().Focusable);
 
+    private static object? CallControl(PresetThumbnailTile tile, string method, int keyCode) =>
+        typeof(Darkraise.Win32UI.Controls.Control)
+            .GetMethod(method, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .Invoke(tile, [keyCode]);
+
+    private static int Invalidations(PresetThumbnailTile tile) =>
+        (int)
+            typeof(Darkraise.Win32UI.Controls.Control)
+                .GetProperty(
+                    "InvalidateCountForTest",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic
+                )!
+                .GetValue(tile)!;
+
+    [Fact]
+    public void EnterClicksTheTile()
+    {
+        var tile = new PresetThumbnailTile();
+        int clicks = 0;
+        tile.Click += () => clicks++;
+
+        Assert.True((bool)CallControl(tile, "OnKeyDown", 0x0D)!);
+
+        Assert.Equal(1, clicks);
+    }
+
+    [Fact]
+    public void SpaceClicksTheTileOnItsRelease()
+    {
+        var tile = new PresetThumbnailTile();
+        int clicks = 0;
+        tile.Click += () => clicks++;
+
+        Assert.True((bool)CallControl(tile, "OnKeyDown", 0x20)!);
+        Assert.Equal(0, clicks);
+
+        CallControl(tile, "OnKeyUp", 0x20);
+        Assert.Equal(1, clicks);
+    }
+
+    [Fact]
+    public void TheTileShowsTheHandCursor() =>
+        Assert.Equal(Darkraise.Win32UI.Controls.CursorType.Hand, new PresetThumbnailTile().Cursor);
+
+    [Fact]
+    public void ANewCaptionRepaints_AndTheSameCaptionDoesNot()
+    {
+        var tile = new PresetThumbnailTile();
+        int before = Invalidations(tile);
+
+        tile.Caption = "Vivid";
+        Assert.Equal(before + 1, Invalidations(tile));
+
+        tile.Caption = "Vivid";
+        Assert.Equal(before + 1, Invalidations(tile));
+    }
+
+    [Fact]
+    public void ANewPictureRepaints_AndTheSamePictureDoesNot()
+    {
+        var tile = new PresetThumbnailTile();
+        var picture = Picture();
+        int before = Invalidations(tile);
+
+        tile.Thumbnail = picture;
+        Assert.Equal(before + 1, Invalidations(tile));
+
+        tile.Thumbnail = picture;
+        Assert.Equal(before + 1, Invalidations(tile));
+    }
+
     private static void Set(PresetThumbnailTile tile, string property, bool value) =>
         typeof(Darkraise.Win32UI.Controls.Control).GetProperty(property)!.SetValue(tile, value);
 
