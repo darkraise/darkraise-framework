@@ -208,11 +208,10 @@ public class TextBox : Control, IFrameTickable
             {
                 return IntPtr.Zero;
             }
-            else if (vk == VkTab && owner.TabMovesFocus(InputState.IsKeyDown(VkShift)))
+            else if (vk == VkTab)
             {
                 bool shift = InputState.IsKeyDown(VkShift);
-                bool ctrl = InputState.IsKeyDown(VkControl);
-                if (owner.HandleTabForward(ctrl, shift))
+                if (owner.TabMovesFocus(shift) && owner.HandleTabForward(InputState.IsKeyDown(VkControl), shift))
                     return IntPtr.Zero;
             }
             else if (IsInterceptableVk(vk) && owner.KeyInterceptor is { } intercept && intercept(vk))
