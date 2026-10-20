@@ -248,6 +248,23 @@ public class HotkeyInputTests : IDisposable
         Assert.False(input.IsRecording);
     }
 
+    [Fact]
+    public void ALateSecondStrokeCommitsTheFirstChordOnce_WithoutAFrameTick()
+    {
+        int changed = 0;
+        var input = Make(HotkeyInputMode.Sequence);
+        input.ValueChanged += () => changed++;
+
+        input.StartRecording();
+        Press(input, Ctrl, KeyK);
+        _now = TimeSpan.FromSeconds(2);
+        Press(input, Ctrl, KeyS);
+
+        Assert.Equal(new KeySequence(new KeyChord(KeyK, true, false, false)), input.Value);
+        Assert.False(input.IsRecording);
+        Assert.Equal(1, changed);
+    }
+
     [Theory]
     [InlineData(VirtualKeys.Delete)]
     [InlineData(VirtualKeys.Back)]
