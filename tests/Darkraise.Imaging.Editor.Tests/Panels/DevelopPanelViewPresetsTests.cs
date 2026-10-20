@@ -332,6 +332,48 @@ public sealed class DevelopPanelViewPresetsTests : IDisposable
         Assert.Equal(3, port.ThumbnailRequests.Count);
     }
 
+    /// <summary>The panel goes while a render is still out: the request's token is cancelled, and the picture that
+    /// arrives afterwards is dropped rather than shown on a tile nobody can see.</summary>
+    [Fact]
+    public async Task DisposingWhileAThumbnailRenders_LeavesItsTileBlank_AndAsksForNoMore()
+    {
+        _store.Save(TonePreset("Mono", 1));
+        _store.Save(TonePreset("Punch", 2));
+        var render = new TaskCompletionSource<ThumbnailBitmap?>();
+        CancellationToken asked = default;
+        var port = new ThumbnailDevelopPort
+        {
+            PendingThumbnail = (_, ct) =>
+            {
+                asked = ct;
+                return render.Task;
+            },
+        };
+        var host = new Panel();
+        var model = new DevelopPanelViewModel(port);
+        var presets = new DevelopPresetsViewModel(_store, model, DevelopPresetSourceKind.Any, _reported.Add);
+        var attachment = DevelopPanelView.Attach(host, model, presets, _ => false, (_, _) => { });
+        var loading = DevelopPanelView.PresetThumbnailsForTest(attachment);
+        var tile = DevelopPanelView.PresetTilesForTest(host)[0];
+        Assert.Single(port.ThumbnailRequests);
+
+        attachment.Dispose();
+        render.SetResult(
+            new ThumbnailBitmap
+            {
+                Width = 1,
+                Height = 1,
+                Bgra = new byte[] { 1, 2, 3, 255 },
+                HasContent = true,
+            }
+        );
+        await loading;
+
+        Assert.True(asked.IsCancellationRequested);
+        Assert.False(tile.HasPictureForTest);
+        Assert.Single(port.ThumbnailRequests);
+    }
+
     /// <summary>A rebuilt grid asks for exactly its own tiles' pictures: tiles of the previous build must
     /// not shift which preset a request is for.</summary>
     [Fact]
