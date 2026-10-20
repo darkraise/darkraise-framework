@@ -167,17 +167,17 @@ internal struct GUITHREADINFO
 [StructLayout(LayoutKind.Sequential)]
 internal struct BITMAPINFOHEADER
 {
-    public uint BiSize;
-    public int BiWidth;
-    public int BiHeight;
-    public ushort BiPlanes;
-    public ushort BiBitCount;
-    public uint BiCompression;
-    public uint BiSizeImage;
-    public int BiXPelsPerMeter;
-    public int BiYPelsPerMeter;
-    public uint BiClrUsed;
-    public uint BiClrImportant;
+    public uint biSize;
+    public int biWidth,
+        biHeight;
+    public ushort biPlanes,
+        biBitCount;
+    public uint biCompression,
+        biSizeImage;
+    public int biXPelsPerMeter,
+        biYPelsPerMeter;
+    public uint biClrUsed,
+        biClrImportant;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -188,16 +188,14 @@ internal struct BITMAPINFO
 }
 
 [StructLayout(LayoutKind.Sequential)]
-internal struct PAINTSTRUCT
+internal unsafe struct PAINTSTRUCT
 {
-    public nint Hdc;
-    public int FErase;
-    public RECT RcPaint;
-    public int FRestore;
-    public int FIncUpdate;
-
-    [MarshalAs(UnmanagedType.ByValArray, SizeConst = 32)]
-    public byte[] RgbReserved;
+    public IntPtr hdc;
+    public int fErase;
+    public RECT rcPaint;
+    public int fRestore;
+    public int fIncUpdate;
+    public fixed byte rgbReserved[32];
 }
 
 internal delegate bool EnumWindowsProc(nint hWnd, nint lParam);
