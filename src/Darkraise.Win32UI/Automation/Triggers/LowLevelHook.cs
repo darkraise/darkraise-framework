@@ -49,7 +49,7 @@ public sealed class LowLevelHook : IDisposable
         hook._hookHandle = NativeMethods.SetWindowsHookExW(
             NativeConstants.WH_KEYBOARD_LL,
             hook._hookProc,
-            NativeMethods.GetModuleHandleW(null),
+            NativeMethods.GetModuleHandle(null),
             0
         );
         if (hook._hookHandle == 0)
@@ -90,7 +90,7 @@ public sealed class LowLevelHook : IDisposable
         hook._hookHandle = NativeMethods.SetWindowsHookExW(
             NativeConstants.WH_MOUSE_LL,
             hook._hookProc,
-            NativeMethods.GetModuleHandleW(null),
+            NativeMethods.GetModuleHandle(null),
             0
         );
         if (hook._hookHandle == 0)

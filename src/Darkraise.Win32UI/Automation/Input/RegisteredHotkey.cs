@@ -152,7 +152,7 @@ public sealed class RegisteredHotkey : IDisposable
 
         var hwnd = _hwnd;
         if (hwnd != 0)
-            NativeMethods.PostMessageW(hwnd, (uint)NativeConstants.WM_QUIT, 0, 0);
+            NativeMethods.PostMessage(hwnd, (uint)NativeConstants.WM_QUIT, 0, 0);
 
         _thread?.Join(2000);
     }

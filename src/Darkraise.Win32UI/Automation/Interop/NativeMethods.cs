@@ -91,12 +91,12 @@ internal static partial class NativeMethods
     internal static extern bool DestroyWindow(nint hWnd);
 
     // Messages
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    internal static extern nint SendMessageW(nint hWnd, uint msg, nint wParam, nint lParam);
+    [DllImport("user32.dll", EntryPoint = "SendMessageW", CharSet = CharSet.Unicode)]
+    internal static extern nint SendMessage(nint hWnd, uint msg, nint wParam, nint lParam);
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    [DllImport("user32.dll", EntryPoint = "PostMessageW", SetLastError = true, CharSet = CharSet.Unicode)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool PostMessageW(nint hWnd, uint msg, nint wParam, nint lParam);
+    internal static extern bool PostMessage(nint hWnd, uint msg, nint wParam, nint lParam);
 
     [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     internal static extern nint SendMessageTimeoutW(
