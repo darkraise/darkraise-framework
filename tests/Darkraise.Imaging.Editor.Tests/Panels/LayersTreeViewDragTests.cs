@@ -44,11 +44,11 @@ public sealed class LayersTreeViewDragTests
         }
     }
 
-    private static Rig Build()
+    private static Rig Build(int firstLayerEffects = 0)
     {
         var source = new FakeLayerTreeSource();
         var model = new LayersPanelViewModel(source, new FakeLayerEditPort(), null);
-        source.Publish([Row(1), Row(2), Row(3, isGroup: true)]);
+        source.Publish([Row(1) with { EffectCount = firstLayerEffects }, Row(2), Row(3, isGroup: true)]);
         var host = new Panel();
         var attachment = LayersPanelView.Attach(host, model);
         var tree = host.Children.OfType<LayersTreeView>().Single();
@@ -216,5 +216,81 @@ public sealed class LayersTreeViewDragTests
         var slot = calls.Single(c => !c.Lifting);
         Assert.True(slot.Dragged);
         Assert.False(slot.Lifting);
+    }
+
+    [Fact]
+    public void TheGapMark_IsARingAtTheLeadingEndOfALineAlongTheGap()
+    {
+        using var rig = Build();
+        rig.Tree.MouseDownForTest(MouseButton.Left, 120, 16);
+        rig.Tree.MouseMoveForTest(120, 66); // the gap before row 2, whose top edge is y 61
+        var ctx = new RecordingDrawingContext();
+
+        rig.Tree.PaintForegroundForTest(ctx, Content);
+
+        var accent = ThemeManager.Current.Primary.Base;
+        float ring = EditorMetrics.SmallGlyph / 2f;
+        Assert.Equal(
+            new RecordingDrawingContext.Ellipse(2, 61 - (ring / 2f), ring, ring, accent, 2f, Filled: false),
+            Assert.Single(ctx.Ellipses, e => e.Color == accent)
+        );
+        Assert.Equal(
+            new RecordingDrawingContext.Line(2 + ring, 61, 239, 61, accent, 2f),
+            Assert.Single(ctx.Lines, l => l.Color == accent)
+        );
+    }
+
+    [Fact]
+    public void TheIntoMark_OutlinesTheRowInsideItsEdges()
+    {
+        using var rig = Build();
+        rig.Tree.MouseDownForTest(MouseButton.Left, 120, 16);
+        rig.Tree.MouseMoveForTest(120, 76); // row 2's middle third: into the group
+        var ctx = new RecordingDrawingContext();
+
+        rig.Tree.PaintForegroundForTest(ctx, Content);
+
+        var accent = ThemeManager.Current.Primary.Base;
+        Assert.Equal(
+            new RecordingDrawingContext.Outline(2, 62, 236, RowHeight - 2, accent, 2f),
+            Assert.Single(ctx.RoundedOutlines, o => o.Color == accent)
+        );
+    }
+
+    [Fact]
+    public void TheLiftedCopy_LeavesTheRealRowsFocusSquaresAndBadgeAlone()
+    {
+        using var rig = Build(firstLayerEffects: 1);
+        using (var ctx = new HeadlessDrawingContext())
+            rig.Tree.PaintForTest(ctx, Content);
+        var squares = Assert.NotNull(rig.Tree.FocusRects(new LayerId(1)));
+        var badge = Assert.NotNull(rig.Tree.EffectBadgeRect(new LayerId(1)));
+        rig.Tree.MouseDownForTest(MouseButton.Left, 120, 16);
+
+        rig.Tree.MouseMoveForTest(120, 120);
+        Paint(rig.Tree);
+
+        Assert.Equal(squares, rig.Tree.FocusRects(new LayerId(1)));
+        Assert.Equal(badge, rig.Tree.EffectBadgeRect(new LayerId(1)));
+    }
+
+    [Fact]
+    public void TheLiftedRowAndTheDropMark_ClipToTheListsRoundedInside()
+    {
+        using var rig = Build();
+        rig.Tree.MouseDownForTest(MouseButton.Left, 120, 16);
+        rig.Tree.MouseMoveForTest(120, 66);
+        var ctx = new RecordingDrawingContext();
+
+        rig.Tree.PaintForegroundForTest(ctx, Content);
+
+        Assert.True(ThemeManager.Current.RadiusLg > 1);
+        var inside = new RecordingDrawingContext.RoundedClip(1, 1, 238, 198, new CornerRadius(ThemeManager.Current.RadiusLg - 1f));
+        var accent = ThemeManager.Current.Primary.Base;
+        int shadow = ctx.Calls.FindIndex(c => c is RecordingDrawingContext.Shadow);
+        int ring = ctx.Calls.FindIndex(c => c is RecordingDrawingContext.Ellipse e && e.Color == accent);
+        Assert.True(shadow > 0 && ring > 0, $"shadow at call {shadow}, ring at call {ring}");
+        Assert.Equal(inside, ctx.Calls[shadow - 1]);
+        Assert.Equal(inside, ctx.Calls[ring - 1]);
     }
 }
