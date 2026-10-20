@@ -3,6 +3,7 @@ using System.Linq;
 using Darkraise.Imaging.Editor;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Input;
+using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
 using Xunit;
@@ -572,6 +573,53 @@ public sealed class PanelRegionTests
 
         Assert.False(workspace.Panels.LayersGroup.IsOpen);
         Assert.False(workspace.IsChecked(CommandId.TogglePanelHistory));
+    }
+
+    [Fact]
+    public async Task InDevelop_TheLayersRowIsRefused_AndTheChosenTabIsKept()
+    {
+        await using var h = new EditorTestHost();
+        var registry = new FakeEditorDocuments();
+        var workspace = h.AddWorkspace(registry);
+        await h.OpenAsync(MinimalHostTests.Fixture(), registry);
+        var tabs = workspace.Panels.LayersTabs!;
+        tabs.Select(PanelRegionView.HistoryPanelId);
+        await workspace.Commands.InvokeAsync(CommandId.EnterDevelop);
+        await workspace.DevelopSessions.DrainForTest();
+        Assert.True(tabs.IsRestricted);
+
+        Assert.False(workspace.Commands.CanExecute(CommandId.TogglePanelLayers));
+        await workspace.Commands.InvokeAsync(CommandId.TogglePanelLayers);
+
+        Assert.Equal(PanelRegionView.HistoryPanelId, tabs.ActiveTab);
+        Assert.Equal(PanelRegionView.HistoryPanelId, h.Settings.Current.PanelLayout.ActiveTabs[PanelRegionView.LayersPanelId]);
+        Assert.True(workspace.Commands.CanExecute(CommandId.TogglePanelHistory));
+    }
+
+    [Fact]
+    public async Task WithHistorySavedHidden_TheHistoryRowIsRefused()
+    {
+        await using var h = new EditorTestHost(store =>
+            store.Update(s =>
+                s with
+                {
+                    PanelLayout = s.PanelLayout with
+                    {
+                        Visible = s.PanelLayout.Visible.SetItem(PanelRegionView.HistoryPanelId, false),
+                    },
+                }
+            )
+        );
+        var workspace = h.AddWorkspace();
+        var tabs = workspace.Panels.LayersTabs!;
+        Assert.True(tabs.IsRestricted);
+        Assert.Equal(PanelRegionView.LayersPanelId, tabs.ShownTab);
+
+        Assert.False(workspace.Commands.CanExecute(CommandId.TogglePanelHistory));
+        await workspace.Commands.InvokeAsync(CommandId.TogglePanelHistory);
+
+        Assert.Equal(PanelRegionView.LayersPanelId, tabs.ActiveTab);
+        Assert.True(workspace.Commands.CanExecute(CommandId.TogglePanelLayers));
     }
 
     [Fact]
