@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Darkraise.Win32UI.Core;
 
 namespace Darkraise.Win32UI.AutomationApp.Internals;
 
@@ -10,12 +11,12 @@ internal struct GdiSelectObject : IDisposable
 
     public GdiSelectObject(IntPtr dc, IntPtr obj)
     {
-        _old = WinApi.SelectObject(_dc = dc, obj);
+        _old = NativeMethods.SelectObject(_dc = dc, obj);
     }
 
     public void Dispose()
     {
-        WinApi.SelectObject(_dc, _old);
+        NativeMethods.SelectObject(_dc, _old);
         _dc = default;
     }
 }

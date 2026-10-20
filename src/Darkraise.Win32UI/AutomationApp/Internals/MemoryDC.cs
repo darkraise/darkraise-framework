@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Darkraise.Win32UI.Core;
 
 namespace Darkraise.Win32UI.AutomationApp.Internals;
 
@@ -14,7 +15,7 @@ internal class MemoryDC : IDisposable
 
     public MemoryDC(IntPtr dc)
     {
-        _dc = WinApi.CreateCompatibleDC(dc);
+        _dc = NativeMethods.CreateCompatibleDC(dc);
     }
 
     public static implicit operator IntPtr(MemoryDC dc) => dc._dc;
@@ -28,7 +29,7 @@ internal class MemoryDC : IDisposable
     {
         if (_dc != IntPtr.Zero)
         {
-            WinApi.DeleteDC(_dc);
+            NativeMethods.DeleteDC(_dc);
             _dc = default;
         }
     }
