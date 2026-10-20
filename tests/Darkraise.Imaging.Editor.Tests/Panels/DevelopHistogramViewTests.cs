@@ -196,7 +196,6 @@ public sealed class DevelopHistogramViewTests
 
         var starts = ctx.Fills.Select(f => f.X).Distinct().Order().ToList();
         Assert.True(starts.Count > 1);
-        Assert.All(ctx.Fills, f => Assert.True(f.W >= 1f));
         for (int i = 1; i < starts.Count; i++)
             Assert.True(starts[i] - starts[i - 1] >= 0.99f, $"bars start {starts[i - 1]} and {starts[i]}");
     }

@@ -241,13 +241,19 @@ internal sealed class HistogramPanelAttachment : IDisposable
         if (_disposed)
             return;
         // This attachment is its own owner (C13), so the Develop histogram's and the clipping display's requests stay.
-        _canvas.RequestAnalysis(
-            this,
-            _showing && _tab == HistogramPanelTab.Histogram ? FrameAnalysisRequest.Histogram : FrameAnalysisRequest.None
-        );
+        _canvas.RequestAnalysis(this, HistogramWanted ? FrameAnalysisRequest.Histogram : FrameAnalysisRequest.None);
+        // The plot skips the updates it gets while hidden, so it catches up on the latest one as it shows.
+        if (HistogramWanted)
+            _plot.CopyFrom(_canvas.LatestAnalysis);
     }
 
-    private void OnAnalysisUpdated(object? sender, EventArgs e) => _plot.CopyFrom(_canvas.LatestAnalysis);
+    // Another requester (the Develop histogram, the clipping display) keeps the analysis running while this page is
+    // hidden, and copying four channels of bins nobody sees is wasted.
+    private void OnAnalysisUpdated(object? sender, EventArgs e)
+    {
+        if (HistogramWanted)
+            _plot.CopyFrom(_canvas.LatestAnalysis);
+    }
 
     private void OnHoverChanged(object? sender, EventArgs e)
     {
@@ -255,7 +261,11 @@ internal sealed class HistogramPanelAttachment : IDisposable
         UpdateTexts();
     }
 
-    private void OnViewChanged(object? sender, EventArgs e) => _navigator.Invalidate();
+    private void OnViewChanged(object? sender, EventArgs e)
+    {
+        if (NavigatorWanted)
+            _navigator.Invalidate();
+    }
 
     private void OnActiveChanged(object? sender, EventArgs e) => Follow(_documents.Active);
 
@@ -288,6 +298,8 @@ internal sealed class HistogramPanelAttachment : IDisposable
         });
 
     private bool NavigatorWanted => _showing && _tab == HistogramPanelTab.Navigator;
+
+    private bool HistogramWanted => _showing && _tab == HistogramPanelTab.Histogram;
 
     private void RefreshNavigatorSoon()
     {
@@ -389,7 +401,7 @@ internal sealed class HistogramPlot : Control
     {
         ctx.FillRectangle(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height, Tokens.SurfaceSunken);
         if (HasData)
-            PaintBins(ctx, contentArea);
+            HistogramPainter.PaintRgbFitted(ctx, contentArea, _red, _green, _blue, _luma, _merged);
         float inset = Tokens.SpacingXs;
         ThemeRenderer.DrawText(
             ctx,
@@ -400,31 +412,6 @@ internal sealed class HistogramPlot : Control
             Math.Max(0, contentArea.Width - (2 * inset)),
             Math.Max(0, contentArea.Height - (2 * inset)),
             Tokens.FontSizeSm
-        );
-    }
-
-    // Under 256 px wide a bin would be narrower than a pixel and the semi-transparent fills would compound, so
-    // neighbouring bins are summed until each drawn bar is at least a pixel wide.
-    private void PaintBins(IDrawingContext ctx, Rectangle area)
-    {
-        int count = Math.Clamp(area.Width, 1, FrameAnalysisResult.BinCount);
-        if (count == FrameAnalysisResult.BinCount)
-        {
-            HistogramPainter.PaintRgb(ctx, area, _red, _green, _blue, _luma, preview: false);
-            return;
-        }
-        HistogramPainter.MergeBins(_red, _merged[0], count);
-        HistogramPainter.MergeBins(_green, _merged[1], count);
-        HistogramPainter.MergeBins(_blue, _merged[2], count);
-        HistogramPainter.MergeBins(_luma, _merged[3], count);
-        HistogramPainter.PaintRgb(
-            ctx,
-            area,
-            _merged[0].AsSpan(0, count),
-            _merged[1].AsSpan(0, count),
-            _merged[2].AsSpan(0, count),
-            _merged[3].AsSpan(0, count),
-            preview: false
         );
     }
 }
@@ -549,7 +536,6 @@ internal sealed class NavigatorView : Control
         double documentX = (x - image.X) * size.Width / image.Width;
         double documentY = (y - image.Y) * size.Height / image.Height;
         _canvas.CenterOn(new PointD(Math.Clamp(documentX, 0, size.Width), Math.Clamp(documentY, 0, size.Height)));
-        Invalidate();
     }
 
     /// <summary>ThumbnailBitmap.Bgra is straight alpha; DrawImageData wants premultiplied.</summary>
