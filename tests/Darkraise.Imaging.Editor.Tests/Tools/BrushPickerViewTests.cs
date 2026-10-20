@@ -1,5 +1,8 @@
+using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Editor.Tools;
+using Darkraise.Imaging.Primitives;
+using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
 using Xunit;
 
@@ -21,6 +24,24 @@ public sealed class BrushPickerViewTests
         Assert.Equal(40, picker.Hardness.Value, 9);
         Assert.Equal("px", picker.Size.Unit);
         Assert.Equal("%", picker.Hardness.Unit);
+    }
+
+    [Fact]
+    public void AToolChange_ClosesThePicker_SoItNeverEditsTheOldToolsOptions()
+    {
+        var tools = new ToolManager(new CommandDispatcher(), ToolContextTests.EmptyContext());
+        tools.Attach();
+        tools.Select(ToolId.Brush);
+        var shown = new List<bool>();
+        using var host = new BrushPickerHost(new Panel(), tools, (_, open) => shown.Add(open));
+        var options = new BrushOptionsViewModel();
+        host.Open(options, new PointD(10, 20));
+        Assert.Same(options, host.Options);
+
+        tools.Select(ToolId.Eraser);
+
+        Assert.Null(host.Options);
+        Assert.Equal([true, false], shown);
     }
 
     [Fact]
