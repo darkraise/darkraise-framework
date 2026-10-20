@@ -46,7 +46,9 @@ internal sealed class TextLayoutBuilder
         {
             Marshal.ThrowExceptionForHR(format.SetTextAlignment(ToNativeAlignment(style.Alignment)));
             Marshal.ThrowExceptionForHR(
-                format.SetWordWrapping(content.Kind == TextKind.Paragraph ? DWRITE_WORD_WRAPPING.Wrap : DWRITE_WORD_WRAPPING.NoWrap)
+                format.SetWordWrapping(
+                    content.Kind == TextKind.Paragraph ? DWRITE_WORD_WRAPPING.Wrap : DWRITE_WORD_WRAPPING.NoWrap
+                )
             );
             if (style.LineHeightFactor is double factor)
             {
