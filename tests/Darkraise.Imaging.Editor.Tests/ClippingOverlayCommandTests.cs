@@ -64,6 +64,45 @@ public sealed class ClippingOverlayCommandTests
         Assert.Equal([nameof(EditorDocument.ClippingOverlay)], raised);
     }
 
+    [Fact]
+    public async Task O_TogglesOnlyTheActiveDocumentsOverlay()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        await using var first = new EditorDocument(new FakeDocumentSurface(), "first.png", post: a => a());
+        await using var second = new EditorDocument(new FakeDocumentSurface(), "second.png", post: a => a());
+        await EnterDevelopAsync(h, workspace, first);
+        Assert.True(workspace.TryHandleKey(KeyChord.Parse("O")));
+        Assert.True(first.ClippingOverlay);
+
+        await EnterDevelopAsync(h, workspace, second);
+        Assert.False(second.ClippingOverlay);
+
+        Assert.True(workspace.TryHandleKey(KeyChord.Parse("O")));
+
+        Assert.True(second.ClippingOverlay);
+        Assert.True(first.ClippingOverlay);
+    }
+
+    [Fact]
+    public async Task O_StaysLive_WhileACommitBakes()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        var surface = new FakeDocumentSurface();
+        await using var document = new EditorDocument(surface, "photo.png", post: a => a());
+        await EnterDevelopAsync(h, workspace, document);
+        surface.DevelopPort.HoldCommit = true;
+        var commit = workspace.Commands.InvokeAsync(CommandId.CommitDevelop);
+        Assert.True(surface.DevelopPort.CommitIsPending);
+
+        Assert.True(workspace.TryHandleKey(KeyChord.Parse("O")));
+        Assert.True(document.ClippingOverlay);
+
+        surface.DevelopPort.CompleteCommit();
+        await commit;
+    }
+
     private static async Task EnterDevelopAsync(EditorTestHost h, ImageEditorWorkspace workspace, EditorDocument document)
     {
         h.Documents.Add(document);
