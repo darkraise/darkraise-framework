@@ -34,10 +34,13 @@ internal readonly record struct CompareLayout(DevelopCompareView View, int Viewp
 
     public double FractionAt(double physicalX) => Viewport.Width > 0 ? Math.Clamp(physicalX / Viewport.Width, 0.0, 1.0) : 0.5;
 
+    // The divider is the gutter's column, always the one just left of the after pane, so it covers no column of the
+    // after picture at either parity; at an even width it hides the before frame's last column instead.
     private static CompareLayout SideBySide(SizeI control)
     {
         int pane = control.Width / 2;
-        return new(DevelopCompareView.SideBySide, control.Width - pane, new SizeI(pane, control.Height), pane);
+        int offset = control.Width - pane;
+        return new(DevelopCompareView.SideBySide, offset, new SizeI(pane, control.Height), offset - 1);
     }
 }
 
@@ -100,7 +103,7 @@ internal static class ComparePainter
         if (layout.View != DevelopCompareView.SideBySide)
             return;
         float afterLeft = area.X + (float)(layout.ViewportOffset / dpiScale);
-        ctx.FillRectangle(divider, area.Y, MathF.Max(afterLeft - divider, 1f), area.Height, EditorMetrics.ReadoutPlate);
+        ctx.FillRectangle(divider, area.Y, afterLeft - divider, area.Height, EditorMetrics.ReadoutPlate);
         PaintBadge(ctx, BeforeText, area.X + BadgeMargin, top, alignRight: false);
         if (showAfter)
             PaintBadge(ctx, AfterText, afterLeft + BadgeMargin, top, alignRight: false);
