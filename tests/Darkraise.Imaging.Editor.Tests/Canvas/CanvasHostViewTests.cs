@@ -112,9 +112,7 @@ public sealed class CanvasHostViewTests
         try
         {
             // A visual node is not subscribed to the theme; its host window walks the tree with this call.
-            typeof(Control)
-                .GetMethod("OnThemeChanged", BindingFlags.Instance | BindingFlags.NonPublic)!
-                .Invoke(capsule, null);
+            typeof(Control).GetMethod("OnThemeChanged", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(capsule, null);
 
             var surface = ThemeManager.Current.SurfaceOverlay;
             var plate = Assert.IsType<Darkraise.Win32UI.Graphics.Color>(capsule.BackgroundColor);

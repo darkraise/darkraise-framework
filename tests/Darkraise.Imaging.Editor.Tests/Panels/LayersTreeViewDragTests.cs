@@ -285,7 +285,13 @@ public sealed class LayersTreeViewDragTests
         rig.Tree.PaintForegroundForTest(ctx, Content);
 
         Assert.True(ThemeManager.Current.RadiusLg > 1);
-        var inside = new RecordingDrawingContext.RoundedClip(1, 1, 238, 198, new CornerRadius(ThemeManager.Current.RadiusLg - 1f));
+        var inside = new RecordingDrawingContext.RoundedClip(
+            1,
+            1,
+            238,
+            198,
+            new CornerRadius(ThemeManager.Current.RadiusLg - 1f)
+        );
         var accent = ThemeManager.Current.Primary.Base;
         int shadow = ctx.Calls.FindIndex(c => c is RecordingDrawingContext.Shadow);
         int ring = ctx.Calls.FindIndex(c => c is RecordingDrawingContext.Ellipse e && e.Color == accent);
