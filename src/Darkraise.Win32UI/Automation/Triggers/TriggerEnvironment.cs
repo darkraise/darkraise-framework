@@ -33,6 +33,26 @@ internal sealed class TriggerEnvironment
 
     public Func<IReadOnlyList<AutoRect>> Monitors { get; init; } = () => [.. ScreenInfo.All.Select(screen => screen.Rect)];
 
+    public Func<KeyboardHookData, char?> TypedChar { get; init; } = ResolveTypedChar;
+
+    public Action<int> Erase { get; init; } =
+        count =>
+        {
+            for (var i = 0; i < count; i++)
+                Keyboard.Press(KeyCode.Back);
+        };
+
+    // ToUnicodeEx resolves the character under the active keyboard layout (US, UK, German, …).
+    static char? ResolveTypedChar(KeyboardHookData data)
+    {
+        var keyState = new byte[256];
+        NativeMethods.GetKeyboardState(keyState);
+        var chars = new char[4];
+        var layout = NativeMethods.GetKeyboardLayout(0);
+        var result = NativeMethods.ToUnicodeEx((uint)data.Key, data.ScanCode, keyState, chars, chars.Length, 0, layout);
+        return result == 1 ? chars[0] : null;
+    }
+
     static ModifierKeys ReadModifiers()
     {
         var modifiers = ModifierKeys.None;

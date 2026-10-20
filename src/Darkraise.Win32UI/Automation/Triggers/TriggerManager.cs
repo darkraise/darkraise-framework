@@ -591,62 +591,44 @@ public sealed class TriggerManager : IDisposable
             }
         }
 
-        // Track typed characters for autotext
-        if (autotextSnapshot.Length > 0)
+        if (autotextSnapshot.Length == 0 || data.IsKeyUp)
+            return blocked;
+
+        // The ending comes first: keyboard layouts resolve Space, Tab and Enter to characters too.
+        if (IsPostfixKey(data.Key) && MatchAutotext(autotextSnapshot, ending: true) is { } ended)
+            return blocked || (ended.Flags & AutotextOptions.DontErase) == 0;
+
+        var typedChar = _environment.TypedChar(data);
+        if (typedChar.HasValue)
         {
-            if (!data.IsKeyUp)
+            lock (_typedCharsLock)
             {
-                char? typedChar = ResolveTypedChar(data);
-
-                if (typedChar.HasValue)
-                {
-                    lock (_typedCharsLock)
-                    {
-                        _typedChars.Add(typedChar.Value);
-                        if (_typedChars.Count > 100)
-                            _typedChars.RemoveRange(0, 50);
-                    }
-
-                    // Check for immediate (None postfix) and Key postfix triggers
-                    CheckAutotextTriggers(autotextSnapshot, AutotextPostfix.None);
-                }
-                else if (IsPostfixKey(data.Key))
-                {
-                    CheckAutotextTriggers(autotextSnapshot, AutotextPostfix.Character);
-                    CheckAutotextTriggers(autotextSnapshot, AutotextPostfix.Key);
-                }
-                else if (data.Key is KeyCode.Back)
-                {
-                    lock (_typedCharsLock)
-                    {
-                        if (_typedChars.Count > 0)
-                            _typedChars.RemoveAt(_typedChars.Count - 1);
-                    }
-                }
-                else if (IsResetKey(data.Key))
-                {
-                    lock (_typedCharsLock)
-                        _typedChars.Clear();
-                }
+                _typedChars.Add(typedChar.Value);
+                if (_typedChars.Count > 100)
+                    _typedChars.RemoveRange(0, 50);
             }
+            MatchAutotext(autotextSnapshot, ending: false);
+        }
+        else if (data.Key is KeyCode.Back)
+        {
+            lock (_typedCharsLock)
+            {
+                if (_typedChars.Count > 0)
+                    _typedChars.RemoveAt(_typedChars.Count - 1);
+            }
+        }
+        else if (IsResetKey(data.Key))
+        {
+            lock (_typedCharsLock)
+                _typedChars.Clear();
         }
 
         return blocked;
     }
 
-    static char? ResolveTypedChar(KeyboardHookData data)
-    {
-        // Use ToUnicodeEx to resolve the typed character based on the active keyboard layout.
-        // This correctly handles all keyboard layouts (US, UK, German, etc.)
-        var keyState = new byte[256];
-        NativeMethods.GetKeyboardState(keyState);
-        var chars = new char[4];
-        var layout = NativeMethods.GetKeyboardLayout(0);
-        var result = NativeMethods.ToUnicodeEx((uint)data.Key, data.ScanCode, keyState, chars, chars.Length, 0, layout);
-        return result == 1 ? chars[0] : null;
-    }
-
-    void CheckAutotextTriggers(AutotextTrigger[] triggers, AutotextPostfix postfixType)
+    // ending: whether an ending key was pressed, which completes Character and Key triggers; otherwise a character
+    // was typed, which completes None triggers.
+    AutotextTrigger? MatchAutotext(AutotextTrigger[] triggers, bool ending)
     {
         string typed;
         lock (_typedCharsLock)
@@ -654,39 +636,33 @@ public sealed class TriggerManager : IDisposable
 
         foreach (var trigger in triggers)
         {
-            if (!trigger.Enabled)
-                continue;
-            if (trigger.Postfix != postfixType)
+            if (!trigger.Enabled || (trigger.Postfix != AutotextPostfix.None) != ending)
                 continue;
 
             var comparison =
                 (trigger.Flags & AutotextOptions.MatchCase) != 0 ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+            if (!typed.EndsWith(trigger.Text, comparison))
+                continue;
 
-            if (typed.EndsWith(trigger.Text, comparison))
+            lock (_typedCharsLock)
+                _typedChars.Clear();
+
+            var erase = (trigger.Flags & AutotextOptions.DontErase) == 0 ? trigger.Text.Length : 0;
+            var replacement = trigger.Replacement;
+            var action = trigger.Action;
+            _actionQueue.Enqueue(() =>
             {
-                var text = trigger.Text;
-                var replacement = trigger.Replacement;
-                var flags = trigger.Flags;
-                var action = trigger.Action;
+                if (erase > 0)
+                    _environment.Erase(erase);
 
-                lock (_typedCharsLock)
-                    _typedChars.Clear();
-                _actionQueue.Enqueue(() =>
-                {
-                    if ((flags & AutotextOptions.DontErase) == 0)
-                    {
-                        for (int i = 0; i < text.Length; i++)
-                            Keyboard.Press(KeyCode.Back);
-                    }
-
-                    if (action is not null)
-                        action();
-                    else
-                        Keyboard.SendText(replacement);
-                });
-                break;
-            }
+                if (action is not null)
+                    action();
+                else
+                    Keyboard.SendText(replacement);
+            });
+            return trigger;
         }
+        return null;
     }
 
     internal bool OnMouseEvent(MouseHookData data)
