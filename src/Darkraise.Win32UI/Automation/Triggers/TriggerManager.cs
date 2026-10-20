@@ -300,6 +300,14 @@ public sealed class TriggerManager : IDisposable
     uint WaitTimeout()
     {
         var deadline = _keyboardHook is null && _mouseHook is null ? long.MaxValue : _nextReinstall;
+        lock (_triggerLock)
+        {
+            foreach (var trigger in _mouseTriggers)
+            {
+                if (trigger.Enabled && !trigger.FiredThisVisit && trigger.VisitStart is { } start)
+                    deadline = Math.Min(deadline, start + (long)trigger.Dwell.TotalMilliseconds);
+            }
+        }
         return TimeoutUntil(deadline, _environment.Milliseconds());
     }
 
@@ -314,6 +322,7 @@ public sealed class TriggerManager : IDisposable
             ReinstallHooks();
             _nextReinstall = now + (long)HookReinstallInterval.TotalMilliseconds;
         }
+        CheckDwell();
     }
 
     // Windows silently removes a low-level hook whose callback once ran too long; a fresh hook recovers it.
@@ -696,6 +705,9 @@ public sealed class TriggerManager : IDisposable
 
         ModifierKeys? modifiers = null;
         var inScope = _inScope;
+        ScreenEdge? zone = null;
+        var zoneRead = false;
+        long now = 0;
         foreach (var trigger in mouseSnapshot)
         {
             if (!trigger.Enabled)
@@ -715,13 +727,15 @@ public sealed class TriggerManager : IDisposable
                     }
                     break;
 
+                // Never blocked: the cursor still has to reach the edge.
                 case MouseTriggerEvent.Edge when data.IsMove && trigger.Edge.HasValue:
-                    if (IsAtEdge(data.Position, trigger.Edge.Value))
+                    if (!zoneRead)
                     {
-                        _actionQueue.Enqueue(trigger.Action);
-                        if (!trigger.ShareEvent)
-                            blocked = true;
+                        zone = ZoneAt(data.Position, _monitors);
+                        now = _environment.Milliseconds();
+                        zoneRead = true;
                     }
+                    TrackVisit(trigger, zone == trigger.Edge, now);
                     break;
 
                 case MouseTriggerEvent.Wheel when data.IsWheel:
@@ -737,6 +751,108 @@ public sealed class TriggerManager : IDisposable
         }
 
         return blocked;
+    }
+
+    void TrackVisit(MouseTrigger trigger, bool there, long now)
+    {
+        if (!there)
+        {
+            trigger.VisitStart = null;
+            trigger.FiredThisVisit = false;
+            return;
+        }
+        trigger.VisitStart ??= now;
+        if (trigger.Dwell <= TimeSpan.Zero && !trigger.FiredThisVisit)
+            FireEdge(trigger);
+    }
+
+    void FireEdge(MouseTrigger trigger)
+    {
+        trigger.FiredThisVisit = true;
+        _actionQueue.Enqueue(trigger.Action);
+    }
+
+    internal void CheckDwell()
+    {
+        MouseTrigger[] snapshot;
+        lock (_triggerLock)
+            snapshot = [.. _mouseTriggers];
+
+        var disabled = Disabled;
+        var now = _environment.Milliseconds();
+        foreach (var trigger in snapshot)
+        {
+            if (disabled)
+            {
+                // No move is tracked while disabled, so the visit could never end; forget it rather than wake for it.
+                trigger.VisitStart = null;
+                trigger.FiredThisVisit = false;
+            }
+            else if (
+                trigger.Enabled
+                && !trigger.FiredThisVisit
+                && trigger.VisitStart is { } start
+                && now - start >= (long)trigger.Dwell.TotalMilliseconds
+            )
+            {
+                FireEdge(trigger);
+            }
+        }
+    }
+
+    // A move the hook reports past the screen is read at the nearest point of the nearest monitor.
+    internal static ScreenEdge? ZoneAt(AutoPoint point, IReadOnlyList<AutoRect> monitors)
+    {
+        AutoRect? home = null;
+        var at = point;
+        var best = long.MaxValue;
+        foreach (var monitor in monitors)
+        {
+            if (monitor.Width <= 0 || monitor.Height <= 0)
+                continue;
+            var nearest = new AutoPoint(
+                Math.Clamp(point.X, monitor.Left, monitor.Right - 1),
+                Math.Clamp(point.Y, monitor.Top, monitor.Bottom - 1)
+            );
+            long dx = nearest.X - point.X;
+            long dy = nearest.Y - point.Y;
+            var distance = dx * dx + dy * dy;
+            if (distance < best)
+            {
+                best = distance;
+                home = monitor;
+                at = nearest;
+            }
+        }
+        if (home is not { } screen)
+            return null;
+
+        var left = at.X == screen.Left && !Covered(at.X - 1, at.Y, monitors);
+        var right = at.X == screen.Right - 1 && !Covered(at.X + 1, at.Y, monitors);
+        var top = at.Y == screen.Top && !Covered(at.X, at.Y - 1, monitors);
+        var bottom = at.Y == screen.Bottom - 1 && !Covered(at.X, at.Y + 1, monitors);
+        return (left, right, top, bottom) switch
+        {
+            (true, _, true, _) => ScreenEdge.TopLeft,
+            (_, true, true, _) => ScreenEdge.TopRight,
+            (true, _, _, true) => ScreenEdge.BottomLeft,
+            (_, true, _, true) => ScreenEdge.BottomRight,
+            (true, _, _, _) => ScreenEdge.Left,
+            (_, true, _, _) => ScreenEdge.Right,
+            (_, _, true, _) => ScreenEdge.Top,
+            (_, _, _, true) => ScreenEdge.Bottom,
+            _ => null,
+        };
+    }
+
+    static bool Covered(int x, int y, IReadOnlyList<AutoRect> monitors)
+    {
+        foreach (var monitor in monitors)
+        {
+            if (monitor.Contains(x, y))
+                return true;
+        }
+        return false;
     }
 
     internal void OnWinEvent(uint eventType, nint hwnd, int idObject, int idChild)
@@ -847,21 +963,6 @@ public sealed class TriggerManager : IDisposable
         {
             AutomationFaults.Report("Trigger action", ex);
         }
-    }
-
-    static bool IsAtEdge(Types.AutoPoint pos, ScreenEdge edge)
-    {
-        var screenW = NativeMethods.GetSystemMetrics(NativeConstants.SM_CXSCREEN);
-        var screenH = NativeMethods.GetSystemMetrics(NativeConstants.SM_CYSCREEN);
-
-        return edge switch
-        {
-            ScreenEdge.Left => pos.X <= 0,
-            ScreenEdge.Right => pos.X >= screenW - 1,
-            ScreenEdge.Top => pos.Y <= 0,
-            ScreenEdge.Bottom => pos.Y >= screenH - 1,
-            _ => false,
-        };
     }
 
     static bool IsPostfixKey(KeyCode key) => key is KeyCode.Space or KeyCode.Tab or KeyCode.Enter;
