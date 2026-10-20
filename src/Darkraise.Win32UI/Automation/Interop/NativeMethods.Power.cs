@@ -67,7 +67,6 @@ internal static partial class NativeMethods
     internal const string SE_SHUTDOWN_NAME = "SeShutdownPrivilege";
 
     // WM_SYSCOMMAND constants for monitor power
-    internal const int WM_SYSCOMMAND = 0x0112;
     internal const int SC_MONITORPOWER = 0xF170;
 }
 

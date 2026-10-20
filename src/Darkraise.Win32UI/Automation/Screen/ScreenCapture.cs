@@ -64,7 +64,7 @@ public static class ScreenCapture
     public static ImageData CaptureVirtualScreen() => CaptureVirtualScreen(VirtualScreenRect, NativeMethods.BitBlt);
 
     /// <summary>Copies a rectangle between device contexts, with <c>BitBlt</c>'s signature.</summary>
-    internal delegate bool BitBlit(nint hdcDest, int x, int y, int cx, int cy, nint hdcSrc, int x1, int y1, int rop);
+    internal delegate bool BitBlit(nint hdcDest, int x, int y, int cx, int cy, nint hdcSrc, int x1, int y1, uint rop);
 
     /// <summary><see cref="CaptureVirtualScreen()"/> of <paramref name="rect"/>, copying with <paramref name="blit"/>.</summary>
     internal static ImageData CaptureVirtualScreen(AutoRect rect, BitBlit blit)

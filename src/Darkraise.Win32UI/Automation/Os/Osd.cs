@@ -43,7 +43,7 @@ public sealed class Osd : IDisposable
             var className = $"DarkraiseOsd_{Interlocked.Increment(ref _classCounter)}";
             NativeMethods.WndProc wndProc = (hWnd, msg, wParam, lParam) =>
             {
-                if (msg == NativeMethods.WM_TIMER)
+                if (msg == NativeConstants.WM_TIMER)
                 {
                     NativeMethods.KillTimer(hWnd, 1);
                     NativeMethods.DestroyWindow(hWnd);
@@ -142,7 +142,7 @@ public sealed class Osd : IDisposable
             var className = $"DarkraiseOsdRect_{Interlocked.Increment(ref _classCounter)}";
             NativeMethods.WndProc wndProc = (hWnd, msg, wParam, lParam) =>
             {
-                if (msg == NativeMethods.WM_TIMER)
+                if (msg == NativeConstants.WM_TIMER)
                 {
                     NativeMethods.KillTimer(hWnd, 1);
                     NativeMethods.DestroyWindow(hWnd);
@@ -268,15 +268,15 @@ public sealed class Osd : IDisposable
             0,
             0,
             0,
-            NativeMethods.DEFAULT_CHARSET,
+            NativeConstants.DEFAULT_CHARSET,
             NativeMethods.OUT_DEFAULT_PRECIS,
             NativeMethods.CLIP_DEFAULT_PRECIS,
-            NativeMethods.CLEARTYPE_QUALITY,
+            NativeConstants.CLEARTYPE_QUALITY,
             NativeMethods.DEFAULT_PITCH,
             "Segoe UI"
         );
         var oldFont = NativeMethods.SelectObject(memDc, font);
-        _ = NativeMethods.SetBkMode(memDc, NativeMethods.TRANSPARENT);
+        _ = NativeMethods.SetBkMode(memDc, NativeConstants.TRANSPARENT);
         _ = NativeMethods.SetTextColor(memDc, 0x00FFFFFF); // white
         _ = NativeMethods.DrawTextW(
             memDc,
