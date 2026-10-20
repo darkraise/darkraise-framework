@@ -134,7 +134,6 @@ public sealed class InteropDeclarationTests
     private static readonly string[] NameOrLastErrorSplitAllowlist =
     [
         "USER32!GetMonitorInfo",
-        "USER32!SendMessage",
     ];
 
     // csharpier-ignore

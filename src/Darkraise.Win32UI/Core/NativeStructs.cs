@@ -7,6 +7,12 @@ internal struct POINT
 {
     public int X;
     public int Y;
+
+    public POINT(int x, int y)
+    {
+        X = x;
+        Y = y;
+    }
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -30,6 +36,12 @@ internal struct SIZE
 {
     public int Width;
     public int Height;
+
+    public SIZE(int width, int height)
+    {
+        Width = width;
+        Height = height;
+    }
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -39,6 +51,14 @@ internal struct RECT
     public int Top;
     public int Right;
     public int Bottom;
+
+    public RECT(int left, int top, int right, int bottom)
+    {
+        Left = left;
+        Top = top;
+        Right = right;
+        Bottom = bottom;
+    }
 
     public readonly int Width => Right - Left;
     public readonly int Height => Bottom - Top;
