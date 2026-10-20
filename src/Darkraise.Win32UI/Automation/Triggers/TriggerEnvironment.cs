@@ -1,5 +1,7 @@
 using Darkraise.Win32UI.Automation.Input;
 using Darkraise.Win32UI.Automation.Interop;
+using Darkraise.Win32UI.Automation.Screen;
+using Darkraise.Win32UI.Automation.Types;
 
 namespace Darkraise.Win32UI.Automation.Triggers;
 
@@ -26,6 +28,10 @@ internal sealed class TriggerEnvironment
     public Func<ModifierKeys> Modifiers { get; init; } = ReadModifiers;
 
     public Func<nint> Foreground { get; init; } = NativeMethods.GetForegroundWindow;
+
+    public Func<long> Milliseconds { get; init; } = () => Environment.TickCount64;
+
+    public Func<IReadOnlyList<AutoRect>> Monitors { get; init; } = () => [.. ScreenInfo.All.Select(screen => screen.Rect)];
 
     static ModifierKeys ReadModifiers()
     {
