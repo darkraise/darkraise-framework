@@ -60,6 +60,26 @@ public sealed class PresentedFrameCopyTests
     }
 
     [Fact]
+    public async Task AStaleFramePannedByAFraction_IsDrawnOnTheDevicePixelTheCheckerboardStartsOn()
+    {
+        var surface = NewSurface();
+        using var canvas = NewCanvas();
+        await using var document = NewDocument(surface);
+        canvas.KeepPresentedFrameCopy = true;
+        canvas.Workspace = document;
+        canvas.ApplyView(new CanvasViewState(1.0, new PointD(0, 0)));
+        surface.Frames!.Emit(FullFrame(Pixels(0x5A)));
+
+        // Panned 0.4 and 0.6 of a device pixel before the next frame arrives.
+        canvas.ApplyView(new CanvasViewState(1.0, new PointD(-0.4, -0.6)));
+        var ctx = Paint(canvas);
+
+        var image = Assert.Single(ctx.Images);
+        Assert.Equal((1f, 1f), (image.X, image.Y));
+        Assert.Equal((1f, 1f), (ctx.Fills[1].X, ctx.Fills[1].Y));
+    }
+
+    [Fact]
     public async Task WithoutTheCopy_TheContextStillDrawsNoFrame_AndAsksForNone()
     {
         var surface = NewSurface();

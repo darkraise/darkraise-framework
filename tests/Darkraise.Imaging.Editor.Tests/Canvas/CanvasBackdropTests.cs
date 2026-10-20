@@ -64,6 +64,21 @@ public sealed class CanvasBackdropTests
     }
 
     [Fact]
+    public async Task AtAFractionalPan_TheCheckerboardStartsOnTheDevicePixelThePictureDoes()
+    {
+        using var canvas = NewCanvas();
+        await using var document = NewDocument(new SizeI(400, 300));
+        canvas.Workspace = document;
+        // The document's edges fall at 200.4, 150.6, 600.4 and 450.6 device pixels; the frame shows it from the first
+        // whole pixel at or past each edge.
+        canvas.ApplyView(new CanvasViewState(1.0, new PointD(-200.4, -150.6)));
+
+        var fills = PaintContent(canvas).Fills;
+
+        Assert.Equal((201f, 151f, 400f, 300f), (fills[1].X, fills[1].Y, fills[1].W, fills[1].H));
+    }
+
+    [Fact]
     public void WithNoDocument_OnlyTheSurroundIsPainted()
     {
         using var canvas = NewCanvas();
@@ -172,6 +187,22 @@ public sealed class CanvasBackdropTests
         canvas.ViewOptions = () => new ViewSettings { PixelGrid = false };
 
         Assert.Empty(PaintForeground(canvas).Fills);
+    }
+
+    [Fact]
+    public async Task ThePixelGrid_StaysInsideThePicture_AtItsRightAndBottomEdges()
+    {
+        using var canvas = NewCanvas();
+        await using var document = NewDocument(new SizeI(50, 40));
+        canvas.Workspace = document;
+        // 1200 %: the picture is 600 x 480 device pixels from the corner, inside the 800 x 600 canvas.
+        canvas.ApplyView(new CanvasViewState(12.0, new PointD(0, 0)));
+
+        var fills = PaintForeground(canvas).Fills;
+
+        Assert.DoesNotContain(fills, f => f.X + f.W > 600f || f.Y + f.H > 480f);
+        Assert.Equal(50, fills.Count(f => f.W == 1f && f.H > 1f && IsDarkInk(f)));
+        Assert.Equal(40, fills.Count(f => f.H == 1f && f.W > 1f && IsDarkInk(f)));
     }
 
     [Fact]
