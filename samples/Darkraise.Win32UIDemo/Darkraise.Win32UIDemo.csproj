@@ -22,6 +22,10 @@
     <AdditionalFiles Include="**/*.draml" />
   </ItemGroup>
   <ItemGroup>
+    <!-- One PNG writer for both capture harnesses; the showcase links the same file. -->
+    <Compile Include="..\Shared\CapturePng.cs" Link="CapturePng.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- ViewModels/Views are discovered by reflection scanning, so the trimmer must keep
          this assembly's types (and their constructors) intact for NativeAOT runs. -->
     <TrimmerRootAssembly Include="Darkraise.Win32UIDemo" />
