@@ -1,3 +1,4 @@
+using System.Reflection;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Editor.Testing.Fakes;
@@ -594,6 +595,65 @@ public sealed class CompareLayoutTests
         canvas.HandleMouseUp(MouseButton.Left, 10, 20);
 
         Assert.Equal([new PointD(10, 20), new PointD(10, 20)], tool.Ups.Select(e => e.Physical));
+    }
+
+    /// <summary>A window at <paramref name="scale"/>, with no HWND, holding <paramref name="canvas"/>. The canvas reads
+    /// its DPI scale from this ancestor.</summary>
+    private static Window WindowAt(float scale, CanvasControl canvas)
+    {
+        var window = new Window();
+        typeof(Window)
+            .GetMethod("SetScalesForTest", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(window, [scale, 1f]);
+        window.Add(canvas);
+        return window;
+    }
+
+    [Fact]
+    public async Task SideBySide_AtOneAndAHalf_SpecsTheRightPane_AndMapsBothPanesOntoIt()
+    {
+        var surface = new FakeDocumentSurface();
+        using var canvas = NewCanvas();
+        using var window = WindowAt(1.5f, canvas);
+        await using var workspace = NewWorkspace(surface);
+        canvas.Workspace = workspace;
+        using var capture = NewCapture(canvas);
+        canvas.CompareCapture = capture;
+        var tool = new PointerLog();
+        canvas.ActiveTool = tool;
+
+        workspace.CompareView = DevelopCompareView.SideBySide;
+
+        Assert.Equal(new SizeI(600, 900), surface.Frames!.LastSpec!.Value.OutputPixels);
+
+        canvas.HandleMouseDown(MouseButton.Left, 410, 20);
+        canvas.HandleMouseUp(MouseButton.Left, 410, 20);
+        canvas.HandleMouseDown(MouseButton.Left, 10, 20);
+        canvas.HandleMouseUp(MouseButton.Left, 10, 20);
+
+        Assert.Equal([new PointD(15, 30), new PointD(15, 30)], tool.Downs.Select(e => e.Physical));
+    }
+
+    [Fact]
+    public async Task TheSplitDivider_AtOneAndAHalf_IsGrabbedAndDraggedInPhysicalPixels()
+    {
+        var surface = new FakeDocumentSurface();
+        using var canvas = NewCanvas();
+        using var window = WindowAt(1.5f, canvas);
+        await using var workspace = NewWorkspace(surface);
+        canvas.Workspace = workspace;
+        using var capture = NewCapture(canvas);
+        canvas.CompareCapture = capture;
+        workspace.CompareView = DevelopCompareView.Split;
+        var tool = new PointerLog();
+        canvas.ActiveTool = tool;
+
+        canvas.HandleMouseDown(MouseButton.Left, 400, 300);
+        canvas.HandleMouseMove(200, 300);
+        canvas.HandleMouseUp(MouseButton.Left, 200, 300);
+
+        Assert.Equal(0.25, canvas.CompareDivider, 6);
+        Assert.Empty(tool.Downs);
     }
 
     [Fact]
