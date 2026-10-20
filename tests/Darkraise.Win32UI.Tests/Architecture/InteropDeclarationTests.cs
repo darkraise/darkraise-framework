@@ -133,7 +133,6 @@ public sealed class InteropDeclarationTests
     // csharpier-ignore
     private static readonly string[] NameOrLastErrorSplitAllowlist =
     [
-        "USER32!GetMonitorInfo",
     ];
 
     // csharpier-ignore

@@ -119,25 +119,23 @@ internal struct WINDOWINFO
     public ushort WCreatorVersion;
 }
 
-[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+[StructLayout(LayoutKind.Sequential)]
 internal struct MONITORINFO
 {
-    public uint CbSize;
-    public RECT RcMonitor;
-    public RECT RcWork;
-    public uint DwFlags;
+    public uint cbSize;
+    public RECT rcMonitor;
+    public RECT rcWork;
+    public uint dwFlags;
 }
 
-[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-internal struct MONITORINFOEX
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct MONITORINFOEX
 {
-    public uint CbSize;
-    public RECT RcMonitor;
-    public RECT RcWork;
-    public uint DwFlags;
-
-    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
-    public string DeviceName;
+    public uint cbSize;
+    public RECT rcMonitor;
+    public RECT rcWork;
+    public uint dwFlags;
+    public fixed char szDevice[32];
 }
 
 [StructLayout(LayoutKind.Sequential)]
