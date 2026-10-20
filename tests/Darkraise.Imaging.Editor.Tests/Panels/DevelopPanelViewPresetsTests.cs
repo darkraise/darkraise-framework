@@ -4,8 +4,10 @@ using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Controls;
 using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Editor.Testing;
+using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.LayoutPrimitives;
+using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 using Xunit;
 
@@ -235,6 +237,69 @@ public sealed class DevelopPanelViewPresetsTests : IDisposable
 
         Assert.Null(Tile(host, "Mono").Thumbnail);
         Assert.Equal(20, Tile(host, "Punch").Thumbnail!.Bgra.Span[0]);
+    }
+
+    [Fact]
+    public async Task AThumbnailThatThrows_ReachesTheHostsErrorReporter()
+    {
+        _store.Save(TonePreset("Mono", 1));
+        var port = new ThumbnailDevelopPort { Thumbnail = _ => throw new InvalidOperationException("render failed") };
+        var host = new Panel();
+        var model = new DevelopPanelViewModel(port);
+        var presets = new DevelopPresetsViewModel(_store, model, DevelopPresetSourceKind.Any, _reported.Add);
+        using var attachment = DevelopPanelView.Attach(host, model, presets, _ => false, (_, _) => { });
+
+        await DevelopPanelView.PresetThumbnailsForTest(attachment);
+
+        var report = Assert.Single(_reported);
+        Assert.Contains("Mono", report, StringComparison.Ordinal);
+        Assert.Contains("render failed", report, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task InACollapsedGroup_NothingRenders_UntilATileIsPainted()
+    {
+        _store.Save(TonePreset("Mono", 1));
+        var port = new ThumbnailDevelopPort
+        {
+            Thumbnail = _ => new ThumbnailBitmap
+            {
+                Width = 1,
+                Height = 1,
+                Bgra = new byte[] { 10, 0, 0, 255 },
+                HasContent = true,
+            },
+        };
+        var group = new Collapsible { IsOpen = false };
+        var host = new Panel();
+        group.Content = host;
+        var model = new DevelopPanelViewModel(port);
+        var presets = new DevelopPresetsViewModel(_store, model, DevelopPresetSourceKind.Any, _reported.Add);
+        using var attachment = DevelopPanelView.Attach(host, model, presets, _ => false, (_, _) => { });
+        await DevelopPanelView.PresetThumbnailsForTest(attachment);
+
+        Assert.Empty(port.ThumbnailRequests);
+
+        group.IsOpen = true;
+        Tile(host, "Mono")
+            .PaintTile(
+                new RecordingDrawingContext(),
+                new Rectangle(0, 0, EditorMetrics.PresetTileLargeW, EditorMetrics.PresetTileImageH)
+            );
+        await DevelopPanelView.PresetThumbnailsForTest(attachment);
+
+        Assert.Single(port.ThumbnailRequests);
+        Assert.Equal(10, Tile(host, "Mono").Thumbnail!.Bgra.Span[0]);
+
+        // The picture was set inside the paint, which queues one more paint; that repaint starts no second load.
+        Tile(host, "Mono")
+            .PaintTile(
+                new RecordingDrawingContext(),
+                new Rectangle(0, 0, EditorMetrics.PresetTileLargeW, EditorMetrics.PresetTileImageH)
+            );
+        await DevelopPanelView.PresetThumbnailsForTest(attachment);
+
+        Assert.Single(port.ThumbnailRequests);
     }
 
     /// <summary>The renders are cancelled with the panel: the port's cancelled token ends the run, so the
