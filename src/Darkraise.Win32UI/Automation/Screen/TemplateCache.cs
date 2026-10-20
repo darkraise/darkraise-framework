@@ -1,8 +1,11 @@
+using Darkraise.Win32UI.Automation.Interop;
+using Microsoft.Win32.SafeHandles;
+
 namespace Darkraise.Win32UI.Automation.Screen;
 
 /// <summary>
-/// Decoded template images by full path, decoded again when the file's last-write time changes. At most 64 are kept;
-/// the least recently used goes first. Thread-safe.
+/// Decoded template images by the file a path names (short names expanded, links followed), decoded again when the
+/// file's last-write time changes. At most 64 are kept; the least recently used goes first. Thread-safe.
 /// </summary>
 /// <remarks>
 /// An unchanged file always gives the same <see cref="ImageData"/> instance, prepared once for the image matcher (its
@@ -38,11 +41,11 @@ internal sealed class TemplateStore(Func<string, ImageData> load, int capacity)
     public ImageData Get(string fullPath)
     {
         ArgumentNullException.ThrowIfNull(fullPath);
-        var path = Path.GetFullPath(fullPath);
+        var requested = Path.GetFullPath(fullPath);
         lock (_lock)
         {
             // Read under the lock, so a caller that saw an older time cannot replace an entry decoded for a newer one.
-            var lastWriteUtc = File.GetLastWriteTimeUtc(path);
+            var (path, lastWriteUtc) = Identify(requested);
             if (_entries.TryGetValue(path, out var node))
             {
                 _recent.Remove(node);
@@ -65,6 +68,40 @@ internal sealed class TemplateStore(Func<string, ImageData> load, int capacity)
             }
             return image;
         }
+    }
+
+    // The file a path names and its last-write time, both read through one handle, so a link reports its target.
+    static (string Path, DateTime LastWriteUtc) Identify(string path)
+    {
+        SafeFileHandle handle;
+        try
+        {
+            handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        }
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        {
+            throw new FileNotFoundException($"Template file not found: {path}", path, exception);
+        }
+        using (handle)
+            return (FinalPath(handle) ?? path, File.GetLastWriteTimeUtc(handle));
+    }
+
+    // GetFinalPathNameByHandle answers \\?\C:\dir\file or \\?\UNC\server\share\file; null when it cannot.
+    static string? FinalPath(SafeFileHandle handle)
+    {
+        var buffer = new char[260];
+        var length = NativeMethods.GetFinalPathNameByHandleW(handle, buffer, (uint)buffer.Length, 0);
+        if (length >= buffer.Length)
+        {
+            buffer = new char[length];
+            length = NativeMethods.GetFinalPathNameByHandleW(handle, buffer, (uint)buffer.Length, 0);
+        }
+        if (length == 0 || length >= buffer.Length)
+            return null;
+        var path = new string(buffer, 0, (int)length);
+        if (path.StartsWith(@"\\?\UNC\", StringComparison.Ordinal))
+            return @"\\" + path[8..];
+        return path.StartsWith(@"\\?\", StringComparison.Ordinal) ? path[4..] : path;
     }
 
     public void Clear()

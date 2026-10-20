@@ -21,8 +21,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and offscreen subtrees unless `VisibleOnly(false)`. `ImageMatch.Score` (0 to 1) rates a match by colour difference
   over the template's opaque pixels; `ImageFinder.Match` and `MatchAll` search an image by `minScore` with a
   half-size pre-pass and early abandon, and `Find`, `FindAll`, `Wait` and `WaitDisappear` gain `minScore` overloads.
-  `TemplateCache` keeps up to 64 decoded templates by path and last-write time. `ScreenCapture.CaptureVirtualScreen`
-  and `ScreenCapture.VirtualScreenRect` cover every monitor, and `CaptureVirtualScreen` throws
+  `TemplateCache` keeps up to 64 decoded templates by the file a path names (short names expanded, links followed)
+  and its last-write time. `ScreenCapture.CaptureVirtualScreen` and `ScreenCapture.VirtualScreenRect` cover every
+  monitor, and `CaptureVirtualScreen` throws
   `InvalidOperationException` when the copy fails instead of returning an empty image; `ImageData.SaveAsPng` writes an
   image as PNG.
 - `NodeGraph.BeginSelectionBatch` and `EndSelectionBatch` are public: a host that selects many nodes or edges in one go
