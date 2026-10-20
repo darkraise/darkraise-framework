@@ -92,6 +92,10 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     private readonly Dictionary<TreeNode, int> _flatIndex = new(ReferenceEqualityComparer.Instance);
     private TreeNode? _selectedNode;
     private int _hoveredIndex = -1;
+
+    // The node behind _hoveredIndex. A rebuild renumbers the flat list, so the index alone would
+    // silently name a different node; the reference is what HoveredNodeChanged reports.
+    private TreeNode? _hoveredNode;
     private readonly SmoothScroller _scroller = new();
     private int _contentHeight;
     private readonly ScrollbarPainter _scrollbar = new();
@@ -329,6 +333,60 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             return;
         _lastRaisedOffset = offset;
         ScrollChanged?.Invoke();
+        RefreshHoverAfterScroll();
+    }
+
+    // A scroll moves rows under a still pointer with no mouse move to say so. _mouseX/_mouseY survive a
+    // leave, so IsPointerWithin is what stops a pointer that already left from hovering a phantom row.
+    // After ScrollChanged, so a handler that closes on scroll sees the new row second.
+    private void RefreshHoverAfterScroll()
+    {
+        if (!IsPointerWithin || _mouseY < 0 || _scrollbar.IsDragging || _scrollbar.IsHovered)
+            return;
+        SetHoveredIndex(_reveal.FlatIndexAt(_mouseY + _scroller.Offset, ItemHeight, _flatNodes.Count));
+    }
+
+    /// <summary>
+    /// Raised when the node under the pointer changes: the pointer moved onto another row, off every
+    /// row or out of the tree (null), a scroll moved a different row under a pointer still inside the
+    /// tree, or a rebuild removed the hovered node (null). Never for a move within one row. A rebuild
+    /// that only renumbers the hovered node is silent. A scroll's change is raised after its
+    /// <see cref="ScrollChanged"/>, and can be raised from inside paint.
+    /// </summary>
+    public event Action<TreeNode?>? HoveredNodeChanged;
+
+    /// <summary>
+    /// The row of <paramref name="node"/> in this control's own coordinates under the current scroll
+    /// and folder slide — the space <see cref="Popover.AnchorRect"/> takes. Null when the node is not
+    /// in the flattened list or its row lies wholly outside the viewport.
+    /// </summary>
+    public Layout.Rectangle? RowBounds(TreeNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        int index = IndexOfFlat(node);
+        if (index < 0)
+            return null;
+        int border = ShowBorder ? 1 : 0;
+        int itemHeight = ItemHeight;
+        int y = border + _reveal.RowTop(index, itemHeight) - _scroller.Offset;
+        if (y + itemHeight <= border || y >= border + ViewHeight)
+            return null;
+        return new Layout.Rectangle(border, y, Math.Max(0, Width - 2 * border), itemHeight);
+    }
+
+    private void SetHoveredIndex(int index)
+    {
+        var node = index >= 0 && index < _flatNodes.Count ? _flatNodes[index] : null;
+        int resolved = node is null ? -1 : index;
+        if (resolved != _hoveredIndex)
+        {
+            _hoveredIndex = resolved;
+            Invalidate();
+        }
+        if (ReferenceEquals(node, _hoveredNode))
+            return;
+        _hoveredNode = node;
+        HoveredNodeChanged?.Invoke(node);
     }
 
     /// <summary>
@@ -983,6 +1041,15 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         foreach (var node in Nodes)
             FlattenNode(node, 0, -1);
 
+        if (_hoveredNode is not null)
+        {
+            int hovered = IndexOfFlat(_hoveredNode);
+            if (hovered < 0)
+                SetHoveredIndex(-1);
+            else
+                _hoveredIndex = hovered;
+        }
+
         var effectiveHeight = ItemHeight;
         _contentHeight = _flatNodes.Count * effectiveHeight;
         if (clamp)
@@ -1082,10 +1149,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         }
 
         if (newHovered != _hoveredIndex)
-        {
-            _hoveredIndex = newHovered;
-            Invalidate();
-        }
+            SetHoveredIndex(newHovered);
         else if (newHovered >= 0 && newHovered < _flatNodes.Count && _flatNodes[newHovered].Actions.Count > 0)
             Invalidate(); // moving within a row that shows hover actions: keep the chip highlight live
 
@@ -1102,11 +1166,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         if (_scrollbar.ClearHover())
             Invalidate();
 
-        if (_hoveredIndex != -1)
-        {
-            _hoveredIndex = -1;
-            Invalidate();
-        }
+        SetHoveredIndex(-1);
     }
 
     protected internal override void OnMouseDown(MouseButton button, int x, int y) =>
