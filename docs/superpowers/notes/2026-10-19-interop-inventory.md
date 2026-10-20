@@ -45,4 +45,28 @@ Captured on branch closeout-remaining (no source change from master) with `tools
 
 ## End-of-branch checks
 
+Task 130 (2026-10-20), branch closeout-remaining.
+
+Allowlists: all five were empty before removal (awk count 0 each); fields, `// csharpier-ignore` lines and `AssertMatchesAllowlist` replaced by `AssertNoOffenders`. Guard: 6 tests pass.
+
+Shown red (Debug, deliberate faults, reverted; `git diff --stat src` empty afterwards; guard 6/6 green again):
+- `EachNativeEntryPointHasOneDeclaringType`: `fact 1, one declaring type per entry point: [USER32!GetDC]`
+- `EachEntryPointHasOneNameAndOneLastErrorSetting`: `fact 2, one method name and one SetLastError setting per entry point: [USER32!SendMessage]`
+The other four passed.
+
+Build: `errors: 0  warnings: 0  exit: 0`. `tools/warnings.sh win32ui`: total 0, per-rule block identical to master (empty diff).
+Analyzers (IL2xxx/IL3xxx/SYSLIB10xx), master -> branch: IL2026 4 -> 4, IL2075 1 -> 1, IL3050 3 -> 3, SYSLIB1054 224 -> 104 (fewer, expected), SYSLIB1092 7 -> 7, SYSLIB1096 1 -> 1. No rule rose, no new rule.
+
+Public surface vs master: unfiltered diff 23 lines; filtered to Automation/AutomationApp/Core 20 lines; every filtered line is a removal of `Darkraise.Win32UI.Automation.Os.TrayIcon` or its members (`rg -v` prints nothing, exit 1; the `type` line carries a CR, so the check needs `\r?$`). The 3 other lines are additions outside those namespaces (`CheckerboardFill`, `IDrawingContext.FillCheckerboard`). No `Core.InputRouter` line. `git status --short tests` showed only InteropDeclarationTests.cs after the dump file was removed.
+
+Acceptance rg: forbidden-names search prints nothing (exit 1); `Imaging/Interop` folder test -> 1 (absent); struct count 5 (Core/NativeMethods.Comdlg32.cs 1, Core/NativeStructs.cs 4).
+
+Suite, Release, `tools/test.sh --project all -c Release --timeout 3600`, LFS corpus checked out (no exclusion): core 5917 total, 0 failed (18 skipped); win32ui 13432 total, 0 failed (1 skipped); editor 3492 tests in 11 shards, 0 failed; exit 0. `git diff --stat master..HEAD -- tests/assets` prints nothing.
+
+External builds (neither repo edited; `git status --short` empty in both):
+- ../darkfoto/darkfoto.sln: `errors: 0  warnings: 0  exit: 0`.
+- ../darkraise-modder/DarkraiseModder.slnx: FAILED, 1 error: `ImagingHost.cs(79,17): error CS0117: 'EditorSessionOptions' does not contain a definition for 'ShowDevelop'`. Not caused by this work: `ShowDevelop` is also gone on master (README "Upgrading a host that used ShowDevelop"), `EditorSessionOptions.cs` is not in `git diff --name-only master..HEAD`, and the type is unrelated to Win32 interop. The modder uses only `Automation.Input.Clipboard` from `Darkraise.Win32UI.Automation`; darkfoto uses none.
+
+Process check: `tools/orphans.ps1` -> no darkraise processes; build server shut down.
+
 ## Live checks
