@@ -347,7 +347,7 @@ public static class GitStaging
     }
 
     // "--" and ":(literal)<path>" arguments, at most PathspecArguments' inline limits per run.
-    private static IEnumerable<List<string>> InlinePathspecs(List<string> paths)
+    internal static IEnumerable<List<string>> InlinePathspecs(List<string> paths)
     {
         var pathspec = new List<string> { "--" };
         var characters = 0;
