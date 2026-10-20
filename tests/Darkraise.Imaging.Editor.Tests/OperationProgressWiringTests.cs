@@ -1,3 +1,6 @@
+using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.Reflection;
 using Darkraise.Imaging.Editor.Testing.Fakes;
 using Xunit;
 
@@ -63,5 +66,44 @@ public sealed class OperationProgressWiringTests
         using var scope = h.Session.Operations.Begin("Export", cancel: null, longRunning: true);
 
         Assert.False(piece.Visible);
+    }
+
+    /// <summary>How many progress pieces follow <paramref name="tracker"/>, read off its collection's own event.</summary>
+    internal static int TrackerFollowers(OperationTracker tracker) =>
+        (
+            (NotifyCollectionChangedEventHandler?)
+                typeof(ObservableCollection<RunningOperation>)
+                    .GetField(nameof(ObservableCollection<RunningOperation>.CollectionChanged), BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .GetValue(tracker.Running)
+        )
+            ?.GetInvocationList()
+            .Count(d => d.Target is OperationProgressSource) ?? 0;
+
+    [Fact]
+    public async Task AWorkspaceWhoseConstructorThrows_LeavesNothingFollowingTheTracker()
+    {
+        await using var h = new EditorTestHost();
+        ImageEditorWorkspace.FaultBeforeAttachForTest = _ => throw new InvalidOperationException("late fault");
+        try
+        {
+            Assert.Throws<InvalidOperationException>(() => new ImageEditorWorkspace(h.Session, h.Documents));
+        }
+        finally
+        {
+            ImageEditorWorkspace.FaultBeforeAttachForTest = null;
+        }
+
+        Assert.Equal(0, TrackerFollowers(h.Session.Operations));
+    }
+
+    [Fact]
+    public async Task WhenTheHostDrawsItsOwnProgress_TheOverlayHoldsNoPiece_AndNothingFollowsTheTracker()
+    {
+        await using var h = new EditorTestHost(drawOperationProgress: false);
+        var workspace = h.AddWorkspace();
+
+        Assert.False(h.Session.DrawOperationProgress);
+        Assert.Empty(workspace.CanvasHost.Overlay.Children.OfType<OperationProgressOverlay>());
+        Assert.Equal(0, TrackerFollowers(h.Session.Operations));
     }
 }
