@@ -29,18 +29,18 @@ internal static partial class NativeMethods
     internal static extern ulong GetTickCount64();
 
     // Global memory for clipboard
-    [DllImport("kernel32.dll", SetLastError = true)]
-    internal static extern nint GlobalAlloc(uint uFlags, nuint dwBytes);
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    internal static partial IntPtr GlobalAlloc(uint uFlags, nuint dwBytes);
 
-    [DllImport("kernel32.dll", SetLastError = true)]
-    internal static extern nint GlobalFree(nint hMem);
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    internal static partial IntPtr GlobalLock(IntPtr hMem);
 
-    [DllImport("kernel32.dll", SetLastError = true)]
-    internal static extern nint GlobalLock(nint hMem);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
+    [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool GlobalUnlock(nint hMem);
+    internal static partial bool GlobalUnlock(IntPtr hMem);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    internal static partial IntPtr GlobalFree(IntPtr hMem);
 
     [DllImport("kernel32.dll")]
     internal static extern nuint GlobalSize(nint hMem);
