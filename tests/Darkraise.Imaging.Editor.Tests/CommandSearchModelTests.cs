@@ -185,7 +185,10 @@ public sealed class CommandSearchModelTests
         var zoomIn = Entry("ZoomIn", CommandSearchGroup.Commands, "Zoom In");
         var invert = Entry("InvertSelection", CommandSearchGroup.Commands, "Invert");
 
-        Assert.Equal(["Invert"], CommandSearchModel.Rank("   ", [zoomIn, invert], ["InvertSelection"]).Select(r => r.Entry.Title));
+        Assert.Equal(
+            ["Invert"],
+            CommandSearchModel.Rank("   ", [zoomIn, invert], ["InvertSelection"]).Select(r => r.Entry.Title)
+        );
         Assert.Empty(CommandSearchModel.Rank(" ", [zoomIn, invert], []));
     }
 
