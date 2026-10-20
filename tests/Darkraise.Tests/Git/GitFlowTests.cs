@@ -1,0 +1,213 @@
+using Darkraise.Git.Errors;
+using Darkraise.Git.Execution;
+using Darkraise.Git.Flow;
+using Darkraise.Git.Layout;
+
+namespace Darkraise.Tests.Git;
+
+public sealed class GitFlowTests : IDisposable
+{
+    private static readonly FlowConfig Classic = new("main", "develop", "feature/", "release/", "hotfix/", "v");
+
+    private readonly GitTestEnvironment _environment = new();
+
+    // A repository with one commit on main and git-flow initialized; develop starts at main.
+    private async Task<(string Repository, RepositoryLayout Layout)> InitAsync()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "app.txt", "1.0\n", "initial");
+        var open = await RepositoryLocator.OpenAsync(_environment.Runner, repository);
+        Assert.True(open.Success, open.Message);
+        var init = await GitFlow.InitAsync(_environment.Runner, open.Layout, Classic);
+        Assert.True(init.Success, init.Run.StandardError);
+        return (repository, open.Layout);
+    }
+
+    private Task<string> GitAsync(string repository, params string[] arguments) => _environment.GitAsync(repository, arguments);
+
+    private async Task<string[]> ParentsAsync(string repository, string revision) =>
+        (await GitAsync(repository, "rev-list", "--no-walk", "--parents", revision)).Split(' ')[1..];
+
+    private async Task<bool> BranchExistsAsync(string repository, string branch) =>
+        (await GitAsync(repository, "branch", "--list", branch)).Length > 0;
+
+    [Fact]
+    public async Task A_feature_with_several_commits_finishes_as_a_merge_commit_on_develop()
+    {
+        var (repository, layout) = await InitAsync();
+
+        var started = await GitFlow.StartAsync(_environment.Runner, layout, FlowBranchKind.Feature, "login");
+        Assert.True(started.Success, started.Run.StandardError);
+        Assert.Equal("feature/login", await GitAsync(repository, "branch", "--show-current"));
+        await _environment.CommitFileAsync(repository, "login.txt", "1\n", "login one");
+        var tip = await _environment.CommitFileAsync(repository, "login.txt", "2\n", "login two");
+
+        var finished = await GitFlow.FinishAsync(_environment.Runner, layout, FlowBranchKind.Feature, "login", false, "ignored");
+
+        Assert.True(finished.Success, finished.Run.StandardError);
+        Assert.Equal("develop", await GitAsync(repository, "branch", "--show-current"));
+        var parents = await ParentsAsync(repository, "develop");
+        Assert.Equal(2, parents.Length);
+        Assert.Equal(tip, parents[1]);
+        Assert.Equal(
+            "Merge branch 'feature/login' into develop",
+            await GitAsync(repository, "log", "-1", "--format=%s", "develop")
+        );
+        Assert.False(await BranchExistsAsync(repository, "feature/login"));
+        Assert.Equal("", await GitAsync(repository, "tag", "--list"));
+    }
+
+    [Fact]
+    public async Task A_single_commit_feature_fast_forwards_and_can_keep_its_branch()
+    {
+        var (repository, layout) = await InitAsync();
+        Assert.True((await GitFlow.StartAsync(_environment.Runner, layout, FlowBranchKind.Feature, "tiny")).Success);
+        var tip = await _environment.CommitFileAsync(repository, "tiny.txt", "tiny\n", "tiny");
+
+        var finished = await GitFlow.FinishAsync(_environment.Runner, layout, FlowBranchKind.Feature, "tiny", true, null);
+
+        Assert.True(finished.Success, finished.Run.StandardError);
+        Assert.Equal(tip, await GitAsync(repository, "rev-parse", "develop"));
+        Assert.True(await BranchExistsAsync(repository, "feature/tiny"));
+    }
+
+    [Fact]
+    public async Task A_release_merges_into_main_and_develop_and_tags_main()
+    {
+        var (repository, layout) = await InitAsync();
+        await GitAsync(repository, "switch", "-q", "develop");
+        await _environment.CommitFileAsync(repository, "work.txt", "work\n", "develop work");
+
+        var started = await GitFlow.StartAsync(_environment.Runner, layout, FlowBranchKind.Release, "1.1");
+        var second = await GitFlow.StartAsync(_environment.Runner, layout, FlowBranchKind.Release, "1.2");
+        Assert.True(started.Success, started.Run.StandardError);
+        Assert.Equal("There is already a release branch 'release/1.1'; finish it first.", second.Run.StandardError);
+        var bump = await _environment.CommitFileAsync(repository, "app.txt", "1.1\n", "bump to 1.1");
+
+        var finished = await GitFlow.FinishAsync(
+            _environment.Runner,
+            layout,
+            FlowBranchKind.Release,
+            "1.1",
+            false,
+            "Release 1.1\n\nPhát hành"
+        );
+
+        Assert.True(finished.Success, finished.Run.StandardError);
+        var mainParents = await ParentsAsync(repository, "main");
+        Assert.Equal(2, mainParents.Length);
+        Assert.Equal(bump, mainParents[1]);
+        Assert.Equal("tag", await GitAsync(repository, "cat-file", "-t", "v1.1"));
+        Assert.Equal(await GitAsync(repository, "rev-parse", "main"), await GitAsync(repository, "rev-parse", "v1.1^{commit}"));
+        Assert.Equal("Release 1.1\n\nPhát hành", await GitAsync(repository, "tag", "-l", "--format=%(contents)", "v1.1"));
+        var developParents = await ParentsAsync(repository, "develop");
+        Assert.Equal((2, bump), (developParents.Length, developParents[1]));
+        Assert.Equal("develop", await GitAsync(repository, "branch", "--show-current"));
+        Assert.False(await BranchExistsAsync(repository, "release/1.1"));
+    }
+
+    [Fact]
+    public async Task A_hotfix_starts_from_main_and_its_tag_message_defaults_to_the_tag_name()
+    {
+        var (repository, layout) = await InitAsync();
+        await GitAsync(repository, "switch", "-q", "develop");
+        var developWork = await _environment.CommitFileAsync(repository, "work.txt", "work\n", "develop work");
+
+        Assert.True((await GitFlow.StartAsync(_environment.Runner, layout, FlowBranchKind.Hotfix, "1.0.1")).Success);
+        Assert.Equal(await GitAsync(repository, "rev-parse", "main"), await GitAsync(repository, "rev-parse", "HEAD"));
+        Assert.Contains(
+            "already a hotfix branch",
+            (await GitFlow.StartAsync(_environment.Runner, layout, FlowBranchKind.Hotfix, "1.0.2")).Run.StandardError
+        );
+        var fix = await _environment.CommitFileAsync(repository, "app.txt", "1.0.1\n", "fix");
+
+        var finished = await GitFlow.FinishAsync(_environment.Runner, layout, FlowBranchKind.Hotfix, "1.0.1", false, null);
+
+        Assert.True(finished.Success, finished.Run.StandardError);
+        Assert.Equal("v1.0.1", await GitAsync(repository, "tag", "-l", "--format=%(contents)", "v1.0.1"));
+        await GitAsync(repository, "merge-base", "--is-ancestor", fix, "main");
+        await GitAsync(repository, "merge-base", "--is-ancestor", fix, "develop");
+        await GitAsync(repository, "merge-base", "--is-ancestor", developWork, "develop");
+        // develop's own work stays off main.
+        var leaked = await _environment.Runner.RunAsync(new GitInvocation(repository, ["cat-file", "-e", "main:work.txt"]));
+        Assert.NotEqual(0, leaked.ExitCode);
+    }
+
+    [Fact]
+    public async Task Finishing_is_refused_with_local_changes_or_a_missing_branch()
+    {
+        var (repository, layout) = await InitAsync();
+        Assert.True((await GitFlow.StartAsync(_environment.Runner, layout, FlowBranchKind.Feature, "dirty")).Success);
+        await _environment.CommitFileAsync(repository, "f.txt", "f\n", "feature");
+        await File.WriteAllTextAsync(Path.Combine(repository, "app.txt"), "edited\n");
+
+        var dirty = await GitFlow.FinishAsync(_environment.Runner, layout, FlowBranchKind.Feature, "dirty", false, null);
+        await GitAsync(repository, "checkout", "--", "app.txt");
+        var missing = await GitFlow.FinishAsync(_environment.Runner, layout, FlowBranchKind.Release, "9.9", false, null);
+
+        Assert.Equal("Commit or stash your changes before finishing 'feature/dirty'.", dirty.Run.StandardError);
+        Assert.Equal(GitErrorKind.Unknown, dirty.Error);
+        Assert.Equal("feature/dirty", await GitAsync(repository, "branch", "--show-current"));
+        Assert.Equal("The branch 'release/9.9' does not exist.", missing.Run.StandardError);
+        Assert.Equal(GitErrorKind.Unknown, missing.Error);
+    }
+
+    [Fact]
+    public async Task A_finish_stopped_by_a_conflict_completes_when_called_again()
+    {
+        var (repository, layout) = await InitAsync();
+        Assert.True((await GitFlow.StartAsync(_environment.Runner, layout, FlowBranchKind.Release, "2.0")).Success);
+        await _environment.CommitFileAsync(repository, "notes.txt", "release notes\n", "release notes");
+        await GitAsync(repository, "switch", "-q", "develop");
+        await _environment.CommitFileAsync(repository, "notes.txt", "develop notes\n", "develop notes");
+        await GitAsync(repository, "switch", "-q", "release/2.0");
+
+        var stopped = await GitFlow.FinishAsync(_environment.Runner, layout, FlowBranchKind.Release, "2.0", false, "Release 2.0");
+
+        Assert.Equal(GitErrorKind.Conflict, stopped.Error);
+        Assert.Equal("develop", await GitAsync(repository, "branch", "--show-current"));
+        Assert.Equal("v2.0", await GitAsync(repository, "tag", "--list"));
+        await File.WriteAllTextAsync(Path.Combine(repository, "notes.txt"), "merged notes\n");
+        await GitAsync(repository, "add", "notes.txt");
+        await GitAsync(repository, "commit", "-q", "--no-edit");
+
+        var resumed = await GitFlow.FinishAsync(_environment.Runner, layout, FlowBranchKind.Release, "2.0", false, "Release 2.0");
+
+        Assert.True(resumed.Success, resumed.Run.StandardError);
+        Assert.Equal("v2.0", await GitAsync(repository, "tag", "--list"));
+        Assert.False(await BranchExistsAsync(repository, "release/2.0"));
+        Assert.Equal("merged notes\n", await File.ReadAllTextAsync(Path.Combine(repository, "notes.txt")));
+    }
+
+    [Fact]
+    public async Task A_version_tag_already_on_another_commit_stops_the_finish_before_any_change()
+    {
+        var (repository, layout) = await InitAsync();
+        var mainTip = await GitAsync(repository, "rev-parse", "main");
+        await GitAsync(repository, "tag", "v3.0");
+        Assert.True((await GitFlow.StartAsync(_environment.Runner, layout, FlowBranchKind.Release, "3.0")).Success);
+        await _environment.CommitFileAsync(repository, "app.txt", "3.0\n", "bump to 3.0");
+
+        var refused = await GitFlow.FinishAsync(_environment.Runner, layout, FlowBranchKind.Release, "3.0", false, null);
+
+        Assert.Equal("The tag 'v3.0' already exists on another commit.", refused.Run.StandardError);
+        Assert.Equal(mainTip, await GitAsync(repository, "rev-parse", "main"));
+        Assert.Equal("release/3.0", await GitAsync(repository, "branch", "--show-current"));
+        Assert.True(await BranchExistsAsync(repository, "release/3.0"));
+    }
+
+    [Fact]
+    public async Task Starting_without_git_flow_is_an_error()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "a.txt", "a\n", "first");
+        var open = await RepositoryLocator.OpenAsync(_environment.Runner, repository);
+        Assert.True(open.Success, open.Message);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            GitFlow.StartAsync(_environment.Runner, open.Layout, FlowBranchKind.Feature, "x")
+        );
+    }
+
+    public void Dispose() => _environment.Dispose();
+}
