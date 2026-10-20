@@ -353,9 +353,7 @@ internal sealed class FloatTransformCommand(FloatingPixels floating, Matrix3x2D 
         );
         selection = selection with
         {
-            Active = empty
-                ? SelectionState.None
-                : SelectionState.FromMask(movedCoverage, ctx.NextSelectionVersion()),
+            Active = empty ? SelectionState.None : SelectionState.FromMask(movedCoverage, ctx.NextSelectionVersion()),
         };
 
         // Pixels change only where the lift was cut and where the resampled float landed; the source
