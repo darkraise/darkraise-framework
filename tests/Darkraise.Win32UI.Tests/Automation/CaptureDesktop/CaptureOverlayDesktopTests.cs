@@ -71,6 +71,20 @@ public sealed class CaptureOverlayDesktopTests : IAsyncDisposable
         }
     }
 
+    sealed class PressThrowingGesture(CaptureContext context) : CaptureGesture<PickedPoint>(context)
+    {
+        public override CaptureScene Scene => CaptureScene.Empty;
+
+        public override void LeftDown(AutoPoint point) => throw new InvalidOperationException("press failed");
+    }
+
+    sealed class ReleaseThrowingGesture(CaptureContext context) : CaptureGesture<PickedPoint>(context)
+    {
+        public override CaptureScene Scene => CaptureScene.Empty;
+
+        public override void LeftUp(AutoPoint point) => throw new InvalidOperationException("release failed");
+    }
+
     sealed class SceneGesture(CaptureContext context, CaptureScene scene) : CaptureGesture<PickedPoint>(context)
     {
         public ImageData Snapshot => Context.Snapshot;
@@ -198,6 +212,60 @@ public sealed class CaptureOverlayDesktopTests : IAsyncDisposable
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => pick.WaitAsync(Five, Token));
         Assert.Equal("gesture failed", error.Message);
         Assert.False(NativeMethods.IsWindow(await _shown.Task));
+    }
+
+    [Fact]
+    public async Task AnExceptionWhileAButtonIsHeld_ClosesOnlyAfterItsRelease()
+    {
+        CaptureOverlay.ShownForTest = (window, _) =>
+        {
+            Post(window, NativeConstants.WM_LBUTTONDOWN, 30, 40);
+            _shown.TrySetResult(window);
+        };
+        var pick = Run<PickedPoint>(context => new PressThrowingGesture(context));
+        var window = await _shown.Task.WaitAsync(Five, Token);
+        await Task.Delay(300, Token);
+        Assert.False(pick.IsCompleted);
+        Assert.True(NativeMethods.IsWindow(window));
+        Post(window, NativeConstants.WM_LBUTTONUP, 30, 40);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => pick.WaitAsync(Five, Token));
+        Assert.Equal("press failed", error.Message);
+        Assert.False(NativeMethods.IsWindow(window));
+    }
+
+    [Fact]
+    public async Task AnExceptionInTheRelease_StillClosesTheOverlay()
+    {
+        CaptureOverlay.ShownForTest = (window, _) =>
+        {
+            Post(window, NativeConstants.WM_LBUTTONDOWN, 30, 40);
+            Post(window, NativeConstants.WM_LBUTTONUP, 30, 40);
+            _shown.TrySetResult(window);
+        };
+        var pick = Run<PickedPoint>(context => new ReleaseThrowingGesture(context));
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => pick.WaitAsync(Five, Token));
+        Assert.Equal("release failed", error.Message);
+        Assert.False(NativeMethods.IsWindow(await _shown.Task));
+    }
+
+    [Fact]
+    public async Task TheOverlay_PaintsWithThePaletteItWasGiven()
+    {
+        var primary = PerMonitorV2.Run(() => ScreenInfo.Primary.Rect);
+        var highlight = AutoRect.FromXYWH(primary.Left + 100, primary.Top + 100, 60, 40);
+        var palette = CapturePalette.Fallback with { Highlight = 0x000000FF };
+        var pick = CaptureOverlay.RunAsync<PickedPoint>(
+            context => new SceneGesture(context, new CaptureScene(highlight, null, [], false)),
+            palette,
+            _cancellation.Token
+        );
+        _picks.Add(pick);
+        await _shown.Task.WaitAsync(Five, Token);
+        await Task.Delay(500, Token);
+        var edge = PerMonitorV2.Run(() =>
+            ScreenCapture.CaptureScreen(AutoRect.FromXYWH(highlight.Left, highlight.Top + 20, 1, 1))[0, 0]
+        );
+        Assert.Equal(0xFF0000u, edge & 0xFFFFFF);
     }
 
     [Fact]

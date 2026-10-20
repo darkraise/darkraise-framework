@@ -11,8 +11,8 @@ namespace Darkraise.Win32UI.Automation.Capture;
 /// snapshot taken before it appeared and forwarding the mouse and keys to a gesture, which decides the result.
 /// </summary>
 /// <remarks>
-/// A button press takes mouse capture until its release, and a pick or a cancel destroys the window only after the
-/// release has been handled, so no press or release reaches a window beneath.
+/// A button press takes mouse capture until its release, and a pick, a cancel or a fault destroys the window only after
+/// the release has been handled, so no press or release reaches a window beneath.
 /// </remarks>
 internal sealed unsafe class CaptureOverlay : IDisposable
 {
@@ -35,7 +35,7 @@ internal sealed unsafe class CaptureOverlay : IDisposable
     static CaptureOverlay? t_current;
 
     readonly ConcurrentQueue<Action> _posted = new();
-    readonly CapturePalette _palette = CapturePalette.Current;
+    readonly CapturePalette _palette;
     CaptureGesture? _gesture;
     nint _window;
     AutoRect _screen;
@@ -55,7 +55,7 @@ internal sealed unsafe class CaptureOverlay : IDisposable
     bool _cancelled;
     Exception? _error;
 
-    CaptureOverlay() { }
+    CaptureOverlay(CapturePalette palette) => _palette = palette;
 
     /// <summary>Called on the overlay thread once it is shown, with its window and whether it holds the keyboard.</summary>
     internal static Action<nint, bool>? ShownForTest { get; set; }
@@ -73,6 +73,19 @@ internal sealed unsafe class CaptureOverlay : IDisposable
     )
         where T : class
     {
+        // Read here, on the caller's thread: the theme is initialised and changed there, and nothing orders those
+        // writes before a read on the overlay's thread; starting that thread publishes this copy to it.
+        return RunAsync(createGesture, CapturePalette.Current, cancellationToken);
+    }
+
+    /// <summary>Shows the overlay as the overload without a palette does, painting with <paramref name="palette"/>.</summary>
+    internal static Task<T?> RunAsync<T>(
+        Func<CaptureContext, CaptureGesture<T>> createGesture,
+        CapturePalette palette,
+        CancellationToken cancellationToken
+    )
+        where T : class
+    {
         if (cancellationToken.IsCancellationRequested)
             return Task.FromResult<T?>(null);
         var completion = new TaskCompletionSource<T?>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -82,7 +95,7 @@ internal sealed unsafe class CaptureOverlay : IDisposable
             CaptureOverlay overlay;
             try
             {
-                overlay = new CaptureOverlay();
+                overlay = new CaptureOverlay(palette);
             }
             catch (Exception exception)
             {
@@ -217,7 +230,8 @@ internal sealed unsafe class CaptureOverlay : IDisposable
         catch (Exception exception)
         {
             overlay._error ??= exception;
-            _ = NativeMethods.DestroyWindow(window);
+            // Destroying the window now would send a held button's release to the window beneath; Close waits for it.
+            overlay.Close();
             return 0;
         }
     }
@@ -258,9 +272,16 @@ internal sealed unsafe class CaptureOverlay : IDisposable
                 break;
             case NativeConstants.WM_LBUTTONUP:
                 _cursor = Point(lParam);
-                if (!_closing)
-                    _gesture!.LeftUp(_cursor);
-                Release(LeftButton);
+                try
+                {
+                    if (!_closing)
+                        _gesture!.LeftUp(_cursor);
+                }
+                finally
+                {
+                    // Released even when the gesture throws, or the close that waits for this release never comes.
+                    Release(LeftButton);
+                }
                 break;
             case NativeConstants.WM_RBUTTONDOWN:
                 Press(RightButton);
@@ -403,16 +424,16 @@ internal sealed unsafe class CaptureOverlay : IDisposable
         UseFont(dpi);
         var padding = Scale(CardPadding, dpi);
         var side = scene.Magnifier ? CaptureGeometry.MagnifierSide * CaptureGeometry.MagnifierZoom : 0;
-        var width = side;
+        var widest = 0;
         var lineHeight = 0;
         foreach (var line in scene.Card)
         {
             var (lineWidth, height) = Measure(line);
-            width = Math.Max(width, lineWidth);
+            widest = Math.Max(widest, lineWidth);
             lineHeight = Math.Max(lineHeight, height);
         }
         // A long path would push the card off its monitor; DrawCard ends a cut line with an ellipsis.
-        width = Math.Min(width, monitor.Rect.Width - 2 * padding);
+        var width = CaptureGeometry.CardContentWidth(side, widest, monitor.Rect.Width, padding);
         var gap = side > 0 && scene.Card.Count > 0 ? padding : 0;
         var card = CaptureGeometry.CardRect(
             cursor,
