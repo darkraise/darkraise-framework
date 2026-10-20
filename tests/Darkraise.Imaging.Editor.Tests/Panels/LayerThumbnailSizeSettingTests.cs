@@ -120,31 +120,10 @@ public sealed class LayerThumbnailSizeSettingTests
     {
         var settings = new CountingSettingsStore();
         var posted = new List<Action>();
-        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
-        using var window = new Window();
-        var host = new EditorHost
-        {
-            Settings = settings,
-            ReportError = _ => { },
-            ReportWarning = _ => { },
-            PickExportPath = (_, _, _) => Task.FromResult<string?>(null),
-            DialogHost = () => window,
-            PerformLayout = () => { },
-            FocusedControl = () => null,
-            IsModalOpen = () => false,
-            Post = posted.Add,
-        };
-        using var session = ImageEditorSession.Create(
-            engine,
-            host,
-            new EditorSessionOptions
-            {
-                Clipboard = new ClipboardService(new FakeClipboardTransport(), new FakeClipboardPort()),
-                Features = EditorFeatures.All & ~EditorFeatures.Develop,
-            }
-        );
+        var (engine, window, session) = NewPostRecordingSession(settings, posted);
+        await using var _ = engine;
+        using var __ = window;
+        using var ___ = session;
         int before = settings.Subscribers;
         var workspace = new ImageEditorWorkspace(session, new FakeEditorDocuments());
         Assert.True(settings.Subscribers > before);
@@ -163,31 +142,10 @@ public sealed class LayerThumbnailSizeSettingTests
     {
         var settings = new CountingSettingsStore();
         var posted = new List<Action>();
-        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
-            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
-        );
-        using var window = new Window();
-        var host = new EditorHost
-        {
-            Settings = settings,
-            ReportError = _ => { },
-            ReportWarning = _ => { },
-            PickExportPath = (_, _, _) => Task.FromResult<string?>(null),
-            DialogHost = () => window,
-            PerformLayout = () => { },
-            FocusedControl = () => null,
-            IsModalOpen = () => false,
-            Post = posted.Add,
-        };
-        using var session = ImageEditorSession.Create(
-            engine,
-            host,
-            new EditorSessionOptions
-            {
-                Clipboard = new ClipboardService(new FakeClipboardTransport(), new FakeClipboardPort()),
-                Features = EditorFeatures.All & ~EditorFeatures.Develop,
-            }
-        );
+        var (engine, window, session) = NewPostRecordingSession(settings, posted);
+        await using var _ = engine;
+        using var __ = window;
+        using var ___ = session;
         using var workspace = new ImageEditorWorkspace(session, new FakeEditorDocuments());
         posted.Clear();
 
@@ -200,6 +158,43 @@ public sealed class LayerThumbnailSizeSettingTests
 
         settings.Update(s => s with { LayerThumbnailSize = LayerThumbnailSize.Large });
         Assert.Equal(afterTheChange, posted.Count);
+    }
+
+    /// <summary>
+    /// A session over <paramref name="settings"/> whose host records what it posts in <paramref name="posted"/> instead
+    /// of running it, on a window that is never shown. The caller disposes all three, the engine last.
+    /// </summary>
+    private static (EngineRuntime Engine, Window Window, ImageEditorSession Session) NewPostRecordingSession(
+        IEditorSettingsStore settings,
+        List<Action> posted
+    )
+    {
+        var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
+        var window = new Window();
+        var host = new EditorHost
+        {
+            Settings = settings,
+            ReportError = _ => { },
+            ReportWarning = _ => { },
+            PickExportPath = (_, _, _) => Task.FromResult<string?>(null),
+            DialogHost = () => window,
+            PerformLayout = () => { },
+            FocusedControl = () => null,
+            IsModalOpen = () => false,
+            Post = posted.Add,
+        };
+        var session = ImageEditorSession.Create(
+            engine,
+            host,
+            new EditorSessionOptions
+            {
+                Clipboard = new ClipboardService(new FakeClipboardTransport(), new FakeClipboardPort()),
+                Features = EditorFeatures.All & ~EditorFeatures.Develop,
+            }
+        );
+        return (engine, window, session);
     }
 
     [Fact]
