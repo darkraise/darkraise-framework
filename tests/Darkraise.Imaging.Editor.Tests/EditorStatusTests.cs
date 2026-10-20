@@ -53,7 +53,12 @@ public sealed class EditorStatusTests
         status.Modifiers = KeyModifiers.Shift;
 
         Assert.Equal(
-            [nameof(EditorStatus.Hint), nameof(EditorStatus.Hint), nameof(EditorStatus.Modifiers), nameof(EditorStatus.Modifiers)],
+            [
+                nameof(EditorStatus.Hint),
+                nameof(EditorStatus.Hint),
+                nameof(EditorStatus.Modifiers),
+                nameof(EditorStatus.Modifiers),
+            ],
             raised
         );
         Assert.Equal(KeyModifiers.Shift, status.Modifiers);

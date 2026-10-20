@@ -540,10 +540,7 @@ public sealed class PanelRegionTests
         );
 
         Assert.Null(region.LayersTabs);
-        Assert.Equal(
-            ["Develop", "Color", "History"],
-            region.Groups.Children.Cast<Collapsible>().Select(g => g.Title)
-        );
+        Assert.Equal(["Develop", "Color", "History"], region.Groups.Children.Cast<Collapsible>().Select(g => g.Title));
         Assert.False(region.HistoryGroup.IsOpen);
         Assert.True(region.ColorGroup.IsOpen);
     }
@@ -557,10 +554,7 @@ public sealed class PanelRegionTests
 
         Assert.DoesNotContain(region.HistogramGroup, region.Groups.Children);
         Assert.DoesNotContain(region.LayersGroup, region.Groups.Children);
-        Assert.Equal(
-            ["Develop", "History", "Color"],
-            region.Groups.Children.Cast<Collapsible>().Select(g => g.Title)
-        );
+        Assert.Equal(["Develop", "History", "Color"], region.Groups.Children.Cast<Collapsible>().Select(g => g.Title));
     }
 
     [Fact]
@@ -584,11 +578,7 @@ public sealed class PanelRegionTests
         var layout = new PanelLayoutController(store, [.. EveryPanel.Where(id => EditorFeatureMap.IsPanelEnabled(id, features))]);
 
         Assert.Equal<string>(
-            [
-                PanelRegionView.DevelopPanelId,
-                PanelRegionView.ColorPanelId,
-                PanelRegionView.HistoryPanelId,
-            ],
+            [PanelRegionView.DevelopPanelId, PanelRegionView.ColorPanelId, PanelRegionView.HistoryPanelId],
             layout.Order
         );
     }
@@ -796,7 +786,11 @@ public sealed class PanelRegionTests
 
     private static void PressStrip(PanelTabStrip strip, MouseButton button, int x) =>
         typeof(PanelTabStrip)
-            .GetMethod("OnMouseDown", BindingFlags.Instance | BindingFlags.NonPublic, [typeof(MouseButton), typeof(int), typeof(int)])!
+            .GetMethod(
+                "OnMouseDown",
+                BindingFlags.Instance | BindingFlags.NonPublic,
+                [typeof(MouseButton), typeof(int), typeof(int)]
+            )!
             .Invoke(strip, [button, x, 12]);
 
     [Fact]
