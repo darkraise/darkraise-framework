@@ -221,6 +221,28 @@ public class NodeGraphKeyboardTests
         Assert.Equal(selectionBefore, graph.SelectedNodes);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ACancelFromOutsideEndsAMarqueeWithoutCommitting(bool captureLost)
+    {
+        var graph = TwoConnected();
+        graph.SelectNode(graph.Nodes["a"]!);
+        var selectionBefore = graph.SelectedNodes.ToArray();
+
+        graph.BeginMarqueeForTests(0, 0);
+        graph.OnMouseMove(800, 600);
+        if (captureLost)
+            graph.OnMouseCaptureLost();
+        else
+            graph.CancelGesture();
+        graph.OnMouseUp(MouseButton.Left, 800, 600);
+
+        Assert.Equal(selectionBefore, graph.SelectedNodes);
+        Assert.False(graph.HasMouseCapture);
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+    }
+
     [Fact]
     public void DeleteDuringAConnection_CancelsTheGestureWithoutADanglingEdge()
     {
