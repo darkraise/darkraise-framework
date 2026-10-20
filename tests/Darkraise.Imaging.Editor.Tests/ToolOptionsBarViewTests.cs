@@ -889,10 +889,7 @@ public class ToolOptionsBarViewTests
             ["Single view", "Split before and after", "Before and after side by side"],
             (List<string?>)Field("_tooltips")!
         );
-        Assert.Equal(
-            [IconKind.Square, IconKind.SquareSplitHorizontal, IconKind.Columns2],
-            (List<IconKind?>)Field("_icons")!
-        );
+        Assert.Equal([IconKind.Square, IconKind.SquareSplitHorizontal, IconKind.Columns2], (List<IconKind?>)Field("_icons")!);
     }
 
     [Fact]
