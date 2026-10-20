@@ -12,65 +12,81 @@ public static class TemplateCache
 {
     internal const int Capacity = 64;
 
-    sealed record Entry(string Path, DateTime LastWriteUtc, ImageData Image);
-
-    static readonly Lock s_lock = new();
-    static readonly Dictionary<string, LinkedListNode<Entry>> s_entries = new(StringComparer.OrdinalIgnoreCase);
-    static readonly LinkedList<Entry> s_recent = new();
+    static readonly TemplateStore s_store = new(ImageLoader.LoadFromFile, Capacity);
 
     /// <summary>The decoded image of the template file at <paramref name="fullPath"/>.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="fullPath"/> is null.</exception>
     /// <exception cref="FileNotFoundException">There is no file at <paramref name="fullPath"/>.</exception>
     /// <exception cref="InvalidOperationException">The file is not an image <see cref="ImageLoader"/> can decode.</exception>
-    public static ImageData Get(string fullPath)
+    public static ImageData Get(string fullPath) => s_store.Get(fullPath);
+
+    /// <summary>Forgets every cached template.</summary>
+    public static void Clear() => s_store.Clear();
+
+    internal static int CountForTest => s_store.CountForTest;
+}
+
+/// <summary><see cref="TemplateCache"/>'s store, with its loader and capacity passed in so a test can run its own.</summary>
+internal sealed class TemplateStore(Func<string, ImageData> load, int capacity)
+{
+    sealed record Entry(string Path, DateTime LastWriteUtc, ImageData Image);
+
+    readonly Lock _lock = new();
+    readonly Dictionary<string, LinkedListNode<Entry>> _entries = new(StringComparer.OrdinalIgnoreCase);
+    readonly LinkedList<Entry> _recent = new();
+
+    public ImageData Get(string fullPath)
     {
         ArgumentNullException.ThrowIfNull(fullPath);
         var path = Path.GetFullPath(fullPath);
-        if (!File.Exists(path))
-            throw new FileNotFoundException($"Template file not found: {path}", path);
-        var lastWriteUtc = File.GetLastWriteTimeUtc(path);
-
-        lock (s_lock)
+        lock (_lock)
         {
-            if (s_entries.TryGetValue(path, out var node))
+            // Read under the lock, so a caller that saw an older time cannot replace an entry decoded for a newer one.
+            var lastWriteUtc = File.GetLastWriteTimeUtc(path);
+            if (_entries.TryGetValue(path, out var node))
             {
-                s_recent.Remove(node);
+                _recent.Remove(node);
                 if (node.Value.LastWriteUtc == lastWriteUtc)
                 {
-                    s_recent.AddFirst(node);
+                    _recent.AddFirst(node);
                     return node.Value.Image;
                 }
-                s_entries.Remove(path);
+                _entries.Remove(path);
             }
 
-            var image = ImageLoader.LoadFromFile(path);
+            var image = load(path);
             TemplateMatcher.Freeze(image);
-            s_entries[path] = s_recent.AddFirst(new Entry(path, lastWriteUtc, image));
-            while (s_entries.Count > Capacity)
+            _entries[path] = _recent.AddFirst(new Entry(path, lastWriteUtc, image));
+            while (_entries.Count > capacity)
             {
-                var oldest = s_recent.Last!;
-                s_recent.RemoveLast();
-                s_entries.Remove(oldest.Value.Path);
+                var oldest = _recent.Last!;
+                _recent.RemoveLast();
+                _entries.Remove(oldest.Value.Path);
             }
             return image;
         }
     }
 
-    /// <summary>Forgets every cached template.</summary>
-    public static void Clear()
+    public void Clear()
     {
-        lock (s_lock)
+        lock (_lock)
         {
-            s_entries.Clear();
-            s_recent.Clear();
+            _entries.Clear();
+            _recent.Clear();
         }
     }
 
-    internal static int CountForTest
+    /// <summary>The number of cached templates; throws when the index and the recency list disagree.</summary>
+    internal int CountForTest
     {
         get
         {
-            lock (s_lock)
-                return s_entries.Count;
+            lock (_lock)
+            {
+                if (_recent.Count != _entries.Count)
+                    throw new InvalidOperationException($"{_entries.Count} entries, but {_recent.Count} in the recency list.");
+                return _entries.Count;
+            }
         }
     }
 }

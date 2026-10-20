@@ -52,6 +52,7 @@ public sealed class TemplateCacheTests : IDisposable
         var after = TemplateCache.Get(path);
         Assert.NotSame(before, after);
         Assert.Equal(replacement.Pixels, after.Pixels);
+        Assert.Equal(1, TemplateCache.CountForTest);
     }
 
     [Fact]
@@ -74,7 +75,8 @@ public sealed class TemplateCacheTests : IDisposable
             .ToArray();
         var loaded = paths.Take(TemplateCache.Capacity).Select(TemplateCache.Get).ToArray();
         Assert.Same(loaded[0], TemplateCache.Get(paths[0]));
-        TemplateCache.Get(paths[TemplateCache.Capacity]);
+        var newest = TemplateCache.Get(paths[TemplateCache.Capacity]);
+        Assert.Same(newest, TemplateCache.Get(paths[TemplateCache.Capacity]));
         Assert.Equal(TemplateCache.Capacity, TemplateCache.CountForTest);
         Assert.Same(loaded[0], TemplateCache.Get(paths[0]));
         Assert.NotSame(loaded[1], TemplateCache.Get(paths[1]));
@@ -112,6 +114,84 @@ public sealed class TemplateCacheTests : IDisposable
             Assert.Equal(4 * 50, read.Length);
             for (var k = 0; k < read.Length; k++)
                 Assert.Same(expected[k % 4], read[k]);
+        }
+    }
+
+    [Fact]
+    public void Get_ThePathInAnotherCase_ReturnsTheCachedImage()
+    {
+        var path = Save("a.png", TestImages.Noise(5, 4, seed: 1));
+        Assert.Same(TemplateCache.Get(path), TemplateCache.Get(path.ToUpperInvariant()));
+        Assert.Equal(1, TemplateCache.CountForTest);
+    }
+
+    [Fact]
+    public void Get_ANullPath_ThrowsNamingTheArgument() =>
+        Assert.Equal("fullPath", Assert.Throws<ArgumentNullException>(() => TemplateCache.Get(null!)).ParamName);
+
+    [Fact]
+    public void Get_WhileAnotherThreadDecodesTheSameFile_WaitsForItsImage()
+    {
+        var path = Save("a.png", TestImages.Noise(5, 4, seed: 1));
+        var five = TimeSpan.FromSeconds(5);
+        using var decoding = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        using var secondStarted = new ManualResetEventSlim();
+        var loads = 0;
+        var store = new TemplateStore(
+            file =>
+            {
+                if (Interlocked.Increment(ref loads) == 1)
+                {
+                    decoding.Set();
+                    release.Wait(five);
+                }
+                return ImageLoader.LoadFromFile(file);
+            },
+            TemplateCache.Capacity
+        );
+        ImageData? first = null;
+        ImageData? second = null;
+        Exception? failure = null;
+        var firstThread = new Thread(() => Capture(() => first = store.Get(path)));
+        var secondThread = new Thread(() =>
+        {
+            secondStarted.Set();
+            Capture(() => second = store.Get(path));
+        });
+        firstThread.Start();
+        try
+        {
+            Assert.True(decoding.Wait(five));
+            secondThread.Start();
+            Assert.True(secondStarted.Wait(five));
+            // Without the lock the second caller decodes at once; with it, it waits for the first decode.
+            Thread.Sleep(300);
+            Assert.Equal(1, Volatile.Read(ref loads));
+        }
+        finally
+        {
+            release.Set();
+            firstThread.Join(five);
+            if (secondThread.ThreadState != ThreadState.Unstarted)
+                secondThread.Join(five);
+        }
+        Assert.Null(failure);
+        Assert.NotNull(first);
+        Assert.Same(first, second);
+        Assert.Equal(1, Volatile.Read(ref loads));
+
+        // A worker that throws would end the test process; its exception is kept for the assertion above instead.
+        void Capture(Action get)
+        {
+            try
+            {
+                get();
+            }
+            catch (Exception exception)
+            {
+                failure = exception;
+            }
         }
     }
 
