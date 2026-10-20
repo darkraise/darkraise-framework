@@ -319,6 +319,31 @@ public sealed class DevelopCompareWiringTests
     }
 
     [Fact]
+    public async Task ComingBackWhileThePersonsBeforeIsUp_TheFreshCaptureArmsNoDebounce()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = NewWorkspace(h);
+        workspace.DevelopSessions.CompareDelayForTest = (_, ct) => Task.Delay(Timeout.Infinite, ct);
+        var surface = NewSurface();
+        await using var document = new EditorDocument(surface, "photo.png", post: a => a());
+        await EnterDevelopAsync(h, workspace, document);
+        await workspace.Commands.InvokeAsync(CommandId.ToggleDevelopCompare);
+        Assert.Equal(DevelopCompareMode.Before, surface.DevelopPort.CompareMode);
+        await using var other = new EditorDocument(NewSurface(), "other.png", post: a => a());
+        h.Documents.Add(other);
+
+        h.Documents.SetActive(document);
+        await workspace.DevelopSessions.DrainForTest();
+        var capture = Assert.IsType<CompareCapture>(workspace.Canvas.CompareCapture);
+
+        document.CompareView = DevelopCompareView.Split;
+
+        Assert.Equal(CompareCapturePhase.Idle, capture.Phase);
+        Assert.Equal(DevelopCompareMode.Before, surface.DevelopPort.CompareMode);
+        Assert.Equal("Before", workspace.Canvas.CompareBadge!());
+    }
+
+    [Fact]
     public async Task WhileTheCaptureHoldsBefore_PresetHoverIsWithheld_AndReleasedWhenItEnds()
     {
         await using var h = new EditorTestHost();
