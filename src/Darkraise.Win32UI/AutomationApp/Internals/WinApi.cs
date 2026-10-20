@@ -1,9 +1,10 @@
 using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Automation.Types;
+using Darkraise.Win32UI.Core;
 
 namespace Darkraise.Win32UI.AutomationApp.Internals;
 
-internal static class WinApi
+internal static partial class WinApi
 {
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     internal static extern bool DrawIconEx(
@@ -19,7 +20,7 @@ internal static class WinApi
     );
 
     [DllImport("gdi32.dll", CharSet = CharSet.Unicode)]
-    internal static extern int SetTextColor(nint hdc, int color);
+    internal static extern int SetTextColor(nint hdc, uint color);
 
     [DllImport("gdi32.dll", CharSet = CharSet.Unicode)]
     internal static extern int SetBkMode(nint hdc, int mode);
@@ -29,12 +30,12 @@ internal static class WinApi
         nint hdc,
         char* lpchText,
         int cchText,
-        ref WINRECT lprc,
+        ref RECT lprc,
         TFFlags format,
         void* lpdtp
     );
 
-    internal static unsafe int DrawText(nint hdc, ReadOnlySpan<char> s, ref WINRECT lprc, TFFlags format)
+    internal static unsafe int DrawText(nint hdc, ReadOnlySpan<char> s, ref RECT lprc, TFFlags format)
     {
         if (format.HasFlag(TFFlags.MODIFYSTRING))
             throw new NotSupportedException("MODIFYSTRING");
@@ -64,53 +65,50 @@ internal static class WinApi
     internal static extern unsafe bool GetTextExtentPoint32(IntPtr hdc, char* lpString, int c, out SIZE psizl);
 
     [DllImport("gdi32.dll", CharSet = CharSet.Unicode, EntryPoint = "CreateFontW")]
-    internal static extern IntPtr CreateFont(
+    internal static extern IntPtr CreateFontW(
         int cHeight,
-        int cWidth = 0,
-        int cEscapement = 0,
-        int cOrientation = 0,
-        int cWeight = 0,
-        int bItalic = 0,
-        int bUnderline = 0,
-        int bStrikeOut = 0,
-        int iCharSet = 0,
-        int iOutPrecision = 0,
-        int iClipPrecision = 0,
-        int iQuality = 0,
-        int iPitchAndFamily = 0,
-        string? pszFaceName = null
+        int cWidth,
+        int cEscapement,
+        int cOrientation,
+        int cWeight,
+        uint bItalic,
+        uint bUnderline,
+        uint bStrikeOut,
+        uint iCharSet,
+        uint iOutPrecision,
+        uint iClipPrecision,
+        uint iQuality,
+        uint iPitchAndFamily,
+        string? pszFaceName
     );
 
     [DllImport("gdi32.dll", CharSet = CharSet.Unicode, EntryPoint = "CreateFontIndirectW")]
     internal static extern IntPtr CreateFontIndirect(in LOGFONT lplf);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    internal static extern nint SetTimer(nint hWnd, nint nIDEvent, int uElapse, TIMERPROC lpTimerFunc);
+    internal static extern nint SetTimer(nint hWnd, nint nIDEvent, uint uElapse, TIMERPROC lpTimerFunc);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     internal static extern bool KillTimer(nint hWnd, nint uIDEvent);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    internal static extern bool DrawEdge(IntPtr hdc, ref WINRECT qrc, uint edge, uint grfFlags);
+    internal static extern bool DrawEdge(IntPtr hdc, ref RECT qrc, uint edge, uint grfFlags);
 
-    [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW")]
-    internal static extern nint SendMessageTimeout(
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    internal static extern nint SendMessageTimeoutW(
         nint hWnd,
-        int Msg,
+        uint msg,
         nint wParam,
         nint lParam,
         uint fuFlags,
-        int uTimeout,
+        uint uTimeout,
         out nint lpdwResult
     );
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    internal static extern bool SystemParametersInfoW(uint uiAction, int uiParam, nint pvParam, uint fWinIni);
+    [LibraryImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool SystemParametersInfo(uint uiAction, uint uiParam, nint pvParam, uint fWinIni);
 
-    internal const nint HWND_MESSAGE = -3;
-    internal const nint HWND_BROADCAST = 0xFFFF;
-    internal const uint SMTO_ABORTIFHUNG = 0x2;
-    internal const int WM_CLOSE = 0x10;
     internal const uint SPI_GETICONTITLELOGFONT = 0x001F;
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -130,39 +128,6 @@ internal static class WinApi
         public byte lfQuality;
         public byte lfPitchAndFamily;
         public unsafe fixed char lfFaceName[32];
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    internal struct SIZE
-    {
-        public int width;
-        public int height;
-
-        public SIZE(int w, int h)
-        {
-            width = w;
-            height = h;
-        }
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    internal struct WINRECT
-    {
-        public int Left,
-            Top,
-            Right,
-            Bottom;
-
-        public WINRECT(int l, int t, int r, int b)
-        {
-            Left = l;
-            Top = t;
-            Right = r;
-            Bottom = b;
-        }
-
-        public int Width => Right - Left;
-        public int Height => Bottom - Top;
     }
 
     internal delegate void TIMERPROC(nint param1, int param2, nint param3, uint param4);
