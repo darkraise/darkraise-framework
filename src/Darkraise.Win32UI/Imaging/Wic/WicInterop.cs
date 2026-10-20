@@ -73,10 +73,6 @@ internal static partial class Wic
 
     [LibraryImport("ole32.dll")]
     internal static partial int PropVariantClear(ref PropVariant pv);
-
-    // Creates an IStream over a private copy of the supplied bytes (the source memory need not outlive it).
-    [LibraryImport("shlwapi.dll", EntryPoint = "SHCreateMemStream")]
-    internal static partial nint SHCreateMemStream(nint init, uint size);
 }
 
 // PROPBAG2 (x64, natural alignment = 40 bytes): dwType(4) + vt(2) + cfType(2) + dwHint(4) + pad(4) +
