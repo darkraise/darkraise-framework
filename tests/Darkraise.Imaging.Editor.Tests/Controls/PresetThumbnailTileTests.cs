@@ -162,6 +162,25 @@ public sealed class PresetThumbnailTileTests
         Assert.Equal((EditorMetrics.PresetTileLargeW - image.W) / 2f, image.X);
     }
 
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(0, 4)]
+    [InlineData(4, 0)]
+    public void AZeroSizePicture_PaintsAsEmpty(int width, int height)
+    {
+        var empty = new ThumbnailBitmap
+        {
+            Width = width,
+            Height = height,
+            Bgra = Array.Empty<byte>(),
+            HasContent = true,
+        };
+        var tile = new PresetThumbnailTile { Thumbnail = empty };
+
+        Assert.False(tile.HasPictureForTest);
+        Assert.Empty(Paint(tile).Images);
+    }
+
     [Fact]
     public void TheOutlineIsSubtle_ThenHover_ThenAThickFocusStroke()
     {

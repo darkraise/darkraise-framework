@@ -51,8 +51,10 @@ internal sealed class PresetThumbnailTile : Control
             if (ReferenceEquals(_thumbnail, value))
                 return;
             _thumbnail = value;
-            // A fresh array per picture: DrawImageData may cache its upload against the array reference.
-            _premultiplied = value is { HasContent: true } picture ? Premultiply(picture.Bgra.Span) : null;
+            // A fresh array per picture: DrawImageData may cache its upload against the array reference. A picture
+            // with no width or height has nothing to fit, and PaintTile would divide by it.
+            _premultiplied =
+                value is { HasContent: true, Width: > 0, Height: > 0 } picture ? Premultiply(picture.Bgra.Span) : null;
             Invalidate();
         }
     }
@@ -80,9 +82,13 @@ internal sealed class PresetThumbnailTile : Control
     // protected across an assembly boundary (CS0507), so it forwards to an internal twin a test can drive.
     protected override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea) => PaintTile(ctx, contentArea);
 
+    /// <summary>Raised as the tile paints, which is how its owner learns that it is on screen.</summary>
+    internal event Action? Painting;
+
     internal void PaintTile(IDrawingContext ctx, Rectangle area)
     {
         ArgumentNullException.ThrowIfNull(ctx);
+        Painting?.Invoke();
         var tokens = Tokens;
         float imageH = EditorMetrics.PresetTileImageH;
         ctx.FillRoundedRect(area.X, area.Y, area.Width, imageH, tokens.RadiusSm, tokens.SurfaceSunken);
