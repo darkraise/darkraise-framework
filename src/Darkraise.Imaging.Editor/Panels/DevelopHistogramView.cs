@@ -127,7 +127,15 @@ internal sealed class DevelopHistogramView : Control
         int side = EditorMetrics.ClipTriangle;
         ctx.FillRoundedRect(area.X, area.Y, area.Width, plotH, tokens.RadiusSm, tokens.SurfaceSunken);
         if (_hasAnalysis)
-            PaintBins(ctx, new Rectangle(area.X, area.Y, area.Width, plotH));
+            HistogramPainter.PaintRgbFitted(
+                ctx,
+                new Rectangle(area.X, area.Y, area.Width, plotH),
+                _red,
+                _green,
+                _blue,
+                _luma,
+                _merged
+            );
 
         float left = area.X + inset,
             right = area.X + area.Width - inset,
@@ -183,31 +191,6 @@ internal sealed class DevelopHistogramView : Control
             tokens.FontWeightNormal,
             hAlign: 0,
             vAlign: 1
-        );
-    }
-
-    // Under 256 px wide a bin would be narrower than a pixel and the semi-transparent fills would compound, so
-    // neighbouring bins are summed until each drawn bar is at least a pixel wide.
-    private void PaintBins(IDrawingContext ctx, Rectangle plot)
-    {
-        int count = Math.Clamp(plot.Width, 1, FrameAnalysisResult.BinCount);
-        if (count == FrameAnalysisResult.BinCount)
-        {
-            HistogramPainter.PaintRgb(ctx, plot, _red, _green, _blue, _luma, preview: false);
-            return;
-        }
-        HistogramPainter.MergeBins(_red, _merged[0], count);
-        HistogramPainter.MergeBins(_green, _merged[1], count);
-        HistogramPainter.MergeBins(_blue, _merged[2], count);
-        HistogramPainter.MergeBins(_luma, _merged[3], count);
-        HistogramPainter.PaintRgb(
-            ctx,
-            plot,
-            _merged[0].AsSpan(0, count),
-            _merged[1].AsSpan(0, count),
-            _merged[2].AsSpan(0, count),
-            _merged[3].AsSpan(0, count),
-            preview: false
         );
     }
 
