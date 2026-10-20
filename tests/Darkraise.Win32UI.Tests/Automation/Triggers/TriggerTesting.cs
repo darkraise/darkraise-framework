@@ -15,3 +15,14 @@ internal static class TriggerTesting
         }
     }
 }
+
+internal sealed class FakeClock
+{
+    long _now;
+
+    public long Now
+    {
+        get => Interlocked.Read(ref _now);
+        set => Interlocked.Exchange(ref _now, value);
+    }
+}

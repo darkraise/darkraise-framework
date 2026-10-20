@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
 using System.Runtime.ExceptionServices;
+using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Automation.Input;
 using Darkraise.Win32UI.Automation.Interop;
+using Darkraise.Win32UI.Automation.Types;
 using Darkraise.Win32UI.Automation.Windows;
 
 namespace Darkraise.Win32UI.Automation.Triggers;
@@ -47,6 +49,15 @@ public sealed class TriggerManager : IDisposable
     volatile bool _isWaiting;
     volatile HashSet<object> _inScope = new(ReferenceEqualityComparer.Instance);
     nint _foreground;
+    volatile IReadOnlyList<AutoRect> _monitors = [];
+    nint _displayWindow;
+    long _nextReinstall;
+    int _hookInstallCount;
+
+    const string DisplayWindowClass = "Darkraise.TriggerManager";
+    static readonly NativeMethods.WndProc DisplayWindowProc = OnDisplayWindowMessage;
+    static readonly ConcurrentDictionary<nint, TriggerManager> DisplayWindows = new();
+    static int _displayClassRegistered;
 
     // Autotext state
     readonly List<char> _typedChars = [];
@@ -78,6 +89,24 @@ public sealed class TriggerManager : IDisposable
     internal bool WinEventHookInstalled => _winEventHook is not null;
 
     internal TimeSpan ChangeTimeout { get; set; } = TimeSpan.FromSeconds(5);
+
+    internal int HookInstallCount => Volatile.Read(ref _hookInstallCount);
+
+    internal TimeSpan HookReinstallInterval { get; set; } = TimeSpan.FromMinutes(10);
+
+    internal nint DisplayWindow => _displayWindow;
+
+    internal void RefreshMonitors()
+    {
+        try
+        {
+            _monitors = _environment.Monitors();
+        }
+        catch (Exception ex)
+        {
+            AutomationFaults.Report("Trigger monitor list", ex);
+        }
+    }
 
     /// <summary>Adds a hotkey trigger.</summary>
     public HotkeyTrigger AddHotkey(KeyCode key, ModifierKeys modifiers, Action action) => AddHotkey(key, modifiers, action, null);
@@ -201,6 +230,9 @@ public sealed class TriggerManager : IDisposable
         _loopThreadId = Environment.CurrentManagedThreadId;
         // Creates the thread's message queue, so a WM_QUIT posted from now on is not lost.
         NativeMethods.PeekMessageW(out _, 0, 0, 0, NativeConstants.PM_NOREMOVE);
+        CreateDisplayWindow();
+        RefreshMonitors();
+        _nextReinstall = _environment.Milliseconds() + (long)HookReinstallInterval.TotalMilliseconds;
         try
         {
             lock (_triggerLock)
@@ -214,6 +246,7 @@ public sealed class TriggerManager : IDisposable
         catch (Exception ex)
         {
             UninstallHooks();
+            DestroyDisplayWindow();
             _messageThreadId = 0;
             start.Error = ex;
             start.Ready.TrySetResult();
@@ -229,6 +262,7 @@ public sealed class TriggerManager : IDisposable
                     break;
 
                 ApplyChanges();
+                RunTimers();
                 while (_actionQueue.TryDequeue(out var action))
                     ExecuteAction(action);
 
@@ -243,6 +277,7 @@ public sealed class TriggerManager : IDisposable
                 _loopAlive = false;
             ApplyChanges();
             UninstallHooks();
+            DestroyDisplayWindow();
         }
     }
 
@@ -262,7 +297,107 @@ public sealed class TriggerManager : IDisposable
         return true;
     }
 
-    static uint WaitTimeout() => NativeConstants.INFINITE;
+    uint WaitTimeout()
+    {
+        var deadline = _keyboardHook is null && _mouseHook is null ? long.MaxValue : _nextReinstall;
+        return TimeoutUntil(deadline, _environment.Milliseconds());
+    }
+
+    static uint TimeoutUntil(long deadline, long now) =>
+        deadline == long.MaxValue ? NativeConstants.INFINITE : (uint)Math.Clamp(deadline - now, 0, int.MaxValue);
+
+    void RunTimers()
+    {
+        var now = _environment.Milliseconds();
+        if (now >= _nextReinstall)
+        {
+            ReinstallHooks();
+            _nextReinstall = now + (long)HookReinstallInterval.TotalMilliseconds;
+        }
+    }
+
+    // Windows silently removes a low-level hook whose callback once ran too long; a fresh hook recovers it.
+    void ReinstallHooks()
+    {
+        lock (_triggerLock)
+        {
+            _keyboardHook = Reinstall(_keyboardHook, () => _environment.KeyboardHook(OnKeyboardEvent), "Keyboard trigger hook");
+            _mouseHook = Reinstall(_mouseHook, () => _environment.MouseHook(OnMouseEvent), "Mouse trigger hook");
+        }
+    }
+
+    IDisposable? Reinstall(IDisposable? hook, Func<IDisposable> install, string source)
+    {
+        if (hook is null)
+            return null;
+        try
+        {
+            var fresh = Counted(install());
+            hook.Dispose();
+            return fresh;
+        }
+        catch (Exception ex)
+        {
+            AutomationFaults.Report(source, ex);
+            return hook;
+        }
+    }
+
+    IDisposable Counted(IDisposable hook)
+    {
+        Interlocked.Increment(ref _hookInstallCount);
+        return hook;
+    }
+
+    void CreateDisplayWindow()
+    {
+        if (Interlocked.Exchange(ref _displayClassRegistered, 1) == 0)
+        {
+            var windowClass = new WNDCLASS { LpfnWndProc = DisplayWindowProc, LpszClassName = DisplayWindowClass };
+            NativeMethods.RegisterClassW(ref windowClass);
+        }
+
+        // Top-level, because message-only windows receive no broadcasts such as WM_DISPLAYCHANGE.
+        _displayWindow = NativeMethods.CreateWindowExW(
+            NativeConstants.WS_EX_TOOLWINDOW,
+            DisplayWindowClass,
+            null,
+            NativeConstants.WS_POPUP,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+        );
+        if (_displayWindow != 0)
+            DisplayWindows[_displayWindow] = this;
+        else
+            AutomationFaults.Report(
+                "Trigger display window",
+                new AutomationException(
+                    $"CreateWindowExW failed (Win32 error {Marshal.GetLastWin32Error()}); monitor changes are not followed."
+                )
+            );
+    }
+
+    void DestroyDisplayWindow()
+    {
+        if (_displayWindow == 0)
+            return;
+        DisplayWindows.TryRemove(_displayWindow, out _);
+        NativeMethods.DestroyWindow(_displayWindow);
+        _displayWindow = 0;
+    }
+
+    static nint OnDisplayWindowMessage(nint hwnd, uint message, nint wParam, nint lParam)
+    {
+        if (message == NativeConstants.WM_DISPLAYCHANGE && DisplayWindows.TryGetValue(hwnd, out var manager))
+            manager.RefreshMonitors();
+        return NativeMethods.DefWindowProcW(hwnd, message, wParam, lParam);
+    }
 
     void Wait(uint timeout)
     {
@@ -382,9 +517,9 @@ public sealed class TriggerManager : IDisposable
         _keyboardHook = Sync(
             _keyboardHook,
             _hotkeyTriggers.Count > 0 || _autotextTriggers.Count > 0,
-            () => _environment.KeyboardHook(OnKeyboardEvent)
+            () => Counted(_environment.KeyboardHook(OnKeyboardEvent))
         );
-        _mouseHook = Sync(_mouseHook, _mouseTriggers.Count > 0, () => _environment.MouseHook(OnMouseEvent));
+        _mouseHook = Sync(_mouseHook, _mouseTriggers.Count > 0, () => Counted(_environment.MouseHook(OnMouseEvent)));
         // Hotkey and mouse triggers follow the foreground window for their scopes.
         _winEventHook = Sync(
             _winEventHook,
