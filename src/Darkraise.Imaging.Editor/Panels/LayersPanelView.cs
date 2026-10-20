@@ -682,7 +682,7 @@ public static class LayersPanelView
         {
             var footer = new Inline { Name = FooterName, Gap = StackGap.Xs };
 
-            Button Add(IconKind icon, string tip, CommandId? command, Action run, Func<bool> enabled)
+            Button Add(IconKind icon, string tip, CommandId? command, string? description, Action run, Func<bool> enabled)
             {
                 var button = new Button
                 {
@@ -694,7 +694,7 @@ public static class LayersPanelView
                 _footerTooltips.Add(
                     command is { } id
                         ? EditorTooltips.Command(button, id, tip)
-                        : EditorTooltips.Rich(button, tip, null, "Adds an adjustment layer above the selected layer.")
+                        : EditorTooltips.Rich(button, tip, null, description)
                 );
                 _footerButtons.Add((button, enabled));
                 footer.Add(button);
@@ -702,7 +702,7 @@ public static class LayersPanelView
             }
 
             Button Run(IconKind icon, string tip, CommandId id) =>
-                Add(icon, tip, id, () => actions.Invoke(id), () => actions.CanExecute(id));
+                Add(icon, tip, id, null, () => actions.Invoke(id), () => actions.CanExecute(id));
 
             Run(IconKind.Plus, "New Layer", CommandId.NewLayer);
             if (actions.Has(CommandId.AddLayerMaskRevealAll))
@@ -713,6 +713,7 @@ public static class LayersPanelView
                     IconKind.SlidersHorizontal,
                     "New Adjustment Layer",
                     null,
+                    "Adds an adjustment layer above the selected layer.",
                     () =>
                     {
                         var menu = new ContextMenu();
@@ -992,7 +993,7 @@ public static class LayersPanelView
             string text;
             if (info.IsGroup)
             {
-                int children = _model.Rows.Count(r => r.Info.ParentId == info.Id);
+                int children = _model.ChildCountOf(info.Id);
                 text = string.Create(CultureInfo.InvariantCulture, $"Group · {children} {(children == 1 ? "layer" : "layers")}");
             }
             else

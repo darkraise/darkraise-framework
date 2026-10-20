@@ -39,6 +39,7 @@ public sealed class LayersPanelViewModel : ObservableObject, IDisposable
     private readonly LayerOpacityScrubBinder? _scrub;
     private readonly LayerThumbnailQueue? _thumbnails;
     private readonly ObservableCollection<LayerRowModel> _rows = [];
+    private Dictionary<LayerId, int> _childCounts = [];
     private readonly List<LayerId> _selected = [];
 
     // The ContentVersion each row was last asked for a thumbnail at, so a reproject caused by a
@@ -145,6 +146,9 @@ public sealed class LayersPanelViewModel : ObservableObject, IDisposable
     }
 
     public ReadOnlyObservableCollection<LayerRowModel> Rows { get; }
+
+    /// <summary>How many rows sit directly under <paramref name="group"/>: counted once per refresh, not per paint.</summary>
+    internal int ChildCountOf(LayerId group) => _childCounts.GetValueOrDefault(group);
 
     /// <summary>
     /// The long edge a thumbnail renders at for <paramref name="size"/>: twice the small and medium boxes' long edge
@@ -707,6 +711,10 @@ public sealed class LayersPanelViewModel : ObservableObject, IDisposable
     private void Refresh()
     {
         var rows = _tree.Rows;
+        var childCounts = new Dictionary<LayerId, int>();
+        foreach (var row in rows)
+            childCounts[row.ParentId] = childCounts.GetValueOrDefault(row.ParentId) + 1;
+        _childCounts = childCounts;
         // Read before the rows below are reconciled: what is new is what the panel had not seen.
         var known = _rows.Select(r => r.Id).ToHashSet();
         var added = rows.Where(r => !known.Contains(r.Id)).Select(r => r.Id).ToList();
