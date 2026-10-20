@@ -24,6 +24,11 @@ internal sealed unsafe class MsaaTestWindow : IDisposable
     public const string QuotedText = "Say \"hi\"\\now";
     public const int SaveButtonId = 1;
 
+    /// <summary>The client area's colour, RGB: the stock white brush.</summary>
+    public const uint BackgroundRgb = 0xFFFFFF;
+
+    const int WHITE_BRUSH = 0;
+
     const uint WS_POPUP = 0x80000000;
     const uint WS_CHILD = 0x40000000;
     const uint WS_VISIBLE = 0x10000000;
@@ -132,6 +137,7 @@ internal sealed unsafe class MsaaTestWindow : IDisposable
                 lpfnWndProc = (nint)(delegate* unmanaged<nint, uint, nint, nint, nint>)&WindowProc,
                 hInstance = instance,
                 lpszClassName = _className,
+                hbrBackground = GetStockObject(WHITE_BRUSH),
             };
             registered = RegisterClassExW(ref windowClass) != 0;
             if (registered && !_stopping)
@@ -269,6 +275,9 @@ internal sealed unsafe class MsaaTestWindow : IDisposable
         nint instance,
         nint param
     );
+
+    [DllImport("gdi32.dll")]
+    static extern nint GetStockObject(int index);
 
     [DllImport("user32.dll")]
     static extern nint DefWindowProcW(nint hwnd, uint msg, nint wParam, nint lParam);
