@@ -78,10 +78,12 @@ public partial class NodeGraph
     public void CancelGesture() => CancelActiveGesture();
 
     /// <summary>Every capture this graph takes is its own, so a foreign capture loss means the pointer-up that would
-    /// finish the gesture is never coming. A gesture's own release never reaches here.</summary>
+    /// finish the gesture is never coming. A gesture's own release never reaches here. Unlike a lock or a delete, a
+    /// loss ends a pan too: with no release coming, plain movement would keep panning.</summary>
     protected internal override void OnMouseCaptureLost()
     {
         CancelActiveGesture();
+        AbandonPan();
         base.OnMouseCaptureLost();
     }
 
