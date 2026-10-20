@@ -8,6 +8,7 @@ using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 using Xunit;
+using static Darkraise.Imaging.Editor.Tests.ControlClicks;
 
 namespace Darkraise.Imaging.Editor.Tests.Panels;
 
@@ -191,19 +192,6 @@ public sealed class ColorPanelViewTests
         );
         var handler = (PropertyChangedEventHandler?)field!.GetValue(state);
         return handler?.GetInvocationList().Length ?? 0;
-    }
-
-    /// <summary>
-    /// Invokes a control's <see cref="Control.Click"/> the way a real mouse click eventually would
-    /// (through <c>OnClick</c>), without one — that path is <c>protected internal</c> on a
-    /// <see langword="sealed"/> control this test project cannot subclass, so this reaches the
-    /// event's own backing field instead, the same reflection trick <see cref="SubscriberCount"/>
-    /// already uses to count it.
-    /// </summary>
-    private static void RaiseClick(Control control)
-    {
-        var field = typeof(Control).GetField(nameof(Control.Click), BindingFlags.NonPublic | BindingFlags.Instance);
-        ((Action?)field!.GetValue(control))?.Invoke();
     }
 
     // ── Refresh cost and inbound scaling ─────────────────────────────────
