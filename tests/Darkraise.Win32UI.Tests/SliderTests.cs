@@ -2089,4 +2089,46 @@ public class SliderTests
         Assert.Equal(300, slider.MeasureOverride(new Size(300, 40)).Width);
         Assert.Equal(120 + 64, slider.MeasureOverride(new Size(50, 40)).Width);
     }
+
+    [Fact]
+    public void Padding_VerticalBoundedMeasureStillTakesTheOffer_AndTheMinimumGrows()
+    {
+        var slider = new Slider
+        {
+            Orientation = Orientation.Vertical,
+            Padding = new Padding(4, 40, 4, 20),
+            BorderThickness = new BorderThickness(2f),
+        };
+
+        Assert.Equal(300, slider.MeasureOverride(new Size(40, 300)).Height);
+        Assert.Equal(96 + 64, slider.MeasureOverride(new Size(40, 50)).Height);
+    }
+
+    [Fact]
+    public void Padding_TheVerticalRulerReserveReadsTheContentLength()
+    {
+        // Both sliders have a 30 px content length, so the same labels render and the same ruler is reserved.
+        var plain = new Slider
+        {
+            Orientation = Orientation.Vertical,
+            Min = 0,
+            Max = 10,
+            Step = 2.5,
+            ShowTickLabels = true,
+            Height = 30,
+        }.MeasureOverride(new Size(400, 400));
+        var padded = new Slider
+        {
+            Orientation = Orientation.Vertical,
+            Min = 0,
+            Max = 10,
+            Step = 2.5,
+            ShowTickLabels = true,
+            Height = 94,
+            Padding = new Padding(4, 40, 4, 20),
+            BorderThickness = new BorderThickness(2f),
+        }.MeasureOverride(new Size(400, 400));
+
+        Assert.Equal(plain.Width + 12, padded.Width); // 4 + 4 + 2 * 2
+    }
 }
