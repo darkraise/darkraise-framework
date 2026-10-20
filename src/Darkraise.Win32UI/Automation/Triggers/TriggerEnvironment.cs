@@ -1,7 +1,7 @@
 using Darkraise.Win32UI.Automation.Input;
-using Darkraise.Win32UI.Automation.Interop;
 using Darkraise.Win32UI.Automation.Screen;
 using Darkraise.Win32UI.Automation.Types;
+using Darkraise.Win32UI.Core;
 
 namespace Darkraise.Win32UI.Automation.Triggers;
 
@@ -32,6 +32,30 @@ internal sealed class TriggerEnvironment
     public Func<long> Milliseconds { get; init; } = () => Environment.TickCount64;
 
     public Func<IReadOnlyList<AutoRect>> Monitors { get; init; } = () => [.. ScreenInfo.All.Select(screen => screen.Rect)];
+
+    public Func<KeyboardHookData, char?> TypedChar { get; init; } = ResolveTypedChar;
+
+    public Action<int> Erase { get; init; } =
+        count =>
+        {
+            for (var i = 0; i < count; i++)
+                Keyboard.Press(KeyCode.Back);
+        };
+
+    // ToUnicodeEx resolves the character under the active keyboard layout (US, UK, German, …).
+    static unsafe char? ResolveTypedChar(KeyboardHookData data)
+    {
+        var keyState = new byte[256];
+        var chars = new char[4];
+        fixed (byte* state = keyState)
+        fixed (char* text = chars)
+        {
+            NativeMethods.GetKeyboardState(state);
+            var layout = NativeMethods.GetKeyboardLayout(0);
+            var result = NativeMethods.ToUnicodeEx((uint)data.Key, data.ScanCode, state, text, chars.Length, 0, layout);
+            return result == 1 ? chars[0] : null;
+        }
+    }
 
     static ModifierKeys ReadModifiers()
     {
