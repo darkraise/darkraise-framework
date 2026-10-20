@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
-using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Automation.Types;
+using Darkraise.Win32UI.Core;
 
 namespace Darkraise.Win32UI.Automation.Input;
 
