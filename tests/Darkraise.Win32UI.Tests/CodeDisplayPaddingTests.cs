@@ -63,6 +63,24 @@ public class CodeDisplayPaddingTests
     }
 
     [Fact]
+    public void PaddingIsAddedWithOrWithoutTheBorder_AndTheBorderOnlyOnce()
+    {
+        var unbounded = new Size(int.MaxValue, int.MaxValue);
+        var padding = new Padding(10, 6, 14, 8);
+        var bare = new CodeDisplay { Code = Doc, ShowBorder = false }.MeasureOverride(unbounded);
+        var borderlessPadded = new CodeDisplay
+        {
+            Code = Doc,
+            ShowBorder = false,
+            Padding = padding,
+        }.MeasureOverride(unbounded);
+        var borderedPadded = new CodeDisplay { Code = Doc, Padding = padding }.MeasureOverride(unbounded);
+
+        Assert.Equal((24, 14), (borderlessPadded.Width - bare.Width, borderlessPadded.Height - bare.Height));
+        Assert.Equal((26, 16), (borderedPadded.Width - bare.Width, borderedPadded.Height - bare.Height));
+    }
+
+    [Fact]
     public void TogglingShowBorder_AsksTheHostToRelayout()
     {
         var host = new RelayoutSpyHost { IsVisualNode = false };
