@@ -39,6 +39,14 @@ public class OverlayCloseNowTests
         public void CloseNow() => log.Add(name);
     }
 
+    /// <summary>Records whether the window's content was still alive when the window closed this overlay.</summary>
+    private sealed class ContentProbeOverlay(Control content, List<string> log) : IDismissibleOverlay
+    {
+        public Control? DismissForEscape() => null;
+
+        public void CloseNow() => log.Add(content.IsDisposed ? "content disposed" : "content alive");
+    }
+
     // ── MenuPopup ──
 
     [Fact]
@@ -75,6 +83,21 @@ public class OverlayCloseNowTests
         Assert.True(router.TopmostOverlayIsMenu); // the window empties its own stack; the popup never reaches into it
     }
 
+    [Fact]
+    public void MenuPopup_CloseNow_TearsDownBeforeDisposing_SoAPendingSubmenuDwellIsCancelled()
+    {
+        var parent = new MenuItem { Text = "More" };
+        parent.Children.Add(Leaf("child"));
+        var root = new MenuPopup([parent], onDismiss: null);
+        root.HoverForTest(0);
+        Assert.True(root.IsSubmenuDwellPendingForTest); // precondition: hovering a submenu parent armed the dwell
+
+        ((IDismissibleOverlay)root).CloseNow();
+
+        Assert.True(root.IsDisposed);
+        Assert.False(root.IsSubmenuDwellPendingForTest); // Teardown ran: OnDisposing skips it without a live window
+    }
+
     // ── Popover ──
 
     [Fact]
@@ -102,12 +125,22 @@ public class OverlayCloseNowTests
         trigger.OwnerWindow = window;
         trigger.IsVisualNode = true;
         var popover = new Popover { Target = trigger };
+        int escapesSeen = 0;
+        popover.EscapeHandler = () =>
+        {
+            escapesSeen++;
+            return true; // keeps the popover open: this Esc only proves the popover is the stack's top
+        };
         popover.MarkOpenForTest();
+        Assert.True(router.HandleKeyDown(VkEscape)); // precondition: the open popover is on the window's Esc stack
+        Assert.Equal(1, escapesSeen);
+        Assert.True(popover.IsOpen);
 
         ((IDismissibleOverlay)popover).CloseNow();
 
         Assert.False(popover.IsOpen);
         Assert.False(router.HandleKeyDown(VkEscape)); // nothing left on the stack for Esc to close
+        Assert.Equal(1, escapesSeen);
     }
 
     // ── Window destruction ──
@@ -142,6 +175,22 @@ public class OverlayCloseNowTests
         Assert.Equal(0, dismissals);
         Assert.False(popover.IsOpen);
         Assert.False(router.HandleKeyDown(VkEscape));
+    }
+
+    [Fact]
+    public void WindowDestroy_ClosesTheOverlaysBeforeItDisposesItsContent()
+    {
+        var window = NewWindow();
+        var router = Wire(window);
+        var content = new Button();
+        window.Add(content);
+        var log = new List<string>();
+        router.PushOverlay(new ContentProbeOverlay(content, log));
+
+        window.HandleMessage(NativeConstants.WM_DESTROY, IntPtr.Zero, IntPtr.Zero);
+
+        Assert.Equal(["content alive"], log);
+        Assert.True(content.IsDisposed);
     }
 }
 
