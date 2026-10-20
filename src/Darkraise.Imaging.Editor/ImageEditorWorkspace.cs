@@ -2562,8 +2562,9 @@ public sealed class ImageEditorWorkspace : IDisposable
     }
 
     /// <summary>
-    /// True once the canvas has kept a shown frame under <see cref="KeepPresentedFrameCopy"/>: a capture taken from
-    /// then on shows the picture.
+    /// True while the canvas holds a shown frame of the current frame size under <see cref="KeepPresentedFrameCopy"/>:
+    /// a capture taken now shows the picture. A re-spec (a resize, a zoom, a panel sliding open) makes it false until a
+    /// frame of the new size lands.
     /// </summary>
     public bool HasPresentedFrameCopy => Canvas.HasPresentedFrameCopy;
 
