@@ -260,7 +260,9 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     // IScrollable (routed by the Window in visual-node mode), matching DataGrid/ListBox. It does
     // NOT use the native WS_VSCROLL bar, which Windows paints outside the Direct2D theme.
 
-    private int ViewHeight => Math.Max(0, Height - (ShowBorder ? 2 : 0));
+    private int ViewHeight => Math.Max(0, Height - 2 * BorderInset);
+
+    private int BorderInset => ShowBorder ? 1 : 0;
 
     // _contentHeight stays the settled height; while a folder slides, the rows below it sit Shift away
     // from it, so the range, the thumb and every clamp use the visual height instead.
@@ -343,13 +345,14 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     {
         if (!IsPointerWithin || _mouseY < 0 || _scrollbar.IsDragging || _scrollbar.IsHovered)
             return;
-        SetHoveredIndex(_reveal.FlatIndexAt(_mouseY + _scroller.Offset, ItemHeight, _flatNodes.Count));
+        SetHoveredIndex(FlatIndexAtY(_mouseY));
     }
 
     /// <summary>
     /// Raised when the node under the pointer changes: the pointer moved onto another row, off every
     /// row or out of the tree (null), a scroll moved a different row under a pointer still inside the
-    /// tree, or a rebuild removed the hovered node (null). Never for a move within one row. A rebuild
+    /// tree, or a rebuild removed the hovered node (null, raised once the rebuild has finished and the
+    /// scroll is clamped). Never for a move within one row. A rebuild
     /// that only renumbers the hovered node is silent. A scroll's change is raised after its
     /// <see cref="ScrollChanged"/>, and can be raised from inside paint.
     /// </summary>
@@ -366,7 +369,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         int index = IndexOfFlat(node);
         if (index < 0)
             return null;
-        int border = ShowBorder ? 1 : 0;
+        int border = BorderInset;
         int itemHeight = ItemHeight;
         int y = border + _reveal.RowTop(index, itemHeight) - _scroller.Offset;
         if (y + itemHeight <= border || y >= border + ViewHeight)
@@ -1021,13 +1024,19 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
 
     // ── Flattening ──
 
-    private void RebuildFlatList() => RebuildFlatList(clamp: true, fromToggle: false);
+    private void RebuildFlatList()
+    {
+        if (RebuildFlatList(clamp: true, fromToggle: false))
+            HoveredNodeChanged?.Invoke(null);
+    }
 
     /// <param name="clamp">False only from <see cref="ToggleExpand"/>, which clamps after its reveal starts so
     /// the range it clamps to is the visual one.</param>
     /// <param name="fromToggle">A rebuild any other path asks for replaces the list a live reveal indexes, so
     /// it settles the reveal first.</param>
-    private void RebuildFlatList(bool clamp, bool fromToggle)
+    /// <returns>Whether the hovered node left the list. The caller raises <see cref="HoveredNodeChanged"/>
+    /// once the scroll is clamped, so a handler never reads a half-rebuilt tree.</returns>
+    private bool RebuildFlatList(bool clamp, bool fromToggle)
     {
         if (!fromToggle)
             SettleReveal();
@@ -1041,13 +1050,14 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         foreach (var node in Nodes)
             FlattenNode(node, 0, -1);
 
+        bool hoverLost = false;
         if (_hoveredNode is not null)
         {
             int hovered = IndexOfFlat(_hoveredNode);
-            if (hovered < 0)
-                SetHoveredIndex(-1);
-            else
-                _hoveredIndex = hovered;
+            hoverLost = hovered < 0;
+            if (hoverLost)
+                _hoveredNode = null;
+            _hoveredIndex = hovered;
         }
 
         var effectiveHeight = ItemHeight;
@@ -1070,6 +1080,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         Parent?.Invalidate();
 
         Invalidate();
+        return hoverLost;
     }
 
     private void FlattenNode(TreeNode node, int level, int parentIndex)
@@ -1145,7 +1156,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         int newHovered = -1;
         if (!_scrollbar.IsHovered)
         {
-            newHovered = _reveal.FlatIndexAt(y + _scroller.Offset, ItemHeight, _flatNodes.Count);
+            newHovered = FlatIndexAtY(y);
         }
 
         if (newHovered != _hoveredIndex)
@@ -1390,9 +1401,12 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
 
     private TreeNode? NodeAt(int y)
     {
-        int index = _reveal.FlatIndexAt(y + _scroller.Offset, ItemHeight, _flatNodes.Count);
+        int index = FlatIndexAtY(y);
         return index >= 0 ? _flatNodes[index] : null;
     }
+
+    // Rows paint from the content area, which starts inside the border; a pointer y is in control space.
+    private int FlatIndexAtY(int y) => _reveal.FlatIndexAt(y - BorderInset + _scroller.Offset, ItemHeight, _flatNodes.Count);
 
     private bool InScrollbarStrip(int x, int y) =>
         VisualContentHeight > ViewHeight && x >= _scrollbarTrack.X && x < _scrollbarTrack.X + _scrollbarTrack.Width;
@@ -1418,7 +1432,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         }
 
         node.IsExpanded = nowExpanded;
-        RebuildFlatList(clamp: false, fromToggle: true);
+        bool hoverLost = RebuildFlatList(clamp: false, fromToggle: true);
 
         if (animate && anchor >= 0 && CanReveal())
         {
@@ -1432,6 +1446,8 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             }
         }
         ClampScroll();
+        if (hoverLost)
+            HoveredNodeChanged?.Invoke(null);
 
         if (nowExpanded)
             NodeExpanded?.Invoke(node);
