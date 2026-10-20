@@ -286,7 +286,12 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         int offset = Dip(geometry.ViewportOffset);
         if (press)
             _pressInRightPane = x >= offset;
-        return (_pressInRightPane ?? x >= offset) ? x - offset : x;
+        if (_pressInRightPane ?? x >= offset)
+            return x - offset;
+        // The gutter shows no picture: a point on it is the before pane's last visible column, never one past the
+        // viewport (at an even width the gutter covers that pane's last column, so the point lands one left of it).
+        int gutter = Dip(geometry.Divider);
+        return x >= gutter && x < offset ? gutter - 1 : x;
     }
 
     private Rectangle ViewportArea(Rectangle contentArea, CompareLayout geometry)
@@ -309,6 +314,12 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// </summary>
     private void OnCompareLayoutChanged(bool repaint)
     {
+        // No pointer moves when the layout changes under it, so a divider that has gone would keep its resize cursor.
+        if (_dividerHover && CompareGeometry.View != DevelopCompareView.Split)
+        {
+            _dividerHover = false;
+            RefreshCursor();
+        }
         if (_workspace is not { } workspace)
             return;
         if (PhysicalSize != _specViewport)
@@ -1641,7 +1652,8 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         var geometry = CompareGeometry;
         if (geometry.View == DevelopCompareView.SideBySide)
         {
-            var before = new Rectangle(contentArea.X, contentArea.Y, Dip(geometry.Divider), contentArea.Height);
+            // Up to the after pane, so the translucent gutter lies over the before pane's backdrop, not over nothing.
+            var before = new Rectangle(contentArea.X, contentArea.Y, Dip(geometry.ViewportOffset), contentArea.Height);
             PaintViewportContent(ctx, before, drawFrame: false);
             PaintBefore(ctx, before, before);
             PaintViewportContent(ctx, ViewportArea(contentArea, geometry), drawFrame: true);

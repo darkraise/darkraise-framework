@@ -60,7 +60,7 @@ public sealed class CompareLayoutTests
         var even = CompareLayout.For(new SizeI(800, 600), DevelopCompareView.SideBySide, 0.5);
         var odd = CompareLayout.For(new SizeI(801, 600), DevelopCompareView.SideBySide, 0.5);
 
-        Assert.Equal(new CompareLayout(DevelopCompareView.SideBySide, 400, new SizeI(400, 600), 400), even);
+        Assert.Equal(new CompareLayout(DevelopCompareView.SideBySide, 400, new SizeI(400, 600), 399), even);
         Assert.Equal(new CompareLayout(DevelopCompareView.SideBySide, 401, new SizeI(400, 600), 400), odd);
         Assert.False(even.NearDivider(400));
     }
@@ -562,17 +562,17 @@ public sealed class CompareLayoutTests
     }
 
     [Fact]
-    public void TheSideBySideGutter_IsAtLeastOneDipWhereThePanesTouch()
+    public void TheSideBySideGutter_AtAnEvenWidth_EndsWhereTheAfterPictureStarts()
     {
         var area = new Rectangle(0, 0, 800, 600);
         var ctx = new RecordingDrawingContext();
         var layout = CompareLayout.For(new SizeI(800, 600), DevelopCompareView.SideBySide, 0.5);
-        Assert.Equal(layout.Divider, layout.ViewportOffset);
 
         ComparePainter.PaintChrome(ctx, area, layout, 1f, showAfter: true);
 
         var gutter = Assert.Single(ctx.Fills);
-        Assert.Equal((layout.Divider, 1f), (gutter.X, gutter.W));
+        Assert.Equal((399f, 1f), (gutter.X, gutter.W));
+        Assert.True(gutter.X + gutter.W <= layout.ViewportOffset);
     }
 
     [Fact]
@@ -594,6 +594,44 @@ public sealed class CompareLayoutTests
         canvas.HandleMouseUp(MouseButton.Left, 10, 20);
 
         Assert.Equal([new PointD(10, 20), new PointD(10, 20)], tool.Ups.Select(e => e.Physical));
+    }
+
+    [Fact]
+    public async Task SideBySide_APressOnAnOddWidthsGutter_LandsOnTheBeforePanesLastColumn()
+    {
+        var surface = new FakeDocumentSurface();
+        using var canvas = new CanvasControl(post: action => action()) { Width = 801, Height = LogicalHeight };
+        await using var workspace = NewWorkspace(surface);
+        canvas.Workspace = workspace;
+        using var capture = NewCapture(canvas);
+        canvas.CompareCapture = capture;
+        workspace.CompareView = DevelopCompareView.SideBySide;
+        var tool = new PointerLog();
+        canvas.ActiveTool = tool;
+
+        canvas.HandleMouseDown(MouseButton.Left, 400, 20);
+        canvas.HandleMouseUp(MouseButton.Left, 400, 20);
+
+        Assert.Equal(new PointD(399, 20), tool.Downs[0].Physical);
+    }
+
+    [Fact]
+    public async Task LeavingSplitUnderAStillPointer_EndsTheDividerCursor()
+    {
+        var surface = new FakeDocumentSurface();
+        using var canvas = NewCanvas();
+        await using var workspace = NewWorkspace(surface);
+        canvas.Workspace = workspace;
+        using var capture = NewCapture(canvas);
+        canvas.CompareCapture = capture;
+        workspace.CompareView = DevelopCompareView.Split;
+        canvas.ActiveTool = new PointerLog();
+        canvas.HandleMouseMove(400, 10);
+        Assert.Equal(CursorType.SizeWE, canvas.Cursor);
+
+        workspace.CompareView = DevelopCompareView.Single;
+
+        Assert.Equal(CursorType.Cross, canvas.Cursor);
     }
 
     [Fact]
@@ -770,7 +808,7 @@ public sealed class CompareLayoutTests
         var panes = CompareLayout.For(new SizeI(LogicalWidth, LogicalHeight), DevelopCompareView.SideBySide, 0.5);
         Assert.Equal([(0f, (float)LogicalWidth)], SurroundSpans(split));
         Assert.Equal(
-            [(0f, (float)panes.Divider), ((float)panes.ViewportOffset, (float)panes.Viewport.Width)],
+            [(0f, (float)panes.ViewportOffset), ((float)panes.ViewportOffset, (float)panes.Viewport.Width)],
             SurroundSpans(sideBySide)
         );
     }
