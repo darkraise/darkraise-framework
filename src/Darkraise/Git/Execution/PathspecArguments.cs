@@ -41,4 +41,21 @@ public static class PathspecArguments
             input.Append(LiteralMagic).Append(path).Append('\0');
         return (["--pathspec-from-file=-", "--pathspec-file-nul"], Encoding.UTF8.GetBytes(input.ToString()));
     }
+
+    // False for a path git normalizes even inside a literal pathspec, which can make it name the work-tree root and so
+    // every file: ".", "./", "a/..", an absolute path, and on Windows "C:" or the same forms with '\'. A path with an
+    // empty, "." or ".." segment is refused; one trailing separator (a directory entry) is allowed.
+    internal static bool IsPlainRelative(string path)
+    {
+        if (string.IsNullOrEmpty(path) || Path.IsPathRooted(path))
+            return false;
+        var segments = OperatingSystem.IsWindows() ? path.Split('/', '\\') : path.Split('/');
+        var count = segments[^1].Length == 0 ? segments.Length - 1 : segments.Length;
+        for (var i = 0; i < count; i++)
+        {
+            if (segments[i] is "" or "." or "..")
+                return false;
+        }
+        return true;
+    }
 }

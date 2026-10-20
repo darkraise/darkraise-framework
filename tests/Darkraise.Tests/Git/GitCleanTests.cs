@@ -107,6 +107,25 @@ public sealed class GitCleanTests : IDisposable
     }
 
     [Fact]
+    public async Task Paths_git_would_read_as_the_work_tree_root_are_rejected_before_git_runs()
+    {
+        var (repository, layout) = await BuildAsync();
+        var before = await GitClean.PreviewAsync(_environment.Runner, layout, true, true);
+        List<string> rejected = [".", "./", "..", "newdir/..", "newdir/.", "newdir//sub", "/u 1.txt", repository];
+        if (OperatingSystem.IsWindows())
+            rejected.AddRange(["C:", @"newdir\..", @"\u 1.txt"]);
+
+        foreach (var path in rejected)
+        {
+            await Assert.ThrowsAsync<ArgumentException>(() =>
+                GitClean.CleanAsync(_environment.Runner, layout, ["u 1.txt", path])
+            );
+        }
+
+        Assert.Equal(before, await GitClean.PreviewAsync(_environment.Runner, layout, true, true));
+    }
+
+    [Fact]
     public void Quoted_paths_are_unquoted_and_skipped_repositories_are_not_removals()
     {
         var paths = GitClean.ParsePreview(

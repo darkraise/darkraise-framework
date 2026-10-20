@@ -30,8 +30,9 @@ public static class GitPatches
             throw new ArgumentException("At least one commit is required.", nameof(shas));
         foreach (var sha in shas)
         {
-            // --stdin reads a line starting with '-' as an option.
-            if (string.IsNullOrEmpty(sha) || sha[0] == '-' || sha.Any(char.IsWhiteSpace))
+            // Object ids only: --stdin reads a line starting with '-' as an option, and "^x" or "a..b" would change
+            // which commits are written.
+            if (sha is not { Length: >= 4 and <= 64 } || !sha.All(char.IsAsciiHexDigit))
                 throw new ArgumentException($"'{sha}' is not a commit id.", nameof(shas));
         }
 

@@ -54,7 +54,8 @@ public static class GitSubmodules
     }
 
     // Empties the submodule's work tree and drops its URL from .git/config; its git dir under .git/modules stays.
-    // Without force git refuses a submodule with local modifications.
+    // Without force git refuses a submodule with local modifications. A path git would normalize to the work-tree root
+    // (".", "a/..", an absolute path), which would deinit every submodule, throws ArgumentException.
     public static Task<GitOperationResult> DeinitAsync(
         GitRunner runner,
         RepositoryLayout layout,
@@ -64,6 +65,8 @@ public static class GitSubmodules
     )
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
+        if (!PathspecArguments.IsPlainRelative(path))
+            throw new ArgumentException($"'{path}' is not a path relative to the work-tree root.", nameof(path));
         string[] arguments = force ? ["submodule", "deinit", "--force"] : ["submodule", "deinit"];
         return RunAsync(runner, layout, [.. arguments, .. Pathspec([path])], null, cancellationToken);
     }

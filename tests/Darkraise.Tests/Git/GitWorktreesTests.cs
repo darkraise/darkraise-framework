@@ -21,11 +21,19 @@ public sealed class GitWorktreesTests : IDisposable
         var worktrees = await GitListing.WorktreesAsync(_environment.Runner, layout);
         return Assert.Single(
             worktrees,
-            worktree => string.Equals(worktree.Path, Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase)
+            worktree =>
+                string.Equals(
+                    worktree.Path,
+                    Path.GetFullPath(path),
+                    OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal
+                )
         );
     }
 
-    private string Sibling(string name) => Path.Combine(_environment.Root, name);
+    // Built from the work tree git resolved, as the worktree paths git reports are: the temporary folder can be an 8.3
+    // short name on Windows or reached through a symlink (/var -> /private/var) on macOS.
+    private static string Sibling(RepositoryLayout layout, string name) =>
+        Path.Combine(Path.GetDirectoryName(layout.WorkTree)!, name);
 
     // git names the administrative directory after the worktree, adjusted to a valid ref component; the worktree's
     // .git file points at it.
@@ -44,29 +52,43 @@ public sealed class GitWorktreesTests : IDisposable
         await _environment.GitAsync(repository, "branch", "existing", first);
         var layout = await LayoutAsync(repository);
 
-        var created = await GitWorktrees.AddAsync(_environment.Runner, layout, Sibling("wt new"), "topic", first, true);
+        var created = await GitWorktrees.AddAsync(_environment.Runner, layout, Sibling(layout, "wt new"), "topic", first, true);
         var checkedOut = await GitWorktrees.AddAsync(
             _environment.Runner,
             layout,
-            Sibling("wt existing"),
+            Sibling(layout, "wt existing"),
             "existing",
             null,
             false
         );
-        var detached = await GitWorktrees.AddAsync(_environment.Runner, layout, Sibling("wt detached"), null, null, false);
-        var newAtHead = await GitWorktrees.AddAsync(_environment.Runner, layout, Sibling("wt head"), "at-head", null, true);
+        var detached = await GitWorktrees.AddAsync(
+            _environment.Runner,
+            layout,
+            Sibling(layout, "wt detached"),
+            null,
+            null,
+            false
+        );
+        var newAtHead = await GitWorktrees.AddAsync(
+            _environment.Runner,
+            layout,
+            Sibling(layout, "wt head"),
+            "at-head",
+            null,
+            true
+        );
 
         Assert.All(
             new[] { created, checkedOut, detached, newAtHead },
             result => Assert.True(result.Success, result.Run.StandardError)
         );
-        var topic = await WorktreeAsync(layout, Sibling("wt new"));
+        var topic = await WorktreeAsync(layout, Sibling(layout, "wt new"));
         Assert.Equal(("topic", first, false), (topic.Branch, topic.Head, topic.IsDetached));
-        var existing = await WorktreeAsync(layout, Sibling("wt existing"));
+        var existing = await WorktreeAsync(layout, Sibling(layout, "wt existing"));
         Assert.Equal(("existing", first), (existing.Branch, existing.Head));
-        var loose = await WorktreeAsync(layout, Sibling("wt detached"));
+        var loose = await WorktreeAsync(layout, Sibling(layout, "wt detached"));
         Assert.Equal(((string?)null, second, true), (loose.Branch, loose.Head, loose.IsDetached));
-        var atHead = await WorktreeAsync(layout, Sibling("wt head"));
+        var atHead = await WorktreeAsync(layout, Sibling(layout, "wt head"));
         Assert.Equal(("at-head", second), (atHead.Branch, atHead.Head));
     }
 
@@ -77,14 +99,14 @@ public sealed class GitWorktreesTests : IDisposable
         await _environment.CommitFileAsync(repository, "a.txt", "1\n", "first");
         var layout = await LayoutAsync(repository);
 
-        var busy = await GitWorktrees.AddAsync(_environment.Runner, layout, Sibling("wt main"), "main", null, false);
-        var taken = await GitWorktrees.AddAsync(_environment.Runner, layout, Sibling("wt taken"), "main", null, true);
+        var busy = await GitWorktrees.AddAsync(_environment.Runner, layout, Sibling(layout, "wt main"), "main", null, false);
+        var taken = await GitWorktrees.AddAsync(_environment.Runner, layout, Sibling(layout, "wt taken"), "main", null, true);
 
         Assert.False(busy.Success);
         Assert.Contains("is already used by worktree", busy.Run.StandardError);
         Assert.False(taken.Success);
         Assert.Contains("a branch named 'main' already exists", taken.Run.StandardError);
-        Assert.False(Directory.Exists(Sibling("wt main")));
+        Assert.False(Directory.Exists(Sibling(layout, "wt main")));
     }
 
     [Fact]
@@ -94,10 +116,10 @@ public sealed class GitWorktreesTests : IDisposable
         var layout = await LayoutAsync(repository);
 
         await Assert.ThrowsAsync<ArgumentException>(() =>
-            GitWorktrees.AddAsync(_environment.Runner, layout, Sibling("x"), null, null, true)
+            GitWorktrees.AddAsync(_environment.Runner, layout, Sibling(layout, "x"), null, null, true)
         );
         await Assert.ThrowsAsync<ArgumentException>(() =>
-            GitWorktrees.AddAsync(_environment.Runner, layout, Sibling("x"), "main", "HEAD", false)
+            GitWorktrees.AddAsync(_environment.Runner, layout, Sibling(layout, "x"), "main", "HEAD", false)
         );
         await Assert.ThrowsAsync<ArgumentException>(() =>
             GitWorktrees.AddAsync(_environment.Runner, layout, "", "topic", null, true)
@@ -110,8 +132,8 @@ public sealed class GitWorktreesTests : IDisposable
         var repository = await _environment.InitRepositoryAsync("repo");
         await _environment.CommitFileAsync(repository, "a.txt", "1\n", "first");
         var layout = await LayoutAsync(repository);
-        var modified = Sibling("wt modified");
-        var untracked = Sibling("wt untracked");
+        var modified = Sibling(layout, "wt modified");
+        var untracked = Sibling(layout, "wt untracked");
         Assert.True((await GitWorktrees.AddAsync(_environment.Runner, layout, modified, null, null, false)).Success);
         Assert.True((await GitWorktrees.AddAsync(_environment.Runner, layout, untracked, null, null, false)).Success);
         await File.WriteAllTextAsync(Path.Combine(modified, "a.txt"), "changed\n");
@@ -138,7 +160,7 @@ public sealed class GitWorktreesTests : IDisposable
         var repository = await _environment.InitRepositoryAsync("repo");
         await _environment.CommitFileAsync(repository, "a.txt", "1\n", "first");
         var layout = await LayoutAsync(repository);
-        var path = Sibling("wt locked");
+        var path = Sibling(layout, "wt locked");
         Assert.True((await GitWorktrees.AddAsync(_environment.Runner, layout, path, null, null, false)).Success);
 
         var locked = await GitWorktrees.LockAsync(_environment.Runner, layout, path, "on a usb drive");
@@ -169,8 +191,8 @@ public sealed class GitWorktreesTests : IDisposable
         var repository = await _environment.InitRepositoryAsync("repo");
         await _environment.CommitFileAsync(repository, "a.txt", "1\n", "first");
         var layout = await LayoutAsync(repository);
-        var gone = Sibling("wt gone");
-        var lockedGone = Sibling("wt locked gone");
+        var gone = Sibling(layout, "wt gone");
+        var lockedGone = Sibling(layout, "wt locked gone");
         Assert.True((await GitWorktrees.AddAsync(_environment.Runner, layout, gone, null, null, false)).Success);
         Assert.True((await GitWorktrees.AddAsync(_environment.Runner, layout, lockedGone, null, null, false)).Success);
         Assert.True((await GitWorktrees.LockAsync(_environment.Runner, layout, lockedGone, "")).Success);
@@ -193,10 +215,10 @@ public sealed class GitWorktreesTests : IDisposable
         var repository = await _environment.InitRepositoryAsync("repo");
         await _environment.CommitFileAsync(repository, "a.txt", "1\n", "first");
         var layout = await LayoutAsync(repository);
-        var work = Sibling("wt work");
-        var clean = Sibling("wt clean");
-        var onBranch = Sibling("wt branch");
-        var gone = Sibling("wt gone");
+        var work = Sibling(layout, "wt work");
+        var clean = Sibling(layout, "wt clean");
+        var onBranch = Sibling(layout, "wt branch");
+        var gone = Sibling(layout, "wt gone");
         foreach (var (path, branch) in new[] { (work, (string?)null), (clean, null), (onBranch, "topic"), (gone, null) })
             Assert.True(
                 (await GitWorktrees.AddAsync(_environment.Runner, layout, path, branch, null, branch is not null)).Success
@@ -211,7 +233,7 @@ public sealed class GitWorktreesTests : IDisposable
         Assert.False(await GitWorktrees.HasUnreachableHeadAsync(_environment.Runner, layout, onBranch));
         Assert.True(await GitWorktrees.HasUnreachableHeadAsync(_environment.Runner, layout, gone));
         await Assert.ThrowsAsync<ArgumentException>(() =>
-            GitWorktrees.HasUnreachableHeadAsync(_environment.Runner, layout, Sibling("nowhere"))
+            GitWorktrees.HasUnreachableHeadAsync(_environment.Runner, layout, Sibling(layout, "nowhere"))
         );
 
         // Removing a clean detached worktree needs no force and drops the only name of its commit.

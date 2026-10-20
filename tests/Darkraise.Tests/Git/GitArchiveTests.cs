@@ -95,6 +95,21 @@ public sealed class GitArchiveTests : IDisposable
     }
 
     [Fact]
+    public async Task An_archive_that_cannot_be_moved_into_place_is_a_failed_result()
+    {
+        var (_, layout, _) = await BuildAsync();
+        var folder = _environment.CreateDirectory("out");
+        var occupied = _environment.CreateDirectory(Path.Combine("out", "taken.zip"));
+
+        var failed = await GitArchive.CreateAsync(_environment.Runner, layout, "HEAD", occupied, "zip");
+
+        Assert.Equal((false, GitErrorKind.Unknown), (failed.Success, failed.Error));
+        Assert.Contains(occupied, failed.Run.StandardError, StringComparison.Ordinal);
+        Assert.True(Directory.Exists(occupied));
+        Assert.Empty(Directory.GetFiles(folder));
+    }
+
+    [Fact]
     public async Task An_unknown_format_is_rejected_before_git_runs()
     {
         var (_, layout, _) = await BuildAsync();

@@ -38,9 +38,10 @@ public static class GitClean
     }
 
     // Removes exactly the given preview entries. -d -x let a named directory or ignored file go; because every path
-    // is a literal pathspec, nothing outside the named entries is touched, and a tracked path is left alone. A
-    // directory entry goes whole, including anything created in it after the preview, so the host backs it up
-    // immediately before this call, inside the same write-queue operation.
+    // is a literal pathspec, and a path git would normalize to the work-tree root (".", "a/..", an absolute path)
+    // throws ArgumentException before git runs, nothing outside the named entries is touched, and a tracked path is
+    // left alone. A directory entry goes whole, including anything created in it after the preview, so the host backs
+    // it up immediately before this call, inside the same write-queue operation.
     public static async Task<GitOperationResult> CleanAsync(
         GitRunner runner,
         RepositoryLayout layout,
@@ -54,7 +55,11 @@ public static class GitClean
         if (paths.Count == 0)
             throw new ArgumentException("At least one path is required.", nameof(paths));
         foreach (var path in paths)
+        {
             ArgumentException.ThrowIfNullOrEmpty(path);
+            if (!PathspecArguments.IsPlainRelative(path))
+                throw new ArgumentException($"'{path}' is not a path relative to the work-tree root.", nameof(paths));
+        }
 
         // git clean has no --pathspec-from-file, so a long list goes in several runs.
         GitOperationResult? last = null;
