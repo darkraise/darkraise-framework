@@ -1,4 +1,3 @@
-using System.Reflection;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Editor.Testing.Fakes;
@@ -345,11 +344,7 @@ public sealed class CanvasCompareCaptureTests
         Assert.True(capture.IsCurrent);
     }
 
-    private static int ResultsCreated(CanvasControl canvas)
-    {
-        var field = typeof(CanvasControl).GetField("_pump", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        return ((ViewportFramePump)field.GetValue(canvas)!).ResultsCreatedForTest;
-    }
+    private static int ResultsCreated(CanvasControl canvas) => canvas.PumpForTest!.ResultsCreatedForTest;
 
     private static async Task<PointD> PanOffsetAfterAFrameAndAPan(bool withCapture)
     {
