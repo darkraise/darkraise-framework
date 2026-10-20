@@ -6,7 +6,7 @@
 # process and never shuts the build server down, so several worktrees can run it at once.
 #
 #   tools/warnings.sh win32ui                         every warning in src/Darkraise.Win32UI
-#   tools/warnings.sh core Text/Epub/ Games/          only files under these prefixes (relative to the project)
+#   tools/warnings.sh core Text/Epub/ Games/          only files under these prefixes (relative to the project, or src/<project>/...)
 #   tools/warnings.sh win32ui --except Controls/      only files under none of these prefixes
 #
 # Projects: core (src/Darkraise), win32ui (src/Darkraise.Win32UI).
@@ -34,6 +34,15 @@ case "$PROJECT" in
   *) bad_arguments "unknown project '$PROJECT' (core or win32ui)" ;;
 esac
 [ $EXCEPT -eq 1 ] && [ -z "$PREFIXES" ] && bad_arguments "--except needs at least one path prefix"
+# Warnings are matched by their path inside the project, so a repository-relative prefix (src/<project>/...) loses
+# that part first; without it, such a prefix matched nothing and the run read as clean.
+NORMALISED=""
+for prefix in $PREFIXES; do
+  prefix=${prefix//\\//}
+  prefix=${prefix#./}
+  NORMALISED="$NORMALISED ${prefix#"src/$NAME/"}"
+done
+PREFIXES=$NORMALISED
 
 LOG="$RUN_DIR/warnings-$PROJECT-$$.log"
 trap 'rm -f "$LOG"' EXIT
