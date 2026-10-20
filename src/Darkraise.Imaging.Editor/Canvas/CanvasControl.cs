@@ -1739,12 +1739,9 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         // mapping lands one bitmap pixel on one physical pixel. Above 100% the engine renders only the
         // visible document pixels, so the source is the frame, not the whole bitmap.
         var source = _framePx.Width > 0 ? _framePx : new SizeI(_bitmap.Width, _bitmap.Height);
-        // Doc 12's stale-but-instant pan. The offset is in physical pixels and the destination is in the
-        // ambient logical space, so it is divided by the DPI scale on the way in — the mirror of how
-        // PhysicalSize multiplies going out.
-        var offset = PendingPanOffset;
-        var offsetX = (float)(offset.X / DpiScale);
-        var offsetY = (float)(offset.Y / DpiScale);
+        // Doc 12's stale-but-instant pan, in DIPs and snapped, so the stale picture's edge lands on the device pixel
+        // the checkerboard starts on rather than a fraction of one away.
+        var (offsetX, offsetY) = SnappedPanOffset();
 
         // The shifted destination extends past viewport on whichever axis the pan moves toward, and
         // this control cannot reach the framework's BoxStyle.ClipContent to have the renderer clip it for
@@ -1754,8 +1751,12 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         // VisualTreeRenderer.PaintNodeContent uses for a control that CAN reach ClipContent. Without it an
         // upward pan paints the stale bitmap over whatever is docked above this control (e.g. the menu
         // bar), since the shell adds the menu first and children paint in child-list order.
+        // The clip is the document's snapped rectangle, the one the checkerboard fills, so the two edges cannot differ
+        // by a device pixel; outside it the frame is transparent anyway.
+        if (DocumentRect(viewport) is not { } document)
+            return;
         var clip = ctx.SaveState();
-        ctx.SetClip(viewport.X, viewport.Y, viewport.Width, viewport.Height);
+        ctx.SetClip(document.X, document.Y, document.Width, document.Height);
         DrawFrameWithClipping(
             ctx,
             _bitmap,
@@ -1895,11 +1896,11 @@ public sealed partial class CanvasControl : Control, IFrameTickable
             workspace.Frames?.RequestFullFrame();
             return;
         }
-        var offset = PendingPanOffset;
-        var offsetX = (float)(offset.X / DpiScale);
-        var offsetY = (float)(offset.Y / DpiScale);
+        if (DocumentRect(viewport) is not { } document)
+            return;
+        var (offsetX, offsetY) = SnappedPanOffset();
         var clip = ctx.SaveState();
-        ctx.SetClip(viewport.X, viewport.Y, viewport.Width, viewport.Height);
+        ctx.SetClip(document.X, document.Y, document.Width, document.Height);
         ctx.DrawImageData(
             copy.Pixels,
             copy.Size.Width,
@@ -1973,13 +1974,17 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         float x1 = SnapToDevice(view.DocumentToScreen(new PointD(right, 0)).X, dpi);
         float y0 = SnapToDevice(view.DocumentToScreen(new PointD(0, top)).Y, dpi);
         float y1 = SnapToDevice(view.DocumentToScreen(new PointD(0, bottom)).Y, dpi);
-        for (int x = left; x <= right; x++)
+        // Each pair lies inside the pixel its boundary opens, so the picture's own right and bottom edges, which open
+        // none of its pixels, get none: a pair there would lie on the surround.
+        int lastColumn = right == document.Width ? right - 1 : right;
+        int lastRow = bottom == document.Height ? bottom - 1 : bottom;
+        for (int x = left; x <= lastColumn; x++)
         {
             float at = SnapToDevice(view.DocumentToScreen(new PointD(x, 0)).X, dpi);
             ctx.FillRectangle(at, y0, line, y1 - y0, PixelGridDarkInk);
             ctx.FillRectangle(at + line, y0, line, y1 - y0, PixelGridLightInk);
         }
-        for (int y = top; y <= bottom; y++)
+        for (int y = top; y <= lastRow; y++)
         {
             float at = SnapToDevice(view.DocumentToScreen(new PointD(0, y)).Y, dpi);
             ctx.FillRectangle(x0, at, x1 - x0, line, PixelGridDarkInk);
@@ -1987,8 +1992,37 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         }
     }
 
-    /// <summary>A physical coordinate rounded to a whole device pixel, in DIPs.</summary>
-    private static float SnapToDevice(double physical, double dpi) => (float)(Math.Round(physical) / dpi);
+    /// <summary>A physical coordinate moved to its <see cref="DeviceEdge"/>, in DIPs.</summary>
+    private static float SnapToDevice(double physical, double dpi) => (float)(DeviceEdge(physical) / dpi);
+
+    /// <summary>
+    /// The device pixel edge at which the engine's frame starts drawing whatever begins at <paramref name="physical"/>:
+    /// each output pixel samples the document at its left edge, so the first one showing the picture is the first
+    /// whole pixel at or past the picture's edge. Every edge drawn against the picture goes through here, so the
+    /// frame's clip, the checkerboard and the pixel grid meet on one device pixel.
+    /// </summary>
+    private static double DeviceEdge(double physical) => Math.Ceiling(physical - DeviceEdgeTolerance);
+
+    // Floating-point noise in the view arithmetic must not move an edge that sits on a pixel boundary one pixel on.
+    private const double DeviceEdgeTolerance = 1e-6;
+
+    /// <summary>
+    /// <see cref="PendingPanOffset"/> in DIPs, measured between where the current view and the rendered view put the
+    /// document's snapped corner, so a stale frame's picture starts on the checkerboard's device pixel.
+    /// </summary>
+    private (float X, float Y) SnappedPanOffset()
+    {
+        if (
+            _workspace is not { } workspace
+            || _renderedView is not { } rendered
+            || workspace.View.TranslationFrom(rendered) is null
+        )
+            return (0f, 0f);
+        double dpi = DpiScale;
+        var now = workspace.View.DocumentToScreen(new PointD(0, 0));
+        var then = rendered.DocumentToScreen(new PointD(0, 0));
+        return ((float)((DeviceEdge(now.X) - DeviceEdge(then.X)) / dpi), (float)((DeviceEdge(now.Y) - DeviceEdge(then.Y)) / dpi));
+    }
 
     /// <summary>
     /// Cyan, one device pixel wide, spanning the whole surface. Painted from
@@ -2351,7 +2385,8 @@ public sealed partial class CanvasControl : Control, IFrameTickable
 
     /// <summary>
     /// The document's rectangle in DIPs, clipped to <paramref name="area"/>; null with no document or none of it in
-    /// view. From the current view, which is where the pan offset puts the bitmap.
+    /// view. From the current view, which is where the pan offset puts the bitmap. Each edge is a
+    /// <see cref="DeviceEdge"/>, so the frame's clip, the checkerboard and the surround hit test share it exactly.
     /// </summary>
     private (float X, float Y, float Width, float Height)? DocumentRect(Rectangle area)
     {
@@ -2362,10 +2397,10 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         double dpi = DpiScale;
         var topLeft = view.DocumentToScreen(new PointD(0, 0));
         var bottomRight = view.DocumentToScreen(new PointD(size.Width, size.Height));
-        float left = MathF.Max(area.X, area.X + (float)(topLeft.X / dpi));
-        float top = MathF.Max(area.Y, area.Y + (float)(topLeft.Y / dpi));
-        float right = MathF.Min(area.X + area.Width, area.X + (float)(bottomRight.X / dpi));
-        float bottom = MathF.Min(area.Y + area.Height, area.Y + (float)(bottomRight.Y / dpi));
+        float left = MathF.Max(area.X, area.X + (float)(DeviceEdge(topLeft.X) / dpi));
+        float top = MathF.Max(area.Y, area.Y + (float)(DeviceEdge(topLeft.Y) / dpi));
+        float right = MathF.Min(area.X + area.Width, area.X + (float)(DeviceEdge(bottomRight.X) / dpi));
+        float bottom = MathF.Min(area.Y + area.Height, area.Y + (float)(DeviceEdge(bottomRight.Y) / dpi));
         return right > left && bottom > top ? (left, top, right - left, bottom - top) : null;
     }
 
