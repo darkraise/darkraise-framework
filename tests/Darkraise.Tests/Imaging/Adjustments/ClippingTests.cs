@@ -165,4 +165,61 @@ public sealed class ClippingTests
             ClippingMask.Compute(Row((1, 1, 1, 255), (1, 1, 1, 255)), 4, 2, 1, ClippingLimits.Default, new byte[2])
         );
     }
+
+    [Theory]
+    [InlineData(-1, 1, "width")]
+    [InlineData(1, -1, "height")]
+    public void Mask_RefusesANegativeWidthOrHeight(int width, int height, string parameter)
+    {
+        var ex = Assert.Throws<ArgumentOutOfRangeException>(() =>
+            ClippingMask.Compute(Row((1, 1, 1, 255)), 4, width, height, ClippingLimits.Default, new byte[1])
+        );
+
+        Assert.Equal(parameter, ex.ParamName);
+    }
+
+    [Theory]
+    [InlineData(0, 3)]
+    [InlineData(3, 0)]
+    public void Mask_OfAnEmptyFrame_NeedsNoPixels_AndWritesNoFlags(int width, int height)
+    {
+        var flags = new byte[] { 99 };
+
+        ClippingMask.Compute(ReadOnlySpan<byte>.Empty, 0, width, height, ClippingLimits.Default, flags);
+
+        Assert.Equal((byte)99, flags[0]);
+    }
+
+    [Fact]
+    public void Mask_NeedsPixelsUpToTheEndOfTheLastRow_AndNoFurther()
+    {
+        // Two rows of two pixels at a stride of three pixels: the last row needs no padding after it.
+        var flags = new byte[4];
+        ClippingMask.Compute(new byte[12 + 8], 12, 2, 2, ClippingLimits.Default, flags);
+
+        var ex = Assert.Throws<ArgumentException>(() =>
+            ClippingMask.Compute(new byte[12 + 7], 12, 2, 2, ClippingLimits.Default, new byte[4])
+        );
+
+        Assert.Equal("bgra", ex.ParamName);
+    }
+
+    [Fact]
+    public void Mask_WithInvertedLimits_AppliesEachEndOnItsOwn()
+    {
+        // Shadow above highlight: a mid grey is at or below the one and at or above the other, in every channel.
+        var flags = new byte[1];
+
+        ClippingMask.Compute(Row((128, 128, 128, 255)), 4, 1, 1, new ClippingLimits(200, 50), flags);
+
+        byte every = (byte)(
+            ClippingMask.HighR
+            | ClippingMask.HighG
+            | ClippingMask.HighB
+            | ClippingMask.LowR
+            | ClippingMask.LowG
+            | ClippingMask.LowB
+        );
+        Assert.Equal(every, flags[0]);
+    }
 }
