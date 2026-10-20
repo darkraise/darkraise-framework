@@ -2131,12 +2131,14 @@ public sealed class ImageEditorWorkspace : IDisposable
             undo.Push(menuHistoryAttachment.Dispose);
 
             // A swatch and the hex while the Color group is collapsed. Display-only: a press on it is the
-            // header's, so the group still opens from anywhere in its header.
+            // header's, so the group still opens from anywhere in its header. Outlined like every swatch
+            // (range-pickers.md), or a black foreground disappears into a dark header.
             var colorSwatch = new Panel
             {
                 Width = EditorMetrics.ChipSize,
                 Height = EditorMetrics.ChipSize,
                 IsHitTestVisible = false,
+                ShowBorder = true,
             };
             var colorHex = new Label
             {
