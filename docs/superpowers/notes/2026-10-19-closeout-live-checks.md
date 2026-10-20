@@ -14,5 +14,5 @@ CW-O-T25a seen 2026-10-20: answered by CW-O-T25, the Padding section reached liv
 
 CW-O-P35 seen 2026-10-20: the sections below the fold (CW-O-T17, CW-O-T25) were reached in the live demo with the wheel; capture.sh still cannot reach them; filed as closeout register row 44 (.superpowers/tmp/live/CW-O-T17/bottom-dark.png, .superpowers/tmp/live/CW-O-T25/scroll1.png)
 
-CW-O-T10 seen 2026-10-20: DEFECT, Alt+F4 with the ContextMenu page's right-click menu open does not close the demo: after the key and 2 s the demo still runs (pid 4132), the menu is still open and 2 demo windows are visible; Esc then Alt+F4 with no menu open closed the demo at once (.superpowers/tmp/live/CW-O-T10/menu-open.png, .superpowers/tmp/live/CW-O-T10/after.png)
+CW-O-T10 seen 2026-10-20: DEFECT, Alt+F4 with the ContextMenu page's right-click menu open does not close the demo: after the key and 2 s the demo still runs (pid 4132), the menu is still open and 2 demo windows are visible; Esc then Alt+F4 with no menu open closed the demo at once; filed as closeout register row 45 (.superpowers/tmp/live/CW-O-T10/menu-open.png, .superpowers/tmp/live/CW-O-T10/after.png)
 
