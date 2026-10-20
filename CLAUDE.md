@@ -184,7 +184,7 @@ Pure Win32/Direct2D desktop UI framework — zero WPF/WinForms dependencies, Nat
   - `Triggers/` - `TriggerManager`, `HotkeyTrigger`, `AutotextTrigger`, `MouseTrigger`, `WindowTrigger`, `WinEventHook`
   - `Dialog/` - `AutomationDialog` (MessageBox, input, file dialogs, color picker, font chooser)
   - `FileSystem/` - `FileSystemHelper`, `ShortcutFile`, `SpecialFolders`, `PathName`, `FileWatcher`
-  - `Os/` - `RegistryHelper`, `Sound`, `Computer`, `OsVersion`, `UacInfo`, `Osd`, `PopupMenu`, `TrayIcon`
+  - `Os/` - `RegistryHelper`, `Sound`, `Computer`, `OsVersion`, `UacInfo`, `Osd`, `PopupMenu`
   - `Process/` - `ProcessHelper`, `ProcessLauncher`, `ProcessMemory`
   - `Interop/` - `NativeMethods.*`, `NativeConstants`, `NativeStructs`
   - `Types/` - `AutoPoint`, `AutoRect`, `Coord`

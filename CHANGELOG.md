@@ -445,6 +445,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `Darkraise` no longer contains `Darkraise.Automation` or `Darkraise.AutomationApp`; both continue in
   `Darkraise.Win32UI` under `Darkraise.Win32UI.*` (see Changed).
+- `Darkraise.Win32UI.Automation.Os.TrayIcon` (1.x `Darkraise.Automation.Os.TrayIcon`): use
+  `Darkraise.Win32UI.Controls.TrayIcon`, created on a thread that runs a message loop.
 
 ### Fixed
 
