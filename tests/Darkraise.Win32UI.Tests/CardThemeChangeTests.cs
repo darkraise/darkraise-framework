@@ -25,6 +25,32 @@ public class CardThemeChangeTests
     }
 
     [Fact]
+    public void ThemeChange_KeepsAPaddingTheCallerSet()
+    {
+        var card = new Card { Padding = new Padding(5) };
+
+        card.OnThemeChanged();
+
+        Assert.Equal(new Padding(5), card.Padding);
+    }
+
+    [Fact]
+    public void ThemeChange_ReDerivesTheDefaultPadding()
+    {
+        var card = new Card();
+        try
+        {
+            ThemeManager.SetDensity(Density.Spacious);
+            card.OnThemeChanged();
+            Assert.Equal(ThemeManager.Current.ContainerPadding, card.Padding.Left);
+        }
+        finally
+        {
+            ThemeManager.SetDensity(Density.Comfortable);
+        }
+    }
+
+    [Fact]
     public void ThemeChange_ReSnapshotsTheDefaultStackGap()
     {
         var card = new Card();
