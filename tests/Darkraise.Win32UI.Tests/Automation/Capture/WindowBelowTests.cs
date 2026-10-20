@@ -16,7 +16,8 @@ public class WindowBelowTests
         bool Visible = true,
         bool Cloaked = false,
         bool Desktop = false,
-        uint Process = 7
+        uint Process = 7,
+        bool ClickThrough = false
     );
 
     sealed class FakeWindows(params Fake[] zOrder) : ITopLevelWindows
@@ -34,6 +35,8 @@ public class WindowBelowTests
         public bool IsCloaked(nint window) => Of(window).Cloaked;
 
         public bool IsDesktop(nint window) => Of(window).Desktop;
+
+        public bool IsClickThrough(nint window) => Of(window).ClickThrough;
 
         public uint ProcessId(nint window) => Of(window).Process;
 
@@ -66,6 +69,12 @@ public class WindowBelowTests
                 new Fake(13, Full)
             )
         );
+    }
+
+    [Fact]
+    public void AWindowTheMouseClicksThrough_IsSkipped()
+    {
+        Assert.Equal(new WindowUnder(11, Full), Below(Own, new Fake(10, Full, ClickThrough: true), new Fake(11, Full)));
     }
 
     [Fact]
