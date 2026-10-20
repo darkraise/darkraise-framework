@@ -53,7 +53,7 @@ internal sealed unsafe class MsaaTestWindow : IDisposable
     readonly ConcurrentDictionary<int, int> _clicks = new();
     readonly string _className = $"DarkraiseMsaaTest_{Guid.NewGuid():N}";
     volatile bool _stopping;
-    uint _threadId;
+    volatile uint _threadId;
     bool _disposed;
     readonly bool _hiddenSaveFirst;
     int _buttonMessages;
@@ -65,10 +65,25 @@ internal sealed unsafe class MsaaTestWindow : IDisposable
         _thread = new Thread(Run) { IsBackground = true, Name = nameof(MsaaTestWindow) };
         _thread.Start();
         if (!_ready.Wait(TimeSpan.FromSeconds(10)) || Handle == 0 || QuotedButton == 0)
+            throw NotCreated(Dispose);
+    }
+
+    /// <summary>
+    /// The exception for a window that was not created, after <paramref name="dispose"/> has run; a thread that then
+    /// does not stop becomes its inner exception instead of hiding it.
+    /// </summary>
+    internal static InvalidOperationException NotCreated(Action dispose)
+    {
+        InvalidOperationException? stuck = null;
+        try
         {
-            Dispose();
-            throw new InvalidOperationException("The MSAA test window was not created.");
+            dispose();
         }
+        catch (InvalidOperationException exception)
+        {
+            stuck = exception;
+        }
+        return new InvalidOperationException("The MSAA test window was not created.", stuck);
     }
 
     public nint Handle { get; private set; }
