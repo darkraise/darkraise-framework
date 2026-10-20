@@ -107,41 +107,27 @@ public class ContainerDisposalTests
         return weak;
     }
 
-    [Fact(Skip = "flaky under parallel suite — tracked in Phase 8 cleanup; see .superpowers/sdd/progress.md")]
-    public void RepeatedAttachAndRemove_DoesNotLeakMemory()
+    [Fact]
+    public void RepeatedAttachAndRemove_LeavesNoControlRooted()
     {
-        // Mirror the demo's navigate-and-back pattern: build a moderately deep tree, attach it,
-        // then remove and discard it. After many iterations, total managed memory must not climb
-        // significantly. The test asserts a generous ceiling so it's not a microbenchmark; it
-        // exists to catch regressions where Remove leaves controls rooted via static state.
+        // The demo's navigate-and-back pattern, fifty times. Weak references, not GC.GetTotalMemory: that counts every
+        // thread's allocations, so beside the parallel suite it measured the other tests rather than this one.
         var parent = new Panel();
-        for (int i = 0; i < 5; i++)
-            CycleSubtree(parent);
+        var weakRefs = new List<WeakReference>();
+        for (int i = 0; i < 50; i++)
+            weakRefs.AddRange(AttachThenRemoveSubtree(parent));
 
-        long before = GC.GetTotalMemory(forceFullCollection: true);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
 
-        for (int i = 0; i < 200; i++)
-            CycleSubtree(parent);
+        int alive = 0;
+        foreach (var weak in weakRefs)
+            if (weak.IsAlive)
+                alive++;
 
-        long after = GC.GetTotalMemory(forceFullCollection: true);
-        long deltaBytes = after - before;
-        long deltaKb = deltaBytes / 1024;
-        long perCycleBytes = deltaBytes / 200;
-
-        // 200 iterations * 26 controls per cycle = 5200 control allocations. None should remain
-        // rooted. Real leaks blow this ceiling by orders of magnitude.
-        Assert.True(
-            deltaKb < 64,
-            $"Memory grew by {deltaKb} KB across 200 attach/remove cycles ({perCycleBytes} bytes/cycle) — likely a leak."
-        );
+        Assert.True(alive == 0, $"{alive} of {weakRefs.Count} controls from 50 attach and remove cycles are still rooted.");
         GC.KeepAlive(parent);
-    }
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void CycleSubtree(Panel parent)
-    {
-        BuildAndAttachSubtree(parent);
-        parent.Remove(parent.Children[0]);
     }
 
     [Fact]
