@@ -18,8 +18,12 @@ public class Card : Panel
         // ComputeBoxStyle reads Tokens.RadiusLg live, so the corner radius tracks the Radius axis on
         // every theme change without callers refreshing properties manually.
         Padding = new Padding(Tokens.ContainerPadding);
-        Layout = new StackLayout(Orientation.Vertical, Tokens.StackGap);
+        Layout = _defaultLayout = new StackLayout(Orientation.Vertical, Tokens.StackGap);
     }
+
+    // Only the card's own stack is re-snapshotted on a theme change; a layout the caller set (a DockLayout holding
+    // dock positions, say) would lose its state if it were replaced.
+    private StackLayout _defaultLayout;
 
     private SemanticVariant _borderVariant = SemanticVariant.Default;
     private Color _customBorderColor; // alpha 0 = unset → falls back to the active accent
@@ -379,7 +383,8 @@ public class Card : Panel
         ApplyBorderVariant();
         // The constructor snapshots StackGap into the StackLayout at construction time, so a live
         // density switch must re-snapshot it too, or the child gap goes stale (Collapsible/AdornedInput idiom).
-        Layout = new StackLayout(Orientation.Vertical, Tokens.StackGap);
+        if (ReferenceEquals(Layout, _defaultLayout))
+            Layout = _defaultLayout = new StackLayout(Orientation.Vertical, Tokens.StackGap);
         // A legend's top inset is derived from the font size, so a density or type-scale switch has to
         // re-derive it for the same reason the gap above is re-snapshotted.
         UpdateHeaderPadding();
