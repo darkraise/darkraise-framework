@@ -307,6 +307,34 @@ public sealed class AdjustmentsPanelViewTests
     }
 
     [Fact]
+    public async Task ALongPressReleasedOffTheTile_LeavesTheNextKeyboardActivationAlone()
+    {
+        var dispatcher = new CommandDispatcher();
+        int created = 0;
+        dispatcher.Register(
+            AdjustmentCoordinator.CommandFor(AdjustmentKind.Levels),
+            () =>
+            {
+                created++;
+                return Task.CompletedTask;
+            }
+        );
+        var (host, attachment, _) = AttachWithPresets(dispatcher: dispatcher);
+        using var handle = attachment;
+        var tile = AdjustmentsPanelView.TileForTest(host, AdjustmentKind.Levels);
+
+        tile.PressForTest();
+        tile.AdvancePressForTest(AdjustmentsPanelView.LongPressMs);
+        tile.ReleaseOutsideForTest();
+        await AdjustmentsPanelView.PresetLoadForTest(attachment);
+
+        tile.ClickForTest();
+        await Task.Yield();
+
+        Assert.Equal(1, created);
+    }
+
+    [Fact]
     public void AShortPressDoesNotOpenTheRow()
     {
         var (host, attachment, _) = AttachWithPresets();

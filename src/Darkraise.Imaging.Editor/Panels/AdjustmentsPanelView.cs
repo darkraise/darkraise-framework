@@ -93,6 +93,8 @@ public static class AdjustmentsPanelView
 
         internal void ReleaseForTest() => OnMouseUp(MouseButton.Left, 0, 0);
 
+        internal void ReleaseOutsideForTest() => MouseUpForTest(MouseButton.Left, 0, 0, landedOutside: true);
+
         internal void RightClickForTest() => OnMouseUp(MouseButton.Right, 0, 0);
 
         internal void RightReleaseOutsideForTest() => MouseUpForTest(MouseButton.Right, 0, 0, landedOutside: true);
@@ -123,7 +125,13 @@ public static class AdjustmentsPanelView
                     RightClicked?.Invoke();
             }
             else if (button == MouseButton.Left)
+            {
                 EndPress();
+                // A release off the tile delivers no click to consume the long press's latch, which would then eat
+                // the tile's next Enter or Space.
+                if (ReleaseLandedOutside)
+                    _longPressed = false;
+            }
         }
 
         protected override void OnMouseCaptureLost()
