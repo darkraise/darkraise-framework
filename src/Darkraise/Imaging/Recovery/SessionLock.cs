@@ -12,6 +12,7 @@ namespace Darkraise.Imaging.Recovery;
 // becomes openable again the instant the process is gone. That is exactly what makes IsDead authoritative
 // rather than a heuristic: "openable exclusively" and "no live holder" are the same fact on this platform,
 // for both a crash and a clean shutdown (which reaches the same state by disposing the handle instead).
+// Linux and macOS differ: see the remarks below, where an flock that is skipped makes IsDead a heuristic.
 /// <summary>The session liveness marker: a lock file its engine holds open exclusively for as long as it lives.</summary>
 /// <remarks>
 /// On Linux and macOS .NET implements <see cref="FileShare.None"/> with an advisory <c>flock</c>, and skips it
