@@ -1,4 +1,6 @@
+using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Input;
+using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Win32UI.Controls;
 using Xunit;
 
@@ -19,6 +21,26 @@ public sealed class LayoutCommandTests
         Assert.Same(workspace.Panels.HistogramGroup, workspace.Panels.Groups.Children[0]);
         Assert.Same(workspace.Panels.LayersGroup, workspace.Panels.Groups.Children[1]);
         Assert.False(workspace.Panels.ColorGroup.IsOpen);
+    }
+
+    [Fact]
+    public async Task AltTwo_InDevelop_KeepsTheDevelopColumn()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        await using var document = new EditorDocument(new FakeDocumentSurface(), "photo.png", post: a => a());
+        h.Documents.Add(document);
+        await workspace.Commands.InvokeAsync(CommandId.EnterDevelop);
+        await workspace.DevelopSessions.DrainForTest();
+        Assert.True(workspace.Panels.DevelopGroup.Visible);
+
+        Assert.True(workspace.TryHandleKey(KeyChord.Parse("Alt+2")));
+
+        Assert.Equal(LayoutLibrary.Retouch, h.Settings.Current.ActiveLayout);
+        Assert.True(workspace.Panels.DevelopGroup.Visible);
+        Assert.False(workspace.Panels.HistogramGroup.Visible);
+        Assert.False(workspace.Panels.PropertiesGroup.Visible);
+        Assert.False(workspace.Panels.AdjustmentsGroup.Visible);
     }
 
     [Fact]
