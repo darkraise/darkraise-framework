@@ -153,4 +153,26 @@ public class RichTooltipTests
             ThemeManager.Initialize();
         }
     }
+
+    [Fact]
+    public void AThemeChangeWithoutAnOpen_ReappliesTheInsetsAndContentWidth()
+    {
+        var tip = RichTooltip.Attach(new Button(), "Move", "V");
+        int before = ThemeManager.Current.SpacingSm;
+        try
+        {
+            ThemeManager.SetDensity(Density.Compact);
+            int spacing = ThemeManager.Current.SpacingSm;
+            Assert.NotEqual(before, spacing); // precondition: the density step changes the token
+
+            tip.OnThemeChanged();
+
+            Assert.Equal(new Padding(spacing), tip.ContentInsets);
+            Assert.Equal(RichTooltip.Width - 2 * spacing, Root(tip).Width);
+        }
+        finally
+        {
+            ThemeManager.Initialize();
+        }
+    }
 }
