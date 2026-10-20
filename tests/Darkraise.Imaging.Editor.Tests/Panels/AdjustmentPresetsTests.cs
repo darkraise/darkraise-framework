@@ -10,6 +10,10 @@ public sealed class AdjustmentPresetsTests
 {
     public static TheoryData<AdjustmentKind> Tier1 => [.. AdjustmentDefaults.Tier1];
 
+    // Black and White desaturates and Invert inverts at their defaults; every other tier-1 default is the identity.
+    public static TheoryData<AdjustmentKind> Tier1IdentityDefaults =>
+        [.. AdjustmentDefaults.Tier1.Where(kind => kind is not (AdjustmentKind.BlackAndWhite or AdjustmentKind.Invert))];
+
     [Theory]
     [MemberData(nameof(Tier1))]
     public void EveryKindStartsWithItsDefault(AdjustmentKind kind)
@@ -63,11 +67,9 @@ public sealed class AdjustmentPresetsTests
     }
 
     [Theory]
-    [MemberData(nameof(Tier1))]
+    [MemberData(nameof(Tier1IdentityDefaults))]
     public void EveryKindsDefaultLeavesAnOpaquePictureAlone(AdjustmentKind kind)
     {
-        if (kind is AdjustmentKind.BlackAndWhite or AdjustmentKind.Invert)
-            return;
         var source = Ramp();
 
         var thumb = AdjustmentPresetThumbnails.Render(source, AdjustmentDefaults.PresetsFor(kind)[0].Parameters);
@@ -127,9 +129,10 @@ public sealed class AdjustmentPresetsTests
         Assert.True(thumb.HasContent);
     }
 
-    /// <summary>The premultiplication proof: a fully transparent pixel is zero once premultiplied, Invert
-    /// turns that zero into 255, and un-premultiplying at alpha zero gives zero again. Run on the straight
-    /// row instead, Invert would leave 55 in every channel of a pixel nobody can see.</summary>
+    /// <summary>A fully transparent pixel is zero once premultiplied, Invert turns that zero into 255, and
+    /// un-premultiplying at alpha zero gives zero again. Run on the straight row instead, Invert would leave 55 in
+    /// every channel of a pixel nobody can see. The round trip itself is proven by
+    /// <see cref="AHalfTransparentPixelRoundTripsThroughAnIdentityAdjustment"/>.</summary>
     [Fact]
     public void ATransparentPixelStaysTransparentBlack()
     {
