@@ -104,13 +104,13 @@ internal static partial class NativeMethods
 [StructLayout(LayoutKind.Sequential)]
 internal struct SIZE
 {
-    public int Cx;
-    public int Cy;
+    public int Width;
+    public int Height;
 
-    public SIZE(int cx, int cy)
+    public SIZE(int width, int height)
     {
-        Cx = cx;
-        Cy = cy;
+        Width = width;
+        Height = height;
     }
 }
 

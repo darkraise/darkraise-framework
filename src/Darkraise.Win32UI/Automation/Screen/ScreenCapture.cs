@@ -194,12 +194,12 @@ public static class ScreenCapture
             {
                 BmiHeader = new BITMAPINFOHEADER
                 {
-                    BiSize = (uint)Marshal.SizeOf<BITMAPINFOHEADER>(),
-                    BiWidth = rect.Width,
-                    BiHeight = -rect.Height, // top-down
-                    BiPlanes = 1,
-                    BiBitCount = 32,
-                    BiCompression = NativeConstants.BI_RGB,
+                    biSize = (uint)Marshal.SizeOf<BITMAPINFOHEADER>(),
+                    biWidth = rect.Width,
+                    biHeight = -rect.Height, // top-down
+                    biPlanes = 1,
+                    biBitCount = 32,
+                    biCompression = NativeConstants.BI_RGB,
                 },
             };
 
@@ -289,12 +289,12 @@ public static class ScreenCapture
             {
                 BmiHeader = new BITMAPINFOHEADER
                 {
-                    BiSize = (uint)Marshal.SizeOf<BITMAPINFOHEADER>(),
-                    BiWidth = width,
-                    BiHeight = -height, // top-down
-                    BiPlanes = 1,
-                    BiBitCount = 32,
-                    BiCompression = NativeConstants.BI_RGB,
+                    biSize = (uint)Marshal.SizeOf<BITMAPINFOHEADER>(),
+                    biWidth = width,
+                    biHeight = -height, // top-down
+                    biPlanes = 1,
+                    biBitCount = 32,
+                    biCompression = NativeConstants.BI_RGB,
                 },
             };
 
