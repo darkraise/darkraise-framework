@@ -248,13 +248,21 @@ internal sealed partial class CaptureHarness
                     // The state's own animations finish before its settle, as a page's do after navigation.
                     AnimationClock.Advance(_window, CaptureAdvance);
                     ForceRepaint();
+                    // A state that re-specs the canvas shows its picture only once a frame of the new size lands, so each
+                    // state waits for it after its settle, as the page's first capture does. WhenReady goes straight on
+                    // for a page with no ready signal, so the settle comes first or such a page would lose it.
                     ScheduleAfter(
                         _settleMs,
                         () =>
-                        {
-                            Capture($"{stem}__{Sanitize(state)}", prefix, stateLabel);
-                            RunState(page, states, index + 1, stem, prefix, label, done);
-                        }
+                            WhenReady(
+                                prefix,
+                                stateLabel,
+                                () =>
+                                {
+                                    Capture($"{stem}__{Sanitize(state)}", prefix, stateLabel);
+                                    RunState(page, states, index + 1, stem, prefix, label, done);
+                                }
+                            )
                     );
                 }),
             TaskScheduler.Default
