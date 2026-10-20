@@ -2,6 +2,8 @@ using System.Collections.Immutable;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using Darkraise.Imaging.Text;
+using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Graphics.Direct2D;
 
 namespace Darkraise.Win32UI.Imaging;
 
@@ -187,7 +189,11 @@ public sealed class WindowsFontCatalog : IFontCatalog, IDisposable
 
     private static CatalogHandles CreateHandles()
     {
-        int hr = DWrite.DWriteCreateFactory(DWrite.FactoryType.Shared, typeof(IDWriteFactory).GUID, out nint factoryPtr);
+        int hr = NativeMethods.DWriteCreateFactory(
+            (int)DWRITE_FACTORY_TYPE.Shared,
+            typeof(IDWriteFactory).GUID,
+            out nint factoryPtr
+        );
         Marshal.ThrowExceptionForHR(hr);
 
         var factory = (IDWriteFactory)ComWrappers.GetOrCreateObjectForComInstance(factoryPtr, CreateObjectFlags.UniqueInstance);

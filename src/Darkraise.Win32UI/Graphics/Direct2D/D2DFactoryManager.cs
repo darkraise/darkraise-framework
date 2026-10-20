@@ -2,6 +2,7 @@ namespace Darkraise.Win32UI.Graphics.Direct2D;
 
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
+using Darkraise.Win32UI.Core;
 
 /// <summary>
 /// Manages Direct2D and DirectWrite factory lifecycle.
@@ -72,7 +73,7 @@ internal static partial class D2DFactoryManager
 
         // Create DirectWrite factory
         var dwriteIid = typeof(IDWriteFactory).GUID;
-        hr = DWriteCreateFactory(DWRITE_FACTORY_TYPE.Shared, in dwriteIid, out _dwriteFactoryPtr);
+        hr = NativeMethods.DWriteCreateFactory((int)DWRITE_FACTORY_TYPE.Shared, in dwriteIid, out _dwriteFactoryPtr);
         Marshal.ThrowExceptionForHR(hr);
         _dwriteFactory = (IDWriteFactory)
             s_comWrappers.GetOrCreateObjectForComInstance(_dwriteFactoryPtr, CreateObjectFlags.UniqueInstance);
@@ -118,7 +119,4 @@ internal static partial class D2DFactoryManager
         IntPtr pFactoryOptions,
         out IntPtr ppFactory
     );
-
-    [LibraryImport("dwrite.dll")]
-    private static partial int DWriteCreateFactory(DWRITE_FACTORY_TYPE factoryType, in Guid iid, out IntPtr factory);
 }
