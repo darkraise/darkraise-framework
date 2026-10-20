@@ -1,9 +1,9 @@
 using System.Diagnostics;
 using Darkraise.Win32UI.Automation;
 using Darkraise.Win32UI.Automation.Input;
-using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Automation.Screen;
 using Darkraise.Win32UI.Automation.Types;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Tests.Automation.Support;
 
 namespace Darkraise.Win32UI.Tests.Automation.Input;
