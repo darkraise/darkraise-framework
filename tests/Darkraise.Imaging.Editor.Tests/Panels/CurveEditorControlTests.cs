@@ -253,6 +253,21 @@ public sealed class CurveEditorControlTests
         Assert.Equal(new Size(200, 200), control.Measure(new Size(250, int.MaxValue)));
     }
 
+    [Theory]
+    [InlineData(int.MaxValue)]
+    [InlineData(0)]
+    public void FillWidth_WithNoUsableWidth_MeasuresTheAuthoredSize(int offered)
+    {
+        var control = new CurveEditorControl
+        {
+            FillWidth = true,
+            Width = 180,
+            Height = 160,
+        };
+
+        Assert.Equal(new Size(180, 160), control.Measure(new Size(offered, 300)));
+    }
+
     [Fact]
     public void PressingAPoint_SelectsIt()
     {
@@ -301,10 +316,13 @@ public sealed class CurveEditorControlTests
         };
         control.MouseDownForTest(MouseButton.Left, 100, 100);
         control.MouseUpForTest(MouseButton.Left, 100, 100);
+        int changed = 0;
+        control.SelectionChanged += () => changed++;
 
         control.MouseDownForTest(MouseButton.Right, 100, 100);
 
         Assert.Null(control.SelectedPoint);
+        Assert.Equal(1, changed);
     }
 
     [Fact]
@@ -334,10 +352,13 @@ public sealed class CurveEditorControlTests
             Height = 200,
         };
         control.MouseDownForTest(MouseButton.Left, 100, 100);
+        int changed = 0;
+        control.SelectionChanged += () => changed++;
 
         control.Model = new CurvesEditorState();
 
         Assert.Null(control.SelectedPoint);
+        Assert.Equal(1, changed);
     }
 }
 
@@ -399,6 +420,29 @@ public sealed class CurveEditorControlAxisBarTests
                 $"the ellipse at ({e.X}, {e.Y}) size {e.W} reaches outside the 200 x 200 control"
             );
         }
+    }
+
+    [Fact]
+    public void TheSelectedPoint_WearsAForegroundRingOutsideItsDot()
+    {
+        var control = new CurveEditorControl
+        {
+            Model = new CurvesEditorState(),
+            Width = 200,
+            Height = 200,
+        };
+        var (x, y) = control.ToPixel(new PointD(1, 1));
+        control.MouseDownForTest(MouseButton.Left, x, y);
+        control.MouseUpForTest(MouseButton.Left, x, y);
+        var ctx = new RecordingDrawingContext();
+
+        control.PaintForTest(ctx, new Rectangle(0, 0, 200, 200));
+
+        // The resting dot's radius is 4 and the ring stands 2 further out: a 12 px circle round the point.
+        Assert.Equal(
+            new RecordingDrawingContext.Ellipse(x - 6, y - 6, 12, 12, ThemeManager.Current.Foreground, 1.5f, Filled: false),
+            Assert.Single(ctx.Ellipses, e => e.Thickness == 1.5f)
+        );
     }
 
     [Theory]
@@ -464,5 +508,29 @@ public sealed class CurveEditorControlAxisBarTests
 
         Assert.Contains(ctx.Fills, f => f.X == 0 && f.W == EditorMetrics.CurveAxisBar);
         Assert.Contains(ctx.Fills, f => f.Y >= 200 - EditorMetrics.CurveAxisBar && f.X >= Band);
+    }
+
+    [Fact]
+    public void AxisBars_RunBetweenBlackAndTheActiveChannelsColour()
+    {
+        var control = new CurveEditorControl
+        {
+            Model = new CurvesEditorState { ActiveChannel = CurveChannel.Red },
+            Width = 200,
+            Height = 200,
+            AxisBars = true,
+        };
+        var ctx = new RecordingDrawingContext();
+
+        control.PaintForTest(ctx, new Rectangle(0, 0, 200, 200));
+
+        // The recorder takes IDrawingContext's gradient fallback: 32 stripes, the first and last rounded and
+        // sampled 1/64 in from each stop.
+        var nearRed = new Darkraise.Win32UI.Graphics.Color(251, 47, 47);
+        var nearBlack = new Darkraise.Win32UI.Graphics.Color(3, 0, 0);
+        var output = ctx.RoundedFills.Where(f => f.X == 0 && f.W == EditorMetrics.CurveAxisBar).OrderBy(f => f.Y);
+        var input = ctx.RoundedFills.Where(f => f.X == Band && f.Y >= 200 - EditorMetrics.CurveAxisBar).OrderBy(f => f.Y);
+        Assert.Equal([nearRed, nearBlack], output.Select(f => f.Color).ToList());
+        Assert.Equal([nearBlack, nearRed], input.Select(f => f.Color).ToList());
     }
 }
