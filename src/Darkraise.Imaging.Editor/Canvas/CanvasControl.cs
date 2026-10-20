@@ -1937,8 +1937,11 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         }
     }
 
-    /// <summary>True once a shown frame has been copied under <see cref="KeepPresentedFrameCopy"/>.</summary>
-    internal bool HasPresentedFrameCopy => _presentedCopy is not null;
+    /// <summary>
+    /// True while the copy kept under <see cref="KeepPresentedFrameCopy"/> is of the current frame size, which is when
+    /// <see cref="PaintPresentedCopy"/> draws it instead of asking for a new frame.
+    /// </summary>
+    internal bool HasPresentedFrameCopy => _presentedCopy is { } copy && copy.Size == _framePx;
 
     // A new array every time: DrawImageData may cache its upload against the array reference, so reusing one array
     // could show an older frame. A frame whose size is not the current spec's belongs to a superseded spec.

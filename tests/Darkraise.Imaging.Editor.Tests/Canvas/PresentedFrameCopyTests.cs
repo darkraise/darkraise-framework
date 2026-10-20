@@ -195,6 +195,27 @@ public sealed class PresentedFrameCopyTests
     }
 
     [Fact]
+    public async Task AfterARespec_TheCopyIsNotCurrent_UntilAFrameOfTheNewSizeLands()
+    {
+        var surface = NewSurface();
+        using var canvas = NewCanvas();
+        await using var document = NewDocument(surface);
+        canvas.KeepPresentedFrameCopy = true;
+        canvas.Workspace = document;
+        surface.Frames!.Emit(FullFrame(Pixels(0x5A)));
+        Assert.True(canvas.HasPresentedFrameCopy);
+
+        canvas.ArrangeOverride(new Rectangle(0, 0, 1024, 768));
+        Assert.False(canvas.HasPresentedFrameCopy);
+
+        var spec = surface.Frames.LastSpec!.Value.OutputPixels;
+        surface.Frames.Emit(
+            new FakeFramePayload(new byte[spec.Width * 4 * spec.Height], spec.Width * 4, new RectI(0, 0, spec.Width, spec.Height))
+        );
+        Assert.True(canvas.HasPresentedFrameCopy);
+    }
+
+    [Fact]
     public async Task ThePanOffsetMovesTheCopy_AsItMovesTheBitmap()
     {
         var surface = NewSurface();
