@@ -87,6 +87,42 @@ public sealed class SavedLayoutsTests
     }
 
     [Fact]
+    public void RetouchAndDevelop_ShipTheirWholeArrangement()
+    {
+        var retouch = LayoutLibrary.BuiltIn(LayoutLibrary.Retouch);
+        var develop = LayoutLibrary.BuiltIn(LayoutLibrary.Develop);
+
+        Assert.Equal(
+            [
+                PanelRegionView.HistogramPanelId,
+                PanelRegionView.LayersPanelId,
+                PanelRegionView.PropertiesPanelId,
+                PanelRegionView.AdjustmentsPanelId,
+                PanelRegionView.ColorPanelId,
+            ],
+            retouch.Panels.Order
+        );
+        var folded = Assert.Single(retouch.Panels.Collapsed);
+        Assert.Equal(PanelRegionView.ColorPanelId, folded.Key);
+        Assert.True(folded.Value);
+        Assert.False(retouch.IconStrip);
+
+        Assert.Equal(
+            [
+                PanelRegionView.HistogramPanelId,
+                PanelRegionView.DevelopPanelId,
+                PanelRegionView.LayersPanelId,
+                PanelRegionView.ColorPanelId,
+            ],
+            develop.Panels.Order
+        );
+        Assert.Equal(2, develop.Panels.Collapsed.Count);
+        Assert.True(develop.Panels.Collapsed[PanelRegionView.PropertiesPanelId]);
+        Assert.True(develop.Panels.Collapsed[PanelRegionView.AdjustmentsPanelId]);
+        Assert.False(develop.IconStrip);
+    }
+
+    [Fact]
     public void Activating_WritesTheLayoutAsTheColumnsOwn_AndMakesItActive()
     {
         var (store, library) = NewLibrary();
@@ -125,6 +161,20 @@ public sealed class SavedLayoutsTests
 
         Assert.Equal(error, library.NameError(name));
         Assert.Throws<ArgumentException>(() => library.SaveCurrentAs(name, iconStrip: false));
+    }
+
+    [Fact]
+    public void AFortyCharacterName_IsAccepted_AndSavedTrimmed()
+    {
+        var (store, library) = NewLibrary();
+        const string forty = "0123456789012345678901234567890123456789";
+
+        Assert.Null(library.NameError("  " + forty + " "));
+
+        library.SaveCurrentAs("  " + forty + " ", iconStrip: false);
+
+        Assert.Equal(forty, store.Current.ActiveLayout);
+        Assert.Equal([forty], library.UserNames);
     }
 
     [Fact]
@@ -182,6 +232,23 @@ public sealed class SavedLayoutsTests
         Assert.Throws<ArgumentOutOfRangeException>(() => library.Delete(LayoutLibrary.Retouch));
         Assert.Throws<ArgumentOutOfRangeException>(() => library.Rename(LayoutLibrary.Retouch, "Other"));
         Assert.Throws<ArgumentOutOfRangeException>(() => library.Get("Nowhere"));
+    }
+
+    [Theory]
+    [InlineData("Ours")]
+    [InlineData("OURS")]
+    [InlineData(LayoutLibrary.Develop)]
+    public void RenamingOntoATakenName_IsRefused_AndChangesNothing(string target)
+    {
+        var (store, library) = NewLibrary();
+        library.SaveCurrentAs("Ours", iconStrip: false);
+        library.SaveCurrentAs("Mine", iconStrip: true);
+        var before = store.Current;
+
+        var refused = Assert.Throws<ArgumentException>(() => library.Rename("Mine", target));
+
+        Assert.StartsWith("A layout of that name already exists.", refused.Message, StringComparison.Ordinal);
+        Assert.Same(before, store.Current);
     }
 
     [Fact]
