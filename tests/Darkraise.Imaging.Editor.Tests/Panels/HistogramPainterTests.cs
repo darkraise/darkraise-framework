@@ -315,4 +315,20 @@ public sealed class HistogramPainterTests
         Assert.Equal(16, target[127]);
         Assert.Equal(source.Sum(), target.Take(128).Sum());
     }
+
+    [Theory]
+    [InlineData(100)]
+    [InlineData(85)]
+    [InlineData(1)]
+    public void MergeBins_AtAnUnevenRatio_KeepsEveryBinOnce_AndSpreadsThemEvenly(int count)
+    {
+        var source = Enumerable.Repeat(1, 256).ToArray();
+        var target = new int[256];
+
+        HistogramPainter.MergeBins(source, target, count);
+
+        var columns = target.Take(count).ToArray();
+        Assert.Equal(256, columns.Sum());
+        Assert.All(columns, c => Assert.InRange(c, 256 / count, (256 + count - 1) / count));
+    }
 }
