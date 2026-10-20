@@ -110,7 +110,7 @@ public class CodeDisplayChromeRenderingTests
         Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRectangle" && r.Color == tokens.BorderHover && r.H == 1);
     }
 
-    // ── Selection: Primary @ 25% (α = 64), accent-reactive, translucent ──
+    // ── Selection: TextSelectionFill (Primary @ 60%, adapted per accent), accent-reactive, translucent ──
 
     [Fact]
     public void Selection_UsesTheTextSelectionToken()
