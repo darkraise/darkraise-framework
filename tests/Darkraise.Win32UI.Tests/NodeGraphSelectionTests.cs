@@ -521,4 +521,18 @@ public class NodeGraphSelectionTests
         Assert.Single(graph.SelectedNodes);
         Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
     }
+
+    [Fact]
+    public void TheSelectionIsHandedOutReadOnly_AndStaysLive()
+    {
+        var graph = ThreeNodes();
+        var nodes = graph.SelectedNodes;
+        var edges = graph.SelectedEdges;
+
+        graph.SelectNode(graph.Nodes["a"]!);
+
+        Assert.True(((ICollection<GraphNode>)nodes).IsReadOnly);
+        Assert.True(((ICollection<GraphEdge>)edges).IsReadOnly);
+        Assert.Equal(new[] { graph.Nodes["a"]! }, nodes); // the reference taken before the change sees it
+    }
 }
