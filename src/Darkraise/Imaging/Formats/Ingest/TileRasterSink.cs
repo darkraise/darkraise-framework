@@ -29,6 +29,8 @@ internal sealed class TileRasterSink(TileStore store) : IRasterSink, IDisposable
     private bool _flipY;
     private SizeI _destSize;
 
+    internal bool HoldsBandBufferForTest => _band is not null;
+
     public void Begin(SizeI size, TileFormat format, int exifOrientation = 1)
     {
         if (_writer is not null)
@@ -45,12 +47,11 @@ internal sealed class TileRasterSink(TileStore store) : IRasterSink, IDisposable
         _destSize = _transpose ? new SizeI(size.Height, size.Width) : size;
         var surface = TileSurface.CreateUniform(_destSize, format, 0ul, store);
         _writer = new SurfaceWriter(surface, store);
-        _band = ArrayPool<byte>.Shared.Rent(_stride * BandRows);
     }
 
     public void WriteRows(int y, int rowCount, ReadOnlySpan<byte> pixels, int stride)
     {
-        if (_writer is null || _band is null)
+        if (_writer is null)
             throw new InvalidOperationException("Begin has not been called on this sink.");
         if (y != _nextRow)
             throw new InvalidOperationException($"Rows must arrive top-down: expected row {_nextRow}, got {y}.");
@@ -75,6 +76,8 @@ internal sealed class TileRasterSink(TileStore store) : IRasterSink, IDisposable
                 continue;
             }
 
+            // Rented on the first row that needs the copy: a decoder whose rows all take the path above never needs it.
+            _band ??= ArrayPool<byte>.Shared.Rent(_stride * BandRows);
             pixels.Slice(row * stride, _stride).CopyTo(_band.AsSpan(_bandFill * _stride, _stride));
             _bandFill++;
             _nextRow++;
