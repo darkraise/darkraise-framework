@@ -336,11 +336,7 @@ public static class AutomationDialog
     /// <returns>A <see cref="FontInfo"/> describing the chosen font, or null if cancelled.</returns>
     public static FontInfo? ShowFontChooser(string? initialFontName = null, int initialSize = 12)
     {
-        var logFont = new LOGFONT
-        {
-            LfHeight = -initialSize, // negative for point size
-            LfFaceName = initialFontName ?? "Segoe UI",
-        };
+        var logFont = CreateInitialLogFont(initialFontName, initialSize);
 
         var handle = GCHandle.Alloc(logFont, GCHandleType.Pinned);
         try
@@ -357,18 +353,28 @@ public static class AutomationDialog
                 return null;
 
             var chosen = Marshal.PtrToStructure<LOGFONT>(cf.LpLogFont);
-            return new FontInfo(
-                chosen.LfFaceName,
-                cf.IPointSize / 10,
-                chosen.LfWeight >= 700,
-                chosen.LfItalic != 0,
-                cf.RgbColors
-            );
+            return new FontInfo(FaceNameOf(chosen), cf.IPointSize / 10, chosen.lfWeight >= 700, chosen.lfItalic != 0, cf.RgbColors);
         }
         finally
         {
             handle.Free();
         }
+    }
+
+    internal static unsafe LOGFONT CreateInitialLogFont(string? initialFontName, int initialSize)
+    {
+        var logFont = new LOGFONT { lfHeight = -initialSize }; // negative for point size
+        var face = (initialFontName ?? "Segoe UI").AsSpan();
+        // The face name buffer holds 31 characters and a terminator, as the ByValTStr field it replaced did.
+        face[..Math.Min(face.Length, 31)].CopyTo(new Span<char>(logFont.lfFaceName, 32));
+        return logFont;
+    }
+
+    internal static unsafe string FaceNameOf(LOGFONT logFont)
+    {
+        var name = new ReadOnlySpan<char>(logFont.lfFaceName, 32);
+        var end = name.IndexOf('\0');
+        return (end < 0 ? name : name[..end]).ToString();
     }
 
     // -------------------------------------------------------------------------

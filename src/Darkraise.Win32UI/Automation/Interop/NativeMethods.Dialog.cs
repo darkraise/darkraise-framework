@@ -307,20 +307,18 @@ internal struct CHOOSEFONT
 [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
 internal struct LOGFONT
 {
-    public int LfHeight;
-    public int LfWidth;
-    public int LfEscapement;
-    public int LfOrientation;
-    public int LfWeight;
-    public byte LfItalic;
-    public byte LfUnderline;
-    public byte LfStrikeOut;
-    public byte LfCharSet;
-    public byte LfOutPrecision;
-    public byte LfClipPrecision;
-    public byte LfQuality;
-    public byte LfPitchAndFamily;
-
-    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
-    public string LfFaceName;
+    public int lfHeight;
+    public int lfWidth;
+    public int lfEscapement;
+    public int lfOrientation;
+    public int lfWeight;
+    public byte lfItalic;
+    public byte lfUnderline;
+    public byte lfStrikeOut;
+    public byte lfCharSet;
+    public byte lfOutPrecision;
+    public byte lfClipPrecision;
+    public byte lfQuality;
+    public byte lfPitchAndFamily;
+    public unsafe fixed char lfFaceName[32];
 }
