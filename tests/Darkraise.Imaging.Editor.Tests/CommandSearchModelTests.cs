@@ -180,6 +180,27 @@ public sealed class CommandSearchModelTests
     }
 
     [Fact]
+    public void AWhitespaceQueryListsOnlyTheRecentEntries()
+    {
+        var zoomIn = Entry("ZoomIn", CommandSearchGroup.Commands, "Zoom In");
+        var invert = Entry("InvertSelection", CommandSearchGroup.Commands, "Invert");
+
+        Assert.Equal(["Invert"], CommandSearchModel.Rank("   ", [zoomIn, invert], ["InvertSelection"]).Select(r => r.Entry.Title));
+        Assert.Empty(CommandSearchModel.Rank(" ", [zoomIn, invert], []));
+    }
+
+    [Fact]
+    public void ADefaultRecentListRanksAsNoRecents()
+    {
+        var zoomIn = Entry("ZoomIn", CommandSearchGroup.Commands, "Zoom In");
+
+        var results = CommandSearchModel.Rank("zoom", [zoomIn], default);
+
+        Assert.Equal(CommandSearchGroup.Commands, Assert.Single(results).Group);
+        Assert.Empty(CommandSearchModel.Rank("", [zoomIn], default));
+    }
+
+    [Fact]
     public void AtMostFortyResultsAreListed()
     {
         var many = Enumerable.Range(0, 60).Select(i => Entry($"k{i}", CommandSearchGroup.Commands, $"Item {i}"));
