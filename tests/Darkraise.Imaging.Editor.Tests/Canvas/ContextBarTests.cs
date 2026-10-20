@@ -101,6 +101,31 @@ public sealed class ContextBarTests
     }
 
     [Fact]
+    public void WithNoSelectionFeature_ThereIsNoMoreButton()
+    {
+        var bar = new ContextBar(new CommandDispatcher(), EditorFeatures.None);
+
+        Assert.Empty(bar.More);
+        Assert.Null(bar.MoreButton);
+    }
+
+    [Fact]
+    public void TheMoreButton_IsEnabledOnlyWhileOneOfItsCommandsCanRun()
+    {
+        var commands = new CommandDispatcher();
+        bool canReselect = false;
+        commands.Register(CommandId.ReselectLast, () => Task.CompletedTask, () => canReselect);
+        var bar = new ContextBar(commands, EditorFeatures.All);
+
+        bar.Update(new RectD(100, 100, 200, 100), 800, 600, suppressed: false);
+        Assert.False(bar.MoreButton!.Enabled);
+
+        canReselect = true;
+        bar.Update(new RectD(100, 100, 200, 100), 800, 600, suppressed: false);
+        Assert.True(bar.MoreButton.Enabled);
+    }
+
+    [Fact]
     public void IconOnlyActionsAreSquare_AndTheRestCarryText()
     {
         var bar = new ContextBar(new CommandDispatcher(), EditorFeatures.All);
@@ -111,6 +136,19 @@ public sealed class ContextBarTests
         Assert.Equal("Content-Aware Fill", bar.ButtonFor(CommandId.ContentAwareFill)!.Text);
         Assert.NotNull(bar.ButtonFor(CommandId.ContentAwareFill)!.CustomIcon);
         Assert.Equal("", bar.MoreButton!.Text);
+    }
+
+    [Fact]
+    public void TheIconOnlyButtonsMeasureSquare()
+    {
+        var bar = new ContextBar(new CommandDispatcher(), EditorFeatures.All);
+
+        foreach (var button in new[] { bar.ButtonFor(CommandId.Deselect)!, bar.MoreButton! })
+        {
+            var size = button.Measure(new Size(int.MaxValue, int.MaxValue));
+            Assert.True(size.Width > 0);
+            Assert.Equal(size.Height, size.Width);
+        }
     }
 
     [Fact]
