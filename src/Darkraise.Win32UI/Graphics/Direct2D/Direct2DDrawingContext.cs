@@ -261,8 +261,10 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
             return cached;
         }
 
-        uint a = PremultipliedBgra(alternate);
         uint b = PremultipliedBgra(baseTone);
+        // The contract paints the base under every square, so the alternate texel is the alternate over the base: one
+        // fill then matches the per-square fallback even for a translucent alternate.
+        uint a = Over(PremultipliedBgra(alternate), b);
         // Row 0: alternate, base; row 1: base, alternate. Texel (0, 0) is the square at the origin, whose row and
         // column agree in parity.
         uint* texels = stackalloc uint[4] { a, b, b, a };
@@ -304,6 +306,19 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
         uint g = ((color.G * alpha) + 127) / 255;
         uint b = ((color.B * alpha) + 127) / 255;
         return b | (g << 8) | (r << 16) | (alpha << 24);
+    }
+
+    private static uint Over(uint top, uint bottom)
+    {
+        uint inverse = 255 - (top >> 24);
+        uint result = 0;
+        for (int shift = 0; shift < 32; shift += 8)
+        {
+            uint t = (top >> shift) & 0xFF;
+            uint u = (bottom >> shift) & 0xFF;
+            result |= Math.Min(255u, t + (((u * inverse) + 127) / 255)) << shift;
+        }
+        return result;
     }
 
     // Clamp a uniform corner radius to half the shorter side. D2D's

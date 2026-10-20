@@ -43,6 +43,33 @@ public class D2DCheckerboardTests
     }
 
     [Fact]
+    public void ATranslucentAlternate_IsCompositedOverTheBaseLikeThePerSquareFill()
+    {
+        var translucent = new Color(0xC0, 0x80, 0x40, 128);
+        var surface = D2DOffscreenHarness.Render(16, ctx => ctx.FillCheckerboard(0, 0, 16, 16, 0, 0, 4, Base, translucent));
+
+        for (int y = 0; y < 16; y++)
+        {
+            for (int x = 0; x < 16; x++)
+            {
+                var expected = ((y / 4 + x / 4) & 1) == 0 ? Over(translucent, Base) : Base;
+                var actual = surface.At(x, y);
+                Assert.InRange(actual.B, expected.B - 1, expected.B + 1);
+                Assert.InRange(actual.G, expected.G - 1, expected.G + 1);
+                Assert.InRange(actual.R, expected.R - 1, expected.R + 1);
+                Assert.Equal(255, actual.A);
+            }
+        }
+    }
+
+    private static Color Over(Color top, Color bottom)
+    {
+        double alpha = top.A / 255.0;
+        byte Mix(byte t, byte u) => (byte)Math.Round((t * alpha) + (u * (1 - alpha)));
+        return new Color(Mix(top.R, bottom.R), Mix(top.G, bottom.G), Mix(top.B, bottom.B));
+    }
+
+    [Fact]
     public void TwoColourPairs_GetABrushEach()
     {
         int brushes = -1;
