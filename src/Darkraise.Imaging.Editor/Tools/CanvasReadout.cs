@@ -56,14 +56,14 @@ public readonly record struct LengthUnits(RulerUnit Unit, double Ppi)
 /// </summary>
 internal static class ReadoutPlate
 {
-    internal const string Font = "Segoe UI";
-    internal const float FontSize = 11f;
-    internal const float LineHeight = 15f;
-    internal const float PadX = 6f;
-    internal const float PadY = 4f;
-    internal const float ColumnGap = 8f;
-    internal const float CursorGap = 16f;
-    internal const float Radius = 3f;
+    internal const string Font = EditorMetrics.PlateFont;
+    internal const float FontSize = EditorMetrics.ReadoutFontSize;
+    internal const float LineHeight = EditorMetrics.ReadoutLineHeight;
+    internal const float PadX = EditorMetrics.ReadoutPadX;
+    internal const float PadY = EditorMetrics.ReadoutPadY;
+    internal const float ColumnGap = EditorMetrics.ReadoutColumnGap;
+    internal const float CursorGap = EditorMetrics.ReadoutCursorGap;
+    internal const float Radius = EditorMetrics.ReadoutRadius;
     private const byte LabelAlpha = 170;
 
     /// <summary>

@@ -141,8 +141,8 @@ internal enum RetouchDrawing
 /// </summary>
 internal sealed class RetouchIllustration(RetouchDrawing drawing) : Control
 {
-    private const int DrawingWidth = 248;
-    private const int DrawingHeight = 56;
+    private const int DrawingWidth = EditorMetrics.RetouchDrawingWidth;
+    private const int DrawingHeight = EditorMetrics.RetouchDrawingHeight;
 
     public RetouchDrawing Drawing { get; } = drawing;
 
