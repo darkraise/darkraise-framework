@@ -136,6 +136,42 @@ public sealed class FrameAnalysisTests
         Assert.Null(result.ClipFlags);
     }
 
+    [Fact]
+    public void TheClipMask_UsesTheLimitsItIsGiven()
+    {
+        var pixels = Pixels((128, 128, 250, 255), (128, 128, 128, 255), (128, 128, 5, 255));
+        var result = new FrameAnalysisResult();
+
+        FrameAnalyzer.Analyze(pixels, 12, 3, 1, FrameAnalysisRequest.ClipMask, new ClippingLimits(10, 245), result);
+
+        var flags = result.ClipFlags!;
+        Assert.Equal(ClippingMask.HighR, flags[0]);
+        Assert.Equal(0, flags[1]);
+        Assert.Equal(ClippingMask.LowR, flags[2]);
+    }
+
+    [Fact]
+    public void AWarmAnalysis_AllocatesNothing()
+    {
+        // Spec §6.1: every shown frame is measured, so once its result is sized a measurement must not allocate.
+        const int width = 64;
+        const int height = 32;
+        const FrameAnalysisRequest both = FrameAnalysisRequest.Histogram | FrameAnalysisRequest.ClipMask;
+        var pixels = new byte[width * height * 4];
+        for (int i = 3; i < pixels.Length; i += 4)
+            pixels[i] = 255;
+        var result = new FrameAnalysisResult();
+        for (int i = 0; i < 50; i++)
+            FrameAnalyzer.Analyze(pixels, width * 4, width, height, both, ClippingLimits.Default, result);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 10; i++)
+            FrameAnalyzer.Analyze(pixels, width * 4, width, height, both, ClippingLimits.Default, result);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0L, allocated);
+    }
+
     [Theory]
     [InlineData(FrameAnalysisRequest.None, false, false)]
     [InlineData(FrameAnalysisRequest.Histogram, false, true)]
