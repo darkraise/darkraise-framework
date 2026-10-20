@@ -53,7 +53,6 @@ public sealed class InteropDeclarationTests
     // csharpier-ignore
     private static readonly string[] DirectWriteOutsideHomeAllowlist =
     [
-        "Darkraise.Win32UI.Imaging.DWrite",
     ];
 
     [Fact]
