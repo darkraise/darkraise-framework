@@ -201,6 +201,14 @@ internal struct D2D1_BITMAP_PROPERTIES
 }
 
 [StructLayout(LayoutKind.Sequential)]
+internal struct D2D1_BITMAP_BRUSH_PROPERTIES
+{
+    public uint ExtendModeX; // D2D1_EXTEND_MODE
+    public uint ExtendModeY; // D2D1_EXTEND_MODE
+    public uint InterpolationMode; // D2D1_BITMAP_INTERPOLATION_MODE
+}
+
+[StructLayout(LayoutKind.Sequential)]
 internal struct D2D1_HWND_RENDER_TARGET_PROPERTIES
 {
     public IntPtr Hwnd;

@@ -42,6 +42,11 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
     private Dictionary<GradientStopsKey, IntPtr> _gradientStopsCachePrev = [];
     private Dictionary<GradientBrushKey, IntPtr> _gradientBrushCache = [];
     private Dictionary<GradientBrushKey, IntPtr> _gradientBrushCachePrev = [];
+
+    // Checkerboard brushes, keyed on the two tones' ARGB, in the same two generations. The square and the origin are
+    // the brush's transform, set on every fill, so a pan or a zoom never builds another.
+    private Dictionary<(int Base, int Alternate), IntPtr> _checkerBrushCache = [];
+    private Dictionary<(int Base, int Alternate), IntPtr> _checkerBrushCachePrev = [];
     private readonly Dictionary<
         (string Family, float Size, int Style, int HAlign, int VAlign, bool Wrap, bool Trim),
         IDWriteTextFormat
@@ -93,6 +98,9 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
     /// <summary>Number of native dashed stroke styles currently cached. Test hook for the LRU bound.</summary>
     internal int NativeStrokeStyleCount => _dashStrokeStyleCache.Count;
 
+    /// <summary>Native checkerboard brushes currently cached. Test hook for the cache.</summary>
+    internal int CheckerboardBrushCountForTest => _checkerBrushCache.Count + _checkerBrushCachePrev.Count;
+
     public Direct2DDrawingContext(
         ID2D1RenderTarget renderTarget,
         D2DDeviceContextHelper? deviceContext,
@@ -140,6 +148,9 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
         ReleaseAll(_gradientStopsCachePrev);
         (_gradientStopsCache, _gradientStopsCachePrev) = (_gradientStopsCachePrev, _gradientStopsCache);
 
+        ReleaseAll(_checkerBrushCachePrev);
+        (_checkerBrushCache, _checkerBrushCachePrev) = (_checkerBrushCachePrev, _checkerBrushCache);
+
         // Grayscale AA works correctly inside opacity layers (PushLayer);
         // ClearType requires opaque background knowledge and breaks in composited layers.
         _rt.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE.Grayscale);
@@ -177,6 +188,122 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
             return;
         var rect = new D2D1_RECT_F(x, y, x + w, y + h);
         _rt.FillRectangle(in rect, GetBrush(color));
+    }
+
+    /// <summary>
+    /// One fill through a wrapping 2x2 bitmap brush, one texel per square, instead of one fill per square: a 4 px
+    /// checkerboard over a 4K surface is about 260,000 squares. Falls back to the per-square fill if Direct2D refuses
+    /// the bitmap or the brush.
+    /// </summary>
+    public unsafe void FillCheckerboard(
+        float x,
+        float y,
+        float w,
+        float h,
+        float originX,
+        float originY,
+        float square,
+        Color baseTone,
+        Color alternate
+    )
+    {
+        if (w <= 0 || h <= 0 || square <= 0)
+            return;
+        var brushPtr = GetCheckerboardBrush(baseTone, alternate);
+        if (brushPtr == IntPtr.Zero)
+        {
+            CheckerboardFill.FillSquares(this, x, y, w, h, originX, originY, square, baseTone, alternate);
+            return;
+        }
+
+        var transform = new D2D1_MATRIX_3X2_F
+        {
+            M11 = square,
+            M22 = square,
+            M31 = originX,
+            M32 = originY,
+        };
+        var rect = new D2D1_RECT_F(x, y, x + w, y + h);
+        IntPtr rtPtr = (IntPtr)ComInterfaceMarshaller<ID2D1RenderTarget>.ConvertToUnmanaged(_rt);
+        if (rtPtr == IntPtr.Zero)
+        {
+            CheckerboardFill.FillSquares(this, x, y, w, h, originX, originY, square, baseTone, alternate);
+            return;
+        }
+        try
+        {
+            // ID2D1Brush::SetTransform is the brush's second method: 3 (IUnknown) + 1 (Resource.GetFactory) + 2 - 1 = 5.
+            IntPtr* brushVtbl = *(IntPtr**)brushPtr;
+            ((delegate* unmanaged[Stdcall]<IntPtr, D2D1_MATRIX_3X2_F*, void>)brushVtbl[5])(brushPtr, &transform);
+
+            // FillRectangle is the 14th method of ID2D1RenderTarget: 3 (IUnknown) + 1 (Resource.GetFactory) + 14 - 1 = 17.
+            IntPtr* vtbl = *(IntPtr**)rtPtr;
+            ((delegate* unmanaged[Stdcall]<IntPtr, D2D1_RECT_F*, IntPtr, void>)vtbl[17])(rtPtr, &rect, brushPtr);
+        }
+        finally
+        {
+            ComInterfaceMarshaller<ID2D1RenderTarget>.Free((void*)rtPtr);
+        }
+    }
+
+    /// <summary>
+    /// The cached checkerboard brush for these two tones, created on first use; <see cref="IntPtr.Zero"/> if Direct2D
+    /// refuses, so the caller can fall back. Ownership stays with the cache.
+    /// </summary>
+    private unsafe IntPtr GetCheckerboardBrush(Color baseTone, Color alternate)
+    {
+        var key = (baseTone.ToArgb(), alternate.ToArgb());
+        if (_checkerBrushCache.TryGetValue(key, out var cached))
+            return cached;
+        if (_checkerBrushCachePrev.Remove(key, out cached))
+        {
+            _checkerBrushCache[key] = cached;
+            return cached;
+        }
+
+        uint a = PremultipliedBgra(alternate);
+        uint b = PremultipliedBgra(baseTone);
+        // Row 0: alternate, base; row 1: base, alternate. Texel (0, 0) is the square at the origin, whose row and
+        // column agree in parity.
+        uint* texels = stackalloc uint[4] { a, b, b, a };
+        // 96 DPI, so one texel is one DIP before the brush transform scales it to the square.
+        var props = new D2D1_BITMAP_PROPERTIES
+        {
+            PixelFormat = new D2D1_PIXEL_FORMAT { Format = DxgiFormat.B8G8R8A8_UNORM, AlphaMode = D2D1_ALPHA_MODE.Premultiplied },
+            DpiX = 96f,
+            DpiY = 96f,
+        };
+        int hr = _rt.CreateBitmap(new D2D1_SIZE_U(2, 2), (IntPtr)texels, 8, (IntPtr)(&props), out var bitmap);
+        if (hr < 0 || bitmap == IntPtr.Zero)
+            return IntPtr.Zero;
+        try
+        {
+            var brushProps = new D2D1_BITMAP_BRUSH_PROPERTIES
+            {
+                ExtendModeX = 1, // D2D1_EXTEND_MODE_WRAP
+                ExtendModeY = 1, // D2D1_EXTEND_MODE_WRAP
+                InterpolationMode = 0, // D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR: squares keep hard edges
+            };
+            hr = _rt.CreateBitmapBrush(bitmap, (IntPtr)(&brushProps), IntPtr.Zero, out var brush);
+            if (hr < 0 || brush == IntPtr.Zero)
+                return IntPtr.Zero;
+            _checkerBrushCache[key] = brush;
+            return brush;
+        }
+        finally
+        {
+            // The brush holds its own reference to the bitmap.
+            Marshal.Release(bitmap);
+        }
+    }
+
+    private static uint PremultipliedBgra(Color color)
+    {
+        uint alpha = color.A;
+        uint r = ((color.R * alpha) + 127) / 255;
+        uint g = ((color.G * alpha) + 127) / 255;
+        uint b = ((color.B * alpha) + 127) / 255;
+        return b | (g << 8) | (r << 16) | (alpha << 24);
     }
 
     // Clamp a uniform corner radius to half the shorter side. D2D's
@@ -2090,6 +2217,8 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
         ReleaseAll(_gradientBrushCachePrev);
         ReleaseAll(_gradientStopsCache);
         ReleaseAll(_gradientStopsCachePrev);
+        ReleaseAll(_checkerBrushCache);
+        ReleaseAll(_checkerBrushCachePrev);
 
         // Layouts hold their format, so they go out first.
         _textLayoutCache.Clear();
