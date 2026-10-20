@@ -183,6 +183,26 @@ public sealed class ImageEditorWorkspaceTests
     }
 
     [Fact]
+    public async Task ADisposedWorkspace_NoLongerWritesTheSharedGroupsTab()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        var tabs = workspace.Panels.LayersTabs!;
+
+        tabs.Select(PanelRegionView.HistoryPanelId);
+        Assert.Equal(
+            PanelRegionView.HistoryPanelId,
+            h.Settings.Current.PanelLayout.ActiveTabs[PanelRegionView.LayersPanelId]
+        );
+
+        workspace.Dispose();
+        var settled = h.Settings.Current;
+        tabs.Select(PanelRegionView.LayersPanelId);
+
+        Assert.Same(settled, h.Settings.Current);
+    }
+
+    [Fact]
     public async Task CreateViewDocksEachPartWhereItBelongs()
     {
         await using var h = new EditorTestHost();
@@ -217,6 +237,37 @@ public sealed class ImageEditorWorkspaceTests
     }
 
     [Fact]
+    public async Task TheZoomCapsule_HidesWhenTheLastDocumentGoes()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        var capsule = workspace.CanvasHost.Overlay.Children.OfType<ZoomCapsule>().Single();
+        await h.OpenAsync(MinimalHostTests.Fixture());
+        Assert.True(capsule.Visible);
+
+        h.Documents.SetActive(null);
+
+        Assert.Null(workspace.ActiveDocument);
+        Assert.False(capsule.Visible);
+    }
+
+    [Fact]
+    public async Task ADisposedWorkspacesZoomCapsule_NoLongerFollowsTheStatus()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        var capsule = workspace.CanvasHost.Overlay.Children.OfType<ZoomCapsule>().Single();
+        var status = workspace.Status;
+        status.ZoomPercent = 250;
+        Assert.Equal("250%", capsule.PercentTextForTest);
+
+        workspace.Dispose();
+        status.ZoomPercent = 400;
+
+        Assert.Equal("250%", capsule.PercentTextForTest);
+    }
+
+    [Fact]
     public async Task TheCapsulesButtons_ZoomTheCanvas_AndItsPercentageFollows()
     {
         await using var h = new EditorTestHost();
@@ -237,6 +288,30 @@ public sealed class ImageEditorWorkspaceTests
     }
 
     [Fact]
+    public async Task TheCapsulesZoomOutAndFit_ZoomTheCanvas_AndFitReturnsToTheOpeningFit()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        await h.OpenAsync(MinimalHostTests.Fixture());
+        var capsule = workspace.CanvasHost.Overlay.Children.OfType<ZoomCapsule>().Single();
+        double fitted = workspace.Status.ZoomPercent;
+        Assert.NotEqual(100.0, fitted, 6);
+
+        capsule.ZoomInButton.PerformClick();
+        double zoomedIn = workspace.Status.ZoomPercent;
+        capsule.ZoomOutButton.PerformClick();
+
+        Assert.True(workspace.Status.ZoomPercent < zoomedIn);
+        Assert.Equal(ZoomCapsule.Format(workspace.Status.ZoomPercent), capsule.PercentTextForTest);
+
+        capsule.ActualPixelsButton.PerformClick();
+        capsule.FitButton.PerformClick();
+
+        Assert.Equal(fitted, workspace.Status.ZoomPercent, 6);
+        Assert.Equal(ZoomCapsule.Format(fitted), capsule.PercentTextForTest);
+    }
+
+    [Fact]
     public async Task TheRulers_MeasureFromTheCanvasInsideItsHost()
     {
         await using var h = new EditorTestHost();
@@ -253,6 +328,27 @@ public sealed class ImageEditorWorkspaceTests
         Assert.Equal(workspace.RulerTop.Height, top.Y, 6);
         Assert.Equal(workspace.RulerLeft.Width, left.X, 6);
         Assert.Equal(workspace.RulerTop.Height, left.Y, 6);
+    }
+
+    [Fact]
+    public async Task TheRulers_FollowACanvasInsetWithinItsHost()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        var view = workspace.CreateView();
+        view.Measure(new Size(1200, 800));
+        view.Layout!.Arrange(view.Children, new Rectangle(0, 0, 1200, 800), view.Padding);
+
+        // As a host that frames or margins the canvas inside CanvasHost would place it.
+        workspace.Canvas.X = 37;
+        workspace.Canvas.Y = 21;
+        var top = workspace.RulerTop.CanvasOrigin!();
+        var left = workspace.RulerLeft.CanvasOrigin!();
+
+        Assert.Equal(37.0, top.X, 6);
+        Assert.Equal(workspace.RulerTop.Height + 21.0, top.Y, 6);
+        Assert.Equal(workspace.RulerLeft.Width + 37.0, left.X, 6);
+        Assert.Equal(workspace.RulerTop.Height + 21.0, left.Y, 6);
     }
 
     [Fact]
@@ -355,6 +451,34 @@ public sealed class ImageEditorWorkspaceTests
 
         Assert.False(workspace.Panels.Pane.Visible);
         Assert.True(workspace.IconStrip.Root.Visible);
+    }
+
+    [Fact]
+    public async Task AnOpenFlyout_GivesItsPanelBack_WhenThePanelsHideOrIconModeEnds()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        var opens = new List<bool>();
+        workspace.IconStrip.UseFlyoutOpenerForTest((_, open) => opens.Add(open));
+        workspace.ScreenMode = EditorScreenMode.PanelsAsIcons;
+
+        workspace.IconStrip.Toggle(PanelRegionView.ColorPanelId);
+        Assert.Equal(PanelRegionView.ColorPanelId, workspace.IconStrip.OpenPanelId);
+
+        await workspace.Commands.InvokeAsync(CommandId.TogglePanels);
+
+        Assert.Null(workspace.IconStrip.OpenPanelId);
+        Assert.Same(workspace.Panels.ColorGroup, workspace.Panels.ColorHost.Parent);
+
+        await workspace.Commands.InvokeAsync(CommandId.TogglePanels);
+        workspace.IconStrip.Toggle(PanelRegionView.ColorPanelId);
+        Assert.Equal(PanelRegionView.ColorPanelId, workspace.IconStrip.OpenPanelId);
+
+        workspace.ScreenMode = EditorScreenMode.Standard;
+
+        Assert.Null(workspace.IconStrip.OpenPanelId);
+        Assert.Same(workspace.Panels.ColorGroup, workspace.Panels.ColorHost.Parent);
+        Assert.Equal([true, false, true, false], opens);
     }
 
     [Fact]
