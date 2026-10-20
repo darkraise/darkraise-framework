@@ -158,4 +158,71 @@ public class FileWatcherTests : IDisposable
         Assert.Equal(2, (int)FileWatchChangeType.Deleted);
         Assert.Equal(3, (int)FileWatchChangeType.Renamed);
     }
+
+    static bool WaitFor(Func<bool> condition)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+        while (!condition())
+        {
+            if (DateTime.UtcNow > deadline)
+                return false;
+            Thread.Sleep(20);
+        }
+        return true;
+    }
+
+    [Fact]
+    public void Watch_WithSubdirectories_ReportsAChangeInASubfolder()
+    {
+        var sub = Directory.CreateDirectory(Path.Combine(_testDir, "sub")).FullName;
+        var changes = new System.Collections.Concurrent.ConcurrentQueue<FileWatchChange>();
+        using var watcher = FileWatcher.Watch(_testDir, "*.txt", true, changes.Enqueue, null);
+
+        File.WriteAllText(Path.Combine(sub, "a.txt"), "x");
+
+        Assert.True(
+            WaitFor(() => changes.Any(change => change.FullPath == Path.Combine(sub, "a.txt"))),
+            "no change was reported for the file in the subfolder"
+        );
+    }
+
+    [Fact]
+    public void Watch_WithoutSubdirectories_IgnoresASubfolder_ButReportsTheFolderItself()
+    {
+        var sub = Directory.CreateDirectory(Path.Combine(_testDir, "sub")).FullName;
+        var changes = new System.Collections.Concurrent.ConcurrentQueue<FileWatchChange>();
+        using var watcher = FileWatcher.Watch(_testDir, "*.txt", false, changes.Enqueue, null);
+
+        File.WriteAllText(Path.Combine(sub, "a.txt"), "x");
+        File.WriteAllText(Path.Combine(_testDir, "b.txt"), "x");
+
+        Assert.True(WaitFor(() => changes.Any(change => change.Name == "b.txt")), "the folder's own file was not reported");
+        Assert.DoesNotContain(changes, change => change.FullPath.StartsWith(sub, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void Watch_ReportsAnError_WhenTheWatchedFolderIsDeleted()
+    {
+        var watched = Directory.CreateDirectory(Path.Combine(_testDir, "watched")).FullName;
+        var errors = new System.Collections.Concurrent.ConcurrentQueue<Exception>();
+        using var watcher = FileWatcher.Watch(watched, "*", false, _ => { }, errors.Enqueue);
+
+        Directory.Delete(watched, true);
+
+        Assert.True(WaitFor(() => !errors.IsEmpty), "deleting the watched folder reported no error");
+    }
+
+    [Fact]
+    public void Watch_TheShortOverloads_DoNotWatchSubfolders()
+    {
+        Directory.CreateDirectory(Path.Combine(_testDir, "sub"));
+        var changes = new System.Collections.Concurrent.ConcurrentQueue<FileWatchChange>();
+        using var watcher = FileWatcher.Watch(_testDir, changes.Enqueue);
+
+        File.WriteAllText(Path.Combine(_testDir, "sub", "a.txt"), "x");
+        File.WriteAllText(Path.Combine(_testDir, "b.txt"), "x");
+
+        Assert.True(WaitFor(() => changes.Any(change => change.Name == "b.txt")), "the folder's own file was not reported");
+        Assert.DoesNotContain(changes, change => change.Name.EndsWith("a.txt", StringComparison.OrdinalIgnoreCase));
+    }
 }
