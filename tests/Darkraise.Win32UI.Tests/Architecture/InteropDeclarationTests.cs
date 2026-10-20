@@ -60,7 +60,6 @@ public sealed class InteropDeclarationTests
         "KERNEL32!GlobalUnlock",
         "KERNEL32!OpenProcess",
         "SHELL32!DragQueryFile",
-        "SHELL32!Shell_NotifyIcon",
         "SHLWAPI!SHCreateMemStream",
         "USER32!AllowSetForegroundWindow",
         "USER32!BeginPaint",
