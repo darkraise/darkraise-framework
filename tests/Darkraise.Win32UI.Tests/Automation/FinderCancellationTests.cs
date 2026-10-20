@@ -55,6 +55,18 @@ public class ImageFinderCancellationTests
     }
 
     [Fact]
+    public void TheToleranceScans_PreCancelled_ThrowEvenForATemplateLargerThanTheScreenshot()
+    {
+        var screenshot = new ImageData(new uint[4], 2, 2);
+        Assert.ThrowsAny<OperationCanceledException>(() =>
+            ImageFinder.FindInPixels(screenshot, Oversized(), 0, Cancellation.Already)
+        );
+        Assert.ThrowsAny<OperationCanceledException>(() =>
+            ImageFinder.FindAllInPixels(screenshot, Oversized(), 0, Cancellation.Already)
+        );
+    }
+
+    [Fact]
     public void PublicSearches_PreCancelled_ThrowBeforeCapturing()
     {
         var template = Transparent();
