@@ -1,4 +1,3 @@
-using System.Reflection;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Dialogs;
@@ -7,6 +6,7 @@ using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Xunit;
+using static Darkraise.Imaging.Editor.Tests.ControlClicks;
 
 namespace Darkraise.Imaging.Editor.Tests.Dialogs;
 
@@ -41,16 +41,6 @@ public sealed class NewDocumentDialogTests
 
     private static T Find<T>(ModalDialog dialog, Func<T, bool> predicate)
         where T : Control => Descendants((ContainerControl)dialog.Content!).OfType<T>().Single(predicate);
-
-    /// <summary>Invokes a control's <see cref="Control.Click"/> the way a real mouse click eventually
-    /// would, without one — the same reflection trick <c>ShellWindowBuilderTests.RaiseClick</c> and
-    /// <c>ColorPanelViewTests.RaiseClick</c> use, because the field-like event can only be raised from
-    /// inside <see cref="Control"/> itself.</summary>
-    private static void RaiseClick(Control control)
-    {
-        var field = typeof(Control).GetField(nameof(Control.Click), BindingFlags.NonPublic | BindingFlags.Instance);
-        ((Action?)field!.GetValue(control))?.Invoke();
-    }
 
     [Fact]
     public async Task CancellingReturnsFalseAndLeavesTheViewModelUntouched()
