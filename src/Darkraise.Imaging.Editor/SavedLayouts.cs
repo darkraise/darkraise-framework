@@ -32,6 +32,10 @@ public sealed class LayoutLibrary
     /// <summary>Long enough for a description, short enough to fit a menu row.</summary>
     public const int MaxNameLength = 40;
 
+    // Names are unique ignoring case (NameError), so every lookup ignores case too and resolves to the spelling the
+    // name is stored under.
+    private static readonly StringComparer NameComparer = StringComparer.OrdinalIgnoreCase;
+
     private readonly IEditorSettingsStore _settings;
 
     public LayoutLibrary(IEditorSettingsStore settings)
@@ -43,7 +47,7 @@ public sealed class LayoutLibrary
     /// <summary>The built-ins, in their Alt+1 to Alt+4 order.</summary>
     public static ImmutableArray<string> BuiltInNames { get; } = [Painting, Retouch, Develop, Compact];
 
-    public static bool IsBuiltIn(string name) => BuiltInNames.Contains(name);
+    public static bool IsBuiltIn(string name) => BuiltInNames.Contains(name, NameComparer);
 
     /// <summary>A built-in's arrangement as it ships, before any change the person made to it.</summary>
     public static SavedLayout BuiltIn(string name) =>
@@ -99,13 +103,27 @@ public sealed class LayoutLibrary
     /// <summary>Every layout, as a menu lists them: the built-ins, then the person's own.</summary>
     public ImmutableArray<string> Names => [.. BuiltInNames, .. UserNames];
 
-    public bool Exists(string name) => IsBuiltIn(name) || _settings.Current.Layouts.ContainsKey(name);
+    public bool Exists(string name) => StoredName(name) is not null;
 
     /// <summary>The layout as it stands: the stored one, else a built-in's shipped arrangement.</summary>
     public SavedLayout Get(string name) =>
-        _settings.Current.Layouts.TryGetValue(name, out var stored) ? stored
-        : IsBuiltIn(name) ? BuiltIn(name)
-        : throw new ArgumentOutOfRangeException(nameof(name), name, "There is no layout of that name.");
+        StoredName(name) is not { } stored
+            ? throw new ArgumentOutOfRangeException(nameof(name), name, "There is no layout of that name.")
+        : _settings.Current.Layouts.TryGetValue(stored, out var layout) ? layout
+        : BuiltIn(stored);
+
+    /// <summary>
+    /// The spelling <paramref name="name"/> is kept under, ignoring case: a built-in's own, or the key the person's
+    /// layout is saved under (an exact key first, for a hand-edited file holding two spellings). Null for no layout.
+    /// </summary>
+    private string? StoredName(string name)
+    {
+        foreach (string builtIn in BuiltInNames)
+            if (NameComparer.Equals(builtIn, name))
+                return builtIn;
+        var layouts = _settings.Current.Layouts;
+        return layouts.ContainsKey(name) ? name : layouts.Keys.FirstOrDefault(key => NameComparer.Equals(key, name));
+    }
 
     /// <summary>
     /// Makes <paramref name="name"/> the active layout and writes its arrangement over the column's own, whole: order,
@@ -115,19 +133,31 @@ public sealed class LayoutLibrary
     public SavedLayout Activate(string name)
     {
         var layout = Get(name);
-        _settings.Update(s => s with { PanelLayout = layout.Panels, ActiveLayout = name });
+        string stored = StoredName(name)!;
+        _settings.Update(s => s with { PanelLayout = layout.Panels, ActiveLayout = stored });
         return layout;
     }
 
     /// <summary>Why <paramref name="name"/> cannot name a new layout, or null when it can.</summary>
-    public string? NameError(string name)
+    public string? NameError(string name) => NameError(name, renaming: null);
+
+    /// <summary>
+    /// Why <paramref name="name"/> cannot be the new name of the layout <paramref name="renaming"/>, or null when it
+    /// can. The layout being renamed is no duplicate of itself, so its own name in another letter case is allowed.
+    /// </summary>
+    public string? NameError(string name, string? renaming)
     {
         string trimmed = name?.Trim() ?? "";
         if (trimmed.Length == 0)
             return "Enter a name.";
         if (trimmed.Length > MaxNameLength)
             return string.Create(CultureInfo.InvariantCulture, $"Use at most {MaxNameLength} characters.");
-        if (Names.Any(existing => string.Equals(existing, trimmed, StringComparison.OrdinalIgnoreCase)))
+        string? renamed = renaming is null ? null : StoredName(renaming);
+        if (
+            Names.Any(existing =>
+                NameComparer.Equals(existing, trimmed) && !string.Equals(existing, renamed, StringComparison.Ordinal)
+            )
+        )
             return "A layout of that name already exists.";
         return null;
     }
@@ -156,8 +186,7 @@ public sealed class LayoutLibrary
     public void CaptureActive(bool iconStrip)
     {
         var current = _settings.Current;
-        string name = current.ActiveLayout;
-        if (!Exists(name))
+        if (StoredName(current.ActiveLayout) is not { } name)
             return;
         if (
             current.Layouts.TryGetValue(name, out var stored)
@@ -178,23 +207,28 @@ public sealed class LayoutLibrary
     {
         if (!IsBuiltIn(name))
             throw new ArgumentOutOfRangeException(nameof(name), name, "Only a built-in layout can be reset.");
-        _settings.Update(s => s with { Layouts = s.Layouts.Remove(name) });
+        string stored = StoredName(name)!;
+        _settings.Update(s => s with { Layouts = s.Layouts.Remove(stored) });
     }
 
     /// <summary>Renames one of the person's own layouts; the active one follows its new name.</summary>
     public void Rename(string name, string newName)
     {
         ArgumentNullException.ThrowIfNull(newName);
-        if (IsBuiltIn(name) || !_settings.Current.Layouts.TryGetValue(name, out var layout))
+        if (
+            IsBuiltIn(name)
+            || StoredName(name) is not { } stored
+            || !_settings.Current.Layouts.TryGetValue(stored, out var layout)
+        )
             throw new ArgumentOutOfRangeException(nameof(name), name, "Only a layout of your own can be renamed.");
-        if (NameError(newName) is { } error)
+        if (NameError(newName, renaming: stored) is { } error)
             throw new ArgumentException(error, nameof(newName));
         string trimmed = newName.Trim();
         _settings.Update(s =>
             s with
             {
-                Layouts = s.Layouts.Remove(name).SetItem(trimmed, layout),
-                ActiveLayout = s.ActiveLayout == name ? trimmed : s.ActiveLayout,
+                Layouts = s.Layouts.Remove(stored).SetItem(trimmed, layout),
+                ActiveLayout = NameComparer.Equals(s.ActiveLayout, stored) ? trimmed : s.ActiveLayout,
             }
         );
     }
@@ -205,14 +239,14 @@ public sealed class LayoutLibrary
     /// </summary>
     public bool Delete(string name)
     {
-        if (IsBuiltIn(name) || !_settings.Current.Layouts.ContainsKey(name))
+        if (IsBuiltIn(name) || StoredName(name) is not { } stored)
             throw new ArgumentOutOfRangeException(nameof(name), name, "Only a layout of your own can be deleted.");
-        bool wasActive = Active == name;
+        bool wasActive = NameComparer.Equals(Active, stored);
         _settings.Update(s =>
             s with
             {
-                Layouts = s.Layouts.Remove(name),
-                ActiveLayout = s.ActiveLayout == name ? Painting : s.ActiveLayout,
+                Layouts = s.Layouts.Remove(stored),
+                ActiveLayout = NameComparer.Equals(s.ActiveLayout, stored) ? Painting : s.ActiveLayout,
             }
         );
         return wasActive;
