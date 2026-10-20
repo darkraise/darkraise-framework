@@ -142,6 +142,20 @@ public sealed class PanelIconStripTests
     }
 
     [Fact]
+    public void AColumnChangeThatLeavesTheIcons_KeepsTheButtonsItHas()
+    {
+        var region = PanelRegionView.Build();
+        var (strip, _) = NewStrip(region);
+        using var owned = strip;
+        var before = strip.Root.Children.ToList();
+
+        PanelRegionView.UpdatePaneVisibility(region);
+
+        Assert.Equal(before.Count, strip.Root.Children.Count);
+        Assert.All(before.Zip(strip.Root.Children), pair => Assert.Same(pair.First, pair.Second));
+    }
+
+    [Fact]
     public void InTheDevelopView_TheSharedGroupOffersHistoryAlone()
     {
         var region = PanelRegionView.Build();
