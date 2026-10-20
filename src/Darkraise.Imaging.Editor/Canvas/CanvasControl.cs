@@ -84,6 +84,12 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// </summary>
     private (byte[] Pixels, SizeI Size)? _presentedCopy;
 
+    // What a context without retained bitmaps draws in their place under KeepPresentedFrameCopy: the clipping overlay
+    // or map for the latest analysis and display mode, and the compare capture's before frame for one revision.
+    private (byte[] Pixels, SizeI Size)? _clipImage;
+    private ClippingDisplayMode _clipImageMode;
+    private (byte[] Pixels, CompareCapture Source, int Revision)? _beforeImage;
+
     /// <summary>
     /// The engine's frame size under the current spec, and so the blit's source rectangle. It is smaller
     /// than the bitmap above 100%, where the engine renders only the visible document pixels rather than
@@ -427,28 +433,65 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     {
         if (_workspace is not { } workspace || _compareCapture is not { HasFrame: true, Enabled: true } capture)
             return;
-        if (EnsureBeforeBitmap(ctx, capture) is not { } bitmap)
+        var bitmap = EnsureBeforeBitmap(ctx, capture);
+        // A context that cannot hold the before bitmap (an offscreen capture) draws the capture's pixels instead.
+        var image = bitmap is null && _keepPresentedFrameCopy ? BeforeImage(capture) : null;
+        if (bitmap is null && image is null)
             return;
         var offset = capture.View is { } captured
             ? workspace.View.TranslationFrom(captured) ?? new PointD(0, 0)
             : new PointD(0, 0);
+        float x = frameArea.X + (float)(offset.X / DpiScale);
+        float y = frameArea.Y + (float)(offset.Y / DpiScale);
+        var interpolation =
+            workspace.View.Scale > CrispAboveScale ? BitmapInterpolation.NearestNeighbor : BitmapInterpolation.Linear;
         var clip = ctx.SaveState();
         ctx.SetClip(clipArea.X, clipArea.Y, clipArea.Width, clipArea.Height);
-        ctx.DrawRetainedBitmap(
-            bitmap,
-            frameArea.X + (float)(offset.X / DpiScale),
-            frameArea.Y + (float)(offset.Y / DpiScale),
-            frameArea.Width,
-            frameArea.Height,
-            0,
-            0,
-            capture.FrameSize.Width,
-            capture.FrameSize.Height,
-            workspace.View.Scale > CrispAboveScale ? BitmapInterpolation.NearestNeighbor : BitmapInterpolation.Linear
-        );
+        if (bitmap is not null)
+            ctx.DrawRetainedBitmap(
+                bitmap,
+                x,
+                y,
+                frameArea.Width,
+                frameArea.Height,
+                0,
+                0,
+                capture.FrameSize.Width,
+                capture.FrameSize.Height,
+                interpolation
+            );
+        else
+            ctx.DrawImageData(
+                image!,
+                capture.FrameSize.Width,
+                capture.FrameSize.Height,
+                x,
+                y,
+                frameArea.Width,
+                frameArea.Height,
+                interpolation
+            );
         if (!capture.IsCurrent)
             ctx.FillRectangle(clipArea.X, clipArea.Y, clipArea.Width, clipArea.Height, ComparePainter.StaleDim);
         ctx.RestoreState(clip);
+    }
+
+    // The capture's before frame, tightly packed. A new array per capture revision: DrawImageData may cache its upload
+    // against the array reference.
+    private byte[]? BeforeImage(CompareCapture capture)
+    {
+        if (_beforeImage is { } kept && ReferenceEquals(kept.Source, capture) && kept.Revision == capture.Revision)
+            return kept.Pixels;
+        var size = capture.FrameSize;
+        int rowBytes = size.Width * 4;
+        var source = capture.Pixels;
+        if (capture.Stride < rowBytes || source.Length < ((long)capture.Stride * (size.Height - 1)) + rowBytes)
+            return null;
+        var pixels = new byte[rowBytes * size.Height];
+        for (int row = 0; row < size.Height; row++)
+            source.Slice(row * capture.Stride, rowBytes).CopyTo(pixels.AsSpan(row * rowBytes, rowBytes));
+        _beforeImage = (pixels, capture, capture.Revision);
+        return pixels;
     }
 
     /// <summary>
@@ -708,6 +751,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         var replaced = LatestAnalysis;
         LatestAnalysis = analysis;
         _clipSource = null;
+        _clipImage = null;
         if (replaced is not null && !ReferenceEquals(replaced, analysis))
             _pump?.Recycle(replaced);
         AnalysisUpdated?.Invoke(this, EventArgs.Empty);
@@ -1885,7 +1929,11 @@ public sealed partial class CanvasControl : Control, IFrameTickable
             if (value)
                 _workspace?.Frames?.RequestFullFrame();
             else
+            {
                 _presentedCopy = null;
+                _clipImage = null;
+                _beforeImage = null;
+            }
         }
     }
 
@@ -1924,19 +1972,55 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         if (DocumentRect(viewport) is not { } document)
             return;
         var (offsetX, offsetY) = SnappedPanOffset();
+        float x = viewport.X + offsetX;
+        float y = viewport.Y + offsetY;
+        var interpolation =
+            workspace.View.Scale > CrispAboveScale ? BitmapInterpolation.NearestNeighbor : BitmapInterpolation.Linear;
+        var clipping = ClippingImage();
         var clip = ctx.SaveState();
         ctx.SetClip(document.X, document.Y, document.Width, document.Height);
-        ctx.DrawImageData(
-            copy.Pixels,
-            copy.Size.Width,
-            copy.Size.Height,
-            viewport.X + offsetX,
-            viewport.Y + offsetY,
-            viewport.Width,
-            viewport.Height,
-            workspace.View.Scale > CrispAboveScale ? BitmapInterpolation.NearestNeighbor : BitmapInterpolation.Linear
-        );
+        // As DrawFrameWithClipping: the map takes the frame's place, the overlay is drawn over it.
+        if (clipping is { } map && _clippingDisplay == ClippingDisplayMode.Map)
+            ctx.DrawImageData(map.Pixels, map.Size.Width, map.Size.Height, x, y, viewport.Width, viewport.Height, interpolation);
+        else
+        {
+            ctx.DrawImageData(copy.Pixels, copy.Size.Width, copy.Size.Height, x, y, viewport.Width, viewport.Height, interpolation);
+            if (clipping is { } overlay)
+                ctx.DrawImageData(
+                    overlay.Pixels,
+                    overlay.Size.Width,
+                    overlay.Size.Height,
+                    x,
+                    y,
+                    viewport.Width,
+                    viewport.Height,
+                    BitmapInterpolation.NearestNeighbor
+                );
+        }
         ctx.RestoreState(clip);
+    }
+
+    // The overlay or map as BGRA, built from LatestAnalysis's clip flags. A new array per analysis and display mode, so
+    // DrawImageData's cache by array reference never shows an older picture; PublishAnalysis drops it.
+    private (byte[] Pixels, SizeI Size)? ClippingImage()
+    {
+        if (_clippingDisplay is not (ClippingDisplayMode.Overlay or ClippingDisplayMode.Map))
+            return null;
+        if (LatestAnalysis is not { ClipFlags: { } flags } analysis || analysis.Width <= 0 || analysis.Height <= 0)
+            return null;
+        int count = analysis.Width * analysis.Height;
+        if (flags.Length < count)
+            return null;
+        if (_clipImage is { } kept && _clipImageMode == _clippingDisplay)
+            return kept;
+        var pixels = new byte[count * 4];
+        if (_clippingDisplay == ClippingDisplayMode.Map)
+            ClippingPixels.Map(flags.AsSpan(0, count), pixels);
+        else
+            ClippingPixels.Overlay(flags.AsSpan(0, count), pixels);
+        _clipImage = (pixels, new SizeI(analysis.Width, analysis.Height));
+        _clipImageMode = _clippingDisplay;
+        return _clipImage;
     }
 
     /// <summary>
@@ -2494,6 +2578,8 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         _specView = null;
         _renderedView = null;
         _presentedCopy = null;
+        _clipImage = null;
+        _beforeImage = null;
         _specViewport = default;
         ReleaseBitmap();
         ReleaseBeforeBitmap();
