@@ -45,6 +45,8 @@ public static class GitErrorClassifier
         "could not apply",
         "you need to resolve your current index first",
         "because you have unmerged files",
+        // git apply --3way: "Applied patch to '<path>' with conflicts."
+        "' with conflicts.",
         "You must edit all merge conflicts",
     ];
 
