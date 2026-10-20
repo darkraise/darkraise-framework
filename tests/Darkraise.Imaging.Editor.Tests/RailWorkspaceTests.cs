@@ -55,6 +55,8 @@ public sealed class RailWorkspaceTests
         await using var h = new EditorTestHost();
         var workspace = h.AddWorkspace();
         workspace.Panels.ColorGroup.IsOpen = false;
+        workspace.Panels.Pane.IsOpen = false;
+        Assert.False(workspace.Panels.Pane.IsOpen);
 
         ToolRailView.ClickChipForTest(workspace.Rail, EditorMetrics.IconButton - 2, EditorMetrics.IconButton - 2);
 
