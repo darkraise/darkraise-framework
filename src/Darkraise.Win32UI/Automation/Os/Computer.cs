@@ -79,7 +79,7 @@ public static class Computer
 
     /// <summary>Turns off the monitor.</summary>
     public static void ScreenOff() =>
-        NativeMethods.SendMessageW(
+        NativeMethods.SendMessage(
             NativeMethods.HWND_BROADCAST,
             (uint)NativeMethods.WM_SYSCOMMAND,
             NativeMethods.SC_MONITORPOWER,
@@ -88,7 +88,7 @@ public static class Computer
 
     /// <summary>Turns on the monitor.</summary>
     public static void ScreenOn() =>
-        NativeMethods.SendMessageW(
+        NativeMethods.SendMessage(
             NativeMethods.HWND_BROADCAST,
             (uint)NativeMethods.WM_SYSCOMMAND,
             NativeMethods.SC_MONITORPOWER,

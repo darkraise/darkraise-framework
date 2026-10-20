@@ -147,7 +147,7 @@ public sealed class OsdRect : IDisposable
     public void Hide()
     {
         if (_hwnd != 0)
-            NativeMethods.PostMessageW(_hwnd, NativeConstants.WM_CLOSE, 0, 0);
+            NativeMethods.PostMessage(_hwnd, NativeConstants.WM_CLOSE, 0, 0);
     }
 
     /// <summary>Destroys the overlay window and releases resources.</summary>
@@ -260,7 +260,7 @@ public sealed class OsdRect : IDisposable
                 NativeMethods.KillTimer(hWnd, 1);
                 NativeMethods.KillTimer(hWnd, 2);
                 NativeMethods.KillTimer(hWnd, 3);
-                NativeMethods.PostMessageW(0, NativeConstants.WM_QUIT, 0, 0);
+                NativeMethods.PostMessage(0, NativeConstants.WM_QUIT, 0, 0);
                 return 0;
 
             case (uint)NativeConstants.WM_CLOSE:
@@ -284,7 +284,7 @@ public sealed class OsdRect : IDisposable
 
         // Fill with color key (becomes transparent)
         var bgBrush = NativeMethods.CreateSolidBrush(ColorKey);
-        _ = NativeMethods.FillRect(memDc, ref clientRect, bgBrush);
+        _ = NativeMethods.FillRect(memDc, in clientRect, bgBrush);
         NativeMethods.DeleteObject(bgBrush);
 
         // Get window position for coordinate conversion
@@ -326,7 +326,7 @@ public sealed class OsdRect : IDisposable
         NativeMethods.DeleteDC(memDc);
         _ = NativeMethods.ReleaseDC(0, screenDc);
 
-        NativeMethods.EndPaint(hWnd, ref ps);
+        NativeMethods.EndPaint(hWnd, in ps);
     }
 
     void DrawLabel(nint hdc, string label, int left, int top, int right)
@@ -341,7 +341,7 @@ public sealed class OsdRect : IDisposable
 
         // Background
         var labelBg = NativeMethods.CreateSolidBrush(_borderColor);
-        _ = NativeMethods.FillRect(hdc, ref labelRect, labelBg);
+        _ = NativeMethods.FillRect(hdc, in labelRect, labelBg);
         NativeMethods.DeleteObject(labelBg);
 
         // Text
