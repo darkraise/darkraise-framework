@@ -107,7 +107,7 @@ public sealed class WindowsImageCodecsTests
             SyntheticImage.Bgra8(Size.Width, Size.Height, seed: 3),
             Size,
             TileFormat.Bgra8,
-            Darkraise.Win32UI.Imaging.Wic.ContainerFormatJpeg,
+            Wic.ContainerFormatJpeg,
             [(274, 1), (0x0213, 2)]
         );
 

@@ -142,7 +142,7 @@ public class FileWatcherTests : IDisposable
     }
 
     [Fact]
-    public void FileWatchEventArgs_Properties()
+    public void FileWatchChange_Properties()
     {
         var args = new FileWatchChange("/path/to/file.txt", "file.txt", FileWatchChangeType.Created);
         Assert.Equal("/path/to/file.txt", args.FullPath);

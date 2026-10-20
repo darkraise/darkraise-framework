@@ -55,7 +55,7 @@ public class WinEventHookTests
     }
 
     [Fact]
-    public void WinEventArgs_RecordProperties()
+    public void WinEventInfo_RecordProperties()
     {
         var args = new WinEventInfo(3, (nint)0x12345, 0, 0, 100, 5000);
         Assert.Equal(3u, args.EventType);
@@ -67,7 +67,7 @@ public class WinEventHookTests
     }
 
     [Fact]
-    public void WinEventArgs_Equality()
+    public void WinEventInfo_Equality()
     {
         var a = new WinEventInfo(3, (nint)100, 0, 0, 1, 2);
         var b = new WinEventInfo(3, (nint)100, 0, 0, 1, 2);
@@ -75,7 +75,7 @@ public class WinEventHookTests
     }
 
     [Fact]
-    public void WinEventArgs_Inequality()
+    public void WinEventInfo_Inequality()
     {
         var a = new WinEventInfo(3, (nint)100, 0, 0, 1, 2);
         var b = new WinEventInfo(4, (nint)100, 0, 0, 1, 2);

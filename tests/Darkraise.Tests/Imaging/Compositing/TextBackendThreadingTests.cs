@@ -13,6 +13,7 @@ using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Tiles;
 using Darkraise.Imaging.Vector;
 using Xunit;
+using RectI = Darkraise.Imaging.Primitives.RectI;
 
 namespace Darkraise.Imaging.Tests.Compositing;
 
@@ -174,7 +175,7 @@ public sealed class TextBackendThreadingTests
                 switch (path)
                 {
                     case CompositingPath.DocumentComposite:
-                        _ = RenderProbe.RenderRegion(doc, new Darkraise.Imaging.Primitives.RectI(0, 0, 64, 32), ct: ct);
+                        _ = RenderProbe.RenderRegion(doc, new RectI(0, 0, 64, 32), ct: ct);
                         break;
                     case CompositingPath.Clipboard:
                         _ = await engine.Clipboard.EncodeAsync(doc.CurrentRevision, ClipboardScope.MergedInSelection, null, ct);
