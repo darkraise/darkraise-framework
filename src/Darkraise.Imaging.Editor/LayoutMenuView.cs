@@ -216,7 +216,12 @@ public static class LayoutMenuView
         {
             if (owner is null)
                 return;
-            var prompt = new TextPromptDialogViewModel("Rename Layout", "Name", name, workspace.Layouts.NameError);
+            var prompt = new TextPromptDialogViewModel(
+                "Rename Layout",
+                "Name",
+                name,
+                text => workspace.Layouts.NameError(text, renaming: name)
+            );
             if (!await TextPromptDialog.ShowAsync(owner, prompt).ConfigureAwait(true))
                 return;
             workspace.Layouts.Rename(name, prompt.Text);

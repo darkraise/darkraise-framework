@@ -185,6 +185,37 @@ public sealed class SavedLayoutsTests
     }
 
     [Fact]
+    public void AnOwnLayout_CanChangeTheCaseOfItsName()
+    {
+        var (store, library) = NewLibrary();
+        library.SaveCurrentAs("Mine", iconStrip: false);
+
+        library.Rename("Mine", "mine");
+
+        Assert.Equal(["mine"], library.UserNames);
+        Assert.Equal("mine", store.Current.ActiveLayout);
+    }
+
+    [Fact]
+    public void ANameIsLookedUpIgnoringCase_AsItIsCheckedForDuplicates()
+    {
+        var (store, library) = NewLibrary();
+        library.SaveCurrentAs("Mine", iconStrip: true);
+        library.Activate(LayoutLibrary.Painting);
+
+        Assert.True(library.Exists("MINE"));
+        Assert.True(library.Get("mine").IconStrip);
+        Assert.True(LayoutLibrary.IsBuiltIn("retouch"));
+
+        library.Activate("mine");
+        Assert.Equal("Mine", store.Current.ActiveLayout);
+
+        library.Rename("MINE", "Ours");
+        Assert.Equal(["Ours"], library.UserNames);
+        Assert.Equal("Ours", store.Current.ActiveLayout);
+    }
+
+    [Fact]
     public void DeletingALayoutThatIsNotActive_LeavesTheActiveOne()
     {
         var (store, library) = NewLibrary();
