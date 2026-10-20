@@ -1,3 +1,4 @@
+using System.Reflection;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Panels;
@@ -68,5 +69,33 @@ public sealed class DevelopHistogramWiringTests
         await workspace.DevelopSessions.DrainForTest();
 
         Assert.False(workspace.Canvas.Analysis.HasFlag(FrameAnalysisRequest.Histogram));
+    }
+
+    private static int CoordinatorListeners(ImageEditorWorkspace workspace) =>
+        (
+            (EventHandler?)
+                typeof(CanvasControl)
+                    .GetField(nameof(CanvasControl.AnalysisUpdated), BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .GetValue(workspace.Canvas)
+        )
+            ?.GetInvocationList()
+            .Count(d => d.Target is DevelopSessionCoordinator) ?? 0;
+
+    [Fact]
+    public async Task LeavingDevelop_StopsTheCoordinatorListeningForAnalyses()
+    {
+        await using var h = new EditorTestHost();
+        var registry = new FakeEditorDocuments();
+        var workspace = h.AddWorkspace(registry);
+        await h.OpenAsync(MinimalHostTests.Fixture(), registry);
+
+        await workspace.Commands.InvokeAsync(CommandId.EnterDevelop);
+        await workspace.DevelopSessions.DrainForTest();
+        Assert.Equal(1, CoordinatorListeners(workspace));
+
+        await workspace.Commands.InvokeAsync(CommandId.ExitDevelop);
+        await workspace.DevelopSessions.DrainForTest();
+
+        Assert.Equal(0, CoordinatorListeners(workspace));
     }
 }
