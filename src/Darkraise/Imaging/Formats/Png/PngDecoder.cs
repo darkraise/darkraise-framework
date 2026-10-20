@@ -151,9 +151,7 @@ internal static class PngDecoder
                     converter.Convert(row, passWidth, converted);
                     int evenRow = (y0 + (r * dy)) / 2;
                     for (int i = 0; i < passWidth; i++)
-                        converted
-                            .AsSpan(i * bpp, bpp)
-                            .CopyTo(evenRows.AsSpan((evenRow * stride) + ((x0 + (i * dx)) * bpp), bpp));
+                        converted.AsSpan(i * bpp, bpp).CopyTo(evenRows.AsSpan((evenRow * stride) + ((x0 + (i * dx)) * bpp), bpp));
                     (current, previous) = (previous, current);
                 }
             }
