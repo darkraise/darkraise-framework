@@ -34,8 +34,6 @@ public sealed class InteropDeclarationTests
     private static readonly string[] DuplicateEntryPointAllowlist =
     [
         "DWRITE!DWriteCreateFactory",
-        "KERNEL32!GetCurrentThreadId",
-        "KERNEL32!OpenProcess",
         "SHLWAPI!SHCreateMemStream",
     ];
 
