@@ -481,6 +481,21 @@ public class ToolRailViewTests
     }
 
     [Fact]
+    public void ALongPressReleasedOffTheSlot_LeavesTheNextKeyboardActivationAlone()
+    {
+        var (manager, rail, opened) = RailWithFlyouts();
+
+        ToolRailView.PressSlotForTest(rail, "L");
+        ToolRailView.AdvancePressClockForTest(rail, "L", ToolRailView.LongPressMs);
+        Assert.Single(opened);
+        ToolRailView.ReleaseSlotOutsideForTest(rail, "L");
+
+        ToolRailView.ActivateSlotForTest(rail, "L");
+
+        Assert.Equal(ToolId.Lasso, manager.Active.Id);
+    }
+
+    [Fact]
     public void AShortPress_StillSelectsTheGroup()
     {
         var (manager, rail, opened) = RailWithFlyouts();
@@ -505,6 +520,25 @@ public class ToolRailViewTests
         Assert.Equal(ToolRailView.IconFor(ToolId.PolygonLasso), ToolRailView.IconOfSlotForTest(rail, "L"));
         Assert.Equal("Polygon Lasso (L)", EditorTooltips.For(rail.Tooltips["L"].Target!)!.PlainText);
         Assert.True(ToolRailView.IsHighlightedForTest(rail, "L"));
+    }
+
+    [Fact]
+    public void TheFlyoutTakesItsInsetsFromTheDensityItOpensUnder()
+    {
+        var (_, rail, opened) = RailWithFlyouts();
+        var density = ThemeManager.Density;
+        try
+        {
+            ThemeManager.SetDensity(Density.Spacious);
+
+            ToolRailView.RightClickSlotForTest(rail, "L");
+
+            Assert.Equal(new Padding(ThemeManager.Current.SpacingXs), Assert.Single(opened).ContentInsets);
+        }
+        finally
+        {
+            ThemeManager.SetDensity(density);
+        }
     }
 
     private static (
