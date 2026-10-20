@@ -111,6 +111,25 @@ public class ContrastFloorTests
         AssertContrastAtLeast(primary.Foreground, primary.Base, 2.0, $"{accent}/{mode}: Primary.Foreground vs Primary.Base");
     }
 
+    // ── §3.4 text selection: the band reads as a band on the editor well, and the text on it stays body-text legible ──
+
+    [Theory]
+    [MemberData(nameof(AllAccents))]
+    public void TextSelection_IsVisibleAndLegible_Dark(AccentPreset accent) => AssertTextSelectionFloors(AppTheme.Dark, accent);
+
+    [Theory]
+    [MemberData(nameof(AllAccents))]
+    public void TextSelection_IsVisibleAndLegible_Light(AccentPreset accent) => AssertTextSelectionFloors(AppTheme.Light, accent);
+
+    private static void AssertTextSelectionFloors(AppTheme mode, AccentPreset accent)
+    {
+        ThemeManager.Initialize(mode, accent);
+        var t = ThemeManager.Current;
+        var band = CompositeOver(t.TextSelectionFill, t.SurfaceSunken);
+        AssertContrastAtLeast(band, t.SurfaceSunken, 2.0, $"{accent}/{mode}: selection band vs SurfaceSunken");
+        AssertContrastAtLeast(t.Foreground, band, 4.5, $"{accent}/{mode}: Foreground vs selection band");
+    }
+
     // ── §3.5 chart floor: slots 1-4 clear 3:1 against SurfaceRaised (clears the PROVISIONAL flag) ──
 
     [Theory]

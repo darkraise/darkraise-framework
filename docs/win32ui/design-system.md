@@ -145,7 +145,7 @@ rows, or *instead of* it on top tabs) and a 1px `Primary` bordered disc to the c
 **CTAs** (actions spec) are the action primitive, not a selection. Also distinct: **disclosure-open**
 (Accordion/Collapsible) and a trigger while its own popover/dropdown is open use neutral `Surface3`, not `SelectionFill`.
 
-**Text selection is a separate token.** `SelectionFill` tints an item — a row, a day, a menu entry — and 14% is enough because the shape is large and only has to read as "this one is current". The band behind selected *text* is a few pixels tall and sits behind individual glyphs, where 14% is close to invisible over a dark surface. `TextSelectionFill` carries that job at 40%, still translucent so the glyphs painted over it stay legible. Do not use the item token for text, or the text token for items.
+**Text selection is a separate token.** `SelectionFill` tints an item — a row, a day, a menu entry — and 14% is enough because the shape is large and only has to read as "this one is current". The band behind selected *text* is a few pixels tall and sits behind individual glyphs, where 14% is close to invisible over a dark surface. `TextSelectionFill` carries that job at 60%, still translucent so the glyphs painted over it stay legible. The 60% is a starting weight, not a constant: per accent and mode the alpha rises (to at most 80%) until the band clears 2:1 against `SurfaceSunken`, then falls while `Foreground` on the band would miss 4.5:1 — bright accents (Yellow, Amber, Lime, Green) are the ones it moves. Do not use the item token for text, or the text token for items.
 
 ### 3.5 Chart colors
 
@@ -166,7 +166,7 @@ are identical in every theme but still resolve by name — no control writes the
 | Token | Definition | Applies to |
 |-------|------------|------------|
 | `SelectionFill` | `Primary.Base` @ 14%, source-over (see §3.4) | selected / current / open non-solid items |
-| `TextSelectionFill` | `Primary.Base` @ 40%, source-over | the band behind selected **text** (TextBox, CodeDisplay) |
+| `TextSelectionFill` | `Primary.Base` @ 60% (adapted per accent, see §3.4), source-over | the band behind selected **text** (TextBox, CodeDisplay) |
 | `SubtleHoverFill` | `Foreground` @ 10% (α ≈ 26), paired with `RadiusSm` | ghost / close-button hover chips |
 | `AccentBorder` (code: `AccentBorderFor(ColorSet)`) | `lerp(Border, variant.Base, 0.5)`, taking the variant `ColorSet` | accent-tinted dialog / window borders |
 | `OnColorHoverOverlay` | `Foreground` @ 19% (α ≈ 48) | hover wash on on-color surfaces (caption strip, active-tab labels) |

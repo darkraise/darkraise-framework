@@ -89,5 +89,20 @@ public partial class NodeGraph
             ClearSelection();
     }
 
+    /// <summary>Ends a pan whose release is never coming. The viewport stays where the pan left it, and the press's
+    /// context menu and click-to-clear are dropped: nothing was clicked.</summary>
+    private void AbandonPan()
+    {
+        if (_mode != InteractionMode.Panning)
+            return;
+
+        _rightMenuPending = false;
+        _panMoved = false;
+        _pressClearedSelection = false;
+        _mode = InteractionMode.None;
+        RestoreCursor();
+        ReleaseMouseCapture();
+    }
+
     private static bool IsSpaceDown() => InputState.IsKeyDown(VirtualKeys.Space);
 }

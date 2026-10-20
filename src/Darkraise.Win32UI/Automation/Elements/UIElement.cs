@@ -18,9 +18,6 @@ namespace Darkraise.Win32UI.Automation.Elements;
 /// </remarks>
 public sealed class UIElement : IDisposable
 {
-    const int SELFLAG_TAKEFOCUS = 0x1;
-    const int SELFLAG_TAKESELECTION = 0x2;
-    const int SELFLAG_EXTENDSELECTION = 0x10;
     const int DISP_E_MEMBERNOTFOUND = unchecked((int)0x80020003);
     const int E_NOTIMPL = unchecked((int)0x80004001);
 
@@ -178,12 +175,13 @@ public sealed class UIElement : IDisposable
     /// <summary>Selects the element.</summary>
     /// <exception cref="AutomationException">The element cannot be selected, or refused it.</exception>
     /// <exception cref="ObjectDisposedException">The element is disposed.</exception>
-    public void Select() => ThrowUnlessDone(Accessible.accSelect(SELFLAG_TAKESELECTION, Self), "take the selection");
+    public void Select() =>
+        ThrowUnlessDone(Accessible.accSelect(NativeConstants.SELFLAG_TAKESELECTION, Self), "take the selection");
 
     /// <summary>Sets focus on the element.</summary>
     /// <exception cref="AutomationException">The element cannot take the focus, or refused it.</exception>
     /// <exception cref="ObjectDisposedException">The element is disposed.</exception>
-    public void Focus() => ThrowUnlessDone(Accessible.accSelect(SELFLAG_TAKEFOCUS, Self), "take the focus");
+    public void Focus() => ThrowUnlessDone(Accessible.accSelect(NativeConstants.SELFLAG_TAKEFOCUS, Self), "take the focus");
 
     /// <summary>
     /// Gets the next sibling element.
@@ -278,11 +276,14 @@ public sealed class UIElement : IDisposable
         return current;
     }
 
-    /// <summary>Scrolls the element into view via MSAA accSelect.</summary>
+    /// <summary>
+    /// Scrolls the element into view by giving it the focus (<c>accSelect</c> with <c>SELFLAG_TAKEFOCUS</c>), which a
+    /// list or tree scrolls to; an object that refuses is left as it is.
+    /// </summary>
     public void ScrollIntoView()
     {
         if (!_disposed)
-            _ = _acc.accSelect(SELFLAG_EXTENDSELECTION, Self);
+            _ = _acc.accSelect(NativeConstants.SELFLAG_TAKEFOCUS, Self);
     }
 
     /// <summary>Expands a collapsed element (e.g. tree node, combo box).</summary>

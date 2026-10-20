@@ -18,8 +18,9 @@ internal sealed class MatchStats
 /// over the template's opaque pixels, divided by 255.
 /// </summary>
 /// <remarks>
-/// A half-size pre-pass keeps every position whose 2x2-averaged score reaches <c>minScore - 0.05</c>, and only the 3x3
-/// full-size neighbourhood of each is scored exactly: a heuristic, not an exhaustive guarantee. A template is prepared
+/// A half-size pre-pass keeps every position whose 2x2-averaged score reaches <c>minScore - 0.05</c>, and only those
+/// are scored exactly: a heuristic, not an exhaustive guarantee. The template is halved from each of its four 1-pixel
+/// offsets, so at every position some half-size copy lines up with the haystack's 2x2 blocks. A template is prepared
 /// (its opaque pixels counted, its half-size copy made) for every search, because its pixels can change between
 /// searches; only a template handed to <see cref="Freeze"/>, which nobody changes afterwards, keeps its preparation.
 /// </remarks>
@@ -28,7 +29,9 @@ internal static class TemplateMatcher
     internal const double PrePassMargin = 0.05;
     internal const int PrePassMinimumSide = 8;
 
-    sealed record Prepared(int Opaque, ImageData? Half, int HalfOpaque);
+    sealed record Prepared(int Opaque, HalfTemplate[]? Halves);
+
+    sealed record HalfTemplate(int OffsetX, int OffsetY, ImageData Image, int Opaque);
 
     static readonly ConditionalWeakTable<ImageData, Prepared> s_frozen = new();
 
@@ -211,10 +214,18 @@ internal static class TemplateMatcher
     {
         var opaque = CountOpaque(template);
         if (template.Width < PrePassMinimumSide || template.Height < PrePassMinimumSide)
-            return new Prepared(opaque, null, 0);
-        var half = Halve(template, opaqueBlocksOnly: true);
-        var halfOpaque = CountOpaque(half);
-        return new Prepared(opaque, halfOpaque == 0 ? null : half, halfOpaque);
+            return new Prepared(opaque, null);
+        var halves = new HalfTemplate[4];
+        for (var i = 0; i < halves.Length; i++)
+        {
+            var (offsetX, offsetY) = (i & 1, i >> 1);
+            var half = Halve(template, offsetX, offsetY, opaqueBlocksOnly: true);
+            var halfOpaque = CountOpaque(half);
+            if (halfOpaque == 0)
+                return new Prepared(opaque, null);
+            halves[i] = new HalfTemplate(offsetX, offsetY, half, halfOpaque);
+        }
+        return new Prepared(opaque, halves);
     }
 
     static bool Fits(ImageData haystack, ImageData template) =>
@@ -230,29 +241,25 @@ internal static class TemplateMatcher
         CancellationToken cancellationToken
     )
     {
-        if (prepared.Half is null)
+        if (prepared.Halves is null)
             return null;
-        var halfTemplate = prepared.Half;
-        var halfHaystack = Halve(haystack, opaqueBlocksOnly: false);
-        if (halfTemplate.Width > halfHaystack.Width || halfTemplate.Height > halfHaystack.Height)
-            return null;
+        var halfHaystack = Halve(haystack, 0, 0, opaqueBlocksOnly: false);
 
         var positionsX = haystack.Width - template.Width + 1;
         var positionsY = haystack.Height - template.Height + 1;
         var candidates = new bool[positionsX * positionsY];
-        var limit = ErrorLimit(Math.Max(0, minScore - PrePassMargin), MaxError(prepared.HalfOpaque));
-        for (var hy = 0; hy <= halfHaystack.Height - halfTemplate.Height; hy++)
+        foreach (var half in prepared.Halves)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            for (var hx = 0; hx <= halfHaystack.Width - halfTemplate.Width; hx++)
+            var limit = ErrorLimit(Math.Max(0, minScore - PrePassMargin), MaxError(half.Opaque));
+            // At (x, y) the half copy's blocks start on haystack pixel (x + OffsetX, y + OffsetY), which is even.
+            for (var y = half.OffsetY; y < positionsY; y += 2)
             {
-                if (stats is not null)
-                    stats.PrePassPositions++;
-                if (ErrorAt(halfHaystack, halfTemplate, hx, hy, limit, out _) < 0)
-                    continue;
-                for (var y = Math.Max(0, 2 * hy - 1); y <= Math.Min(positionsY - 1, 2 * hy + 1); y++)
+                cancellationToken.ThrowIfCancellationRequested();
+                for (var x = half.OffsetX; x < positionsX; x += 2)
                 {
-                    for (var x = Math.Max(0, 2 * hx - 1); x <= Math.Min(positionsX - 1, 2 * hx + 1); x++)
+                    if (stats is not null)
+                        stats.PrePassPositions++;
+                    if (ErrorAt(halfHaystack, half.Image, (x + half.OffsetX) / 2, (y + half.OffsetY) / 2, limit, out _) >= 0)
                         candidates[y * positionsX + x] = true;
                 }
             }
@@ -260,12 +267,12 @@ internal static class TemplateMatcher
         return candidates;
     }
 
-    // 2x2 averages; an odd last row and column are dropped. A template block is opaque when any of its pixels is and
-    // averages only those; a haystack block averages all four.
-    static ImageData Halve(ImageData image, bool opaqueBlocksOnly)
+    // 2x2 averages from (offsetX, offsetY); a leftover last row and column are dropped. A template block is opaque when
+    // any of its pixels is and averages only those; a haystack block averages all four.
+    static ImageData Halve(ImageData image, int offsetX, int offsetY, bool opaqueBlocksOnly)
     {
-        var width = image.Width / 2;
-        var height = image.Height / 2;
+        var width = (image.Width - offsetX) / 2;
+        var height = (image.Height - offsetY) / 2;
         var source = image.Pixels;
         var pixels = new uint[width * height];
         for (var y = 0; y < height; y++)
@@ -280,7 +287,7 @@ internal static class TemplateMatcher
                 {
                     for (var dx = 0; dx < 2; dx++)
                     {
-                        var p = source[(2 * y + dy) * image.Width + 2 * x + dx];
+                        var p = source[(offsetY + 2 * y + dy) * image.Width + offsetX + 2 * x + dx];
                         if (opaqueBlocksOnly && (p >> 24) == 0)
                             continue;
                         r += (int)((p >> 16) & 0xFF);

@@ -175,6 +175,35 @@ public class NodeGraphPanZoomTests
         Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
     }
 
+    /// <summary>Alt+Tab mid-pan takes the capture, so the release that ends the pan never comes; plain movement must
+    /// not keep panning. The view stays where the pan left it, and a loss is never the right-click menu.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LosingCaptureMidPan_EndsThePanWhereItStands(bool moved)
+    {
+        var graph = Canvas();
+        int menus = 0;
+        graph.ContextRequested += (_, _) => menus++;
+
+        graph.OnMouseDownForTests(MouseButton.Right, 100, 100);
+        if (moved)
+            graph.OnMouseMove(140, 130);
+        graph.OnMouseCaptureLost();
+        var afterLoss = graph.Viewport;
+
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+        Assert.False(graph.HasMouseCapture);
+        Assert.Equal(moved ? 40f : 0f, afterLoss.X, 3);
+
+        graph.OnMouseMove(300, 300);
+        graph.OnMouseUp(MouseButton.Right, 300, 300);
+
+        Assert.Equal(afterLoss.X, graph.Viewport.X, 3);
+        Assert.Equal(afterLoss.Y, graph.Viewport.Y, 3);
+        Assert.Equal(0, menus);
+    }
+
     [Fact]
     public void MiddleDragFromNodeChrome_PansTheViewport()
     {

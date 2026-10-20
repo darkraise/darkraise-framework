@@ -36,12 +36,13 @@ fi
 
 PAGE_CSV=""
 if [ ${#PAGES[@]} -gt 0 ]; then PAGE_CSV=$(IFS=,; printf '%s' "${PAGES[*]}"); fi
-START=$(date +%s)
+# As timeout's own child the demo is killed by timeout when it expires, and by this trap on an interrupt; under
+# dotnet run it would outlive the dotnet.exe that timeout kills, beyond any descendant walk.
+trap 'kill_own_descendants "^Darkraise\.Win32UIDemo\.exe$"' EXIT
 DRUI_CAPTURE_DIR="$(winpath "$OUT")" DRUI_CAPTURE_PRESETS="$PRESETS" DRUI_CAPTURE_MODES="$MODES" \
 DRUI_CAPTURE_PAGES="$PAGE_CSV" DRUI_RADIUS="$RADIUS" \
-  timeout 300 dotnet run --project "$DEMO_PROJ" --no-build >"$RUN_DIR/capture-run.log" 2>&1
+  timeout 300 "$DEMO_EXE" >"$RUN_DIR/capture-run.log" 2>&1
 RC=$?
-kill_spawned_since 'Darkraise.Win32UIDemo' "$START"
 
 MANIFEST="$OUT/manifest.tsv"
 if [ ! -f "$MANIFEST" ]; then
