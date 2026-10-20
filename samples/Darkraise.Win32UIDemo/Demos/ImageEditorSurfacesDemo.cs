@@ -746,10 +746,10 @@ internal static partial class ImageEditorSurfacesDemo
         );
 
         [StructLayout(LayoutKind.Sequential)]
-        private readonly record struct ScreenPoint(int X, int Y);
+        private record struct ScreenPoint(int X, int Y);
 
         [StructLayout(LayoutKind.Sequential)]
-        private readonly record struct NativeMessage(
+        private record struct NativeMessage(
             nint Hwnd,
             uint Message,
             nint WParam,
