@@ -33,6 +33,22 @@ public sealed class RecordingDrawingContext : IDrawingContext
 
     public sealed record Image(byte[] Pixels, int Width, int Height, float X, float Y, float W, float H);
 
+    public sealed record Checkerboard(
+        float X,
+        float Y,
+        float W,
+        float H,
+        float OriginX,
+        float OriginY,
+        float Square,
+        Color Base,
+        Color Alternate
+    );
+
+    /// <summary>Every checkerboard fill. Its squares are also expanded into <see cref="Fills"/>, as a context that
+    /// cannot tile would draw them.</summary>
+    public List<Checkerboard> Checkerboards { get; } = [];
+
     /// <summary>Every recorded paint, in the order it was drawn, for tests that assert what paints over what.</summary>
     public List<object> Calls { get; } = [];
 
@@ -78,6 +94,22 @@ public sealed class RecordingDrawingContext : IDrawingContext
     }
 
     public void FillRectangle(float x, float y, float w, float h, Color color) => Record(Fills, new Fill(x, y, w, h, color));
+
+    public void FillCheckerboard(
+        float x,
+        float y,
+        float w,
+        float h,
+        float originX,
+        float originY,
+        float square,
+        Color baseTone,
+        Color alternate
+    )
+    {
+        Checkerboards.Add(new Checkerboard(x, y, w, h, originX, originY, square, baseTone, alternate));
+        CheckerboardFill.FillSquares(this, x, y, w, h, originX, originY, square, baseTone, alternate);
+    }
 
     public void FillRoundedRect(float x, float y, float w, float h, float radius, Color color) =>
         Record(RoundedFills, new RoundedFill(x, y, w, h, radius, color));

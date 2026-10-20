@@ -2416,6 +2416,10 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         return right > left && bottom > top ? (left, top, right - left, bottom - top) : null;
     }
 
+    /// <summary>
+    /// The document's checkerboard, its squares anchored to <paramref name="area"/>'s corner. One fill: a context that
+    /// can tile draws it as a pattern, any other square by square, in the pattern the canvas has always painted.
+    /// </summary>
     internal static void PaintCheckerboard(
         IDrawingContext ctx,
         Rectangle area,
@@ -2423,35 +2427,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         float square,
         Color baseTone,
         Color alternate
-    )
-    {
-        ctx.FillRectangle(document.X, document.Y, document.Width, document.Height, baseTone);
-        float right = document.X + document.Width;
-        float bottom = document.Y + document.Height;
-        int firstRow = (int)MathF.Floor((document.Y - area.Y) / square);
-        int lastRow = (int)MathF.Ceiling((bottom - area.Y) / square);
-        int firstColumn = (int)MathF.Floor((document.X - area.X) / square);
-        int lastColumn = (int)MathF.Ceiling((right - area.X) / square);
-        for (int row = firstRow; row < lastRow; row++)
-        {
-            float squareTop = area.Y + (row * square);
-            float y = MathF.Max(squareTop, document.Y);
-            float h = MathF.Min(squareTop + square, bottom) - y;
-            if (h <= 0)
-                continue;
-            for (int column = firstColumn; column < lastColumn; column++)
-            {
-                // Where row and column agree in parity: the pattern the canvas has always painted.
-                if (((row + column) & 1) != 0)
-                    continue;
-                float squareLeft = area.X + (column * square);
-                float x = MathF.Max(squareLeft, document.X);
-                float w = MathF.Min(squareLeft + square, right) - x;
-                if (w > 0)
-                    ctx.FillRectangle(x, y, w, h, alternate);
-            }
-        }
-    }
+    ) => ctx.FillCheckerboard(document.X, document.Y, document.Width, document.Height, area.X, area.Y, square, baseTone, alternate);
 
     /// <summary>The surround for a setting (spec §7.1); Follow theme is the theme's sunken surface.</summary>
     internal static Color SurroundColor(ViewSettings view, ThemeTokens tokens) =>
