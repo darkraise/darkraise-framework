@@ -73,7 +73,14 @@ public sealed class StatusLineViewTests
         chip.Paint(released, area);
 
         Assert.Equal(
-            new RecordingDrawingContext.Outline(0.5f, 0.5f, 39f, EditorMetrics.ChipSize - 1, ThemeManager.Current.ForegroundSubtle, 1f),
+            new RecordingDrawingContext.Outline(
+                0.5f,
+                0.5f,
+                39f,
+                EditorMetrics.ChipSize - 1,
+                ThemeManager.Current.ForegroundSubtle,
+                1f
+            ),
             Assert.Single(released.RoundedOutlines)
         );
         Assert.Empty(released.RoundedFills);
