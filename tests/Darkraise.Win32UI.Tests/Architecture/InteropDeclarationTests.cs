@@ -43,23 +43,17 @@ public sealed class InteropDeclarationTests
     // csharpier-ignore
     private static readonly string[] DuplicateIidAllowlist =
     [
-        "a84cee02-3eea-4eee-a827-87c1a02a0fcc",
-        "b859ee5a-d838-4b5b-a2e8-1adc7d93db48",
     ];
 
     // csharpier-ignore
     private static readonly string[] SharedTypeNameAllowlist =
     [
-        "IDWriteFactory",
-        "IDWriteFontCollection",
     ];
 
     // csharpier-ignore
     private static readonly string[] DirectWriteOutsideHomeAllowlist =
     [
         "Darkraise.Win32UI.Imaging.DWrite",
-        "Darkraise.Win32UI.Imaging.IDWriteFactory",
-        "Darkraise.Win32UI.Imaging.IDWriteFontCollection",
     ];
 
     [Fact]
