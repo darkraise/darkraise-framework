@@ -8,9 +8,18 @@ namespace Darkraise.Win32UI.Tests.Automation.Triggers;
 public class TriggerManagerAutotextTests
 {
     readonly List<int> _erased = [];
+    ModifierKeys _held = ModifierKeys.None;
 
     TriggerManager NewManager() =>
-        new(new TriggerOptions(), new TriggerEnvironment { TypedChar = TypedLikeAUsLayout, Erase = _erased.Add });
+        new(
+            new TriggerOptions(),
+            new TriggerEnvironment
+            {
+                TypedChar = TypedLikeAUsLayout,
+                Erase = _erased.Add,
+                Modifiers = () => _held,
+            }
+        );
 
     // What a keyboard layout gives for these keys: letters, and characters for Space, Tab and Enter too.
     static char? TypedLikeAUsLayout(KeyboardHookData data) =>
@@ -74,6 +83,36 @@ public class TriggerManagerAutotextTests
         Assert.Equal(0, manager.DrainActionsForTest());
 
         Type(manager, "btw");
+        Assert.True(Press(manager, KeyCode.Space));
+        Assert.Equal(1, manager.DrainActionsForTest());
+    }
+
+    [Theory]
+    [InlineData(ModifierKeys.Ctrl, KeyCode.Enter)]
+    [InlineData(ModifierKeys.Alt, KeyCode.Tab)]
+    [InlineData(ModifierKeys.Win, KeyCode.Space)]
+    public void AChordIsNotAnEnding(ModifierKeys held, KeyCode key)
+    {
+        using var manager = NewManager();
+        manager.AddAutotext("btw", () => { });
+
+        Type(manager, "btw");
+        _held = held;
+
+        Assert.False(Press(manager, key));
+        Assert.Equal(0, manager.DrainActionsForTest());
+        Assert.Empty(_erased);
+    }
+
+    [Fact]
+    public void ShiftDoesNotStopAnEnding()
+    {
+        using var manager = NewManager();
+        manager.AddAutotext("btw", () => { });
+
+        Type(manager, "btw");
+        _held = ModifierKeys.Shift;
+
         Assert.True(Press(manager, KeyCode.Space));
         Assert.Equal(1, manager.DrainActionsForTest());
     }
