@@ -468,4 +468,56 @@ public class MenuPopupScrollTests
         popup.HoverScrollbarForTest(20, 40);
         Assert.False(popup.IsScrollbarHoveredForTest);
     }
+
+    // ── Acceptance: a 2,000-item menu (spec 10.1) ──
+
+    /// <summary>"Item 1" to "Item 2000" with a separator before every fiftieth-plus-one, so the row heights vary.</summary>
+    internal static List<MenuItem> TwoThousand()
+    {
+        var items = new List<MenuItem>();
+        for (int i = 1; i <= 2000; i++)
+        {
+            if (i > 1 && i % 50 == 1)
+                items.Add(MenuItem.Separator());
+            items.Add(Leaf($"Item {i}"));
+        }
+        return items;
+    }
+
+    [Fact]
+    public void EveryRowOfATwoThousandItemMenu_IsReachableByTheKeys()
+    {
+        var items = TwoThousand();
+        var popup = new MenuPopup(items, onDismiss: null);
+        var (_, height) = popup.LayOutForTest(800);
+        var reached = new HashSet<int>();
+
+        for (int press = 0; press < 2000; press++)
+        {
+            popup.HandleNavigationKeyForTest(VirtualKeys.Down);
+            int row = popup.HighlightedIndexForTest;
+            reached.Add(row);
+            AssertRowShows(popup, row, height);
+        }
+
+        Assert.Equal(items.Count(i => !i.IsSeparator), reached.Count);
+    }
+
+    [Fact]
+    public void TheWheelReachesTheLastRowOfATwoThousandItemMenu()
+    {
+        var items = TwoThousand();
+        var popup = new MenuPopup(items, onDismiss: null);
+        var (_, height) = popup.LayOutForTest(800);
+
+        int previous = -1;
+        while (popup.ScrollOffsetForTest != previous)
+        {
+            previous = popup.ScrollOffsetForTest;
+            popup.RouteWheel(-120, horizontal: false, 0, 0);
+        }
+
+        Assert.Equal(popup.MaxScrollForTest, popup.ScrollOffsetForTest);
+        Assert.Equal(items.Count - 1, popup.IndexFromYForTest(height - 2)); // the last row sits on the bottom border
+    }
 }
