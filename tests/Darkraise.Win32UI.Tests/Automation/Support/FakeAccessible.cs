@@ -30,6 +30,12 @@ internal partial class FakeAccessible(string name, ElementRole role = ElementRol
 
     public int RoleResult { get; set; } = S_OK;
 
+    /// <summary>
+    /// When set, a failing <c>get_accRole</c> or <c>get_accState</c> still hands back this node as a
+    /// <c>VT_DISPATCH</c> variant, as a server may that fills its out parameter before failing.
+    /// </summary>
+    public FakeAccessible? FilledOnFailure { get; set; }
+
     public int NameResult { get; set; } = S_OK;
 
     public string? Value { get; set; }
@@ -176,25 +182,34 @@ internal partial class FakeAccessible(string name, ElementRole role = ElementRol
         return S_FALSE;
     }
 
-    public int get_accRole(ComVariant varChild, out ComVariant pvarRole)
+    public int get_accRole(ComVariant varChild, ref ComVariant pvarRole)
     {
         OnRoleRead?.Invoke();
         pvarRole = default;
         if (RoleResult < 0)
+        {
+            pvarRole = FailureFill();
             return RoleResult;
+        }
         pvarRole = ComVariant.Create((int)(Id(varChild) == 0 ? role : ElementRole.ListItem));
         return S_OK;
     }
 
-    public int get_accState(ComVariant varChild, out ComVariant pvarState)
+    public int get_accState(ComVariant varChild, ref ComVariant pvarState)
     {
         OnStateRead?.Invoke();
         pvarState = default;
         if (StateResult < 0)
+        {
+            pvarState = FailureFill();
             return StateResult;
+        }
         pvarState = ComVariant.Create(unchecked((int)State));
         return S_OK;
     }
+
+    ComVariant FailureFill() =>
+        FilledOnFailure is null ? default : ComVariant.CreateRaw(VarEnum.VT_DISPATCH, Dispatch(FilledOnFailure));
 
     public int get_accHelp(ComVariant varChild, out string? pszHelp)
     {
