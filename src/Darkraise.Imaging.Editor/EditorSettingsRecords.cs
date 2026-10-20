@@ -63,6 +63,7 @@ public sealed record PanelLayoutSettings
     }
 
     // FR-UI-08 also persists group order.
+    [JsonConverter(typeof(NullAsEmptyArrayConverter<string>))]
     public ImmutableArray<string> Order
     {
         get => _order;
@@ -443,6 +444,7 @@ public sealed record GradientOptions(
     /// editor there are no authored stops to store, and storing a snapshot of the foreground instead
     /// would freeze a colour the person expects to keep changing.
     /// </summary>
+    [JsonConverter(typeof(NullAsEmptyArrayConverter<GradientColorStopSetting>))]
     public ImmutableArray<GradientColorStopSetting> ColorStops
     {
         get => _colorStops;
@@ -450,6 +452,7 @@ public sealed record GradientOptions(
     }
 
     /// <inheritdoc cref="ColorStops"/>
+    [JsonConverter(typeof(NullAsEmptyArrayConverter<GradientAlphaStopSetting>))]
     public ImmutableArray<GradientAlphaStopSetting> AlphaStops
     {
         get => _alphaStops;
