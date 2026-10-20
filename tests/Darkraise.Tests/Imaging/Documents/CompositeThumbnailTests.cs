@@ -95,6 +95,22 @@ public sealed class CompositeThumbnailTests
     }
 
     [Fact]
+    public async Task ARepeatedThumbnail_ReadsOneCachedPyramidTile_NotEveryFullResolutionTile()
+    {
+        await using var engine = NewEngine();
+        // 8 x 8 level-0 tiles; a 64 px thumbnail is exactly level 5, one tile.
+        var document = await NewDocumentAsync(engine, 2048, 2048, BackgroundFill.White);
+        await document.RenderCompositeThumbnailAsync(64, Ct);
+        long before = engine.Diagnostics.CompositeCacheHits + engine.Diagnostics.TilesRecomposited;
+
+        var thumbnail = await document.RenderCompositeThumbnailAsync(64, Ct);
+
+        Assert.Equal(1, engine.Diagnostics.CompositeCacheHits + engine.Diagnostics.TilesRecomposited - before);
+        Assert.Equal((64, 64), (thumbnail.Width, thumbnail.Height));
+        AssertEveryPixel(thumbnail, 255, 255, 255, 255);
+    }
+
+    [Fact]
     public async Task ACancelledRender_Throws()
     {
         await using var engine = NewEngine();
