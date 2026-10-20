@@ -20,7 +20,7 @@ internal static partial class WinApi
     );
 
     [DllImport("gdi32.dll", CharSet = CharSet.Unicode)]
-    internal static extern int SetTextColor(nint hdc, uint color);
+    internal static extern uint SetTextColor(nint hdc, uint color);
 
     [DllImport("gdi32.dll", CharSet = CharSet.Unicode)]
     internal static extern int SetBkMode(nint hdc, int mode);
