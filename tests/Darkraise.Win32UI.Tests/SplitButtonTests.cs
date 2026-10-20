@@ -208,4 +208,15 @@ public class SplitButtonTests
 
         Assert.Equal("More save options", split.ChevronTooltip);
     }
+
+    [Fact]
+    public void ANullChevronTooltipIsStoredAsEmptyText()
+    {
+        var split = new SplitButton { ChevronTooltip = "More save options" };
+
+        split.ChevronTooltip = null!;
+
+        Assert.Equal("", split.ChevronTooltip);
+        Assert.Equal("", split.ChevronTooltipForTest.Text);
+    }
 }

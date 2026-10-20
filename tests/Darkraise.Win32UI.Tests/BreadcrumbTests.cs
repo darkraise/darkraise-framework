@@ -395,6 +395,9 @@ public class BreadcrumbTests
         items.Add(new BreadcrumbItem("Level 3", Tag: 3));
         Assert.Equal([0, 1, 2, 3], crumb.SlotsForTest(4000).Select(s => s.ItemIndex));
 
+        items[1] = new BreadcrumbItem("Renamed", Tag: 1); // same count: only the per-item check sees it
+        Assert.Equal("Renamed", crumb.SlotsForTest(4000)[1].Display);
+
         float mediumSecondX = crumb.SlotsForTest(4000)[1].X;
         crumb.Size = BreadcrumbSize.Sm;
         Assert.NotEqual(mediumSecondX, crumb.SlotsForTest(4000)[1].X);
