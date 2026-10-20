@@ -65,7 +65,7 @@ internal partial interface IDWritePixelSnapping
     int IsPixelSnappingDisabled(IntPtr context, out int disabled);
 
     [PreserveSig]
-    int GetCurrentTransform(IntPtr context, out D2D1_MATRIX_3X2_F transform);
+    int GetCurrentTransform(IntPtr context, out DWRITE_MATRIX transform);
 
     [PreserveSig]
     int GetPixelsPerDip(IntPtr context, out float pixelsPerDip);
