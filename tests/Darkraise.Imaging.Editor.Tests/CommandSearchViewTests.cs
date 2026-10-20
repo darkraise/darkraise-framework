@@ -37,8 +37,10 @@ public sealed class CommandSearchViewTests
         Assert.True(search.IsOpen);
         Assert.Contains(search.Root, workspace.CanvasHost.Overlay.Children);
         var at = workspace.CanvasHost.OverlayLayout.GetPosition(search.Root);
-        Assert.True(search.Root.Width <= EditorMetrics.SearchWidth);
-        Assert.Equal((workspace.Canvas.Width - search.Root.Width) / 2, (int)at.Left!.Value);
+        // A canvas wider than the card and its gaps, so the card is its full width and the centring is not 0 == 0.
+        Assert.Equal(800, workspace.Canvas.Width);
+        Assert.Equal(EditorMetrics.SearchWidth, search.Root.Width);
+        Assert.Equal((800 - EditorMetrics.SearchWidth) / 2, (int)at.Left!.Value);
         Assert.Equal(ThemeManager.Current.SpacingSm, (int)at.Top!.Value);
         Assert.Equal("", search.Query);
     }
