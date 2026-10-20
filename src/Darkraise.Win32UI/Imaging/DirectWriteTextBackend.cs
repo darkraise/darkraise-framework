@@ -62,8 +62,8 @@ internal sealed class DirectWriteTextLayout : ITextLayout
         _layout.GetClusterMetrics(null, 0, out uint count); // probe: sets count, returns insufficient-buffer
         if (count == 0)
             return [0];
-        var metrics = new DWriteClusterMetrics[count];
-        fixed (DWriteClusterMetrics* p = metrics)
+        var metrics = new DWRITE_CLUSTER_METRICS[count];
+        fixed (DWRITE_CLUSTER_METRICS* p = metrics)
             Marshal.ThrowExceptionForHR(_layout.GetClusterMetrics(p, count, out count));
         var bounds = new int[count + 1];
         int pos = 0;
@@ -98,8 +98,8 @@ internal sealed class DirectWriteTextLayout : ITextLayout
         _layout.HitTestTextRange((uint)start, (uint)length, 0f, 0f, null, 0, out uint actual);
         if (actual == 0)
             return ImmutableArray<RectD>.Empty;
-        var buffer = new DWriteHitTestMetrics[actual];
-        fixed (DWriteHitTestMetrics* p = buffer)
+        var buffer = new DWRITE_HIT_TEST_METRICS[actual];
+        fixed (DWRITE_HIT_TEST_METRICS* p = buffer)
             Marshal.ThrowExceptionForHR(_layout.HitTestTextRange((uint)start, (uint)length, 0f, 0f, p, actual, out actual));
         var rects = ImmutableArray.CreateBuilder<RectD>((int)actual);
         for (int i = 0; i < actual; i++)

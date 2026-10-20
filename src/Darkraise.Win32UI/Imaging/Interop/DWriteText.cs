@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
+using Darkraise.Win32UI.Graphics.Direct2D;
 
 namespace Darkraise.Win32UI.Imaging;
 
@@ -136,19 +137,19 @@ internal partial interface IDWriteTextLayout
     int SetFontCollection(); // slot 30
 
     [PreserveSig]
-    int SetFontFamilyName(string fontFamilyName, DWriteTextRange textRange); // slot 31
+    int SetFontFamilyName(string fontFamilyName, DWRITE_TEXT_RANGE textRange); // slot 31
 
     [PreserveSig]
-    int SetFontWeight(int fontWeight, DWriteTextRange textRange); // slot 32
+    int SetFontWeight(int fontWeight, DWRITE_TEXT_RANGE textRange); // slot 32
 
     [PreserveSig]
-    int SetFontStyle(int fontStyle, DWriteTextRange textRange); // slot 33
+    int SetFontStyle(int fontStyle, DWRITE_TEXT_RANGE textRange); // slot 33
 
     [PreserveSig]
-    int SetFontStretch(int fontStretch, DWriteTextRange textRange); // slot 34
+    int SetFontStretch(int fontStretch, DWRITE_TEXT_RANGE textRange); // slot 34
 
     [PreserveSig]
-    int SetFontSize(float fontSize, DWriteTextRange textRange); // slot 35
+    int SetFontSize(float fontSize, DWRITE_TEXT_RANGE textRange); // slot 35
 
     [PreserveSig]
     int SetUnderline(); // slot 36
@@ -157,7 +158,7 @@ internal partial interface IDWriteTextLayout
     int SetStrikethrough(); // slot 37
 
     [PreserveSig]
-    int SetDrawingEffect(nint drawingEffect, DWriteTextRange textRange); // slot 38
+    int SetDrawingEffect(nint drawingEffect, DWRITE_TEXT_RANGE textRange); // slot 38
 
     [PreserveSig]
     int SetInlineObject(); // slot 39
@@ -223,14 +224,14 @@ internal partial interface IDWriteTextLayout
     int GetLineMetrics(); // slot 59
 
     [PreserveSig]
-    int GetMetrics(out DWriteTextMetrics textMetrics); // slot 60
+    int GetMetrics(out DWRITE_TEXT_METRICS textMetrics); // slot 60
 
     [PreserveSig]
     int GetOverhangMetrics(); // slot 61
 
     [PreserveSig]
     unsafe int GetClusterMetrics(
-        DWriteClusterMetrics* clusterMetrics, // NULL probes for actualClusterCount
+        DWRITE_CLUSTER_METRICS* clusterMetrics, // NULL probes for actualClusterCount
         uint maxClusterCount,
         out uint actualClusterCount
     ); // slot 62
@@ -244,7 +245,7 @@ internal partial interface IDWriteTextLayout
         float pointY,
         out int isTrailingHit,
         out int isInside,
-        out DWriteHitTestMetrics hitTestMetrics
+        out DWRITE_HIT_TEST_METRICS hitTestMetrics
     ); // slot 64
 
     [PreserveSig]
@@ -253,7 +254,7 @@ internal partial interface IDWriteTextLayout
         int isTrailingHit,
         out float pointX,
         out float pointY,
-        out DWriteHitTestMetrics hitTestMetrics
+        out DWRITE_HIT_TEST_METRICS hitTestMetrics
     ); // slot 65
 
     [PreserveSig]
@@ -262,7 +263,7 @@ internal partial interface IDWriteTextLayout
         uint textLength,
         float originX,
         float originY,
-        DWriteHitTestMetrics* hitTestMetrics, // NULL probes for actualHitTestMetricsCount
+        DWRITE_HIT_TEST_METRICS* hitTestMetrics, // NULL probes for actualHitTestMetricsCount
         uint maxHitTestMetricsCount,
         out uint actualHitTestMetricsCount
     ); // slot 66
