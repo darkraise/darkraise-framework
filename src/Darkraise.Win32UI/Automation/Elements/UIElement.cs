@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using Darkraise.Win32UI.Automation.Input;
-using Darkraise.Win32UI.Automation.Interop;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Automation.Types;
 using Darkraise.Win32UI.Automation.Windows;
 

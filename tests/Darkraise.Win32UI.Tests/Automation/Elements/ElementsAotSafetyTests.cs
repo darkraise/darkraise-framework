@@ -33,7 +33,7 @@ public class ElementsAotSafetyTests
             .Assembly.GetTypes()
             .Where(type =>
                 type.IsImport
-                && type.Namespace is "Darkraise.Win32UI.Automation.Interop" or "Darkraise.Win32UI.Automation.Elements"
+                && type.Namespace is "Darkraise.Win32UI.Core" or "Darkraise.Win32UI.Automation.Elements"
             )
             .Select(type => type.FullName)
             .ToArray();

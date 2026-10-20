@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace Darkraise.Win32UI.Automation.Interop;
+namespace Darkraise.Win32UI.Core;
 
 internal static partial class NativeMethods
 {
@@ -17,10 +17,6 @@ internal static partial class NativeMethods
     // Icon functions - user32.dll
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool DestroyIcon(nint hIcon);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool GetIconInfo(nint hIcon, out ICONINFO piconinfo);
 
     [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
@@ -33,14 +29,4 @@ internal static partial class NativeMethods
     internal const uint IMAGE_ICON = 1;
     internal const uint LR_DEFAULTSIZE = 0x00000040;
     internal const uint LR_SHARED = 0x00008000;
-}
-
-[StructLayout(LayoutKind.Sequential)]
-internal struct ICONINFO
-{
-    public int fIcon; // BOOL: 1 = icon, 0 = cursor
-    public int xHotspot;
-    public int yHotspot;
-    public IntPtr hbmMask;
-    public IntPtr hbmColor;
 }

@@ -1,6 +1,6 @@
 ﻿namespace Darkraise.Win32UI.Core;
 
-internal static class NativeConstants
+internal static partial class NativeConstants
 {
     // Window messages
     internal const uint WM_SETICON = 0x0080;
