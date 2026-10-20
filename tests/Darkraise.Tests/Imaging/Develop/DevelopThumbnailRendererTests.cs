@@ -370,9 +370,7 @@ public sealed class DevelopThumbnailRendererTests
         var renderer = new DevelopThumbnailRenderer(h.Document);
         var asksForAProfile = DevelopParameters.Defaults with { CameraProfileId = new string('b', 64) };
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            renderer.RenderAsync(asksForAProfile, 48, cancel.Token)
-        );
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => renderer.RenderAsync(asksForAProfile, 48, cancel.Token));
 
         Assert.Equal(1, resolver.Calls);
         Assert.Equal(0, renderer.RenderCount);
