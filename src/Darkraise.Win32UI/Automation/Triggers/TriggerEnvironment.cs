@@ -1,3 +1,4 @@
+using Darkraise.Win32UI.Automation.Input;
 using Darkraise.Win32UI.Automation.Interop;
 
 namespace Darkraise.Win32UI.Automation.Triggers;
@@ -21,4 +22,22 @@ internal sealed class TriggerEnvironment
                 NativeConstants.EVENT_OBJECT_NAMECHANGE,
                 info => callback(info.EventType, info.Hwnd, info.ObjectId, info.ChildId)
             );
+
+    public Func<ModifierKeys> Modifiers { get; init; } = ReadModifiers;
+
+    public Func<nint> Foreground { get; init; } = NativeMethods.GetForegroundWindow;
+
+    static ModifierKeys ReadModifiers()
+    {
+        var modifiers = ModifierKeys.None;
+        if (Keyboard.IsPressed(KeyCode.Control))
+            modifiers |= ModifierKeys.Ctrl;
+        if (Keyboard.IsPressed(KeyCode.Shift))
+            modifiers |= ModifierKeys.Shift;
+        if (Keyboard.IsPressed(KeyCode.Alt))
+            modifiers |= ModifierKeys.Alt;
+        if (Keyboard.IsPressed(KeyCode.LWin) || Keyboard.IsPressed(KeyCode.RWin))
+            modifiers |= ModifierKeys.Win;
+        return modifiers;
+    }
 }
