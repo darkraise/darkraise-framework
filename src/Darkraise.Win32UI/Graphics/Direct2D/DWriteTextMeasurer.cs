@@ -94,7 +94,7 @@ internal sealed class DWriteTextMeasurer
     /// replacing the per-character substring measurement loop callers used to
     /// implement themselves.
     /// </summary>
-    public unsafe int HitTestPoint(
+    public int HitTestPoint(
         string text,
         string fontFamily,
         float fontSize,
@@ -127,8 +127,7 @@ internal sealed class DWriteTextMeasurer
 
         try
         {
-            DWRITE_HIT_TEST_METRICS metrics = default;
-            hr = layout.HitTestPoint(pointX, pointY, out int isTrailing, out _, (IntPtr)(&metrics));
+            hr = layout.HitTestPoint(pointX, pointY, out int isTrailing, out _, out var metrics);
             Marshal.ThrowExceptionForHR(hr);
 
             int charIndex = (int)metrics.TextPosition;
@@ -151,10 +150,8 @@ internal sealed class DWriteTextMeasurer
     /// overflows its layout box trims to "…" at the trailing edge instead of a hard mid-glyph clip
     /// (design-system.md §13.3; review finding CL-29). Shared by <see cref="Direct2DDrawingContext"/>
     /// and exercised directly in tests so the interop path is covered without a live render target —
-    /// <see cref="IDWriteTextFormat.SetTrimming"/> takes a native <c>DWRITE_TRIMMING*</c>, passed via
-    /// the same stack-address pattern <see cref="HitTestPoint"/> uses for
-    /// <see cref="DWRITE_HIT_TEST_METRICS"/>, since the struct is never marshaled by the source
-    /// generator itself.
+    /// <see cref="IDWriteTextFormat.SetTrimming"/> takes a native <c>DWRITE_TRIMMING*</c>, passed as the
+    /// address of a stack local, since the struct is never marshaled by the source generator itself.
     /// </summary>
     public static unsafe void ApplyEllipsisTrimming(IDWriteTextFormat format)
     {
