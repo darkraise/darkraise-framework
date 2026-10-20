@@ -67,11 +67,9 @@ internal static class PngEncoder
         Span<byte> word = stackalloc byte[4];
         BinaryPrimitives.WriteInt32BigEndian(word, data.Length);
         output.Write(word);
-        byte[] typed = new byte[4 + data.Length];
-        type.CopyTo(typed);
-        data.CopyTo(typed.AsSpan(4));
-        output.Write(typed);
-        BinaryPrimitives.WriteUInt32BigEndian(word, Crc32.Compute(typed));
+        output.Write(type);
+        output.Write(data);
+        BinaryPrimitives.WriteUInt32BigEndian(word, Crc32.Compute(type, data));
         output.Write(word);
     }
 
