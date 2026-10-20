@@ -465,6 +465,77 @@ public sealed class FrameAnalysisDeliveryTests
         Assert.Equal(0, pump.BuffersOutstandingForTest);
     }
 
+    [Fact]
+    public void ConcurrentEmits_ToARecyclingReceiver_NeverHandOutTheResultItHolds()
+    {
+        // The real worker thread, and a receiver that recycles the result each new one replaces, as the canvas does:
+        // a result handed out again while the receiver still holds it would be measured into as it is read.
+        var posted = new ConcurrentQueue<Action>();
+        var source = new FakeFrameSource();
+        var gate = new object();
+        FrameAnalysisResult? held = null;
+        int handedOutWhileHeld = 0;
+        int lastRed = -1;
+        ViewportFramePump? pump = null;
+        pump = new ViewportFramePump(
+            source,
+            (_, _) => true,
+            result =>
+            {
+                if (ReferenceEquals(result, held))
+                    handedOutWhileHeld++;
+                lastRed = Array.FindIndex(result.R, count => count > 0);
+                var replaced = held;
+                held = result;
+                if (replaced is not null)
+                    pump!.Recycle(replaced);
+            },
+            posted.Enqueue
+        )
+        {
+            Analysis = FrameAnalysisRequest.Histogram,
+        };
+
+        void ShowAndAwaitItsMeasurement(byte red)
+        {
+            source.Emit(Frame(red));
+            Assert.True(
+                SpinWait.SpinUntil(
+                    () =>
+                    {
+                        lock (gate)
+                            DrainAll(posted);
+                        return lastRed == red;
+                    },
+                    RaceTimeout
+                )
+            );
+        }
+
+        try
+        {
+            Parallel.For(
+                0,
+                400,
+                i =>
+                {
+                    source.Emit(Frame((byte)(i % 250)));
+                    lock (gate)
+                        DrainAll(posted);
+                }
+            );
+            // One at a time, so each measurement rents what the delivery before it has just recycled.
+            for (int red = 250; red <= 255; red++)
+                ShowAndAwaitItsMeasurement((byte)red);
+        }
+        finally
+        {
+            pump.Dispose();
+        }
+
+        Assert.Equal(0, handedOutWhileHeld);
+    }
+
     // ── The canvas ────────────────────────────────────────────────────────
 
     private sealed record Rig(CanvasControl Canvas, Queue<Action> Posted, FakeDocumentSurface Surface) : IDisposable
