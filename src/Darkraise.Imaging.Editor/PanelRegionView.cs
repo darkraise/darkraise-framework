@@ -336,8 +336,8 @@ public sealed class PanelTabGroup
 
 /// <summary>
 /// The tab captions of a <see cref="PanelTabGroup"/>, painted in small capitals with the active one underlined in
-/// the accent. It claims the whole width the header offers its actions, so the captions start where the title
-/// would and the title gives way to them.
+/// the accent. It measures to its captions only, so the header keeps the rest of its row: a press there collapses
+/// the group, as anywhere else on a header (containers.md: the whole row is the toggle).
 /// </summary>
 internal sealed class PanelTabStrip : Control
 {
@@ -370,9 +370,21 @@ internal sealed class PanelTabStrip : Control
 
     public override Size MeasureOverride(Size available) =>
         new(
-            available.Width == int.MaxValue ? 0 : Math.Max(0, available.Width),
+            available.Width == int.MaxValue ? TabsWidth : Math.Min(TabsWidth, Math.Max(0, available.Width)),
             available.Height == int.MaxValue ? Tokens.Cell : Math.Max(0, available.Height)
         );
+
+    /// <summary>The captions and the gaps between them, without the gap <see cref="TabAt"/> gives the last tab.</summary>
+    internal int TabsWidth
+    {
+        get
+        {
+            float width = 0f;
+            for (int i = 0; i < _titles.Length; i++)
+                width += CaptionWidth(i) + (i > 0 ? Tokens.SpacingMd : 0f);
+            return (int)MathF.Ceiling(width);
+        }
+    }
 
     /// <summary>Selects the tab at <paramref name="index"/> as a click on it would; out of range does nothing.</summary>
     internal void Press(int index)
