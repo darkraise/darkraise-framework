@@ -319,6 +319,23 @@ public class AvatarGroupTests
         Assert.Equal(plain.Height + 13, padded.Height); // 4 + 5 + 2 * 2
     }
 
+    [Fact]
+    public void Padding_APointJustOutsideTheContentBoxMissesTheFirstDisc_AndJustInsideHitsIt()
+    {
+        var g = Group(10, Avatar.AvatarSize.Md, "AB", "CD", "EF");
+        g.Padding = new Padding(6, 4, 3, 5);
+        g.BorderThickness = new Darkraise.Win32UI.Graphics.BorderThickness(2f);
+        g.Width = 200;
+        g.Height = 60;
+        // The content box starts at (8, 6): border 2 plus Padding.Left 6, border 2 plus Padding.Top 4.
+        int midY = 6 + g.DiscSize / 2;
+
+        Assert.Null(g.AvatarAt(7, midY)); // the left padding
+        Assert.Same(g.Slots[0], g.AvatarAt(8, midY));
+        Assert.Null(g.AvatarAt(10, 5)); // the top padding
+        Assert.Same(g.Slots[0], g.AvatarAt(10, 6));
+    }
+
     // ── Sizes: every disc shares the group's size from the Avatar ramp ──────────────────────────────
 
     [Fact]
