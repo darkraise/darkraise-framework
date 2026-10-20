@@ -31,11 +31,23 @@ public sealed record PanelRegion(
     Collapsible AdjustmentsGroup
 )
 {
+    private readonly PanelTabGroup? _layersTabs;
+
     /// <summary>
     /// The Layers and History tabs sharing <see cref="LayersGroup"/> (spec §5.3), or null when the two are not both
     /// in the column — then each panel is its own group, as before.
     /// </summary>
-    public PanelTabGroup? LayersTabs { get; init; }
+    public PanelTabGroup? LayersTabs
+    {
+        get => _layersTabs;
+        init
+        {
+            _layersTabs = value;
+            // Restricting the shared group changes which tabs the column offers, whoever restricts it.
+            if (value is not null)
+                value.RestrictionChanged += NotifyColumnChanged;
+        }
+    }
 
     /// <summary>The Histogram, Navigator and Info panel's host (spec §6.2).</summary>
     public Panel HistogramHost { get; init; } = new();
@@ -273,6 +285,9 @@ public sealed class PanelTabGroup
     /// <summary>Raised with the new tab id when <see cref="ActiveTab"/> changes.</summary>
     public event Action<string>? ActiveTabChanged;
 
+    /// <summary>Raised after <see cref="Restrict"/> changes which tab the group is held to, once it shows it.</summary>
+    public event Action? RestrictionChanged;
+
     public void Select(string tabId)
     {
         RequireTab(tabId);
@@ -295,6 +310,7 @@ public sealed class PanelTabGroup
             return;
         _restrictedTo = tabId;
         Refresh();
+        RestrictionChanged?.Invoke();
     }
 
     internal PanelTabStrip StripForTest => _strip;

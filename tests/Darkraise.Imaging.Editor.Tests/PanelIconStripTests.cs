@@ -168,6 +168,30 @@ public sealed class PanelIconStripTests
     }
 
     [Fact]
+    public void RestrictingTheSharedGroupDirectly_RebuildsTheIcons()
+    {
+        var region = PanelRegionView.Build();
+        var (strip, _) = NewStrip(region);
+        using var owned = strip;
+        var tabs = region.LayersTabs!;
+        int changes = 0;
+        region.ColumnChanged += () => changes++;
+
+        tabs.Restrict(PanelRegionView.HistoryPanelId);
+
+        Assert.Equal(1, changes);
+        Assert.DoesNotContain(strip.Entries, e => e.PanelId == PanelRegionView.LayersPanelId);
+        Assert.Contains(strip.Entries, e => e.PanelId == PanelRegionView.HistoryPanelId);
+
+        tabs.Restrict(PanelRegionView.HistoryPanelId);
+        Assert.Equal(1, changes);
+
+        tabs.Restrict(null);
+        Assert.Equal(2, changes);
+        Assert.Contains(strip.Entries, e => e.PanelId == PanelRegionView.LayersPanelId);
+    }
+
+    [Fact]
     public void ASuppressedPane_StaysHiddenWhateverItsGroupsSay()
     {
         var region = PanelRegionView.Build();
