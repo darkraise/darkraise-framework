@@ -167,7 +167,7 @@ public sealed class OsdRect : IDisposable
 
         var thread = new Thread(() =>
         {
-            _threadId = GetCurrentThreadId();
+            _threadId = NativeMethods.GetCurrentThreadId();
 
             var className = $"DarkraiseOsdRect_{Environment.TickCount64}";
             _wndProc = WndProcHandler;
@@ -404,9 +404,6 @@ public sealed class OsdRect : IDisposable
 
         return new AutoRect(left, top, right, bottom);
     }
-
-    [DllImport("kernel32.dll")]
-    static extern uint GetCurrentThreadId();
 }
 
 /// <summary>
