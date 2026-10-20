@@ -111,10 +111,10 @@ public sealed class Osd : IDisposable
             ready.Set();
 
             // Message loop
-            while (NativeMethods.GetMessageW(out var msg, 0, 0, 0) > 0)
+            while (NativeMethods.GetMessage(out var msg, 0, 0, 0) > 0)
             {
-                NativeMethods.TranslateMessage(ref msg);
-                NativeMethods.DispatchMessageW(ref msg);
+                NativeMethods.TranslateMessage(in msg);
+                NativeMethods.DispatchMessageW(in msg);
             }
         });
         thread.SetApartmentState(ApartmentState.STA);
@@ -197,10 +197,10 @@ public sealed class Osd : IDisposable
             osd = new Osd(hwnd, wndProc);
             ready.Set();
 
-            while (NativeMethods.GetMessageW(out var msg, 0, 0, 0) > 0)
+            while (NativeMethods.GetMessage(out var msg, 0, 0, 0) > 0)
             {
-                NativeMethods.TranslateMessage(ref msg);
-                NativeMethods.DispatchMessageW(ref msg);
+                NativeMethods.TranslateMessage(in msg);
+                NativeMethods.DispatchMessageW(in msg);
             }
         });
         thread.SetApartmentState(ApartmentState.STA);
