@@ -370,18 +370,29 @@ public sealed class HistogramPanelViewTests
         WithoutContext(() =>
         {
             var gate = new TaskCompletionSource<ThumbnailBitmap?>();
+            var otherGate = new TaskCompletionSource<ThumbnailBitmap?>();
             var rig = new Rig(new SizeI(1600, 1200));
             rig.Surface.CompositeRender = (_, _) => gate.Task;
             rig.Attachment.Tab = HistogramPanelTab.Navigator;
             rig.Attachment.IsShowing = true;
-            var otherSurface = new FakeDocumentSurface { CanvasSize = new SizeI(300, 200) };
+            var otherSurface = new FakeDocumentSurface
+            {
+                CanvasSize = new SizeI(300, 200),
+                CompositeRender = (_, _) => otherGate.Task,
+            };
             var other = new EditorDocument(otherSurface, "other.png", post: action => action());
 
             rig.Documents.Add(other);
-            gate.SetResult(Picture());
+            gate.SetResult(Picture()); // the first document's picture lands after the switch
 
+            // The new document's render is still out, so nothing may stand in for it meanwhile.
             Assert.Null(rig.Attachment.NavigatorForTest.Thumbnail);
             Assert.Equal(1, otherSurface.CompositeRenderCount);
+
+            var otherPicture = Picture();
+            otherGate.SetResult(otherPicture);
+
+            Assert.Same(otherPicture, rig.Attachment.NavigatorForTest.Thumbnail);
             Dispose(rig);
             Assert.True(other.DisposeAsync().AsTask().Wait(Bound));
         });
