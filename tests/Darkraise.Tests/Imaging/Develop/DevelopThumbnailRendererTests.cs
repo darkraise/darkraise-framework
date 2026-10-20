@@ -1,6 +1,7 @@
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Formats.Dcp;
 using Darkraise.Imaging.Formats.Raw;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
@@ -340,5 +341,104 @@ public sealed class DevelopThumbnailRendererTests
         int right = (32 * 32 + 29) * 4;
         Assert.NotEqual(bgra[top], bgra[bottom]);
         Assert.Equal(bgra[left], bgra[right]);
+    }
+
+    /// <summary>Cancels the request while it is being asked for a profile, which the render does after its opening
+    /// check and its source build, so only the develop loop's per-row check can stop it.</summary>
+    private sealed class CancellingResolver(CancellationTokenSource cancel) : ICameraProfileResolver
+    {
+        public int Calls { get; private set; }
+
+        public CameraProfileSelection? Resolve(string contentSha256, long? byteLength, string? make, string? model)
+        {
+            Calls++;
+            cancel.Cancel();
+            return null;
+        }
+    }
+
+    [Fact]
+    public async Task ACancellationArrivingMidRender_StopsItBetweenRows_AndCachesNothing()
+    {
+        using var cancel = new CancellationTokenSource();
+        var resolver = new CancellingResolver(cancel);
+        using var h = DevelopTestHarness.SingleLayerDocument(256, 256);
+        h.Engine.CameraProfiles = resolver;
+        h.Document.SeedDevelopSourceForTests(
+            new RawFileSource("C:/photos/IMG_0001.ARW", new string('a', 64), h.Document.BaseRasterForTests(), SyntheticCamera())
+        );
+        var renderer = new DevelopThumbnailRenderer(h.Document);
+        var asksForAProfile = DevelopParameters.Defaults with { CameraProfileId = new string('b', 64) };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            renderer.RenderAsync(asksForAProfile, 48, cancel.Token)
+        );
+
+        Assert.Equal(1, resolver.Calls);
+        Assert.Equal(0, renderer.RenderCount);
+    }
+
+    private static readonly Dictionary<string, byte> CornerGrey = new()
+    {
+        ["TL"] = 0x20,
+        ["TR"] = 0x60,
+        ["BL"] = 0xA0,
+        ["BR"] = 0xE0,
+    };
+
+    /// <summary>The blue byte at the centre of each quadrant, where the box-shrunk thumbnail is a quadrant's grey.</summary>
+    private static Dictionary<string, byte> Corners(ThumbnailBitmap? thumb)
+    {
+        var bgra = Pixels(thumb);
+        int w = thumb!.Width;
+        int height = thumb.Height;
+        byte At(int x, int y) => bgra[(y * w + x) * 4];
+        return new()
+        {
+            ["TL"] = At(w / 4, height / 4),
+            ["TR"] = At(3 * w / 4, height / 4),
+            ["BL"] = At(w / 4, 3 * height / 4),
+            ["BR"] = At(3 * w / 4, 3 * height / 4),
+        };
+    }
+
+    /// <summary>Which source corner shows at each corner of the oriented thumbnail, read off the forward maps in
+    /// <c>DevelopGeometry.OrientationMatrix</c>.</summary>
+    [Theory]
+    [InlineData(DevelopOrientation.MirrorHorizontal, "TR", "TL", "BR", "BL")]
+    [InlineData(DevelopOrientation.Rotate180, "BR", "BL", "TR", "TL")]
+    [InlineData(DevelopOrientation.MirrorVertical, "BL", "BR", "TL", "TR")]
+    [InlineData(DevelopOrientation.Transpose, "TL", "BL", "TR", "BR")]
+    [InlineData(DevelopOrientation.Rotate90, "BL", "TL", "BR", "TR")]
+    [InlineData(DevelopOrientation.Transverse, "BR", "TR", "BL", "TL")]
+    [InlineData(DevelopOrientation.Rotate270, "TR", "BR", "TL", "BL")]
+    public async Task EachOrientation_PutsTheSourceCornersWhereTheCanvasShowsThem(
+        DevelopOrientation orientation,
+        string topLeft,
+        string topRight,
+        string bottomLeft,
+        string bottomRight
+    )
+    {
+        using var h = PaintedDocument(
+            256,
+            128,
+            (x, y) =>
+            {
+                byte grey = CornerGrey[(y < 64 ? "T" : "B") + (x < 128 ? "L" : "R")];
+                return (grey, grey, grey);
+            }
+        );
+        var renderer = new DevelopThumbnailRenderer(h.Document);
+        var flat = Corners(await renderer.RenderAsync(DevelopParameters.Defaults, 64, Ct));
+        Assert.Equal(4, flat.Values.Distinct().Count());
+
+        await h.SetDevelopGeometryAsync(new DevelopGeometry(orientation, 0, new PointD(0, 0)));
+        var oriented = Corners(await renderer.RenderAsync(DevelopParameters.Defaults, 64, Ct));
+
+        Assert.Equal(
+            new[] { flat[topLeft], flat[topRight], flat[bottomLeft], flat[bottomRight] },
+            new[] { oriented["TL"], oriented["TR"], oriented["BL"], oriented["BR"] }
+        );
     }
 }
