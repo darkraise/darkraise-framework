@@ -93,7 +93,11 @@ public sealed class LayoutLibrary
             _ => throw new ArgumentOutOfRangeException(nameof(name), name, "Not a built-in layout."),
         };
 
-    /// <summary>The layout the column follows.</summary>
+    /// <summary>
+    /// The layout the column follows, as the settings hold it. A name that names no layout, which only a hand-edited or
+    /// host-written settings record can hold, is returned as it is: no menu row is checked and
+    /// <see cref="CaptureActive"/> records nothing under it.
+    /// </summary>
     public string Active => _settings.Current.ActiveLayout;
 
     /// <summary>The person's own layouts, by name.</summary>
