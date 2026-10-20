@@ -34,12 +34,6 @@ public sealed class InteropDeclarationTests
     private static readonly string[] DuplicateEntryPointAllowlist =
     [
         "DWRITE!DWriteCreateFactory",
-        "GDIPLUS!GdipBitmapLockBits",
-        "GDIPLUS!GdipBitmapUnlockBits",
-        "GDIPLUS!GdipDisposeImage",
-        "GDIPLUS!GdipGetImageHeight",
-        "GDIPLUS!GdipGetImageWidth",
-        "GDIPLUS!GdiplusStartup",
         "KERNEL32!GetCurrentThreadId",
         "KERNEL32!GlobalAlloc",
         "KERNEL32!GlobalFree",
@@ -74,7 +68,6 @@ public sealed class InteropDeclarationTests
     // csharpier-ignore
     private static readonly string[] SharedTypeNameAllowlist =
     [
-        "GdiplusStartupInput",
         "IDWriteFactory",
         "IDWriteFontCollection",
         "IDWritePixelSnapping",
