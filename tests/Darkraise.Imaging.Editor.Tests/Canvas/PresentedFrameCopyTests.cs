@@ -36,6 +36,21 @@ public sealed class PresentedFrameCopyTests
         return ctx;
     }
 
+    // Every pixel clips high red and nothing else (red 255, green and blue mid-grey).
+    private static byte[] ClippedRed() =>
+        Enumerable.Repeat(new byte[] { 128, 128, 255, 255 }, Width * Height).SelectMany(pixel => pixel).ToArray();
+
+    private static CompareCapture NewCapture(FakeDevelopPort port, CanvasControl canvas) =>
+        new(
+            mode => port.SetCompareAsync(mode),
+            () => port.CompareMode,
+            _ => { },
+            () => canvas.Workspace?.Frames?.RequestFullFrame(),
+            canvas.Invalidate,
+            ex => Assert.Fail(ex.Message),
+            (_, _) => Task.CompletedTask
+        );
+
     [Fact]
     public async Task WithTheCopyKept_AContextWithoutTheBitmap_DrawsTheLastShownFrame()
     {
@@ -194,5 +209,73 @@ public sealed class PresentedFrameCopyTests
 
         var image = Assert.Single(Paint(canvas).Images);
         Assert.Equal((10f, 20f), (image.X, image.Y));
+    }
+
+    [Fact]
+    public async Task WithTheCopyKept_TheClippingOverlay_IsDrawnOverTheFrame()
+    {
+        var surface = NewSurface();
+        using var canvas = NewCanvas();
+        canvas.AnalyseOnForTest = action => action();
+        await using var document = NewDocument(surface);
+        canvas.KeepPresentedFrameCopy = true;
+        canvas.Workspace = document;
+        canvas.ClippingDisplay = ClippingDisplayMode.Overlay;
+        surface.Frames!.Emit(FullFrame(ClippedRed()));
+
+        var images = Paint(canvas).Images;
+
+        Assert.Equal(2, images.Count);
+        var overlay = images[1];
+        Assert.Equal((Width, Height), (overlay.Width, overlay.Height));
+        Assert.Equal((0f, 0f, (float)Width, (float)Height), (overlay.X, overlay.Y, overlay.W, overlay.H));
+        var high = ClippingPixels.HighInk;
+        Assert.Equal(new byte[] { high.B, high.G, high.R, 255 }, overlay.Pixels[0..4]);
+    }
+
+    [Fact]
+    public async Task WithTheCopyKept_TheClippingMap_TakesTheFramesPlace()
+    {
+        var surface = NewSurface();
+        using var canvas = NewCanvas();
+        canvas.AnalyseOnForTest = action => action();
+        await using var document = NewDocument(surface);
+        canvas.KeepPresentedFrameCopy = true;
+        canvas.Workspace = document;
+        canvas.ClippingDisplay = ClippingDisplayMode.Map;
+        surface.Frames!.Emit(FullFrame(ClippedRed()));
+
+        var map = Assert.Single(Paint(canvas).Images);
+
+        Assert.Equal((Width, Height), (map.Width, map.Height));
+        Assert.Equal(new byte[] { 0, 0, 255, 255 }, map.Pixels[0..4]);
+    }
+
+    [Fact]
+    public async Task WithTheCopyKept_ASplitCompare_DrawsTheBeforePictureFromItsCapture()
+    {
+        var surface = NewSurface();
+        using var canvas = NewCanvas();
+        await using var document = NewDocument(surface);
+        canvas.KeepPresentedFrameCopy = true;
+        canvas.Workspace = document;
+        var port = new FakeDevelopPort();
+        using var capture = NewCapture(port, canvas);
+        canvas.CompareCapture = capture;
+        capture.Enabled = true;
+        await capture.DrainForTest();
+        surface.Frames!.Emit(FullFrame(Pixels(0x11)));
+        await capture.DrainForTest();
+        Assert.Equal(1, capture.Revision);
+        surface.Frames.Emit(FullFrame(Pixels(0x5A)));
+        document.CompareView = DevelopCompareView.Split;
+
+        var images = Paint(canvas).Images;
+
+        Assert.Equal(2, images.Count);
+        var before = images[1];
+        Assert.Equal((Width, Height), (before.Width, before.Height));
+        Assert.Equal((0f, 0f, (float)Width, (float)Height), (before.X, before.Y, before.W, before.H));
+        Assert.True(Array.TrueForAll(before.Pixels, b => b == 0x11));
     }
 }
