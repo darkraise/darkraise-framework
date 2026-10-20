@@ -682,8 +682,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             // panels hidden) shows nothing whatever its pane and groups say, except the one panel the icon strip's
             // flyout has borrowed.
             bool IsPanelShowing(Collapsible group) =>
-                ReferenceEquals(iconStrip.OpenGroup, group)
-                || (!panels.PaneSuppressed && panels.Pane.IsOpen && group.IsOpen);
+                ReferenceEquals(iconStrip.OpenGroup, group) || (!panels.PaneSuppressed && panels.Pane.IsOpen && group.IsOpen);
 
             bool IsPanelEnabledAndShowing(CommandId id, Collapsible group) =>
                 EditorFeatureMap.IsEnabled(id, features) && IsPanelShowing(group);
