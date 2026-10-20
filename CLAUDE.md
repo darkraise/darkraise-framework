@@ -491,8 +491,8 @@ never removed, even with force; `HasUnreachableHeadAsync` warns before a remove 
 updates, deinits, syncs and re-points submodules; `GitLfs` reports whether git-lfs is installed and set up, reads LFS
 pointers and tracked patterns, and wraps `git lfs install/track/untrack/fetch/pull`; `GitSigning` maps `%G?` to
 `SignatureStatus`; `GitFlow` implements git-flow's feature/release/hotfix model with plain git commands and resumes a
-finish stopped by a conflict; `GitClean` previews and removes exactly the chosen untracked entries (the host backs
-them up first); `GitArchive` writes zip/tar/tar.gz; `GitPatches` writes `format-patch` files and applies patches
+finish stopped by a conflict; `GitClean` previews and removes exactly the chosen entries (untracked, or ignored
+ones when asked; the host backs them up first); `GitArchive` writes zip/tar/tar.gz/tgz; `GitPatches` writes `format-patch` files and applies patches
 with `git apply` (`--check`, `--3way`). Tests that need git-lfs or gpg use `[LfsFact]`/`[GpgFact]` and skip without
 them.
 
