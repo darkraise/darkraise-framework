@@ -34,10 +34,26 @@ public static class EditorMetrics
     public const int FlyoutWidth = 280;
     public const int SearchWidth = 560;
 
+    /// <summary>
+    /// An options strip's scrub field: wide enough for "Tolerance 255" and "Hardness 100%" side by side at the small
+    /// type step, and still narrower than the label, 72 px slider and 56 px field the pair it replaced took.
+    /// </summary>
+    public const int OptionScrubWidth = 112;
+
+    /// <summary>The Type strip's leading and tracking fields, which hold "0.00" and a few digits.</summary>
+    public const int TypeMetricFieldWidth = 48;
+
+    /// <summary>A retouch tool's tooltip illustration, sized to sit inside a rich tooltip's content box.</summary>
+    public const int RetouchDrawingWidth = 248;
+
+    public const int RetouchDrawingHeight = 56;
+
     // ── Panels ──
     public const int PanelWidth = 280;
     public const int PanelMinWidth = 220;
     public const int PanelHeaderHeight = 30;
+    public const int FieldHeight = 22;
+    public const int DevelopRowHeight = 24;
 
     /// <summary>An adjustment tile in the Adjustments panel's three-column grid (spec §6.4).</summary>
     public const int AdjustmentTileHeight = 54;
@@ -64,9 +80,6 @@ public static class EditorMetrics
 
     /// <summary>The checker square's side behind a layer thumbnail, in device-independent pixels.</summary>
     public const int LayerThumbChecker = 4;
-
-    public const int FieldHeight = 22;
-    public const int DevelopRowHeight = 24;
 
     /// <summary>The Develop histogram's plot; its info row below is <see cref="StatusHeight"/>.</summary>
     public const int DevelopHistogramH = 88;
@@ -117,6 +130,35 @@ public static class EditorMetrics
 
     /// <summary>A stepperless R, G, B, H, S or L field; three and their letters fit the column on one row.</summary>
     public const int ChannelFieldWidth = 44;
+
+    /// <summary>A recent colour's swatch in the Color panel's row of recents.</summary>
+    public const int RecentSwatch = 18;
+
+    // ── On-canvas plates: the readout beside the cursor and the compare badge ──
+
+    /// <summary>The plates' type. Segoe UI's default figures are tabular, so a value keeps its width as it changes.</summary>
+    public const string PlateFont = "Segoe UI";
+
+    public const int ReadoutFontSize = 11;
+    public const int ReadoutLineHeight = 15;
+    public const int ReadoutPadX = 6;
+    public const int ReadoutPadY = 4;
+
+    /// <summary>Between the readout's label column and its value column.</summary>
+    public const int ReadoutColumnGap = 8;
+
+    /// <summary>How far the readout keeps from the cursor, so it never sits under it.</summary>
+    public const int ReadoutCursorGap = 16;
+
+    public const int ReadoutRadius = 3;
+    public const int BadgeFontSize = 12;
+    public const int BadgePadX = 8;
+    public const int BadgePadY = 4;
+
+    /// <summary>The compare badge's inset from the viewport's top and side edges.</summary>
+    public const int BadgeMargin = 12;
+
+    public const int BadgeRadius = 4;
 
     // ── Colours that contrast with the picture, not the theme ──
 

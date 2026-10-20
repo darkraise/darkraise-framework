@@ -56,12 +56,12 @@ internal static class ComparePainter
     /// <summary>Laid over a before frame captured for a view the canvas has since left.</summary>
     internal static readonly Color StaleDim = new(0x00, 0x00, 0x00, 0x80);
 
-    private const string BadgeFont = "Segoe UI";
-    private const float BadgeFontSize = 12f;
-    private const float BadgePadX = 8f;
-    private const float BadgePadY = 4f;
-    private const float BadgeMargin = 12f;
-    private const float BadgeRadius = 4f;
+    private const string BadgeFont = EditorMetrics.PlateFont;
+    private const float BadgeFontSize = EditorMetrics.BadgeFontSize;
+    private const float BadgePadX = EditorMetrics.BadgePadX;
+    private const float BadgePadY = EditorMetrics.BadgePadY;
+    private const float BadgeMargin = EditorMetrics.BadgeMargin;
+    private const float BadgeRadius = EditorMetrics.BadgeRadius;
     private const float GripRadius = 7f;
 
     /// <param name="showAfter">
