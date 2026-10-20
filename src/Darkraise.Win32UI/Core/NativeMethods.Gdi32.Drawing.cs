@@ -28,13 +28,6 @@ internal static partial class NativeMethods
         uint usage
     );
 
-    // GDI text and brush functions for OSD rendering
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    internal static extern int DrawTextW(nint hdc, string lpchText, int cchText, ref RECT lprc, uint format);
-
-    [DllImport("user32.dll")]
-    internal static extern int FrameRect(nint hDC, ref RECT lprc, nint hbr);
-
     [DllImport("gdi32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool Rectangle(nint hdc, int left, int top, int right, int bottom);

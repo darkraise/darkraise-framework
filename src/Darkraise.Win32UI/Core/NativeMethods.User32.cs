@@ -221,6 +221,13 @@ internal static partial class NativeMethods
     [LibraryImport("user32.dll")]
     internal static partial int FillRect(IntPtr hDC, in RECT lprc, IntPtr hbr);
 
+    // GDI text and brush functions for OSD rendering
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    internal static extern int DrawTextW(nint hdc, string lpchText, int cchText, ref RECT lprc, uint format);
+
+    [DllImport("user32.dll")]
+    internal static extern int FrameRect(nint hDC, ref RECT lprc, nint hbr);
+
     // MessageBox
     [LibraryImport("user32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
     internal static partial int MessageBoxW(IntPtr hWnd, string text, string? caption, uint type);
@@ -323,6 +330,19 @@ internal static partial class NativeMethods
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool DestroyCursor(IntPtr hCursor);
+
+    // Icon functions - user32.dll
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool GetIconInfo(nint hIcon, out ICONINFO piconinfo);
+
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    internal static extern nint LoadImageW(nint hInst, nint name, uint type, int cx, int cy, uint fuLoad);
+
+    // LoadImage constants
+    internal const uint IMAGE_ICON = 1;
+    internal const uint LR_DEFAULTSIZE = 0x00000040;
+    internal const uint LR_SHARED = 0x00008000;
 
     // Reduced motion (M-27) — reads the OS "Show animations" preference.
     [LibraryImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
