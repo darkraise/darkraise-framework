@@ -72,7 +72,7 @@ internal sealed class FloatMoveCommand(FloatingPixels floating, PointI delta) : 
         if (active.IsActive && delta != default)
         {
             var moved = MaskTranslate.Translate(active.Mask, delta, ctx.Store, ctx.RecordDelta);
-            selection = selection with { Active = SelectionState.FromMask(moved, active.Version + 1) };
+            selection = selection with { Active = SelectionState.FromMask(moved, ctx.NextSelectionVersion()) };
         }
 
         // Pixels change only where the lift was cut and where the float landed; the source layer's

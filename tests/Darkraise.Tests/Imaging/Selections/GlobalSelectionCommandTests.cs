@@ -6,6 +6,7 @@ using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Selections.Commands;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms.Commands;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Selections;
@@ -120,6 +121,55 @@ public sealed class GlobalSelectionCommandTests
         Assert.True(r.Succeeded);
         Assert.Same(before, doc.CurrentRevision); // no publish happened: same revision instance
         Assert.False(doc.CurrentRevision.Selection.Active.IsActive);
+    }
+
+    [Fact]
+    public async Task SelectAll_AfterADeselect_TakesAVersionNoEarlierSelectionHad()
+    {
+        var doc = await TestDoc.CreateAsync(64, 64);
+        await using var engine = doc.Runtime;
+        var ct = TestContext.Current.CancellationToken;
+        await doc.ExecuteAsync(new SelectAllCommand(), null, ct);
+        ulong first = doc.CurrentRevision.Selection.Active.Version;
+
+        await doc.ExecuteAsync(new DeselectCommand(), null, ct);
+        await doc.ExecuteAsync(new SelectAllCommand(), null, ct);
+
+        ulong second = doc.CurrentRevision.Selection.Active.Version;
+        Assert.True(second > first, $"Select All after a deselect took version {second}; the first one had {first}");
+    }
+
+    [Fact]
+    public async Task TransformedAndNewSelections_NeverShareAVersion()
+    {
+        var doc = await TestDoc.CreateAsync(64, 64);
+        await using var engine = doc.Runtime;
+        var ct = TestContext.Current.CancellationToken;
+        var versions = new List<ulong>();
+
+        async Task SelectRect(double x)
+        {
+            await doc.ExecuteAsync(
+                new SetSelectionShapeCommand(new RectangleShape(new RectD(x, 8, 16, 16)), SelectionCombineMode.Replace),
+                null,
+                ct
+            );
+            versions.Add(doc.CurrentRevision.Selection.Active.Version);
+        }
+
+        async Task Flip()
+        {
+            await doc.ExecuteAsync(new FlipCanvasCommand(FlipAxis.Horizontal), null, ct);
+            versions.Add(doc.CurrentRevision.Selection.Active.Version);
+        }
+
+        await SelectRect(4);
+        await Flip();
+        await doc.ExecuteAsync(new DeselectCommand(), null, ct);
+        await SelectRect(32);
+        await Flip();
+
+        Assert.True(versions.Distinct().Count() == versions.Count, $"versions {string.Join(", ", versions)}");
     }
 
     [Fact]

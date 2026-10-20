@@ -21,13 +21,6 @@ public sealed class InvalidSelectionOperationException(SelectionErrorReason reas
     public SelectionErrorReason Reason { get; } = reason;
 }
 
-// Monotonic within a selection lineage: every command that replaces Active bumps it, so a future
-// outline cache keyed (in part) on Version never serves a stale ants path for a new mask.
-internal static class SelectionVersion
-{
-    public static ulong Next(DocumentRevision rev) => (rev.Selection.Active.IsActive ? rev.Selection.Active.Version : 0ul) + 1;
-}
-
 public sealed class SelectAllCommand : DocumentCommand
 {
     public override string DisplayName => "Select All";
@@ -36,7 +29,7 @@ public sealed class SelectAllCommand : DocumentCommand
     {
         var all = MaskSurface.CreateUniform(ctx.Revision.CanvasSize, 255);
         var sel = new DocumentSelection(
-            SelectionState.FromMask(all, SelectionVersion.Next(ctx.Revision)),
+            SelectionState.FromMask(all, ctx.NextSelectionVersion()),
             ctx.Revision.Selection.Stored,
             ctx.Revision.Selection.QuickMask
         );
@@ -78,7 +71,7 @@ public sealed class ReselectCommand : DocumentCommand
                 "No stored selection to reselect."
             );
         var sel = new DocumentSelection(
-            SelectionState.FromMask(prior.Stored, SelectionVersion.Next(ctx.Revision)),
+            SelectionState.FromMask(prior.Stored, ctx.NextSelectionVersion()),
             prior.Stored,
             prior.QuickMask
         );
@@ -115,7 +108,7 @@ public sealed class InvertSelectionCommand : DocumentCommand
         else
         {
             sel = new DocumentSelection(
-                SelectionState.FromMask(inverted, SelectionVersion.Next(ctx.Revision)),
+                SelectionState.FromMask(inverted, ctx.NextSelectionVersion()),
                 prior.Stored,
                 prior.QuickMask
             );
