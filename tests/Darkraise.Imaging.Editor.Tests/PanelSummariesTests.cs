@@ -118,4 +118,17 @@ public sealed class PanelSummariesTests
 
         Assert.Equal(PanelSummaries.History(document.Surface.History.Snapshot), panels.LayersGroup.HeaderSummary);
     }
+
+    [Fact]
+    public async Task TheColorSwatch_IsOutlined_SoABlackForegroundShowsOnADarkHeader()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+
+        var summary = Assert.IsType<Inline>(workspace.Panels.ColorGroup.HeaderSummaryContent);
+        var swatch = Assert.IsType<Panel>(summary.Children[0]);
+
+        Assert.True(swatch.ShowBorder);
+        Assert.Equal((EditorMetrics.ChipSize, EditorMetrics.ChipSize), (swatch.Width, swatch.Height));
+    }
 }
