@@ -25,6 +25,38 @@ public sealed class LayerThumbnailSizeTests
         }
     }
 
+    // Ignores its token, as the engine renderer's cache hit does: only the queue can drop a superseded result.
+    private sealed class GatedSizeRenderer : ILayerThumbnailRenderer
+    {
+        private readonly List<(int MaxSize, TaskCompletionSource<ThumbnailBitmap> Done)> _pending = [];
+
+        public List<int> Sizes { get; } = [];
+
+        public ValueTask<ThumbnailBitmap> RenderLayerThumbnailAsync(LayerId id, int maxSize, CancellationToken ct)
+        {
+            var done = new TaskCompletionSource<ThumbnailBitmap>();
+            Sizes.Add(maxSize);
+            _pending.Add((maxSize, done));
+            return new ValueTask<ThumbnailBitmap>(done.Task);
+        }
+
+        public ValueTask<ThumbnailBitmap> RenderMaskThumbnailAsync(LayerId id, int maxSize, CancellationToken ct) =>
+            new(ThumbnailBitmap.Glyph);
+
+        public void Complete(int maxSize) =>
+            _pending
+                .First(p => p.MaxSize == maxSize)
+                .Done.SetResult(
+                    new ThumbnailBitmap
+                    {
+                        Width = maxSize,
+                        Height = maxSize,
+                        Bgra = new byte[maxSize * maxSize * 4],
+                        HasContent = true,
+                    }
+                );
+    }
+
     private sealed class NoArm : IDisposable
     {
         public void Dispose() { }
@@ -104,6 +136,45 @@ public sealed class LayerThumbnailSizeTests
         Assert.Equal(
             [(new LayerId(1u), 64, false), (new LayerId(1u), 64, true), (new LayerId(2u), 64, false)],
             rig.Renderer.Calls.OrderBy(c => c.Id.Value).ThenBy(c => c.Mask).ToList()
+        );
+    }
+
+    [Fact]
+    public async Task ARenderStillAtTheOldSize_IsDroppedWhenItLandsAfterTheNewOne()
+    {
+        // Off the test's synchronization context, so each render's continuation runs inside Complete.
+        await Task.Run(
+            () =>
+            {
+                var tree = new FakeLayerTreeSource();
+                var renderer = new GatedSizeRenderer();
+                int hops = 0;
+                using var model = new LayersPanelViewModel(
+                    tree,
+                    new FakeLayerEditPort(),
+                    renderer,
+                    thumbnailSchedule: flush =>
+                    {
+                        flush();
+                        return new NoArm();
+                    },
+                    thumbnailPost: action =>
+                    {
+                        hops++;
+                        action();
+                    }
+                );
+                tree.Publish([Row(1u)]);
+
+                model.ThumbnailMaxSize = LayersPanelViewModel.ThumbnailMaxSizeFor(LayerThumbnailSize.Large);
+                renderer.Complete(64);
+                renderer.Complete(32);
+
+                Assert.Equal([32, 64], renderer.Sizes);
+                Assert.Equal(2, hops);
+                Assert.Equal(64, model.Rows[0].Thumbnail?.Width);
+            },
+            TestContext.Current.CancellationToken
         );
     }
 
