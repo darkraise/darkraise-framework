@@ -163,6 +163,10 @@ public sealed class DevelopSessionCoordinator(
     /// <summary>Replaces the compare capture's 250 ms debounce clock. Test-only: a headless test has no time to wait.</summary>
     internal Func<TimeSpan, CancellationToken, Task>? CompareDelayForTest { get; set; }
 
+    internal DevelopPanelViewModel? ModelForTest => _model;
+
+    internal DevelopPresetsViewModel? PresetsForTest => _presets;
+
     /// <summary>
     /// Ends a split or side-by-side capture in flight and completes once the session is back on Off (spec §6.5).
     /// <see cref="DevelopCommandRegistrar"/> awaits it before the backslash toggle and before Edit in Editor, which
