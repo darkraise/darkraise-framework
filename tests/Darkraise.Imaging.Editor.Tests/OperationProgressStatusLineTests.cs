@@ -47,6 +47,31 @@ public sealed class OperationProgressStatusLineTests
         workspace.Dispose();
     }
 
+    [Fact]
+    public async Task DisposingTheWorkspace_StopsTheCellsSourceFollowingTheTracker()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        int pieceOnly = OperationProgressWiringTests.TrackerFollowers(h.Session.Operations);
+        workspace.CreateView();
+        Assert.Equal(pieceOnly + 1, OperationProgressWiringTests.TrackerFollowers(h.Session.Operations));
+
+        workspace.Dispose();
+
+        Assert.Equal(0, OperationProgressWiringTests.TrackerFollowers(h.Session.Operations));
+    }
+
+    [Fact]
+    public async Task WhenTheHostDrawsItsOwnProgress_CreateViewAddsNoProgressCell()
+    {
+        await using var h = new EditorTestHost(drawOperationProgress: false);
+        var workspace = h.AddWorkspace();
+
+        var view = workspace.CreateView();
+
+        Assert.Empty(Descendants(view).OfType<OperationProgressStatusCell>());
+    }
+
     private static IEnumerable<Control> Descendants(Control root)
     {
         yield return root;
