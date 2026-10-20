@@ -66,6 +66,33 @@ public sealed class DevelopPanelClippingMapTests
     }
 
     [Fact]
+    public void ARightPress_ShowsNoMap()
+    {
+        var (host, attachment, map) = Attach(altHeld: true);
+        using var _ = attachment;
+        var slider = DevelopPanelView.SliderForTest(host, "Exposure");
+
+        slider.BeginPress(MouseButton.Right);
+        slider.EndPress(MouseButton.Right);
+
+        Assert.Empty(map);
+    }
+
+    [Fact]
+    public void APressOnADisabledSlider_ShowsNoMap()
+    {
+        var (host, attachment, map) = Attach(altHeld: true);
+        using var _ = attachment;
+        var slider = DevelopPanelView.SliderForTest(host, "Exposure");
+        slider.Enabled = false;
+
+        slider.BeginPress(MouseButton.Left);
+        slider.EndPress(MouseButton.Left);
+
+        Assert.Empty(map);
+    }
+
+    [Fact]
     public void OnlyExposureWhitesAndBlacks_CarryTheMap()
     {
         var (host, attachment, map) = Attach(altHeld: true);
