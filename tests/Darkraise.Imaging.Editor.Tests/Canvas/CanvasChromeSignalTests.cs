@@ -1,4 +1,3 @@
-using System.Numerics;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Editor.Testing.Fakes;
@@ -7,6 +6,7 @@ using Darkraise.Imaging.Selections;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
 using Xunit;
+using static Darkraise.Imaging.Editor.Tests.Canvas.SelectionFrames;
 
 namespace Darkraise.Imaging.Editor.Tests.Canvas;
 
@@ -16,26 +16,6 @@ namespace Darkraise.Imaging.Editor.Tests.Canvas;
 /// </summary>
 public sealed class CanvasChromeSignalTests
 {
-    private sealed class OutlinePayload(SelectionOutline outline) : IFramePayload
-    {
-        private readonly byte[] _pixels = new byte[4];
-
-        public ReadOnlySpan<byte> PixelsBgra => _pixels;
-        public int Stride => 4;
-        public RectI DirtyRect => new(0, 0, 1, 1);
-        public bool IsPreviewQuality => false;
-        public SelectionOutline? Selection => outline;
-
-        public void Dispose() { }
-    }
-
-    private static SelectionOutline Square(ulong version) =>
-        new(
-            version,
-            [new SelectionPolyline(new Vector2[] { new(0, 0), new(10, 0), new(10, 10), new(0, 10) }, IsClosed: true)],
-            isTruncated: false
-        );
-
     private static CanvasControl NewCanvas() => new(post: action => action()) { Width = 800, Height = 600 };
 
     [Fact]
