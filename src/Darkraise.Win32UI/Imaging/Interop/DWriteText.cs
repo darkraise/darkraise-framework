@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics.Direct2D;
 
 namespace Darkraise.Win32UI.Imaging;
@@ -275,10 +276,10 @@ internal partial interface IDWriteTextLayout
 internal partial interface IDWriteGlyphRunAnalysis
 {
     [PreserveSig]
-    int GetAlphaTextureBounds(int textureType, out Rect textureBounds); // slot 3
+    int GetAlphaTextureBounds(int textureType, out RECT textureBounds); // slot 3
 
     [PreserveSig]
-    unsafe int CreateAlphaTexture(int textureType, in Rect textureBounds, byte* alphaValues, uint bufferSize); // slot 4
+    unsafe int CreateAlphaTexture(int textureType, in RECT textureBounds, byte* alphaValues, uint bufferSize); // slot 4
 }
 
 // IDWritePixelSnapping — base of the text renderer callback (slots 3-5). Implemented by the managed
@@ -291,7 +292,7 @@ internal partial interface IDWritePixelSnapping
     int IsPixelSnappingDisabled(nint clientDrawingContext, out int isDisabled); // slot 3
 
     [PreserveSig]
-    int GetCurrentTransform(nint clientDrawingContext, out DWriteMatrix transform); // slot 4
+    int GetCurrentTransform(nint clientDrawingContext, out DWRITE_MATRIX transform); // slot 4
 
     [PreserveSig]
     int GetPixelsPerDip(nint clientDrawingContext, out float pixelsPerDip); // slot 5
