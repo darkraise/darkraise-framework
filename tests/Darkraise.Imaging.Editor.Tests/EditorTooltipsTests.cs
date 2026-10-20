@@ -66,6 +66,11 @@ public sealed class EditorTooltipsTests
 
         var illustration = Assert.Single(Descendants(tooltip.Content!).OfType<RetouchIllustration>());
         Assert.Equal(RetouchDrawing.ContentAwareFill, illustration.Drawing);
+
+        var tip = EditorTooltips.For(button)!;
+        Assert.True(tip.HasIllustration);
+        Assert.Null(tip.Chord);
+        Assert.False(string.IsNullOrEmpty(tip.Description));
     }
 
     [Fact]
