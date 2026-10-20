@@ -155,8 +155,10 @@ public class CollapsibleSummaryTests
         Assert.True(pane.InvalidateCountForTest > before, "a new summary must repaint the header");
         Assert.Contains(PaintHeader(pane).Texts, t => t.Text == "3 layers");
 
+        int beforeClear = pane.InvalidateCountForTest;
         pane.HeaderSummary = null;
 
+        Assert.True(pane.InvalidateCountForTest > beforeClear, "clearing the summary must repaint the header");
         Assert.DoesNotContain(PaintHeader(pane).Texts, t => t.Text == "3 layers");
     }
 
