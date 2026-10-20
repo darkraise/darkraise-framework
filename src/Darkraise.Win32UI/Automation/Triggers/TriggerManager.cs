@@ -45,6 +45,8 @@ public sealed class TriggerManager : IDisposable
     bool _disposed;
     int _waitCount;
     volatile bool _isWaiting;
+    volatile HashSet<object> _inScope = new(ReferenceEqualityComparer.Instance);
+    nint _foreground;
 
     // Autotext state
     readonly List<char> _typedChars = [];
@@ -204,6 +206,8 @@ public sealed class TriggerManager : IDisposable
             lock (_triggerLock)
             {
                 SyncHooks();
+                _foreground = _environment.Foreground();
+                RefreshScopes();
                 _loopAlive = true;
             }
         }
@@ -296,6 +300,8 @@ public sealed class TriggerManager : IDisposable
                     SyncHooks();
                     throw;
                 }
+                if (trigger is HotkeyTrigger { Scope: not null } or MouseTrigger { Scope: not null })
+                    RefreshScopes();
             },
             abandonOnTimeout: true
         );
@@ -405,7 +411,7 @@ public sealed class TriggerManager : IDisposable
         _winEventHook = null;
     }
 
-    bool OnKeyboardEvent(KeyboardHookData data)
+    internal bool OnKeyboardEvent(KeyboardHookData data)
     {
         if (Disabled)
             return false;
@@ -423,15 +429,16 @@ public sealed class TriggerManager : IDisposable
         // Check hotkey triggers (only on key down)
         if (!data.IsKeyUp)
         {
+            ModifierKeys? modifiers = null;
+            var inScope = _inScope;
             foreach (var trigger in hotkeySnapshot)
             {
-                if (!trigger.Enabled)
+                if (!trigger.Enabled || trigger.Key != data.Key)
                     continue;
-                if (trigger.Key != data.Key)
+                modifiers ??= _environment.Modifiers();
+                if (trigger.Modifiers != modifiers)
                     continue;
-                if (!ModifiersMatch(trigger.Modifiers))
-                    continue;
-                if (trigger.Scope is not null && !trigger.Scope.Matches(WindowHandle.Active))
+                if (trigger.Scope is not null && !inScope.Contains(trigger))
                     continue;
 
                 _actionQueue.Enqueue(trigger.Action);
@@ -542,7 +549,7 @@ public sealed class TriggerManager : IDisposable
         }
     }
 
-    bool OnMouseEvent(MouseHookData data)
+    internal bool OnMouseEvent(MouseHookData data)
     {
         if (Disabled)
             return false;
@@ -552,6 +559,8 @@ public sealed class TriggerManager : IDisposable
         lock (_triggerLock)
             mouseSnapshot = [.. _mouseTriggers];
 
+        ModifierKeys? modifiers = null;
+        var inScope = _inScope;
         foreach (var trigger in mouseSnapshot)
         {
             if (!trigger.Enabled)
@@ -562,14 +571,12 @@ public sealed class TriggerManager : IDisposable
                 case MouseTriggerEvent.Click when data.IsLeftDown && trigger.Button == MouseButton.Left:
                 case MouseTriggerEvent.Click when data.IsRightDown && trigger.Button == MouseButton.Right:
                 case MouseTriggerEvent.Click when data.IsMiddleDown && trigger.Button == MouseButton.Middle:
-                    if (ModifiersMatch(trigger.Modifiers))
+                    modifiers ??= _environment.Modifiers();
+                    if (trigger.Modifiers == modifiers && (trigger.Scope is null || inScope.Contains(trigger)))
                     {
-                        if (trigger.Scope is null || trigger.Scope.Matches(WindowHandle.Active))
-                        {
-                            _actionQueue.Enqueue(trigger.Action);
-                            if (!trigger.ShareEvent)
-                                blocked = true;
-                        }
+                        _actionQueue.Enqueue(trigger.Action);
+                        if (!trigger.ShareEvent)
+                            blocked = true;
                     }
                     break;
 
@@ -583,7 +590,8 @@ public sealed class TriggerManager : IDisposable
                     break;
 
                 case MouseTriggerEvent.Wheel when data.IsWheel:
-                    if (ModifiersMatch(trigger.Modifiers))
+                    modifiers ??= _environment.Modifiers();
+                    if (trigger.Modifiers == modifiers)
                     {
                         _actionQueue.Enqueue(trigger.Action);
                         if (!trigger.ShareEvent)
@@ -596,46 +604,93 @@ public sealed class TriggerManager : IDisposable
         return blocked;
     }
 
-    void OnWinEvent(uint eventType, nint hwnd, int idObject, int idChild)
+    internal void OnWinEvent(uint eventType, nint hwnd, int idObject, int idChild)
     {
-        if (Disabled || hwnd == 0)
+        // The hooked range also reports carets, cursors and other parts of windows; only whole windows matter here.
+        if (hwnd == 0 || idObject != NativeConstants.OBJID_WINDOW || idChild != NativeConstants.CHILDID_SELF)
             return;
 
-        var window = new WindowHandle(hwnd);
+        if (eventType == NativeConstants.EVENT_SYSTEM_FOREGROUND)
+            OnForegroundChanged(hwnd);
+        else if (eventType == NativeConstants.EVENT_OBJECT_NAMECHANGE && hwnd == _foreground)
+            RefreshScopes();
+
+        if (Disabled)
+            return;
 
         WindowTrigger[] windowSnapshot;
         lock (_triggerLock)
             windowSnapshot = [.. _windowTriggers];
 
+        var window = new WindowHandle(hwnd);
         foreach (var trigger in windowSnapshot)
         {
-            if (!trigger.Enabled)
-                continue;
-            if (!trigger.MatchesWindow(window))
+            if (!trigger.Enabled || !Fires(trigger.Event, eventType) || !trigger.MatchesWindow(window))
                 continue;
 
-            var shouldFire = (trigger.Event, eventType) switch
-            {
-                (WindowTriggerEvent.Active, NativeConstants.EVENT_SYSTEM_FOREGROUND) => true,
-                (WindowTriggerEvent.ActiveOnce, NativeConstants.EVENT_SYSTEM_FOREGROUND) => true,
-                (WindowTriggerEvent.ActiveCreated, NativeConstants.EVENT_SYSTEM_FOREGROUND) => true,
-                (WindowTriggerEvent.Visible, NativeConstants.EVENT_OBJECT_SHOW) => true,
-                (WindowTriggerEvent.VisibleOnce, NativeConstants.EVENT_OBJECT_SHOW) => true,
-                (WindowTriggerEvent.VisibleCreated, NativeConstants.EVENT_OBJECT_SHOW) => true,
-                (WindowTriggerEvent.NameChanged, NativeConstants.EVENT_OBJECT_NAMECHANGE) => true,
-                (WindowTriggerEvent.Destroyed, NativeConstants.EVENT_OBJECT_DESTROY) => true,
-                _ => false,
-            };
-
-            if (!shouldFire)
-                continue;
-
-            var capturedWindow = window;
-            _actionQueue.Enqueue(() => trigger.Action(capturedWindow));
+            _actionQueue.Enqueue(() => trigger.Action(window));
 
             if (trigger.Event is WindowTriggerEvent.ActiveOnce or WindowTriggerEvent.VisibleOnce)
                 trigger.Enabled = false;
         }
+    }
+
+    static bool Fires(WindowTriggerEvent triggerEvent, uint eventType) =>
+        (triggerEvent, eventType) switch
+        {
+            (WindowTriggerEvent.Active, NativeConstants.EVENT_SYSTEM_FOREGROUND) => true,
+            (WindowTriggerEvent.ActiveOnce, NativeConstants.EVENT_SYSTEM_FOREGROUND) => true,
+            (WindowTriggerEvent.ActiveCreated, NativeConstants.EVENT_SYSTEM_FOREGROUND) => true,
+            (WindowTriggerEvent.Visible, NativeConstants.EVENT_OBJECT_SHOW) => true,
+            (WindowTriggerEvent.VisibleOnce, NativeConstants.EVENT_OBJECT_SHOW) => true,
+            (WindowTriggerEvent.VisibleCreated, NativeConstants.EVENT_OBJECT_SHOW) => true,
+            (WindowTriggerEvent.NameChanged, NativeConstants.EVENT_OBJECT_NAMECHANGE) => true,
+            (WindowTriggerEvent.Destroyed, NativeConstants.EVENT_OBJECT_DESTROY) => true,
+            _ => false,
+        };
+
+    internal void OnForegroundChanged(nint hwnd)
+    {
+        _foreground = hwnd;
+        RefreshScopes();
+    }
+
+    // Runs on the message thread. TriggerScope.Matches reads window text and looks the process up, which is too slow
+    // for a hook callback: Windows removes a low-level hook whose callback keeps exceeding LowLevelHooksTimeout.
+    void RefreshScopes()
+    {
+        HotkeyTrigger[] hotkeys;
+        MouseTrigger[] mice;
+        lock (_triggerLock)
+        {
+            hotkeys = [.. _hotkeyTriggers];
+            mice = [.. _mouseTriggers];
+        }
+
+        var window = new WindowHandle(_foreground);
+        var inScope = new HashSet<object>(ReferenceEqualityComparer.Instance);
+        foreach (var trigger in hotkeys)
+        {
+            if (trigger.Scope is { } scope && scope.Matches(window))
+                inScope.Add(trigger);
+        }
+        foreach (var trigger in mice)
+        {
+            if (trigger.Scope is { } scope && scope.Matches(window))
+                inScope.Add(trigger);
+        }
+        _inScope = inScope;
+    }
+
+    internal int DrainActionsForTest()
+    {
+        var count = 0;
+        while (_actionQueue.TryDequeue(out var action))
+        {
+            SafeExecute(action);
+            count++;
+        }
+        return count;
     }
 
     void ExecuteAction(Action action)
@@ -657,33 +712,6 @@ public sealed class TriggerManager : IDisposable
         {
             AutomationFaults.Report("Trigger action", ex);
         }
-    }
-
-    /// <summary>
-    /// Checks if the currently pressed modifiers match the required modifiers.
-    /// Uses strict matching: required modifiers must be pressed, unrequired modifiers must not be pressed.
-    /// </summary>
-    static bool ModifiersMatch(ModifierKeys required)
-    {
-        if (required == ModifierKeys.None)
-        {
-            // None means no modifiers should be pressed
-            return !Keyboard.IsPressed(KeyCode.Control)
-                && !Keyboard.IsPressed(KeyCode.Shift)
-                && !Keyboard.IsPressed(KeyCode.Alt)
-                && !Keyboard.IsPressed(KeyCode.LWin)
-                && !Keyboard.IsPressed(KeyCode.RWin);
-        }
-
-        var ctrlRequired = (required & ModifierKeys.Ctrl) != 0;
-        var shiftRequired = (required & ModifierKeys.Shift) != 0;
-        var altRequired = (required & ModifierKeys.Alt) != 0;
-        var winRequired = (required & ModifierKeys.Win) != 0;
-
-        return ctrlRequired == Keyboard.IsPressed(KeyCode.Control)
-            && shiftRequired == Keyboard.IsPressed(KeyCode.Shift)
-            && altRequired == Keyboard.IsPressed(KeyCode.Alt)
-            && winRequired == (Keyboard.IsPressed(KeyCode.LWin) || Keyboard.IsPressed(KeyCode.RWin));
     }
 
     static bool IsAtEdge(Types.AutoPoint pos, ScreenEdge edge)
