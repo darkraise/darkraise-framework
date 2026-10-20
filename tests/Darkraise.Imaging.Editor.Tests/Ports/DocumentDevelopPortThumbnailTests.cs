@@ -46,6 +46,8 @@ public sealed class DocumentDevelopPortThumbnailTests
         Assert.True(thumb.HasContent);
         Assert.Equal(32, thumb.Width);
         Assert.Equal(32, thumb.Height);
+        // White stays white at the defaults; one stop down it no longer is, and the session's own picture is untouched
+        // by asking.
         Assert.Equal(255, plain.Bgra.Span[0]);
         Assert.True(thumb.Bgra.Span[0] < 255, $"the thumbnail is not darker than the white source: {thumb.Bgra.Span[0]}");
         Assert.Equal(DevelopParameters.Defaults, port.Current);
