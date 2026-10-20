@@ -438,7 +438,13 @@ internal partial interface IDWriteTextLayout : IDWriteTextFormat
 
     // 37. HitTestPoint(pointX, pointY, isTrailingHit, isInside, hitTestMetrics)
     [PreserveSig]
-    int HitTestPoint(float pointX, float pointY, out int isTrailingHit, out int isInside, out DWRITE_HIT_TEST_METRICS hitTestMetrics);
+    int HitTestPoint(
+        float pointX,
+        float pointY,
+        out int isTrailingHit,
+        out int isInside,
+        out DWRITE_HIT_TEST_METRICS hitTestMetrics
+    );
 
     // 38. HitTestTextPosition(textPosition, isTrailingHit, pointX, pointY, hitTestMetrics)
     [PreserveSig]
