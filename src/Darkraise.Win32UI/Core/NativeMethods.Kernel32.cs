@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 
 namespace Darkraise.Win32UI.Core;
 
@@ -21,6 +22,14 @@ internal static partial class NativeMethods
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool QueryFullProcessImageNameW(nint hProcess, uint dwFlags, char[] lpExeName, ref uint lpdwSize);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    internal static extern uint GetFinalPathNameByHandleW(
+        SafeFileHandle hFile,
+        char[] lpszFilePath,
+        uint cchFilePath,
+        uint dwFlags
+    );
 
     [DllImport("kernel32.dll")]
     internal static extern uint GetCurrentThreadId();
