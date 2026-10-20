@@ -304,6 +304,24 @@ public sealed class ImageEditorWorkspaceTests
     }
 
     [Fact]
+    public async Task EnteringDevelopFromCanvasOnly_BringsTheChromeBack()
+    {
+        await using var h = new EditorTestHost();
+        var registry = new FakeEditorDocuments();
+        var workspace = h.AddWorkspace(registry);
+        await h.OpenAsync(MinimalHostTests.Fixture(), registry);
+        workspace.ScreenMode = EditorScreenMode.CanvasOnly;
+
+        await workspace.Commands.InvokeAsync(CommandId.EnterDevelop);
+        await workspace.DevelopSessions.DrainForTest();
+
+        Assert.Equal(EditorScreenMode.Standard, workspace.ScreenMode);
+        Assert.True(workspace.Rail.Root.Visible);
+        Assert.True(workspace.Options.Root.Visible);
+        Assert.True(workspace.Panels.Pane.Visible);
+    }
+
+    [Fact]
     public async Task TogglePanels_HidesThePanelsInEitherMode_AndBringsThemBack()
     {
         await using var h = new EditorTestHost();
