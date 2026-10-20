@@ -56,14 +56,17 @@ public class CommandPaletteTests
         public CommandPaletteOverlay Overlay => Palette.OverlayForTest!;
     }
 
-    private static Host Open(params CommandPaletteItem[] items)
+    private static Host Open(params CommandPaletteItem[] items) => OpenWith(new StaticSource(items));
+
+    private static Host OpenWith(StaticSource source, params ICommandPaletteSource[] extraSources)
     {
         var window = new Window { IsVisualNode = true };
         var router = new InputRouter(window);
         window.SetInputRouterForTest(router);
-        var source = new StaticSource(items);
         var palette = new CommandPalette { PostToUi = action => action() };
         palette.Sources.Add(source);
+        foreach (var extra in extraSources)
+            palette.Sources.Add(extra);
         palette.Open(window);
         palette.OverlayForTest!.ArrangeOverride(new Rectangle(0, 0, 1000, 700));
         return new Host(palette, window, router, source);
@@ -91,18 +94,11 @@ public class CommandPaletteTests
     [Fact]
     public void ThePlaceholderFollowsTheActiveSource()
     {
-        var window = new Window { IsVisualNode = true };
-        var router = new InputRouter(window);
-        window.SetInputRouterForTest(router);
-        var palette = new CommandPalette { PostToUi = action => action() };
-        palette.Sources.Add(new StaticSource(Items("Save")));
-        palette.Sources.Add(new PrefixedSource());
-        palette.Open(window);
-        var overlay = palette.OverlayForTest!;
-        overlay.ArrangeOverride(new Rectangle(0, 0, 1000, 700));
+        var host = OpenWith(new StaticSource(Items("Save")), new PrefixedSource());
+        var overlay = host.Overlay;
 
         Assert.Equal("Type a command", overlay.Search.Placeholder);
-        Assert.Same(overlay.Search, router.FocusedControl);
+        Assert.Same(overlay.Search, host.Router.FocusedControl);
         Assert.True(overlay.Search.PlaceholderVisible);
 
         Type(overlay, ">");
