@@ -1097,7 +1097,8 @@ public class ToolOptionsBarViewTests
     private static void ReleaseScrub(ScrubField field) =>
         CallScrub(field, "OnMouseUp", [typeof(MouseButton), typeof(int), typeof(int)], MouseButton.Left, 60, 10);
 
-    private static void EscapeScrub(ScrubField field) => CallScrub(field, "KeyDownForTest", [typeof(int), typeof(bool)], 0x1B, false);
+    private static void EscapeScrub(ScrubField field) =>
+        CallScrub(field, "KeyDownForTest", [typeof(int), typeof(bool)], 0x1B, false);
 
     // SegmentedControl keeps its segments' icons and tips private to Win32UI.
     private static List<T> SegmentList<T>(SegmentedControl control, string field) =>
