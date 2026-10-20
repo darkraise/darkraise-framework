@@ -8,8 +8,6 @@ using Darkraise.Win32UI.Theming;
 
 namespace Darkraise.Imaging.Editor.Canvas;
 
-using Color = Darkraise.Win32UI.Graphics.Color;
-
 public enum RulerOrientation : byte
 {
     Horizontal,

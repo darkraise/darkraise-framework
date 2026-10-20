@@ -139,7 +139,7 @@ internal static class BrushPickerView
 internal sealed class BrushStrokePreview : Control
 {
     private const float EdgeInset = 2f;
-    private const byte HaloAlpha = 70;
+    internal const byte HaloAlpha = 70;
 
     private readonly BrushOptionsViewModel _options;
 
@@ -194,6 +194,9 @@ internal sealed class BrushTipSwatch : Control
 {
     private const double MatchTolerance = 0.005;
 
+    // Keeps the disc clear of the 2 px focus ring drawn along the swatch's edge.
+    private const float DiscInset = 3f;
+
     private readonly BrushOptionsViewModel _options;
     private readonly double _hardness;
     private readonly Action _apply;
@@ -225,13 +228,13 @@ internal sealed class BrushTipSwatch : Control
 
     internal void PaintForTest(IDrawingContext ctx, Rectangle contentArea)
     {
-        float radius = MathF.Min(contentArea.Width, contentArea.Height) / 2f - 3f;
+        float radius = MathF.Min(contentArea.Width, contentArea.Height) / 2f - DiscInset;
         if (radius <= 0)
             return;
         float cx = contentArea.X + contentArea.Width / 2f;
         float cy = contentArea.Y + contentArea.Height / 2f;
         var ink = Tokens.Foreground;
-        ctx.FillEllipse(cx - radius, cy - radius, radius * 2, radius * 2, ink.WithAlpha(70));
+        ctx.FillEllipse(cx - radius, cy - radius, radius * 2, radius * 2, ink.WithAlpha(BrushStrokePreview.HaloAlpha));
         float core = radius * (float)_hardness;
         if (core >= 0.5f)
             ctx.FillEllipse(cx - core, cy - core, core * 2, core * 2, ink);
