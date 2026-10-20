@@ -105,6 +105,36 @@ public sealed class FrameAnalysisDeliveryTests
     }
 
     [Fact]
+    public void ADispatchThatThrows_GivesItsBufferBack_AndTheNextShownFrameIsMeasured()
+    {
+        var posted = new Queue<Action>();
+        var source = new FakeFrameSource();
+        var seen = new List<FrameAnalysisResult>();
+        using var pump = NewPump(source, posted, seen);
+        bool refuse = true;
+        pump.AnalyseOnForTest = run =>
+        {
+            if (refuse)
+            {
+                refuse = false;
+                throw new InvalidOperationException("the analysis thread could not start");
+            }
+            posted.Enqueue(run);
+        };
+
+        source.Emit(Frame(30));
+        Assert.Throws<InvalidOperationException>(() => posted.Dequeue()()); // the drain, whose dispatch throws
+        Assert.Equal(0, pump.BuffersOutstandingForTest);
+
+        source.Emit(Frame(40));
+        DrainAll(posted);
+
+        var result = Assert.Single(seen);
+        Assert.Equal(1, result.R[40]);
+        Assert.Equal(0, pump.BuffersOutstandingForTest);
+    }
+
+    [Fact]
     public void WithNothingRequested_NoFrameIsCopiedOrMeasured()
     {
         var posted = new Queue<Action>();
