@@ -419,6 +419,38 @@ public sealed class CanvasControlTests
         Assert.Equal(1, toggles);
     }
 
+    [Fact]
+    public void HoldingTab_TogglesThePanelsOnce_UntilItIsReleased()
+    {
+        using var canvas = NewCanvas();
+        int toggles = 0;
+        canvas.TogglePanels = () => toggles++;
+
+        Assert.True(canvas.HandleKeyDown(CanvasControl.TabKeyCode));
+        Assert.True(canvas.HandleKeyDown(CanvasControl.TabKeyCode)); // auto-repeat, still swallowed
+        Assert.True(canvas.HandleKeyDown(CanvasControl.TabKeyCode));
+        Assert.Equal(1, toggles);
+
+        canvas.HandleKeyUp(CanvasControl.TabKeyCode);
+        Assert.True(canvas.HandleKeyDown(CanvasControl.TabKeyCode));
+        Assert.Equal(2, toggles);
+    }
+
+    [Fact]
+    public void FocusLeavingWithTabHeld_DoesNotEatTheNextPress()
+    {
+        using var canvas = NewCanvas();
+        int toggles = 0;
+        canvas.TogglePanels = () => toggles++;
+        canvas.HandleKeyDown(CanvasControl.TabKeyCode);
+
+        canvas.HandleLostFocus();
+        canvas.HandleGotFocus();
+        canvas.HandleKeyDown(CanvasControl.TabKeyCode);
+
+        Assert.Equal(2, toggles);
+    }
+
     [Theory]
     [InlineData(KeyModifiers.Ctrl)]
     [InlineData(KeyModifiers.Alt)]
@@ -458,6 +490,7 @@ public sealed class CanvasControlTests
         Assert.True(workspace.Canvas.HandleKeyDown(CanvasControl.TabKeyCode));
         Assert.True(workspace.PanelsHidden);
         Assert.False(workspace.Panels.Pane.Visible);
+        workspace.Canvas.HandleKeyUp(CanvasControl.TabKeyCode);
 
         Assert.True(workspace.Canvas.HandleKeyDown(CanvasControl.TabKeyCode));
         Assert.False(workspace.PanelsHidden);
