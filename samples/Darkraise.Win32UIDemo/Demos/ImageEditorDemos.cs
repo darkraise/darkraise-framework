@@ -206,14 +206,7 @@ internal static class ImageEditorDemos
                 },
             }
         ),
-        (
-            "Mono",
-            DevelopPresetGroups.Presence,
-            DevelopParameters.Defaults with
-            {
-                Presence = new() { Saturation = -100 },
-            }
-        ),
+        ("Mono", DevelopPresetGroups.Presence, DevelopParameters.Defaults with { Presence = new() { Saturation = -100 } }),
     ];
 
     // The repository keeps no image assets, so the sample picture is written once per run: a 24-bit bottom-up
