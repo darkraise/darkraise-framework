@@ -173,6 +173,23 @@ public sealed class PropertiesPanelFooterTests
     }
 
     [Fact]
+    public void DisposingThePanel_StopsListeningToTheLayerRows()
+    {
+        var layers = new FakeLayerTreeSource();
+        var footer = new PropertiesFooter(new LayerActions(_ => { }, _ => true), layers, _ => Task.CompletedTask);
+        var view = PropertiesPanelView.Attach(
+            new Panel(),
+            new PropertiesPanelViewModel(new FakeScrubPort(), new FakeHistogramPort()),
+            footer
+        );
+        Assert.True(layers.HasSubscribers);
+
+        view.Dispose();
+
+        Assert.False(layers.HasSubscribers);
+    }
+
+    [Fact]
     public async Task Reset_PutsTheDefaultsBack_AsOneEntry()
     {
         var rig = Open();
