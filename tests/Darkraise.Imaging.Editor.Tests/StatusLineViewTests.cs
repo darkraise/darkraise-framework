@@ -62,6 +62,41 @@ public sealed class StatusLineViewTests
     }
 
     [Fact]
+    public void AReleasedChipStrokesItsOutlineInsideItsBox_AndAHeldOneFillsInstead()
+    {
+        var status = new EditorStatus();
+        var line = StatusLineView.Build(status);
+        var chip = StatusLineView.ChipsForTest(line)[0];
+        var area = new Rectangle(0, 0, 40, EditorMetrics.ChipSize);
+
+        var released = new RecordingDrawingContext();
+        chip.Paint(released, area);
+
+        Assert.Equal(
+            new RecordingDrawingContext.Outline(0.5f, 0.5f, 39f, EditorMetrics.ChipSize - 1, ThemeManager.Current.ForegroundSubtle, 1f),
+            Assert.Single(released.RoundedOutlines)
+        );
+        Assert.Empty(released.RoundedFills);
+
+        status.Modifiers = KeyModifiers.Shift;
+        var held = new RecordingDrawingContext();
+        chip.Paint(held, area);
+
+        Assert.Empty(held.RoundedOutlines);
+        Assert.Equal(
+            new RecordingDrawingContext.RoundedFill(
+                0f,
+                0f,
+                40f,
+                EditorMetrics.ChipSize,
+                ThemeManager.Current.RadiusSm,
+                ThemeManager.Current.SelectionFill
+            ),
+            Assert.Single(held.RoundedFills)
+        );
+    }
+
+    [Fact]
     public void TheHintFollowsTheStatus_UntilTheLineIsDetached()
     {
         var status = new EditorStatus();
