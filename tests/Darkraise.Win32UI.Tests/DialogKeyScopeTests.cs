@@ -255,10 +255,11 @@ public class DialogKeyScopeTests
     public void InsideANonDismissibleDrawer_EscapeStopsAtTheDrawer()
     {
         var (window, router) = Wire();
-        var (drawer, _) = OpenDrawer(window, router, dismissible: false);
+        var (drawer, inner) = OpenDrawer(window, router, dismissible: false);
 
         Assert.False(router.HandleKeyDown(VkEscape));
 
+        Assert.Equal(new[] { VkEscape }, inner.Keys);
         Assert.True(drawer.IsOpen);
         Assert.Empty(window.Keys);
     }
