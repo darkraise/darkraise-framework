@@ -333,7 +333,7 @@ public partial class Window : ContainerControl
                 return;
             _title = value ?? "";
             if (Handle != IntPtr.Zero)
-                NativeMethods.SendMessageString(Handle, NativeConstants.WM_SETTEXT, IntPtr.Zero, _title);
+                NativeMethods.SendMessage(Handle, NativeConstants.WM_SETTEXT, IntPtr.Zero, _title);
         }
     }
 
