@@ -239,6 +239,18 @@ public class CollapsibleSummaryTests
     }
 
     [Fact]
+    public void ClearingTheSummaryContent_RestoresAHitTestTransparentFlagItCameWith()
+    {
+        var pane = new Collapsible { Title = "Color" };
+        var transparent = new Probe(10, 10) { IsHitTestTransparent = true };
+
+        pane.HeaderSummaryContent = transparent;
+        pane.HeaderSummaryContent = null;
+
+        Assert.True(transparent.IsHitTestTransparent);
+    }
+
+    [Fact]
     public void SummaryContent_IsSeatedInTheHeaderStrip_InboardOfTheChevron_AndBoundsTheTitle()
     {
         var swatch = new Probe(40, 12);
