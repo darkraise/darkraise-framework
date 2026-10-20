@@ -490,16 +490,23 @@ public class SegmentedControl : Control
             return;
 
         var box = LocalContentBox();
-        int newHover;
-        if (Orientation == Orientation.Vertical)
+        int localX = x - box.X;
+        int localY = y - box.Y;
+        int newHover = -1;
+        // The segments paint inside the content box only, so a point in the Padding or border is over none of them.
+        // Inside the box, Math.Min hands the integer-division remainder at the far edge to the last segment.
+        if (localX >= 0 && localX < box.Width && localY >= 0 && localY < box.Height)
         {
-            int segH = box.Height / _items.Count;
-            newHover = segH > 0 ? Math.Clamp((y - box.Y) / segH, 0, _items.Count - 1) : -1;
-        }
-        else
-        {
-            int segW = box.Width / _items.Count;
-            newHover = segW > 0 ? Math.Clamp((x - box.X) / segW, 0, _items.Count - 1) : -1;
+            if (Orientation == Orientation.Vertical)
+            {
+                int segH = box.Height / _items.Count;
+                newHover = segH > 0 ? Math.Min(localY / segH, _items.Count - 1) : -1;
+            }
+            else
+            {
+                int segW = box.Width / _items.Count;
+                newHover = segW > 0 ? Math.Min(localX / segW, _items.Count - 1) : -1;
+            }
         }
 
         if (newHover != _hoveredIndex)

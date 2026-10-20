@@ -491,4 +491,50 @@ public class SegmentedControlTests
         Assert.Equal(plain.Width + 60, padded.Width);
         Assert.Equal(plain.Height + 9, padded.Height);
     }
+
+    [Theory]
+    [InlineData(Orientation.Horizontal, 30, 22)] // the left padding, on the segment row
+    [InlineData(Orientation.Horizontal, 150, 1)] // the top padding, above segment B
+    [InlineData(Orientation.Vertical, 60, 30)] // the top padding, above segment A
+    public void Padding_APressInThePadding_SelectsNothing(Orientation orientation, int x, int y)
+    {
+        bool vertical = orientation == Orientation.Vertical;
+        var seg = ThreeItems(orientation, vertical ? new Padding(4, 60, 4, 0) : new Padding(60, 4, 0, 4));
+        Render(seg, vertical ? 120 : 300, vertical ? 300 : 44);
+        seg.SelectedIndex = 2;
+
+        seg.OnMouseMove(x, y);
+        seg.OnClick();
+
+        Assert.Equal(2, seg.SelectedIndex);
+    }
+
+    [Fact]
+    public void ThePixelsLeftOverByTheSegmentDivision_BelongToTheLastSegment()
+    {
+        var seg = ThreeItems(Orientation.Horizontal, new Padding(0));
+        Render(seg, 301, 36); // three 100 px segments and one pixel left over at the right edge
+        seg.SelectedIndex = 0;
+
+        seg.OnMouseMove(300, 18);
+        seg.OnClick();
+
+        Assert.Equal(2, seg.SelectedIndex);
+    }
+
+    [Fact]
+    public void PaddingAndABorder_APressAtThePaintedFirstSegmentsRightEnd_SelectsIt()
+    {
+        var seg = ThreeItems(Orientation.Horizontal, new Padding(60, 4, 0, 4));
+        seg.BorderThickness = new BorderThickness(20f);
+        var ctx = Render(seg, 300, 68); // content box (80, 24, 200, 20): 66 px segments
+        seg.SelectedIndex = 2;
+
+        var a = Assert.Single(ctx.Texts, t => t.Text == "A");
+        Assert.Equal(80f, a.X);
+        seg.OnMouseMove((int)(a.X + a.W) - 2, (int)(a.Y + a.H / 2f));
+        seg.OnClick();
+
+        Assert.Equal(0, seg.SelectedIndex);
+    }
 }
