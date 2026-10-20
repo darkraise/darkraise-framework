@@ -438,20 +438,27 @@ public sealed class FrameAnalysisDeliveryTests
         };
         var gate = new object();
 
-        Parallel.For(
-            0,
-            400,
-            i =>
-            {
-                var payload = Frame((byte)(i % 256));
-                payloads.Add(payload);
-                source.Emit(payload);
-                lock (gate)
-                    DrainAll(posted);
-            }
-        );
-        DrainAll(posted);
-        pump.Dispose();
+        try
+        {
+            Parallel.For(
+                0,
+                400,
+                i =>
+                {
+                    var payload = Frame((byte)(i % 256));
+                    payloads.Add(payload);
+                    source.Emit(payload);
+                    lock (gate)
+                        DrainAll(posted);
+                }
+            );
+            DrainAll(posted);
+        }
+        finally
+        {
+            // The real worker runs here, so a failure above must still stop its thread.
+            pump.Dispose();
+        }
 
         Assert.Equal(400, payloads.Count);
         Assert.All(payloads, p => Assert.Equal(1, p.DisposeCount));
