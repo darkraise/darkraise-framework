@@ -2220,21 +2220,34 @@ public sealed class ImageEditorWorkspace : IDisposable
             undo.Push(layersPanelAttachment.Dispose);
 
             // Spec §6.3: a size change reaches the open document's rows and renders at once, wherever it was written.
-            // The last applied size is remembered, so any other settings write does no work.
-            var appliedThumbnailSize = host.Settings.Current.LayerThumbnailSize;
+            // The last posted size is remembered, so any other settings write does no work. Changed is raised on the
+            // writing thread and two writers' posts can reach the UI thread in either order, so the writer and the post
+            // both read the setting under one lock, and the post applies the size current when it runs.
+            var thumbnailSizeGate = new Lock();
+            var postedThumbnailSize = host.Settings.Current.LayerThumbnailSize;
+            void ApplyCurrentThumbnailSize()
+            {
+                LayerThumbnailSize size;
+                lock (thumbnailSizeGate)
+                {
+                    size = host.Settings.Current.LayerThumbnailSize;
+                    postedThumbnailSize = size;
+                }
+                if (layersModel is { } model)
+                    model.ThumbnailMaxSize = LayersPanelViewModel.ThumbnailMaxSizeFor(size);
+                if (layersViewAttachment is { } view)
+                    LayersPanelView.SetThumbnailSize(view, size);
+            }
             void OnLayerThumbnailSettingChanged(object? sender, EventArgs e)
             {
-                var size = host.Settings.Current.LayerThumbnailSize;
-                if (size == appliedThumbnailSize)
-                    return;
-                appliedThumbnailSize = size;
-                postToUi(() =>
+                lock (thumbnailSizeGate)
                 {
-                    if (layersModel is { } model)
-                        model.ThumbnailMaxSize = LayersPanelViewModel.ThumbnailMaxSizeFor(size);
-                    if (layersViewAttachment is { } view)
-                        LayersPanelView.SetThumbnailSize(view, size);
-                });
+                    var size = host.Settings.Current.LayerThumbnailSize;
+                    if (size == postedThumbnailSize)
+                        return;
+                    postedThumbnailSize = size;
+                }
+                postToUi(ApplyCurrentThumbnailSize);
             }
             host.Settings.Changed += OnLayerThumbnailSettingChanged;
             var layerThumbnailSettingAttachment = new Attachment(() => host.Settings.Changed -= OnLayerThumbnailSettingChanged);

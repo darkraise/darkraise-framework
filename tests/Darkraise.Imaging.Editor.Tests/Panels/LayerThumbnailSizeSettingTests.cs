@@ -1,6 +1,10 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
+using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Panels;
+using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Editor.Testing.Fakes;
+using Darkraise.Imaging.Formats.Dcp;
 using Darkraise.Win32UI.Controls;
 using Xunit;
 
@@ -196,5 +200,77 @@ public sealed class LayerThumbnailSizeSettingTests
 
         settings.Update(s => s with { LayerThumbnailSize = LayerThumbnailSize.Large });
         Assert.Equal(afterTheChange, posted.Count);
+    }
+
+    [Fact]
+    public async Task PostsLandingInEitherOrder_LeaveTheRowsAtTheCurrentSize()
+    {
+        var settings = new CountingSettingsStore();
+        var posted = new ConcurrentQueue<Action>();
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
+        using var window = new Window();
+        var host = new EditorHost
+        {
+            Settings = settings,
+            ReportError = _ => { },
+            ReportWarning = _ => { },
+            PickExportPath = (_, _, _) => Task.FromResult<string?>(null),
+            DialogHost = () => window,
+            PerformLayout = () => { },
+            FocusedControl = () => null,
+            IsModalOpen = () => false,
+            Post = posted.Enqueue,
+        };
+        using var session = ImageEditorSession.Create(
+            engine,
+            host,
+            new EditorSessionOptions
+            {
+                Clipboard = new ClipboardService(new FakeClipboardTransport(), new FakeClipboardPort()),
+                Features = EditorFeatures.All & ~EditorFeatures.Develop,
+            }
+        );
+        var port = new EngineDocumentOpenPort(engine, action => action(), () => Task.FromResult(new CameraProfileStore([])));
+        var opened = await port.OpenAsync(MinimalHostTests.Fixture(), null, TestContext.Current.CancellationToken);
+        await using var document = new EditorDocument(
+            opened.Surface,
+            "source.png",
+            MinimalHostTests.Fixture(),
+            source: null,
+            post: action => action()
+        );
+        var documents = new FakeEditorDocuments();
+        using var workspace = new ImageEditorWorkspace(session, documents);
+        documents.ActiveChanged += (_, _) => workspace.ActiveDocument = documents.Active;
+        documents.Add(document);
+        Drain(posted);
+        Assert.Equal(EditorMetrics.LayerRowMedium, LayersPanelView.NodeHeightForTest(workspace.Panels.LayersHost));
+
+        settings.Update(s => s with { LayerThumbnailSize = LayerThumbnailSize.Large });
+        settings.Update(s => s with { LayerThumbnailSize = LayerThumbnailSize.Small });
+        // What two writers on two threads can produce: their posts reach the UI thread in the opposite order.
+        var landed = new List<Action>();
+        while (posted.TryDequeue(out var post))
+            landed.Add(post);
+        landed.Reverse();
+        foreach (var post in landed)
+            post();
+        Drain(posted);
+
+        Assert.Equal(EditorMetrics.ThumbRenderSmall, workspace.LayersModelForTest!.ThumbnailMaxSize);
+        Assert.Equal(EditorMetrics.LayerRowSmall, LayersPanelView.NodeHeightForTest(workspace.Panels.LayersHost));
+    }
+
+    private static void Drain(ConcurrentQueue<Action> posted)
+    {
+        for (int round = 0; !posted.IsEmpty; round++)
+        {
+            Assert.True(round < 100, "the posted work kept posting more");
+            int count = posted.Count;
+            for (int i = 0; i < count && posted.TryDequeue(out var action); i++)
+                action();
+        }
     }
 }
