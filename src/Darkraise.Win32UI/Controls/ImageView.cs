@@ -579,10 +579,23 @@ public class ImageView : Control
     {
         if (HasExplicitWidth && HasExplicitHeight)
             return new Size(AuthoredWidth, AuthoredHeight);
+
+        // The picture is drawn into the content box, so the aspect belongs to it: take the border and Padding off the
+        // authored side, scale, and put them back on the free side.
+        var insets = InflateByBoxInsets(new Size(0, 0));
         if (HasExplicitWidth)
-            return new Size(AuthoredWidth, HasImage ? (int)MathF.Round(AuthoredWidth * _imgH / (float)_imgW) : AuthoredWidth);
+            return new Size(
+                AuthoredWidth,
+                HasImage ? Scaled(AuthoredWidth - insets.Width, _imgH, _imgW) + insets.Height : AuthoredWidth
+            );
         if (HasExplicitHeight)
-            return new Size(HasImage ? (int)MathF.Round(AuthoredHeight * _imgW / (float)_imgH) : AuthoredHeight, AuthoredHeight);
+            return new Size(
+                HasImage ? Scaled(AuthoredHeight - insets.Height, _imgW, _imgH) + insets.Width : AuthoredHeight,
+                AuthoredHeight
+            );
         return available;
     }
+
+    private static int Scaled(int contentSide, int numerator, int denominator) =>
+        (int)MathF.Round(Math.Max(0, contentSide) * numerator / (float)denominator);
 }
