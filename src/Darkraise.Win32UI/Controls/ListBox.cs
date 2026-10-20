@@ -697,7 +697,11 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
         if (hoverChanged)
             Invalidate();
 
-        int newHovered = _scrollbar.IsHovered ? -1 : ItemIndexAt(y);
+        // The rows are painted inside the content box, so the side Padding and the border hover no row; a click
+        // selects the hovered row, so this is also what keeps a click there from selecting one.
+        var box = LocalContentBox();
+        bool overRows = x >= box.X && x < box.X + box.Width;
+        int newHovered = _scrollbar.IsHovered || !overRows ? -1 : ItemIndexAt(y);
 
         Cursor =
             IsInsideRowEditor(x, y) ? CursorType.IBeam
