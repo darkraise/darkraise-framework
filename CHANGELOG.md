@@ -488,6 +488,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Darkraise.Win32UI`: a `ModalDialog` measured before it had a size reordered its close button while the pass was
   enumerating its children, which threw "Collection was modified" when a `ColorPicker` was built during the first
   measure; the close button now stays last as children are added.
+- `ScreenCapture.CaptureWindow` with `CaptureOptions.PrintWindow` returns `ImageData.Empty` when the copy out of the
+  printed window fails, instead of an image of unfilled pixels.
 - `UIElement.ScrollIntoView` gives the element the focus (`SELFLAG_TAKEFOCUS`, 0x1), which a list or tree scrolls
   to. It sent 0x10, `SELFLAG_REMOVESELECTION`, under the name `SELFLAG_EXTENDSELECTION`, so a list item lost its
   selection instead of scrolling into view.
