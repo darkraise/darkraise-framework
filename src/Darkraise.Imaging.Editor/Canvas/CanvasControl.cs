@@ -245,6 +245,8 @@ public sealed partial class CanvasControl : Control, IFrameTickable
                 return;
             _compareCapture = value;
             // A new capture counts its revisions from one again, so the old one's upload would pass for the new frame.
+            // Released rather than only marked stale, so a capture cleared at a session's end leaves no GPU bitmap
+            // behind (editor spec §6.5: compare costs nothing otherwise).
             ReleaseBeforeBitmap();
             OnCompareLayoutChanged(repaint: value is not null);
         }
@@ -339,7 +341,9 @@ public sealed partial class CanvasControl : Control, IFrameTickable
             catch (ObjectDisposedException)
             {
                 // The session clears the capture as its document closes; no engine is left to re-spec, and the
-                // canvas is about to show another document.
+                // canvas is about to show another document. RespecViewport recorded the new size in _specViewport
+                // before the engine refused, so this layout is not retried; the repoint that follows re-specs from
+                // scratch, since Release clears _specViewport.
             }
             return;
         }
@@ -1129,7 +1133,8 @@ public sealed partial class CanvasControl : Control, IFrameTickable
 
         if (Driver is not { } tool)
             return false;
-        var modifiers = Modifiers.Current;
+        // The same probe the Tab check reads through HeldModifiers; outside a test it is Modifiers.Current.
+        var modifiers = ModifierProbe();
         bool hadOverlay = tool.PaintsOverlay;
         bool handled = tool.HandleKey(
             new KeyChord(
@@ -1427,6 +1432,9 @@ public sealed partial class CanvasControl : Control, IFrameTickable
             _workspace = value;
             if (value is not null)
                 value.PropertyChanged += OnWorkspacePropertyChanged;
+            // DevelopSessionCoordinator clears CompareCapture before the host repoints the canvas, and that detach
+            // cancels the capture's debounce. A host that repointed first would have this re-spec invalidate, and so
+            // re-arm, the outgoing document's capture.
             RespecViewport();
             Invalidate();
         }
@@ -1674,6 +1682,10 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         if (size.Width <= 0 || size.Height <= 0)
             return;
 
+        // Side by side paints the left pane's surround and checkerboard through here too, without the after frame.
+        if (!drawFrame)
+            return;
+
         // A bitmap belongs to the device that allocated it, and handing one to a foreign context fails
         // at EndDraw, where Direct2D discards the whole batch including the checkerboard already in it —
         // the window comes back black, not merely bare. Skip the draw and keep the bitmap: ownership is
@@ -1681,10 +1693,6 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         // through the same instance), so a live context never fails this check. Only the transient
         // manager-less offscreen ones do, and the next live paint draws normally. Reallocating instead
         // would destroy the live bitmap and then throw, since those contexts refuse to allocate at all.
-        // Side by side paints the left pane's surround and checkerboard through here too, without the after frame.
-        if (!drawFrame)
-            return;
-
         if (_bitmap is { } owned && !ctx.CanDrawRetainedBitmap(owned))
         {
             PaintPresentedCopy(ctx, viewport, workspace);
@@ -1854,6 +1862,11 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     internal void PaintForegroundForTest(IDrawingContext ctx, Rectangle contentArea) => OnPaintForeground(ctx, contentArea);
 
     internal void PaintContentForTest(IDrawingContext ctx, Rectangle contentArea) => OnPaintContent(ctx, contentArea);
+
+    // The pump's own last step, for a headless test whose message loop never runs the pump's posted drain.
+    internal bool ApplyFrameForTest(IFramePayload payload, RectI dirty) => ApplyFrame(payload, dirty);
+
+    internal ViewportFramePump? PumpForTest => _pump;
 
     /// <summary>
     /// Keeps a CPU copy of every frame that becomes the shown picture and draws it where the drawing context cannot
@@ -2265,12 +2278,13 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         var frames = workspace.EnsureFrames(size, MonitorProfileId.Default);
         _framePx = workspace.View.ToViewportSpec(size, MonitorProfileId.Default).OutputPixels;
         _specView = workspace.View;
-        _compareCapture?.Invalidate();
         _pump ??= new ViewportFramePump(frames, ApplyFrame, PublishAnalysis, _post)
         {
             Analysis = _analysis,
             AnalyseOnForTest = _analyseOnForTest,
         };
+        // After the pump exists, so a before frame the capture asks for has a pump to arrive through.
+        _compareCapture?.Invalidate();
     }
 
     /// <summary>D28: the framework keeps no CPU shadow copy, so lost content has to be re-rendered.</summary>
@@ -2462,9 +2476,9 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     internal static int CheckerSquarePx(CheckerSize size) =>
         size switch
         {
-            CheckerSize.Small => 4,
-            CheckerSize.Large => 16,
-            _ => 8,
+            CheckerSize.Small => 4, // metrics-exempt: device pixels, divided by DpiScale where it is painted
+            CheckerSize.Large => 16, // metrics-exempt: device pixels, divided by DpiScale where it is painted
+            _ => 8, // metrics-exempt: device pixels, divided by DpiScale where it is painted
         };
 
     private (int X, int Y)? _hoverLocal;
