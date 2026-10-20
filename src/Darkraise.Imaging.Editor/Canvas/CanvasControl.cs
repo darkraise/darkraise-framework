@@ -2427,7 +2427,18 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         float square,
         Color baseTone,
         Color alternate
-    ) => ctx.FillCheckerboard(document.X, document.Y, document.Width, document.Height, area.X, area.Y, square, baseTone, alternate);
+    ) =>
+        ctx.FillCheckerboard(
+            document.X,
+            document.Y,
+            document.Width,
+            document.Height,
+            area.X,
+            area.Y,
+            square,
+            baseTone,
+            alternate
+        );
 
     /// <summary>The surround for a setting (spec §7.1); Follow theme is the theme's sunken surface.</summary>
     internal static Color SurroundColor(ViewSettings view, ThemeTokens tokens) =>
