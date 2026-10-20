@@ -1,4 +1,5 @@
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
@@ -250,5 +251,130 @@ public class TreeViewHoverTests
 
         Assert.True(tree.ScrollOffsetForTest > 0);
         Assert.Equal([tree.Nodes[0], null], events);
+    }
+
+    [Fact]
+    public void RebuildRemovingTheHoveredNode_RaisesNullOnceTheScrollIsClamped()
+    {
+        using var clock = new SmoothScrollerClock();
+        var (tree, nodes, events) = Tree(40, height: 100);
+        tree.ScrollIntoView(nodes[39]);
+        Settle(tree, clock);
+        tree.OnMouseMove(60, 90);
+        Assert.Same(nodes[39], events[^1]);
+        int offsetSeen = -1;
+        tree.HoveredNodeChanged += node =>
+        {
+            if (node is null)
+                offsetSeen = tree.ScrollOffsetForTest;
+        };
+
+        for (int i = 39; i >= 10; i--)
+            tree.Nodes.RemoveAt(i);
+        tree.RefreshNodes();
+
+        Assert.Null(events[^1]);
+        Assert.Equal(100, offsetSeen);
+    }
+
+    [Fact]
+    public void CollapseHidingTheHoveredNode_RaisesNullOnceTheScrollIsClamped()
+    {
+        using var clock = new SmoothScrollerClock();
+        var (tree, nodes, events) = Tree(1, height: 100);
+        for (int i = 0; i < 40; i++)
+            nodes[0].Children.Add(new TreeNode { Text = $"child {i}" });
+        nodes[0].IsExpanded = true;
+        tree.RefreshNodes();
+        tree.ScrollIntoView(nodes[0].Children[39]);
+        Settle(tree, clock);
+        tree.OnMouseMove(60, 90);
+        Assert.Same(nodes[0].Children[39], events[^1]);
+        int offsetSeen = -1;
+        tree.HoveredNodeChanged += node =>
+        {
+            if (node is null)
+                offsetSeen = tree.ScrollOffsetForTest;
+        };
+
+        tree.ToggleNodeForTest(nodes[0], animate: false);
+
+        Assert.Null(events[^1]);
+        Assert.Equal(0, offsetSeen);
+    }
+
+    [Fact]
+    public void RowBounds_WithABorder_MatchesTheRowTheHitTestFinds()
+    {
+        var tree = new TreeView
+        {
+            Width = 240,
+            Height = 200,
+            NodeHeight = 20,
+            ShowBorder = true,
+        };
+        var nodes = new List<TreeNode>();
+        for (int i = 0; i < 5; i++)
+        {
+            var node = new TreeNode { Text = $"node {i}" };
+            nodes.Add(node);
+            tree.Nodes.Add(node);
+        }
+        tree.RefreshNodes();
+        tree.IsVisualNode = true;
+        tree.ArrangeOverride(new Rectangle(0, 0, 240, 200));
+        var events = new List<TreeNode?>();
+        tree.HoveredNodeChanged += events.Add;
+
+        var bounds = tree.RowBounds(nodes[2]);
+
+        Assert.Equal(new Rectangle(1, 41, 238, 20), bounds);
+        tree.OnMouseMove(60, bounds!.Value.Y);
+        Assert.Same(nodes[2], events[^1]);
+        tree.OnMouseMove(60, bounds.Value.Y + bounds.Value.Height - 1);
+        Assert.Same(nodes[2], events[^1]);
+        tree.OnMouseMove(60, bounds.Value.Y - 1);
+        Assert.Same(nodes[1], events[^1]);
+    }
+
+    [Fact]
+    public void KeyboardScroll_MovesRowBoundsAndReportsTheRowUnderTheStillPointer()
+    {
+        using var clock = new SmoothScrollerClock();
+        var (tree, router, events) = Routed();
+        router.HandleMouseMove(100, 20);
+
+        tree.OnKeyDown(0x22); // VK_NEXT
+        tree.OnKeyDown(0x22);
+        Settle(tree, clock);
+
+        int offset = tree.ScrollOffsetForTest;
+        Assert.True(offset > 0);
+        var under = tree.Nodes[(20 + offset) / 28];
+        Assert.Same(under, events[^1]);
+        var bounds = tree.RowBounds(under);
+        Assert.NotNull(bounds);
+        Assert.InRange(20, bounds.Value.Y, bounds.Value.Y + bounds.Value.Height - 1);
+    }
+
+    [Fact]
+    public void ScrollbarDrag_MovesRowBoundsAndRaisesScrollChanged()
+    {
+        var (tree, nodes, _) = Tree(40, height: 100);
+        VisualTreeRenderer.Render(tree, new RecordingDrawingContext(), 240, 100);
+        int scrolls = 0;
+        tree.ScrollChanged += () => scrolls++;
+        int stripX = 240 - ScrollbarPainter.StripWidth / 2;
+
+        // Below the 14 px up-stepper, on the thumb at the top of the track.
+        tree.OnMouseDown(MouseButton.Left, stripX, 20);
+        tree.OnMouseMove(stripX, 60);
+        tree.OnMouseUp(MouseButton.Left, stripX, 60);
+
+        int offset = tree.ScrollOffsetForTest;
+        Assert.True(offset > 0);
+        Assert.True(scrolls > 0);
+        int first = offset / 20 + 1;
+        Assert.Equal(new Rectangle(0, first * 20 - offset, 240, 20), tree.RowBounds(nodes[first]));
     }
 }
