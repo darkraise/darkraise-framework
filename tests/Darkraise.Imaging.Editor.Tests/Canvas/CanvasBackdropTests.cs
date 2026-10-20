@@ -133,6 +133,23 @@ public sealed class CanvasBackdropTests
     }
 
     [Fact]
+    public async Task TheCheckerboard_IsOneFill_AnchoredToTheControl()
+    {
+        using var canvas = NewCanvas();
+        await using var document = NewDocument(new SizeI(4000, 3000));
+        canvas.Workspace = document;
+        canvas.ApplyView(new CanvasViewState(1.0, new PointD(0, 0)));
+        canvas.ViewOptions = () => new ViewSettings { CheckerSize = CheckerSize.Small };
+
+        var board = Assert.Single(PaintContent(canvas).Checkerboards);
+
+        Assert.Equal((0f, 0f, 800f, 600f), (board.X, board.Y, board.W, board.H));
+        Assert.Equal((0f, 0f, 4f), (board.OriginX, board.OriginY, board.Square));
+        Assert.Equal(ThemeManager.Current.Surface3, board.Base);
+        Assert.Equal(ThemeManager.Current.Surface2, board.Alternate);
+    }
+
+    [Fact]
     public async Task TheCheckerboard_FollowsTheTheme()
     {
         using var canvas = NewCanvas();
