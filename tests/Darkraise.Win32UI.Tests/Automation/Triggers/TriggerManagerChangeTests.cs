@@ -149,6 +149,10 @@ public class TriggerManagerChangeTests
         {
             release.Set();
         }
+
+        // Changes apply first in, first out, so once this returns the loop has dealt with the timed-out add.
+        manager.RemoveHotkey(manager.AddHotkey(KeyCode.F14, ModifierKeys.None, Nothing));
+        Assert.False(manager.KeyboardHookInstalled);
     }
 
     [Fact]
