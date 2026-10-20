@@ -204,7 +204,7 @@ internal sealed partial class GlyphRasterizer : IDWriteTextRenderer
                         in native,
                         1f, // pixelsPerDip; any scale is carried by `transform`
                         transformPtr,
-                        DWrite.RenderingModeNaturalSymmetric,
+                        DWriteConstants.RenderingModeNaturalSymmetric,
                         run.MeasuringMode,
                         run.BaselineOriginX,
                         run.BaselineOriginY,
@@ -232,7 +232,7 @@ internal sealed partial class GlyphRasterizer : IDWriteTextRenderer
 
     private static unsafe void CompositeRun(IDWriteGlyphRunAnalysis analysis, RectI region, byte[] alpha, int w, byte colorAlpha)
     {
-        int bhr = analysis.GetAlphaTextureBounds(DWrite.TextureClearType3x1, out var bounds);
+        int bhr = analysis.GetAlphaTextureBounds(DWriteConstants.TextureClearType3x1, out var bounds);
         if (bhr < 0)
             return;
         int bw = bounds.Right - bounds.Left;
@@ -248,7 +248,7 @@ internal sealed partial class GlyphRasterizer : IDWriteTextRenderer
         var texture = new byte[bufSize];
         fixed (byte* pTexture = texture)
         {
-            int chr = analysis.CreateAlphaTexture(DWrite.TextureClearType3x1, in bounds, pTexture, (uint)bufSize);
+            int chr = analysis.CreateAlphaTexture(DWriteConstants.TextureClearType3x1, in bounds, pTexture, (uint)bufSize);
             if (chr < 0)
                 return;
         }

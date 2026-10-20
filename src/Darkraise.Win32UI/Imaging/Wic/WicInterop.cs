@@ -4,7 +4,7 @@ using System.Runtime.InteropServices.Marshalling;
 namespace Darkraise.Win32UI.Imaging;
 
 // Minimal source-generated Windows Imaging Component surface (NFR-12: NativeAOT, zero runtime codegen),
-// mirroring the DirectWrite interop in Interop/DWrite*.cs. Every interface inherits IUnknown (slots 0-2,
+// mirroring the DirectWrite interop in Graphics/Direct2D/DWrite*.cs. Every interface inherits IUnknown (slots 0-2,
 // supplied by the generator) — the leaf interfaces here inherit IWICBitmapSource, whose five members hold
 // slots 3-7 so a derived method lands at slot 8. Members are declared in EXACT wincodec.h vtable order up
 // to the last method this stage calls; earlier uncalled methods are zero-parameter slot-holders, because
