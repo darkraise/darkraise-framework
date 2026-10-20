@@ -969,6 +969,140 @@ public class ToolOptionsBarViewTests
         Assert.Equal(300.00000000000006, options.Width);
     }
 
+    [Fact]
+    public void AScrubFieldsEnterAndEscape_HandFocusBackToTheCanvas()
+    {
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(manager);
+        manager.Select(ToolId.Brush);
+        int returned = 0;
+        using var scope = CanvasFocus.Register(bar.Root, () => returned++);
+        var hardness = ToolOptionsBarView.ControlsForTest<ScrubField>(bar)[0];
+
+        hardness.SubmitForHostTest();
+        Assert.Equal(1, returned);
+
+        hardness.CancelForHostTest();
+        Assert.Equal(2, returned);
+    }
+
+    [Fact]
+    public void AScrubHandsFocusBackWhenItEnds_CommittedOrEscaped()
+    {
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(manager);
+        manager.Select(ToolId.Brush);
+        int returned = 0;
+        using var scope = CanvasFocus.Register(bar.Root, () => returned++);
+        var hardness = ToolOptionsBarView.ControlsForTest<ScrubField>(bar)[0];
+
+        ScrubLeft(hardness, 40);
+        ReleaseScrub(hardness);
+        Assert.Equal(1, returned);
+
+        ScrubLeft(hardness, 40);
+        EscapeScrub(hardness);
+        Assert.Equal(2, returned);
+    }
+
+    [Fact]
+    public void AnEscapedScrub_PutsTheBrushBackWhereItWas()
+    {
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(manager);
+        manager.Select(ToolId.Brush);
+        var brush = (BrushOptionsViewModel)manager.Active.Options!;
+        var hardness = ToolOptionsBarView.ControlsForTest<ScrubField>(bar)[0];
+
+        // Ten 4 px steps of 0.01 to the left of the default 1.0.
+        ScrubLeft(hardness, 40);
+        Assert.Equal(0.9, brush.Hardness, 3);
+
+        EscapeScrub(hardness);
+
+        Assert.Equal(1.0, brush.Hardness, 3);
+        Assert.Equal(1.0, hardness.Value, 3);
+    }
+
+    [Fact]
+    public void TextThatStillReadsAsTheHardness_WritesNoRoundingBack()
+    {
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(manager);
+        manager.Select(ToolId.Brush);
+        var brush = (BrushOptionsViewModel)manager.Active.Options!;
+        var hardness = ToolOptionsBarView.ControlsForTest<ScrubField>(bar)[0];
+        brush.Hardness = 0.123;
+        Assert.Equal("12%", hardness.Text);
+
+        hardness.BlurForHostTest();
+
+        Assert.Equal(0.123, brush.Hardness);
+    }
+
+    [Fact]
+    public void TheModeSegmentsShowTheirGlyphs_AndNameTheirModesInTooltips()
+    {
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(manager);
+
+        manager.Select(ToolId.MarqueeRect);
+
+        var modes = Assert.Single(ToolOptionsBarView.ControlsForTest<SegmentedControl>(bar));
+        Assert.Equal<IconKind?>(
+            [IconKind.Square, IconKind.SquaresUnite, IconKind.SquaresSubtract, IconKind.SquaresIntersect],
+            SegmentList<IconKind?>(modes, "_icons")
+        );
+        Assert.Equal<string?>(
+            ["New selection", "Add to selection", "Subtract from selection", "Intersect with selection"],
+            SegmentList<string?>(modes, "_tooltips")
+        );
+    }
+
+    [Fact]
+    public void ThePencilsTipPreviewStaysHard_WhateverItsHardnessSays()
+    {
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(manager);
+        manager.Select(ToolId.Pencil);
+        var pencil = (BrushOptionsViewModel)manager.Active.Options!;
+
+        pencil.Hardness = 0.3;
+        Assert.Equal(1.0, Assert.Single(ToolOptionsBarView.ControlsForTest<BrushTipPreview>(bar)).Hardness);
+
+        // A rebuilt strip reads the pencil's 0.3 afresh.
+        manager.Select(ToolId.Brush);
+        manager.Select(ToolId.Pencil);
+        Assert.Equal(1.0, Assert.Single(ToolOptionsBarView.ControlsForTest<BrushTipPreview>(bar)).Hardness);
+    }
+
+    // ScrubField's pointer handlers are protected and its move and key seams internal to Win32UI.
+    private static void CallScrub(ScrubField field, string method, Type[] types, params object[] args) =>
+        typeof(ScrubField).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic, types)!.Invoke(field, args);
+
+    private static void ScrubLeft(ScrubField field, int pixels)
+    {
+        CallScrub(field, "OnMouseDown", [typeof(MouseButton), typeof(int), typeof(int)], MouseButton.Left, 100, 10);
+        CallScrub(
+            field,
+            "ScrubMoveForTest",
+            [typeof(int), typeof(int), typeof(bool), typeof(bool)],
+            100 - pixels,
+            10,
+            false,
+            false
+        );
+    }
+
+    private static void ReleaseScrub(ScrubField field) =>
+        CallScrub(field, "OnMouseUp", [typeof(MouseButton), typeof(int), typeof(int)], MouseButton.Left, 60, 10);
+
+    private static void EscapeScrub(ScrubField field) => CallScrub(field, "KeyDownForTest", [typeof(int), typeof(bool)], 0x1B, false);
+
+    // SegmentedControl keeps its segments' icons and tips private to Win32UI.
+    private static List<T> SegmentList<T>(SegmentedControl control, string field) =>
+        (List<T>)typeof(SegmentedControl).GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(control)!;
+
     private static readonly KeyChord Escape = new(0x1B, false, false, false);
 
     private static FreeTransformController NewGesture() =>
