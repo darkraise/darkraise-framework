@@ -109,6 +109,10 @@ internal static unsafe partial class CaptureNative
     internal static partial int SetStretchBltMode(nint hdc, int mode);
 
     [LibraryImport("gdi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool GdiFlush();
+
+    [LibraryImport("gdi32.dll")]
     internal static partial int IntersectClipRect(nint hdc, int left, int top, int right, int bottom);
 
     [LibraryImport("gdi32.dll")]

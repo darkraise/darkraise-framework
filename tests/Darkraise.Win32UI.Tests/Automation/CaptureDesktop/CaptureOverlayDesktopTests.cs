@@ -143,6 +143,44 @@ public sealed class CaptureOverlayDesktopTests : IAsyncDisposable
         Assert.Equal(color, selectionEdge & 0xFFFFFF);
     }
 
+    // Keep the mouse still while this runs: a real move re-centres the magnifier.
+    [Fact]
+    public async Task TheMagnifier_ShowsTheSnapshotAroundTheCursor()
+    {
+        var (screen, cursor, magnifier) = PerMonitorV2.Run(() =>
+        {
+            var virtualScreen = ScreenCapture.VirtualScreenRect;
+            var monitor = ScreenInfo.Primary;
+            var at = new AutoPoint(monitor.Rect.Left + 200, monitor.Rect.Top + 200);
+            var dpi = NativeMethods.GetDpiForMonitor(monitor.Handle, 0, out var dpiX, out _) == 0 ? dpiX : 96u;
+            var padding = (int)(6 * dpi / 96);
+            var side = CaptureGeometry.MagnifierSide * CaptureGeometry.MagnifierZoom;
+            var card = CaptureGeometry.CardRect(at, side + 2 * padding, side + 2 * padding, (int)(16 * dpi / 96), monitor.Rect);
+            return (virtualScreen, at, AutoRect.FromXYWH(card.Left + padding, card.Top + padding, side, side));
+        });
+        CaptureOverlay.ShownForTest = (window, _) =>
+        {
+            Post(window, NativeConstants.WM_MOUSEMOVE, cursor.X - screen.Left, cursor.Y - screen.Top);
+            _shown.TrySetResult(window);
+        };
+        SceneGesture? gesture = null;
+        _ = Run<PickedPoint>(context => gesture = new SceneGesture(context, new CaptureScene(null, null, [], true)));
+        await _shown.Task.WaitAsync(Five, Token);
+        await Task.Delay(500, Token);
+        // (2, 2) magnifies the source's first pixel; (74, 74) lies inside the cursor's 8x8 cell at (72, 72).
+        var (corner, centre) = PerMonitorV2.Run(() =>
+            (
+                ScreenCapture.CaptureScreen(AutoRect.FromXYWH(magnifier.Left + 2, magnifier.Top + 2, 1, 1))[0, 0],
+                ScreenCapture.CaptureScreen(AutoRect.FromXYWH(magnifier.Left + 74, magnifier.Top + 74, 1, 1))[0, 0]
+            )
+        );
+        Assert.NotNull(gesture);
+        var source = CaptureGeometry.MagnifierSource(cursor, screen);
+        var snapshot = gesture.Snapshot;
+        Assert.Equal(snapshot[source.Left - screen.Left, source.Top - screen.Top] & 0xFFFFFF, corner & 0xFFFFFF);
+        Assert.Equal(snapshot[cursor.X - screen.Left, cursor.Y - screen.Top] & 0xFFFFFF, centre & 0xFFFFFF);
+    }
+
     [Fact]
     public async Task APressAndReleasePostedToTheOverlay_PickThePointUnderThem()
     {
