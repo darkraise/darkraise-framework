@@ -100,6 +100,19 @@ public sealed class CanvasReadoutPaintTests
     }
 
     [Fact]
+    public void LeavingRepaints_WhenTheToolHasAReadoutButNoOverlay()
+    {
+        using var canvas = NewCanvas();
+        canvas.ActiveTool = new ReadoutTool { Readout = CanvasReadout.ForOffset(4, 2, LengthUnits.Pixels) };
+        canvas.HandleMouseMove(100, 80);
+        int before = canvas.OverlayRepaintCount;
+
+        canvas.HandleMouseLeave();
+
+        Assert.Equal(before + 1, canvas.OverlayRepaintCount);
+    }
+
+    [Fact]
     public async Task TheWorkspaceHandsToolsTheRulerUnitAndTheDocumentsPpi()
     {
         await using var h = new EditorTestHost(settings =>
