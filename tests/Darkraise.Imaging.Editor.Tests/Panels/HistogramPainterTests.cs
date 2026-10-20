@@ -185,6 +185,23 @@ public sealed class HistogramPainterTests
         Assert.Equal(256, line.Points.Count);
         Assert.Equal(0d, (double)line.Points[10].Y, precision: 3); // the tallest luma bin touches the top
         Assert.Equal(50d, (double)line.Points[20].Y, precision: 3);
+        Assert.Equal(ThemeManager.Current.Foreground.WithAlpha(200), line.Color);
+        Assert.Equal(1.5f, line.Thickness);
+        Assert.NotEmpty(ctx.Fills);
+        Assert.IsType<RecordingDrawingContext.PathPaint>(ctx.Calls[^1]);
+    }
+
+    [Fact]
+    public void Rgb_APreviewLumaLineIsFainter()
+    {
+        var ctx = new RecordingDrawingContext();
+        var bins = Bins((10, 100));
+
+        HistogramPainter.PaintRgb(ctx, Rect, bins, bins, bins, bins, preview: true);
+
+        var line = Assert.Single(ctx.Paths);
+        Assert.Equal(ThemeManager.Current.Foreground.WithAlpha(110), line.Color);
+        Assert.Equal(1.5f, line.Thickness);
     }
 
     [Fact]
@@ -208,6 +225,7 @@ public sealed class HistogramPainterTests
         HistogramPainter.PaintRgb(ctx, new Rectangle(0, 0, 0, 0), bins, bins, bins, bins, preview: false);
 
         Assert.Empty(ctx.Fills);
+        Assert.Empty(ctx.Paths);
     }
 
     [Fact]
