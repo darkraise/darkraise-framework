@@ -38,6 +38,40 @@ public sealed class ControlRowTests
     }
 
     [Fact]
+    public void APlainValueBlurredUnedited_LeavesAnUnroundedSliderValueAlone()
+    {
+        var slider = new Slider
+        {
+            Min = 0.5,
+            Max = 3,
+            Step = 0.1,
+            Value = 1.44,
+        };
+        var row = ControlRow.ForSliderWithPlainValue("Radius", slider, new ValueFormat("", 1));
+        Assert.Equal("1.4", row.Value!.Text);
+
+        row.Value.BlurForHostTest();
+
+        Assert.Equal(1.44, slider.Value);
+    }
+
+    [Fact]
+    public void APlainValueStepsByTheSlidersStep_AtTheValueFieldsWidth()
+    {
+        var slider = new Slider
+        {
+            Min = 0.5,
+            Max = 3,
+            Step = 0.1,
+            Value = 1,
+        };
+        var row = ControlRow.ForSliderWithPlainValue("Radius", slider, new ValueFormat("", 1));
+
+        Assert.Equal(0.1, row.Value!.Step1);
+        Assert.Equal(ValueField.DefaultWidth, row.Value.Width);
+    }
+
+    [Fact]
     public void AGroupAlignsEveryLabelToTheWidest()
     {
         var group = new ControlRowGroup();
