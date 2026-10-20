@@ -1,4 +1,3 @@
-using System.Reflection;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Controls;
@@ -8,6 +7,7 @@ using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Editor.Tests.Dialogs;
 using Darkraise.Win32UI.Controls;
 using Xunit;
+using static Darkraise.Imaging.Editor.Tests.ControlClicks;
 
 namespace Darkraise.Imaging.Editor.Tests;
 
@@ -70,12 +70,6 @@ public sealed class ContentAwareFillCommandTests
 
         Assert.False(workspace.Commands.IsRegistered(CommandId.ContentAwareFill));
         Assert.True(workspace.Commands.IsRegistered(CommandId.Fill));
-    }
-
-    private static void RaiseClick(Control control)
-    {
-        var field = typeof(Control).GetField(nameof(Control.Click), BindingFlags.NonPublic | BindingFlags.Instance);
-        ((Action?)field!.GetValue(control))?.Invoke();
     }
 
     [Fact]

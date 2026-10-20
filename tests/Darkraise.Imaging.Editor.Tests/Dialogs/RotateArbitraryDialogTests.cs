@@ -1,8 +1,8 @@
-using System.Reflection;
 using Darkraise.Imaging.Editor.Controls;
 using Darkraise.Imaging.Editor.Dialogs;
 using Darkraise.Win32UI.Controls;
 using Xunit;
+using static Darkraise.Imaging.Editor.Tests.ControlClicks;
 
 namespace Darkraise.Imaging.Editor.Tests.Dialogs;
 
@@ -16,14 +16,6 @@ public sealed class RotateArbitraryDialogTests
 
     private static T Find<T>(ModalDialog dialog, string name)
         where T : Control => DialogFixtures.Descendants(dialog.Content!).OfType<T>().Single(c => c.Name == name);
-
-    /// <summary>Raises <see cref="Control.Click"/> as a real click would; the field-like event can only be
-    /// raised from inside <see cref="Control"/>.</summary>
-    private static void RaiseClick(Control control)
-    {
-        var field = typeof(Control).GetField(nameof(Control.Click), BindingFlags.NonPublic | BindingFlags.Instance);
-        ((Action?)field!.GetValue(control))?.Invoke();
-    }
 
     [Fact]
     public void TurningTheDialMovesTheField()

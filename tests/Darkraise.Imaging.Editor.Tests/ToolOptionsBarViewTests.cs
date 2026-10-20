@@ -15,6 +15,7 @@ using Darkraise.Win32UI.Controls.LayoutPrimitives;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 using Xunit;
+using static Darkraise.Imaging.Editor.Tests.ControlClicks;
 
 namespace Darkraise.Imaging.Editor.Tests;
 
@@ -26,14 +27,6 @@ using ShapeKind = Darkraise.Imaging.Vector.ShapeKind;
 public class ToolOptionsBarViewTests
 {
     public ToolOptionsBarViewTests() => ThemeInitializer.Initialize();
-
-    /// <summary>Raises <see cref="Control.Click"/> as a real click would; the field-like event can only be
-    /// raised from inside <see cref="Control"/>.</summary>
-    private static void RaiseClick(Control control)
-    {
-        var field = typeof(Control).GetField(nameof(Control.Click), BindingFlags.NonPublic | BindingFlags.Instance);
-        ((Action?)field!.GetValue(control))?.Invoke();
-    }
 
     [Fact]
     public void TheGradientsStopsSwatchOpensTheEditor()
