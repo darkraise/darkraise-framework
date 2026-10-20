@@ -725,6 +725,11 @@ public sealed class ImageEditorWorkspace : IDisposable
                 tabs.Select(panelId);
             }
 
+            // A group held to one tab (Develop keeps History; a layout can hide either) cannot show the other, and
+            // selecting it would persist a tab the person never sees, so that toggle is refused.
+            bool CanToggleTab(string panelId) =>
+                panels.LayersTabs is not { IsRestricted: true } tabs || tabs.ShownTab == panelId;
+
             // The canvas measures frames for the panel only while it is on screen (spec §6.1).
             void SyncHistogramShowing()
             {
@@ -746,7 +751,8 @@ public sealed class ImageEditorWorkspace : IDisposable
                 {
                     ToggleTab(PanelRegionView.LayersPanelId, panels.LayersGroup);
                     return Task.CompletedTask;
-                }
+                },
+                () => CanToggleTab(PanelRegionView.LayersPanelId)
             );
             commands.Register(
                 CommandId.TogglePanelHistory,
@@ -754,7 +760,8 @@ public sealed class ImageEditorWorkspace : IDisposable
                 {
                     ToggleTab(PanelRegionView.HistoryPanelId, panels.HistoryGroup);
                     return Task.CompletedTask;
-                }
+                },
+                () => CanToggleTab(PanelRegionView.HistoryPanelId)
             );
             commands.Register(
                 CommandId.TogglePanelColor,
