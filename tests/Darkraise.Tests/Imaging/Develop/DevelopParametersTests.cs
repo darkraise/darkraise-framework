@@ -352,7 +352,8 @@ public sealed class DevelopParametersTests
         Assert.False((moved with { DisabledSections = AllSections & ~section }).IsIdentity);
     }
 
-    private const DevelopSections AllSections = (DevelopSections)127;
+    private static readonly DevelopSections AllSections = Enum.GetValues<DevelopSections>()
+        .Aggregate(DevelopSections.None, (all, section) => all | section);
 
     private static DevelopParameters MovedSection(DevelopSections section) =>
         section switch
@@ -474,8 +475,8 @@ public sealed class DevelopParametersTests
     /// <summary>The wire "isIdentity" says whether the STORED values are all at their defaults, not whether
     /// the switches make the render a passthrough. A build that predates the switches ignores
     /// "disabledSections" and renders the stored values live, so a true here on a file that stores a moved
-    /// section would describe that build's render wrongly. No reader consumes the member (it is get-only
-    /// and recomputed on read), which is why this is a statement about the file and not a behavior.</summary>
+    /// section would describe that build's render wrongly. No reader consumes the member (its init drops the
+    /// value read and its getter recomputes it), which is why this is a statement about the file and not a behavior.</summary>
     [Theory]
     [InlineData(DevelopSections.WhiteBalance)]
     [InlineData(DevelopSections.Tone)]
