@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Tests;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
@@ -294,5 +295,37 @@ public class TextareaTests
         ta.OnMouseUp(MouseButton.Left, right - 2, bottom + 38);
 
         Assert.Equal(160, ta.Height);
+    }
+
+    private static Textarea FourLines(Padding padding)
+    {
+        var ta = new Textarea
+        {
+            LineHeightOverrideForTest = Lh,
+            Width = 200,
+            Height = 120,
+            Padding = padding,
+        };
+        ta.SetTextForTest("a\nb\nc\nd"); // four lines, 80 px at Lh 20
+        return ta;
+    }
+
+    [Fact]
+    public void Padding_shrinks_the_text_region_so_the_text_overflows_sooner()
+    {
+        // 120 tall: the bare text region is about 100 px (80 fits); 40 px of vertical Padding leaves about 60.
+        Assert.False(FourLines(Padding.Zero).ContentOverflowsForTest);
+        Assert.True(FourLines(new Padding(0, 20, 0, 20)).ContentOverflowsForTest);
+    }
+
+    [Fact]
+    public void The_scrollbar_track_sits_inside_the_right_padding()
+    {
+        var ta = FourLines(new Padding(0, 20, 24, 20));
+
+        var track = ta.ScrollbarTrackForTest;
+
+        Assert.Equal(ta.LocalContentBox().Right, track.Right);
+        Assert.Equal(ScrollbarPainter.StripWidth, track.Width);
     }
 }
