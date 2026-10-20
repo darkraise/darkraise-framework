@@ -82,58 +82,6 @@ internal struct DWriteGlyphRun
     public uint BidiLevel;
 }
 
-// DWRITE_TEXT_METRICS — left/top/width/widthIncludingTrailingWhitespace/height/layoutWidth/layoutHeight
-// (FLOATs) then maxBidiReorderingDepth/lineCount (UINT32); ink/layout extents from IDWriteTextLayout::GetMetrics.
-[StructLayout(LayoutKind.Sequential)]
-internal struct DWriteTextMetrics
-{
-    public float Left;
-    public float Top;
-    public float Width;
-    public float WidthIncludingTrailingWhitespace;
-    public float Height;
-    public float LayoutWidth;
-    public float LayoutHeight;
-    public uint MaxBidiReorderingDepth;
-    public uint LineCount;
-}
-
-// DWRITE_TEXT_RANGE — startPosition/length (UINT32) identifying a run of text positions for range properties.
-[StructLayout(LayoutKind.Sequential)]
-internal struct DWriteTextRange
-{
-    public uint StartPosition;
-    public uint Length;
-}
-
-// DWRITE_CLUSTER_METRICS — width (FLOAT), length (UINT16 = UTF-16 code units in the cluster), then a
-// UINT16 packing five boolean flags plus padding. Only Length is read: it maps caret positions onto
-// grapheme-cluster boundaries so a caret step never lands inside a base+combining cluster (NFR-16).
-[StructLayout(LayoutKind.Sequential)]
-internal struct DWriteClusterMetrics
-{
-    public float Width;
-    public ushort Length;
-    public ushort Flags;
-}
-
-// DWRITE_HIT_TEST_METRICS — textPosition/length (UINT32), left/top/width/height (FLOAT) in layout space,
-// bidiLevel (UINT32), then isText/isTrimmed (BOOL). Reported by HitTestPoint/HitTestTextPosition and one
-// element per visual range by HitTestTextRange (caret placement and selection rectangles).
-[StructLayout(LayoutKind.Sequential)]
-internal struct DWriteHitTestMetrics
-{
-    public uint TextPosition;
-    public uint Length;
-    public float Left;
-    public float Top;
-    public float Width;
-    public float Height;
-    public uint BidiLevel;
-    public int IsText;
-    public int IsTrimmed;
-}
-
 // Slots 4-14 and 16-22 are declared as zero-parameter slot-holders: the vtable is offset-sensitive
 // (a skipped slot corrupts every method after it), but an uncalled COM method occupies exactly one
 // slot regardless of signature, so only the three used methods (CreateTextFormat @15, CreateTextLayout
