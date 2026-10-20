@@ -602,9 +602,7 @@ public sealed class CompareLayoutTests
     private static Window WindowAt(float scale, CanvasControl canvas)
     {
         var window = new Window();
-        typeof(Window)
-            .GetMethod("SetScalesForTest", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(window, [scale, 1f]);
+        typeof(Window).GetMethod("SetScalesForTest", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, [scale, 1f]);
         window.Add(canvas);
         return window;
     }
