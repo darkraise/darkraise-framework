@@ -18,7 +18,7 @@ internal static class SelectionResult
             return new DocumentSelection(SelectionState.None, prior.Stored, prior.QuickMask);
         }
         return new DocumentSelection(
-            SelectionState.FromMask(combined, SelectionVersion.Next(ctx.Revision)),
+            SelectionState.FromMask(combined, ctx.NextSelectionVersion()),
             prior.Stored,
             prior.QuickMask
         );

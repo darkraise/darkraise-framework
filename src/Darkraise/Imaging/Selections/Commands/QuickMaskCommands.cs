@@ -51,7 +51,7 @@ public sealed class ExitQuickMaskCommand : DocumentCommand
         if (!anySelected)
             ctx.AddWarning(new OperationWarning("NoPixelsSelected", "No pixels are selected; the selection was cleared."));
         else if (!allSelected)
-            active = SelectionState.FromMask(quickMask.Mask, SelectionVersion.Next(ctx.Revision));
+            active = SelectionState.FromMask(quickMask.Mask, ctx.NextSelectionVersion());
         ctx.MarkWholeCanvas();
         return ctx.With(selection: new DocumentSelection(active, prior.Stored, null));
     }

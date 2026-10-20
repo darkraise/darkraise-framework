@@ -6,6 +6,7 @@ internal sealed class RevisionChain
     private long _nextId;
     private long _contentVersion;
     private int _nextLayerId; // 0 is the root; per-document, deterministic, no global static
+    private ulong _selectionVersion;
 
     // `takenIdFloor` covers ids that are TAKEN but absent from the live tree, so a scan of revision0
     // cannot see them: a .dfp's preserved unknown nodes are dropped from the editable tree yet keep their
@@ -17,6 +18,7 @@ internal sealed class RevisionChain
         _current = revision0;
         _nextId = revision0.Id.Value + 1;
         _contentVersion = revision0.ContentVersion;
+        _selectionVersion = revision0.Selection.Active.Version;
         uint highest = Math.Max(HighestLayerId(revision0.Root), takenIdFloor);
         _nextLayerId = (int)Math.Min(highest, (uint)int.MaxValue); // first NextLayerId() = highest + 1
     }
@@ -26,6 +28,10 @@ internal sealed class RevisionChain
     public RevisionId NextId() => new(Interlocked.Increment(ref _nextId) - 1);
 
     public long NextContentVersion() => Interlocked.Increment(ref _contentVersion);
+
+    // Per document and never reset, so no two masks the document ever shows share a number: the editor's ants are
+    // cached on the number alone, and one that restarted after a deselect could hand a new mask the old outline.
+    public ulong NextSelectionVersion() => Interlocked.Increment(ref _selectionVersion);
 
     public LayerId NextLayerId() => new((uint)Interlocked.Increment(ref _nextLayerId));
 
