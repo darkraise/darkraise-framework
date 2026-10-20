@@ -638,7 +638,10 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
             if (_isBusy || InScrollbarStrip(x))
                 return;
 
-            int contextIndex = ItemIndexAt(y);
+            // The rows are painted inside the content box, so a right press in the side Padding or the border lands
+            // on no row, as the hover reads it, and the empty-area menu answers it.
+            var box = LocalContentBox();
+            int contextIndex = x >= box.X && x < box.X + box.Width ? ItemIndexAt(y) : -1;
             if (contextIndex >= 0)
             {
                 // A right-click targets what it lands on, exactly like Explorer: an unselected row
