@@ -88,6 +88,31 @@ public class ListBoxPaddingTests
     }
 
     [Fact]
+    public void AHoverOrAClickInTheSidePadding_HitsNoRow()
+    {
+        // Padding left 30, right 10 inside a 1px border: the rows span x 31..188.
+        var list = MakeList(new Padding(30, 24, 10, 6), items: 3, height: 200);
+        var fill = PaintedSelection(list);
+        int rowOneY = (int)(fill.Y + fill.H / 2f);
+        int rowZeroY = rowOneY - 22; // ItemStride
+
+        list.OnMouseMove(10, rowOneY);
+        Assert.Equal(-1, list.HoveredIndexForTest);
+        Assert.Equal(CursorType.Arrow, list.Cursor);
+
+        list.OnMouseMove(195, rowOneY);
+        Assert.Equal(-1, list.HoveredIndexForTest);
+
+        list.OnMouseMove(10, rowZeroY);
+        list.ClickRow(ctrl: false, shift: false);
+        Assert.Equal(1, list.SelectedIndex);
+
+        // Positive control: the painted row itself still hovers.
+        list.OnMouseMove((int)(fill.X + fill.W / 2f), rowOneY);
+        Assert.Equal(1, list.HoveredIndexForTest);
+    }
+
+    [Fact]
     public void TheMeasureAddsThePaddingToTheRowsAndTheDefaultWidth()
     {
         var available = new Size(400, 1000);
