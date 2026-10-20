@@ -27,6 +27,13 @@ internal static class CaptureGeometry
         return AutoRect.FromXYWH(left, top, width, height);
     }
 
+    /// <summary>
+    /// The width of the card's content: its widest line, cut to fit the monitor inside the padding, but never narrower
+    /// than the magnifier, which is drawn whole.
+    /// </summary>
+    internal static int CardContentWidth(int magnifierSide, int widestLine, int monitorWidth, int padding) =>
+        Math.Max(magnifierSide, Math.Min(Math.Max(magnifierSide, widestLine), monitorWidth - 2 * padding));
+
     /// <summary>The <see cref="MagnifierSide"/>-pixel square centred on the cursor, shifted to stay inside the screen.</summary>
     internal static AutoRect MagnifierSource(AutoPoint cursor, AutoRect screen)
     {
