@@ -218,6 +218,19 @@ public class ToolRailViewTests
         Assert.True(ToolRailView.IsQuickMaskHighlightedForTest(rail));
     }
 
+    [Fact]
+    public void TheQuickMaskToggle_CarriesARichTooltipWithItsQChord()
+    {
+        var (rail, _, _) = RailWithToggle();
+
+        Assert.Same(rail.QuickMaskButton, rail.Tooltips["Q"].Target);
+        var tip = EditorTooltips.For(rail.QuickMaskButton!)!;
+        Assert.Equal("Quick Mask", tip.Title);
+        Assert.Equal("Q", tip.Chord);
+        Assert.Equal(EditorTooltips.DescriptionFor(CommandId.ToolQuickMask), tip.Description);
+        Assert.Equal("Quick Mask (Q)", tip.PlainText);
+    }
+
     private static string Sequence(ToolRail rail)
     {
         var keyOf = rail.Slots.ToDictionary(p => p.Value, p => p.Key);
