@@ -20,7 +20,7 @@ internal sealed class NativeFont : IDisposable
             if (_heightOnScreen == 0)
             {
                 using FontDC fontDC = new(_h);
-                _heightOnScreen = fontDC.MeasureEP("A").height;
+                _heightOnScreen = fontDC.MeasureEP("A").Height;
             }
 
             return _heightOnScreen;
@@ -53,13 +53,13 @@ internal sealed class NativeFont : IDisposable
 
     public NativeFont(int dpi, string name, int height, bool bold = false, bool italic = false)
     {
-        _h = WinApi.CreateFont(
+        _h = WinApi.CreateFontW(
             -(int)((long)height * dpi / 72),
             0,
             0,
             0,
             bold ? 700 : 0,
-            italic ? 1 : 0,
+            italic ? 1u : 0u,
             0,
             0,
             1,
@@ -74,7 +74,7 @@ internal sealed class NativeFont : IDisposable
     public unsafe NativeFont(int dpi, bool bold, bool italic, int height = 0)
     {
         WinApi.LOGFONT lplf = default;
-        WinApi.SystemParametersInfoW(WinApi.SPI_GETICONTITLELOGFONT, sizeof(WinApi.LOGFONT), (nint)(&lplf), 0);
+        WinApi.SystemParametersInfo(WinApi.SPI_GETICONTITLELOGFONT, (uint)sizeof(WinApi.LOGFONT), (nint)(&lplf), 0);
         if (bold)
             lplf.lfWeight = 700;
         if (italic)

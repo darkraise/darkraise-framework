@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Darkraise.Win32UI.Core;
 
 namespace Darkraise.Win32UI.AutomationApp.Internals;
 
@@ -26,19 +27,19 @@ internal sealed class FontDC : MemoryDC
         base.Dispose(disposing);
     }
 
-    public WinApi.SIZE MeasureEP(string s)
+    public SIZE MeasureEP(string s)
     {
         WinApi.GetTextExtentPoint32(_dc, s, s.Length, out var psizl);
         return psizl;
     }
 
-    public WinApi.SIZE MeasureDT(ReadOnlySpan<char> s, WinApi.TFFlags format, int wrapWidth = 0)
+    public SIZE MeasureDT(ReadOnlySpan<char> s, WinApi.TFFlags format, int wrapWidth = 0)
     {
         if (s.Length == 0)
             return default;
 
-        WinApi.WINRECT lprc = new(0, 0, wrapWidth, 0);
+        RECT lprc = new(0, 0, wrapWidth, 0);
         WinApi.DrawText(_dc, s, ref lprc, format | WinApi.TFFlags.CALCRECT);
-        return new WinApi.SIZE(lprc.Width + 1, lprc.Height);
+        return new SIZE(lprc.Width + 1, lprc.Height);
     }
 }
