@@ -108,6 +108,17 @@ internal struct DWRITE_HIT_TEST_METRICS
     public int IsTrimmed; // BOOL
 }
 
+// DWRITE_CLUSTER_METRICS: canWrapLineAfter, isWhitespace, isNewline, isSoftHyphen and isRightToLeft are one-bit
+// fields that share one UINT16 with 11 padding bits. The imaging backend reads only Length, to map caret
+// positions onto grapheme-cluster boundaries so a caret step never lands inside a base+combining cluster.
+[StructLayout(LayoutKind.Sequential)]
+internal struct DWRITE_CLUSTER_METRICS
+{
+    public float Width;
+    public ushort Length;
+    public ushort Flags;
+}
+
 /// <summary>Trimming granularity for <see cref="IDWriteTextFormat.SetTrimming"/> — how a trimmed
 /// line may be cut. Character trims mid-word (design-system.md §13.3: single-line labels trim at
 /// the trailing edge, not at a word boundary).</summary>

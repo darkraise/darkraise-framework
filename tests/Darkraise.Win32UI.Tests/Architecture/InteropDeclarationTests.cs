@@ -66,13 +66,9 @@ public sealed class InteropDeclarationTests
     private static readonly string[] DirectWriteOutsideHomeAllowlist =
     [
         "Darkraise.Win32UI.Imaging.DWrite",
-        "Darkraise.Win32UI.Imaging.DWriteClusterMetrics",
         "Darkraise.Win32UI.Imaging.DWriteGlyphOffset",
         "Darkraise.Win32UI.Imaging.DWriteGlyphRun",
-        "Darkraise.Win32UI.Imaging.DWriteHitTestMetrics",
         "Darkraise.Win32UI.Imaging.DWriteMatrix",
-        "Darkraise.Win32UI.Imaging.DWriteTextMetrics",
-        "Darkraise.Win32UI.Imaging.DWriteTextRange",
         "Darkraise.Win32UI.Imaging.IDWriteFactory",
         "Darkraise.Win32UI.Imaging.IDWriteFontCollection",
         "Darkraise.Win32UI.Imaging.IDWriteFontFamily",

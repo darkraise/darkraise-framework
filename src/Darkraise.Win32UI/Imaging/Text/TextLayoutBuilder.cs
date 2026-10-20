@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using Darkraise.Imaging.Text;
+using Darkraise.Win32UI.Graphics.Direct2D;
 
 namespace Darkraise.Win32UI.Imaging;
 
@@ -94,7 +95,7 @@ internal sealed class TextLayoutBuilder
         {
             if (run.LengthUtf16 <= 0)
                 continue;
-            var range = new DWriteTextRange { StartPosition = (uint)run.StartUtf16, Length = (uint)run.LengthUtf16 };
+            var range = new DWRITE_TEXT_RANGE((uint)run.StartUtf16, (uint)run.LengthUtf16);
             var o = run.Overrides;
             if (o.FontFamily is string family)
                 Marshal.ThrowExceptionForHR(layout.SetFontFamilyName(family, range));
