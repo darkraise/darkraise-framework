@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `TriggerManager.AddHotkey(key, modifiers, action, scope)`: a hotkey that fires only while a window in the scope is
+  in the foreground. `ScreenEdge` gains `TopLeft`, `TopRight`, `BottomLeft` and `BottomRight`, and
+  `MouseTrigger.Dwell` makes an edge or corner trigger wait until the cursor has stayed there that long.
 - `FileWatcher.Watch(path, filter, includeSubdirectories, onChange, onError)`: watches subdirectories when asked, and
   reports the watcher's failures (a deleted watched folder raises a `Win32Exception`) through `onError`; the two
   existing overloads keep watching the folder alone and report no errors.
@@ -268,6 +271,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- `TriggerManager`: `Add*` and `Remove*` work while the loop runs, applied on its message thread before they return
+  (5 s, then `TimeoutException`), and hooks are installed when the first trigger needing them arrives and removed
+  when the last one leaves. A hook that fails to install makes `Add*`, `Run` and `RunAsync` throw
+  `AutomationException` instead of only reaching `AutomationFaults`; `RunAsync` now returns once the hooks are in.
+  The loop blocks in `MsgWaitForMultipleObjectsEx` instead of polling every 10 ms; window scopes are matched on the
+  message thread when the foreground window changes, not inside the keyboard and mouse hooks; WinEvents for anything
+  but a whole window are ignored; low-level hooks are installed afresh every 10 minutes. Edge triggers read each
+  monitor's own edges (an edge another monitor continues is none) and fire once per visit instead of on every move.
 - `Darkraise.Win32UI` automation: MSAA runs on source-generated COM (`IAccessible` is a `[GeneratedComInterface]`,
   children come from `AccessibleChildren`), so `UIElement` and `UIElementFinder` are NativeAOT-safe and lose their
   `RequiresDynamicCode` and `RequiresUnreferencedCode` attributes. `UIElement.Invoke`, `SetValue`, `Select` and
@@ -498,6 +509,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Darkraise.Win32UI`: a `ModalDialog` measured before it had a size reordered its close button while the pass was
   enumerating its children, which threw "Collection was modified" when a `ColorPicker` was built during the first
   measure; the close button now stays last as children are added.
+- `TriggerManager`: autotext with `AutotextPostfix.Character` or `Key` (the default) never fired, because Space, Tab
+  and Enter resolved to characters before the ending check. It now fires on those keys; without
+  `AutotextOptions.DontErase` the ending key is swallowed and the typed text erased first.
 - `ScreenCapture.CaptureWindow` with `CaptureOptions.PrintWindow` returns `ImageData.Empty` when the copy out of the
   printed window fails, instead of an image of unfilled pixels.
 - `UIElement.ScrollIntoView` gives the element the focus (`SELFLAG_TAKEFOCUS`, 0x1), which a list or tree scrolls
