@@ -611,6 +611,7 @@ public static class DevelopPanelView
         private readonly WrapPanel _presetGrid;
         private readonly List<PresetThumbnailTile> _presetTiles = [];
         private CancellationTokenSource? _thumbnailCts;
+        private bool _thumbnailsPending;
         private readonly Label _presetEmpty;
         private readonly Label _presetNotice;
         private readonly PropertyChangedEventHandler _onModelChanged;
@@ -760,6 +761,8 @@ public static class DevelopPanelView
             _onPresetsChanged = OnPresetsPropertyChanged;
             _presets.PropertyChanged += _onPresetsChanged;
             _host.Add(_root);
+            if (IsShown())
+                StartThumbnails();
         }
 
         public void Dispose()
@@ -819,11 +822,13 @@ public static class DevelopPanelView
                 if (!_disposed)
                     tile.ContextMenu?.ShowAtControl(tile);
             };
+            tile.Painting += StartThumbnails;
             return tile;
         }
 
         private async Task LoadThumbnailsAsync(PresetThumbnailTile[] tiles, CancellationToken ct)
         {
+            bool reported = false;
             for (int i = 0; i < tiles.Length; i++)
             {
                 try
@@ -838,10 +843,16 @@ public static class DevelopPanelView
                     // The grid was rebuilt or the panel went away; these pictures belong to nobody now.
                     return;
                 }
-                catch (Exception)
+                catch (Exception ex)
                 {
                     // ThumbnailAsync is expression-bodied, so a throw from building the request surfaces at
-                    // the call, not the await. That tile stays blank and the others still load.
+                    // the call, not the await. That tile stays blank and the others still load; the host hears of
+                    // the first failure only, since a renderer that fails for one preset usually fails for all.
+                    if (!reported)
+                    {
+                        reported = true;
+                        _presets.ReportThumbnailFailure(i, ex);
+                    }
                 }
             }
         }
@@ -957,7 +968,32 @@ public static class DevelopPanelView
 
             RefreshNotice();
 
-            ThumbnailsLoading = LoadThumbnailsAsync([.. _presetTiles], _thumbnailCts.Token);
+            // A grid nobody can see renders nothing: the load waits until it is on screen, which a tile's first paint
+            // also shows, so a collapsed, hidden or folded-away Develop panel costs no renders.
+            ThumbnailsLoading = Task.CompletedTask;
+            _thumbnailsPending = _presetTiles.Count > 0;
+            if (IsShown())
+                StartThumbnails();
+        }
+
+        private void StartThumbnails()
+        {
+            if (!_thumbnailsPending || _disposed || _thumbnailCts is not { } cts)
+                return;
+            _thumbnailsPending = false;
+            ThumbnailsLoading = LoadThumbnailsAsync([.. _presetTiles], cts.Token);
+        }
+
+        // On screen only once the panel is in its host and every control above the grid is visible: a collapsed group
+        // hides its content, and a hidden column or view hides the group.
+        private bool IsShown()
+        {
+            if (_root.Parent is null)
+                return false;
+            for (Control? control = _presetGrid; control is not null; control = control.Parent)
+                if (!control.Visible)
+                    return false;
+            return true;
         }
 
         private void RefreshNotice()

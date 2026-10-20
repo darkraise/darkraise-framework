@@ -109,6 +109,14 @@ public sealed class DevelopPresetsViewModel : ObservableObject
             ? _owner.RenderThumbnailAsync(_presets[index].AppliedTo(_owner.Session, _documentKind).Parameters, maxSize, ct)
             : Task.FromResult<ThumbnailBitmap?>(null);
 
+    /// <summary>Tells the host that preset <paramref name="index"/>'s thumbnail could not be drawn; its tile stays blank.</summary>
+    internal void ReportThumbnailFailure(int index, Exception error)
+    {
+        ArgumentNullException.ThrowIfNull(error);
+        string name = InRange(index) ? _presets[index].Name : "a preset";
+        _report($"The thumbnail for the preset \"{name}\" couldn't be drawn. {error.Message}");
+    }
+
     public void SaveCurrentAs(string name, DevelopPresetGroups groups) =>
         Guarded(() =>
         {
