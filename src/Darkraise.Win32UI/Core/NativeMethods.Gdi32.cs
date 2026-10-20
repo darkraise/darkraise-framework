@@ -86,6 +86,6 @@ internal static partial class NativeMethods
         uint iClipPrecision,
         uint iQuality,
         uint iPitchAndFamily,
-        string lpszFace
+        string? lpszFace
     );
 }
