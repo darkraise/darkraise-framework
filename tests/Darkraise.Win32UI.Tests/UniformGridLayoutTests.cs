@@ -110,6 +110,39 @@ public class UniformGridLayoutTests
     }
 
     [Fact]
+    public void Arrange_AnExplicitHeightTallerThanTheCell_IsCappedAtTheCell()
+    {
+        var grid = new UniformGridLayout { Columns = 2 };
+        var tooTall = new TestControl(0, 150) { Height = 150 };
+        var fits = new TestControl(0, 40) { Height = 40 };
+
+        grid.Arrange([tooTall, fits], new Rectangle(0, 0, 200, 100), Padding.Zero);
+
+        // One row of two 100 x 100 cells.
+        Assert.Equal(new Rectangle(0, 0, 100, 100), tooTall.ArrangedBounds);
+        Assert.Equal(new Rectangle(100, 0, 100, 40), fits.ArrangedBounds);
+    }
+
+    [Fact]
+    public void Arrange_AnExplicitSizeWithAMargin_SitsAtTheMarginInsetCellStart()
+    {
+        var grid = new UniformGridLayout { Columns = 2 };
+        var sized = new TestControl(60, 40)
+        {
+            Width = 60,
+            Height = 40,
+            Margin = new Margin(5, 6, 7, 8),
+        };
+        var tooWide = new TestControl(150, 0) { Width = 150, Margin = new Margin(10, 0, 10, 0) };
+
+        grid.Arrange([sized, tooWide], new Rectangle(0, 0, 200, 100), Padding.Zero);
+
+        Assert.Equal(new Rectangle(5, 6, 60, 40), sized.ArrangedBounds);
+        // The second cell is 100..200; the margin leaves 110..190, and the explicit width is capped there.
+        Assert.Equal(new Rectangle(110, 0, 80, 100), tooWide.ArrangedBounds);
+    }
+
+    [Fact]
     public void Measure_CellWidthSet_ReportsHeightForComputedRowCount()
     {
         var grid = new UniformGridLayout
