@@ -47,6 +47,10 @@ internal sealed class FrameAnalysisWorker : IDisposable
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
             return;
         _work.CompleteAdding();
+        // A run that disposes its own worker would wait the whole timeout for itself; its loop ends once that run
+        // returns, and the collection is left undisposed, as after a join that times out.
+        if (Thread.CurrentThread == _thread)
+            return;
         // A thread still inside a run keeps enumerating the collection, so it is disposed only once the thread is gone.
         if (_thread.Join(JoinTimeout))
             _work.Dispose();

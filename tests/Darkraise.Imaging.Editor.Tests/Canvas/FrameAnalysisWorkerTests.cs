@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using Darkraise.Imaging.Editor.Canvas;
 using Xunit;
 
@@ -52,5 +53,23 @@ public sealed class FrameAnalysisWorkerTests
 
         Assert.Null(second);
         Assert.False(worker.IsRunningForTest);
+    }
+
+    [Fact]
+    public void ARunThatDisposesItsOwnWorker_ReturnsWithoutWaitingForItself()
+    {
+        var worker = new FrameAnalysisWorker();
+        var elapsed = TimeSpan.MaxValue;
+        using var done = new ManualResetEventSlim();
+        worker.Post(() =>
+        {
+            var clock = Stopwatch.StartNew();
+            worker.Dispose();
+            elapsed = clock.Elapsed;
+            done.Set();
+        });
+
+        Assert.True(done.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        Assert.True(elapsed < TimeSpan.FromSeconds(1), $"Dispose from the worker's own run took {elapsed.TotalMilliseconds:F0} ms");
     }
 }
