@@ -50,8 +50,12 @@ public sealed class EditorStatusTests
         status.Hint = "Drag to paint.";
         status.Hint = "Drag to paint.";
         status.Modifiers = KeyModifiers.Shift;
+        status.Modifiers = KeyModifiers.Shift;
 
-        Assert.Equal([nameof(EditorStatus.Hint), nameof(EditorStatus.Hint), nameof(EditorStatus.Modifiers)], raised);
+        Assert.Equal(
+            [nameof(EditorStatus.Hint), nameof(EditorStatus.Hint), nameof(EditorStatus.Modifiers), nameof(EditorStatus.Modifiers)],
+            raised
+        );
         Assert.Equal(KeyModifiers.Shift, status.Modifiers);
     }
 
