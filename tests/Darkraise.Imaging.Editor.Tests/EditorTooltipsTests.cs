@@ -43,30 +43,29 @@ public sealed class EditorTooltipsTests
     }
 
     [Theory]
-    [InlineData(ToolId.Clone)]
-    [InlineData(ToolId.HealingBrush)]
-    [InlineData(ToolId.SpotHeal)]
-    public void TheRetouchToolsCarryADrawing(ToolId tool)
+    [InlineData(ToolId.Clone, nameof(RetouchDrawing.CloneStamp))]
+    [InlineData(ToolId.HealingBrush, nameof(RetouchDrawing.Healing))]
+    [InlineData(ToolId.SpotHeal, nameof(RetouchDrawing.SpotHealing))]
+    public void TheRetouchToolsCarryTheirOwnDrawing(ToolId tool, string drawingName)
     {
         var button = new Button();
 
         var tooltip = EditorTooltips.Tool(button, tool, "S");
 
         Assert.True(EditorTooltips.For(button)!.HasIllustration);
-        Assert.Single(Descendants(tooltip.Content!).OfType<RetouchIllustration>());
+        var illustration = Assert.Single(Descendants(tooltip.Content!).OfType<RetouchIllustration>());
+        Assert.Equal(Enum.Parse<RetouchDrawing>(drawingName), illustration.Drawing);
     }
 
     [Fact]
-    public void ContentAwareFillCarriesADrawing()
+    public void ContentAwareFillCarriesItsOwnDrawing()
     {
         var button = new Button();
 
-        EditorTooltips.Command(button, CommandId.ContentAwareFill, "Content-Aware Fill");
+        var tooltip = EditorTooltips.Command(button, CommandId.ContentAwareFill, "Content-Aware Fill");
 
-        var tip = EditorTooltips.For(button)!;
-        Assert.True(tip.HasIllustration);
-        Assert.Null(tip.Chord);
-        Assert.False(string.IsNullOrEmpty(tip.Description));
+        var illustration = Assert.Single(Descendants(tooltip.Content!).OfType<RetouchIllustration>());
+        Assert.Equal(RetouchDrawing.ContentAwareFill, illustration.Drawing);
     }
 
     [Fact]
@@ -128,12 +127,14 @@ public sealed class EditorTooltipsTests
         Assert.Same(button, EditorTooltips.For(button)!.Tooltip.Target);
     }
 
+    /// <summary>Two wells of four fills each (the well and its three bands), then each drawing's own marks: dots are
+    /// filled ellipses, rings stroked ones, and Content-Aware Fill's hole a plate and two dashed frames.</summary>
     [Theory]
-    [InlineData(nameof(RetouchDrawing.CloneStamp))]
-    [InlineData(nameof(RetouchDrawing.Healing))]
-    [InlineData(nameof(RetouchDrawing.SpotHealing))]
-    [InlineData(nameof(RetouchDrawing.ContentAwareFill))]
-    public void EachDrawingPaintsItsTwoWells(string drawingName)
+    [InlineData(nameof(RetouchDrawing.CloneStamp), 3, 2, 0)]
+    [InlineData(nameof(RetouchDrawing.Healing), 1, 2, 0)]
+    [InlineData(nameof(RetouchDrawing.SpotHealing), 1, 1, 0)]
+    [InlineData(nameof(RetouchDrawing.ContentAwareFill), 0, 0, 2)]
+    public void EachDrawingPaintsItsTwoWells_AndItsOwnMarks(string drawingName, int dots, int rings, int dashedFrames)
     {
         var ctx = new RecordingDrawingContext();
 
@@ -141,8 +142,11 @@ public sealed class EditorTooltipsTests
 
         new RetouchIllustration(drawing).PaintForTest(ctx, new Rectangle(0, 0, 248, 56));
 
-        Assert.True(ctx.Fills.Count >= 2, $"{drawing} painted {ctx.Fills.Count} fills");
+        Assert.Equal(8, ctx.Fills.Count);
         Assert.All(ctx.Fills, fill => Assert.InRange(fill.X, 0f, 248f));
+        Assert.Equal(dots, ctx.Ellipses.Count(e => e.Filled));
+        Assert.Equal(rings, ctx.Ellipses.Count(e => !e.Filled));
+        Assert.Equal(dashedFrames, ctx.DashedOutlines.Count);
     }
 
     [Theory]
