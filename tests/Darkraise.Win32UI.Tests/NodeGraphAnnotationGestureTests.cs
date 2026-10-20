@@ -128,6 +128,27 @@ public class NodeGraphAnnotationGestureTests
         Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ACancelFromOutsideRestoresThePressTimeBounds(bool captureLost)
+    {
+        var (graph, annotation) = Selected();
+        int raised = 0;
+        graph.AnnotationMoved += (_, _) => raised++;
+        graph.OnMouseDownForTests(MouseButton.Left, 250, 200);
+        graph.OnMouseMoveForTests(300, 260);
+        Assert.Equal(150f, annotation.X, 3);
+        if (captureLost)
+            graph.OnMouseCaptureLost();
+        else
+            graph.CancelGesture();
+        Assert.Equal(new GraphBounds(100f, 100f, 300f, 200f), annotation.Bounds);
+        Assert.Equal(0, raised);
+        Assert.False(graph.HasMouseCapture);
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+    }
+
     [Fact]
     public void AnImmovableAnnotationSelectsButNeverDrags()
     {
@@ -269,6 +290,24 @@ public class NodeGraphAnnotationGestureTests
         graph.OnMouseMoveForTests(450, 340);
         graph.HandleKeyForTests(0x1B, shift: false);
         Assert.Equal(new GraphBounds(100f, 100f, 300f, 200f), annotation.Bounds);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ACancelFromOutsideRestoresTheBoundsOfAResize(bool captureLost)
+    {
+        var (graph, annotation) = Selected();
+        PressHandle(graph, annotation, GraphAnnotationHandle.BottomRight);
+        graph.OnMouseMoveForTests(450, 340);
+        Assert.Equal(NodeGraph.InteractionMode.ResizingAnnotation, graph.CurrentModeForTests);
+        if (captureLost)
+            graph.OnMouseCaptureLost();
+        else
+            graph.CancelGesture();
+        Assert.Equal(new GraphBounds(100f, 100f, 300f, 200f), annotation.Bounds);
+        Assert.False(graph.HasMouseCapture);
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
     }
 
     [Fact]

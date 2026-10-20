@@ -92,6 +92,30 @@ public class NodeGraphAnnotationDrawTests
         Assert.Equal(0, drawn);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ACancelFromOutsideEndsAMidDrawWithoutDrawing(bool captureLost)
+    {
+        var graph = Fixture();
+        int drawn = 0;
+        graph.AnnotationDrawn += (_, _) => drawn++;
+
+        graph.BeginDrawAnnotation();
+        graph.OnMouseDownForTests(MouseButton.Left, 500, 400);
+        graph.OnMouseMoveForTests(300, 250);
+        Assert.Equal(NodeGraph.InteractionMode.DrawingAnnotation, graph.CurrentModeForTests);
+        if (captureLost)
+            graph.OnMouseCaptureLost();
+        else
+            graph.CancelGesture();
+        graph.OnMouseUpForTests(MouseButton.Left, 300, 250);
+
+        Assert.Equal(0, drawn);
+        Assert.False(graph.HasMouseCapture);
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+    }
+
     [Fact]
     public void APressOnANodeAlsoDraws()
     {
