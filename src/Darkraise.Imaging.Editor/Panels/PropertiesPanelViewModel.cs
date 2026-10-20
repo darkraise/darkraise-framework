@@ -3,6 +3,7 @@ using Darkraise.Imaging.Adjustments;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Mvvm;
 using Darkraise.Imaging.Editor.Ports;
+using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Editor.Panels;
 
@@ -150,7 +151,7 @@ public sealed class PropertiesPanelViewModel : ObservableObject
         if (_kind is not { } kind || _parameters is null)
             return false;
         var defaults = AdjustmentDefaults.For(kind);
-        if (Equals(_parameters, defaults))
+        if (IsDefault(_parameters, defaults))
             return false;
         if (!await ScrubToAsync(_ => defaults, ct).ConfigureAwait(true))
             return false;
@@ -159,6 +160,25 @@ public sealed class PropertiesPanelViewModel : ObservableObject
             Curves.LoadFrom(curves);
         return true;
     }
+
+    // An imported layer can spell the identity curve out as points where the defaults leave a channel null, and a
+    // CurveDefinition's points compare by reference, so Equals alone would call it a change.
+    private static bool IsDefault(AdjustmentParameters parameters, AdjustmentParameters defaults) =>
+        parameters is CurvesParameters curves
+            ? IsIdentity(curves.Composite) && IsIdentity(curves.Red) && IsIdentity(curves.Green) && IsIdentity(curves.Blue)
+            : Equals(parameters, defaults);
+
+    // The engine draws a natural spline through the points and holds the ends flat, so points from (0, 0) to (1, 1)
+    // all on the diagonal draw the diagonal itself.
+    private static bool IsIdentity(CurveDefinition? curve) =>
+        curve is null
+        || (
+            !curve.Points.IsDefault
+            && curve.Points.Length >= 2
+            && curve.Points[0] == new PointD(0, 0)
+            && curve.Points[^1] == new PointD(1, 1)
+            && curve.Points.All(p => p.X == p.Y)
+        );
 
     public async Task RefreshHistogramAsync(CancellationToken ct = default)
     {
