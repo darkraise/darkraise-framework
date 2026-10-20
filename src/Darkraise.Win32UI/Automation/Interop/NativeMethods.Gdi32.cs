@@ -81,7 +81,7 @@ internal static partial class NativeMethods
     internal static extern int DrawTextW(nint hdc, string lpchText, int cchText, ref RECT lprc, uint format);
 
     [DllImport("user32.dll")]
-    internal static extern int FillRect(nint hDC, ref RECT lprc, nint hbr);
+    internal static extern int FillRect(nint hDC, in RECT lprc, nint hbr);
 
     [DllImport("user32.dll")]
     internal static extern int FrameRect(nint hDC, ref RECT lprc, nint hbr);

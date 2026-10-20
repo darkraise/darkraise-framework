@@ -4,7 +4,7 @@ namespace Darkraise.Win32UI.Automation.Interop;
 
 internal static partial class NativeMethods
 {
-    [DllImport("user32.dll")]
+    [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool SetLayeredWindowAttributes(nint hwnd, uint crKey, byte bAlpha, uint dwFlags);
 
@@ -22,7 +22,7 @@ internal static partial class NativeMethods
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     internal static extern nint CreateWindowExW(
         uint dwExStyle,
-        string lpClassName,
+        string? lpClassName,
         string? lpWindowName,
         uint dwStyle,
         int x,
@@ -83,13 +83,13 @@ internal static partial class NativeMethods
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool EndPaint(nint hWnd, ref PAINTSTRUCT lpPaint);
+    internal static extern bool EndPaint(nint hWnd, in PAINTSTRUCT lpPaint);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool InvalidateRect(nint hWnd, nint lpRect, [MarshalAs(UnmanagedType.Bool)] bool bErase);
 
-    [DllImport("user32.dll")]
+    [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool MoveWindow(
         nint hWnd,

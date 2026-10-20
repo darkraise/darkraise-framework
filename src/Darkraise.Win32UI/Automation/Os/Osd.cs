@@ -216,7 +216,7 @@ public sealed class Osd : IDisposable
     {
         if (_hwnd != 0)
         {
-            NativeMethods.PostMessageW(_hwnd, NativeConstants.WM_CLOSE, 0, 0);
+            NativeMethods.PostMessage(_hwnd, NativeConstants.WM_CLOSE, 0, 0);
         }
     }
 
@@ -255,7 +255,7 @@ public sealed class Osd : IDisposable
         // Fill background with semi-transparent black
         var bgBrush = NativeMethods.CreateSolidBrush(0x00302020);
         var rc = new RECT(0, 0, width, height);
-        _ = NativeMethods.FillRect(memDc, ref rc, bgBrush);
+        _ = NativeMethods.FillRect(memDc, in rc, bgBrush);
         NativeMethods.DeleteObject(bgBrush);
 
         // Draw text
