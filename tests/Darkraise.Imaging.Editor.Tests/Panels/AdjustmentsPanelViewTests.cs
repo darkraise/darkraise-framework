@@ -124,6 +124,39 @@ public sealed class AdjustmentsPanelViewTests
         Assert.All(tiles, t => Assert.Equal(EditorMetrics.AdjustmentTileHeight, t.Height));
     }
 
+    [Fact]
+    public void EveryTileCarriesATooltipWithItsKindsFullName()
+    {
+        var host = new Panel();
+        using var attachment = AdjustmentsPanelView.Attach(host, new CommandDispatcher());
+
+        var tooltips = AdjustmentsPanelView.TooltipsForTest(attachment);
+
+        Assert.Equal(AdjustmentDefaults.Tier1.Length, tooltips.Count);
+        foreach (var kind in AdjustmentDefaults.Tier1)
+        {
+            var tile = AdjustmentsPanelView.TileForTest(host, kind);
+            var tip = Assert.Single(tooltips, t => ReferenceEquals(t.Target, tile));
+            Assert.Equal(AdjustmentDefaults.NameFor(kind), tip.Text);
+        }
+        Assert.Equal("Hue/Saturation", tooltips.Single(t => t.Target!.Name == nameof(AdjustmentKind.HueSaturation)).Text);
+        Assert.Equal("Black & White", tooltips.Single(t => t.Target!.Name == nameof(AdjustmentKind.BlackAndWhite)).Text);
+    }
+
+    [Fact]
+    public void InATallerGrid_TheTilesKeepTheTileHeight()
+    {
+        var host = new Panel();
+        using var attachment = AdjustmentsPanelView.Attach(host, new CommandDispatcher());
+        var tiles = AdjustmentsPanelView.ButtonsForTest(host);
+        var grid = Descendants(host).OfType<UniformGrid>().Single();
+
+        grid.Layout!.Arrange(grid.Children, new Rectangle(0, 0, PanelRegionView.MinExtentPx, 400), grid.Padding);
+
+        Assert.All(tiles, t => Assert.Equal(EditorMetrics.AdjustmentTileHeight, t.Height));
+        Assert.Equal(3, tiles.Select(t => t.Y).Distinct().Count());
+    }
+
     private static ThumbnailBitmap Source() =>
         new()
         {
