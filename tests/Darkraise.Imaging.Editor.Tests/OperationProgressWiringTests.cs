@@ -73,11 +73,15 @@ public sealed class OperationProgressWiringTests
         (
             (NotifyCollectionChangedEventHandler?)
                 typeof(ObservableCollection<RunningOperation>)
-                    .GetField(nameof(ObservableCollection<RunningOperation>.CollectionChanged), BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .GetField(
+                        nameof(ObservableCollection<RunningOperation>.CollectionChanged),
+                        BindingFlags.Instance | BindingFlags.NonPublic
+                    )!
                     .GetValue(tracker.Running)
         )
             ?.GetInvocationList()
-            .Count(d => d.Target is OperationProgressSource) ?? 0;
+            .Count(d => d.Target is OperationProgressSource)
+        ?? 0;
 
     [Fact]
     public async Task AWorkspaceWhoseConstructorThrows_LeavesNothingFollowingTheTracker()
