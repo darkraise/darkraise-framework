@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using Darkraise.Imaging.Editor;
 using Darkraise.Imaging.Editor.Canvas;
@@ -504,6 +505,28 @@ public sealed class ImageEditorWorkspaceTests
 
         Assert.Empty(h.Session.OpenWorkspaces);
         Assert.False(workspace.Commands.IsRegistered(CommandId.ImageSize));
+    }
+
+    private static int BrushPickerListeners(CanvasControl canvas) =>
+        (
+            (Delegate?)
+                typeof(CanvasControl)
+                    .GetField(nameof(CanvasControl.BrushPickerRequested), BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .GetValue(canvas)
+        )
+            ?.GetInvocationList()
+            .Length ?? 0;
+
+    [Fact]
+    public async Task DisposingAWorkspace_ReleasesItsBrushPicker()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        Assert.Equal(1, BrushPickerListeners(workspace.Canvas));
+
+        workspace.Dispose();
+
+        Assert.Equal(0, BrushPickerListeners(workspace.Canvas));
     }
 
     [Fact]
