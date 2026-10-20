@@ -1,4 +1,3 @@
-using System.Reflection;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Panels;
@@ -176,6 +175,8 @@ public sealed class DevelopCompareWiringTests
         Assert.Equal(DevelopCompareMode.Off, surface.DevelopPort.CompareMode);
         Assert.Equal(CompareCapturePhase.Idle, capture.Phase);
         Present(workspace, new FakeFramePayload(new byte[16], 8, new RectI(0, 0, 2, 2), preview: true));
+        // Only a presented frame gives a pan something to offset from, so a non-zero pending offset proves the other
+        // document's frame reached the screen instead of being withheld by the old capture.
         var view = other.View;
         workspace.Canvas.ApplyView(
             new CanvasViewState(view.Scale, new PointD(view.DocumentOrigin.X + 10, view.DocumentOrigin.Y))
@@ -378,24 +379,14 @@ public sealed class DevelopCompareWiringTests
         Assert.True(workspace.DevelopSessions.IsDeveloping(document));
     }
 
-    private static DevelopPanelViewModel ModelOf(ImageEditorWorkspace workspace) =>
-        (DevelopPanelViewModel)
-            typeof(DevelopSessionCoordinator)
-                .GetField("_model", BindingFlags.Instance | BindingFlags.NonPublic)!
-                .GetValue(workspace.DevelopSessions)!;
+    private static DevelopPanelViewModel ModelOf(ImageEditorWorkspace workspace) => workspace.DevelopSessions.ModelForTest!;
 
     // The workspace's canvas posts frames through the message loop, which a headless test does not run; this is the
     // pump's own last step.
     private static void Present(ImageEditorWorkspace workspace, FakeFramePayload payload) =>
-        typeof(CanvasControl)
-            .GetMethod("ApplyFrame", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(workspace.Canvas, [payload, payload.DirtyRect]);
+        _ = workspace.Canvas.ApplyFrameForTest(payload, payload.DirtyRect);
 
-    private static DevelopPresetsViewModel PresetsOf(ImageEditorWorkspace workspace) =>
-        (DevelopPresetsViewModel)
-            typeof(DevelopSessionCoordinator)
-                .GetField("_presets", BindingFlags.Instance | BindingFlags.NonPublic)!
-                .GetValue(workspace.DevelopSessions)!;
+    private static DevelopPresetsViewModel PresetsOf(ImageEditorWorkspace workspace) => workspace.DevelopSessions.PresetsForTest!;
 
     private static FakeFramePayload FullFrame() => new(new byte[800 * 600 * 4], 800 * 4, new RectI(0, 0, 800, 600));
 
