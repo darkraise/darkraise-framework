@@ -148,6 +148,42 @@ internal static class HistogramPainter
         }
     }
 
+    /// <summary>
+    /// <see cref="PaintRgb"/> at <paramref name="rect"/>'s width. Under one pixel per bin a bar would be narrower than a
+    /// pixel and the semi-transparent fills would compound, so neighbouring bins are first summed into
+    /// <paramref name="merged"/> (four arrays the length of the bins) until each drawn bar is at least a pixel wide.
+    /// </summary>
+    internal static void PaintRgbFitted(
+        IDrawingContext ctx,
+        Rectangle rect,
+        int[] red,
+        int[] green,
+        int[] blue,
+        int[] luma,
+        int[][] merged
+    )
+    {
+        int count = Math.Clamp(rect.Width, 1, red.Length);
+        if (count == red.Length)
+        {
+            PaintRgb(ctx, rect, red, green, blue, luma, preview: false);
+            return;
+        }
+        MergeBins(red, merged[0], count);
+        MergeBins(green, merged[1], count);
+        MergeBins(blue, merged[2], count);
+        MergeBins(luma, merged[3], count);
+        PaintRgb(
+            ctx,
+            rect,
+            merged[0].AsSpan(0, count),
+            merged[1].AsSpan(0, count),
+            merged[2].AsSpan(0, count),
+            merged[3].AsSpan(0, count),
+            preview: false
+        );
+    }
+
     /// <summary>The colour of the area where the channels in <paramref name="channels"/> (1 R, 2 G, 4 B) overlap.</summary>
     internal static Color OverlapColor(int channels, bool preview)
     {
