@@ -1,6 +1,8 @@
+using System.Collections.Immutable;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Formats.Clipboard;
 using Darkraise.Imaging.Primitives;
 using Xunit;
 
@@ -31,6 +33,41 @@ public sealed class CompositeThumbnailTests
             Assert.Equal(r, bgra[(i * 4) + 2]);
             Assert.Equal(a, bgra[(i * 4) + 3]);
         }
+    }
+
+    private static readonly (byte B, byte G, byte R, byte A) OpaqueBlack = (0, 0, 0, 255);
+    private static readonly (byte B, byte G, byte R, byte A) OpaqueWhite = (255, 255, 255, 255);
+    private static readonly (byte B, byte G, byte R, byte A) Transparent = (0, 0, 0, 0);
+
+    /// <summary>A document whose background holds <paramref name="pixel"/>'s straight BGRA at each point.</summary>
+    private static async Task<Document> NewPaintedDocumentAsync(
+        EngineRuntime engine,
+        int width,
+        int height,
+        Func<int, int, (byte B, byte G, byte R, byte A)> pixel
+    )
+    {
+        var bgra = new byte[width * height * 4];
+        for (int y = 0; y < height; y++)
+        for (int x = 0; x < width; x++)
+        {
+            var (b, g, r, a) = pixel(x, y);
+            int o = ((y * width) + x) * 4;
+            bgra[o] = b;
+            bgra[o + 1] = g;
+            bgra[o + 2] = r;
+            bgra[o + 3] = a;
+        }
+        var size = new SizeI(width, height);
+        using var decoded = await engine.Clipboard.DecodeAsync(
+            new ClipboardPixels(
+                ClipboardFormat.Png,
+                global::Darkraise.Imaging.Testing.PngBuilder.FromBgra8(bgra, size),
+                ImmutableArray<string>.Empty
+            ),
+            Ct
+        );
+        return await engine.Documents.CreateFromSurfaceAsync(decoded.Surface!, 72, ColorDepth.Bpc8, ColorProfileId.SRgb, Ct);
     }
 
     [Fact]
@@ -121,6 +158,56 @@ public sealed class CompositeThumbnailTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             document.RenderCompositeThumbnailAsync(64, cancelled.Token)
         );
+    }
+
+    [Fact]
+    public async Task ABoxThatStraddlesATileEdge_AveragesThePixelsOnBothSides()
+    {
+        await using var engine = NewEngine();
+        // One row, so no pyramid level halves it and the render reads level 0 across three tiles. Three boxes 200
+        // columns wide; the middle one spans the tile edge at x = 256 and is half black, half white.
+        var document = await NewPaintedDocumentAsync(engine, 600, 1, (x, _) => x < 300 ? OpaqueBlack : OpaqueWhite);
+
+        var thumbnail = await document.RenderCompositeThumbnailAsync(3, Ct);
+
+        Assert.Equal((3, 1), (thumbnail.Width, thumbnail.Height));
+        byte[] expected = [0, 0, 0, 255, 128, 128, 128, 255, 255, 255, 255, 255];
+        Assert.Equal(expected, thumbnail.Bgra.ToArray());
+    }
+
+    [Fact]
+    public async Task AHalfTransparentAverage_KeepsItsColour_AndHalvesItsAlpha()
+    {
+        await using var engine = NewEngine();
+        // One row keeps the render on level 0, where every column is averaged with the same weight.
+        var document = await NewPaintedDocumentAsync(engine, 600, 1, (x, _) => x < 300 ? OpaqueWhite : Transparent);
+
+        var thumbnail = await document.RenderCompositeThumbnailAsync(1, Ct);
+
+        Assert.Equal((1, 1), (thumbnail.Width, thumbnail.Height));
+        byte[] expected = [255, 255, 255, 128];
+        Assert.Equal(expected, thumbnail.Bgra.ToArray());
+    }
+
+    [Fact]
+    public async Task ARenderCancelledOnceItHasStarted_Throws()
+    {
+        await using var engine = NewEngine();
+        var document = await NewDocumentAsync(engine, 600, 600, BackgroundFill.White);
+        using var cancel = new CancellationTokenSource();
+        bool started = false;
+        // Runs inside the render on its pool thread, after Task.Run has already checked the token.
+        document.BetweenStampAndPinForTests = () =>
+        {
+            document.BetweenStampAndPinForTests = null;
+            started = true;
+            cancel.Cancel();
+        };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            document.RenderCompositeThumbnailAsync(64, cancel.Token)
+        );
+        Assert.True(started);
     }
 
     [Fact]
