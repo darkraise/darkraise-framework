@@ -49,7 +49,8 @@ public class ModalDialogTests
     [Fact]
     public void AutoHeight_GrowsPastSixHundred_WhenTheWindowAllows()
     {
-        var card = TallContentDialog().CardRectForTests(new Rectangle(0, 0, 1200, 1100));
+        using var dialog = TallContentDialog();
+        var card = dialog.CardRectForTests(new Rectangle(0, 0, 1200, 1100));
         Assert.True(card.Height > 600, $"expected the card to exceed the old 600px cap, got {card.Height}");
     }
 
@@ -57,14 +58,16 @@ public class ModalDialogTests
     public void AutoHeight_StillFitsInsideTheWindow()
     {
         var bounds = new Rectangle(0, 0, 1200, 700);
-        var card = TallContentDialog().CardRectForTests(bounds);
+        using var dialog = TallContentDialog();
+        var card = dialog.CardRectForTests(bounds);
         Assert.True(card.Height <= bounds.Height, $"card {card.Height} overflowed a {bounds.Height} window");
     }
 
     [Fact]
     public void MaxAutoHeight_StillCapsWhenSet()
     {
-        var card = TallContentDialog(maxAuto: 500).CardRectForTests(new Rectangle(0, 0, 1200, 1100));
+        using var dialog = TallContentDialog(maxAuto: 500);
+        var card = dialog.CardRectForTests(new Rectangle(0, 0, 1200, 1100));
         Assert.Equal(500, card.Height);
     }
 
