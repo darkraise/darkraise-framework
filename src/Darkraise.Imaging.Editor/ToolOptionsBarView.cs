@@ -372,7 +372,7 @@ public static class ToolOptionsBarView
         /// Built and measured off-tree, never attached or shown: this exists purely to learn the height
         /// the tallest strip needs. It probes one of EVERY control kind the strips below use, because
         /// the band is pinned once and <see cref="ClipsContent"/> is true — a kind taller than the
-        /// height measured from a slider alone would be silently cropped rather than given room.
+        /// height measured from a scrub field alone would be silently cropped rather than given room.
         /// Adding a control kind to a strip means adding it here too.
         /// </summary>
         private static int MeasureStripHeight()
@@ -397,16 +397,6 @@ public static class ToolOptionsBarView
         }
     }
 
-    /// <summary>
-    /// Every slider is wired both directions through the SAME two setters that already guard against a
-    /// redundant write: <see cref="Slider.Value"/> no-ops when the incoming value already equals its
-    /// current one, and <see cref="BrushOptionsViewModel"/>'s properties go through
-    /// <c>ObservableObject.Set</c>, which does the same. A slider drag sets the view-model, which raises
-    /// <c>PropertyChanged</c>, which sets the slider back to the value it is already at — that second
-    /// setter is the one that stops, since nothing changed on that hop. A boolean re-entry flag would work
-    /// too, but could be left stuck by an exception between set and reset; this has no such state to get
-    /// stuck.
-    /// </summary>
     /// <summary>
     /// FR-TXT-02's eight properties, in the order a person reaches for them: what it looks like, then
     /// how big, then what colour, then how it sits on the line.
@@ -532,7 +522,7 @@ public static class ToolOptionsBarView
             },
             new ValueFormat("", 2),
             min: 0,
-            width: TypeMetricFieldWidth
+            width: EditorMetrics.TypeMetricFieldWidth
         );
 
         AddNumber(
@@ -545,7 +535,7 @@ public static class ToolOptionsBarView
                 returnFocus?.Invoke();
             },
             ValueFormat.Plain,
-            width: TypeMetricFieldWidth
+            width: EditorMetrics.TypeMetricFieldWidth
         );
 
         // Nothing else to unsubscribe: every wire above runs from a control this strip owns into the
@@ -589,6 +579,15 @@ public static class ToolOptionsBarView
 
     private static ColorRgba ToRgba(Color c) => new(c.R, c.G, c.B, c.A);
 
+    /// <summary>
+    /// Every field is wired both directions through the SAME two setters that already guard against a
+    /// redundant write: <see cref="NumberInput.Value"/> raises <c>ValueChanged</c> only when the value changes,
+    /// and <see cref="BrushOptionsViewModel"/>'s properties go through <c>ObservableObject.Set</c>, which does
+    /// the same. A drag sets the view-model, which raises <c>PropertyChanged</c>, which sets the field back to
+    /// the value it is already at — that second setter is the one that stops, since nothing changed on that
+    /// hop. A boolean re-entry flag would work too, but could be left stuck by an exception between set and
+    /// reset; this has no such state to get stuck.
+    /// </summary>
     private static Attachment BuildBrushStrip(Inline root, BrushOptionsViewModel brush)
     {
         var tip = new BrushTipPreview { TipSize = brush.Size, Hardness = TipHardness(brush) };
@@ -706,7 +705,7 @@ public static class ToolOptionsBarView
     /// FR-SEL-04's mode buttons, bound two ways to the one <see cref="SelectionModeState"/> every
     /// selection tool reads. Two-way through setters that both no-op on a redundant write —
     /// <see cref="SegmentedControl.SelectedIndex"/> and <c>ObservableObject.Set</c> — so the echo stops
-    /// on the second hop, exactly as the brush sliders do.
+    /// on the second hop, exactly as the brush fields do.
     /// </summary>
     private static Attachment BuildModeStrip(Inline root, SelectionModeState modes)
     {
@@ -933,7 +932,7 @@ public static class ToolOptionsBarView
             _ => IconKind.Square,
         };
 
-    /// <summary>FR-SEL-03's three parameters, bound the same two ways the brush sliders are.</summary>
+    /// <summary>FR-SEL-03's three parameters, bound the same two ways the brush fields are.</summary>
     private static Attachment BuildWandStrip(Inline root, WandOptionsViewModel wand)
     {
         var tolerance = AddScrub(
@@ -1052,7 +1051,7 @@ public static class ToolOptionsBarView
     private static readonly ShapeKind[] ShapeKindOrder = [ShapeKind.Rectangle, ShapeKind.Ellipse, ShapeKind.Line];
 
     /// <summary>
-    /// FR-TXT-07's options, bound the same two ways the brush sliders are. The corner radius shows only for a
+    /// FR-TXT-07's options, bound the same two ways the brush fields are. The corner radius shows only for a
     /// rectangle, the one kind it changes, and its divider goes with it so Ellipse and Line do not end on one.
     /// </summary>
     private static Attachment BuildShapesStrip(Inline root, ShapeOptionsViewModel shapes)
@@ -1280,7 +1279,7 @@ public static class ToolOptionsBarView
 
     /// <summary>
     /// The crop tool's aspect preset, its custom ratio and its two mode toggles (doc 12 §Options bar),
-    /// bound the same two ways the brush sliders are. The custom width and height stay visible at every
+    /// bound the same two ways the brush fields are. The custom width and height stay visible at every
     /// preset rather than appearing only under Custom: the strip's height is pinned once, so a row that
     /// comes and goes would leave the band it vacates blank anyway, and a person setting up a custom
     /// ratio can see the numbers before choosing the preset that uses them.
@@ -1447,7 +1446,7 @@ public static class ToolOptionsBarView
     /// <summary>
     /// A labelled numeric field. <paramref name="onChanged"/> is wired AFTER the initial value is set,
     /// so building a strip cannot look like an edit; from then on the two-way echo stops on the second
-    /// hop exactly as the sliders' does, since <see cref="NumberInput.Value"/> raises nothing when the
+    /// hop exactly as the scrub fields' does, since <see cref="NumberInput.Value"/> raises nothing when the
     /// incoming value already equals its own.
     ///
     /// <para>
@@ -1505,20 +1504,11 @@ public static class ToolOptionsBarView
 
     internal const string ToolChipName = "toolChip";
 
-    /// <summary>
-    /// Wide enough for "Tolerance 255" and "Hardness 100%" side by side at the small type step, and still
-    /// narrower than the label, 72 px slider and 56 px field the pair it replaced took.
-    /// </summary>
-    private const int StripScrubWidth = 112;
-
     // The narrowest field that shows "24.0 pt" whole, and the narrowest combo that shows "Semibold". With the
     // tighter gaps below they let the widest strips, Type and Clone Stamp, fit beside the switcher in a
     // 1,196 px band; a narrower band still crops.
     private const int StripFieldWidth = 56;
     private const int StripChoiceWidth = 92;
-
-    // Leading and tracking hold "0.00" and a few digits; the switcher's glyphs took 14 px of the Type strip's band.
-    private const int TypeMetricFieldWidth = 48;
 
     // The narrowest combo that shows "Segoe UI" whole.
     private const int FontChoiceWidth = 104;
@@ -1584,7 +1574,7 @@ public static class ToolOptionsBarView
             Name = "opt:" + label,
             Label = label,
             Size = ScrubFieldSize.Sm,
-            Width = StripScrubWidth,
+            Width = EditorMetrics.OptionScrubWidth,
             Step1 = step,
             Min = min,
             Max = max,
