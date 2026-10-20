@@ -92,6 +92,39 @@ public sealed class DevelopHistogramViewTests
         Assert.Contains(ctx.Texts, t => t.Value == "100.0%");
     }
 
+    [Fact]
+    public void WithTheOverlayOn_EachTriangleSitsOnASelectionPlate_AndWithItOffThereIsNone()
+    {
+        var tokens = ThemeManager.Current;
+        var view = new DevelopHistogramView { Width = EditorMetrics.PanelWidth };
+        var area = new Rectangle(0, 0, EditorMetrics.PanelWidth, view.Height);
+        var off = new RecordingDrawingContext();
+        view.PaintHistogram(off, area);
+        Assert.DoesNotContain(off.RoundedFills, f => f.Color == tokens.SelectionFill);
+
+        view.OverlayOn = true;
+        var on = new RecordingDrawingContext();
+        view.PaintHistogram(on, area);
+
+        float inset = tokens.SpacingXs;
+        float side = EditorMetrics.ClipTriangle;
+        float plate = side + inset * 2;
+        Assert.Equal(
+            [
+                new RecordingDrawingContext.RoundedFill(0, 0, plate, plate, tokens.RadiusSm, tokens.SelectionFill),
+                new RecordingDrawingContext.RoundedFill(
+                    area.Width - side - inset * 2,
+                    0,
+                    plate,
+                    plate,
+                    tokens.RadiusSm,
+                    tokens.SelectionFill
+                ),
+            ],
+            on.RoundedFills.Where(f => f.Color == tokens.SelectionFill)
+        );
+    }
+
     /// <summary>The pump hands the same result object back with new bins once a newer frame replaces it, so
     /// what the view shows must not move when the source does.</summary>
     [Fact]
