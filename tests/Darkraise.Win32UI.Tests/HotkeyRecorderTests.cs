@@ -143,6 +143,26 @@ public class HotkeyRecorderTests
         Assert.False(recorder.IsRecording);
     }
 
+    [Theory]
+    [InlineData(1499, true)]
+    [InlineData(1500, false)]
+    public void ASecondStrokeJoinsTheSequenceOnlyBeforeTheTimeout(int atMs, bool joins)
+    {
+        var recorder = Recording(HotkeyInputMode.Sequence);
+        recorder.KeyDown(Ctrl, true, false, false, T0);
+        recorder.KeyDown(KeyK, true, false, false, T0);
+        recorder.KeyUp(KeyK, true, false, false);
+
+        Assert.Equal(
+            HotkeyRecordResult.Committed,
+            recorder.KeyDown(KeyS, true, false, false, TimeSpan.FromMilliseconds(atMs))
+        );
+
+        var first = new KeyChord(KeyK, true, false, false);
+        var expected = joins ? new KeySequence(first, new KeyChord(KeyS, true, false, false)) : new KeySequence(first);
+        Assert.Equal(expected, recorder.Result);
+    }
+
     [Fact]
     public void EscapeAsTheSecondStrokeCancelsTheWholeSequence()
     {
