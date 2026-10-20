@@ -132,6 +132,10 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// </summary>
     public Action? TogglePanels { get; set; }
 
+    // Windows repeats WM_KEYDOWN while a key is held, so a held Tab would toggle on every repeat. One toggle per
+    // press: released by Tab's key-up, or by focus leaving, since the key-up then goes to whatever took focus.
+    private bool _tabHeld;
+
     // The router hands Tab to the focused control only while this is true (InputRouter.HandleTabKey). A tool taking
     // typed text keeps Tab out of it, as it keeps every other key that text needs.
     protected override bool WantsTabKey => TogglePanels is not null && Driver is not { ConsumesTypedCharacters: true };
@@ -1105,6 +1109,9 @@ public sealed partial class CanvasControl : Control, IFrameTickable
             && (HeldModifiers & (KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Shift)) == 0
         )
         {
+            if (_tabHeld)
+                return true;
+            _tabHeld = true;
             togglePanels();
             return true;
         }
@@ -1152,6 +1159,8 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     internal void HandleKeyUp(int keyCode)
     {
         RefreshHeldModifiers();
+        if (keyCode == TabKeyCode)
+            _tabHeld = false;
         if (keyCode != SpaceKeyCode)
             return;
         _input.EndTemporaryPan();
@@ -1176,6 +1185,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         // Space latch is re-derived from the keyboard in SyncInput for exactly that reason.
         _input.Reset();
         _surroundMenuArmed = false;
+        _tabHeld = false;
         // The guide latch is dropped here for the reason the paragraph above gives about the pan
         // anchor: this hook exists precisely because the mouse-up never arrives, and a guide drag left
         // live would keep taking every later hover move with no button held — then commit the guide
