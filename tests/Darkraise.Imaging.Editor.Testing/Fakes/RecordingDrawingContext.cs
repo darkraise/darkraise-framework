@@ -5,11 +5,12 @@ namespace Darkraise.Imaging.Editor.Testing.Fakes;
 using Color = Darkraise.Win32UI.Graphics.Color;
 
 /// <summary>
-/// An <see cref="IDrawingContext"/> that records every <see cref="FillRectangle"/>, <see cref="DrawRectangle(float, float, float, float, Color, float)"/>,
-/// <see cref="DrawText"/>, <see cref="FillPath"/>, <see cref="StrokePath"/>, <see cref="FillRoundedRect"/>, <see cref="DrawBoxShadow"/>, <see cref="DrawLine"/> and <see cref="SetClipRoundedRect"/> call and otherwise draws nothing, mirroring <see cref="HeadlessDrawingContext"/>'s "no device in a unit
-/// test" reasoning. <see cref="HistogramPainter"/> is pure and only ever fills rectangles, and the compare
-/// badge only ever fills a rounded rect and draws its caption, so recording those two members is enough to
-/// assert what either painted without a real Direct2D/GDI+ backend.
+/// An <see cref="IDrawingContext"/> that records its fills, outlines, rounded fills, ellipses, images, text, paths,
+/// shadows, lines, rounded clips and checkerboards, each kind in its own list and all but the checkerboards in draw
+/// order in <see cref="Calls"/>; a checkerboard's squares are also expanded into <see cref="Fills"/>. It otherwise
+/// draws nothing, mirroring <see cref="HeadlessDrawingContext"/>'s "no device in a unit test" reasoning: a test asserts
+/// what a painter drew without a real Direct2D/GDI+ backend. Rectangular clips, transforms and saved states are not
+/// recorded.
 /// </summary>
 public sealed class RecordingDrawingContext : IDrawingContext
 {

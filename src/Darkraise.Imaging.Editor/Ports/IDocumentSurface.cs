@@ -155,6 +155,7 @@ public interface IDocumentSurface
     /// </summary>
     Task<ThumbnailBitmap?> RenderCompositeThumbnailAsync(int maxSize, CancellationToken ct) =>
         Task.FromResult<ThumbnailBitmap?>(null);
+
     IInpaintPort Inpaint { get; }
 
     /// <summary>
