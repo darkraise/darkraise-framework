@@ -54,7 +54,9 @@ internal sealed class TextLayoutBuilder
             {
                 float lineSpacing = (float)(fontSizeDip * factor);
                 // Baseline at 80% of the line box is DirectWrite's conventional default for uniform spacing.
-                Marshal.ThrowExceptionForHR(format.SetLineSpacing(DWriteConstants.LineSpacingUniform, lineSpacing, lineSpacing * 0.8f));
+                Marshal.ThrowExceptionForHR(
+                    format.SetLineSpacing(DWriteConstants.LineSpacingUniform, lineSpacing, lineSpacing * 0.8f)
+                );
             }
 
             // Point text gets a zero-width box with wrapping off: DirectWrite aligns each line to that box's start,
