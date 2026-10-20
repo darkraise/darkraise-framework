@@ -67,6 +67,96 @@ public sealed class SquareIconButtonTests
         Assert.Single(NonSquare(host));
     }
 
+    [Fact]
+    public void TheRuleReportsANonSquareIconToggleAndCustomIconButton_AndSkipsLabelledOnes()
+    {
+        var host = new Panel();
+        var toggle = new Toggle
+        {
+            Icon = IconKind.Bold,
+            Width = 40,
+            Height = 24,
+        };
+        var custom = new Button
+        {
+            CustomIcon = EditorGlyphs.Dodge,
+            Width = 40,
+            Height = 24,
+        };
+        host.Add(toggle);
+        host.Add(custom);
+        host.Add(
+            new Toggle
+            {
+                Icon = IconKind.Bold,
+                Text = "Bold",
+                Width = 40,
+                Height = 24,
+            }
+        );
+        host.Add(
+            new Toggle
+            {
+                Icon = IconKind.Bold,
+                Content = new Label { Text = "B" },
+                Width = 40,
+                Height = 24,
+            }
+        );
+        host.Add(
+            new Button
+            {
+                CustomIcon = EditorGlyphs.Dodge,
+                Text = "Dodge",
+                Width = 40,
+                Height = 24,
+            }
+        );
+
+        Assert.Equal(new Control[] { toggle, custom }, NonSquare(host).ToArray());
+    }
+
+    [Fact]
+    public async Task TheScanReachesAHiddenTab_AndThePopoversBuiltOnOpen()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        var view = workspace.CreateView();
+        // The Layers panel, whose footer holds icon-only buttons, is attached only while a document is open.
+        await h.OpenAsync(MinimalHostTests.Fixture());
+        workspace.Panels.LayersTabs!.Select(PanelRegionView.HistoryPanelId);
+
+        Assert.False(workspace.Panels.LayersHost.Visible);
+        Assert.Contains(IconOnly(view), c => IsUnder(c, workspace.Panels.LayersHost));
+        AssertSquare("workspace with the History tab shown", view);
+
+        var picker = BrushPickerView.Build(new BrushOptionsViewModel());
+        using (picker.Attachment)
+            AssertSquare("brush picker", picker.Root);
+
+        var flyouts = new List<Popover>();
+        var rail = ToolRailView.Build(workspace.Tools, null, flyouts.Add);
+        using (rail.Subscription)
+        {
+            var grouped = workspace.Tools.Rail.Where(g => g.Variants.Length > 1).ToList();
+            foreach (var group in grouped)
+            {
+                // One popover is re-filled per slot, so each content is scanned before the next slot replaces it.
+                ToolRailView.RightClickSlotForTest(rail, group.Key);
+                AssertSquare($"rail flyout {group.Key}", flyouts[^1].Content!);
+            }
+            Assert.Equal(grouped.Count, flyouts.Count);
+        }
+    }
+
+    private static bool IsUnder(Control control, Control ancestor)
+    {
+        for (var c = control.Parent; c is not null; c = c.Parent)
+            if (ReferenceEquals(c, ancestor))
+                return true;
+        return false;
+    }
+
     private static void AssertSquare(string where, Control root)
     {
         var offenders = NonSquare(root).ToList();
