@@ -190,4 +190,24 @@ public class TextMeasureClampTests
 
         Assert.InRange(index, 0, "Hello".Length);
     }
+
+    // HitTestPoint reads DirectWrite's hit-test metrics and its trailing-hit flag; a misread struct or flag moves
+    // the caret, which InRange alone cannot see.
+    [Fact]
+    public void HitTestPoint_OnTheTrailingHalfOfTheFirstGlyph_IsAfterIt()
+    {
+        var (glyphWidth, _) = DWriteTextMeasurer.Instance.MeasureText("H", "Segoe UI", 13f, 0);
+
+        int index = DWriteTextMeasurer.Instance.HitTestPoint("Hello", "Segoe UI", 13f, 0, pointX: glyphWidth * 0.75f, pointY: 0f);
+
+        Assert.Equal(1, index);
+    }
+
+    [Fact]
+    public void HitTestPoint_PastTheText_IsTheTextLength()
+    {
+        int index = DWriteTextMeasurer.Instance.HitTestPoint("Hello", "Segoe UI", 13f, 0, pointX: 1000f, pointY: 0f);
+
+        Assert.Equal(5, index);
+    }
 }
