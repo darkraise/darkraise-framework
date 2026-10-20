@@ -524,4 +524,11 @@ internal static class NativeConstants
     internal const int SM_YVIRTUALSCREEN = 77;
     internal const int SM_CXVIRTUALSCREEN = 78;
     internal const int SM_CYVIRTUALSCREEN = 79;
+
+    // Message waits
+    internal const uint PM_NOREMOVE = 0x0000;
+    internal const uint PM_REMOVE = 0x0001;
+    internal const uint QS_ALLINPUT = 0x04FF;
+    internal const uint MWMO_INPUTAVAILABLE = 0x0004;
+    internal const uint INFINITE = 0xFFFFFFFF;
 }
