@@ -216,4 +216,25 @@ public class TreeViewDragHooksTests
         Assert.Equal(ThemeManager.Current.Primary.Base, outline.Color);
         Assert.Equal((0f, 48f, 200f, 24f), (outline.X, outline.Y, outline.W, outline.H));
     }
+
+    [Fact]
+    public void ThePlainTreesIndicator_StopsShortOfTheScrollbarStrip_WhenTheTreeOverflows()
+    {
+        var tree = Tree<TreeView>(out _, count: 20); // 480 px of rows in 300: the scrollbar shows
+        var area = new Rectangle(0, 0, 200, 300);
+        int rowWidth = 200 - ScrollbarPainter.StripWidth;
+        tree.OnMouseDown(MouseButton.Left, 50, 12);
+
+        tree.OnMouseMove(50, 51); // the top third of row 2: Before
+        var line = new RecordingDrawingContext();
+        tree.OnPaintForeground(line, area);
+        var drawn = Assert.Single(line.Rects, r => r.Op == "DrawLine" && r.Thickness == 2f);
+        Assert.Equal((0f, 48f, (float)rowWidth), (drawn.X, drawn.Y, drawn.W));
+
+        tree.OnMouseMove(50, 61); // the middle third of row 2: Into
+        var outline = new RecordingDrawingContext();
+        tree.OnPaintForeground(outline, area);
+        var box = Assert.Single(outline.Rects, r => r.Op == "DrawRoundedRect" && r.Thickness == 2f);
+        Assert.Equal((0f, 48f, (float)rowWidth, 24f), (box.X, box.Y, box.W, box.H));
+    }
 }
