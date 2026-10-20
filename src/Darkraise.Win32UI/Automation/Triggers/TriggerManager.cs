@@ -280,37 +280,44 @@ public sealed class TriggerManager : IDisposable
 
     void Add<T>(List<T> list, T trigger)
         where T : class =>
-        Change(() =>
-        {
-            list.Add(trigger);
-            if (!_loopAlive)
-                return;
-            try
+        Change(
+            () =>
             {
-                SyncHooks();
-            }
-            catch
-            {
-                list.Remove(trigger);
-                SyncHooks();
-                throw;
-            }
-        });
+                list.Add(trigger);
+                if (!_loopAlive)
+                    return;
+                try
+                {
+                    SyncHooks();
+                }
+                catch
+                {
+                    list.Remove(trigger);
+                    SyncHooks();
+                    throw;
+                }
+            },
+            abandonOnTimeout: true
+        );
 
     bool Remove<T>(List<T> list, T trigger)
         where T : class
     {
         var removed = false;
-        Change(() =>
-        {
-            removed = list.Remove(trigger);
-            if (removed && _loopAlive)
-                SyncHooks();
-        });
+        Change(
+            () =>
+            {
+                removed = list.Remove(trigger);
+                if (removed && _loopAlive)
+                    SyncHooks();
+            },
+            abandonOnTimeout: false
+        );
         return removed;
     }
 
-    void Change(Action apply)
+    // A timed-out add is dropped, since its caller never got the trigger to remove it; a timed-out remove still applies.
+    void Change(Action apply, bool abandonOnTimeout)
     {
         PendingChange change;
         lock (_triggerLock)
@@ -321,14 +328,24 @@ public sealed class TriggerManager : IDisposable
                 return;
             }
             // Queued under the lock, so the loop cannot end between this check and the enqueue and miss it.
-            change = new PendingChange(apply);
+            change = new PendingChange(apply, abandonOnTimeout);
             _changes.Enqueue(change);
         }
         _wake.Set();
         if (!change.Done.Task.Wait(ChangeTimeout))
-            throw new TimeoutException(
-                $"The trigger loop did not apply the change within {ChangeTimeout.TotalSeconds:0.###} seconds."
-            );
+        {
+            // Under the lock the loop either has applied the change or will see it abandoned, never both.
+            lock (_triggerLock)
+            {
+                if (!change.Done.Task.IsCompleted)
+                {
+                    change.Abandoned = change.AbandonOnTimeout;
+                    throw new TimeoutException(
+                        $"The trigger loop did not apply the change within {ChangeTimeout.TotalSeconds:0.###} seconds."
+                    );
+                }
+            }
+        }
         if (change.Error is { } error)
             ExceptionDispatchInfo.Throw(error);
     }
@@ -337,16 +354,20 @@ public sealed class TriggerManager : IDisposable
     {
         while (_changes.TryDequeue(out var change))
         {
-            try
+            lock (_triggerLock)
             {
-                lock (_triggerLock)
+                if (change.Abandoned)
+                    continue;
+                try
+                {
                     change.Apply();
+                }
+                catch (Exception ex)
+                {
+                    change.Error = ex;
+                }
+                change.Done.TrySetResult();
             }
-            catch (Exception ex)
-            {
-                change.Error = ex;
-            }
-            change.Done.TrySetResult();
         }
     }
 
@@ -707,9 +728,13 @@ public sealed class TriggerManager : IDisposable
         GC.SuppressFinalize(this);
     }
 
-    sealed class PendingChange(Action apply)
+    sealed class PendingChange(Action apply, bool abandonOnTimeout)
     {
         public Action Apply { get; } = apply;
+
+        public bool AbandonOnTimeout { get; } = abandonOnTimeout;
+
+        public bool Abandoned { get; set; }
 
         public TaskCompletionSource Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
