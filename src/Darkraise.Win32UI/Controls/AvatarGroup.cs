@@ -197,10 +197,11 @@ public class AvatarGroup : ContainerControl
     internal void PaintContentForTest(IDrawingContext ctx, Rectangle contentArea) => OnPaintContent(ctx, contentArea);
 
     /// <summary>
-    /// The stacked footprint: <c>(slots - 1) * <see cref="Step"/> + <see cref="DiscSize"/></c> wide by
-    /// <see cref="DiscSize"/> tall. The 2px ring is deliberately NOT reserved here — it is painted at negative
-    /// offsets and bleeds outside the measured box (the Badge overlay precedent), so a group's box aligns with
-    /// a lone <see cref="Avatar"/> of the same size instead of sitting 2px off.
+    /// The stacked footprint, <c>(slots - 1) * <see cref="Step"/> + <see cref="DiscSize"/></c> wide by
+    /// <see cref="DiscSize"/> tall, grown on each axis by the resting border and <see cref="Control.Padding"/>; an
+    /// explicit <c>Width</c> or <c>Height</c> wins over it. The 2px ring is deliberately NOT reserved here — it is
+    /// painted at negative offsets and bleeds outside the measured box (the Badge overlay precedent), so a group's box
+    /// aligns with a lone <see cref="Avatar"/> of the same size instead of sitting 2px off.
     /// </summary>
     public override Size MeasureOverride(Size available)
     {
