@@ -178,4 +178,26 @@ public sealed class DevelopPanelViewModelOwnershipTests
 
         Assert.False(vm.CanRestoreApplied);
     }
+
+    [Fact]
+    public void RestoreAppliedAndReset_RaiseTheSectionSwitches()
+    {
+        var vm = new DevelopPanelViewModel(new RecordingDevelopPort());
+        vm.SetSectionEnabled(DevelopSections.Tone, enabled: false);
+        List<string?> raised = [];
+        vm.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+
+        Assert.True(vm.RestoreApplied());
+
+        Assert.Contains(DevelopPanelViewModel.SectionsPropertyName, raised);
+        Assert.True(vm.IsSectionEnabled(DevelopSections.Tone));
+
+        vm.SetSectionEnabled(DevelopSections.Hsl, enabled: false);
+        raised.Clear();
+
+        vm.Reset();
+
+        Assert.Contains(DevelopPanelViewModel.SectionsPropertyName, raised);
+        Assert.True(vm.IsSectionEnabled(DevelopSections.Hsl));
+    }
 }
