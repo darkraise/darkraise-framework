@@ -180,6 +180,16 @@ internal static class TemplateMatcher
         return opaque == 0 ? 1 : Score(ErrorAt(haystack, template, x, y, long.MaxValue, out _), MaxError(opaque));
     }
 
+    /// <summary>
+    /// Throws for what no search accepts, before anything is captured: a <paramref name="minScore"/> outside [0, 1] or a
+    /// template with no pixel whose alpha is above 0.
+    /// </summary>
+    internal static void Validate(ImageData template, double minScore)
+    {
+        ArgumentNullException.ThrowIfNull(template);
+        Check(template, minScore, s_frozen.TryGetValue(template, out var frozen) ? frozen.Opaque : CountOpaque(template));
+    }
+
     /// <summary>Prepares <paramref name="template"/> once for every later search; its pixels must not change afterwards.</summary>
     internal static void Freeze(ImageData template) => s_frozen.AddOrUpdate(template, PrepareTemplate(template));
 
