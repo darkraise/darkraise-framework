@@ -23,4 +23,7 @@ internal static partial class NativeMethods
 
     [LibraryImport("shell32.dll")]
     internal static partial uint DragQueryFileW(IntPtr hDrop, uint iFile, IntPtr lpszFile, uint cch);
+
+    [LibraryImport("shell32.dll", EntryPoint = "DragQueryFileW", StringMarshalling = StringMarshalling.Utf16)]
+    internal static partial uint DragQueryFileW(nint hDrop, uint iFile, [Out] char[]? lpszFile, uint cch);
 }
