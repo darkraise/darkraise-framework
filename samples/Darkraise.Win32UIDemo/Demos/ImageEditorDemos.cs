@@ -161,6 +161,61 @@ internal static class ImageEditorDemos
 
     private static string ScratchFolder() => Path.Combine(Path.GetTempPath(), ProcessName);
 
+    // A preset grid over an empty folder has nothing to show, so a first run gets three starters. Only a folder with no
+    // preset file at all is seeded: one the person renamed or deleted in the demo stays as they left it.
+    private static DevelopPresetStore DevelopPresets()
+    {
+        var store = new DevelopPresetStore(Path.Combine(ScratchFolder(), "Presets", "Develop"));
+        var scan = store.Scan();
+        if (!scan.Presets.IsEmpty || !scan.SkippedFiles.IsEmpty)
+            return store;
+        try
+        {
+            foreach (var (name, groups, parameters) in StarterPresets)
+                store.Save(DevelopPreset.Capture(parameters, groups, name, DevelopPresetSourceKind.Any));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // A temp folder that refuses the write leaves the grid empty, which the panel already says.
+        }
+        return store;
+    }
+
+    // Each captures only the groups it means to change, so applying one leaves the rest of a develop alone.
+    private static readonly (string Name, DevelopPresetGroups Groups, DevelopParameters Parameters)[] StarterPresets =
+    [
+        (
+            "Vivid",
+            DevelopPresetGroups.Tone | DevelopPresetGroups.Presence,
+            DevelopParameters.Defaults with
+            {
+                Tone = new() { Contrast = 20 },
+                Presence = new() { Vibrance = 35, Saturation = 10 },
+            }
+        ),
+        (
+            "Soft",
+            DevelopPresetGroups.Tone,
+            DevelopParameters.Defaults with
+            {
+                Tone = new()
+                {
+                    Contrast = -25,
+                    Highlights = -30,
+                    Shadows = 25,
+                },
+            }
+        ),
+        (
+            "Mono",
+            DevelopPresetGroups.Presence,
+            DevelopParameters.Defaults with
+            {
+                Presence = new() { Saturation = -100 },
+            }
+        ),
+    ];
+
     // The repository keeps no image assets, so the sample picture is written once per run: a 24-bit bottom-up
     // BMP, a gradient with a disc on it.
     private static string SamplePath()
@@ -381,9 +436,7 @@ internal static class ImageEditorDemos
                 new EditorSessionOptions
                 {
                     Clipboard = ClipboardService.Create(engine, () => window.Handle),
-                    DevelopPresets = features.HasFlag(EditorFeatures.Develop)
-                        ? new DevelopPresetStore(Path.Combine(ScratchFolder(), "Presets", "Develop"))
-                        : null,
+                    DevelopPresets = features.HasFlag(EditorFeatures.Develop) ? DevelopPresets() : null,
                     Features = features,
                 }
             );
