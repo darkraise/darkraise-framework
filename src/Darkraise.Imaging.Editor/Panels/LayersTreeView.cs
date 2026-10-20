@@ -193,18 +193,18 @@ public sealed partial class LayersTreeView : TreeView
         var lifted = new Rectangle(slot.X, top, slot.Width, slot.Height);
         LiftedRowForTest = lifted;
         var state = ctx.SaveState();
-        ctx.SetClipRoundedRect(
-            contentArea.X,
-            contentArea.Y,
-            contentArea.Width,
-            contentArea.Height,
-            new CornerRadius(ContentClipRadius)
-        );
-        ctx.DrawBoxShadow(lifted.X, lifted.Y, lifted.Width, lifted.Height, Tokens.RadiusSm, BoxShadow.Md);
-        ctx.FillRoundedRect(lifted.X, lifted.Y, lifted.Width, lifted.Height, Tokens.RadiusSm, Tokens.Surface2);
-        _paintingLifted = true;
         try
         {
+            ctx.SetClipRoundedRect(
+                contentArea.X,
+                contentArea.Y,
+                contentArea.Width,
+                contentArea.Height,
+                new CornerRadius(ContentClipRadius)
+            );
+            ctx.DrawBoxShadow(lifted.X, lifted.Y, lifted.Width, lifted.Height, Tokens.RadiusSm, BoxShadow.Md);
+            ctx.FillRoundedRect(lifted.X, lifted.Y, lifted.Width, lifted.Height, Tokens.RadiusSm, Tokens.Surface2);
+            _paintingLifted = true;
             if (RowContentBounds(node, contentArea) is not { } content)
                 return;
             template(
