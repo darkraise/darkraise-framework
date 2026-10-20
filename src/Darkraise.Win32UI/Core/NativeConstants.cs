@@ -386,4 +386,5 @@ internal static partial class NativeConstants
 
     // SystemParametersInfo actions (reduced motion, M-27)
     internal const uint SPI_GETCLIENTAREAANIMATION = 0x1042;
+    internal const uint SPI_GETICONTITLELOGFONT = 0x001F;
 }
