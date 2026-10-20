@@ -110,6 +110,36 @@ public sealed class CanvasReadoutTests
         );
     }
 
+    /// <summary>The recording context measures every text as empty, so the plate is its padding and column gap wide and
+    /// two lines and its padding tall.</summary>
+    [Theory]
+    [InlineData(100, 100)]
+    [InlineData(790, 590)]
+    public void ThePlateIsFilledWhereItIsPlaced_AndItsRowsStackInsideIt(int cursorX, int cursorY)
+    {
+        var ctx = new RecordingDrawingContext();
+        float width = ReadoutPlate.PadX * 2 + ReadoutPlate.ColumnGap;
+        float height = ReadoutPlate.PadY * 2 + ReadoutPlate.LineHeight * 2;
+        var at = ReadoutPlate.Place(new PointD(cursorX, cursorY), new SizeD(width, height), Viewport);
+        float x = (float)at.X;
+        float y = (float)at.Y;
+
+        ReadoutPlate.Paint(ctx, CanvasReadout.ForSize(200, 100, LengthUnits.Pixels), new PointD(cursorX, cursorY), Viewport);
+
+        Assert.Equal(
+            new RecordingDrawingContext.RoundedFill(x, y, width, height, ReadoutPlate.Radius, EditorMetrics.ReadoutPlate),
+            Assert.Single(ctx.RoundedFills)
+        );
+        float labelX = x + ReadoutPlate.PadX;
+        float valueX = labelX + ReadoutPlate.ColumnGap;
+        float firstRow = y + ReadoutPlate.PadY;
+        float secondRow = firstRow + ReadoutPlate.LineHeight;
+        Assert.Equal(
+            [(labelX, firstRow), (valueX, firstRow), (labelX, secondRow), (valueX, secondRow)],
+            ctx.Texts.Select(t => (t.X, t.Y))
+        );
+    }
+
     [Fact]
     public void AToolOffersNoReadoutUnlessItSaysSo()
     {
