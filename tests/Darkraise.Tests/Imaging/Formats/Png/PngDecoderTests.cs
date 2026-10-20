@@ -206,6 +206,35 @@ public sealed class PngDecoderTests
         Assert.Equal(Expected(5, 600, 8, 6, samples, null, null), sink.Pixels);
     }
 
+    // Tall enough that a pooled 256-row band, which the pool may round up to twice its size, stays well
+    // under the bound, so the even-row buffer (601 of 1,201 rows) is the largest buffer the decoder holds.
+    [Fact]
+    public void Decode_ATallInterlacedImage_ArrivesInBands_AndNoDecoderBufferHoldsMoreThanSixtyPercentOfIt()
+    {
+        const int TallW = 40;
+        const int TallH = 1201;
+        int[] samples = PngFixture.Samples(TallW, TallH, 16, 6);
+        byte[] file = PngFixture.Encode(TallW, TallH, 16, 6, interlaced: true, samples);
+        long imageBytes = (long)TallW * TallH * TileFormat.Bgra16.BytesPerPixel;
+        int largest = 0;
+        PngDecoder.BufferAcquiredForTests = length => largest = Math.Max(largest, length);
+        MemoryRasterSink sink;
+        try
+        {
+            sink = Decode(file);
+        }
+        finally
+        {
+            PngDecoder.BufferAcquiredForTests = null;
+        }
+
+        Assert.Equal(TallH, sink.RowsWritten);
+        Assert.Equal(Expected(TallW, TallH, 16, 6, samples, null, null), sink.Pixels);
+        Assert.True(largest > 0, "the decoder reported no buffer");
+        Assert.True(largest < imageBytes * 0.6, $"the largest buffer is {largest} bytes of a {imageBytes}-byte image");
+        Assert.True(sink.LargestWrite <= TileFormat.TileSize, $"one write carried {sink.LargestWrite} rows");
+    }
+
     [Fact]
     public void Decode_TheTestBuildersPngs_RoundTrips()
     {
