@@ -84,6 +84,17 @@ public class QmReaderTests
     }
 
     [Fact]
+    public void A_truncated_quest_keeps_the_cause()
+    {
+        byte[] data = QuestFixtures.Load("test4-forqmm.qm");
+        var ex = Assert.Throws<ResFormatException>(() => QmReader.Read(data.AsSpan(0, 100)));
+        Assert.True(
+            ex.InnerException is ArgumentOutOfRangeException or IndexOutOfRangeException,
+            ex.InnerException?.GetType().Name ?? "no inner exception"
+        );
+    }
+
+    [Fact]
     public void Bytes_after_the_last_jump_are_refused()
     {
         byte[] data = QuestFixtures.Load("test4-forqmm.qm");
