@@ -59,7 +59,10 @@ public sealed record ToolRailOptions(
 
 public static class ToolRailView
 {
+    /// <summary>The square tool slot, in DIPs: <see cref="EditorMetrics.ToolSlot"/>, kept public for hosts.</summary>
     public const int SlotSizePx = EditorMetrics.ToolSlot; // metrics-exempt: public alias read by hosts
+
+    /// <summary>The rail's width, in DIPs: <see cref="EditorMetrics.RailWidth"/>, kept public for hosts (darkfoto).</summary>
     public const int RailWidthPx = EditorMetrics.RailWidth; // metrics-exempt: public alias read by hosts
 
     /// <summary>How long a press on a slot with variants is held before its flyout opens.</summary>
