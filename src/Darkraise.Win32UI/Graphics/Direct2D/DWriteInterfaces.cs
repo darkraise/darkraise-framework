@@ -471,8 +471,8 @@ internal partial interface IDWriteTextLayout : IDWriteTextFormat
 }
 
 // ────────────────────────────────────────────────────────────────
-// IDWriteFontCollection — an enumerable set of font families. Used here only to probe whether a
-// family (the mono token's preferred "Cascadia Mono" face) is installed on the system collection.
+// IDWriteFontCollection — an enumerable set of font families: probed for an installed family by FontRegistry
+// and enumerated by the imaging font catalog.
 // Vtable after IUnknown(3): 4 methods in exact dwrite.h order
 //
 // 1 GetFontFamilyCount
@@ -491,15 +491,11 @@ internal partial interface IDWriteFontCollection
 
     // 2. GetFontFamily(index, fontFamily)
     [PreserveSig]
-    int GetFontFamily(uint index, out IntPtr fontFamily);
+    int GetFontFamily(uint index, out IDWriteFontFamily fontFamily);
 
-    // 3. FindFamilyName(familyName, index, exists)
+    // 3. FindFamilyName(familyName, index, exists); exists is a BOOL
     [PreserveSig]
-    int FindFamilyName(
-        [MarshalAs(UnmanagedType.LPWStr)] string familyName,
-        out uint index,
-        [MarshalAs(UnmanagedType.Bool)] out bool exists
-    );
+    int FindFamilyName([MarshalAs(UnmanagedType.LPWStr)] string familyName, out uint index, out int exists);
 
     // 4. GetFontFromFontFace(fontFace, font)
     [PreserveSig]
@@ -527,9 +523,10 @@ internal partial interface IDWriteFontCollection
 [Guid("b859ee5a-d838-4b5b-a2e8-1adc7d93db48")]
 internal partial interface IDWriteFactory
 {
-    // 1. GetSystemFontCollection(fontCollection, checkForUpdates)
+    // 1. GetSystemFontCollection(fontCollection, checkForUpdates); raw, because the imaging font catalog wraps the
+    // collection with its own ComWrappers, and checkForUpdates is a BOOL
     [PreserveSig]
-    int GetSystemFontCollection(out IDWriteFontCollection fontCollection, [MarshalAs(UnmanagedType.Bool)] bool checkForUpdates);
+    int GetSystemFontCollection(out IntPtr fontCollection, int checkForUpdates);
 
     // 2. CreateCustomFontCollection(collectionLoader, collectionKey, collectionKeySize, fontCollection)
     [PreserveSig]
@@ -665,13 +662,13 @@ internal partial interface IDWriteFactory
     // 21. CreateGlyphRunAnalysis(glyphRun, pixelsPerDip, transform, renderingMode, measuringMode, baselineOriginX, baselineOriginY, glyphRunAnalysis)
     [PreserveSig]
     int CreateGlyphRunAnalysis(
-        IntPtr glyphRun,
+        in DWRITE_GLYPH_RUN glyphRun,
         float pixelsPerDip,
-        IntPtr transform,
+        IntPtr transform, // NULL ⇒ identity; else pointer to a DWRITE_MATRIX
         int renderingMode,
         int measuringMode,
         float baselineOriginX,
         float baselineOriginY,
-        out IntPtr glyphRunAnalysis
+        out IDWriteGlyphRunAnalysis glyphRunAnalysis
     );
 }

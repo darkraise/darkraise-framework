@@ -36,4 +36,18 @@ public class FontRegistryTests
         Assert.True(width > 0);
         Assert.True(height > 0);
     }
+
+    // IsFamilyInstalled reads DirectWrite's system collection and its BOOL "exists" answer; these pin both
+    // answers, which the cached mono fallback cannot show twice in one process.
+    [Fact]
+    public void IsFamilyInstalled_SegoeUi_IsTrue()
+    {
+        Assert.True(FontRegistry.IsFamilyInstalled("Segoe UI"));
+    }
+
+    [Fact]
+    public void IsFamilyInstalled_MissingFamily_IsFalse()
+    {
+        Assert.False(FontRegistry.IsFamilyInstalled("Darkraise Missing Family 7f3a"));
+    }
 }
