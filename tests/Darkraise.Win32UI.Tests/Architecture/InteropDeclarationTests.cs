@@ -5,9 +5,8 @@ using Darkraise.Win32UI.Imaging;
 
 namespace Darkraise.Win32UI.Tests.Architecture;
 
-// Spec docs/superpowers/specs/2026-10-19-win32-interop-dedupe-design.md section 7. Each allowlist holds exactly the
-// offenders that remain, and a listed entry that is no longer an offender fails as well, so the commit that removes
-// a duplicate must also remove its line: the lists are the dedupe's progress record.
+// Spec docs/superpowers/specs/2026-10-19-win32-interop-dedupe-design.md section 7: every Win32 entry point, COM IID,
+// interop type name and DirectWrite type of this assembly is declared once, and a duplicate that comes back fails here.
 public sealed class InteropDeclarationTests
 {
     private const BindingFlags All =
@@ -30,31 +29,6 @@ public sealed class InteropDeclarationTests
         "OLEACC!AccessibleObjectFromWindow",
     ];
 
-    // csharpier-ignore
-    private static readonly string[] DuplicateEntryPointAllowlist =
-    [
-    ];
-
-    // csharpier-ignore
-    private static readonly string[] NameOrLastErrorSplitAllowlist =
-    [
-    ];
-
-    // csharpier-ignore
-    private static readonly string[] DuplicateIidAllowlist =
-    [
-    ];
-
-    // csharpier-ignore
-    private static readonly string[] SharedTypeNameAllowlist =
-    [
-    ];
-
-    // csharpier-ignore
-    private static readonly string[] DirectWriteOutsideHomeAllowlist =
-    [
-    ];
-
     [Fact]
     public void EachNativeEntryPointHasOneDeclaringType()
     {
@@ -63,7 +37,7 @@ public sealed class InteropDeclarationTests
             .Where(g => g.Select(d => d.DeclaringType).Distinct().Count() > 1)
             .Select(g => g.Key);
 
-        AssertMatchesAllowlist("fact 1, one declaring type per entry point", offenders, DuplicateEntryPointAllowlist);
+        AssertNoOffenders("fact 1, one declaring type per entry point", offenders);
     }
 
     [Fact]
@@ -78,11 +52,7 @@ public sealed class InteropDeclarationTests
             .Select(g => g.Key.Key)
             .Distinct(StringComparer.Ordinal);
 
-        AssertMatchesAllowlist(
-            "fact 2, one method name and one SetLastError setting per entry point",
-            offenders,
-            NameOrLastErrorSplitAllowlist
-        );
+        AssertNoOffenders("fact 2, one method name and one SetLastError setting per entry point", offenders);
     }
 
     [Fact]
@@ -93,7 +63,7 @@ public sealed class InteropDeclarationTests
             .Where(g => g.Count() > 1)
             .Select(g => g.Key);
 
-        AssertMatchesAllowlist("fact 3, one interface per COM IID", offenders, DuplicateIidAllowlist);
+        AssertNoOffenders("fact 3, one interface per COM IID", offenders);
     }
 
     [Fact]
@@ -105,7 +75,7 @@ public sealed class InteropDeclarationTests
             .Where(g => g.Count() > 1)
             .Select(g => g.Key);
 
-        AssertMatchesAllowlist("fact 4, one interop type per simple name", offenders, SharedTypeNameAllowlist);
+        AssertNoOffenders("fact 4, one interop type per simple name", offenders);
     }
 
     [Fact]
@@ -122,11 +92,7 @@ public sealed class InteropDeclarationTests
             .Where(t => t.Namespace != DirectWriteHome)
             .Select(t => t.FullName!);
 
-        AssertMatchesAllowlist(
-            $"fact 5, every DirectWrite type in {DirectWriteHome}",
-            offenders,
-            DirectWriteOutsideHomeAllowlist
-        );
+        AssertNoOffenders($"fact 5, every DirectWrite type in {DirectWriteHome}", offenders);
     }
 
     [Fact]
@@ -254,17 +220,9 @@ public sealed class InteropDeclarationTests
         return types;
     }
 
-    private static void AssertMatchesAllowlist(string fact, IEnumerable<string> offenders, string[] allowlist)
+    private static void AssertNoOffenders(string fact, IEnumerable<string> offenders)
     {
-        var actual = new SortedSet<string>(offenders, StringComparer.Ordinal);
-        var listed = new SortedSet<string>(allowlist, StringComparer.Ordinal);
-        var unlisted = actual.Where(o => !listed.Contains(o)).ToList();
-        var stale = listed.Where(l => !actual.Contains(l)).ToList();
-
-        Assert.True(
-            unlisted.Count == 0 && stale.Count == 0,
-            $"{fact}: offenders not in the allowlist (remove the duplicate): [{string.Join(", ", unlisted)}]; "
-                + $"allowlisted but no longer offenders (remove them from the allowlist): [{string.Join(", ", stale)}]"
-        );
+        var found = offenders.Order(StringComparer.Ordinal).ToList();
+        Assert.True(found.Count == 0, $"{fact}: [{string.Join(", ", found)}]");
     }
 }
