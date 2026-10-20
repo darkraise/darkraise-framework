@@ -2,7 +2,9 @@ using System.Collections.Immutable;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Adjustments;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Ports;
+using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.LayoutPrimitives;
@@ -117,6 +119,53 @@ public sealed class PanelSummariesTests
         panels.LayersTabs!.Select(PanelRegionView.HistoryPanelId);
 
         Assert.Equal(PanelSummaries.History(document.Surface.History.Snapshot), panels.LayersGroup.HeaderSummary);
+    }
+
+    [Fact]
+    public async Task TheLayersSummaryFollowsTheLayerTree_WithoutASelectionChange()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        var surface = new FakeDocumentSurface();
+        await using var document = new EditorDocument(surface, "photo.png", post: a => a());
+        h.Documents.Add(document);
+
+        surface.LayerTree.Publish([Row(1, "Sky"), Row(2, "Background")]);
+
+        Assert.Empty(workspace.LayersModelForTest!.SelectedIds);
+        Assert.Equal("2 layers", workspace.Panels.LayersGroup.HeaderSummary);
+    }
+
+    [Fact]
+    public async Task TheHistorySummaryFollowsTheLog()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        var surface = new FakeDocumentSurface();
+        await using var document = new EditorDocument(surface, "photo.png", post: a => a());
+        h.Documents.Add(document);
+        workspace.Panels.LayersTabs!.Select(PanelRegionView.HistoryPanelId);
+        Assert.Equal("Open", workspace.Panels.LayersGroup.HeaderSummary);
+
+        surface.HistoryFeed.Publish(FakeHistoryFeed.SnapshotOf(1, "Brush", "Move"));
+
+        Assert.Equal("Move", workspace.Panels.LayersGroup.HeaderSummary);
+    }
+
+    [Fact]
+    public async Task TheLayersAndPropertiesSummariesFollowTheSelection()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        var surface = new FakeDocumentSurface();
+        await using var document = new EditorDocument(surface, "photo.png", post: a => a());
+        h.Documents.Add(document);
+        surface.LayerTree.Publish([Row(1, "Sky"), Row(2, "Background")]);
+
+        workspace.LayersModelForTest!.Select(new LayerId(2), additive: false);
+
+        Assert.Equal("2 layers · Background", workspace.Panels.LayersGroup.HeaderSummary);
+        Assert.Equal("Background · pixel layer", workspace.Panels.PropertiesGroup.HeaderSummary);
     }
 
     [Fact]
