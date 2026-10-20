@@ -41,12 +41,15 @@ internal sealed unsafe class CaptureOverlay : IDisposable
     AutoRect _screen;
     AutoPoint _cursor;
     Frame _frame = Frame.None;
-    nint _snapshotDc;
-    nint _snapshotBitmap;
-    nint _snapshotOld;
+    ImageData _snapshot = ImageData.Empty;
     nint _backDc;
     nint _backBitmap;
     nint _backOld;
+    nint _backBits;
+    nint _lensDc;
+    nint _lensBitmap;
+    nint _lensOld;
+    nint _lensBits;
     nint _font;
     nint _fontOld;
     uint _fontDpi;
@@ -146,8 +149,10 @@ internal sealed unsafe class CaptureOverlay : IDisposable
         var cancellation = default(CancellationTokenRegistration);
         try
         {
+            // One read of the bounds sizes both the window and the snapshot, so a monitor change between two reads
+            // cannot leave them different sizes.
             _screen = ScreenCapture.VirtualScreenRect;
-            var snapshot = ScreenCapture.CaptureVirtualScreen();
+            var snapshot = ScreenCapture.CaptureVirtualScreen(_screen, NativeMethods.BitBlt);
             CreateSurfaces(snapshot);
             var cross = CaptureNative.LoadCursorW(0, CaptureNative.IDC_CROSS);
             fixed (char* name = className)
@@ -498,22 +503,19 @@ internal sealed unsafe class CaptureOverlay : IDisposable
         try
         {
             var dirty = paint.RcPaint;
-            var width = dirty.Right - dirty.Left;
-            var height = dirty.Bottom - dirty.Top;
+            var width = Math.Min(dirty.Right, _snapshot.Width) - dirty.Left;
+            var height = Math.Min(dirty.Bottom, _snapshot.Height) - dirty.Top;
             if (width <= 0 || height <= 0)
                 return;
-            _ = NativeMethods.BitBlt(
-                _backDc,
+            CopyRows(
+                _snapshot,
+                AutoRect.FromXYWH(dirty.Left, dirty.Top, width, height),
+                _backBits,
+                _snapshot.Width,
                 dirty.Left,
-                dirty.Top,
-                width,
-                height,
-                _snapshotDc,
-                dirty.Left,
-                dirty.Top,
-                NativeConstants.SRCCOPY
+                dirty.Top
             );
-            _ = CaptureNative.IntersectClipRect(_backDc, dirty.Left, dirty.Top, dirty.Right, dirty.Bottom);
+            _ = CaptureNative.IntersectClipRect(_backDc, dirty.Left, dirty.Top, dirty.Left + width, dirty.Top + height);
             try
             {
                 Draw(_frame);
@@ -537,6 +539,19 @@ internal sealed unsafe class CaptureOverlay : IDisposable
         finally
         {
             _ = NativeMethods.EndPaint(_window, ref paint);
+        }
+    }
+
+    // Writes snapshot pixels straight into a DIB section's memory, once GDI has finished what it was drawing there.
+    static void CopyRows(ImageData snapshot, AutoRect source, nint bits, int stride, int left, int top)
+    {
+        _ = CaptureNative.GdiFlush();
+        var target = (uint*)bits;
+        for (var row = 0; row < source.Height; row++)
+        {
+            snapshot
+                .Pixels.AsSpan((source.Top + row) * snapshot.Width + source.Left, source.Width)
+                .CopyTo(new Span<uint>(target + (top + row) * stride + left, source.Width));
         }
     }
 
@@ -572,6 +587,8 @@ internal sealed unsafe class CaptureOverlay : IDisposable
             {
                 var target = ToClient(frame.Magnifier);
                 var source = ToClient(CaptureGeometry.MagnifierSource(frame.Cursor, _screen));
+                // From the snapshot, not the back buffer, which may already hold this frame's highlight there.
+                CopyRows(_snapshot, source, _lensBits, CaptureGeometry.MagnifierSide, 0, 0);
                 _ = CaptureNative.SetStretchBltMode(_backDc, CaptureNative.COLORONCOLOR);
                 _ = CaptureNative.StretchBlt(
                     _backDc,
@@ -579,9 +596,9 @@ internal sealed unsafe class CaptureOverlay : IDisposable
                     target.Top,
                     target.Width,
                     target.Height,
-                    _snapshotDc,
-                    source.Left,
-                    source.Top,
+                    _lensDc,
+                    0,
+                    0,
                     source.Width,
                     source.Height,
                     NativeConstants.SRCCOPY
@@ -648,44 +665,43 @@ internal sealed unsafe class CaptureOverlay : IDisposable
 
     void CreateSurfaces(ImageData snapshot)
     {
+        _snapshot = snapshot;
         var screenDc = NativeMethods.GetDC(0);
         try
         {
-            var info = new BITMAPINFO
-            {
-                BmiHeader = new BITMAPINFOHEADER
-                {
-                    BiSize = (uint)sizeof(BITMAPINFOHEADER),
-                    BiWidth = snapshot.Width,
-                    BiHeight = -snapshot.Height,
-                    BiPlanes = 1,
-                    BiBitCount = 32,
-                    BiCompression = NativeConstants.BI_RGB,
-                },
-            };
-            _snapshotDc = NativeMethods.CreateCompatibleDC(screenDc);
-            _snapshotBitmap = NativeMethods.CreateDIBSection(
-                screenDc,
-                ref info,
-                NativeConstants.DIB_RGB_COLORS,
-                out var bits,
-                0,
-                0
-            );
-            if (_snapshotDc == 0 || _snapshotBitmap == 0 || bits == 0)
-                throw new InvalidOperationException("The capture overlay's snapshot bitmap could not be created.");
-            snapshot.Pixels.AsSpan().CopyTo(new Span<uint>((void*)bits, snapshot.Pixels.Length));
-            _snapshotOld = NativeMethods.SelectObject(_snapshotDc, _snapshotBitmap);
             _backDc = NativeMethods.CreateCompatibleDC(screenDc);
-            _backBitmap = NativeMethods.CreateCompatibleBitmap(screenDc, snapshot.Width, snapshot.Height);
-            if (_backDc == 0 || _backBitmap == 0)
+            _backBitmap = DibSection(screenDc, snapshot.Width, snapshot.Height, out _backBits);
+            if (_backDc == 0 || _backBitmap == 0 || _backBits == 0)
                 throw new InvalidOperationException("The capture overlay's back buffer could not be created.");
             _backOld = NativeMethods.SelectObject(_backDc, _backBitmap);
+            _lensDc = NativeMethods.CreateCompatibleDC(screenDc);
+            _lensBitmap = DibSection(screenDc, CaptureGeometry.MagnifierSide, CaptureGeometry.MagnifierSide, out _lensBits);
+            if (_lensDc == 0 || _lensBitmap == 0 || _lensBits == 0)
+                throw new InvalidOperationException("The capture overlay's magnifier could not be created.");
+            _lensOld = NativeMethods.SelectObject(_lensDc, _lensBitmap);
         }
         finally
         {
             _ = NativeMethods.ReleaseDC(0, screenDc);
         }
+    }
+
+    // A top-down 32-bit DIB section, whose pixels the overlay writes directly.
+    static nint DibSection(nint screenDc, int width, int height, out nint bits)
+    {
+        var info = new BITMAPINFO
+        {
+            BmiHeader = new BITMAPINFOHEADER
+            {
+                BiSize = (uint)sizeof(BITMAPINFOHEADER),
+                BiWidth = width,
+                BiHeight = -height,
+                BiPlanes = 1,
+                BiBitCount = 32,
+                BiCompression = NativeConstants.BI_RGB,
+            },
+        };
+        return NativeMethods.CreateDIBSection(screenDc, ref info, NativeConstants.DIB_RGB_COLORS, out bits, 0, 0);
     }
 
     void DeleteSurfaces()
@@ -702,14 +718,14 @@ internal sealed unsafe class CaptureOverlay : IDisposable
             _ = NativeMethods.DeleteObject(_font);
         if (_backBitmap != 0)
             _ = NativeMethods.DeleteObject(_backBitmap);
-        if (_snapshotDc != 0)
+        if (_lensDc != 0)
         {
-            if (_snapshotOld != 0)
-                _ = NativeMethods.SelectObject(_snapshotDc, _snapshotOld);
-            _ = NativeMethods.DeleteDC(_snapshotDc);
+            if (_lensOld != 0)
+                _ = NativeMethods.SelectObject(_lensDc, _lensOld);
+            _ = NativeMethods.DeleteDC(_lensDc);
         }
-        if (_snapshotBitmap != 0)
-            _ = NativeMethods.DeleteObject(_snapshotBitmap);
+        if (_lensBitmap != 0)
+            _ = NativeMethods.DeleteObject(_lensBitmap);
     }
 
     // What one paint draws, in virtual-screen pixels; Bounds holds all of it, so invalidating the union of two
