@@ -76,9 +76,7 @@ public sealed class CompositeThumbnailPortTests
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            surface.RenderCompositeThumbnailAsync(64, cancelled.Token)
-        );
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => surface.RenderCompositeThumbnailAsync(64, cancelled.Token));
     }
 
     [Fact]
@@ -127,8 +125,7 @@ public sealed class CompositeThumbnailPortTests
         public IHistogramPort Histogram => throw new NotSupportedException();
         public IInpaintPort Inpaint => throw new NotSupportedException();
 
-        public Task<IDocumentDevelopPort> BeginDevelopAsync(CancellationToken ct = default) =>
-            throw new NotSupportedException();
+        public Task<IDocumentDevelopPort> BeginDevelopAsync(CancellationToken ct = default) => throw new NotSupportedException();
 
         public IFrameSource CreateFrameSource(in ViewportSpec spec) => throw new NotSupportedException();
 

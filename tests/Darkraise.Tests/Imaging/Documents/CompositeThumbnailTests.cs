@@ -204,9 +204,7 @@ public sealed class CompositeThumbnailTests
             cancel.Cancel();
         };
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            document.RenderCompositeThumbnailAsync(64, cancel.Token)
-        );
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => document.RenderCompositeThumbnailAsync(64, cancel.Token));
         Assert.True(started);
     }
 
