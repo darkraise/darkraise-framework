@@ -329,6 +329,7 @@ public class UIElementComTests
             try
             {
                 Assert.Single(children);
+                Assert.True(root.NextCalls > 0, "the children were not read through IEnumVARIANT.Next");
                 Assert.Equal(2, children[0].ChildCount);
                 Assert.Equal("child", children[0].Name);
             }
