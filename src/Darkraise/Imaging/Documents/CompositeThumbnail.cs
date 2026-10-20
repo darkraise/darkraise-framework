@@ -119,11 +119,7 @@ public static class CompositeThumbnail
     private static int LevelFor(int sourceWidth, int sourceHeight, int width, int height)
     {
         int level = 0;
-        while (
-            level < PyramidLevels.MaxLevel
-            && (sourceWidth >> (level + 1)) >= width
-            && (sourceHeight >> (level + 1)) >= height
-        )
+        while (level < PyramidLevels.MaxLevel && (sourceWidth >> (level + 1)) >= width && (sourceHeight >> (level + 1)) >= height)
             level++;
         return level;
     }

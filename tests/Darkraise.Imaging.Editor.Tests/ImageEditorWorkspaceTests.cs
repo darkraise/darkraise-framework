@@ -190,10 +190,7 @@ public sealed class ImageEditorWorkspaceTests
         var tabs = workspace.Panels.LayersTabs!;
 
         tabs.Select(PanelRegionView.HistoryPanelId);
-        Assert.Equal(
-            PanelRegionView.HistoryPanelId,
-            h.Settings.Current.PanelLayout.ActiveTabs[PanelRegionView.LayersPanelId]
-        );
+        Assert.Equal(PanelRegionView.HistoryPanelId, h.Settings.Current.PanelLayout.ActiveTabs[PanelRegionView.LayersPanelId]);
 
         workspace.Dispose();
         var settled = h.Settings.Current;
