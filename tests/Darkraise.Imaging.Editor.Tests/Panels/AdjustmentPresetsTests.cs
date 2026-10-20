@@ -156,6 +156,22 @@ public sealed class AdjustmentPresetsTests
         Assert.Equal(128, pixel[3]);
     }
 
+    /// <summary>Exact values through the identity curve, one rounding step deciding each row: 253 at alpha 128 is lost
+    /// to a truncating premultiply (251), 100 at alpha 128 to a truncating un-premultiply (99), and 200 at alpha 254
+    /// to an opaque shortcut taken below 255 (199).</summary>
+    [Theory]
+    [InlineData(253, 128, 253)]
+    [InlineData(100, 128, 100)]
+    [InlineData(200, 254, 200)]
+    public void AnIdentityCurve_RoundsBothConversionsToTheNearest(int straight, int alpha, int expected)
+    {
+        var source = Bitmap(1, 1, (byte)straight, (byte)straight, (byte)straight, (byte)alpha);
+
+        var thumb = AdjustmentPresetThumbnails.Render(source, new CurvesParameters(null, null, null, null));
+
+        Assert.Equal(new[] { (byte)expected, (byte)expected, (byte)expected, (byte)alpha }, thumb.Bgra.ToArray());
+    }
+
     [Fact]
     public void AlphaIsKept()
     {
