@@ -380,7 +380,7 @@ public static class Keyboard
         foreach (var ch in text)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            NativeMethods.PostMessageW(hwnd, NativeConstants.WM_CHAR, ch, 0);
+            NativeMethods.PostMessage(hwnd, NativeConstants.WM_CHAR, ch, 0);
         }
     }
 
