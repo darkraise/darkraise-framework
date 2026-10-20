@@ -1,7 +1,9 @@
+using System.Reflection;
 using System.Text.Json;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -203,6 +205,88 @@ public sealed class CanvasBackdropTests
         Assert.DoesNotContain(fills, f => f.X + f.W > 600f || f.Y + f.H > 480f);
         Assert.Equal(50, fills.Count(f => f.W == 1f && f.H > 1f && IsDarkInk(f)));
         Assert.Equal(40, fills.Count(f => f.H == 1f && f.W > 1f && IsDarkInk(f)));
+    }
+
+    private static Window WindowAtScale(float scale)
+    {
+        var window = new Window();
+        typeof(Window)
+            .GetMethod("SetScalesForTest", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(window, [scale, 1f]);
+        return window;
+    }
+
+    private static CanvasControl CanvasIn(Window window)
+    {
+        var canvas = NewCanvas();
+        window.Add(canvas);
+        // Placed by hand: a window that is never shown has no client size to lay its child out in.
+        canvas.ArrangeOverride(new Rectangle(0, 0, LogicalWidth, LogicalHeight));
+        return canvas;
+    }
+
+    [Fact]
+    public async Task AtTwiceTheDpi_TheDocumentAndTheCheckerSquaresAreMeasuredInDevicePixels()
+    {
+        using var window = WindowAtScale(2f);
+        using var canvas = CanvasIn(window);
+        await using var document = NewDocument(new SizeI(400, 300));
+        canvas.Workspace = document;
+        canvas.ApplyView(new CanvasViewState(1.0, new PointD(-200, -150)));
+
+        var fills = PaintContent(canvas).Fills;
+
+        // 1600 x 1200 device pixels: the document is 200 x 150 DIPs at (100, 75), and an 8-device-pixel square is 4.
+        Assert.Equal((0f, 0f, 800f, 600f), (fills[0].X, fills[0].Y, fills[0].W, fills[0].H));
+        Assert.Equal((100f, 75f, 200f, 150f), (fills[1].X, fills[1].Y, fills[1].W, fills[1].H));
+        // Row 18 starts at y 72 and column 26 at x 104 on the control's 4-DIP lattice.
+        Assert.Equal((104f, 75f, 4f, 1f), (fills[2].X, fills[2].Y, fills[2].W, fills[2].H));
+    }
+
+    [Fact]
+    public async Task AtTwiceTheDpi_ThePixelGridLinesAreOneDevicePixelWide()
+    {
+        using var window = WindowAtScale(2f);
+        using var canvas = CanvasIn(window);
+        await using var document = NewDocument(new SizeI(4000, 3000));
+        canvas.Workspace = document;
+
+        canvas.ApplyView(new CanvasViewState(12.0, new PointD(0, 0)));
+        var fills = PaintForeground(canvas).Fills;
+
+        // 1600 x 1200 device pixels at 1200 %: document columns 0 to 134 and rows 0 to 100 are boundaries in view.
+        var vertical = fills.Where(f => f.W == 0.5f && f.H > 1f).ToList();
+        var horizontal = fills.Where(f => f.H == 0.5f && f.W > 1f).ToList();
+        Assert.Equal(135, vertical.Count(IsDarkInk));
+        Assert.Equal(135, vertical.Count(IsLightInk));
+        Assert.Equal(101, horizontal.Count(IsDarkInk));
+        Assert.Equal(101, horizontal.Count(IsLightInk));
+        Assert.Contains(vertical, f => f.X == 6f && IsDarkInk(f));
+        Assert.Contains(vertical, f => f.X == 6.5f && IsLightInk(f));
+    }
+
+    [Fact]
+    public async Task MidPan_TheCheckerboardSitsWhereTheShiftedFrameLands_OnTheControlsLattice()
+    {
+        var posted = new Queue<Action>();
+        using var canvas = new CanvasControl(posted.Enqueue) { Width = LogicalWidth, Height = LogicalHeight };
+        var surface = new FakeDocumentSurface { CanvasSize = new SizeI(400, 300) };
+        await using var document = new EditorDocument(surface, "photo.jpg", post: action => action());
+        canvas.Workspace = document;
+        canvas.ApplyView(new CanvasViewState(1.0, new PointD(-200, -150)));
+        surface.Frames!.Emit(new FakeFramePayload(new byte[4], 4, new RectI(0, 0, 1, 1)));
+        posted.Dequeue()();
+
+        canvas.ApplyView(new CanvasViewState(1.0, new PointD(-210, -170)));
+        // The bitmap still holds the frame rendered at (-200, -150); the blit shifts it by the pending pan.
+        Assert.Equal(10.0, canvas.PendingPanOffset.X, 9);
+        Assert.Equal(20.0, canvas.PendingPanOffset.Y, 9);
+
+        var fills = PaintContent(canvas).Fills;
+
+        Assert.Equal((210f, 170f, 400f, 300f), (fills[1].X, fills[1].Y, fills[1].W, fills[1].H));
+        // Row 21 starts at y 168 and column 27 at x 216 on the control's 8-pixel lattice, not the document's.
+        Assert.Equal((216f, 170f, 8f, 6f), (fills[2].X, fills[2].Y, fills[2].W, fills[2].H));
     }
 
     [Fact]
