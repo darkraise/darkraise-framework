@@ -1,4 +1,5 @@
 ﻿using System.Collections.ObjectModel;
+
 namespace Darkraise.Win32UI.Controls;
 
 public partial class NodeGraph
