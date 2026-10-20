@@ -84,6 +84,9 @@ public sealed class CommandContext
 
     public ulong NextContentVersion() => (ulong)_chain.NextContentVersion();
 
+    /// <summary>The number for a selection mask this command makes active: the document's next, never reused.</summary>
+    public ulong NextSelectionVersion() => _chain.NextSelectionVersion();
+
     public SurfaceWriter OpenWriter(TileSurface source) => new(source, Store);
 
     public void RecordDelta(TileDeltaSet delta) => _deltas.Add(delta);

@@ -341,7 +341,6 @@ internal sealed class FloatTransformCommand(FloatingPixels floating, Matrix3x2D 
         // The selection follows the transformed coverage (doc 04's transform-selection, this doc's kernel):
         // resample the lifted coverage by the same map into a canvas-clipped mask. An empty result deselects.
         var selection = ctx.Revision.Selection;
-        var active = selection.Active;
         var canvasBounds = new RectI(0, 0, ctx.Revision.CanvasSize.Width, ctx.Revision.CanvasSize.Height);
         var coverageToCanvas = matrix * Matrix3x2D.Translation(origin.X, origin.Y);
         var movedCoverage = SurfaceResample.RotateCanvasMask(
@@ -356,7 +355,7 @@ internal sealed class FloatTransformCommand(FloatingPixels floating, Matrix3x2D 
         {
             Active = empty
                 ? SelectionState.None
-                : SelectionState.FromMask(movedCoverage, active.IsActive ? active.Version + 1 : 1),
+                : SelectionState.FromMask(movedCoverage, ctx.NextSelectionVersion()),
         };
 
         // Pixels change only where the lift was cut and where the resampled float landed; the source
