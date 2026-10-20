@@ -53,8 +53,9 @@ internal sealed class PresetThumbnailTile : Control
             _thumbnail = value;
             // A fresh array per picture: DrawImageData may cache its upload against the array reference. A picture
             // with no width or height has nothing to fit, and PaintTile would divide by it.
-            _premultiplied =
-                value is { HasContent: true, Width: > 0, Height: > 0 } picture ? Premultiply(picture.Bgra.Span) : null;
+            _premultiplied = value is { HasContent: true, Width: > 0, Height: > 0 } picture
+                ? Premultiply(picture.Bgra.Span)
+                : null;
             Invalidate();
         }
     }
