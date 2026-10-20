@@ -148,6 +148,7 @@ public class ScriptBaseDisposeTests
         script.Go.Set();
 
         Assert.True(script.BodyReturned.Wait(Patience), "the body's own Dispose waited on the body");
+        Assert.Null(script.BodyFailure);
     }
 
     [Fact]
