@@ -48,6 +48,12 @@ public class TabForwardingTests
         protected internal override bool WantsShiftTabKey => false;
     }
 
+    /// <summary>Yields Tab to focus navigation but keeps Shift+Tab, the other half of the split.</summary>
+    private sealed class ShiftTabKeepingBox : TextBox
+    {
+        protected internal override bool WantsShiftTabKey => true;
+    }
+
     /// <summary>Exposes the protected <c>IsMultiline</c> so the Textarea case can be asserted.</summary>
     private sealed class MultilineProbe : Textarea
     {
@@ -145,6 +151,15 @@ public class TabForwardingTests
 
         Assert.False(editor.TabMovesFocus(shift: false)); // Tab stays with the EDIT
         Assert.True(editor.TabMovesFocus(shift: true)); // Shift+Tab goes to the router
+    }
+
+    [Fact]
+    public void AnEditorThatYieldsTabButKeepsShiftTab_ForwardsOnlyTab()
+    {
+        var editor = new ShiftTabKeepingBox();
+
+        Assert.True(editor.TabMovesFocus(shift: false)); // Tab goes to the router
+        Assert.False(editor.TabMovesFocus(shift: true)); // Shift+Tab stays with the EDIT
     }
 
     [Fact]
