@@ -1454,7 +1454,15 @@ public sealed class ImageEditorWorkspace : IDisposable
             // The Develop rail follows the document in front, re-pointed on a tab switch, the way the options
             // bar's view switcher follows it.
             EditorDocument? railDocument = null;
-            void SyncRailView() => rail.SetDevelopView(railDocument?.ViewMode == DocumentViewMode.Develop);
+            void SyncRailView()
+            {
+                bool develop = railDocument?.ViewMode == DocumentViewMode.Develop;
+                rail.SetDevelopView(develop);
+                // Develop binds no screen-mode key and canvas-only hides everything that could bring the chrome back,
+                // so the person would be left with no way out but committing the develop.
+                if (develop && ScreenMode == EditorScreenMode.CanvasOnly)
+                    ScreenMode = EditorScreenMode.Standard;
+            }
             void OnRailDocumentChanged(object? sender, PropertyChangedEventArgs e)
             {
                 if (e.PropertyName == nameof(EditorDocument.ViewMode))
