@@ -190,6 +190,20 @@ public sealed class AdjustmentCoordinatorTests
     }
 
     [Fact]
+    public async Task ANullPresetIsRefusedByName_AndNothingIsExecuted()
+    {
+        var port = new RecordingEditPort();
+        var coordinator = new AdjustmentCoordinator(port, () => null, _ => { });
+
+        var refusal = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            coordinator.CreateAsync(AdjustmentKind.Levels, null!, TestContext.Current.CancellationToken)
+        );
+
+        Assert.Equal("preset", refusal.ParamName);
+        Assert.Empty(port.Executed);
+    }
+
+    [Fact]
     public async Task TheMenuCommandStillStartsFromTheDefaults()
     {
         var port = new RecordingEditPort();
