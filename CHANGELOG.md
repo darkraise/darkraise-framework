@@ -340,6 +340,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `ScreenCapture.CaptureWindow` with `CaptureOptions.PrintWindow` returns `ImageData.Empty` when the copy out of the
+  printed window fails, instead of an image of unfilled pixels.
 - `UIElement.ScrollIntoView` gives the element the focus (`SELFLAG_TAKEFOCUS`, 0x1), which a list or tree scrolls
   to. It sent 0x10, `SELFLAG_REMOVESELECTION`, under the name `SELFLAG_EXTENDSELECTION`, so a list item lost its
   selection instead of scrolling into view.

@@ -10,25 +10,43 @@ namespace Darkraise.Win32UI.Automation.Screen;
 /// </summary>
 public static class ScreenCapture
 {
+    /// <summary>Copies a rectangle between device contexts, with <c>BitBlt</c>'s signature.</summary>
+    internal delegate bool BitBlit(nint hdcDest, int x, int y, int cx, int cy, nint hdcSrc, int x1, int y1, int rop);
+
+    /// <summary>Copies a bitmap's pixels out, with <c>GetDIBits</c>'s signature.</summary>
+    internal delegate int DibBits(nint hdc, nint hbm, uint start, uint lines, nint bits, ref BITMAPINFO info, uint usage);
+
+    /// <summary>The GDI calls a capture makes that can fail; a test replaces one to see its failure handled.</summary>
+    internal sealed class GdiCalls
+    {
+        public static readonly GdiCalls Native = new();
+
+        public Func<nint, nint> GetDC { get; init; } = NativeMethods.GetDC;
+
+        public Func<nint, nint> CreateCompatibleDC { get; init; } = NativeMethods.CreateCompatibleDC;
+
+        public Func<nint, int, int, nint> CreateCompatibleBitmap { get; init; } = NativeMethods.CreateCompatibleBitmap;
+
+        public BitBlit BitBlt { get; init; } = NativeMethods.BitBlt;
+
+        public DibBits GetDIBits { get; init; } = NativeMethods.GetDIBits;
+
+        public Func<nint, nint, uint, bool> PrintWindow { get; init; } = NativeMethods.PrintWindow;
+    }
+
     /// <summary>
     /// Captures a region of the screen.
     /// </summary>
     /// <param name="rect">Screen region to capture.</param>
     /// <returns>Pixel data of the captured region.</returns>
-    public static ImageData CaptureScreen(AutoRect rect)
+    public static ImageData CaptureScreen(AutoRect rect) => CaptureScreen(rect, GdiCalls.Native);
+
+    internal static ImageData CaptureScreen(AutoRect rect, GdiCalls gdi)
     {
-        var hdcScreen = NativeMethods.GetDC(0);
+        var hdcScreen = gdi.GetDC(0);
         try
         {
-            return CaptureFromDC(
-                hdcScreen,
-                rect.Left,
-                rect.Top,
-                rect.Width,
-                rect.Height,
-                NativeMethods.BitBlt,
-                throwOnFailure: false
-            );
+            return CaptureFromDC(hdcScreen, rect.Left, rect.Top, rect.Width, rect.Height, gdi, throwOnFailure: false);
         }
         finally
         {
@@ -61,18 +79,21 @@ public static class ScreenCapture
     /// Captures every monitor. Pixel (0, 0) of the image is the top-left corner of <see cref="VirtualScreenRect"/>.
     /// </summary>
     /// <exception cref="InvalidOperationException">The screen could not be copied.</exception>
-    public static ImageData CaptureVirtualScreen() => CaptureVirtualScreen(VirtualScreenRect, NativeMethods.BitBlt);
-
-    /// <summary>Copies a rectangle between device contexts, with <c>BitBlt</c>'s signature.</summary>
-    internal delegate bool BitBlit(nint hdcDest, int x, int y, int cx, int cy, nint hdcSrc, int x1, int y1, int rop);
+    public static ImageData CaptureVirtualScreen() => CaptureVirtualScreen(VirtualScreenRect, GdiCalls.Native);
 
     /// <summary><see cref="CaptureVirtualScreen()"/> of <paramref name="rect"/>, copying with <paramref name="blit"/>.</summary>
-    internal static ImageData CaptureVirtualScreen(AutoRect rect, BitBlit blit)
+    internal static ImageData CaptureVirtualScreen(AutoRect rect, BitBlit blit) =>
+        CaptureVirtualScreen(rect, new GdiCalls { BitBlt = blit });
+
+    /// <summary><see cref="CaptureVirtualScreen()"/> of <paramref name="rect"/>, through <paramref name="gdi"/>.</summary>
+    internal static ImageData CaptureVirtualScreen(AutoRect rect, GdiCalls gdi)
     {
-        var hdcScreen = NativeMethods.GetDC(0);
+        var hdcScreen = gdi.GetDC(0);
+        if (hdcScreen == 0)
+            throw CaptureFailed("GetDC failed");
         try
         {
-            return CaptureFromDC(hdcScreen, rect.Left, rect.Top, rect.Width, rect.Height, blit, throwOnFailure: true);
+            return CaptureFromDC(hdcScreen, rect.Left, rect.Top, rect.Width, rect.Height, gdi, throwOnFailure: true);
         }
         finally
         {
@@ -97,7 +118,7 @@ public static class ScreenCapture
 
         return options switch
         {
-            CaptureOptions.PrintWindow => CaptureViaPrintWindow(window, captureRect),
+            CaptureOptions.PrintWindow => CaptureViaPrintWindow(window, captureRect, GdiCalls.Native),
             CaptureOptions.WindowDC => CaptureViaWindowDC(window, captureRect),
             _ => CaptureViaScreenDC(window, captureRect),
         };
@@ -151,7 +172,7 @@ public static class ScreenCapture
         var hdc = NativeMethods.GetDC(window.Handle);
         try
         {
-            return CaptureFromDC(hdc, rect.Left, rect.Top, rect.Width, rect.Height, NativeMethods.BitBlt, throwOnFailure: false);
+            return CaptureFromDC(hdc, rect.Left, rect.Top, rect.Width, rect.Height, GdiCalls.Native, throwOnFailure: false);
         }
         finally
         {
@@ -159,21 +180,21 @@ public static class ScreenCapture
         }
     }
 
-    static ImageData CaptureViaPrintWindow(WindowHandle window, AutoRect rect)
+    internal static ImageData CaptureViaPrintWindow(WindowHandle window, AutoRect rect, GdiCalls gdi)
     {
         var clientRect = window.ClientRect;
         if (clientRect.Width <= 0 || clientRect.Height <= 0 || rect.Width <= 0 || rect.Height <= 0)
             return ImageData.Empty;
 
-        var hdc = NativeMethods.GetDC(0);
-        var hdcMem = NativeMethods.CreateCompatibleDC(hdc);
+        var hdc = gdi.GetDC(0);
+        var hdcMem = gdi.CreateCompatibleDC(hdc);
         if (hdcMem == 0)
         {
             _ = NativeMethods.ReleaseDC(0, hdc);
             return ImageData.Empty;
         }
 
-        var hBitmap = NativeMethods.CreateCompatibleBitmap(hdc, clientRect.Width, clientRect.Height);
+        var hBitmap = gdi.CreateCompatibleBitmap(hdc, clientRect.Width, clientRect.Height);
         if (hBitmap == 0)
         {
             NativeMethods.DeleteDC(hdcMem);
@@ -184,11 +205,7 @@ public static class ScreenCapture
         var hOld = NativeMethods.SelectObject(hdcMem, hBitmap);
         try
         {
-            NativeMethods.PrintWindow(
-                window.Handle,
-                hdcMem,
-                NativeConstants.PW_CLIENTONLY | NativeConstants.PW_RENDERFULLCONTENT
-            );
+            _ = gdi.PrintWindow(window.Handle, hdcMem, NativeConstants.PW_CLIENTONLY | NativeConstants.PW_RENDERFULLCONTENT);
 
             var bmi = new BITMAPINFO
             {
@@ -209,31 +226,22 @@ public static class ScreenCapture
             try
             {
                 // Create a sub-bitmap DC for the region
-                var hdcSub = NativeMethods.CreateCompatibleDC(hdc);
-                var hSubBmp = NativeMethods.CreateCompatibleBitmap(hdc, rect.Width, rect.Height);
+                var hdcSub = gdi.CreateCompatibleDC(hdc);
+                var hSubBmp = gdi.CreateCompatibleBitmap(hdc, rect.Width, rect.Height);
                 var hSubOld = NativeMethods.SelectObject(hdcSub, hSubBmp);
                 try
                 {
-                    NativeMethods.BitBlt(
-                        hdcSub,
-                        0,
-                        0,
-                        rect.Width,
-                        rect.Height,
-                        hdcMem,
-                        rect.Left,
-                        rect.Top,
-                        NativeConstants.SRCCOPY
-                    );
-                    copiedLines = NativeMethods.GetDIBits(
-                        hdcSub,
-                        hSubBmp,
-                        0,
-                        (uint)rect.Height,
-                        pixelHandle.AddrOfPinnedObject(),
-                        ref bmi,
-                        NativeConstants.DIB_RGB_COLORS
-                    );
+                    // A failed copy leaves the sub-bitmap unfilled, which is not the window's picture.
+                    if (gdi.BitBlt(hdcSub, 0, 0, rect.Width, rect.Height, hdcMem, rect.Left, rect.Top, NativeConstants.SRCCOPY))
+                        copiedLines = gdi.GetDIBits(
+                            hdcSub,
+                            hSubBmp,
+                            0,
+                            (uint)rect.Height,
+                            pixelHandle.AddrOfPinnedObject(),
+                            ref bmi,
+                            NativeConstants.DIB_RGB_COLORS
+                        );
                 }
                 finally
                 {
@@ -263,16 +271,16 @@ public static class ScreenCapture
         }
     }
 
-    static ImageData CaptureFromDC(nint hdcSource, int x, int y, int width, int height, BitBlit blit, bool throwOnFailure)
+    static ImageData CaptureFromDC(nint hdcSource, int x, int y, int width, int height, GdiCalls gdi, bool throwOnFailure)
     {
         if (width <= 0 || height <= 0)
             return Failed(throwOnFailure, "the region is empty");
 
-        var hdcMem = NativeMethods.CreateCompatibleDC(hdcSource);
+        var hdcMem = gdi.CreateCompatibleDC(hdcSource);
         if (hdcMem == 0)
             return Failed(throwOnFailure, "CreateCompatibleDC failed");
 
-        var hBitmap = NativeMethods.CreateCompatibleBitmap(hdcSource, width, height);
+        var hBitmap = gdi.CreateCompatibleBitmap(hdcSource, width, height);
         if (hBitmap == 0)
         {
             NativeMethods.DeleteDC(hdcMem);
@@ -282,8 +290,8 @@ public static class ScreenCapture
         var hOld = NativeMethods.SelectObject(hdcMem, hBitmap);
         try
         {
-            if (!blit(hdcMem, 0, 0, width, height, hdcSource, x, y, NativeConstants.SRCCOPY) && throwOnFailure)
-                return Failed(throwOnFailure, "BitBlt failed");
+            if (!gdi.BitBlt(hdcMem, 0, 0, width, height, hdcSource, x, y, NativeConstants.SRCCOPY) && throwOnFailure)
+                throw CaptureFailed("BitBlt failed");
 
             var bmi = new BITMAPINFO
             {
@@ -303,7 +311,7 @@ public static class ScreenCapture
             var copiedLines = 0;
             try
             {
-                copiedLines = NativeMethods.GetDIBits(
+                copiedLines = gdi.GetDIBits(
                     hdcMem,
                     hBitmap,
                     0,
@@ -334,8 +342,9 @@ public static class ScreenCapture
 
     // The existing captures have always answered a failure with an empty image, and their callers rely on it; the
     // virtual-screen capture throws so that its caller can tell a failed capture from a real one.
-    static ImageData Failed(bool throwOnFailure, string reason) =>
-        throwOnFailure ? throw new InvalidOperationException($"The screen could not be captured: {reason}.") : ImageData.Empty;
+    static ImageData Failed(bool throwOnFailure, string reason) => throwOnFailure ? throw CaptureFailed(reason) : ImageData.Empty;
+
+    static InvalidOperationException CaptureFailed(string reason) => new($"The screen could not be captured: {reason}.");
 
     static void ConvertBgraToArgb(uint[] pixels)
     {
