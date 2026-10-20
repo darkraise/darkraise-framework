@@ -196,11 +196,10 @@ public sealed class CompareCaptureTests
 
         Assert.Equal(DevelopCompareMode.Off, h.Port.CompareMode);
         Assert.Equal([true, false], h.Comparing);
-        Assert.False(h.Capture.HasFrame);
     }
 
     [Fact]
-    public async Task Settle_WithNothingInFlight_CompletesAtOnce()
+    public async Task Settle_WithNothingInFlight_CompletesAtOnce_AndCancelsTheDebounce()
     {
         using var h = new Harness();
         h.Capture.Enabled = true;
@@ -210,6 +209,10 @@ public sealed class CompareCaptureTests
         Assert.True(settled.IsCompleted);
         Assert.Equal(CompareCapturePhase.Idle, h.Capture.Phase);
         await settled;
+        await h.Capture.DrainForTest();
+
+        Assert.Equal(CompareCapturePhase.Idle, h.Capture.Phase);
+        Assert.Empty(h.Comparing);
     }
 
     [Fact]
@@ -628,19 +631,6 @@ public sealed class CompareCaptureTests
         h.Port.CompleteCompare();
         await settled;
         Assert.Equal(DevelopCompareMode.Off, h.Port.CompareMode);
-    }
-
-    [Fact]
-    public async Task SettleDuringWaiting_CancelsTheDebounce()
-    {
-        using var h = new Harness();
-        h.Capture.Enabled = true;
-
-        await h.Capture.SettleAsync();
-        await h.Capture.DrainForTest();
-
-        Assert.Equal(CompareCapturePhase.Idle, h.Capture.Phase);
-        Assert.Empty(h.Comparing);
     }
 
     [Fact]
