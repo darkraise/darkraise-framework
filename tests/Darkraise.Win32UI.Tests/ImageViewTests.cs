@@ -4,6 +4,7 @@ using System;
 using System.IO;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 [Collection("ThemeManager")]
@@ -57,6 +58,28 @@ public class ImageViewTests
         var measured = iv.MeasureOverride(new Darkraise.Win32UI.Layout.Size(200, 100));
         Assert.Equal(20, measured.Width);
         Assert.Equal(20, measured.Height);
+    }
+
+    [Fact]
+    public void MeasureOverride_ExplicitWidth_AppliesTheImageAspectInsideThePadding()
+    {
+        var iv = new ImageView { Width = 120, Padding = new Padding(10) };
+        iv.SetImage(new byte[200 * 100 * 4], 200, 100); // 2:1
+
+        var measured = iv.MeasureOverride(new Darkraise.Win32UI.Layout.Size(500, 500));
+
+        Assert.Equal((120, 50 + 20), (measured.Width, measured.Height)); // content 100 x 50, plus the Padding
+    }
+
+    [Fact]
+    public void MeasureOverride_ExplicitHeight_AppliesTheImageAspectInsideThePadding()
+    {
+        var iv = new ImageView { Height = 70, Padding = new Padding(10) };
+        iv.SetImage(new byte[200 * 100 * 4], 200, 100);
+
+        var measured = iv.MeasureOverride(new Darkraise.Win32UI.Layout.Size(500, 500));
+
+        Assert.Equal((100 + 20, 70), (measured.Width, measured.Height)); // content 100 x 50, plus the Padding
     }
 
     // ── Zoom overflow (T-1.4) ──
