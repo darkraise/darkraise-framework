@@ -1,11 +1,13 @@
 using System.Runtime.InteropServices;
+using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Documents;
 
 /// <summary>
-/// The whole document's composite as a small straight-alpha bitmap (spec §6.2's Navigator). Read one tile at a time
-/// and box-averaged as it goes, so a large document never needs a full-size composite in memory.
+/// The whole document's composite as a small straight-alpha bitmap (spec §6.2's Navigator). Read from the coarsest
+/// pyramid level that still covers the thumbnail, one cached tile at a time, and box-averaged as it goes, so a large
+/// document is neither composited nor averaged at full size.
 /// </summary>
 public static class CompositeThumbnail
 {
@@ -39,22 +41,31 @@ public static class CompositeThumbnail
 
         var sums = new long[width * height * 4];
         var counts = new int[width * height];
-        var columnTarget = new int[sourceWidth];
-        for (int x = 0; x < sourceWidth; x++)
-            columnTarget[x] = (int)((long)x * width / sourceWidth);
+        int level = LevelFor(sourceWidth, sourceHeight, width, height);
+        // Whole level pixels only: the level's last partial column or row would average in pixels beyond the canvas
+        // and thin the thumbnail's edge.
+        int levelWidth = sourceWidth >> level;
+        int levelHeight = sourceHeight >> level;
 
-        var canvas = new RectI(0, 0, sourceWidth, sourceHeight);
+        var columnTarget = new int[levelWidth];
+        for (int x = 0; x < levelWidth; x++)
+            columnTarget[x] = (int)((long)x * width / levelWidth);
+
+        var extent = new RectI(0, 0, levelWidth, levelHeight);
         const int T = TileFormat.TileSize;
-        foreach (var tile in TileMath.TilesCovering(canvas))
+        int tileStride = T * bytesPerPixel;
+        foreach (var tile in TileMath.TilesCovering(extent))
         {
             ct.ThrowIfCancellationRequested();
-            var region = RectI.Intersect(new RectI(tile.X * T, tile.Y * T, T, T), canvas);
-            using var lease = document.Composite.ReadCompositeRegion(revision, pin.Stamp, region, belowNode: null, level: 0, ct);
+            var region = RectI.Intersect(new RectI(tile.X * T, tile.Y * T, T, T), extent);
+            // The compositor's cache, not ReadCompositeRegion: that refuses every level above 0, and the cache keeps a
+            // level the viewport has already built, so a refresh after an edit recomposites only the dirtied tiles.
+            using var lease = document.Compositor.CompositeTile(revision, pin.Stamp, level, tile, ct);
             var pixels = lease.Pixels;
             for (int y = 0; y < region.Height; y++)
             {
-                int rowBase = (int)((long)(region.Y + y) * height / sourceHeight) * width;
-                var row = pixels.Slice(y * lease.Stride, region.Width * bytesPerPixel);
+                int rowBase = (int)((long)(region.Y + y) * height / levelHeight) * width;
+                var row = pixels.Slice(y * tileStride, region.Width * bytesPerPixel);
                 if (wide)
                 {
                     var row16 = MemoryMarshal.Cast<byte, ushort>(row);
@@ -98,6 +109,23 @@ public static class CompositeThumbnail
             Bgra = bgra,
             HasContent = true,
         };
+    }
+
+    /// <summary>
+    /// The coarsest pyramid level whose whole pixels still cover a <paramref name="width"/> x
+    /// <paramref name="height"/> thumbnail on both axes, so every thumbnail pixel gets a sample and none is enlarged;
+    /// level 0 for a thumbnail at the canvas's own size.
+    /// </summary>
+    private static int LevelFor(int sourceWidth, int sourceHeight, int width, int height)
+    {
+        int level = 0;
+        while (
+            level < PyramidLevels.MaxLevel
+            && (sourceWidth >> (level + 1)) >= width
+            && (sourceHeight >> (level + 1)) >= height
+        )
+            level++;
+        return level;
     }
 
     private static void Accumulate(long[] sums, int[] counts, int target, int b, int g, int r, int a)
