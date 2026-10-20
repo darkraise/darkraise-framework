@@ -125,6 +125,20 @@ public class CaptureGeometryTests
         Assert.Equal(new AutoRect(5, 5, 6, 6), CaptureGeometry.Union(new AutoRect(5, 5, 6, 6), new AutoRect(9, 9, 9, 20)));
     }
 
+    [Theory]
+    [InlineData(152, 100, 1920, 6, 152)]
+    [InlineData(152, 400, 1920, 6, 400)]
+    [InlineData(152, 4000, 1920, 6, 1908)]
+    [InlineData(152, 400, 120, 6, 152)]
+    [InlineData(0, 400, 120, 6, 108)]
+    public void CardContentWidth_FitsTheMonitor_ButHoldsTheWholeMagnifier(
+        int side,
+        int widest,
+        int monitorWidth,
+        int padding,
+        int expected
+    ) => Assert.Equal(expected, CaptureGeometry.CardContentWidth(side, widest, monitorWidth, padding));
+
     [Fact]
     public void Truncate_KeepsFortyCharacters()
     {
