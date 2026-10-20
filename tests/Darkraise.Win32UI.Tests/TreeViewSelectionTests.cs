@@ -49,6 +49,23 @@ public class TreeViewSelectionTests
         Assert.False(nodes[2].IsSelected);
     }
 
+    [Fact]
+    public void TheSelectionIsHandedOutReadOnly_AndStaysLive()
+    {
+        var tree = Flat(3, TreeSelectionMode.Extended, out var nodes);
+        IReadOnlyList<TreeNode>? raised = null;
+        tree.SelectionChangedMulti += selected => raised = selected;
+        var held = tree.SelectedNodes;
+
+        tree.SelectFromClickForTest(nodes[1], ctrl: false, shift: false);
+
+        Assert.True(((ICollection<TreeNode>)held).IsReadOnly);
+        Assert.False(held is List<TreeNode>);
+        Assert.NotNull(raised);
+        Assert.True(((ICollection<TreeNode>)raised).IsReadOnly);
+        Assert.Equal(new[] { nodes[1] }, held); // the reference taken before the change sees it
+    }
+
     /// <summary>
     /// The press path takes its modifiers from its ARGUMENTS, not from the process-wide Win32 key-state
     /// table.
