@@ -19,7 +19,7 @@ public sealed record PanelIconEntry(string PanelId, Collapsible Group, IconKind 
 public sealed class PanelIconStrip : IDisposable
 {
     private readonly PanelRegion _region;
-    private readonly Action<Popover, bool> _setOpen;
+    private Action<Popover, bool> _setOpen;
     private readonly Panel _flyoutBody;
     private readonly Label _flyoutTitle;
     private readonly Dictionary<string, Button> _buttons = [];
@@ -76,6 +76,12 @@ public sealed class PanelIconStrip : IDisposable
     /// <summary>The panel shown in the flyout, or null when it is closed.</summary>
     public string? OpenPanelId => _open?.PanelId;
 
+    /// <summary>The group whose panel the flyout shows, or null when it is closed.</summary>
+    internal Collapsible? OpenGroup => _open?.Group;
+
+    /// <summary>Raised after the flyout opens on a panel or closes.</summary>
+    internal event Action? OpenPanelChanged;
+
     /// <summary>Opens <paramref name="panelId"/>'s flyout, or closes it when it is the one open.</summary>
     public void Toggle(string panelId)
     {
@@ -104,6 +110,7 @@ public sealed class PanelIconStrip : IDisposable
             Flyout.Target = button;
         }
         _setOpen(Flyout, true);
+        OpenPanelChanged?.Invoke();
     }
 
     /// <summary>Closes the flyout and gives the borrowed panel back to its group. Does nothing when closed.</summary>
@@ -120,6 +127,7 @@ public sealed class PanelIconStrip : IDisposable
         _flyoutBody.Detach(content);
         entry.Group.Add(content);
         content.Visible = entry.Group.IsOpen;
+        OpenPanelChanged?.Invoke();
     }
 
     /// <summary>
@@ -179,6 +187,12 @@ public sealed class PanelIconStrip : IDisposable
     }
 
     internal void FlyoutClosedForTest() => OnFlyoutClosed();
+
+    /// <summary>
+    /// Replaces the opener the strip was built with. A workspace builds its strip itself with the real opener, which
+    /// would create a top-level popup window under test.
+    /// </summary>
+    internal void UseFlyoutOpenerForTest(Action<Popover, bool> setOpen) => _setOpen = setOpen;
 
     private void OnFlyoutClosed() => Close();
 
