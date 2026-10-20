@@ -514,6 +514,47 @@ public class ColorPickerTests
         );
     }
 
+    [Fact]
+    public void ColorSpectrum_APressInThePaddingBand_ClampsToTheNearestEdge()
+    {
+        // Content box (20, 20, 200, 120): (5, 5) is above-left of it, (235, 155) below-right.
+        var spectrum = new ColorSpectrum
+        {
+            Width = 240,
+            Height = 160,
+            Padding = new Padding(20),
+            Saturation = 50,
+            Value = 50,
+        };
+
+        spectrum.OnMouseDown(MouseButton.Left, 5, 5);
+        Assert.Equal((0.0, 100.0), (spectrum.Saturation, spectrum.Value));
+        spectrum.OnMouseUp(MouseButton.Left, 5, 5);
+
+        spectrum.OnMouseDown(MouseButton.Left, 235, 155);
+        Assert.Equal((100.0, 0.0), (spectrum.Saturation, spectrum.Value));
+    }
+
+    [Fact]
+    public void HueSlider_APressInThePaddingBand_ClampsToTheNearestEnd()
+    {
+        // Content box x 20..220: 5 is in the left band, 235 in the right one.
+        var hue = new HueSlider
+        {
+            Width = 240,
+            Height = 14,
+            Padding = new Padding(20, 0),
+            Hue = 90,
+        };
+
+        hue.OnMouseDown(MouseButton.Left, 5, 7);
+        Assert.Equal(0.0, hue.Hue);
+        hue.OnMouseUp(MouseButton.Left, 5, 7);
+
+        hue.OnMouseDown(MouseButton.Left, 235, 7);
+        Assert.Equal(360.0, hue.Hue);
+    }
+
     // ── Default-off byte compatibility (acceptance criterion) ──
 
     [Fact]
