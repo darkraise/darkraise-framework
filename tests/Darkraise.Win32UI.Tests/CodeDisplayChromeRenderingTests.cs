@@ -116,6 +116,7 @@ public class CodeDisplayChromeRenderingTests
     public void Selection_UsesTheTextSelectionToken()
     {
         var cd = Editor("abcdef");
+        cd.IsFocused = true;
         cd.HandleKey(Right, false, true); // shift+Right selects one character
         var ctx = Render(cd);
         var tokens = ThemeManager.Current;
@@ -140,6 +141,7 @@ public class CodeDisplayChromeRenderingTests
     {
         ThemeManager.Initialize(AppTheme.Dark, AccentPreset.Rose, SurfacePalette.Neutral);
         var cd = Editor("abcdef");
+        cd.IsFocused = true;
         cd.HandleKey(Right, false, true);
         var ctx = Render(cd);
 
@@ -148,6 +150,24 @@ public class CodeDisplayChromeRenderingTests
         var expected = ThemeManager.Current.TextSelectionFill;
         Assert.Contains(ctx.Rects, r => r.Op == "FillRectangle" && r.Color == expected);
         Assert.Equal(ThemeManager.Current.Primary.Base.R, expected.R);
+    }
+
+    [Fact]
+    public void Selection_DropsToSurface3_WhenTheEditorLosesFocus()
+    {
+        var cd = Editor("abcdef");
+        cd.IsFocused = true;
+        cd.HandleKey(Right, false, true);
+        cd.IsFocused = false;
+        var tokens = ThemeManager.Current;
+        int surface3Fills(RecordingDrawingContext c) => c.Rects.Count(r => r.Op == "FillRectangle" && r.Color == tokens.Surface3);
+
+        var unfocused = Render(cd);
+        var noSelection = Render(Editor("abcdef"));
+
+        // code.md: neutral but still visible, so the band no longer claims the accent once focus is elsewhere.
+        Assert.DoesNotContain(unfocused.Rects, r => r.Op == "FillRectangle" && r.Color == tokens.TextSelectionFill);
+        Assert.Equal(surface3Fills(noSelection) + 1, surface3Fills(unfocused));
     }
 
     // ── Indent guides: BorderSubtle ──
@@ -447,6 +467,7 @@ public class CodeDisplayChromeRenderingTests
     {
         var cd = Editor("abcdef");
         cd.SyntaxThemeName = "Monokai";
+        cd.IsFocused = true;
         cd.HandleKey(Right, false, true); // shift+Right selects one character
         var ctx = Render(cd);
         var tokens = ThemeManager.Current;
