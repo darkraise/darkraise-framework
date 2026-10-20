@@ -441,8 +441,8 @@ public partial class CodeDisplay
         if (lineIndex < eL)
             w += _charWidth * 0.4f; // hint that the trailing newline is part of the selection
         // code.md: selection is TextSelectionFill (Primary @ 60%) — translucent and accent-reactive,
-        // replacing the old opaque VS Code blue.
-        ctx.FillRectangle(x, y, w, _lineHeight, Tokens.TextSelectionFill);
+        // replacing the old opaque VS Code blue. On focus loss it drops to neutral Surface3.
+        ctx.FillRectangle(x, y, w, _lineHeight, IsFocused ? Tokens.TextSelectionFill : Tokens.Surface3);
     }
 
     /// <summary>
