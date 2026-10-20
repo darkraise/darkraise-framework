@@ -15,11 +15,26 @@ public sealed class ElementLookupTests : IDisposable
     // Not disposed: a hung lookup may still be returning from its wait when the test ends.
     readonly ManualResetEventSlim _hang = new();
     readonly SerialThread _overlay = new();
+    readonly List<ElementLookup> _lookups = [];
 
     public void Dispose()
     {
+        // Whatever a test asserted, its lookups stop; Dispose is idempotent and belongs on the overlay thread.
+        _ = _overlay
+            .Run(() =>
+            {
+                foreach (var lookup in _lookups)
+                    lookup.Dispose();
+            })
+            .Wait(Five);
         _hang.Set();
         _overlay.Dispose();
+    }
+
+    ElementLookup Track(ElementLookup lookup)
+    {
+        _lookups.Add(lookup);
+        return lookup;
     }
 
     static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -31,7 +46,16 @@ public sealed class ElementLookupTests : IDisposable
         Func<nint, AutoPoint, CancellationToken, PickedElement?> lookup,
         TimeSpan? budget = null,
         TimeSpan? pickTimeout = null
-    ) => new(lookup, _overlay.Post, window => $"'Window {window}' (FakeClass)", budget ?? TimeSpan.FromSeconds(10), pickTimeout);
+    ) =>
+        Track(
+            new(
+                lookup,
+                _overlay.Post,
+                window => $"'Window {window}' (FakeClass)",
+                budget ?? TimeSpan.FromSeconds(10),
+                pickTimeout
+            )
+        );
 
     async Task WaitOnOverlay(Func<bool> condition)
     {
@@ -161,27 +185,29 @@ public sealed class ElementLookupTests : IDisposable
         using var releaseB = new ManualResetEventSlim();
         var postedB = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var first = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var lookup = new ElementLookup(
-            (window, point, _) =>
-            {
-                if (window == WindowA)
-                    _hang.Wait(CancellationToken.None);
-                if (window == WindowB)
+        var lookup = Track(
+            new ElementLookup(
+                (window, point, _) =>
                 {
-                    startedB.Set();
-                    releaseB.Wait(CancellationToken.None);
-                }
-                return Element(window, point);
-            },
-            action =>
-            {
-                _overlay.Post(action);
-                // Timers post from the thread pool; a worker posts a lookup's completion from its own thread.
-                if (!Thread.CurrentThread.IsThreadPoolThread && releaseB.IsSet)
-                    postedB.TrySetResult();
-            },
-            window => $"'Window {window}' (FakeClass)",
-            TimeSpan.FromMilliseconds(50)
+                    if (window == WindowA)
+                        _hang.Wait(CancellationToken.None);
+                    if (window == WindowB)
+                    {
+                        startedB.Set();
+                        releaseB.Wait(CancellationToken.None);
+                    }
+                    return Element(window, point);
+                },
+                action =>
+                {
+                    _overlay.Post(action);
+                    // Timers post from the thread pool; a worker posts a lookup's completion from its own thread.
+                    if (!Thread.CurrentThread.IsThreadPoolThread && releaseB.IsSet)
+                        postedB.TrySetResult();
+                },
+                window => $"'Window {window}' (FakeClass)",
+                TimeSpan.FromMilliseconds(50)
+            )
         );
         lookup.Found += element => first.TrySetResult(element?.Name);
         for (var i = 1; i <= ElementLookup.MaxAbandonedWorkers; i++)
@@ -255,20 +281,22 @@ public sealed class ElementLookupTests : IDisposable
     {
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var posts = 0;
-        var lookup = new ElementLookup(
-            (window, point, _) =>
-            {
-                started.TrySetResult();
-                _hang.Wait(CancellationToken.None);
-                return Element(window, point);
-            },
-            action =>
-            {
-                Interlocked.Increment(ref posts);
-                _overlay.Post(action);
-            },
-            window => $"'Window {window}' (FakeClass)",
-            TimeSpan.FromSeconds(10)
+        var lookup = Track(
+            new ElementLookup(
+                (window, point, _) =>
+                {
+                    started.TrySetResult();
+                    _hang.Wait(CancellationToken.None);
+                    return Element(window, point);
+                },
+                action =>
+                {
+                    Interlocked.Increment(ref posts);
+                    _overlay.Post(action);
+                },
+                window => $"'Window {window}' (FakeClass)",
+                TimeSpan.FromSeconds(10)
+            )
         );
         await _overlay.Run(() => lookup.Hover(WindowA, default));
         await started.Task.WaitAsync(Five, Token);
@@ -387,6 +415,115 @@ public sealed class ElementLookupTests : IDisposable
         var error = Assert.IsType<TimeoutException>(await failed.Task.WaitAsync(Five, Token));
         Assert.Equal("'Window 10' (FakeClass) did not respond within 0.2 s.", error.Message);
         await _overlay.Run(lookup.Dispose);
+    }
+
+    [Fact]
+    public async Task AHoverWhoseLookupThrows_ReportsNoElement()
+    {
+        var found = new ConcurrentQueue<string?>();
+        var second = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var lookup = Lookup(
+            (window, point, _) => point.X == 2 ? throw new InvalidOperationException("unreadable") : Element(window, point)
+        );
+        lookup.Found += element =>
+        {
+            found.Enqueue(element?.Name);
+            if (found.Count == 2)
+                second.TrySetResult();
+        };
+        await _overlay.Run(() => lookup.Hover(WindowA, new AutoPoint(1, 0)));
+        await WaitOnOverlay(() => !found.IsEmpty);
+        await _overlay.Run(() => lookup.Hover(WindowA, new AutoPoint(2, 0)));
+        await second.Task.WaitAsync(Five, Token);
+        Assert.Equal(["at 1", null], found);
+    }
+
+    [Fact]
+    public async Task APickThatTimedOut_IsNotAbandonedByALaterBudgetCheck()
+    {
+        var failed = new TaskCompletionSource<Exception>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var notResponding = 0;
+        var lookup = Lookup(
+            (_, _, _) =>
+            {
+                _hang.Wait(CancellationToken.None);
+                return null;
+            },
+            budget: TimeSpan.FromMilliseconds(50),
+            pickTimeout: TimeSpan.FromMilliseconds(100)
+        );
+        lookup.NotResponding += () => Interlocked.Increment(ref notResponding);
+        await _overlay.Run(() => lookup.Pick(WindowA, default, _ => { }, error => failed.TrySetResult(error)));
+        Assert.IsType<TimeoutException>(await failed.Task.WaitAsync(Five, Token));
+        await Task.Delay(300, Token);
+        Assert.Equal(0, await _overlay.Run(() => lookup.AbandonedWorkers));
+        Assert.Equal(0, Volatile.Read(ref notResponding));
+    }
+
+    [Fact]
+    public async Task ATokenCallbackThatWaitsForTheLookupToEnd_DoesNotHoldUpTheNextHover()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var postedDuringCancel = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var completionPosted = new ManualResetEventSlim();
+        var lookup = Track(
+            new ElementLookup(
+                (window, point, token) =>
+                {
+                    if (point.X == 1)
+                    {
+                        // Runs inside Cancel, on the cancelling thread; not disposed here, since disposing a
+                        // registration waits for its running callback.
+                        _ = token.Register(() => postedDuringCancel.TrySetResult(completionPosted.Wait(TimeSpan.FromSeconds(2))));
+                        started.TrySetResult();
+                        while (!token.IsCancellationRequested)
+                            Thread.Sleep(1);
+                        throw new OperationCanceledException(token);
+                    }
+                    return Element(window, point);
+                },
+                action =>
+                {
+                    // Timers post from the thread pool; a worker posts a lookup's completion from its own thread.
+                    if (!Thread.CurrentThread.IsThreadPoolThread)
+                        completionPosted.Set();
+                    _overlay.Post(action);
+                },
+                window => $"'Window {window}' (FakeClass)",
+                TimeSpan.FromSeconds(10)
+            )
+        );
+        await _overlay.Run(() => lookup.Hover(WindowA, new AutoPoint(1, 0)));
+        await started.Task.WaitAsync(Five, Token);
+        await _overlay.Run(() => lookup.Hover(WindowA, new AutoPoint(2, 0)));
+        Assert.True(await postedDuringCancel.Task.WaitAsync(Five, Token), "the lookup could not post while Cancel ran");
+    }
+
+    [Fact]
+    public async Task AnIdleLookup_PostsNoBudgetCheck()
+    {
+        var timerPosts = 0;
+        var found = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var lookup = Track(
+            new ElementLookup(
+                (window, point, _) => Element(window, point),
+                action =>
+                {
+                    // Timers post from the thread pool; a worker posts a lookup's completion from its own thread.
+                    if (Thread.CurrentThread.IsThreadPoolThread)
+                        Interlocked.Increment(ref timerPosts);
+                    _overlay.Post(action);
+                },
+                window => $"'Window {window}' (FakeClass)",
+                TimeSpan.FromMilliseconds(50)
+            )
+        );
+        lookup.Found += _ => found.TrySetResult();
+        await _overlay.Run(() => lookup.Hover(WindowA, default));
+        await found.Task.WaitAsync(Five, Token);
+        var before = Volatile.Read(ref timerPosts);
+        await Task.Delay(300, Token);
+        Assert.Equal(before, Volatile.Read(ref timerPosts));
     }
 
     [Fact]
