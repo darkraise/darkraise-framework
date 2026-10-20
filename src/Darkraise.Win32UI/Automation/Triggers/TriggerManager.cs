@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Automation.Input;
-using Darkraise.Win32UI.Automation.Interop;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Automation.Windows;
 
 namespace Darkraise.Win32UI.Automation.Triggers;

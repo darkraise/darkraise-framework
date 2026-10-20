@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace Darkraise.Win32UI.Automation.Interop;
+namespace Darkraise.Win32UI.Core;
 
 internal static partial class NativeMethods
 {
@@ -28,76 +28,9 @@ internal static partial class NativeMethods
 
     // Window rect
     [DllImport("user32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool GetWindowRect(nint hWnd, out RECT lpRect);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool GetClientRect(nint hWnd, out RECT lpRect);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool ClientToScreen(nint hWnd, ref POINT lpPoint);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool ScreenToClient(nint hWnd, ref POINT lpPoint);
-
-    [DllImport("user32.dll", SetLastError = true)]
     internal static extern int MapWindowPoints(nint hWndFrom, nint hWndTo, ref POINT lpPoints, int cPoints);
 
-    // Window manipulation
-    [DllImport("user32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool SetWindowPos(nint hWnd, nint hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool ShowWindow(nint hWnd, int nCmdShow);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool SetForegroundWindow(nint hWnd);
-
-    [DllImport("user32.dll")]
-    internal static extern nint GetForegroundWindow();
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool IsWindow(nint hWnd);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool IsWindowVisible(nint hWnd);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool IsWindowEnabled(nint hWnd);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool IsIconic(nint hWnd);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool IsZoomed(nint hWnd);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool EnableWindow(nint hWnd, [MarshalAs(UnmanagedType.Bool)] bool bEnable);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool DestroyWindow(nint hWnd);
-
     // Messages
-    [DllImport("user32.dll", EntryPoint = "SendMessageW", CharSet = CharSet.Unicode)]
-    internal static extern nint SendMessage(nint hWnd, uint msg, nint wParam, nint lParam);
-
-    [DllImport("user32.dll", EntryPoint = "PostMessageW", SetLastError = true, CharSet = CharSet.Unicode)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool PostMessage(nint hWnd, uint msg, nint wParam, nint lParam);
-
     [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     internal static extern nint SendMessageTimeoutW(
         nint hWnd,
@@ -111,22 +44,10 @@ internal static partial class NativeMethods
 
     // Window info
     [DllImport("user32.dll", SetLastError = true)]
-    internal static extern nint GetWindowLongPtrW(nint hWnd, int nIndex);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    internal static extern nint SetWindowLongPtrW(nint hWnd, int nIndex, nint dwNewLong);
-
-    [DllImport("user32.dll", SetLastError = true)]
     internal static extern uint GetWindowThreadProcessId(nint hWnd, out uint lpdwProcessId);
 
     [DllImport("user32.dll")]
     internal static extern nint GetWindow(nint hWnd, uint uCmd);
-
-    [DllImport("user32.dll")]
-    internal static extern nint GetParent(nint hWnd);
-
-    [DllImport("user32.dll")]
-    internal static extern nint GetAncestor(nint hWnd, uint gaFlags);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -160,17 +81,10 @@ internal static partial class NativeMethods
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool GetCursorPos(out POINT lpPoint);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool SetCursorPos(int X, int Y);
 
     [DllImport("user32.dll")]
     internal static extern short GetAsyncKeyState(int vKey);
-
-    [DllImport("user32.dll")]
-    internal static extern short GetKeyState(int nVirtKey);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -180,45 +94,14 @@ internal static partial class NativeMethods
     [DllImport("user32.dll")]
     internal static extern uint MapVirtualKeyW(uint uCode, uint uMapType);
 
-    [DllImport("user32.dll")]
-    internal static extern unsafe int ToUnicodeEx(
-        uint key,
-        uint scan,
-        byte* state,
-        char* text,
-        int capacity,
-        uint flags,
-        nint layout
-    );
-
-    [DllImport("user32.dll")]
-    internal static extern nint GetKeyboardLayout(uint idThread);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern unsafe bool GetKeyboardState(byte* state);
-
     // Monitor
-    [DllImport("user32.dll")]
-    internal static extern nint MonitorFromWindow(nint hwnd, uint dwFlags);
-
-    [DllImport("user32.dll")]
-    internal static extern nint MonitorFromPoint(POINT pt, uint dwFlags);
-
     [LibraryImport("user32.dll", EntryPoint = "GetMonitorInfoW")]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool GetMonitorInfo(nint hMonitor, ref MONITORINFOEX lpmi);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool GetMonitorInfo(nint hMonitor, ref MONITORINFO lpmi);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool EnumDisplayMonitors(nint hdc, nint lprcClip, EnumMonitorsProc lpfnEnum, nint dwData);
-
-    [DllImport("user32.dll")]
-    internal static extern int GetSystemMetrics(int nIndex);
 
     // Hooks
     [DllImport("user32.dll", SetLastError = true)]
@@ -283,16 +166,6 @@ internal static partial class NativeMethods
     internal static extern uint GetClipboardSequenceNumber();
 
     // Message loop
-    [DllImport("user32.dll", EntryPoint = "GetMessageW", SetLastError = true)]
-    internal static extern int GetMessage(out MSG lpMsg, nint hWnd, uint wMsgFilterMin, uint wMsgFilterMax);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool TranslateMessage(in MSG lpMsg);
-
-    [DllImport("user32.dll")]
-    internal static extern nint DispatchMessageW(in MSG lpMsg);
-
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool PostThreadMessageW(uint idThread, uint msg, nint wParam, nint lParam);
@@ -306,19 +179,9 @@ internal static partial class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool GetGUIThreadInfo(uint idThread, ref GUITHREADINFO lpgui);
 
-    // DPI
-    [DllImport("user32.dll")]
-    internal static extern uint GetDpiForWindow(nint hwnd);
-
     // Window DC
     [DllImport("user32.dll")]
     internal static extern nint GetWindowDC(nint hWnd);
-
-    [DllImport("user32.dll")]
-    internal static extern nint GetDC(nint hWnd);
-
-    [DllImport("user32.dll")]
-    internal static extern int ReleaseDC(nint hWnd, nint hDC);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -346,15 +209,4 @@ internal static partial class NativeMethods
     internal const uint MOD_SHIFT = 0x0004;
     internal const uint MOD_WIN = 0x0008;
     internal const uint MOD_NOREPEAT = 0x4000;
-}
-
-[StructLayout(LayoutKind.Sequential)]
-internal struct MSG
-{
-    public IntPtr hwnd;
-    public uint message;
-    public nint wParam;
-    public nint lParam;
-    public uint time;
-    public POINT pt;
 }

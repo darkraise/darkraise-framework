@@ -1,39 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace Darkraise.Win32UI.Automation.Interop;
-
-[StructLayout(LayoutKind.Sequential)]
-internal struct POINT
-{
-    public int X;
-    public int Y;
-
-    public POINT(int x, int y)
-    {
-        X = x;
-        Y = y;
-    }
-}
-
-[StructLayout(LayoutKind.Sequential)]
-internal struct RECT
-{
-    public int Left;
-    public int Top;
-    public int Right;
-    public int Bottom;
-
-    public RECT(int left, int top, int right, int bottom)
-    {
-        Left = left;
-        Top = top;
-        Right = right;
-        Bottom = bottom;
-    }
-
-    public readonly int Width => Right - Left;
-    public readonly int Height => Bottom - Top;
-}
+namespace Darkraise.Win32UI.Core;
 
 [StructLayout(LayoutKind.Sequential)]
 internal struct INPUT
@@ -120,15 +87,6 @@ internal struct WINDOWINFO
 }
 
 [StructLayout(LayoutKind.Sequential)]
-internal struct MONITORINFO
-{
-    public uint cbSize;
-    public RECT rcMonitor;
-    public RECT rcWork;
-    public uint dwFlags;
-}
-
-[StructLayout(LayoutKind.Sequential)]
 internal unsafe struct MONITORINFOEX
 {
     public uint cbSize;
@@ -165,37 +123,10 @@ internal struct GUITHREADINFO
 }
 
 [StructLayout(LayoutKind.Sequential)]
-internal struct BITMAPINFOHEADER
-{
-    public uint biSize;
-    public int biWidth,
-        biHeight;
-    public ushort biPlanes,
-        biBitCount;
-    public uint biCompression,
-        biSizeImage;
-    public int biXPelsPerMeter,
-        biYPelsPerMeter;
-    public uint biClrUsed,
-        biClrImportant;
-}
-
-[StructLayout(LayoutKind.Sequential)]
 internal struct BITMAPINFO
 {
     public BITMAPINFOHEADER BmiHeader;
     public uint BmiColors;
-}
-
-[StructLayout(LayoutKind.Sequential)]
-internal unsafe struct PAINTSTRUCT
-{
-    public IntPtr hdc;
-    public int fErase;
-    public RECT rcPaint;
-    public int fRestore;
-    public int fIncUpdate;
-    public fixed byte rgbReserved[32];
 }
 
 internal delegate bool EnumWindowsProc(nint hWnd, nint lParam);

@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
-using Darkraise.Win32UI.Automation.Interop;
+using Darkraise.Win32UI.Core;
 using SysProcess = global::System.Diagnostics.Process;
 
 namespace Darkraise.Win32UI.Automation.Process;
