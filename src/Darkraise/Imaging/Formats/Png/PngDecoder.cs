@@ -15,6 +15,18 @@ internal static class PngDecoder
     // Deflate cannot expand by more than 258 bytes per 2 bits, which is 1032 to 1.
     private const int MaxDeflateRatio = 1032;
 
+    // Told the length of every buffer the decoder allocates or rents, on this thread only, so a test can bound
+    // the largest one: allocation counters report a total, not a peak, and a sink never sees the buffers.
+    [ThreadStatic]
+    internal static Action<int>? BufferAcquiredForTests;
+
+    private static byte[] Rent(int length)
+    {
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(length);
+        BufferAcquiredForTests?.Invoke(buffer.Length);
+        return buffer;
+    }
+
     private static readonly (int X0, int Y0, int Dx, int Dy)[] Adam7 =
     [
         (0, 0, 8, 8),
@@ -58,9 +70,9 @@ internal static class PngDecoder
     {
         int rowBytes = header.RowBytes(header.Width);
         int stride = header.Width * converter.OutputFormat.BytesPerPixel;
-        byte[] current = ArrayPool<byte>.Shared.Rent(rowBytes);
-        byte[] previous = ArrayPool<byte>.Shared.Rent(rowBytes);
-        byte[] band = ArrayPool<byte>.Shared.Rent(stride * Math.Min(BandRows, header.Height));
+        byte[] current = Rent(rowBytes);
+        byte[] previous = Rent(rowBytes);
+        byte[] band = Rent(stride * Math.Min(BandRows, header.Height));
         try
         {
             Array.Clear(previous, 0, rowBytes);
@@ -89,9 +101,13 @@ internal static class PngDecoder
         }
     }
 
-    // Each pass is a small image of its own; its pixels scatter into one full buffer, which every pass
-    // together covers exactly once, so the buffer needs no clearing. The buffer is allocated whole, so a
-    // header that declares far more rows than the compressed data could ever hold is refused first.
+    // Passes 1 to 6 start on even rows and step by even amounts, and pass 7 is every odd row at full width.
+    // So passes 1 to 6 scatter into a buffer of the even rows alone, half the image, which they cover
+    // exactly once (it needs no clearing), and pass 7 then streams top-down: each band copies its even rows
+    // from that buffer and inflates its odd rows in place, so no buffer ever holds the whole image. An image
+    // one row tall has no pass 7, and the same loop flushes the even rows on their own. The even-row buffer
+    // is allocated whole, so a header that declares far more rows than the compressed data could ever hold
+    // is refused first.
     private static void DecodeInterlaced(
         Stream zlib,
         PngHeader header,
@@ -105,17 +121,21 @@ internal static class PngDecoder
             throw new MalformedFileException("The PNG image data is too small for its declared size.");
         int bpp = converter.OutputFormat.BytesPerPixel;
         int stride = header.Width * bpp;
-        byte[] image = GC.AllocateUninitializedArray<byte>(checked(stride * header.Height));
+        int evenRowCount = (header.Height + 1) / 2;
+        byte[] evenRows = GC.AllocateUninitializedArray<byte>(checked(stride * evenRowCount));
+        BufferAcquiredForTests?.Invoke(evenRows.Length);
         int maxRowBytes = header.RowBytes(header.Width);
-        byte[] current = ArrayPool<byte>.Shared.Rent(maxRowBytes);
-        byte[] previous = ArrayPool<byte>.Shared.Rent(maxRowBytes);
-        byte[] converted = ArrayPool<byte>.Shared.Rent(stride);
+        byte[] current = Rent(maxRowBytes);
+        byte[] previous = Rent(maxRowBytes);
+        byte[] converted = Rent(stride);
+        byte[] band = Rent(stride * Math.Min(BandRows, header.Height));
         try
         {
             Span<byte> filter = stackalloc byte[1];
-            foreach (var (x0, y0, dx, dy) in Adam7)
+            for (int pass = 0; pass < Adam7.Length - 1; pass++)
             {
                 ct.ThrowIfCancellationRequested();
+                var (x0, y0, dx, dy) = Adam7[pass];
                 int passWidth = header.Width > x0 ? (header.Width - x0 + dx - 1) / dx : 0;
                 int passHeight = header.Height > y0 ? (header.Height - y0 + dy - 1) / dy : 0;
                 if (passWidth == 0 || passHeight == 0)
@@ -129,11 +149,37 @@ internal static class PngDecoder
                     zlib.ReadExactly(row);
                     PngFilters.Unfilter(filter[0], row, previous.AsSpan(0, rowBytes), header.FilterUnit);
                     converter.Convert(row, passWidth, converted);
-                    int y = y0 + (r * dy);
+                    int evenRow = (y0 + (r * dy)) / 2;
                     for (int i = 0; i < passWidth; i++)
-                        converted.AsSpan(i * bpp, bpp).CopyTo(image.AsSpan((y * stride) + ((x0 + (i * dx)) * bpp), bpp));
+                        converted
+                            .AsSpan(i * bpp, bpp)
+                            .CopyTo(evenRows.AsSpan((evenRow * stride) + ((x0 + (i * dx)) * bpp), bpp));
                     (current, previous) = (previous, current);
                 }
+            }
+
+            Array.Clear(previous, 0, maxRowBytes);
+            for (int bandY = 0; bandY < header.Height; bandY += BandRows)
+            {
+                ct.ThrowIfCancellationRequested();
+                int rows = Math.Min(BandRows, header.Height - bandY);
+                for (int r = 0; r < rows; r++)
+                {
+                    int y = bandY + r;
+                    var target = band.AsSpan(r * stride, stride);
+                    if ((y & 1) == 0)
+                    {
+                        evenRows.AsSpan(y / 2 * stride, stride).CopyTo(target);
+                        continue;
+                    }
+                    var row = current.AsSpan(0, maxRowBytes);
+                    zlib.ReadExactly(filter);
+                    zlib.ReadExactly(row);
+                    PngFilters.Unfilter(filter[0], row, previous.AsSpan(0, maxRowBytes), header.FilterUnit);
+                    converter.Convert(row, header.Width, target);
+                    (current, previous) = (previous, current);
+                }
+                sink.WriteRows(bandY, rows, band.AsSpan(0, rows * stride), stride);
             }
         }
         finally
@@ -141,8 +187,8 @@ internal static class PngDecoder
             ArrayPool<byte>.Shared.Return(current);
             ArrayPool<byte>.Shared.Return(previous);
             ArrayPool<byte>.Shared.Return(converted);
+            ArrayPool<byte>.Shared.Return(band);
         }
-        sink.WriteRows(0, header.Height, image, stride);
     }
 
     private static long InterlacedRawBytes(PngHeader header)
