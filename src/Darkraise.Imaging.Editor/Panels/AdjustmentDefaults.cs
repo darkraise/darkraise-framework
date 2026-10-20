@@ -160,7 +160,8 @@ public static class AdjustmentDefaults
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Not a tier-1 kind."),
         };
 
-    private static AdjustmentPreset Default(AdjustmentKind kind) => new("Default", For(kind));
+    /// <summary>A kind's Default preset: its <see cref="For"/> parameters under the name every preset row starts with.</summary>
+    internal static AdjustmentPreset Default(AdjustmentKind kind) => new("Default", For(kind));
 
     private static HueSaturationParameters HueSaturationDefault => (HueSaturationParameters)For(AdjustmentKind.HueSaturation);
 
