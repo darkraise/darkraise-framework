@@ -335,6 +335,22 @@ public sealed class CommandSearchViewTests
     }
 
     [Fact]
+    public async Task DisposingTheWorkspaceWhileOpen_HandsTheCanvasNoFocus()
+    {
+        await using var h = new EditorTestHost();
+        Reflected.InstallFocusRouter(h.Window);
+        var workspace = Docked(h);
+        Open(workspace);
+        var canvas = workspace.Canvas;
+        Assert.Same(Reflected.FieldOf(workspace.CommandSearch), h.Window.FocusedControl);
+        Assert.False(canvas.IsFocused);
+
+        workspace.Dispose();
+
+        Assert.False(canvas.IsFocused);
+    }
+
+    [Fact]
     public async Task AnOpenCard_StaysCentred_WhenTheCanvasResizes()
     {
         await using var h = new EditorTestHost();
@@ -580,6 +596,13 @@ public sealed class CommandSearchViewTests
     private static class Reflected
     {
         private const BindingFlags Any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+
+        public static void InstallFocusRouter(Window window)
+        {
+            var routerType = typeof(Window).Assembly.GetType("Darkraise.Win32UI.Core.InputRouter", throwOnError: true)!;
+            var router = Activator.CreateInstance(routerType, window)!;
+            typeof(Window).GetMethod("SetInputRouterForTest", Any)!.Invoke(window, [router]);
+        }
 
         public static TextBox FieldOf(CommandSearchView view) =>
             (TextBox)typeof(CommandSearchView).GetField("_field", Any)!.GetValue(view)!;

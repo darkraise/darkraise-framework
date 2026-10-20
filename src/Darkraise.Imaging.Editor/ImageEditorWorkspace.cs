@@ -2453,6 +2453,9 @@ public sealed class ImageEditorWorkspace : IDisposable
             {
                 canvas.ChromeInvalidated -= OnCanvasChromeForSearch;
                 commands.Unregister(CommandId.CommandSearch);
+                // Hidden before the overlay removes it: removing the focused field raises its FocusLost, and an open
+                // card's Close would hand the keyboard to the canvas, which is being torn down too.
+                commandSearch.Root.Visible = false;
                 searchOverlay.Remove(commandSearch.Root);
                 // Disposed, not closed: Close hands the keyboard to the canvas, which is being torn down too.
                 commandSearch.Dispose();
