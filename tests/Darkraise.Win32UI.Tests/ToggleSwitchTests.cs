@@ -494,6 +494,23 @@ public class ToggleSwitchTests
         Assert.Equal(plain.Height + 16, padded.Height); // 6 + 6 + 2 * 2
     }
 
+    [Fact]
+    public void Padding_AnExplicitWidthAndHeightWinOverTheInsets()
+    {
+        var toggle = new ToggleSwitch
+        {
+            Label = "Notifications",
+            Width = 120,
+            Height = 40,
+            Padding = new Padding(30, 6, 4, 6),
+            BorderThickness = new BorderThickness(2f),
+        };
+
+        var measured = toggle.MeasureOverride(new Size(400, 400));
+
+        Assert.Equal((120, 40), (measured.Width, measured.Height));
+    }
+
     // ── Focus ring: must hug the ramped track, not the fixed 44x24 Md rect, at every size
     // (A-26 — "ring + halo drawn around the track only, following the pill radius"). ──
 
