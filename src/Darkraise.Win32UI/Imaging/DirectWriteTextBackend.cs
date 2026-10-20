@@ -135,10 +135,23 @@ internal sealed class DirectWriteTextLayout : ITextLayout
         ((ComObject)(object)_factory).FinalRelease();
     }
 
-    private GlyphRasterizer Draw()
+    // The Draw slot takes the renderer raw because the Direct2D side passes it raw; this does what the generated
+    // stub did for a typed renderer argument: wrap it through the default marshaller and release that reference
+    // once the call returns.
+    private unsafe GlyphRasterizer Draw()
     {
         var renderer = new GlyphRasterizer();
-        Marshal.ThrowExceptionForHR(_layout.Draw(0, renderer, (float)_content.Anchor.X, (float)_content.Anchor.Y));
+        void* native = ComInterfaceMarshaller<IDWriteTextRenderer>.ConvertToUnmanaged(renderer);
+        int hr;
+        try
+        {
+            hr = _layout.Draw(0, (nint)native, (float)_content.Anchor.X, (float)_content.Anchor.Y);
+        }
+        finally
+        {
+            ComInterfaceMarshaller<IDWriteTextRenderer>.Free(native);
+        }
+        Marshal.ThrowExceptionForHR(hr);
         return renderer;
     }
 

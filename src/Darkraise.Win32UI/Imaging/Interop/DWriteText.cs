@@ -218,7 +218,7 @@ internal partial interface IDWriteTextLayout
     int GetLocaleNameAt(); // slot 57
 
     [PreserveSig]
-    int Draw(nint clientDrawingContext, IDWriteTextRenderer renderer, float originX, float originY); // slot 58
+    int Draw(nint clientDrawingContext, nint renderer, float originX, float originY); // slot 58
 
     [PreserveSig]
     int GetLineMetrics(); // slot 59
