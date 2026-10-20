@@ -150,6 +150,30 @@ public class UIElementComTests
         Assert.Equal("broken", element.Name);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AFailedRoleOrStateRead_ReleasesWhatTheObjectFilledIn(bool stateFails)
+    {
+        var filler = new FakeAccessible("filler");
+        using (
+            var element = new FakeAccessible("x")
+            {
+                StateResult = stateFails ? FakeAccessible.E_FAIL : FakeAccessible.S_OK,
+                RoleResult = stateFails ? FakeAccessible.S_OK : FakeAccessible.E_FAIL,
+                FilledOnFailure = filler,
+            }.ToElement()
+        )
+        {
+            if (stateFails)
+                Assert.Equal(ElementState.None, element.State);
+            else
+                Assert.Equal(ElementRole.None, element.Role);
+            Assert.False(element.TryReadIdentity(out _, out _, out _, Token));
+        }
+        FakeAccessible.AssertReleased([filler]);
+    }
+
     [Fact]
     public void TryReadIdentity_ReadsTheRoleTheNameAndTheStateOnce()
     {
