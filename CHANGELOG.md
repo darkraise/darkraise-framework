@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `KeyCombination` (`Darkraise.Win32UI.Automation.Input`): `TryParse` reads `Ctrl+Alt+S` into `ModifierKeys` and a
+  `KeyCode` (each modifier at most once, exactly one key that is not itself a modifier), and `ToString` writes the
+  modifiers in the order Ctrl, Shift, Alt, Win, then the key (`Ctrl+Alt+S`, `Win+F13`, `Shift+NumPad1`, `Ctrl+7`).
 - `DataGrid.VerticalOffset`: the vertical scroll offset in pixels. Setting it jumps there without animation, clamped
   to the scroll range, so a host can keep a grid's place across a reload; set before the grid has a layout, it applies
   on the first paint that has one.
