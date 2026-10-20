@@ -64,6 +64,8 @@ internal static class ToolHints
         {
             KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Shift => "Drag a corner to set the perspective.",
             KeyModifiers.Ctrl => "Drag a corner to distort, or an edge to skew.",
+            KeyModifiers.Ctrl | KeyModifiers.Alt => "Drag a corner to scale from the center, or an edge to skew.",
+            KeyModifiers.Ctrl | KeyModifiers.Shift => "Drag a corner to scale in proportion, or an edge to skew.",
             _ when (modifiers & KeyModifiers.Alt) != 0 => "Drag a handle to scale from the center.",
             _ when (modifiers & KeyModifiers.Shift) != 0 => "Drag a corner to scale in proportion.",
             _ => "Drag a handle to scale, or inside to move. Ctrl distorts, Alt scales from the center.",
