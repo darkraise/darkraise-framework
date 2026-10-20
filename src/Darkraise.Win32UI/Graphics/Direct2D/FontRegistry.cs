@@ -116,11 +116,12 @@ public static class FontRegistry
         IDWriteFontCollection? collection = null;
         try
         {
-            int hr = D2DFactoryManager.DWriteFactory.GetSystemFontCollection(out collection, checkForUpdates: false);
+            int hr = D2DFactoryManager.DWriteFactory.GetSystemFontCollection(out IntPtr collectionPtr, checkForUpdates: 0);
+            collection = WrapCollection(collectionPtr);
             if (hr < 0 || collection is null)
                 return false;
-            hr = collection.FindFamilyName(family, out _, out bool exists);
-            return hr >= 0 && exists;
+            hr = collection.FindFamilyName(family, out _, out int exists);
+            return hr >= 0 && exists != 0;
         }
         catch
         {
@@ -131,6 +132,21 @@ public static class FontRegistry
         finally
         {
             ComHelper.Release(ref collection);
+        }
+    }
+
+    // GetSystemFontCollection is declared raw because the imaging font catalog wraps the collection itself. This
+    // does what the generated stub did for a typed out parameter: wrap through the default marshaller, then release
+    // the reference the call handed back.
+    private static unsafe IDWriteFontCollection? WrapCollection(IntPtr collectionPtr)
+    {
+        try
+        {
+            return ComInterfaceMarshaller<IDWriteFontCollection>.ConvertToManaged((void*)collectionPtr);
+        }
+        finally
+        {
+            ComInterfaceMarshaller<IDWriteFontCollection>.Free((void*)collectionPtr);
         }
     }
 
