@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Automation.Screen;
 using Darkraise.Win32UI.Tests.Automation.Support;
 
@@ -193,6 +194,91 @@ public sealed class TemplateCacheTests : IDisposable
                 failure = exception;
             }
         }
+    }
+
+    [Fact]
+    public void Get_ThroughASymbolicLink_KeysTheTargetAndSeesItChange()
+    {
+        var target = Save("target.png", TestImages.Noise(5, 4, seed: 1), Earlier);
+        var link = Path.Combine(_folder, "link.png");
+        try
+        {
+            File.CreateSymbolicLink(link, target);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Assert.Skip("Making a symbolic link needs Developer Mode or elevation: " + exception.Message);
+        }
+        var viaTarget = TemplateCache.Get(target);
+        Assert.Same(viaTarget, TemplateCache.Get(link));
+        Assert.Equal(1, TemplateCache.CountForTest);
+        var replacement = TestImages.Noise(5, 4, seed: 2);
+        Save("target.png", replacement, Earlier.AddMinutes(1));
+        Assert.Equal(replacement.Pixels, TemplateCache.Get(link).Pixels);
+    }
+
+    [Fact]
+    public void Get_ThroughAShortName_KeysTheLongName()
+    {
+        var path = Save("a-long-template-name.png", TestImages.Noise(5, 4, seed: 1));
+        var shortPath = ShortPath(path);
+        Assert.SkipWhen(
+            shortPath is null || string.Equals(shortPath, path, StringComparison.OrdinalIgnoreCase),
+            "The volume makes no 8.3 names."
+        );
+        Assert.Same(TemplateCache.Get(path), TemplateCache.Get(shortPath!));
+        Assert.Equal(1, TemplateCache.CountForTest);
+    }
+
+    static string? ShortPath(string path)
+    {
+        var buffer = new char[1024];
+        var length = GetShortPathNameW(path, buffer, (uint)buffer.Length);
+        return length == 0 || length >= buffer.Length ? null : new string(buffer, 0, (int)length);
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern uint GetShortPathNameW(string longPath, char[] shortPath, uint length);
+
+    [Fact]
+    public void Get_ThroughAJunction_KeysTheTarget()
+    {
+        var target = Path.Combine(_folder, "target");
+        Directory.CreateDirectory(target);
+        var file = Path.Combine(target, "t.png");
+        TestImages.Noise(5, 4, seed: 1).SaveAsPng(file);
+        var junction = Path.Combine(_folder, "junction");
+        var failure = MakeJunction(junction, target);
+        Assert.SkipWhen(failure is not null, "Making a directory junction failed: " + failure);
+        try
+        {
+            Assert.Same(TemplateCache.Get(file), TemplateCache.Get(Path.Combine(junction, "t.png")));
+            Assert.Equal(1, TemplateCache.CountForTest);
+        }
+        finally
+        {
+            Directory.Delete(junction);
+        }
+    }
+
+    // A junction, unlike a symbolic link, needs neither Developer Mode nor elevation. Null on success, else the reason.
+    static string? MakeJunction(string junction, string target)
+    {
+        var start = new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{junction}\" \"{target}\"")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        using var process = System.Diagnostics.Process.Start(start);
+        if (process is null)
+            return "cmd.exe did not start";
+        if (!process.WaitForExit(10_000))
+        {
+            process.Kill(entireProcessTree: true);
+            process.WaitForExit(5_000);
+            return "mklink timed out";
+        }
+        return process.ExitCode == 0 && Directory.Exists(junction) ? null : $"mklink exited with {process.ExitCode}";
     }
 
     [Fact]
