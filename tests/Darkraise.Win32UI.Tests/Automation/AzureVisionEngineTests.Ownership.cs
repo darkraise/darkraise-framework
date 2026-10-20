@@ -25,18 +25,28 @@ public partial class AzureVisionEngineTests
     {
         var responseFailure = new IOException("Response cleanup failed.");
         var requestFailure = new IOException("Request cleanup failed.");
-        var handler = new OwnershipHandler(mode,
-            throwingCleanup ? requestFailure : null, throwingCleanup ? responseFailure : null);
+        var handler = new OwnershipHandler(
+            mode,
+            throwingCleanup ? requestFailure : null,
+            throwingCleanup ? responseFailure : null
+        );
         using var client = new HttpClient(handler);
-        var engine = new DarkraiseAzureVisionEngine("https://vision.example/", "key", new FixedUploader("https://image.example/image.png"), client);
+        var engine = new DarkraiseAzureVisionEngine(
+            "https://vision.example/",
+            "key",
+            new FixedUploader("https://image.example/image.png"),
+            client
+        );
 
         var failure = Record.Exception(() => engine.Recognize([1, 2], 1));
 
         switch (mode)
         {
             case "success":
-                if (throwingCleanup) Assert.Same(responseFailure, failure);
-                else Assert.Null(failure);
+                if (throwingCleanup)
+                    Assert.Same(responseFailure, failure);
+                else
+                    Assert.Null(failure);
                 break;
             case "status":
                 Assert.Contains("BadRequest", Assert.IsType<AutomationException>(failure).Message);
@@ -69,7 +79,12 @@ public partial class AzureVisionEngineTests
     {
         var handler = new OwnershipHandler("success");
         using var client = new HttpClient(handler);
-        var engine = new DarkraiseAzureVisionEngine("https://vision.example/", "key", new FixedUploader("https://image.example/image.png"), client);
+        var engine = new DarkraiseAzureVisionEngine(
+            "https://vision.example/",
+            "key",
+            new FixedUploader("https://image.example/image.png"),
+            client
+        );
 
         Assert.Empty(engine.Recognize([1], 1));
         Assert.Empty(engine.Recognize([2], 1));
@@ -119,7 +134,8 @@ public partial class AzureVisionEngineTests
             var requestContent = new OwnershipContent("{}", _requestFailure);
             request.Content = requestContent;
             RequestContents.Add(requestContent);
-            if (_mode == "transport") ThrowTransport();
+            if (_mode == "transport")
+                ThrowTransport();
             var body = _mode switch
             {
                 "json" => "{ invalid",
@@ -129,7 +145,10 @@ public partial class AzureVisionEngineTests
             };
             var content = new OwnershipContent(body, _responseFailure);
             content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
-            var response = new HttpResponseMessage(_mode == "status" ? HttpStatusCode.BadRequest : HttpStatusCode.OK) { Content = content };
+            var response = new HttpResponseMessage(_mode == "status" ? HttpStatusCode.BadRequest : HttpStatusCode.OK)
+            {
+                Content = content,
+            };
             ResponseContents.Add(content);
             Responses.Add(response);
             return response;
@@ -144,8 +163,22 @@ public partial class AzureVisionEngineTests
         {
             if (disposing)
             {
-                foreach (var response in Responses) { try { response.Dispose(); } catch { } }
-                foreach (var request in Requests) { try { request.Dispose(); } catch { } }
+                foreach (var response in Responses)
+                {
+                    try
+                    {
+                        response.Dispose();
+                    }
+                    catch { }
+                }
+                foreach (var request in Requests)
+                {
+                    try
+                    {
+                        request.Dispose();
+                    }
+                    catch { }
+                }
             }
             base.Dispose(disposing);
         }
@@ -154,12 +187,15 @@ public partial class AzureVisionEngineTests
     private sealed class OwnershipContent(string body, Exception? failure) : ByteArrayContent(Encoding.UTF8.GetBytes(body))
     {
         public int DisposeCount { get; private set; }
+
         protected override void Dispose(bool disposing)
         {
             base.Dispose(disposing);
-            if (!disposing) return;
+            if (!disposing)
+                return;
             DisposeCount++;
-            if (failure is not null) ExceptionDispatchInfo.Capture(failure).Throw();
+            if (failure is not null)
+                ExceptionDispatchInfo.Capture(failure).Throw();
         }
     }
 }

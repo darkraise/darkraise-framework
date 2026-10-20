@@ -13,6 +13,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   kill-on-close Job Object. `RepositoryLocator` resolves a `RepositoryLayout` (work tree, git dir, common dir),
   `RefStore` reads refs from disk, `GitLog` streams `--topo-order` commits and `LaneLayoutBuilder` lays out the commit
   graph. Portable: the engine's tests run on Windows, Linux and macOS.
+- `Darkraise.Win32UI` automation capture pickers (`Darkraise.Win32UI.Automation.Capture`): `WindowPicker`,
+  `ElementPicker`, `RegionPicker` and `PointPicker` show a full-screen, per-monitor-v2 overlay that paints a snapshot
+  of the virtual screen, and return a `PickedWindow`, a `PickedElement` (with a path `UIElementFinder.WithPath`
+  resolves), a `PickedRegion` (the pixels cropped from the snapshot; `RegionPickerOptions.MatchMinScore` shows a live
+  match count) or a `PickedPoint`, or null when the user cancels (Esc, a right-click) or the token is cancelled. A
+  pick completes on the button's release, so no click reaches the window beneath. Elements are read on abandonable
+  worker threads; a pick whose element cannot be read within 2 s faults with `TimeoutException`.
 - `Darkraise.Win32UI` automation, for NativeAOT element and image automation: `ElementRoleNames` maps every
   `ElementRole` to and from its canonical English MSAA role name (`push button`, `editable text`, …) whatever the
   display language. `UIElement.Path` names an element from its window's client root (`window "Save"/push button
@@ -342,6 +349,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `UIElement.ScrollIntoView` gives the element the focus (`SELFLAG_TAKEFOCUS`, 0x1), which a list or tree scrolls
+  to. It sent 0x10, `SELFLAG_REMOVESELECTION`, under the name `SELFLAG_EXTENDSELECTION`, so a list item lost its
+  selection instead of scrolling into view.
+- `tools/test.sh` and `tools/capture.sh` kill only the leftover processes their own run started
+  (`kill_own_descendants` in `tools/lib.sh`), never a test host or demo started meanwhile by hand. `capture.sh` runs
+  the built demo directly under `timeout` and kills it from an `EXIT` trap, so neither a timed-out nor an interrupted
+  capture leaves its demo running.
 - `Darkraise.Win32UI` automation: a simple MSAA child (an element with a child id) has no children and its `Parent`
   is the object that owns it, instead of repeating that object's children; disposing one `UIElement` no longer
   invalidates another over the same object. `UIElement.Navigate`, `FindAll`, `FindByName` and `FindByRole` dispose
