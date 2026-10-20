@@ -727,8 +727,7 @@ public sealed class ImageEditorWorkspace : IDisposable
 
             // A group held to one tab (Develop keeps History; a layout can hide either) cannot show the other, and
             // selecting it would persist a tab the person never sees, so that toggle is refused.
-            bool CanToggleTab(string panelId) =>
-                panels.LayersTabs is not { IsRestricted: true } tabs || tabs.ShownTab == panelId;
+            bool CanToggleTab(string panelId) => panels.LayersTabs is not { IsRestricted: true } tabs || tabs.ShownTab == panelId;
 
             // The canvas measures frames for the panel only while it is on screen (spec §6.1).
             void SyncHistogramShowing()
