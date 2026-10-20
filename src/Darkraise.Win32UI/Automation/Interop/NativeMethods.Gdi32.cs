@@ -28,8 +28,8 @@ internal static partial class NativeMethods
     [DllImport("gdi32.dll")]
     internal static extern uint GetPixel(nint hdc, int x, int y);
 
-    [DllImport("gdi32.dll")]
-    internal static extern nint CreateDIBSection(
+    [LibraryImport("gdi32.dll")]
+    internal static partial nint CreateDIBSection(
         nint hdc,
         ref BITMAPINFO pbmi,
         uint usage,
