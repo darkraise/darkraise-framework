@@ -87,6 +87,8 @@ public static class LayoutMenuView
             );
         }
         menu.Items.Add(MenuItem.Separator());
+        // Save and Manage are discarded, as a menu command has nothing to await them with: Save's prompt checks the name
+        // with NameError before SaveLayoutAs runs, and Manage's task only completes when its dialog closes.
         menu.Items.Add(new MenuItem { Text = SaveText, Command = new RelayCommand(() => _ = SaveCurrentAsync(workspace)) });
         if (LayoutLibrary.IsBuiltIn(active))
             menu.Items.Add(
@@ -108,7 +110,8 @@ public static class LayoutMenuView
     {
         ArgumentNullException.ThrowIfNull(workspace);
         int index = LayoutLibrary.BuiltInNames.IndexOf(name);
-        if (index < 0)
+        // A built-in past the four Alt+1 to Alt+4 commands has no chord to show.
+        if (index < 0 || index >= LayoutCommands.Length)
             return null;
         foreach (var shortcut in workspace.Shortcuts.Effective)
             if (shortcut.Binding.Command == LayoutCommands[index])
@@ -198,6 +201,8 @@ public static class LayoutMenuView
             };
             row.Add(new Label { Text = name });
             var rename = new Button { Name = RenameButtonName(name), Text = "Rename…" };
+            // Discarded, as a click handler cannot await it: the prompt checks the new name with NameError, so Rename
+            // throws only if the name were taken between that check and the call, which the modal prompt rules out.
             rename.Click += () => _ = RenameAsync(name);
             var delete = new Button
             {
