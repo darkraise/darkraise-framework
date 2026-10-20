@@ -235,6 +235,30 @@ public sealed class BrushRightGestureTests
         Assert.Equal(1, tool.Moves);
     }
 
+    /// <summary>The pair's second release never arrives; a later press clears the swallow it armed, so a right release
+    /// the brush gesture does not take (a Space-held pan) still reaches the reducer.</summary>
+    [Fact]
+    public void AReleaseLostAfterARightDoubleClick_SwallowsNoLaterRightRelease()
+    {
+        var (canvas, tool, _) = Build(alt: false);
+        using var owner = canvas;
+        bool spaceDown = false;
+        canvas.SpaceKeyProbe = () => spaceDown;
+
+        canvas.HandleMouseDoubleClick(MouseButton.Right, 100, 100);
+        canvas.HandleMouseDown(MouseButton.Left, 120, 120);
+        canvas.HandleMouseUp(MouseButton.Left, 120, 120);
+        spaceDown = true;
+        canvas.HandleMouseDown(MouseButton.Right, 130, 130);
+        Assert.True(canvas.Input.IsPanning);
+
+        canvas.HandleMouseUp(MouseButton.Right, 130, 130);
+
+        Assert.False(canvas.Input.IsPanning);
+        Assert.Equal(1, tool.Downs);
+        Assert.Equal(1, tool.Ups);
+    }
+
     [Theory]
     [InlineData(ToolId.Brush)]
     [InlineData(ToolId.Pencil)]
