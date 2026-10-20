@@ -31,9 +31,15 @@ public sealed class FakeLayerEditPort : ILayerEditPort
     public List<DocumentCommand> Commands { get; } = [];
     public CommandResult Result { get; set; } = CommandResult.Ok();
 
+    /// <summary>When set, <see cref="ExecuteAsync"/> fails with it instead of running the command, as a port whose
+    /// engine faults does.</summary>
+    public Exception? Throws { get; set; }
+
     public Task<CommandResult> ExecuteAsync(DocumentCommand command, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(command);
+        if (Throws is { } fault)
+            return Task.FromException<CommandResult>(fault);
         Commands.Add(command);
         Log.Add($"cmd:{command.GetType().Name}");
         return Task.FromResult(Result);

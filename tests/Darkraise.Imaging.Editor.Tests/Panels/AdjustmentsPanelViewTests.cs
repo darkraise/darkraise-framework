@@ -1,9 +1,11 @@
 using Darkraise.Imaging.Adjustments;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor;
+using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Controls;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Panels;
+using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.LayoutPrimitives;
 using Darkraise.Win32UI.Layout;
@@ -517,6 +519,17 @@ public sealed class AdjustmentsPanelViewTests
     }
 
     [Fact]
+    public void DisposingTakesThePanelOutOfItsHost()
+    {
+        var (host, attachment, _) = AttachWithPresets();
+        Assert.Single(host.Children);
+
+        attachment.Dispose();
+
+        Assert.Empty(host.Children);
+    }
+
+    [Fact]
     public async Task InAWorkspace_ChoosingAPreset_AddsThatKindWithThePresetsParameters()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -541,6 +554,25 @@ public sealed class AdjustmentsPanelViewTests
         Assert.Equal(preset.Parameters, created.Parameters);
         Assert.False(AdjustmentsPanelView.PresetRowVisibleForTest(host));
         Assert.Empty(h.Errors);
+    }
+
+    [Fact]
+    public async Task InAWorkspace_APresetThatFailsToApply_IsReportedUnderItsKindsName()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        var surface = new FakeDocumentSurface();
+        surface.EditPort.Throws = new InvalidOperationException("The disk is full.");
+        h.Documents.Add(new EditorDocument(surface, "a.png", post: action => action()));
+        var host = workspace.Panels.AdjustmentsHost;
+
+        AdjustmentsPanelView.TileForTest(host, AdjustmentKind.Exposure).RightClickForTest();
+        AdjustmentsPanelView.PresetTilesForTest(host)[1].ClickForTest();
+        for (int i = 0; i < 500 && h.Errors.Count == 0; i++)
+            await Task.Delay(10, ct);
+
+        Assert.Equal("Couldn't finish Exposure: The disk is full.", Assert.Single(h.Errors));
     }
 
     [Fact]
