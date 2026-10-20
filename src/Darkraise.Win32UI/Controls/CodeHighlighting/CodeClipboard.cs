@@ -2,6 +2,7 @@ namespace Darkraise.Win32UI.Controls.CodeHighlighting;
 
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Darkraise.Win32UI.Core;
 
 /// <summary>
 /// Minimal "copy text to the Windows clipboard" helper for <see cref="Darkraise.Win32UI.Controls.CodeDisplay"/>.
@@ -21,16 +22,16 @@ internal static partial class CodeClipboard
     /// <param name="owner">Window that owns the clipboard session; may be <see cref="IntPtr.Zero"/> for reads.</param>
     public static string? GetText(IntPtr owner = default)
     {
-        if (!IsClipboardFormatAvailable(CF_UNICODETEXT) || !TryOpenClipboard(owner))
+        if (!NativeMethods.IsClipboardFormatAvailable(CF_UNICODETEXT) || !TryOpenClipboard(owner))
             return null;
 
         try
         {
-            IntPtr hMem = GetClipboardData(CF_UNICODETEXT);
+            IntPtr hMem = NativeMethods.GetClipboardData(CF_UNICODETEXT);
             if (hMem == IntPtr.Zero)
                 return null;
 
-            IntPtr source = GlobalLock(hMem);
+            IntPtr source = NativeMethods.GlobalLock(hMem);
             if (source == IntPtr.Zero)
                 return null;
 
@@ -40,12 +41,12 @@ internal static partial class CodeClipboard
             }
             finally
             {
-                GlobalUnlock(hMem);
+                NativeMethods.GlobalUnlock(hMem);
             }
         }
         finally
         {
-            CloseClipboard();
+            NativeMethods.CloseClipboard();
         }
     }
 
@@ -54,7 +55,7 @@ internal static partial class CodeClipboard
     /// it takes no machine-global lock and is cheap enough to ask each time a menu opens. Text that is
     /// present but empty still answers true.
     /// </summary>
-    public static bool HasText() => IsClipboardFormatAvailable(CF_UNICODETEXT);
+    public static bool HasText() => NativeMethods.IsClipboardFormatAvailable(CF_UNICODETEXT);
 
     /// <summary>Place <paramref name="text"/> on the clipboard as Unicode text. Returns true on success.</summary>
     /// <param name="text">The text to publish.</param>
@@ -91,18 +92,18 @@ internal static partial class CodeClipboard
 
         try
         {
-            EmptyClipboard();
+            NativeMethods.EmptyClipboard();
 
             int charCount = text.Length + 1; // include null terminator
             nuint bytes = (nuint)charCount * sizeof(char);
-            IntPtr hMem = GlobalAlloc(GMEM_MOVEABLE, bytes);
+            IntPtr hMem = NativeMethods.GlobalAlloc(GMEM_MOVEABLE, bytes);
             if (hMem == IntPtr.Zero)
                 return false;
 
-            IntPtr target = GlobalLock(hMem);
+            IntPtr target = NativeMethods.GlobalLock(hMem);
             if (target == IntPtr.Zero)
             {
-                GlobalFree(hMem);
+                NativeMethods.GlobalFree(hMem);
                 return false;
             }
 
@@ -115,13 +116,13 @@ internal static partial class CodeClipboard
             }
             finally
             {
-                GlobalUnlock(hMem);
+                NativeMethods.GlobalUnlock(hMem);
             }
 
             // On success the system owns the memory block — do not free it.
-            if (SetClipboardData(CF_UNICODETEXT, hMem) == IntPtr.Zero)
+            if (NativeMethods.SetClipboardData(CF_UNICODETEXT, hMem) == IntPtr.Zero)
             {
-                GlobalFree(hMem);
+                NativeMethods.GlobalFree(hMem);
                 return false;
             }
 
@@ -129,7 +130,7 @@ internal static partial class CodeClipboard
         }
         finally
         {
-            CloseClipboard();
+            NativeMethods.CloseClipboard();
         }
     }
 
@@ -137,46 +138,11 @@ internal static partial class CodeClipboard
     {
         for (int attempt = 0; attempt < OpenAttempts; attempt++)
         {
-            if (OpenClipboard(owner))
+            if (NativeMethods.OpenClipboard(owner))
                 return true;
             if (attempt < OpenAttempts - 1)
                 Thread.Sleep(OpenRetryDelayMs);
         }
         return false;
     }
-
-    [LibraryImport("user32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool OpenClipboard(IntPtr hWndNewOwner);
-
-    [LibraryImport("user32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool CloseClipboard();
-
-    [LibraryImport("user32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool IsClipboardFormatAvailable(uint format);
-
-    [LibraryImport("user32.dll", SetLastError = true)]
-    private static partial IntPtr GetClipboardData(uint uFormat);
-
-    [LibraryImport("user32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool EmptyClipboard();
-
-    [LibraryImport("user32.dll", SetLastError = true)]
-    private static partial IntPtr SetClipboardData(uint uFormat, IntPtr hMem);
-
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    private static partial IntPtr GlobalAlloc(uint uFlags, nuint dwBytes);
-
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    private static partial IntPtr GlobalLock(IntPtr hMem);
-
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool GlobalUnlock(IntPtr hMem);
-
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    private static partial IntPtr GlobalFree(IntPtr hMem);
 }

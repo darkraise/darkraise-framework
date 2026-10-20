@@ -35,18 +35,8 @@ public sealed class InteropDeclarationTests
     [
         "DWRITE!DWriteCreateFactory",
         "KERNEL32!GetCurrentThreadId",
-        "KERNEL32!GlobalAlloc",
-        "KERNEL32!GlobalFree",
-        "KERNEL32!GlobalLock",
-        "KERNEL32!GlobalUnlock",
         "KERNEL32!OpenProcess",
         "SHLWAPI!SHCreateMemStream",
-        "USER32!CloseClipboard",
-        "USER32!EmptyClipboard",
-        "USER32!GetClipboardData",
-        "USER32!IsClipboardFormatAvailable",
-        "USER32!OpenClipboard",
-        "USER32!SetClipboardData",
     ];
 
     // csharpier-ignore
