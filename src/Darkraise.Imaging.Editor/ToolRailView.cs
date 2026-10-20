@@ -177,15 +177,12 @@ public static class ToolRailView
         StackPanel? foot = null;
         ColorChips? chips = null;
 
-        var flyout = new Popover
-        {
-            AttachTriggerEvents = false,
-            Placement = PopoverPlacement.RightStart,
-            ContentInsets = new Padding(ThemeManager.Current.SpacingXs),
-        };
+        var flyout = new Popover { AttachTriggerEvents = false, Placement = PopoverPlacement.RightStart };
 
         void ShowFlyout(ToolGroup group, RailButton slot)
         {
+            // Read at each opening, so a density change since the rail was built is followed.
+            flyout.ContentInsets = new Padding(ThemeManager.Current.SpacingXs);
             var list = new StackPanel { Gap = StackGap.None };
             foreach (var variant in group.Variants)
             {
@@ -461,6 +458,9 @@ public static class ToolRailView
 
     internal static void ReleaseSlotForTest(ToolRail rail, string key) => ((RailButton)rail.Slots[key]).ReleaseForTest();
 
+    internal static void ReleaseSlotOutsideForTest(ToolRail rail, string key) =>
+        ((RailButton)rail.Slots[key]).ReleaseOutsideForTest();
+
     internal static IReadOnlyList<(ToolId Tool, string Name, string Chord)> FlyoutRowsForTest(Popover flyout) =>
         [.. ((Panel)flyout.Content!).Children.OfType<VariantRow>().Select(r => (r.Tool, r.ToolName, r.Chord))];
 
@@ -710,6 +710,10 @@ public static class ToolRailView
         {
             base.OnMouseUp(button, x, y);
             DisarmLongPress();
+            // A release off the slot delivers no click to consume the long press's latch, which would then eat the
+            // slot's next Enter or Space.
+            if (button == MouseButton.Left && ReleaseLandedOutside)
+                _suppressClick = false;
             if (button == MouseButton.Right && _hasVariants && !ReleaseLandedOutside)
                 FlyoutRequested?.Invoke();
         }
@@ -762,6 +766,8 @@ public static class ToolRailView
         internal void RightReleaseOutsideForTest() => MouseUpForTest(MouseButton.Right, 1, 1, landedOutside: true);
 
         internal void PressForTest() => OnMouseDown(MouseButton.Left, 1, 1);
+
+        internal void ReleaseOutsideForTest() => MouseUpForTest(MouseButton.Left, 1, 1, landedOutside: true);
 
         internal void AdvancePressClockForTest(float deltaMs) => ((IFrameTickable)this).OnFrameTick(deltaMs);
 
