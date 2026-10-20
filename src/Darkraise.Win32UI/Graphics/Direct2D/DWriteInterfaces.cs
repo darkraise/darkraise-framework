@@ -141,22 +141,19 @@ internal struct DWRITE_TRIMMING
 // IDWriteTextFormat — text format used for text layout
 // Vtable after IUnknown(3): 25 methods in exact dwrite.h order
 //
-//  1 SetTextAlignment          14 GetFontCollection
-//  2 SetParagraphAlignment     15 GetFontFamilyNameLength
-//  3 SetWordWrapping           16 GetFontFamilyName
-//  4 SetReadingDirection       17 GetFontWeight
-//  5 SetFlowDirection          18 GetFontStyle
-//  6 SetIncrementalTabStop     19 GetFontStretch
-//  7 SetTrimming               20 GetFontSize
-//  8 SetLineSpacing            21 GetLocaleNameLength
-//  9 GetTextAlignment          22 GetLocaleName
-// 10 GetParagraphAlignment
-// 11 GetWordWrapping
-// 12 GetReadingDirection
+//  1 SetTextAlignment          14 GetIncrementalTabStop
+//  2 SetParagraphAlignment     15 GetTrimming
+//  3 SetWordWrapping           16 GetLineSpacing
+//  4 SetReadingDirection       17 GetFontCollection
+//  5 SetFlowDirection          18 GetFontFamilyNameLength
+//  6 SetIncrementalTabStop     19 GetFontFamilyName
+//  7 SetTrimming               20 GetFontWeight
+//  8 SetLineSpacing            21 GetFontStyle
+//  9 GetTextAlignment          22 GetFontStretch
+// 10 GetParagraphAlignment     23 GetFontSize
+// 11 GetWordWrapping           24 GetLocaleNameLength
+// 12 GetReadingDirection       25 GetLocaleName
 // 13 GetFlowDirection
-//    GetIncrementalTabStop (slot between 13 and GetTrimming)
-//    GetTrimming
-//    GetLineSpacing
 // ────────────────────────────────────────────────────────────────
 
 [GeneratedComInterface]
@@ -431,9 +428,9 @@ internal partial interface IDWriteTextLayout : IDWriteTextFormat
     [PreserveSig]
     int GetOverhangMetrics(IntPtr overhangs);
 
-    // 35. GetClusterMetrics(clusterMetrics, maxClusterCount, actualClusterCount)
+    // 35. GetClusterMetrics(clusterMetrics, maxClusterCount, actualClusterCount); a null buffer probes the count
     [PreserveSig]
-    int GetClusterMetrics(IntPtr clusterMetrics, uint maxClusterCount, out uint actualClusterCount);
+    unsafe int GetClusterMetrics(DWRITE_CLUSTER_METRICS* clusterMetrics, uint maxClusterCount, out uint actualClusterCount);
 
     // 36. DetermineMinWidth(minWidth)
     [PreserveSig]
@@ -441,20 +438,27 @@ internal partial interface IDWriteTextLayout : IDWriteTextFormat
 
     // 37. HitTestPoint(pointX, pointY, isTrailingHit, isInside, hitTestMetrics)
     [PreserveSig]
-    int HitTestPoint(float pointX, float pointY, out int isTrailingHit, out int isInside, IntPtr hitTestMetrics);
+    int HitTestPoint(float pointX, float pointY, out int isTrailingHit, out int isInside, out DWRITE_HIT_TEST_METRICS hitTestMetrics);
 
     // 38. HitTestTextPosition(textPosition, isTrailingHit, pointX, pointY, hitTestMetrics)
     [PreserveSig]
-    int HitTestTextPosition(uint textPosition, int isTrailingHit, out float pointX, out float pointY, IntPtr hitTestMetrics);
+    int HitTestTextPosition(
+        uint textPosition,
+        int isTrailingHit,
+        out float pointX,
+        out float pointY,
+        out DWRITE_HIT_TEST_METRICS hitTestMetrics
+    );
 
-    // 39. HitTestTextRange(textPosition, textLength, originX, originY, hitTestMetrics, maxCount, actualCount)
+    // 39. HitTestTextRange(textPosition, textLength, originX, originY, hitTestMetrics, maxCount, actualCount); a null
+    // buffer probes the count
     [PreserveSig]
-    int HitTestTextRange(
+    unsafe int HitTestTextRange(
         uint textPosition,
         uint textLength,
         float originX,
         float originY,
-        IntPtr hitTestMetrics,
+        DWRITE_HIT_TEST_METRICS* hitTestMetrics,
         uint maxHitTestMetricsCount,
         out uint actualHitTestMetricsCount
     );
