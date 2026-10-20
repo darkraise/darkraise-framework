@@ -391,6 +391,7 @@ internal static class NativeConstants
     // Window Messages
     internal const int WM_NULL = 0x0000;
     internal const int WM_QUIT = 0x0012;
+    internal const int WM_DISPLAYCHANGE = 0x007E;
     internal const int WM_HOTKEY = 0x0312;
     internal const int WM_SHOWWINDOW = 0x0018;
     internal const int WM_WINDOWPOSCHANGING = 0x0046;
