@@ -234,14 +234,14 @@ public readonly partial struct WindowHandle
                 _handle,
                 2 /* MONITOR_DEFAULTTONEAREST */
             );
-            var info = new MONITORINFO { CbSize = (uint)Marshal.SizeOf<MONITORINFO>() };
+            var info = new MONITORINFO { cbSize = (uint)Marshal.SizeOf<MONITORINFO>() };
             if (!NativeMethods.GetMonitorInfo(monitor, ref info))
                 return false;
             var rect = Rect;
-            return rect.Left <= info.RcMonitor.Left
-                && rect.Top <= info.RcMonitor.Top
-                && rect.Right >= info.RcMonitor.Right
-                && rect.Bottom >= info.RcMonitor.Bottom;
+            return rect.Left <= info.rcMonitor.Left
+                && rect.Top <= info.rcMonitor.Top
+                && rect.Right >= info.rcMonitor.Right
+                && rect.Bottom >= info.rcMonitor.Bottom;
         }
     }
 

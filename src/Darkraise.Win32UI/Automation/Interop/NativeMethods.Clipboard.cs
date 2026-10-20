@@ -7,6 +7,6 @@ internal static partial class NativeMethods
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     internal static extern uint RegisterClipboardFormatW(string lpszFormat);
 
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
-    internal static extern uint DragQueryFileW(nint hDrop, uint iFile, char[]? lpszFile, uint cch);
+    [LibraryImport("shell32.dll", EntryPoint = "DragQueryFileW", StringMarshalling = StringMarshalling.Utf16)]
+    internal static partial uint DragQueryFileW(nint hDrop, uint iFile, [Out] char[]? lpszFile, uint cch);
 }

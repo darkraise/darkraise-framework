@@ -23,7 +23,7 @@ public readonly struct ScreenInfo : IEquatable<ScreenInfo>
         get
         {
             var info = GetMonitorInfo();
-            return new AutoRect(info.RcMonitor.Left, info.RcMonitor.Top, info.RcMonitor.Right, info.RcMonitor.Bottom);
+            return new AutoRect(info.rcMonitor.Left, info.rcMonitor.Top, info.rcMonitor.Right, info.rcMonitor.Bottom);
         }
     }
 
@@ -33,17 +33,19 @@ public readonly struct ScreenInfo : IEquatable<ScreenInfo>
         get
         {
             var info = GetMonitorInfo();
-            return new AutoRect(info.RcWork.Left, info.RcWork.Top, info.RcWork.Right, info.RcWork.Bottom);
+            return new AutoRect(info.rcWork.Left, info.rcWork.Top, info.rcWork.Right, info.rcWork.Bottom);
         }
     }
 
     /// <summary>Gets the device name.</summary>
-    public string DeviceName
+    public unsafe string DeviceName
     {
         get
         {
             var info = GetMonitorInfo();
-            return info.DeviceName ?? "";
+            var name = new ReadOnlySpan<char>(info.szDevice, 32);
+            var end = name.IndexOf('\0');
+            return (end < 0 ? name : name[..end]).ToString();
         }
     }
 
@@ -53,7 +55,7 @@ public readonly struct ScreenInfo : IEquatable<ScreenInfo>
         get
         {
             var info = GetMonitorInfo();
-            return (info.DwFlags & 1) != 0; // MONITORINFOF_PRIMARY
+            return (info.dwFlags & 1) != 0; // MONITORINFOF_PRIMARY
         }
     }
 
@@ -125,8 +127,8 @@ public readonly struct ScreenInfo : IEquatable<ScreenInfo>
 
     MONITORINFOEX GetMonitorInfo()
     {
-        var info = new MONITORINFOEX { CbSize = (uint)Marshal.SizeOf<MONITORINFOEX>() };
-        NativeMethods.GetMonitorInfoW(Handle, ref info);
+        var info = new MONITORINFOEX { cbSize = (uint)Marshal.SizeOf<MONITORINFOEX>() };
+        NativeMethods.GetMonitorInfo(Handle, ref info);
         return info;
     }
 

@@ -23,8 +23,8 @@ internal static partial class NativeMethods
     [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     internal static extern int GetWindowTextLengthW(nint hWnd);
 
-    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    internal static extern int GetClassNameW(nint hWnd, char[] lpClassName, int nMaxCount);
+    [LibraryImport("user32.dll", EntryPoint = "GetClassNameW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    internal static partial int GetClassNameW(nint hWnd, [Out] char[] lpClassName, int nMaxCount);
 
     // Window rect
     [DllImport("user32.dll", SetLastError = true)]
@@ -205,9 +205,9 @@ internal static partial class NativeMethods
     [DllImport("user32.dll")]
     internal static extern nint MonitorFromPoint(POINT pt, uint dwFlags);
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    [LibraryImport("user32.dll", EntryPoint = "GetMonitorInfoW")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool GetMonitorInfoW(nint hMonitor, ref MONITORINFOEX lpmi);
+    internal static partial bool GetMonitorInfo(nint hMonitor, ref MONITORINFOEX lpmi);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
