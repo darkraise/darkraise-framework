@@ -35,6 +35,14 @@ public sealed class FakeTextBackendTests
 
     private static int AlphaAt(RectI region, int x, int y) => (((y - region.Y) * region.Width) + (x - region.X)) * 4 + 3;
 
+    private static void AssertRect(RectD expected, RectD actual)
+    {
+        Assert.Equal(expected.X, actual.X, precision: 9);
+        Assert.Equal(expected.Y, actual.Y, precision: 9);
+        Assert.Equal(expected.Width, actual.Width, precision: 9);
+        Assert.Equal(expected.Height, actual.Height, precision: 9);
+    }
+
     [Fact]
     public void Metrics_GrowWithTheTextAndTheSize()
     {
@@ -143,14 +151,6 @@ public sealed class FakeTextBackendTests
         Assert.Equal(2, rects.Length);
         AssertRect(new RectD(14.4, 0, 14.4, 24), rects[0]);
         AssertRect(new RectD(0, 24, 14.4, 24), rects[1]);
-    }
-
-    private static void AssertRect(RectD expected, RectD actual)
-    {
-        Assert.Equal(expected.X, actual.X, precision: 9);
-        Assert.Equal(expected.Y, actual.Y, precision: 9);
-        Assert.Equal(expected.Width, actual.Width, precision: 9);
-        Assert.Equal(expected.Height, actual.Height, precision: 9);
     }
 
     [Fact]
