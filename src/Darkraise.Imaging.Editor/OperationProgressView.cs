@@ -10,12 +10,16 @@ using Darkraise.Win32UI.Theming;
 
 namespace Darkraise.Imaging.Editor;
 
+using Color = Darkraise.Win32UI.Graphics.Color;
+
 /// <summary>
 /// The operation the progress UI shows: the newest entry of <see cref="OperationTracker.Running"/>, followed
 /// through its own change notifications so a fraction reported later reaches the screen.
 /// </summary>
 internal sealed class OperationProgressSource
 {
+    private const byte UnknownFractionAlpha = 96;
+
     private readonly OperationTracker _tracker;
     private RunningOperation? _current;
     private bool _stopped;
@@ -38,6 +42,26 @@ internal sealed class OperationProgressSource
         fraction is { } f
             ? string.Create(CultureInfo.InvariantCulture, $"{(int)Math.Round(Math.Clamp(f, 0.0, 1.0) * 100.0)}%")
             : "";
+
+    /// <summary>How far the line or the bar fills: clamped, and the whole width while the fraction is unknown.</summary>
+    public static float FilledWidth(double? fraction, float available) =>
+        fraction is { } f ? (float)(Math.Clamp(f, 0.0, 1.0) * available) : available;
+
+    /// <summary>The fill's colour: the accent, dimmed while the fraction is unknown and the fill spans the whole width.</summary>
+    public static Color FillColor(Color accent, double? fraction) =>
+        fraction is null ? accent.WithAlpha(UnknownFractionAlpha) : accent;
+
+    /// <summary>The Cancel button both halves of spec §7.5 show: it cancels whatever operation is on screen.</summary>
+    public Button CreateCancelButton() =>
+        new()
+        {
+            Icon = IconKind.X,
+            Variant = ButtonVariant.Ghost,
+            Width = EditorMetrics.SmallIconButton,
+            Height = EditorMetrics.SmallIconButton,
+            IconSize = EditorMetrics.SmallGlyph,
+            Command = new RelayCommand(() => Current?.Cancel()),
+        };
 
     /// <summary>Stops following the tracker. Not IDisposable: its owners are controls, which release it in Detach.</summary>
     public void Stop()
@@ -78,8 +102,6 @@ internal sealed class OperationProgressSource
 /// </summary>
 public sealed class OperationProgressOverlay : StackPanel
 {
-    private const byte UnknownFractionAlpha = 96;
-
     private readonly OperationProgressSource _source;
     private readonly Label _name;
     private readonly Label _percent;
@@ -99,7 +121,7 @@ public sealed class OperationProgressOverlay : StackPanel
             TextColor = ThemeColor.Muted,
             IsHitTestVisible = false,
         };
-        CancelButton = CancelButtonFor(_source);
+        CancelButton = _source.CreateCancelButton();
         Capsule = new ProgressCapsule { IsHitTestVisible = false, Padding = new Padding(Tokens.SpacingSm, Tokens.SpacingXs) };
         Capsule.Add(_name);
         Capsule.Add(_percent);
@@ -147,12 +169,12 @@ public sealed class OperationProgressOverlay : StackPanel
         });
     }
 
-    /// <summary>The line's length for a fraction: clamped, and the whole width while the fraction is unknown.</summary>
-    internal static float LineWidth(double? fraction, float available) =>
-        fraction is { } f ? (float)(Math.Clamp(f, 0.0, 1.0) * available) : available;
-
+    /// <summary>
+    /// The accent line for a fraction, in the piece's border box: from its top-left corner, as long as
+    /// <see cref="OperationProgressSource.FilledWidth"/> says, <see cref="EditorMetrics.ProgressLine"/> tall.
+    /// </summary>
     internal static (float X, float Y, float Width, float Height) LineRect(double? fraction, int width) =>
-        (0, 0, LineWidth(fraction, width), EditorMetrics.ProgressLine);
+        (0, 0, OperationProgressSource.FilledWidth(fraction, width), EditorMetrics.ProgressLine);
 
     public void Detach()
     {
@@ -166,8 +188,7 @@ public sealed class OperationProgressOverlay : StackPanel
         base.OnPaintContent(ctx, contentArea);
         if (_source.Current is null)
             return;
-        var accent = Tokens.Primary.Base;
-        var color = _fraction is null ? accent.WithAlpha(UnknownFractionAlpha) : accent;
+        var color = OperationProgressSource.FillColor(Tokens.Primary.Base, _fraction);
         // The piece's border box, not the padded content box: the line runs edge to edge along the canvas top.
         var (x, y, w, h) = LineRect(_fraction, Width);
         ctx.FillRectangle(x, y, w, h, color);
@@ -183,17 +204,6 @@ public sealed class OperationProgressOverlay : StackPanel
         CancelButton.Visible = current is { CanCancel: true };
         Invalidate();
     }
-
-    internal static Button CancelButtonFor(OperationProgressSource source) =>
-        new()
-        {
-            Icon = IconKind.X,
-            Variant = ButtonVariant.Ghost,
-            Width = EditorMetrics.SmallIconButton,
-            Height = EditorMetrics.SmallIconButton,
-            IconSize = EditorMetrics.SmallGlyph,
-            Command = new RelayCommand(() => source.Current?.Cancel()),
-        };
 
     /// <summary>The capsule's translucent plate, read from the theme at paint so a theme change reaches it.</summary>
     private sealed class ProgressCapsule : Inline
@@ -235,7 +245,7 @@ public sealed class OperationProgressStatusCell : Inline
         _name = new Label { FontSizeKind = FontSize.Sm };
         Bar = new OperationProgressBar();
         _percent = new Label { FontSizeKind = FontSize.Sm, TextColor = ThemeColor.Muted };
-        CancelButton = OperationProgressOverlay.CancelButtonFor(_source);
+        CancelButton = _source.CreateCancelButton();
         Add(_name);
         Add(Bar);
         Add(_percent);
@@ -273,8 +283,6 @@ public sealed class OperationProgressStatusCell : Inline
 /// <summary>A flat bar: the sunken track, filled in the accent to the fraction, or dimmed across while unknown.</summary>
 public sealed class OperationProgressBar : Control
 {
-    private const byte UnknownFractionAlpha = 96;
-
     private double? _fraction;
 
     public OperationProgressBar()
@@ -300,9 +308,8 @@ public sealed class OperationProgressBar : Control
     {
         float radius = contentArea.Height / 2f;
         ctx.FillRoundedRect(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height, radius, Tokens.SurfaceSunken);
-        var accent = Tokens.Primary.Base;
-        var color = _fraction is null ? accent.WithAlpha(UnknownFractionAlpha) : accent;
-        float width = OperationProgressOverlay.LineWidth(_fraction, contentArea.Width);
+        var color = OperationProgressSource.FillColor(Tokens.Primary.Base, _fraction);
+        float width = OperationProgressSource.FilledWidth(_fraction, contentArea.Width);
         if (width > 0)
             ctx.FillRoundedRect(contentArea.X, contentArea.Y, width, contentArea.Height, radius, color);
     }
