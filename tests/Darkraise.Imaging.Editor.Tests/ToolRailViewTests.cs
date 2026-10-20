@@ -406,6 +406,11 @@ public class ToolRailViewTests
         ToolRailView.RightReleaseSlotOutsideForTest(rail, "M");
 
         Assert.Empty(opened);
+
+        // Positive control: the outside release left the slot able to open its flyout.
+        ToolRailView.RightClickSlotForTest(rail, "M");
+
+        Assert.Same(rail.Slots["M"], Assert.Single(opened).Target);
     }
 
     [Fact]
