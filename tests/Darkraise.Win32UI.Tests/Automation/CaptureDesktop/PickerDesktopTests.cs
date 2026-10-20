@@ -35,6 +35,24 @@ public sealed class PickerDesktopTests : IAsyncDisposable
         AutomationSettings.Mouse = new MouseOptions { MoveSpeed = 0 };
         CaptureOverlay.ExcludedProcessForTest = 0;
         CaptureOverlay.ShownForTest = (window, keyboard) => _shown.TrySetResult((window, keyboard));
+        WaitUntilOnScreen();
+    }
+
+    // A new window reaches the screen a frame or more after it is created; a pixel read before then is the window
+    // behind it, while the overlay's later snapshot holds the test window.
+    void WaitUntilOnScreen()
+    {
+        var point = Background();
+        var deadline = Environment.TickCount64 + (long)Ten.TotalMilliseconds;
+        while (
+            (PerMonitorV2.Run(() => ScreenCapture.CaptureScreen(AutoRect.FromXYWH(point.X, point.Y, 1, 1))[0, 0]) & 0xFFFFFF)
+            != MsaaTestWindow.BackgroundRgb
+        )
+        {
+            if (Environment.TickCount64 > deadline)
+                throw new InvalidOperationException("The MSAA test window did not reach the screen.");
+            Thread.Sleep(10);
+        }
     }
 
     // Whatever a test did, the overlay closes: cancel, release any button the overlay may still see held, and wait.
