@@ -127,6 +127,24 @@ public sealed partial class EditorSurfaceConsistencyTests
         Assert.True(seen > 0, "the panels: no visible string was found to check");
     }
 
+    [Fact]
+    public void TheSurroundColorDialog_SaysColorAndBracketsNoUnit()
+    {
+        using var window = new Window();
+        _ = Darkraise.Imaging.Editor.Canvas.CanvasSurroundMenu.PickCustomAsync(
+            window,
+            new Darkraise.Win32UI.Graphics.Color(0x80, 0x80, 0x80)
+        );
+        var dialog = Assert.IsAssignableFrom<ModalDialog>(window.Children[^1]);
+
+        // The title is painted by the dialog, not held as a child, so the walk below never reads it.
+        Assert.DoesNotContain("colour", dialog.Title, StringComparison.OrdinalIgnoreCase);
+        AssertStrings("Surround Color", dialog);
+        var strings = VisibleStrings(dialog).ToList();
+        Assert.Contains("OK", strings);
+        Assert.Contains("Cancel", strings);
+    }
+
     private static int AssertStrings(string where, Control root)
     {
         int seen = 0;
