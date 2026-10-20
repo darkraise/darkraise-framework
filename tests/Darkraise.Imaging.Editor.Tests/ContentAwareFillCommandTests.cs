@@ -117,4 +117,80 @@ public sealed class ContentAwareFillCommandTests
 
         Assert.False(workspace.Commands.CanExecute(CommandId.ContentAwareFill));
     }
+
+    [Fact]
+    public async Task ItGreysWithSeveralLayersOrNoLayerSelected()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        var other = new LayerId(4);
+        var surface = new FakeDocumentSurface
+        {
+            Selection = new FakeSelectionPort { HasSelection = true },
+            Inpaint = new FakeInpaintPort(),
+        };
+        surface.LayerTree.Publish([Row(Layer), Row(other)]);
+        h.Documents.Add(new EditorDocument(surface, "a.png", post: action => action()));
+        var layers = workspace.LayersModelForTest!;
+        layers.Select(Layer, additive: false);
+        Assert.True(workspace.Commands.CanExecute(CommandId.ContentAwareFill));
+
+        layers.Select(other, additive: true);
+        Assert.Equal(2, layers.SelectedIds.Count);
+        Assert.False(workspace.Commands.CanExecute(CommandId.ContentAwareFill));
+
+        layers.Select(other, additive: true);
+        layers.Select(Layer, additive: true);
+        Assert.Empty(layers.SelectedIds);
+        Assert.False(workspace.Commands.CanExecute(CommandId.ContentAwareFill));
+    }
+
+    [Fact]
+    public async Task ItGreysWhileAFreeTransformIsLive()
+    {
+        await using var h = new EditorTestHost();
+        var (workspace, selection, _) = Open(h);
+        selection.HasSelection = true;
+        Assert.True(workspace.Commands.CanExecute(CommandId.ContentAwareFill));
+
+        await workspace.Commands.InvokeAsync(CommandId.FreeTransform);
+        Assert.NotNull(workspace.Canvas.ActiveGesture);
+
+        Assert.False(workspace.Commands.CanExecute(CommandId.ContentAwareFill));
+    }
+
+    [Fact]
+    public async Task ItGreysWhileAFillRunsOnTheDocument()
+    {
+        await using var h = new EditorTestHost();
+        var (workspace, selection, inpaint) = Open(h);
+        selection.HasSelection = true;
+        var fill = new TaskCompletionSource<CommandResult>();
+        inpaint.Behaviour = (_, _) => fill.Task;
+
+        await workspace.Commands.InvokeAsync(CommandId.ContentAwareFill);
+        for (int i = 0; i < 1000 && inpaint.Requests.Count == 0; i++)
+            await Task.Yield();
+        Assert.Single(inpaint.Requests);
+
+        Assert.False(workspace.Commands.CanExecute(CommandId.ContentAwareFill));
+
+        fill.SetResult(CommandResult.Ok());
+        for (int i = 0; i < 1000 && !workspace.Commands.CanExecute(CommandId.ContentAwareFill); i++)
+            await Task.Yield();
+        Assert.True(workspace.Commands.CanExecute(CommandId.ContentAwareFill));
+    }
+
+    [Fact]
+    public async Task ItGreysInQuickMask()
+    {
+        await using var h = new EditorTestHost();
+        var (workspace, selection, _) = Open(h);
+        selection.HasSelection = true;
+        Assert.True(workspace.Commands.CanExecute(CommandId.ContentAwareFill));
+
+        selection.IsQuickMask = true;
+
+        Assert.False(workspace.Commands.CanExecute(CommandId.ContentAwareFill));
+    }
 }
