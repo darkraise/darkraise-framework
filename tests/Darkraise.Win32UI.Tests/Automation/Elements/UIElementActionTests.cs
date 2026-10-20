@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Automation;
+using Darkraise.Win32UI.Automation.Elements;
 using Darkraise.Win32UI.Automation.Interop;
 using Darkraise.Win32UI.Tests.Automation.Support;
 
@@ -39,6 +40,27 @@ public class UIElementActionTests
             var inner = Assert.IsType<COMException>(error.InnerException);
             Assert.Equal(result, inner.ErrorCode);
         }
+    }
+
+    [Theory]
+    [InlineData(FakeAccessible.S_FALSE)]
+    [InlineData(FakeAccessible.E_FAIL)]
+    public void ExpandCollapseAndToggle_ThatTheObjectRefuses_Throw(int result)
+    {
+        var node = new FakeAccessible("node", ElementRole.OutlineItem) { DefaultActionResult = result };
+        using var element = node.ToElement();
+        node.State = ElementState.Collapsed;
+        AssertRefused(element.Expand, result);
+        node.State = ElementState.Expanded;
+        AssertRefused(element.Collapse, result);
+        AssertRefused(element.Toggle, result);
+        Assert.Equal(3, node.Invocations);
+    }
+
+    static void AssertRefused(Action action, int result)
+    {
+        var error = Assert.Throws<AutomationException>(action);
+        Assert.Equal(result, Assert.IsType<COMException>(error.InnerException).ErrorCode);
     }
 
     [Fact]
