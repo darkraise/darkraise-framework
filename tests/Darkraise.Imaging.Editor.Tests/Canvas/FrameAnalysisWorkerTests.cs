@@ -70,6 +70,9 @@ public sealed class FrameAnalysisWorkerTests
         });
 
         Assert.True(done.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
-        Assert.True(elapsed < TimeSpan.FromSeconds(1), $"Dispose from the worker's own run took {elapsed.TotalMilliseconds:F0} ms");
+        Assert.True(
+            elapsed < TimeSpan.FromSeconds(1),
+            $"Dispose from the worker's own run took {elapsed.TotalMilliseconds:F0} ms"
+        );
     }
 }
