@@ -70,3 +70,30 @@ External builds (neither repo edited; `git status --short` empty in both):
 Process check: `tools/orphans.ps1` -> no darkraise processes; build server shut down.
 
 ## Live checks
+
+Recorded 2026-10-20 on branch closeout-remaining (HEAD 998a734b at the start).
+
+### Captures against master (Step 1)
+Eight PNGs (Label, CodeDisplay, Code Editor, Tray icon; dark and light) in `.superpowers/run/xp9-captures/branch/`, each opened beside its master capture in `.superpowers/run/xp9-captures/master/`. Seen: the same text in the same places in all eight pairs; no visible difference.
+
+### The Win32UI Demo, driven through tools/drive.ps1 (Step 2)
+- CodeDisplay clipboard (Code Editor page): seen. Click into the editor, Ctrl+A, Ctrl+C: `Get-Clipboard` held the editor's 660-character text (the sentinel set beforehand was replaced). Ctrl+X: the clipboard still held the 660 characters and the editor was empty (`.superpowers/run/xp9-live/cut.png`). Ctrl+V: the text was back (`.superpowers/run/xp9-live/paste.png`). Also `selected.png`, `editor-scrolled.png`.
+- Window drag: seen. After `restore`, `drag 592 18 692 18` moved the window from client origin 164,156 to 264,156 (100 px right, size unchanged), exit 0 (`moved.png`).
+- Window resize: seen. `drag 1182 790 1132 740` shrank the client from 1184x792 to 1134x742 (50 px each direction), origin unchanged, and the page repainted at the new size (`resized.png`).
+- Tray icon page: seen. "Show in tray" then the native balloon "Info" button: the page's status read `Last event: Tray icon registered` (`.superpowers/run/xp9-live/tray-after.png`). The tooltip change: not run: the page has no control that changes the tooltip.
+- Tray icon left click, right click, the context menu and the tooltip hover: not run: input to the shell's notification area, which only the demo may receive.
+- Incident (own mistake, not a defect): in a first Tray icon attempt I clicked "Hide window" at a stale coordinate; the demo window hid, and drive.ps1 exits 4 (no visible window) with no way to restore it without shell input. I stopped that demo (pid 11900), started a fresh one (pid 7408) and repeated the page's steps; the results above are from the second run. First-run shots: `tray-page.png`, `tray-shown.png`, `tray-balloon.png`.
+- File drag: not run: a file drag needs a drag source outside the demo (Explorer). Covered by `OleDropTargetTests` (a genuine HDROP through Core's `DragQueryFileW`) and `ClipboardTests.SetFiles_ReturnsTrue_AndRoundTripsThroughRealClipboard` (the `char[]` overload).
+- Input dialog OK (`WM_COMMAND` `IDOK`) and token cancellation (`WM_CLOSE`): cited, not driven: `AutomationDialogDesktopTests`.
+
+### The Automation Helper, looked at without input (Step 3)
+Navigated with UI Automation `SelectionItemPattern.Select` only; screenshots read screen pixels. The script reported 6 navigation items, named by the view model type name (WPF's list item name), one PNG each in `.superpowers/run/xp9-live/`:
+1. `WindowFinderViewModel` (Find Window) -> `helper-1.png`: renders; the Window Tree is empty on open.
+2. `ElementInspectorViewModel` (Find UI Element) -> `helper-2.png`: renders.
+3. `ImageFinderViewModel` (Find Image) -> `helper-3.png` (not opened).
+4. `ScreenCaptureViewModel` (Screen Capture) -> `helper-4.png`: renders.
+5. `ColorPickerViewModel` (Color Picker) -> `helper-5.png`: renders.
+6. `InputRecorderViewModel` (Input Recorder) -> `helper-6.png` (not opened).
+No error dialog and no early exit. Crosshair window pick, element hover, region capture and colour pick: not run: needs pointer input to the Automation Helper, which tools/drive.ps1 does not drive.
+
+Deviation from spec section 9: the Automation input dialog is not shown from a throwaway console program. OK (WM_COMMAND IDOK) and token cancellation (WM_CLOSE) are covered by AutomationDialogDesktopTests; the Cancel button (ID_CANCEL) and typing into the field are not covered: no sample opens the dialog, and G16 allows live input only to the Win32UI Demo.
