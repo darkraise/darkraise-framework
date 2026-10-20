@@ -347,7 +347,7 @@ internal static class CanvasOrtho
         if (sel.Active.IsActive)
         {
             var mask = OrthoTransform.PermuteMask(sel.Active.Mask, op, ctx);
-            active = SelectionState.FromMask(mask, sel.Active.Version + 1);
+            active = SelectionState.FromMask(mask, ctx.NextSelectionVersion());
         }
         var stored = sel.Stored is null ? null : OrthoTransform.PermuteMask(sel.Stored, op, ctx);
         var quickMask = sel.QuickMask is null
@@ -856,7 +856,7 @@ internal static class ArbitraryRotate
                     )
                 );
             else
-                active = SelectionState.FromMask(mask, sel.Active.Version + 1);
+                active = SelectionState.FromMask(mask, ctx.NextSelectionVersion());
         }
         var stored = sel.Stored is null
             ? null

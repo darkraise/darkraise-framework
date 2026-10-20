@@ -286,9 +286,9 @@ public sealed class OutlineExtractorTests
     [Fact]
     public async Task GetSelectionOutline_SameVersionDifferentMask_ProducesDistinctOutlines()
     {
-        // The S3 ledger watch: Version restarts at 1 for a new lineage after a deselect, so a
-        // Version-only cache key would serve the old ants for the new mask. The key includes the mask's
-        // reference identity, so two masks sharing Version=1 must not collide.
+        // The S3 ledger watch: two revisions built outside a document's counter can carry the same
+        // Version, so a Version-only cache key would serve the old ants for the new mask. The key includes
+        // the mask's reference identity, so two masks sharing Version=1 must not collide.
         var store = Store();
         var canvas = new SizeI(256, 256);
         var maskA = Disc(canvas, new RectD(100, 100, 80, 80), store);
