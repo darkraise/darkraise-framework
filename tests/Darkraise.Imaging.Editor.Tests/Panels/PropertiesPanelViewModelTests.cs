@@ -216,5 +216,22 @@ public sealed class PropertiesPanelViewModelTests
         Assert.True(vm.Curves.Composite.IsIdentity);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ResettingAnExplicitIdentityCurve_RecordsNothing(bool withMidpoint)
+    {
+        var port = new FakeScrubPort();
+        var vm = new PropertiesPanelViewModel(port, new FakeHistogramPort());
+        CurveDefinition Identity() =>
+            withMidpoint
+                ? new CurveDefinition([new PointD(0, 0), new PointD(0.5, 0.5), new PointD(1, 1)])
+                : new CurveDefinition([new PointD(0, 0), new PointD(1, 1)]);
+        vm.Select(new LayerId(3), AdjustmentKind.Curves, new CurvesParameters(Identity(), Identity(), Identity(), Identity()));
+
+        Assert.False(await vm.ResetAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(0, port.BeginCount);
+    }
+
     private static LevelsParameters Levels() => new(new LevelsChannel(0, 1, 1, 0, 1), null, null, null);
 }
