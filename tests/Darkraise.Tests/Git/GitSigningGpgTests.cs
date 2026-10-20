@@ -1,0 +1,89 @@
+using System.Runtime.CompilerServices;
+using Darkraise.Git.Layout;
+using Darkraise.Git.Signing;
+
+namespace Darkraise.Tests.Git;
+
+// Git for Windows ships gpg; another git may not, so these tests skip when git's shell cannot run it.
+public sealed class GpgFactAttribute : FactAttribute
+{
+    private static readonly Lazy<bool> Available = new(() =>
+    {
+        using var environment = new GitTestEnvironment();
+        try
+        {
+            var version = environment
+                .GitAsync(environment.Root, "-c", "alias.darkraise-gpg=!gpg --version", "darkraise-gpg")
+                .GetAwaiter()
+                .GetResult();
+            return version.StartsWith("gpg (GnuPG)", StringComparison.Ordinal);
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    });
+
+    public GpgFactAttribute([CallerFilePath] string? sourceFilePath = null, [CallerLineNumber] int sourceLineNumber = -1)
+        : base(sourceFilePath, sourceLineNumber)
+    {
+        if (!Available.Value)
+            Skip = "gpg is not available to git.";
+    }
+}
+
+// The isolated runner fixes HOME but passes GNUPGHOME through, and gpg prefers GNUPGHOME, so every gpg and gpgconf
+// call here sets GNUPGHOME="$HOME/.gnupg" itself, and git signs and verifies through a gpg.program wrapper that does
+// the same. The owner's keyring and gpg-agent are never touched; Dispose stops the agent this test started.
+public sealed class GitSigningGpgTests : IDisposable
+{
+    private const string Isolated = "GNUPGHOME=\"$HOME/.gnupg\" ";
+
+    private readonly GitTestEnvironment _environment = new();
+
+    // Runs one gpg-suite command through git's shell, so it is the gpg git itself would run.
+    private Task<string> GpgAsync(string repository, string command) =>
+        _environment.GitAsync(repository, "-c", "alias.darkraise-gpg=!" + Isolated + command, "darkraise-gpg");
+
+    [GpgFact]
+    public async Task A_gpg_signature_reports_a_non_ascii_user_id_intact()
+    {
+        // gpg 2.4 turns on keyboxd for a new home unless common.conf already exists, and keyboxd does not start
+        // under the test home on Windows; an empty common.conf keeps the plain keyring file.
+        var gnupg = Path.Combine(_environment.Home, ".gnupg");
+        Directory.CreateDirectory(gnupg);
+        await File.WriteAllTextAsync(Path.Combine(gnupg, "common.conf"), "");
+        var wrapper = Path.Combine(_environment.Home, "gpg-isolated");
+        GitTestEnvironment.WriteExecutableScript(wrapper, "#!/bin/sh\n" + Isolated + "exec gpg \"$@\"\n");
+        var repository = await _environment.InitRepositoryAsync("repo");
+        const string userId = "Nguyễn Văn Bình <binh@darkraise.invalid>";
+        await GpgAsync(
+            repository,
+            $"gpg --batch --pinentry-mode loopback --passphrase '' --quick-generate-key '{userId}' ed25519 sign never"
+        );
+        var listing = await GpgAsync(repository, "gpg --batch --with-colons --list-secret-keys");
+        var fingerprint = listing.Split('\n').First(line => line.StartsWith("fpr:", StringComparison.Ordinal)).Split(':')[9];
+        await _environment.GitAsync(repository, "config", "gpg.program", wrapper);
+        await _environment.GitAsync(repository, "config", "user.signingkey", fingerprint);
+        var sha = await _environment.CommitFileAsync(repository, "a.txt", "a\n", "signed", "-S");
+        var open = await RepositoryLocator.OpenAsync(_environment.Runner, repository);
+        Assert.True(open.Success, open.Message);
+
+        var signature = (await GitSigning.ReadAsync(_environment.Runner, open.Layout, [sha]))[sha];
+
+        Assert.Equal(new CommitSignature(sha, SignatureStatus.Good, userId, fingerprint[^16..]), signature);
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            GpgAsync(_environment.Root, "gpgconf --kill all").GetAwaiter().GetResult();
+        }
+        catch (InvalidOperationException)
+        {
+            // No gpg on this machine, so no agent either.
+        }
+        _environment.Dispose();
+    }
+}
