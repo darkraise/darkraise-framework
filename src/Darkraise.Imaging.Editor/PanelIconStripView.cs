@@ -157,6 +157,9 @@ public sealed class PanelIconStrip : IDisposable
         var next = entries.ToImmutable();
         if (_open is { } open && !next.Any(e => e.PanelId == open.PanelId))
             Close();
+        // Every pane or group toggle lands here, mostly with the icons already on show.
+        if (next.SequenceEqual(_entries))
+            return;
         _entries = next;
         RebuildButtons();
     }

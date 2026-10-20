@@ -161,15 +161,15 @@ public static class PanelRegionView
 
         // First in the column (spec §6.2): it reads the whole view, so it sits above every panel it describes.
         var histogramGroup = Group(HistogramPanelId, "Histogram", histogramHost, startOpen: true);
-        // Develop first, so that in Develop view — where it is the only group above History and Colour — it sits
-        // where Layers sits in the editor rather than under the panels it replaces.
+        // Develop next, under the Histogram: in Develop view, where those two are the only groups above History and
+        // Colour, it sits where Layers sits in the editor rather than under the panels it replaces.
         var developGroup = Group(DevelopPanelId, "Develop", developHost, startOpen: true);
         var layersGroup = Group(LayersPanelId, "Layers", layersContent, startOpen: true);
         var historyGroup = Group(HistoryPanelId, "History", shareLayersGroup ? null : historyHost, startOpen: true);
         var colorGroup = Group(ColorPanelId, "Color", colorHost, startOpen: true);
         var propertiesGroup = Group(PropertiesPanelId, "Properties", propertiesHost, startOpen: true);
-        // Adjustments starts closed: it is a launcher rather than something a person watches, and
-        // five open groups in a 280 px pane would leave the Layers panel showing about two rows.
+        // Adjustments starts closed: it is a launcher rather than something a person watches, and every other group
+        // already starts open, so one more in a 280 px pane would squeeze the Layers panel to a row or two.
         var adjustmentsGroup = Group(AdjustmentsPanelId, "Adjustments", adjustmentsHost, startOpen: false);
         var layersTabs = shareLayersGroup
             ? new PanelTabGroup(
@@ -396,6 +396,8 @@ internal sealed class PanelTabStrip : Control
     /// <summary>The tab under a strip-local x, or -1. Each tab owns its caption and the gap after it.</summary>
     internal int TabAt(float x)
     {
+        // From the strip's left edge, where the paint starts at contentArea.X: the two agree only while the strip has
+        // no border or Padding, which it has neither of.
         float left = 0f;
         for (int i = 0; i < _titles.Length; i++)
         {
