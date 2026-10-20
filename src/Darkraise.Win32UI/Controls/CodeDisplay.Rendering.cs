@@ -440,8 +440,8 @@ public partial class CodeDisplay
         float w = SpanWidth(lineIndex, startCol, endCol, vStart, vEnd);
         if (lineIndex < eL)
             w += _charWidth * 0.4f; // hint that the trailing newline is part of the selection
-        // code.md: selection is Primary @ 25% (α = 64) — translucent and accent-reactive, replacing
-        // the old opaque VS Code blue.
+        // code.md: selection is TextSelectionFill (Primary @ 60%) — translucent and accent-reactive,
+        // replacing the old opaque VS Code blue.
         ctx.FillRectangle(x, y, w, _lineHeight, Tokens.TextSelectionFill);
     }
 
