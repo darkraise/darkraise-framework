@@ -34,6 +34,7 @@ internal sealed class ElementLookup : IDisposable
     Worker _worker;
     long _lastId;
     long _hoverId;
+    long _pickRequestId;
     nint _hungWindow;
     PendingPick? _pick;
     bool _disposed;
@@ -53,10 +54,10 @@ internal sealed class ElementLookup : IDisposable
         _pickTimeout = pickTimeout ?? PickTimeout;
         _worker = new Worker(this);
         var tick = TimeSpan.FromMilliseconds(Math.Max(10, _budget.TotalMilliseconds / 5));
-        _budgetTimer = new System.Threading.Timer(_ => _post(CheckBudget), null, tick, tick);
+        _budgetTimer = new System.Threading.Timer(_ => PostBudgetCheck(), null, tick, tick);
     }
 
-    /// <summary>The element the newest hover found; null when there is none at that point.</summary>
+    /// <summary>The element the newest hover found; null when there is none at that point or its lookup failed.</summary>
     public event Action<PickedElement?>? Found;
 
     /// <summary>A lookup has run past the budget, or the hung window was hovered again.</summary>
@@ -82,6 +83,7 @@ internal sealed class ElementLookup : IDisposable
         if (_disposed || _pick is not null)
             return;
         var id = Submit(window, point);
+        _pickRequestId = id;
         _pick = new PendingPick(id, window, point, picked, failed);
         _pickTimer?.Dispose();
         _pickTimer = new System.Threading.Timer(_ => _post(() => TimedOut(id)), null, _pickTimeout, Timeout.InfiniteTimeSpan);
@@ -109,12 +111,20 @@ internal sealed class ElementLookup : IDisposable
         return request.Id;
     }
 
+    // The timer ticks on the thread pool; it wakes the overlay thread only while a lookup is running.
+    void PostBudgetCheck()
+    {
+        if (Volatile.Read(ref _worker).IsBusy)
+            _post(CheckBudget);
+    }
+
     void CheckBudget()
     {
         if (_disposed || _worker.Running(out var since) is not { } running)
             return;
-        // A pick has the pick timeout, not the hover budget.
-        if (_pick is { } pick && pick.Id == running.Id)
+        // A pick has the pick timeout, not the hover budget; one that timed out has failed, and its gesture with it,
+        // so there is nothing left to free its worker for.
+        if (running.Id == _pickRequestId)
             return;
         if (Environment.TickCount64 - since < (long)_budget.TotalMilliseconds)
             return;
@@ -128,7 +138,7 @@ internal sealed class ElementLookup : IDisposable
         AbandonedWorkers++;
         if (AbandonedWorkers == MaxAbandonedWorkers)
             _hungWindow = running.Window;
-        _worker = new Worker(this);
+        Volatile.Write(ref _worker, new Worker(this));
         if (pending is null)
             return;
         // The last worker is never abandoned, so a request for the window that just hung would block it for good.
@@ -165,8 +175,8 @@ internal sealed class ElementLookup : IDisposable
                 pick.Picked(element);
             return;
         }
-        if (error is null && request.Id == _hoverId)
-            Found?.Invoke(element);
+        if (request.Id == _hoverId)
+            Found?.Invoke(error is null ? element : null);
     }
 
     sealed record PendingPick(long Id, nint Window, AutoPoint Point, Action<PickedElement?> Picked, Action<Exception> Failed);
@@ -209,15 +219,28 @@ internal sealed class ElementLookup : IDisposable
 
         public bool IsAbandoned { get; private set; }
 
+        public bool IsBusy
+        {
+            get
+            {
+                lock (_gate)
+                    return _running is not null;
+            }
+        }
+
         public void Submit(Request request)
         {
+            Request? running;
             lock (_gate)
             {
                 _pending?.Dispose();
                 _pending = request;
-                _running?.Cancel();
+                running = _running;
                 Monitor.Pulse(_gate);
             }
+            // Outside the lock: a token callback runs inside Cancel and may wait for the lookup to end, which needs the
+            // lock. The request stays undisposed meanwhile, since only its completion, run on this thread, disposes it.
+            running?.Cancel();
         }
 
         public Request? Running(out long since)
@@ -232,28 +255,35 @@ internal sealed class ElementLookup : IDisposable
         /// <summary>Gives the worker up: it ends after the lookup in flight; returns the request it had not started.</summary>
         public Request? Abandon()
         {
+            Request? running;
+            Request? pending;
             lock (_gate)
             {
                 IsAbandoned = true;
                 _stopped = true;
-                _running?.Cancel();
-                var pending = _pending;
+                running = _running;
+                pending = _pending;
                 _pending = null;
                 Monitor.Pulse(_gate);
-                return pending;
             }
+            // Outside the lock, as in Submit.
+            running?.Cancel();
+            return pending;
         }
 
         public void Stop()
         {
+            Request? running;
             lock (_gate)
             {
                 _stopped = true;
                 _pending?.Dispose();
                 _pending = null;
-                _running?.Cancel();
+                running = _running;
                 Monitor.Pulse(_gate);
             }
+            // Outside the lock, as in Submit.
+            running?.Cancel();
         }
 
         void Run()
