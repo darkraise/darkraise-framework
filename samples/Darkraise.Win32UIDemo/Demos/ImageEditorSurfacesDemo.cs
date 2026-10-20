@@ -135,7 +135,7 @@ internal static partial class ImageEditorSurfacesDemo
                 CurvesProperties,
             ];
 
-            var picker = new ComboBox { Width = 240 };
+            var picker = new ComboBox { Width = 240, Placeholder = "Pick a surface" };
             picker.Items.AddRange(States);
             picker.SelectionChanged += index =>
             {
