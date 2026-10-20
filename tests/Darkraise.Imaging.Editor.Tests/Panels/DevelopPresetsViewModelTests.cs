@@ -454,6 +454,23 @@ public sealed class DevelopPresetsViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task AThumbnailStartsFromTheSession_NotFromAPreviewThePortIsShowing()
+    {
+        _store.Save(TonePreset("Punch", 2));
+        var port = new ThumbnailDevelopPort { Thumbnail = _ => OnePixel() };
+        var owner = new DevelopPanelViewModel(port) { Vibrance = 33 };
+        owner.Preview(Look(vibrance: 90));
+        Assert.Equal(90, port.Current.Presence.Vibrance);
+        var vm = Browser(owner);
+
+        await vm.ThumbnailAsync(IndexOf(vm, "Punch"), 96, TestContext.Current.CancellationToken);
+
+        var (parameters, _) = Assert.Single(port.ThumbnailRequests);
+        Assert.Equal(2, parameters.Tone.ExposureEv);
+        Assert.Equal(33, parameters.Presence.Vibrance);
+    }
+
+    [Fact]
     public async Task AskingForAThumbnailPostsNothing()
     {
         _store.Save(TonePreset("Punch", 2));
@@ -532,6 +549,9 @@ internal sealed class ThumbnailDevelopPort(DevelopParameters? opened = null) : I
     /// <summary>Every thumbnail asked for, in order.</summary>
     public List<(DevelopParameters Parameters, int MaxSize)> ThumbnailRequests { get; } = [];
 
+    /// <summary>When set, answers a request in place of <see cref="Thumbnail"/>, so a test can hold a render open.</summary>
+    public Func<DevelopParameters, CancellationToken, Task<ThumbnailBitmap?>>? PendingThumbnail { get; set; }
+
     public Task SetCompareAsync(DevelopCompareMode mode) => Task.CompletedTask;
 
     public Task UpdateAsync(DevelopParameters parameters)
@@ -554,6 +574,6 @@ internal sealed class ThumbnailDevelopPort(DevelopParameters? opened = null) : I
     {
         ct.ThrowIfCancellationRequested();
         ThumbnailRequests.Add((parameters, maxSize));
-        return Task.FromResult(Thumbnail?.Invoke(parameters));
+        return PendingThumbnail?.Invoke(parameters, ct) ?? Task.FromResult(Thumbnail?.Invoke(parameters));
     }
 }
