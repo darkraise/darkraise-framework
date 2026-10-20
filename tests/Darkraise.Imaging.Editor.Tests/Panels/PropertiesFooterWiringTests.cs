@@ -1,7 +1,9 @@
+using System.Reflection;
 using Darkraise.Imaging.Adjustments;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Panels;
+using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Win32UI.Controls;
 using Xunit;
 
@@ -100,6 +102,35 @@ public sealed class PropertiesFooterWiringTests
             second.Surface.Layers.Rows.Single(r => r.Adjustment == AdjustmentKind.Curves) is { IsVisible: false }
         );
         Assert.True(first.Surface.Layers.Rows.Single(r => r.Adjustment == AdjustmentKind.Curves).IsVisible);
+    }
+
+    /// <summary>How many Properties panels listen to <paramref name="document"/>'s layer rows. Read off the event's own
+    /// delegate, because the Layers panel and the panel summaries listen to the same rows.</summary>
+    private static int PropertiesListeners(EditorDocument document)
+    {
+        var handlers = (Action?)
+            typeof(DocumentLayerTreeSource)
+                .GetField(nameof(DocumentLayerTreeSource.Changed), BindingFlags.Instance | BindingFlags.NonPublic)!
+                .GetValue(document.Surface.Layers);
+        return handlers?.GetInvocationList().Count(d => d.Target?.GetType().DeclaringType == typeof(PropertiesPanelView)) ?? 0;
+    }
+
+    [Fact]
+    public async Task TheFooterStopsListeningToTheOutgoingDocument_AndToEveryDocumentOnTeardown()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        var first = await h.OpenAsync(MinimalHostTests.Fixture());
+        Assert.Equal(1, PropertiesListeners(first));
+
+        var second = await h.OpenAsync(MinimalHostTests.Fixture());
+
+        Assert.Equal(0, PropertiesListeners(first));
+        Assert.Equal(1, PropertiesListeners(second));
+
+        workspace.Dispose();
+
+        Assert.Equal(0, PropertiesListeners(second));
     }
 
     [Fact]
