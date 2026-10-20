@@ -43,8 +43,6 @@ public sealed class InteropDeclarationTests
     // csharpier-ignore
     private static readonly string[] DuplicateIidAllowlist =
     [
-        "53737037-6d14-410b-9bfe-0b182bb70961",
-        "9c906818-31d7-4fd3-a151-7c5e225db55a",
         "a84cee02-3eea-4eee-a827-87c1a02a0fcc",
         "b859ee5a-d838-4b5b-a2e8-1adc7d93db48",
     ];
@@ -54,8 +52,6 @@ public sealed class InteropDeclarationTests
     [
         "IDWriteFactory",
         "IDWriteFontCollection",
-        "IDWriteTextFormat",
-        "IDWriteTextLayout",
     ];
 
     // csharpier-ignore
@@ -64,8 +60,6 @@ public sealed class InteropDeclarationTests
         "Darkraise.Win32UI.Imaging.DWrite",
         "Darkraise.Win32UI.Imaging.IDWriteFactory",
         "Darkraise.Win32UI.Imaging.IDWriteFontCollection",
-        "Darkraise.Win32UI.Imaging.IDWriteTextFormat",
-        "Darkraise.Win32UI.Imaging.IDWriteTextLayout",
     ];
 
     [Fact]
