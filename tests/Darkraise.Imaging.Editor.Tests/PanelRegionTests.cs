@@ -674,6 +674,18 @@ public sealed class PanelRegionTests
     }
 
     [Fact]
+    public void TheTabStrip_MeasuresToItsTabs_LeavingTheRestOfTheHeaderToTheHeader()
+    {
+        var strip = PanelRegionView.Build().LayersTabs!.StripForTest;
+
+        var size = strip.Measure(new Size(1000, 32));
+
+        Assert.InRange(size.Width, 1, 999);
+        Assert.Equal(1, strip.TabAt(size.Width - 1));
+        Assert.Equal(0, strip.TabAt(0));
+    }
+
+    [Fact]
     public void ACollapsedGroup_HidesItsTabs_AndKeepsTheShownTabsTitle()
     {
         var region = PanelRegionView.Build();
