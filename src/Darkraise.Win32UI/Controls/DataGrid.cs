@@ -97,6 +97,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             _hoverCol = -1;
             _scroller.SnapTo(0);
             _pendingScroll = -1; // a row index asked for under the old source names nothing in the new one
+            _pendingOffset = -1;
             _sortedIndices = null;
             Invalidate();
         }
@@ -278,6 +279,11 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
+        if (_pendingOffset >= 0 && Height > 0 && DataAreaHeight > 0)
+        {
+            _scroller.SnapTo(Math.Clamp(_pendingOffset, 0, MaxScroll));
+            _pendingOffset = -1;
+        }
         if (_pendingScroll >= 0 && Height > 0 && DataAreaHeight > 0)
         {
             int pending = _pendingScroll;
@@ -1847,10 +1853,39 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
     // A row asked for before the grid had a data area, scrolled to on the first paint that has one.
     private int _pendingScroll = -1;
 
+    // An offset set before the grid had a scroll range, applied (clamped) on the first paint that has a data area.
+    private int _pendingOffset = -1;
+
+    /// <summary>
+    /// The vertical scroll offset in pixels. Setting it jumps there without animation, clamped to the scroll range; set
+    /// before the grid has a layout, the value is kept and applied, clamped, on the first paint that has one. Of a
+    /// waiting offset and a row waiting for <see cref="ScrollIntoView"/>, the one asked for last wins, and a new
+    /// <see cref="ItemsSource"/> drops both.
+    /// </summary>
+    public int VerticalOffset
+    {
+        get => _scroller.Offset;
+        set
+        {
+            _pendingScroll = -1;
+            if (Height <= 0 || DataAreaHeight <= 0 || MaxScroll == 0)
+            {
+                _pendingOffset = Math.Max(0, value);
+            }
+            else
+            {
+                _pendingOffset = -1;
+                _scroller.SnapTo(Math.Clamp(value, 0, MaxScroll));
+            }
+            Invalidate();
+        }
+    }
+
     /// <summary>Scroll so row <paramref name="index"/> is fully in view; a row already visible leaves the scroll
     /// alone. Asked before the grid has a height, it waits for the first paint that has one.</summary>
     public void ScrollIntoView(int index)
     {
+        _pendingOffset = -1;
         if (DataAreaHeight <= 0 || Height <= 0)
         {
             _pendingScroll = index;
