@@ -244,7 +244,7 @@ public static class ColorPanelView
             var recentsRow = new Inline { Gap = StackGap.Xs };
             for (int i = 0; i < _recentSwatches.Length; i++)
             {
-                var swatch = new ColorSwatchButton { Name = $"recent{i}", Diameter = 18 };
+                var swatch = new ColorSwatchButton { Name = $"recent{i}", Diameter = EditorMetrics.RecentSwatch };
                 _recentSwatches[i] = swatch;
                 recentsRow.Add(swatch);
             }
