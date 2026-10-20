@@ -36,7 +36,7 @@ public sealed class AdjustmentCoordinator(ILayerEditPort edit, Func<LayerId?> se
     }
 
     public Task CreateAsync(AdjustmentKind kind, CancellationToken ct = default) =>
-        CreateAsync(kind, new AdjustmentPreset("Default", AdjustmentDefaults.For(kind)), ct);
+        CreateAsync(kind, AdjustmentDefaults.Default(kind), ct);
 
     /// <summary>
     /// Creates a <paramref name="kind"/> layer starting from <paramref name="preset"/>. Same placement, name
