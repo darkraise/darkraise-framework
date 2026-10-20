@@ -115,6 +115,8 @@ public class QmConversionTests
             c => c.CritText = "x",
             c => c.ShowingType = QuestShowingType.Show,
             c => c.Image = "a.png",
+            c => c.Sound = "a.wav",
+            c => c.Track = "a.ogg",
         };
         foreach (var vary in variants)
         {
