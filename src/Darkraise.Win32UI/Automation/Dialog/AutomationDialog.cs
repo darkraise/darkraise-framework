@@ -353,7 +353,13 @@ public static class AutomationDialog
                 return null;
 
             var chosen = Marshal.PtrToStructure<LOGFONT>(cf.LpLogFont);
-            return new FontInfo(FaceNameOf(chosen), cf.IPointSize / 10, chosen.lfWeight >= 700, chosen.lfItalic != 0, cf.RgbColors);
+            return new FontInfo(
+                FaceNameOf(chosen),
+                cf.IPointSize / 10,
+                chosen.lfWeight >= 700,
+                chosen.lfItalic != 0,
+                cf.RgbColors
+            );
         }
         finally
         {
