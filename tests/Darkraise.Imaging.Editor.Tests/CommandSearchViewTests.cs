@@ -321,6 +321,35 @@ public sealed class CommandSearchViewTests
     }
 
     [Fact]
+    public async Task DisposingTheWorkspace_DisposesTheCard_WithItsField()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = Docked(h);
+        Open(workspace);
+        var search = workspace.CommandSearch;
+
+        workspace.Dispose();
+
+        Assert.True(search.Root.IsDisposed);
+        Assert.True(Reflected.FieldOf(search).IsDisposed);
+    }
+
+    [Fact]
+    public async Task AnOpenCard_StaysCentred_WhenTheCanvasResizes()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = Docked(h);
+        Open(workspace);
+        var search = workspace.CommandSearch;
+        var canvas = workspace.Canvas;
+
+        canvas.ArrangeOverride(new Rectangle(canvas.X, canvas.Y, canvas.Width + 200, canvas.Height));
+
+        var at = workspace.CanvasHost.OverlayLayout.GetPosition(search.Root);
+        Assert.Equal((canvas.Width - search.Root.Width) / 2, (int)at.Left!.Value);
+    }
+
+    [Fact]
     public async Task TheFieldLosingTheKeyboardToTheCanvas_ClosesTheCard()
     {
         await using var h = new EditorTestHost();
@@ -441,6 +470,19 @@ public sealed class CommandSearchViewTests
             Assert.False(f.View.IsOpen);
             Assert.Equal(1, f.Returned);
         }
+    }
+
+    [Fact]
+    public void DisposingTheOpenCard_HandsTheKeyboardNowhere()
+    {
+        var fixture = new Fixture("Item");
+        fixture.OpenAndType();
+
+        fixture.View.Dispose();
+
+        Assert.False(fixture.View.IsOpen);
+        Assert.Equal(0, fixture.Returned);
+        Assert.True(fixture.View.Root.IsDisposed);
     }
 
     [Fact]

@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.LayoutPrimitives;
@@ -16,12 +15,7 @@ using Color = Darkraise.Win32UI.Graphics.Color;
 /// It lives in the overlay rather than in a popup window, so a capture of the window shows it and a test drives it
 /// without one. Up and Down move, Enter runs, Escape closes; the workspace routes those keys here while it is open.
 /// </summary>
-[SuppressMessage(
-    "Design",
-    "CA1001:Types that own disposable fields should be disposable",
-    Justification = "The field and the list are children of Root, which the overlay disposes with its control tree."
-)]
-public sealed class CommandSearchView
+public sealed class CommandSearchView : IDisposable
 {
     private const int MaxRows = 12;
     private const int VkReturn = 0x0D;
@@ -41,6 +35,7 @@ public sealed class CommandSearchView
     private ImmutableArray<CommandSearchResult> _results = [];
     private string? _rankedQuery;
     private int _selected = -1;
+    private bool _disposed;
 
     internal CommandSearchView(
         Func<ImmutableArray<CommandSearchEntry>> collect,
@@ -176,6 +171,23 @@ public sealed class CommandSearchView
             return;
         Root.Visible = false;
         _returnFocus();
+    }
+
+    /// <summary>
+    /// Hides the card without handing the keyboard back, and disposes it with its field and list. For a workspace
+    /// being torn down: the canvas the keyboard would go back to is going too.
+    /// </summary>
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+        _disposed = true;
+        // Hidden first, so the field's focus loss on the way out finds the card closed and returns no focus.
+        Root.Visible = false;
+        Root.Dispose();
+        // Idempotent: Root has disposed both as its children.
+        _field.Dispose();
+        _list.Dispose();
     }
 
     /// <summary>
