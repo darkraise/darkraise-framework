@@ -47,8 +47,6 @@ public sealed class InteropDeclarationTests
         "9c906818-31d7-4fd3-a151-7c5e225db55a",
         "a84cee02-3eea-4eee-a827-87c1a02a0fcc",
         "b859ee5a-d838-4b5b-a2e8-1adc7d93db48",
-        "eaf3a2da-ecf4-4d24-b644-b34f6842024b",
-        "ef8a8135-5cc6-45fe-8825-c5a0724eb819",
     ];
 
     // csharpier-ignore
@@ -56,10 +54,8 @@ public sealed class InteropDeclarationTests
     [
         "IDWriteFactory",
         "IDWriteFontCollection",
-        "IDWritePixelSnapping",
         "IDWriteTextFormat",
         "IDWriteTextLayout",
-        "IDWriteTextRenderer",
     ];
 
     // csharpier-ignore
@@ -68,10 +64,8 @@ public sealed class InteropDeclarationTests
         "Darkraise.Win32UI.Imaging.DWrite",
         "Darkraise.Win32UI.Imaging.IDWriteFactory",
         "Darkraise.Win32UI.Imaging.IDWriteFontCollection",
-        "Darkraise.Win32UI.Imaging.IDWritePixelSnapping",
         "Darkraise.Win32UI.Imaging.IDWriteTextFormat",
         "Darkraise.Win32UI.Imaging.IDWriteTextLayout",
-        "Darkraise.Win32UI.Imaging.IDWriteTextRenderer",
     ];
 
     [Fact]
