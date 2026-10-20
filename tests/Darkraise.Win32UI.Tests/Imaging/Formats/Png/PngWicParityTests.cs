@@ -1,3 +1,4 @@
+using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Png;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
@@ -28,27 +29,49 @@ public sealed class PngWicParityTests
         ".claude",
     ];
 
-    private static (MemoryRasterSink Sink, byte[]? Icc) Managed(byte[] file)
+    private static (MemoryRasterSink Sink, byte[]? Icc, MetadataBlocks Blocks) Managed(byte[] file)
     {
         var sink = new MemoryRasterSink();
         var result = PngDecoder.Decode(file, sink, CancellationToken.None);
-        return (sink, result.IccProfile);
+        return (sink, result.IccProfile, result.Blocks);
     }
 
-    private static (MemoryRasterSink Sink, byte[]? Icc) Wic(byte[] file)
+    private static (MemoryRasterSink Sink, byte[]? Icc, MetadataBlocks Blocks) Wic(byte[] file)
     {
         using var factory = new WicFactory();
+        var decoder = new WicDecoder(factory);
         var sink = new MemoryRasterSink();
-        new WicDecoder(factory).DecodeToSink(file, sink, CancellationToken.None, out byte[]? icc);
-        return (sink, icc);
+        decoder.DecodeToSink(file, sink, CancellationToken.None, out byte[]? icc);
+        return (sink, icc, decoder.ReadFrameMetadata(file, WicMetadataBlocks.Read));
+    }
+
+    // A PNG whose eXIf holds a big-endian IFD with one entry, Orientation (0x0112) = 6, and whose iTXt holds an XMP packet.
+    private static (byte[] File, byte[] Exif, byte[] Xmp) ExifAndXmpFixture()
+    {
+        byte[] exif =
+        [
+            0x4D, 0x4D, 0x00, 0x2A, 0x00, 0x00, 0x00, 0x08, 0x00, 0x01, 0x01, 0x12, 0x00,
+            0x03, 0x00, 0x00, 0x00, 0x01, 0x00, 0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        ];
+        byte[] packet = [.. "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"/>"u8];
+        byte[] file = PngFixture.Encode(
+            W,
+            H,
+            8,
+            6,
+            false,
+            PngFixture.Samples(W, H, 8, 6),
+            extra: [PngFixture.Chunk("eXIf", exif), PngFixture.ItxtXmp(packet)]
+        );
+        return (file, exif, packet);
     }
 
     // Null when both decoders agree, otherwise what differs first. A file that one decoder refuses is a
     // difference too, so one bad file is reported by name instead of ending the run.
     private static string? Difference(byte[] file)
     {
-        (MemoryRasterSink Sink, byte[]? Icc) managed;
-        (MemoryRasterSink Sink, byte[]? Icc) wic;
+        (MemoryRasterSink Sink, byte[]? Icc, MetadataBlocks Blocks) managed;
+        (MemoryRasterSink Sink, byte[]? Icc, MetadataBlocks Blocks) wic;
         try
         {
             managed = Managed(file);
@@ -74,6 +97,11 @@ public sealed class PngWicParityTests
             return $"first differing byte {at}: managed {managed.Sink.Pixels[at]}, WIC {wic.Sink.Pixels[at]}";
         if (!(managed.Icc ?? []).AsSpan().SequenceEqual(wic.Icc ?? []))
             return $"ICC profile: managed {managed.Icc?.Length ?? 0} bytes, WIC {wic.Icc?.Length ?? 0} bytes";
+        if (managed.Sink.ExifOrientation != wic.Sink.ExifOrientation)
+            return $"EXIF orientation: managed {managed.Sink.ExifOrientation}, WIC {wic.Sink.ExifOrientation}";
+        // The EXIF and XMP blocks are not compared: WIC does not read a PNG's eXIf and XMP iTXt as the bytes the file
+        // holds (probe, 2026-10-20: WIC exif none, xmp none), so it cannot be the oracle for them. PngChunkReaderTests
+        // pins the managed reader's eXIf and XMP instead.
         return null;
     }
 
@@ -136,6 +164,9 @@ public sealed class PngWicParityTests
         Assert.Equal(profile, Managed(file).Icc);
         Assert.Null(Difference(file));
     }
+
+    [Fact]
+    public void AnEmbeddedExifBlockAndXmpPacket_DecodeAsWicDecodesThem() => Assert.Null(Difference(ExifAndXmpFixture().File));
 
     [Theory]
     [InlineData(false)]
