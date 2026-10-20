@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Globalization;
 using Darkraise.Imaging.Adjustments;
 using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Editor.Testing.Fakes;
@@ -273,13 +274,13 @@ public sealed class HistogramPainterTests
     {
         (int Channels, Color Hue)[] light =
         [
-            (R, new Color(0xD2, 0x32, 0x32)),
-            (G, new Color(0x2C, 0x9C, 0x3C)),
-            (R | G, new Color(0xC8, 0xA0, 0x1E)),
+            (R, new Color(0xCA, 0x30, 0x30)),
+            (G, new Color(0x20, 0x70, 0x2B)),
+            (R | G, new Color(0x74, 0x5D, 0x11)),
             (B, new Color(0x30, 0x5A, 0xD2)),
-            (R | B, new Color(0xB0, 0x40, 0xC0)),
-            (G | B, new Color(0x22, 0xA0, 0xB4)),
-            (R | G | B, new Color(0x84, 0x84, 0x84)),
+            (R | B, new Color(0x9D, 0x39, 0xAB)),
+            (G | B, new Color(0x17, 0x6B, 0x79)),
+            (R | G | B, new Color(0x5E, 0x5E, 0x5E)),
         ];
         ThemeManager.SetTheme(AppTheme.Light);
         try
@@ -294,6 +295,43 @@ public sealed class HistogramPainterTests
         {
             ThemeManager.SetTheme(AppTheme.Dark);
         }
+    }
+
+    // Owner call OC-12: in the light theme each refined overlap fill, drawn over the plot, clears 3:1 against it.
+    [Fact]
+    public void Rgb_LightOverlapFills_ClearThreeToOneAgainstThePlot()
+    {
+        ThemeManager.SetTheme(AppTheme.Light);
+        try
+        {
+            var plot = ThemeManager.Current.SurfaceSunken;
+            foreach (int channels in new[] { R, G, B, R | G, G | B, R | B, R | G | B })
+            {
+                double ratio = Contrast(Over(HistogramPainter.OverlapColor(channels, preview: false), plot), plot);
+                Assert.True(
+                    ratio >= 3.0,
+                    $"channels {channels}: {ratio.ToString("F2", CultureInfo.InvariantCulture)}:1 against the plot"
+                );
+            }
+        }
+        finally
+        {
+            ThemeManager.SetTheme(AppTheme.Dark);
+        }
+    }
+
+    private static Color Over(Color fill, Color under)
+    {
+        double alpha = fill.A / 255.0;
+        byte Mix(byte f, byte u) => (byte)Math.Round((f * alpha) + (u * (1 - alpha)));
+        return new Color(Mix(fill.R, under.R), Mix(fill.G, under.G), Mix(fill.B, under.B));
+    }
+
+    private static double Contrast(Color a, Color b)
+    {
+        double la = ColorHelper.GetLuminance(a);
+        double lb = ColorHelper.GetLuminance(b);
+        return (Math.Max(la, lb) + 0.05) / (Math.Min(la, lb) + 0.05);
     }
 
     [Fact]
