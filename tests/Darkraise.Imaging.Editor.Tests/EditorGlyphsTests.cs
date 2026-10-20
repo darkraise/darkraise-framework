@@ -91,7 +91,35 @@ public sealed class EditorGlyphsTests
         var ctx = Paint(Resolve(name), 0, 0, 24);
 
         Assert.All(ctx.Paths.Where(p => !p.Filled), p => Assert.Equal(2.25f, p.Thickness));
-        Assert.All(ctx.Paths.SelectMany(p => p.Points), point => Assert.InRange(point.X, 0f, 24f));
+        Assert.All(
+            ctx.Paths.SelectMany(p => p.Points),
+            point =>
+            {
+                Assert.InRange(point.X, 0f, 24f);
+                Assert.InRange(point.Y, 0f, 24f);
+            }
+        );
+    }
+
+    // At 24 px one grid unit is one pixel, so the recorded corners give each circle's centre and radius exactly.
+    [Theory]
+    [InlineData(nameof(EditorGlyphs.CloneStamp), 0, 12f, 6f, 3f)]
+    [InlineData(nameof(EditorGlyphs.Dodge), 0, 9f, 9f, 4.5f)]
+    [InlineData(nameof(EditorGlyphs.Burn), 1, 12f, 7.5f, 3f)]
+    [InlineData(nameof(EditorGlyphs.Straighten), 1, 12f, 12f, 1.5f)]
+    [InlineData(nameof(EditorGlyphs.QuickMask), 1, 12f, 12f, 4.5f)]
+    [InlineData(nameof(AdjustmentKind.HueSaturation), 0, 12f, 12f, 7.5f)]
+    [InlineData(nameof(AdjustmentKind.BrightnessContrast), 0, 12f, 12f, 7.5f)]
+    public void EveryCircle_HasItsCentreAndRadiusOnTheGrid(string name, int path, float cx, float cy, float radius)
+    {
+        var ctx = Paint(Resolve(name), 10, 20, 24);
+
+        var corners = ctx.Paths[path].Points;
+        Assert.Equal(2, corners.Count);
+        var (left, top) = corners[0];
+        var (right, bottom) = corners[1];
+        Assert.Equal((10 + cx, 20 + cy), ((left + right) / 2, (top + bottom) / 2));
+        Assert.Equal((radius, radius), ((right - left) / 2, (bottom - top) / 2));
     }
 
     [Fact]
@@ -101,6 +129,22 @@ public sealed class EditorGlyphsTests
 
         Assert.Equal(glyphs.Count, glyphs.Distinct().Count());
         Assert.Throws<ArgumentOutOfRangeException>(() => EditorGlyphs.For(AdjustmentKind.Posterize));
+    }
+
+    public static TheoryData<AdjustmentKind> KindsWithoutAGlyph()
+    {
+        var data = new TheoryData<AdjustmentKind>();
+        foreach (var kind in Enum.GetValues<AdjustmentKind>().Except(AdjustmentDefaults.Tier1))
+            data.Add(kind);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(KindsWithoutAGlyph))]
+    public void EveryKindOutsideTier1_HasNoGlyph(AdjustmentKind kind)
+    {
+        var ex = Assert.Throws<ArgumentOutOfRangeException>(() => EditorGlyphs.For(kind));
+        Assert.Equal("kind", ex.ParamName);
     }
 
     [Fact]
