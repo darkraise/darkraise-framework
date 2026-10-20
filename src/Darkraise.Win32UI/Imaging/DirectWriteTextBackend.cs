@@ -145,13 +145,13 @@ internal sealed class DirectWriteTextLayout : ITextLayout
     // Null for the canonical scale-1.0 / identity path (baseline origins are already document pixels);
     // otherwise content-transform composed with the requested scale (transposed to DWRITE_MATRIX's row
     // convention).
-    private DWriteMatrix? ResolveTransform(double scale)
+    private DWRITE_MATRIX? ResolveTransform(double scale)
     {
         var t = _content.Transform;
         if (scale == 1.0 && t == Matrix3x2D.Identity)
             return null;
         var m = Matrix3x2D.Scale(scale, scale) * t;
-        return new DWriteMatrix
+        return new DWRITE_MATRIX
         {
             M11 = (float)m.M11,
             M12 = (float)m.M21,
