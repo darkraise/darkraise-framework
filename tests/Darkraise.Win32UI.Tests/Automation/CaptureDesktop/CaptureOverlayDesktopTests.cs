@@ -1,4 +1,6 @@
+using Darkraise.Win32UI.Automation;
 using Darkraise.Win32UI.Automation.Capture;
+using Darkraise.Win32UI.Automation.Input;
 using Darkraise.Win32UI.Automation.Interop;
 using Darkraise.Win32UI.Automation.Screen;
 using Darkraise.Win32UI.Automation.Types;
@@ -163,22 +165,35 @@ public sealed class CaptureOverlayDesktopTests : IAsyncDisposable
             Post(window, NativeConstants.WM_MOUSEMOVE, cursor.X - screen.Left, cursor.Y - screen.Top);
             _shown.TrySetResult(window);
         };
-        SceneGesture? gesture = null;
-        _ = Run<PickedPoint>(context => gesture = new SceneGesture(context, new CaptureScene(null, null, [], true)));
-        await _shown.Task.WaitAsync(Five, Token);
-        await Task.Delay(500, Token);
-        // (2, 2) magnifies the source's first pixel; (74, 74) lies inside the cursor's 8x8 cell at (72, 72).
-        var (corner, centre) = PerMonitorV2.Run(() =>
-            (
-                ScreenCapture.CaptureScreen(AutoRect.FromXYWH(magnifier.Left + 2, magnifier.Top + 2, 1, 1))[0, 0],
-                ScreenCapture.CaptureScreen(AutoRect.FromXYWH(magnifier.Left + 74, magnifier.Top + 74, 1, 1))[0, 0]
-            )
-        );
-        Assert.NotNull(gesture);
-        var source = CaptureGeometry.MagnifierSource(cursor, screen);
-        var snapshot = gesture.Snapshot;
-        Assert.Equal(snapshot[source.Left - screen.Left, source.Top - screen.Top] & 0xFFFFFF, corner & 0xFFFFFF);
-        Assert.Equal(snapshot[cursor.X - screen.Left, cursor.Y - screen.Top] & 0xFFFFFF, centre & 0xFFFFFF);
+        var mouse = AutomationSettings.Mouse;
+        var original = PerMonitorV2.Run(() => Mouse.Position);
+        AutomationSettings.Mouse = new MouseOptions { MoveSpeed = 0 };
+        try
+        {
+            // The overlay centres the magnifier on the real cursor, which must therefore sit at the point under test.
+            PerMonitorV2.Run(() => Mouse.Move(cursor, Token));
+            SceneGesture? gesture = null;
+            _ = Run<PickedPoint>(context => gesture = new SceneGesture(context, new CaptureScene(null, null, [], true)));
+            await _shown.Task.WaitAsync(Five, Token);
+            await Task.Delay(500, Token);
+            // (2, 2) magnifies the source's first pixel; (74, 74) lies inside the cursor's 8x8 cell at (72, 72).
+            var (corner, centre) = PerMonitorV2.Run(() =>
+                (
+                    ScreenCapture.CaptureScreen(AutoRect.FromXYWH(magnifier.Left + 2, magnifier.Top + 2, 1, 1))[0, 0],
+                    ScreenCapture.CaptureScreen(AutoRect.FromXYWH(magnifier.Left + 74, magnifier.Top + 74, 1, 1))[0, 0]
+                )
+            );
+            Assert.NotNull(gesture);
+            var source = CaptureGeometry.MagnifierSource(cursor, screen);
+            var snapshot = gesture.Snapshot;
+            Assert.Equal(snapshot[source.Left - screen.Left, source.Top - screen.Top] & 0xFFFFFF, corner & 0xFFFFFF);
+            Assert.Equal(snapshot[cursor.X - screen.Left, cursor.Y - screen.Top] & 0xFFFFFF, centre & 0xFFFFFF);
+        }
+        finally
+        {
+            PerMonitorV2.Run(() => Mouse.Move(original, CancellationToken.None));
+            AutomationSettings.Mouse = mouse;
+        }
     }
 
     [Fact]
