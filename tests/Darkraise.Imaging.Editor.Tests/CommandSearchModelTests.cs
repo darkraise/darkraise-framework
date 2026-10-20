@@ -102,6 +102,13 @@ public sealed class CommandSearchModelTests
     }
 
     [Fact]
+    public void ADoubleSpacedQuery_StillEarnsTheExactTitleBonus()
+    {
+        Assert.Equal(48, CommandSearchModel.Match("zoom  in", "Zoom In", null)!.Value.Score);
+        Assert.Equal(48, CommandSearchModel.Match(" zoom   in ", "Zoom In", null)!.Value.Score);
+    }
+
+    [Fact]
     public void EqualScoresAreListedByTitle()
     {
         var zoomOut = Entry("ZoomOut", CommandSearchGroup.Commands, "Zoom Out");

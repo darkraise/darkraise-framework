@@ -228,7 +228,8 @@ internal static class CommandSearchModel
             return words.Length == 1 ? Initials(title, titleWords, word) : null;
         }
 
-        if (string.Equals(title, query.Trim(), StringComparison.OrdinalIgnoreCase))
+        // The words rejoined with single spaces: the query's own spacing is not part of what the person asked for.
+        if (string.Equals(title, string.Join(' ', words), StringComparison.OrdinalIgnoreCase))
             score += 20;
         return (score, Merge(bold));
     }
