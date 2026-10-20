@@ -113,6 +113,37 @@ public class ListBoxPaddingTests
     }
 
     [Fact]
+    public void ARightClickInTheSidePadding_TargetsNoRow()
+    {
+        // Padding left 30, right 10 inside a 1px border: the rows span x 31..188.
+        var list = MakeList(new Padding(30, 24, 10, 6), items: 3, height: 200);
+        var fill = PaintedSelection(list);
+        int rowOneY = (int)(fill.Y + fill.H / 2f);
+        int? itemHook = null;
+        bool emptyHook = false;
+        list.ItemContextMenu = i =>
+        {
+            itemHook = i;
+            return null;
+        };
+        list.EmptyAreaContextMenu = () =>
+        {
+            emptyHook = true;
+            return null;
+        };
+
+        list.OnMouseDown(MouseButton.Right, 10, rowOneY);
+
+        Assert.Null(itemHook);
+        Assert.True(emptyHook);
+        Assert.Equal(-1, list.LastContextIndexForTest);
+
+        // Positive control: the painted row itself still takes the right-click.
+        list.OnMouseDown(MouseButton.Right, (int)(fill.X + fill.W / 2f), rowOneY);
+        Assert.Equal(1, itemHook);
+    }
+
+    [Fact]
     public void TheMeasureAddsThePaddingToTheRowsAndTheDefaultWidth()
     {
         var available = new Size(400, 1000);
