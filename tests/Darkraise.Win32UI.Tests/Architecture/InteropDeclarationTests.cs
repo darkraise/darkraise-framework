@@ -33,7 +33,6 @@ public sealed class InteropDeclarationTests
     // csharpier-ignore
     private static readonly string[] DuplicateEntryPointAllowlist =
     [
-        "DWRITE!DWriteCreateFactory",
     ];
 
     // csharpier-ignore
