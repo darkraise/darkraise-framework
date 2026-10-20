@@ -86,7 +86,7 @@ internal static partial class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool EnableWindow(nint hWnd, [MarshalAs(UnmanagedType.Bool)] bool bEnable);
 
-    [DllImport("user32.dll")]
+    [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool DestroyWindow(nint hWnd);
 
@@ -283,15 +283,15 @@ internal static partial class NativeMethods
     internal static extern uint GetClipboardSequenceNumber();
 
     // Message loop
-    [DllImport("user32.dll")]
-    internal static extern int GetMessageW(out MSG lpMsg, nint hWnd, uint wMsgFilterMin, uint wMsgFilterMax);
+    [DllImport("user32.dll", EntryPoint = "GetMessageW", SetLastError = true)]
+    internal static extern int GetMessage(out MSG lpMsg, nint hWnd, uint wMsgFilterMin, uint wMsgFilterMax);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool TranslateMessage(ref MSG lpMsg);
+    internal static extern bool TranslateMessage(in MSG lpMsg);
 
     [DllImport("user32.dll")]
-    internal static extern nint DispatchMessageW(ref MSG lpMsg);
+    internal static extern nint DispatchMessageW(in MSG lpMsg);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -352,10 +352,10 @@ internal static partial class NativeMethods
 [StructLayout(LayoutKind.Sequential)]
 internal struct MSG
 {
-    public nint Hwnd;
-    public uint Message;
-    public nint WParam;
-    public nint LParam;
-    public uint Time;
-    public POINT Pt;
+    public IntPtr hwnd;
+    public uint message;
+    public nint wParam;
+    public nint lParam;
+    public uint time;
+    public POINT pt;
 }

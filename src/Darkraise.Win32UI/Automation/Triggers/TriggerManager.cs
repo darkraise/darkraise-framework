@@ -175,13 +175,13 @@ public sealed class TriggerManager : IDisposable
                 // Process Windows messages (required for hooks)
                 while (NativeMethods.PeekMessageW(out var msg, 0, 0, 0, 1)) // PM_REMOVE
                 {
-                    if (msg.Message == NativeConstants.WM_QUIT)
+                    if (msg.message == NativeConstants.WM_QUIT)
                     {
                         Interlocked.Exchange(ref _running, 0);
                         break;
                     }
-                    NativeMethods.TranslateMessage(ref msg);
-                    NativeMethods.DispatchMessageW(ref msg);
+                    NativeMethods.TranslateMessage(in msg);
+                    NativeMethods.DispatchMessageW(in msg);
                 }
 
                 // Process queued actions
