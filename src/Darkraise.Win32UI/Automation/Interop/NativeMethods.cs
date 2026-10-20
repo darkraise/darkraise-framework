@@ -326,7 +326,6 @@ internal static partial class NativeMethods
 
     // GetAncestor flags
     internal const uint GA_PARENT = 1;
-    internal const uint GA_ROOT = 2;
     internal const uint GA_ROOTOWNER = 3;
 
     // GetWindow constants

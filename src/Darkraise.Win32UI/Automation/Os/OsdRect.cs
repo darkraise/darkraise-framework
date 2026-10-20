@@ -207,7 +207,7 @@ public sealed class OsdRect : IDisposable
             if (_hwnd != 0)
             {
                 // Color key transparency: pixels matching ColorKey become transparent
-                NativeMethods.SetLayeredWindowAttributes(_hwnd, ColorKey, 0, NativeMethods.LWA_COLORKEY);
+                NativeMethods.SetLayeredWindowAttributes(_hwnd, ColorKey, 0, NativeConstants.LWA_COLORKEY);
             }
 
             ready.Set();
@@ -229,14 +229,14 @@ public sealed class OsdRect : IDisposable
     {
         switch (msg)
         {
-            case NativeMethods.WM_PAINT:
+            case NativeConstants.WM_PAINT:
                 Paint(hWnd);
                 return 0;
 
-            case (uint)NativeMethods.WM_ERASEBKGND:
+            case (uint)NativeConstants.WM_ERASEBKGND:
                 return 1; // We handle erasing in WM_PAINT
 
-            case NativeMethods.WM_TIMER when (nuint)wParam == 2:
+            case NativeConstants.WM_TIMER when (nuint)wParam == 2:
                 if (_animating)
                 {
                     _animFlip = !_animFlip;
@@ -245,18 +245,18 @@ public sealed class OsdRect : IDisposable
                 }
                 return 0;
 
-            case NativeMethods.WM_TIMER when (nuint)wParam == 3:
+            case NativeConstants.WM_TIMER when (nuint)wParam == 3:
                 // Stop animation after cycles
                 StopAnimation();
                 return 0;
 
-            case NativeMethods.WM_TIMER when (nuint)wParam == 1:
+            case NativeConstants.WM_TIMER when (nuint)wParam == 1:
                 // Auto-hide timer
                 NativeMethods.KillTimer(hWnd, 1);
                 NativeMethods.DestroyWindow(hWnd);
                 return 0;
 
-            case NativeMethods.WM_DESTROY:
+            case NativeConstants.WM_DESTROY:
                 NativeMethods.KillTimer(hWnd, 1);
                 NativeMethods.KillTimer(hWnd, 2);
                 NativeMethods.KillTimer(hWnd, 3);
@@ -354,15 +354,15 @@ public sealed class OsdRect : IDisposable
             0,
             0,
             0,
-            NativeMethods.DEFAULT_CHARSET,
+            NativeConstants.DEFAULT_CHARSET,
             NativeMethods.OUT_DEFAULT_PRECIS,
             NativeMethods.CLIP_DEFAULT_PRECIS,
-            NativeMethods.CLEARTYPE_QUALITY,
+            NativeConstants.CLEARTYPE_QUALITY,
             NativeMethods.DEFAULT_PITCH,
             "Segoe UI"
         );
         var oldFont = NativeMethods.SelectObject(hdc, font);
-        _ = NativeMethods.SetBkMode(hdc, NativeMethods.TRANSPARENT);
+        _ = NativeMethods.SetBkMode(hdc, NativeConstants.TRANSPARENT);
         _ = NativeMethods.SetTextColor(hdc, 0x00FFFFFF); // white
         _ = NativeMethods.DrawTextW(
             hdc,

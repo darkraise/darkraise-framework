@@ -252,7 +252,7 @@ internal static class InputDialogHelper
 
         // The token is polled from this thread's own loop, so the close never races the window across threads.
         Interop.TimerProc? cancelPoll = null;
-        nuint cancelTimer = 0;
+        nint cancelTimer = 0;
         if (cancellationToken.CanBeCanceled)
         {
             cancelPoll = (_, _, _, _) =>
