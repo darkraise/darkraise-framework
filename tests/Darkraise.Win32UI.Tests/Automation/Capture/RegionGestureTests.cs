@@ -158,11 +158,9 @@ public sealed class RegionGestureTests : IDisposable
         Assert.Equal(["rect: -40, -10, 8 × 8", "2 matches, best 1.00"], gesture.Scene.Card);
         gesture.Key(CaptureNative.VK_RIGHT, false);
         Assert.Equal(["rect: -39, -10, 8 × 8"], gesture.Scene.Card);
-        // The matcher's half-size pre-pass misses odd-offset crops of noise, so the line is checked on an even offset.
-        gesture.Key(CaptureNative.VK_RIGHT, false);
-        Assert.Equal(["rect: -38, -10, 8 × 8"], gesture.Scene.Card);
         await _fixture.DrainUntil(() => gesture.Scene.Card.Count == 2);
-        Assert.Equal(["rect: -38, -10, 8 × 8", "1 match, best 1.00"], gesture.Scene.Card);
+        // The planted copy shares seven of the eight shifted columns, so it still scores about 0.96.
+        Assert.Equal(["rect: -39, -10, 8 × 8", "2 matches, best 1.00"], gesture.Scene.Card);
     }
 
     [Fact]
