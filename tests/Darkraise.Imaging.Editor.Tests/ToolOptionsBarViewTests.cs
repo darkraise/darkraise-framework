@@ -853,6 +853,48 @@ public class ToolOptionsBarViewTests
         Assert.False(compare.Visible);
     }
 
+    private static SegmentedControl CompareSegments(ToolOptionsBar bar) =>
+        ToolOptionsBarView.ControlsForTest<SegmentedControl>(bar).Single(c => c.Name == ToolOptionsBarView.CompareViewName);
+
+    [Theory]
+    [InlineData(0, DevelopCompareView.Single)]
+    [InlineData(1, DevelopCompareView.Split)]
+    [InlineData(2, DevelopCompareView.SideBySide)]
+    public void EachCompareSegment_SetsItsViewOnTheDocument_AndFollowsIt(int index, DevelopCompareView view)
+    {
+        var (_, bar, _, doc) = WithADocument();
+        doc.ViewMode = DocumentViewMode.Develop;
+        var compare = CompareSegments(bar);
+        compare.SelectedIndex = (index + 1) % 3;
+        Assert.NotEqual(view, doc.CompareView);
+
+        compare.SelectedIndex = index;
+        Assert.Equal(view, doc.CompareView);
+
+        compare.SelectedIndex = (index + 1) % 3;
+        doc.CompareView = view;
+        Assert.Equal(index, compare.SelectedIndex);
+    }
+
+    [Fact]
+    public void TheCompareSegments_AreIconsNamedByTheirTooltips()
+    {
+        var (_, bar, _, _) = WithADocument();
+        var compare = CompareSegments(bar);
+        object? Field(string name) =>
+            typeof(SegmentedControl).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(compare);
+
+        Assert.Equal(["", "", ""], compare.Items);
+        Assert.Equal(
+            ["Single view", "Split before and after", "Before and after side by side"],
+            (List<string?>)Field("_tooltips")!
+        );
+        Assert.Equal(
+            [IconKind.Square, IconKind.SquareSplitHorizontal, IconKind.Columns2],
+            (List<IconKind?>)Field("_icons")!
+        );
+    }
+
     [Fact]
     public void TheClippingOverlayToggle_ShowsInDevelopOnly_AndFollowsTheDocument()
     {
