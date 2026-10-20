@@ -12,13 +12,13 @@ public sealed class GitFlowTests : IDisposable
     private readonly GitTestEnvironment _environment = new();
 
     // A repository with one commit on main and git-flow initialized; develop starts at main.
-    private async Task<(string Repository, RepositoryLayout Layout)> InitAsync()
+    private async Task<(string Repository, RepositoryLayout Layout)> InitAsync(FlowConfig? config = null)
     {
         var repository = await _environment.InitRepositoryAsync("repo");
         await _environment.CommitFileAsync(repository, "app.txt", "1.0\n", "initial");
         var open = await RepositoryLocator.OpenAsync(_environment.Runner, repository);
         Assert.True(open.Success, open.Message);
-        var init = await GitFlow.InitAsync(_environment.Runner, open.Layout, Classic);
+        var init = await GitFlow.InitAsync(_environment.Runner, open.Layout, config ?? Classic);
         Assert.True(init.Success, init.Run.StandardError);
         return (repository, open.Layout);
     }
@@ -165,6 +165,7 @@ public sealed class GitFlowTests : IDisposable
         var stopped = await GitFlow.FinishAsync(_environment.Runner, layout, FlowBranchKind.Release, "2.0", false, "Release 2.0");
 
         Assert.Equal(GitErrorKind.Conflict, stopped.Error);
+        Assert.True(File.Exists(Path.Combine(layout.GitDir, "MERGE_HEAD")));
         Assert.Equal("develop", await GitAsync(repository, "branch", "--show-current"));
         Assert.Equal("v2.0", await GitAsync(repository, "tag", "--list"));
         await File.WriteAllTextAsync(Path.Combine(repository, "notes.txt"), "merged notes\n");
@@ -177,6 +178,33 @@ public sealed class GitFlowTests : IDisposable
         Assert.Equal("v2.0", await GitAsync(repository, "tag", "--list"));
         Assert.False(await BranchExistsAsync(repository, "release/2.0"));
         Assert.Equal("merged notes\n", await File.ReadAllTextAsync(Path.Combine(repository, "notes.txt")));
+    }
+
+    [Fact]
+    public async Task A_tag_named_like_the_branch_does_not_replace_it_in_the_merges()
+    {
+        // The version tag prefix equals the release prefix, so the finish tags main "release/1.0" before it merges the
+        // branch release/1.0 into develop; git resolves a bare "release/1.0" to the tag.
+        var (repository, layout) = await InitAsync(Classic with { VersionTagPrefix = "release/" });
+        Assert.True((await GitFlow.StartAsync(_environment.Runner, layout, FlowBranchKind.Release, "1.0")).Success);
+        var bump = await _environment.CommitFileAsync(repository, "app.txt", "1.0.0\n", "bump to 1.0.0");
+
+        var finished = await GitFlow.FinishAsync(_environment.Runner, layout, FlowBranchKind.Release, "1.0", false, null);
+
+        Assert.True(finished.Success, finished.Run.StandardError);
+        Assert.Equal(bump, (await ParentsAsync(repository, "main"))[1]);
+        Assert.Equal(
+            await GitAsync(repository, "rev-parse", "main"),
+            await GitAsync(repository, "rev-parse", "refs/tags/release/1.0^{commit}")
+        );
+        var developParents = await ParentsAsync(repository, "develop");
+        Assert.Equal((2, bump), (developParents.Length, developParents[1]));
+        Assert.Equal("Merge branch 'release/1.0'", await GitAsync(repository, "log", "-1", "--format=%s", "main"));
+        Assert.Equal(
+            "Merge branch 'release/1.0' into develop",
+            await GitAsync(repository, "log", "-1", "--format=%B", "develop")
+        );
+        Assert.False(await BranchExistsAsync(repository, "release/1.0"));
     }
 
     [Fact]

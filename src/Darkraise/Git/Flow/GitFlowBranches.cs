@@ -1,3 +1,4 @@
+using System.Text;
 using Darkraise.Git.Commits;
 using Darkraise.Git.Errors;
 using Darkraise.Git.Execution;
@@ -21,6 +22,8 @@ public static partial class GitFlow
         CancellationToken cancellationToken = default
     )
     {
+        ArgumentNullException.ThrowIfNull(runner);
+        ArgumentNullException.ThrowIfNull(layout);
         ArgumentException.ThrowIfNullOrEmpty(name);
         var config = await RequireConfigAsync(runner, layout, cancellationToken).ConfigureAwait(false);
         var prefix = Prefix(config, kind);
@@ -36,7 +39,7 @@ public static partial class GitFlow
         return await WriteAsync(
                 runner,
                 layout,
-                ["switch", "-c", prefix + name, "--end-of-options", source],
+                ["switch", "-c", prefix + name, "--end-of-options", "refs/heads/" + source],
                 null,
                 cancellationToken
             )
@@ -46,7 +49,9 @@ public static partial class GitFlow
     // Merges <prefix><name> into its targets, tags main for a release or hotfix, deletes the branch unless keepBranch,
     // and leaves develop checked out. tagMessage is the annotated tag's message (the tag name when null) and is
     // ignored for features. A step already done is skipped, so after a conflict the host resolves and commits the
-    // merge, then calls FinishAsync again. Refused while the work tree has tracked changes or a conflict.
+    // merge, then calls FinishAsync again. Refused while the work tree has tracked changes or a conflict. Branches are
+    // named to git as refs/heads/<name>: a tag of the same name (a version tag prefix equal to the release prefix
+    // makes one) would win over the short name.
     public static async Task<GitOperationResult> FinishAsync(
         GitRunner runner,
         RepositoryLayout layout,
@@ -57,9 +62,13 @@ public static partial class GitFlow
         CancellationToken cancellationToken = default
     )
     {
+        ArgumentNullException.ThrowIfNull(runner);
+        ArgumentNullException.ThrowIfNull(layout);
         ArgumentException.ThrowIfNullOrEmpty(name);
         var config = await RequireConfigAsync(runner, layout, cancellationToken).ConfigureAwait(false);
         var branch = Prefix(config, kind) + name;
+        var branchRef = "refs/heads/" + branch;
+        var mainRef = "refs/heads/" + config.Main;
 
         var status = await GitStatus
             .ReadAsync(runner, layout, new StatusOptions { IncludeUntracked = false }, cancellationToken)
@@ -77,12 +86,12 @@ public static partial class GitFlow
             && await TagExistsAsync(runner, layout, versionTag, cancellationToken).ConfigureAwait(false)
         )
         {
-            var tagged = await ResolveAsync(runner, layout, versionTag + "^{commit}", cancellationToken).ConfigureAwait(false);
-            var mainTip = await ResolveAsync(runner, layout, "refs/heads/" + config.Main, cancellationToken)
+            var tagged = await ResolveAsync(runner, layout, "refs/tags/" + versionTag + "^{commit}", cancellationToken)
                 .ConfigureAwait(false);
+            var mainTip = await ResolveAsync(runner, layout, mainRef, cancellationToken).ConfigureAwait(false);
             if (
                 tagged != mainTip
-                || !await IsAncestorAsync(runner, layout, branch, config.Main, cancellationToken).ConfigureAwait(false)
+                || !await IsAncestorAsync(runner, layout, branchRef, mainRef, cancellationToken).ConfigureAwait(false)
             )
                 return Refusal($"The tag '{versionTag}' already exists on another commit.");
         }
@@ -91,21 +100,33 @@ public static partial class GitFlow
         GitOperationResult? last = null;
         foreach (var target in targets)
         {
-            last = await WriteAsync(runner, layout, ["switch", "--no-guess", target], null, cancellationToken)
+            last = await WriteAsync(runner, layout, ["switch", "--no-guess", "--end-of-options", target], null, cancellationToken)
                 .ConfigureAwait(false);
             if (!last.Success)
                 return last;
 
-            var merged = await IsAncestorAsync(runner, layout, branch, target, cancellationToken).ConfigureAwait(false);
+            var targetRef = "refs/heads/" + target;
+            var merged = await IsAncestorAsync(runner, layout, branchRef, targetRef, cancellationToken).ConfigureAwait(false);
             if (!merged)
             {
                 var fastForward =
                     kind == FlowBranchKind.Feature
-                    && await CountAsync(runner, layout, target + ".." + branch, cancellationToken).ConfigureAwait(false) == 1;
+                    && await CountAsync(runner, layout, targetRef + ".." + branchRef, cancellationToken).ConfigureAwait(false)
+                        == 1;
+                var message = await MergeMessageAsync(runner, layout, branch, cancellationToken).ConfigureAwait(false);
                 last = await WriteAsync(
                         runner,
                         layout,
-                        ["merge", fastForward ? "--ff" : "--no-ff", "--no-edit", "--end-of-options", branch],
+                        [
+                            "merge",
+                            fastForward ? "--ff" : "--no-ff",
+                            "--no-edit",
+                            "--no-log",
+                            "-m",
+                            message,
+                            "--end-of-options",
+                            branchRef,
+                        ],
                         null,
                         cancellationToken
                     )
@@ -121,7 +142,7 @@ public static partial class GitFlow
                     last = await WriteAsync(
                             runner,
                             layout,
-                            ["tag", "-a", "-F", "-", "--end-of-options", versionTag, config.Main],
+                            ["tag", "-a", "-F", "-", "--end-of-options", versionTag, mainRef],
                             GitCommits.EncodeMessage(tagMessage ?? versionTag),
                             cancellationToken
                         )
@@ -232,6 +253,49 @@ public static partial class GitFlow
         if (!run.Success)
             throw new GitCommandException(run);
         return run.OutputText.Trim();
+    }
+
+    // A merge of refs/heads/<name> would be titled "Merge branch 'refs/heads/<name>'", so the message is the one git
+    // writes for the short name, from git's own formatter (merge.log and merge.suppressDest apply); the formatter
+    // adds "By"/"Via" comment lines that a plain merge leaves out, which stripspace removes. The merge then runs with
+    // --no-log so the log is not appended twice.
+    private static async Task<string> MergeMessageAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        string branch,
+        CancellationToken cancellationToken
+    )
+    {
+        var tip = await ResolveAsync(runner, layout, "refs/heads/" + branch, cancellationToken).ConfigureAwait(false);
+        var formatted = await FilterAsync(
+                runner,
+                layout,
+                ["fmt-merge-msg"],
+                $"{tip}\t\tbranch '{branch}' of .\n",
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+        return await FilterAsync(runner, layout, ["stripspace", "--strip-comments"], formatted, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private static async Task<string> FilterAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        IReadOnlyList<string> arguments,
+        string input,
+        CancellationToken cancellationToken
+    )
+    {
+        var run = await runner
+            .RunAsync(
+                new GitInvocation(layout.CommandDirectory, arguments) { StandardInput = Encoding.UTF8.GetBytes(input) },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+        if (!run.Success)
+            throw new GitCommandException(run);
+        return run.OutputText;
     }
 
     private static async Task<bool> TagExistsAsync(

@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Text;
 using Darkraise.Git.Layout;
 using Darkraise.Git.Signing;
 
@@ -7,28 +8,33 @@ namespace Darkraise.Tests.Git;
 // Git for Windows ships gpg; another git may not, so these tests skip when git's shell cannot run it.
 public sealed class GpgFactAttribute : FactAttribute
 {
-    private static readonly Lazy<bool> Available = new(() =>
+    private static readonly Lazy<string?> SkipReason = new(() =>
     {
         using var environment = new GitTestEnvironment();
+        // Without a /run/user directory (macOS) gpg-agent puts its sockets in the gpg home, and a Unix socket path
+        // is limited to 104 bytes there; the test home under a long $TMPDIR can be deeper than that.
+        var socket = Path.Combine(environment.Home, ".gnupg", "S.gpg-agent.browser");
+        if (!OperatingSystem.IsWindows() && Encoding.UTF8.GetByteCount(socket) > 100)
+            return "The test home is too deep for a gpg-agent socket path.";
         try
         {
             var version = environment
                 .GitAsync(environment.Root, "-c", "alias.darkraise-gpg=!gpg --version", "darkraise-gpg")
                 .GetAwaiter()
                 .GetResult();
-            return version.StartsWith("gpg (GnuPG)", StringComparison.Ordinal);
+            return version.StartsWith("gpg (GnuPG)", StringComparison.Ordinal) ? null : "gpg is not available to git.";
         }
         catch (InvalidOperationException)
         {
-            return false;
+            return "gpg is not available to git.";
         }
     });
 
     public GpgFactAttribute([CallerFilePath] string? sourceFilePath = null, [CallerLineNumber] int sourceLineNumber = -1)
         : base(sourceFilePath, sourceLineNumber)
     {
-        if (!Available.Value)
-            Skip = "gpg is not available to git.";
+        if (SkipReason.Value is { } reason)
+            Skip = reason;
     }
 }
 

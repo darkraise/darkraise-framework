@@ -180,6 +180,19 @@ public sealed class GitSubmodulesTests : IDisposable
     }
 
     [Fact]
+    public async Task Deinit_rejects_a_path_git_would_read_as_every_submodule()
+    {
+        var (_, _, clone) = await BuildNestedAsync();
+        var layout = await LayoutAsync(clone);
+        Assert.True((await GitSubmodules.UpdateAsync(_environment.Runner, layout, [], true, false)).Success);
+
+        foreach (var path in new[] { ".", "libs/..", "libs/lib/..", clone })
+            await Assert.ThrowsAsync<ArgumentException>(() => GitSubmodules.DeinitAsync(_environment.Runner, layout, path, true));
+
+        Assert.Equal(SubmoduleState.Current, Assert.Single(await GitListing.SubmodulesAsync(_environment.Runner, layout)).State);
+    }
+
+    [Fact]
     public async Task Set_url_rewrites_gitmodules_the_config_and_the_submodule_remote()
     {
         var (library, _, clone) = await BuildNestedAsync();

@@ -29,21 +29,25 @@ public sealed class GitPatchesTests : IDisposable
         var two = await _environment.CommitFileAsync(repository, "g.txt", "g\n", "two");
         var three = await _environment.CommitFileAsync(repository, "f.txt", "a\nb\nc\n", "three");
         var layout = await LayoutAsync(repository);
-        var output = Path.Combine(_environment.Root, "patch out");
+        // Paths built from the work tree git resolved, as the ones git prints are (8.3 short names on Windows, /var ->
+        // /private/var on macOS).
+        var workTree = layout.WorkTree!;
+        var output = Path.Combine(Path.GetDirectoryName(workTree)!, "patch out");
+        var ignoreCase = OperatingSystem.IsWindows();
 
         var (result, files) = await GitPatches.FormatAsync(_environment.Runner, layout, [three, one, two, one], output);
 
         Assert.True(result.Success, result.Run.StandardError);
         Assert.Equal(3, files.Count);
         Assert.Equal(new[] { "0001-three.patch", "0002-one.patch", "0003-two.patch" }, files.Select(Path.GetFileName));
-        Assert.All(files, file => Assert.Equal(Path.GetFullPath(output), Path.GetDirectoryName(file), ignoreCase: true));
+        Assert.All(files, file => Assert.Equal(Path.GetFullPath(output), Path.GetDirectoryName(file), ignoreCase));
         Assert.Equal("Subject: [PATCH 1/3] three", Subject(files[0]));
 
         var (single, singleFiles) = await GitPatches.FormatAsync(_environment.Runner, layout, [root], "relative");
 
         Assert.True(single.Success, single.Run.StandardError);
         var patch = Assert.Single(singleFiles);
-        Assert.Equal(Path.Combine(repository, "relative", "0001-root.patch"), patch, ignoreCase: true);
+        Assert.Equal(Path.Combine(workTree, "relative", "0001-root.patch"), patch, ignoreCase);
         Assert.Equal("Subject: [PATCH] root", Subject(patch));
     }
 
@@ -75,6 +79,10 @@ public sealed class GitPatchesTests : IDisposable
         Assert.Empty(none);
         await Assert.ThrowsAsync<ArgumentException>(() => GitPatches.FormatAsync(_environment.Runner, layout, [], output));
         await Assert.ThrowsAsync<ArgumentException>(() => GitPatches.FormatAsync(_environment.Runner, layout, ["--all"], output));
+        await Assert.ThrowsAsync<ArgumentException>(() => GitPatches.FormatAsync(_environment.Runner, layout, ["HEAD"], output));
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            GitPatches.FormatAsync(_environment.Runner, layout, [side + ".." + merge], output)
+        );
     }
 
     // main holds f.txt "a b c"; patch changes b to B on a side branch. With conflicting, main changes b to X first.

@@ -158,6 +158,8 @@ public sealed class GitSigningTests : IDisposable
         Assert.Empty(await GitSigning.ReadAsync(_environment.Runner, layout, []));
         await Assert.ThrowsAsync<ArgumentException>(() => GitSigning.ReadAsync(_environment.Runner, layout, ["--all"]));
         await Assert.ThrowsAsync<ArgumentException>(() => GitSigning.ReadAsync(_environment.Runner, layout, ["a b"]));
+        await Assert.ThrowsAsync<ArgumentException>(() => GitSigning.ReadAsync(_environment.Runner, layout, ["HEAD"]));
+        await Assert.ThrowsAsync<ArgumentException>(() => GitSigning.ReadAsync(_environment.Runner, layout, ["^HEAD"]));
         await Assert.ThrowsAsync<GitCommandException>(() =>
             GitSigning.ReadAsync(_environment.Runner, layout, ["0123456789012345678901234567890123456789"])
         );

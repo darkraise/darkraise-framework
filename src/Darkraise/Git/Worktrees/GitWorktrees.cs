@@ -98,6 +98,7 @@ public static class GitWorktrees
     // HEAD. Removing or pruning such a worktree deletes its HEAD reflog, the last thing that names commits made there,
     // so the host checks this first and offers to create a branch. False for a worktree on a branch. Works for a
     // worktree whose directory is gone; throws ArgumentException for a path that is no worktree of the repository.
+    // Pass WorktreeInfo.Path: git reports resolved paths (no 8.3 short names or symlinks), and they are compared as is.
     public static async Task<bool> HasUnreachableHeadAsync(
         GitRunner runner,
         RepositoryLayout layout,

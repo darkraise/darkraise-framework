@@ -6,7 +6,7 @@ namespace Darkraise.Git.Archiving;
 
 public static class GitArchive
 {
-    // What "git archive --list" prints on git 2.40+; tar.gz and tgz are compressed by git itself.
+    // What "git archive --list" prints on git 2.43.1+; tar.gz and tgz are compressed by git itself.
     internal static readonly string[] Formats = ["zip", "tar", "tar.gz", "tgz"];
 
     // Writes the revision's tree to outputPath (relative paths resolve against layout.CommandDirectory), replacing an
@@ -46,7 +46,15 @@ public static class GitArchive
                 .ConfigureAwait(false);
             if (run.Success)
             {
-                File.Move(temporary, output, overwrite: true);
+                try
+                {
+                    File.Move(temporary, output, overwrite: true);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    var message = $"The archive could not be written to '{output}': {exception.Message}";
+                    return new GitOperationResult(new GitRunResult([], 1, [], message, TimeSpan.Zero), GitErrorKind.Unknown);
+                }
                 moved = true;
             }
             return GitOperationResult.From(run);
