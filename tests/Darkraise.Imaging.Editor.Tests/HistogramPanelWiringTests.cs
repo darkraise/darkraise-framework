@@ -43,6 +43,44 @@ public sealed class HistogramPanelWiringTests
     }
 
     [Fact]
+    public async Task WhileTheChromeHidesThePanel_NothingIsMeasured()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        Assert.True(workspace.Canvas.Analysis.HasFlag(FrameAnalysisRequest.Histogram));
+
+        workspace.ScreenMode = EditorScreenMode.CanvasOnly;
+        Assert.False(workspace.Canvas.Analysis.HasFlag(FrameAnalysisRequest.Histogram));
+
+        workspace.ScreenMode = EditorScreenMode.Standard;
+        Assert.True(workspace.Canvas.Analysis.HasFlag(FrameAnalysisRequest.Histogram));
+
+        workspace.PanelsHidden = true;
+        Assert.False(workspace.Canvas.Analysis.HasFlag(FrameAnalysisRequest.Histogram));
+
+        workspace.PanelsHidden = false;
+        Assert.True(workspace.Canvas.Analysis.HasFlag(FrameAnalysisRequest.Histogram));
+    }
+
+    [Fact]
+    public async Task InIconMode_TheHistogramIsMeasuredOnlyWhileItsFlyoutShows()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        workspace.IconStrip.UseFlyoutOpenerForTest((_, _) => { });
+
+        workspace.ScreenMode = EditorScreenMode.PanelsAsIcons;
+        Assert.False(workspace.Canvas.Analysis.HasFlag(FrameAnalysisRequest.Histogram));
+
+        workspace.IconStrip.Toggle(PanelRegionView.HistogramPanelId);
+        Assert.True(workspace.Canvas.Analysis.HasFlag(FrameAnalysisRequest.Histogram));
+        Assert.True(workspace.IsChecked(CommandId.TogglePanelHistogram));
+
+        workspace.IconStrip.Toggle(PanelRegionView.HistogramPanelId);
+        Assert.False(workspace.Canvas.Analysis.HasFlag(FrameAnalysisRequest.Histogram));
+    }
+
+    [Fact]
     public async Task CollapsingTheGroupIsRemembered()
     {
         await using var h = new EditorTestHost();

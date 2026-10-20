@@ -678,8 +678,12 @@ public sealed class ImageEditorWorkspace : IDisposable
             // A panel is on screen only when BOTH the region and its own group are open — both groups live in
             // ONE DockPane, so a closed pane hides an expanded group just as thoroughly as collapsing it
             // does. Anything reading "is this panel showing?" has to ask both, which is why this is one
-            // named predicate rather than a bare .IsOpen at each call site.
-            bool IsPanelShowing(Collapsible group) => panels.Pane.IsOpen && group.IsOpen;
+            // named predicate rather than a bare .IsOpen at each call site. A suppressed column (canvas-only, icon mode,
+            // panels hidden) shows nothing whatever its pane and groups say, except the one panel the icon strip's
+            // flyout has borrowed.
+            bool IsPanelShowing(Collapsible group) =>
+                ReferenceEquals(iconStrip.OpenGroup, group)
+                || (!panels.PaneSuppressed && panels.Pane.IsOpen && group.IsOpen);
 
             bool IsPanelEnabledAndShowing(CommandId id, Collapsible group) =>
                 EditorFeatureMap.IsEnabled(id, features) && IsPanelShowing(group);
@@ -877,6 +881,9 @@ public sealed class ImageEditorWorkspace : IDisposable
             panels.PropertiesGroup.OpenChanged += OnPropertiesGroupOpenChanged;
             panels.AdjustmentsGroup.OpenChanged += OnAdjustmentsGroupOpenChanged;
             panels.HistogramGroup.OpenChanged += OnHistogramGroupOpenChanged;
+            // Every chrome change ends in UpdatePaneVisibility, which raises ColumnChanged.
+            panels.ColumnChanged += SyncHistogramShowing;
+            iconStrip.OpenPanelChanged += SyncHistogramShowing;
             SyncHistogramShowing();
 
             void OnLayersTabChanged(string tabId)
@@ -898,6 +905,8 @@ public sealed class ImageEditorWorkspace : IDisposable
                 panels.PropertiesGroup.OpenChanged -= OnPropertiesGroupOpenChanged;
                 panels.AdjustmentsGroup.OpenChanged -= OnAdjustmentsGroupOpenChanged;
                 panels.HistogramGroup.OpenChanged -= OnHistogramGroupOpenChanged;
+                panels.ColumnChanged -= SyncHistogramShowing;
+                iconStrip.OpenPanelChanged -= SyncHistogramShowing;
                 if (panels.LayersTabs is { } tabsToDetach)
                     tabsToDetach.ActiveTabChanged -= OnLayersTabChanged;
             });
