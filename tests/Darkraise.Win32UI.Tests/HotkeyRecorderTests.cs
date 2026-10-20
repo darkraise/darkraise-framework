@@ -153,10 +153,7 @@ public class HotkeyRecorderTests
         recorder.KeyDown(KeyK, true, false, false, T0);
         recorder.KeyUp(KeyK, true, false, false);
 
-        Assert.Equal(
-            HotkeyRecordResult.Committed,
-            recorder.KeyDown(KeyS, true, false, false, TimeSpan.FromMilliseconds(atMs))
-        );
+        Assert.Equal(HotkeyRecordResult.Committed, recorder.KeyDown(KeyS, true, false, false, TimeSpan.FromMilliseconds(atMs)));
 
         var first = new KeyChord(KeyK, true, false, false);
         var expected = joins ? new KeySequence(first, new KeyChord(KeyS, true, false, false)) : new KeySequence(first);
