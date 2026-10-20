@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Linq;
+using System.Reflection;
 using Darkraise.Imaging.Editor;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Input;
@@ -522,6 +523,77 @@ public sealed class PanelRegionTests
     }
 
     [Fact]
+    public void Arrange_OnAColumnWithoutLayers_OrdersItsGroups_AndCollapsesHistoryByItsOwnKey()
+    {
+        var features = EditorFeatures.All & ~EditorFeatures.LayersPanel;
+        var region = PanelRegionView.Build(features);
+        var store = StoreWith(l =>
+            l with
+            {
+                Order = [PanelRegionView.ColorPanelId, PanelRegionView.HistoryPanelId],
+                Collapsed = l.Collapsed.SetItem(PanelRegionView.HistoryPanelId, true),
+            }
+        );
+
+        new PanelLayoutController(store, [.. EveryPanel.Where(id => EditorFeatureMap.IsPanelEnabled(id, features))]).Arrange(
+            region
+        );
+
+        Assert.Null(region.LayersTabs);
+        Assert.Equal(
+            ["Develop", "Color", "History"],
+            region.Groups.Children.Cast<Collapsible>().Select(g => g.Title)
+        );
+        Assert.False(region.HistoryGroup.IsOpen);
+        Assert.True(region.ColorGroup.IsOpen);
+    }
+
+    [Fact]
+    public void Arrange_KeepsOutTheGroupsAFeatureLeftOutOfTheColumn_EvenUnderTheFullOrder()
+    {
+        var region = PanelRegionView.Build(EditorFeatures.All & ~EditorFeatures.LayersPanel);
+
+        new PanelLayoutController(new InMemoryEditorSettingsStore(), EveryPanel).Arrange(region);
+
+        Assert.DoesNotContain(region.HistogramGroup, region.Groups.Children);
+        Assert.DoesNotContain(region.LayersGroup, region.Groups.Children);
+        Assert.Equal(
+            ["Develop", "History", "Color"],
+            region.Groups.Children.Cast<Collapsible>().Select(g => g.Title)
+        );
+    }
+
+    [Fact]
+    public void AFeatureFilteredDefaultOrder_DropsSavedPanelsItLacks_AndLeadsWithItsOwnFirstPanel()
+    {
+        var features = EditorFeatures.All & ~EditorFeatures.LayersPanel;
+        // Saved while the Layers feature was on, so it names Layers and the Histogram.
+        var store = StoreWith(l =>
+            l with
+            {
+                Order =
+                [
+                    PanelRegionView.ColorPanelId,
+                    PanelRegionView.LayersPanelId,
+                    PanelRegionView.HistoryPanelId,
+                    PanelRegionView.HistogramPanelId,
+                ],
+            }
+        );
+
+        var layout = new PanelLayoutController(store, [.. EveryPanel.Where(id => EditorFeatureMap.IsPanelEnabled(id, features))]);
+
+        Assert.Equal<string>(
+            [
+                PanelRegionView.DevelopPanelId,
+                PanelRegionView.ColorPanelId,
+                PanelRegionView.HistoryPanelId,
+            ],
+            layout.Order
+        );
+    }
+
+    [Fact]
     public async Task ChoosingATab_IsRemembered()
     {
         await using var h = new EditorTestHost();
@@ -672,6 +744,60 @@ public sealed class PanelRegionTests
         Assert.Equal([PanelRegionView.HistoryPanelId], seen);
         Assert.Equal(PanelRegionView.HistoryPanelId, tabs.ActiveTab);
     }
+
+    [Fact]
+    public void EachTab_OwnsItsCaptionAndTheGapAfterIt()
+    {
+        var strip = PanelRegionView.Build().LayersTabs!.StripForTest;
+        var (layers, history) = PaintedCaptions(strip);
+        float gap = history.X - (layers.X + layers.W);
+
+        Assert.Equal(-1, strip.TabAt(-1f));
+        Assert.Equal(0, strip.TabAt(0f));
+        Assert.Equal(0, strip.TabAt(layers.W + gap / 2));
+        Assert.Equal(1, strip.TabAt(history.X));
+        Assert.Equal(1, strip.TabAt(history.X + history.W + gap / 2));
+        Assert.Equal(-1, strip.TabAt(history.X + history.W + gap));
+    }
+
+    [Fact]
+    public void ALeftPressOnACaption_SelectsItsTab_AndARightPressDoesNot()
+    {
+        var tabs = PanelRegionView.Build().LayersTabs!;
+        var (_, history) = PaintedCaptions(tabs.StripForTest);
+        int onHistory = (int)history.X + 1;
+
+        PressStrip(tabs.StripForTest, MouseButton.Right, onHistory);
+        Assert.Equal(PanelRegionView.LayersPanelId, tabs.ActiveTab);
+
+        PressStrip(tabs.StripForTest, MouseButton.Left, onHistory);
+        Assert.Equal(PanelRegionView.HistoryPanelId, tabs.ActiveTab);
+
+        PressStrip(tabs.StripForTest, MouseButton.Left, -5);
+        Assert.Equal(PanelRegionView.HistoryPanelId, tabs.ActiveTab);
+    }
+
+    // The strip's paint and press handlers are protected; where it paints its captions is where they are.
+    private static (RecordingDrawingContext.Text Layers, RecordingDrawingContext.Text History) PaintedCaptions(
+        PanelTabStrip strip
+    )
+    {
+        var ctx = new RecordingDrawingContext();
+        typeof(PanelTabStrip)
+            .GetMethod(
+                "OnPaintContent",
+                BindingFlags.Instance | BindingFlags.NonPublic,
+                [typeof(Darkraise.Win32UI.Graphics.IDrawingContext), typeof(Rectangle)]
+            )!
+            .Invoke(strip, [ctx, new Rectangle(0, 0, 400, 24)]);
+        Assert.Equal(["LAYERS", "HISTORY"], ctx.Texts.Select(t => t.Value));
+        return (ctx.Texts[0], ctx.Texts[1]);
+    }
+
+    private static void PressStrip(PanelTabStrip strip, MouseButton button, int x) =>
+        typeof(PanelTabStrip)
+            .GetMethod("OnMouseDown", BindingFlags.Instance | BindingFlags.NonPublic, [typeof(MouseButton), typeof(int), typeof(int)])!
+            .Invoke(strip, [button, x, 12]);
 
     [Fact]
     public void TheTabStrip_MeasuresToItsTabs_LeavingTheRestOfTheHeaderToTheHeader()
