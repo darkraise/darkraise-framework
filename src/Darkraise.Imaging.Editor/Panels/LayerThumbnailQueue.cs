@@ -46,6 +46,7 @@ public sealed class LayerThumbnailQueue : IDisposable
         Action<Action>? post = null
     )
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxSize, 1);
         _renderer = renderer;
         _maxSize = maxSize;
         _schedule = schedule ?? DefaultSchedule;
@@ -59,7 +60,11 @@ public sealed class LayerThumbnailQueue : IDisposable
     public int MaxSize
     {
         get => Volatile.Read(ref _maxSize);
-        set => Volatile.Write(ref _maxSize, value);
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            Volatile.Write(ref _maxSize, value);
+        }
     }
 
     public event Action<ThumbnailRequest, ThumbnailBitmap>? Ready;
