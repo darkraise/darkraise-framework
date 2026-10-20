@@ -266,7 +266,7 @@ internal sealed partial class CaptureHarness
     private string[] SelectStates(IReadOnlyList<string> all) =>
         _states.Length == 0 ? [.. all] : [.. all.Where(s => _states.Contains(s, StringComparer.OrdinalIgnoreCase))];
 
-    private static T? FindPart<T>(Control control)
+    internal static T? FindPart<T>(Control control)
         where T : class
     {
         if (control is T part)
@@ -521,7 +521,7 @@ internal sealed partial class CaptureHarness
     // Accepts zero-based indices or page labels (case-insensitive), mixed. A non-empty list that
     // matches nothing yields an empty walk rather than every page, so a typo cannot turn a
     // one-page capture into a seventy-page run.
-    private static int[] ParsePages(string? csv, IReadOnlyList<string> labels)
+    internal static int[] ParsePages(string? csv, IReadOnlyList<string> labels)
     {
         if (string.IsNullOrWhiteSpace(csv))
             return [.. Enumerable.Range(0, labels.Count)];
