@@ -608,6 +608,65 @@ public sealed class DevelopParametersTests
         Assert.Equal(DevelopSections.None, back.DisabledSections);
     }
 
+    [Fact]
+    public async Task AnUnknownSectionNameOnRead_DropsTheRecipeWithAWarning_AndTheDocumentOpens()
+    {
+        using var h = DevelopTestHarness.SingleLayerDocument(64, 64);
+        await h.CommitDevelopAsync(
+            DevelopParameters.Defaults with
+            {
+                Tone = new ToneSettings { ExposureEv = 1 },
+                DisabledSections = DevelopSections.Tone,
+            }
+        );
+        string path = h.TempDfpPath();
+        await h.SaveAsync(path);
+        const string Written = "\"disabledSections\":\"Tone\"";
+        bool found = false;
+        await DevelopTestHarness.RewriteManifestAsync(
+            path,
+            manifest =>
+            {
+                found = manifest.Contains(Written, StringComparison.Ordinal);
+                return manifest.Replace(Written, "\"disabledSections\":\"Future\"", StringComparison.Ordinal);
+            }
+        );
+        Assert.True(found);
+
+        var result = await h.OpenWithWarningsAsync(path);
+
+        Assert.Null(result.Document.CurrentRevision.Develop);
+        var warning = Assert.Single(result.Warnings, w => w.Kind == ImportWarningKind.DevelopSourceMissing);
+        Assert.Contains("unreadable", warning.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnUnknownSectionBit_ReadsWithEveryKnownSectionOn_AndIsWrittenBack()
+    {
+        string written = JsonSerializer.Serialize(
+            DevelopParameters.Defaults with
+            {
+                Tone = new ToneSettings { ExposureEv = 1 },
+                DisabledSections = DevelopSections.Tone,
+            },
+            DevelopJsonContext.Default.DevelopParameters
+        );
+        const string Member = "\"disabledSections\":\"Tone\"";
+        Assert.Contains(Member, written, StringComparison.Ordinal);
+        string Stored = written.Replace(Member, "\"disabledSections\":128", StringComparison.Ordinal);
+
+        var read = JsonSerializer.Deserialize(Stored, DevelopJsonContext.Default.DevelopParameters)!;
+
+        Assert.Equal((DevelopSections)128, read.DisabledSections);
+        Assert.False(read.IsIdentity);
+        Assert.Equal(read.Tone, read.WithoutDisabledSections().Tone);
+        Assert.Contains(
+            "\"disabledSections\":128",
+            JsonSerializer.Serialize(read, DevelopJsonContext.Default.DevelopParameters),
+            StringComparison.Ordinal
+        );
+    }
+
     private static DevelopParameters Styled =>
         DevelopParameters.Defaults with
         {
