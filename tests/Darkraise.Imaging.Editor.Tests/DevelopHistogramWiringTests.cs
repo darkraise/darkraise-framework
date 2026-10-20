@@ -79,7 +79,8 @@ public sealed class DevelopHistogramWiringTests
                     .GetValue(workspace.Canvas)
         )
             ?.GetInvocationList()
-            .Count(d => d.Target is DevelopSessionCoordinator) ?? 0;
+            .Count(d => d.Target is DevelopSessionCoordinator)
+        ?? 0;
 
     [Fact]
     public async Task LeavingDevelop_StopsTheCoordinatorListeningForAnalyses()
