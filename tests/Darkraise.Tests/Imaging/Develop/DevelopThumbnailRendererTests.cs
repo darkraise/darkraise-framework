@@ -11,6 +11,9 @@ namespace Darkraise.Imaging.Tests.Develop;
 
 public sealed class DevelopThumbnailRendererTests
 {
+    private static readonly DevelopSections AllSections = Enum.GetValues<DevelopSections>()
+        .Aggregate(DevelopSections.None, (all, section) => all | section);
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     /// <summary>The corpus body's colour as LibRaw reports it, the same synthetic camera the .dfp raw tests
@@ -274,7 +277,7 @@ public sealed class DevelopThumbnailRendererTests
         var expected = Pixels(await renderer.RenderAsync(keptOnly, 32, Ct));
         var everythingOn = Pixels(await renderer.RenderAsync(all, 32, Ct));
         var untouched = Pixels(await renderer.RenderAsync(DevelopParameters.Defaults, 32, Ct));
-        var everythingOff = Pixels(await renderer.RenderAsync(all with { DisabledSections = (DevelopSections)0x7F }, 32, Ct));
+        var everythingOff = Pixels(await renderer.RenderAsync(all with { DisabledSections = AllSections }, 32, Ct));
 
         Assert.Equal(expected, switched);
         Assert.NotEqual(everythingOn, switched);

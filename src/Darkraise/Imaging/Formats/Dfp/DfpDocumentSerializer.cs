@@ -463,7 +463,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
         "effects",
         // Spec §7.2, omitted at None for the same reason.
         "disabledSections",
-        // Derived, and on the wire since v0.18 -- a get-only property the source generator serialises.
+        // Derived, and on the wire since v0.18 -- an included member whose empty init drops what a read gives it.
         // It is always present in a freshly serialised object, so the splice never reaches it; it is
         // named here so the drift test above holds against what the record actually writes.
         "isIdentity",
