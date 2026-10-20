@@ -1,0 +1,254 @@
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+namespace Darkraise.Win32UI.Tests;
+
+/// <summary>
+/// The tree reports the node under the pointer, not the flat index: a rebuild that keeps the node
+/// is silent, and any scroll under a still pointer reports the row now under it — but not once the
+/// pointer has left.
+/// </summary>
+[Collection("ThemeManager")]
+public class TreeViewHoverTests
+{
+    public TreeViewHoverTests() => ThemeManager.Initialize();
+
+    private static (TreeView Tree, List<TreeNode> Nodes, List<TreeNode?> Events) Tree(int count, int height = 200)
+    {
+        var tree = new TreeView
+        {
+            Width = 240,
+            Height = height,
+            NodeHeight = 20,
+            ShowBorder = false,
+        };
+        var nodes = new List<TreeNode>();
+        for (int i = 0; i < count; i++)
+        {
+            var node = new TreeNode { Text = $"node {i}" };
+            nodes.Add(node);
+            tree.Nodes.Add(node);
+        }
+        tree.RefreshNodes();
+        tree.IsVisualNode = true;
+        tree.ArrangeOverride(new Rectangle(0, 0, 240, height));
+        var events = new List<TreeNode?>();
+        tree.HoveredNodeChanged += events.Add;
+        return (tree, nodes, events);
+    }
+
+    // A tree inside a window with a real router, so IsPointerWithin follows the pointer as it does live.
+    private static (TreeView Tree, InputRouter Router, List<TreeNode?> Events) Routed()
+    {
+        var window = new Window { Width = 400, Height = 400 };
+        var tree = new TreeView
+        {
+            Width = 200,
+            Height = 200,
+            NodeHeight = 28,
+            ShowBorder = false,
+        };
+        for (int i = 0; i < 40; i++)
+            tree.Nodes.Add(new TreeNode { Text = $"node {i}" });
+        tree.RefreshNodes();
+        window.Add(tree);
+        tree.IsVisualNode = true;
+        tree.ArrangeOverride(new Rectangle(0, 0, 200, 200));
+        var events = new List<TreeNode?>();
+        tree.HoveredNodeChanged += events.Add;
+        return (tree, new InputRouter(window), events);
+    }
+
+    // At least one tick: a scroll that snaps rather than eases still reports on the next frame.
+    private static void Settle(TreeView tree, SmoothScrollerClock clock)
+    {
+        int frames = 0;
+        do
+        {
+            clock.Advance(16);
+            ((IFrameTickable)tree).OnFrameTick(16);
+        } while (tree.IsScrollAnimatingForTest && ++frames < 400);
+    }
+
+    [Fact]
+    public void MovingOntoRows_RaisesOncePerNode()
+    {
+        var (tree, nodes, events) = Tree(3);
+
+        tree.OnMouseMove(60, 5);
+        tree.OnMouseMove(80, 12);
+        tree.OnMouseMove(60, 25);
+
+        Assert.Equal([nodes[0], nodes[1]], events);
+    }
+
+    [Fact]
+    public void MovingBelowTheLastRow_RaisesNull()
+    {
+        var (tree, nodes, events) = Tree(2);
+
+        tree.OnMouseMove(60, 5);
+        tree.OnMouseMove(60, 150);
+
+        Assert.Equal([nodes[0], null], events);
+    }
+
+    [Fact]
+    public void Leaving_RaisesNull_OnlyWhenARowWasHovered()
+    {
+        var (tree, nodes, events) = Tree(2);
+
+        tree.OnMouseLeave();
+        tree.OnMouseMove(60, 5);
+        tree.OnMouseLeave();
+
+        Assert.Equal([nodes[0], null], events);
+    }
+
+    [Fact]
+    public void RebuildKeepingTheHoveredNode_IsSilent()
+    {
+        var (tree, nodes, events) = Tree(3);
+        tree.OnMouseMove(60, 25);
+
+        tree.RefreshNodes();
+
+        Assert.Equal([nodes[1]], events);
+        Assert.Equal(1, tree.HoveredIndexForTest);
+    }
+
+    [Fact]
+    public void RebuildMovingTheHoveredNode_FollowsIt()
+    {
+        var (tree, nodes, events) = Tree(3);
+        tree.OnMouseMove(60, 25);
+
+        tree.Nodes.RemoveAt(0);
+        tree.RefreshNodes();
+
+        Assert.Equal([nodes[1]], events);
+        Assert.Equal(0, tree.HoveredIndexForTest);
+    }
+
+    [Fact]
+    public void RebuildRemovingTheHoveredNode_RaisesNull()
+    {
+        var (tree, nodes, events) = Tree(3);
+        tree.OnMouseMove(60, 25);
+
+        tree.Nodes.Remove(nodes[1]);
+        tree.RefreshNodes();
+
+        Assert.Equal([nodes[1], null], events);
+        Assert.Equal(-1, tree.HoveredIndexForTest);
+    }
+
+    [Fact]
+    public void RowBounds_IsTheRowInControlCoordinates()
+    {
+        var (tree, nodes, _) = Tree(3);
+
+        Assert.Equal(new Rectangle(0, 40, 240, 20), tree.RowBounds(nodes[2]));
+    }
+
+    [Fact]
+    public void RowBounds_IsTheWholeRowForAPartlyVisibleRow()
+    {
+        var (tree, nodes, _) = Tree(40, height: 110);
+
+        Assert.Equal(new Rectangle(0, 100, 240, 20), tree.RowBounds(nodes[5]));
+        Assert.Null(tree.RowBounds(nodes[6]));
+    }
+
+    [Fact]
+    public void RowBounds_IsNullForACollapsedChild()
+    {
+        var (tree, nodes, _) = Tree(2);
+        var child = new TreeNode { Text = "child" };
+        nodes[0].Children.Add(child);
+        tree.RefreshNodes();
+
+        Assert.Null(tree.RowBounds(child));
+    }
+
+    [Fact]
+    public void RowBounds_IsNullForARowDepartingInACollapseSlide()
+    {
+        var (tree, folder) = TreeViewRevealTests.Build(expanded: true);
+        var child = folder.Children[0];
+        Assert.NotNull(tree.RowBounds(child));
+
+        tree.ToggleNodeForTest(folder);
+        TreeViewRevealTests.Tick(tree, 1f);
+
+        Assert.True(tree.IsRevealLiveForTest);
+        Assert.Null(tree.RowBounds(child));
+    }
+
+    [Fact]
+    public void RowBounds_FollowsTheScrollOffset()
+    {
+        using var clock = new SmoothScrollerClock();
+        var (tree, nodes, _) = Tree(40, height: 100);
+
+        Assert.True(((IScrollable)tree).HandleScroll(-NativeConstants.WHEEL_DELTA, false));
+        Settle(tree, clock);
+
+        int offset = tree.ScrollOffsetForTest;
+        Assert.True(offset >= 20);
+        Assert.Null(tree.RowBounds(nodes[0]));
+        Assert.Equal(new Rectangle(0, 5 * 20 - offset, 240, 20), tree.RowBounds(nodes[5]));
+        Assert.Null(tree.RowBounds(nodes[39]));
+    }
+
+    [Fact]
+    public void WheelScroll_ReportsTheRowUnderTheStillPointer()
+    {
+        using var clock = new SmoothScrollerClock();
+        var (tree, router, events) = Routed();
+        router.HandleMouseMove(100, 20);
+        Assert.Same(tree.Nodes[0], Assert.Single(events));
+
+        Assert.True(((IScrollable)tree).HandleScroll(-NativeConstants.WHEEL_DELTA, false));
+        Settle(tree, clock);
+
+        Assert.False(tree.IsScrollAnimatingForTest);
+        int expected = (20 + tree.ScrollOffsetForTest) / 28;
+        Assert.True(expected > 0);
+        Assert.Same(tree.Nodes[expected], events[^1]);
+    }
+
+    [Fact]
+    public void ProgrammaticScroll_ReportsTheRowUnderTheStillPointer()
+    {
+        using var clock = new SmoothScrollerClock();
+        var (tree, router, events) = Routed();
+        router.HandleMouseMove(100, 20);
+
+        tree.ScrollIntoView(tree.Nodes[39]);
+        Settle(tree, clock);
+
+        int expected = (20 + tree.ScrollOffsetForTest) / 28;
+        Assert.True(expected > 0);
+        Assert.Same(tree.Nodes[expected], events[^1]);
+    }
+
+    [Fact]
+    public void ScrollAfterThePointerLeft_RaisesNothing()
+    {
+        using var clock = new SmoothScrollerClock();
+        var (tree, router, events) = Routed();
+        router.HandleMouseMove(100, 20);
+        router.HandleMouseMove(300, 300);
+        Assert.Equal([tree.Nodes[0], null], events);
+
+        Assert.True(((IScrollable)tree).HandleScroll(-NativeConstants.WHEEL_DELTA, false));
+        Settle(tree, clock);
+
+        Assert.True(tree.ScrollOffsetForTest > 0);
+        Assert.Equal([tree.Nodes[0], null], events);
+    }
+}
