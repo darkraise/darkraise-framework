@@ -6,7 +6,7 @@ using Color = Darkraise.Win32UI.Graphics.Color;
 
 /// <summary>
 /// An <see cref="IDrawingContext"/> that records every <see cref="FillRectangle"/>, <see cref="DrawRectangle(float, float, float, float, Color, float)"/>,
-/// <see cref="DrawText"/>, <see cref="FillPath"/>, <see cref="StrokePath"/>, <see cref="FillRoundedRect"/>, <see cref="DrawBoxShadow"/> and <see cref="DrawLine"/> call and otherwise draws nothing, mirroring <see cref="HeadlessDrawingContext"/>'s "no device in a unit
+/// <see cref="DrawText"/>, <see cref="FillPath"/>, <see cref="StrokePath"/>, <see cref="FillRoundedRect"/>, <see cref="DrawBoxShadow"/>, <see cref="DrawLine"/> and <see cref="SetClipRoundedRect"/> call and otherwise draws nothing, mirroring <see cref="HeadlessDrawingContext"/>'s "no device in a unit
 /// test" reasoning. <see cref="HistogramPainter"/> is pure and only ever fills rectangles, and the compare
 /// badge only ever fills a rounded rect and draws its caption, so recording those two members is enough to
 /// assert what either painted without a real Direct2D/GDI+ backend.
@@ -32,6 +32,8 @@ public sealed class RecordingDrawingContext : IDrawingContext
     public sealed record Ellipse(float X, float Y, float W, float H, Color Color, float Thickness, bool Filled);
 
     public sealed record Image(byte[] Pixels, int Width, int Height, float X, float Y, float W, float H);
+
+    public sealed record RoundedClip(float X, float Y, float W, float H, CornerRadius Radius);
 
     public sealed record Checkerboard(
         float X,
@@ -73,6 +75,8 @@ public sealed class RecordingDrawingContext : IDrawingContext
     public List<Line> Lines { get; } = [];
 
     public List<Text> Texts { get; } = [];
+
+    public List<RoundedClip> RoundedClips { get; } = [];
 
     /// <summary>Every opacity pushed, in order.</summary>
     public List<float> OpacityPushes { get; } = [];
@@ -205,6 +209,9 @@ public sealed class RecordingDrawingContext : IDrawingContext
     public void RestoreState(uint state) { }
 
     public void SetClip(int x, int y, int w, int h) { }
+
+    public void SetClipRoundedRect(float x, float y, float w, float h, CornerRadius radius) =>
+        Record(RoundedClips, new RoundedClip(x, y, w, h, radius));
 
     public void ResetClip() { }
 
