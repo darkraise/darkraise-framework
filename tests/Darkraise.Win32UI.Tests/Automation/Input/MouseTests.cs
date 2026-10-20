@@ -79,7 +79,7 @@ public class MouseInputTests
     }
 
     [Fact]
-    public void ClickEx_X1_UsesTheXButtonData()
+    public void ClickWith_X1_UsesTheXButtonData()
     {
         using var sink = new RecordingInputSink();
         Mouse.ClickWith(MouseButton.X1, 5, 6);
