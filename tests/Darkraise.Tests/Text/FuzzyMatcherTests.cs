@@ -77,6 +77,16 @@ public class FuzzyMatcherTests
     }
 
     [Fact]
+    public void ASurrogatePairMatchesAsItsTwoUnits()
+    {
+        var match = FuzzyMatcher.Match("😀", "a😀b");
+
+        Assert.NotNull(match);
+        Assert.Equal([new MatchSpan(1, 2)], match.Spans);
+        Assert.Null(FuzzyMatcher.Match("😀", "a😁b"));
+    }
+
+    [Fact]
     public void SameInputsGiveTheSameResult()
     {
         var first = FuzzyMatcher.Match("ofl", "Open folder listing")!;

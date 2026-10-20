@@ -402,6 +402,20 @@ public class RangeSliderTests
     }
 
     [Fact]
+    public void APressOnAZeroRangeGrabsTheLowThumb()
+    {
+        var slider = new RangeSlider { Min = 50, Max = 50 };
+        slider.ArrangeOverride(new Rectangle(0, 0, 216, 32));
+        slider.OnKeyDown(VirtualKeys.Tab); // focus the high thumb, so only the press can move focus back
+        Assert.False(slider.WantsTabKey);
+
+        slider.OnMouseDown(MouseButton.Left, 150, 16);
+
+        Assert.True(slider.WantsTabKey); // the press grabbed, and so focused, the low thumb
+        slider.OnMouseUp(MouseButton.Left, 150, 16);
+    }
+
+    [Fact]
     public void StepZeroKeepsUnroundedValues_KeysStepAHundredthOfTheRange_AndDrawsNoTicks()
     {
         var slider = new RangeSlider
