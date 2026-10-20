@@ -578,10 +578,12 @@ public class SegmentedControl : Control
         // wide as the widest item. Horizontal: segments share the width equally, so to keep the widest
         // label from clipping, min-content is maxItemWidth * count. Report that unclamped — a container
         // must cover its content even when the parent offers less (it overflows rather than clips).
+        // An explicit Width replaces the content width on both orientations, and no height reads it.
+        int itemW = HasExplicitWidth ? 0 : MaxItemWidth(fontSize);
         var content =
             Orientation == Orientation.Vertical
-                ? new Size(MaxItemWidth(fontSize), segSize * _items.Count)
-                : new Size(MaxItemWidth(fontSize) * _items.Count, segSize);
+                ? new Size(itemW, segSize * _items.Count)
+                : new Size(itemW * _items.Count, segSize);
         var box = InflateByBoxInsets(content);
         return new Size(HasExplicitWidth ? AuthoredWidth : box.Width, HasExplicitHeight ? AuthoredHeight : box.Height);
     }
