@@ -1,4 +1,5 @@
 // tests/Darkraise.Imaging.Editor.Tests/Canvas/CanvasHostViewTests.cs
+using System.Reflection;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
@@ -38,11 +39,13 @@ public sealed class CanvasHostViewTests
         int inset = ThemeManager.Current.SpacingMd;
         host.OverlayLayout.SetPosition(capsule, right: inset, bottom: inset);
 
-        var size = capsule.Measure(new Size(1000, 700));
         host.OverlayLayout.Arrange(host.Overlay.Children, new Rectangle(0, 0, 1000, 700), Padding.Zero);
 
-        Assert.Equal(1000 - inset - size.Width, capsule.X);
-        Assert.Equal(700 - inset - size.Height, capsule.Y);
+        // One row of four square buttons and the two-button-wide percentage: an empty or stacked capsule fails here.
+        Assert.InRange(capsule.Width, 6 * EditorMetrics.IconButton, 1000);
+        Assert.InRange(capsule.Height, EditorMetrics.IconButton, (2 * EditorMetrics.IconButton) - 1);
+        Assert.Equal(1000 - inset, capsule.X + capsule.Width);
+        Assert.Equal(700 - inset, capsule.Y + capsule.Height);
         Assert.True(capsule.IsHitTestVisible);
     }
 
@@ -72,6 +75,8 @@ public sealed class CanvasHostViewTests
     [Theory]
     [InlineData(45.8333, "45.8%")]
     [InlineData(12.5, "12.5%")]
+    [InlineData(99.94, "99.9%")]
+    [InlineData(99.95, "100%")]
     [InlineData(100.0, "100%")]
     [InlineData(1600.0, "1600%")]
     public void ThePercentage_HasOneDecimalBelowAHundred(double percent, string text)
@@ -95,5 +100,30 @@ public sealed class CanvasHostViewTests
         Assert.Equal((surface.R, surface.G, surface.B), (plate.R, plate.G, plate.B));
         Assert.True(plate.A is > 0 and < 255);
         Assert.True(capsule.ShowBorder);
+    }
+
+    [Fact]
+    public void ThePlate_FollowsATheme_Change()
+    {
+        using var capsule = NewCapsule([]);
+        var inDark = Assert.IsType<Darkraise.Win32UI.Graphics.Color>(capsule.BackgroundColor);
+
+        ThemeManager.SetTheme(AppTheme.Light);
+        try
+        {
+            // A visual node is not subscribed to the theme; its host window walks the tree with this call.
+            typeof(Control)
+                .GetMethod("OnThemeChanged", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(capsule, null);
+
+            var surface = ThemeManager.Current.SurfaceOverlay;
+            var plate = Assert.IsType<Darkraise.Win32UI.Graphics.Color>(capsule.BackgroundColor);
+            Assert.Equal((surface.R, surface.G, surface.B, inDark.A), (plate.R, plate.G, plate.B, plate.A));
+            Assert.NotEqual((inDark.R, inDark.G, inDark.B), (plate.R, plate.G, plate.B));
+        }
+        finally
+        {
+            ThemeManager.SetTheme(AppTheme.Dark);
+        }
     }
 }
