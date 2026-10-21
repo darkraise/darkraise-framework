@@ -119,7 +119,9 @@ internal static partial class ImageEditorSurfacesDemo
         private readonly Collapsible[] _groups;
         private readonly bool[] _initiallyOpen;
         private readonly bool _paneInitiallyOpen;
-        private bool _addedCurvesLayer;
+
+        // The history position before the Curves state added its layer; null while that state has added none.
+        private int? _beforeCurvesLayer;
         private bool _addedStroke;
         private (CanvasViewState View, bool WasFit)? _viewBaseline;
         private bool _entering;
@@ -199,11 +201,12 @@ internal static partial class ImageEditorSurfacesDemo
             CloseDialogs(_run.Window);
             var workspace = _run.Workspace;
             _brushBaseline ??= BrushSnapshot();
-            // The Curves state's layer is taken back out, so every other state shows the sample as it opened.
-            if (_addedCurvesLayer)
+            // The Curves state's layer is taken back out, so every other state shows the sample as it opened. Edits made
+            // on it since (a Reset, a delete with the bin) are undone too: one Undo would only reverse the latest of them.
+            if (_beforeCurvesLayer is { } before)
             {
-                _addedCurvesLayer = false;
-                await workspace.Commands.InvokeAsync(CommandId.Undo);
+                _beforeCurvesLayer = null;
+                await UndoBackToAsync(before);
             }
             await ResetViewStateAsync();
             if (!DevelopStates.Contains(state) && workspace.DevelopSessions.IsInSession)
@@ -234,8 +237,8 @@ internal static partial class ImageEditorSurfacesDemo
                     ShowPanel(parts[1]);
                     break;
                 case "properties":
+                    _beforeCurvesLayer = HistoryIndex();
                     await workspace.Commands.InvokeAsync(CommandId.NewAdjustmentCurves);
-                    _addedCurvesLayer = true;
                     ShowOnly(_groups[Array.IndexOf(PanelNames, "Properties")]);
                     break;
                 default:
@@ -537,6 +540,18 @@ internal static partial class ImageEditorSurfacesDemo
             }
             _viewBaseline = null;
             SelectTopLayer();
+        }
+
+        private int HistoryIndex() => _run.Workspace.ActiveDocument!.Surface.History.Snapshot.CurrentIndex;
+
+        private async Task UndoBackToAsync(int index)
+        {
+            for (int at = HistoryIndex(); at > index; at = HistoryIndex())
+            {
+                await _run.Workspace.Commands.InvokeAsync(CommandId.Undo);
+                if (HistoryIndex() >= at)
+                    break;
+            }
         }
 
         // Undoing the Curves layer empties the layer selection, and only a document activation would restore it.
