@@ -386,7 +386,10 @@ size, radius, weight, and duration it paints resolves from a token or a §3.6 ru
 the `DRUI020` analyzer (in `Darkraise.Win32UI.Generators`, scoped to `Controls/**` + `Builder/**`), which flags
 integer-literal colours, string font-families, and numeric literals in radius / padding / gap / weight / size /
 duration positions, with a `[ThemeExempt("reason")]` escape hatch for the legitimate exceptions (1px hairline, 0.5px
-snap, focus geometry, gradient / premultiply math, transparent endpoints).
+snap, focus geometry, gradient / premultiply math, transparent endpoints). A consumer project opts in to the same
+analysis of its own code by setting `DarkraiseThemeLiteralAnalysis=true` and importing
+`src/Darkraise.Win32UI.Generators/Darkraise.ThemeLiteralAnalysis.props`; every file of that project is then analyzed,
+at warning severity unless its own `.editorconfig` raises `DRUI020`.
 
 ## 13. Layout & render contract
 
