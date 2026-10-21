@@ -372,7 +372,8 @@ internal sealed class RenderDirector : IDisposable
     // A 16 bpc document composites at eight bytes to the pixel while the frame is fixed at four
     // (FramePool.Resize), so a wide tile is NARROWED here rather than truncated: taking the pixel's
     // first four bytes would hand the canvas [B_lo, B_hi, G_lo, G_hi] to read as B, G, R and A, which
-    // paints a real photograph as magenta at an alpha its own green channel dictates.
+    // paints a real photograph as magenta at an alpha its own green channel dictates. The composite is
+    // straight alpha and the frame premultiplied, so each pixel is multiplied through once it lands.
     private static void BlitTile(
         ReadOnlySpan<byte> tile,
         TileIndex t,
@@ -430,6 +431,9 @@ internal sealed class RenderDirector : IDisposable
                 else
                     for (int b = 0; b < copyBytes; b++)
                         buffer[dst + b] = tile[src + b];
+                if (copyBytes == outBpp && buffer[dst + 3] is var alpha and < 255)
+                    for (int b = 0; b < 3; b++)
+                        buffer[dst + b] = (byte)(((buffer[dst + b] * alpha) + 127) / 255);
             }
         }
     }
