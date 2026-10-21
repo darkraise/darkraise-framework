@@ -520,4 +520,25 @@ public class MenuPopupScrollTests
         Assert.Equal(popup.MaxScrollForTest, popup.ScrollOffsetForTest);
         Assert.Equal(items.Count - 1, popup.IndexFromYForTest(height - 2)); // the last row sits on the bottom border
     }
+
+    [Fact]
+    public void ADensityChange_ClampsTheScrollOffsetToTheShorterRows()
+    {
+        var popup = Tall(100);
+        popup.ScrollToForTest(int.MaxValue);
+        int before = popup.ScrollOffsetForTest;
+        try
+        {
+            ThemeManager.SetDensity(Density.Compact);
+
+            popup.OnThemeChanged();
+
+            Assert.True(popup.MaxScrollForTest < before, "the shorter rows must shrink the scrollable range");
+            Assert.Equal(popup.MaxScrollForTest, popup.ScrollOffsetForTest);
+        }
+        finally
+        {
+            ThemeManager.SetDensity(Density.Comfortable);
+        }
+    }
 }
