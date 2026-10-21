@@ -19,6 +19,26 @@ public sealed class TextPromptDialogTests
     }
 
     [Fact]
+    public void AnEmptyStartingName_ShowsNoMessageUntilTheTextIsEdited()
+    {
+        var vm = Vm();
+        Assert.Null(vm.ShownError);
+
+        vm.Text = "a";
+        vm.Text = "";
+
+        Assert.Equal("A preset needs a name.", vm.ShownError);
+    }
+
+    [Fact]
+    public void APrefilledInvalidName_ShowsItsErrorAtOnce()
+    {
+        var vm = new TextPromptDialogViewModel("Rename", "Name", "a/b", _ => "A preset name cannot contain /");
+
+        Assert.Equal("A preset name cannot contain /", vm.ShownError);
+    }
+
+    [Fact]
     public void AValidName_CanBeAccepted()
     {
         var vm = Vm();
@@ -77,6 +97,18 @@ public sealed class TextPromptDialogTests
         Assert.Same(ok, dialog.DefaultButton);
         Assert.False(ok.Enabled);
     }
+
+    [Fact]
+    public void AnEmptyPrompt_OpensWithoutAnErrorLine()
+    {
+        using var window = new Window();
+        var (_, dialog) = Open(window, "", s => string.IsNullOrWhiteSpace(s) ? "Enter a name." : null);
+
+        Assert.DoesNotContain(Descendants(dialog).OfType<Label>(), l => l.Text == "Enter a name.");
+    }
+
+    private static IEnumerable<Control> Descendants(Control root) =>
+        root is ContainerControl container ? container.Children.SelectMany(Descendants).Prepend(root) : [root];
 
     [Fact]
     public void OptionsStartFromWhatTheCallerSupplied()
