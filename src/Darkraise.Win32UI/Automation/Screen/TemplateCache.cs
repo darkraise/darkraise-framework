@@ -34,18 +34,28 @@ internal sealed class TemplateStore(Func<string, ImageData> load, int capacity)
 {
     sealed record Entry(string Path, DateTime LastWriteUtc, ImageData Image);
 
+    // A decode in progress of one version of a file; every caller asking for that version waits on it.
+    sealed record Pending(DateTime LastWriteUtc, Lazy<ImageData> Image);
+
     readonly Lock _lock = new();
     readonly Dictionary<string, LinkedListNode<Entry>> _entries = new(StringComparer.OrdinalIgnoreCase);
     readonly LinkedList<Entry> _recent = new();
+    readonly Dictionary<string, Pending> _pending = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Called by a caller about to wait for another caller's decode of the same file version.</summary>
+    internal Action? WaitingForAnotherDecode { get; set; }
 
     public ImageData Get(string fullPath)
     {
         ArgumentNullException.ThrowIfNull(fullPath);
         var requested = Path.GetFullPath(fullPath);
+        string path;
+        Pending pending;
+        bool joined;
         lock (_lock)
         {
             // Read under the lock, so a caller that saw an older time cannot replace an entry decoded for a newer one.
-            var (path, lastWriteUtc) = Identify(requested);
+            (path, var lastWriteUtc) = Identify(requested);
             if (_entries.TryGetValue(path, out var node))
             {
                 _recent.Remove(node);
@@ -56,18 +66,68 @@ internal sealed class TemplateStore(Func<string, ImageData> load, int capacity)
                 }
                 _entries.Remove(path);
             }
-
-            var image = load(path);
-            TemplateMatcher.Freeze(image);
-            _entries[path] = _recent.AddFirst(new Entry(path, lastWriteUtc, image));
-            while (_entries.Count > capacity)
+            joined = _pending.TryGetValue(path, out var current) && current.LastWriteUtc == lastWriteUtc;
+            if (joined)
             {
-                var oldest = _recent.Last!;
-                _recent.RemoveLast();
-                _entries.Remove(oldest.Value.Path);
+                pending = current!;
             }
-            return image;
+            else
+            {
+                var file = path;
+                pending = new Pending(
+                    lastWriteUtc,
+                    new Lazy<ImageData>(() => Decode(file), LazyThreadSafetyMode.ExecutionAndPublication)
+                );
+                _pending[path] = pending;
+            }
         }
+        if (joined)
+            WaitingForAnotherDecode?.Invoke();
+
+        // Decoded outside the lock, so a large image holds up only the callers that want that same file.
+        ImageData image;
+        try
+        {
+            image = pending.Image.Value;
+        }
+        catch
+        {
+            lock (_lock)
+                RemovePending(path, pending);
+            throw;
+        }
+        lock (_lock)
+        {
+            // A decode of a newer version, or Clear, replaced this one: its image still answers this caller, not the cache.
+            if (RemovePending(path, pending))
+            {
+                if (_entries.Remove(path, out var stale))
+                    _recent.Remove(stale);
+                _entries[path] = _recent.AddFirst(new Entry(path, pending.LastWriteUtc, image));
+                while (_entries.Count > capacity)
+                {
+                    var oldest = _recent.Last!;
+                    _recent.RemoveLast();
+                    _entries.Remove(oldest.Value.Path);
+                }
+            }
+        }
+        return image;
+    }
+
+    ImageData Decode(string path)
+    {
+        var image = load(path);
+        TemplateMatcher.Freeze(image);
+        return image;
+    }
+
+    bool RemovePending(string path, Pending pending)
+    {
+        if (!_pending.TryGetValue(path, out var current) || !ReferenceEquals(current, pending))
+            return false;
+        _pending.Remove(path);
+        return true;
     }
 
     // The file a path names and its last-write time, both read through one handle, so a link reports its target.
@@ -110,6 +170,7 @@ internal sealed class TemplateStore(Func<string, ImageData> load, int capacity)
         {
             _entries.Clear();
             _recent.Clear();
+            _pending.Clear();
         }
     }
 
