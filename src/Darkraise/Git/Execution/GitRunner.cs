@@ -52,6 +52,14 @@ public sealed class GitRunner(GitExecutable git, GitRunnerOptions? options = nul
     private GitProcess StartCore(GitInvocation invocation, bool reportCompletion, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(invocation);
+        if (invocation.StandardInput is not null && invocation.StandardInputStream is not null)
+            throw new ArgumentException("Set StandardInput or StandardInputStream, not both.", nameof(invocation));
+        if (invocation.Timeout is { } timeout && (timeout <= TimeSpan.Zero || timeout > GitProcess.MaxTimeout))
+            throw new ArgumentOutOfRangeException(
+                nameof(invocation),
+                timeout,
+                "A git timeout must be positive and at most 49.7 days."
+            );
 
         var operationId = invocation.OperationId ?? Guid.NewGuid().ToString("N");
         var arguments = GitEnvironment.BuildArguments(invocation.Arguments, invocation.IsRead, Options.Isolation);
@@ -140,6 +148,13 @@ internal static class GitRunNotifier
 
 public sealed class GitProcess : IAsyncDisposable
 {
+    // The longest timer CancellationTokenSource accepts; validated before git starts, so a bad value cannot strand a
+    // started process.
+    internal static readonly TimeSpan MaxTimeout = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
+
+    // How long a finished run waits for its input copy: a source that ignores cancellation can block its read forever.
+    private static readonly TimeSpan InputGrace = TimeSpan.FromSeconds(1);
+
     private readonly Process _process;
     private readonly IGitProcessScope _scope;
     private readonly IReadOnlyList<string> _arguments;
@@ -147,6 +162,11 @@ public sealed class GitProcess : IAsyncDisposable
     private readonly IGitRunObserver? _observer;
     private readonly bool _reportOnCompletion;
     private readonly CancellationTokenRegistration _cancellation;
+    private readonly CancellationTokenSource? _timeout;
+    private readonly CancellationTokenRegistration _timeoutRegistration;
+    private readonly CancellationTokenSource _inputStop = new();
+    private volatile bool _timedOut;
+    private volatile bool _inputFailed;
     private int _reported;
     private volatile bool _abandoned;
     private int? _exitCode;
@@ -173,6 +193,11 @@ public sealed class GitProcess : IAsyncDisposable
         _reportOnCompletion = reportOnCompletion;
         StandardOutput = process.StandardOutput.BaseStream;
         _cancellation = cancellationToken.Register(static state => ((GitProcess)state!).Terminate(), this);
+        if (invocation.Timeout is { } timeout)
+        {
+            _timeout = new CancellationTokenSource(timeout);
+            _timeoutRegistration = _timeout.Token.Register(static state => ((GitProcess)state!).OnTimeout(), this);
+        }
         Completion = CompleteAsync(invocation, cancellationToken);
     }
 
@@ -263,6 +288,7 @@ public sealed class GitProcess : IAsyncDisposable
         {
             _scope.Dispose();
             _process.Dispose();
+            _inputStop.Dispose();
         }
     }
 
@@ -281,6 +307,16 @@ public sealed class GitProcess : IAsyncDisposable
     {
         KillTree(_process);
         _scope.Terminate();
+    }
+
+    // A git that already exited keeps its own result; only a running one has timed out. A git that exits by itself
+    // between the HasExited check and the kill is still reported as timed out: the window is a few instructions wide.
+    private void OnTimeout()
+    {
+        if (_process.HasExited)
+            return;
+        _timedOut = true;
+        Terminate();
     }
 
     private static void KillTree(Process process)
@@ -310,33 +346,65 @@ public sealed class GitProcess : IAsyncDisposable
         // Anonymous pipes are synchronous handles, so these loops run on the thread pool rather than
         // inside the constructor, where a full pipe would block Start().
         // Not the run's token: a token cancelled before these start would skip the drain Completion promises.
-        var input = Task.Run(() => WriteInputAsync(invocation.StandardInput), CancellationToken.None);
+        var input = Task.Run(
+            () =>
+                invocation.StandardInputStream is { } source ? CopyInputAsync(source) : WriteInputAsync(invocation.StandardInput),
+            CancellationToken.None
+        );
         var error = Task.Run(() => ReadErrorAsync(invocation.Progress), CancellationToken.None);
 
         await _process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+        // Disposing the registration waits for a timeout callback already running, so _timedOut is final below.
+        _timeoutRegistration.Dispose();
+        _timeout?.Dispose();
+        _inputStop.Cancel();
         var (standardError, observerFailure) = await error.ConfigureAwait(false);
-        await input.ConfigureAwait(false);
+        var stopped = cancellationToken.IsCancellationRequested || _abandoned || _timedOut;
+        var inputFailure = await InputOutcomeAsync(input, stopped).ConfigureAwait(false);
 
         _duration = stopwatch.Elapsed;
         _standardError = standardError;
-        _cancelled = cancellationToken.IsCancellationRequested || _abandoned;
+        // A run the runner killed because its input failed has no exit code of its own either.
+        _cancelled = stopped || _inputFailed;
         _exitCode = _cancelled ? null : _process.ExitCode;
         if (_reportOnCompletion)
             ReportCompleted(null);
 
         if (observerFailure is not null)
             ExceptionDispatchInfo.Throw(observerFailure);
+        if (inputFailure is not null)
+            ExceptionDispatchInfo.Throw(inputFailure);
         cancellationToken.ThrowIfCancellationRequested();
+        if (_timedOut)
+            throw new TimeoutException($"git {string.Join(' ', _arguments)} did not finish within {invocation.Timeout}.");
         return new GitRunResult(_arguments, _process.ExitCode, [], standardError, _duration) { OperationId = _operationId };
     }
 
-    private async Task WriteInputAsync(ReadOnlyMemory<byte>? input)
+    // After git has exited the input copy gets a short grace, and none when the run was stopped: a source that ignores
+    // its CancellationToken (a synchronous FileStream, an anonymous pipe, console input) can block its read forever.
+    // An abandoned copy ends whenever its read returns; its fault is observed so it never goes unobserved.
+    private static async Task<Exception?> InputOutcomeAsync(Task<Exception?> input, bool stopped)
     {
-        var stream = _process.StandardInput.BaseStream;
+        if (!input.IsCompleted && !stopped)
+            await Task.WhenAny(input, Task.Delay(InputGrace)).ConfigureAwait(false);
+        if (input.IsCompleted)
+            return await input.ConfigureAwait(false);
+        _ = input.ContinueWith(
+            static task => _ = task.Exception,
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default
+        );
+        return null;
+    }
+
+    private async Task<Exception?> WriteInputAsync(ReadOnlyMemory<byte>? input)
+    {
+        var writer = _process.StandardInput;
         try
         {
             if (input is { IsEmpty: false } bytes)
-                await stream.WriteAsync(bytes).ConfigureAwait(false);
+                await writer.BaseStream.WriteAsync(bytes).ConfigureAwait(false);
         }
         catch (IOException)
         {
@@ -344,14 +412,71 @@ public sealed class GitProcess : IAsyncDisposable
         }
         finally
         {
-            try
+            CloseInput(writer);
+        }
+        return null;
+    }
+
+    // Returns the source's failure, if any. A failing source kills git and waits for it to exit before stdin is
+    // closed: git that saw EOF first would take the bytes read so far as the whole input.
+    private async Task<Exception?> CopyInputAsync(Stream source)
+    {
+        var writer = _process.StandardInput;
+        var buffer = new byte[81920];
+        try
+        {
+            while (true)
             {
-                _process.StandardInput.Close();
+                int read;
+                try
+                {
+                    read = await source.ReadAsync(buffer, _inputStop.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (_inputStop.IsCancellationRequested)
+                {
+                    return null;
+                }
+                catch (Exception exception)
+                {
+                    _inputFailed = true;
+                    Terminate();
+                    await _process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+                    FailedInputClosedWhileRunningForTest = !_process.HasExited;
+                    return exception;
+                }
+
+                if (read == 0)
+                    return null;
+                try
+                {
+                    await writer.BaseStream.WriteAsync(buffer.AsMemory(0, read)).ConfigureAwait(false);
+                }
+                catch (IOException)
+                {
+                    // git exited before consuming its input; its exit code reports why.
+                    return null;
+                }
             }
-            catch (IOException)
-            {
-                // Same broken pipe as above.
-            }
+        }
+        finally
+        {
+            CloseInput(writer);
+        }
+    }
+
+    // True when a failed input's stdin was closed while git was still running; always false unless the ordering above
+    // breaks.
+    internal bool FailedInputClosedWhileRunningForTest { get; private set; }
+
+    private static void CloseInput(StreamWriter writer)
+    {
+        try
+        {
+            writer.Close();
+        }
+        catch (IOException)
+        {
+            // git already closed its end of the pipe.
         }
     }
 
