@@ -42,7 +42,11 @@ internal sealed class TriggerEnvironment
                 Keyboard.Press(KeyCode.Back);
         };
 
-    // ToUnicodeEx resolves the character under the active keyboard layout (US, UK, German, …).
+    // ToUnicodeEx resolves the character under the active keyboard layout (US, UK, German, …). Flag 4 leaves the
+    // keyboard's pending dead-key state alone: this runs for every key while an autotext trigger exists, in every
+    // application, and must not swallow the first half of an accented character.
+    const uint LeaveKeyboardStateAlone = 4;
+
     static unsafe char? ResolveTypedChar(KeyboardHookData data)
     {
         var keyState = new byte[256];
@@ -52,7 +56,15 @@ internal sealed class TriggerEnvironment
         {
             NativeMethods.GetKeyboardState(state);
             var layout = NativeMethods.GetKeyboardLayout(0);
-            var result = NativeMethods.ToUnicodeEx((uint)data.Key, data.ScanCode, state, text, chars.Length, 0, layout);
+            var result = NativeMethods.ToUnicodeEx(
+                (uint)data.Key,
+                data.ScanCode,
+                state,
+                text,
+                chars.Length,
+                LeaveKeyboardStateAlone,
+                layout
+            );
             return result == 1 ? chars[0] : null;
         }
     }

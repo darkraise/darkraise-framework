@@ -486,6 +486,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `TriggerManager`: autotext never matched what a user typed. The call that turns a key into its character
+  (`ToUnicodeEx`) was declared so that it threw, or returned an empty buffer, so no typed character was ever read.
+- `TriggerManager`: while an autotext trigger existed, reading each key's character also consumed the keyboard's
+  pending dead key, so an accented character typed in any application could lose its accent. The read now leaves the
+  dead-key state alone.
 - `Darkraise.Win32UI`: the frame whose tick settles the last animating control now repaints. `FrameScheduler` invalidated
   the window only while a control was still registered, so a control that unregistered in its final tick (a
   `ScrollViewer` reaching the end of a wheel scroll) left its last position unpainted until something else repainted;
