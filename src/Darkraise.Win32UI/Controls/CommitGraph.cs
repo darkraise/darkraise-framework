@@ -348,9 +348,7 @@ public sealed partial class CommitGraph : Control
             RefBadgeKind.LocalBranch or RefBadgeKind.Worktree => color.WithAlpha(28),
             _ => Color.Transparent,
         };
-#pragma warning disable DRUI020 // badge corner radius is badge-shape geometry at the fixed 16 px badge height
-        ctx.FillRoundedRectWithBorder(placement.X, y, placement.Width, BadgeHeight, 3f, fill, color, 1f);
-#pragma warning restore DRUI020
+        ctx.FillRoundedRectWithBorder(placement.X, y, placement.Width, BadgeHeight, BadgeRadius, fill, color, 1f);
 
         var x = placement.X + BadgePadding;
         if (IconFor(badge.Kind) is { } icon)
@@ -442,9 +440,7 @@ public sealed partial class CommitGraph : Control
         var y = top + (_rowHeight - AvatarSize) / 2f;
         if (!PaintAvatar(ctx, row, x, y))
         {
-#pragma warning disable DRUI020 // avatar corner radius is avatar-shape geometry at the fixed 14 px avatar size
-            ctx.FillRoundedRect(x, y, AvatarSize, AvatarSize, 2f, ColorFor(AuthorColor(author)));
-#pragma warning restore DRUI020
+            ctx.FillRoundedRect(x, y, AvatarSize, AvatarSize, AvatarRadius, ColorFor(AuthorColor(author)));
             ThemeRenderer.DrawText(
                 ctx,
                 Initial(author),
