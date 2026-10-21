@@ -346,6 +346,18 @@ public class CollapsibleTests
     }
 
     [Fact]
+    public void Title_TooWideForTheHeader_EndsInAnEllipsis()
+    {
+        var pane = new Collapsible { IsVisualNode = true, Title = "A section title far too long for a narrow sidebar" };
+        var ctx = new RecordingDrawingContext();
+
+        pane.OnPaintContent(ctx, new Rectangle(0, HeaderHeight, 120, 0));
+
+        var text = Assert.Single(ctx.Texts);
+        Assert.True(text.Trim, "an overflowing title must trim to an ellipsis, not hard-clip");
+    }
+
+    [Fact]
     public void Title_InsetBySpacingSm_FromHeaderLeftEdge()
     {
         var pane = new Collapsible
