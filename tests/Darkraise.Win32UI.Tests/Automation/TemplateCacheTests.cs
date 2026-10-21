@@ -159,11 +159,12 @@ public sealed class TemplateCacheTests : IDisposable
                 quickGet == await Task.WhenAny(quickGet, Task.Delay(TimeSpan.FromSeconds(2))),
                 "the other file waited for the slow decode"
             );
+            Assert.NotNull(await quickGet);
         }
         finally
         {
             release.Set();
-            await Task.WhenAny(slowGet, Task.Delay(five));
+            await slowGet.WaitAsync(five);
         }
     }
 
