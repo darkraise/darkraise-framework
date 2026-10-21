@@ -51,12 +51,14 @@ fi
 PAGE_CSV=""
 if [ ${#PAGES[@]} -gt 0 ]; then PAGE_CSV=$(IFS=,; printf '%s' "${PAGES[*]}"); fi
 START=$(date +%s)
+# From a trap, so an interrupted capture also leaves no demo running.
+trap 'kill_spawned_since "$IMAGE" "$START"' EXIT
+trap 'exit 130' INT TERM
 DRUI_CAPTURE_DIR="$(winpath "$OUT")" DRUI_CAPTURE_PRESETS="$PRESETS" DRUI_CAPTURE_MODES="$MODES" \
 DRUI_CAPTURE_PAGES="$PAGE_CSV" DRUI_RADIUS="$RADIUS" DRUI_CAPTURE_SETTLE_MS="$SETTLE" \
 DRUI_CAPTURE_STATES="$STATES" DRUI_WINDOW_SIZE="$SIZE" DRUI_CAPTURE_SURFACE="$SURFACE" \
   timeout 300 dotnet run --project "$PROJ" --no-build >"$RUN_DIR/capture-run.log" 2>&1
 RC=$?
-kill_spawned_since "$IMAGE" "$START"
 
 MANIFEST="$OUT/manifest.tsv"
 if [ ! -f "$MANIFEST" ]; then
