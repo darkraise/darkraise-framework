@@ -44,12 +44,13 @@ public sealed class ThemeLiteralAnalyzer : DiagnosticAnalyzer
     public static readonly DiagnosticDescriptor Rule = new(
         id: DiagnosticId,
         title: "Hardcoded theme literal",
-        messageFormat: "Hardcoded {0} literal in Controls/Builder — resolve from a Tokens.* value or a §3.6 named "
+        messageFormat: "Hardcoded {0} literal — resolve from a Tokens.* value or a §3.6 named "
             + "rule, or apply [ThemeExempt(\"reason\")] if this is a sanctioned exception (design-system.md §12)",
         category: "Theming",
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "Controls/** and Builder/** must resolve colors, font families, radii, padding/gap, font "
+        description: "Darkraise.Win32UI's Controls/** and Builder/**, and every file of a project that sets "
+            + "DarkraiseThemeLiteralAnalysis to true, must resolve colors, font families, radii, padding/gap, font "
             + "weights, font sizes, and durations from ThemeTokens or a documented §3.6 named rule rather than "
             + "hand-rolled literals."
     );
