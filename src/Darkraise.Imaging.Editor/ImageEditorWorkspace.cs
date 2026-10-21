@@ -518,7 +518,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                         var thumb = await active
                             .Surface.Thumbnails.RenderLayerThumbnailAsync(layer, size, ct)
                             .ConfigureAwait(true);
-                        if (thumb.HasContent)
+                        if (thumb.HasContent && HasVisiblePixel(thumb))
                             return thumb;
                     }
                     catch (InvalidLayerOperationException)
@@ -527,6 +527,16 @@ public sealed class ImageEditorWorkspace : IDisposable
                     }
                 }
                 return await active.Surface.RenderCompositeThumbnailAsync(size, ct).ConfigureAwait(true);
+            }
+
+            // An empty layer is a real thumbnail with every alpha zero: every preset of it would draw nothing.
+            static bool HasVisiblePixel(ThumbnailBitmap thumb)
+            {
+                var bgra = thumb.Bgra.Span;
+                for (int i = 3; i < bgra.Length; i += 4)
+                    if (bgra[i] != 0)
+                        return true;
+                return false;
             }
 
             IDisposable adjustmentsPanelAttachment =
