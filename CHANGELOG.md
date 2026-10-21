@@ -486,6 +486,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `TriggerManager`: autotext read every key without Shift, Ctrl, Alt or CapsLock, because the hook thread's own key
+  state never has them, so capitals and symbols never matched and shortcuts such as Ctrl+C added letters. The typed
+  character now follows the desktop's key state, and a key pressed with Ctrl alone, Alt alone or Win adds nothing
+  (Ctrl+Alt, which is AltGr, still types what the layout gives).
 - `TriggerManager`: autotext never matched what a user typed. The call that turns a key into its character
   (`ToUnicodeEx`) was declared so that it threw, or returned an empty buffer, so no typed character was ever read.
 - `TriggerManager`: while an autotext trigger existed, reading each key's character also consumed the keyboard's
