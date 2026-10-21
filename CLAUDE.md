@@ -51,6 +51,7 @@ branch or cut a branch there, because that changes what the other projects see.
 
 - **Tests never create a real popup or window HWND.** Use the `*ForTest` seams (`MarkOpenForTest`, `HwndFreeOpenForTest`, `AttachSubmenuForTest`, drive handlers directly). A live HWND on an xUnit worker thread has no message pump: it leaks a ghost window per test and has crashed the machine.
 - **Exception (owner-approved 2026-10-05): Automation window tests.** `tests/Darkraise.Win32UI.Tests/Automation/Windows/PumpedTestWindow.cs` creates hidden, never-activated raw `CreateWindowExW` windows that its own message-pumping thread creates, destroys and joins in `Dispose`. Only test classes in the non-parallel collection `"AutomationWindows"` may use it; no other test creates an HWND.
+- **Exception (owner-approved 2026-10-21): `TextareaImeTests`.** It creates a message-only parent window and an `EDIT` child inside each test method and destroys both in `finally` (asserting `DestroyWindow` succeeded), in a non-parallel collection; no other test creates an HWND.
 - Theme tests need `[Collection("ThemeManager")]`; `ThemeManager.Initialize` does not fire `TokensChanged`.
 - **Trust the test run, not the build summary.** The printed error list can omit CS1061-class errors, and MSBuild double-emits every diagnostic (raw counts are 2x). `tools/build.sh` deduplicates and never filters.
 - Kill a running demo before rebuilding it: it locks the output DLL, the copy fails silently and the stale binary keeps running.
