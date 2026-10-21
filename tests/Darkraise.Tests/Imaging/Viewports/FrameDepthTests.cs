@@ -49,6 +49,22 @@ public sealed class FrameDepthTests
     [InlineData(ColorDepth.Bpc16)]
     public async Task AFlatDocument_ReachesTheFrameAsItsOwnColour(ColorDepth depth)
     {
+        Assert.Equal((ExpectedB, ExpectedG, ExpectedR, ExpectedA), await CentrePixel(depth, FillBgra));
+    }
+
+    // The composite is straight alpha and the frame is premultiplied, so a translucent pixel has to be
+    // multiplied through on the way in: copied straight, the canvas adds the checkerboard under a colour
+    // that already carries its full weight, and a 33% red layer paints brighter than the red itself.
+    [Theory]
+    [InlineData(ColorDepth.Bpc8)]
+    [InlineData(ColorDepth.Bpc16)]
+    public async Task ATranslucentDocument_ReachesTheFramePremultiplied(ColorDepth depth)
+    {
+        Assert.Equal(((byte)0, (byte)0, (byte)0x55, (byte)0x55), await CentrePixel(depth, 0x55FF0000));
+    }
+
+    private static async Task<(byte B, byte G, byte R, byte A)> CentrePixel(ColorDepth depth, uint fillBgra)
+    {
         await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
             new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
         );
@@ -57,7 +73,7 @@ public sealed class FrameDepthTests
             72,
             depth,
             ColorProfileId.SRgb,
-            BackgroundFill.Color(FillBgra),
+            BackgroundFill.Color(fillBgra),
             TestContext.Current.CancellationToken
         );
 
@@ -92,6 +108,6 @@ public sealed class FrameDepthTests
 
         // Mid-document, well away from any edge the nearest-neighbour mapping could round off.
         int p = (Size / 2 * rowBytes) + (Size / 2 * 4);
-        Assert.Equal((ExpectedB, ExpectedG, ExpectedR, ExpectedA), (pixels[p], pixels[p + 1], pixels[p + 2], pixels[p + 3]));
+        return (pixels[p], pixels[p + 1], pixels[p + 2], pixels[p + 3]);
     }
 }
