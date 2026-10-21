@@ -1,3 +1,4 @@
+using System.Reflection;
 using Darkraise.Imaging.Adjustments;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor;
@@ -310,7 +311,69 @@ public sealed class AdjustmentsPanelViewTests
 
         var tile = Assert.Single(AdjustmentsPanelView.PresetTilesForTest(host));
         Assert.Equal("Default", tile.Caption);
+        Assert.Equal("Default", Assert.Single(AdjustmentsPanelView.PresetTooltipsForTest(attachment)).Text);
     }
+
+    [Fact]
+    public async Task EveryPresetTileCarriesATooltipWithThePresetsFullName()
+    {
+        var (host, attachment, _) = AttachWithPresets();
+        using var handle = attachment;
+
+        AdjustmentsPanelView.TileForTest(host, AdjustmentKind.BrightnessContrast).RightClickForTest();
+        await AdjustmentsPanelView.PresetLoadForTest(attachment);
+
+        var tiles = AdjustmentsPanelView.PresetTilesForTest(host);
+        var tooltips = AdjustmentsPanelView.PresetTooltipsForTest(attachment);
+        Assert.Equal(tiles.Count, tooltips.Count);
+        foreach (var tile in tiles)
+            Assert.Equal(tile.Caption, Assert.Single(tooltips, t => ReferenceEquals(t.Target, tile)).Text);
+        Assert.Contains(tooltips, t => t.Text == "More Contrast");
+    }
+
+    [Fact]
+    public async Task EscapeFromTheTileThatOpenedTheRow_ClosesIt()
+    {
+        var (host, attachment, _) = AttachWithPresets();
+        using var handle = attachment;
+        var opener = AdjustmentsPanelView.TileForTest(host, AdjustmentKind.BrightnessContrast);
+        opener.RightClickForTest();
+        await AdjustmentsPanelView.PresetLoadForTest(attachment);
+
+        Assert.True(BubbleEscape(opener));
+
+        Assert.False(AdjustmentsPanelView.PresetRowVisibleForTest(host));
+    }
+
+    [Fact]
+    public async Task EscapeFromAPresetTile_ClosesTheRow()
+    {
+        var (host, attachment, _) = AttachWithPresets();
+        using var handle = attachment;
+        AdjustmentsPanelView.TileForTest(host, AdjustmentKind.Exposure).RightClickForTest();
+        await AdjustmentsPanelView.PresetLoadForTest(attachment);
+
+        Assert.True(BubbleEscape(AdjustmentsPanelView.PresetTilesForTest(host)[1]));
+
+        Assert.False(AdjustmentsPanelView.PresetRowVisibleForTest(host));
+    }
+
+    [Fact]
+    public void EscapeWithTheRowClosed_IsLeftForOthers()
+    {
+        var (host, attachment, _) = AttachWithPresets();
+        using var handle = attachment;
+
+        Assert.False(BubbleEscape(AdjustmentsPanelView.TileForTest(host, AdjustmentKind.Exposure)));
+    }
+
+    // The router's own ancestor walk, which an unclaimed Escape takes from the focused control.
+    private static bool BubbleEscape(Control focused) =>
+        (bool)
+            typeof(Control)
+                .Assembly.GetType("Darkraise.Win32UI.Core.InputRouter", throwOnError: true)!
+                .GetMethod("BubbleKeyDown", BindingFlags.Static | BindingFlags.NonPublic)!
+                .Invoke(null, [focused, 0x1B])!;
 
     [Fact]
     public async Task ThePictureIsAskedForAtTheRenderSize()
