@@ -154,19 +154,19 @@ internal sealed unsafe class CaptureOverlay : IDisposable
             _screen = ScreenCapture.VirtualScreenRect;
             var snapshot = ScreenCapture.CaptureVirtualScreen(_screen, NativeMethods.BitBlt);
             CreateSurfaces(snapshot);
-            var cross = CaptureNative.LoadCursorW(0, CaptureNative.IDC_CROSS);
+            var cross = NativeMethods.LoadCursorW(0, CaptureNative.IDC_CROSS);
             fixed (char* name = className)
             {
-                var windowClass = new CaptureNative.WNDCLASSEXW
+                var windowClass = new WNDCLASSEXW
                 {
-                    cbSize = (uint)sizeof(CaptureNative.WNDCLASSEXW),
+                    cbSize = (uint)sizeof(WNDCLASSEXW),
                     style = CaptureNative.CS_DBLCLKS,
-                    lpfnWndProc = &WindowProc,
+                    lpfnWndProc = (nint)(delegate* unmanaged<nint, uint, nint, nint, nint>)&WindowProc,
                     hInstance = instance,
                     hCursor = cross,
-                    lpszClassName = name,
+                    lpszClassName = (nint)name,
                 };
-                registered = CaptureNative.RegisterClassExW(windowClass) != 0;
+                registered = NativeMethods.RegisterClassExW(ref windowClass) != 0;
             }
             if (!registered)
                 throw new InvalidOperationException("The capture overlay's window class could not be registered.");
@@ -199,7 +199,7 @@ internal sealed unsafe class CaptureOverlay : IDisposable
             _ = NativeMethods.GetCursorPos(out var cursor);
             _cursor = new AutoPoint(cursor.X, cursor.Y);
             _ = NativeMethods.ShowWindow(window, CaptureNative.SW_SHOW);
-            _ = CaptureNative.SetCursor(cross);
+            _ = NativeMethods.SetCursor(cross);
             var keyboard = TakeForeground();
             context.KeyboardAvailable = keyboard;
             Refresh();
@@ -217,7 +217,7 @@ internal sealed unsafe class CaptureOverlay : IDisposable
                 _ = NativeMethods.DestroyWindow(_window);
             DeleteSurfaces();
             if (registered)
-                _ = CaptureNative.UnregisterClassW(className, instance);
+                _ = NativeMethods.UnregisterClassW(className, instance);
             t_current = null;
         }
     }
@@ -352,7 +352,7 @@ internal sealed unsafe class CaptureOverlay : IDisposable
     void Press(int button)
     {
         if (_held == 0)
-            _ = CaptureNative.SetCapture(_window);
+            _ = NativeMethods.SetCapture(_window);
         _held |= button;
     }
 
@@ -363,7 +363,7 @@ internal sealed unsafe class CaptureOverlay : IDisposable
         _held &= ~button;
         if (_held != 0)
             return;
-        _ = CaptureNative.ReleaseCapture();
+        _ = NativeMethods.ReleaseCapture();
         if (_closing)
             _ = NativeMethods.PostMessage(_window, WM_APP_CLOSE, 0, 0);
     }
