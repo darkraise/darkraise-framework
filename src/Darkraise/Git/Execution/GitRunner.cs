@@ -155,6 +155,10 @@ public sealed class GitProcess : IAsyncDisposable
     // How long a finished run waits for its input copy: a source that ignores cancellation can block its read forever.
     private static readonly TimeSpan InputGrace = TimeSpan.FromSeconds(1);
 
+    private const int TimeoutPending = 0;
+    private const int TimeoutExpired = 1;
+    private const int TimeoutAfterExit = 2;
+
     private readonly Process _process;
     private readonly IGitProcessScope _scope;
     private readonly IReadOnlyList<string> _arguments;
@@ -165,7 +169,7 @@ public sealed class GitProcess : IAsyncDisposable
     private readonly CancellationTokenSource? _timeout;
     private readonly CancellationTokenRegistration _timeoutRegistration;
     private readonly CancellationTokenSource _inputStop = new();
-    private volatile bool _timedOut;
+    private int _timeoutState;
     private volatile bool _inputFailed;
     private int _reported;
     private volatile bool _abandoned;
@@ -286,6 +290,9 @@ public sealed class GitProcess : IAsyncDisposable
         }
         finally
         {
+            // Disposing the registration waits for a timeout callback already running, so none outlives the process.
+            _timeoutRegistration.Dispose();
+            _timeout?.Dispose();
             _scope.Dispose();
             _process.Dispose();
             _inputStop.Dispose();
@@ -309,13 +316,14 @@ public sealed class GitProcess : IAsyncDisposable
         _scope.Terminate();
     }
 
-    // A git that already exited keeps its own result; only a running one has timed out. A git that exits by itself
-    // between the HasExited check and the kill is still reported as timed out: the window is a few instructions wide.
+    // Only a running git has timed out. After git exits the timer stays armed until disposal, because a descendant that
+    // inherited stdout or stderr can hold the drains open; expiry then kills it and git keeps its own result. A git
+    // that exits by itself between the HasExited check and the exchange is still reported as timed out: the window is a
+    // few instructions wide.
     private void OnTimeout()
     {
-        if (_process.HasExited)
-            return;
-        _timedOut = true;
+        if (!_process.HasExited)
+            Interlocked.CompareExchange(ref _timeoutState, TimeoutExpired, TimeoutPending);
         Terminate();
     }
 
@@ -354,12 +362,10 @@ public sealed class GitProcess : IAsyncDisposable
         var error = Task.Run(() => ReadErrorAsync(invocation.Progress), CancellationToken.None);
 
         await _process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
-        // Disposing the registration waits for a timeout callback already running, so _timedOut is final below.
-        _timeoutRegistration.Dispose();
-        _timeout?.Dispose();
+        var timedOut = Interlocked.CompareExchange(ref _timeoutState, TimeoutAfterExit, TimeoutPending) == TimeoutExpired;
         _inputStop.Cancel();
         var (standardError, observerFailure) = await error.ConfigureAwait(false);
-        var stopped = cancellationToken.IsCancellationRequested || _abandoned || _timedOut;
+        var stopped = cancellationToken.IsCancellationRequested || _abandoned || timedOut;
         var inputFailure = await InputOutcomeAsync(input, stopped).ConfigureAwait(false);
 
         _duration = stopwatch.Elapsed;
@@ -375,7 +381,7 @@ public sealed class GitProcess : IAsyncDisposable
         if (inputFailure is not null)
             ExceptionDispatchInfo.Throw(inputFailure);
         cancellationToken.ThrowIfCancellationRequested();
-        if (_timedOut)
+        if (timedOut)
             throw new TimeoutException($"git {string.Join(' ', _arguments)} did not finish within {invocation.Timeout}.");
         return new GitRunResult(_arguments, _process.ExitCode, [], standardError, _duration) { OperationId = _operationId };
     }

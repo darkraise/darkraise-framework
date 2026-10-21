@@ -17,7 +17,9 @@ public sealed record GitInvocation(string WorkingDirectory, IReadOnlyList<string
     // every message and to-do list unchanged, so only commands the host means to edit opt in.
     public bool UseEditor { get; init; }
 
-    // Expiry kills the process tree as cancellation does; Completion then throws TimeoutException. Null means no limit.
+    // Expiry while git runs kills the process tree as cancellation does; Completion then throws TimeoutException. Until
+    // the GitProcess is disposed, expiry after git exited still kills a descendant holding its output open, and git
+    // keeps its own result. Null means no limit.
     public TimeSpan? Timeout { get; init; }
 
     // Copied to git's stdin while git runs, then stdin is closed; the caller owns the stream. Exclusive with
