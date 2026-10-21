@@ -1022,9 +1022,13 @@ public partial class Window : ContainerControl
         }
     }
 
+    /// <summary>Test seam: how many times <see cref="InvalidateVisual"/> has run, observable without a live HWND.</summary>
+    internal int InvalidateVisualCountForTest { get; private set; }
+
     /// <summary>Invalidate the window's contents. Visual-node children call this to repaint.</summary>
     internal void InvalidateVisual()
     {
+        InvalidateVisualCountForTest++;
         if (Handle != IntPtr.Zero)
             NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
     }
