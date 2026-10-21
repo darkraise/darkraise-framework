@@ -16,6 +16,13 @@ public sealed record GitInvocation(string WorkingDirectory, IReadOnlyList<string
     // Sends git's editor requests to the runner's editor bridge. Without it git's editor is `true`, which accepts
     // every message and to-do list unchanged, so only commands the host means to edit opt in.
     public bool UseEditor { get; init; }
+
+    // Expiry kills the process tree as cancellation does; Completion then throws TimeoutException. Null means no limit.
+    public TimeSpan? Timeout { get; init; }
+
+    // Copied to git's stdin while git runs, then stdin is closed; the caller owns the stream. Exclusive with
+    // StandardInput.
+    public Stream? StandardInputStream { get; init; }
 }
 
 public sealed record GitRunResult(
