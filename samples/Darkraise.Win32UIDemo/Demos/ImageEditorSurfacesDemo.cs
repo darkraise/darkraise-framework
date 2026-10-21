@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UIDemo.Demos;
 
 using System.Runtime.InteropServices;
+using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor;
 using Darkraise.Imaging.Editor.Canvas;
@@ -108,6 +109,8 @@ internal static partial class ImageEditorSurfacesDemo
         private bool _popupOpened;
         private ScreenPoint? _savedCursor;
         private bool _clippingOverlay;
+        private bool _whitesDragged;
+        private DevelopParameters? _developBaseline;
         private OperationScope? _progress;
         private CancellationTokenSource? _progressCancel;
 
@@ -430,6 +433,7 @@ internal static partial class ImageEditorSurfacesDemo
                     break;
                 case "clipping-overlay":
                     await EnterDevelopAsync();
+                    await PushDevelopToClipAsync(state);
                     await workspace.Commands.InvokeAsync(CommandId.ToggleClippingOverlay);
                     _clippingOverlay = true;
                     break;
@@ -438,6 +442,9 @@ internal static partial class ImageEditorSurfacesDemo
                     await EnterDevelopAsync();
                     await WaitUntilAsync(() => Find(workspace.Panels.DevelopHost, "Whites") is not null, state);
                     var whites = Find(workspace.Panels.DevelopHost, "Whites")!;
+                    ScrollIntoView(whites);
+                    await Task.Delay(50);
+                    _whitesDragged = true;
                     HoldAlt();
                     Press(whites, 0.5, 0.5, MouseButton.Left);
                     Drag(whites, 0.62, 0.5);
@@ -516,6 +523,7 @@ internal static partial class ImageEditorSurfacesDemo
             if (_clippingOverlay && workspace.DevelopSessions.IsInSession)
                 await workspace.Commands.InvokeAsync(CommandId.ToggleClippingOverlay);
             _clippingOverlay = false;
+            await RestoreDevelopAsync();
             if (workspace.ActiveDocument is { } document)
                 document.CompareView = DevelopCompareView.Single;
             if (workspace.Commands.CanExecute(CommandId.Deselect))
@@ -552,6 +560,57 @@ internal static partial class ImageEditorSurfacesDemo
             brush.Hardness = baseline.Hardness;
             brush.Opacity = baseline.Opacity;
             brush.Flow = baseline.Flow;
+        }
+
+        // The sample's channels span only 62..250, so nothing clips until the tone is pushed to both ends.
+        private async Task PushDevelopToClipAsync(string state)
+        {
+            var workspace = _run.Workspace;
+            await WaitUntilAsync(() => workspace.DevelopSessions.SessionFor(workspace.ActiveDocument!) is not null, state);
+            var port = workspace.DevelopSessions.SessionFor(workspace.ActiveDocument!)!;
+            _developBaseline = port.Current;
+            await port.UpdateAsync(
+                _developBaseline with
+                {
+                    Tone = _developBaseline.Tone with
+                    {
+                        ExposureEv = -0.4,
+                        Contrast = 100,
+                        Highlights = 100,
+                        Shadows = -100,
+                        Whites = 100,
+                        Blacks = -100,
+                    },
+                    Presence = _developBaseline.Presence with { Dehaze = 100 },
+                }
+            );
+        }
+
+        private async Task RestoreDevelopAsync()
+        {
+            var workspace = _run.Workspace;
+            if (!workspace.DevelopSessions.IsInSession)
+            {
+                _developBaseline = null;
+                _whitesDragged = false;
+                return;
+            }
+            if (_developBaseline is { } baseline && workspace.DevelopSessions.SessionFor(workspace.ActiveDocument!) is { } port)
+                await port.UpdateAsync(baseline);
+            if (_whitesDragged)
+                workspace.DevelopSessions.ResetActive();
+            _developBaseline = null;
+            _whitesDragged = false;
+        }
+
+        private static void ScrollIntoView(Control target)
+        {
+            double y = 0;
+            Control? node = target;
+            for (; node is not null and not ScrollViewer; node = node.Parent)
+                y += node.Y;
+            if (node is ScrollViewer viewer)
+                viewer.ScrollTo((int)Math.Round(y + viewer.ScrollY - 40));
         }
 
         private async Task EnterDevelopAsync()
