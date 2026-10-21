@@ -290,8 +290,8 @@ public static class ScreenCapture
         var hOld = NativeMethods.SelectObject(hdcMem, hBitmap);
         try
         {
-            if (!gdi.BitBlt(hdcMem, 0, 0, width, height, hdcSource, x, y, NativeConstants.SRCCOPY) && throwOnFailure)
-                throw CaptureFailed("BitBlt failed");
+            if (!gdi.BitBlt(hdcMem, 0, 0, width, height, hdcSource, x, y, NativeConstants.SRCCOPY))
+                return Failed(throwOnFailure, "BitBlt failed");
 
             var bmi = new BITMAPINFO
             {
