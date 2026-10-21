@@ -29,8 +29,7 @@ Support depends on how a control takes text input:
   so composed text commits correctly. The `EDIT` anchors the IME composition and candidate windows at its own, offscreen
   caret, so both controls re-anchor them at the caret Direct2D painted, after every composition message and whenever a
   repaint moves the caret during a composition. The coordinate mapping and the recorded caret are unit-tested;
-  placement under a real IME (Vietnamese Telex, Japanese, Chinese, Korean) is still to be qualified by hand (the
-  v1.0-additions plan's Task 10 asks the owner to check it).
+  placement under a real IME (Vietnamese Telex, Japanese, Chinese, Korean) has not yet been checked by hand.
 - **`CodeDisplay`**, **`InputOTP`**, and custom controls using only `OnChar` retain
   their legacy character input and default IME placement.
 - **Opt-in native input controls** can implement `CapturesNativeInput`, `OnNativeKey`,
