@@ -89,6 +89,23 @@ public class TreeViewDescriptionTests
     }
 
     [Fact]
+    public void Description_IsDrawnOnlyWhenAFewCharactersFit_NeverAsASliver()
+    {
+        float least = NaturalWidth(Folder[..3] + "…");
+        for (int width = 60; width <= 200; width += 2)
+        {
+            var node = new TreeNode { Text = Name, Description = Folder };
+            node.TrailingDecorations.Add(TreeDecoration.Muted("33%"));
+            var description = Paint(width, node).Texts.Where(t => t.Text == Folder).Select(t => t.W).ToList();
+
+            Assert.True(
+                description.All(w => w >= least),
+                $"at {width}px the description got {string.Join(",", description)}px, under {least}"
+            );
+        }
+    }
+
+    [Fact]
     public void EmptyDescription_DrawsOnlyTheLabel()
     {
         var ctx = Paint(200, new TreeNode { Text = Name, Description = "" });
