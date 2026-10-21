@@ -142,6 +142,7 @@ public static class TextPromptDialog
         footer.Add(cancelButton);
         footer.Add(okButton);
         dialog.Footer = footer;
+        dialog.DefaultButton = okButton;
 
         textBox.TextChanged += text => vm.Text = text;
         void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
