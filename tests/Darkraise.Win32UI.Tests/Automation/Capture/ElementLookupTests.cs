@@ -114,6 +114,31 @@ public sealed class ElementLookupTests : IDisposable
     }
 
     [Fact]
+    public async Task AHoverAfterAPickTimedOut_IsRefused()
+    {
+        var failed = new TaskCompletionSource<Exception>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+        using var release = new ManualResetEventSlim();
+        var lookup = Lookup(
+            (_, _, _) =>
+            {
+                if (Interlocked.Increment(ref calls) == 1)
+                    release.Wait(CancellationToken.None);
+                return null;
+            },
+            pickTimeout: TimeSpan.FromMilliseconds(100)
+        );
+        await _overlay.Run(() => lookup.Pick(WindowA, default, _ => { }, error => failed.TrySetResult(error)));
+        Assert.IsType<TimeoutException>(await failed.Task.WaitAsync(Five, Token));
+
+        await _overlay.Run(() => lookup.Hover(WindowB, new AutoPoint(1, 1)));
+        release.Set();
+        await Task.Delay(300, Token);
+
+        Assert.Equal(1, Volatile.Read(ref calls));
+    }
+
+    [Fact]
     public async Task ALookupPastTheBudget_SaysNotResponding_AndANewWorkerAnswersTheNext()
     {
         var threads = new ConcurrentQueue<int>();

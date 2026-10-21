@@ -3,6 +3,7 @@ using Darkraise.Imaging.Editor.Develop;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Editor.Testing.Fakes;
+using Darkraise.Imaging.Editor.Tools;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
@@ -107,6 +108,23 @@ public sealed class DevelopCropControllerTests
         tool.PointerUp(At(340, 280));
         Assert.False(model.CropMode);
         Assert.Equal(cancelled, model.Crop);
+    }
+
+    [Fact]
+    public void TheOverlay_BacksTheFrameWithADarkStroke()
+    {
+        var (tool, _, _) = Open();
+        var dc = new RecordingDrawingContext();
+        tool.PaintOverlay(dc, new CanvasViewState(1.0, new PointD(0, 0)), 1.0);
+
+        int backing = dc.Outlines.FindIndex(o => o.Color == CanvasChrome.Backing);
+        int white = dc.Outlines.FindIndex(o => o.Color == new Color(255, 255, 255));
+        Assert.InRange(backing, 0, white - 1);
+        Assert.Equal(
+            (dc.Outlines[backing].X, dc.Outlines[backing].Y, dc.Outlines[backing].W, dc.Outlines[backing].H),
+            (dc.Outlines[white].X, dc.Outlines[white].Y, dc.Outlines[white].W, dc.Outlines[white].H)
+        );
+        Assert.True(dc.Outlines[backing].Thickness > dc.Outlines[white].Thickness);
     }
 
     [Fact]

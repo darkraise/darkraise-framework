@@ -1,4 +1,5 @@
 using Darkraise.Imaging.Benchmarks;
+using Darkraise.Imaging.Testing;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Benchmarks;

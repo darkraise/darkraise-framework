@@ -131,13 +131,51 @@ public sealed class TemplateCacheTests : IDisposable
         Assert.Equal("fullPath", Assert.Throws<ArgumentNullException>(() => TemplateCache.Get(null!)).ParamName);
 
     [Fact]
+    public async Task Get_WhileAnotherFileDecodes_DoesNotWaitForIt()
+    {
+        var slow = Save("slow.png", TestImages.Noise(5, 4, seed: 1));
+        var quick = Save("quick.png", TestImages.Noise(5, 4, seed: 2));
+        var five = TimeSpan.FromSeconds(5);
+        using var decoding = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var store = new TemplateStore(
+            file =>
+            {
+                if (file.EndsWith("slow.png", StringComparison.OrdinalIgnoreCase))
+                {
+                    decoding.Set();
+                    release.Wait(five);
+                }
+                return ImageLoader.LoadFromFile(file);
+            },
+            TemplateCache.Capacity
+        );
+        var slowGet = Task.Run(() => store.Get(slow));
+        try
+        {
+            Assert.True(decoding.Wait(five));
+            var quickGet = Task.Run(() => store.Get(quick));
+            Assert.True(
+                quickGet == await Task.WhenAny(quickGet, Task.Delay(TimeSpan.FromSeconds(2))),
+                "the other file waited for the slow decode"
+            );
+            Assert.NotNull(await quickGet);
+        }
+        finally
+        {
+            release.Set();
+            await slowGet.WaitAsync(five);
+        }
+    }
+
+    [Fact]
     public void Get_WhileAnotherThreadDecodesTheSameFile_WaitsForItsImage()
     {
         var path = Save("a.png", TestImages.Noise(5, 4, seed: 1));
         var five = TimeSpan.FromSeconds(5);
         using var decoding = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
-        using var secondStarted = new ManualResetEventSlim();
+        using var waiting = new ManualResetEventSlim();
         var loads = 0;
         var store = new TemplateStore(
             file =>
@@ -151,13 +189,13 @@ public sealed class TemplateCacheTests : IDisposable
             },
             TemplateCache.Capacity
         );
+        store.WaitingForAnotherDecode = waiting.Set;
         ImageData? first = null;
         ImageData? second = null;
         Exception? failure = null;
         var firstThread = new Thread(() => Capture(() => first = store.Get(path)));
         var secondThread = new Thread(() =>
         {
-            secondStarted.Set();
             Capture(() => second = store.Get(path));
         });
         firstThread.Start();
@@ -165,9 +203,7 @@ public sealed class TemplateCacheTests : IDisposable
         {
             Assert.True(decoding.Wait(five));
             secondThread.Start();
-            Assert.True(secondStarted.Wait(five));
-            // Without the lock the second caller decodes at once; with it, it waits for the first decode.
-            Thread.Sleep(300);
+            Assert.True(waiting.Wait(five), "the second caller did not wait for the first decode");
             Assert.Equal(1, Volatile.Read(ref loads));
         }
         finally

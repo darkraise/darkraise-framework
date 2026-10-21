@@ -12,6 +12,9 @@ public sealed class ExportServiceAdapter : IExportPort, IDisposable
 {
     private readonly ExportService _service;
     private readonly Document _document;
+
+    // Guards nothing, since the adapter owns nothing to release. darkfoto's DocumentSurfacePortsTests reads it by
+    // reflection to check that a closing surface disposes its export adapter, so it stays until that test changes.
     private bool _disposed;
 
     public ExportServiceAdapter(EngineRuntime engine, Document document)

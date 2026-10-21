@@ -1,9 +1,9 @@
 using System.Diagnostics;
 using Darkraise.Win32UI.Automation;
 using Darkraise.Win32UI.Automation.Input;
-using Darkraise.Win32UI.Automation.Interop;
 using Darkraise.Win32UI.Automation.Screen;
 using Darkraise.Win32UI.Automation.Types;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Tests.Automation.Support;
 
 namespace Darkraise.Win32UI.Tests.Automation.Input;
@@ -79,7 +79,7 @@ public class MouseInputTests
     }
 
     [Fact]
-    public void ClickEx_X1_UsesTheXButtonData()
+    public void ClickWith_X1_UsesTheXButtonData()
     {
         using var sink = new RecordingInputSink();
         Mouse.ClickWith(MouseButton.X1, 5, 6);

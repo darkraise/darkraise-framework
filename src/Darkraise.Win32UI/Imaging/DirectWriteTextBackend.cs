@@ -4,6 +4,8 @@ using System.Runtime.InteropServices.Marshalling;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Rendering;
 using Darkraise.Imaging.Text;
+using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Graphics.Direct2D;
 
 namespace Darkraise.Win32UI.Imaging;
 
@@ -60,8 +62,8 @@ internal sealed class DirectWriteTextLayout : ITextLayout
         _layout.GetClusterMetrics(null, 0, out uint count); // probe: sets count, returns insufficient-buffer
         if (count == 0)
             return [0];
-        var metrics = new DWriteClusterMetrics[count];
-        fixed (DWriteClusterMetrics* p = metrics)
+        var metrics = new DWRITE_CLUSTER_METRICS[count];
+        fixed (DWRITE_CLUSTER_METRICS* p = metrics)
             Marshal.ThrowExceptionForHR(_layout.GetClusterMetrics(p, count, out count));
         var bounds = new int[count + 1];
         int pos = 0;
@@ -96,8 +98,8 @@ internal sealed class DirectWriteTextLayout : ITextLayout
         _layout.HitTestTextRange((uint)start, (uint)length, 0f, 0f, null, 0, out uint actual);
         if (actual == 0)
             return ImmutableArray<RectD>.Empty;
-        var buffer = new DWriteHitTestMetrics[actual];
-        fixed (DWriteHitTestMetrics* p = buffer)
+        var buffer = new DWRITE_HIT_TEST_METRICS[actual];
+        fixed (DWRITE_HIT_TEST_METRICS* p = buffer)
             Marshal.ThrowExceptionForHR(_layout.HitTestTextRange((uint)start, (uint)length, 0f, 0f, p, actual, out actual));
         var rects = ImmutableArray.CreateBuilder<RectD>((int)actual);
         for (int i = 0; i < actual; i++)
@@ -133,23 +135,35 @@ internal sealed class DirectWriteTextLayout : ITextLayout
         ((ComObject)(object)_factory).FinalRelease();
     }
 
-    private GlyphRasterizer Draw()
+    // The Draw slot takes the renderer raw because the Direct2D side passes it raw. The default marshaller wraps
+    // the renderer, and that reference is released once the call returns.
+    private unsafe GlyphRasterizer Draw()
     {
         var renderer = new GlyphRasterizer();
-        Marshal.ThrowExceptionForHR(_layout.Draw(0, renderer, (float)_content.Anchor.X, (float)_content.Anchor.Y));
+        void* native = ComInterfaceMarshaller<IDWriteTextRenderer>.ConvertToUnmanaged(renderer);
+        int hr;
+        try
+        {
+            hr = _layout.Draw(0, (nint)native, (float)_content.Anchor.X, (float)_content.Anchor.Y);
+        }
+        finally
+        {
+            ComInterfaceMarshaller<IDWriteTextRenderer>.Free(native);
+        }
+        Marshal.ThrowExceptionForHR(hr);
         return renderer;
     }
 
     // Null for the canonical scale-1.0 / identity path (baseline origins are already document pixels);
     // otherwise content-transform composed with the requested scale (transposed to DWRITE_MATRIX's row
     // convention).
-    private DWriteMatrix? ResolveTransform(double scale)
+    private DWRITE_MATRIX? ResolveTransform(double scale)
     {
         var t = _content.Transform;
         if (scale == 1.0 && t == Matrix3x2D.Identity)
             return null;
         var m = Matrix3x2D.Scale(scale, scale) * t;
-        return new DWriteMatrix
+        return new DWRITE_MATRIX
         {
             M11 = (float)m.M11,
             M12 = (float)m.M21,
@@ -162,7 +176,11 @@ internal sealed class DirectWriteTextLayout : ITextLayout
 
     private static IDWriteFactory CreateFactory()
     {
-        int hr = DWrite.DWriteCreateFactory(DWrite.FactoryType.Shared, typeof(IDWriteFactory).GUID, out nint factoryPtr);
+        int hr = NativeMethods.DWriteCreateFactory(
+            (int)DWRITE_FACTORY_TYPE.Shared,
+            typeof(IDWriteFactory).GUID,
+            out nint factoryPtr
+        );
         Marshal.ThrowExceptionForHR(hr);
         var factory = (IDWriteFactory)ComWrappers.GetOrCreateObjectForComInstance(factoryPtr, CreateObjectFlags.UniqueInstance);
         Marshal.Release(factoryPtr);

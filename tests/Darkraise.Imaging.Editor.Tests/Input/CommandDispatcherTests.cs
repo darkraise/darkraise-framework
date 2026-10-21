@@ -81,4 +81,19 @@ public sealed class CommandDispatcherTests
         await d.InvokeAsync(CommandId.Save);
         Assert.Empty(unavailable);
     }
+
+    [Fact]
+    public void Register_IgnoresAnIdTheFilterRefuses()
+    {
+        var d = new CommandDispatcher(isEnabled: id => id != CommandId.Save);
+
+        d.Register(CommandId.Save, () => Task.CompletedTask);
+        d.Register(CommandId.Save, () => Task.CompletedTask);
+        d.Register(CommandId.Open, () => Task.CompletedTask);
+
+        Assert.False(d.IsRegistered(CommandId.Save));
+        Assert.False(d.CanExecute(CommandId.Save));
+        Assert.False(d.Unregister(CommandId.Save));
+        Assert.True(d.IsRegistered(CommandId.Open));
+    }
 }

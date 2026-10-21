@@ -10,9 +10,7 @@ namespace Darkraise.Net.Http.Internal;
 internal sealed class DeadlineReadStream(Stream inner, CancellationTokenSource deadline, TimeSpan readTimeout) : Stream
 {
     public DeadlineReadStream(Stream inner, CancellationTokenSource deadline)
-        : this(inner, deadline, Timeout.InfiniteTimeSpan)
-    {
-    }
+        : this(inner, deadline, Timeout.InfiniteTimeSpan) { }
 
     private readonly CancellationToken _deadlineToken = deadline.Token;
     private bool _disposed;
@@ -21,7 +19,11 @@ internal sealed class DeadlineReadStream(Stream inner, CancellationTokenSource d
     public override bool CanSeek => inner.CanSeek;
     public override bool CanWrite => false;
     public override long Length => inner.Length;
-    public override long Position { get => inner.Position; set => inner.Position = value; }
+    public override long Position
+    {
+        get => inner.Position;
+        set => inner.Position = value;
+    }
 
     public override int Read(byte[] buffer, int offset, int count) =>
         ReadAsync(buffer, offset, count, CancellationToken.None).GetAwaiter().GetResult();
@@ -54,9 +56,10 @@ internal sealed class DeadlineReadStream(Stream inner, CancellationTokenSource d
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         var boundedRead = readTimeout != Timeout.InfiniteTimeSpan;
-        using var linked = cancellationToken.CanBeCanceled || boundedRead
-            ? CancellationTokenSource.CreateLinkedTokenSource(_deadlineToken, cancellationToken)
-            : null;
+        using var linked =
+            cancellationToken.CanBeCanceled || boundedRead
+                ? CancellationTokenSource.CreateLinkedTokenSource(_deadlineToken, cancellationToken)
+                : null;
         if (boundedRead)
             linked!.CancelAfter(readTimeout);
         var token = linked?.Token ?? _deadlineToken;
@@ -65,8 +68,11 @@ internal sealed class DeadlineReadStream(Stream inner, CancellationTokenSource d
     }
 
     public override void Flush() => inner.Flush();
+
     public override long Seek(long offset, SeekOrigin origin) => inner.Seek(offset, origin);
+
     public override void SetLength(long value) => throw new NotSupportedException();
+
     public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 
     protected override void Dispose(bool disposing)
@@ -81,14 +87,20 @@ internal sealed class DeadlineReadStream(Stream inner, CancellationTokenSource d
                 {
                     deadline.Cancel();
                 }
-                catch (Exception exception) { failure = ExceptionDispatchInfo.Capture(exception); }
+                catch (Exception exception)
+                {
+                    failure = ExceptionDispatchInfo.Capture(exception);
+                }
                 finally
                 {
                     try
                     {
                         inner.Dispose();
                     }
-                    catch (Exception exception) { failure ??= ExceptionDispatchInfo.Capture(exception); }
+                    catch (Exception exception)
+                    {
+                        failure ??= ExceptionDispatchInfo.Capture(exception);
+                    }
                     finally
                     {
                         deadline.Dispose();
@@ -115,14 +127,20 @@ internal sealed class DeadlineReadStream(Stream inner, CancellationTokenSource d
                 {
                     await deadline.CancelAsync().ConfigureAwait(false);
                 }
-                catch (Exception exception) { failure = ExceptionDispatchInfo.Capture(exception); }
+                catch (Exception exception)
+                {
+                    failure = ExceptionDispatchInfo.Capture(exception);
+                }
                 finally
                 {
                     try
                     {
                         await inner.DisposeAsync().ConfigureAwait(false);
                     }
-                    catch (Exception exception) { failure ??= ExceptionDispatchInfo.Capture(exception); }
+                    catch (Exception exception)
+                    {
+                        failure ??= ExceptionDispatchInfo.Capture(exception);
+                    }
                     finally
                     {
                         deadline.Dispose();

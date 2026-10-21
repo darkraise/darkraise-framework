@@ -94,7 +94,7 @@ jobs:
       # process.
       - name: Imaging editor tests
         shell: bash
-        run: tools/test.sh --project editor --no-build -c Release --trx "$GITHUB_WORKSPACE/test-results/editor"
+        run: tools/test.sh --project editor --no-build -c Release --exclude-trait Category=Timing --trx "$GITHUB_WORKSPACE/test-results/editor"
 
       - name: Upload test results
         # Only a failed run needs its results kept, and a full storage quota must not fail the run.

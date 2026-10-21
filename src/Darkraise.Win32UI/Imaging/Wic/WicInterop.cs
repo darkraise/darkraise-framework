@@ -4,7 +4,7 @@ using System.Runtime.InteropServices.Marshalling;
 namespace Darkraise.Win32UI.Imaging;
 
 // Minimal source-generated Windows Imaging Component surface (NFR-12: NativeAOT, zero runtime codegen),
-// mirroring the DirectWrite interop in Interop/DWrite*.cs. Every interface inherits IUnknown (slots 0-2,
+// mirroring the DirectWrite interop in Graphics/Direct2D/DWrite*.cs. Every interface inherits IUnknown (slots 0-2,
 // supplied by the generator) — the leaf interfaces here inherit IWICBitmapSource, whose five members hold
 // slots 3-7 so a derived method lands at slot 8. Members are declared in EXACT wincodec.h vtable order up
 // to the last method this stage calls; earlier uncalled methods are zero-parameter slot-holders, because
@@ -73,10 +73,6 @@ internal static partial class Wic
 
     [LibraryImport("ole32.dll")]
     internal static partial int PropVariantClear(ref PropVariant pv);
-
-    // Creates an IStream over a private copy of the supplied bytes (the source memory need not outlive it).
-    [LibraryImport("shlwapi.dll", EntryPoint = "SHCreateMemStream")]
-    internal static partial nint SHCreateMemStream(nint init, uint size);
 }
 
 // PROPBAG2 (x64, natural alignment = 40 bytes): dwType(4) + vt(2) + cfType(2) + dwHint(4) + pad(4) +

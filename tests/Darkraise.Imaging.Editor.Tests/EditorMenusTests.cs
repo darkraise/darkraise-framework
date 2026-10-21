@@ -11,32 +11,33 @@ public sealed class EditorMenusTests
         CommandDispatcher? commands = null,
         Func<CommandId, bool>? isChecked = null,
         Func<CommandId, string?>? label = null,
-        bool showDevelop = true
-    ) => new(commands ?? new CommandDispatcher(), id => id == CommandId.Undo ? "Ctrl+Z" : null, isChecked, label, showDevelop);
+        EditorFeatures features = EditorFeatures.All
+    ) => new(commands ?? new CommandDispatcher(), id => id == CommandId.Undo ? "Ctrl+Z" : null, features, isChecked, label);
 
     private static EditorMenuItem Find(ImmutableArray<EditorMenuItem> menus, string menu, string item) =>
         menus.Single(m => m.Text == menu).Children.Single(c => c.Text == item);
 
     [Fact]
-    public void TheEditorBuildsItsSixMenusAndThePanelsGroup_InOrder()
+    public void TheEditorBuildsItsFiveMenusAndThePanelsGroup_InOrder()
     {
         var menus = EditorMenus.Build(Source());
 
-        Assert.Equal(
-            ["Edit", "Image", "Layer", "Select", "Filter", "View", EditorMenus.PanelsMenuText],
-            menus.Select(m => m.Text)
-        );
+        Assert.Equal(["Edit", "Image", "Layer", "Select", "View", EditorMenus.PanelsMenuText], menus.Select(m => m.Text));
         Assert.All(menus, m => Assert.NotEmpty(m.Children));
     }
 
     [Fact]
-    public void ThePanelsGroup_HoldsTheFivePanelToggles()
+    public void ThePanelsGroup_HoldsTheSixPanelToggles_HistogramFirst()
     {
         var panels = EditorMenus.Build(Source()).Single(m => m.Text == EditorMenus.PanelsMenuText);
 
-        Assert.Equal(["Layers", "History", "Color", "Properties", "Adjustments"], panels.Children.Select(c => c.Text));
+        Assert.Equal(
+            ["Histogram", "Layers", "History", "Color", "Properties", "Adjustments"],
+            panels.Children.Select(c => c.Text)
+        );
         Assert.Equal(
             [
+                CommandId.TogglePanelHistogram,
                 CommandId.TogglePanelLayers,
                 CommandId.TogglePanelHistory,
                 CommandId.TogglePanelColor,
@@ -89,7 +90,10 @@ public sealed class EditorMenusTests
     public void TheDevelopRows_AreLeftOut_WhenDevelopIsHidden()
     {
         var shown = EditorMenus.Build(Source()).Single(m => m.Text == "Image").Children;
-        var hidden = EditorMenus.Build(Source(showDevelop: false)).Single(m => m.Text == "Image").Children;
+        var hidden = EditorMenus
+            .Build(Source(features: EditorFeatures.All & ~EditorFeatures.Develop))
+            .Single(m => m.Text == "Image")
+            .Children;
 
         Assert.Contains(shown, c => c.Command == CommandId.EnterDevelop);
         Assert.Contains(shown, c => c.Command == CommandId.CommitDevelop);
@@ -153,7 +157,7 @@ public sealed class EditorMenusTests
     public async Task BuildingFromAWorkspace_ReadsItsPanelsAndItsDevelop()
     {
         await using var shown = new EditorTestHost();
-        await using var hidden = new EditorTestHost(showDevelop: false);
+        await using var hidden = new EditorTestHost(features: EditorFeatures.All & ~EditorFeatures.Develop);
         var withDevelop = shown.AddWorkspace();
         var withoutDevelop = hidden.AddWorkspace();
 
@@ -167,5 +171,157 @@ public sealed class EditorMenusTests
         Assert.True(Find(menus, EditorMenus.PanelsMenuText, "Layers").IsEnabled);
         Assert.Contains(menus.Single(m => m.Text == "Image").Children, c => c.Command == CommandId.EnterDevelop);
         Assert.DoesNotContain(plain.Single(m => m.Text == "Image").Children, c => c.Command == CommandId.EnterDevelop);
+    }
+
+    [Fact]
+    public async Task APanelTheFeaturesDisableIsNeverChecked()
+    {
+        await using var host = new EditorTestHost(features: EditorFeatures.None);
+        var workspace = host.AddWorkspace();
+
+        Assert.False(workspace.IsChecked(CommandId.TogglePanelLayers));
+        Assert.False(workspace.IsChecked(CommandId.TogglePanelHistory));
+        Assert.False(workspace.IsChecked(CommandId.TogglePanelColor));
+        Assert.False(workspace.IsChecked(CommandId.TogglePanelProperties));
+        Assert.False(workspace.IsChecked(CommandId.TogglePanelAdjustments));
+    }
+
+    private static readonly string[] Placeholders =
+    [
+        "Save Selection…",
+        "Load Selection…",
+        "Blur…",
+        "Sharpen…",
+        "Noise…",
+        "Distort…",
+    ];
+
+    public static TheoryData<EditorFeatures> EveryFlag() => FeatureExpectations.EveryFlag();
+
+    public static TheoryData<EditorFeatures> FeatureSets()
+    {
+        var data = new TheoryData<EditorFeatures> { EditorFeatures.None, EditorFeatures.All };
+        foreach (var flag in FeatureExpectations.Flags)
+            data.Add(flag);
+        return data;
+    }
+
+    private static void AssertTidy(EditorMenuItem menu, string path)
+    {
+        var rows = menu.Children;
+        Assert.False(rows.IsDefaultOrEmpty, $"{path} has no row");
+        Assert.False(rows[0].IsSeparator, $"{path} starts with a separator");
+        Assert.False(rows[^1].IsSeparator, $"{path} ends with a separator");
+        for (int i = 1; i < rows.Length; i++)
+            Assert.False(rows[i].IsSeparator && rows[i - 1].IsSeparator, $"{path} has two separators in a row");
+
+        foreach (var row in rows)
+        {
+            if (row.IsSeparator)
+                continue;
+            Assert.DoesNotContain(row.Text, Placeholders);
+            Assert.True(row.Command is not null || row.HasChildren, $"{path} ▸ {row.Text} has neither a command nor rows");
+            if (row.HasChildren)
+                AssertTidy(row, $"{path} ▸ {row.Text}");
+        }
+    }
+
+    private static IEnumerable<CommandId> BoundCommands(ImmutableArray<EditorMenuItem> rows)
+    {
+        foreach (var row in rows)
+        {
+            if (row.Command is { } id)
+                yield return id;
+            if (!row.HasChildren)
+                continue;
+            foreach (var child in BoundCommands(row.Children))
+                yield return child;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(FeatureSets))]
+    public void EveryMenuIsTidy_ForAnyFeatureSet(EditorFeatures features)
+    {
+        var menus = EditorMenus.Build(Source(features: features));
+
+        Assert.NotEmpty(menus);
+        Assert.All(menus, m => AssertTidy(m, m.Text));
+    }
+
+    [Theory]
+    [MemberData(nameof(EveryFlag))]
+    public void WithoutAFlag_NoRowBindsItsCommands(EditorFeatures flag)
+    {
+        var bound = BoundCommands(EditorMenus.Build(Source(features: FeatureExpectations.Without(flag)))).ToHashSet();
+
+        foreach (var command in FeatureExpectations.CommandsOf(flag))
+            Assert.DoesNotContain(command, bound);
+    }
+
+    [Fact]
+    public void WithNoFeatures_TheMenusAreEditImageAndView()
+    {
+        var menus = EditorMenus.Build(Source(features: EditorFeatures.None));
+
+        Assert.Equal(["Edit", "Image", "View"], menus.Select(m => m.Text));
+        Assert.Equal(["Undo", "Redo", "", "Cut", "Copy", "Copy Merged", "Paste"], menus[0].Children.Select(c => c.Text));
+        Assert.Equal(["Zoom In", "Zoom Out", "Fit on Screen", "Actual Pixels"], menus[2].Children.Select(c => c.Text));
+        Assert.All(BoundCommands(menus), id => Assert.Contains(id, FeatureExpectations.BaselineCommands));
+    }
+
+    [Fact]
+    public void DistortAndPerspective_FollowFreeTransformInEdit_AndLeaveLayerTransform()
+    {
+        var menus = EditorMenus.Build(Source());
+        var edit = menus.Single(m => m.Text == "Edit").Children.Select(c => c.Text).ToList();
+        var transform = menus.Single(m => m.Text == "Layer").Children.Single(c => c.Text == "Transform");
+
+        int free = edit.IndexOf("Free Transform");
+        Assert.True(free >= 0);
+        Assert.Equal("Distort", edit[free + 1]);
+        Assert.Equal("Perspective", edit[free + 2]);
+        Assert.Equal(
+            [
+                CommandId.RotateLayer90Cw,
+                CommandId.RotateLayer90Ccw,
+                CommandId.RotateLayer180,
+                CommandId.FlipLayerHorizontal,
+                CommandId.FlipLayerVertical,
+            ],
+            BoundCommands(transform.Children)
+        );
+    }
+
+    [Fact]
+    public void ThePreferencesRow_IsBuiltOnlyWithItsFlag()
+    {
+        var with = EditorMenus.Build(Source(features: EditorFeatures.Preferences));
+        var without = EditorMenus.Build(Source(features: FeatureExpectations.Without(EditorFeatures.Preferences)));
+
+        Assert.Equal(CommandId.Preferences, Find(with, "Edit", "Preferences…").Command);
+        Assert.DoesNotContain(CommandId.Preferences, BoundCommands(without));
+    }
+
+    [Fact]
+    public void FromSelection_NeedsLayerMasksAndASelectionFlag()
+    {
+        var masksOnly = EditorMenus.Build(Source(features: EditorFeatures.LayerMasks));
+        var both = EditorMenus.Build(Source(features: EditorFeatures.LayerMasks | EditorFeatures.Marquee));
+
+        Assert.DoesNotContain(CommandId.AddLayerMaskFromSelection, BoundCommands(masksOnly));
+        Assert.Contains(CommandId.AddLayerMaskRevealAll, BoundCommands(masksOnly));
+        Assert.Contains(CommandId.AddLayerMaskFromSelection, BoundCommands(both));
+        Assert.DoesNotContain(masksOnly, m => m.Text == "Select");
+        Assert.Contains(both, m => m.Text == "Select");
+    }
+
+    [Fact]
+    public void TheHistogramToggleFollowsTheLayersPanelFeature()
+    {
+        Assert.True(EditorFeatureMap.IsEnabled(CommandId.TogglePanelHistogram, EditorFeatures.LayersPanel));
+        Assert.False(
+            EditorFeatureMap.IsEnabled(CommandId.TogglePanelHistogram, EditorFeatures.All & ~EditorFeatures.LayersPanel)
+        );
     }
 }

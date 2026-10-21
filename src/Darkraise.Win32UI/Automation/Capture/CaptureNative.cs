@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
-using Darkraise.Win32UI.Automation.Interop;
 using Darkraise.Win32UI.Automation.Types;
+using Darkraise.Win32UI.Core;
 
 namespace Darkraise.Win32UI.Automation.Capture;
 
@@ -23,23 +23,6 @@ internal static unsafe partial class CaptureNative
     internal const uint DT_END_ELLIPSIS = 0x00008000;
     const uint DWMWA_EXTENDED_FRAME_BOUNDS = 9;
     const uint DWMWA_CLOAKED = 14;
-
-    [StructLayout(LayoutKind.Sequential)]
-    internal struct WNDCLASSEXW
-    {
-        public uint cbSize;
-        public uint style;
-        public delegate* unmanaged<nint, uint, nint, nint, nint> lpfnWndProc;
-        public int cbClsExtra;
-        public int cbWndExtra;
-        public nint hInstance;
-        public nint hIcon;
-        public nint hCursor;
-        public nint hbrBackground;
-        public char* lpszMenuName;
-        public char* lpszClassName;
-        public nint hIconSm;
-    }
 
     [LibraryImport("user32.dll")]
     internal static partial nint SetThreadDpiAwarenessContext(nint dpiContext);
@@ -65,29 +48,9 @@ internal static unsafe partial class CaptureNative
             : null;
     }
 
-    [LibraryImport("user32.dll", SetLastError = true)]
-    internal static partial ushort RegisterClassExW(in WNDCLASSEXW windowClass);
-
-    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static partial bool UnregisterClassW(string className, nint instance);
-
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool AttachThreadInput(uint attach, uint attachTo, [MarshalAs(UnmanagedType.Bool)] bool doAttach);
-
-    [LibraryImport("user32.dll")]
-    internal static partial nint SetCapture(nint window);
-
-    [LibraryImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static partial bool ReleaseCapture();
-
-    [LibraryImport("user32.dll")]
-    internal static partial nint LoadCursorW(nint instance, nint cursorName);
-
-    [LibraryImport("user32.dll")]
-    internal static partial nint SetCursor(nint cursor);
 
     [LibraryImport("gdi32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -102,7 +65,7 @@ internal static unsafe partial class CaptureNative
         int ySource,
         int widthSource,
         int heightSource,
-        int rop
+        uint rop
     );
 
     [LibraryImport("gdi32.dll")]

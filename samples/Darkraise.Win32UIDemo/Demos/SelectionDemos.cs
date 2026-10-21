@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UIDemo.Demos;
 
+using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -41,6 +42,16 @@ internal static class SelectionDemos
             "CascadeSelect",
             IconKind.ChevronsRight,
             () => Page("CascadeSelect", "Multi-level dropdowns.", BuildCascade())
+        );
+        yield return new Entry(
+            "FilterChip",
+            IconKind.Funnel,
+            () =>
+                Page(
+                    "FilterChip",
+                    "Standalone pills that toggle, remove or open filter facets in a filter bar.",
+                    BuildFilterChip()
+                )
         );
     }
 
@@ -1036,6 +1047,163 @@ internal static class SelectionDemos
             )
         );
 
+        return stack;
+    }
+
+    private static Control BuildFilterChip()
+    {
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
+
+        stack.Add(
+            Section(
+                "Filter (toggle, several at once)",
+                """
+                View.FilterChipGroup(false,
+                    new FilterChip { Text = "Images", Count = 12 },
+                    new FilterChip { Text = "Audio", Count = 3 },
+                    new FilterChip { Text = "Video", IsSelected = true })
+                """,
+                View.FilterChipGroup(
+                    false,
+                    new FilterChip { Text = "Images", Count = 12 },
+                    new FilterChip { Text = "Audio", Count = 3 },
+                    new FilterChip { Text = "Video", IsSelected = true }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Choice (one selected, arrows move)",
+                """
+                View.FilterChipGroup(true,
+                    new FilterChip { Text = "All", Mode = FilterChipMode.Choice, IsSelected = true, Count = 15 },
+                    new FilterChip { Text = "Images", Mode = FilterChipMode.Choice, Count = 12 },
+                    new FilterChip { Text = "Audio", Mode = FilterChipMode.Choice, Count = 3 })
+                """,
+                View.FilterChipGroup(
+                    true,
+                    new FilterChip
+                    {
+                        Text = "All",
+                        Mode = FilterChipMode.Choice,
+                        IsSelected = true,
+                        Count = 15,
+                    },
+                    new FilterChip
+                    {
+                        Text = "Images",
+                        Mode = FilterChipMode.Choice,
+                        Count = 12,
+                    },
+                    new FilterChip
+                    {
+                        Text = "Audio",
+                        Mode = FilterChipMode.Choice,
+                        Count = 3,
+                    }
+                )
+            )
+        );
+
+        var active = new FilterChipGroup();
+        string[] filters = ["Owner: Alice", "Type: PNG", "Size: Large"];
+        void RestoreFilters()
+        {
+            foreach (var label in filters.Where(label => active.Chips.All(chip => chip.Text != label)))
+            {
+                var chip = new FilterChip { Text = label, Mode = FilterChipMode.Removable };
+                chip.RemoveRequested += () => active.RemoveChip(chip);
+                active.AddChip(chip);
+            }
+        }
+        RestoreFilters();
+        var restore = new Button
+        {
+            Text = "Restore filters",
+            Variant = ButtonVariant.Ghost,
+            Size = ButtonSize.Sm,
+        };
+        restore.Click += RestoreFilters;
+        stack.Add(
+            Section(
+                "Removable (active filters)",
+                """
+                var chip = new FilterChip { Text = "Owner: Alice", Mode = FilterChipMode.Removable };
+                chip.RemoveRequested += () => group.RemoveChip(chip);
+                group.AddChip(chip);
+                """,
+                active,
+                restore
+            )
+        );
+
+        var owner = new FilterChip
+        {
+            Text = "Owner: Alice",
+            Mode = FilterChipMode.Dropdown,
+            Menu = new DropdownMenu(),
+        };
+        owner.Menu!.AddItem("Alice", null, () => owner.Text = "Owner: Alice");
+        owner.Menu.AddItem("Bob", null, () => owner.Text = "Owner: Bob");
+        stack.Add(
+            Section(
+                "Assist and dropdown",
+                """
+                new FilterChip { Text = "Add filter", Mode = FilterChipMode.Assist, Icon = IconKind.Funnel }
+                new FilterChip { Text = "Owner: Alice", Mode = FilterChipMode.Dropdown, Menu = menu }
+                """,
+                WrapRow(
+                    new FilterChip
+                    {
+                        Text = "Add filter",
+                        Mode = FilterChipMode.Assist,
+                        Icon = IconKind.Funnel,
+                    },
+                    owner
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "States",
+                """
+                new FilterChip { Text = "Disabled", Enabled = false }
+                new FilterChip { Text = "Disabled, selected", IsSelected = true, Enabled = false }
+                new FilterChip { Text = "Loading", IsBusy = true }
+                """,
+                WrapRow(
+                    new FilterChip { Text = "Disabled", Enabled = false },
+                    new FilterChip
+                    {
+                        Text = "Disabled, selected",
+                        IsSelected = true,
+                        Enabled = false,
+                    },
+                    new FilterChip { Text = "Loading", IsBusy = true }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Dense (toolbar rows)",
+                """
+                new FilterChip { Text = "Mine", Dense = true, IsSelected = true }
+                """,
+                WrapRow(
+                    new FilterChip
+                    {
+                        Text = "Mine",
+                        Dense = true,
+                        IsSelected = true,
+                    },
+                    new FilterChip { Text = "Starred", Dense = true },
+                    new FilterChip { Text = "Shared", Dense = true }
+                )
+            )
+        );
         return stack;
     }
 

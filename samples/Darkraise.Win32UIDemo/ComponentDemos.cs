@@ -63,6 +63,7 @@ internal static class ComponentDemos
         .. InCategory("Keyboard", KeyboardDemos.Entries()),
         .. FontDemos.Entries(),
         .. ZoomDemos.Entries(),
+        .. InCategory("Imaging", ImageEditorDemos.Entries()),
     ];
 
     // ─── Shared page helpers (used by every Demos/*.cs category class) ───────

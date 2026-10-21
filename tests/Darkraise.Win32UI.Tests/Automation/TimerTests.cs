@@ -131,10 +131,19 @@ public class TimerTests
     public async Task Every_FiresMultipleTimes()
     {
         int count = 0;
-        using var timer = Timer.Every(50, () => Interlocked.Increment(ref count));
+        var twice = new TaskCompletionSource();
+        using var timer = Timer.Every(
+            50,
+            () =>
+            {
+                if (Interlocked.Increment(ref count) >= 2)
+                    twice.TrySetResult();
+            }
+        );
 
-        await Task.Delay(300);
-        Assert.True(count >= 2, $"Expected at least 2 firings, got {count}");
+        // Waits for the second firing instead of counting after a fixed delay: under full-suite load the thread pool
+        // can run a 50 ms timer late enough that a 300 ms window saw only one firing.
+        Assert.Same(twice.Task, await Task.WhenAny(twice.Task, Task.Delay(TimeSpan.FromSeconds(30))));
     }
 
     [Fact]

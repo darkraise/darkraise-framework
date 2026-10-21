@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Darkraise.Imaging.Benchmarks;
+using Darkraise.Imaging.Testing;
 
 namespace Darkraise.Imaging.Benchmarks.Runner;
 
@@ -8,23 +9,19 @@ public static class Program
     public static int Main(string[] args)
     {
         if (args.Length == 0 || args[0] != "bench")
+            return Usage();
+        if (!HarnessArguments.TryParse(args[1..], out var options, out string? unknown))
         {
-            Console.WriteLine("Usage: imaging-bench bench [row id...] [--force-gate]");
-            return 2;
+            Console.Error.WriteLine($"imaging-bench: unknown option '{unknown}'");
+            return Usage();
         }
 
-        string[] rest = args[1..];
         var harness = new BenchmarkHarness(
             BenchmarkTargets.Load(ImagingBenchmarks.TargetsPath),
             ImagingBenchmarks.Rows(),
             HardwareFingerprint.Current()
         );
-        var report = harness.Run(
-            new HarnessOptions(
-                [.. rest.Where(a => !a.StartsWith("--", StringComparison.Ordinal))],
-                Array.IndexOf(rest, "--force-gate") >= 0
-            )
-        );
+        var report = harness.Run(options);
 
         Console.WriteLine(
             report.OnReferenceHardware ? "[reference hardware - gating]" : "[non-reference hardware - informational]"
@@ -42,5 +39,11 @@ public static class Program
             JsonSerializer.Serialize(report, BenchmarkJsonContext.Default.BenchmarkReport)
         );
         return report.ExitCode;
+    }
+
+    private static int Usage()
+    {
+        Console.WriteLine($"Usage: imaging-bench bench [row id...] [{HarnessArguments.ForceGate}]");
+        return 2;
     }
 }

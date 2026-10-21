@@ -231,6 +231,49 @@ public sealed class ShapeRasterizerTests
     }
 
     [Fact]
+    public void RoundedRectangle_CutsItsCornersAndKeepsItsSides()
+    {
+        var store = Store();
+        var size = new SizeI(100, 100);
+        var mask = Rasterize(new RoundedRectangleShape(new RectD(10, 10, 60, 40), 10), size, true, store);
+
+        // A rectangle less the four corners a radius-10 quarter circle leaves outside: (4 - pi) r^2.
+        double expected = (60 * 40) - ((4 - Math.PI) * 100);
+        double area = MaskSum(mask, size);
+        // The corners are flattened to the ellipse's 0.2 px chord bound, so the same 0.5% as its oracle test.
+        Assert.True(Math.Abs(area - expected) / expected < 0.005, $"area {area} vs {expected}");
+        Assert.Equal(0, Sample(mask, 10, 10)); // the cut corner
+        Assert.Equal(255, Sample(mask, 40, 10)); // the straight top side
+        Assert.Equal(255, Sample(mask, 10, 30)); // the straight left side
+        Assert.Equal(255, Sample(mask, 20, 20)); // the arc's centre
+    }
+
+    [Fact]
+    public void RoundedRectangle_RadiusIsCappedAtHalfTheShorterSide()
+    {
+        var store = Store();
+        var size = new SizeI(64, 64);
+        var capped = Rasterize(new RoundedRectangleShape(new RectD(10, 10, 40, 20), 500), size, true, store);
+        var stadium = Rasterize(new RoundedRectangleShape(new RectD(10, 10, 40, 20), 10), size, true, store);
+
+        Assert.Equal(MaskSum(stadium, size), MaskSum(capped, size), 6);
+        double pill = (40 * 20) - ((4 - Math.PI) * 100);
+        Assert.True(Math.Abs(MaskSum(capped, size) - pill) / pill < 0.005);
+    }
+
+    [Fact]
+    public void RoundedRectangle_WithNoRadius_IsTheRectangle()
+    {
+        var store = Store();
+        var size = new SizeI(64, 64);
+        var rounded = Rasterize(new RoundedRectangleShape(new RectD(8.5, 4, 30, 20), 0), size, true, store);
+        var square = Rasterize(new RectangleShape(new RectD(8.5, 4, 30, 20)), size, true, store);
+
+        Assert.Equal(MaskSum(square, size), MaskSum(rounded, size), 6);
+        Assert.Equal(Sample(square, 8, 4), Sample(rounded, 8, 4));
+    }
+
+    [Fact]
     public void PolygonSelfIntersection_UsesNonzeroWinding()
     {
         var store = Store();

@@ -198,16 +198,30 @@ public sealed class MoveOptionsViewModel : ToolOptionsViewModel
 {
     private bool _autoSelect;
 
+    /// <summary>
+    /// True in a session without the Layers panel, where nothing else can change the target layer: the tool
+    /// always picks the topmost layer under the press, and the saved option is neither read nor written.
+    /// </summary>
+    public bool AutoSelectFixed { get; init; }
+
     public bool AutoSelect
     {
-        get => _autoSelect;
+        get => AutoSelectFixed || _autoSelect;
         set => Set(ref _autoSelect, value);
     }
 
-    public override void Load(ToolOptionsSettings settings) => AutoSelect = settings.Move.AutoSelect;
+    public override void Load(ToolOptionsSettings settings)
+    {
+        if (!AutoSelectFixed)
+            AutoSelect = settings.Move.AutoSelect;
+    }
 
-    public override void Persist(IEditorSettingsStore prefs) =>
+    public override void Persist(IEditorSettingsStore prefs)
+    {
+        if (AutoSelectFixed)
+            return;
         prefs.Update(s => s with { ToolOptions = s.ToolOptions with { Move = new MoveOptions(AutoSelect) } });
+    }
 }
 
 /// <summary>

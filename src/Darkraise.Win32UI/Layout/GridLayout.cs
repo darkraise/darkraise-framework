@@ -86,7 +86,7 @@ public class GridLayout : ILayoutManager
             int w = colEdges[colEnd] - x;
             int h = rowEdges[rowEnd] - y;
 
-            child.ArrangeOverride(new Rectangle(x, y, w, h));
+            child.ArrangeOverride(MarginMath.Deflate(new Rectangle(x, y, w, h), child.Margin));
         }
     }
 
@@ -158,7 +158,8 @@ public class GridLayout : ILayoutManager
                         {
                             float cross = crossSizes is null ? crossBudget : crossSizes.Skip(pos.Col).Take(pos.ColSpan).Sum();
                             var constraint = isRow ? new Size((int)cross, (int)remaining) : new Size((int)remaining, (int)cross);
-                            var desired = child.Measure(constraint);
+                            var margin = child.Margin;
+                            var desired = MarginMath.Grow(child.Measure(MarginMath.Shrink(constraint, margin)), margin);
                             maxSize = Math.Max(maxSize, isRow ? desired.Height : desired.Width);
                         }
                     }
@@ -180,7 +181,8 @@ public class GridLayout : ILayoutManager
                             {
                                 float cross = crossSizes is null ? crossBudget : crossSizes.Skip(pos.Col).Take(pos.ColSpan).Sum();
                                 var constraint = isRow ? new Size((int)cross, int.MaxValue) : new Size(int.MaxValue, (int)cross);
-                                var desired = child.Measure(constraint);
+                                var margin = child.Margin;
+                                var desired = MarginMath.Grow(child.Measure(MarginMath.Shrink(constraint, margin)), margin);
                                 maxStarSize = Math.Max(maxStarSize, isRow ? desired.Height : desired.Width);
                             }
                         }

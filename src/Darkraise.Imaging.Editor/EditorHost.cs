@@ -1,5 +1,8 @@
 using Darkraise.Imaging.Develop;
+using Darkraise.Imaging.Editor.Input;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Dialogs;
 
 namespace Darkraise.Imaging.Editor;
 
@@ -37,6 +40,30 @@ public sealed record EditorHost
 
     /// <summary>The UI-thread marshaller.</summary>
     public required Action<Action> Post { get; init; }
+
+    /// <summary>
+    /// A host over a Win32UI window: errors and warnings open themed dialogs, Export As asks through the
+    /// framework's save dialog, and layout, focus, the modal test and the marshaller are the window's own. A
+    /// host that wants one member to differ replaces it with a <c>with</c> expression.
+    /// </summary>
+    public static EditorHost ForWindow(Window window, IEditorSettingsStore settings)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        ArgumentNullException.ThrowIfNull(settings);
+        return new EditorHost
+        {
+            Settings = settings,
+            ReportError = message => ThemedDialogs.Error(message),
+            ReportWarning = message => ThemedDialogs.Warning(message),
+            PickExportPath = (suggestedName, filter, ct) =>
+                FileDialogs.SaveFileAsync(window, filter, initialDir: null, defaultName: suggestedName, cancellationToken: ct),
+            DialogHost = () => window,
+            PerformLayout = window.PerformLayout,
+            FocusedControl = () => window.FocusedControl,
+            IsModalOpen = () => window.Children.OfType<ModalDialog>().Any(d => d.IsOpen),
+            Post = MessageLoop.BeginInvoke,
+        };
+    }
 }
 
 /// <summary>Services the host owns and the session uses (editor spec §10.4).</summary>
@@ -46,14 +73,28 @@ public sealed record EditorSessionOptions
     public required ClipboardService Clipboard { get; init; }
 
     /// <summary>
-    /// The develop preset folder, already seeded by the host. Required while <see cref="ShowDevelop"/> is true
-    /// (spec D-MA12); a host that hides Develop leaves it null.
+    /// The develop preset folder, already seeded by the host. Required when <see cref="Features"/> has
+    /// <see cref="EditorFeatures.Develop"/> (spec D-MA12); any other host leaves it null.
     /// </summary>
     public DevelopPresetStore? DevelopPresets { get; init; }
 
     /// <summary>
-    /// Whether the editor offers Develop: its panel, its Layers | Develop switch, its six commands and its menu
-    /// rows (spec §3.4). True unless the host turns it off.
+    /// What the editor offers beyond its baseline: one flag per tool, panel and capability. Nothing is on unless
+    /// the host asks for it, and the value is fixed for the session's lifetime.
     /// </summary>
-    public bool ShowDevelop { get; init; } = true;
+    public EditorFeatures Features { get; init; } = EditorFeatures.None;
+
+    /// <summary>
+    /// Titles for the commands the host registers itself (File, Help and diagnostics ids), so the command search can
+    /// list them (spec §8.1). A command the host leaves untitled (null) is not listed; the editor's own commands take
+    /// their titles from its menus.
+    /// </summary>
+    public Func<CommandId, string?>? CommandTitles { get; init; }
+
+    /// <summary>
+    /// Whether the editor draws long operations itself — the line along the canvas top, the capsule with Cancel and
+    /// the status line's bar (spec §7.5). A host that draws its own progress from <see cref="ImageEditorSession.Operations"/>
+    /// sets this false.
+    /// </summary>
+    public bool DrawOperationProgress { get; init; } = true;
 }

@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
-using Darkraise.Win32UI.Automation.Interop;
+using Darkraise.Win32UI.Core;
 
 namespace Darkraise.Win32UI.Automation.Os;
 
@@ -116,15 +116,15 @@ public sealed class Icon : IDisposable
         // Clean up bitmaps from ICONINFO
         int w = 0,
             h = 0;
-        if (info.HbmColor != 0)
+        if (info.hbmColor != 0)
         {
             // We can't use GetObject without a full BITMAP struct, so use a reasonable default
             w = 32;
             h = 32;
-            NativeMethods.DeleteObject(info.HbmColor);
+            NativeMethods.DeleteObject(info.hbmColor);
         }
-        if (info.HbmMask != 0)
-            NativeMethods.DeleteObject(info.HbmMask);
+        if (info.hbmMask != 0)
+            NativeMethods.DeleteObject(info.hbmMask);
 
         return (w, h);
     }

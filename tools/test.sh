@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run the test suites the safe way: each suite's own executable (Microsoft Testing Platform), every test
-# process bounded by a timeout, failures printed once, leftover test processes from this run killed, the
+# process bounded by a timeout, failures printed once, skipped tests named, leftover test processes killed, the
 # build server shut down afterwards. A Windows tool: Git Bash on a developer machine and the Windows CI jobs.
 #
 #   tools/test.sh                                  core, then win32ui
@@ -48,6 +48,8 @@ for trait in ${EXCLUDES[@]+"${EXCLUDES[@]}"}; do
   [[ "$trait" =~ ^[^=]+=.+$ ]] || bad_arguments "--exclude-trait takes Name=Value, not '$trait'"
 done
 [ "$PROJECT" = all ] && PROJECT="core,win32ui,editor"
+# read -a drops a trailing empty field, which the loop below would otherwise never see.
+case "$PROJECT" in *,) bad_arguments "an empty suite name in --project '$PROJECT'" ;; esac
 IFS=',' read -r -a SUITES <<<"$PROJECT"
 [ ${#SUITES[@]} -gt 0 ] || bad_arguments "no suite selected: --project takes core, win32ui, editor, all or a comma list"
 for suite in "${SUITES[@]}"; do
@@ -114,6 +116,11 @@ run_process() {
   succeeded=$(field succeeded "$out"); skipped=$(field skipped "$out"); RAN=${total:-0}
   printf '%-60s total %5s  failed %s  succeeded %s  skipped %s\n' "$label" "${total:-?}" "${failed:-?}" \
     "${succeeded:-?}" "${skipped:-?}"
+  # A count alone hides a parked or machine-gated test; each skip is named with the reason line under it.
+  if [ "${skipped:-0}" != 0 ]; then
+    printf '%s
+' "$out" | awk '/^skipped / { print "  " $0; reason = 1; next } reason && /^  / { print "  " $0 } { reason = 0 }' | head -60
+  fi
   [ $rc -eq 8 ] && return 8
   [ $rc -eq 0 ] && return 0
   [ $rc -eq 124 ] && echo "  TIMED OUT after ${TIMEOUT}s"
@@ -196,9 +203,10 @@ done
 # Runs on every exit, an interrupt included: bash runs it once the command in flight returns.
 cleanup() {
   trap - EXIT
-  kill_own_descendants "^($IMAGES)\\.exe\$"
+  kill_spawned_since "^($IMAGES)\\.exe\$" "$START"
   build_server_shutdown
 }
+START=$(date +%s)
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
@@ -214,7 +222,7 @@ for suite in "${SUITES[@]}"; do
   echo "=== $suite: $SUITE_ASM ($config, $SUITE_MODE, timeout ${TIMEOUT}s per process, log: $(winpath "$LOG"))"
 
   if [ -z "$NOBUILD" ]; then
-    if ! timeout 900 dotnet build "$ROOT/tests/$SUITE_ASM/$SUITE_ASM.csproj" -c "$config" -v q -nologo >"$LOG" 2>&1; then
+    if ! timeout 900 dotnet build "$ROOT/tests/$SUITE_ASM/$SUITE_ASM.csproj" "${BUILD_FLAGS[@]}" -c "$config" -v q -nologo >"$LOG" 2>&1; then
       echo "--- $suite: build errors"
       grep -E ": error " "$LOG" | sed -E 's/ \[[^]]*\]$//' | awk '!seen[$0]++' | head -50
       echo "$suite: build failed"; OVERALL=1; continue

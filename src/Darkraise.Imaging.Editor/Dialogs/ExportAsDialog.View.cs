@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Editor;
+using Darkraise.Imaging.Editor.Controls;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Transforms;
@@ -95,7 +96,7 @@ public static partial class ExportAsDialog
         };
 
         var presetCombo = new ComboBox();
-        var presetNameInput = new TextBox { Width = 160 };
+        var presetNameInput = new TextBox();
         var savePresetButton = new Button { Text = "Save" };
         var deletePresetButton = new Button { Text = "Delete", Enabled = false };
 
@@ -107,7 +108,12 @@ public static partial class ExportAsDialog
         foreach (var (_, label) in ResizeModeLabels)
             resizeModeCombo.Items.Add(label);
 
-        var resizeValueInput = new NumberInput { Min = 1, Max = 1_000_000 };
+        var resizeValueInput = new ValueField(ValueFormat.Pixels, fill: true)
+        {
+            ShowStepper = true,
+            Min = 1,
+            Max = 1_000_000,
+        };
         var resizeFilterCombo = new ComboBox();
         foreach (var (_, label) in ResizeFilterLabels)
             resizeFilterCombo.Items.Add(label);
@@ -132,6 +138,7 @@ public static partial class ExportAsDialog
         void SyncResize()
         {
             resizeModeCombo.SelectedIndex = Array.IndexOf(ResizeModes, vm.ResizeMode);
+            resizeValueInput.ValueFormat = vm.ResizeMode == ExportResizeMode.Percent ? ValueFormat.Percent : ValueFormat.Pixels;
             resizeValueInput.Value = vm.ResizeValue;
             resizeValueRow.Visible = vm.ResizeMode != ExportResizeMode.None;
             resizeFilterCombo.SelectedIndex = Array.FindIndex(ResizeFilterLabels, x => x.Filter == vm.ResizeFilter);
@@ -312,10 +319,14 @@ public static partial class ExportAsDialog
         body.Add(new Field { Label = "Preset", Input = presetCombo });
         // Labelled since v0.32: the tour found an unlabelled box here. A name prompt over this dialog
         // (spec §3.4) would be the first modal over a modal in darkfoto; recorded as a finding.
-        var presetActions = new Inline { Gap = StackGap.Sm };
+        // The name box takes what the two buttons leave, so it needs no width of its own.
+        var presetButtons = new Inline { Gap = StackGap.Sm, Padding = new Padding(ThemeManager.Current.SpacingSm, 0, 0, 0) };
+        presetButtons.Add(savePresetButton);
+        presetButtons.Add(deletePresetButton);
+        var presetActions = new DockPanel { LastChildFill = true };
+        presetActions.Add(presetButtons);
+        presetActions.SetDock(presetButtons, DockPosition.Right);
         presetActions.Add(presetNameInput);
-        presetActions.Add(savePresetButton);
-        presetActions.Add(deletePresetButton);
         body.Add(new Field { Label = "Preset name", Input = presetActions });
         body.Add(new Field { Label = "Format", Input = formatCombo });
         body.Add(optionsHost);
@@ -323,13 +334,13 @@ public static partial class ExportAsDialog
         body.Add(resizeValueRow);
         body.Add(resizeFilterRow);
         body.Add(new Field { Label = "Metadata", Input = metadataCombo });
-        body.Add(new Field { Label = "Colour", Input = colorModeCombo });
+        body.Add(new Field { Label = "Color", Input = colorModeCombo });
         body.Add(new Field { Input = messageLabel });
         FormLayout.Apply(body);
         formBody = body;
         // A scroll viewport, like Image Size's: a tall options pane must never be arranged under the
-        // footer, which is the overlap the tour captured.
-        var viewport = new ScrollViewer();
+        // footer, which is the overlap the tour captured. HugContent keeps the card as short as its rows.
+        var viewport = new ScrollViewer { HugContent = true };
         viewport.Add(body);
         dialog.Content = viewport;
 
@@ -403,8 +414,9 @@ public static partial class ExportAsDialog
 
     private static Panel BuildJpegPane(JpegOptionsViewModel jpeg)
     {
-        var quality = new NumberInput
+        var quality = new ValueField(ValueFormat.Plain, fill: true)
         {
+            ShowStepper = true,
             Min = 1,
             Max = 100,
             Value = jpeg.Quality,
@@ -502,8 +514,9 @@ public static partial class ExportAsDialog
         var lossless = new CheckBox { Text = "Lossless", IsChecked = webp.Lossless };
         lossless.CheckedChanged += value => webp.Lossless = value;
 
-        var quality = new NumberInput
+        var quality = new ValueField(ValueFormat.Plain, fill: true)
         {
+            ShowStepper = true,
             Min = 1,
             Max = 100,
             Value = webp.Quality,

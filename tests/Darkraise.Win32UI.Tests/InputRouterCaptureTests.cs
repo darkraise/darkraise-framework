@@ -27,6 +27,22 @@ public class InputRouterCaptureTests
         protected internal override void OnClick() => Clicks++;
     }
 
+    /// <summary>Raises a right-click the way the editor's tiles and rail slots do: only for a release that landed on it.</summary>
+    private sealed class RightClickProbe : Control
+    {
+        public int RightClicks;
+        public readonly List<bool> LandedOutside = [];
+
+        public bool LandedOutsideNow => ReleaseLandedOutside;
+
+        protected internal override void OnMouseUp(MouseButton button, int x, int y)
+        {
+            LandedOutside.Add(ReleaseLandedOutside);
+            if (button == MouseButton.Right && !ReleaseLandedOutside)
+                RightClicks++;
+        }
+    }
+
     private static (GripProbe Grip, InputRouter Router) Arrange()
     {
         var window = new Window { Width = 800, Height = 600 };
@@ -70,6 +86,31 @@ public class InputRouterCaptureTests
 
         router.HandleMouseMove(4, 50); // dragged back — re-pressed
         Assert.True(grip.IsPressed);
+    }
+
+    [Fact]
+    public void ARightPressDraggedOffAndReleasedElsewhere_ReachesTheArmedControlAsLandedOutside_AndRaisesNoRightClick()
+    {
+        var window = new Window { Width = 800, Height = 600 };
+        var probe = new RightClickProbe { Width = 100, Height = 40 };
+        window.Add(probe);
+        probe.IsVisualNode = true;
+        probe.ArrangeOverride(new Rectangle(0, 0, 100, 40));
+        var router = new InputRouter(window);
+
+        router.HandleMouseDown(MouseButton.Right, 50, 20);
+        router.HandleMouseMove(300, 300);
+        router.HandleMouseUp(MouseButton.Right, 300, 300);
+
+        Assert.Equal([true], probe.LandedOutside); // the armed control still gets its release
+        Assert.Equal(0, probe.RightClicks);
+        Assert.False(probe.LandedOutsideNow); // the flag lives only for the dispatch
+
+        router.HandleMouseDown(MouseButton.Right, 50, 20);
+        router.HandleMouseUp(MouseButton.Right, 60, 20);
+
+        Assert.Equal([true, false], probe.LandedOutside);
+        Assert.Equal(1, probe.RightClicks);
     }
 
     // ── T-6.15: the Sheet grab-handle drag takes the mouse capture, so EVERY way the drag can end

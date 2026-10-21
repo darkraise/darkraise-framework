@@ -2,6 +2,8 @@ using System.Collections.Immutable;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using Darkraise.Imaging.Text;
+using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Graphics.Direct2D;
 
 namespace Darkraise.Win32UI.Imaging;
 
@@ -44,7 +46,7 @@ public sealed class WindowsFontCatalog : IFontCatalog, IDisposable
                         // Nearest weight/style within the family; confirms a real font backs the request.
                         int mhr = matched.GetFirstMatchingFont(
                             weight.Value,
-                            DWrite.FontStretchNormal,
+                            (int)DWRITE_FONT_STRETCH.Normal,
                             ToNativeStyle(style),
                             out nint fontPtr
                         );
@@ -187,7 +189,11 @@ public sealed class WindowsFontCatalog : IFontCatalog, IDisposable
 
     private static CatalogHandles CreateHandles()
     {
-        int hr = DWrite.DWriteCreateFactory(DWrite.FactoryType.Shared, typeof(IDWriteFactory).GUID, out nint factoryPtr);
+        int hr = NativeMethods.DWriteCreateFactory(
+            (int)DWRITE_FACTORY_TYPE.Shared,
+            typeof(IDWriteFactory).GUID,
+            out nint factoryPtr
+        );
         Marshal.ThrowExceptionForHR(hr);
 
         var factory = (IDWriteFactory)ComWrappers.GetOrCreateObjectForComInstance(factoryPtr, CreateObjectFlags.UniqueInstance);

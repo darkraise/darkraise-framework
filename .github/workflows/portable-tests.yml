@@ -13,6 +13,8 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    # The test step's own bound is 3600 s, as in ci.yml and publish.yml; the rest is the checkout and the build.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
@@ -29,7 +31,7 @@ jobs:
         run: >-
           dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll
           --no-ansi --filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus"
-          --minimum-expected-tests 4000 --report-trx --results-directory test-results/core
+          --minimum-expected-tests 4000 --timeout 3600s --report-trx --results-directory test-results/core
 
       - name: Upload test results
         if: failure()

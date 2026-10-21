@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
-using Darkraise.Win32UI.Automation.Interop;
 using Darkraise.Win32UI.Automation.Types;
 using Darkraise.Win32UI.Automation.Windows;
+using Darkraise.Win32UI.Core;
 
 namespace Darkraise.Win32UI.Automation.Screen;
 
@@ -11,7 +11,7 @@ namespace Darkraise.Win32UI.Automation.Screen;
 public static class ScreenCapture
 {
     /// <summary>Copies a rectangle between device contexts, with <c>BitBlt</c>'s signature.</summary>
-    internal delegate bool BitBlit(nint hdcDest, int x, int y, int cx, int cy, nint hdcSrc, int x1, int y1, int rop);
+    internal delegate bool BitBlit(nint hdcDest, int x, int y, int cx, int cy, nint hdcSrc, int x1, int y1, uint rop);
 
     /// <summary>Copies a bitmap's pixels out, with <c>GetDIBits</c>'s signature.</summary>
     internal delegate int DibBits(nint hdc, nint hbm, uint start, uint lines, nint bits, ref BITMAPINFO info, uint usage);
@@ -211,12 +211,12 @@ public static class ScreenCapture
             {
                 BmiHeader = new BITMAPINFOHEADER
                 {
-                    BiSize = (uint)Marshal.SizeOf<BITMAPINFOHEADER>(),
-                    BiWidth = rect.Width,
-                    BiHeight = -rect.Height, // top-down
-                    BiPlanes = 1,
-                    BiBitCount = 32,
-                    BiCompression = NativeConstants.BI_RGB,
+                    biSize = (uint)Marshal.SizeOf<BITMAPINFOHEADER>(),
+                    biWidth = rect.Width,
+                    biHeight = -rect.Height, // top-down
+                    biPlanes = 1,
+                    biBitCount = 32,
+                    biCompression = NativeConstants.BI_RGB,
                 },
             };
 
@@ -290,19 +290,19 @@ public static class ScreenCapture
         var hOld = NativeMethods.SelectObject(hdcMem, hBitmap);
         try
         {
-            if (!gdi.BitBlt(hdcMem, 0, 0, width, height, hdcSource, x, y, NativeConstants.SRCCOPY) && throwOnFailure)
-                throw CaptureFailed("BitBlt failed");
+            if (!gdi.BitBlt(hdcMem, 0, 0, width, height, hdcSource, x, y, NativeConstants.SRCCOPY))
+                return Failed(throwOnFailure, "BitBlt failed");
 
             var bmi = new BITMAPINFO
             {
                 BmiHeader = new BITMAPINFOHEADER
                 {
-                    BiSize = (uint)Marshal.SizeOf<BITMAPINFOHEADER>(),
-                    BiWidth = width,
-                    BiHeight = -height, // top-down
-                    BiPlanes = 1,
-                    BiBitCount = 32,
-                    BiCompression = NativeConstants.BI_RGB,
+                    biSize = (uint)Marshal.SizeOf<BITMAPINFOHEADER>(),
+                    biWidth = width,
+                    biHeight = -height, // top-down
+                    biPlanes = 1,
+                    biBitCount = 32,
+                    biCompression = NativeConstants.BI_RGB,
                 },
             };
 

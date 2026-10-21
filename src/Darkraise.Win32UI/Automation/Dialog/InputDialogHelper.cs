@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Darkraise.Win32UI.Core;
 
 namespace Darkraise.Win32UI.Automation.Dialog;
 
@@ -24,93 +25,8 @@ internal static class InputDialogHelper
     // P/Invoke surface (local — not exposed to the rest of the codebase)
     // -------------------------------------------------------------------------
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    static extern nint CreateWindowExW(
-        uint dwExStyle,
-        string lpClassName,
-        string? lpWindowName,
-        uint dwStyle,
-        int x,
-        int y,
-        int nWidth,
-        int nHeight,
-        nint hWndParent,
-        nint hMenu,
-        nint hInstance,
-        nint lpParam
-    );
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    static extern nint SendMessageW(nint hWnd, uint msg, nint wParam, nint lParam);
-
-    [DllImport("user32.dll")]
-    static extern bool ShowWindow(nint hWnd, int nCmdShow);
-
-    [DllImport("user32.dll")]
-    static extern bool UpdateWindow(nint hWnd);
-
-    [DllImport("user32.dll")]
-    static extern bool DestroyWindow(nint hWnd);
-
-    [DllImport("user32.dll")]
-    static extern int GetMessageW(out MSG msg, nint hWnd, uint filterMin, uint filterMax);
-
-    [DllImport("user32.dll")]
-    static extern bool TranslateMessage(ref MSG msg);
-
-    [DllImport("user32.dll")]
-    static extern nint DispatchMessageW(ref MSG msg);
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    static extern ushort RegisterClassExW(ref WNDCLASSEX lpwcx);
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    static extern bool UnregisterClassW(string lpClassName, nint hInstance);
-
-    [DllImport("user32.dll")]
-    static extern bool SetForegroundWindow(nint hWnd);
-
-    [DllImport("user32.dll")]
-    static extern nint SetFocus(nint hWnd);
-
-    [DllImport("user32.dll")]
-    static extern nint GetDlgItem(nint hDlg, int nIDDlgItem);
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    static extern int GetWindowTextLengthW(nint hWnd);
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    static extern int GetWindowTextW(nint hWnd, char[] lpString, int nMaxCount);
-
-    [DllImport("user32.dll")]
-    static extern bool PostQuitMessage(int nExitCode);
-
-    [DllImport("user32.dll")]
-    static extern nint DefWindowProcW(nint hWnd, uint msg, nint wParam, nint lParam);
-
-    [DllImport("user32.dll")]
-    static extern bool GetClientRect(nint hWnd, out RECT lpRect);
-
-    [DllImport("user32.dll")]
-    static extern bool MoveWindow(nint hWnd, int x, int y, int width, int height, bool repaint);
-
-    [DllImport("user32.dll")]
-    static extern bool SetWindowPos(nint hWnd, nint hWndInsertAfter, int x, int y, int cx, int cy, uint uFlags);
-
-    [DllImport("user32.dll")]
-    static extern nint GetSystemMetrics(int nIndex);
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
-    static extern nint GetModuleHandleW(string? lpModuleName);
-
-    [DllImport("user32.dll")]
-    static extern nint LoadCursorW(nint hInstance, nint lpCursorName);
-
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     static extern nint SendDlgItemMessageW(nint hDlg, int nIDDlgItem, uint msg, nint wParam, nint lParam);
-
-    [DllImport("user32.dll")]
-    static extern bool InvalidateRect(nint hWnd, nint lpRect, bool bErase);
 
     // -------------------------------------------------------------------------
     // Win32 constants
@@ -178,33 +94,38 @@ internal static class InputDialogHelper
     /// Returns the entered text, or <see langword="null"/> if cancelled.
     /// Once <paramref name="cancellationToken"/> is cancelled the dialog closes as if Cancel were clicked.
     /// </summary>
-    internal static string? Show(string prompt, string title, string defaultValue, CancellationToken cancellationToken)
+    internal static unsafe string? Show(string prompt, string title, string defaultValue, CancellationToken cancellationToken)
     {
         _accepted = false;
         _resultValue = null;
         _defaultText = defaultValue;
 
         var className = $"DrkInputDlg_{Environment.CurrentManagedThreadId}_{Environment.TickCount64}";
-        var hInstance = GetModuleHandleW(null);
+        var hInstance = NativeMethods.GetModuleHandle(null);
 
         _wndProc = WndProc;
-        var wc = new WNDCLASSEX
+        ushort atom;
+        fixed (char* classNamePtr = className)
         {
-            CbSize = (uint)Marshal.SizeOf<WNDCLASSEX>(),
-            Style = 0,
-            LpfnWndProc = Marshal.GetFunctionPointerForDelegate(_wndProc),
-            CbClsExtra = 0,
-            CbWndExtra = 0,
-            HInstance = hInstance,
-            HIcon = nint.Zero,
-            HCursor = LoadCursorW(nint.Zero, (nint)32512), // IDC_ARROW
-            HbrBackground = (nint)6, // COLOR_WINDOW + 1
-            LpszMenuName = null,
-            ClassName = className,
-            HIconSm = nint.Zero,
-        };
+            var wc = new WNDCLASSEXW
+            {
+                cbSize = (uint)Marshal.SizeOf<WNDCLASSEXW>(),
+                style = 0,
+                lpfnWndProc = Marshal.GetFunctionPointerForDelegate(_wndProc),
+                cbClsExtra = 0,
+                cbWndExtra = 0,
+                hInstance = hInstance,
+                hIcon = nint.Zero,
+                hCursor = NativeMethods.LoadCursorW(nint.Zero, (nint)32512), // IDC_ARROW
+                hbrBackground = (nint)6, // COLOR_WINDOW + 1
+                lpszMenuName = IntPtr.Zero,
+                lpszClassName = (IntPtr)classNamePtr,
+                hIconSm = nint.Zero,
+            };
 
-        var atom = RegisterClassExW(ref wc);
+            // RegisterClassExW copies the class name, so the pin has to cover only this call.
+            atom = NativeMethods.RegisterClassExW(ref wc);
+        }
         if (atom == 0)
             return null;
 
@@ -213,12 +134,12 @@ internal static class InputDialogHelper
         const int dlgH = 160;
 
         // Centre on screen
-        var screenW = (int)GetSystemMetrics(SM_CXSCREEN);
-        var screenH = (int)GetSystemMetrics(SM_CYSCREEN);
+        var screenW = NativeMethods.GetSystemMetrics(SM_CXSCREEN);
+        var screenH = NativeMethods.GetSystemMetrics(SM_CYSCREEN);
         var startX = (screenW - dlgW) / 2;
         var startY = (screenH - dlgH) / 2;
 
-        var hWnd = CreateWindowExW(
+        var hWnd = NativeMethods.CreateWindowExW(
             0,
             className,
             title,
@@ -238,29 +159,29 @@ internal static class InputDialogHelper
 
         if (hWnd == nint.Zero)
         {
-            UnregisterClassW(className, hInstance);
+            NativeMethods.UnregisterClassW(className, hInstance);
             return null;
         }
 
         // Store the prompt in the STATIC child (created in WM_CREATE via CreateWindowExW).
         // We need to set text after the window is created; do it via SendMessage.
-        SendMessageW(GetDlgItem(hWnd, ID_PROMPT), WM_SETTEXT, 0, Marshal.StringToHGlobalUni(prompt));
+        NativeMethods.SendMessage(NativeMethods.GetDlgItem(hWnd, ID_PROMPT), WM_SETTEXT, 0, Marshal.StringToHGlobalUni(prompt));
 
-        ShowWindow(hWnd, SW_SHOW);
-        UpdateWindow(hWnd);
-        SetForegroundWindow(hWnd);
+        NativeMethods.ShowWindow(hWnd, SW_SHOW);
+        NativeMethods.UpdateWindow(hWnd);
+        NativeMethods.SetForegroundWindow(hWnd);
 
         // The token is polled from this thread's own loop, so the close never races the window across threads.
-        Interop.TimerProc? cancelPoll = null;
-        nuint cancelTimer = 0;
+        TimerProc? cancelPoll = null;
+        nint cancelTimer = 0;
         if (cancellationToken.CanBeCanceled)
         {
             cancelPoll = (_, _, _, _) =>
             {
                 if (cancellationToken.IsCancellationRequested)
-                    SendMessageW(hWnd, WM_CLOSE, 0, 0);
+                    NativeMethods.SendMessage(hWnd, WM_CLOSE, 0, 0);
             };
-            cancelTimer = Interop.NativeMethods.SetTimer(
+            cancelTimer = NativeMethods.SetTimer(
                 0,
                 0,
                 AutomationDialog.CancelPollMilliseconds,
@@ -268,24 +189,24 @@ internal static class InputDialogHelper
             );
             if (cancelTimer == 0)
             {
-                DestroyWindow(hWnd);
-                UnregisterClassW(className, hInstance);
+                NativeMethods.DestroyWindow(hWnd);
+                NativeMethods.UnregisterClassW(className, hInstance);
                 throw new InvalidOperationException("SetTimer failed, so the input dialog could not be made cancellable.");
             }
         }
 
         // Standard message loop — runs until PostQuitMessage is called.
-        while (GetMessageW(out var msg, nint.Zero, 0, 0) > 0)
+        while (NativeMethods.GetMessage(out var msg, nint.Zero, 0, 0) > 0)
         {
-            TranslateMessage(ref msg);
-            DispatchMessageW(ref msg);
+            NativeMethods.TranslateMessage(in msg);
+            NativeMethods.DispatchMessageW(in msg);
         }
 
         if (cancelTimer != 0)
-            Interop.NativeMethods.KillTimer(0, cancelTimer);
+            NativeMethods.KillTimer(0, cancelTimer);
         GC.KeepAlive(cancelPoll);
 
-        UnregisterClassW(className, hInstance);
+        NativeMethods.UnregisterClassW(className, hInstance);
 
         return _accepted ? _resultValue : null;
     }
@@ -312,13 +233,13 @@ internal static class InputDialogHelper
                     if (controlId == ID_OK)
                     {
                         // Read text from the edit control.
-                        var editHwnd = _editHandle != nint.Zero ? _editHandle : GetDlgItem(hWnd, ID_EDIT);
+                        var editHwnd = _editHandle != nint.Zero ? _editHandle : NativeMethods.GetDlgItem(hWnd, ID_EDIT);
 
-                        var len = GetWindowTextLengthW(editHwnd);
+                        var len = NativeMethods.GetWindowTextLengthW(editHwnd);
                         if (len > 0)
                         {
                             var buf = new char[len + 1];
-                            var copied = GetWindowTextW(editHwnd, buf, buf.Length);
+                            var copied = NativeMethods.GetWindowTextW(editHwnd, buf, buf.Length);
                             _resultValue = new string(buf, 0, copied);
                         }
                         else
@@ -327,14 +248,14 @@ internal static class InputDialogHelper
                         }
 
                         _accepted = true;
-                        DestroyWindow(hWnd);
+                        NativeMethods.DestroyWindow(hWnd);
                         return 0;
                     }
 
                     if (controlId == ID_CANCEL)
                     {
                         _accepted = false;
-                        DestroyWindow(hWnd);
+                        NativeMethods.DestroyWindow(hWnd);
                         return 0;
                     }
                 }
@@ -344,15 +265,15 @@ internal static class InputDialogHelper
 
             case WM_CLOSE:
                 _accepted = false;
-                DestroyWindow(hWnd);
+                NativeMethods.DestroyWindow(hWnd);
                 return 0;
 
             case WM_DESTROY:
-                PostQuitMessage(0);
+                NativeMethods.PostQuitMessage(0);
                 return 0;
         }
 
-        return DefWindowProcW(hWnd, msg, wParam, lParam);
+        return NativeMethods.DefWindowProcW(hWnd, msg, wParam, lParam);
     }
 
     // -------------------------------------------------------------------------
@@ -370,10 +291,10 @@ internal static class InputDialogHelper
         // Approximate client area (dlgW=400, dlgH=160 minus caption/border overhead)
         const int clientW = 384;
 
-        var hInstance = GetModuleHandleW(null);
+        var hInstance = NativeMethods.GetModuleHandle(null);
 
         // Prompt label (STATIC)
-        CreateWindowExW(
+        NativeMethods.CreateWindowExW(
             0,
             "STATIC",
             "",
@@ -389,7 +310,7 @@ internal static class InputDialogHelper
         );
 
         // Edit control
-        var editHwnd = CreateWindowExW(
+        var editHwnd = NativeMethods.CreateWindowExW(
             0x0200 /* WS_EX_CLIENTEDGE */
             ,
             "EDIT",
@@ -410,16 +331,16 @@ internal static class InputDialogHelper
         // Pre-fill default value.
         if (!string.IsNullOrEmpty(_defaultText))
         {
-            SendMessageW(editHwnd, WM_SETTEXT, 0, Marshal.StringToHGlobalUni(_defaultText));
+            NativeMethods.SendMessage(editHwnd, WM_SETTEXT, 0, Marshal.StringToHGlobalUni(_defaultText));
             // Select all text so the user can immediately type to replace.
-            SendMessageW(editHwnd, EM_SETSEL, 0, -1);
+            NativeMethods.SendMessage(editHwnd, EM_SETSEL, 0, -1);
         }
 
-        SetFocus(editHwnd);
+        NativeMethods.SetFocus(editHwnd);
 
         // OK button
         var btnTop = margin + labelH + 6 + editH + 12;
-        CreateWindowExW(
+        NativeMethods.CreateWindowExW(
             0,
             "BUTTON",
             "OK",
@@ -435,7 +356,7 @@ internal static class InputDialogHelper
         );
 
         // Cancel button
-        CreateWindowExW(
+        NativeMethods.CreateWindowExW(
             0,
             "BUTTON",
             "Cancel",
@@ -449,57 +370,5 @@ internal static class InputDialogHelper
             hInstance,
             nint.Zero
         );
-    }
-
-    // -------------------------------------------------------------------------
-    // Structures
-    // -------------------------------------------------------------------------
-
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    struct WNDCLASSEX
-    {
-        public uint CbSize;
-        public uint Style;
-        public nint LpfnWndProc;
-        public int CbClsExtra;
-        public int CbWndExtra;
-        public nint HInstance;
-        public nint HIcon;
-        public nint HCursor;
-        public nint HbrBackground;
-
-        [MarshalAs(UnmanagedType.LPWStr)]
-        public string? LpszMenuName;
-
-        [MarshalAs(UnmanagedType.LPWStr)]
-        public string? ClassName;
-        public nint HIconSm;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    struct MSG
-    {
-        public nint Hwnd;
-        public uint Message;
-        public nint WParam;
-        public nint LParam;
-        public uint Time;
-        public POINT Pt;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    struct POINT
-    {
-        public int X;
-        public int Y;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    struct RECT
-    {
-        public int Left,
-            Top,
-            Right,
-            Bottom;
     }
 }

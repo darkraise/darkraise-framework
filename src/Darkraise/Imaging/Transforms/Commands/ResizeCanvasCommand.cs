@@ -241,7 +241,7 @@ internal static class CanvasReanchor
         SelectionState active = SelectionState.None;
         if (sel.Active.IsActive)
         {
-            ulong version = sel.Active.Version + 1;
+            ulong version = ctx.NextSelectionVersion();
             var remapped = TranslateSurface(sel.Active.Mask.Surface, newCanvas, dx, dy, 0ul, ctx);
             var state = SelectionState.FromMask(MaskSurface.FromSurface(remapped), version);
             if (state.Bounds.IsEmpty)

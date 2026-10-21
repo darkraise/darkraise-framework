@@ -13,18 +13,19 @@ namespace Darkraise.Crawling;
 public sealed class CrawlClient : ICrawlClient
 {
     private const int RobotsMaximumBodyBytes = 262_144;
+
     // A definitive answer such as 404 or a wrong MIME type would otherwise cost another request and
     // host interval on every fetch; it still expires so a later robots.txt deployment is noticed.
     private static readonly TimeSpan DefinitiveRobotsFailureLifetime = TimeSpan.FromHours(1);
     private readonly ICrawlTransport _transport;
     private readonly TimeProvider _clock;
-    private readonly ConcurrentDictionary<string, Lazy<Task<RobotsLoadResult>>> _robotsByOrigin = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, Lazy<Task<RobotsLoadResult>>> _robotsByOrigin = new(
+        StringComparer.OrdinalIgnoreCase
+    );
     private readonly ConcurrentDictionary<string, HostSchedule> _hostSchedules = new(StringComparer.OrdinalIgnoreCase);
 
     public CrawlClient(IRestClient restClient, TimeProvider? clock = null)
-        : this(new RestCrawlTransport(restClient), clock)
-    {
-    }
+        : this(new RestCrawlTransport(restClient), clock) { }
 
     internal CrawlClient(ICrawlTransport transport, TimeProvider? clock = null)
     {
@@ -32,7 +33,11 @@ public sealed class CrawlClient : ICrawlClient
         _clock = clock ?? TimeProvider.System;
     }
 
-    public async Task<CrawlFetchResult> FetchAsync(CrawlRequest request, CrawlPolicy policy, CancellationToken cancellationToken = default)
+    public async Task<CrawlFetchResult> FetchAsync(
+        CrawlRequest request,
+        CrawlPolicy policy,
+        CancellationToken cancellationToken = default
+    )
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(policy);
@@ -49,45 +54,99 @@ public sealed class CrawlClient : ICrawlClient
 
             for (var redirects = 0; ; )
             {
-                var response = await OpenScheduledAsync(currentUri, policy, robotsDelay.Delay, cancellationToken).ConfigureAwait(false);
+                var response = await OpenScheduledAsync(currentUri, policy, robotsDelay.Delay, cancellationToken)
+                    .ConfigureAwait(false);
                 var failed = false;
                 try
                 {
                     if (response.StatusCode is >= 300 and < 400)
                     {
                         if (redirects++ >= policy.MaxRedirects)
-                            return CrawlFetchResult.Failure(request, CrawlFailureCode.RedirectLimitExceeded, "The document response exceeded the configured redirect limit.", response.ResponseUri, response.StatusCode);
+                            return CrawlFetchResult.Failure(
+                                request,
+                                CrawlFailureCode.RedirectLimitExceeded,
+                                "The document response exceeded the configured redirect limit.",
+                                response.ResponseUri,
+                                response.StatusCode
+                            );
                         if (!Uri.TryCreate(currentUri, response.GetSingleHeader("Location"), out var redirectUri))
-                            return CrawlFetchResult.Failure(request, CrawlFailureCode.PolicyRejected, "The document redirect location is invalid.", response.ResponseUri, response.StatusCode);
+                            return CrawlFetchResult.Failure(
+                                request,
+                                CrawlFailureCode.PolicyRejected,
+                                "The document redirect location is invalid.",
+                                response.ResponseUri,
+                                response.StatusCode
+                            );
 
-                        var redirectDecision = policy.ValidateRequest(new CrawlRequest(request.Id, redirectUri, request.ExpectedContent));
+                        var redirectDecision = policy.ValidateRequest(
+                            new CrawlRequest(request.Id, redirectUri, request.ExpectedContent)
+                        );
                         if (!redirectDecision.IsAllowed)
-                            return CrawlFetchResult.Failure(request, CrawlFailureCode.PolicyRejected, redirectDecision.Reason!, response.ResponseUri, response.StatusCode);
+                            return CrawlFetchResult.Failure(
+                                request,
+                                CrawlFailureCode.PolicyRejected,
+                                redirectDecision.Reason!,
+                                response.ResponseUri,
+                                response.StatusCode
+                            );
 
                         await response.DisposeAsync().ConfigureAwait(false);
                         currentUri = redirectUri;
-                        robotsDelay = await ValidateRobotsAsync(request, currentUri, policy, cancellationToken).ConfigureAwait(false);
+                        robotsDelay = await ValidateRobotsAsync(request, currentUri, policy, cancellationToken)
+                            .ConfigureAwait(false);
                         if (robotsDelay.Failure is not null)
                             return robotsDelay.Failure;
                         continue;
                     }
 
                     if (response.StatusCode is < 200 or >= 300)
-                        return CrawlFetchResult.Failure(request, CrawlFailureCode.HttpFailure, "The document request returned a non-success status.", response.ResponseUri, response.StatusCode);
+                        return CrawlFetchResult.Failure(
+                            request,
+                            CrawlFailureCode.HttpFailure,
+                            "The document request returned a non-success status.",
+                            response.ResponseUri,
+                            response.StatusCode
+                        );
 
                     if (!IsExpectedContentType(response.ContentType, policy))
-                        return CrawlFetchResult.Failure(request, CrawlFailureCode.UnexpectedContentType, "The document response MIME type is not allowed.", response.ResponseUri, response.StatusCode);
+                        return CrawlFetchResult.Failure(
+                            request,
+                            CrawlFailureCode.UnexpectedContentType,
+                            "The document response MIME type is not allowed.",
+                            response.ResponseUri,
+                            response.StatusCode
+                        );
 
-                    var body = await ReadBodyAsync(response.Content, policy.MaxBodyBytes, cancellationToken).ConfigureAwait(false);
+                    var body = await ReadBodyAsync(response.Content, policy.MaxBodyBytes, cancellationToken)
+                        .ConfigureAwait(false);
                     if (body.ExceededLimit)
-                        return CrawlFetchResult.Failure(request, CrawlFailureCode.BodyLimitExceeded, "The document response exceeded the configured body limit.", response.ResponseUri, response.StatusCode);
+                        return CrawlFetchResult.Failure(
+                            request,
+                            CrawlFailureCode.BodyLimitExceeded,
+                            "The document response exceeded the configured body limit.",
+                            response.ResponseUri,
+                            response.StatusCode
+                        );
 
-                    return CrawlFetchResult.Success(request, response.ResponseUri, response.StatusCode, response.ContentType!, body.Text!);
+                    return CrawlFetchResult.Success(
+                        request,
+                        response.ResponseUri,
+                        response.StatusCode,
+                        response.ContentType!,
+                        body.Text!
+                    );
                 }
-                catch { failed = true; throw; }
+                catch
+                {
+                    failed = true;
+                    throw;
+                }
                 finally
                 {
-                    try { await response.DisposeAsync().ConfigureAwait(false); }
+                    try
+                    {
+                        await response.DisposeAsync().ConfigureAwait(false);
+                    }
                     catch when (failed) { }
                 }
             }
@@ -108,14 +167,18 @@ public sealed class CrawlClient : ICrawlClient
         var origin = $"{targetUri.Scheme}://{targetUri.IdnHost}";
         while (true)
         {
-            var lazy = _robotsByOrigin.GetOrAdd(origin, key =>
-            {
-                Lazy<Task<RobotsLoadResult>>? entry = null;
-                entry = new Lazy<Task<RobotsLoadResult>>(
-                    () => LoadCachedRobotsAsync(targetUri, policy, key, entry!),
-                    LazyThreadSafetyMode.ExecutionAndPublication);
-                return entry;
-            });
+            var lazy = _robotsByOrigin.GetOrAdd(
+                origin,
+                key =>
+                {
+                    Lazy<Task<RobotsLoadResult>>? entry = null;
+                    entry = new Lazy<Task<RobotsLoadResult>>(
+                        () => LoadCachedRobotsAsync(targetUri, policy, key, entry!),
+                        LazyThreadSafetyMode.ExecutionAndPublication
+                    );
+                    return entry;
+                }
+            );
             var result = await lazy.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
             if (result.ExpiresUtc is { } expires && _clock.GetUtcNow() >= expires)
             {
@@ -127,7 +190,12 @@ public sealed class CrawlClient : ICrawlClient
         }
     }
 
-    private async Task<RobotsLoadResult> LoadCachedRobotsAsync(Uri targetUri, CrawlPolicy policy, string origin, Lazy<Task<RobotsLoadResult>> entry)
+    private async Task<RobotsLoadResult> LoadCachedRobotsAsync(
+        Uri targetUri,
+        CrawlPolicy policy,
+        string origin,
+        Lazy<Task<RobotsLoadResult>> entry
+    )
     {
         RobotsLoadResult result;
         try
@@ -147,16 +215,30 @@ public sealed class CrawlClient : ICrawlClient
     private async Task<RobotsLoadResult> LoadRobotsAsync(Uri targetUri, CrawlPolicy policy, CancellationToken cancellationToken)
     {
         // Timer limits are narrower than TimeSpan; summing milliseconds also avoids tick overflow.
-        var admissionMilliseconds = Math.Min(uint.MaxValue - 1d, policy.MinimumHostInterval.TotalMilliseconds + policy.RequestTimeout.TotalMilliseconds);
+        var admissionMilliseconds = Math.Min(
+            uint.MaxValue - 1d,
+            policy.MinimumHostInterval.TotalMilliseconds + policy.RequestTimeout.TotalMilliseconds
+        );
         using var admission = new CancellationTokenSource(TimeSpan.FromMilliseconds(admissionMilliseconds), _clock);
-        var builder = new UriBuilder(targetUri.Scheme, targetUri.IdnHost, targetUri.IsDefaultPort ? -1 : targetUri.Port, "/robots.txt");
+        var builder = new UriBuilder(
+            targetUri.Scheme,
+            targetUri.IdnHost,
+            targetUri.IsDefaultPort ? -1 : targetUri.Port,
+            "/robots.txt"
+        );
         var response = await OpenScheduledAsync(builder.Uri, policy, null, cancellationToken, admission).ConfigureAwait(false);
         var failed = false;
         try
         {
             if (response.StatusCode is < 200 or >= 300)
-                return Unavailable("robots.txt returned a non-success status.", definitive: response.StatusCode is < 500 and not (408 or 429));
-            if (response.ContentType is not null && !response.ContentType.StartsWith("text/plain", StringComparison.OrdinalIgnoreCase))
+                return Unavailable(
+                    "robots.txt returned a non-success status.",
+                    definitive: response.StatusCode is < 500 and not (408 or 429)
+                );
+            if (
+                response.ContentType is not null
+                && !response.ContentType.StartsWith("text/plain", StringComparison.OrdinalIgnoreCase)
+            )
                 return Unavailable("robots.txt returned an unsupported MIME type.", definitive: true);
 
             var body = await ReadBodyAsync(response.Content, RobotsMaximumBodyBytes, cancellationToken).ConfigureAwait(false);
@@ -164,10 +246,17 @@ public sealed class CrawlClient : ICrawlClient
                 return Unavailable("robots.txt exceeded the configured body limit.", definitive: true);
             return RobotsLoadResult.Available(RobotsRules.Parse(body.Text));
         }
-        catch { failed = true; throw; }
+        catch
+        {
+            failed = true;
+            throw;
+        }
         finally
         {
-            try { await response.DisposeAsync().ConfigureAwait(false); }
+            try
+            {
+                await response.DisposeAsync().ConfigureAwait(false);
+            }
             catch when (failed) { }
         }
     }
@@ -175,7 +264,12 @@ public sealed class CrawlClient : ICrawlClient
     private RobotsLoadResult Unavailable(string diagnostic, bool definitive) =>
         new(null, diagnostic, ExpiresUtc: definitive ? _clock.GetUtcNow() + DefinitiveRobotsFailureLifetime : null);
 
-    private async Task<RobotsValidation> ValidateRobotsAsync(CrawlRequest request, Uri targetUri, CrawlPolicy policy, CancellationToken cancellationToken)
+    private async Task<RobotsValidation> ValidateRobotsAsync(
+        CrawlRequest request,
+        Uri targetUri,
+        CrawlPolicy policy,
+        CancellationToken cancellationToken
+    )
     {
         var robots = await GetRobotsAsync(targetUri, policy, cancellationToken).ConfigureAwait(false);
         if (!robots.IsAvailable)
@@ -188,17 +282,32 @@ public sealed class CrawlClient : ICrawlClient
         var decision = robots.Rules!.Evaluate(targetUri, policy.UserAgent);
         return decision.IsAllowed
             ? RobotsValidation.Allow(decision.CrawlDelay)
-            : RobotsValidation.Fail(CrawlFetchResult.Failure(request, CrawlFailureCode.RobotsDisallowed, "The target URI is disallowed by robots.txt."));
+            : RobotsValidation.Fail(
+                CrawlFetchResult.Failure(
+                    request,
+                    CrawlFailureCode.RobotsDisallowed,
+                    "The target URI is disallowed by robots.txt."
+                )
+            );
     }
 
-    private async Task<CrawlTransportResponse> OpenScheduledAsync(Uri uri, CrawlPolicy policy, TimeSpan? robotsDelay, CancellationToken cancellationToken, CancellationTokenSource? admission = null)
+    private async Task<CrawlTransportResponse> OpenScheduledAsync(
+        Uri uri,
+        CrawlPolicy policy,
+        TimeSpan? robotsDelay,
+        CancellationToken cancellationToken,
+        CancellationTokenSource? admission = null
+    )
     {
         var schedule = _hostSchedules.GetOrAdd(uri.IdnHost, _ => new HostSchedule());
         try
         {
             await schedule.Gate.WaitAsync(admission?.Token ?? cancellationToken).ConfigureAwait(false);
         }
-        finally { admission?.Dispose(); }
+        finally
+        {
+            admission?.Dispose();
+        }
         var releaseGate = true;
         CancellationTokenSource? timeout = null;
         CancellationTokenSource? deadline = null;
@@ -216,15 +325,23 @@ public sealed class CrawlClient : ICrawlClient
             // The transport deadline runs on the injected clock, like admission and host scheduling.
             timeout = new CancellationTokenSource(policy.RequestTimeout, _clock);
             deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
-            var response = await _transport.OpenAsync(uri, policy.UserAgent, policy.RequestTimeout, deadline.Token).ConfigureAwait(false);
+            var response = await _transport
+                .OpenAsync(uri, policy.UserAgent, policy.RequestTimeout, deadline.Token)
+                .ConfigureAwait(false);
             response.AttachDeadline(deadline);
             deadline = null;
             var ownedTimeout = timeout;
             timeout = null;
             response.AttachDisposeAction(() =>
             {
-                try { ownedTimeout.Dispose(); }
-                finally { schedule.Gate.Release(); }
+                try
+                {
+                    ownedTimeout.Dispose();
+                }
+                finally
+                {
+                    schedule.Gate.Release();
+                }
             });
             releaseGate = false;
             return response;
@@ -253,7 +370,9 @@ public sealed class CrawlClient : ICrawlClient
         var chunk = new byte[(int)Math.Min(81_920L, sentinel)];
         while (true)
         {
-            var read = await stream.ReadAsync(chunk.AsMemory(0, (int)Math.Min(chunk.Length, sentinel - buffer.Length)), cancellationToken).ConfigureAwait(false);
+            var read = await stream
+                .ReadAsync(chunk.AsMemory(0, (int)Math.Min(chunk.Length, sentinel - buffer.Length)), cancellationToken)
+                .ConfigureAwait(false);
             if (read == 0)
                 break;
             await buffer.WriteAsync(chunk.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
@@ -281,7 +400,12 @@ public sealed class CrawlClient : ICrawlClient
     }
 
     /// <summary>An unavailable result with no expiry is transient and is evicted as soon as it completes.</summary>
-    private sealed record RobotsLoadResult(RobotsRules? Rules, string Diagnostic, ExceptionDispatchInfo? Failure = null, DateTimeOffset? ExpiresUtc = null)
+    private sealed record RobotsLoadResult(
+        RobotsRules? Rules,
+        string Diagnostic,
+        ExceptionDispatchInfo? Failure = null,
+        DateTimeOffset? ExpiresUtc = null
+    )
     {
         public bool IsAvailable => Rules is not null;
 

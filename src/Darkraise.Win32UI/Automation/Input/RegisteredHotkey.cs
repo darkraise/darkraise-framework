@@ -1,4 +1,4 @@
-using Darkraise.Win32UI.Automation.Interop;
+using Darkraise.Win32UI.Core;
 using Marshal = global::System.Runtime.InteropServices.Marshal;
 
 namespace Darkraise.Win32UI.Automation.Input;
@@ -100,10 +100,11 @@ public sealed class RegisteredHotkey : IDisposable
 
         if (!NativeMethods.RegisterHotKey(hwnd, _id, s.Modifiers, s.Key))
         {
+            // DestroyWindow records its own last error, so RegisterHotKey's is read before it runs.
+            var error = Marshal.GetLastWin32Error();
             NativeMethods.DestroyWindow(hwnd);
             s.Exception = new InvalidOperationException(
-                $"RegisterHotKey failed: 0x{Marshal.GetLastWin32Error():X8}. "
-                    + "The combination may already be in use by another process."
+                $"RegisterHotKey failed: 0x{error:X8}. " + "The combination may already be in use by another process."
             );
             s.Ready.Set();
             return;
@@ -114,10 +115,10 @@ public sealed class RegisteredHotkey : IDisposable
         GC.KeepAlive(wndProc);
         s.Ready.Set();
 
-        while (_running && NativeMethods.GetMessageW(out var msg, hwnd, 0, 0) > 0)
+        while (_running && NativeMethods.GetMessage(out var msg, hwnd, 0, 0) > 0)
         {
-            NativeMethods.TranslateMessage(ref msg);
-            NativeMethods.DispatchMessageW(ref msg);
+            NativeMethods.TranslateMessage(in msg);
+            NativeMethods.DispatchMessageW(in msg);
         }
 
         NativeMethods.UnregisterHotKey(hwnd, _id);
@@ -151,7 +152,7 @@ public sealed class RegisteredHotkey : IDisposable
 
         var hwnd = _hwnd;
         if (hwnd != 0)
-            NativeMethods.PostMessageW(hwnd, (uint)NativeConstants.WM_QUIT, 0, 0);
+            NativeMethods.PostMessage(hwnd, (uint)NativeConstants.WM_QUIT, 0, 0);
 
         _thread?.Join(2000);
     }

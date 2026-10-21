@@ -302,6 +302,27 @@ public class Button : Control, IFrameTickable
         }
     }
 
+    private bool _holdsPressed;
+
+    /// <summary>
+    /// Paints the pressed fill without a pointer press, for a trigger whose menu is open: a split
+    /// button's chevron holds its pressed fill while the menu shows.
+    /// </summary>
+    internal bool HoldsPressed
+    {
+        get => _holdsPressed;
+        set
+        {
+            if (_holdsPressed == value)
+                return;
+            _holdsPressed = value;
+            InvalidateBoxStyle(animate: false);
+            Invalidate();
+        }
+    }
+
+    private bool PaintsPressed => IsPressed || _holdsPressed;
+
     protected override BoxStyle ComputeBoxStyle()
     {
         var (bg, _, border) = GetColors();
@@ -457,7 +478,7 @@ public class Button : Control, IFrameTickable
         if (CustomColors is { } custom)
         {
             return (
-                IsPressed ? custom.Pressed
+                PaintsPressed ? custom.Pressed
                 : IsHovered ? custom.Hover
                 : custom.Base,
                 custom.Foreground,
@@ -468,21 +489,21 @@ public class Button : Control, IFrameTickable
         var (bg, fg, border) = Variant switch
         {
             ButtonVariant.Primary => (
-                IsPressed ? Tokens.Primary.Pressed
+                PaintsPressed ? Tokens.Primary.Pressed
                 : IsHovered ? Tokens.Primary.Hover
                 : Tokens.Primary.Base,
                 Tokens.Primary.Foreground,
                 null
             ),
             ButtonVariant.Destructive => (
-                IsPressed ? Tokens.Destructive.Pressed
+                PaintsPressed ? Tokens.Destructive.Pressed
                 : IsHovered ? Tokens.Destructive.Hover
                 : Tokens.Destructive.Base,
                 Tokens.Destructive.Foreground,
                 null
             ),
             ButtonVariant.Warning => (
-                IsPressed ? Tokens.Warning.Pressed
+                PaintsPressed ? Tokens.Warning.Pressed
                 : IsHovered ? Tokens.Warning.Hover
                 : Tokens.Warning.Base,
                 Tokens.Warning.Foreground,
@@ -494,7 +515,7 @@ public class Button : Control, IFrameTickable
             // surface actually hosts the button — Surface1 on the page, Surface3 on overlays,
             // BorderHover as the top-of-ladder press fill — resolved via HostSurface.
             ButtonVariant.Ghost => (
-                IsPressed ? Tokens.PressStepFor(HostSurface)
+                PaintsPressed ? Tokens.PressStepFor(HostSurface)
                 : IsHovered ? Tokens.HoverStepFor(HostSurface)
                 : Color.Transparent,
                 IsIconOnly && !IsHovered ? Tokens.ForegroundMuted : Tokens.Foreground,
@@ -504,7 +525,7 @@ public class Button : Control, IFrameTickable
             // border that signals the variant's brand tone without filling the
             // surface. Hover saturates the border (90%) and adds a subtle host-relative wash.
             ButtonVariant.Outline => (
-                IsPressed ? Tokens.PressStepFor(HostSurface)
+                PaintsPressed ? Tokens.PressStepFor(HostSurface)
                 : IsHovered ? Tokens.HoverStepFor(HostSurface)
                 : Color.Transparent,
                 Tokens.Foreground,
@@ -514,11 +535,11 @@ public class Button : Control, IFrameTickable
             // to BorderHover on hover/press (actions.md Secondary row); the state steps clear the
             // Raised-family rest fill as well as the host.
             _ => (
-                IsPressed ? Tokens.PressStepFor(HostSurface, SurfaceLevel.Raised)
+                PaintsPressed ? Tokens.PressStepFor(HostSurface, SurfaceLevel.Raised)
                 : IsHovered ? Tokens.HoverStepFor(HostSurface, SurfaceLevel.Raised)
                 : Tokens.SurfaceRaised,
                 Tokens.Foreground,
-                (Color?)(IsPressed || IsHovered ? Tokens.BorderHover : Tokens.Border)
+                (Color?)(PaintsPressed || IsHovered ? Tokens.BorderHover : Tokens.Border)
             ),
         };
 

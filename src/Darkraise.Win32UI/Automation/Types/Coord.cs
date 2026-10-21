@@ -60,8 +60,8 @@ public readonly struct Coord
         {
             CoordType.Absolute => _value.ToString(CultureInfo.InvariantCulture),
             CoordType.Center => "center",
-            CoordType.Fraction => $"{_fraction:F2}f",
-            CoordType.Reverse => $"-{_value}",
+            CoordType.Fraction => string.Create(CultureInfo.InvariantCulture, $"{_fraction:F2}f"),
+            CoordType.Reverse => string.Create(CultureInfo.InvariantCulture, $"-{_value}"),
             _ => _value.ToString(CultureInfo.InvariantCulture),
         };
 }

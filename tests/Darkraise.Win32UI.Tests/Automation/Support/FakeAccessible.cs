@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using Darkraise.Win32UI.Automation.Elements;
-using Darkraise.Win32UI.Automation.Interop;
+using Darkraise.Win32UI.Core;
 
 namespace Darkraise.Win32UI.Tests.Automation.Support;
 
@@ -230,13 +230,13 @@ internal partial class FakeAccessible(string name, ElementRole role = ElementRol
         return S_FALSE;
     }
 
-    public int get_accFocus(out ComVariant pvarChild)
+    public int get_accFocus(ref ComVariant pvarChild)
     {
         pvarChild = default;
         return S_FALSE;
     }
 
-    public int get_accSelection(out ComVariant pvarChildren)
+    public int get_accSelection(ref ComVariant pvarChildren)
     {
         pvarChildren = default;
         return S_FALSE;
@@ -260,13 +260,13 @@ internal partial class FakeAccessible(string name, ElementRole role = ElementRol
         return S_OK;
     }
 
-    public int accNavigate(int navDir, ComVariant varStart, out ComVariant pvarEndUpAt)
+    public int accNavigate(int navDir, ComVariant varStart, ref ComVariant pvarEndUpAt)
     {
         pvarEndUpAt = default;
         return S_FALSE;
     }
 
-    public int accHitTest(int xLeft, int yTop, out ComVariant pvarChild)
+    public int accHitTest(int xLeft, int yTop, ref ComVariant pvarChild)
     {
         pvarChild = default;
         return S_FALSE;

@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 namespace Darkraise.Imaging.Editor.Tools;
 
 /// <summary>
@@ -18,8 +20,8 @@ public sealed class ToolSelection
         [ToolId.Clone] = new CloneOptionsViewModel(),
         [ToolId.HealingBrush] = new CloneOptionsViewModel(ToolId.HealingBrush),
         [ToolId.SpotHeal] = new SpotHealOptionsViewModel(),
+        [ToolId.MarqueeRoundedRect] = new RoundedMarqueeOptionsViewModel(),
         [ToolId.Wand] = new WandOptionsViewModel(),
-        [ToolId.Move] = new MoveOptionsViewModel(),
         [ToolId.Type] = new TextOptionsViewModel(),
         [ToolId.Shapes] = new ShapeOptionsViewModel(),
         [ToolId.Gradient] = new GradientOptionsViewModel(),
@@ -29,11 +31,30 @@ public sealed class ToolSelection
 
     private readonly Dictionary<string, ToolId> _lastUsedInGroup = [];
 
+    /// <summary>A selection with every tool.</summary>
     public ToolSelection()
+        : this(EditorFeatures.All) { }
+
+    /// <summary>
+    /// A selection over the tools <paramref name="features"/> enables. Every tool keeps its options, enabled or
+    /// not, so a disabled tool's saved options are loaded and persisted untouched.
+    /// </summary>
+    public ToolSelection(EditorFeatures features)
     {
-        foreach (var group in ToolManager.RailGroups)
+        Features = features;
+        _options[ToolId.Move] = new MoveOptionsViewModel { AutoSelectFixed = !features.HasFlag(EditorFeatures.LayersPanel) };
+        Groups = ToolManager.GroupsFor(features);
+        foreach (var group in Groups)
             _lastUsedInGroup[group.Key] = group.Primary;
     }
+
+    /// <summary>The rail's groups for this feature set: enabled variants only, and no group without one.</summary>
+    public ImmutableArray<ToolGroup> Groups { get; }
+
+    internal EditorFeatures Features { get; }
+
+    /// <summary>Whether this feature set has <paramref name="id"/>.</summary>
+    public bool IsEnabled(ToolId id) => EditorFeatureMap.IsEnabled(id, Features);
 
     /// <summary>The tool every workspace has active. Move until something else is selected.</summary>
     public ToolId Selected { get; private set; } = ToolId.Move;
@@ -47,15 +68,17 @@ public sealed class ToolSelection
     /// <summary>The options of <paramref name="id"/>, or null for a tool that has none.</summary>
     public ToolOptionsViewModel? OptionsFor(ToolId id) => _options.GetValueOrDefault(id);
 
-    /// <summary>The variant the rail group <paramref name="groupKey"/> was last left on, or null for an unknown key.</summary>
+    /// <summary>The variant the rail group <paramref name="groupKey"/> was last left on, or null for a key with no enabled tool.</summary>
     public ToolId? LastUsedIn(string groupKey) => _lastUsedInGroup.TryGetValue(groupKey, out var id) ? id : null;
 
     public void Select(ToolId id)
     {
+        if (!IsEnabled(id))
+            throw new InvalidOperationException($"The tool '{id}' is not enabled in this session's EditorFeatures.");
         if (Selected == id)
             return;
         Selected = id;
-        foreach (var group in ToolManager.RailGroups)
+        foreach (var group in Groups)
             if (group.Variants.Contains(id))
                 _lastUsedInGroup[group.Key] = id;
         SelectedChanged?.Invoke(this, EventArgs.Empty);

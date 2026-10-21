@@ -86,8 +86,7 @@ public sealed class ResizeImageCommand(SizeI newSize, ResampleFilter filter) : D
         SelectionState active = SelectionState.None;
         if (sel.Active.IsActive)
         {
-            // Monotonic within the selection lineage (same rule the selection commands use).
-            ulong version = sel.Active.Version + 1;
+            ulong version = ctx.NextSelectionVersion();
             var scaled = rescaler.ScaleMaskOnly(sel.Active.Mask, ResampleFilter.Bilinear);
             var state = SelectionState.FromMask(scaled, version);
             if (state.Bounds.IsEmpty)

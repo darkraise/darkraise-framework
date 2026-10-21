@@ -1,8 +1,8 @@
 using Darkraise.Win32UI.Automation.Capture;
 using Darkraise.Win32UI.Automation.Elements;
-using Darkraise.Win32UI.Automation.Interop;
 using Darkraise.Win32UI.Automation.Types;
 using Darkraise.Win32UI.Automation.Windows;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Tests.Automation.Elements;
 using Darkraise.Win32UI.Tests.Automation.Support;
 

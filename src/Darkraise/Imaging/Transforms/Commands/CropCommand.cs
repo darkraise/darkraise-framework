@@ -177,7 +177,7 @@ public sealed class CropCommand(RectD cropRect, double straightenDegrees, bool d
                     )
                 );
             else
-                active = SelectionState.FromMask(mask, sel.Active.Version + 1);
+                active = SelectionState.FromMask(mask, ctx.NextSelectionVersion());
         }
         var stored = sel.Stored is null
             ? null

@@ -13,37 +13,62 @@ using Darkraise.Imaging.Editor.Tools;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Ops.Paint;
+using Darkraise.Imaging.Ops.Paint.Inpainting;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Transforms.Commands;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Controls.LayoutPrimitives;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 namespace Darkraise.Imaging.Editor;
 
+/// <summary>How much chrome surrounds the canvas (spec §5.3). F steps through them in this order.</summary>
+public enum EditorScreenMode
+{
+    /// <summary>The rail, the options strip and the panel column.</summary>
+    Standard,
+
+    /// <summary>The panel column folded into a strip of panel icons.</summary>
+    PanelsAsIcons,
+
+    /// <summary>The canvas alone: rail, options strip and panels hidden.</summary>
+    CanvasOnly,
+}
+
 /// <summary>
 /// The editor's view half (editor spec D-ED1, §9.3, §10.2): the canvas and rulers, the tool rail and options
 /// bar, the panel pane, the tools and gestures, and the commands that read them. It is a component, not a
-/// control: a host docks <see cref="Canvas"/>, the rulers, <see cref="Rail"/>, <see cref="Options"/> and
-/// <see cref="Panels"/> itself, because GuiVerify samples the canvas through its bounds as a direct child of
-/// the window. The host decides which document is active and sets <see cref="ActiveDocument"/>.
+/// control: <see cref="CreateView"/> composes the parts for a host that docks nothing itself, with the canvas inside
+/// <see cref="CanvasHost"/> under its floating chrome. A host that docks the parts beside its own chrome docks
+/// <see cref="Canvas"/> (or <see cref="CanvasHost"/>), the rulers, <see cref="Rail"/>, <see cref="Options"/>,
+/// <see cref="Panels"/> and <see cref="IconStrip"/> itself, because GuiVerify samples the canvas through its bounds
+/// as a direct child of the window. The host decides which document is active and sets <see cref="ActiveDocument"/>.
 /// </summary>
 public sealed class ImageEditorWorkspace : IDisposable
 {
     private readonly Func<EditorDocument?> _activeDocument;
+    private readonly Func<LayersPanelViewModel?> _layersModel;
     private readonly Action<EditorDocument?> _showActiveDocument;
     private readonly Action _refreshAvailability;
     private readonly Func<CommandId, bool> _isChecked;
     private readonly Func<CommandId, string?> _commandLabel;
     private readonly Func<bool> _isTextInputActive;
-    private readonly FreeTransformController _freeTransform;
-    private readonly InpaintRunner _inpaints;
+    private readonly FreeTransformController? _freeTransform;
+    private readonly InpaintRunner? _inpaints;
+    private readonly QuickMaskToggle? _quickMask;
     private readonly Action _teardown;
+    private readonly Action<string> _applyLayout;
+    private readonly Action _samplePaneWidth;
     private readonly DevelopCommandRegistrar? _developCommands;
     private readonly DevelopSessionCoordinator? _developSessions;
+    private readonly ContextBar _contextBar;
     private ContainerControl? _view;
+    private OperationProgressStatusCell? _statusProgress;
+    private EditorScreenMode _screenMode;
+    private bool _panelsHidden;
 
     /// <summary>
     /// A workspace over <paramref name="documents"/>: every registrar, coordinator, tool context and shortcut
@@ -61,9 +86,10 @@ public sealed class ImageEditorWorkspace : IDisposable
             var host = session.Host;
             var operations = session.Operations;
             var postToUi = host.Post;
-            bool showDevelop = session.ShowDevelop;
+            var features = session.Features;
+            bool showDevelop = features.HasFlag(EditorFeatures.Develop);
 
-            var canvas = new CanvasControl();
+            var canvas = new CanvasControl(postToUi);
             var editorStatus = new EditorStatus();
 
             // Assigned below, once the reasons it reports exist; until then a refusal says nothing (v0.32, D75).
@@ -77,7 +103,8 @@ public sealed class ImageEditorWorkspace : IDisposable
             // failure in the host's window.
             var commands = new CommandDispatcher(
                 (id, ex) => host.ReportError($"Couldn't finish {id}: {ex.Message}"),
-                id => reportUnavailable?.Invoke(id)
+                id => reportUnavailable?.Invoke(id),
+                id => EditorFeatureMap.IsEnabled(id, features)
             );
 
             // The Image menu's commands and the two colour commands are this workspace's (spec §3.3, D-MA9):
@@ -235,12 +262,17 @@ public sealed class ImageEditorWorkspace : IDisposable
             // manager it asks about exists.
             QuickMaskToggle? quickMaskToggle = null;
 
+            // Spec §5.3's collapsed-panel summaries. Assigned once the panels and the document plumbing below exist;
+            // every refresh of availability refreshes them too, because the same moments move both.
+            Action? refreshPanelSummaries = null;
+
             // Raised wherever a command's availability, a menu label or a checkmark may have moved; the host
             // re-reads them through the dispatcher, CommandLabel and IsChecked.
             void RefreshAvailability()
             {
                 AvailabilityChanged?.Invoke(this, EventArgs.Empty);
                 quickMaskToggle?.NotifyChanged();
+                refreshPanelSummaries?.Invoke();
             }
 
             bool HasLayerSelection() => layersModel is { } m && m.SelectedIds.Count > 0;
@@ -359,12 +391,17 @@ public sealed class ImageEditorWorkspace : IDisposable
             // time, never a document captured at construction, which is exactly the failure v0.7a's aac09e9
             // fixed for saving (a coordinator holding a closed document's port). `layersModel` is read
             // through the closure for the same reason the Layer menu's own registrations above do.
-            var adjustmentCoordinator = new AdjustmentCoordinator(
-                new ActiveDocumentEditPort(() => documents.Active?.Surface.Edit),
-                () => layersModel?.SelectedIds is [var onlySelectedForAdjustment] ? onlySelectedForAdjustment : (LayerId?)null,
-                id => layersModel?.Select(id, additive: false)
-            );
-            adjustmentCoordinator.Register(commands);
+            AdjustmentCoordinator? adjustmentCoordinator = null;
+            if (features.HasFlag(EditorFeatures.AdjustmentLayers))
+            {
+                adjustmentCoordinator = new AdjustmentCoordinator(
+                    new ActiveDocumentEditPort(() => documents.Active?.Surface.Edit),
+                    () =>
+                        layersModel?.SelectedIds is [var onlySelectedForAdjustment] ? onlySelectedForAdjustment : (LayerId?)null,
+                    id => layersModel?.Select(id, additive: false)
+                );
+                adjustmentCoordinator.Register(commands);
+            }
 
             // Layer ▸ Layer Mask (FR-DOC-10, spec §3.7). Grouped with the plain Layer registrations above
             // rather than beside AdjustmentCoordinator: unlike the nine adjustment ids, these five read and
@@ -462,14 +499,84 @@ public sealed class ImageEditorWorkspace : IDisposable
 
             // The host's menu reads this region's live state through IsChecked; the host docks and adds the
             // pane, in the layout order its builder explains.
-            var panels = PanelRegionView.Build(includeDevelop: showDevelop);
+            var panels = PanelRegionView.Build(features);
 
-            // Not per-document, unlike Layers/History/Properties below: the panel only invokes command ids
-            // (AdjustmentCoordinator.CommandFor), never touches the active document itself, so there is
-            // nothing here that a document switch could leave stale. Built once and disposed with the
-            // window, same as ColorPanelAttachment.
-            var adjustmentsPanelAttachment = AdjustmentsPanelView.Attach(panels.AdjustmentsHost, commands);
+            // Not per-document, unlike Layers/History/Properties below: the tiles invoke command ids, and the
+            // preset row reads the active document only at call time (PresetSourceAsync, and the coordinator's
+            // ActiveDocumentEditPort), so a document switch leaves nothing stale. Built once and disposed with
+            // the window, same as ColorPanelAttachment.
+            // The preset row's picture: the one selected layer's thumbnail, or the document composite (C14)
+            // when the selection is not one raster layer, so a selected adjustment layer still gives a picture.
+            async Task<ThumbnailBitmap?> PresetSourceAsync(int size, CancellationToken ct)
+            {
+                if (documents.Active is not { } active)
+                    return null;
+                if (layersModel?.SelectedIds is [var layer])
+                {
+                    try
+                    {
+                        var thumb = await active
+                            .Surface.Thumbnails.RenderLayerThumbnailAsync(layer, size, ct)
+                            .ConfigureAwait(true);
+                        if (thumb.HasContent && HasVisiblePixel(thumb))
+                            return thumb;
+                    }
+                    catch (InvalidLayerOperationException)
+                    {
+                        // The layer went away between the click and the render; the composite still answers.
+                    }
+                }
+                return await active.Surface.RenderCompositeThumbnailAsync(size, ct).ConfigureAwait(true);
+            }
+
+            // An empty layer is a real thumbnail with every alpha zero: every preset of it would draw nothing.
+            static bool HasVisiblePixel(ThumbnailBitmap thumb)
+            {
+                var bgra = thumb.Bgra.Span;
+                for (int i = 3; i < bgra.Length; i += 4)
+                    if (bgra[i] != 0)
+                        return true;
+                return false;
+            }
+
+            IDisposable adjustmentsPanelAttachment =
+                features.HasFlag(EditorFeatures.AdjustmentLayers) && adjustmentCoordinator is { } presetCoordinator
+                    ? AdjustmentsPanelView.Attach(
+                        panels.AdjustmentsHost,
+                        commands,
+                        new AdjustmentPresetActions(
+                            PresetSourceAsync,
+                            (kind, preset) => presetCoordinator.CreateAsync(kind, preset),
+                            OnFault: (kind, ex) =>
+                                host.ReportError(
+                                    $"Couldn't finish {(AdjustmentDefaults.Tier1.Contains(kind) ? AdjustmentDefaults.NameFor(kind) : kind.ToString())}: {ex.Message}"
+                                )
+                        )
+                    )
+                    : new Attachment(() => { });
             undo.Push(adjustmentsPanelAttachment.Dispose);
+
+            // Built once, like the Adjustments panel, but where that panel reads the active document only when a tile
+            // is used, this one follows ActiveChanged itself: what it reads is this workspace's canvas. Its collapsed
+            // header shows its summary (spec §5.3).
+            HistogramPanelAttachment? histogramPanel = EditorFeatureMap.IsPanelEnabled(PanelRegionView.HistogramPanelId, features)
+                ? HistogramPanelView.Attach(panels.HistogramHost, canvas, documents, postToUi)
+                : null;
+            void OnHistogramSummaryChanged(object? sender, EventArgs e) =>
+                panels.HistogramGroup.HeaderSummary = histogramPanel?.Summary;
+            if (histogramPanel is not null)
+            {
+                histogramPanel.SummaryChanged += OnHistogramSummaryChanged;
+                panels.HistogramGroup.HeaderSummary = histogramPanel.Summary;
+            }
+            IDisposable histogramPanelAttachment = new Attachment(() =>
+            {
+                if (histogramPanel is null)
+                    return;
+                histogramPanel.SummaryChanged -= OnHistogramSummaryChanged;
+                histogramPanel.Dispose();
+            });
+            undo.Push(histogramPanelAttachment.Dispose);
 
             // FR-UI-08. The persisted layout is applied BEFORE anything subscribes below, so restoring a
             // saved state cannot echo back through the handlers as a fresh write or reach a menu refresher
@@ -477,8 +584,10 @@ public sealed class ImageEditorWorkspace : IDisposable
             // Develop is a panel like any other here, even though only a Develop view ever shows it:
             // ApplyViewMode reads its saved collapse state on every entry, and a panel absent from this list is
             // a panel whose state nothing ever restores. A session that hides Develop has no such panel.
-            string[] editorPanels =
+            string[] panelIds =
             [
+                PanelRegionView.HistogramPanelId,
+                PanelRegionView.DevelopPanelId,
                 PanelRegionView.LayersPanelId,
                 PanelRegionView.HistoryPanelId,
                 PanelRegionView.ColorPanelId,
@@ -487,33 +596,109 @@ public sealed class ImageEditorWorkspace : IDisposable
             ];
             var panelLayout = new PanelLayoutController(
                 host.Settings,
-                showDevelop ? [PanelRegionView.DevelopPanelId, .. editorPanels] : [.. editorPanels]
+                [.. panelIds.Where(id => EditorFeatureMap.IsPanelEnabled(id, features))]
             );
 
             // Widths are doubles and DockPane.Extent is an int — the type seam PanelLayoutController's own
             // doc comment records. Clamped on the way in because settings.json is a user-editable file and
             // DockPane's Extent setter does not clamp; only its resize grip does.
-            panels.Pane.Extent = Math.Clamp(
-                (int)Math.Round(panelLayout.WidthOrDefault(PanelRegionView.RegionId, PanelRegionView.DefaultExtentPx)),
-                panels.Pane.MinExtent,
-                panels.Pane.MaxExtent
-            );
+            int SavedPaneExtent() =>
+                Math.Clamp(
+                    (int)Math.Round(panelLayout.WidthOrDefault(PanelRegionView.RegionId, PanelRegionView.DefaultExtentPx)),
+                    panels.Pane.MinExtent,
+                    panels.Pane.MaxExtent
+                );
+
+            panels.Pane.Extent = SavedPaneExtent();
             panels.Pane.IsOpen = !panelLayout.IsCollapsed(PanelRegionView.RegionId);
-            // Restored like the five below even though the group is hidden until a Develop view shows it:
-            // ApplyViewMode re-asserts this on every entry, so the saved value has to be the one it reads.
-            if (showDevelop)
-                panels.DevelopGroup.IsOpen = !panelLayout.IsCollapsed(PanelRegionView.DevelopPanelId);
-            panels.LayersGroup.IsOpen = !panelLayout.IsCollapsed(PanelRegionView.LayersPanelId);
-            panels.HistoryGroup.IsOpen = !panelLayout.IsCollapsed(PanelRegionView.HistoryPanelId);
-            panels.ColorGroup.IsOpen = !panelLayout.IsCollapsed(PanelRegionView.ColorPanelId);
-            panels.PropertiesGroup.IsOpen = !panelLayout.IsCollapsed(PanelRegionView.PropertiesPanelId);
-            panels.AdjustmentsGroup.IsOpen = !panelLayout.IsCollapsed(PanelRegionView.AdjustmentsPanelId);
+            // The saved order, collapse states, the shared group's tab and each panel's visibility (FR-UI-08, spec
+            // §5.3), from the one settings record. ApplyViewMode re-asserts the Develop group's IsOpen on every entry,
+            // which is why Arrange restores it too.
+            panelLayout.Arrange(panels);
+
+            // Spec §5.3's icon strip. Shown only in icon mode with the panels not hidden, and only while the column
+            // has something in it; the strip rebuilds itself on the same column change, which it subscribed to first.
+            var iconStrip = new PanelIconStrip(panels);
+            undo.Push(iconStrip.Dispose);
+            void SyncIconStrip() =>
+                iconStrip.Root.Visible =
+                    _screenMode == EditorScreenMode.PanelsAsIcons && !_panelsHidden && !iconStrip.Entries.IsEmpty;
+            panels.ColumnChanged += SyncIconStrip;
+            var iconStripAttachment = new Attachment(() => panels.ColumnChanged -= SyncIconStrip);
+            undo.Push(iconStripAttachment.Dispose);
+
+            // Spec §5.4's saved layouts. Applying one writes its arrangement over the column's settings and puts the live
+            // column in step from them. Capture is silenced while that happens, and the record it ends on becomes the
+            // baseline, so applying never reads as a change to write back.
+            var layouts = new LayoutLibrary(host.Settings);
+            bool applyingLayout = false;
+            var capturedPanelLayout = host.Settings.Current.PanelLayout;
+
+            void PutLayoutOnScreen(string name)
+            {
+                applyingLayout = true;
+                try
+                {
+                    var layout = layouts.Activate(name);
+                    panelLayout.Arrange(panels);
+                    panels.Pane.Extent = SavedPaneExtent();
+                    panels.Pane.IsOpen = !panelLayout.IsCollapsed(PanelRegionView.RegionId);
+                    ScreenMode =
+                        layout.IconStrip ? EditorScreenMode.PanelsAsIcons
+                        : ScreenMode == EditorScreenMode.PanelsAsIcons ? EditorScreenMode.Standard
+                        : ScreenMode;
+                }
+                finally
+                {
+                    applyingLayout = false;
+                }
+                capturedPanelLayout = host.Settings.Current.PanelLayout;
+                host.PerformLayout();
+                RefreshAvailability();
+            }
+
+            // Icon mode is part of a layout; canvas-only is a moment, not an arrangement, so entering it captures nothing.
+            void OnScreenModeChangedForLayouts(object? sender, EventArgs e)
+            {
+                if (!applyingLayout && ScreenMode != EditorScreenMode.CanvasOnly)
+                    layouts.CaptureActive(ScreenMode == EditorScreenMode.PanelsAsIcons);
+            }
+            ScreenModeChanged += OnScreenModeChangedForLayouts;
+            var layoutAttachment = new Attachment(() => ScreenModeChanged -= OnScreenModeChangedForLayouts);
+            undo.Push(layoutAttachment.Dispose);
+
+            CommandId[] layoutCommands =
+            [
+                CommandId.ApplyLayout1,
+                CommandId.ApplyLayout2,
+                CommandId.ApplyLayout3,
+                CommandId.ApplyLayout4,
+            ];
+            for (int i = 0; i < layoutCommands.Length; i++)
+            {
+                string name = LayoutLibrary.BuiltInNames[i];
+                commands.Register(
+                    layoutCommands[i],
+                    () =>
+                    {
+                        SamplePaneWidth();
+                        PutLayoutOnScreen(name);
+                        return Task.CompletedTask;
+                    }
+                );
+            }
 
             // A panel is on screen only when BOTH the region and its own group are open — both groups live in
             // ONE DockPane, so a closed pane hides an expanded group just as thoroughly as collapsing it
             // does. Anything reading "is this panel showing?" has to ask both, which is why this is one
-            // named predicate rather than a bare .IsOpen at each call site.
-            bool IsPanelShowing(Collapsible group) => panels.Pane.IsOpen && group.IsOpen;
+            // named predicate rather than a bare .IsOpen at each call site. A suppressed column (canvas-only, icon mode,
+            // panels hidden) shows nothing whatever its pane and groups say, except the one panel the icon strip's
+            // flyout has borrowed.
+            bool IsPanelShowing(Collapsible group) =>
+                ReferenceEquals(iconStrip.OpenGroup, group) || (!panels.PaneSuppressed && panels.Pane.IsOpen && group.IsOpen);
+
+            bool IsPanelEnabledAndShowing(CommandId id, Collapsible group) =>
+                EditorFeatureMap.IsEnabled(id, features) && IsPanelShowing(group);
 
             // Show, rather than merely expand: opening the region is part of showing a panel that lives in
             // it. Without this a toggle clicked while the pane is closed expands a group nobody can see and
@@ -532,21 +717,66 @@ public sealed class ImageEditorWorkspace : IDisposable
                 group.IsOpen = true;
             }
 
+            // With Layers and History sharing one group (spec §5.3), a panel is on screen only while its tab is the
+            // shown one: showing it selects that tab, and hiding it collapses the shared group.
+            bool IsTabShowing(string panelId, Collapsible ownGroup) =>
+                panels.LayersTabs is { } tabs
+                    ? IsPanelShowing(panels.LayersGroup) && tabs.ShownTab == panelId
+                    : IsPanelShowing(ownGroup);
+
+            void ToggleTab(string panelId, Collapsible ownGroup)
+            {
+                if (panels.LayersTabs is not { } tabs)
+                {
+                    TogglePanel(ownGroup);
+                    return;
+                }
+                if (IsTabShowing(panelId, ownGroup))
+                {
+                    panels.LayersGroup.IsOpen = false;
+                    return;
+                }
+                panels.Pane.IsOpen = true;
+                panels.LayersGroup.IsOpen = true;
+                tabs.Select(panelId);
+            }
+
+            // A group held to one tab (Develop keeps History; a layout can hide either) cannot show the other, and
+            // selecting it would persist a tab the person never sees, so that toggle is refused.
+            bool CanToggleTab(string panelId) => panels.LayersTabs is not { IsRestricted: true } tabs || tabs.ShownTab == panelId;
+
+            // The canvas measures frames for the panel only while it is on screen (spec §6.1).
+            void SyncHistogramShowing()
+            {
+                if (histogramPanel is not null)
+                    histogramPanel.IsShowing = IsPanelShowing(panels.HistogramGroup);
+            }
+
+            commands.Register(
+                CommandId.TogglePanelHistogram,
+                () =>
+                {
+                    TogglePanel(panels.HistogramGroup);
+                    return Task.CompletedTask;
+                }
+            );
             commands.Register(
                 CommandId.TogglePanelLayers,
                 () =>
                 {
-                    TogglePanel(panels.LayersGroup);
+                    ToggleTab(PanelRegionView.LayersPanelId, panels.LayersGroup);
                     return Task.CompletedTask;
-                }
+                },
+                () => CanToggleTab(PanelRegionView.LayersPanelId)
             );
             commands.Register(
                 CommandId.TogglePanelHistory,
                 () =>
                 {
-                    TogglePanel(panels.HistoryGroup);
+                    ToggleTab(PanelRegionView.HistoryPanelId, panels.HistoryGroup);
                     return Task.CompletedTask;
-                }
+                },
+                () => CanToggleTab(PanelRegionView.HistoryPanelId)
             );
             commands.Register(
                 CommandId.TogglePanelColor,
@@ -572,17 +802,43 @@ public sealed class ImageEditorWorkspace : IDisposable
                     return Task.CompletedTask;
                 }
             );
+            commands.Register(
+                CommandId.CycleScreenMode,
+                () =>
+                {
+                    ScreenMode = NextScreenMode(ScreenMode);
+                    return Task.CompletedTask;
+                }
+            );
+            commands.Register(
+                CommandId.TogglePanels,
+                () =>
+                {
+                    PanelsHidden = !PanelsHidden;
+                    return Task.CompletedTask;
+                }
+            );
+
+            // Tab on the focused canvas (spec §5.3). Through the dispatcher rather than straight at PanelsHidden, so
+            // the command's feature gate and error reporting apply as they do to the menu.
+            canvas.TogglePanels = () => _ = commands.InvokeAsync(CommandId.TogglePanels);
 
             // Persisting the width is PULL, not push: DockPane raises nothing when its extent changes
             // (OpenChanged is its only event), so the shell samples Extent at the defined moments
             // PanelLayoutController's doc comment names — here on every open/close, and at teardown through
             // PanelLayoutAttachment below, which is also the shutdown path.
-            void SamplePaneWidth() => panelLayout.SetWidth(PanelRegionView.RegionId, panels.Pane.Extent);
+            // A write that changes nothing would still read as a column change and be captured into the active layout.
+            void SamplePaneWidth()
+            {
+                if (panels.Pane.Extent != SavedPaneExtent())
+                    panelLayout.SetWidth(PanelRegionView.RegionId, panels.Pane.Extent);
+            }
 
             void OnPaneOpenChanged(bool open)
             {
                 SamplePaneWidth();
                 panelLayout.SetCollapsed(PanelRegionView.RegionId, !open);
+                SyncHistogramShowing();
                 RefreshAvailability();
             }
 
@@ -622,6 +878,13 @@ public sealed class ImageEditorWorkspace : IDisposable
                 RefreshAvailability();
             }
 
+            void OnHistogramGroupOpenChanged(bool open)
+            {
+                panelLayout.SetCollapsed(PanelRegionView.HistogramPanelId, !open);
+                SyncHistogramShowing();
+                RefreshAvailability();
+            }
+
             panels.Pane.OpenChanged += OnPaneOpenChanged;
             panels.DevelopGroup.OpenChanged += OnDevelopGroupOpenChanged;
             panels.LayersGroup.OpenChanged += OnLayersGroupOpenChanged;
@@ -629,6 +892,19 @@ public sealed class ImageEditorWorkspace : IDisposable
             panels.ColorGroup.OpenChanged += OnColorGroupOpenChanged;
             panels.PropertiesGroup.OpenChanged += OnPropertiesGroupOpenChanged;
             panels.AdjustmentsGroup.OpenChanged += OnAdjustmentsGroupOpenChanged;
+            panels.HistogramGroup.OpenChanged += OnHistogramGroupOpenChanged;
+            // Every chrome change ends in UpdatePaneVisibility, which raises ColumnChanged.
+            panels.ColumnChanged += SyncHistogramShowing;
+            iconStrip.OpenPanelChanged += SyncHistogramShowing;
+            SyncHistogramShowing();
+
+            void OnLayersTabChanged(string tabId)
+            {
+                panelLayout.SetActiveTab(PanelRegionView.LayersPanelId, tabId);
+                RefreshAvailability();
+            }
+            if (panels.LayersTabs is { } layersTabs)
+                layersTabs.ActiveTabChanged += OnLayersTabChanged;
 
             var panelLayoutAttachment = new Attachment(() =>
             {
@@ -640,7 +916,13 @@ public sealed class ImageEditorWorkspace : IDisposable
                 panels.ColorGroup.OpenChanged -= OnColorGroupOpenChanged;
                 panels.PropertiesGroup.OpenChanged -= OnPropertiesGroupOpenChanged;
                 panels.AdjustmentsGroup.OpenChanged -= OnAdjustmentsGroupOpenChanged;
+                panels.HistogramGroup.OpenChanged -= OnHistogramGroupOpenChanged;
+                panels.ColumnChanged -= SyncHistogramShowing;
+                iconStrip.OpenPanelChanged -= SyncHistogramShowing;
+                if (panels.LayersTabs is { } tabsToDetach)
+                    tabsToDetach.ActiveTabChanged -= OnLayersTabChanged;
             });
+            undo.Push(panelLayoutAttachment.Dispose);
 
             // Edit ▸ Fill's predicate asks this; the Image menu's commands live in ImageCommandRegistrar.
             bool HasActiveDocument() => documents.Active is not null;
@@ -650,8 +932,11 @@ public sealed class ImageEditorWorkspace : IDisposable
             // Content-aware fills and spot heals run in the background, one at a time per document, with
             // their progress in the status bar. A close waits for a document's running one to release its
             // pinned revision, and the Fill row greys while any is queued.
-            var inpaints = new InpaintRunner(operations, message => postToUi(() => editorStatus.Message = message));
-            inpaints.Changed += RefreshAvailability;
+            InpaintRunner? inpaints = EditorFeatureMap.NeedsInpaint(features)
+                ? new InpaintRunner(operations, message => postToUi(() => editorStatus.Message = message))
+                : null;
+            if (inpaints is not null)
+                inpaints.Changed += RefreshAvailability;
             bool lastSampleAllLayers = false;
 
             // Edit ▸ Fill… (FR-SEL-01). Needs a LAYER, not merely a document: the fill writes pixels, so
@@ -664,7 +949,8 @@ public sealed class ImageEditorWorkspace : IDisposable
                 if (layersModel?.SelectedIds is not [var target])
                     return;
 
-                bool allowContentAware = !(developSessions?.IsDeveloping(workspace) ?? false);
+                bool allowContentAware =
+                    features.HasFlag(EditorFeatures.ContentAwareFill) && !(developSessions?.IsDeveloping(workspace) ?? false);
                 var choice = await FillDialog
                     .AskAsync(host.DialogHost(), allowContentAware, lastSampleAllLayers, ct)
                     .ConfigureAwait(true);
@@ -674,7 +960,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 if (choice.IsContentAware)
                 {
                     lastSampleAllLayers = choice.SampleAllLayers;
-                    _ = inpaints.StartFillAsync(workspace, choice.BuildContentAwareRequest(target));
+                    _ = inpaints?.StartFillAsync(workspace, choice.BuildContentAwareRequest(target));
                     return;
                 }
 
@@ -694,7 +980,28 @@ public sealed class ImageEditorWorkspace : IDisposable
                     HasActiveDocument()
                     && layersModel?.SelectedIds is [_]
                     && !(liveTransform?.IsActive ?? false)
-                    && !(documents.Active is { } active && inpaints.IsRunning(active.Surface.Id))
+                    && !(documents.Active is { } active && (inpaints?.IsRunning(active.Surface.Id) ?? false))
+                    && !(quickMaskToggle?.IsOn ?? false)
+            );
+
+            // The context bar's Content-Aware Fill (spec §7.6): the Fill dialog's content-aware choice without the
+            // dialog, over the one selected layer, with the Sample All Layers the dialog last used. It greys where
+            // Fill greys, in Develop, where the dialog leaves the choice out, and with no selection, which is the hole.
+            commands.Register(
+                CommandId.ContentAwareFill,
+                () =>
+                {
+                    if (documents.Active is { } target && layersModel?.SelectedIds is [var layer] && inpaints is not null)
+                        _ = inpaints.StartFillAsync(target, new ContentAwareFillRequest(layer, lastSampleAllLayers, 1f));
+                    return Task.CompletedTask;
+                },
+                () =>
+                    documents.Active is { } active
+                    && active.Surface.Selection.HasSelection
+                    && layersModel?.SelectedIds is [_]
+                    && !(liveTransform?.IsActive ?? false)
+                    && !(developSessions?.IsDeveloping(active) ?? false)
+                    && !(inpaints?.IsRunning(active.Surface.Id) ?? false)
                     && !(quickMaskToggle?.IsOn ?? false)
             );
 
@@ -741,16 +1048,25 @@ public sealed class ImageEditorWorkspace : IDisposable
                                 canvas.Workspace?.View.Scale ?? 1.0,
                                 documents.Active?.Surface.CanvasSize ?? default,
                                 documents.Active?.Surface.Guides ?? [],
-                                host.Settings.Current.View.GuidesVisible,
+                                features.HasFlag(EditorFeatures.Guides) && host.Settings.Current.View.GuidesVisible,
                                 host.Settings.Current.View.GridSpacingDocumentPx,
-                                host.Settings.Current.View.GridVisible
+                                features.HasFlag(EditorFeatures.Grid) && host.Settings.Current.View.GridVisible
                             )
                         ),
                     () => documents.Active?.Surface.Gradient,
                     request =>
-                        documents.Active is { } workspace ? inpaints.HealAsync(workspace, request) : Task.FromResult(false),
+                        documents.Active is { } workspace && inpaints is not null
+                            ? inpaints.HealAsync(workspace, request)
+                            : Task.FromResult(false),
                     () => layersModel?.SelectNextAddedLayers(),
-                    IsQuickMask: () => quickMaskToggle?.IsOn ?? false
+                    IsQuickMask: () => quickMaskToggle?.IsOn ?? false,
+                    // Spec §7.7's "document's unit": read per drag, since the unit is a setting a person can
+                    // change and the PPI belongs to whichever document is in front.
+                    GetLengthUnits: () =>
+                        new LengthUnits(
+                            host.Settings.Current.View.RulerUnits,
+                            documents.Active?.Surface.Ppi ?? LengthUnits.DefaultPpi
+                        )
                 ),
                 message => postToUi(() => editorStatus.Message = message),
                 // FR-UI-17's recent colours, completed here. The settle point is a COMMITTED stroke, which
@@ -770,15 +1086,18 @@ public sealed class ImageEditorWorkspace : IDisposable
 
             // FR-SEL-08's Q (v0.34 D95): a mode of the active document rather than a rail tool, so the shell, not
             // ToolManager, owns its chord and its menu row.
-            var quickMask = new QuickMaskToggle(
-                () => documents.Active?.Surface.Selection,
-                () => host.Settings.Current.ToolOptions.QuickMask,
-                () => tools.AnyStrokeInFlight,
-                message => postToUi(() => editorStatus.Message = message),
-                () => developSessions?.IsDeveloping(documents.Active) != true && !(liveTransform?.IsActive ?? false)
-            );
-            quickMaskToggle = quickMask;
-            commands.Register(CommandId.ToolQuickMask, quickMask.ToggleAsync, () => quickMask.CanToggle);
+            if (features.HasFlag(EditorFeatures.QuickMask))
+            {
+                var quickMask = new QuickMaskToggle(
+                    () => documents.Active?.Surface.Selection,
+                    () => host.Settings.Current.ToolOptions.QuickMask,
+                    () => tools.AnyStrokeInFlight,
+                    message => postToUi(() => editorStatus.Message = message),
+                    () => developSessions?.IsDeveloping(documents.Active) != true && !(liveTransform?.IsActive ?? false)
+                );
+                quickMaskToggle = quickMask;
+                commands.Register(CommandId.ToolQuickMask, quickMask.ToggleAsync, () => quickMask.CanToggle);
+            }
 
             // The six ids below were bound in ShortcutTable and MenuBarBuilder from the moment the shell
             // was built, and registered by nothing — so Ctrl+A, Ctrl+D, Ctrl+Shift+I and Ctrl+H were dead
@@ -790,27 +1109,40 @@ public sealed class ImageEditorWorkspace : IDisposable
             // tool, so it overrides whatever the rail has highlighted for as long as it is live and gives it
             // back on Enter or Escape. The canvas is told the zoom on the way in because the handle grab
             // radius is a SCREEN affordance, and at 800% a document-unit radius would be unhittable.
-            var freeTransform = new FreeTransformController(
-                () => documents.Active?.Surface.Transform,
-                () => layersModel?.SelectedIds is [var onlyLayer] ? onlyLayer : (LayerId?)null,
-                () => documents.Active?.Surface.Selection,
-                message => postToUi(() => editorStatus.Message = message)
-            );
+            FreeTransformController? freeTransform = EditorFeatureMap.AnyTransform(features)
+                ? new FreeTransformController(
+                    () => documents.Active?.Surface.Transform,
+                    () => layersModel?.SelectedIds is [var onlyLayer] ? onlyLayer : (LayerId?)null,
+                    () => documents.Active?.Surface.Selection,
+                    message => postToUi(() => editorStatus.Message = message)
+                )
+                {
+                    AllowQuadChords = features.HasFlag(EditorFeatures.DistortPerspective),
+                    GetLengthUnits = () =>
+                        new LengthUnits(
+                            host.Settings.Current.View.RulerUnits,
+                            documents.Active?.Surface.Ppi ?? LengthUnits.DefaultPpi
+                        ),
+                }
+                : null;
 
             liveTransform = freeTransform;
 
             // The menu is refreshed on both edges because Save, Export As and Copy Merged grey while a
             // transform is live, and a row's enabled flag is a snapshot, not a live read.
-            freeTransform.Ended += () =>
-            {
-                canvas.ActiveGesture = null;
-                canvas.Invalidate();
-                canvas.RefreshCursor();
-                RefreshAvailability();
-            };
+            if (freeTransform is not null)
+                freeTransform.Ended += () =>
+                {
+                    canvas.ActiveGesture = null;
+                    canvas.Invalidate();
+                    canvas.RefreshCursor();
+                    RefreshAvailability();
+                };
 
             void BeginTransform(TransformStartMode mode)
             {
+                if (freeTransform is null)
+                    return;
                 double scale = canvas.Workspace?.View.Scale ?? 1.0;
                 freeTransform.SetViewScale(scale);
                 freeTransform.SetPreviewLevel(PyramidLevels.SelectLevel(scale));
@@ -824,7 +1156,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             // comes from the few states that disable most commands; anything else reads "right now".
             // Develop's own commands are never unavailable BECAUSE of Develop, so they skip that reason.
             string? ReasonUnavailable(CommandId id) =>
-                freeTransform.IsActive ? "while transforming"
+                freeTransform is { IsActive: true } ? "while transforming"
                 : documents.Active is not { } active ? "with no picture open"
                 : developSessions?.IsDeveloping(active) == true && !IsDevelopCommand(id) ? "in Develop"
                 : layersModel is { SelectedIds.Count: 0 } ? "with no layer selected"
@@ -836,13 +1168,14 @@ public sealed class ImageEditorWorkspace : IDisposable
                         or CommandId.CommitDevelop
                         or CommandId.ResetDevelop
                         or CommandId.ToggleDevelopCompare
-                        or CommandId.ToggleDevelopCrop;
+                        or CommandId.ToggleDevelopCrop
+                        or CommandId.ToggleClippingOverlay;
             reportUnavailable = id => postToUi(() => editorStatus.Message = Unavailable.Message(id, ReasonUnavailable(id)));
             sayStatus = message => editorStatus.Message = message;
 
             // A zoom made mid-transform changes how many document pixels the handles' 8 px grab radius
             // covers; read once at Begin, it went stale (v0.32, B21).
-            canvas.ViewChanged += (_, _) => freeTransform.SetViewScale(canvas.Workspace?.View.Scale ?? 1.0);
+            canvas.ViewChanged += (_, _) => freeTransform?.SetViewScale(canvas.Workspace?.View.Scale ?? 1.0);
 
             var selectionCommands = new SelectionCommandRegistrar(
                 commands,
@@ -852,8 +1185,8 @@ public sealed class ImageEditorWorkspace : IDisposable
                 () => BeginTransform(TransformStartMode.Free),
                 () => BeginTransform(TransformStartMode.Distort),
                 () => BeginTransform(TransformStartMode.Perspective),
-                freeTransform.CanStartPerspective,
-                isQuickMask: () => quickMask.IsOn
+                () => freeTransform?.CanStartPerspective() ?? false,
+                isQuickMask: () => quickMaskToggle?.IsOn ?? false
             );
             selectionCommands.Attach();
             undo.Push(selectionCommands.Detach);
@@ -886,8 +1219,8 @@ public sealed class ImageEditorWorkspace : IDisposable
                     operations,
                     needsDevelopMessage: showDevelop ? null : DevelopHiddenRawMessage
                 ),
-                () => freeTransform.IsActive,
-                isQuickMask: () => quickMask.IsOn
+                () => freeTransform?.IsActive ?? false,
+                isQuickMask: () => quickMaskToggle?.IsOn ?? false
             );
             clipboardCommands.Attach();
             undo.Push(clipboardCommands.Detach);
@@ -939,13 +1272,16 @@ public sealed class ImageEditorWorkspace : IDisposable
                     coordinator.SetComparing,
                     coordinator.SetCommitting,
                     coordinator.ResetActive,
-                    coordinator.ToggleCropMode
+                    coordinator.ToggleCropMode,
+                    settleCompareCapture: coordinator.SettleCompareCaptureAsync
                 );
                 developCommands.Attach();
                 undo.Push(developCommands.Detach);
             }
 
-            var colorPanelAttachment = ColorPanelView.Attach(panels.ColorHost, colorModel);
+            IDisposable colorPanelAttachment = features.HasFlag(EditorFeatures.ColorPanel)
+                ? ColorPanelView.Attach(panels.ColorHost, colorModel)
+                : new Attachment(() => { });
             undo.Push(colorPanelAttachment.Dispose);
 
             canvas.ActiveTool = tools.Active;
@@ -955,11 +1291,25 @@ public sealed class ImageEditorWorkspace : IDisposable
             // others are refused here, once, rather than in every controller.
             canvas.RefusePointerDown = id =>
             {
-                if (!quickMask.IsOn || QuickMaskToggle.Allows(id))
+                if (!(quickMaskToggle?.IsOn ?? false) || QuickMaskToggle.Allows(id))
                     return false;
                 editorStatus.Message = QuickMaskToggle.OtherToolRefused;
                 return true;
             };
+
+            // Spec §7.7: a right click with a painting tool opens its brush picker at the cursor, anchored to the canvas.
+            var brushPicker = new BrushPickerHost(canvas, tools);
+            canvas.BrushPickerRequested += brushPicker.Open;
+            bool brushPickerReleased = false;
+            void ReleaseBrushPicker()
+            {
+                if (brushPickerReleased)
+                    return;
+                brushPickerReleased = true;
+                canvas.BrushPickerRequested -= brushPicker.Open;
+                brushPicker.Dispose();
+            }
+            undo.Push(ReleaseBrushPicker);
 
             // The refresh is not redundant: assigning ActiveTool changes nothing on screen, so the departing
             // tool's cursor would stay up until the next pointer event moved over the canvas.
@@ -1000,12 +1350,14 @@ public sealed class ImageEditorWorkspace : IDisposable
             var toolOptions = ToolOptionsBarView.Build(
                 tools,
                 freeTransform,
-                new EngineFontCatalogPort(session.Engine.Fonts),
+                features.HasFlag(EditorFeatures.Text) ? new EngineFontCatalogPort(session.Engine.Fonts) : null,
                 canvas.TakeFocus,
                 gradient => _ = ShowGradientEditorAsync(gradient),
                 // Spec §1.4's Layers|Develop switcher. It runs the same two ids Image ▸ Develop binds
                 // rather than writing ViewMode itself, so the segment and the menu row cannot drift.
-                showDevelop ? new DocumentViewSwitch(documents, id => _ = commands.InvokeAsync(id)) : null
+                showDevelop ? new DocumentViewSwitch(documents, id => _ = commands.InvokeAsync(id)) : null,
+                // Spec §5.4's layout button. It reads Layouts only when clicked, after construction has finished.
+                LayoutMenuView.BuildStripItem(this)
             );
             undo.Push(toolOptions.Attachment.Dispose);
             // The parts a field commits from. The status bar's zoom field registers below, once it exists.
@@ -1038,9 +1390,108 @@ public sealed class ImageEditorWorkspace : IDisposable
             var zoomFeedAttachment = new Attachment(() => canvas.ViewChanged -= OnCanvasViewChanged);
             undo.Push(zoomFeedAttachment.Dispose);
 
-            var rail = ToolRailView.Build(tools, quickMask);
+            // Spec §5.6: the canvas inside a host with a floating layer above it. Built here, with the canvas inside, so
+            // everything added to the overlay below finds it; Canvas keeps its identity, so a host that docks the bare
+            // canvas re-parents it and simply goes without the floating chrome.
+            var canvasHost = new CanvasHostView(canvas);
+            var zoomCapsule = new ZoomCapsule(
+                () => _ = commands.InvokeAsync(CommandId.ZoomOut),
+                () => _ = commands.InvokeAsync(CommandId.ZoomIn),
+                () => _ = commands.InvokeAsync(CommandId.ZoomFit),
+                () => _ = commands.InvokeAsync(CommandId.ZoomActual)
+            )
+            {
+                ZoomPercent = editorStatus.ZoomPercent,
+                Visible = false,
+            };
+            canvasHost.Overlay.Add(zoomCapsule);
+            canvasHost.OverlayLayout.SetPosition(
+                zoomCapsule,
+                right: ThemeManager.Current.SpacingMd,
+                bottom: ThemeManager.Current.SpacingMd
+            );
+
+            // The capsule reads the zoom the status line reads, so the two can never disagree.
+            void OnStatusChangedForCapsule(object? sender, PropertyChangedEventArgs e)
+            {
+                if (e.PropertyName == nameof(EditorStatus.ZoomPercent))
+                    zoomCapsule.ZoomPercent = editorStatus.ZoomPercent;
+            }
+            editorStatus.PropertyChanged += OnStatusChangedForCapsule;
+            var zoomCapsuleAttachment = new Attachment(() => editorStatus.PropertyChanged -= OnStatusChangedForCapsule);
+            undo.Push(zoomCapsuleAttachment.Dispose);
+
+            // Second feeder (redesign spec §5.5): the hint and the held keys, reported by the canvas whenever
+            // either input changes. The first call seeds the status with the tool already assigned above.
+            void OnHintInputsChanged(object? sender, EventArgs e)
+            {
+                editorStatus.Modifiers = canvas.HeldModifiers;
+                editorStatus.Hint = canvas.CurrentHint;
+            }
+            canvas.HintInputsChanged += OnHintInputsChanged;
+            OnHintInputsChanged(canvas, EventArgs.Empty);
+            var hintFeedAttachment = new Attachment(() => canvas.HintInputsChanged -= OnHintInputsChanged);
+            undo.Push(hintFeedAttachment.Dispose);
+
+            var statusLine = StatusLineView.Build(editorStatus);
+            undo.Push(statusLine.Attachment.Dispose);
+
+            // The chips open the Color panel's picker only where there is one; swap and reset go through the
+            // dispatcher, so they work with or without it (spec §5.1).
+            void OpenColorPicker(ColorWell well)
+            {
+                session.ColorModel.ActiveWell = well;
+                panels.Pane.IsOpen = true;
+                panels.ColorGroup.IsOpen = true;
+            }
+
+            var rail = ToolRailView.Build(
+                tools,
+                quickMaskToggle,
+                new ToolRailOptions(
+                    EditorFeatureMap.IsEnabled(CommandId.SwapColors, features) ? session.ToolColors : null,
+                    id => _ = commands.InvokeAsync(id),
+                    features.HasFlag(EditorFeatures.ColorPanel) ? new Action<ColorWell>(OpenColorPicker) : null
+                )
+            );
             undo.Push(rail.Subscription.Dispose);
             rail.Root.Width = ToolRailView.RailWidthPx;
+
+            // The Develop rail follows the document in front, re-pointed on a tab switch, the way the options
+            // bar's view switcher follows it.
+            EditorDocument? railDocument = null;
+            void SyncRailView()
+            {
+                bool develop = railDocument?.ViewMode == DocumentViewMode.Develop;
+                rail.SetDevelopView(develop);
+                // Develop binds no screen-mode key and canvas-only hides everything that could bring the chrome back,
+                // so the person would be left with no way out but committing the develop.
+                if (develop && ScreenMode == EditorScreenMode.CanvasOnly)
+                    ScreenMode = EditorScreenMode.Standard;
+            }
+            void OnRailDocumentChanged(object? sender, PropertyChangedEventArgs e)
+            {
+                if (e.PropertyName == nameof(EditorDocument.ViewMode))
+                    SyncRailView();
+            }
+            void OnRailActiveDocumentChanged(object? sender, EventArgs e)
+            {
+                if (railDocument is not null)
+                    railDocument.PropertyChanged -= OnRailDocumentChanged;
+                railDocument = documents.Active;
+                if (railDocument is not null)
+                    railDocument.PropertyChanged += OnRailDocumentChanged;
+                SyncRailView();
+            }
+            documents.ActiveChanged += OnRailActiveDocumentChanged;
+            OnRailActiveDocumentChanged(null, EventArgs.Empty);
+            var railViewAttachment = new Attachment(() =>
+            {
+                documents.ActiveChanged -= OnRailActiveDocumentChanged;
+                if (railDocument is not null)
+                    railDocument.PropertyChanged -= OnRailDocumentChanged;
+            });
+            undo.Push(railViewAttachment.Dispose);
 
             // The rulers (FR-UI-09), docked as SIBLINGS of the canvas rather than as a container around it.
             // That is not a style choice. Every GuiVerify check derives its sample points from
@@ -1078,8 +1529,18 @@ public sealed class ImageEditorWorkspace : IDisposable
             // are siblings. The left band owns the corner square (it is docked first and takes the full
             // height), so its top is one band above the canvas's; without this the whole vertical ruler is
             // off by exactly ThicknessPx, in the right order, reading as a miscalibration.
-            rulerTop.CanvasOrigin = () => new PointD(canvas.X - rulerTop.X, canvas.Y - rulerTop.Y);
-            rulerLeft.CanvasOrigin = () => new PointD(canvas.X - rulerLeft.X, canvas.Y - rulerLeft.Y);
+            // Since the canvas moved into CanvasHost, "the same space" is the ruler's parent's, reached by accumulating
+            // offsets. For a canvas docked beside the rulers that is canvas.X itself.
+            rulerTop.CanvasOrigin = () =>
+            {
+                var (x, y) = OffsetWithin(canvas, rulerTop.Parent);
+                return new PointD(x - rulerTop.X, y - rulerTop.Y);
+            };
+            rulerLeft.CanvasOrigin = () =>
+            {
+                var (x, y) = OffsetWithin(canvas, rulerLeft.Parent);
+                return new PointD(x - rulerLeft.X, y - rulerLeft.Y);
+            };
 
             // Repainted off the SAME signal the status bar's zoom readout consumes, rather than polling:
             // ApplyView is the one funnel every view change reaches the workspace through.
@@ -1094,45 +1555,48 @@ public sealed class ImageEditorWorkspace : IDisposable
             // the band deletes it. Whichever way a drag ends it becomes exactly ONE document command, and so
             // exactly one undo step — a drag that committed per move would fill the history panel with a
             // hundred Move Guide rows and make Ctrl+Z nudge the line by a pixel.
-            var guides = new GuideOverlay
-            {
-                Source = () => canvas.Workspace?.Surface.Guides ?? [],
-                Visible = () => host.Settings.Current.View.GuidesVisible,
-                Invalidate = canvas.Invalidate,
-                Commit = async drop =>
+            GuideOverlay? guides = !features.HasFlag(EditorFeatures.Guides)
+                ? null
+                : new GuideOverlay
                 {
-                    if (canvas.Workspace?.Surface.Edit is not { } edit)
-                        return;
-                    DocumentCommand? command = drop.Action switch
+                    Source = () => canvas.Workspace?.Surface.Guides ?? [],
+                    Visible = () => host.Settings.Current.View.GuidesVisible,
+                    Invalidate = canvas.Invalidate,
+                    Commit = async drop =>
                     {
-                        GuideDropAction.Add => new AddGuideCommand(drop.Guide),
-                        GuideDropAction.Move => new MoveGuideCommand(drop.Guide.Id, drop.Guide.Position),
-                        GuideDropAction.Delete => new DeleteGuideCommand(drop.Guide.Id),
-                        _ => null,
-                    };
-                    if (command is null)
-                        return;
-                    await edit.ExecuteAsync(command).ConfigureAwait(true);
-                    // Nothing else would: a guide changes no pixel, so no frame arrives to repaint over.
-                    canvas.Invalidate();
-                },
-            };
+                        if (canvas.Workspace?.Surface.Edit is not { } edit)
+                            return;
+                        DocumentCommand? command = drop.Action switch
+                        {
+                            GuideDropAction.Add => new AddGuideCommand(drop.Guide),
+                            GuideDropAction.Move => new MoveGuideCommand(drop.Guide.Id, drop.Guide.Position),
+                            GuideDropAction.Delete => new DeleteGuideCommand(drop.Guide.Id),
+                            _ => null,
+                        };
+                        if (command is null)
+                            return;
+                        await edit.ExecuteAsync(command).ConfigureAwait(true);
+                        // Nothing else would: a guide changes no pixel, so no frame arrives to repaint over.
+                        canvas.Invalidate();
+                    },
+                };
             canvas.Guides = guides;
 
             // The grid reads the same persisted settings the Preferences dialog writes, pulled per paint,
             // so the menu row, the chord and the dialog cannot disagree about what is on or how coarse it is.
-            canvas.Grid = () =>
-            {
-                var view = host.Settings.Current.View;
-                return new CanvasGrid(view.GridVisible, view.GridSpacingDocumentPx, view.GridSubdivisions);
-            };
+            if (features.HasFlag(EditorFeatures.Grid))
+                canvas.Grid = () =>
+                {
+                    var view = host.Settings.Current.View;
+                    return new CanvasGrid(view.GridVisible, view.GridSpacingDocumentPx, view.GridSubdivisions);
+                };
 
             // A guide runs PERPENDICULAR to the band it came out of, so its position is a coordinate on that
             // band's cross axis — which is why the band reports the pointer and this resolves it, rather
             // than each ruler carrying a view transform for an axis it does not measure.
             void OnRulerDrag(RulerOrientation from, RulerDragPhase phase, PointD canvasPhysical)
             {
-                if (canvas.Workspace is not { } workspace)
+                if (guides is null || canvas.Workspace is not { } workspace)
                     return;
                 var orientation = from == RulerOrientation.Horizontal ? GuideOrientation.Horizontal : GuideOrientation.Vertical;
                 switch (phase)
@@ -1149,8 +1613,11 @@ public sealed class ImageEditorWorkspace : IDisposable
                 }
             }
 
-            rulerTop.GuideDrag = (phase, at) => OnRulerDrag(RulerOrientation.Horizontal, phase, at);
-            rulerLeft.GuideDrag = (phase, at) => OnRulerDrag(RulerOrientation.Vertical, phase, at);
+            if (guides is not null)
+            {
+                rulerTop.GuideDrag = (phase, at) => OnRulerDrag(RulerOrientation.Horizontal, phase, at);
+                rulerLeft.GuideDrag = (phase, at) => OnRulerDrag(RulerOrientation.Vertical, phase, at);
+            }
 
             // FR-UI-09's three view toggles, dead rows since v0.4. They write through the SAME persisted
             // settings the rulers and the canvas already read, rather than holding state of their own —
@@ -1161,10 +1628,11 @@ public sealed class ImageEditorWorkspace : IDisposable
             // own resize path from there.
             // Split from SetRulersVisible so the settings listener further down can apply the VISUAL half
             // without writing the setting back and re-entering PreferencesStore.Changed.
+            bool showsRulers = features.HasFlag(EditorFeatures.Rulers);
             void ApplyRulerVisibility(bool visible)
             {
-                rulerTop.Visible = visible;
-                rulerLeft.Visible = visible;
+                rulerTop.Visible = showsRulers && visible;
+                rulerLeft.Visible = showsRulers && visible;
                 host.PerformLayout();
             }
 
@@ -1201,7 +1669,50 @@ public sealed class ImageEditorWorkspace : IDisposable
                 }
             );
 
-            rulerTop.Visible = host.Settings.Current.View.RulersVisible;
+            // Spec §7.1: the canvas paints its surround, checkerboard and pixel grid from the persisted view settings,
+            // read per paint like the grid; OnEditorSettingsChanged below repaints it on any change to them.
+            canvas.ViewOptions = () => host.Settings.Current.View;
+
+            void ChangeView(Func<ViewSettings, ViewSettings> change) =>
+                host.Settings.Update(s => s with { View = change(s.View) });
+
+            async Task PickCustomSurroundAsync()
+            {
+                if (host.DialogHost() is not Window owner)
+                    return;
+                var view = host.Settings.Current.View;
+                var picked = await CanvasSurroundMenu
+                    .PickCustomAsync(
+                        owner,
+                        new Darkraise.Win32UI.Graphics.Color(view.CustomSurroundR, view.CustomSurroundG, view.CustomSurroundB)
+                    )
+                    .ConfigureAwait(true);
+                if (picked is { } color)
+                    ChangeView(v =>
+                        v with
+                        {
+                            Surround = CanvasSurround.Custom,
+                            CustomSurroundR = color.R,
+                            CustomSurroundG = color.G,
+                            CustomSurroundB = color.B,
+                        }
+                    );
+            }
+
+            // Spec §7.1's surround menu, built at each right-click from the settings as they are then. Rulers runs the
+            // View menu's own command, so their layout half applies too; a host without rulers gets no row.
+            canvas.SurroundMenu = () =>
+                CanvasSurroundMenu.ShowAtPointer(
+                    CanvasSurroundMenu.Build(
+                        host.Settings.Current.View,
+                        ChangeView,
+                        () => _ = PickCustomSurroundAsync(),
+                        showsRulers ? () => _ = commands.InvokeAsync(CommandId.ToggleRulers) : null
+                    ),
+                    canvas
+                );
+
+            rulerTop.Visible = showsRulers && host.Settings.Current.View.RulersVisible;
             rulerLeft.Visible = rulerTop.Visible;
 
             canvas.Visible = false;
@@ -1233,7 +1744,8 @@ public sealed class ImageEditorWorkspace : IDisposable
                 // Read lazily like every other getter here, because the document switch replaces it.
                 () => developSessions?.IsDeveloping(documents.Active) == true ? ShortcutScope.Develop : ShortcutScope.Canvas,
                 id => reportUnavailable?.Invoke(id),
-                host.IsModalOpen
+                host.IsModalOpen,
+                id => EditorFeatureMap.IsEnabled(id, features)
             );
 
             // A rebind takes effect NOW rather than at the next launch. The editor reports a conflict by
@@ -1256,6 +1768,16 @@ public sealed class ImageEditorWorkspace : IDisposable
                     // Changed is raised synchronously on whichever thread called Update, and the router is
                     // UI state.
                     postToUi(() => shortcuts.Reload(current));
+                }
+
+                // Spec §5.4: a change to the column while a layout is active is that layout's change. Every panel change
+                // reaches the settings through PanelLayoutController, so a new PanelLayout record is the signal; the
+                // capture itself writes only Layouts, so it does not come back through here as a change.
+                var panelLayoutNow = host.Settings.Current.PanelLayout;
+                if (!applyingLayout && !ReferenceEquals(panelLayoutNow, capturedPanelLayout))
+                {
+                    capturedPanelLayout = panelLayoutNow;
+                    layouts.CaptureActive(ScreenMode == EditorScreenMode.PanelsAsIcons);
                 }
 
                 // FR-UI-09's settings, reached from the Preferences dialog rather than the View menu. The
@@ -1292,6 +1814,9 @@ public sealed class ImageEditorWorkspace : IDisposable
             // Documents.Active already naming the incoming one by the time it fires, so the outgoing
             // workspace is tracked here.
             EditorDocument? shown = null;
+            // The Layers context menu's size rows write the setting; the subscription below applies it.
+            void ChooseLayerThumbnailSize(LayerThumbnailSize size) =>
+                host.Settings.Update(settings => settings with { LayerThumbnailSize = size });
             IDisposable? layersViewAttachment = null;
             HistoryPanelViewModel? historyModel = null;
             IDisposable? historyViewAttachment = null;
@@ -1365,10 +1890,25 @@ public sealed class ImageEditorWorkspace : IDisposable
             }
 
             IHistoryFeed? menuHistory = null;
+            // The snapshot the menu subscription is handed, kept for the History summary: the feed's own Snapshot
+            // property rebuilds the whole log on every read.
+            HistorySnapshot? lastHistorySnapshot = null;
             void OnHistoryChangedForMenu(HistorySnapshot snapshot)
             {
+                lastHistorySnapshot = snapshot;
                 RefreshAvailability();
             }
+
+            // The layer tree the summaries count, followed across document switches like the history above.
+            ILayerTreeSource? summaryLayers = null;
+            void OnLayersChangedForSummary() => refreshPanelSummaries?.Invoke();
+
+            // One set for both footers: the Layers and Properties buttons run the same gated layer commands.
+            var layerActions = new LayerActions(
+                id => _ = commands.InvokeAsync(id),
+                commands.CanExecute,
+                id => EditorFeatureMap.IsEnabled(id, features)
+            );
             void ShowActiveDocument(EditorDocument? incoming)
             {
                 if (ReferenceEquals(shown, incoming))
@@ -1384,7 +1924,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 // carried-forward handle-release debt, and v0.6's one-session-at-a-time move and transform
                 // are what turned it from wasted work into a refusal a person would see.
                 tools.CancelActiveGesture();
-                if (freeTransform.IsActive)
+                if (freeTransform is { IsActive: true })
                 {
                     freeTransform.Deactivate();
                     canvas.ActiveGesture = null;
@@ -1443,19 +1983,25 @@ public sealed class ImageEditorWorkspace : IDisposable
                         layersModel = new LayersPanelViewModel(
                             incoming.Surface.Layers,
                             incoming.Surface.Edit,
-                            incoming.Surface.Thumbnails,
+                            features.HasFlag(EditorFeatures.LayersPanel) ? incoming.Surface.Thumbnails : null,
                             scrub: incoming.Surface.LayerScrub
                         );
                         layersModel.PropertyChanged += OnLayerSelectionChanged;
+                        layersModel.ThumbnailMaxSize = LayersPanelViewModel.ThumbnailMaxSizeFor(
+                            host.Settings.Current.LayerThumbnailSize
+                        );
                         // Before the Attach, not after: LayersPanelView rebuilds its tree from the model's
                         // ROWS changing, and a selection change alone raises nothing it listens to — so a
                         // selection made after the attach would be held by the model and shown by nothing.
                         layersModel.SelectTopLayerIfNoneSelected();
-                        layersViewAttachment = LayersPanelView.Attach(
-                            panels.LayersHost,
-                            layersModel,
-                            new LayerActions(id => _ = commands.InvokeAsync(id), commands.CanExecute)
-                        );
+                        if (features.HasFlag(EditorFeatures.LayersPanel))
+                            layersViewAttachment = LayersPanelView.Attach(
+                                panels.LayersHost,
+                                layersModel,
+                                layerActions,
+                                host.Settings.Current.LayerThumbnailSize,
+                                ChooseLayerThumbnailSize
+                            );
                     }
 
                     // The menu's third feeder. Four of the five Layer rows are enabled by the SELECTION,
@@ -1477,7 +2023,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                     historyModel?.Dispose();
                     historyViewAttachment = null;
                     historyModel = null;
-                    if (incoming is not null && !historyDetached)
+                    if (incoming is not null && !historyDetached && features.HasFlag(EditorFeatures.HistoryPanel))
                     {
                         historyModel = new HistoryPanelViewModel(incoming.Surface.History);
                         historyViewAttachment = HistoryPanelView.Attach(panels.HistoryHost, historyModel);
@@ -1494,10 +2040,21 @@ public sealed class ImageEditorWorkspace : IDisposable
                     propertiesViewAttachment?.Dispose();
                     propertiesModel = null;
                     propertiesViewAttachment = null;
-                    if (incoming is not null && !propertiesDetached)
+                    if (incoming is not null && !propertiesDetached && features.HasFlag(EditorFeatures.AdjustmentLayers))
                     {
                         propertiesModel = new PropertiesPanelViewModel(incoming.Surface.Scrub, incoming.Surface.Histogram);
-                        propertiesViewAttachment = PropertiesPanelView.Attach(panels.PropertiesHost, propertiesModel);
+                        // The footer's layer buttons act on the shown layer: the Layers selection, through the same
+                        // gated commands the Layers footer gets, and the Layers eye's own toggle.
+                        propertiesViewAttachment = PropertiesPanelView.Attach(
+                            panels.PropertiesHost,
+                            propertiesModel,
+                            new PropertiesFooter(
+                                layerActions,
+                                incoming.Surface.Layers,
+                                id =>
+                                    layersModel is { } layers ? layers.ToggleVisibilityAsync(id, alt: false) : Task.CompletedTask
+                            )
+                        );
 
                         // The layers closure above already ran SelectTopLayerIfNoneSelected, which
                         // fired OnLayerSelectionChanged — but propertiesModel was still the OUTGOING
@@ -1526,6 +2083,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 // up — so a fit issued first would silently no-op on an unarranged surface. Showing is what
                 // arranges it, and synchronously (Control.Visible -> RequestHostLayout -> PerformLayout).
                 canvas.Visible = incoming is not null;
+                zoomCapsule.Visible = incoming is not null;
 
                 // A picture opens fitted to the window (FR-UI-01, and v0.1's headline). Here is the one
                 // place that is true from, so it holds for every route to a new document rather than only
@@ -1567,8 +2125,14 @@ public sealed class ImageEditorWorkspace : IDisposable
                 if (menuHistory is not null)
                     menuHistory.Changed -= OnHistoryChangedForMenu;
                 menuHistory = incoming?.Surface.History;
+                lastHistorySnapshot = menuHistory?.Snapshot;
                 if (menuHistory is not null)
                     menuHistory.Changed += OnHistoryChangedForMenu;
+                if (summaryLayers is not null)
+                    summaryLayers.Changed -= OnLayersChangedForSummary;
+                summaryLayers = incoming?.Surface.Layers;
+                if (summaryLayers is not null)
+                    summaryLayers.Changed += OnLayersChangedForSummary;
                 RefreshAvailability();
             }
 
@@ -1578,6 +2142,63 @@ public sealed class ImageEditorWorkspace : IDisposable
                     menuHistory.Changed -= OnHistoryChangedForMenu;
             });
             undo.Push(menuHistoryAttachment.Dispose);
+
+            // A swatch and the hex while the Color group is collapsed. Display-only: a press on it is the
+            // header's, so the group still opens from anywhere in its header. Outlined like every swatch
+            // (range-pickers.md), or a black foreground disappears into a dark header.
+            var colorSwatch = new Panel
+            {
+                Width = EditorMetrics.ChipSize,
+                Height = EditorMetrics.ChipSize,
+                IsHitTestVisible = false,
+                ShowBorder = true,
+            };
+            var colorHex = new Label
+            {
+                TextColor = ThemeColor.Subtle,
+                FontSizeKind = FontSize.Small,
+                IsHitTestVisible = false,
+            };
+            var colorSummary = new Inline { Gap = StackGap.Xs, IsHitTestVisible = false };
+            colorSummary.Add(colorSwatch);
+            colorSummary.Add(colorHex);
+            panels.ColorGroup.HeaderSummaryContent = colorSummary;
+
+            void RefreshPanelSummaries()
+            {
+                var rows = shown?.Surface.Layers.Rows ?? [];
+                LayerId? active = layersModel is { SelectedIds: [var first, ..] } ? first : null;
+                string layers = shown is null ? "" : PanelSummaries.Layers(rows, active);
+                string history = shown is null ? "" : PanelSummaries.History(lastHistorySnapshot);
+                if (panels.LayersTabs is { } tabs)
+                {
+                    panels.LayersGroup.HeaderSummary = tabs.ShownTab == PanelRegionView.HistoryPanelId ? history : layers;
+                }
+                else
+                {
+                    panels.LayersGroup.HeaderSummary = layers;
+                    panels.HistoryGroup.HeaderSummary = history;
+                }
+                panels.PropertiesGroup.HeaderSummary = PanelSummaries.Properties(rows, active);
+                panels.AdjustmentsGroup.HeaderSummary = PanelSummaries.Adjustments;
+                var foreground = toolColors.Foreground;
+                colorHex.Text = PanelSummaries.Color(foreground);
+                colorSwatch.BackgroundColor = new Darkraise.Win32UI.Graphics.Color(foreground.R, foreground.G, foreground.B);
+            }
+
+            void OnToolColorsChangedForSummary(object? sender, PropertyChangedEventArgs e) => RefreshPanelSummaries();
+            toolColors.PropertyChanged += OnToolColorsChangedForSummary;
+            refreshPanelSummaries = RefreshPanelSummaries;
+            var summaryAttachment = new Attachment(() =>
+            {
+                refreshPanelSummaries = null;
+                toolColors.PropertyChanged -= OnToolColorsChangedForSummary;
+                if (summaryLayers is not null)
+                    summaryLayers.Changed -= OnLayersChangedForSummary;
+                summaryLayers = null;
+            });
+            undo.Push(summaryAttachment.Dispose);
+            RefreshPanelSummaries();
 
             // Reads layersViewAttachment/layersModel through the closure rather than a value captured now:
             // ShowActiveDocument replaces both on every later document switch, and this handle's job is
@@ -1596,6 +2217,40 @@ public sealed class ImageEditorWorkspace : IDisposable
                 layersModel = null;
             });
             undo.Push(layersPanelAttachment.Dispose);
+
+            // Spec §6.3: a size change reaches the open document's rows and renders at once, wherever it was written.
+            // The last posted size is remembered, so any other settings write does no work. Changed is raised on the
+            // writing thread and two writers' posts can reach the UI thread in either order, so the writer and the post
+            // both read the setting under one lock, and the post applies the size current when it runs.
+            var thumbnailSizeGate = new Lock();
+            var postedThumbnailSize = host.Settings.Current.LayerThumbnailSize;
+            void ApplyCurrentThumbnailSize()
+            {
+                LayerThumbnailSize size;
+                lock (thumbnailSizeGate)
+                {
+                    size = host.Settings.Current.LayerThumbnailSize;
+                    postedThumbnailSize = size;
+                }
+                if (layersModel is { } model)
+                    model.ThumbnailMaxSize = LayersPanelViewModel.ThumbnailMaxSizeFor(size);
+                if (layersViewAttachment is { } view)
+                    LayersPanelView.SetThumbnailSize(view, size);
+            }
+            void OnLayerThumbnailSettingChanged(object? sender, EventArgs e)
+            {
+                lock (thumbnailSizeGate)
+                {
+                    var size = host.Settings.Current.LayerThumbnailSize;
+                    if (size == postedThumbnailSize)
+                        return;
+                    postedThumbnailSize = size;
+                }
+                postToUi(ApplyCurrentThumbnailSize);
+            }
+            host.Settings.Changed += OnLayerThumbnailSettingChanged;
+            var layerThumbnailSettingAttachment = new Attachment(() => host.Settings.Changed -= OnLayerThumbnailSettingChanged);
+            undo.Push(layerThumbnailSettingAttachment.Dispose);
 
             // Mirrors layersPanelAttachment immediately above, for historyViewAttachment/historyModel.
             var historyPanelAttachment = new Attachment(() =>
@@ -1625,12 +2280,15 @@ public sealed class ImageEditorWorkspace : IDisposable
             bool IsChecked(CommandId id) =>
                 id switch
                 {
-                    CommandId.TogglePanelLayers => IsPanelShowing(panels.LayersGroup),
-                    CommandId.TogglePanelHistory => IsPanelShowing(panels.HistoryGroup),
-                    CommandId.TogglePanelColor => IsPanelShowing(panels.ColorGroup),
-                    CommandId.TogglePanelProperties => IsPanelShowing(panels.PropertiesGroup),
-                    CommandId.TogglePanelAdjustments => IsPanelShowing(panels.AdjustmentsGroup),
-                    CommandId.ToolQuickMask => quickMask.IsOn,
+                    CommandId.TogglePanelLayers => EditorFeatureMap.IsEnabled(id, features)
+                        && IsTabShowing(PanelRegionView.LayersPanelId, panels.LayersGroup),
+                    CommandId.TogglePanelHistory => EditorFeatureMap.IsEnabled(id, features)
+                        && IsTabShowing(PanelRegionView.HistoryPanelId, panels.HistoryGroup),
+                    CommandId.TogglePanelColor => IsPanelEnabledAndShowing(id, panels.ColorGroup),
+                    CommandId.TogglePanelProperties => IsPanelEnabledAndShowing(id, panels.PropertiesGroup),
+                    CommandId.TogglePanelAdjustments => IsPanelEnabledAndShowing(id, panels.AdjustmentsGroup),
+                    CommandId.TogglePanelHistogram => IsPanelEnabledAndShowing(id, panels.HistogramGroup),
+                    CommandId.ToolQuickMask => quickMaskToggle?.IsOn ?? false,
                     _ => false,
                 };
 
@@ -1647,15 +2305,21 @@ public sealed class ImageEditorWorkspace : IDisposable
                 };
 
             Canvas = canvas;
+            CanvasHost = canvasHost;
             Commands = commands;
             Status = editorStatus;
+            StatusLine = statusLine;
             RulerTop = rulerTop;
             RulerLeft = rulerLeft;
             Rail = rail;
             Options = toolOptions;
             Panels = panels;
+            IconStrip = iconStrip;
+            Layouts = layouts;
+            _applyLayout = PutLayoutOnScreen;
+            _samplePaneWidth = SamplePaneWidth;
             Tools = tools;
-            QuickMask = quickMask;
+            _quickMask = quickMaskToggle;
             SelectionCommands = selectionCommands;
             ClipboardCommands = clipboardCommands;
             _developCommands = developCommands;
@@ -1665,11 +2329,154 @@ public sealed class ImageEditorWorkspace : IDisposable
             _freeTransform = freeTransform;
             _inpaints = inpaints;
             _activeDocument = () => shown;
+            _layersModel = () => layersModel;
             _showActiveDocument = ShowActiveDocument;
             _refreshAvailability = RefreshAvailability;
             _isChecked = IsChecked;
             _commandLabel = CommandLabel;
             _isTextInputActive = isTextInputFocused;
+
+            // Spec §7.5: the session's long operations, drawn in the overlay layer above the canvas. Off when the
+            // host draws its own.
+            var progressAttachment = OperationProgressOverlay.AttachTo(
+                CanvasHost.Overlay,
+                operations,
+                session.DrawOperationProgress
+            );
+            undo.Push(progressAttachment.Dispose);
+
+            // Spec §7.6: the context bar, floating under the selection in the overlay layer. Refreshed on whatever can
+            // move or hide it: a frame changing the selection, a drag starting or ending, a pan or zoom, a resize, any
+            // availability change, a settings write.
+            var contextBar = new ContextBar(commands, features);
+            var overlayLayout = CanvasHost.OverlayLayout;
+            CanvasHost.Overlay.Add(contextBar.Root);
+
+            void RefreshContextBar()
+            {
+                bool suppressed =
+                    !host.Settings.Current.ShowContextBar
+                    || ScreenMode == EditorScreenMode.CanvasOnly
+                    || canvas.HasMouseCapture
+                    // Not SuppressDocumentChrome: that turns on only after the engine's open completes and raises nothing.
+                    || documents.Active?.ViewMode == DocumentViewMode.Develop
+                    || !canvas.Visible
+                    || (quickMaskToggle?.IsOn ?? false);
+                var bounds = documents.Active?.Surface.Selection.SelectionBounds;
+                var selection = bounds is { IsEmpty: false } found ? canvas.DocumentRectToLocal(found) : null;
+                if (contextBar.Update(selection, canvas.Width, canvas.Height, suppressed) is { } at)
+                    overlayLayout.SetPosition(contextBar.Root, left: at.X, top: at.Y);
+                CanvasHost.Overlay.PerformLayout();
+            }
+
+            void OnContextBarTrigger(object? sender, EventArgs e) => RefreshContextBar();
+
+            // Settings are written on any thread (IEditorSettingsStore.Changed), so the refresh is marshalled; only a
+            // change to the bar's own switch posts, because every other write would queue a no-op on the UI thread.
+            bool showContextBar = host.Settings.Current.ShowContextBar;
+
+            void OnContextBarSettings(object? sender, EventArgs e)
+            {
+                bool now = host.Settings.Current.ShowContextBar;
+                if (now == showContextBar)
+                    return;
+                showContextBar = now;
+                postToUi(RefreshContextBar);
+            }
+
+            canvas.ChromeInvalidated += OnContextBarTrigger;
+            canvas.ViewChanged += OnContextBarTrigger;
+            AvailabilityChanged += OnContextBarTrigger;
+            host.Settings.Changed += OnContextBarSettings;
+            var contextBarAttachment = new Attachment(() =>
+            {
+                canvas.ChromeInvalidated -= OnContextBarTrigger;
+                canvas.ViewChanged -= OnContextBarTrigger;
+                AvailabilityChanged -= OnContextBarTrigger;
+                host.Settings.Changed -= OnContextBarSettings;
+                CanvasHost.Overlay.Remove(contextBar.Root);
+            });
+            undo.Push(contextBarAttachment.Dispose);
+            _contextBar = contextBar;
+
+            // Spec §8.1: the command search, a card at the top centre of the overlay. What it lists is collected each
+            // time it opens, so it never offers what cannot run; a run goes to the front of the persisted recent list.
+            var searchOverlay = CanvasHost.Overlay;
+            var searchLayout = CanvasHost.OverlayLayout;
+            var commandSearch = new CommandSearchView(
+                () =>
+                    CommandSearchModel.Collect(
+                        new CommandSearchSources(
+                            commands,
+                            EditorMenus.Build(new EditorMenuSource(commands, _ => null, features, IsChecked, CommandLabel)),
+                            shortcuts.Effective,
+                            tools.Rail,
+                            tools.Select,
+                            adjustmentCoordinator is { } coordinator
+                                ? (kind, preset) => coordinator.CreateAsync(kind, preset)
+                                : null,
+                            session.CommandTitles
+                        )
+                    ),
+                () => host.Settings.Current.RecentCommands,
+                key =>
+                    host.Settings.Update(s => s with { RecentCommands = CommandSearchModel.PushRecent(s.RecentCommands, key) }),
+                canvas.TakeFocus,
+                (title, ex) => host.ReportError($"Couldn't finish {title}: {ex.Message}")
+            );
+            searchOverlay.Add(commandSearch.Root);
+
+            // A host that docks Canvas rather than CanvasHost has no overlay on screen to show the card in.
+            static bool IsInWindow(Control control)
+            {
+                for (var ancestor = control.Parent; ancestor is not null; ancestor = ancestor.Parent)
+                    if (ancestor is Window)
+                        return true;
+                return false;
+            }
+
+            void PlaceCommandSearch()
+            {
+                int gap = ThemeManager.Current.SpacingSm;
+                int width = Math.Max(0, Math.Min(EditorMetrics.SearchWidth, canvas.Width - 2 * gap));
+                commandSearch.Root.Width = width;
+                searchLayout.SetPosition(commandSearch.Root, left: (canvas.Width - width) / 2, top: gap);
+            }
+
+            // The canvas reports its resizes through ChromeInvalidated, so an open card follows a window resize.
+            void OnCanvasChromeForSearch(object? sender, EventArgs e)
+            {
+                if (!commandSearch.IsOpen)
+                    return;
+                PlaceCommandSearch();
+                searchOverlay.PerformLayout();
+            }
+
+            canvas.ChromeInvalidated += OnCanvasChromeForSearch;
+            commands.Register(
+                CommandId.CommandSearch,
+                () =>
+                {
+                    PlaceCommandSearch();
+                    commandSearch.Open();
+                    searchOverlay.PerformLayout();
+                    return Task.CompletedTask;
+                },
+                () => IsInWindow(CanvasHost)
+            );
+            var commandSearchAttachment = new Attachment(() =>
+            {
+                canvas.ChromeInvalidated -= OnCanvasChromeForSearch;
+                commands.Unregister(CommandId.CommandSearch);
+                // Hidden before the overlay removes it: removing the focused field raises its FocusLost, and an open
+                // card's Close would hand the keyboard to the canvas, which is being torn down too.
+                commandSearch.Root.Visible = false;
+                searchOverlay.Remove(commandSearch.Root);
+                // Disposed, not closed: Close hands the keyboard to the canvas, which is being torn down too.
+                commandSearch.Dispose();
+            });
+            undo.Push(commandSearchAttachment.Dispose);
+            CommandSearch = commandSearch;
 
             // PanelLayoutAttachment and ToolOptionsAttachment go FIRST because they are the ones that WRITE:
             // PanelLayoutAttachment samples the pane's extent into the panel-layout settings, so it has to run
@@ -1679,8 +2486,12 @@ public sealed class ImageEditorWorkspace : IDisposable
             _teardown = () =>
             {
                 panelLayoutAttachment.Dispose();
+                iconStripAttachment.Dispose();
+                iconStrip.Dispose();
+                layoutAttachment.Dispose();
                 toolOptionsAttachment.Dispose();
                 rail.Subscription.Dispose();
+                railViewAttachment.Dispose();
                 toolOptions.Attachment.Dispose();
                 // Before Detach, and abandon rather than deactivate: a live text session holds a pinned
                 // document revision, and the window closing is not a reason to commit words onto a picture
@@ -1696,13 +2507,23 @@ public sealed class ImageEditorWorkspace : IDisposable
                 settingsAttachment.Dispose();
                 editorFocusAttachment.Dispose();
                 menuHistoryAttachment.Dispose();
+                summaryAttachment.Dispose();
                 zoomFeedAttachment.Dispose();
+                zoomCapsuleAttachment.Dispose();
+                hintFeedAttachment.Dispose();
+                statusLine.Attachment.Dispose();
                 layersPanelAttachment.Dispose();
+                layerThumbnailSettingAttachment.Dispose();
                 historyPanelAttachment.Dispose();
                 propertiesPanelAttachment.Dispose();
                 colorPanelAttachment.Dispose();
                 adjustmentsPanelAttachment.Dispose();
+                histogramPanelAttachment.Dispose();
                 activeToolAttachment.Dispose();
+                progressAttachment.Dispose();
+                contextBarAttachment.Dispose();
+                commandSearchAttachment.Dispose();
+                ReleaseBrushPicker();
                 imageCommands.Detach();
                 commands.Unregister(CommandId.SwapColors);
                 commands.Unregister(CommandId.ResetColors);
@@ -1716,7 +2537,7 @@ public sealed class ImageEditorWorkspace : IDisposable
         }
         catch
         {
-            // What the teardown releases, less its two settings writers: the host's settings and documents and the
+            // What the teardown releases, less its tool-options settings writer: the host's settings and documents and the
             // session's tools and colours would otherwise keep the half-built workspace alive. A step that throws
             // must not replace the constructor's own exception.
             while (undo.TryPop(out var step))
@@ -1738,6 +2559,32 @@ public sealed class ImageEditorWorkspace : IDisposable
 
     public CanvasControl Canvas { get; }
 
+    /// <summary>
+    /// Keeps a CPU copy of the picture the canvas last showed, so an offscreen capture of the window
+    /// (<c>Window.CaptureClient</c>, whose drawing context cannot hold the canvas's GPU bitmap) shows the picture
+    /// instead of a bare checkerboard. Off by default; while on, it costs one frame of memory (about 8 MB at 1080p)
+    /// and one copy per shown frame. Live painting is the same either way. Set it before the workspace is shown.
+    /// </summary>
+    public bool KeepPresentedFrameCopy
+    {
+        get => Canvas.KeepPresentedFrameCopy;
+        set => Canvas.KeepPresentedFrameCopy = value;
+    }
+
+    /// <summary>
+    /// True while the canvas holds a shown frame of the current frame size under <see cref="KeepPresentedFrameCopy"/>:
+    /// a capture taken now shows the picture. A re-spec (a resize, a zoom, a panel sliding open) makes it false until a
+    /// frame of the new size lands.
+    /// </summary>
+    public bool HasPresentedFrameCopy => Canvas.HasPresentedFrameCopy;
+
+    /// <summary>
+    /// The canvas inside a host with a floating layer above it (spec §5.6). The zoom capsule and the editor's other
+    /// floating chrome live in its <see cref="CanvasHostView.Overlay"/>. <see cref="CreateView"/> docks this; a host
+    /// that docks <see cref="Canvas"/> itself gets the canvas without the floating chrome.
+    /// </summary>
+    public CanvasHostView CanvasHost { get; }
+
     public RulerControl RulerTop { get; }
 
     public RulerControl RulerLeft { get; }
@@ -1748,9 +2595,120 @@ public sealed class ImageEditorWorkspace : IDisposable
 
     public PanelRegion Panels { get; }
 
+    /// <summary>
+    /// The panel column folded into icons (spec §5.3). A host that docks the parts itself docks this beside
+    /// <see cref="Panels"/>; <see cref="ScreenMode"/> decides which of the two shows.
+    /// </summary>
+    public PanelIconStrip IconStrip { get; }
+
+    /// <summary>How much chrome surrounds the canvas (spec §5.3). Setting it shows and hides the parts at once.</summary>
+    public EditorScreenMode ScreenMode
+    {
+        get => _screenMode;
+        set
+        {
+            if (_screenMode == value)
+                return;
+            _screenMode = value;
+            ApplyChrome();
+            ScreenModeChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>
+    /// Whether the panels are hidden — the column or the strip, whichever <see cref="ScreenMode"/> shows (spec §5.3,
+    /// Tab). Independent of the mode, so hiding and restoring them returns to the same mode.
+    /// </summary>
+    public bool PanelsHidden
+    {
+        get => _panelsHidden;
+        set
+        {
+            if (_panelsHidden == value)
+                return;
+            _panelsHidden = value;
+            ApplyChrome();
+        }
+    }
+
+    /// <summary>The saved panel layouts (spec §5.4) over the host's settings.</summary>
+    public LayoutLibrary Layouts { get; }
+
+    /// <summary>Puts a layout on screen — order, collapse, tab, visibility, width and icon mode — and makes it active.</summary>
+    public void ApplyLayout(string name)
+    {
+        // The outgoing layout takes the width the person dragged to before it is replaced.
+        _samplePaneWidth();
+        _applyLayout(name);
+    }
+
+    /// <summary>Saves the column and icon mode as they are under a new name, which becomes the active layout.</summary>
+    public void SaveLayoutAs(string name)
+    {
+        _samplePaneWidth();
+        Layouts.SaveCurrentAs(name, ScreenMode == EditorScreenMode.PanelsAsIcons);
+        RefreshAvailability();
+    }
+
+    /// <summary>Puts a built-in back as it shipped; when it is the active one, its shipped arrangement goes on screen.</summary>
+    public void ResetLayout(string name)
+    {
+        Layouts.Reset(name);
+        if (Layouts.Active == name)
+            _applyLayout(name);
+    }
+
+    /// <summary>Deletes one of the person's own layouts; deleting the active one puts Painting on screen.</summary>
+    public void DeleteLayout(string name)
+    {
+        if (Layouts.Delete(name))
+            _applyLayout(LayoutLibrary.Painting);
+        else
+            RefreshAvailability();
+    }
+
+    /// <summary>Raised after <see cref="ScreenMode"/> changes.</summary>
+    public event EventHandler? ScreenModeChanged;
+
+    private static EditorScreenMode NextScreenMode(EditorScreenMode mode) =>
+        mode switch
+        {
+            EditorScreenMode.Standard => EditorScreenMode.PanelsAsIcons,
+            EditorScreenMode.PanelsAsIcons => EditorScreenMode.CanvasOnly,
+            _ => EditorScreenMode.Standard,
+        };
+
+    /// <summary>
+    /// Shows the parts the mode and the panels toggle allow. The column is suppressed rather than merely hidden, so
+    /// the view switches that recompute its visibility cannot bring it back; that same recompute raises the column
+    /// change the strip's visibility follows. A flyout is closed whenever the strip goes away, which gives its panel
+    /// back to the column.
+    /// </summary>
+    private void ApplyChrome()
+    {
+        bool canvasOnly = _screenMode == EditorScreenMode.CanvasOnly;
+        bool panels = !canvasOnly && !_panelsHidden;
+        bool icons = panels && _screenMode == EditorScreenMode.PanelsAsIcons;
+        Rail.Root.Visible = !canvasOnly;
+        Options.Root.Visible = !canvasOnly;
+        if (!icons)
+            IconStrip.Close();
+        Panels.PaneSuppressed = !panels || icons;
+        PanelRegionView.UpdatePaneVisibility(Panels);
+        Session.Host.PerformLayout();
+        RefreshAvailability();
+    }
+
     public ToolManager Tools { get; }
 
-    public QuickMaskToggle QuickMask { get; }
+    /// <summary>
+    /// FR-SEL-08's toggle. A workspace without <see cref="EditorFeatures.QuickMask"/> has none and refuses the read.
+    /// </summary>
+    public QuickMaskToggle QuickMask =>
+        _quickMask
+        ?? throw new InvalidOperationException(
+            "This workspace has no Quick Mask (EditorSessionOptions.Features lacks EditorFeatures.QuickMask)."
+        );
 
     public SelectionCommandRegistrar SelectionCommands { get; }
 
@@ -1759,8 +2717,8 @@ public sealed class ImageEditorWorkspace : IDisposable
     /// <summary>What a camera raw file pasted into a workspace that hides Develop reports (spec §3.4).</summary>
     public const string DevelopHiddenRawMessage = "Camera raw files need Develop, which this application does not show.";
 
-    /// <summary>Whether this workspace offers Develop (<see cref="EditorSessionOptions.ShowDevelop"/>).</summary>
-    public bool ShowsDevelop => _developSessions is not null;
+    /// <summary>What this workspace offers beyond the baseline: its session's features.</summary>
+    public EditorFeatures Features => Session.Features;
 
     /// <summary>The Develop commands. A workspace that hides Develop has none and refuses the read.</summary>
     public DevelopCommandRegistrar DevelopCommands => _developCommands ?? throw DevelopHidden();
@@ -1769,9 +2727,15 @@ public sealed class ImageEditorWorkspace : IDisposable
     public DevelopSessionCoordinator DevelopSessions => _developSessions ?? throw DevelopHidden();
 
     private static InvalidOperationException DevelopHidden() =>
-        new("This workspace does not show Develop (EditorSessionOptions.ShowDevelop is false).");
+        new("This workspace does not show Develop (EditorSessionOptions.Features lacks EditorFeatures.Develop).");
 
     public ShortcutManager Shortcuts { get; }
+
+    /// <summary>
+    /// The command search (spec §8.1), opened by <see cref="CommandId.CommandSearch"/> (Ctrl+F by default) over
+    /// <see cref="CanvasHost"/>'s overlay.
+    /// </summary>
+    public CommandSearchView CommandSearch { get; }
 
     public IDisposable ColorPanelAttachment { get; }
 
@@ -1783,6 +2747,12 @@ public sealed class ImageEditorWorkspace : IDisposable
 
     /// <summary>What this workspace has to say on the host's status line; a host shows the active workspace's.</summary>
     public EditorStatus Status { get; }
+
+    /// <summary>
+    /// The editor's own status line over <see cref="Status"/>: the held-key chips and the hint. <see cref="CreateView"/>
+    /// docks it; a host that docks the parts itself may dock it too, or mirror <see cref="Status"/> instead.
+    /// </summary>
+    public StatusLine StatusLine { get; }
 
     /// <summary>
     /// File ▸ Export As… over this workspace's active document. Builds a fresh ExportAsViewModel at the moment
@@ -1841,6 +2811,22 @@ public sealed class ImageEditorWorkspace : IDisposable
         Path.GetFileNameWithoutExtension(workspace.FilePath ?? workspace.DisplayTitle);
 
     /// <summary>
+    /// <paramref name="control"/>'s position in <paramref name="ancestor"/>'s coordinates: its own offset plus every
+    /// parent's below <paramref name="ancestor"/>. With a null or unrelated ancestor it is the offset up to the root.
+    /// </summary>
+    private static (double X, double Y) OffsetWithin(Control control, Control? ancestor)
+    {
+        double x = 0;
+        double y = 0;
+        for (Control? node = control; node is not null && !ReferenceEquals(node, ancestor); node = node.Parent)
+        {
+            x += node.X;
+            y += node.Y;
+        }
+        return (x, y);
+    }
+
+    /// <summary>
     /// The Export As… picker's filter, built from the format the person chose rather than reused from
     /// Save's own .dfp-only <c>SaveFilter</c> — Export reaches the flat formats, and a browser filtered to
     /// <c>*.dfp</c> would hide every one of them from view and mislabel the picker as a project save.
@@ -1858,6 +2844,12 @@ public sealed class ImageEditorWorkspace : IDisposable
         set => _showActiveDocument(value);
     }
 
+    /// <summary>The active document's layers view-model, which exists with or without the Layers panel.</summary>
+    internal LayersPanelViewModel? LayersModelForTest => _layersModel();
+
+    /// <summary>The context bar this workspace floats under a selection (spec §7.6).</summary>
+    internal ContextBar ContextBarForTest => _contextBar;
+
     /// <summary>
     /// Raised wherever a command's availability, a mask row's label or a checkmark may have moved; a host
     /// re-reads its menu through <see cref="Commands"/>, <see cref="CommandLabel"/> and
@@ -1874,9 +2866,10 @@ public sealed class ImageEditorWorkspace : IDisposable
 
     /// <summary>
     /// Offers a key to the editor (editor spec D-ED5, §9.2): true when a binding ran. The host routes every
-    /// window key here; the editor never hooks a window itself.
+    /// window key here; the editor never hooks a window itself. While the command search is open it answers Up, Down,
+    /// Enter and Escape first.
     /// </summary>
-    public bool TryHandleKey(KeyChord chord) => Shortcuts.Process(chord);
+    public bool TryHandleKey(KeyChord chord) => CommandSearch.HandleKey(chord) || Shortcuts.Process(chord);
 
     /// <summary>Whether the focused control or the active tool is taking typed characters right now.</summary>
     public bool IsTextInputActive => _isTextInputActive();
@@ -1886,10 +2879,10 @@ public sealed class ImageEditorWorkspace : IDisposable
     /// <summary>Stops the editor dispatching chords until the handle is disposed, so one can be captured.</summary>
     public IDisposable SuspendShortcuts() => Shortcuts.SuspendForCapture();
 
-    public bool IsTransformLive => _freeTransform.IsActive;
+    public bool IsTransformLive => _freeTransform?.IsActive ?? false;
 
     /// <summary>Cancels a live Free Transform, restoring the committed revision.</summary>
-    public void EndLiveTransform() => _freeTransform.Deactivate();
+    public void EndLiveTransform() => _freeTransform?.Deactivate();
 
     /// <summary>
     /// What a host awaits before closing a document: a running content-aware fill or spot heal releases its
@@ -1898,7 +2891,7 @@ public sealed class ImageEditorWorkspace : IDisposable
     public Task ReleaseDocumentAsync(EditorDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
-        return _inpaints.CancelAndWaitAsync(document.Surface.Id);
+        return _inpaints?.CancelAndWaitAsync(document.Surface.Id) ?? Task.CompletedTask;
     }
 
     /// <summary>
@@ -1922,16 +2915,31 @@ public sealed class ImageEditorWorkspace : IDisposable
         }
 
         Dock(Options.Root, DockPosition.Top);
+        // Spec §7.5: the running operation at the status line's right end, with its 120 px bar and Cancel.
+        if (Session.DrawOperationProgress)
+        {
+            _statusProgress = new OperationProgressStatusCell(Session.Operations);
+            StatusLine.Root.Add(_statusProgress);
+        }
+
+        Dock(StatusLine.Root, DockPosition.Bottom);
         Dock(Panels.Pane, DockPosition.Right);
+        // Docked after the column, so it sits between the canvas and the column; only one of the two shows.
+        Dock(IconStrip.Root, DockPosition.Right);
         Dock(Rail.Root, DockPosition.Left);
         Dock(RulerLeft, DockPosition.Left);
         Dock(RulerTop, DockPosition.Top);
-        Dock(Canvas, DockPosition.Fill);
+        Dock(CanvasHost, DockPosition.Fill);
         _view = view;
         return view;
     }
 
-    public void Dispose() => _teardown();
+    public void Dispose()
+    {
+        _teardown();
+        // Built lazily by CreateView, after the constructor assembled _teardown, so it is released here instead.
+        _statusProgress?.Detach();
+    }
 
     /// <summary>Runs at the end of construction, on this thread only, so a test can make the constructor throw late.</summary>
     [ThreadStatic]

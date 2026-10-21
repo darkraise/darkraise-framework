@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Automation.Input;
-using Darkraise.Win32UI.Automation.Interop;
 using Darkraise.Win32UI.Automation.Types;
+using Darkraise.Win32UI.Core;
 
 namespace Darkraise.Win32UI.Automation.Triggers;
 
@@ -49,7 +49,7 @@ public sealed class LowLevelHook : IDisposable
         hook._hookHandle = NativeMethods.SetWindowsHookExW(
             NativeConstants.WH_KEYBOARD_LL,
             hook._hookProc,
-            NativeMethods.GetModuleHandleW(null),
+            NativeMethods.GetModuleHandle(null),
             0
         );
         if (hook._hookHandle == 0)
@@ -90,7 +90,7 @@ public sealed class LowLevelHook : IDisposable
         hook._hookHandle = NativeMethods.SetWindowsHookExW(
             NativeConstants.WH_MOUSE_LL,
             hook._hookProc,
-            NativeMethods.GetModuleHandleW(null),
+            NativeMethods.GetModuleHandle(null),
             0
         );
         if (hook._hookHandle == 0)

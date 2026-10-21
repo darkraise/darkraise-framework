@@ -266,6 +266,55 @@ public class NumberInputInteractionTests
         Assert.Equal(1, fireCount); // one committed change, not three
     }
 
+    [Fact]
+    public void Wheel_Horizontal_IsIgnored_EvenWhenFocused()
+    {
+        var ni = new NumberInput { Value = 5, Step1 = 1 };
+        ni.InputBox.OnGotFocus();
+
+        Assert.False(ni.HandleScroll(NativeConstants.WHEEL_DELTA, horizontal: true));
+        Assert.Equal(5d, ni.Value);
+    }
+
+    // ── Disable mid-edit (ER-T01-2): cancel, never commit ──
+
+    [Fact]
+    public void DisablingMidEdit_RestoresTheStartValue_DisablesTheField_AndGivesUpFocus()
+    {
+        var window = new Window { Width = 400, Height = 300 };
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+        var ni = new NumberInput { Value = 10 };
+        window.Add(ni);
+        ni.Focus();
+        Assert.Same(ni.InputBox, router.FocusedControl); // precondition: the edit holds focus
+        ni.InputBox.Text = "42";
+
+        ni.Enabled = false;
+
+        Assert.Null(router.FocusedControl);
+        Assert.Equal(10d, ni.Value);
+        Assert.Equal("10", ni.Text);
+        Assert.False(ni.InputBox.Enabled);
+
+        ni.Enabled = true;
+        Assert.True(ni.InputBox.Enabled);
+    }
+
+    [Fact]
+    public void ABlurAfterDisablingMidEdit_DoesNotCommitTheTypedText()
+    {
+        var ni = new NumberInput { Value = 10 };
+        ni.InputBox.OnGotFocus();
+        ni.InputBox.Text = "42";
+
+        ni.Enabled = false;
+        ni.InputBox.OnLostFocus();
+
+        Assert.Equal(10d, ni.Value);
+        Assert.Equal("10", ni.Text);
+    }
+
     // ── (d) Repeat (NumberInputStepper standalone) ─────────────────────────
 
     private static Window WireWindow()

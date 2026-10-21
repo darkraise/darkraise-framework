@@ -55,7 +55,8 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
 
     // Card sizes to its content, clamped to these bounds (and to the window minus
     // a margin). Long content should host a ScrollViewer, which fills the capped
-    // body height and scrolls.
+    // body height and scrolls. A ScrollViewer with HugContent set instead takes
+    // its content's height up to the cap, for a body that is usually short.
     private const int MinCardW = 280;
     private const int MaxCardW = 560;
     private int _outerMargin = 40;
@@ -797,14 +798,29 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
             ctx.RestoreState(cardState);
     }
 
-    // Guards the close-button reorder below: Add() triggers a recursive PerformLayout AFTER the
-    // outer pass already arranged Content (mutating its Width), and CardRect would re-measure
-    // that mutated width into a different card. The recursive call must be a no-op.
+    // Guards the close-button reorder below: Add() re-enters PerformLayout, and that nested call must be
+    // a no-op. The reorder runs before the size check so an unsized dialog never detaches and re-adds
+    // its own children while an outer measure is still enumerating them.
     private bool _reorderingCloseButton;
 
     public override void PerformLayout()
     {
-        if (Width <= 0 || Height <= 0 || _reorderingCloseButton)
+        if (_reorderingCloseButton || _closeButton is null)
+            return;
+
+        // Keep the × the LAST child so Tab lands on the content first and the glyph paints above
+        // the header chrome. Detach, not Remove — Remove disposes the subtree. This runs before the
+        // size check so the list is final before any measure pass: an unsized dialog would otherwise
+        // be reordered mid-loop by a nested host layout and break the enumeration in MeasureOverride.
+        if (Children.Count > 0 && Children[^1] != _closeButton)
+        {
+            _reorderingCloseButton = true;
+            Detach(_closeButton);
+            Add(_closeButton);
+            _reorderingCloseButton = false;
+        }
+
+        if (Width <= 0 || Height <= 0)
             return;
         var card = CardRect(new Rectangle(0, 0, Width, Height));
 
@@ -819,15 +835,6 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
             Footer.ArrangeOverride(new Rectangle(card.X + Pad, card.Bottom - FooterH + 12, card.Width - Pad * 2, FooterH - 24));
         }
 
-        // Keep the × the LAST child so Tab lands on the content first and the glyph paints above
-        // the header chrome. Detach, not Remove — Remove disposes the subtree.
-        if (Children.Count > 0 && Children[^1] != _closeButton)
-        {
-            _reorderingCloseButton = true;
-            Detach(_closeButton);
-            Add(_closeButton);
-            _reorderingCloseButton = false;
-        }
         _closeButton.Visible = ShowHeaderRow && ShowCloseButton;
         _closeButton.IsVisualNode = true;
         var close = CloseRect(card);
@@ -873,8 +880,9 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
         int maxBodyH = System.Math.Max(maxH - headerH - BodyChromeHeight - footerReserve, 0);
 
         // Measure the body. A ScrollViewer fills the finite height we offer (and
-        // scrolls); natural content (Stack/Label/etc.) returns its own height, so
-        // the card ends up exactly as tall as the content up to maxH.
+        // scrolls), unless its HugContent is set, when it returns its content's
+        // height up to the offer; natural content (Stack/Label/etc.) returns its own
+        // height, so the card ends up exactly as tall as the content up to maxH.
         int contentW = 0,
             contentH = 0;
         if (Content is not null)

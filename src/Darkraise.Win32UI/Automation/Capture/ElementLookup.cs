@@ -35,6 +35,7 @@ internal sealed class ElementLookup : IDisposable
     long _lastId;
     long _hoverId;
     long _pickRequestId;
+    bool _pickTimedOut;
     nint _hungWindow;
     PendingPick? _pick;
     bool _disposed;
@@ -67,7 +68,8 @@ internal sealed class ElementLookup : IDisposable
 
     public void Hover(nint window, AutoPoint point)
     {
-        if (_disposed || _pick is not null)
+        // A timed-out pick's worker may never return, and a hover would queue behind it for good.
+        if (_disposed || _pick is not null || _pickTimedOut)
             return;
         if (AbandonedWorkers >= MaxAbandonedWorkers && window == _hungWindow)
         {
@@ -153,6 +155,7 @@ internal sealed class ElementLookup : IDisposable
         if (_disposed || _pick is not { } pick || pick.Id != id)
             return;
         _pick = null;
+        _pickTimedOut = true;
         _pickTimer?.Dispose();
         _pickTimer = null;
         var seconds = _pickTimeout.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture);

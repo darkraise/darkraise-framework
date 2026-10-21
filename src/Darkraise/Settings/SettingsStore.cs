@@ -71,8 +71,8 @@ public sealed class SettingsStore
     }
 
     /// <summary>
-    /// The file this store reads and writes. Null until something has loaded or saved, since the
-    /// path is resolved lazily.
+    /// The file this store reads and writes. Reading it loads the store first when nothing has yet,
+    /// so the path is resolved by the time it returns.
     /// <para>
     /// Exposed because <see cref="Save"/> is deliberately best-effort — it logs an IO failure and
     /// returns normally rather than crashing an application on its exit flush — so a caller that

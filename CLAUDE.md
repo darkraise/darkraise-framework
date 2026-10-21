@@ -176,7 +176,7 @@ Pure Win32/Direct2D desktop UI framework — zero WPF/WinForms dependencies, Nat
 - **Mvvm/** - `ViewBase<TViewModel>` (builds control tree via `BuildView`), `ViewLocator` (convention: `FooViewModel` → `FooView`), `DataTemplateBinder`
 - **Binding/** - `BindingEngine`, `Binding`, `CollectionBinding`, `BindingExtensions`
 - **Dialogs/** - `DialogService`, `MessageDialog`
-- **Core/** - `MessageLoop`, `NativeWindow`, `WindowClass`, `InputRouter`, `HitTestEngine`, `FocusManager`, P/Invoke: `NativeMethods.{User32,Gdi32,Dwm,Kernel32}`, `NativeConstants`, `NativeStructs`
+- **Core/** - `MessageLoop`, `NativeWindow`, `WindowClass`, `InputRouter`, `HitTestEngine`, `FocusManager`, P/Invoke: every Win32 import of the assembly, Automation's included, in `NativeMethods.<Dll>.cs` (one entry point, one declaration; `InteropDeclarationTests` guards it), `NativeConstants`, `NativeStructs`
 - **Input/** - `DragSession` (a drag from one control to another inside a window), `IDropTarget`, `DragData`, `DragEffects`; opting a control in: `docs/win32ui/extending-controls.md` section 6
 - **Forms/** - Form-model infrastructure (`FormModel`) for structured form data
 - **Registration/** - `Win32UIRegistration.AddWin32UI()`
@@ -192,9 +192,8 @@ Pure Win32/Direct2D desktop UI framework — zero WPF/WinForms dependencies, Nat
   - `Triggers/` - `TriggerManager`, `HotkeyTrigger`, `AutotextTrigger`, `MouseTrigger`, `WindowTrigger`, `WinEventHook`
   - `Dialog/` - `AutomationDialog` (MessageBox, input, file dialogs, color picker, font chooser)
   - `FileSystem/` - `FileSystemHelper`, `ShortcutFile`, `SpecialFolders`, `PathName`, `FileWatcher`
-  - `Os/` - `RegistryHelper`, `Sound`, `Computer`, `OsVersion`, `UacInfo`, `Osd`, `PopupMenu`, `TrayIcon`
+  - `Os/` - `RegistryHelper`, `Sound`, `Computer`, `OsVersion`, `UacInfo`, `Osd`, `PopupMenu`
   - `Process/` - `ProcessHelper`, `ProcessLauncher`, `ProcessMemory`
-  - `Interop/` - `NativeMethods.*`, `NativeConstants`, `NativeStructs`
   - `Types/` - `AutoPoint`, `AutoRect`, `Coord`
   - `AutomationSettings`, `AutomationWait`, `Timer`, `PerfTimer`
 - **AutomationApp/** - Higher-level automation framework: `AutomationApplicationBase`, `ScriptBase`, `ScriptScanner`, `AutomationSetup`. OCR engines, notifications, resolution-based collections.

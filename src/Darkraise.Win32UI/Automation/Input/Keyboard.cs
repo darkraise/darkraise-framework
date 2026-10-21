@@ -1,5 +1,5 @@
 using System.Runtime.InteropServices;
-using Darkraise.Win32UI.Automation.Interop;
+using Darkraise.Win32UI.Core;
 
 namespace Darkraise.Win32UI.Automation.Input;
 
@@ -380,7 +380,7 @@ public static class Keyboard
         foreach (var ch in text)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            NativeMethods.PostMessageW(hwnd, NativeConstants.WM_CHAR, ch, 0);
+            NativeMethods.PostMessage(hwnd, NativeConstants.WM_CHAR, ch, 0);
         }
     }
 

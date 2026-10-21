@@ -1,5 +1,6 @@
 ﻿namespace Darkraise.Win32UI.Controls;
 
+using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Graphics.Direct2D;
@@ -49,6 +50,38 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
     private MenuPopup? _subPopup;
     private MenuPopup? _parent; // null for the root popup (which owns mouse capture)
     private readonly MenuTypeAhead _typeAhead = new();
+
+    // ── Height cap and scrolling (XP-151) ──
+
+    private MenuRowLayout? _rows;
+    private int _popupWidth;
+    private int _popupHeight; // logical; 0 until LayOut runs, so a popup that was never sized never scrolls
+    private int _scrollOffset;
+    private readonly ScrollbarPainter _scrollbar = new();
+    private MenuPopup? _scrollbarPress; // root only: the popup whose strip the held left button pressed
+
+    private MenuRowLayout Rows => _rows ??= new MenuRowLayout(_items, Tokens.ControlHeight, MenuRendering.SeparatorHeight);
+
+    /// <summary>The rows show between the 1 px top and bottom borders.</summary>
+    private int ViewportHeight => Math.Max(0, _popupHeight - 2);
+
+    private int MaxScroll => _popupHeight <= 0 ? 0 : Math.Max(0, Rows.TotalHeight - ViewportHeight);
+
+    private int ScrollbarReserve => MaxScroll > 0 ? ScrollbarPainter.StripWidth : 0;
+
+    private Layout.Rectangle ScrollbarTrack =>
+        new(_popupWidth - 1 - ScrollbarPainter.StripWidth, 1, ScrollbarPainter.StripWidth, ViewportHeight);
+
+    /// <summary>Move the rows to <paramref name="offset"/>, clamped to the scrollable range; true when they moved.</summary>
+    private bool SetScrollOffset(int offset)
+    {
+        int clamped = Math.Clamp(offset, 0, MaxScroll);
+        if (clamped == _scrollOffset)
+            return false;
+        _scrollOffset = clamped;
+        Invalidate();
+        return true;
+    }
 
     /// <summary>
     /// The control that opened this chain (root popup only) — a Menu bar, or whatever control
@@ -153,6 +186,8 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
     protected internal override void OnThemeChanged()
     {
         base.OnThemeChanged();
+        _rows = null; // a density change moves ControlHeight, so the row tops move
+        SetScrollOffset(_scrollOffset);
         _d2dContext?.ClearBrushCache();
         PushDwmBorderColor();
         PushCornerPreference();
@@ -197,9 +232,12 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
     public void Show(RECT anchorScreenRect, PopoverPlacement placement, IDrawingContext? measureContext = null)
     {
         _dpiScale = DpiUtil.ScaleFor(_parent?.Handle ?? OwnerHandle);
-        var (w, h) = CalculateSize(measureContext);
+        var work = PopoverPositioner.WorkAreaFor(anchorScreenRect);
+        // Floored, not rounded: a logical height that rounds up comes back one physical pixel taller than the work
+        // area, and the positioner's clamp then pushes the top row above the screen again.
+        var (w, h) = LayOut((int)MathF.Floor(work.Height / _dpiScale), measureContext);
         int pw = DpiUtil.ToPhysical(w, _dpiScale),
-            ph = DpiUtil.ToPhysical(h, _dpiScale);
+            ph = Math.Min(DpiUtil.ToPhysical(h, _dpiScale), work.Height);
         var pos = PopoverPositioner.Calculate(anchorScreenRect, pw, ph, placement, offset: 0, showArrow: false);
         CreateHandleCore(IntPtr.Zero, pos.X, pos.Y, pw, ph);
         PopupSurfaces.Register(this);
@@ -327,6 +365,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
     {
         if (_parent is null)
         {
+            _scrollbarPress = null;
             // Bookkeeping first, capture last: the capture move below re-enters this window's
             // WM_CAPTURECHANGED synchronously and must find a fully unregistered popup.
             OwnerWindow?.InputRouter?.PopOverlay(this);
@@ -487,14 +526,21 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
         NativeMethods.EndPaint(Handle, in ps);
     }
 
-    private (int Width, int Height) CalculateSize(IDrawingContext? measureContext)
+    /// <summary>
+    /// Size the popup for a work area <paramref name="maxHeight"/> logical pixels tall: a menu that does not fit keeps
+    /// that height and scrolls, widened by the scrollbar strip so its rows keep their width. The popup is measured
+    /// before its HWND exists, so callers may pass no render context — the shared renderer then falls back to
+    /// windowless DirectWrite measurement.
+    /// </summary>
+    private (int Width, int Height) LayOut(int maxHeight, IDrawingContext? measureContext)
     {
-        // Border top + bottom around the shared item rows. The popup is measured
-        // before its HWND exists, so callers may pass no render context — the
-        // shared renderer falls back to windowless DirectWrite measurement.
-        int height = 2 + MenuRendering.ItemsHeight(_items);
-        int width = MenuRendering.ContentWidth(_items, measureContext);
-        return (width, height);
+        _rows = null;
+        int natural = 2 + Rows.TotalHeight; // border top + bottom around the shared item rows
+        _popupHeight = Math.Min(natural, Math.Max(2, maxHeight));
+        _popupWidth =
+            MenuRendering.ContentWidth(_items, measureContext) + (natural > _popupHeight ? ScrollbarPainter.StripWidth : 0);
+        _scrollOffset = Math.Clamp(_scrollOffset, 0, MaxScroll);
+        return (_popupWidth, _popupHeight);
     }
 
     // ── Box model ──
@@ -563,12 +609,20 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
             case NativeConstants.WM_MOUSEMOVE:
                 if (_parent is null)
                 {
-                    RouteMove();
+                    if (!RootDragScrollbar())
+                        RouteMove();
                     return IntPtr.Zero;
                 }
                 break;
 
             case NativeConstants.WM_LBUTTONDOWN:
+                if (_parent is null)
+                {
+                    RootLeftDown(HitPopupAtCursor());
+                    return IntPtr.Zero;
+                }
+                break;
+
             case NativeConstants.WM_RBUTTONDOWN:
                 if (_parent is null)
                 {
@@ -581,10 +635,23 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
             case NativeConstants.WM_LBUTTONUP:
                 if (_parent is null)
                 {
-                    RouteClick();
+                    if (!RootLeftUpEndsScrollbarPress())
+                        RouteClick();
                     return IntPtr.Zero;
                 }
                 break;
+
+            case NativeConstants.WM_MOUSEWHEEL:
+            case NativeConstants.WM_MOUSEHWHEEL:
+                // Delivered here when this popup holds capture or sits under the pointer; the owner window forwards
+                // the wheel Windows sends to it instead. Either way the root decides which popup scrolls.
+                Root.RouteWheel(
+                    HighWord(wParam),
+                    msg == NativeConstants.WM_MOUSEHWHEEL || (LowWord(wParam) & NativeConstants.MK_SHIFT) != 0,
+                    LowWord(lParam),
+                    HighWord(lParam)
+                );
+                return IntPtr.Zero;
 
             case NativeConstants.WM_CAPTURECHANGED:
                 // Capture lost (outside our teardown) — e.g. alt-tab — so close the menu.
@@ -610,23 +677,44 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
         clipPath.AddRoundedRect(1, 1, w - 2, h - 2, Math.Max(radius - 1, 0));
         ctx.SetClipPath(clipPath);
 
-        // Rows start at y=1, just inside the 1px border. DropdownMenu uses the same
-        // shared renderer so the two menus look identical.
-        MenuRendering.Paint(ctx, _items, w, startY: 1, _highlightedIndex, HostSurface);
+        // Rows start at y=1, just inside the 1px border, and scroll under it: painting starts at the row at the
+        // viewport's top and stops at its bottom, so a 2,000-item menu draws only what shows. DropdownMenu uses the
+        // same shared renderer so the two menus look identical.
+        int first = Math.Max(0, Rows.RowAt(_scrollOffset));
+        MenuRendering.Paint(
+            ctx,
+            _items,
+            w - ScrollbarReserve,
+            startY: 1 + Rows.Top(first) - _scrollOffset,
+            _highlightedIndex,
+            HostSurface,
+            clipTop: 1,
+            clipBottom: h - 1,
+            firstIndex: first
+        );
+
+        if (MaxScroll > 0)
+        {
+            _scrollbar.Paint(ctx, ScrollbarTrack, _scrollOffset, Rows.TotalHeight, ViewportHeight, Tokens);
+            if (_scrollbar.IsAnimating)
+                Invalidate(); // the hover fade advances only while something repaints it
+        }
 
         ctx.RestoreState(clipState);
     }
 
     /// <summary>
     /// Paint this popup to an offscreen bitmap at its natural size, without a window.
-    /// <para>Everything needed is already windowless: <see cref="CalculateSize"/> is documented to run
+    /// <para>Everything needed is already windowless: <see cref="LayOut"/> is documented to run
     /// before the HWND exists, and the paint below is the same pair <see cref="OnPaint"/> runs. A
     /// documentation capture of a menu therefore never has to show one — which matters because a real
     /// popup would take mouse capture and put itself on screen, and captures here run hidden.</para>
     /// </summary>
     internal (byte[] Bgra, int Width, int Height)? RenderOffscreen()
     {
-        var (w, h) = CalculateSize(measureContext: null);
+        // The size it would open at on the primary monitor; a monitor-less host reports an empty work area.
+        int workHeight = PopoverPositioner.WorkAreaFor(default).Height;
+        var (w, h) = LayOut(workHeight > 0 ? workHeight : int.MaxValue, measureContext: null);
         return Graphics.ControlRasterizer.Render(
             w,
             h,
@@ -655,18 +743,25 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
     // ── Mouse interaction (root owns capture; routes across the chain by screen coordinate) ──
 
     /// <summary>The deepest popup in the chain whose window contains the cursor, with the
-    /// cursor's Y relative to that popup, or <c>null</c> when the cursor is outside every popup.</summary>
-    private (MenuPopup Popup, int LocalY)? HitPopupAtCursor()
+    /// cursor's position relative to that popup, or <c>null</c> when the cursor is outside every popup.</summary>
+    private (MenuPopup Popup, int LocalX, int LocalY)? HitPopupAtCursor()
     {
         NativeMethods.GetCursorPos(out var pt);
-        (MenuPopup, int)? result = null;
+        return PopupAtScreen(pt.X, pt.Y);
+    }
+
+    /// <summary>The deepest shown popup in the chain whose window contains the screen point, with the point in its
+    /// logical coordinates, or <c>null</c> outside every popup (always, for popups never shown).</summary>
+    private (MenuPopup Popup, int LocalX, int LocalY)? PopupAtScreen(int screenX, int screenY)
+    {
+        (MenuPopup, int, int)? result = null;
         for (MenuPopup? p = this; p is not null; p = p._subPopup)
         {
             if (p.Handle == IntPtr.Zero)
                 continue;
             NativeMethods.GetWindowRect(p.Handle, out var r);
-            if (pt.X >= r.Left && pt.X < r.Right && pt.Y >= r.Top && pt.Y < r.Bottom)
-                result = (p, DpiUtil.ToLogical(pt.Y - r.Top, p._dpiScale));
+            if (screenX >= r.Left && screenX < r.Right && screenY >= r.Top && screenY < r.Bottom)
+                result = (p, DpiUtil.ToLogical(screenX - r.Left, p._dpiScale), DpiUtil.ToLogical(screenY - r.Top, p._dpiScale));
         }
         return result;
     }
@@ -674,13 +769,23 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
     private void RouteMove()
     {
         var hit = HitPopupAtCursor();
+        for (MenuPopup? p = this; p is not null; p = p._subPopup)
+        {
+            if (hit is not { } over || !ReferenceEquals(over.Popup, p))
+                p.ClearScrollbarHover();
+        }
+
         int cursorId = NativeConstants.IDC_ARROW;
         if (hit is { } h)
         {
-            int idx = h.Popup.IndexFromY(h.LocalY);
-            if (idx >= 0 && idx < h.Popup._items.Count && h.Popup._items[idx].IsEnabled && !h.Popup._items[idx].IsSeparator)
-                cursorId = NativeConstants.IDC_HAND;
-            h.Popup.UpdateHighlight(idx);
+            h.Popup.HoverScrollbar(h.LocalX, h.LocalY);
+            if (!h.Popup.IsOverScrollbar(h.LocalX, h.LocalY))
+            {
+                int idx = h.Popup.IndexFromY(h.LocalY);
+                if (idx >= 0 && idx < h.Popup._items.Count && h.Popup._items[idx].IsEnabled && !h.Popup._items[idx].IsSeparator)
+                    cursorId = NativeConstants.IDC_HAND;
+                h.Popup.UpdateHighlight(idx);
+            }
         }
         else
         {
@@ -698,6 +803,108 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
         Deepest().ClearMouseHighlight();
         TryTransferHoverToBar();
     }
+
+    /// <summary>
+    /// The wheel while this chain is open (called on the root), wherever Windows delivered it: the popup under the
+    /// point scrolls, or the deepest open one — the popup the keys act on — when the point is beside the chain. Always
+    /// consumed: the chain holds the mouse, so nothing behind it may scroll. A horizontal wheel does nothing.
+    /// </summary>
+    internal void RouteWheel(int delta, bool horizontal, int screenX, int screenY)
+    {
+        if (_leaving || horizontal)
+            return;
+        var target = PopupAtScreen(screenX, screenY)?.Popup ?? Deepest();
+        if (target.ScrollByWheel(delta) && Handle != IntPtr.Zero)
+            RouteMove(); // the rows moved under a still pointer: the row now beneath it takes the hover
+    }
+
+    /// <summary>Three rows per detent, as the dropdown's list scrolls, without easing: an ownerless popup has no frame
+    /// scheduler to repaint an eased scroll until it settles.</summary>
+    private bool ScrollByWheel(int delta)
+    {
+        if (MaxScroll <= 0)
+            return false;
+        // Scaled in floating point: a sub-detent delta (every precision touchpad sends them) must not floor to zero.
+        int amount = (int)((double)delta / NativeConstants.WHEEL_DELTA * Tokens.ControlHeight * 3);
+        return SetScrollOffset(_scrollOffset - amount);
+    }
+
+    private bool IsOverScrollbar(int x, int y)
+    {
+        if (MaxScroll <= 0)
+            return false;
+        var track = ScrollbarTrack;
+        return x >= track.X && x < track.Right && y >= track.Y && y < track.Bottom;
+    }
+
+    private void HoverScrollbar(int x, int y)
+    {
+        bool changed = MaxScroll > 0 ? _scrollbar.UpdateHover(ScrollbarTrack, x, y) : _scrollbar.ClearHover();
+        if (changed)
+            Invalidate();
+    }
+
+    private void ClearScrollbarHover()
+    {
+        if (_scrollbar.ClearHover())
+            Invalidate();
+    }
+
+    /// <summary>A left press at local (x, y): on the strip a stepper steps and the thumb or track starts a drag, and
+    /// the press is consumed; elsewhere it is not.</summary>
+    private bool PressScrollbar(int x, int y)
+    {
+        if (!IsOverScrollbar(x, y))
+            return false;
+        if (_scrollbar.BeginDrag(ScrollbarTrack, x, y, _scrollOffset, Rows.TotalHeight, ViewportHeight) is int offset)
+            SetScrollOffset(offset);
+        Invalidate();
+        return true;
+    }
+
+    private void DragScrollbar(int x, int y) =>
+        SetScrollOffset(_scrollbar.DragTo(ScrollbarTrack, x, y, Rows.TotalHeight, ViewportHeight));
+
+    /// <summary>The root's left press, resolved to the popup under the pointer (null: outside every popup).</summary>
+    private void RootLeftDown((MenuPopup Popup, int LocalX, int LocalY)? hit)
+    {
+        if (hit is not { } h)
+        {
+            Dismiss(); // clicked outside every popup in the chain
+            return;
+        }
+        if (h.Popup.PressScrollbar(h.LocalX, h.LocalY))
+            _scrollbarPress = h.Popup;
+    }
+
+    /// <summary>While a thumb drag is held, the cursor drives it, wherever it is; false when no drag is held.</summary>
+    private bool RootDragScrollbar()
+    {
+        if (_scrollbarPress is not { } p || !p._scrollbar.IsDragging || p.Handle == IntPtr.Zero)
+            return false;
+        NativeMethods.GetCursorPos(out var pt);
+        NativeMethods.GetWindowRect(p.Handle, out var r);
+        p.DragScrollbar(DpiUtil.ToLogical(pt.X - r.Left, p._dpiScale), DpiUtil.ToLogical(pt.Y - r.Top, p._dpiScale));
+        return true;
+    }
+
+    /// <summary>The root's left release: true when it ends a scrollbar press, which activates no row.</summary>
+    private bool RootLeftUpEndsScrollbarPress()
+    {
+        if (_scrollbarPress is not { } p)
+            return false;
+        _scrollbarPress = null;
+        if (p._scrollbar.IsDragging)
+        {
+            p._scrollbar.EndDrag();
+            p.Invalidate();
+        }
+        return true;
+    }
+
+    private static int LowWord(IntPtr value) => unchecked((short)(long)value);
+
+    private static int HighWord(IntPtr value) => unchecked((short)((long)value >> 16));
 
     /// <summary>
     /// The pointer is off every popup but may be over the menubar that opened this chain. The root popup
@@ -728,6 +935,10 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
             Dismiss(); // released outside every popup
             return;
         }
+
+        // A press on the rows released over the scrollbar strip activates nothing.
+        if (h.Popup.IsOverScrollbar(h.LocalX, h.LocalY))
+            return;
 
         int index = h.Popup.IndexFromY(h.LocalY);
         if (index < 0 || index >= h.Popup._items.Count)
@@ -763,6 +974,10 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
     private void UpdateHighlight(int idx, bool openSubmenu = true, HighlightSource source = HighlightSource.Mouse)
     {
         _highlightSource = source;
+        // Keys and type-ahead can land on a row the viewport does not show; the pointer can only reach one it does.
+        // Before the same-index return: Home on the highlighted first row must still bring it back after a wheel.
+        if (source == HighlightSource.Keyboard)
+            ScrollIntoView(idx);
         if (idx == _highlightedIndex)
             return;
 
@@ -780,6 +995,20 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
 
         if (openSubmenu && idx >= 0 && idx < _items.Count && _items[idx].HasChildren && _items[idx].IsEnabled)
             ArmSubmenuDwell(idx);
+    }
+
+    /// <summary>Show row <paramref name="index"/> whole, by the shortest move. Keyboard jumps land at once, not
+    /// animated (overlays.md:394), as <see cref="MenuItemsView"/> does.</summary>
+    private void ScrollIntoView(int index)
+    {
+        if (index < 0 || MaxScroll <= 0)
+            return;
+        int top = Rows.Top(index);
+        int bottom = top + Rows.RowHeight(index);
+        if (top < _scrollOffset)
+            SetScrollOffset(top);
+        else if (bottom > _scrollOffset + ViewportHeight)
+            SetScrollOffset(bottom - ViewportHeight);
     }
 
     // ── Submenu hover dwell ──
@@ -1014,6 +1243,24 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
         return Trigger;
     }
 
+    /// <summary>
+    /// The owner window is being destroyed, so the chain goes now, deepest submenu first. Not through
+    /// <see cref="Dismiss"/> or <see cref="CloseAll"/>: the host callback and the router pop would reach into a window
+    /// mid-teardown, and the leave animation runs on a WM_TIMER that never fires once the last window's WM_DESTROY has
+    /// ended the message loop. <see cref="Teardown"/> runs before <see cref="Control.Dispose"/> because
+    /// <see cref="OnDisposing"/> skips it without a live window, and the arbiter and surface registrations must go
+    /// either way.
+    /// </summary>
+    void IDismissibleOverlay.CloseNow()
+    {
+        var sub = _subPopup;
+        _subPopup = null;
+        if (sub is not null)
+            ((IDismissibleOverlay)sub).CloseNow();
+        Teardown();
+        Dispose();
+    }
+
     // ── Test seams ──
 
     /// <summary>Wire <paramref name="sub"/> as this popup's open submenu without driving real mouse hover.</summary>
@@ -1062,6 +1309,41 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
 
     internal bool HandleNavigationCharForTest(char c) => HandleNavChar(c);
 
+    /// <summary>Size the popup as <c>Show</c> does, for a work area <paramref name="maxHeight"/> logical pixels tall.</summary>
+    internal (int Width, int Height) LayOutForTest(int maxHeight) => LayOut(maxHeight, measureContext: null);
+
+    internal int ScrollOffsetForTest => _scrollOffset;
+
+    internal int MaxScrollForTest => MaxScroll;
+
+    internal void ScrollToForTest(int offset) => SetScrollOffset(offset);
+
+    internal int IndexFromYForTest(int y) => IndexFromY(y);
+
+    internal int ItemYFromIndexForTest(int index) => ItemYFromIndex(index);
+
+    internal RECT SubmenuAnchorForTest(RECT popupRect, int parentIndex) => SubmenuAnchor(popupRect, parentIndex);
+
+    internal Layout.Rectangle ScrollbarTrackForTest => ScrollbarTrack;
+
+    internal Layout.Rectangle ThumbRectForTest =>
+        _scrollbar.ThumbRect(ScrollbarTrack, _scrollOffset, Rows.TotalHeight, ViewportHeight);
+
+    internal bool PressScrollbarForTest(int x, int y) => PressScrollbar(x, y);
+
+    internal void DragScrollbarForTest(int x, int y) => DragScrollbar(x, y);
+
+    internal void HoverScrollbarForTest(int x, int y) => HoverScrollbar(x, y);
+
+    internal bool IsScrollbarDraggingForTest => _scrollbar.IsDragging;
+
+    internal bool IsScrollbarHoveredForTest => _scrollbar.IsHovered;
+
+    /// <summary>The root's left press as <c>WM_LBUTTONDOWN</c> resolves it, with the hit given instead of read from the cursor.</summary>
+    internal void RootLeftDownForTest(MenuPopup? popup, int x, int y) => RootLeftDown(popup is null ? null : (popup, x, y));
+
+    internal bool RootLeftUpForTest() => RootLeftUpEndsScrollbarPress();
+
     private void OpenSubPopup(int parentIndex)
     {
         CancelSubmenuDwell();
@@ -1076,21 +1358,33 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
             return;
 
         NativeMethods.GetWindowRect(Handle, out var popupRect);
-        int itemY = DpiUtil.ToPhysical(ItemYFromIndex(parentIndex), _dpiScale);
 
         // Anchor to the parent item's screen rect so the submenu opens to its right, flipping to the left
         // (and clamping vertically) when it would otherwise overflow the screen edge.
-        var anchor = new RECT
+        _subPopup.Show(SubmenuAnchor(popupRect, parentIndex), PopoverPlacement.RightStart);
+    }
+
+    /// <summary>The parent row's edge on screen, through the scroll offset, for a submenu to open beside.</summary>
+    private RECT SubmenuAnchor(RECT popupRect, int parentIndex)
+    {
+        int itemY = DpiUtil.ToPhysical(ItemYFromIndex(parentIndex), _dpiScale);
+        return new RECT
         {
             Left = popupRect.Left,
             Top = popupRect.Top + itemY,
             Right = popupRect.Right,
             Bottom = popupRect.Top + itemY,
         };
-        _subPopup.Show(anchor, PopoverPlacement.RightStart);
     }
 
-    private int IndexFromY(int y) => MenuRendering.IndexFromY(_items, y, startY: 1);
+    /// <summary>The item under local <paramref name="y"/>, through the scroll offset: -1 over a separator, a border, or below the rows.</summary>
+    private int IndexFromY(int y)
+    {
+        if (y < 1 || (_popupHeight > 0 && y >= _popupHeight - 1))
+            return -1;
+        return Rows.IndexAt(y - 1 + _scrollOffset);
+    }
 
-    private int ItemYFromIndex(int index) => MenuRendering.ItemTop(_items, index, startY: 1);
+    /// <summary>Local top of row <paramref name="index"/>: less than 1 once it has scrolled up out of view.</summary>
+    private int ItemYFromIndex(int index) => 1 + Rows.Top(index) - _scrollOffset;
 }

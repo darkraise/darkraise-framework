@@ -71,7 +71,9 @@ public class DockLayout : ILayoutManager
                 continue;
 
             var dock = EffectiveDock(children, i);
-            var desired = child.Measure(new Size(Math.Max(remainingW, 0), Math.Max(remainingH, 0)));
+            var margin = child.Margin;
+            var offered = MarginMath.Shrink(new Size(Math.Max(remainingW, 0), Math.Max(remainingH, 0)), margin);
+            var desired = MarginMath.Grow(child.Measure(offered), margin);
 
             switch (dock)
             {
@@ -121,47 +123,47 @@ public class DockLayout : ILayoutManager
             if (remaining.Width <= 0 || remaining.Height <= 0)
                 remaining = new Rectangle(remaining.X, remaining.Y, Math.Max(0, remaining.Width), Math.Max(0, remaining.Height));
 
-            var desired = child.Measure(new Size(remaining.Width, remaining.Height));
-            desired = new Size(Math.Min(desired.Width, remaining.Width), Math.Min(desired.Height, remaining.Height));
+            var margin = child.Margin;
+            var slot = MarginMath.Deflate(remaining, margin);
+            var desired = child.Measure(new Size(slot.Width, slot.Height));
+            desired = new Size(Math.Min(desired.Width, slot.Width), Math.Min(desired.Height, slot.Height));
+            int usedWidth = Math.Min(desired.Width + margin.Horizontal, remaining.Width);
+            int usedHeight = Math.Min(desired.Height + margin.Vertical, remaining.Height);
 
             switch (dock)
             {
                 case DockPosition.Top:
-                    child.ArrangeOverride(new Rectangle(remaining.X, remaining.Y, remaining.Width, desired.Height));
+                    child.ArrangeOverride(new Rectangle(slot.X, slot.Y, slot.Width, desired.Height));
                     remaining = new Rectangle(
                         remaining.X,
-                        remaining.Y + desired.Height,
+                        remaining.Y + usedHeight,
                         remaining.Width,
-                        remaining.Height - desired.Height
+                        remaining.Height - usedHeight
                     );
                     break;
 
                 case DockPosition.Bottom:
-                    child.ArrangeOverride(
-                        new Rectangle(remaining.X, remaining.Bottom - desired.Height, remaining.Width, desired.Height)
-                    );
-                    remaining = new Rectangle(remaining.X, remaining.Y, remaining.Width, remaining.Height - desired.Height);
+                    child.ArrangeOverride(new Rectangle(slot.X, slot.Bottom - desired.Height, slot.Width, desired.Height));
+                    remaining = new Rectangle(remaining.X, remaining.Y, remaining.Width, remaining.Height - usedHeight);
                     break;
 
                 case DockPosition.Left:
-                    child.ArrangeOverride(new Rectangle(remaining.X, remaining.Y, desired.Width, remaining.Height));
+                    child.ArrangeOverride(new Rectangle(slot.X, slot.Y, desired.Width, slot.Height));
                     remaining = new Rectangle(
-                        remaining.X + desired.Width,
+                        remaining.X + usedWidth,
                         remaining.Y,
-                        remaining.Width - desired.Width,
+                        remaining.Width - usedWidth,
                         remaining.Height
                     );
                     break;
 
                 case DockPosition.Right:
-                    child.ArrangeOverride(
-                        new Rectangle(remaining.Right - desired.Width, remaining.Y, desired.Width, remaining.Height)
-                    );
-                    remaining = new Rectangle(remaining.X, remaining.Y, remaining.Width - desired.Width, remaining.Height);
+                    child.ArrangeOverride(new Rectangle(slot.Right - desired.Width, slot.Y, desired.Width, slot.Height));
+                    remaining = new Rectangle(remaining.X, remaining.Y, remaining.Width - usedWidth, remaining.Height);
                     break;
 
                 case DockPosition.Fill:
-                    child.ArrangeOverride(remaining);
+                    child.ArrangeOverride(slot);
                     break;
             }
         }

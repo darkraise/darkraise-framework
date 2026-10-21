@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
-using Darkraise.Win32UI.Automation.Interop;
+using Darkraise.Win32UI.Core;
 
 namespace Darkraise.Win32UI.Automation.Os;
 
@@ -79,21 +79,11 @@ public static class Computer
 
     /// <summary>Turns off the monitor.</summary>
     public static void ScreenOff() =>
-        NativeMethods.SendMessageW(
-            NativeMethods.HWND_BROADCAST,
-            (uint)NativeMethods.WM_SYSCOMMAND,
-            NativeMethods.SC_MONITORPOWER,
-            2
-        );
+        NativeMethods.SendMessage(NativeMethods.HWND_BROADCAST, NativeConstants.WM_SYSCOMMAND, NativeMethods.SC_MONITORPOWER, 2);
 
     /// <summary>Turns on the monitor.</summary>
     public static void ScreenOn() =>
-        NativeMethods.SendMessageW(
-            NativeMethods.HWND_BROADCAST,
-            (uint)NativeMethods.WM_SYSCOMMAND,
-            NativeMethods.SC_MONITORPOWER,
-            -1
-        );
+        NativeMethods.SendMessage(NativeMethods.HWND_BROADCAST, NativeConstants.WM_SYSCOMMAND, NativeMethods.SC_MONITORPOWER, -1);
 
     static void EnableShutdownPrivilege()
     {

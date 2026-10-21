@@ -92,8 +92,8 @@ public interface ITextEditHandle : IDisposable
 ///
 /// <para>The three methods are the three entry gestures, and their return types differ on purpose. A
 /// new point or paragraph text validates nothing about a document, so it has no refusal shape; the one
-/// way it can fail is an engine with no text backend, which throws <see cref="NotSupportedException"/>
-/// naming <c>EngineOptions.Text</c> from either method, and the caller that opens new text catches it.
+/// way it can fail is an engine with no text backend, which throws <see cref="TextBackendUnavailableException"/>
+/// from either method, and the caller that opens new text catches it.
 /// Re-entry can fail for document reasons, because it names a layer that may be missing, of the wrong
 /// kind, or locked, so it returns a <see cref="TextEditStart"/> that carries the refusal (and reports a
 /// missing text backend the same way).</para>

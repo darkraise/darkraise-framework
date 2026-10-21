@@ -10,6 +10,9 @@ public sealed record RectangleShape(RectD Rect) : SelectionShape;
 
 public sealed record EllipseShape(RectD Bounds) : SelectionShape;
 
+/// <summary>A rectangle whose four corners are quarter circles of <paramref name="Radius"/>, capped at half the shorter side.</summary>
+public sealed record RoundedRectangleShape(RectD Rect, double Radius) : SelectionShape;
+
 public sealed record PolygonShape(ImmutableArray<PointD> Points) : SelectionShape;
 
 // Directed edge; the winding sign follows A->B (downward = +1, upward = -1).
@@ -34,6 +37,9 @@ internal static class ShapeRasterizer
         {
             RectangleShape r => RectEdges(r.Rect),
             EllipseShape e => FlattenEllipse(e.Bounds, chordError: 0.2),
+            // Tighter than the ellipse's 0.2: a corner arc is a small share of its shape, so the same chord
+            // error would shrink a small rounded selection by a visible fraction, and a quarter arc is cheap.
+            RoundedRectangleShape r => FlattenRoundedRect(r.Rect, r.Radius, chordError: 0.05),
             PolygonShape p => ClosePolygon(p.Points),
             _ => throw new ArgumentOutOfRangeException(nameof(shape)),
         };
@@ -69,6 +75,39 @@ internal static class ShapeRasterizer
             pts.Add(new PointD(cx + (rx * Math.Cos(a)), cy + (ry * Math.Sin(a))));
         }
         return ClosePolygon(pts.MoveToImmutable());
+    }
+
+    private static Edge[] FlattenRoundedRect(RectD b, double radius, double chordError)
+    {
+        double r = Math.Clamp(radius, 0, Math.Min(b.Width, b.Height) / 2);
+        if (r <= 0)
+            return RectEdges(b);
+        // Per quarter, the chord bound FlattenEllipse uses for a whole turn.
+        int n = Math.Max(2, (int)Math.Ceiling(Math.PI / 2 / (2 * Math.Acos(Math.Max(-1, 1 - (chordError / r))))));
+        double left = b.X + r,
+            top = b.Y + r,
+            right = b.X + b.Width - r,
+            bottom = b.Y + b.Height - r;
+        (double Cx, double Cy, double From)[] arcs =
+        [
+            (left, top, Math.PI),
+            (right, top, Math.PI * 1.5),
+            (right, bottom, 0),
+            (left, bottom, Math.PI / 2),
+        ];
+        var pts = ImmutableArray.CreateBuilder<PointD>((n + 1) * 4);
+        foreach (var (cx, cy, from) in arcs)
+        {
+            for (int i = 0; i <= n; i++)
+            {
+                double a = from + (Math.PI / 2 * i / n);
+                var point = new PointD(cx + (r * Math.Cos(a)), cy + (r * Math.Sin(a)));
+                // A side the radius used up entirely (a pill) would otherwise leave a zero-length edge.
+                if (pts.Count == 0 || pts[^1] != point)
+                    pts.Add(point);
+            }
+        }
+        return ClosePolygon(pts.ToImmutable());
     }
 
     private static Edge[] ClosePolygon(ImmutableArray<PointD> pts)

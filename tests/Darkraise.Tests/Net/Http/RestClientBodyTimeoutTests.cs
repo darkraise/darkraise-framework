@@ -20,11 +20,13 @@ public sealed class RestClientBodyTimeoutTests
     public async Task ResponseBody_StallObservesDefaultOrExplicitDeadline(string operation, bool explicitTimeout)
     {
         await using var server = new LocalServer(stallBody: true);
-        using var client = new RestClient(new RestClientOptions
+        using var client = new RestClient(
+            new RestClientOptions { Timeout = explicitTimeout ? TimeSpan.FromSeconds(10) : TimeSpan.FromMilliseconds(250) }
+        );
+        var request = new RestRequest(HttpMethod.Get, server.Url)
         {
-            Timeout = explicitTimeout ? TimeSpan.FromSeconds(10) : TimeSpan.FromMilliseconds(250),
-        });
-        var request = new RestRequest(HttpMethod.Get, server.Url) { Timeout = explicitTimeout ? TimeSpan.FromMilliseconds(250) : null };
+            Timeout = explicitTimeout ? TimeSpan.FromMilliseconds(250) : null,
+        };
         var read = ReadResponseAsync(client, request, operation);
         try
         {
@@ -70,9 +72,10 @@ public sealed class RestClientBodyTimeoutTests
         using var client = new RestClient(new RestClientOptions { Timeout = TimeSpan.FromSeconds(10) });
         using var cancellation = new CancellationTokenSource();
         var request = client.Get(server.Url).Build();
-        var read = operation == "Execute"
-            ? Record.ExceptionAsync(() => client.ExecuteAsync(request, cancellation.Token)).AsTask()
-            : ReadResponseAsync(client, request, operation, cancellation.Token);
+        var read =
+            operation == "Execute"
+                ? Record.ExceptionAsync(() => client.ExecuteAsync(request, cancellation.Token)).AsTask()
+                : ReadResponseAsync(client, request, operation, cancellation.Token);
         try
         {
             await server.HeadersSent.Task.WaitAsync(TimeSpan.FromSeconds(3));
@@ -96,7 +99,8 @@ public sealed class RestClientBodyTimeoutTests
         using var client = new RestClient(new RestClientOptions { Timeout = TimeSpan.FromMilliseconds(250) });
         var read = Task.Run(async () =>
         {
-            await using var response = operation == "OpenResponse" ? await client.OpenResponseAsync(client.Get(server.Url).Build()) : null;
+            await using var response =
+                operation == "OpenResponse" ? await client.OpenResponseAsync(client.Get(server.Url).Build()) : null;
             await using var stream = response?.Content ?? await client.DownloadStreamAsync(client.Get(server.Url).Build());
             Assert.Equal((int)'x', stream.ReadByte());
             Assert.ThrowsAny<OperationCanceledException>(() => stream.ReadByte());
@@ -141,7 +145,9 @@ public sealed class RestClientBodyTimeoutTests
     {
         await using var server = new LocalServer(stallBody: true, "chunked");
         using var client = new RestClient(new RestClientOptions { Timeout = TimeSpan.FromSeconds(10) });
-        await using var response = await client.OpenResponseAsync(client.Get(server.Url).Build()).WaitAsync(TimeSpan.FromSeconds(3));
+        await using var response = await client
+            .OpenResponseAsync(client.Get(server.Url).Build())
+            .WaitAsync(TimeSpan.FromSeconds(3));
         var buffer = new byte[1];
         using var safety = new CancellationTokenSource(TimeSpan.FromSeconds(3));
         Assert.Equal(1, await response.Content.ReadAsync(buffer, safety.Token));
@@ -173,11 +179,13 @@ public sealed class RestClientBodyTimeoutTests
     public async Task ResponseBody_SuccessRedirectAndRetryPreserveContent(string operation, string scenario)
     {
         await using var server = new LocalServer(stallBody: true, scenario);
-        using var client = new RestClient(new RestClientOptions
-        {
-            Timeout = TimeSpan.FromSeconds(3),
-            Retry = new RetryOptions { MaxRetries = 1, BaseDelay = TimeSpan.Zero },
-        });
+        using var client = new RestClient(
+            new RestClientOptions
+            {
+                Timeout = TimeSpan.FromSeconds(3),
+                Retry = new RetryOptions { MaxRetries = 1, BaseDelay = TimeSpan.Zero },
+            }
+        );
         async Task<string?> ReadAsync()
         {
             var request = client.Get(server.Url).Build();
@@ -208,11 +216,13 @@ public sealed class RestClientBodyTimeoutTests
     public async Task StreamingBody_TimeoutAfterPartialConsumptionDoesNotRetry(string operation)
     {
         await using var server = new LocalServer(stallBody: true, "chunked");
-        using var client = new RestClient(new RestClientOptions
-        {
-            Timeout = TimeSpan.FromMilliseconds(250),
-            Retry = new RetryOptions { MaxRetries = 2, BaseDelay = TimeSpan.Zero },
-        });
+        using var client = new RestClient(
+            new RestClientOptions
+            {
+                Timeout = TimeSpan.FromMilliseconds(250),
+                Retry = new RetryOptions { MaxRetries = 2, BaseDelay = TimeSpan.Zero },
+            }
+        );
         async Task ReadAsync()
         {
             var request = client.Get(server.Url).Build();
@@ -241,11 +251,13 @@ public sealed class RestClientBodyTimeoutTests
     public async Task DownloadStream_NonSuccessDoesNotUseRetryPolicy()
     {
         await using var server = new LocalServer(stallBody: true, "retry");
-        using var client = new RestClient(new RestClientOptions
-        {
-            Timeout = TimeSpan.FromSeconds(3),
-            Retry = new RetryOptions { MaxRetries = 2, BaseDelay = TimeSpan.Zero },
-        });
+        using var client = new RestClient(
+            new RestClientOptions
+            {
+                Timeout = TimeSpan.FromSeconds(3),
+                Retry = new RetryOptions { MaxRetries = 2, BaseDelay = TimeSpan.Zero },
+            }
+        );
         var open = client.DownloadStreamAsync(client.Get(server.Url).Build());
         try
         {
@@ -349,7 +361,9 @@ public sealed class RestClientBodyTimeoutTests
     {
         await using var server = new LocalServer(stallBody: true);
         using var client = new RestClient(new RestClientOptions { Timeout = TimeSpan.FromSeconds(10) });
-        await using var response = await client.OpenResponseAsync(client.Get(server.Url).Build()).WaitAsync(TimeSpan.FromSeconds(3));
+        await using var response = await client
+            .OpenResponseAsync(client.Get(server.Url).Build())
+            .WaitAsync(TimeSpan.FromSeconds(3));
         using var cancellation = new CancellationTokenSource();
         var read = response.Content.CopyToAsync(Stream.Null, cancellation.Token);
         try
@@ -363,15 +377,18 @@ public sealed class RestClientBodyTimeoutTests
             await JoinAsync(read);
         }
     }
+
     [Fact]
     public async Task ExecuteAsync_BodyTimeoutRetriesWithoutExposingTheIncompleteBuffer()
     {
         await using var server = new LocalServer(stallBody: true, "buffered-timeout-retry");
-        using var client = new RestClient(new RestClientOptions
-        {
-            Timeout = TimeSpan.FromSeconds(10),
-            Retry = new RetryOptions { MaxRetries = 1, BaseDelay = TimeSpan.Zero },
-        });
+        using var client = new RestClient(
+            new RestClientOptions
+            {
+                Timeout = TimeSpan.FromSeconds(10),
+                Retry = new RetryOptions { MaxRetries = 1, BaseDelay = TimeSpan.Zero },
+            }
+        );
         var request = client.Get(server.Url).WithTimeout(TimeSpan.FromMilliseconds(250)).Build();
         var read = client.ExecuteAsync(request);
         try
@@ -419,12 +436,19 @@ public sealed class RestClientBodyTimeoutTests
     [InlineData(true, false)]
     [InlineData(false, true)]
     [InlineData(true, true)]
-    public async Task DeadlineReadStream_MultipleCleanupFailuresPreserveCancellationFailure(bool asynchronous, bool cancellationFailure)
+    public async Task DeadlineReadStream_MultipleCleanupFailuresPreserveCancellationFailure(
+        bool asynchronous,
+        bool cancellationFailure
+    )
     {
         var original = new InvalidOperationException("Cancellation callback failed first.");
         var inner = new ThrowingCleanupStream(cancellationFailure ? new IOException("Later inner disposal failure.") : original);
         using var deadline = new CancellationTokenSource();
-        using var registration = deadline.Token.Register(() => { if (cancellationFailure) throw original; });
+        using var registration = deadline.Token.Register(() =>
+        {
+            if (cancellationFailure)
+                throw original;
+        });
         var stream = new DeadlineReadStream(inner, deadline);
         var error = asynchronous
             ? await Record.ExceptionAsync(() => stream.DisposeAsync().AsTask())
@@ -444,6 +468,7 @@ public sealed class RestClientBodyTimeoutTests
     private sealed class ThrowingCleanupStream(Exception failure) : MemoryStream
     {
         public int DisposeCount { get; private set; }
+
         protected override void Dispose(bool disposing)
         {
             base.Dispose(disposing);
@@ -453,9 +478,14 @@ public sealed class RestClientBodyTimeoutTests
                 throw failure;
             }
         }
-
     }
-    private static async Task<Exception?> ReadResponseAsync(RestClient client, RestRequest request, string operation, CancellationToken cancellationToken = default)
+
+    private static async Task<Exception?> ReadResponseAsync(
+        RestClient client,
+        RestRequest request,
+        string operation,
+        CancellationToken cancellationToken = default
+    )
     {
         try
         {
@@ -486,9 +516,7 @@ public sealed class RestClientBodyTimeoutTests
         {
             await task.WaitAsync(TimeSpan.FromSeconds(3));
         }
-        catch (Exception) when (task.IsCompleted)
-        {
-        }
+        catch (Exception) when (task.IsCompleted) { }
     }
 
     private sealed class LocalServer : IAsyncDisposable
@@ -530,9 +558,11 @@ public sealed class RestClientBodyTimeoutTests
                         await Task.Delay(TimeSpan.FromSeconds(1.2), _stop.Token);
                     var response = scenario switch
                     {
-                        "buffered-timeout-retry" when index == 0 => "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n9\r\ndiscarded\r\n",
+                        "buffered-timeout-retry" when index == 0 =>
+                            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n9\r\ndiscarded\r\n",
                         "retry" when index == 0 => "HTTP/1.1 503 Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-                        "redirect" when index == 0 => "HTTP/1.1 302 Found\r\nLocation: /next\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                        "redirect" when index == 0 =>
+                            "HTTP/1.1 302 Found\r\nLocation: /next\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
                         "stall" or "delayed-headers" => "HTTP/1.1 200 OK\r\nContent-Length: 100\r\nConnection: close\r\n\r\nx",
                         "chunked" => "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n",
                         "trickle" => "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n",

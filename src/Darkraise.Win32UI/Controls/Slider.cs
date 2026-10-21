@@ -101,6 +101,48 @@ public class Slider : Control
     private float OriginFraction(double range) =>
         _fillOrigin is { } origin && range > 0 ? (float)((Math.Clamp(origin, Min, Max) - Min) / range) : 0f;
 
+    private IReadOnlyList<GradientStop>? _trackStops;
+    private GradientStop[]? _trackStopArray;
+
+    /// <summary>
+    /// Paints the track as one gradient through these stops (positions 0..1, Min to Max) instead of the rail and the
+    /// accent fill, for a scale whose colours say what the value means (temperature, tint, a tone ramp). Null (the
+    /// default) keeps the rail and the fill. The stops are copied when set, so editing the list afterwards changes
+    /// nothing, and assigning the same list again is ignored: assign a new list to change the track.
+    /// </summary>
+    public IReadOnlyList<GradientStop>? TrackStops
+    {
+        get => _trackStops;
+        set
+        {
+            if (ReferenceEquals(_trackStops, value))
+                return;
+            _trackStops = value;
+            _trackStopArray = value is { Count: > 0 } ? [.. value] : null;
+            Invalidate();
+        }
+    }
+
+    private bool _showOriginNotch;
+
+    /// <summary>
+    /// Marks <see cref="FillOrigin"/> on the track with a 1 × 10 px notch, so a two-sided slider shows where neutral
+    /// is even when the thumb is elsewhere. Has no effect while <see cref="FillOrigin"/> is null.
+    /// </summary>
+    public bool ShowOriginNotch
+    {
+        get => _showOriginNotch;
+        set
+        {
+            if (_showOriginNotch == value)
+                return;
+            _showOriginNotch = value;
+            Invalidate();
+        }
+    }
+
+    private const float NotchLength = 10f;
+
     /// <summary>range-pickers.md:44 — vertical is "identical anatomy rotated 90°, fill grows upward";
     /// the axis-parameterized painter and hit-mapper below share the single implementation. Keyboard
     /// stepping is orientation-independent (Up/Right always +Step — the pinned 4.5b table).</summary>
@@ -198,7 +240,16 @@ public class Slider : Control
         }
 
         if (ShowValueTooltip && (IsPressed || IsFocusVisible))
-            PaintValueBubble(ctx, cx, cy);
+            SliderPainter.PaintBubble(
+                ctx,
+                FormatValue(),
+                cx,
+                cy,
+                Orientation == Orientation.Vertical,
+                ThumbRadius,
+                Tokens.Foreground,
+                1f
+            );
     }
 
     /// <summary>Thumb center in <paramref name="contentArea"/> space — the same fraction math
@@ -241,7 +292,7 @@ public class Slider : Control
     /// <summary>
     /// Extra HEIGHT <see cref="MeasureOverride"/> adds for <see cref="Orientation.Horizontal"/> when
     /// <see cref="ShowValueTooltip"/> is on. The bubble sits directly above the thumb there
-    /// (<see cref="PaintValueBubble"/>), so only its own height needs reserving — its width grows
+    /// (<see cref="SliderPainter.PaintBubble"/>), so only its own height needs reserving — its width grows
     /// sideways from the thumb's X, which this axis doesn't constrain. <see cref="OnPaintContent"/>
     /// is untouched, so the thumb stays dead-centered in whatever height <see cref="MeasureOverride"/>
     /// returns — doubling the reservation (rather than adding it once) is what guarantees a full
@@ -252,13 +303,13 @@ public class Slider : Control
 
     /// <summary>
     /// Extra WIDTH <see cref="MeasureOverride"/> adds for <see cref="Orientation.Vertical"/> when
-    /// <see cref="ShowValueTooltip"/> is on. Unlike the horizontal case, <see cref="PaintValueBubble"/>
+    /// <see cref="ShowValueTooltip"/> is on. Unlike the horizontal case, <see cref="SliderPainter.PaintBubble"/>
     /// offsets the bubble SIDEWAYS from the thumb (<c>thumbCx + ThumbRadius + TooltipGap</c>), so what
     /// must fit on this axis is the bubble's own WIDTH — which depends on the formatted text, unlike
     /// <see cref="TooltipBubbleHeight"/> — plus that <see cref="ThumbRadius"/>/<see cref="TooltipGap"/>
     /// offset. Measured from the worst case of <see cref="Min"/>/<see cref="Max"/> (the widest text this
     /// slider can ever show, not just whatever <see cref="Value"/> happens to be at measure time) via
-    /// the ctx-less <see cref="Darkraise.Win32UI.Graphics.ThemeRenderer.MeasureText(string, float?, int, float, bool, bool)"/> overload,
+    /// the ctx-less <see cref="ThemeRenderer.MeasureText(string, float?, int, float, bool, bool)"/> overload,
     /// which exists precisely for measuring outside the paint pass — <see cref="MeasureOverride"/> has
     /// no live <see cref="IDrawingContext"/> to measure through. Doubled for the same dead-centering
     /// reason <see cref="HorizontalTooltipReserve"/> is.
@@ -371,7 +422,7 @@ public class Slider : Control
     /// <paramref name="ctx"/> mirrors <see cref="AlongTrackLabelExtent"/>'s null-ctx convention: paint
     /// has a live context to measure through; <see cref="MeasureOverride"/> (and this control's own
     /// reserve properties) do not, so they fall back to the ctx-less
-    /// <see cref="Darkraise.Win32UI.Graphics.ThemeRenderer.MeasureText(string, float?, int, float, bool, bool)"/> overload — a process-wide
+    /// <see cref="ThemeRenderer.MeasureText(string, float?, int, float, bool, bool)"/> overload — a process-wide
     /// DirectWrite singleton (the <c>Field</c> auto-width precedent) that lazily creates its own
     /// factories on first use, so it needs no window or live device and is safe to call from headless
     /// layout.
@@ -438,37 +489,6 @@ public class Slider : Control
     private string FormatValue(double value) =>
         ValueFormat?.Invoke(value) ?? value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
 
-    /// <summary>
-    /// Paints the floating value bubble anchored at the thumb centre: above the thumb for
-    /// <see cref="Orientation.Horizontal"/> (the room <see cref="MeasureOverride"/> reserves as
-    /// extra height), beside it for <see cref="Orientation.Vertical"/> (reserved as extra width —
-    /// range-pickers.md's "rotated 90°" anatomy applied to the tooltip too).
-    /// </summary>
-    private void PaintValueBubble(IDrawingContext ctx, float thumbCx, float thumbCy)
-    {
-        var text = FormatValue();
-        var fontSize = Tokens.FontSizeSm;
-        var textWidth = ThemeRenderer.MeasureText(ctx, text, fontSize).Width;
-        var bubbleW = textWidth + 2 * Tokens.SpacingSm;
-        var bubbleH = TooltipBubbleHeight;
-
-        float bx,
-            by;
-        if (Orientation == Orientation.Vertical)
-        {
-            bx = thumbCx + ThumbRadius + TooltipGap;
-            by = thumbCy - bubbleH / 2f;
-        }
-        else
-        {
-            bx = thumbCx - bubbleW / 2f;
-            by = thumbCy - ThumbRadius - TooltipGap - bubbleH;
-        }
-
-        ctx.FillRoundedRect(bx, by, bubbleW, bubbleH, Tokens.RadiusSm, Tokens.SurfaceOverlay);
-        ThemeRenderer.DrawText(ctx, text, Tokens.Foreground, bx, by, bubbleW, bubbleH, fontSize, hAlign: 1, vAlign: 1);
-    }
-
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
         if (Orientation == Orientation.Vertical)
@@ -479,6 +499,11 @@ public class Slider : Control
 
     internal void PaintContentForTest(IDrawingContext ctx, Layout.Rectangle contentArea) => OnPaintContent(ctx, contentArea);
 
+    // The rail is the host's visible step, the same step an overlay hover fill takes. A recessed SurfaceSunken
+    // groove vanishes in dark mode: on the Neutral page it is 1.05:1 against Background, and on a Sidebar it is the
+    // host's own colour.
+    private Color TrackColor => Tokens.HoverStepFor(HostSurface);
+
     private void PaintTrackAndThumbHorizontal(IDrawingContext ctx, float ox, float oy, float w, float h)
     {
         // Track — centered vertically; pixel-snap the rail's Y so the 4px band doesn't straddle
@@ -487,33 +512,49 @@ public class Slider : Control
         var trackLeft = ox + ThumbInset;
         var trackRight = ox + w - ThumbInset;
         var trackWidth = trackRight - trackLeft;
-
         var trackRadius = TrackHeight / 2f;
-        ctx.FillRoundedRect(trackLeft, trackY, trackWidth, TrackHeight, trackRadius, Tokens.SurfaceSunken);
 
         var range = Max - Min;
         var fraction = range > 0 ? (float)((_value - Min) / range) : 0f;
 
-        // Fill spans origin..thumb (origin = Min unless FillOrigin is set). Round only an end that sits
-        // on the track's own end; the thumb covers the other seam, and a mid-track origin is square.
-        if (trackWidth > 0)
+        if (_trackStopArray is { } stops)
         {
-            var originFraction = OriginFraction(range);
-            var from = MathF.Min(originFraction, fraction);
-            var to = MathF.Max(originFraction, fraction);
-            var fillX = trackLeft + trackWidth * from;
-            var fillW = trackWidth * (to - from);
-            if (fillW > 0)
-                ctx.FillRoundedRectSides(
-                    fillX,
-                    trackY,
-                    fillW,
-                    TrackHeight,
-                    trackRadius,
-                    Tokens.Primary.Base,
-                    roundLeft: from <= 0f,
-                    roundRight: to >= 1f && _fillOrigin is not null
-                );
+            // The gradient IS the track's meaning, so it replaces both the rail and the accent fill.
+            ctx.FillRoundedRectGradient(
+                trackLeft,
+                trackY,
+                trackWidth,
+                TrackHeight,
+                new CornerRadius(trackRadius),
+                new LinearGradient((0f, 0.5f), (1f, 0.5f), stops)
+            );
+            PaintStopsHairline(ctx, trackLeft, trackY, trackWidth, TrackHeight, trackRadius);
+        }
+        else
+        {
+            SliderPainter.FillRail(ctx, trackLeft, trackY, trackWidth, TrackHeight, TrackColor);
+
+            // Fill spans origin..thumb (origin = Min unless FillOrigin is set). Round only an end that sits
+            // on the track's own end; the thumb covers the other seam, and a mid-track origin is square.
+            if (trackWidth > 0)
+            {
+                var originFraction = OriginFraction(range);
+                var from = MathF.Min(originFraction, fraction);
+                var to = MathF.Max(originFraction, fraction);
+                var fillX = trackLeft + trackWidth * from;
+                var fillW = trackWidth * (to - from);
+                if (fillW > 0)
+                    ctx.FillRoundedRectSides(
+                        fillX,
+                        trackY,
+                        fillW,
+                        TrackHeight,
+                        trackRadius,
+                        Tokens.Primary.Base,
+                        roundLeft: from <= 0f,
+                        roundRight: to >= 1f && _fillOrigin is not null
+                    );
+            }
         }
 
         if (ShowStepDots)
@@ -521,6 +562,15 @@ public class Slider : Control
 
         if (ShowTicks || ShowTickLabels)
             PaintRulerHorizontal(ctx, trackLeft, trackWidth, trackY);
+
+        if (_showOriginNotch && _fillOrigin is not null && trackWidth > 0)
+            ctx.FillRectangle(
+                MathF.Round(trackLeft + trackWidth * OriginFraction(range)),
+                MathF.Round(oy + (h - NotchLength) / 2f),
+                1f,
+                NotchLength,
+                Tokens.BorderHover
+            );
 
         var thumbCenterX = trackLeft + (trackWidth > 0 ? trackWidth * fraction : 0f);
         var thumbCenterY = oy + h / 2f;
@@ -536,31 +586,47 @@ public class Slider : Control
         var trackTop = oy + ThumbInset;
         var trackBottom = oy + h - ThumbInset;
         var trackLength = trackBottom - trackTop;
-
         var trackRadius = TrackHeight / 2f;
-        ctx.FillRoundedRect(trackX, trackTop, TrackHeight, trackLength, trackRadius, Tokens.SurfaceSunken);
 
         var range = Max - Min;
         var fraction = range > 0 ? (float)((_value - Min) / range) : 0f;
 
-        // Fill spans origin..thumb, measured up from the bottom (bottom = Min).
-        if (trackLength > 0)
+        if (_trackStopArray is { } stops)
         {
-            var originFraction = OriginFraction(range);
-            var from = MathF.Min(originFraction, fraction);
-            var to = MathF.Max(originFraction, fraction);
-            var fillH = trackLength * (to - from);
-            if (fillH > 0)
-                ctx.FillRoundedRectTopBottom(
-                    trackX,
-                    trackBottom - trackLength * to,
-                    TrackHeight,
-                    fillH,
-                    trackRadius,
-                    Tokens.Primary.Base,
-                    roundTop: to >= 1f && _fillOrigin is not null,
-                    roundBottom: from <= 0f
-                );
+            // Bottom is Min, so the gradient runs upward.
+            ctx.FillRoundedRectGradient(
+                trackX,
+                trackTop,
+                TrackHeight,
+                trackLength,
+                new CornerRadius(trackRadius),
+                new LinearGradient((0.5f, 1f), (0.5f, 0f), stops)
+            );
+            PaintStopsHairline(ctx, trackX, trackTop, TrackHeight, trackLength, trackRadius);
+        }
+        else
+        {
+            SliderPainter.FillRail(ctx, trackX, trackTop, TrackHeight, trackLength, TrackColor);
+
+            // Fill spans origin..thumb, measured up from the bottom (bottom = Min).
+            if (trackLength > 0)
+            {
+                var originFraction = OriginFraction(range);
+                var from = MathF.Min(originFraction, fraction);
+                var to = MathF.Max(originFraction, fraction);
+                var fillH = trackLength * (to - from);
+                if (fillH > 0)
+                    ctx.FillRoundedRectTopBottom(
+                        trackX,
+                        trackBottom - trackLength * to,
+                        TrackHeight,
+                        fillH,
+                        trackRadius,
+                        Tokens.Primary.Base,
+                        roundTop: to >= 1f && _fillOrigin is not null,
+                        roundBottom: from <= 0f
+                    );
+            }
         }
 
         if (ShowStepDots)
@@ -569,11 +635,26 @@ public class Slider : Control
         if (ShowTicks || ShowTickLabels)
             PaintRulerVertical(ctx, trackX, trackBottom, trackLength);
 
+        if (_showOriginNotch && _fillOrigin is not null && trackLength > 0)
+            ctx.FillRectangle(
+                MathF.Round(ox + (w - NotchLength) / 2f),
+                MathF.Round(trackBottom - trackLength * OriginFraction(range)),
+                NotchLength,
+                1f,
+                Tokens.BorderHover
+            );
+
         var thumbCenterY = trackBottom - (trackLength > 0 ? trackLength * fraction : 0f);
         var thumbCenterX = ox + w / 2f;
 
         PaintThumb(ctx, thumbCenterX, thumbCenterY, ThumbColors());
     }
+
+    // The rail needs no border because its host-step fill always clears 3:1 against the host. A ramp may end on the
+    // host's own colour (white on a light surface), so a stops track is ringed instead. DrawRoundedRect strokes inside
+    // its bounds, so the bounds grow by one pixel to put the ring just outside the gradient.
+    private static void PaintStopsHairline(IDrawingContext ctx, float x, float y, float w, float h, float radius) =>
+        ctx.DrawRoundedRect(x - 1f, y - 1f, w + 2f, h + 2f, radius + 1f, Tokens.BorderSubtle, 1f);
 
     /// <summary>range-pickers.md States table (DR-9 absorbed): thumb stroke is <c>Border</c> in every
     /// interactive state and drops to <c>BorderSubtle</c> only when disabled — fill itself is left to
@@ -598,16 +679,7 @@ public class Slider : Control
         {
             case SliderThumbShape.Circle:
             {
-                float x = cx - ThumbRadius;
-                float y = cy - ThumbRadius;
-                ctx.FillEllipse(x, y, ThumbDiameter, ThumbDiameter, border);
-                ctx.FillEllipse(
-                    x + ThumbStroke,
-                    y + ThumbStroke,
-                    ThumbDiameter - 2 * ThumbStroke,
-                    ThumbDiameter - 2 * ThumbStroke,
-                    fill
-                );
+                SliderPainter.PaintDisc(ctx, cx, cy, ThumbDiameter, ThumbStroke, fill, border);
                 break;
             }
 
@@ -894,7 +966,7 @@ public class Slider : Control
 
     /// <summary>Colour for a step dot at <paramref name="tickFraction"/>: <c>Primary.Foreground</c>
     /// (legible against the accent-filled rail) while inside the filled origin..thumb segment,
-    /// <c>ForegroundMuted</c> (legible against <c>SurfaceSunken</c>) past it.</summary>
+    /// <c>ForegroundMuted</c> (legible against the track) past it.</summary>
     private static Color StepDotColor(float tickFraction, float valueFraction, float originFraction) =>
         tickFraction >= MathF.Min(originFraction, valueFraction) && tickFraction <= MathF.Max(originFraction, valueFraction)
             ? Tokens.Primary.Foreground
@@ -1064,8 +1136,8 @@ public class Slider : Control
     /// governs crowding there). Using text width for both orientations made dense VERTICAL sliders
     /// over-thin, dropping labels that would have fit perfectly well stacked by height.
     /// <paramref name="ctx"/> may be null (measuring for <see cref="MeasureOverride"/>, which has no
-    /// live render target), in which case the ctx-less <see
-    /// cref="Darkraise.Win32UI.Graphics.ThemeRenderer.MeasureText(string, float?, int, float, bool, bool)"/> overload is used instead
+    /// live render target), in which case the ctx-less
+    /// <see cref="ThemeRenderer.MeasureText(string, float?, int, float, bool, bool)"/> overload is used instead
     /// (forwarded through <see cref="TickLabelLineHeight(IDrawingContext?)"/> for the vertical branch).
     /// </summary>
     private float AlongTrackLabelExtent(IDrawingContext? ctx, string text) =>
@@ -1192,14 +1264,16 @@ public class Slider : Control
     }
 
     /// <summary>Shared axis-parameterized hit mapper (replaces the old X-only UpdateValueFromX):
-    /// horizontal maps left→right, vertical maps bottom→top (bottom = Min, range-pickers.md:44).</summary>
+    /// horizontal maps left→right, vertical maps bottom→top (bottom = Min, range-pickers.md:44).
+    /// The track spans the content box exactly as the paint pass lays it out.</summary>
     private void UpdateValueFromPoint(int x, int y)
     {
+        var box = LocalContentBox();
         double fraction;
         if (Orientation == Orientation.Vertical)
         {
-            var trackTop = ThumbInset;
-            var trackBottom = Height - ThumbInset;
+            var trackTop = box.Y + ThumbInset;
+            var trackBottom = box.Y + box.Height - ThumbInset;
             var trackLength = trackBottom - trackTop;
             if (trackLength <= 0)
                 return;
@@ -1207,8 +1281,8 @@ public class Slider : Control
         }
         else
         {
-            var trackLeft = ThumbInset;
-            var trackRight = Width - ThumbInset;
+            var trackLeft = box.X + ThumbInset;
+            var trackRight = box.X + box.Width - ThumbInset;
             var trackWidth = trackRight - trackLeft;
             if (trackWidth <= 0)
                 return;
@@ -1222,26 +1296,29 @@ public class Slider : Control
 
     public override Size MeasureOverride(Size available)
     {
+        // The length axis takes the offer as it stands; only its floor and its unbounded fallback are
+        // content lengths that the insets sit outside of.
+        var insets = InflateByBoxInsets(Size.Empty);
         if (Orientation == Orientation.Vertical)
         {
             var h =
                 HasExplicitHeight ? AuthoredHeight
-                : available.Height < int.MaxValue / 2 ? Math.Max(available.Height, MinLengthVertical)
-                : DefaultLength;
-            var w = HasExplicitWidth ? AuthoredWidth : Tokens.ControlHeight;
+                : available.Height < int.MaxValue / 2 ? Math.Max(available.Height, MinLengthVertical + insets.Height)
+                : DefaultLength + insets.Height;
+            var w = HasExplicitWidth ? AuthoredWidth : Tokens.ControlHeight + insets.Width;
             if (ShowValueTooltip)
                 w += VerticalTooltipReserve; // the bubble sits beside the thumb — cross axis is width here
             if (ShowTicks || ShowTickLabels)
-                w += VerticalRulerReserve(h); // the ruler strip sits beside the rail too — cross axis is width here
+                w += VerticalRulerReserve(h - insets.Height); // the ruler strip sits beside the rail too — cross axis is width here
             return new Size(w, h);
         }
         else
         {
             var w =
                 HasExplicitWidth ? AuthoredWidth
-                : available.Width < int.MaxValue / 2 ? Math.Max(available.Width, MinLengthHorizontal)
-                : DefaultLength;
-            var h = HasExplicitHeight ? AuthoredHeight : Tokens.ControlHeight;
+                : available.Width < int.MaxValue / 2 ? Math.Max(available.Width, MinLengthHorizontal + insets.Width)
+                : DefaultLength + insets.Width;
+            var h = HasExplicitHeight ? AuthoredHeight : Tokens.ControlHeight + insets.Height;
             if (ShowValueTooltip)
                 h += HorizontalTooltipReserve; // the bubble sits above the thumb — cross axis is height here
             if (ShowTicks || ShowTickLabels)

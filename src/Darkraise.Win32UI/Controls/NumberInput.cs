@@ -19,6 +19,7 @@ public class NumberInput : Panel, IScrollable
     private readonly NumberInputStepper _stepper;
     private bool _fieldFocused;
     private double _value;
+    private bool _blank;
     private double _snapshotValue;
     private string _snapshotText = "";
 
@@ -61,6 +62,25 @@ public class NumberInput : Panel, IScrollable
         set => ApplyValue(value);
     }
 
+    /// <summary>
+    /// Shows no value: the field reads empty while <see cref="Value"/> keeps its last number, for a field with nothing
+    /// to show (a curve with no point selected). Setting <see cref="Value"/> ends the blank; leaving a blank field
+    /// untouched is no error.
+    /// </summary>
+    public bool IsBlank
+    {
+        get => _blank;
+        set
+        {
+            if (_blank == value)
+                return;
+            _blank = value;
+            _input.Text = value ? "" : FormatValue(_value);
+            RefreshStepperBounds();
+            Invalidate();
+        }
+    }
+
     public double Step1 { get; set; } = 1.0;
 
     private double? _min;
@@ -71,6 +91,7 @@ public class NumberInput : Panel, IScrollable
         {
             _min = value;
             RefreshStepperBounds();
+            Invalidate();
         }
     }
 
@@ -82,6 +103,7 @@ public class NumberInput : Panel, IScrollable
         {
             _max = value;
             RefreshStepperBounds();
+            Invalidate();
         }
     }
 
@@ -153,7 +175,8 @@ public class NumberInput : Panel, IScrollable
         set
         {
             _format = value;
-            _input.Text = FormatValue(_value);
+            _input.Text = _blank ? "" : FormatValue(_value);
+            Invalidate();
         }
     }
 
@@ -277,10 +300,11 @@ public class NumberInput : Panel, IScrollable
     }
 
     /// <summary>decision 3: mouse wheel steps only while the field holds focus (focus-gate — never
-    /// change values under a scrolling pointer); multiple notches in one message batch into one step.</summary>
+    /// change values under a scrolling pointer); multiple notches in one message batch into one step.
+    /// A horizontal scroll (tilt wheel, touchpad) never steps: it falls through to the scroller behind.</summary>
     internal bool HandleScroll(int delta, bool horizontal)
     {
-        if (!_fieldFocused)
+        if (horizontal || !_fieldFocused)
             return false;
         Step(Step1 * delta / NativeConstants.WHEEL_DELTA);
         return true;
@@ -310,6 +334,8 @@ public class NumberInput : Panel, IScrollable
     /// </summary>
     private void Commit()
     {
+        if (_blank && _input.Text.Length == 0)
+            return;
         if (ParseText(_input.Text) is { } parsed)
             ApplyValue(parsed);
         else
@@ -336,6 +362,7 @@ public class NumberInput : Panel, IScrollable
         var clamped = Clamp(raw);
         bool changed = !_value.Equals(clamped);
         _value = clamped;
+        _blank = false;
         _input.Text = FormatValue(clamped);
         HasError = false;
         RefreshStepperBounds();
@@ -376,14 +403,28 @@ public class NumberInput : Panel, IScrollable
             Value = bound.Value;
     }
 
-    public override void ArrangeOverride(Rectangle bounds)
+    /// <summary>
+    /// Disabling mid-edit cancels the edit, as Esc does: the value and text go back to where the edit started, and the
+    /// field gives up focus, so a disabled field neither takes more keys nor commits what was typed on a later blur.
+    /// </summary>
+    protected override void OnDisabled()
     {
-        // Propagate the control's enabled state to the field and steppers (Enabled isn't virtual,
-        // so this layout pass is the sync point — the demo sets Enabled in an object initializer).
+        base.OnDisabled();
+        if (!_fieldFocused)
+            return;
+        RestoreSnapshot();
+        if ((OwnerWindow ?? FindOwnerWindow())?.InputRouter is { } router && ReferenceEquals(router.FocusedControl, _input))
+            router.SetFocus(null);
+    }
+
+    protected override void OnEnabledChanged()
+    {
+        base.OnEnabledChanged();
         _input.Enabled = Enabled;
         _stepper.Enabled = Enabled;
-        base.ArrangeOverride(bounds);
     }
+
+    private protected override bool InsetsChildrenByBorder => false;
 
     protected override BoxStyle ComputeBoxStyle()
     {

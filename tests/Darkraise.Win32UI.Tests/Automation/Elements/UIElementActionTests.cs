@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Automation;
 using Darkraise.Win32UI.Automation.Elements;
-using Darkraise.Win32UI.Automation.Interop;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Tests.Automation.Support;
 
 namespace Darkraise.Win32UI.Tests.Automation.Elements;

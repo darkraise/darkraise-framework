@@ -386,4 +386,150 @@ internal static class NativeConstants
 
     // SystemParametersInfo actions (reduced motion, M-27)
     internal const uint SPI_GETCLIENTAREAANIMATION = 0x1042;
+    internal const uint SPI_GETICONTITLELOGFONT = 0x001F;
+
+    // Window Messages
+    internal const int WM_NULL = 0x0000;
+    internal const int WM_QUIT = 0x0012;
+    internal const int WM_DISPLAYCHANGE = 0x007E;
+    internal const int WM_HOTKEY = 0x0312;
+    internal const int WM_SHOWWINDOW = 0x0018;
+    internal const int WM_WINDOWPOSCHANGING = 0x0046;
+    internal const int WM_WINDOWPOSCHANGED = 0x0047;
+
+    // ShowWindow commands
+    internal const int SW_SHOWMINIMIZED = 2;
+    internal const int SW_SHOWMAXIMIZED = 3;
+    internal const int SW_SHOWMINNOACTIVE = 7;
+    internal const int SW_SHOWNA = 8;
+    internal const int SW_SHOWDEFAULT = 10;
+    internal const int SW_FORCEMINIMIZE = 11;
+
+    // Window Styles
+    internal const uint WS_MINIMIZE = 0x20000000;
+    internal const uint WS_DISABLED = 0x08000000;
+    internal const uint WS_MAXIMIZE = 0x01000000;
+
+    // Extended Window Styles
+    internal const uint WS_EX_TRANSPARENT = 0x00000020;
+    internal const uint WS_EX_APPWINDOW = 0x00040000;
+
+    // GetWindowLong indices
+    internal const int GWL_WNDPROC = -4;
+    internal const int GWLP_HINSTANCE = -6;
+    internal const int GWLP_HWNDPARENT = -8;
+    internal const int GWLP_ID = -12;
+
+    // SetWindowPos flags
+    internal const uint SWP_HIDEWINDOW = 0x0080;
+
+    internal static readonly nint HWND_TOP = 0;
+    internal static readonly nint HWND_BOTTOM = 1;
+    internal static readonly nint HWND_TOPMOST = -1;
+    internal static readonly nint HWND_NOTOPMOST = -2;
+
+    // SendMessageTimeout flags
+    internal const uint SMTO_ABORTIFHUNG = 0x0002;
+    internal const uint SMTO_BLOCK = 0x0001;
+    internal const uint SMTO_NORMAL = 0x0000;
+
+    // Input types
+    internal const uint INPUT_MOUSE = 0;
+    internal const uint INPUT_KEYBOARD = 1;
+    internal const uint INPUT_HARDWARE = 2;
+
+    // Mouse event flags
+    internal const uint MOUSEEVENTF_MOVE = 0x0001;
+    internal const uint MOUSEEVENTF_LEFTDOWN = 0x0002;
+    internal const uint MOUSEEVENTF_LEFTUP = 0x0004;
+    internal const uint MOUSEEVENTF_RIGHTDOWN = 0x0008;
+    internal const uint MOUSEEVENTF_RIGHTUP = 0x0010;
+    internal const uint MOUSEEVENTF_MIDDLEDOWN = 0x0020;
+    internal const uint MOUSEEVENTF_MIDDLEUP = 0x0040;
+    internal const uint MOUSEEVENTF_XDOWN = 0x0080;
+    internal const uint MOUSEEVENTF_XUP = 0x0100;
+    internal const uint MOUSEEVENTF_WHEEL = 0x0800;
+    internal const uint MOUSEEVENTF_HWHEEL = 0x1000;
+    internal const uint MOUSEEVENTF_ABSOLUTE = 0x8000;
+    internal const uint MOUSEEVENTF_VIRTUALDESK = 0x4000;
+
+    // Keyboard event flags
+    internal const uint KEYEVENTF_EXTENDEDKEY = 0x0001;
+    internal const uint KEYEVENTF_KEYUP = 0x0002;
+    internal const uint KEYEVENTF_UNICODE = 0x0004;
+    internal const uint KEYEVENTF_SCANCODE = 0x0008;
+
+    // X button values
+    internal const uint XBUTTON1 = 0x0001;
+    internal const uint XBUTTON2 = 0x0002;
+
+    // Hook types
+    internal const int WH_KEYBOARD_LL = 13;
+    internal const int WH_MOUSE_LL = 14;
+    internal const int WH_KEYBOARD = 2;
+    internal const int WH_MOUSE = 7;
+
+    // Clipboard formats
+    internal const uint CF_TEXT = 1;
+    internal const uint CF_UNICODETEXT = 13;
+    internal const uint CF_BITMAP = 2;
+    internal const uint CF_DIB = 8;
+    internal const uint CF_HDROP = 15;
+
+    // Monitor flags
+    internal const int MONITOR_DEFAULTTONULL = 0;
+
+    // GDI constants
+    internal const int DIB_RGB_COLORS = 0;
+    internal const int BI_RGB = 0;
+
+    // Process access rights
+    internal const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+
+    // GlobalAlloc flags
+    internal const uint GMEM_MOVEABLE = 0x0002;
+    internal const uint GMEM_ZEROINIT = 0x0040;
+    internal const uint GHND = GMEM_MOVEABLE | GMEM_ZEROINIT;
+
+    // WinEvent constants
+    internal const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
+    internal const uint EVENT_OBJECT_CREATE = 0x8000;
+    internal const uint EVENT_OBJECT_DESTROY = 0x8001;
+    internal const uint EVENT_OBJECT_SHOW = 0x8002;
+    internal const uint EVENT_OBJECT_HIDE = 0x8003;
+    internal const uint EVENT_OBJECT_NAMECHANGE = 0x800C;
+    internal const uint EVENT_SYSTEM_MINIMIZESTART = 0x0016;
+    internal const uint EVENT_SYSTEM_MINIMIZEEND = 0x0017;
+    internal const uint WINEVENT_OUTOFCONTEXT = 0x0000;
+    internal const uint WINEVENT_SKIPOWNPROCESS = 0x0002;
+
+    // MSAA Object IDs
+    internal const int OBJID_SELF = 0;
+    internal const int OBJID_WINDOW = 0;
+    internal const int OBJID_CLIENT = -4;
+    internal const int CHILDID_SELF = 0;
+
+    // accSelect flags (oleacc.h).
+    internal const int SELFLAG_TAKEFOCUS = 0x1;
+    internal const int SELFLAG_TAKESELECTION = 0x2;
+    internal const int SELFLAG_EXTENDSELECTION = 0x4;
+    internal const int SELFLAG_ADDSELECTION = 0x8;
+    internal const int SELFLAG_REMOVESELECTION = 0x10;
+
+    // PrintWindow flags
+    internal const uint PW_CLIENTONLY = 0x1;
+    internal const uint PW_RENDERFULLCONTENT = 0x2;
+
+    // Virtual screen metrics
+    internal const int SM_XVIRTUALSCREEN = 76;
+    internal const int SM_YVIRTUALSCREEN = 77;
+    internal const int SM_CXVIRTUALSCREEN = 78;
+    internal const int SM_CYVIRTUALSCREEN = 79;
+
+    // Message waits
+    internal const uint PM_NOREMOVE = 0x0000;
+    internal const uint PM_REMOVE = 0x0001;
+    internal const uint QS_ALLINPUT = 0x04FF;
+    internal const uint MWMO_INPUTAVAILABLE = 0x0004;
+    internal const uint INFINITE = 0xFFFFFFFF;
 }

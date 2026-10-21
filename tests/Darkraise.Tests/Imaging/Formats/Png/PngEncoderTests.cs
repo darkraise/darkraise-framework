@@ -5,7 +5,6 @@ using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats.Png;
 
-[Portable]
 public sealed class PngEncoderTests
 {
     private static MemoryRasterSink Decode(byte[] file)
@@ -55,6 +54,7 @@ public sealed class PngEncoderTests
 
         var sink = Decode(PngEncoder.Encode(pixels, new SizeI(width, height), TileFormat.Bgra16));
 
+        Assert.Equal(new SizeI(width, height), sink.Size);
         Assert.Equal(TileFormat.Bgra16, sink.Format);
         Assert.Equal(pixels, sink.Pixels);
     }
@@ -110,18 +110,31 @@ public sealed class PngEncoderTests
 
     [Fact]
     public void Encode_AnAlphaOnlyFormat_IsRefused() =>
-        Assert.Throws<ArgumentException>(() => PngEncoder.Encode(new byte[4], new SizeI(2, 2), TileFormat.Alpha8));
+        Assert.Equal(
+            "format",
+            Assert.Throws<ArgumentException>(() => PngEncoder.Encode(new byte[4], new SizeI(2, 2), TileFormat.Alpha8)).ParamName
+        );
 
     [Theory]
     [InlineData(0, 4)]
     [InlineData(4, 0)]
     [InlineData(-1, 4)]
     public void Encode_AnEmptySize_IsRefused(int width, int height) =>
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
-            PngEncoder.Encode(new byte[64], new SizeI(width, height), TileFormat.Bgra8)
+        Assert.Equal(
+            "size",
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                    PngEncoder.Encode(new byte[64], new SizeI(width, height), TileFormat.Bgra8)
+                )
+                .ParamName
         );
 
     [Fact]
     public void Encode_ABufferShorterThanTheImage_IsRefused() =>
-        Assert.Throws<ArgumentException>(() => PngEncoder.Encode(new byte[(4 * 4 * 4) - 1], new SizeI(4, 4), TileFormat.Bgra8));
+        Assert.Equal(
+            "pixels",
+            Assert.Throws<ArgumentException>(() =>
+                    PngEncoder.Encode(new byte[(4 * 4 * 4) - 1], new SizeI(4, 4), TileFormat.Bgra8)
+                )
+                .ParamName
+        );
 }

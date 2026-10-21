@@ -1,5 +1,5 @@
-using System.Runtime.ExceptionServices;
 using System.Net.Http.Json;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -53,20 +53,36 @@ public class DarkraiseAzureVisionEngine(
                 var errorText = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
                 throw new AutomationException($"Azure Vision API error: {response.StatusCode} - {errorText}");
             }
-            var ocrResponse = response.Content
-                .ReadFromJsonAsync(AzureOcrJsonContext.Default.AzureOcrResponse)
-                .GetAwaiter().GetResult();
-            if (ocrResponse is not null) words = ParseResponse(ocrResponse, scale);
+            var ocrResponse = response
+                .Content.ReadFromJsonAsync(AzureOcrJsonContext.Default.AzureOcrResponse)
+                .GetAwaiter()
+                .GetResult();
+            if (ocrResponse is not null)
+                words = ParseResponse(ocrResponse, scale);
         }
-        catch (Exception exception) { failure = ExceptionDispatchInfo.Capture(exception); }
+        catch (Exception exception)
+        {
+            failure = ExceptionDispatchInfo.Capture(exception);
+        }
 
-        try { response?.Dispose(); }
-        catch (Exception exception) { failure ??= ExceptionDispatchInfo.Capture(exception); }
-        try { request?.Dispose(); }
-        catch (Exception exception) { failure ??= ExceptionDispatchInfo.Capture(exception); }
+        try
+        {
+            response?.Dispose();
+        }
+        catch (Exception exception)
+        {
+            failure ??= ExceptionDispatchInfo.Capture(exception);
+        }
+        try
+        {
+            request?.Dispose();
+        }
+        catch (Exception exception)
+        {
+            failure ??= ExceptionDispatchInfo.Capture(exception);
+        }
         failure?.Throw();
         return words;
-
     }
 
     private static OcrWord[] ParseResponse(AzureOcrResponse ocrResponse, double scale)

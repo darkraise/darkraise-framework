@@ -18,7 +18,11 @@ internal sealed class EditorTestHost : IAsyncDisposable
 {
     private readonly DirectoryInfo _dir = Directory.CreateTempSubdirectory("darkraise-imaging-editor-host-");
 
-    public EditorTestHost(Action<FakeEditorSettingsStore>? seedSettings = null, bool showDevelop = true)
+    public EditorTestHost(
+        Action<InMemoryEditorSettingsStore>? seedSettings = null,
+        EditorFeatures features = EditorFeatures.All,
+        bool drawOperationProgress = true
+    )
     {
         seedSettings?.Invoke(Settings);
         Engine = global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
@@ -40,8 +44,11 @@ internal sealed class EditorTestHost : IAsyncDisposable
             new EditorSessionOptions
             {
                 Clipboard = new ClipboardService(ClipboardTransport, new FakeClipboardPort()),
-                DevelopPresets = showDevelop ? new DevelopPresetStore(Path.Combine(_dir.FullName, "Presets", "Develop")) : null,
-                ShowDevelop = showDevelop,
+                DevelopPresets = features.HasFlag(EditorFeatures.Develop)
+                    ? new DevelopPresetStore(Path.Combine(_dir.FullName, "Presets", "Develop"))
+                    : null,
+                Features = features,
+                DrawOperationProgress = drawOperationProgress,
             }
         );
     }
@@ -52,7 +59,7 @@ internal sealed class EditorTestHost : IAsyncDisposable
 
     public FakeEditorDocuments Documents { get; } = new();
 
-    public FakeEditorSettingsStore Settings { get; } = new();
+    public InMemoryEditorSettingsStore Settings { get; } = new();
 
     public FakeClipboardTransport ClipboardTransport { get; } = new();
 
@@ -82,6 +89,8 @@ internal sealed class EditorTestHost : IAsyncDisposable
         var workspace = new ImageEditorWorkspace(Session, registry);
         workspace.Canvas.Width = 800;
         workspace.Canvas.Height = 600;
+        // Post runs inline here, so a real analysis worker would deliver its results on the worker thread.
+        workspace.Canvas.AnalyseOnForTest = action => action();
         registry.ActiveChanged += (_, _) => workspace.ActiveDocument = registry.Active;
         Workspace = workspace;
         Workspaces.Add(workspace);

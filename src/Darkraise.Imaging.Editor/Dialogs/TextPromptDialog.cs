@@ -19,6 +19,7 @@ public sealed class TextPromptDialogViewModel : ObservableObject
 {
     private readonly Func<string, string?> _validate;
     private string _text;
+    private bool _showError;
     private IReadOnlyList<TextPromptOption> _options = [];
 
     public TextPromptDialogViewModel(string title, string label, string initial, Func<string, string?> validate)
@@ -28,9 +29,10 @@ public sealed class TextPromptDialogViewModel : ObservableObject
         Label = label;
         _validate = validate;
         _text = initial ?? "";
-        // Computed eagerly so a dialog opened with a pre-filled but invalid name (or the empty initial
-        // Rename/Save-as both start from) already reports its error before the user types anything.
         Error = _validate(_text);
+        // A pre-filled invalid name reports at once; an empty start stays quiet until the person edits it,
+        // though it still cannot be accepted.
+        _showError = _text.Length > 0;
     }
 
     public string Title { get; }
@@ -45,13 +47,18 @@ public sealed class TextPromptDialogViewModel : ObservableObject
             if (!Set(ref _text, value))
                 return;
             Error = _validate(_text);
+            _showError = true;
             Raise(nameof(Error));
+            Raise(nameof(ShownError));
             Raise(nameof(CanAccept));
         }
     }
 
     /// <summary>The validator's message, surfaced verbatim; <see langword="null"/> when the text is legal.</summary>
     public string? Error { get; private set; }
+
+    /// <summary>The message the prompt shows: <see cref="Error"/>, held back while an empty starting name is unedited.</summary>
+    public string? ShownError => _showError ? Error : null;
 
     public bool CanAccept => Error is null;
 
@@ -107,7 +114,7 @@ public static class TextPromptDialog
             FontSizeKind = FontSize.Sm,
             TextColor = ThemeColor.Destructive,
             Wrap = true,
-            Text = vm.Error ?? "",
+            Text = vm.ShownError ?? "",
         };
         var textBox = new TextBox { Text = vm.Text };
         var okButton = new Button
@@ -142,14 +149,15 @@ public static class TextPromptDialog
         footer.Add(cancelButton);
         footer.Add(okButton);
         dialog.Footer = footer;
+        dialog.DefaultButton = okButton;
 
         textBox.TextChanged += text => vm.Text = text;
         void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
         {
             switch (e.PropertyName)
             {
-                case nameof(TextPromptDialogViewModel.Error):
-                    errorLabel.Text = vm.Error ?? "";
+                case nameof(TextPromptDialogViewModel.ShownError):
+                    errorLabel.Text = vm.ShownError ?? "";
                     break;
                 case nameof(TextPromptDialogViewModel.CanAccept):
                     okButton.Enabled = vm.CanAccept;

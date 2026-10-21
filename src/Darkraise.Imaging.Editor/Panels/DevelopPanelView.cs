@@ -8,9 +8,12 @@ using Darkraise.Imaging.Formats.Dcp;
 using Darkraise.Mvvm;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.LayoutPrimitives;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Theming;
 
 namespace Darkraise.Imaging.Editor.Panels;
+
+using Color = Darkraise.Win32UI.Graphics.Color;
 
 /// <summary>
 /// Projects <see cref="DevelopPanelViewModel"/> onto the Develop group (spec §4.3): the sliders of the
@@ -43,6 +46,7 @@ public static class DevelopPanelView
     private const string CurveEditorName = "ToneCurve";
     private const string CurveChannelComboName = "CurveChannel";
     private const string HslModeComboName = "HslMode";
+    private const string PowerSwitchPrefix = "power:";
 
     /// <summary>The Properties panel's own plot size, so a curve reads the same in both places.</summary>
     private const int CurvePlotSize = 200;
@@ -57,15 +61,13 @@ public static class DevelopPanelView
     private const string CameraProfileComboName = "CameraProfile";
     private const string WhiteBalanceModeComboName = "WhiteBalanceMode";
 
-    /// <summary>The Presets group's caption, and the <see cref="Control.Name"/> its list and hint line
+    /// <summary>The Presets group's caption, and the <see cref="Control.Name"/> its grid and hint line
     /// carry so each can be found without depending on where in the column it sits.</summary>
     private const string PresetsCaption = "Presets";
-    private const string PresetListName = "PresetList";
+    private const string PresetGridName = "PresetGrid";
     private const string PresetNoticeName = "PresetNotice";
-
-    /// <summary>Tall enough to read as a list rather than a sliver on a profile with no presets in it:
-    /// an unsized <see cref="ListBox"/> measures its own (possibly zero) rows.</summary>
-    private const int PresetListHeight = 132;
+    private const string PresetEmptyName = "PresetEmpty";
+    internal const string PresetEmptyText = "No presets yet.";
 
     internal const string SaveCurrentAsText = "Save current as…";
     internal const string RenamePresetText = "Rename…";
@@ -101,6 +103,38 @@ public static class DevelopPanelView
     /// </summary>
     private static readonly ValueFormat SignedWhole = new("", 0, Signed: true);
 
+    // The tracks show what each slider does to the picture, so they are image colours, not theme tokens:
+    // a blue-to-amber Temperature track is the same in a light theme as in a dark one.
+    private static readonly IReadOnlyList<GradientStop> TemperatureTrack =
+    [
+        new(0f, Color.FromArgb(0x3D, 0x7B, 0xE0)),
+        new(0.5f, Color.FromArgb(0x9A, 0x9A, 0x9A)),
+        new(1f, Color.FromArgb(0xE8, 0xA3, 0x3D)),
+    ];
+
+    private static readonly IReadOnlyList<GradientStop> TintTrack =
+    [
+        new(0f, Color.FromArgb(0x4C, 0xB8, 0x60)),
+        new(0.5f, Color.FromArgb(0x9A, 0x9A, 0x9A)),
+        new(1f, Color.FromArgb(0xD0, 0x4E, 0xD0)),
+    ];
+
+    private static readonly IReadOnlyList<GradientStop> ToneTrack =
+    [
+        new(0f, Color.FromArgb(0x1A, 0x1A, 0x1A)),
+        new(1f, Color.FromArgb(0xE6, 0xE6, 0xE6)),
+    ];
+
+    private static readonly IReadOnlyList<GradientStop> ColourTrack =
+    [
+        new(0f, Color.FromArgb(0x80, 0x80, 0x80)),
+        new(0.5f, Color.FromArgb(0x9A, 0x8F, 0x86)),
+        new(0.62f, Color.FromArgb(0xE0, 0x48, 0x3C)),
+        new(0.74f, Color.FromArgb(0xE8, 0xC5, 0x47)),
+        new(0.86f, Color.FromArgb(0x4C, 0xB8, 0x60)),
+        new(1f, Color.FromArgb(0x3B, 0x7F, 0xE0)),
+    ];
+
     private static readonly Section[] Sections =
     [
         new(
@@ -130,7 +164,8 @@ public static class DevelopPanelView
                     (m, v) => m.TemperatureK = v,
                     // No neutral constant: a temperature is a reading, not an offset.
                     Neutral: null,
-                    new ValueFormat("K")
+                    new ValueFormat("K"),
+                    Track: TemperatureTrack
                 ),
                 new(
                     "Tint",
@@ -140,7 +175,8 @@ public static class DevelopPanelView
                     m => m.Tint,
                     (m, v) => m.Tint = v,
                     Neutral: 0,
-                    SignedWhole
+                    SignedWhole,
+                    Track: TintTrack
                 ),
             ]
         ),
@@ -155,13 +191,21 @@ public static class DevelopPanelView
                     m => m.ExposureEv,
                     (m, v) => m.ExposureEv = v,
                     Neutral: 0,
-                    new ValueFormat("", 2, Signed: true)
+                    new ValueFormat("", 2, Signed: true),
+                    Track: ToneTrack,
+                    ClippingMap: true
                 ),
                 Tone("Contrast", m => m.Contrast, (m, v) => m.Contrast = v),
-                Tone("Highlights", m => m.Highlights, (m, v) => m.Highlights = v),
-                Tone("Shadows", m => m.Shadows, (m, v) => m.Shadows = v),
-                Tone("Whites", m => m.Whites, (m, v) => m.Whites = v),
-                Tone("Blacks", m => m.Blacks, (m, v) => m.Blacks = v),
+                Tone("Highlights", m => m.Highlights, (m, v) => m.Highlights = v, ToneTrack),
+                Tone("Shadows", m => m.Shadows, (m, v) => m.Shadows = v, ToneTrack),
+                Tone("Whites", m => m.Whites, (m, v) => m.Whites = v, ToneTrack) with
+                {
+                    ClippingMap = true,
+                },
+                Tone("Blacks", m => m.Blacks, (m, v) => m.Blacks = v, ToneTrack) with
+                {
+                    ClippingMap = true,
+                },
             ]
         ),
         new(
@@ -170,8 +214,8 @@ public static class DevelopPanelView
                 Tone("Texture", m => m.Texture, (m, v) => m.Texture = v),
                 Tone("Clarity", m => m.Clarity, (m, v) => m.Clarity = v),
                 Tone("Dehaze", m => m.Dehaze, (m, v) => m.Dehaze = v),
-                Tone("Vibrance", m => m.Vibrance, (m, v) => m.Vibrance = v),
-                Tone("Saturation", m => m.Saturation, (m, v) => m.Saturation = v),
+                Tone("Vibrance", m => m.Vibrance, (m, v) => m.Vibrance = v, ColourTrack),
+                Tone("Saturation", m => m.Saturation, (m, v) => m.Saturation = v, ColourTrack),
             ]
         ),
         new(
@@ -379,13 +423,18 @@ public static class DevelopPanelView
     /// <param name="setCollapsed">Records a section opened or closed, by the same key.</param>
     /// <param name="host">The panel the develop controls are added to.</param>
     /// <param name="model">The view-model the controls read and write.</param>
+    /// <param name="showClippingMap">
+    /// Raised true while an Alt-held press on Exposure, Whites or Blacks lasts and false when it ends (spec §7.4).
+    /// Null offers no map on any slider.
+    /// </param>
     public static IDisposable Attach(
         Panel host,
         DevelopPanelViewModel model,
         DevelopPresetsViewModel presets,
         Func<string, bool> isCollapsed,
-        Action<string, bool> setCollapsed
-    ) => Attach(host, model, presets, isCollapsed, setCollapsed, readModifiers: null);
+        Action<string, bool> setCollapsed,
+        Action<bool>? showClippingMap = null
+    ) => Attach(host, model, presets, isCollapsed, setCollapsed, readModifiers: null, showClippingMap);
 
     internal static IDisposable Attach(
         Panel host,
@@ -393,7 +442,8 @@ public static class DevelopPanelView
         DevelopPresetsViewModel presets,
         Func<string, bool> isCollapsed,
         Action<string, bool> setCollapsed,
-        Func<KeyModifiers>? readModifiers
+        Func<KeyModifiers>? readModifiers,
+        Action<bool>? showClippingMap = null
     )
     {
         ArgumentNullException.ThrowIfNull(host);
@@ -401,12 +451,29 @@ public static class DevelopPanelView
         ArgumentNullException.ThrowIfNull(presets);
         ArgumentNullException.ThrowIfNull(isCollapsed);
         ArgumentNullException.ThrowIfNull(setCollapsed);
-        return new Attachment(host, model, presets, isCollapsed, setCollapsed, readModifiers);
+        return new Attachment(host, model, presets, isCollapsed, setCollapsed, readModifiers, showClippingMap);
     }
 
     internal static IEnumerable<PanelSlider> SlidersForTest(Panel host) => Descendants<PanelSlider>(host);
 
     internal static IEnumerable<Label> LabelsForTest(Panel host) => Descendants<Label>(host);
+
+    internal static Button PowerSwitchForTest(Panel host, string caption) =>
+        Descendants<Button>(host).Single(b => b.Name == PowerSwitchPrefix + caption);
+
+    /// <summary>The engine section a caption's switch stands for; Crop is geometry and has none.</summary>
+    private static DevelopSections SectionFor(string caption) =>
+        caption switch
+        {
+            WhiteBalanceCaption => DevelopSections.WhiteBalance,
+            "Tone" => DevelopSections.Tone,
+            "Presence" => DevelopSections.Presence,
+            ToneCurveCaption => DevelopSections.ToneCurve,
+            HslCaption => DevelopSections.Hsl,
+            DetailCaption => DevelopSections.Detail,
+            EffectsCaption => DevelopSections.Effects,
+            _ => DevelopSections.None,
+        };
 
     internal static PanelSlider SliderForTest(Panel host, string label) => SlidersForTest(host).Single(s => s.Name == label);
 
@@ -429,7 +496,6 @@ public static class DevelopPanelView
     internal static ComboBox HslModeComboForTest(Panel host) =>
         Descendants<ComboBox>(host).Single(c => c.Name == HslModeComboName);
 
-    /// <summary>The Presets group's row list.</summary>
     /// <summary>The capture tick-boxes as "Save current as…" would offer them, with their starting
     /// checked state. Exposed so a test can pin that Exposure is offered and starts CLEARED without
     /// driving a modal dialog, which the headless suite has no message loop for.</summary>
@@ -440,11 +506,19 @@ public static class DevelopPanelView
                 .Select(g => (g.Label, g.Group, !ClearedByDefault.HasFlag(g.Group))),
         ];
 
-    internal static ListBox PresetListForTest(Panel host) => Descendants<ListBox>(host).Single(l => l.Name == PresetListName);
+    internal static WrapPanel PresetGridForTest(Panel host) => Descendants<WrapPanel>(host).Single(w => w.Name == PresetGridName);
+
+    internal static IReadOnlyList<PresetThumbnailTile> PresetTilesForTest(Panel host) =>
+        [.. Descendants<PresetThumbnailTile>(PresetGridForTest(host))];
+
+    /// <summary>The thumbnails the grid is loading, for tests; a completed task once they are in.</summary>
+    internal static Task PresetThumbnailsForTest(IDisposable attachment) => ((Attachment)attachment).ThumbnailsLoading;
 
     /// <summary>The Presets group's hint line. Present whether or not it has anything to say — a hidden
     /// label is how "nothing to say" is rendered, so a test can assert on both states.</summary>
     internal static Label PresetNoticeForTest(Panel host) => Descendants<Label>(host).Single(l => l.Name == PresetNoticeName);
+
+    internal static Label PresetEmptyForTest(Panel host) => Descendants<Label>(host).Single(l => l.Name == PresetEmptyName);
 
     internal static ControlRow RowForTest(Panel host, string label) =>
         Descendants<ControlRow>(host).Single(r => r.Name == "row:" + label);
@@ -471,8 +545,20 @@ public static class DevelopPanelView
     private static SliderField Tone(
         string label,
         Func<DevelopPanelViewModel, double> get,
-        Action<DevelopPanelViewModel, double> set
-    ) => new(label, -DevelopPanelViewModel.ToneExtent, DevelopPanelViewModel.ToneExtent, 1, get, set, Neutral: 0, SignedWhole);
+        Action<DevelopPanelViewModel, double> set,
+        IReadOnlyList<GradientStop>? track = null
+    ) =>
+        new(
+            label,
+            -DevelopPanelViewModel.ToneExtent,
+            DevelopPanelViewModel.ToneExtent,
+            1,
+            get,
+            set,
+            Neutral: 0,
+            SignedWhole,
+            Track: track
+        );
 
     private static SliderField Split(
         string label,
@@ -505,7 +591,9 @@ public static class DevelopPanelView
         Action<DevelopPanelViewModel, double> Set,
         double? Neutral,
         ValueFormat Format,
-        SharpeningPreview Preview = SharpeningPreview.None
+        SharpeningPreview Preview = SharpeningPreview.None,
+        IReadOnlyList<GradientStop>? Track = null,
+        bool ClippingMap = false
     );
 
     /// <summary>A section's sliders, and optionally named sub-groups below them, each with its own
@@ -520,12 +608,17 @@ public static class DevelopPanelView
         private readonly DevelopPanelViewModel _model;
         private readonly DevelopPresetsViewModel _presets;
         private readonly StackPanel _root;
-        private readonly ListBox _presetList;
+        private readonly WrapPanel _presetGrid;
+        private readonly List<PresetThumbnailTile> _presetTiles = [];
+        private CancellationTokenSource? _thumbnailCts;
+        private bool _thumbnailsPending;
+        private readonly Label _presetEmpty;
         private readonly Label _presetNotice;
         private readonly PropertyChangedEventHandler _onModelChanged;
         private readonly PropertyChangedEventHandler _onPresetsChanged;
         private readonly List<Action> _unsubscribe = [];
         private readonly Func<KeyModifiers>? _readModifiers;
+        private readonly Action<bool>? _showClippingMap;
         private readonly List<(SliderField Field, PanelSlider Control)> _sliders = [];
         private readonly ComboBox? _whiteBalanceCombo;
         private readonly ComboBox? _cameraProfileCombo;
@@ -533,6 +626,7 @@ public static class DevelopPanelView
         private readonly ComboBox? _curveChannelCombo;
         private readonly ComboBox? _hslModeCombo;
         private readonly List<(CheckBox Box, Func<DevelopPanelViewModel, bool> Get)> _cropChecks = [];
+        private readonly List<(Button Button, DevelopSections Section)> _powerSwitches = [];
         private ComboBox? _aspectCombo;
 
         /// <summary>The camera-profile combo's ONE backing list -- null at index 0 for "Embedded
@@ -543,17 +637,21 @@ public static class DevelopPanelView
         private bool _isRefreshing;
         private bool _disposed;
 
+        internal Task ThumbnailsLoading { get; private set; } = Task.CompletedTask;
+
         public Attachment(
             Panel host,
             DevelopPanelViewModel model,
             DevelopPresetsViewModel presets,
             Func<string, bool> isCollapsed,
             Action<string, bool> setCollapsed,
-            Func<KeyModifiers>? readModifiers
+            Func<KeyModifiers>? readModifiers,
+            Action<bool>? showClippingMap
         )
         {
             _host = host;
             _readModifiers = readModifiers;
+            _showClippingMap = showClippingMap;
             _model = model;
             _presets = presets;
             _root = new StackPanel { Gap = StackGap.Md };
@@ -562,8 +660,24 @@ public static class DevelopPanelView
             // belongs before the individual parameters it moves. Built here rather than as a Sections[]
             // entry because that table describes rows of sliders and nothing else.
             _root.Add(Caption(PresetsCaption));
-            _presetList = BuildPresetList();
-            _root.Add(_presetList);
+            // Three across the default column (spec 6.5): 76 px tiles and the small gap fill 280 px.
+            _presetGrid = new WrapPanel
+            {
+                Name = PresetGridName,
+                HSpacing = ThemeManager.Current.SpacingSm,
+                VSpacing = ThemeManager.Current.SpacingSm,
+            };
+            _root.Add(_presetGrid);
+            // In place of the grid while it has no tiles: an empty grid reads as a blank panel rather
+            // than as nothing saved yet.
+            _presetEmpty = new Label
+            {
+                Name = PresetEmptyName,
+                Text = PresetEmptyText,
+                FontSizeKind = FontSize.Sm,
+                TextColor = ThemeColor.Muted,
+            };
+            _root.Add(_presetEmpty);
             _presetNotice = new Label
             {
                 Name = PresetNoticeName,
@@ -621,7 +735,10 @@ public static class DevelopPanelView
                     Title = section.Caption,
                     Content = body,
                     IsOpen = !isCollapsed(key),
+                    HeaderStyle = CollapsibleHeaderStyle.Caps,
                 };
+                if (SectionFor(section.Caption) is var switched and not DevelopSections.None)
+                    collapsible.HeaderActions = BuildPowerSwitch(section.Caption, switched);
                 void OnOpenChanged(bool open) => setCollapsed(key, !open);
                 collapsible.OpenChanged += OnOpenChanged;
                 _unsubscribe.Add(() => collapsible.OpenChanged -= OnOpenChanged);
@@ -630,11 +747,22 @@ public static class DevelopPanelView
             // Reset and Edit in Editor are on the options bar beside the view switch (v0.32, D82): the
             // panel scrolls as one column, and the button that ends the session must never need a scroll.
 
+            void RepaintPowerSwitches()
+            {
+                foreach (var (power, section) in _powerSwitches)
+                    PaintPower(power, section);
+            }
+
+            ThemeManager.TokensChanged += RepaintPowerSwitches;
+            _unsubscribe.Add(() => ThemeManager.TokensChanged -= RepaintPowerSwitches);
+
             _onModelChanged = OnModelPropertyChanged;
             _model.PropertyChanged += _onModelChanged;
             _onPresetsChanged = OnPresetsPropertyChanged;
             _presets.PropertyChanged += _onPresetsChanged;
             _host.Add(_root);
+            if (IsShown())
+                StartThumbnails();
         }
 
         public void Dispose()
@@ -642,11 +770,17 @@ public static class DevelopPanelView
             if (_disposed)
                 return;
             _disposed = true;
+            _thumbnailCts?.Cancel();
+            _thumbnailCts?.Dispose();
+            _thumbnailCts = null;
             _model.PropertyChanged -= _onModelChanged;
             _presets.PropertyChanged -= _onPresetsChanged;
             // A press still showing a Sharpening preview as the panel goes away has no subscriber left to end it.
-            if (_sliders.Any(s => s.Control.IsPreviewing))
+            if (_sliders.Any(s => s.Control.IsPreviewing && s.Control.Preview != SharpeningPreview.None))
                 _model.SetPreview(SharpeningPreview.None);
+            // Likewise a press still showing the clipping map: the canvas would keep the map with nobody to end it.
+            if (_sliders.Any(s => s.Control.IsPreviewing && s.Control.ShowsClippingMap))
+                _showClippingMap?.Invoke(false);
             foreach (var undo in _unsubscribe)
                 undo();
             _unsubscribe.Clear();
@@ -655,41 +789,72 @@ public static class DevelopPanelView
         }
 
         /// <summary>
-        /// The row list. <see cref="ListBox.HoveredIndexChanged"/> is the ONE hover seam: the framework
-        /// collapses the pointer leaving the control, moving past the last row and moving onto the
-        /// scrollbar onto a single <c>-1</c>, so this view needs no leave path of its own and cannot
-        /// leave a preview standing by missing one of the three.
+        /// One preset's tile. Hover previews and leaving restores, as the list's rows did; a click applies;
+        /// the row menu is the tile's <see cref="Control.ContextMenu"/>, which a right-click opens and Shift+F10
+        /// reaches from the keyboard. Every handler is guarded on <see cref="_disposed"/>: a tile still under
+        /// the pointer as the panel goes must not post into a session the person has left.
         /// </summary>
-        private ListBox BuildPresetList()
+        private PresetThumbnailTile BuildPresetTile(int index)
         {
-            var list = new ListBox
+            var tile = new PresetThumbnailTile
             {
-                Name = PresetListName,
-                SelectionMode = ListSelectionMode.One,
-                ActivateOnClick = true,
-                Height = PresetListHeight,
+                Caption = _presets.Presets[index].Name,
+                Width = EditorMetrics.PresetTileLargeW,
+                ContextMenu = BuildPresetMenu(index),
             };
-
-            void OnHovered(int index)
+            tile.MouseEntered += () =>
             {
-                if (index < 0)
-                    _presets.HoverLeave();
-                else
+                if (!_disposed)
                     _presets.HoverEnter(index);
-            }
-
-            void OnActivated(int index) => _presets.Apply(index);
-
-            list.HoveredIndexChanged += OnHovered;
-            list.ItemActivated += OnActivated;
-            list.ItemContextMenu = BuildPresetMenu;
-            _unsubscribe.Add(() =>
+            };
+            tile.MouseExited += () =>
             {
-                list.HoveredIndexChanged -= OnHovered;
-                list.ItemActivated -= OnActivated;
-                list.ItemContextMenu = null;
-            });
-            return list;
+                if (!_disposed)
+                    _presets.HoverLeave();
+            };
+            tile.Click += () =>
+            {
+                if (!_disposed)
+                    _presets.Apply(index);
+            };
+            tile.RightClicked += () =>
+            {
+                if (!_disposed)
+                    tile.ContextMenu?.ShowAtControl(tile);
+            };
+            tile.Painting += StartThumbnails;
+            return tile;
+        }
+
+        private async Task LoadThumbnailsAsync(PresetThumbnailTile[] tiles, CancellationToken ct)
+        {
+            bool reported = false;
+            for (int i = 0; i < tiles.Length; i++)
+            {
+                try
+                {
+                    var picture = await _presets.ThumbnailAsync(i, EditorMetrics.PresetThumbRender, ct).ConfigureAwait(true);
+                    if (ct.IsCancellationRequested)
+                        return;
+                    tiles[i].Thumbnail = picture;
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    // The grid was rebuilt or the panel went away; these pictures belong to nobody now.
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    // ThumbnailAsync is expression-bodied, so a throw from building the request surfaces at
+                    // the call, not the await. That tile stays blank and the others still load; the host hears of
+                    // the first failure only, since a renderer that fails for one preset usually fails for all.
+                    if (!reported)
+                    {
+                        reported = true;
+                        _presets.ReportThumbnailFailure(i, ex);
+                    }
+                }
+            }
         }
 
         private ContextMenu? BuildPresetMenu(int index)
@@ -773,15 +938,66 @@ public static class DevelopPanelView
             return null;
         }
 
-        private void OnPresetsPropertyChanged(object? sender, PropertyChangedEventArgs e) => RefreshPresets();
+        // A Notice-only change must not touch the tiles: Apply sets the notice from inside a tile's own
+        // Click, and rebuilding there would drop the clicked tile's focus and re-render every thumbnail.
+        private void OnPresetsPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(DevelopPresetsViewModel.Presets))
+                RefreshPresets();
+            if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(DevelopPresetsViewModel.Notice))
+                RefreshNotice();
+        }
 
         private void RefreshPresets()
         {
-            _presetList.Items.Clear();
-            foreach (var preset in _presets.Presets)
-                _presetList.Items.Add(preset.Name);
-            _presetList.RefreshItems();
+            _thumbnailCts?.Cancel();
+            _thumbnailCts?.Dispose();
+            _thumbnailCts = new CancellationTokenSource();
+            foreach (var old in _presetGrid.Children.ToList())
+                _presetGrid.Remove(old);
+            _presetTiles.Clear();
+            for (int i = 0; i < _presets.Presets.Count; i++)
+            {
+                var tile = BuildPresetTile(i);
+                _presetGrid.Add(tile);
+                _presetTiles.Add(tile);
+            }
+            bool anyPreset = _presetTiles.Count > 0;
+            _presetGrid.Visible = anyPreset;
+            _presetEmpty.Visible = !anyPreset;
 
+            RefreshNotice();
+
+            // A grid nobody can see renders nothing: the load waits until it is on screen, which a tile's first paint
+            // also shows, so a collapsed, hidden or folded-away Develop panel costs no renders.
+            ThumbnailsLoading = Task.CompletedTask;
+            _thumbnailsPending = _presetTiles.Count > 0;
+            if (IsShown())
+                StartThumbnails();
+        }
+
+        private void StartThumbnails()
+        {
+            if (!_thumbnailsPending || _disposed || _thumbnailCts is not { } cts)
+                return;
+            _thumbnailsPending = false;
+            ThumbnailsLoading = LoadThumbnailsAsync([.. _presetTiles], cts.Token);
+        }
+
+        // On screen only once the panel is in its host and every control above the grid is visible: a collapsed group
+        // hides its content, and a hidden column or view hides the group.
+        private bool IsShown()
+        {
+            if (_root.Parent is null)
+                return false;
+            for (Control? control = _presetGrid; control is not null; control = control.Parent)
+                if (!control.Visible)
+                    return false;
+            return true;
+        }
+
+        private void RefreshNotice()
+        {
             // Hidden rather than blank when there is nothing to say: an empty line still takes the
             // group's gap, which reads as a missing message rather than as no message.
             _presetNotice.Text = _presets.Notice ?? "";
@@ -807,7 +1023,10 @@ public static class DevelopPanelView
                 Step = field.Step,
                 Value = field.Get(_model),
                 FillOrigin = field.Neutral,
+                TrackStops = field.Track,
+                ShowOriginNotch = field.Neutral is not null,
                 Preview = field.Preview,
+                ShowsClippingMap = field.ClippingMap && _showClippingMap is not null,
                 ReadModifiers = _readModifiers ?? (() => CanvasControl.Modifiers.Current),
             };
 
@@ -829,7 +1048,7 @@ public static class DevelopPanelView
             // Built before OnChanged subscribes, so the row's own slider-to-field sync runs first. The other
             // way round, a clamp written back inside OnChanged is followed by that sync with the stale value,
             // and the two write each other back without end.
-            var row = ControlRow.ForSlider(field.Label, slider, field.Format);
+            var row = ControlRow.ForSliderWithPlainValue(field.Label, slider, field.Format);
             slider.ValueChanged += OnChanged;
             _unsubscribe.Add(() => slider.ValueChanged -= OnChanged);
             _sliders.Add((field, slider));
@@ -841,6 +1060,11 @@ public static class DevelopPanelView
                 slider.PreviewEnded += OnPreviewEnded;
                 _unsubscribe.Add(() => slider.PreviewStarted -= OnPreviewStarted);
                 _unsubscribe.Add(() => slider.PreviewEnded -= OnPreviewEnded);
+            }
+            if (slider.ShowsClippingMap && _showClippingMap is { } showMap)
+            {
+                slider.ClippingMapChanged += showMap;
+                _unsubscribe.Add(() => slider.ClippingMapChanged -= showMap);
             }
             return row;
         }
@@ -1020,6 +1244,28 @@ public static class DevelopPanelView
             return controls;
         }
 
+        private Button BuildPowerSwitch(string caption, DevelopSections section)
+        {
+            var power = new Button
+            {
+                Name = PowerSwitchPrefix + caption,
+                Icon = IconKind.Power,
+                Variant = ButtonVariant.Ghost,
+                Width = EditorMetrics.SmallIconButton,
+                Height = EditorMetrics.SmallIconButton,
+                IconSize = EditorMetrics.SmallGlyph,
+                Command = new RelayCommand(() => _model.SetSectionEnabled(section, !_model.IsSectionEnabled(section))),
+            };
+            PaintPower(power, section);
+            _powerSwitches.Add((power, section));
+            return power;
+        }
+
+        // On: the ghost button's own foreground, which follows the theme. Off: the subtle foreground, so a
+        // switched-off section reads as dormant at a glance down the column.
+        private void PaintPower(Button power, DevelopSections section) =>
+            power.IconColor = _model.IsSectionEnabled(section) ? null : ThemeManager.Current.ForegroundSubtle;
+
         private CheckBox CropCheck(string name, Func<DevelopPanelViewModel, bool> get, Action<DevelopPanelViewModel, bool> set)
         {
             var box = new CheckBox
@@ -1088,6 +1334,8 @@ public static class DevelopPanelView
                     box.IsChecked = get(_model);
                 if (_aspectCombo is { } aspect)
                     aspect.SelectedIndex = (int)_model.CropAspect;
+                foreach (var (power, section) in _powerSwitches)
+                    PaintPower(power, section);
             }
             finally
             {

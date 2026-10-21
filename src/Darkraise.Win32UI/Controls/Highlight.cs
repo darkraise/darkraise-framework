@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Controls;
 
+using Darkraise.Text.Matching;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -45,6 +46,22 @@ public class Highlight : Control
         }
     }
 
+    private IReadOnlyList<MatchSpan>? _ranges;
+
+    /// <summary>
+    /// Explicit matched runs, for fuzzy matches that are not one contiguous substring. When set it
+    /// overrides <see cref="Query"/>.
+    /// </summary>
+    public IReadOnlyList<MatchSpan>? Ranges
+    {
+        get => _ranges;
+        set
+        {
+            _ranges = value;
+            Invalidate();
+        }
+    }
+
     protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
@@ -52,61 +69,14 @@ public class Highlight : Control
         if (string.IsNullOrEmpty(Text))
             return;
 
-        int idx = string.IsNullOrEmpty(Query) ? -1 : Text.IndexOf(Query, System.StringComparison.OrdinalIgnoreCase);
-        if (idx < 0)
-        {
-            // No match — paint the whole string in a single run.
-            DrawRun(ctx, Text, Tokens.Foreground, contentArea.X, contentArea);
-            return;
-        }
-
-        // Split into three runs (before / match / after) painted left-to-right, each
-        // ONCE, so the match shares the exact font of the surrounding text and is set
-        // apart only by the accent colour + pill. Drawing the full text and overlaying
-        // the match on top instead misaligns the two (an isolated substring measurement
-        // never matches its advance inside the full-string layout), so the offset glyphs
-        // ghost and read as a different font. Measure with the same context that draws so
-        // the runs abut cleanly. Multiple-match highlighting is deferred — typical search
-        // UIs only highlight the best match per row.
-        var before = Text[..idx];
-        var match = Text.Substring(idx, Query.Length);
-        var after = Text[(idx + Query.Length)..];
-
-        float x = contentArea.X;
-        if (before.Length > 0)
-        {
-            DrawRun(ctx, before, Tokens.Foreground, x, contentArea);
-            x += ThemeRenderer.MeasureText(ctx, before, Tokens.FontSizeMd).Width;
-        }
-
-        var (matchW, matchH) = ThemeRenderer.MeasureText(ctx, match, Tokens.FontSizeMd);
-        float midY = contentArea.Y + (contentArea.Height - matchH) / 2f;
-        ctx.FillRoundedRect(x - 2, midY, matchW + 4, matchH, Tokens.RadiusSm, Tokens.HighlightFill);
-        DrawRun(ctx, match, Tokens.Primary.Base, x, contentArea);
-        x += matchW;
-
-        if (after.Length > 0)
-            DrawRun(ctx, after, Tokens.Foreground, x, contentArea);
+        IReadOnlyList<MatchSpan> spans = Ranges ?? QuerySpans();
+        HighlightPainter.Paint(ctx, Text, spans, contentArea, Tokens.Foreground, Tokens.Primary.Base, Tokens.FontSizeMd);
     }
 
-    private static void DrawRun(IDrawingContext ctx, string text, Color color, float x, Rectangle contentArea)
+    private IReadOnlyList<MatchSpan> QuerySpans()
     {
-        float w = contentArea.X + contentArea.Width - x;
-        if (w <= 0)
-            return;
-        ctx.DrawText(
-            text,
-            Tokens.FontFamily,
-            Tokens.FontSizeMd,
-            fontStyle: 0,
-            color,
-            x,
-            contentArea.Y,
-            w,
-            contentArea.Height,
-            hAlign: 0,
-            vAlign: 1
-        );
+        int idx = string.IsNullOrEmpty(Query) ? -1 : Text.IndexOf(Query, System.StringComparison.OrdinalIgnoreCase);
+        return idx < 0 ? [] : [new MatchSpan(idx, Query.Length)];
     }
 
     public override Layout.Size MeasureOverride(Layout.Size available)

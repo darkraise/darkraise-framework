@@ -539,6 +539,7 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
             _showBorder = value;
             InvalidateBoxStyle(animate: false);
             Invalidate();
+            RequestHostLayout();
         }
     }
 
@@ -849,17 +850,21 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
         EnsureTokens();
 
         int gutterW = GutterWidth();
-        int desiredW = gutterW + TextLeftPad + (int)Math.Ceiling(_maxLineCols * _charWidth) + ScrollbarSize + BorderW * 2;
-        int desiredH = VisibleRowCount() * _lineHeight + TopPad + BottomPad + BorderW * 2;
+        var desired = InflateByBoxInsets(
+            new Size(
+                gutterW + TextLeftPad + (int)Math.Ceiling(_maxLineCols * _charWidth) + ScrollbarSize,
+                VisibleRowCount() * _lineHeight + TopPad + BottomPad
+            )
+        );
 
         int w =
             HasExplicitWidth ? AuthoredWidth
-            : available.Width is > 0 and < int.MaxValue / 2 ? Math.Min(desiredW, available.Width)
-            : desiredW;
+            : available.Width is > 0 and < int.MaxValue / 2 ? Math.Min(desired.Width, available.Width)
+            : desired.Width;
         int h =
             HasExplicitHeight ? AuthoredHeight
-            : available.Height is > 0 and < int.MaxValue / 2 ? Math.Min(desiredH, available.Height)
-            : desiredH;
+            : available.Height is > 0 and < int.MaxValue / 2 ? Math.Min(desired.Height, available.Height)
+            : desired.Height;
         return new Size(w, h);
     }
 
@@ -870,8 +875,6 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
         int digits = Math.Max(2, _document.LineCount.ToString(CultureInfo.CurrentCulture).Length);
         return (int)Math.Ceiling(digits * _charWidth) + GutterLeftPad + GutterRightPad;
     }
-
-    private Rectangle InnerBox() => new(BorderW, BorderW, Math.Max(0, Width - BorderW * 2), Math.Max(0, Height - BorderW * 2));
 
     private static bool Contains(Rectangle r, int x, int y) => x >= r.X && x < r.X + r.Width && y >= r.Y && y < r.Y + r.Height;
 

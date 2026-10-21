@@ -27,6 +27,22 @@ internal static partial class NativeMethods
     internal const uint NIIF_INFO = 0x00000001;
     internal const uint NIIF_WARNING = 0x00000002;
     internal const uint NIIF_ERROR = 0x00000003;
+
+    // Icon extraction - shell32.dll
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    internal static extern uint ExtractIconExW(
+        string lpszFile,
+        int nIconIndex,
+        nint[]? phiconLarge,
+        nint[]? phiconSmall,
+        uint nIcons
+    );
+
+    [DllImport("shell32.dll")]
+    internal static extern int SHGetKnownFolderPath(ref Guid rfid, uint dwFlags, nint hToken, out nint ppszPath);
+
+    // Tray icon callback messages
+    internal const uint NIN_SELECT = 0x0400; // WM_USER
 }
 
 /// <summary>
@@ -51,4 +67,9 @@ internal unsafe struct NOTIFYICONDATAW
     public uint dwInfoFlags;
     public Guid guidItem;
     public IntPtr hBalloonIcon;
+}
+
+internal static class KnownFolderIds
+{
+    public static Guid Downloads = new("374DE290-123F-4565-9164-39C4925E467B");
 }

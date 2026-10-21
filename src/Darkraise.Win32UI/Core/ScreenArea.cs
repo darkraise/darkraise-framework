@@ -6,7 +6,7 @@ namespace Darkraise.Win32UI.Core;
 /// Resolves the usable area of the primary monitor — the work area, which excludes any docked
 /// taskbar or app bar — for placing top-level windows that must clear the taskbar (screen-scoped
 /// notification banners, dialogs centered without an owner). Bounds are in physical screen pixels,
-/// the same space <see cref="NativeMethods.GetMonitorInfo"/> and <c>SM_CXSCREEN</c>/<c>SM_CYSCREEN</c>
+/// the same space <see cref="NativeMethods.GetMonitorInfo(nint, ref MONITORINFO)"/> and <c>SM_CXSCREEN</c>/<c>SM_CYSCREEN</c>
 /// already use — callers must not run the result through <see cref="DpiUtil.ToPhysical(int, float)"/>.
 /// </summary>
 internal static class ScreenArea

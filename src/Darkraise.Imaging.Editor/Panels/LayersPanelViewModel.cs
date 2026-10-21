@@ -11,6 +11,14 @@ using Darkraise.Win32UI.Controls;
 
 namespace Darkraise.Imaging.Editor.Panels;
 
+/// <summary>The Layers panel's row and thumbnail size (spec §6.3): 24, 30 or 48 px rows.</summary>
+public enum LayerThumbnailSize
+{
+    Small,
+    Medium,
+    Large,
+}
+
 /// <summary>
 /// The headless half of the Layers panel (FR-UI-05): row list, selection, and the mapping from panel
 /// gestures to engine commands. Every decision the panel makes is taken by a planner in
@@ -19,8 +27,7 @@ namespace Darkraise.Imaging.Editor.Panels;
 /// </summary>
 public sealed class LayersPanelViewModel : ObservableObject, IDisposable
 {
-    /// <summary>2x LayersPanelView.GlyphSize (16px), so the on-screen square has supersampling headroom.</summary>
-    private const int ThumbnailMaxSize = 32;
+    private int _thumbnailMaxSize = EditorMetrics.ThumbRenderSmall;
 
     private readonly ILayerTreeSource _tree;
     private readonly ILayerEditPort _edit;
@@ -32,6 +39,7 @@ public sealed class LayersPanelViewModel : ObservableObject, IDisposable
     private readonly LayerOpacityScrubBinder? _scrub;
     private readonly LayerThumbnailQueue? _thumbnails;
     private readonly ObservableCollection<LayerRowModel> _rows = [];
+    private Dictionary<LayerId, int> _childCounts = [];
     private readonly List<LayerId> _selected = [];
 
     // The ContentVersion each row was last asked for a thumbnail at, so a reproject caused by a
@@ -70,7 +78,7 @@ public sealed class LayersPanelViewModel : ObservableObject, IDisposable
         {
             _thumbnails = new LayerThumbnailQueue(
                 thumbnailRenderer,
-                ThumbnailMaxSize,
+                _thumbnailMaxSize,
                 thumbnailSchedule ?? ScheduleOffThreadPool,
                 thumbnailPost
             );
@@ -139,6 +147,42 @@ public sealed class LayersPanelViewModel : ObservableObject, IDisposable
 
     public ReadOnlyObservableCollection<LayerRowModel> Rows { get; }
 
+    /// <summary>How many rows sit directly under <paramref name="group"/>: counted once per refresh, not per paint.</summary>
+    internal int ChildCountOf(LayerId group) => _childCounts.GetValueOrDefault(group);
+
+    /// <summary>
+    /// The long edge a thumbnail renders at for <paramref name="size"/>: twice the small and medium boxes' long edge
+    /// for supersampling headroom, and twice again for the large box.
+    /// </summary>
+    public static int ThumbnailMaxSizeFor(LayerThumbnailSize size) =>
+        size == LayerThumbnailSize.Large ? EditorMetrics.ThumbRenderLarge : EditorMetrics.ThumbRenderSmall;
+
+    /// <summary>
+    /// The long edge thumbnails render at. Changing it re-renders every row and mask: the engine caches thumbnails by
+    /// size, so nothing already rendered can be reused (spec §6.3 accepts the cost).
+    /// </summary>
+    public int ThumbnailMaxSize
+    {
+        get => _thumbnailMaxSize;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            if (_thumbnailMaxSize == value)
+                return;
+            _thumbnailMaxSize = value;
+            if (_thumbnails is null)
+                return;
+            _thumbnails.MaxSize = value;
+            foreach (var row in _rows)
+            {
+                _thumbnails.Request(new ThumbnailRequest(row.Id, Mask: false));
+                if (row.Info.HasMask)
+                    _thumbnails.Request(new ThumbnailRequest(row.Id, Mask: true));
+                _requestedVersions[row.Id] = row.Info.ContentVersion;
+            }
+        }
+    }
+
     /// <summary>A snapshot: handing out the live list would mutate under whoever captured it.</summary>
     public IReadOnlyList<LayerId> SelectedIds => [.. _selected];
 
@@ -157,6 +201,9 @@ public sealed class LayersPanelViewModel : ObservableObject, IDisposable
     /// about to drop out of Rows on the next Refresh rather than needing a visible per-row error state.
     /// </summary>
     public int ThumbnailFailureCount => _thumbnails?.FailureCount ?? 0;
+
+    /// <summary>Whether this view-model renders layer thumbnails: false when it was built without a renderer.</summary>
+    internal bool RendersThumbnails => _thumbnails is not null;
 
     public void Select(LayerId id, bool additive)
     {
@@ -664,6 +711,10 @@ public sealed class LayersPanelViewModel : ObservableObject, IDisposable
     private void Refresh()
     {
         var rows = _tree.Rows;
+        var childCounts = new Dictionary<LayerId, int>();
+        foreach (var row in rows)
+            childCounts[row.ParentId] = childCounts.GetValueOrDefault(row.ParentId) + 1;
+        _childCounts = childCounts;
         // Read before the rows below are reconciled: what is new is what the panel had not seen.
         var known = _rows.Select(r => r.Id).ToHashSet();
         var added = rows.Where(r => !known.Contains(r.Id)).Select(r => r.Id).ToList();

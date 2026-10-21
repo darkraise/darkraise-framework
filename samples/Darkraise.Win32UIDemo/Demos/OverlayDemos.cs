@@ -62,6 +62,16 @@ internal static class OverlayDemos
                     BuildLargeListDropdownMenu()
                 )
         );
+        yield return new Entry(
+            "CommandPalette",
+            IconKind.Command,
+            () =>
+                Page(
+                    "CommandPalette",
+                    "A Ctrl+K overlay that fuzzy-filters commands and files into a grouped, keyboard-driven list.",
+                    BuildCommandPalette()
+                )
+        );
     }
 
     private sealed class RelayCommand(Action execute) : ICommand
@@ -259,6 +269,47 @@ internal static class OverlayDemos
             )
         );
 
+        stack.Add(
+            Section(
+                "Rich tooltip",
+                """
+                var brush = new Button { Icon = IconKind.Brush, Variant = ButtonVariant.Ghost };
+                RichTooltip.Attach(brush, "Brush", "B", "Paints strokes with the foreground color.");
+
+                var heal = new Button { Icon = IconKind.Bandage, Variant = ButtonVariant.Ghost };
+                RichTooltip.Attach(
+                    heal,
+                    "Healing Brush",
+                    "J",
+                    "Blends sampled texture into the target.",
+                    new Icon { Kind = IconKind.Bandage, IconSize = 32 }
+                );
+                // A title longer than the width wraps; the shortcut chip stays beside it.
+                var spot = new Button { Icon = IconKind.Bandage, Variant = ButtonVariant.Ghost };
+                RichTooltip.Attach(spot, "Healing Brush that blends sampled texture into the target area", "J");
+                // Same 500 ms dwell and cursor anchoring as a plain Tooltip; 264 px wide.
+                """,
+                WrapRow(
+                    RichTipButton(IconKind.Brush, "Brush", "B", "Paints strokes with the foreground color.", null),
+                    RichTipButton(
+                        IconKind.Bandage,
+                        "Healing Brush",
+                        "J",
+                        "Blends sampled texture into the target.",
+                        new Icon { Kind = IconKind.Bandage, IconSize = 32 }
+                    ),
+                    RichTipButton(IconKind.Move, "Move", null, null, null),
+                    RichTipButton(
+                        IconKind.Bandage,
+                        "Healing Brush that blends sampled texture into the target area",
+                        "J",
+                        null,
+                        null
+                    )
+                )
+            )
+        );
+
         return stack;
     }
 
@@ -282,6 +333,20 @@ internal static class OverlayDemos
         if (delay is { } d)
             tip.OpenDelay = d;
         return target;
+    }
+
+    private static Control RichTipButton(
+        IconKind icon,
+        string title,
+        string? shortcut,
+        string? description,
+        Control? illustration
+    )
+    {
+        var button = new Button { Icon = icon, Variant = ButtonVariant.Ghost };
+        // The tooltip stays alive through the button's hover subscriptions, as AttachTooltip's does.
+        _ = RichTooltip.Attach(button, title, shortcut, description, illustration);
+        return button;
     }
 
     // ── HoverCard ──
@@ -920,6 +985,25 @@ internal static class OverlayDemos
 
         stack.Add(
             Section(
+                "Taller than the screen (2,000 items)",
+                """
+                var menu = new ContextMenu();
+                for (int i = 1; i <= 2000; i++)
+                {
+                    if (i > 1 && i % 50 == 1)
+                        menu.Items.Add(MenuItem.Separator());
+                    menu.Items.Add(new MenuItem { Text = $"Item {i}", Command = pickCommand });
+                }
+                // The menu stops at the screen's work area and scrolls: the wheel, the
+                // scrollbar, the arrow keys, Home / End and type-ahead reach every row.
+                menu.Show(IntPtr.Zero, region);
+                """,
+                BuildTallContextRegion()
+            )
+        );
+
+        stack.Add(
+            Section(
                 "In context (canvas)",
                 """
                 var menu = new ContextMenu();
@@ -1060,6 +1144,25 @@ internal static class OverlayDemos
             }
         );
 
+        return ContextRegionFor(menu, text, surface);
+    }
+
+    /// <summary>A 2,000-row context menu, far taller than any screen, so the cap and the scrolling can be tried (XP-151).</summary>
+    private static Control BuildTallContextRegion()
+    {
+        var menu = new ContextMenu();
+        var pick = new RelayCommand(() => { });
+        for (int i = 1; i <= 2000; i++)
+        {
+            if (i > 1 && i % 50 == 1)
+                menu.Items.Add(MenuItem.Separator());
+            menu.Items.Add(new MenuItem { Text = $"Item {i}", Command = pick });
+        }
+        return ContextRegionFor(menu, "Right-click inside this region to open a 2,000-item menu.", SurfaceLevel.Surface1);
+    }
+
+    private static Control ContextRegionFor(ContextMenu menu, string text, SurfaceLevel surface)
+    {
         var region = new ContextRegion(menu)
         {
             Surface = surface,
@@ -1473,5 +1576,126 @@ internal static class OverlayDemos
         for (int i = 1; i <= count; i++)
             dm.AddItem($"Item {i}", () => { });
         return target;
+    }
+
+    // ── CommandPalette ──
+
+    private sealed class DemoSource(string? prefix, string title, string placeholder, int delayMs, CommandPaletteItem[] items)
+        : ICommandPaletteSource
+    {
+        public string? Prefix => prefix;
+        public string Title => title;
+        public string Placeholder => placeholder;
+
+        public async Task<IReadOnlyList<CommandPaletteItem>> GetItemsAsync(CancellationToken cancellationToken = default)
+        {
+            if (delayMs > 0)
+                await Task.Delay(delayMs, cancellationToken);
+            return items;
+        }
+    }
+
+    private static Control BuildCommandPalette()
+    {
+        var last = new Label { Text = "Nothing chosen yet", TextColor = ThemeColor.Muted };
+        CommandPaletteItem Command(string label, string group, string? shortcut = null) =>
+            new(label)
+            {
+                Group = group,
+                Shortcut = shortcut,
+                Invoke = () => last.Text = $"Ran: {label}",
+            };
+        CommandPaletteItem File(string name, string folder) =>
+            new(name)
+            {
+                Detail = folder,
+                Icon = IconKind.FileText,
+                Invoke = () => last.Text = $"Opened: {name}",
+            };
+
+        var commands = new DemoSource(
+            ">",
+            "Commands",
+            "Type a command",
+            0,
+            [
+                Command("Save", "File", "Ctrl+S"),
+                Command("Save all", "File", "Ctrl+K S"),
+                Command("Close editor", "File", "Ctrl+W"),
+                Command("Toggle theme", "View"),
+                Command("Go to definition", "Go", "F12"),
+                Command("Open settings", "Preferences", "Ctrl+,"),
+            ]
+        );
+        var files = new DemoSource(
+            null,
+            "Files",
+            "Search files by name (type > for commands)",
+            300,
+            [
+                File("Breadcrumb.cs", "src/Darkraise.Win32UI/Controls"),
+                File("CommandPalette.cs", "src/Darkraise.Win32UI/Controls"),
+                File("FuzzyMatcher.cs", "src/Darkraise/Text/Matching"),
+                File("README.md", "docs/win32ui/design"),
+            ]
+        );
+        var palette = new CommandPalette();
+        palette.Sources.Add(files);
+        palette.Sources.Add(commands);
+
+        var open = new Button { Text = "Open command palette", Icon = IconKind.Command };
+        open.Click += () =>
+        {
+            if (Window.MainWindow is { } window)
+                palette.Open(window);
+        };
+        var openCommands = new Button { Text = "Open in command mode", Variant = ButtonVariant.Secondary };
+        openCommands.Click += () =>
+        {
+            if (Window.MainWindow is { } window)
+                palette.Open(window, ">");
+        };
+
+        var page = new PalettePage(palette) { Gap = LPC.StackGap.Lg };
+        page.Add(
+            Section(
+                "Files by default, commands after >",
+                """
+                var palette = new CommandPalette();
+                palette.Sources.Add(filesSource);     // Prefix null: the default
+                palette.Sources.Add(commandsSource);  // Prefix ">"
+                palette.Open(window);                 // from the app's own Ctrl+K
+                palette.Open(window, ">");            // from its Ctrl+Shift+P
+                """,
+                Row(open, openCommands, last)
+            )
+        );
+        return page;
+    }
+
+    /// <summary>Lets <c>tools/capture.sh --state files,commands</c> capture the open palette.</summary>
+    private sealed class PalettePage(CommandPalette palette) : LPC.StackPanel, ICaptureStates
+    {
+        public IReadOnlyList<string> States { get; } = ["page", "files", "commands"];
+
+        public async Task EnterAsync(string state)
+        {
+            palette.Close();
+            if (state != "page" && Window.MainWindow is { } window)
+                palette.Open(window, state == "commands" ? ">sa" : null);
+            await Task.Delay(400);
+        }
+
+        public Task LeaveAsync()
+        {
+            palette.Close();
+            return Task.CompletedTask;
+        }
+
+        protected override void OnDisposing()
+        {
+            palette.Dispose();
+            base.OnDisposing();
+        }
     }
 }

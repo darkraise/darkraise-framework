@@ -52,6 +52,16 @@ internal static class LayoutPrimitiveDemos
                     BuildLabel()
                 )
         );
+        yield return new Entry(
+            "Margins & padding",
+            IconKind.SquareDashed,
+            () =>
+                Page(
+                    "Margins & padding",
+                    "Child margins in every layout, and a content-sized control's own padding and border in its measure.",
+                    BuildMarginsAndPadding()
+                )
+        );
     }
 
     private static Control BuildLabel()
@@ -1313,5 +1323,191 @@ internal static class LayoutPrimitiveDemos
         bar.Add(new Button { Text = "Download", Variant = ButtonVariant.Primary });
         card.Add(bar);
         return card;
+    }
+
+    private static Control BuildMarginsAndPadding()
+    {
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
+
+        stack.Add(
+            Section(
+                "DockPanel — docked and fill children with margins",
+                """
+                var dp = new DockPanel { Width = 520, Height = 180, Surface = SurfaceLevel.Surface1, ShowBorder = true };
+                top.Margin = new Margin(8);             dp.Add(top);  dp.SetDock(top, DockPosition.Top);
+                left.Margin = new Margin(8, 0, 8, 8);   dp.Add(left); dp.SetDock(left, DockPosition.Left);
+                fill.Margin = new Margin(0, 0, 8, 8);   dp.Add(fill); // the last child fills
+                """,
+                BuildMarginDock()
+            )
+        );
+        stack.Add(
+            Section(
+                "GridPanel — cell children with margins",
+                """
+                var g = new GridPanel { Width = 520, Height = 110, Surface = SurfaceLevel.Surface1, ShowBorder = true };
+                g.AddColumn(GridDefinition.Star()); g.AddColumn(GridDefinition.Star()); g.AddRow(GridDefinition.Star());
+                a.Margin = new Margin(8);      g.Add(a); g.SetCell(a, 0, 0);
+                b.Margin = new Margin(16, 8);  g.Add(b); g.SetCell(b, 0, 1);
+                """,
+                BuildMarginGrid()
+            )
+        );
+        stack.Add(
+            Section(
+                "CanvasLayout — anchored children with margins",
+                """
+                var canvas = new CanvasLayout();
+                var host = new Panel { Width = 520, Height = 130, Layout = canvas };
+                pinned.Margin = new Margin(12); host.Add(pinned); canvas.SetPosition(pinned, left: 0, top: 0);
+                corner.Margin = new Margin(12); host.Add(corner); canvas.SetPosition(corner, right: 0, bottom: 0);
+                """,
+                BuildMarginCanvas()
+            )
+        );
+        stack.Add(
+            Section(
+                "Panel without a layout — the filling child's margin",
+                """
+                var host = new Panel { Width = 520, Height = 76, Surface = SurfaceLevel.Surface1, ShowBorder = true };
+                filled.Margin = new Margin(12);
+                host.Add(filled); // no Layout: the child fills the host, inside its margin
+                """,
+                BuildMarginFill()
+            )
+        );
+        stack.Add(
+            Section(
+                "Label — padding and border",
+                """
+                new Label { Text = "Padding 12, 6", Padding = new Padding(12, 6), BorderThickness = new BorderThickness(1) }
+                new Label { Text = "Padding 4, semibold", Padding = new Padding(4), FontWeight = 600, BorderThickness = new BorderThickness(1) }
+                new Label { Text = "...", Wrap = true, Width = 200, Padding = new Padding(12), BorderThickness = new BorderThickness(1) }
+                """,
+                BuildPaddedLabels()
+            )
+        );
+
+        return stack;
+    }
+
+    private static Control BuildMarginDock()
+    {
+        var dp = new LPC.DockPanel
+        {
+            Width = 520,
+            Height = 180,
+            Surface = SurfaceLevel.Surface1,
+            ShowBorder = true,
+        };
+        var top = RegionPanel("Top — Margin 8", SurfaceLevel.Surface3);
+        top.Height = 48;
+        top.Margin = new Margin(8);
+        var left = RegionPanel("Left — Margin 8, 0, 8, 8", SurfaceLevel.Surface2, 170);
+        left.Margin = new Margin(8, 0, 8, 8);
+        var fill = RegionPanel("Fill — Margin 0, 0, 8, 8", SurfaceLevel.Surface2);
+        fill.Margin = new Margin(0, 0, 8, 8);
+
+        dp.Add(top);
+        dp.SetDock(top, DockPosition.Top);
+        dp.Add(left);
+        dp.SetDock(left, DockPosition.Left);
+        dp.Add(fill);
+        return dp;
+    }
+
+    private static Control BuildMarginGrid()
+    {
+        var g = new LPC.GridPanel
+        {
+            Width = 520,
+            Height = 110,
+            Surface = SurfaceLevel.Surface1,
+            ShowBorder = true,
+        };
+        g.AddColumn(GridDefinition.Star());
+        g.AddColumn(GridDefinition.Star());
+        g.AddRow(GridDefinition.Star());
+        var a = RegionPanel("Margin 8", SurfaceLevel.Surface2);
+        a.Margin = new Margin(8);
+        var b = RegionPanel("Margin 16, 8", SurfaceLevel.Surface3);
+        b.Margin = new Margin(16, 8);
+
+        g.Add(a);
+        g.SetCell(a, 0, 0);
+        g.Add(b);
+        g.SetCell(b, 0, 1);
+        return g;
+    }
+
+    private static Control BuildMarginCanvas()
+    {
+        var canvas = new CanvasLayout();
+        var host = new Panel
+        {
+            Width = 520,
+            Height = 130,
+            Surface = SurfaceLevel.Surface1,
+            ShowBorder = true,
+            Layout = canvas,
+        };
+        var pinned = RegionPanel("Left 0, Top 0 — Margin 12", SurfaceLevel.Surface2, 230);
+        pinned.Margin = new Margin(12);
+        var corner = RegionPanel("Right 0, Bottom 0 — Margin 12", SurfaceLevel.Surface3, 250);
+        corner.Margin = new Margin(12);
+
+        host.Add(pinned);
+        canvas.SetPosition(pinned, left: 0, top: 0);
+        host.Add(corner);
+        canvas.SetPosition(corner, right: 0, bottom: 0);
+        return host;
+    }
+
+    private static Control BuildMarginFill()
+    {
+        var host = new Panel
+        {
+            Width = 520,
+            Height = 76,
+            Surface = SurfaceLevel.Surface1,
+            ShowBorder = true,
+        };
+        var filled = RegionPanel("Fills its host — Margin 12", SurfaceLevel.Surface2);
+        filled.Margin = new Margin(12);
+        host.Add(filled);
+        return host;
+    }
+
+    private static Control BuildPaddedLabels()
+    {
+        var row = new LPC.Inline { Gap = LPC.StackGap.Md, Align = StackAlign.Start };
+        row.Add(
+            new Label
+            {
+                Text = "Padding 12, 6",
+                Padding = new Padding(12, 6),
+                BorderThickness = new BorderThickness(1),
+            }
+        );
+        row.Add(
+            new Label
+            {
+                Text = "Padding 4, semibold",
+                Padding = new Padding(4),
+                FontWeight = 600,
+                BorderThickness = new BorderThickness(1),
+            }
+        );
+        row.Add(
+            new Label
+            {
+                Text = "A wrapped label keeps every line inside its padding.",
+                Wrap = true,
+                Width = 200,
+                Padding = new Padding(12),
+                BorderThickness = new BorderThickness(1),
+            }
+        );
+        return row;
     }
 }

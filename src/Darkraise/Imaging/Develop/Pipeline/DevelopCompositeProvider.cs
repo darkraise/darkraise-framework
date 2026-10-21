@@ -153,7 +153,9 @@ public sealed class DevelopCompositeProvider : ICompositeProvider, IDisposable
     /// </summary>
     private CompiledDevelopPlan PlanFor(DevelopState state, PixelDepth depth)
     {
-        var parameters = state.Parameters;
+        // Stripped BEFORE the cache compare: the cached plan holds the stripped record, so comparing the
+        // raw one would recompile on every tile of a document with a section switched off.
+        var parameters = state.Parameters.WithoutDisabledSections();
         lock (_gate)
         {
             if (_cached is { } c && c.Depth == depth && c.Parameters == parameters && c.Preview == state.Preview)

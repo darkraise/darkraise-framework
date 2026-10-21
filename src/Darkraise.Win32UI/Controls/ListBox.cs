@@ -153,7 +153,20 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
     internal void ItemActivatedForTest(int index) => ItemActivated?.Invoke(index);
 
     public ListSelectionMode SelectionMode { get; set; } = ListSelectionMode.One;
-    public bool ShowBorder { get; set; } = true;
+    public bool ShowBorder
+    {
+        get => _showBorder;
+        set
+        {
+            if (_showBorder == value)
+                return;
+            _showBorder = value;
+            InvalidateBoxStyle(animate: false);
+            RequestHostLayout();
+        }
+    }
+
+    private bool _showBorder = true;
 
     /// <summary>
     /// When true, a single click on an item raises <see cref="ItemActivated"/> (in addition to
@@ -320,7 +333,7 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
 
     private int ItemStride => ItemHeight + 2;
     private int ContentHeight => _items.Count * ItemStride - (_items.Count > 0 ? 2 : 0) + 4;
-    private int ViewHeight => Height - (ShowBorder ? 2 : 0);
+    private int ViewHeight => LocalContentBox().Height;
     private int MaxScroll => Math.Max(0, ContentHeight - ViewHeight);
 
     // ── Scroll funnel ──
@@ -625,7 +638,10 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
             if (_isBusy || InScrollbarStrip(x))
                 return;
 
-            int contextIndex = ItemIndexAt(y);
+            // The rows are painted inside the content box, so a right press in the side Padding or the border lands
+            // on no row, as the hover reads it, and the empty-area menu answers it.
+            var box = LocalContentBox();
+            int contextIndex = x >= box.X && x < box.X + box.Width ? ItemIndexAt(y) : -1;
             if (contextIndex >= 0)
             {
                 // A right-click targets what it lands on, exactly like Explorer: an unselected row
@@ -684,12 +700,11 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
         if (hoverChanged)
             Invalidate();
 
-        int newHovered = -1;
-        if (!_scrollbar.IsHovered)
-        {
-            var index = (y - 2 + _scroller.Offset) / ItemStride;
-            newHovered = index >= 0 && index < _items.Count ? index : -1;
-        }
+        // The rows are painted inside the content box, so the side Padding and the border hover no row; a click
+        // selects the hovered row, so this is also what keeps a click there from selecting one.
+        var box = LocalContentBox();
+        bool overRows = x >= box.X && x < box.X + box.Width;
+        int newHovered = _scrollbar.IsHovered || !overRows ? -1 : ItemIndexAt(y);
 
         Cursor =
             IsInsideRowEditor(x, y) ? CursorType.IBeam
@@ -1081,9 +1096,7 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
 
     public override Size MeasureOverride(Size available)
     {
-        int itemStride = ItemStride;
-        int vertPad = 4;
-        int border = ShowBorder ? 2 : 0;
+        const int vertPad = 4;
 
         int h;
         if (HasExplicitHeight)
@@ -1093,10 +1106,12 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
         else
         {
             var visibleItems = Math.Min(_items.Count, 6);
-            h = visibleItems * itemStride - (visibleItems > 0 ? 2 : 0) + vertPad + border;
+            int rows = visibleItems * ItemStride - (visibleItems > 0 ? 2 : 0) + vertPad;
+            h = InflateByBoxInsets(new Size(0, rows)).Height;
         }
 
-        var w = HasExplicitWidth ? AuthoredWidth : Math.Min(200, available.Width);
+        // 200 is the bordered default width; Padding widens it rather than narrowing the rows.
+        var w = HasExplicitWidth ? AuthoredWidth : Math.Min(200 + Padding.Horizontal, available.Width);
         return new Size(w, h);
     }
 
@@ -1113,18 +1128,18 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
     /// matching the render inset so hit-testing lands exactly where the content was drawn. The one
     /// source of row geometry: the paint pass, the hosted-control hit-test, <see cref="ItemIndexAt"/>
     /// (its inverse), and any <see cref="RowEditor"/> overlay all read it, so none of them can drift.
-    /// Re-deriving it from <see cref="ItemHeight"/> would miss the +2 stride, the border, the top pad,
-    /// the fill inset, and the scrollbar reserve.
+    /// Re-deriving it from <see cref="ItemHeight"/> would miss the +2 stride, the content box (border and
+    /// <see cref="Control.Padding"/>), the top pad, the fill inset, and the scrollbar reserve.
     /// </summary>
     internal Layout.Rectangle RowContentRect(int index)
     {
-        int border = ShowBorder ? 1 : 0;
-        int reserve = ContentHeight > ViewHeight ? ScrollbarPainter.StripWidth : 0;
+        var box = LocalContentBox();
+        int reserve = ContentHeight > box.Height ? ScrollbarPainter.StripWidth : 0;
         const int fillInset = 2;
         const int topPad = 2;
-        int x = border + fillInset;
-        int y = border + topPad + index * ItemStride - _scroller.Offset;
-        int width = Math.Max(0, Width - border * 2 - fillInset * 2 - reserve);
+        int x = box.X + fillInset;
+        int y = box.Y + topPad + index * ItemStride - _scroller.Offset;
+        int width = Math.Max(0, box.Width - fillInset * 2 - reserve);
         return new Layout.Rectangle(x, y, width, ItemHeight);
     }
 
@@ -1158,8 +1173,10 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
     /// <summary>The row index under a control-local y, or -1 when outside the item set.</summary>
     private int ItemIndexAt(int y)
     {
-        int border = ShowBorder ? 1 : 0;
-        int index = (y - border - 2 + _scroller.Offset) / ItemStride;
+        var box = LocalContentBox();
+        if (y < box.Y || y >= box.Y + box.Height)
+            return -1;
+        int index = (y - box.Y - 2 + _scroller.Offset) / ItemStride;
         return index >= 0 && index < _items.Count ? index : -1;
     }
 

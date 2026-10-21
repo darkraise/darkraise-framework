@@ -39,7 +39,7 @@ public sealed class LayerThumbnailRenderer(Document document) : ILayerThumbnailR
             if (node is not RasterLayer r)
                 return new ValueTask<ThumbnailBitmap>(ThumbnailBitmap.Glyph); // adjustment/etc. -> kind glyph
             ct.ThrowIfCancellationRequested();
-            var thumb = Downsample(r, maxSize, ct);
+            var thumb = Downsample(r.Surface, maxSize, ct);
             // Crude flush: an edit-heavy session churns one entry per revised layer/size, and entries
             // are cheap to re-render, so cap the cache instead of growing it unbounded per edit.
             if (_cache.Count >= ThumbnailCacheLimit)
@@ -87,7 +87,7 @@ public sealed class LayerThumbnailRenderer(Document document) : ILayerThumbnailR
 
     // Shared by both downsamplers: only the per-pixel read differs between them, so keeping this
     // arithmetic in one place stops a future fix to the box math from being applied to just one.
-    private static (int Width, int Height) FitLongEdge(int sourceWidth, int sourceHeight, int maxSize)
+    internal static (int Width, int Height) FitLongEdge(int sourceWidth, int sourceHeight, int maxSize)
     {
         double scale = (double)maxSize / Math.Max(sourceWidth, sourceHeight);
         return (Math.Max(1, (int)Math.Round(sourceWidth * scale)), Math.Max(1, (int)Math.Round(sourceHeight * scale)));
@@ -96,7 +96,7 @@ public sealed class LayerThumbnailRenderer(Document document) : ILayerThumbnailR
     // The half-open source span [Start, End) averaged into one target pixel. End is clamped to at
     // least Start + 1 so an upscale (target extent > source extent) still covers one source pixel
     // rather than an empty box, which would divide by a zero sample count.
-    private static (int Start, int End) SourceSpan(int targetIndex, int targetExtent, int sourceExtent)
+    internal static (int Start, int End) SourceSpan(int targetIndex, int targetExtent, int sourceExtent)
     {
         int start = targetIndex * sourceExtent / targetExtent;
         return (start, Math.Max(start + 1, (targetIndex + 1) * sourceExtent / targetExtent));
@@ -147,9 +147,8 @@ public sealed class LayerThumbnailRenderer(Document document) : ILayerThumbnailR
         };
     }
 
-    private static ThumbnailBitmap Downsample(RasterLayer r, int maxSize, CancellationToken ct)
+    internal static ThumbnailBitmap Downsample(TileSurface s, int maxSize, CancellationToken ct)
     {
-        var s = r.Surface;
         int sw = s.Size.Width,
             sh = s.Size.Height;
         var (tw, th) = FitLongEdge(sw, sh, maxSize);

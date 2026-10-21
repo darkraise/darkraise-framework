@@ -24,11 +24,12 @@ public sealed class PropertiesPanelViewTests
     }
 
     [Fact]
-    public void WithNothingSelectedItSaysSo()
+    public void WithNothingSelectedItSaysSoInMutedText()
     {
         var (host, _) = Build();
 
-        Assert.Contains(PropertiesPanelView.LabelsForTest(host), l => l.Text.Contains("Select an adjustment layer"));
+        var message = Assert.Single(PropertiesPanelView.LabelsForTest(host), l => l.Text.Contains("Select an adjustment layer"));
+        Assert.Equal(ThemeColor.Muted, message.TextColor);
     }
 
     [Fact]
@@ -603,6 +604,8 @@ public sealed class PropertiesPanelViewTests
         Assert.Equal(1, histogram.ComputeCallCount);
 
         var curveEditor = PropertiesPanelView.CurveEditorsForTest(host).Single();
+        curveEditor.Width = 200; // the square the panel's layout gives the full-width plot
+        curveEditor.Height = 200;
         curveEditor.MouseDownForTest(MouseButton.Left, 100, 100); // adds a point: EditStarted + Edited
         await Task.Yield();
         Assert.Equal(1, histogram.ComputeCallCount); // Edited alone must not ask again mid-drag

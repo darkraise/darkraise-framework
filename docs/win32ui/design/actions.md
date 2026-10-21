@@ -107,8 +107,8 @@ parent must not clip the 3px overdraw. Hover/press fades run through `Transition
 A horizontal row of related, independent buttons fused into one bar: pagination clusters (`◀ 1 2 3 ▶`), compact
 toolbars of peer commands. Every segment fires its own command. Do NOT use it for mutually exclusive selection — that
 is `SegmentedControl` (which keeps a selected fill); do NOT use it for persistent pressed states — attach `Toggle`s in
-a plain Stack instead; and do NOT use it for a default action paired with a menu of alternates — compose a `Button`
-with a `DropdownMenu` (a split-button pattern), not a hand-mixed group.
+a plain Stack instead; and do NOT use it for a default action paired with a menu of alternates — use `SplitButton`
+(a default action fused with a `DropdownMenu`), not a hand-mixed group.
 
 ### Anatomy
 
@@ -130,7 +130,7 @@ All segments share one variant and one size — Secondary is the default and the
 Ghost groups are allowed inside toolbars on `SurfaceHeader`. The solid-fill variants (Primary, Destructive,
 Warning) are permitted and draw painted seams per Anatomy #2, but stay subject to the Button rule of at most one
 solid-accent region: use them for a genuinely peer-command bar (Undo/Redo), not to stack emphasis. A
-default-action-plus-menu is not a ButtonGroup variant; compose a `Button` with a `DropdownMenu` instead.
+default-action-plus-menu is not a ButtonGroup variant; use `SplitButton` (a default action fused with a `DropdownMenu`) instead.
 
 ### States
 
@@ -182,6 +182,87 @@ its neighbor's first column, and the seam drawn on top is what caps it. Snap eac
 column (stroke centered at `x + 0.5`) so it lands on one pixel instead of straddling two; that one is the call site's
 job, because a line has no bounds to inset from and `DrawLine` passes its endpoints through untouched. The focused
 segment's halo needs 3px of unclipped overdraw above its siblings.
+
+## SplitButton
+
+_Status: shipped (`SplitButton`, `View.SplitButton`)._
+
+### Purpose & when to use
+
+One default action fused to a menu of related alternates: **Save** with **Save As…** / **Save All** behind a chevron;
+**Run** with **Run Without Debugging** / **Profile**. Use it when a command has one obvious primary path plus a small
+set of variants that would clutter the surface as separate buttons. NOT a ButtonGroup (whose segments are independent
+peers), NOT a plain Button-with-menu where the button only opens the menu (that is a DropdownMenu trigger — a
+SplitButton's main segment *acts* on click, it does not open the menu).
+
+### Anatomy
+
+1. **Action segment** — a full Button (label, optional leading icon) that runs the default command on click. Rounds
+   only its left corners at `RadiusButton`; right corners 0.
+2. **Divider** — a single 1px translucent on-color hairline — `Primary.Foreground` at 25% alpha — so it
+   stays visible on the shared accent (`Border` on Secondary).
+3. **Chevron segment** — a narrow icon-only segment (chevron-down, 16px, `CellSm`/`Cell`/`CellLg` wide to match height)
+   that opens a `DropdownMenu`. Rounds only its right corners; left corners 0.
+
+The two segments read as one fused silhouette with a seam, exactly like a two-segment ButtonGroup, but the roles are
+fixed (act / reveal) rather than peer.
+
+### Variants & sizes
+
+- **Primary** (default) — the action segment carries the solid accent fill; the most common form, since a split button
+  usually fronts a page's main verb.
+- **Secondary** — bordered/tonal, for a split action that is prominent but not the page's primary CTA.
+- Sizes `sm` / `md` / `lg` map to `CellSm` / `Cell` / `CellLg`, both segments sharing the token. No Ghost, Subtle, or
+  Destructive SplitButton — a destructive default action paired with a menu is a trap; use a plain Button plus a
+  separate menu.
+
+### States
+
+The action segment runs the full Button state matrix (rest / hover / pressed / disabled / busy). The chevron segment
+runs its own hover and pressed independently, so hovering the chevron does not light the action segment and vice versa;
+the divider never recolors. **Open**: while the DropdownMenu is open the chevron segment holds its pressed fill so the
+pair reads as active. **Busy**: the action segment swaps its content to a Spinner while the chevron stays live (you can
+still pick an alternate mid-run); an operation that must lock the whole control also sets `Enabled = false`.
+**Disabled**: always whole-control. `Enabled = false` disables both segments, closes an open menu and releases the
+chevron's held pressed fill; a live chevron over a disabled action is not shipped (the action segment has no separate
+enabled state). Focus-visible: each segment draws its own ring + halo and bumps z-order so the halo is not clipped by
+its neighbor.
+
+### Motion
+
+Segment hover/press identical to Button (90ms in / 140ms out, instant press). The chevron's DropdownMenu uses the
+standard menu Pop (180ms in / 110ms out) placed `BottomEnd` of the whole control so the panel's right edge aligns with
+the chevron. Reduced motion: instant.
+
+### Content & copy
+
+The action segment names the default action as a plain Button would ("Save", "Run", "Export"). The chevron has no
+label; its tooltip names the reveal ("More save options"). Menu rows follow DropdownMenu copy rules — verb phrases,
+ellipsis for dialog-openers — and the first row is *not* a duplicate of the default action (the main segment already
+is that action).
+
+### Keyboard & accessibility
+
+Two tab stops in reading order: action segment first, then chevron. Space/Enter on the action fires the default;
+Space/Enter or Down/Alt+Down on the chevron opens the menu; Down then highlights its first row (DropdownMenu has no keyboard-open highlight); inside, DropdownMenu's key
+map applies; Esc closes the menu and returns focus to the chevron. The 0-gap seam is exempt from the ≥ 4px
+target-separation rule (1px divider + distinct hover fills carry the cue); each segment still meets the 24×24px
+minimum target, so the chevron segment is never narrower than `CellSm`.
+
+### Do / Don't
+
+- **Do** make the main segment *act* on click. **Don't** ship a "split button" whose main segment only opens the menu.
+- **Do** keep the default action out of the dropdown. **Don't** repeat "Save" as the first menu row under a "Save" segment.
+- **Do** use an on-color hairline (`Primary.Foreground` at 25% alpha) for the divider on a Primary fill. **Don't** let the seam vanish into the accent.
+- **Do** reserve SplitButton for one-primary-plus-variants. **Don't** use it for a row of peer commands (that is ButtonGroup).
+
+### D2D notes
+
+Per-corner radii as ButtonGroup (action left-rounded, chevron right-rounded, inner corners 0) — path geometry or
+per-corner rounded rects, no uniform-radius shortcut. The divider is a single pixel-snapped hairline drawn once, a
+translucent on-color hairline (`Primary.Foreground` at 25% alpha) so it survives on the solid accent. Anchor the DropdownMenu to the whole-control
+rect's `BottomEnd`, not the chevron alone, so the panel does not drift left of the action segment. Each segment's
+focus halo needs 3px of unclipped overdraw above its neighbor.
 
 ## Toggle
 

@@ -1,13 +1,13 @@
 # Range & pickers - design spec
 
 Range and picker controls let the user choose a value from a continuum — a number in a range, an angle, a rating, a
-color. They share one grammar: the **track is a recessed well** (`SurfaceSunken`) cut into the host surface, the
-**chosen extent is an accent fill** (`Primary`), and the **handle is the single solid-accent object** the user grabs.
-Values always grow left-to-right, bottom-to-top, or clockwise. Pointer interaction previews continuously and commits on
-release; keyboard interaction commits every step. During any drag the control captures the pointer and keeps updating
-even when the cursor leaves its bounds. All four controls pair with a text label above or beside them (sentence case,
-Emphasis 14/600 in forms, Body elsewhere) and expose `ValueChanged` for live binding — none of them requires a confirm
-button.
+color. They share one grammar: the **track is a recessed well** cut into the host surface (`SurfaceSunken` on the dial;
+the linear sliders use the host's visible step, see Rail below), the **chosen extent is an accent fill** (`Primary`),
+and the **handle is the single solid-accent object** the user grabs. Values always grow left-to-right, bottom-to-top, or
+clockwise. Pointer interaction previews continuously and commits on release; keyboard interaction commits every step.
+During any drag the control captures the pointer and keeps updating even when the cursor leaves its bounds. All four
+controls pair with a text label above or beside them (sentence case, Emphasis 14/600 in forms, Body elsewhere) and
+expose `ValueChanged` for live binding — none of them requires a confirm button.
 
 ## Slider
 
@@ -23,11 +23,17 @@ options) or `ComboBox`.
 
 - **Hit box** — the whole control row is interactive: `Cell` (32px) tall horizontal, `Cell` wide vertical. Clicking
   anywhere on the row jumps the thumb to that position and starts a drag.
-- **Rail** — a 4px (`SpacingXs`) thick pill, centered in the hit box, fill `SurfaceSunken`. Its pill radius is
-  height/2; no border (the recession itself is the edge). The rail is inset by half a thumb from each end so the thumb
-  never overhangs the control bounds.
+- **Rail** — a 4px (`SpacingXs`) thick pill, centered in the hit box, filled with the host's visible step
+  (`HoverStepFor(HostSurface)`, the step an overlay hover fill takes). A `SurfaceSunken` groove vanishes in dark mode.
+  Its pill radius is height/2; no border. The rail is inset by half a thumb from each end so the thumb never overhangs
+  the control bounds.
 - **Fill** — from the minimum end to the thumb center, `Primary.Base`, rounded on the range-start end only; the thumb
   covers the seam at the other end.
+- **Stops track (optional)** — `TrackStops` paints the track as one gradient through its stops, in place of the rail
+  and the fill, for a scale whose colours carry the meaning (temperature, tint, a tone ramp). The rail needs no border
+  because its host-step fill always clears 3:1 against the host; a ramp can end on the host's own colour (white on a
+  light surface, a pale neutral stop such as E5E5E5), which loses that guarantee. So a stops track, and only a stops
+  track, is ringed by a 1px `BorderSubtle` hairline just outside its edge.
 - **Thumb** — a 16px circle, fill `Primary.Base`, 1px `Border` stroke to cut it out from the fill behind it. The thumb
   center maps linearly from `Min..Max` onto the rail span.
 - **Ticks (optional)** — 1×4px marks in `Border`, placed `SpacingXs` below the rail (right of the rail when vertical)
@@ -56,12 +62,12 @@ options) or `ComboBox`.
 
 | State | Recipe |
 |---|---|
-| Rest | Rail `SurfaceSunken`; fill and thumb `Primary.Base`; thumb stroke `Border`. |
-| Hover | Thumb fill `Primary.Hover`; rail unchanged (90ms in / 140ms out). Hover applies whenever the pointer is over the hit box, not just the thumb. |
+| Rest | Rail host step; fill and thumb `Primary.Base`; thumb stroke `Border`. |
+| Hover | Thumb fill `Primary.Hover` at once (no fade); rail unchanged. Hover applies whenever the pointer is over the hit box, not just the thumb. |
 | Pressed | Thumb fill `Primary.Pressed` instantly (0ms in / 90ms out); value tooltip appears. |
 | Focus-visible | 1px `BorderFocus` outline plus the 3px 25%-alpha accent halo drawn around the **thumb circle only**, not the whole row. Mouse focus shows nothing. |
 | Selected / checked | Not applicable — the fill extent *is* the selection. |
-| Disabled | Fill, thumb, and ticks at 45% opacity; thumb stroke drops to `BorderSubtle`; rail stays `SurfaceSunken`; no hover/press; cursor default. |
+| Disabled | Fill, thumb, and ticks at 45% opacity; thumb stroke drops to `BorderSubtle`; no hover/press; cursor default. |
 | Invalid | Fill and thumb switch to `Destructive.Base`; standard 12px destructive message with icon below the row; focus halo turns destructive. Prefer validating on a paired `NumberInput` — a slider alone can rarely produce an invalid value. |
 | Busy | Not applicable — slider changes are synchronous. Never overlay a spinner on a slider. |
 
@@ -86,9 +92,9 @@ options) or `ComboBox`.
 - Left/Down = −Step, Right/Up = +Step; Shift+arrow = 10×Step; PageUp/PageDown = 10×Step; Home = Min, End = Max. Every
   key commits immediately and raises `ValueChanged`.
 - Tab focuses the slider as a single stop; arrows never leave it.
-- The 4px rail is exempt from text contrast but the `Primary` fill must remain ≥ 3:1 against `SurfaceSunken` (the
-  default palette passes; custom accents must be checked). Never encode validity in fill color alone — the invalid
-  state's message text is mandatory.
+- The 4px rail is exempt from text contrast but the `Primary` fill must remain ≥ 3:1 against the rail (the default
+  palette passes; custom accents must be checked). Never encode validity in fill color alone — the invalid state's
+  message text is mandatory.
 - Pointer capture guarantees the drag survives leaving the window; Esc during a drag cancels and restores the
   pre-drag value.
 
@@ -111,7 +117,7 @@ options) or `ComboBox`.
 
 ## RangeSlider
 
-_Status: proposed — spec-complete, not yet implemented. Shares the Slider track/thumb machinery._
+_Status: shipped (`RangeSlider`, `View.RangeSlider`). Shares the Slider rail, thumb and bubble painting (`SliderPainter`)._
 
 ### Purpose & when to use
 
@@ -125,11 +131,12 @@ the track with two `NumberInput`s, or use the inputs alone).
 
 - **Hit box** — the whole row, `Cell` (32px) tall horizontal (`Cell` wide vertical), same as `Slider`. Unlike Slider a
   track click does *not* jump a thumb to the point — it would be ambiguous which end moves; instead pointer-down grabs
-  the **nearer** thumb and begins its drag.
-- **Rail** — a 4px (`SpacingXs`) `SurfaceSunken` pill, inset half a thumb from each end so neither thumb overhangs.
+  the **nearer** thumb, which eases to the press point over 150ms and then follows the drag.
+- **Rail** — a 4px (`SpacingXs`) pill in the host's visible step (`HoverStepFor(HostSurface)`, as `Slider`), inset half
+  a thumb from each end so neither thumb overhangs.
 - **Range band** — `Primary.Base` fill drawn *only between the two thumb centers*, not from the minimum end. Both ends
   are squared because a thumb covers each seam. Outside the band, the `[Min..low]` and `[high..Max]` rail segments show
-  the recessed `SurfaceSunken` well and read as empty.
+  the bare rail and read as empty.
 - **Thumbs** — two 16px circles, `Primary.Base`, 1px `Border` stroke. A low thumb and a high thumb that may meet but
   never cross: pushing one into the other clamps at contact (minimum separation is `MinGap`, default 0 so they can
   touch). A 1px stroke between a touching pair keeps them reading as two discs, not one blob.
@@ -151,23 +158,23 @@ the track with two `NumberInput`s, or use the inputs alone).
 
 | State | Recipe |
 |---|---|
-| Rest | Rail `SurfaceSunken`; band and both thumbs `Primary.Base`; thumb strokes `Border`. |
-| Hover | The thumb under the pointer (or the nearer thumb when over the track) goes `Primary.Hover`; the band and the other thumb are unchanged (90ms in / 140ms out). |
+| Rest | Rail host step; band and both thumbs `Primary.Base`; thumb strokes `Border`. |
+| Hover | The thumb nearer the pointer goes `Primary.Hover` at once (no fade); the band and the other thumb are unchanged. |
 | Pressed | The active thumb goes `Primary.Pressed` instantly; both value tooltips appear (or the merged `low–high` pill). |
 | Focus-visible | Per-thumb: 1px `BorderFocus` + 3px 25%-alpha halo around the **focused thumb only**. The low and high thumbs are two tab stops; mouse focus shows nothing. |
 | Selected / checked | Not applicable — the band extent *is* the selection. |
-| Disabled | Band, thumbs, and ticks at 45% opacity; strokes drop to `BorderSubtle`; rail stays `SurfaceSunken`; cursor default. |
-| Invalid | Band and thumbs switch to `Destructive.Base` with a 12px message below; rare (a range is usually valid) — use for a `MinGap` or bound violation surfaced by a paired field. |
+| Disabled | The whole control at 45% opacity (the generic disabled layer); cursor default. See Departures for the thumb stroke. |
+| Invalid | Not shipped — a paired field owns validation. |
 | Busy | Not applicable — range changes are synchronous. |
 
 ### Motion
 
-- Track-click eases the nearer thumb to the point over 150ms ease-in-out, then the drag takes over live; direct drags
-  track the pointer with no easing.
+- Track-click eases the nearer thumb to the point over 150ms on the entrance curve, then the drag takes over live;
+  direct drags track the pointer with no easing.
 - Thumbs never swap identity when they meet: at contact the pushed thumb stops, and the band re-anchors continuously so
   its fill can never invert. Releasing and re-grabbing picks the thumb by proximity.
 - The merged/split tooltip crossfades 90ms as the thumbs approach or separate.
-- Programmatic changes tween the moved end(s) over 150ms; reduced motion applies them instantly (the tooltip still shows).
+- Programmatic changes apply at once.
 
 ### Content & copy
 
@@ -182,8 +189,8 @@ the track with two `NumberInput`s, or use the inputs alone).
   PageUp/PageDown = 10×Step; Home/End = that thumb's own limit (low thumb: Home = Min, End = the other thumb; high thumb:
   Home = the other thumb, End = Max). Every key commits and raises `ValueChanged`.
 - A thumb cannot cross its neighbor; travel past contact no-ops (or enforces `MinGap`).
-- Each thumb announces its role and current bound; the `low–high` readout carries the pair textually for
-  non-visual users. The band is exempt from text contrast but `Primary` on `SurfaceSunken` must hold ≥ 3:1.
+- Each thumb announces its role and current bound; the `low–high` readout carries the pair textually for non-visual
+  users. The band is exempt from text contrast but `Primary` on the rail must hold ≥ 3:1.
 - Pointer capture is per active thumb; Esc during a drag restores *that* thumb's pre-drag value.
 
 ### Do / Don't
@@ -201,8 +208,13 @@ the track with two `NumberInput`s, or use the inputs alone).
   touching pair.
 - Pixel-snap the rail's axis so the 4px band doesn't straddle half-pixels; invalidate only the union of the moved thumb
   and the changed band segment during a drag, never the whole row.
-- The merged tooltip is a single overlay window repositioned to the band midpoint; dismiss it on capture loss, not just
-  mouse-up.
+- The merged tooltip is painted inside the control at the band midpoint, like Slider's value bubble; it hides on capture loss, not just mouse-up.
+
+### Departures from this spec
+
+- Disabled: the 45% opacity comes from the framework's generic disabled layer, not from the control. One difference
+  remains: the thumb stroke stays `Border` (it dims with the control) instead of switching to `BorderSubtle`.
+- `ShowTicks` draws detent dots only when `Step` is positive and the range holds at most 60 steps.
 
 ## AngleSlider
 

@@ -22,8 +22,11 @@ public sealed class EpubPackageProbe
             throw new ArgumentOutOfRangeException(nameof(options), "At least one wrapper entry must be allowed.");
         }
 
-        if (_options.MaximumWrapperUncompressedBytes < 1 || _options.MaximumXmlDocumentBytes < 1
-            || _options.MaximumCoverEntryUncompressedBytes < 1)
+        if (
+            _options.MaximumWrapperUncompressedBytes < 1
+            || _options.MaximumXmlDocumentBytes < 1
+            || _options.MaximumCoverEntryUncompressedBytes < 1
+        )
         {
             throw new ArgumentOutOfRangeException(nameof(options), "Probe size limits must be positive.");
         }

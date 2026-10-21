@@ -56,8 +56,12 @@ users of `LayoutOrderRepair`. Organic refuses instead of repairing. Organic also
   positions up to 2^24, and `OrganicBodyCompactor.PrepareValidSeed` doubles the seed the same way. A
   single failure late in either loop leaves the drawing far sparser than it needs to be. This is the
   likeliest mechanism behind the sparse drawings and the 0.05 fit zoom.
-- **Step edges still take a raw single-candidate branch** that accepts an unvalidated SmoothStep, and
-  no `RouteOmitted` refusal exists. This was identified as a live defect and never fixed.
+- **Step edges take a raw single-candidate branch, which is not a defect** (re-examined 2026-10-17).
+  The branch adds its plain polyline unchecked, but `PackPolylineRoutes` then replaces every
+  non-straight route with a visibility-checked corridor route or refuses the edge, so no unvalidated
+  route is published; `NodeGraphUnifiedEdgeRouterTests` pins both outcomes. By owner ruling there is
+  no `RouteOmitted` refusal: a refused edge renders its plain authored-style path, is counted in
+  `EdgeRoutingMetrics.Occluded` and is reported by `ValidateGeometry` as an `EdgeNode` issue.
 - **`ScriptReferenceSimilarity` measures in a coordinate space** that the physical-first amendment
   proved wrong for aspect. The fix was specified and never implemented.
 

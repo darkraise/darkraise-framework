@@ -29,6 +29,10 @@ public sealed class ShapesToolController : IToolController
     private ToolContext? _context;
     private IShapeCreateHandle? _create;
     private IShapeEditHandle? _edit;
+    private PointD _createAnchor;
+
+    /// <summary>The create drag's width and height in document pixels, as the engine is about to draw them.</summary>
+    private SizeD? _createExtent;
 
     /// <summary>
     /// The last gesture's outstanding work, so a test can await what a pointer event started. Every
@@ -54,6 +58,11 @@ public sealed class ShapesToolController : IToolController
 
     /// <summary>Whether a create or edit session is open — the seam the on-screen check reads.</summary>
     public bool HasLiveGesture => _create is not null || _edit is not null;
+
+    public CanvasReadout? Readout =>
+        _create is not null && _createExtent is { } extent
+            ? CanvasReadout.ForSize(extent.Width, extent.Height, LengthUnits.Of(_context))
+            : null;
 
     public void Activate(ToolContext context) => _context = context;
 
@@ -90,6 +99,8 @@ public sealed class ShapesToolController : IToolController
             return;
 
         _create = port.BeginCreate(_options.ToDescriptor(), e.Document);
+        _createAnchor = e.Document;
+        _createExtent = null;
     }
 
     public void PointerMove(in CanvasPointerEvent e)
@@ -104,6 +115,24 @@ public sealed class ShapesToolController : IToolController
         // shape must follow from that moment rather than from whatever held at the press.
         bool constrain = (e.Modifiers & KeyModifiers.Shift) != 0;
         bool fromCentre = (e.Modifiers & KeyModifiers.Alt) != 0;
+        // The engine's own rules (ShapeGeometryOps): Shift snaps a line's direction to 45 degrees and keeps its
+        // length, and squares any other shape; Alt grows the shape about the anchor.
+        double dx = point.X - _createAnchor.X;
+        double dy = point.Y - _createAnchor.Y;
+        if (constrain && _options.Kind == ShapeKind.Line)
+        {
+            double length = Math.Sqrt(dx * dx + dy * dy);
+            if (length > 0)
+            {
+                double snapped = Math.Round(Math.Atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
+                dx = length * Math.Cos(snapped);
+                dy = length * Math.Sin(snapped);
+            }
+        }
+        else if (constrain)
+            dx = dy = Math.Max(Math.Abs(dx), Math.Abs(dy));
+        double factor = fromCentre ? 2 : 1;
+        _createExtent = new SizeD(Math.Abs(dx) * factor, Math.Abs(dy) * factor);
         Track(create.DragToAsync(point, constrain, fromCentre));
     }
 
@@ -121,6 +150,8 @@ public sealed class ShapesToolController : IToolController
 
     /// <summary>Nothing to draw: the shape a person sees mid-drag is the document itself.</summary>
     public void PaintOverlay(IDrawingContext dc, CanvasViewState view, double dpiScale) { }
+
+    public string HintFor(KeyModifiers modifiers) => ToolHints.For(Id, modifiers);
 
     public bool HandleKey(in KeyChord chord)
     {

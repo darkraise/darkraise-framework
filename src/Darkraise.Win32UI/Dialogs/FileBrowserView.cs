@@ -254,7 +254,7 @@ internal sealed class FileBrowserView : ContainerControl
         // Starting a new folder discards any pending multi-selection — Explorer does the same when it
         // begins a rename/new-item edit — rather than trying to reindex a HashSet of raw indices around
         // the insertion above (Insert does not shift ListBox.SelectedIndices). SelectedIndices.Add is
-        // needed in its own right too: SelectedIndex's setter only reconciles SelectedIndices in Single
+        // needed in its own right too: SelectedIndex's setter only reconciles SelectedIndices in One
         // mode, so Multiple mode would otherwise leave the placeholder unhighlighted.
         _list.ClearMultiSelection();
         _list.SelectedIndices.Add(row);
@@ -301,7 +301,7 @@ internal sealed class FileBrowserView : ContainerControl
             if (idx >= 0)
             {
                 _list.SelectedIndex = idx;
-                // SelectedIndex's setter only reconciles SelectedIndices in Single mode (mirrors the
+                // SelectedIndex's setter only reconciles SelectedIndices in One mode (mirrors the
                 // SelectedIndices.Add in BeginNewFolder above) — without this the new row would be
                 // focused but never highlighted, since paint reads SelectedIndices.
                 if (_multiSelect)
@@ -840,9 +840,9 @@ internal sealed class FileBrowserView : ContainerControl
         topDock.SetDockPosition(searchBox, DockPosition.Right);
         topBar.Add(searchBox);
 
-        // DockLayout ignores child margins and has no inter-child gap, so the field would
-        // otherwise butt flush against the Up button and search box. A padded, unpainted
-        // wrapper gives it breathing room without touching the chip's own 8px Pad.
+        // The slot holds the breadcrumb and, while the path is edited, the path box in its
+        // place (BeginPathEdit). Its padding keeps both clear of the Up button and the search
+        // box without touching the chip's own 8px Pad.
         _breadcrumb = new BreadcrumbBar();
         _breadcrumb.SegmentClicked += NavigateTo;
         _breadcrumb.EditRequested += BeginPathEdit;
@@ -1067,7 +1067,7 @@ internal sealed class FileBrowserView : ContainerControl
         _nameBox.Submitted += Confirm;
         _nameBox.Cancelled += () => Cancelled?.Invoke();
 
-        var filterCombo = new ComboBox { Width = 150 };
+        var filterCombo = new ComboBox { Width = 150, Margin = new Margin(8, 0, 0, 0) };
         foreach (var f in _filters)
             filterCombo.Items.Add(f.Label);
         filterCombo.SelectedIndex = 0;
@@ -1088,10 +1088,6 @@ internal sealed class FileBrowserView : ContainerControl
         nameRow.Layout = nameDock;
         nameDock.SetDockPosition(filterCombo, DockPosition.Right);
         nameRow.Add(filterCombo);
-        // 8px gap between the file-name box and the filter dropdown (DockLayout ignores child margins).
-        var nameGap = new Panel { Width = 8 };
-        nameDock.SetDockPosition(nameGap, DockPosition.Right);
-        nameRow.Add(nameGap);
         nameDock.SetDockPosition(_nameBox, DockPosition.Fill);
         nameRow.Add(_nameBox);
         return nameRow;
@@ -1338,7 +1334,7 @@ internal sealed class FileBrowserView : ContainerControl
         foreach (var e in _entries)
             _list.Items.Add(e.Name);
         // A rebuilt listing invalidates every absolute index a multi-selection was holding — clearing
-        // explicitly (SelectedIndex's setter alone only reconciles SelectedIndices in Single mode)
+        // explicitly (SelectedIndex's setter alone only reconciles SelectedIndices in One mode)
         // stops a stale selection from surviving a navigation into a wholly different directory.
         _list.ClearMultiSelection();
         _list.SelectedIndex = -1;

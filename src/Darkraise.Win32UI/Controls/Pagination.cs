@@ -402,7 +402,15 @@ public class Pagination : Control
         int size = CellSize;
         int gap = CellGap;
         int stride = size + gap;
-        int index = stride > 0 ? x / stride : -1;
+        var box = LocalContentBox();
+        // The cells paint as one row of size-tall squares centred in the content box (OnPaintContent), so a
+        // pointer above or below that row, in the vertical Padding or a taller control, is over no cell.
+        float rowTop = box.Y + (box.Height - size) / 2f;
+        bool onRow = y >= rowTop && y < rowTop + size;
+        // Integer division truncates toward zero, so a point in the left padding must be rejected before
+        // dividing or it would map to cell 0.
+        int localX = x - box.X;
+        int index = onRow && stride > 0 && localX >= 0 ? localX / stride : -1;
         int newHover = index >= 0 && index < _cells.Count ? index : -1;
 
         if (newHover != _hoveredIndex)
@@ -475,10 +483,11 @@ public class Pagination : Control
         int size = CellSize;
         int gap = CellGap;
         int totalW = _cells.Count > 0 ? _cells.Count * size + (_cells.Count - 1) * gap : size;
+        var box = InflateByBoxInsets(new Size(totalW, size));
 
         return new Size(
-            HasExplicitWidth ? AuthoredWidth : Math.Min(totalW, available.Width),
-            HasExplicitHeight ? AuthoredHeight : size
+            HasExplicitWidth ? AuthoredWidth : Math.Min(box.Width, available.Width),
+            HasExplicitHeight ? AuthoredHeight : box.Height
         );
     }
 }

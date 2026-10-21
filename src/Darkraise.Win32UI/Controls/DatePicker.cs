@@ -392,6 +392,8 @@ public class DatePicker : Panel
         base.ArrangeOverride(bounds);
     }
 
+    private protected override bool InsetsChildrenByBorder => false;
+
     // Invalid is derived-only here (no public HasError override — not in decision 8's kept-API
     // list): a typed out-of-range/calendar-invalid entry shows the DateInput recipe automatically;
     // picking from the popover always clears it via SegmentedDateTimeField.SetDate.

@@ -14,7 +14,12 @@ internal sealed class RestCrawlTransport : ICrawlTransport
         _client = client;
     }
 
-    public async Task<CrawlTransportResponse> OpenAsync(Uri uri, string userAgent, TimeSpan timeout, CancellationToken cancellationToken)
+    public async Task<CrawlTransportResponse> OpenAsync(
+        Uri uri,
+        string userAgent,
+        TimeSpan timeout,
+        CancellationToken cancellationToken
+    )
     {
         var request = new RestRequest(HttpMethod.Get, uri.AbsoluteUri)
         {
@@ -28,6 +33,7 @@ internal sealed class RestCrawlTransport : ICrawlTransport
             response.ContentType,
             response.Content,
             response.Headers,
-            disposableOwner: response);
+            disposableOwner: response
+        );
     }
 }

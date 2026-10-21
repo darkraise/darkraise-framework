@@ -200,6 +200,12 @@ public class Textarea : TextBox, IScrollable
 
     internal bool EffectiveResizeEnabledForTest => Resize == TextareaResize.Vertical && !AutoGrow;
 
+    /// <summary>Test seam: whether the text overflows the region paint lays it out in (no EDIT is needed to read it).</summary>
+    internal bool ContentOverflowsForTest => ContentOverflows();
+
+    /// <summary>Test seam: the scrollbar track the paint and a press both read.</summary>
+    internal Rectangle ScrollbarTrackForTest => ScrollbarTrack(PaintedArea());
+
     /// <summary>
     /// Test seam mirroring <see cref="Core.InputRouter.CursorWindowPositionForTests"/>: the resize
     /// drag reads the LIVE screen cursor via <c>GetCursorPos</c>, which a test cannot pin — a
@@ -241,6 +247,12 @@ public class Textarea : TextBox, IScrollable
         }
     }
 
+    /// <summary>
+    /// The box <see cref="OnPaintContent"/> receives: the content box, which the renderer hands a visual node and
+    /// <see cref="TextBox"/>'s own HWND paint path now paints into as well.
+    /// </summary>
+    private Rectangle PaintedArea() => LocalContentBox();
+
     /// <summary>The text region inside border/padding, above the counter strip.</summary>
     private (float X, float Y, float W, float H) TextRegion(Rectangle area)
     {
@@ -262,8 +274,7 @@ public class Textarea : TextBox, IScrollable
 
     private bool ContentOverflows()
     {
-        var area = new Rectangle(0, 0, Width, Height);
-        var (_, _, _, th) = TextRegion(area);
+        var (_, _, _, th) = TextRegion(PaintedArea());
         return LineCount * LineHeight > th + 0.5f;
     }
 
@@ -271,13 +282,15 @@ public class Textarea : TextBox, IScrollable
 
     public override Size MeasureOverride(Size available)
     {
-        int w = HasExplicitWidth ? AuthoredWidth : Math.Min(360, available.Width);
+        // 360 is the bordered default width; Padding widens it rather than narrowing the text.
+        int w = HasExplicitWidth ? AuthoredWidth : Math.Min(360 + Padding.Horizontal, available.Width);
         if (HasExplicitHeight)
             return new Size(w, AuthoredHeight);
 
         int rows = Math.Max(1, AutoGrow ? Math.Clamp(LineCount, MinRows, MaxRows) : Rows);
         _arrangedRows = rows;
-        float h = rows * LineHeight + 2 * Border + 2 * PadTop + CounterStripHeight;
+        // The border is already counted by Border (TextRegion insets it), so only Padding is added here.
+        float h = rows * LineHeight + 2 * Border + 2 * PadTop + CounterStripHeight + Padding.Vertical;
         return new Size(w, (int)Math.Ceiling(h));
     }
 
@@ -298,7 +311,7 @@ public class Textarea : TextBox, IScrollable
         if (NativeEditHandle == IntPtr.Zero || Width <= 0 || Height <= 0)
             return;
 
-        var (_, _, w, h) = TextRegion(new Rectangle(0, 0, Width, Height));
+        var (_, _, w, h) = TextRegion(PaintedArea());
         // Size the EDIT a hair narrower than the painted text width so its wrap never produces a
         // line that the D2D draw would clip on the trailing edge. Kept offscreen — D2D paints it.
         int innerW = Math.Max(1, (int)w - 2);
@@ -548,7 +561,7 @@ public class Textarea : TextBox, IScrollable
         var edit = NativeEditHandle;
         if (edit == IntPtr.Zero)
             return 0;
-        var area = new Rectangle(0, 0, Width, Height);
+        var area = PaintedArea();
         var (tx, ty, _, _) = TextRegion(area);
         float lineH = LineHeight;
         int first = (int)NativeMethods.SendMessage(edit, NativeConstants.EM_GETFIRSTVISIBLELINE, IntPtr.Zero, IntPtr.Zero);
@@ -575,7 +588,7 @@ public class Textarea : TextBox, IScrollable
     {
         if (button == MouseButton.Left)
         {
-            var area = new Rectangle(0, 0, Width, Height);
+            var area = PaintedArea();
 
             if (EffectiveResizeEnabledForTest && Contains(ResizeGripRect(area), x, y))
             {
@@ -612,7 +625,7 @@ public class Textarea : TextBox, IScrollable
     {
         if (_resizing)
         {
-            int min = (int)(2 * LineHeight) + 2 * Border + 2 * PadTop + CounterStripHeight;
+            int min = (int)(2 * LineHeight) + 2 * Border + 2 * PadTop + CounterStripHeight + Padding.Vertical;
             // The cursor delta is physical screen px; Height is logical.
             float scale = OwnerWindow?.DpiScale ?? 1f;
             int newHeight = Math.Max(min, _resizeStartHeight + DpiUtil.ToLogical(CursorScreenY() - _resizeStartCursorY, scale));
@@ -625,7 +638,7 @@ public class Textarea : TextBox, IScrollable
         }
         if (_scrollDragging)
         {
-            var area = new Rectangle(0, 0, Width, Height);
+            var area = PaintedArea();
             var track = ScrollbarTrack(area);
             int contentSize = (int)Math.Ceiling(LineCount * LineHeight);
             ScrollToPixelOffset(_vbar.DragTo(track, x, y, contentSize, track.Height));
@@ -633,7 +646,7 @@ public class Textarea : TextBox, IScrollable
         }
 
         // Cursor affordance over the resize grip.
-        var bounds = new Rectangle(0, 0, Width, Height);
+        var bounds = PaintedArea();
         if (EffectiveResizeEnabledForTest && Contains(ResizeGripRect(bounds), x, y))
         {
             if (Cursor != CursorType.SizeNS)

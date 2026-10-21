@@ -1,4 +1,5 @@
 using Darkraise.Imaging.Develop;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Mvvm;
 
 namespace Darkraise.Imaging.Editor.Panels;
@@ -95,6 +96,25 @@ public sealed class DevelopPresetsViewModel : ObservableObject
         Notice = applied.WhiteBalanceSkipped
             ? "White balance was not applied: this preset was saved from a different kind of file."
             : null;
+    }
+
+    /// <summary>
+    /// What preset <paramref name="index"/> would look like applied now: the preset over the session's own
+    /// parameters, exactly the record <see cref="Apply"/> adopts, rendered at most
+    /// <paramref name="maxSize"/> on its long edge. Null for an index a refresh has removed, or when the
+    /// session has no picture to render.
+    /// </summary>
+    public Task<ThumbnailBitmap?> ThumbnailAsync(int index, int maxSize, CancellationToken ct) =>
+        InRange(index)
+            ? _owner.RenderThumbnailAsync(_presets[index].AppliedTo(_owner.Session, _documentKind).Parameters, maxSize, ct)
+            : Task.FromResult<ThumbnailBitmap?>(null);
+
+    /// <summary>Tells the host that preset <paramref name="index"/>'s thumbnail could not be drawn; its tile stays blank.</summary>
+    internal void ReportThumbnailFailure(int index, Exception error)
+    {
+        ArgumentNullException.ThrowIfNull(error);
+        string name = InRange(index) ? _presets[index].Name : "a preset";
+        _report($"The thumbnail for the preset \"{name}\" couldn't be drawn. {error.Message}");
     }
 
     public void SaveCurrentAs(string name, DevelopPresetGroups groups) =>

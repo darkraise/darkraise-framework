@@ -62,6 +62,32 @@ public sealed class TileRasterSinkTests
     }
 
     [Fact]
+    public void RowsThatAllTakeTheDirectPath_NeverRentTheBandBuffer()
+    {
+        var size = new SizeI(300, 600);
+        int stride = size.Width * 4;
+        using var sink = new TileRasterSink(NewStore());
+        sink.Begin(size, TileFormat.Bgra8);
+
+        sink.WriteRows(0, size.Height, new byte[stride * size.Height], stride);
+
+        Assert.False(sink.HoldsBandBufferForTest);
+    }
+
+    [Fact]
+    public void ARowThatNeedsTheCopy_RentsTheBandBuffer()
+    {
+        var size = new SizeI(300, 600);
+        int stride = size.Width * 4;
+        using var sink = new TileRasterSink(NewStore());
+        sink.Begin(size, TileFormat.Bgra8);
+
+        sink.WriteRows(0, 1, new byte[stride], stride);
+
+        Assert.True(sink.HoldsBandBufferForTest);
+    }
+
+    [Fact]
     public void AWiderStride_IsRepackedToTheImageWidth()
     {
         var store = NewStore();

@@ -98,7 +98,7 @@ public sealed class ImageEditorSessionTests
     private static EditorHost BareHost(Window window) =>
         new()
         {
-            Settings = new FakeEditorSettingsStore(),
+            Settings = new InMemoryEditorSettingsStore(),
             ReportError = _ => { },
             ReportWarning = _ => { },
             PickExportPath = (_, _, _) => Task.FromResult<string?>(null),
@@ -112,7 +112,7 @@ public sealed class ImageEditorSessionTests
     private static ClipboardService FakeClipboard() => new(new FakeClipboardTransport(), new FakeClipboardPort());
 
     [Fact]
-    public async Task ShowingDevelop_WithoutAPresetStore_IsRefused()
+    public async Task TheDevelopFlag_WithoutAPresetStore_IsRefused()
     {
         await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
             new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
@@ -120,35 +120,55 @@ public sealed class ImageEditorSessionTests
         using var window = new Window();
 
         var ex = Assert.Throws<ArgumentException>(() =>
-            ImageEditorSession.Create(engine, BareHost(window), new EditorSessionOptions { Clipboard = FakeClipboard() })
+            ImageEditorSession.Create(
+                engine,
+                BareHost(window),
+                new EditorSessionOptions { Clipboard = FakeClipboard(), Features = EditorFeatures.Develop }
+            )
         );
         Assert.Contains("DevelopPresets", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task HidingDevelop_NeedsNoPresetStore()
+    public async Task FeaturesAreNoneByDefault_AndNeedNoPresetStore()
+    {
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
+        using var window = new Window();
+        var options = new EditorSessionOptions { Clipboard = FakeClipboard() };
+
+        using var session = ImageEditorSession.Create(engine, BareHost(window), options);
+
+        Assert.Equal(EditorFeatures.None, options.Features);
+        Assert.Equal(EditorFeatures.None, session.Features);
+        Assert.Throws<InvalidOperationException>(() => session.DevelopPresets);
+    }
+
+    [Fact]
+    public async Task AFeatureBitOutsideAll_IsRefused()
     {
         await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
             new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
         );
         using var window = new Window();
 
-        using var session = ImageEditorSession.Create(
-            engine,
-            BareHost(window),
-            new EditorSessionOptions { Clipboard = FakeClipboard(), ShowDevelop = false }
+        var ex = Assert.Throws<ArgumentException>(() =>
+            ImageEditorSession.Create(
+                engine,
+                BareHost(window),
+                new EditorSessionOptions { Clipboard = FakeClipboard(), Features = (EditorFeatures)(1L << 40) }
+            )
         );
-
-        Assert.False(session.ShowDevelop);
-        Assert.Throws<InvalidOperationException>(() => session.DevelopPresets);
+        Assert.Contains("Features", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task DevelopIsShownByDefault()
+    public async Task TheSessionAndItsWorkspacesExposeTheFeatures()
     {
-        await using var h = new EditorTestHost();
+        await using var h = new EditorTestHost(features: EditorFeatures.Brush | EditorFeatures.LayersPanel);
 
-        Assert.True(h.Session.ShowDevelop);
-        Assert.NotNull(h.Session.DevelopPresets);
+        Assert.Equal(EditorFeatures.Brush | EditorFeatures.LayersPanel, h.Session.Features);
+        Assert.Equal(h.Session.Features, h.AddWorkspace().Features);
     }
 }

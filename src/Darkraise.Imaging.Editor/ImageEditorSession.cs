@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Develop;
+using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Editor.Tools;
 using Darkraise.Imaging.Primitives;
@@ -25,7 +26,10 @@ public sealed class ImageEditorSession : IDisposable
         Host = host;
         Clipboard = options.Clipboard;
         _developPresets = options.DevelopPresets;
-        ShowDevelop = options.ShowDevelop;
+        Features = options.Features;
+        CommandTitles = options.CommandTitles;
+        DrawOperationProgress = options.DrawOperationProgress;
+        ToolSelection = new ToolSelection(options.Features);
 
         // Loaded once, here, rather than by each workspace: a workspace built after a person changed an
         // option would otherwise reload the saved value over the live one (spec §3.3).
@@ -50,9 +54,11 @@ public sealed class ImageEditorSession : IDisposable
         ArgumentNullException.ThrowIfNull(engine);
         ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(options);
-        if (options.ShowDevelop && options.DevelopPresets is null)
+        if ((options.Features & ~EditorFeatures.All) != EditorFeatures.None)
+            throw new ArgumentException("EditorSessionOptions.Features has a bit outside EditorFeatures.All.", nameof(options));
+        if (options.Features.HasFlag(EditorFeatures.Develop) && options.DevelopPresets is null)
             throw new ArgumentException(
-                "EditorSessionOptions.DevelopPresets is required while ShowDevelop is true (spec D-MA12).",
+                "EditorSessionOptions.DevelopPresets is required when Features has EditorFeatures.Develop (spec D-MA12).",
                 nameof(options)
             );
         return new ImageEditorSession(engine, host, options);
@@ -69,12 +75,18 @@ public sealed class ImageEditorSession : IDisposable
     public ColorPanelViewModel ColorModel { get; } = new();
 
     /// <summary>The selected tool, its options and the selection mode, shared by every workspace (spec §3.3).</summary>
-    public ToolSelection ToolSelection { get; } = new();
+    public ToolSelection ToolSelection { get; }
 
     public ClipboardService Clipboard { get; }
 
-    /// <summary>Whether this session's workspaces offer Develop (<see cref="EditorSessionOptions.ShowDevelop"/>).</summary>
-    public bool ShowDevelop { get; }
+    /// <summary>What this session's workspaces offer beyond the baseline (<see cref="EditorSessionOptions.Features"/>).</summary>
+    public EditorFeatures Features { get; }
+
+    /// <summary>The host's titles for its own commands (<see cref="EditorSessionOptions.CommandTitles"/>).</summary>
+    public Func<CommandId, string?>? CommandTitles { get; }
+
+    /// <summary>Whether this session's workspaces draw long operations (<see cref="EditorSessionOptions.DrawOperationProgress"/>).</summary>
+    public bool DrawOperationProgress { get; }
 
     /// <summary>The develop preset folder. Only a session that shows Develop has one.</summary>
     public DevelopPresetStore DevelopPresets =>

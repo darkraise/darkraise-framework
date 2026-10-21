@@ -22,7 +22,7 @@ public sealed class WicEncodeTests
     [InlineData("png")]
     [InlineData("bmp")]
     [InlineData("tiff")]
-    public void Encode_Then_Decode_IsLossless_ForLosslessFormats(string kind)
+    public void ALosslessFile_DecodesThroughWicWithoutLoss(string kind)
     {
         var factory = new WicFactory();
         var store = NewStore();

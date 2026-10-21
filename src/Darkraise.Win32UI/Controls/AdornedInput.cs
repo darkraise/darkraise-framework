@@ -159,7 +159,7 @@ public class AdornedInput : Panel
     // (no double inset). The field-to-text gap is handled by the flat field's own text padding.
     [ThemeExempt(
         "zeros = no vertical inset / no inset on a side without an affix — structural absence; the live metric "
-            + "is _input.InnerTextPadding, which is already token-driven"
+            + "is TextBox.InnerTextPadding, which is already token-driven"
     )]
     private void ApplyAffixInset()
     {
@@ -172,6 +172,8 @@ public class AdornedInput : Panel
         _fieldFocused = _input.IsFocused;
         InvalidateBoxStyle(animate: false);
     }
+
+    private protected override bool InsetsChildrenByBorder => false;
 
     protected override BoxStyle ComputeBoxStyle()
     {

@@ -145,11 +145,14 @@ public class ImageView : Control
     {
         get
         {
-            if (!HasImage || Width <= 0 || Height <= 0)
+            if (!HasImage)
                 return false;
-            var (dest, _) = ImageFit.Compute(SizeMode, _imgW, _imgH, Width, Height);
+            var box = LocalContentBox();
+            if (box.Width <= 0 || box.Height <= 0)
+                return false;
+            var (dest, _) = ImageFit.Compute(SizeMode, _imgW, _imgH, box.Width, box.Height);
             float native = SizeMode == ImageSizeMode.None ? UiScale : 1f;
-            return dest.Width * _zoom / native > Width + 0.5f || dest.Height * _zoom / native > Height + 0.5f;
+            return dest.Width * _zoom / native > box.Width + 0.5f || dest.Height * _zoom / native > box.Height + 0.5f;
         }
     }
 
@@ -170,8 +173,10 @@ public class ImageView : Control
         if (_zoom == previous || !CanPan)
             return;
         float ratio = _zoom / previous;
-        _panX = previousPanX * ratio + (x - Width / 2f) * (1f - ratio);
-        _panY = previousPanY * ratio + (y - Height / 2f) * (1f - ratio);
+        // ComputeDrawRect centres the image on the content box, so the anchor is measured from its centre.
+        var box = LocalContentBox();
+        _panX = previousPanX * ratio + (x - (box.X + box.Width / 2f)) * (1f - ratio);
+        _panY = previousPanY * ratio + (y - (box.Y + box.Height / 2f)) * (1f - ratio);
         Invalidate();
     }
 
@@ -574,10 +579,23 @@ public class ImageView : Control
     {
         if (HasExplicitWidth && HasExplicitHeight)
             return new Size(AuthoredWidth, AuthoredHeight);
+
+        // The picture is drawn into the content box, so the aspect belongs to it: take the border and Padding off the
+        // authored side, scale, and put them back on the free side.
+        var insets = InflateByBoxInsets(new Size(0, 0));
         if (HasExplicitWidth)
-            return new Size(AuthoredWidth, HasImage ? (int)MathF.Round(AuthoredWidth * _imgH / (float)_imgW) : AuthoredWidth);
+            return new Size(
+                AuthoredWidth,
+                HasImage ? Scaled(AuthoredWidth - insets.Width, _imgH, _imgW) + insets.Height : AuthoredWidth
+            );
         if (HasExplicitHeight)
-            return new Size(HasImage ? (int)MathF.Round(AuthoredHeight * _imgW / (float)_imgH) : AuthoredHeight, AuthoredHeight);
+            return new Size(
+                HasImage ? Scaled(AuthoredHeight - insets.Height, _imgW, _imgH) + insets.Width : AuthoredHeight,
+                AuthoredHeight
+            );
         return available;
     }
+
+    private static int Scaled(int contentSide, int numerator, int denominator) =>
+        (int)MathF.Round(Math.Max(0, contentSide) * numerator / (float)denominator);
 }

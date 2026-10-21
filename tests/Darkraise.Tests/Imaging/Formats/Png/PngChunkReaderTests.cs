@@ -5,7 +5,6 @@ using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats.Png;
 
-[Portable]
 public sealed class PngChunkReaderTests
 {
     private static readonly byte[] Data = [1, 2, 3];
@@ -292,6 +291,15 @@ public sealed class PngChunkReaderTests
         byte[] stream = PngFixture.Zlib(Noise(4000, 42));
 
         Assert.Null(PngChunkReader.Read(Rgba(PngFixture.Chunk("iCCP", [(byte)'n', 0, 0, .. stream[..^4]]), Idat())).IccProfile);
+    }
+
+    [Fact]
+    public void Read_AnIccChunkWithAWrongChecksumOverIntactData_IsNoProfile()
+    {
+        byte[] stream = PngFixture.Zlib(Noise(4000, 42));
+        stream[^1] ^= 0xFF;
+
+        Assert.Null(PngChunkReader.Read(Rgba(PngFixture.Chunk("iCCP", [(byte)'n', 0, 0, .. stream]), Idat())).IccProfile);
     }
 
     [Fact]

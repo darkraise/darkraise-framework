@@ -1,15 +1,21 @@
 ﻿using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests.Panels;
 
+[Collection("ThemeManager")]
 public sealed class LayersPanelViewTests
 {
+    public LayersPanelViewTests() => ThemeInitializer.Initialize();
+
     [Fact]
     public void AttachProjectsEveryRowAsANode()
     {
@@ -208,7 +214,7 @@ public sealed class LayersPanelViewTests
     public void PaintPutsEachRowsVisibilityEyeAtItsOwnTrailingEdge()
     {
         // The geometry the whole gesture rests on, asserted from first principles rather than from
-        // the view's own constant: a 16-square against the row's trailing edge, on the row it belongs
+        // the view's own constant: a 20-square against the row's trailing edge, on the row it belongs
         // to. It trips if the eye is recorded at the row's leading edge, at a fixed row rather than
         // the painted one, at a different size, or not at all — each of which leaves a control that
         // answers a click where nothing is drawn.
@@ -220,8 +226,8 @@ public sealed class LayersPanelViewTests
         var top = Assert.NotNull(fixture.Tree.VisibilityRect(new LayerId(1)));
         var below = Assert.NotNull(fixture.Tree.VisibilityRect(new LayerId(2)));
 
-        Assert.Equal(16, top.Width);
-        Assert.Equal(16, top.Height);
+        Assert.Equal(EditorMetrics.SmallIconButton, top.Width);
+        Assert.Equal(EditorMetrics.SmallIconButton, top.Height);
         // Right-anchored: hard against the content's trailing edge, give or take the tree's own
         // scrollbar gutter. A left-anchored eye would sit two hundred pixels from this.
         Assert.InRange(top.Right, content.Right - 8, content.Right);
@@ -299,6 +305,66 @@ public sealed class LayersPanelViewTests
         Paint(fixture.Tree);
 
         Assert.Null(fixture.Tree.VisibilityRect(new LayerId(2)));
+    }
+
+    // ── The selected row's cues ─────────────────────────────────────────────
+
+    [Fact]
+    public void TheSelectedRow_CarriesAnAccentBarAtItsLeftEdge_EvenWhileTheTreeLacksFocus()
+    {
+        var fixture = Attach(Row(1), Row(2));
+        using var attachment = fixture.Attachment;
+        fixture.Model.Select(new LayerId(2), additive: false);
+        var ctx = new RecordingDrawingContext();
+
+        var content = PaintAsSet(fixture.Tree, ctx);
+        fixture.Tree.PaintForegroundForTest(ctx, content);
+
+        int barWidth = ThemeManager.Current.SpacingXs;
+        var bar = Assert.Single(ctx.RoundedFills, f => f.W == barWidth && f.H > barWidth);
+        Assert.Equal(content.X, (int)bar.X);
+        Assert.Equal(ThemeManager.Current.Primary.Base, bar.Color);
+    }
+
+    [Fact]
+    public void OnlyTheSelectedRow_DrawsTheEditTargetBox()
+    {
+        var fixture = Attach(Row(1), Row(2));
+        using var attachment = fixture.Attachment;
+        fixture.Model.Select(new LayerId(2), additive: false);
+        var ctx = new RecordingDrawingContext();
+
+        PaintAsSet(fixture.Tree, ctx);
+
+        var (layerRect, _) = Assert.NotNull(fixture.Tree.FocusRects(new LayerId(2)));
+        var box = Assert.Single(ctx.Outlines, o => o.Color == ThemeManager.Current.Primary.Base);
+        Assert.Equal((layerRect.X, layerRect.Y), ((int)box.X, (int)box.Y));
+    }
+
+    [Fact]
+    public void AnEmptyThumbnail_ShowsACheckerboardBehindIt_AndAGlyphRowDoesNot()
+    {
+        var fixture = Attach(Row(1), Row(2));
+        using var attachment = fixture.Attachment;
+        RowFor(fixture, 1).Thumbnail = new ThumbnailBitmap
+        {
+            Width = 2,
+            Height = 2,
+            Bgra = new byte[2 * 2 * 4],
+            HasContent = true,
+        };
+        var ctx = new RecordingDrawingContext();
+
+        PaintAsSet(fixture.Tree, ctx);
+
+        var (withThumbnail, _) = Assert.NotNull(fixture.Tree.FocusRects(new LayerId(1)));
+        var (glyphOnly, _) = Assert.NotNull(fixture.Tree.FocusRects(new LayerId(2)));
+        var (baseTone, alternate) = CanvasControl.CheckerColors(ThemeManager.Current);
+        bool InsideBox(RecordingDrawingContext.Fill f, Rectangle box) =>
+            f.X >= box.X && f.Y >= box.Y && f.X + f.W <= box.Right && f.Y + f.H <= box.Bottom;
+        Assert.Contains(ctx.Fills, f => InsideBox(f, withThumbnail) && f.Color == baseTone);
+        Assert.True(ctx.Fills.Count(f => InsideBox(f, withThumbnail) && f.Color == alternate) > 1);
+        Assert.DoesNotContain(ctx.Fills, f => InsideBox(f, glyphOnly) && f.Color == alternate);
     }
 
     // ── The mask focus squares ──────────────────────────────────────────────
@@ -642,7 +708,7 @@ public sealed class LayersPanelViewTests
     // ── Fixtures ──────────────────────────────────────────────────────────
 
     /// <summary>Pinned so the row bands above are arithmetic rather than whatever the theme says.</summary>
-    private const int RowHeight = 28;
+    private const int RowHeight = EditorMetrics.LayerRowMedium;
 
     private sealed record Fixture(
         LayersPanelViewModel Model,
@@ -773,5 +839,220 @@ public sealed class LayersPanelViewTests
         foreach (var child in node.Children)
         foreach (var descendant in Flatten(child))
             yield return descendant;
+    }
+
+    // ── Row sizes, glyphs and the second line (spec §6.3) ─────────────────
+
+    private static LayerRowInfo Styled(
+        uint id,
+        uint parent = 0,
+        int depth = 0,
+        bool isVisible = true,
+        float opacity = 1f,
+        BlendMode blend = BlendMode.Normal,
+        bool isGroup = false,
+        bool hasMask = false,
+        bool clips = false,
+        bool linked = false
+    ) =>
+        new(
+            new LayerId(id),
+            parent == 0 ? LayerId.Root : new LayerId(parent),
+            depth,
+            $"layer {id}",
+            isVisible,
+            opacity,
+            blend,
+            LayerLocks.None,
+            hasMask,
+            clips,
+            0,
+            isGroup,
+            MaskEnabled: hasMask,
+            MaskLinked: linked
+        );
+
+    private sealed record Sized(LayersTreeView Tree, IDisposable Attachment, Panel Host) : IDisposable
+    {
+        public void Dispose() => Attachment.Dispose();
+    }
+
+    private static Sized AttachSized(LayerThumbnailSize size, Action<LayerThumbnailSize>? choose, params LayerRowInfo[] rows)
+    {
+        var source = new FakeLayerTreeSource();
+        var model = new LayersPanelViewModel(source, new FakeLayerEditPort(), null);
+        source.Publish([.. rows]);
+        var host = new Panel();
+        var attachment = LayersPanelView.Attach(host, model, null, size, choose);
+        return new Sized(host.Children.OfType<LayersTreeView>().Single(), attachment, host);
+    }
+
+    // Paints at whatever row height the attachment set, unlike Paint above, which pins RowHeight.
+    private static Rectangle PaintAsSet(LayersTreeView tree, IDrawingContext ctx)
+    {
+        tree.Width = 260;
+        tree.Height = 300;
+        var content = new Rectangle(1, 1, tree.Width - 2, tree.Height - 2);
+        tree.PaintForTest(ctx, content);
+        return content;
+    }
+
+    [Theory]
+    [InlineData(LayerThumbnailSize.Small, EditorMetrics.LayerRowSmall, EditorMetrics.ThumbSmallW, EditorMetrics.ThumbSmallH)]
+    [InlineData(LayerThumbnailSize.Medium, EditorMetrics.LayerRowMedium, EditorMetrics.ThumbMediumW, EditorMetrics.ThumbMediumH)]
+    [InlineData(LayerThumbnailSize.Large, EditorMetrics.LayerRowLarge, EditorMetrics.ThumbLargeW, EditorMetrics.ThumbLargeH)]
+    public void EachSizeSetsTheRowHeightAndTheThumbnailBoxes(LayerThumbnailSize size, int rowHeight, int boxWidth, int boxHeight)
+    {
+        using var sized = AttachSized(size, null, Styled(1, hasMask: true));
+        using var ctx = new HeadlessDrawingContext();
+
+        PaintAsSet(sized.Tree, ctx);
+
+        Assert.Equal(rowHeight, LayersPanelView.NodeHeightForTest(sized.Host));
+        var (layer, mask) = Assert.NotNull(sized.Tree.FocusRects(new LayerId(1)));
+        Assert.Equal((boxWidth, boxHeight), (layer.Width, layer.Height));
+        Assert.Equal((boxWidth, boxHeight), (mask!.Value.Width, mask.Value.Height));
+    }
+
+    [Fact]
+    public void ChangingTheSize_ChangesTheRowsInPlace()
+    {
+        using var sized = AttachSized(LayerThumbnailSize.Medium, null, Styled(1));
+
+        LayersPanelView.SetThumbnailSize(sized.Attachment, LayerThumbnailSize.Large);
+
+        Assert.Equal(EditorMetrics.LayerRowLarge, LayersPanelView.NodeHeightForTest(sized.Host));
+        Assert.Same(sized.Tree, sized.Host.Children.OfType<LayersTreeView>().Single());
+    }
+
+    [Fact]
+    public void AClippedRow_DrawsItsArrowBeforeItsThumbnail()
+    {
+        using var sized = AttachSized(LayerThumbnailSize.Medium, null, Styled(1, clips: true), Styled(2));
+        using var ctx = new HeadlessDrawingContext();
+
+        PaintAsSet(sized.Tree, ctx);
+
+        var arrow = Assert.NotNull(LayersPanelView.ClipArrowRectForTest(sized.Attachment, new LayerId(1)));
+        var clipped = Assert.NotNull(sized.Tree.FocusRects(new LayerId(1))).Layer;
+        var plain = Assert.NotNull(sized.Tree.FocusRects(new LayerId(2))).Layer;
+        Assert.True(arrow.Right <= clipped.X, "the arrow sits before the thumbnail");
+        Assert.True(clipped.X > plain.X, "a clipped row's thumbnail moves right of the arrow");
+        Assert.Null(LayersPanelView.ClipArrowRectForTest(sized.Attachment, new LayerId(2)));
+    }
+
+    [Fact]
+    public void ALinkedMask_DrawsTheLinkBetweenTheTwoBoxes_AndAnUnlinkedOneDoesNot()
+    {
+        using var sized = AttachSized(
+            LayerThumbnailSize.Medium,
+            null,
+            Styled(1, hasMask: true, linked: true),
+            Styled(2, hasMask: true, linked: false)
+        );
+        using var ctx = new HeadlessDrawingContext();
+
+        PaintAsSet(sized.Tree, ctx);
+
+        var link = Assert.NotNull(LayersPanelView.LinkGlyphRectForTest(sized.Attachment, new LayerId(1)));
+        var (layer, mask) = Assert.NotNull(sized.Tree.FocusRects(new LayerId(1)));
+        Assert.True(link.X >= layer.Right && link.Right <= mask!.Value.X);
+        Assert.Null(LayersPanelView.LinkGlyphRectForTest(sized.Attachment, new LayerId(2)));
+    }
+
+    [Fact]
+    public void TheSecondLineNamesBlendAndOpacity_HiddenLayers_AndGroups()
+    {
+        using var sized = AttachSized(
+            LayerThumbnailSize.Medium,
+            null,
+            Styled(1, opacity: 0.4f, blend: BlendMode.Multiply),
+            Styled(2, isVisible: false),
+            Styled(3, isGroup: true),
+            Styled(4, parent: 3, depth: 1),
+            Styled(5, parent: 3, depth: 1)
+        );
+        var ctx = new RecordingDrawingContext();
+
+        PaintAsSet(sized.Tree, ctx);
+
+        var texts = ctx.Texts.Select(t => t.Value).ToList();
+        Assert.Contains("Multiply · 40%", texts);
+        Assert.Contains("Normal · 100% · hidden", texts);
+        Assert.Contains("Group · 2 layers", texts);
+    }
+
+    [Theory]
+    [InlineData(LayerThumbnailSize.Small)]
+    [InlineData(LayerThumbnailSize.Medium)]
+    public void TheNameEndsInAnEllipsis_WhereItDoesNotFit(LayerThumbnailSize size)
+    {
+        using var sized = AttachSized(size, null, Styled(1));
+        var ctx = new RecordingDrawingContext();
+
+        PaintAsSet(sized.Tree, ctx);
+
+        Assert.Contains("layer 1", ctx.TrimmedTexts);
+    }
+
+    [Fact]
+    public void SmallRowsHaveOnlyTheName()
+    {
+        using var sized = AttachSized(LayerThumbnailSize.Small, null, Styled(1, opacity: 0.4f, blend: BlendMode.Multiply));
+        var ctx = new RecordingDrawingContext();
+
+        PaintAsSet(sized.Tree, ctx);
+
+        Assert.Contains(ctx.Texts, t => t.Value == "layer 1");
+        Assert.DoesNotContain(ctx.Texts, t => t.Value == "Multiply · 40%");
+    }
+
+    [Fact]
+    public void TheContextMenuOffersTheThreeSizes_WithTheCurrentOneChecked()
+    {
+        var chosen = new List<LayerThumbnailSize>();
+        using var sized = AttachSized(LayerThumbnailSize.Medium, chosen.Add, Styled(1));
+
+        var menu = ContextMenuFor(sized.Tree, sized.Tree.Nodes[0]);
+
+        var rows = menu.Items.Where(i => i.Text.EndsWith(" Thumbnails", StringComparison.Ordinal)).ToList();
+        Assert.Equal(["Small Thumbnails", "Medium Thumbnails", "Large Thumbnails"], rows.Select(r => r.Text));
+        Assert.Equal([false, true, false], rows.Select(r => r.IsChecked));
+        rows[2].Command!.Execute(null);
+        Assert.Equal([LayerThumbnailSize.Large], chosen);
+    }
+
+    [Fact]
+    public void WithoutAChooser_TheMenuHasNoSizeRows()
+    {
+        using var sized = AttachSized(LayerThumbnailSize.Medium, null, Styled(1));
+
+        Assert.DoesNotContain(
+            ContextMenuFor(sized.Tree, sized.Tree.Nodes[0]).Items,
+            i => i.Text.EndsWith(" Thumbnails", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
+    public void TheDraggedRowsSlotPaintsDimmed_AndTheLiftedCopyDoesNot()
+    {
+        using var sized = AttachSized(LayerThumbnailSize.Medium, null, Styled(1), Styled(2));
+        using (var warm = new HeadlessDrawingContext())
+            PaintAsSet(sized.Tree, warm);
+        sized.Tree.MouseDownForTest(MouseButton.Left, 120, 16);
+        sized.Tree.MouseMoveForTest(120, 46);
+        var content = new Rectangle(1, 1, sized.Tree.Width - 2, sized.Tree.Height - 2);
+
+        var slotPass = new RecordingDrawingContext();
+        sized.Tree.PaintForTest(slotPass, content);
+        var liftedPass = new RecordingDrawingContext();
+        sized.Tree.PaintForegroundForTest(liftedPass, content);
+
+        Assert.Equal([LayersTreeView.DraggedSlotOpacity], slotPass.OpacityPushes);
+        Assert.Equal(0, slotPass.OpenOpacityLayers);
+        Assert.Contains("layer 1", slotPass.DimmedTexts);
+        Assert.DoesNotContain("layer 2", slotPass.DimmedTexts);
+        Assert.Empty(liftedPass.OpacityPushes);
+        Assert.Contains(liftedPass.Texts, t => t.Value == "layer 1");
     }
 }

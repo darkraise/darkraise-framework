@@ -17,8 +17,13 @@ public sealed record CrawlPolicyDecision(bool IsAllowed, string? Reason)
 
 public sealed class CrawlPolicy
 {
-    private static readonly IReadOnlySet<string> DefaultAllowedContentTypes =
-        new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "text/html", "application/xhtml+xml" };
+    private static readonly IReadOnlySet<string> DefaultAllowedContentTypes = new HashSet<string>(
+        StringComparer.OrdinalIgnoreCase
+    )
+    {
+        "text/html",
+        "application/xhtml+xml",
+    };
 
     private CrawlPolicy(
         IReadOnlySet<string> allowedHosts,
@@ -29,7 +34,8 @@ public sealed class CrawlPolicy
         int maxRedirects,
         TimeSpan requestTimeout,
         TimeSpan minimumHostInterval,
-        IReadOnlySet<string> allowedContentTypes)
+        IReadOnlySet<string> allowedContentTypes
+    )
     {
         AllowedHosts = allowedHosts;
         UserAgent = userAgent;
@@ -69,7 +75,8 @@ public sealed class CrawlPolicy
         int maxRedirects = 3,
         TimeSpan? requestTimeout = null,
         TimeSpan? minimumHostInterval = null,
-        IEnumerable<string>? allowedContentTypes = null)
+        IEnumerable<string>? allowedContentTypes = null
+    )
     {
         ArgumentNullException.ThrowIfNull(allowedHosts);
         ArgumentException.ThrowIfNullOrWhiteSpace(userAgent);
@@ -117,7 +124,8 @@ public sealed class CrawlPolicy
             maxRedirects,
             timeout,
             interval,
-            normalizedContentTypes);
+            normalizedContentTypes
+        );
     }
 
     public CrawlPolicyDecision ValidateRequest(CrawlRequest request)
@@ -131,12 +139,8 @@ public sealed class CrawlPolicy
             return CrawlPolicyDecision.Deny("Credential-bearing URLs are not allowed.");
         if (!uri.IsDefaultPort)
             return CrawlPolicyDecision.Deny("Non-default request URI ports are not allowed.");
-        if (uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
-        {
-        }
-        else if (AllowHttp && uri.Scheme.Equals(Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase))
-        {
-        }
+        if (uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)) { }
+        else if (AllowHttp && uri.Scheme.Equals(Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)) { }
         else
         {
             return CrawlPolicyDecision.Deny("The request URI scheme is not allowed.");

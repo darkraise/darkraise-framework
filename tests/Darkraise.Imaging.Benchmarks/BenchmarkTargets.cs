@@ -5,8 +5,6 @@ namespace Darkraise.Imaging.Benchmarks;
 
 public readonly record struct BenchTarget(string Id, double Target, string Unit, bool Gated);
 
-public readonly record struct ReferenceFingerprint(string CpuBrandRegex, long MinRamBytes, int MinOsBuild);
-
 public sealed class BenchmarkTargets
 {
     private readonly Dictionary<string, BenchTarget> _rows;

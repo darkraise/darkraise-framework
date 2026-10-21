@@ -152,10 +152,13 @@ public class AvatarGroup : ContainerControl
     /// </summary>
     public Avatar? AvatarAt(int x, int y)
     {
+        var box = LocalContentBox();
+        int localX = x - box.X;
+        int localY = y - box.Y;
         for (int i = 0; i < _slots.Count; i++)
         {
             var b = SlotBounds(i);
-            if (x >= b.X && x < b.X + b.Width && y >= b.Y && y < b.Y + b.Height)
+            if (localX >= b.X && localX < b.X + b.Width && localY >= b.Y && localY < b.Y + b.Height)
                 return _slots[i];
         }
         return null;
@@ -194,19 +197,18 @@ public class AvatarGroup : ContainerControl
     internal void PaintContentForTest(IDrawingContext ctx, Rectangle contentArea) => OnPaintContent(ctx, contentArea);
 
     /// <summary>
-    /// The stacked footprint: <c>(slots - 1) * <see cref="Step"/> + <see cref="DiscSize"/></c> wide by
-    /// <see cref="DiscSize"/> tall. The 2px ring is deliberately NOT reserved here — it is painted at negative
-    /// offsets and bleeds outside the measured box (the Badge overlay precedent), so a group's box aligns with
-    /// a lone <see cref="Avatar"/> of the same size instead of sitting 2px off.
+    /// The stacked footprint, <c>(slots - 1) * <see cref="Step"/> + <see cref="DiscSize"/></c> wide by
+    /// <see cref="DiscSize"/> tall, grown on each axis by the resting border and <see cref="Control.Padding"/>; an
+    /// explicit <c>Width</c> or <c>Height</c> wins over it. The 2px ring is deliberately NOT reserved here — it is
+    /// painted at negative offsets and bleeds outside the measured box (the Badge overlay precedent), so a group's box
+    /// aligns with a lone <see cref="Avatar"/> of the same size instead of sitting 2px off.
     /// </summary>
     public override Size MeasureOverride(Size available)
     {
-        if (_slots.Count == 0)
-            return new Size(HasExplicitWidth ? AuthoredWidth : 0, HasExplicitHeight ? AuthoredHeight : 0);
-
-        int size = DiscSize;
-        int width = (_slots.Count - 1) * Step + size;
-        return new Size(HasExplicitWidth ? AuthoredWidth : width, HasExplicitHeight ? AuthoredHeight : size);
+        // `new Size(0, 0)`, not `Size.Empty`: inside this class `Size` names the AvatarSize property.
+        var content = _slots.Count == 0 ? new Size(0, 0) : new Size((_slots.Count - 1) * Step + DiscSize, DiscSize);
+        var box = InflateByBoxInsets(content);
+        return new Size(HasExplicitWidth ? AuthoredWidth : box.Width, HasExplicitHeight ? AuthoredHeight : box.Height);
     }
 
     // Mirror each slot's geometry onto the avatar object so external introspection (and Avatar's own arrange
@@ -214,10 +216,11 @@ public class AvatarGroup : ContainerControl
     // this having run.
     public override void PerformLayout()
     {
+        var box = LocalContentBox();
         for (int i = 0; i < _slots.Count; i++)
         {
             var b = SlotBounds(i);
-            _slots[i].ArrangeOverride(new Rectangle(b.X, b.Y, b.Width, b.Height));
+            _slots[i].ArrangeOverride(new Rectangle(box.X + b.X, box.Y + b.Y, b.Width, b.Height));
         }
     }
 

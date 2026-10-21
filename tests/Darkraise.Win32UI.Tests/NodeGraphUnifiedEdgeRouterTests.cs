@@ -256,6 +256,59 @@ public class NodeGraphUnifiedEdgeRouterTests
         Assert.False(GraphGeometry.PolylineIntersectsRect(route.Points, blocker));
     }
 
+    // A single port pair skips selection with its plain polyline unchecked; the corridor pack
+    // that follows must replace it with a validated route or refuse the edge.
+    [Theory]
+    [InlineData(GraphEdgeRouting.Step)]
+    [InlineData(GraphEdgeRouting.SmoothStep)]
+    public void ASinglePortStepThroughACardIsReroutedAroundIt(GraphEdgeRouting routing)
+    {
+        var source = new GraphRect(0f, 0f, 100f, 40f);
+        var blocker = new GraphRect(200f, 0f, 100f, 40f);
+        var target = new GraphRect(400f, 0f, 100f, 40f);
+        var request = new EdgeRouteRequest(
+            "edge",
+            "source",
+            "target",
+            source,
+            target,
+            routing,
+            [new EdgePortCandidate(HandleSide.Right, HandleSide.Left, 0)],
+            IsResidual: false,
+            SemanticPriority: 0
+        );
+
+        var route = UnifiedEdgeRouter.Compute([request], [source, blocker, target], 6f).Routes.Single();
+
+        Assert.False(GraphGeometry.PolylineIntersectsRect(route.Points, blocker));
+    }
+
+    [Theory]
+    [InlineData(GraphEdgeRouting.Step)]
+    [InlineData(GraphEdgeRouting.SmoothStep)]
+    public void AWalledInSinglePortStepIsRefusedRatherThanDrawnThroughACard(GraphEdgeRouting routing)
+    {
+        var source = new GraphRect(0f, 0f, 100f, 40f);
+        var blocker = new GraphRect(104f, 0f, 100f, 40f);
+        var target = new GraphRect(300f, 0f, 100f, 40f);
+        var request = new EdgeRouteRequest(
+            "edge",
+            "source",
+            "target",
+            source,
+            target,
+            routing,
+            [new EdgePortCandidate(HandleSide.Right, HandleSide.Left, 0)],
+            IsResidual: false,
+            SemanticPriority: 0
+        );
+
+        var result = UnifiedEdgeRouter.Compute([request], [source, blocker, target], 6f);
+
+        Assert.Empty(result.Routes);
+        Assert.Contains("edge", result.Failure, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ClearRadialSpokeUsesTheExactStraightCandidate()
     {

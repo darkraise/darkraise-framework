@@ -77,8 +77,7 @@ public class WindowDialog : Window, IFrameTickable
 
     [ThemeExempt(
         "sub-token fine geometry beside the 28px body glyph: the 2px top offset optically aligns the first message "
-            + "line and the zero sides are structural absence; the live metric is the SpacingMd left gap (modals.md:305). "
-            + "Carried as the message host's Padding because DockLayout ignores child margins."
+            + "line and the zero sides are structural absence; the live metric is the SpacingMd left gap (modals.md:305)"
     )]
     private static Padding MessagePadding => new(Tokens.SpacingMd, 2, 0, 0);
 
@@ -95,8 +94,8 @@ public class WindowDialog : Window, IFrameTickable
     private Padding BodyHostPadding() => new(_contentPadding.Left, 0, _contentPadding.Right, _contentPadding.Bottom);
 
     // DockLayout body so the Content FILLS the dialog (and reflows on resize) rather than being
-    // pinned to its natural/explicit size by a StackLayout. Padding sits on the container because
-    // DockLayout ignores child margins.
+    // pinned to its natural/explicit size by a StackLayout. Padding sits on the container, so the
+    // inset holds whatever Content a caller supplies.
     private readonly Panel _root = new() { Layout = new DockLayout() };
     private readonly WindowTitleBar _bar = new();
     private Icon? _bodyIcon;
@@ -443,8 +442,8 @@ public class WindowDialog : Window, IFrameTickable
             dock.SetDockPosition(_bodyIcon, DockPosition.Left);
             row.Add(_bodyIcon);
 
-            // Host carries the SpacingMd gap + 2px optical top offset that DockLayout would drop as a child
-            // margin; the Label FILLS the host so it still wraps to a bounded width.
+            // Host carries the SpacingMd gap + 2px optical top offset; the Label FILLS the host so it still
+            // wraps to a bounded width.
             var messageHost = new Panel { Layout = new DockLayout(), Padding = MessagePadding };
             ((DockLayout)messageHost.Layout!).SetDockPosition(label, DockPosition.Fill);
             messageHost.Add(label);

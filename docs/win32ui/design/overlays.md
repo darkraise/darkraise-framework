@@ -370,3 +370,71 @@ measurement mixing). Owner handle must be set so the popup closes with its owner
 > `VirtualizedDropdownMenu` was removed — it shipped as an empty `: DropdownMenu {}` subclass. DropdownMenu already
 > caps its height, scrolls, and paints only visible rows, so it stays responsive over lists of thousands of items
 > without a separate type.
+
+## CommandPalette
+
+_Status: shipped (`CommandPalette`, `ICommandPaletteSource`, `CommandPaletteItem`, `View.CommandPalette`; matching by
+`Darkraise.Text.Matching.FuzzyMatcher`)._
+
+### Purpose & when to use
+
+The go-anywhere overlay: one field that fuzzy-filters commands, files, pages or records from several sources into a
+ranked, grouped list. Open it from the app's own shortcut (Ctrl+K, or Ctrl+Shift+P for commands); the framework binds
+none. Don't use it for a short fixed list (that is `DropdownMenu`) or as a search results page.
+
+`Open(window, query)` needs a window with no `Layout` assigned, so the overlay gets the whole client area. The palette
+holds an overlay and a session, so it is `IDisposable`: `Dispose` closes it, the same as `Close`.
+
+### Anatomy
+
+- A topmost overlay with the modal scrim and backdrop blur.
+- **Card** — 640 wide (narrower windows keep a `SpacingLg` gutter), its top edge at 20% of the window height, at most
+  420 tall, painted like a `ModalDialog` card.
+- **Search field** — a `Cell` `TextBox` at the top; its placeholder is the active source's.
+- **Status line** — Caption `ForegroundMuted`: "Loading…", "No matching results", or "200 of 1340".
+- **Rows** — `Cell` tall: a 16px icon, the label with every matched run in `Primary` on a `HighlightFill` pill (layout.md,
+  Label match highlight), a muted detail, and the shortcut right-aligned in `ForegroundMuted` text (not `Kbd` caps).
+- **Group headers** — Caption `ForegroundSubtle`, shown only when more than one group is matched.
+
+### Variants & sizes
+
+One size. Sources choose the content: the source whose `Prefix` is null or empty is the default; typing another source's
+prefix (such as ">") switches to it, and the prefix is not matched. `MaxResults` caps the rows (200 by default) and must
+be positive; zero or a negative value throws.
+
+### States
+
+| State | Recipe |
+|---|---|
+| Loading | The status line reads "Loading…" until the source's items arrive. Items load once per opening. |
+| Results | The first row is highlighted after every query change; the highlighted row has the `Surface3` menu pill. Hovering a row moves the highlight to it. |
+| Empty | "No matching results". A palette with no default source shows only the search field (no status, no rows) until a prefix is typed; open it with that prefix, as `Open(window, ">")`. |
+| Error | A source that throws or is cancelled shows its error message in the status line, or "Loading failed" when the message is empty, and no rows. Reopening the palette is the retry. |
+
+### Motion
+
+Opens and closes with the overlay fade; rows do not animate.
+
+### Content & copy
+
+Labels are commands in verb form ("Save all") or the item's own name. Details are context, not repetition.
+
+### Keyboard & accessibility
+
+Focus goes to the search field and is trapped in the overlay. Up and Down move the highlight and wrap; Page Up and Page
+Down move by the visible page and stop at the ends (the page is measured in height, so group headers use up room); Enter
+runs the highlighted row and closes; Esc closes. `Open(window, query)` prefills the field with the caret after the
+query, so typing continues it. Closing returns focus to where it was before opening. A click outside the card closes it
+on mouse-down; a click on a row runs it on mouse-up. `Closed` is raised on every close, including `Dispose`.
+
+The overlay is not removed if the owner window is torn down while the palette is open; close the palette first.
+
+### Do / Don't
+
+- **Do** give every command its shortcut text. **Don't** render shortcuts as `Kbd` caps in the rows.
+- **Do** load a large source once per opening. **Don't** reload on every keystroke.
+
+### D2D notes
+
+Matching is `FuzzyMatcher` (case-insensitive subsequence, best alignment, word-boundary and camelCase bonuses); rows
+draw their spans with the same painter as `Highlight.Ranges`.

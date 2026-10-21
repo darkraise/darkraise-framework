@@ -132,7 +132,11 @@ public class SegmentedControl : Control
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
+        // PaintSegments lays everything out from (0, 0); move that origin to the content box.
+        uint state = ctx.SaveState();
+        ctx.Translate(contentArea.X, contentArea.Y);
         PaintSegments(ctx, contentArea.Width, contentArea.Height);
+        ctx.RestoreState(state);
     }
 
     private void PaintSegments(IDrawingContext ctx, int w, int h)
@@ -485,16 +489,24 @@ public class SegmentedControl : Control
         if (_items.Count == 0)
             return;
 
-        int newHover;
-        if (Orientation == Orientation.Vertical)
+        var box = LocalContentBox();
+        int localX = x - box.X;
+        int localY = y - box.Y;
+        int newHover = -1;
+        // The segments paint inside the content box only, so a point in the Padding or border is over none of them.
+        // Inside the box, Math.Min hands the integer-division remainder at the far edge to the last segment.
+        if (localX >= 0 && localX < box.Width && localY >= 0 && localY < box.Height)
         {
-            int segH = Height / _items.Count;
-            newHover = segH > 0 ? Math.Clamp(y / segH, 0, _items.Count - 1) : -1;
-        }
-        else
-        {
-            int segW = Width / _items.Count;
-            newHover = segW > 0 ? Math.Clamp(x / segW, 0, _items.Count - 1) : -1;
+            if (Orientation == Orientation.Vertical)
+            {
+                int segH = box.Height / _items.Count;
+                newHover = segH > 0 ? Math.Min(localY / segH, _items.Count - 1) : -1;
+            }
+            else
+            {
+                int segW = box.Width / _items.Count;
+                newHover = segW > 0 ? Math.Min(localX / segW, _items.Count - 1) : -1;
+            }
         }
 
         if (newHover != _hoveredIndex)
@@ -562,22 +574,18 @@ public class SegmentedControl : Control
         var segSize = GetSegmentHeight();
         var fontSize = GetFontSize();
 
-        if (Orientation == Orientation.Vertical)
-        {
-            int totalH = HasExplicitHeight ? AuthoredHeight : segSize * _items.Count;
-            // Segments stack vertically at equal height and full width, so the control must be at
-            // least as wide as the widest item.
-            return new Size(HasExplicitWidth ? AuthoredWidth : MaxItemWidth(fontSize), totalH);
-        }
-
-        if (HasExplicitWidth)
-            return new Size(Width, HasExplicitHeight ? AuthoredHeight : segSize);
-
-        // Segments share the width equally, so each is width/count; to keep the widest label from
-        // clipping, min-content is maxItemWidth * count. Report that unclamped — a container must
-        // cover its content even when the parent offers less (it overflows rather than clips).
-        int totalW = MaxItemWidth(fontSize) * _items.Count;
-        return new Size(totalW, HasExplicitHeight ? AuthoredHeight : segSize);
+        // Vertical: segments stack at equal height and full width, so the control must be at least as
+        // wide as the widest item. Horizontal: segments share the width equally, so to keep the widest
+        // label from clipping, min-content is maxItemWidth * count. Report that unclamped — a container
+        // must cover its content even when the parent offers less (it overflows rather than clips).
+        // An explicit Width replaces the content width on both orientations, and no height reads it.
+        int itemW = HasExplicitWidth ? 0 : MaxItemWidth(fontSize);
+        var content =
+            Orientation == Orientation.Vertical
+                ? new Size(itemW, segSize * _items.Count)
+                : new Size(itemW * _items.Count, segSize);
+        var box = InflateByBoxInsets(content);
+        return new Size(HasExplicitWidth ? AuthoredWidth : box.Width, HasExplicitHeight ? AuthoredHeight : box.Height);
     }
 
     private static void DrawIconAt(
