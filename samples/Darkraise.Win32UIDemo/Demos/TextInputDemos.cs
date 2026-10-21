@@ -1202,6 +1202,7 @@ internal static class TextInputDemos
                 """
                 new NumberInput { Width = 160, Value = 10 }
                 new NumberInput { Width = 160, Value = 5, Enabled = false }
+                new NumberInput { Width = 160, IsBlank = true } // no value until one is set or typed
                 """,
                 WrapRow(
                     LabelOver("Default", new NumberInput { Width = 160, Value = 10 }),
@@ -1213,7 +1214,8 @@ internal static class TextInputDemos
                             Value = 5,
                             Enabled = false,
                         }
-                    )
+                    ),
+                    LabelOver("Blank", new NumberInput { Width = 160, IsBlank = true })
                 )
             )
         );
@@ -1505,6 +1507,8 @@ internal static class TextInputDemos
                 new ScrubField { Label = "Count", Value = 12, Width = 200 }
                 // Error
                 new ScrubField { Label = "Angle", Unit = "°", Min = -180, Max = 180, Value = 30, Width = 200, HasError = true }
+                // Blank: nothing to show (a curve with no point selected); setting Value ends it
+                new ScrubField { Label = "Input", Min = 0, Max = 255, Width = 200, IsBlank = true, Enabled = false }
                 """,
                 WrapRow(
                     LabelOver(
@@ -1540,6 +1544,20 @@ internal static class TextInputDemos
                             Value = 30,
                             Width = 200,
                             HasError = true,
+                        }
+                    )
+                ),
+                WrapRow(
+                    LabelOver(
+                        "Blank",
+                        new ScrubField
+                        {
+                            Label = "Input",
+                            Min = 0,
+                            Max = 255,
+                            Width = 200,
+                            IsBlank = true,
+                            Enabled = false,
                         }
                     )
                 )

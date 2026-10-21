@@ -19,6 +19,7 @@ public class NumberInput : Panel, IScrollable
     private readonly NumberInputStepper _stepper;
     private bool _fieldFocused;
     private double _value;
+    private bool _blank;
     private double _snapshotValue;
     private string _snapshotText = "";
 
@@ -59,6 +60,25 @@ public class NumberInput : Panel, IScrollable
     {
         get => _value;
         set => ApplyValue(value);
+    }
+
+    /// <summary>
+    /// Shows no value: the field reads empty while <see cref="Value"/> keeps its last number, for a field with nothing
+    /// to show (a curve with no point selected). Setting <see cref="Value"/> ends the blank; leaving a blank field
+    /// untouched is no error.
+    /// </summary>
+    public bool IsBlank
+    {
+        get => _blank;
+        set
+        {
+            if (_blank == value)
+                return;
+            _blank = value;
+            _input.Text = value ? "" : FormatValue(_value);
+            RefreshStepperBounds();
+            Invalidate();
+        }
     }
 
     public double Step1 { get; set; } = 1.0;
@@ -155,7 +175,7 @@ public class NumberInput : Panel, IScrollable
         set
         {
             _format = value;
-            _input.Text = FormatValue(_value);
+            _input.Text = _blank ? "" : FormatValue(_value);
             Invalidate();
         }
     }
@@ -314,6 +334,8 @@ public class NumberInput : Panel, IScrollable
     /// </summary>
     private void Commit()
     {
+        if (_blank && _input.Text.Length == 0)
+            return;
         if (ParseText(_input.Text) is { } parsed)
             ApplyValue(parsed);
         else
@@ -340,6 +362,7 @@ public class NumberInput : Panel, IScrollable
         var clamped = Clamp(raw);
         bool changed = !_value.Equals(clamped);
         _value = clamped;
+        _blank = false;
         _input.Text = FormatValue(clamped);
         HasError = false;
         RefreshStepperBounds();

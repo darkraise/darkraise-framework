@@ -142,7 +142,7 @@ public class ScrubField : NumberInput, IScrollable
     /// the start value restored.</summary>
     public event EventHandler<ScrubCompletedEventArgs>? ScrubCompleted;
 
-    internal string DisplayText => Compose(Text, _unit);
+    internal string DisplayText => IsBlank ? "" : Compose(Text, _unit);
 
     internal static string Compose(string text, string unit) =>
         unit.Length == 0 ? text
@@ -250,7 +250,7 @@ public class ScrubField : NumberInput, IScrollable
 
     private float? ValueFraction()
     {
-        if (Min is not { } min || Max is not { } max || max <= min)
+        if (IsBlank || Min is not { } min || Max is not { } max || max <= min)
             return null;
         return (float)((Math.Clamp(Value, min, max) - min) / (max - min));
     }
