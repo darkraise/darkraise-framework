@@ -808,7 +808,9 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
                     ) + 1;
             int descriptionX = cx + nameW + IconGap;
             int descriptionW = cx + labelW - descriptionX;
-            if (descriptionW > 0)
+            // Narrower than a few characters and an ellipsis, a description reads as a stray glyph, not a hint.
+            string least = node.Description.Length > 3 ? node.Description[..3] + "…" : node.Description;
+            if (descriptionW >= ThemeRenderer.MeasureText(ctx, least, Tokens.FontSizeMd, Tokens.FontWeightNormal).Width)
             {
                 ThemeRenderer.DrawText(
                     ctx,
