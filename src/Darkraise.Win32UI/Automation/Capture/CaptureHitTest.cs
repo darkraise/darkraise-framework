@@ -1,6 +1,6 @@
-using Darkraise.Win32UI.Automation.Interop;
 using Darkraise.Win32UI.Automation.Types;
 using Darkraise.Win32UI.Automation.Windows;
+using Darkraise.Win32UI.Core;
 
 namespace Darkraise.Win32UI.Automation.Capture;
 
@@ -53,7 +53,7 @@ internal sealed class DesktopWindows : ITopLevelWindows
         if ((exStyle & NativeConstants.WS_EX_TRANSPARENT) != 0)
             return true;
         return NativeMethods.GetLayeredWindowAttributes(window, out _, out var alpha, out var flags)
-            && (flags & NativeMethods.LWA_ALPHA) != 0
+            && (flags & NativeConstants.LWA_ALPHA) != 0
             && alpha == 0;
     }
 

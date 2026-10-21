@@ -1,4 +1,4 @@
-using Darkraise.Win32UI.Automation.Interop;
+using Darkraise.Win32UI.Core;
 using Microsoft.Win32.SafeHandles;
 
 namespace Darkraise.Win32UI.Automation.Screen;

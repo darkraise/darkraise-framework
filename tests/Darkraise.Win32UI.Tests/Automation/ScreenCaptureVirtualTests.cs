@@ -1,8 +1,8 @@
 using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Automation.Screen;
 using Darkraise.Win32UI.Automation.Types;
-using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Automation.Windows;
+using Darkraise.Win32UI.Core;
 
 namespace Darkraise.Win32UI.Tests.Automation;
 
@@ -30,7 +30,7 @@ public class ScreenCaptureVirtualTests
     public void CaptureVirtualScreen_CopiesFromTheRectsOriginIntoTheImage()
     {
         var rect = AutoRect.FromXYWH(-37, -11, 20, 10);
-        (int DestX, int DestY, int X, int Y, int Width, int Height, int Rop)? copied = null;
+        (int DestX, int DestY, int X, int Y, int Width, int Height, uint Rop)? copied = null;
         var image = ScreenCapture.CaptureVirtualScreen(
             rect,
             (hdcDest, x, y, cx, cy, hdcSrc, x1, y1, rop) =>

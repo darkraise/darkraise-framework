@@ -1,9 +1,9 @@
 using Darkraise.Win32UI.Automation;
 using Darkraise.Win32UI.Automation.Capture;
 using Darkraise.Win32UI.Automation.Input;
-using Darkraise.Win32UI.Automation.Interop;
 using Darkraise.Win32UI.Automation.Screen;
 using Darkraise.Win32UI.Automation.Types;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Tests.Automation.Support;
 
 namespace Darkraise.Win32UI.Tests.Automation.CaptureDesktop;
@@ -29,8 +29,8 @@ public sealed class CaptureOverlayDesktopTests : IAsyncDisposable
         if (_shown.Task.IsCompletedSuccessfully)
         {
             var window = await _shown.Task;
-            _ = NativeMethods.PostMessageW(window, NativeConstants.WM_LBUTTONUP, 0, 0);
-            _ = NativeMethods.PostMessageW(window, NativeConstants.WM_RBUTTONUP, 0, 0);
+            _ = NativeMethods.PostMessage(window, NativeConstants.WM_LBUTTONUP, 0, 0);
+            _ = NativeMethods.PostMessage(window, NativeConstants.WM_RBUTTONUP, 0, 0);
         }
         await Task.WhenAny(Task.WhenAll(_picks), Task.Delay(Five, CancellationToken.None));
         CaptureOverlay.ShownForTest = null;
@@ -41,8 +41,8 @@ public sealed class CaptureOverlayDesktopTests : IAsyncDisposable
 
     static nint Coordinates(int x, int y) => (y << 16) | (x & 0xFFFF);
 
-    static void Post(nint window, int message, int x, int y) =>
-        _ = NativeMethods.PostMessageW(window, (uint)message, 0, Coordinates(x, y));
+    static void Post(nint window, uint message, int x, int y) =>
+        _ = NativeMethods.PostMessage(window, message, 0, Coordinates(x, y));
 
     // 0x00BBGGRR to 0xRRGGBB.
     static uint Rgb(uint colorRef) => ((colorRef & 0xFF) << 16) | (colorRef & 0xFF00) | ((colorRef >> 16) & 0xFF);

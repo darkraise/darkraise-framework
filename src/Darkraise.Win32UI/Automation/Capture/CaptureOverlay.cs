@@ -1,8 +1,8 @@
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
-using Darkraise.Win32UI.Automation.Interop;
 using Darkraise.Win32UI.Automation.Screen;
 using Darkraise.Win32UI.Automation.Types;
+using Darkraise.Win32UI.Core;
 
 namespace Darkraise.Win32UI.Automation.Capture;
 
@@ -143,7 +143,7 @@ internal sealed unsafe class CaptureOverlay : IDisposable
     {
         CaptureNative.UsePerMonitorV2();
         t_current = this;
-        var instance = NativeMethods.GetModuleHandleW(null);
+        var instance = NativeMethods.GetModuleHandle(null);
         var className = $"DarkraiseCapture_{Guid.NewGuid():N}";
         var registered = false;
         var cancellation = default(CancellationTokenRegistration);
@@ -195,7 +195,7 @@ internal sealed unsafe class CaptureOverlay : IDisposable
                 Post
             );
             _gesture = createGesture(context);
-            cancellation = cancellationToken.Register(() => _ = NativeMethods.PostMessageW(window, WM_APP_CANCEL, 0, 0));
+            cancellation = cancellationToken.Register(() => _ = NativeMethods.PostMessage(window, WM_APP_CANCEL, 0, 0));
             _ = NativeMethods.GetCursorPos(out var cursor);
             _cursor = new AutoPoint(cursor.X, cursor.Y);
             _ = NativeMethods.ShowWindow(window, CaptureNative.SW_SHOW);
@@ -204,10 +204,10 @@ internal sealed unsafe class CaptureOverlay : IDisposable
             context.KeyboardAvailable = keyboard;
             Refresh();
             ShownForTest?.Invoke(window, keyboard);
-            while (NativeMethods.GetMessageW(out var message, 0, 0, 0) > 0)
+            while (NativeMethods.GetMessage(out var message, 0, 0, 0) > 0)
             {
-                _ = NativeMethods.TranslateMessage(ref message);
-                _ = NativeMethods.DispatchMessageW(ref message);
+                _ = NativeMethods.TranslateMessage(in message);
+                _ = NativeMethods.DispatchMessageW(in message);
             }
         }
         finally
@@ -245,12 +245,12 @@ internal sealed unsafe class CaptureOverlay : IDisposable
     {
         switch (message)
         {
-            case NativeMethods.WM_ERASEBKGND:
+            case NativeConstants.WM_ERASEBKGND:
                 return 1;
-            case NativeMethods.WM_PAINT:
+            case NativeConstants.WM_PAINT:
                 Paint();
                 return 0;
-            case NativeMethods.WM_DESTROY:
+            case NativeConstants.WM_DESTROY:
                 NativeMethods.PostQuitMessage(0);
                 return 0;
             case WM_APP_CLOSE:
@@ -329,7 +329,7 @@ internal sealed unsafe class CaptureOverlay : IDisposable
     void Post(Action action)
     {
         _posted.Enqueue(action);
-        _ = NativeMethods.PostMessageW(_window, WM_APP_POSTED, 0, 0);
+        _ = NativeMethods.PostMessage(_window, WM_APP_POSTED, 0, 0);
     }
 
     void Cancel()
@@ -346,7 +346,7 @@ internal sealed unsafe class CaptureOverlay : IDisposable
     {
         _closing = true;
         if (_held == 0)
-            _ = NativeMethods.PostMessageW(_window, WM_APP_CLOSE, 0, 0);
+            _ = NativeMethods.PostMessage(_window, WM_APP_CLOSE, 0, 0);
     }
 
     void Press(int button)
@@ -365,7 +365,7 @@ internal sealed unsafe class CaptureOverlay : IDisposable
             return;
         _ = CaptureNative.ReleaseCapture();
         if (_closing)
-            _ = NativeMethods.PostMessageW(_window, WM_APP_CLOSE, 0, 0);
+            _ = NativeMethods.PostMessage(_window, WM_APP_CLOSE, 0, 0);
     }
 
     bool TakeForeground()
@@ -466,10 +466,10 @@ internal sealed unsafe class CaptureOverlay : IDisposable
             0,
             0,
             0,
-            NativeMethods.DEFAULT_CHARSET,
+            NativeConstants.DEFAULT_CHARSET,
             NativeMethods.OUT_DEFAULT_PRECIS,
             NativeMethods.CLIP_DEFAULT_PRECIS,
-            NativeMethods.CLEARTYPE_QUALITY,
+            NativeConstants.CLEARTYPE_QUALITY,
             NativeMethods.DEFAULT_PITCH,
             "Segoe UI"
         );
@@ -502,7 +502,7 @@ internal sealed unsafe class CaptureOverlay : IDisposable
         var hdc = NativeMethods.BeginPaint(_window, out var paint);
         try
         {
-            var dirty = paint.RcPaint;
+            var dirty = paint.rcPaint;
             var width = Math.Min(dirty.Right, _snapshot.Width) - dirty.Left;
             var height = Math.Min(dirty.Bottom, _snapshot.Height) - dirty.Top;
             if (width <= 0 || height <= 0)
@@ -538,7 +538,7 @@ internal sealed unsafe class CaptureOverlay : IDisposable
         }
         finally
         {
-            _ = NativeMethods.EndPaint(_window, ref paint);
+            _ = NativeMethods.EndPaint(_window, in paint);
         }
     }
 
@@ -606,7 +606,7 @@ internal sealed unsafe class CaptureOverlay : IDisposable
                 Crosshair(target, frame.Cursor, highlight);
                 textTop = target.Bottom + frame.Padding;
             }
-            _ = NativeMethods.SetBkMode(_backDc, NativeMethods.TRANSPARENT);
+            _ = NativeMethods.SetBkMode(_backDc, NativeConstants.TRANSPARENT);
             _ = NativeMethods.SetTextColor(_backDc, _palette.CardText);
             foreach (var line in frame.Scene.Card)
             {
@@ -660,7 +660,7 @@ internal sealed unsafe class CaptureOverlay : IDisposable
     void Fill(AutoRect rect, nint brush)
     {
         var native = new RECT(rect.Left, rect.Top, rect.Right, rect.Bottom);
-        _ = NativeMethods.FillRect(_backDc, ref native, brush);
+        _ = NativeMethods.FillRect(_backDc, in native, brush);
     }
 
     void CreateSurfaces(ImageData snapshot)
@@ -693,12 +693,12 @@ internal sealed unsafe class CaptureOverlay : IDisposable
         {
             BmiHeader = new BITMAPINFOHEADER
             {
-                BiSize = (uint)sizeof(BITMAPINFOHEADER),
-                BiWidth = width,
-                BiHeight = -height,
-                BiPlanes = 1,
-                BiBitCount = 32,
-                BiCompression = NativeConstants.BI_RGB,
+                biSize = (uint)sizeof(BITMAPINFOHEADER),
+                biWidth = width,
+                biHeight = -height,
+                biPlanes = 1,
+                biBitCount = 32,
+                biCompression = NativeConstants.BI_RGB,
             },
         };
         return NativeMethods.CreateDIBSection(screenDc, ref info, NativeConstants.DIB_RGB_COLORS, out bits, 0, 0);
