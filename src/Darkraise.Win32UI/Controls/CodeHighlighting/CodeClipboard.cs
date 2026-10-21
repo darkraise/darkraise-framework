@@ -6,9 +6,9 @@ using Darkraise.Win32UI.Core;
 
 /// <summary>
 /// Minimal "copy text to the Windows clipboard" helper for <see cref="Darkraise.Win32UI.Controls.CodeDisplay"/>.
-/// Self-contained Win32 interop so the UI framework keeps zero third-party dependencies.
+/// The clipboard imports are the shared ones in <see cref="NativeMethods"/>.
 /// </summary>
-internal static partial class CodeClipboard
+internal static class CodeClipboard
 {
     private const uint GMEM_MOVEABLE = 0x0002;
     private const uint CF_UNICODETEXT = 13;

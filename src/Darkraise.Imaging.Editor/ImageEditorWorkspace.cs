@@ -2537,7 +2537,7 @@ public sealed class ImageEditorWorkspace : IDisposable
         }
         catch
         {
-            // What the teardown releases, less its two settings writers: the host's settings and documents and the
+            // What the teardown releases, less its tool-options settings writer: the host's settings and documents and the
             // session's tools and colours would otherwise keep the half-built workspace alive. A step that throws
             // must not replace the constructor's own exception.
             while (undo.TryPop(out var step))
