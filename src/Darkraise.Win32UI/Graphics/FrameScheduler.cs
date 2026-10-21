@@ -70,6 +70,8 @@ internal sealed class FrameScheduler
     /// </summary>
     internal void Step(float deltaMs)
     {
+        bool ticked = false;
+
         // Transition-based controls (finite animations)
         var snapshot = _transitionControls.ToArray();
         foreach (var control in snapshot)
@@ -81,6 +83,7 @@ internal sealed class FrameScheduler
             }
 
             control.BoxTransition.Tick(deltaMs);
+            ticked = true;
 
             if (!control.BoxTransition.IsAnimating)
                 _transitionControls.Remove(control);
@@ -96,11 +99,15 @@ internal sealed class FrameScheduler
                 continue;
             }
             if (control is IFrameTickable tickable)
+            {
                 tickable.OnFrameTick(deltaMs);
+                ticked = true;
+            }
         }
 
-        // Invalidate once per frame if any control is active
-        if (_transitionControls.Count > 0 || _continuousControls.Count > 0)
+        // A control whose tick settles it unregisters itself in that same tick, after moving or repainting its
+        // content to the final state; testing the registrations afterwards would skip the one frame that shows it.
+        if (ticked)
             _owner.InvalidateVisual();
 
         StopIfIdle();
