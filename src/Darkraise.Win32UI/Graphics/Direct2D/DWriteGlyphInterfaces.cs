@@ -44,8 +44,7 @@ internal struct DWRITE_LINE_METRICS
     public int IsTrimmed;
 }
 
-// DWRITE_MATRIX: m11, m12, m21, m22, dx, dy, the same six-float layout as D2D1_MATRIX_3X2_F, which is why a
-// text renderer can report either through IDWritePixelSnapping.GetCurrentTransform.
+// DWRITE_MATRIX: m11, m12, m21, m22, dx, dy, the same six-float layout as D2D1_MATRIX_3X2_F.
 [StructLayout(LayoutKind.Sequential)]
 internal struct DWRITE_MATRIX
 {

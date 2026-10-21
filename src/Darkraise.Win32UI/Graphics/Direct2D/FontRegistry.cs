@@ -135,9 +135,8 @@ public static class FontRegistry
         }
     }
 
-    // GetSystemFontCollection is declared raw because the imaging font catalog wraps the collection itself. This
-    // does what the generated stub did for a typed out parameter: wrap through the default marshaller, then release
-    // the reference the call handed back.
+    // GetSystemFontCollection is declared raw because the imaging font catalog wraps the collection itself. The
+    // default marshaller wraps the pointer, and the reference the call handed back is released afterwards.
     private static unsafe IDWriteFontCollection? WrapCollection(IntPtr collectionPtr)
     {
         try

@@ -40,7 +40,9 @@ internal sealed class FrameAnalysisWorker : IDisposable
             work();
     }
 
-    /// <summary>Lets the work already posted finish, then joins the thread.</summary>
+    /// <summary>
+    /// Lets the work already posted finish, then joins the thread, except when called from the worker's own thread.
+    /// </summary>
     public void Dispose()
     {
         // Not _work.IsAddingCompleted: it throws once the collection below has been disposed.
