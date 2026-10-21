@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Darkraise.Git.Execution;
+using Darkraise.Win32UI.Core;
 
 namespace Darkraise.Win32UI.Git;
 
@@ -32,34 +33,29 @@ public sealed class WindowsJobContainment : IGitProcessContainment
 }
 
 // Closing the last handle kills every process still in the job, so a crashed host cannot leak git children.
-internal sealed partial class JobObject : IGitProcessScope
+internal sealed class JobObject : IGitProcessScope
 {
-    private const int JobObjectExtendedLimitInformation = 9;
-    private const uint JobObjectLimitKillOnJobClose = 0x2000;
-
     private nint _handle;
 
     public JobObject()
     {
-        _handle = CreateJobObjectW(0, null);
+        _handle = NativeMethods.CreateJobObjectW(0, null);
         if (_handle == 0)
             throw new Win32Exception(Marshal.GetLastPInvokeError());
 
-        var info = new ExtendedLimitInformation
-        {
-            BasicLimitInformation = new BasicLimitInformation { LimitFlags = JobObjectLimitKillOnJobClose },
-        };
+        var info = new JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
+        info.BasicLimitInformation.LimitFlags = NativeMethods.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
         if (
-            !SetInformationJobObject(
+            !NativeMethods.SetInformationJobObject(
                 _handle,
-                JobObjectExtendedLimitInformation,
+                NativeMethods.JobObjectExtendedLimitInformation,
                 ref info,
-                (uint)Unsafe.SizeOf<ExtendedLimitInformation>()
+                (uint)Unsafe.SizeOf<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>()
             )
         )
         {
             var error = Marshal.GetLastPInvokeError();
-            _ = CloseHandle(_handle);
+            _ = NativeMethods.CloseHandle(_handle);
             _handle = 0;
             throw new Win32Exception(error);
         }
@@ -70,7 +66,7 @@ internal sealed partial class JobObject : IGitProcessScope
         ArgumentNullException.ThrowIfNull(process);
         ObjectDisposedException.ThrowIf(_handle == 0, this);
 
-        if (!AssignProcessToJobObject(_handle, process.Handle))
+        if (!NativeMethods.AssignProcessToJobObject(_handle, process.Handle))
             throw new Win32Exception(Marshal.GetLastPInvokeError());
     }
 
@@ -78,68 +74,13 @@ internal sealed partial class JobObject : IGitProcessScope
     {
         var handle = Volatile.Read(ref _handle);
         if (handle != 0)
-            _ = TerminateJobObject(handle, 1);
+            _ = NativeMethods.TerminateJobObject(handle, 1);
     }
 
     public void Dispose()
     {
         var handle = Interlocked.Exchange(ref _handle, 0);
         if (handle != 0)
-            _ = CloseHandle(handle);
+            _ = NativeMethods.CloseHandle(handle);
     }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct BasicLimitInformation
-    {
-        public long PerProcessUserTimeLimit;
-        public long PerJobUserTimeLimit;
-        public uint LimitFlags;
-        public nuint MinimumWorkingSetSize;
-        public nuint MaximumWorkingSetSize;
-        public uint ActiveProcessLimit;
-        public nuint Affinity;
-        public uint PriorityClass;
-        public uint SchedulingClass;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct IoCounters
-    {
-        public ulong ReadOperationCount;
-        public ulong WriteOperationCount;
-        public ulong OtherOperationCount;
-        public ulong ReadTransferCount;
-        public ulong WriteTransferCount;
-        public ulong OtherTransferCount;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct ExtendedLimitInformation
-    {
-        public BasicLimitInformation BasicLimitInformation;
-        public IoCounters IoInfo;
-        public nuint ProcessMemoryLimit;
-        public nuint JobMemoryLimit;
-        public nuint PeakProcessMemoryUsed;
-        public nuint PeakJobMemoryUsed;
-    }
-
-    [LibraryImport("kernel32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
-    private static partial nint CreateJobObjectW(nint jobAttributes, string? name);
-
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool SetInformationJobObject(nint job, int infoClass, ref ExtendedLimitInformation info, uint length);
-
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool AssignProcessToJobObject(nint job, nint process);
-
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool TerminateJobObject(nint job, uint exitCode);
-
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool CloseHandle(nint handle);
 }
