@@ -274,6 +274,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- `Darkraise.Win32UI` automation: `TemplateCache.Get` decodes a template outside the cache's lock, so a call for one
+  file no longer waits while another file decodes; callers asking for the same version of one file still share one
+  decode. An image whose decode was under way when `TemplateCache.Clear` ran is returned to its callers but not cached.
 - `TriggerManager`: `Add*` and `Remove*` work while the loop runs, applied on its message thread before they return
   (5 s, then `TimeoutException`), and hooks are installed when the first trigger needing them arrives and removed
   when the last one leaves. A hook that fails to install makes `Add*`, `Run` and `RunAsync` throw
