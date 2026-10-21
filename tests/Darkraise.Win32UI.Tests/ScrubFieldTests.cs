@@ -422,6 +422,26 @@ public class ScrubFieldTests
     }
 
     [Fact]
+    public void ABlankField_PaintsItsLabelButNoValueUnitOrFill()
+    {
+        var field = new ScrubField
+        {
+            Label = "Input",
+            Unit = "px",
+            Min = 0,
+            Max = 100,
+            Value = 48,
+            IsBlank = true,
+        };
+
+        var ctx = Paint(field);
+
+        Assert.Contains(ctx.Texts, t => t.Text == "Input");
+        Assert.DoesNotContain(ctx.Texts, t => t.Text.Contains("48") || t.Text.Contains("px"));
+        Assert.DoesNotContain(ctx.Rects, r => r.Op is "FillRoundedRectSides" or "FillRectangle");
+    }
+
+    [Fact]
     public void ALongLabelIsTrimmedToTheRoomTheValueLeaves()
     {
         var tokens = ThemeManager.Current;

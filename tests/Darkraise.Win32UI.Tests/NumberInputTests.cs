@@ -19,6 +19,50 @@ public class NumberInputTests
     }
 
     [Fact]
+    public void ABlankField_ShowsNoTextAndKeepsItsValue()
+    {
+        var ni = new NumberInput { Value = 128 };
+
+        ni.IsBlank = true;
+
+        Assert.Equal("", ni.Text);
+        Assert.Equal(128d, ni.Value);
+    }
+
+    [Fact]
+    public void SettingTheValue_EndsTheBlank()
+    {
+        var ni = new NumberInput { Value = 128, IsBlank = true };
+
+        ni.Value = 64;
+
+        Assert.False(ni.IsBlank);
+        Assert.Equal("64", ni.Text);
+    }
+
+    [Fact]
+    public void LeavingTheBlankBlank_IsNoError()
+    {
+        var ni = new NumberInput { Value = 128, IsBlank = true };
+
+        ni.BlurForHostTest();
+
+        Assert.True(ni.IsBlank);
+        Assert.False(ni.HasError);
+        Assert.Equal("", ni.Text);
+    }
+
+    [Fact]
+    public void EndingTheBlank_ShowsTheValueAgain()
+    {
+        var ni = new NumberInput { Value = 128, IsBlank = true };
+
+        ni.IsBlank = false;
+
+        Assert.Equal("128", ni.Text);
+    }
+
+    [Fact]
     public void Step_ClampsToMinAndMax()
     {
         var ni = new NumberInput
