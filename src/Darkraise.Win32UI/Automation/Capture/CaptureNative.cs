@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
-using Darkraise.Win32UI.Automation.Interop;
 using Darkraise.Win32UI.Automation.Types;
+using Darkraise.Win32UI.Core;
 
 namespace Darkraise.Win32UI.Automation.Capture;
 
@@ -102,7 +102,7 @@ internal static unsafe partial class CaptureNative
         int ySource,
         int widthSource,
         int heightSource,
-        int rop
+        uint rop
     );
 
     [LibraryImport("gdi32.dll")]

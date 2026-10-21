@@ -1,6 +1,6 @@
 using Darkraise.Win32UI.Automation.Capture;
-using Darkraise.Win32UI.Automation.Interop;
 using Darkraise.Win32UI.Automation.Windows;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Tests.Automation.Windows;
 
 namespace Darkraise.Win32UI.Tests.Automation.Capture;

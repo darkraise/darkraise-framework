@@ -1,8 +1,8 @@
 using Darkraise.Win32UI.Automation.Input;
-using Darkraise.Win32UI.Automation.Interop;
 using Darkraise.Win32UI.Automation.Screen;
 using Darkraise.Win32UI.Automation.Triggers;
 using Darkraise.Win32UI.Automation.Types;
+using Darkraise.Win32UI.Core;
 using static Darkraise.Win32UI.Tests.Automation.Triggers.TriggerTesting;
 
 namespace Darkraise.Win32UI.Tests.Automation.TriggersDesktop;
