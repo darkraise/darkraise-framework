@@ -162,6 +162,9 @@ public static partial class PropertiesPanelView
 
             input.Enabled = position is not null;
             output.Enabled = position is not null;
+            // Without a point the last one's numbers would read as current, so the fields show none.
+            input.IsBlank = position is null;
+            output.IsBlank = position is null;
             if (position is not { } point || _pointScrubbing)
                 return;
             _syncingPointFields = true;

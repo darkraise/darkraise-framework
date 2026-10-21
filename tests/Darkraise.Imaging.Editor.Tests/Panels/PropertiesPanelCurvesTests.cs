@@ -114,11 +114,13 @@ public sealed class PropertiesPanelCurvesTests
     }
 
     [Fact]
-    public async Task WithNoPointSelected_TheFieldsAreDisabled_AndSelectingOneFillsThem()
+    public async Task WithNoPointSelected_TheFieldsAreDisabledAndBlank_AndSelectingOneFillsThem()
     {
         var rig = Open();
         Assert.False(rig.Input.Enabled);
         Assert.False(rig.Output.Enabled);
+        Assert.True(rig.Input.IsBlank);
+        Assert.True(rig.Output.IsBlank);
 
         rig.SelectTopEnd();
         await Settle();
@@ -127,6 +129,8 @@ public sealed class PropertiesPanelCurvesTests
         Assert.True(rig.Output.Enabled);
         Assert.Equal(255, rig.Input.Value);
         Assert.Equal(255, rig.Output.Value);
+        Assert.False(rig.Input.IsBlank);
+        Assert.False(rig.Output.IsBlank);
     }
 
     [Fact]
@@ -156,7 +160,7 @@ public sealed class PropertiesPanelCurvesTests
     }
 
     [Fact]
-    public async Task ReloadingTheActiveCurve_ClearsTheSelectedPoint()
+    public async Task ReloadingTheActiveCurve_ClearsTheSelectedPoint_AndBlanksTheFields()
     {
         var rig = Open();
         rig.SelectTopEnd();
@@ -171,6 +175,8 @@ public sealed class PropertiesPanelCurvesTests
         Assert.Null(rig.Curve.SelectedPoint);
         Assert.False(rig.Input.Enabled);
         Assert.False(rig.Output.Enabled);
+        Assert.True(rig.Input.IsBlank);
+        Assert.True(rig.Output.IsBlank);
     }
 
     [Fact]
