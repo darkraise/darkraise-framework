@@ -387,4 +387,43 @@ public class TemplateMatcherTests
         Assert.True(TemplateMatcher.IsFrozen(template));
         Assert.Equal(0, stats.Preparations);
     }
+
+    [Fact]
+    public void PreCancelled_WithAnInvalidArgument_ReportsTheArgument()
+    {
+        var cancelled = new CancellationToken(canceled: true);
+        var haystack = TestImages.Noise(16, 16, seed: 1);
+        var template = TestImages.Gradient(4, 4);
+        var transparent = new ImageData(new uint[16], 4, 4);
+        Assert.Throws<ArgumentOutOfRangeException>(() => TemplateMatcher.Match(haystack, template, 1.5, cancelled));
+        Assert.Throws<ArgumentOutOfRangeException>(() => TemplateMatcher.MatchAll(haystack, template, 1.5, cancelled));
+        Assert.Throws<ArgumentException>(() => TemplateMatcher.Match(haystack, transparent, 0.9, cancelled));
+        Assert.Throws<ArgumentException>(() => TemplateMatcher.MatchAll(haystack, transparent, 0.9, cancelled));
+    }
+
+    [Theory]
+    [InlineData(3, 0)]
+    [InlineData(0, 3)]
+    [InlineData(-1, 0)]
+    [InlineData(0, -1)]
+    public void ScoreAt_WhereTheTemplateLeavesTheHaystack_Throws(int x, int y)
+    {
+        var haystack = TestImages.Noise(4, 4, seed: 1);
+        var template = TestImages.Gradient(2, 2);
+        Assert.Throws<ArgumentOutOfRangeException>(() => TemplateMatcher.ScoreAt(haystack, template, x, y));
+    }
+
+    // Every position ties at score 1, so the kept tiling depends only on the order of equal scores: row, then column.
+    [Theory]
+    [InlineData(6)]
+    [InlineData(10)]
+    public void MatchAll_OfAFlatTemplateOnAFlatHaystack_TilesItLikeTheExhaustiveScan(int side)
+    {
+        var color = TestImages.Argb(255, 30, 120, 200);
+        var haystack = TestImages.Solid(40, 30, color);
+        var template = TestImages.Solid(side, side, color);
+        var matches = TemplateMatcher.MatchAll(haystack, template, 0.95, Token);
+        Assert.Equal((40 / side) * (30 / side), matches.Count);
+        AssertAllSameAsExhaustive(haystack, template, 0.95, matches);
+    }
 }

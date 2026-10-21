@@ -13,6 +13,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   kill-on-close Job Object. `RepositoryLocator` resolves a `RepositoryLayout` (work tree, git dir, common dir),
   `RefStore` reads refs from disk, `GitLog` streams `--topo-order` commits and `LaneLayoutBuilder` lays out the commit
   graph. Portable: the engine's tests run on Windows, Linux and macOS.
+- `TreeNode.Description`: muted text painted after the label, such as a file's folder. The label keeps its natural
+  width and the description takes what is left, ending in an ellipsis; a label too wide on its own trims and no
+  description shows.
+- `TriggerManager.AddHotkey(key, modifiers, action, scope)`: a hotkey that fires only while a window in the scope is
+  in the foreground. `ScreenEdge` gains `TopLeft`, `TopRight`, `BottomLeft` and `BottomRight`, and
+  `MouseTrigger.Dwell` makes an edge or corner trigger wait until the cursor has stayed there that long.
+- `FileWatcher.Watch(path, filter, includeSubdirectories, onChange, onError)`: watches subdirectories when asked, and
+  reports the watcher's failures (a deleted watched folder raises a `Win32Exception`) through `onError`; the two
+  existing overloads keep watching the folder alone and report no errors.
+- `KeyCombination` (`Darkraise.Win32UI.Automation.Input`): `TryParse` reads `Ctrl+Alt+S` into `ModifierKeys` and a
+  `KeyCode` (each modifier at most once, exactly one key that is not itself a modifier), and `ToString` writes the
+  modifiers in the order Ctrl, Shift, Alt, Win, then the key (`Ctrl+Alt+S`, `Win+F13`, `Shift+NumPad1`, `Ctrl+7`).
+- `DataGrid.VerticalOffset`: the vertical scroll offset in pixels. Setting it jumps there without animation, clamped
+  to the scroll range, so a host can keep a grid's place across a reload; set before the grid has a layout, it applies
+  on the first paint that has one.
 - `Darkraise.Win32UI` automation capture pickers (`Darkraise.Win32UI.Automation.Capture`): `WindowPicker`,
   `ElementPicker`, `RegionPicker` and `PointPicker` show a full-screen, per-monitor-v2 overlay that paints a snapshot
   of the virtual screen, and return a `PickedWindow`, a `PickedElement` (with a path `UIElementFinder.WithPath`
@@ -27,8 +42,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and offscreen subtrees unless `VisibleOnly(false)`. `ImageMatch.Score` (0 to 1) rates a match by colour difference
   over the template's opaque pixels; `ImageFinder.Match` and `MatchAll` search an image by `minScore` with a
   half-size pre-pass and early abandon, and `Find`, `FindAll`, `Wait` and `WaitDisappear` gain `minScore` overloads.
-  `TemplateCache` keeps up to 64 decoded templates by path and last-write time. `ScreenCapture.CaptureVirtualScreen`
-  and `ScreenCapture.VirtualScreenRect` cover every monitor, and `CaptureVirtualScreen` throws
+  `TemplateCache` keeps up to 64 decoded templates by the file a path names (short names expanded, links followed)
+  and its last-write time. `ScreenCapture.CaptureVirtualScreen` and `ScreenCapture.VirtualScreenRect` cover every
+  monitor, and `CaptureVirtualScreen` throws
   `InvalidOperationException` when the copy fails instead of returning an empty image; `ImageData.SaveAsPng` writes an
   image as PNG.
 - `NodeGraph.BeginSelectionBatch` and `EndSelectionBatch` are public: a host that selects many nodes or edges in one go
@@ -153,6 +169,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- `TriggerManager`: `Add*` and `Remove*` work while the loop runs, applied on its message thread before they return
+  (5 s, then `TimeoutException`), and hooks are installed when the first trigger needing them arrives and removed
+  when the last one leaves. A hook that fails to install makes `Add*`, `Run` and `RunAsync` throw
+  `AutomationException` instead of only reaching `AutomationFaults`; `RunAsync` now returns once the hooks are in.
+  The loop blocks in `MsgWaitForMultipleObjectsEx` instead of polling every 10 ms; window scopes are matched on the
+  message thread when the foreground window changes, not inside the keyboard and mouse hooks; WinEvents for anything
+  but a whole window are ignored; low-level hooks are installed afresh every 10 minutes. Edge triggers read each
+  monitor's own edges (an edge another monitor continues is none) and fire once per visit instead of on every move.
 - `Darkraise.Win32UI` automation: MSAA runs on source-generated COM (`IAccessible` is a `[GeneratedComInterface]`,
   children come from `AccessibleChildren`), so `UIElement` and `UIElementFinder` are NativeAOT-safe and lose their
   `RequiresDynamicCode` and `RequiresUnreferencedCode` attributes. `UIElement.Invoke`, `SetValue`, `Select` and
@@ -349,6 +373,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `Collapsible`: a title wider than its header now ends in an ellipsis instead of being hard-clipped.
+- `TriggerManager`: autotext with `AutotextPostfix.Character` or `Key` (the default) never fired, because Space, Tab
+  and Enter resolved to characters before the ending check. It now fires on those keys; without
+  `AutotextOptions.DontErase` the ending key is swallowed and the typed text erased first.
+- `ScreenCapture.CaptureWindow` with `CaptureOptions.PrintWindow` returns `ImageData.Empty` when the copy out of the
+  printed window fails, instead of an image of unfilled pixels.
 - `UIElement.ScrollIntoView` gives the element the focus (`SELFLAG_TAKEFOCUS`, 0x1), which a list or tree scrolls
   to. It sent 0x10, `SELFLAG_REMOVESELECTION`, under the name `SELFLAG_EXTENDSELECTION`, so a list item lost its
   selection instead of scrolling into view.

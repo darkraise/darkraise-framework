@@ -1,0 +1,137 @@
+using Darkraise.Win32UI.Automation.Input;
+using Darkraise.Win32UI.Automation.Triggers;
+
+namespace Darkraise.Win32UI.Tests.Automation.Triggers;
+
+// Drives the keyboard callback directly on the test thread, with no loop running.
+[Collection("TriggerManagerThread")]
+public class TriggerManagerAutotextTests
+{
+    readonly List<int> _erased = [];
+    ModifierKeys _held = ModifierKeys.None;
+
+    TriggerManager NewManager() =>
+        new(
+            new TriggerOptions(),
+            new TriggerEnvironment
+            {
+                TypedChar = TypedLikeAUsLayout,
+                Erase = _erased.Add,
+                Modifiers = () => _held,
+            }
+        );
+
+    // What a keyboard layout gives for these keys: letters, and characters for Space, Tab and Enter too.
+    static char? TypedLikeAUsLayout(KeyboardHookData data) =>
+        data.Key switch
+        {
+            >= KeyCode.A and <= KeyCode.Z => char.ToLowerInvariant((char)data.Key),
+            KeyCode.Space => ' ',
+            KeyCode.Tab => '\t',
+            KeyCode.Enter => '\r',
+            _ => null,
+        };
+
+    static bool Press(TriggerManager manager, KeyCode key) => manager.OnKeyboardEvent(new KeyboardHookData(key, 0, false, false));
+
+    static void Type(TriggerManager manager, string text)
+    {
+        foreach (var c in text)
+            Assert.False(Press(manager, (KeyCode)char.ToUpperInvariant(c)));
+    }
+
+    [Theory]
+    [InlineData(KeyCode.Space)]
+    [InlineData(KeyCode.Tab)]
+    [InlineData(KeyCode.Enter)]
+    public void AnAutotext_FiresOnItsEnding_SwallowsIt_AndErasesTheText(KeyCode ending)
+    {
+        using var manager = NewManager();
+        var fired = 0;
+        manager.AddAutotext("btw", () => fired++);
+
+        Type(manager, "btw");
+        Assert.Equal(0, manager.DrainActionsForTest());
+
+        Assert.True(Press(manager, ending));
+        Assert.Equal(1, manager.DrainActionsForTest());
+        Assert.Equal(1, fired);
+        Assert.Equal(new[] { 3 }, _erased);
+    }
+
+    [Fact]
+    public void WithDontErase_TheEndingPassesThrough_AndNothingIsErased()
+    {
+        using var manager = NewManager();
+        manager.AddAutotext("btw", () => { }, AutotextOptions.DontErase);
+
+        Type(manager, "btw");
+
+        Assert.False(Press(manager, KeyCode.Space));
+        Assert.Equal(1, manager.DrainActionsForTest());
+        Assert.Empty(_erased);
+    }
+
+    [Fact]
+    public void AnEndingThatCompletesNothing_IsTypedAsUsual()
+    {
+        using var manager = NewManager();
+        manager.AddAutotext("btw", () => { });
+
+        Type(manager, "say");
+        Assert.False(Press(manager, KeyCode.Space));
+        Assert.Equal(0, manager.DrainActionsForTest());
+
+        Type(manager, "btw");
+        Assert.True(Press(manager, KeyCode.Space));
+        Assert.Equal(1, manager.DrainActionsForTest());
+    }
+
+    [Theory]
+    [InlineData(ModifierKeys.Ctrl, KeyCode.Enter)]
+    [InlineData(ModifierKeys.Alt, KeyCode.Tab)]
+    [InlineData(ModifierKeys.Win, KeyCode.Space)]
+    public void AChordIsNotAnEnding(ModifierKeys held, KeyCode key)
+    {
+        using var manager = NewManager();
+        manager.AddAutotext("btw", () => { });
+
+        Type(manager, "btw");
+        _held = held;
+
+        Assert.False(Press(manager, key));
+        Assert.Equal(0, manager.DrainActionsForTest());
+        Assert.Empty(_erased);
+    }
+
+    [Fact]
+    public void ShiftDoesNotStopAnEnding()
+    {
+        using var manager = NewManager();
+        manager.AddAutotext("btw", () => { });
+
+        Type(manager, "btw");
+        _held = ModifierKeys.Shift;
+
+        Assert.True(Press(manager, KeyCode.Space));
+        Assert.Equal(1, manager.DrainActionsForTest());
+    }
+
+    [Fact]
+    public void ANonePostfixAutotext_FiresOnItsLastCharacter()
+    {
+        using var manager = NewManager();
+        var trigger = manager.AddAutotext("btw", () => { });
+        trigger.Postfix = AutotextPostfix.None;
+
+        Type(manager, "bt");
+        Assert.Equal(0, manager.DrainActionsForTest());
+
+        Assert.False(Press(manager, KeyCode.W));
+        Assert.Equal(1, manager.DrainActionsForTest());
+        Assert.Equal(new[] { 3 }, _erased);
+
+        Assert.False(Press(manager, KeyCode.Space));
+        Assert.Equal(0, manager.DrainActionsForTest());
+    }
+}

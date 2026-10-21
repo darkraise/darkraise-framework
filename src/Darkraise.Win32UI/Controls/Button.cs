@@ -177,6 +177,27 @@ public class Button : Control, IFrameTickable
         }
     }
 
+    private ThemeColor? _textColor;
+
+    /// <summary>
+    /// Paints the label in this theme colour instead of the variant's foreground, resolved at paint so it
+    /// follows theme and accent changes. Null (the default) keeps the variant's own foreground.
+    /// <para>Meant for variants that rest transparent (Ghost, Outline), such as a count that reads as a
+    /// link; on a filled variant it can leave the label off the fill's contrast ladder. The icon keeps the
+    /// variant's foreground; <see cref="IconColor"/> colours it.</para>
+    /// </summary>
+    public ThemeColor? TextColor
+    {
+        get => _textColor;
+        set
+        {
+            if (_textColor == value)
+                return;
+            _textColor = value;
+            Invalidate();
+        }
+    }
+
     /// <summary>Paints the icon slot in place of <see cref="Icon"/>; wins over it when both are set.</summary>
     public CustomIconPainter? CustomIcon
     {
@@ -413,7 +434,20 @@ public class Button : Control, IFrameTickable
         }
         if (hasText)
         {
-            ctx.DrawText(Text, Tokens.FontFamily, fontSize, fontStyle, fg, textX, textY, tw + 1, th + 1, hAlign: 0, vAlign: 0);
+            var textFg = _textColor is { } textColor ? ResolveColor(textColor) : fg;
+            ctx.DrawText(
+                Text,
+                Tokens.FontFamily,
+                fontSize,
+                fontStyle,
+                textFg,
+                textX,
+                textY,
+                tw + 1,
+                th + 1,
+                hAlign: 0,
+                vAlign: 0
+            );
         }
     }
 

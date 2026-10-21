@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection;
 using Darkraise.Win32UI.Automation.Screen;
 using Darkraise.Win32UI.Automation.Types;
@@ -147,7 +148,7 @@ public class ImageFinderScoreTests
         var match = ImageFinder.FindInImage(screenshot, template, 5, Token);
         Assert.NotNull(match);
         Assert.Equal(AutoRect.FromXYWH(0, 0, 1, 1), match.Rect);
-        Assert.Equal(1 - 5.0 / 765, match.Score);
+        Assert.Equal(1 - 5.0 / 765, match.Score, 1e-12);
     }
 
     [Fact]
@@ -190,18 +191,148 @@ public class ImageFinderScoreTests
     }
 
     [Fact]
-    public void TheScreenSpaceMinScoreSearches_PreCancelled_ThrowBeforeCapturing()
+    public void TheMinScoreSearches_PreCancelled_ThrowBeforeCapturing()
     {
         var cancelled = new CancellationToken(canceled: true);
-        var area = AutoRect.FromXYWH(0, 0, 16, 16);
         var template = TestImages.Gradient(4, 4);
-        Assert.ThrowsAny<OperationCanceledException>(() => ImageFinder.Find(area, template, 0.95, cancelled));
+        var captures = 0;
+        ImageData Capture()
+        {
+            captures++;
+            return TestImages.Noise(64, 48, seed: 1);
+        }
         Assert.ThrowsAny<OperationCanceledException>(() =>
-            ImageFinder.Find(WindowHandle.Desktop, template, 0.95, area, CaptureOptions.Default, cancelled)
+            ImageFinder.FindByScore(Area, template, 0.95, _ => Capture(), cancelled)
         );
-        Assert.ThrowsAny<OperationCanceledException>(() => ImageFinder.FindAll(area, template, 0.95, cancelled));
-        Assert.ThrowsAny<OperationCanceledException>(() => ImageFinder.Wait(area, template, 0.95, 5, cancelled));
-        Assert.ThrowsAny<OperationCanceledException>(() => ImageFinder.WaitDisappear(area, template, 0.95, 5, cancelled));
+        Assert.ThrowsAny<OperationCanceledException>(() =>
+            ImageFinder.FindAllByScore(Area, template, 0.95, _ => Capture(), cancelled)
+        );
+        Assert.ThrowsAny<OperationCanceledException>(() =>
+            ImageFinder.FindByScoreInWindow(
+                template,
+                0.95,
+                null,
+                CaptureOptions.Default,
+                (_, _) => Capture(),
+                () => Area,
+                cancelled
+            )
+        );
+        Assert.ThrowsAny<OperationCanceledException>(() =>
+            ImageFinder.WaitByScore(Area, template, 0.95, 5, _ => Capture(), cancelled)
+        );
+        Assert.ThrowsAny<OperationCanceledException>(() =>
+            ImageFinder.WaitDisappearByScore(Area, template, 0.95, 5, _ => Capture(), cancelled)
+        );
+        Assert.Equal(0, captures);
+    }
+
+    public static TheoryData<double, bool> InvalidSearches() =>
+        new()
+        {
+            { 1.5, false },
+            { double.NaN, false },
+            { 0.9, true },
+        };
+
+    [Theory]
+    [MemberData(nameof(InvalidSearches))]
+    public void TheMinScoreSearches_RejectAnInvalidArgument_BeforeCapturing(double minScore, bool transparent)
+    {
+        var template = transparent ? new ImageData(new uint[16], 4, 4) : TestImages.Gradient(4, 4);
+        var expected = transparent ? typeof(ArgumentException) : typeof(ArgumentOutOfRangeException);
+        var captures = 0;
+        ImageData Capture()
+        {
+            captures++;
+            return TestImages.Noise(64, 48, seed: 1);
+        }
+        var watch = Stopwatch.StartNew();
+        Assert.IsType(expected, Record.Exception(() => ImageFinder.FindByScore(Area, template, minScore, _ => Capture(), Token)));
+        Assert.IsType(
+            expected,
+            Record.Exception(() => ImageFinder.FindAllByScore(Area, template, minScore, _ => Capture(), Token))
+        );
+        Assert.IsType(
+            expected,
+            Record.Exception(() =>
+                ImageFinder.FindByScoreInWindow(
+                    template,
+                    minScore,
+                    null,
+                    CaptureOptions.Default,
+                    (_, _) => Capture(),
+                    () => Area,
+                    Token
+                )
+            )
+        );
+        // A wait reports the bad argument at once instead of polling until it times out.
+        Assert.IsType(
+            expected,
+            Record.Exception(() => ImageFinder.WaitByScore(Area, template, minScore, 5, _ => Capture(), Token))
+        );
+        Assert.IsType(
+            expected,
+            Record.Exception(() => ImageFinder.WaitDisappearByScore(Area, template, minScore, 5, _ => Capture(), Token))
+        );
+        Assert.Equal(0, captures);
+        Assert.True(watch.ElapsedMilliseconds < 2000, $"took {watch.ElapsedMilliseconds} ms");
+    }
+
+    [Fact]
+    public void TheMinScoreWaits_Cancelled_ThrowPromptly()
+    {
+        var (present, template) = TwoNoisyCopies();
+        var absent = TestImages.Noise(64, 48, seed: 19);
+        using (var cancel = new TimedCancellation(200))
+            Cancellation.AssertPrompt(() => ImageFinder.WaitByScore(Area, template, 0.9, 10, CaptureOf(absent), cancel.Token));
+        using (var cancel = new TimedCancellation(200))
+            Cancellation.AssertPrompt(() =>
+                ImageFinder.WaitDisappearByScore(Area, template, 0.9, 10, CaptureOf(present), cancel.Token)
+            );
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheToleranceSearchesInAWindow_MoveTheMatchesByTheClientAreaAndTheSubRect(bool withSubRect)
+    {
+        var (haystack, template) = TwoNoisyCopies();
+        AutoRect? subRect = withSubRect ? AutoRect.FromXYWH(40, 20, 64, 48) : null;
+        var captured = new List<(AutoRect?, CaptureOptions)>();
+        ImageData Capture(AutoRect? rect, CaptureOptions options)
+        {
+            captured.Add((rect, options));
+            return haystack;
+        }
+        static AutoRect Client() => AutoRect.FromXYWH(500, 300, 800, 600);
+        var match = ImageFinder.FindByToleranceInWindow(
+            template,
+            12,
+            subRect,
+            CaptureOptions.PrintWindow,
+            Capture,
+            Client,
+            Token
+        );
+        var matches = ImageFinder.FindAllByToleranceInWindow(
+            template,
+            12,
+            subRect,
+            CaptureOptions.PrintWindow,
+            Capture,
+            Client,
+            Token
+        );
+        Assert.Equal([(subRect, CaptureOptions.PrintWindow), (subRect, CaptureOptions.PrintWindow)], captured);
+        var origin = withSubRect ? (X: 540, Y: 320) : (X: 500, Y: 300);
+        Assert.NotNull(match);
+        Assert.Equal(AutoRect.FromXYWH(origin.X + 21, origin.Y + 11, 16, 12), match.Rect);
+        Assert.Equal(
+            [AutoRect.FromXYWH(origin.X + 21, origin.Y + 11, 16, 12), AutoRect.FromXYWH(origin.X + 2, origin.Y + 30, 16, 12)],
+            matches.Select(m => m.Rect)
+        );
     }
 
     [Theory]

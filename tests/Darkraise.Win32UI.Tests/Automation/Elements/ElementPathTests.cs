@@ -12,6 +12,8 @@ public class ElementPathTests
     [InlineData(ElementRole.List, "", 3, "list#3")]
     [InlineData(ElementRole.Text, @"Say ""hi""\now", 1, @"editable text ""Say \""hi\""\\now""")]
     [InlineData(ElementRole.Window, "a/b#c", 1, @"window ""a/b#c""")]
+    [InlineData(ElementRole.PushButton, "Lưu tệp", 1, "push button \"Lưu tệp\"")]
+    [InlineData(ElementRole.PushButton, "保存 \U0001F600", 2, "push button \"保存 \U0001F600\"#2")]
     public void Append_ToTheRoot_WritesOneSegment(ElementRole role, string name, int occurrence, string expected) =>
         Assert.Equal(expected, ElementPath.Append("", role, name, occurrence));
 
@@ -31,11 +33,18 @@ public class ElementPathTests
     }
 
     [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void Append_WithAnOccurrenceBelowOne_Throws(int occurrence) =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => ElementPath.Append("", ElementRole.PushButton, "Save", occurrence));
+
+    [Theory]
     [InlineData(@"push button ""Save""")]
     [InlineData(@"window ""Save""#2/push button ""Save""")]
     [InlineData("list#3/list item")]
     [InlineData(@"editable text ""Say \""hi\""\\now""")]
     [InlineData(@"window ""a/b#c""/title bar")]
+    [InlineData("window \"Tệp\"/push button \"保存 \U0001F600\"#2")]
     public void Parse_ThenAppend_RoundTrips(string path)
     {
         var segments = ElementPath.Parse(path);
@@ -68,6 +77,13 @@ public class ElementPathTests
     public void Parse_AcceptsAnExplicitFirstOccurrence() =>
         Assert.Equal([new ElementPath.Segment(ElementRole.PushButton, "Save", 1)], ElementPath.Parse(@"push button ""Save""#1"));
 
+    [Fact]
+    public void Parse_ReadsTheLargestOccurrence() =>
+        Assert.Equal(
+            [new ElementPath.Segment(ElementRole.PushButton, "Save", int.MaxValue)],
+            ElementPath.Parse(@"push button ""Save""#2147483647")
+        );
+
     [Theory]
     [InlineData("pushbutton")]
     [InlineData("Push button")]
@@ -78,6 +94,12 @@ public class ElementPathTests
     [InlineData("push button#0")]
     [InlineData("push button#")]
     [InlineData("push button#x")]
+    [InlineData("push button#00")]
+    [InlineData("push button#01")]
+    [InlineData("push button#02")]
+    [InlineData("push button#2147483648")]
+    [InlineData("push button#4294967297")]
+    [InlineData("push button#٢")]
     [InlineData("push button/")]
     [InlineData("/push button")]
     [InlineData("list//list item")]

@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Automation.Interop;
 using Darkraise.Win32UI.Automation.Screen;
 using Darkraise.Win32UI.Automation.Types;
+using Darkraise.Win32UI.Automation.Windows;
 
 namespace Darkraise.Win32UI.Tests.Automation;
 
@@ -29,16 +30,16 @@ public class ScreenCaptureVirtualTests
     public void CaptureVirtualScreen_CopiesFromTheRectsOriginIntoTheImage()
     {
         var rect = AutoRect.FromXYWH(-37, -11, 20, 10);
-        (int X, int Y, int Width, int Height)? copied = null;
+        (int DestX, int DestY, int X, int Y, int Width, int Height, int Rop)? copied = null;
         var image = ScreenCapture.CaptureVirtualScreen(
             rect,
             (hdcDest, x, y, cx, cy, hdcSrc, x1, y1, rop) =>
             {
-                copied = (x1, y1, cx, cy);
+                copied = (x, y, x1, y1, cx, cy, rop);
                 return PatBlt(hdcDest, x, y, cx, cy, WHITENESS);
             }
         );
-        Assert.Equal((-37, -11, 20, 10), copied);
+        Assert.Equal((0, 0, -37, -11, 20, 10, NativeConstants.SRCCOPY), copied);
         Assert.Equal(20, image.Width);
         Assert.Equal(10, image.Height);
         Assert.All(image.Pixels, pixel => Assert.Equal(0xFFFFFFFFu, pixel));
@@ -51,6 +52,54 @@ public class ScreenCaptureVirtualTests
             ScreenCapture.CaptureVirtualScreen(AutoRect.FromXYWH(0, 0, 8, 8), (_, _, _, _, _, _, _, _, _) => false)
         );
         Assert.Contains("BitBlt", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CaptureVirtualScreen_OfAnEmptyRegion_Throws()
+    {
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            ScreenCapture.CaptureVirtualScreen(AutoRect.FromXYWH(0, 0, 0, 8), ScreenCapture.GdiCalls.Native)
+        );
+        Assert.Contains("empty", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CaptureScreen_OfAnEmptyRect_IsEmpty() =>
+        Assert.Same(ImageData.Empty, ScreenCapture.CaptureScreen(AutoRect.Empty));
+
+    public static TheoryData<string> FailingCalls() =>
+        new() { "GetDC", "CreateCompatibleDC", "CreateCompatibleBitmap", "GetDIBits" };
+
+    [Theory]
+    [MemberData(nameof(FailingCalls))]
+    public void CaptureVirtualScreen_WhenAGdiCallFails_ThrowsNamingIt(string call)
+    {
+        var gdi = new ScreenCapture.GdiCalls
+        {
+            GetDC = call == "GetDC" ? _ => 0 : NativeMethods.GetDC,
+            CreateCompatibleDC = call == "CreateCompatibleDC" ? _ => 0 : NativeMethods.CreateCompatibleDC,
+            CreateCompatibleBitmap = call == "CreateCompatibleBitmap" ? (_, _, _) => 0 : NativeMethods.CreateCompatibleBitmap,
+            BitBlt = (hdcDest, x, y, cx, cy, _, _, _, _) => PatBlt(hdcDest, x, y, cx, cy, WHITENESS),
+            GetDIBits =
+                call == "GetDIBits"
+                    ? (nint _, nint _, uint _, uint _, nint _, ref BITMAPINFO _, uint _) => 0
+                    : NativeMethods.GetDIBits,
+        };
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            ScreenCapture.CaptureVirtualScreen(AutoRect.FromXYWH(0, 0, 8, 8), gdi)
+        );
+        Assert.Contains(call, error.Message, StringComparison.Ordinal);
+    }
+
+    // The fake PrintWindow draws nothing, so nothing is read from any window or the screen.
+    [Fact]
+    public void CaptureViaPrintWindow_WhenTheCopyOutFails_IsEmpty()
+    {
+        var gdi = new ScreenCapture.GdiCalls { PrintWindow = (_, _, _) => true, BitBlt = (_, _, _, _, _, _, _, _, _) => false };
+        Assert.Same(
+            ImageData.Empty,
+            ScreenCapture.CaptureViaPrintWindow(WindowHandle.Desktop, AutoRect.FromXYWH(0, 0, 8, 8), gdi)
+        );
     }
 
     [DllImport("gdi32.dll")]

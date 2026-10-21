@@ -48,6 +48,10 @@ public class TreeNode
     /// editor's preview document in an open-documents list.</summary>
     public bool Italic { get; set; }
 
+    /// <summary>Muted secondary text after the label, such as a file's folder. When the row runs short it trims
+    /// first; the label trims only when it does not fit on its own, and then no description shows.</summary>
+    public string? Description { get; set; }
+
     /// <summary>Right-aligned adornments shown when the row is not hovered.</summary>
     public List<TreeDecoration> TrailingDecorations { get; } = [];
 

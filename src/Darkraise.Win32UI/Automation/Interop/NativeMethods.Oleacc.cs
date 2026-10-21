@@ -114,16 +114,18 @@ internal partial interface IAccessible
         [MarshalUsing(typeof(BStrStringMarshaller))] out string? pszDescription
     );
 
+    // ref, not out: the generated stub skips locals init, so the native variant behind an out parameter starts as
+    // stack garbage and a server that fails without writing it hands that back; ref copies the caller's empty one in.
     [PreserveSig]
     int get_accRole(
         [MarshalUsing(typeof(ComVariantPassThrough))] ComVariant varChild,
-        [MarshalUsing(typeof(ComVariantPassThrough))] out ComVariant pvarRole
+        [MarshalUsing(typeof(ComVariantPassThrough))] ref ComVariant pvarRole
     );
 
     [PreserveSig]
     int get_accState(
         [MarshalUsing(typeof(ComVariantPassThrough))] ComVariant varChild,
-        [MarshalUsing(typeof(ComVariantPassThrough))] out ComVariant pvarState
+        [MarshalUsing(typeof(ComVariantPassThrough))] ref ComVariant pvarState
     );
 
     [PreserveSig]

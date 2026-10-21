@@ -6,6 +6,7 @@ internal static class NativeConstants
     internal const int WM_NULL = 0x0000;
     internal const int WM_CLOSE = 0x0010;
     internal const int WM_QUIT = 0x0012;
+    internal const int WM_DISPLAYCHANGE = 0x007E;
     internal const int WM_GETTEXT = 0x000D;
     internal const int WM_GETTEXTLENGTH = 0x000E;
     internal const int WM_SETTEXT = 0x000C;
@@ -200,4 +201,11 @@ internal static class NativeConstants
     internal const int SM_CYVIRTUALSCREEN = 79;
     internal const int SM_CXSCREEN = 0;
     internal const int SM_CYSCREEN = 1;
+
+    // Message waits
+    internal const uint PM_NOREMOVE = 0x0000;
+    internal const uint PM_REMOVE = 0x0001;
+    internal const uint QS_ALLINPUT = 0x04FF;
+    internal const uint MWMO_INPUTAVAILABLE = 0x0004;
+    internal const uint INFINITE = 0xFFFFFFFF;
 }
