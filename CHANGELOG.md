@@ -183,6 +183,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `EngineOptions.Text` is null. It derives from `NotSupportedException`, so a host that catches that keeps working;
   the editor now recognises the refusal by this type instead of by its message, and
   `IDocumentTextPort.BeginPointText` and `BeginParagraphText` are documented to throw it.
+- `NumberInput.IsBlank` (and so `ScrubField`): a field that shows no value while `Value` keeps its number. Setting
+  `Value` ends the state, and leaving a blank field untouched is not an error; `ScrubField` paints neither value,
+  unit nor fill while blank.
+- `Darkraise.Imaging.Editor`: `TextPromptDialogViewModel.ShownError`, the validation message a prompt shows, which
+  waits until the text has been edited (a pre-filled invalid name still reports at once).
 
 ### Changed
 
@@ -450,6 +455,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `Darkraise.Win32UI`: the frame whose tick settles the last animating control now repaints. `FrameScheduler` invalidated
+  the window only while a control was still registered, so a control that unregistered in its final tick (a
+  `ScrollViewer` reaching the end of a wheel scroll) left its last position unpainted until something else repainted;
+  an editor panel column then looked cut short of its footer.
+- `Darkraise.Imaging.Editor`: Esc closes an open Adjustments presets row and returns focus to the tile that opened it,
+  preset tiles show their full name in a tooltip, the name prompt no longer opens with its error showing, and the
+  Curves Input and Output fields go blank, not stale, when no point is selected.
 - `Darkraise.Imaging`: on Linux and macOS a save that fails because the user's disk quota is exhausted (EDQUOT)
   reports the disk-full error, as one that runs out of space already did, instead of a generic IO failure.
 - `Darkraise.Win32UI.Automation`: `Coord.ToString` writes its fraction and reverse forms in the invariant culture,
