@@ -1,4 +1,5 @@
 using Darkraise.Imaging.Editor.Dialogs;
+using Darkraise.Win32UI.Controls;
 using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests.Dialogs;
@@ -47,6 +48,34 @@ public sealed class TextPromptDialogTests
 
         Assert.Contains(nameof(vm.Error), raised);
         Assert.Contains(nameof(vm.CanAccept), raised);
+    }
+
+    private static (Button Ok, ModalDialog Dialog) Open(Window window, string initial, Func<string, string?> validate)
+    {
+        _ = TextPromptDialog.ShowAsync(window, new TextPromptDialogViewModel("Rename", "Name", initial, validate));
+        var dialog = Assert.IsType<ModalDialog>(window.Children[^1]);
+        var ok = Assert.IsType<Button>(Assert.IsAssignableFrom<ContainerControl>(dialog.Footer).Children[^1]);
+        return (ok, dialog);
+    }
+
+    [Fact]
+    public void EnterAcceptsAValidName()
+    {
+        using var window = new Window();
+        var (ok, dialog) = Open(window, "Golden hour", _ => null);
+
+        Assert.Same(ok, dialog.DefaultButton);
+        Assert.True(ok.Enabled);
+    }
+
+    [Fact]
+    public void EnterIsDisabledWhileTheNameIsEmpty()
+    {
+        using var window = new Window();
+        var (ok, dialog) = Open(window, "", s => string.IsNullOrWhiteSpace(s) ? "Enter a name." : null);
+
+        Assert.Same(ok, dialog.DefaultButton);
+        Assert.False(ok.Enabled);
     }
 
     [Fact]
