@@ -180,12 +180,12 @@ internal static partial class NativeMethods
     [DllImport("user32.dll")]
     internal static extern uint MapVirtualKeyW(uint uCode, uint uMapType);
 
-    [DllImport("user32.dll")]
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     internal static extern int ToUnicodeEx(
         uint wVirtKey,
         uint wScanCode,
         byte[] lpKeyState,
-        [MarshalAs(UnmanagedType.LPWStr)] char[] pwszBuff,
+        [Out] char[] pwszBuff,
         int cchBuff,
         uint wFlags,
         nint dwhkl

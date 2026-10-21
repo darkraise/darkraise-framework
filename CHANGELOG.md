@@ -365,6 +365,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - `Collapsible`: a title wider than its header now ends in an ellipsis instead of being hard-clipped.
+- `TriggerManager`: autotext never matched what a user typed. The call that turns a key into its character
+  (`ToUnicodeEx`) was declared so that it threw, or returned an empty buffer, so no typed character was ever read.
 - `TriggerManager`: autotext with `AutotextPostfix.Character` or `Key` (the default) never fired, because Space, Tab
   and Enter resolved to characters before the ending check. It now fires on those keys; without
   `AutotextOptions.DontErase` the ending key is swallowed and the typed text erased first.
