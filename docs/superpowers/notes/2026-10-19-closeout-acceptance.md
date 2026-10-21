@@ -33,16 +33,16 @@ no darkraise processes
 ```
 
 - 14.1: met (register check: 0 errors; no row is left planned after row 11 closed)
-- 14.2: met (core, win32ui, editor passed in Release, exit 0; the reference-machine timing test is listed skipped by name)
+- 14.2: met (log summary lines `core: passed` (5940 total) and `win32ui: passed` (13434 total), `editor: passed`, `exit 0`; the reference-machine timing test is listed skipped by name)
 - 14.3: met (warnings.sh core total: 0, win32ui total: 0)
 - 14.4: met (live-check record holds 33 lines; findings filed as closeout register rows 45 and 46)
 - 14.5: met (orphans.ps1: no darkraise processes)
-- XP-9 10.1: met (full suite incl. InteropDeclarationTests passed; the red-on-master and fault runs were not re-observed here)
+- XP-9 10.1: met (the full suite incl. InteropDeclarationTests passed here; docs/superpowers/notes/2026-10-19-interop-inventory.md lines 7-17 hold the guard red on master and lines 52-55 the facts 1 and 2 shown red against deliberate faults)
 - XP-9 10.2: met (rg over src and fd over Imaging/Interop printed nothing)
-- XP-9 10.3: not met: only checked that CHANGELOG.md names the removed Automation TrayIcon; CLAUDE.md does not mention it and the public-surface diff was not run
-- XP-9 10.4: not met: warnings totals are 0, but tools/build.sh and the analyzer comparison were not run here
-- XP-9 10.5: met (Release run passed; no golden re-pin was checked here beyond the green run)
-- XP-9 10.6: not met: darkfoto and the modder builds were not run (outside this task)
-- XP-9 10.7: not met: the live record holds findings (CW-O-T10 defect, row 45; ER-T63-5 and OC-12 sunken-plot contrast fails, row 46); whether any relates to the interop work was not established
+- XP-9 10.3: met (CHANGELOG.md:448-449 lists the removed Automation.Os.TrayIcon; docs/superpowers/notes/2026-10-19-interop-inventory.md line 60 records the public-surface diff as only that removal; CLAUDE.md no longer names TrayIcon)
+- XP-9 10.4: met (warnings.sh win32ui total 0 here; docs/superpowers/notes/2026-10-19-interop-inventory.md lines 57-58 record build 0 warnings, per-rule block identical to master, no analyzer rule rising)
+- XP-9 10.5: met (Release run passed here; docs/superpowers/notes/2026-10-19-interop-inventory.md line 64 records the same run and that `git diff --stat master..HEAD -- tests/assets` prints nothing, so no golden was re-pinned)
+- XP-9 10.6: met under spec section 9 (docs/superpowers/notes/2026-10-19-interop-inventory.md lines 66-68: darkfoto.sln builds 0 errors 0 warnings; DarkraiseModder fails on CS0117 EditorSessionOptions.ShowDevelop, unrelated to interop and also on master; neither repository edited)
+- XP-9 10.7: met (docs/superpowers/notes/2026-10-19-interop-inventory.md lines 76-99: eight capture pairs with no visible difference from master; demo clipboard, drag, resize and tray seen; Automation Helper looked at; unreachable checks recorded as not run with reasons)
 - XP-9 10.8: met (no darkraise process left)
-- XP-9 10.9: not met: closeout row 8 is done with its note; cross-platform row 9 was not checked
+- XP-9 10.9: met (closeout register row 8 done with its closing note; docs/superpowers/registers/2026-10-09-cross-platform.md row 9 done, closed by closeout row 8)
