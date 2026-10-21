@@ -37,6 +37,9 @@ internal sealed partial class JobObject : IGitProcessScope
     private const int JobObjectExtendedLimitInformation = 9;
     private const uint JobObjectLimitKillOnJobClose = 0x2000;
 
+    // An abandoned stdin copy can call Terminate while DisposeAsync disposes the scope; a closed handle value can be
+    // reused by another job.
+    private readonly object _gate = new();
     private nint _handle;
 
     public JobObject()
@@ -76,16 +79,22 @@ internal sealed partial class JobObject : IGitProcessScope
 
     public void Terminate()
     {
-        var handle = Volatile.Read(ref _handle);
-        if (handle != 0)
-            _ = TerminateJobObject(handle, 1);
+        lock (_gate)
+        {
+            if (_handle != 0)
+                _ = TerminateJobObject(_handle, 1);
+        }
     }
 
     public void Dispose()
     {
-        var handle = Interlocked.Exchange(ref _handle, 0);
-        if (handle != 0)
-            _ = CloseHandle(handle);
+        lock (_gate)
+        {
+            if (_handle == 0)
+                return;
+            _ = CloseHandle(_handle);
+            _handle = 0;
+        }
     }
 
     [StructLayout(LayoutKind.Sequential)]
