@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `TreeNode.Description`: muted text painted after the label, such as a file's folder. The label keeps its natural
+  width and the description takes what is left, ending in an ellipsis; a label too wide on its own trims and no
+  description shows.
 - `TriggerManager.AddHotkey(key, modifiers, action, scope)`: a hotkey that fires only while a window in the scope is
   in the foreground. `ScreenEdge` gains `TopLeft`, `TopRight`, `BottomLeft` and `BottomRight`, and
   `MouseTrigger.Dwell` makes an edge or corner trigger wait until the cursor has stayed there that long.
@@ -361,6 +364,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `Collapsible`: a title wider than its header now ends in an ellipsis instead of being hard-clipped.
 - `TriggerManager`: autotext with `AutotextPostfix.Character` or `Key` (the default) never fired, because Space, Tab
   and Enter resolved to characters before the ending check. It now fires on those keys; without
   `AutotextOptions.DontErase` the ending key is swallowed and the typed text erased first.
