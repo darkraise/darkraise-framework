@@ -486,6 +486,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `ScreenCapture.CaptureScreen` and window captures that fall back to the window's device context returned a black
+  image of the asked size when `BitBlt` failed (a locked desktop or a secure prompt); they now return
+  `ImageData.Empty`, as they already did when any other step of the capture failed.
 - `TriggerManager`: autotext read every key without Shift, Ctrl, Alt or CapsLock, because the hook thread's own key
   state never has them, so capitals and symbols never matched and shortcuts such as Ctrl+C added letters. The typed
   character now follows the desktop's key state, and a key pressed with Ctrl alone, Alt alone or Win adds nothing

@@ -102,6 +102,16 @@ public class ScreenCaptureVirtualTests
         );
     }
 
+    [Fact]
+    public void CaptureScreen_WhenTheCopyFails_ReturnsNoImage_NotABlankOne()
+    {
+        var gdi = new ScreenCapture.GdiCalls { BitBlt = (_, _, _, _, _, _, _, _, _) => false };
+
+        var image = ScreenCapture.CaptureScreen(AutoRect.FromXYWH(0, 0, 8, 8), gdi);
+
+        Assert.Equal((0, 0), (image.Width, image.Height));
+    }
+
     [DllImport("gdi32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     static extern bool PatBlt(nint hdc, int x, int y, int width, int height, uint rop);
