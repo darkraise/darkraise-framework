@@ -32,3 +32,4 @@
 - 2026-10-18 `docs/superpowers/plans/2026-10-18-closeout-analysis-worker.md` — merged into `master` at 17ba6e5f
 - 2026-10-19 `docs/superpowers/plans/2026-10-18-closeout-win32ui.md` — merged into `master` at c74cdfdd
 - 2026-10-19 `docs/superpowers/plans/2026-10-19-closeout-captures.md` — merged into `master` at b45f775e
+- 2026-10-21 `docs/superpowers/plans/2026-10-19-closeout-remaining.md` — merged into `master` at c31aaeef
