@@ -50,6 +50,8 @@ public sealed partial class CommitGraph : Control
             _rows.Clear();
             _rows.AddRange(copy);
             ResetDragState();
+            CloseBadgeTooltip();
+            _trailingBadges.Clear();
             _hovered = -1;
             _offset = 0;
             _pendingReveal = -1;
@@ -177,6 +179,7 @@ public sealed partial class CommitGraph : Control
     {
         var tokens = Tokens;
         _badgeBounds.Clear();
+        _trailingBadges.Clear();
         var state = ctx.SaveState();
         ctx.SetClip(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height);
         ctx.FillRectangle(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height, tokens.SurfaceBase);
@@ -224,7 +227,17 @@ public sealed partial class CommitGraph : Control
 
         var fontSize = tokens.FontSizeSmall;
         var textLeft = left + GraphWidth(row.Graph, _laneWidth) + TextGap;
-        var subjectRight = left + columns.SubjectRight;
+        var subjectRight = PaintTrailingBadge(
+            ctx,
+            tokens,
+            row,
+            index,
+            left,
+            textLeft,
+            left + columns.SubjectRight,
+            top,
+            fontSize
+        );
         var placements = LayoutBadges(
             row.Refs,
             textLeft,
@@ -238,7 +251,7 @@ public sealed partial class CommitGraph : Control
         PaintSubject(ctx, tokens, row, SubjectLeft(placements, textLeft), subjectRight, top, fontSize);
 
         if (left + columns.AuthorX >= textLeft)
-            PaintAuthor(ctx, tokens, row.Author, left + columns.AuthorX, top, fontSize);
+            PaintAuthor(ctx, tokens, row, left + columns.AuthorX, top, fontSize);
         if (left + columns.ShaX >= textLeft)
         {
             ctx.DrawText(
@@ -335,9 +348,7 @@ public sealed partial class CommitGraph : Control
             RefBadgeKind.LocalBranch or RefBadgeKind.Worktree => color.WithAlpha(28),
             _ => Color.Transparent,
         };
-#pragma warning disable DRUI020 // badge corner radius is badge-shape geometry at the fixed 16 px badge height
-        ctx.FillRoundedRectWithBorder(placement.X, y, placement.Width, BadgeHeight, 3f, fill, color, 1f);
-#pragma warning restore DRUI020
+        ctx.FillRoundedRectWithBorder(placement.X, y, placement.Width, BadgeHeight, BadgeRadius, fill, color, 1f);
 
         var x = placement.X + BadgePadding;
         if (IconFor(badge.Kind) is { } icon)
@@ -423,25 +434,27 @@ public sealed partial class CommitGraph : Control
         }
     }
 
-    private void PaintAuthor(IDrawingContext ctx, ThemeTokens tokens, string author, float x, float top, float fontSize)
+    private void PaintAuthor(IDrawingContext ctx, ThemeTokens tokens, CommitGraphRow row, float x, float top, float fontSize)
     {
+        var author = row.Author;
         var y = top + (_rowHeight - AvatarSize) / 2f;
-#pragma warning disable DRUI020 // avatar corner radius is avatar-shape geometry at the fixed 14 px avatar size
-        ctx.FillRoundedRect(x, y, AvatarSize, AvatarSize, 2f, ColorFor(AuthorColor(author)));
-#pragma warning restore DRUI020
-        ThemeRenderer.DrawText(
-            ctx,
-            Initial(author),
-            tokens.Primary.Foreground,
-            x,
-            y,
-            AvatarSize,
-            AvatarSize,
-            tokens.FontSizeCaption - 1f,
-            tokens.FontWeightBold,
-            hAlign: 1,
-            vAlign: 1
-        );
+        if (!PaintAvatar(ctx, row, x, y))
+        {
+            ctx.FillRoundedRect(x, y, AvatarSize, AvatarSize, AvatarRadius, ColorFor(AuthorColor(author)));
+            ThemeRenderer.DrawText(
+                ctx,
+                Initial(author),
+                tokens.Primary.Foreground,
+                x,
+                y,
+                AvatarSize,
+                AvatarSize,
+                tokens.FontSizeCaption - 1f,
+                tokens.FontWeightBold,
+                hAlign: 1,
+                vAlign: 1
+            );
+        }
         var nameX = x + AvatarSize + 6f;
         ThemeRenderer.DrawText(
             ctx,
@@ -516,6 +529,7 @@ public sealed partial class CommitGraph : Control
 
         var scrollbarChanged = Overflowing ? _scrollbar.UpdateHover(Track, x, y) : _scrollbar.ClearHover();
         var row = _scrollbar.IsHovered ? -1 : RowAt(y, _offset, _rowHeight, _rows.Count);
+        SyncBadgeTooltip(row, x, y);
         if (row != _hovered)
         {
             _hovered = row;
@@ -551,6 +565,7 @@ public sealed partial class CommitGraph : Control
     protected internal override void OnMouseLeave()
     {
         base.OnMouseLeave();
+        CloseBadgeTooltip();
         var changed = _scrollbar.ClearHover() | _hovered != -1;
         _hovered = -1;
         if (changed)
@@ -621,6 +636,8 @@ public sealed partial class CommitGraph : Control
         if (clamped == _offset)
             return false;
         _offset = clamped;
+        // The tip is anchored to where the badge was; the next pointer move reopens it if one is still underneath.
+        CloseBadgeTooltip();
         Invalidate();
         return true;
     }

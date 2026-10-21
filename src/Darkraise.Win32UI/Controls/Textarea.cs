@@ -419,9 +419,13 @@ public class Textarea : TextBox, IScrollable
             ctx.DrawText(line, Tokens.FontFamily, fontSize, 0, Tokens.Foreground, tx, ly, tw, lineH, 0, 0);
         }
 
-        // Caret.
-        if (IsFocused && !hasSel && (OwnerWindow?.CaretBlinkVisible ?? true))
-            PaintCaret(ctx, edit, caretChar, first, tx, ty, th, lineH, fontSize);
+        // Caret. Its position is kept even while the blink hides it or a selection replaces it: the IME anchors there.
+        if (IsFocused && CaretRect(ctx, edit, caretChar, first, tx, ty, th, lineH, fontSize) is { } caret)
+        {
+            UpdateImeCaret(caret);
+            if (!hasSel && (OwnerWindow?.CaretBlinkVisible ?? true))
+                ctx.FillRectangle(caret.X, caret.Y, caret.Width, caret.Height, Tokens.Foreground);
+        }
 
         PaintScrollbar(ctx, contentArea, lineCount, lineH);
         PaintCounter(ctx, contentArea);
@@ -461,7 +465,7 @@ public class Textarea : TextBox, IScrollable
         ctx.FillRectangle(tx + xs, ly, xe - xs + extra, lineH, Tokens.SelectionFill);
     }
 
-    private void PaintCaret(
+    private RectangleF? CaretRect(
         IDrawingContext ctx,
         IntPtr edit,
         int caretChar,
@@ -475,17 +479,17 @@ public class Textarea : TextBox, IScrollable
     {
         int caretLine = (int)NativeMethods.SendMessage(edit, NativeConstants.EM_LINEFROMCHAR, (IntPtr)caretChar, IntPtr.Zero);
         if (caretLine < first)
-            return;
+            return null;
         float cy = ty + (caretLine - first) * lineH;
         if (cy >= ty + th)
-            return;
+            return null;
 
         int lineStart = (int)NativeMethods.SendMessage(edit, NativeConstants.EM_LINEINDEX, (IntPtr)caretLine, IntPtr.Zero);
         int lineLen = (int)NativeMethods.SendMessage(edit, NativeConstants.EM_LINELENGTH, (IntPtr)lineStart, IntPtr.Zero);
         string line = GetEditLine(caretLine, lineLen);
         int col = Math.Clamp(caretChar - lineStart, 0, line.Length);
         float cx = tx + (col > 0 ? ctx.MeasureText(line[..col], Tokens.FontFamily, fontSize, 0).Width : 0);
-        ctx.FillRectangle(cx, cy, 1.5f, lineH, Tokens.Foreground);
+        return new RectangleF(cx, cy, 1.5f, lineH);
     }
 
     private void PaintScrollbar(IDrawingContext ctx, Rectangle area, int lineCount, float lineH)

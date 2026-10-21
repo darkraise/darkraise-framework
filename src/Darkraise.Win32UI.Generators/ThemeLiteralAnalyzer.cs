@@ -44,12 +44,13 @@ public sealed class ThemeLiteralAnalyzer : DiagnosticAnalyzer
     public static readonly DiagnosticDescriptor Rule = new(
         id: DiagnosticId,
         title: "Hardcoded theme literal",
-        messageFormat: "Hardcoded {0} literal in Controls/Builder — resolve from a Tokens.* value or a §3.6 named "
+        messageFormat: "Hardcoded {0} literal — resolve from a Tokens.* value or a §3.6 named "
             + "rule, or apply [ThemeExempt(\"reason\")] if this is a sanctioned exception (design-system.md §12)",
         category: "Theming",
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "Controls/** and Builder/** must resolve colors, font families, radii, padding/gap, font "
+        description: "Darkraise.Win32UI's Controls/** and Builder/**, and every file of a project that sets "
+            + "DarkraiseThemeLiteralAnalysis to true, must resolve colors, font families, radii, padding/gap, font "
             + "weights, font sizes, and durations from ThemeTokens or a documented §3.6 named rule rather than "
             + "hand-rolled literals."
     );
@@ -57,7 +58,8 @@ public sealed class ThemeLiteralAnalyzer : DiagnosticAnalyzer
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rule);
 
     /// <summary>
-    /// The one assembly DRUI020 analyzes. <c>Darkraise.Win32UI.Tests</c> and <c>Darkraise.Win32UIDemo</c>
+    /// The one assembly DRUI020 analyzes without an opt-in (<see cref="OptInProperty"/> opts a consumer
+    /// in). <c>Darkraise.Win32UI.Tests</c> and <c>Darkraise.Win32UIDemo</c>
     /// also reference this analyzer project (pre-existing, for their <c>.draml</c> views), so this
     /// analyzer genuinely runs against their compilations too — the path gate alone would let a
     /// <c>Controls/</c> or <c>Builder/</c> subfolder added to either of them start emitting DRUI020
@@ -73,22 +75,41 @@ public sealed class ThemeLiteralAnalyzer : DiagnosticAnalyzer
 
         context.RegisterCompilationStartAction(compilationContext =>
         {
-            if (compilationContext.Compilation.AssemblyName != TargetAssemblyName)
+            var isFramework = compilationContext.Compilation.AssemblyName == TargetAssemblyName;
+            if (!isFramework && !IsOptedIn(compilationContext.Options.AnalyzerConfigOptionsProvider))
                 return;
 
-            compilationContext.RegisterSyntaxNodeAction(
-                AnalyzeObjectCreation,
-                SyntaxKind.ObjectCreationExpression,
-                SyntaxKind.ImplicitObjectCreationExpression
-            );
-            compilationContext.RegisterSyntaxNodeAction(AnalyzeStringLiteral, SyntaxKind.StringLiteralExpression);
-            compilationContext.RegisterSyntaxNodeAction(AnalyzeInvocation, SyntaxKind.InvocationExpression);
-            compilationContext.RegisterSyntaxNodeAction(AnalyzeAssignment, SyntaxKind.SimpleAssignmentExpression);
-            compilationContext.RegisterSyntaxNodeAction(AnalyzeEqualsValueClause, SyntaxKind.EqualsValueClause);
-            compilationContext.RegisterSyntaxNodeAction(AnalyzeSwitchArm, SyntaxKind.SwitchExpressionArm);
-            compilationContext.RegisterSyntaxNodeAction(AnalyzeArrowExpressionClause, SyntaxKind.ArrowExpressionClause);
+            // Darkraise.Win32UI is analyzed in Controls/** and Builder/** only; an opted-in consumer is analyzed whole
+            // (its theme literals belong in a [ThemeExempt] palette type).
+            void Register(Action<SyntaxNodeAnalysisContext> analyze, params SyntaxKind[] kinds) =>
+                compilationContext.RegisterSyntaxNodeAction(
+                    ctx =>
+                    {
+                        if (!isFramework || IsInScope(ctx.Node.SyntaxTree.FilePath))
+                            analyze(ctx);
+                    },
+                    kinds
+                );
+
+            Register(AnalyzeObjectCreation, SyntaxKind.ObjectCreationExpression, SyntaxKind.ImplicitObjectCreationExpression);
+            Register(AnalyzeStringLiteral, SyntaxKind.StringLiteralExpression);
+            Register(AnalyzeInvocation, SyntaxKind.InvocationExpression);
+            Register(AnalyzeAssignment, SyntaxKind.SimpleAssignmentExpression);
+            Register(AnalyzeEqualsValueClause, SyntaxKind.EqualsValueClause);
+            Register(AnalyzeSwitchArm, SyntaxKind.SwitchExpressionArm);
+            Register(AnalyzeArrowExpressionClause, SyntaxKind.ArrowExpressionClause);
         });
     }
+
+    /// <summary>
+    /// The MSBuild property a consumer project sets to opt in, made visible to analyzers by
+    /// <c>Darkraise.ThemeLiteralAnalysis.props</c> through <c>CompilerVisibleProperty</c>.
+    /// </summary>
+    internal const string OptInProperty = "build_property.DarkraiseThemeLiteralAnalysis";
+
+    private static bool IsOptedIn(AnalyzerConfigOptionsProvider options) =>
+        options.GlobalOptions.TryGetValue(OptInProperty, out var value)
+        && string.Equals(value?.Trim(), "true", StringComparison.OrdinalIgnoreCase);
 
     // ── Scope gate: Controls/** and Builder/** only (never tests, core Darkraise, the generator
     // itself, or samples). Paired with the TargetAssemblyName gate in Initialize — the path check
@@ -120,9 +141,6 @@ public sealed class ThemeLiteralAnalyzer : DiagnosticAnalyzer
 
     private static void AnalyzeObjectCreation(SyntaxNodeAnalysisContext ctx)
     {
-        if (!IsInScope(ctx.Node.SyntaxTree.FilePath))
-            return;
-
         var argList = ctx.Node switch
         {
             ObjectCreationExpressionSyntax o => o.ArgumentList,
@@ -166,9 +184,6 @@ public sealed class ThemeLiteralAnalyzer : DiagnosticAnalyzer
 
     private static void AnalyzeStringLiteral(SyntaxNodeAnalysisContext ctx)
     {
-        if (!IsInScope(ctx.Node.SyntaxTree.FilePath))
-            return;
-
         var literal = (LiteralExpressionSyntax)ctx.Node;
         var value = literal.Token.ValueText;
         if (string.IsNullOrEmpty(value))
@@ -186,9 +201,6 @@ public sealed class ThemeLiteralAnalyzer : DiagnosticAnalyzer
     // — plus the generic parameter-name bucket for every other invocation. ─────────────────────
     private static void AnalyzeInvocation(SyntaxNodeAnalysisContext ctx)
     {
-        if (!IsInScope(ctx.Node.SyntaxTree.FilePath))
-            return;
-
         var invocation = (InvocationExpressionSyntax)ctx.Node;
         var method = ctx.SemanticModel.GetSymbolInfo(invocation, ctx.CancellationToken).Symbol as IMethodSymbol;
         if (method is null)
@@ -265,9 +277,6 @@ public sealed class ThemeLiteralAnalyzer : DiagnosticAnalyzer
     // WeightPattern (`FontWeight\s*=\s*\d`). ────────────────────────────────────────────────────
     private static void AnalyzeAssignment(SyntaxNodeAnalysisContext ctx)
     {
-        if (!IsInScope(ctx.Node.SyntaxTree.FilePath))
-            return;
-
         var assignment = (AssignmentExpressionSyntax)ctx.Node;
         if (!IsRawNumericLiteral(assignment.Right))
             return;
@@ -295,9 +304,6 @@ public sealed class ThemeLiteralAnalyzer : DiagnosticAnalyzer
     // finding L11 (`IconTextGap = 8`) and default parameter values (`int durationMs = 200`). ─────
     private static void AnalyzeEqualsValueClause(SyntaxNodeAnalysisContext ctx)
     {
-        if (!IsInScope(ctx.Node.SyntaxTree.FilePath))
-            return;
-
         var clause = (EqualsValueClauseSyntax)ctx.Node;
         if (!IsRawNumericLiteral(clause.Value))
             return;
@@ -347,8 +353,6 @@ public sealed class ThemeLiteralAnalyzer : DiagnosticAnalyzer
     /// </summary>
     private static void AnalyzeLiteralByEnclosingMember(SyntaxNodeAnalysisContext ctx, SyntaxNode node, ExpressionSyntax value)
     {
-        if (!IsInScope(node.SyntaxTree.FilePath))
-            return;
         if (!IsRawNumericLiteral(value))
             return;
 

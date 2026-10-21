@@ -35,6 +35,9 @@ public sealed class WindowsJobContainment : IGitProcessContainment
 // Closing the last handle kills every process still in the job, so a crashed host cannot leak git children.
 internal sealed class JobObject : IGitProcessScope
 {
+    // An abandoned stdin copy can call Terminate while DisposeAsync disposes the scope; a closed handle value can be
+    // reused by another job.
+    private readonly object _gate = new();
     private nint _handle;
 
     public JobObject()
@@ -72,15 +75,21 @@ internal sealed class JobObject : IGitProcessScope
 
     public void Terminate()
     {
-        var handle = Volatile.Read(ref _handle);
-        if (handle != 0)
-            _ = NativeMethods.TerminateJobObject(handle, 1);
+        lock (_gate)
+        {
+            if (_handle != 0)
+                _ = NativeMethods.TerminateJobObject(_handle, 1);
+        }
     }
 
     public void Dispose()
     {
-        var handle = Interlocked.Exchange(ref _handle, 0);
-        if (handle != 0)
-            _ = NativeMethods.CloseHandle(handle);
+        lock (_gate)
+        {
+            if (_handle == 0)
+                return;
+            _ = NativeMethods.CloseHandle(_handle);
+            _handle = 0;
+        }
     }
 }
