@@ -17,9 +17,14 @@ public class Card : Panel
         ShowBorder = true;
         // ComputeBoxStyle reads Tokens.RadiusLg live, so the corner radius tracks the Radius axis on
         // every theme change without callers refreshing properties manually.
-        Padding = new Padding(Tokens.ContainerPadding);
-        Layout = new StackLayout(Orientation.Vertical, Tokens.StackGap);
+        Padding = _derivedPadding = new Padding(Tokens.ContainerPadding);
+        Layout = _defaultLayout = new StackLayout(Orientation.Vertical, Tokens.StackGap);
     }
+
+    // Only the card's own stack and padding are re-derived on a theme change; a layout the caller set (a DockLayout
+    // holding dock positions, say) would lose its state if it were replaced, and a padding the caller set would revert.
+    private StackLayout _defaultLayout;
+    private Padding _derivedPadding;
 
     private SemanticVariant _borderVariant = SemanticVariant.Default;
     private Color _customBorderColor; // alpha 0 = unset → falls back to the active accent
@@ -171,6 +176,7 @@ public class Card : Panel
 
         var padding = new Padding(Tokens.ContainerPadding, above + below, Tokens.ContainerPadding, Tokens.ContainerPadding);
 
+        _derivedPadding = padding;
         if (Padding == padding)
             return;
         Padding = padding;
@@ -379,10 +385,12 @@ public class Card : Panel
         ApplyBorderVariant();
         // The constructor snapshots StackGap into the StackLayout at construction time, so a live
         // density switch must re-snapshot it too, or the child gap goes stale (Collapsible/AdornedInput idiom).
-        Layout = new StackLayout(Orientation.Vertical, Tokens.StackGap);
+        if (ReferenceEquals(Layout, _defaultLayout))
+            Layout = _defaultLayout = new StackLayout(Orientation.Vertical, Tokens.StackGap);
         // A legend's top inset is derived from the font size, so a density or type-scale switch has to
         // re-derive it for the same reason the gap above is re-snapshotted.
-        UpdateHeaderPadding();
+        if (Padding == _derivedPadding)
+            UpdateHeaderPadding();
         // base.OnThemeChanged() MUST run before RequestHostLayout(): it stamps Control's theme-generation
         // counter, which is what stops a re-entrant layout pass (e.g. a Transition re-touching OwnerWindow
         // in EnsureChildTree) from seeing this control as still theme-stale and calling back into

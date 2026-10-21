@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Automation.Screen;
 using Darkraise.Win32UI.Tests.Automation.Support;
 
@@ -52,6 +53,7 @@ public sealed class TemplateCacheTests : IDisposable
         var after = TemplateCache.Get(path);
         Assert.NotSame(before, after);
         Assert.Equal(replacement.Pixels, after.Pixels);
+        Assert.Equal(1, TemplateCache.CountForTest);
     }
 
     [Fact]
@@ -74,7 +76,8 @@ public sealed class TemplateCacheTests : IDisposable
             .ToArray();
         var loaded = paths.Take(TemplateCache.Capacity).Select(TemplateCache.Get).ToArray();
         Assert.Same(loaded[0], TemplateCache.Get(paths[0]));
-        TemplateCache.Get(paths[TemplateCache.Capacity]);
+        var newest = TemplateCache.Get(paths[TemplateCache.Capacity]);
+        Assert.Same(newest, TemplateCache.Get(paths[TemplateCache.Capacity]));
         Assert.Equal(TemplateCache.Capacity, TemplateCache.CountForTest);
         Assert.Same(loaded[0], TemplateCache.Get(paths[0]));
         Assert.NotSame(loaded[1], TemplateCache.Get(paths[1]));
@@ -113,6 +116,169 @@ public sealed class TemplateCacheTests : IDisposable
             for (var k = 0; k < read.Length; k++)
                 Assert.Same(expected[k % 4], read[k]);
         }
+    }
+
+    [Fact]
+    public void Get_ThePathInAnotherCase_ReturnsTheCachedImage()
+    {
+        var path = Save("a.png", TestImages.Noise(5, 4, seed: 1));
+        Assert.Same(TemplateCache.Get(path), TemplateCache.Get(path.ToUpperInvariant()));
+        Assert.Equal(1, TemplateCache.CountForTest);
+    }
+
+    [Fact]
+    public void Get_ANullPath_ThrowsNamingTheArgument() =>
+        Assert.Equal("fullPath", Assert.Throws<ArgumentNullException>(() => TemplateCache.Get(null!)).ParamName);
+
+    [Fact]
+    public void Get_WhileAnotherThreadDecodesTheSameFile_WaitsForItsImage()
+    {
+        var path = Save("a.png", TestImages.Noise(5, 4, seed: 1));
+        var five = TimeSpan.FromSeconds(5);
+        using var decoding = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        using var secondStarted = new ManualResetEventSlim();
+        var loads = 0;
+        var store = new TemplateStore(
+            file =>
+            {
+                if (Interlocked.Increment(ref loads) == 1)
+                {
+                    decoding.Set();
+                    release.Wait(five);
+                }
+                return ImageLoader.LoadFromFile(file);
+            },
+            TemplateCache.Capacity
+        );
+        ImageData? first = null;
+        ImageData? second = null;
+        Exception? failure = null;
+        var firstThread = new Thread(() => Capture(() => first = store.Get(path)));
+        var secondThread = new Thread(() =>
+        {
+            secondStarted.Set();
+            Capture(() => second = store.Get(path));
+        });
+        firstThread.Start();
+        try
+        {
+            Assert.True(decoding.Wait(five));
+            secondThread.Start();
+            Assert.True(secondStarted.Wait(five));
+            // Without the lock the second caller decodes at once; with it, it waits for the first decode.
+            Thread.Sleep(300);
+            Assert.Equal(1, Volatile.Read(ref loads));
+        }
+        finally
+        {
+            release.Set();
+            firstThread.Join(five);
+            if (secondThread.ThreadState != ThreadState.Unstarted)
+                secondThread.Join(five);
+        }
+        Assert.Null(failure);
+        Assert.NotNull(first);
+        Assert.Same(first, second);
+        Assert.Equal(1, Volatile.Read(ref loads));
+
+        // A worker that throws would end the test process; its exception is kept for the assertion above instead.
+        void Capture(Action get)
+        {
+            try
+            {
+                get();
+            }
+            catch (Exception exception)
+            {
+                failure = exception;
+            }
+        }
+    }
+
+    [Fact]
+    public void Get_ThroughASymbolicLink_KeysTheTargetAndSeesItChange()
+    {
+        var target = Save("target.png", TestImages.Noise(5, 4, seed: 1), Earlier);
+        var link = Path.Combine(_folder, "link.png");
+        try
+        {
+            File.CreateSymbolicLink(link, target);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Assert.Skip("Making a symbolic link needs Developer Mode or elevation: " + exception.Message);
+        }
+        var viaTarget = TemplateCache.Get(target);
+        Assert.Same(viaTarget, TemplateCache.Get(link));
+        Assert.Equal(1, TemplateCache.CountForTest);
+        var replacement = TestImages.Noise(5, 4, seed: 2);
+        Save("target.png", replacement, Earlier.AddMinutes(1));
+        Assert.Equal(replacement.Pixels, TemplateCache.Get(link).Pixels);
+    }
+
+    [Fact]
+    public void Get_ThroughAShortName_KeysTheLongName()
+    {
+        var path = Save("a-long-template-name.png", TestImages.Noise(5, 4, seed: 1));
+        var shortPath = ShortPath(path);
+        Assert.SkipWhen(
+            shortPath is null || string.Equals(shortPath, path, StringComparison.OrdinalIgnoreCase),
+            "The volume makes no 8.3 names."
+        );
+        Assert.Same(TemplateCache.Get(path), TemplateCache.Get(shortPath!));
+        Assert.Equal(1, TemplateCache.CountForTest);
+    }
+
+    static string? ShortPath(string path)
+    {
+        var buffer = new char[1024];
+        var length = GetShortPathNameW(path, buffer, (uint)buffer.Length);
+        return length == 0 || length >= buffer.Length ? null : new string(buffer, 0, (int)length);
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern uint GetShortPathNameW(string longPath, char[] shortPath, uint length);
+
+    [Fact]
+    public void Get_ThroughAJunction_KeysTheTarget()
+    {
+        var target = Path.Combine(_folder, "target");
+        Directory.CreateDirectory(target);
+        var file = Path.Combine(target, "t.png");
+        TestImages.Noise(5, 4, seed: 1).SaveAsPng(file);
+        var junction = Path.Combine(_folder, "junction");
+        var failure = MakeJunction(junction, target);
+        Assert.SkipWhen(failure is not null, "Making a directory junction failed: " + failure);
+        try
+        {
+            Assert.Same(TemplateCache.Get(file), TemplateCache.Get(Path.Combine(junction, "t.png")));
+            Assert.Equal(1, TemplateCache.CountForTest);
+        }
+        finally
+        {
+            Directory.Delete(junction);
+        }
+    }
+
+    // A junction, unlike a symbolic link, needs neither Developer Mode nor elevation. Null on success, else the reason.
+    static string? MakeJunction(string junction, string target)
+    {
+        var start = new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{junction}\" \"{target}\"")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        using var process = System.Diagnostics.Process.Start(start);
+        if (process is null)
+            return "cmd.exe did not start";
+        if (!process.WaitForExit(10_000))
+        {
+            process.Kill(entireProcessTree: true);
+            process.WaitForExit(5_000);
+            return "mklink timed out";
+        }
+        return process.ExitCode == 0 && Directory.Exists(junction) ? null : $"mklink exited with {process.ExitCode}";
     }
 
     [Fact]
