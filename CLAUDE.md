@@ -51,6 +51,7 @@ branch or cut a branch there, because that changes what the other projects see.
 
 - **Tests never create a real popup or window HWND.** Use the `*ForTest` seams (`MarkOpenForTest`, `HwndFreeOpenForTest`, `AttachSubmenuForTest`, drive handlers directly). A live HWND on an xUnit worker thread has no message pump: it leaks a ghost window per test and has crashed the machine.
 - **Exception (owner-approved 2026-10-05): Automation window tests.** `tests/Darkraise.Win32UI.Tests/Automation/Windows/PumpedTestWindow.cs` creates hidden, never-activated raw `CreateWindowExW` windows that its own message-pumping thread creates, destroys and joins in `Dispose`. Only test classes in the non-parallel collection `"AutomationWindows"` may use it; no other test creates an HWND.
+- **Exception (owner-approved 2026-10-21): `TextareaImeTests`.** It creates a message-only parent window and an `EDIT` child inside each test method and destroys both in `finally` (asserting `DestroyWindow` succeeded), in a non-parallel collection; no other test creates an HWND.
 - Theme tests need `[Collection("ThemeManager")]`; `ThemeManager.Initialize` does not fire `TokensChanged`.
 - **Trust the test run, not the build summary.** The printed error list can omit CS1061-class errors, and MSBuild double-emits every diagnostic (raw counts are 2x). `tools/build.sh` deduplicates and never filters.
 - Kill a running demo before rebuilding it: it locks the output DLL, the copy fails silently and the stale binary keeps running.
@@ -446,7 +447,7 @@ what `git log --topo-order` would; it falls back to `GitLog` by itself when `Git
 walk cannot finish, and `LogSource.Git` forces git. `tests/Darkraise.Tests/Git/CrossCheck/` holds the harness that
 enforces the equality; set `DARKRAISE_GIT_CROSSCHECK_REPOS` to `;`-separated repository paths to check real ones.
 
-Namespaces: `Darkraise.Git.Execution`, `.Layout`, `.Refs`, `.Log`, `.Graph`, `.Objects`, `.Watching`, `.Diff`, `.Blame`, `.Trees`, `.Listing`, `.State`, `.Scanning`, `.Status`, `.Staging`, `.Commits`, `.Remotes`, `.Credentials`, `.Errors`, `.Writing`, `.Branching`, `.Stash`, `.Reflog`, `.Editing`, `.Rebase`, `.Conflicts`, `.Bisect`, `.Undo`, `.Worktrees`, `.Submodules`, `.Lfs`, `.Signing`, `.Flow`, `.Cleaning`, `.Archiving`, `.Patches`. Reads set `GIT_OPTIONAL_LOCKS=0`;
+Namespaces: `Darkraise.Git.Execution`, `.Layout`, `.Refs`, `.Log`, `.Graph`, `.Objects`, `.Watching`, `.Diff`, `.Blame`, `.Trees`, `.Listing`, `.State`, `.Scanning`, `.Status`, `.Staging`, `.Commits`, `.Remotes`, `.Credentials`, `.Errors`, `.Writing`, `.Branching`, `.Stash`, `.Reflog`, `.Editing`, `.Rebase`, `.Conflicts`, `.Bisect`, `.Undo`, `.Worktrees`, `.Submodules`, `.Lfs`, `.Signing`, `.Flow`, `.Cleaning`, `.Archiving`, `.Patches`, `.Config`, `.Maintenance`. Reads set `GIT_OPTIONAL_LOCKS=0`;
 pass `IsRead = false` on a `GitInvocation` that writes. Tests use `GitRunnerOptions.Isolation` so they never read the
 owner's git config.
 
@@ -495,6 +496,15 @@ finish stopped by a conflict; `GitClean` previews and removes exactly the chosen
 ones when asked; the host backs them up first); `GitArchive` writes zip/tar/tar.gz/tgz; `GitPatches` writes `format-patch` files and applies patches
 with `git apply` (`--check`, `--3way`). Tests that need git-lfs or gpg use `[LfsFact]`/`[GpgFact]` and skip without
 them.
+
+Configuration and maintenance: `GitConfig.ReadAsync` returns the effective configuration (`config --list -z
+--show-origin --show-scope`; git evaluates includes) as a `GitConfigSnapshot` (`Get` returns the last value, `GetAll`
+every value, `GetBool` git's boolean spellings); a host keeps one `GitConfigCache` per repository and calls `Invalidate`
+on the watcher's `Config` change. `GitConfigFile` reads the local file only; its `Get`/`GetAll`/`GetBool` follow git's
+own syntax (comments, quoting, repeated keys). `GitCommitGraph` checks for a commit-graph, writes one
+(`--reachable --changed-paths`) and turns on `fetch.writeCommitGraph`. `GitInvocation.Timeout` kills a run's process
+tree and surfaces as `TimeoutException`; `GitInvocation.StandardInputStream` streams stdin (never together with
+`StandardInput`).
 
 ### Proxy Service
 
@@ -585,7 +595,7 @@ DarkraiseTheme.ResetPrimaryColor();
 ## Namespace Conventions
 
 Namespaces follow folder structure. Root: `Darkraise`. Key sub-namespaces:
-`DependencyInjection`, `DataProvider` (`.Repository`, `.Interceptor`), `Entities` (`.Tracking`), `Extensions`, `Helpers`, `Logging`, `Business` (`.Cqrs`, `.Actions`, `.Audit`), `Configurations`, `Settings`, `Modules`, `Mvvm` (`.Attributes`), `Dialogs`, `Mailing`, `Translation`, `Text` (`.Ini`, `.Structured`, `.Epub`, `.Html`+sub), `Git` (`.Execution`, `.Layout`, `.Refs`, `.Log`, `.Graph`, `.Objects`, `.Watching`, `.Diff`, `.Blame`, `.Trees`, `.Listing`, `.State`, `.Scanning`, `.Status`, `.Staging`, `.Commits`, `.Remotes`, `.Credentials`, `.Errors`, `.Writing`, `.Branching`, `.Stash`, `.Reflog`, `.Editing`, `.Rebase`, `.Conflicts`, `.Bisect`, `.Undo`, `.Worktrees`, `.Submodules`, `.Lfs`, `.Signing`, `.Flow`, `.Cleaning`, `.Archiving`, `.Patches`), `Net` (`.Http`+sub, `.Routing`, `.Watching`, `.ProxyProviders`), `Telegram` (+sub), `Jobs` (`.Cron`, `.Storage`, `.Server`, `.Client`), `RateLimitation`, `Games.SpaceRanger` (+sub).
+`DependencyInjection`, `DataProvider` (`.Repository`, `.Interceptor`), `Entities` (`.Tracking`), `Extensions`, `Helpers`, `Logging`, `Business` (`.Cqrs`, `.Actions`, `.Audit`), `Configurations`, `Settings`, `Modules`, `Mvvm` (`.Attributes`), `Dialogs`, `Mailing`, `Translation`, `Text` (`.Ini`, `.Structured`, `.Epub`, `.Html`+sub), `Git` (`.Execution`, `.Layout`, `.Refs`, `.Log`, `.Graph`, `.Objects`, `.Watching`, `.Diff`, `.Blame`, `.Trees`, `.Listing`, `.State`, `.Scanning`, `.Status`, `.Staging`, `.Commits`, `.Remotes`, `.Credentials`, `.Errors`, `.Writing`, `.Branching`, `.Stash`, `.Reflog`, `.Editing`, `.Rebase`, `.Conflicts`, `.Bisect`, `.Undo`, `.Worktrees`, `.Submodules`, `.Lfs`, `.Signing`, `.Flow`, `.Cleaning`, `.Archiving`, `.Patches`, `.Config`, `.Maintenance`), `Net` (`.Http`+sub, `.Routing`, `.Watching`, `.ProxyProviders`), `Telegram` (+sub), `Jobs` (`.Cron`, `.Storage`, `.Server`, `.Client`), `RateLimitation`, `Games.SpaceRanger` (+sub).
 
 WpfEx root namespace: `Darkraise.WpfEx`. Key sub-namespaces: `Theming`, `Mvvm`, `Dialogs` (`.ViewModels`, `.Views`) (types exported to root namespace via file-scoped `namespace Darkraise.WpfEx`).
 

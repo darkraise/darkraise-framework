@@ -32,6 +32,18 @@ internal static class CommitGraphDemos
         };
         """;
 
+    private const string DecorationsCode = """
+        // Both hooks run at paint time for the visible rows only.
+        graph.AvatarSource = row => avatars.GetValueOrDefault(row.Author);   // null paints the initial
+        graph.Badge = row => signatures.TryGetValue(row.Sha, out var signer)
+            ? new CommitGraphBadge("Verified", tokens.Success.Base, $"Good signature from {signer}")
+            : null;
+
+        // Avatars that arrive later (downloaded, decoded): store them, then repaint.
+        avatars[author] = ImageSource.FromBytes(png);
+        graph.InvalidateDecorations();
+        """;
+
     private sealed record SampleCommit(string Sha, string Subject, string Author, string[] Parents, RefBadge[] Badges);
 
     public static IEnumerable<Entry> Entries()
@@ -45,7 +57,8 @@ internal static class CommitGraphDemos
                     "Virtualized commit list with graph lanes, ref badges, author, SHA and date columns. "
                         + "Click to select, double-click or Enter to activate, right-click or the Menu key for a context menu.",
                     BuildDefault(),
-                    BuildPalette()
+                    BuildPalette(),
+                    BuildDecorations()
                 )
         );
     }
@@ -167,5 +180,66 @@ internal static class CommitGraphDemos
             },
         };
         return Section("Custom lane palette (LaneColor)", PaletteCode, graph);
+    }
+
+    // A diagonal two-colour gradient per author, so a painted avatar is easy to tell from the initial it replaces.
+    private static ImageSource Avatar(byte red, byte green, byte blue)
+    {
+        const int size = 32;
+        var rgb = new byte[size * size * 3];
+        for (var y = 0; y < size; y++)
+        {
+            for (var x = 0; x < size; x++)
+            {
+                var shade = (x + y) / (2f * size);
+                var i = (y * size + x) * 3;
+                rgb[i] = (byte)(red * (1f - shade) + 255 * shade * 0.4f);
+                rgb[i + 1] = (byte)(green * (1f - shade) + 255 * shade * 0.4f);
+                rgb[i + 2] = (byte)(blue * (1f - shade) + 255 * shade * 0.4f);
+            }
+        }
+        return ImageSource.FromBytes(PngEncoder.EncodeRgb(rgb, size, size))!;
+    }
+
+    private static Control BuildDecorations()
+    {
+        var rows = Rows();
+        var avatars = new Dictionary<string, ImageSource> { ["Ada Lovelace"] = Avatar(214, 92, 120) };
+        var later = new Dictionary<string, ImageSource>
+        {
+            ["Grace Hopper"] = Avatar(70, 130, 220),
+            ["Alan Turing"] = Avatar(60, 170, 110),
+            ["Linus Torvalds"] = Avatar(230, 170, 50),
+        };
+        var graph = new CommitGraph
+        {
+            Height = 220,
+            Rows = rows,
+            AvatarSource = row => avatars.GetValueOrDefault(row.Author),
+            Badge = row =>
+            {
+                var tokens = ThemeManager.Current;
+                return row.Author switch
+                {
+                    "Grace Hopper" => new CommitGraphBadge("Verified", tokens.Success.Base, $"Good signature from {row.Author}"),
+                    "Alan Turing" => new CommitGraphBadge(
+                        "Unknown key",
+                        tokens.Warning.Base,
+                        "Signed with a key that is not trusted"
+                    ),
+                    _ => null,
+                };
+            },
+        };
+        var status = new Label { Text = "One avatar loaded; the others show initials.", TextColor = ThemeColor.Muted };
+        var load = new Button { Text = "Load the other avatars", Variant = ButtonVariant.Secondary };
+        load.Click += () =>
+        {
+            foreach (var (author, image) in later)
+                avatars[author] = image;
+            graph.InvalidateDecorations();
+            status.Text = "Every avatar loaded.";
+        };
+        return Section("Avatars and signature badges (AvatarSource, Badge)", DecorationsCode, graph, load, status);
     }
 }

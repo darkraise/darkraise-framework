@@ -1,4 +1,5 @@
 using System.Text;
+using Darkraise.Git.Config;
 using Darkraise.Text.Ini;
 
 namespace Darkraise.Git;
@@ -9,6 +10,10 @@ namespace Darkraise.Git;
 public class GitConfigFile
 {
     private readonly IniFile _iniFile;
+
+    // git's own reading of the same text: comments, quoting and repeated keys. Lazy, so content git would reject
+    // fails only the members that need it, never construction.
+    private readonly Lazy<GitConfigSnapshot> _values;
 
     private static readonly IniScheme Scheme = new IniSchemeBuilder()
         .SectionStartBy("[")
@@ -29,6 +34,13 @@ public class GitConfigFile
     public GitConfigFile(IniFile iniFile)
     {
         _iniFile = iniFile ?? throw new ArgumentNullException(nameof(iniFile));
+        _values = new Lazy<GitConfigSnapshot>(() => FromIni(iniFile));
+    }
+
+    private GitConfigFile(IniFile iniFile, string text)
+    {
+        _iniFile = iniFile;
+        _values = new Lazy<GitConfigSnapshot>(() => new GitConfigSnapshot(GitConfigText.Parse(text)));
     }
 
     /// <summary>
@@ -43,9 +55,9 @@ public class GitConfigFile
         if (!File.Exists(configFilePath))
             throw new FileNotFoundException("Git config file not found.", configFilePath);
 
-        var parser = new IniParser(Scheme);
-        using var reader = new StreamReader(configFilePath, Encoding.UTF8);
-        _iniFile = parser.Parse(reader);
+        var text = File.ReadAllText(configFilePath, Encoding.UTF8);
+        _iniFile = new IniParser(Scheme).Parse(text);
+        _values = new Lazy<GitConfigSnapshot>(() => new GitConfigSnapshot(GitConfigText.Parse(text)));
     }
 
     /// <summary>
@@ -53,9 +65,8 @@ public class GitConfigFile
     /// </summary>
     public static GitConfigFile Parse(string content)
     {
-        var parser = new IniParser(Scheme);
-        var iniFile = parser.Parse(content);
-        return new GitConfigFile(iniFile);
+        ArgumentNullException.ThrowIfNull(content);
+        return new GitConfigFile(new IniParser(Scheme).Parse(content), content);
     }
 
     /// <summary>
@@ -67,6 +78,40 @@ public class GitConfigFile
     /// Gets the underlying INI file data.
     /// </summary>
     public IniFile IniFile => _iniFile;
+
+    /// <summary>
+    /// The last value of <paramref name="key"/> ("section.name" or "section.subsection.name"), read with git's own
+    /// rules: <c>#</c> and <c>;</c> comments, quotes and escapes, a name without <c>=</c> as "true". Section and name
+    /// match case-insensitively, the subsection exactly. Throws <see cref="FormatException"/> for content git rejects.
+    /// </summary>
+    public string? Get(string key) => _values.Value.Get(key);
+
+    /// <summary>Every value of a repeated <paramref name="key"/> in file order, read as <see cref="Get"/> reads.</summary>
+    public IReadOnlyList<string> GetAll(string key) => _values.Value.GetAll(key);
+
+    /// <summary>The last value of <paramref name="key"/> as git's boolean spellings read it; null when missing or not a boolean.</summary>
+    public bool? GetBool(string key) => _values.Value.GetBool(key);
+
+    private static GitConfigSnapshot FromIni(IniFile iniFile)
+    {
+        var entries = new List<GitConfigEntry>();
+        foreach (var section in iniFile.Sections)
+        {
+            var prefix = string.IsNullOrEmpty(section.SectionValue)
+                ? section.SectionName.ToLowerInvariant()
+                : $"{section.SectionName.ToLowerInvariant()}.{section.SectionValue}";
+            foreach (var property in section.Properties)
+                entries.Add(
+                    new GitConfigEntry(
+                        $"{prefix}.{property.Key.ToLowerInvariant()}",
+                        property.Value ?? "true",
+                        GitConfigScope.Local,
+                        null
+                    )
+                );
+        }
+        return new GitConfigSnapshot(entries);
+    }
 
     /// <summary>
     /// Gets the core configuration section.
