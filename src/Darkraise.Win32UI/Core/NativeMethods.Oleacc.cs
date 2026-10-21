@@ -148,10 +148,10 @@ internal partial interface IAccessible
     );
 
     [PreserveSig]
-    int get_accFocus([MarshalUsing(typeof(ComVariantPassThrough))] out ComVariant pvarChild);
+    int get_accFocus([MarshalUsing(typeof(ComVariantPassThrough))] ref ComVariant pvarChild);
 
     [PreserveSig]
-    int get_accSelection([MarshalUsing(typeof(ComVariantPassThrough))] out ComVariant pvarChildren);
+    int get_accSelection([MarshalUsing(typeof(ComVariantPassThrough))] ref ComVariant pvarChildren);
 
     [PreserveSig]
     int get_accDefaultAction(
@@ -175,11 +175,11 @@ internal partial interface IAccessible
     int accNavigate(
         int navDir,
         [MarshalUsing(typeof(ComVariantPassThrough))] ComVariant varStart,
-        [MarshalUsing(typeof(ComVariantPassThrough))] out ComVariant pvarEndUpAt
+        [MarshalUsing(typeof(ComVariantPassThrough))] ref ComVariant pvarEndUpAt
     );
 
     [PreserveSig]
-    int accHitTest(int xLeft, int yTop, [MarshalUsing(typeof(ComVariantPassThrough))] out ComVariant pvarChild);
+    int accHitTest(int xLeft, int yTop, [MarshalUsing(typeof(ComVariantPassThrough))] ref ComVariant pvarChild);
 
     [PreserveSig]
     int accDoDefaultAction([MarshalUsing(typeof(ComVariantPassThrough))] ComVariant varChild);
