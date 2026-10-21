@@ -132,5 +132,60 @@ public sealed class GitCommitGraphTests : IDisposable
         Assert.Contains("writeCommitGraph = true", await File.ReadAllTextAsync(Path.Combine(repository, ".git", "config")));
     }
 
+    private static void WriteStandInGraph(string objects)
+    {
+        var info = Path.Combine(objects, "info");
+        Directory.CreateDirectory(info);
+        File.WriteAllText(Path.Combine(info, "commit-graph"), "");
+    }
+
+    private static void WriteAlternates(string objects, params string[] lines)
+    {
+        var info = Path.Combine(objects, "info");
+        Directory.CreateDirectory(info);
+        File.WriteAllLines(Path.Combine(info, "alternates"), lines);
+    }
+
+    [Fact]
+    public async Task A_relative_c_quoted_alternate_entry_is_followed()
+    {
+        var repository = await _environment.InitRepositoryAsync("quoted");
+        var layout = await LayoutAsync(repository);
+        WriteAlternates(Path.Combine(repository, ".git", "objects"), "\"../../../q\\164\"");
+        WriteStandInGraph(Path.Combine(_environment.Root, "qt"));
+
+        Assert.True(await GitCommitGraph.ExistsAsync(_environment.Runner, layout));
+    }
+
+    [Fact]
+    public async Task A_comment_line_in_the_alternates_file_is_not_an_object_directory()
+    {
+        var repository = await _environment.InitRepositoryAsync("commented");
+        var layout = await LayoutAsync(repository);
+        var objects = Path.Combine(repository, ".git", "objects");
+        WriteAlternates(objects, "#c", "");
+        WriteStandInGraph(Path.Combine(objects, "#c"));
+
+        Assert.False(await GitCommitGraph.ExistsAsync(_environment.Runner, layout));
+    }
+
+    [Fact]
+    public async Task Alternates_are_followed_six_levels_deep_and_no_further()
+    {
+        var repository = await _environment.InitRepositoryAsync("deep");
+        var layout = await LayoutAsync(repository);
+        var levels = Enumerable.Range(1, 7).Select(i => Path.Combine(_environment.Root, $"a{i}")).ToArray();
+        WriteAlternates(Path.Combine(repository, ".git", "objects"), levels[0]);
+        for (var i = 0; i < 6; i++)
+            WriteAlternates(levels[i], levels[i + 1]);
+        WriteStandInGraph(levels[6]);
+
+        Assert.False(await GitCommitGraph.ExistsAsync(_environment.Runner, layout));
+
+        WriteStandInGraph(levels[5]);
+
+        Assert.True(await GitCommitGraph.ExistsAsync(_environment.Runner, layout));
+    }
+
     public void Dispose() => _environment.Dispose();
 }

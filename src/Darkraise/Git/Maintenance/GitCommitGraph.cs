@@ -23,7 +23,8 @@ public static class GitCommitGraph
         return Task.FromResult(HasCommitGraph(Path.Combine(layout.CommonDir, "objects"), 0, seen));
     }
 
-    // git follows alternates of alternates up to five levels deep; an entry is an object directory, absolute or
+    // git reads the alternates files of the repository and of alternates nested up to five levels below it
+    // (`link_alt_odb_entries` ignores a list at depth > 5), so the object directories it searches go six levels deep; an entry is an object directory, absolute or
     // relative to the objects directory that lists it, C-quoted when it starts with a double quote.
     private static bool HasCommitGraph(string objects, int depth, HashSet<string> seen)
     {
@@ -37,7 +38,7 @@ public static class GitCommitGraph
             return true;
 
         var alternates = Path.Combine(info, "alternates");
-        if (depth >= 5 || !File.Exists(alternates))
+        if (depth > 5 || !File.Exists(alternates))
             return false;
         foreach (var line in File.ReadAllLines(alternates))
         {
