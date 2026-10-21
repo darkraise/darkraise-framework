@@ -43,11 +43,27 @@ public sealed class ImageFinderWindowDesktopTests : IDisposable
         Assert.NotEqual(0, client.Left);
         var expected = Button.Offset(client.Left, client.Top);
         var sub = AutoRect.FromXYWH(5, 40, 200, 50);
-        Assert.Equal(expected, ImageFinder.Find(window, template, 0.99, null, CaptureOptions.Default, Token)?.Rect);
-        Assert.Equal(expected, ImageFinder.Find(window, template, 0.99, sub, CaptureOptions.Default, Token)?.Rect);
-        Assert.Equal(expected, ImageFinder.Find(window, template, cancellationToken: Token)?.Rect);
-        Assert.Equal(expected, ImageFinder.Find(window, template, sub, cancellationToken: Token)?.Rect);
-        Assert.Equal(expected, ImageFinder.FindAll(window, template, cancellationToken: Token).FirstOrDefault()?.Rect);
-        Assert.Equal(expected, ImageFinder.FindAll(window, template, sub, cancellationToken: Token).FirstOrDefault()?.Rect);
+        Check("Find(minScore)", ImageFinder.Find(window, template, 0.99, null, CaptureOptions.Default, Token));
+        Check("Find(minScore, sub)", ImageFinder.Find(window, template, 0.99, sub, CaptureOptions.Default, Token));
+        Check("Find", ImageFinder.Find(window, template, cancellationToken: Token));
+        Check("Find(sub)", ImageFinder.Find(window, template, sub, cancellationToken: Token));
+        Check("FindAll", ImageFinder.FindAll(window, template, cancellationToken: Token).FirstOrDefault());
+        Check("FindAll(sub)", ImageFinder.FindAll(window, template, sub, cancellationToken: Token).FirstOrDefault());
+
+        // A failure saves what was searched for and in, and says how close the best candidate came.
+        void Check(string search, ImageMatch? match)
+        {
+            if (match?.Rect == expected)
+                return;
+            var stamp = $"{DateTime.Now:yyyyMMdd-HHmmss-fff}";
+            var folder = Path.GetTempPath();
+            template.SaveAsPng(Path.Combine(folder, $"image-finder-window-{stamp}-template.png"));
+            ScreenCapture.CaptureWindow(window).SaveAsPng(Path.Combine(folder, $"image-finder-window-{stamp}-window.png"));
+            var best = ImageFinder.Find(window, template, 0.5, null, CaptureOptions.Default, Token);
+            Assert.Fail(
+                $"{search}: expected {expected}, got {match?.Rect.ToString() ?? "null"}; best at 0.5: "
+                    + $"{best?.Rect.ToString() ?? "none"} scoring {best?.Score:0.0000}; images in {folder}image-finder-window-{stamp}-*.png"
+            );
+        }
     }
 }
