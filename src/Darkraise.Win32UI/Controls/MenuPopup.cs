@@ -187,6 +187,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
     {
         base.OnThemeChanged();
         _rows = null; // a density change moves ControlHeight, so the row tops move
+        SetScrollOffset(_scrollOffset);
         _d2dContext?.ClearBrushCache();
         PushDwmBorderColor();
         PushCornerPreference();
@@ -781,12 +782,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
             if (!h.Popup.IsOverScrollbar(h.LocalX, h.LocalY))
             {
                 int idx = h.Popup.IndexFromY(h.LocalY);
-                if (
-                    idx >= 0
-                    && idx < h.Popup._items.Count
-                    && h.Popup._items[idx].IsEnabled
-                    && !h.Popup._items[idx].IsSeparator
-                )
+                if (idx >= 0 && idx < h.Popup._items.Count && h.Popup._items[idx].IsEnabled && !h.Popup._items[idx].IsSeparator)
                     cursorId = NativeConstants.IDC_HAND;
                 h.Popup.UpdateHighlight(idx);
             }
