@@ -257,6 +257,29 @@ public sealed class AdjustmentsPanelViewTests
     }
 
     [Fact]
+    public async Task InTheRealWorkspace_RightClickingATile_RendersEveryPresetPreview()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+        await h.OpenAsync(MinimalHostTests.Fixture());
+        await workspace.Commands.InvokeAsync(CommandId.NewLayer);
+        var host = workspace.Panels.AdjustmentsHost;
+
+        AdjustmentsPanelView.TileForTest(host, AdjustmentKind.Exposure).RightClickForTest();
+
+        var tiles = AdjustmentsPanelView.PresetTilesForTest(host);
+        Assert.NotEmpty(tiles);
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (DateTime.UtcNow < deadline && tiles.Any(t => t.Thumbnail is null))
+            await Task.Delay(25, TestContext.Current.CancellationToken);
+
+        Assert.All(tiles, t => Assert.NotNull(t.Thumbnail));
+        Assert.All(tiles, t => Assert.True(t.HasPictureForTest));
+        Assert.All(tiles, t => Assert.Contains(t.Thumbnail!.Bgra.ToArray().Where((_, i) => i % 4 == 3), a => a > 0));
+        Assert.Empty(h.Errors);
+    }
+
+    [Fact]
     public async Task ARightReleaseOutsideATile_ShowsNoPresets()
     {
         var (host, attachment, _) = AttachWithPresets();
