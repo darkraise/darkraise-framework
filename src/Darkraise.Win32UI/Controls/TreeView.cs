@@ -796,6 +796,37 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         bool hasTrailing = trailingLeft < content.X + content.Width;
         int labelW = Math.Max(0, trailingLeft - cx - (hasTrailing ? DecorationGap : 0));
         var textColor = node.Foreground ?? Tokens.Foreground;
+        if (!string.IsNullOrEmpty(node.Description))
+        {
+            // One spare pixel so a box exactly the text's measured width never trims its last glyph.
+            int nameW =
+                (int)
+                    MathF.Ceiling(
+                        ThemeRenderer
+                            .MeasureText(ctx, node.Text, Tokens.FontSizeMd, Tokens.FontWeightNormal, italic: node.Italic)
+                            .Width
+                    ) + 1;
+            int descriptionX = cx + nameW + IconGap;
+            int descriptionW = cx + labelW - descriptionX;
+            if (descriptionW > 0)
+            {
+                ThemeRenderer.DrawText(
+                    ctx,
+                    node.Description,
+                    Tokens.ForegroundMuted,
+                    descriptionX,
+                    content.Y,
+                    descriptionW,
+                    content.Height,
+                    Tokens.FontSizeMd,
+                    Tokens.FontWeightNormal,
+                    hAlign: 0,
+                    vAlign: 1,
+                    trim: true
+                );
+                labelW = nameW;
+            }
+        }
         ThemeRenderer.DrawText(
             ctx,
             node.Text,
