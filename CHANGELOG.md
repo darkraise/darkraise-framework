@@ -484,6 +484,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `UIElement.ScrollIntoView` gives the element the focus (`SELFLAG_TAKEFOCUS`, 0x1), which a list or tree scrolls
   to. It sent 0x10, `SELFLAG_REMOVESELECTION`, under the name `SELFLAG_EXTENDSELECTION`, so a list item lost its
   selection instead of scrolling into view.
+- `tools/capture.sh` kills its leftover demo from an `EXIT` trap, so an interrupted capture no longer leaves it
+  running.
 - `Darkraise.Win32UI` automation: a simple MSAA child (an element with a child id) has no children and its `Parent`
   is the object that owns it, instead of repeating that object's children; disposing one `UIElement` no longer
   invalidates another over the same object. `UIElement.Navigate`, `FindAll`, `FindByName` and `FindByRole` dispose
