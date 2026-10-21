@@ -60,6 +60,9 @@ public static class AdjustmentsPanelView
 
     internal static IReadOnlyList<Tooltip> TooltipsForTest(IDisposable attachment) => ((Attachment)attachment).Tooltips;
 
+    internal static IReadOnlyList<Tooltip> PresetTooltipsForTest(IDisposable attachment) =>
+        ((Attachment)attachment).PresetTooltips;
+
     private const string PresetRowName = "PresetRow";
 
     private static IEnumerable<T> Descendants<T>(Control control)
@@ -190,11 +193,13 @@ public static class AdjustmentsPanelView
     private sealed class Attachment : IDisposable
     {
         private readonly Panel _host;
-        private readonly StackPanel _column;
+        private readonly EscapableColumn _column;
         private readonly UniformGrid _grid;
         private readonly List<Tooltip> _tooltips = [];
+        private readonly List<Tooltip> _presetTooltips = [];
         private readonly AdjustmentPresetActions? _presets;
         private readonly WrapPanel _presetRow;
+        private AdjustmentTile? _opener;
         private readonly List<Action> _unhook = [];
         private CancellationTokenSource? _loadCts;
         private bool _disposed;
@@ -233,7 +238,7 @@ public static class AdjustmentsPanelView
 
             // One vertical stack holds the grid and the preset row, so the row opens under the tiles in any host: the
             // workspace's host is a Panel without a layout, which would fill both children into one rectangle.
-            _column = new StackPanel { Gap = StackGap.Sm };
+            _column = new EscapableColumn(CloseOnEscape) { Gap = StackGap.Sm };
             _column.Add(_grid);
             _host.Add(_column);
 
@@ -252,11 +257,13 @@ public static class AdjustmentsPanelView
 
         internal IReadOnlyList<Tooltip> Tooltips => _tooltips;
 
+        internal IReadOnlyList<Tooltip> PresetTooltips => _presetTooltips;
+
         private void HookPresets(AdjustmentTile tile, AdjustmentKind kind)
         {
             if (_presets is null)
                 return;
-            void Show() => ShowPresets(kind);
+            void Show() => ShowPresets(kind, tile);
             tile.RightClicked += Show;
             tile.LongPressed += Show;
             _unhook.Add(() =>
@@ -266,13 +273,17 @@ public static class AdjustmentsPanelView
             });
         }
 
-        private void ShowPresets(AdjustmentKind kind)
+        private void ShowPresets(AdjustmentKind kind, AdjustmentTile opener)
         {
+            _opener = opener;
             _loadCts?.Cancel();
             _loadCts?.Dispose();
             _loadCts = new CancellationTokenSource();
             foreach (var old in _presetRow.Children.ToList())
                 _presetRow.Remove(old);
+            foreach (var tip in _presetTooltips)
+                tip.Target = null;
+            _presetTooltips.Clear();
 
             var presets = AdjustmentDefaults.PresetsFor(kind);
             var tiles = new List<PresetThumbnailTile>();
@@ -280,6 +291,8 @@ public static class AdjustmentsPanelView
             {
                 var tile = new PresetThumbnailTile { Caption = preset.Name, Width = EditorMetrics.PresetTileSmallW };
                 tile.Click += () => ApplyPreset(kind, preset);
+                // Most names are wider than a small tile, whose caption trims; the tooltip carries the whole name.
+                _presetTooltips.Add(new Tooltip { Target = tile, Text = preset.Name });
                 tiles.Add(tile);
                 _presetRow.Add(tile);
             }
@@ -342,6 +355,21 @@ public static class AdjustmentsPanelView
             _presetRow.Visible = false;
         }
 
+        // A focused preset tile would be left hidden with the row, so focus goes back to the tile that opened it.
+        private bool CloseOnEscape()
+        {
+            if (!_presetRow.Visible)
+                return false;
+            HidePresets();
+            for (Control? ancestor = _opener; ancestor is not null; ancestor = ancestor.Parent)
+                if (ancestor is Window window)
+                {
+                    window.SetFocus(_opener, focusVisible: true);
+                    break;
+                }
+            return true;
+        }
+
         public void Dispose()
         {
             if (_disposed)
@@ -353,6 +381,14 @@ public static class AdjustmentsPanelView
                 unhook();
             _host.Remove(_column);
         }
+    }
+
+    /// <summary>The panel's column, which an Escape bubbling up from any tile in it reaches.</summary>
+    private sealed class EscapableColumn(Func<bool> closeOnEscape) : StackPanel
+    {
+        private const int VkEscape = 0x1B;
+
+        protected override bool OnKeyDown(int keyCode) => (keyCode == VkEscape && closeOnEscape()) || base.OnKeyDown(keyCode);
     }
 }
 
