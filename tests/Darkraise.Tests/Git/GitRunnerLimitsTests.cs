@@ -43,11 +43,14 @@ public sealed class GitRunnerLimitsTests : IDisposable
     public async Task A_started_process_that_times_out_fails_its_completion_with_a_TimeoutException()
     {
         var repository = await _environment.InitRepositoryAsync("repo");
+        var stopwatch = Stopwatch.StartNew();
         await using var process = _environment.Runner.Start(SlowAlias(repository) with { Timeout = TimeSpan.FromSeconds(1) });
         using var reader = new StreamReader(process.StandardOutput, Encoding.UTF8);
 
         Assert.Equal("ready", await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(10)));
         await Assert.ThrowsAsync<TimeoutException>(() => process.Completion.WaitAsync(TimeSpan.FromSeconds(20)));
+
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(15), $"took {stopwatch.Elapsed}");
     }
 
     [Fact]
