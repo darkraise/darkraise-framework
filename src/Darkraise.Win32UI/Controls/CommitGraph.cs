@@ -51,6 +51,7 @@ public sealed partial class CommitGraph : Control
             _rows.AddRange(copy);
             ResetDragState();
             CloseBadgeTooltip();
+            _trailingBadges.Clear();
             _hovered = -1;
             _offset = 0;
             _pendingReveal = -1;

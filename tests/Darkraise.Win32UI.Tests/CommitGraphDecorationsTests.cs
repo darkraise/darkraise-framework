@@ -213,6 +213,20 @@ public sealed class CommitGraphDecorationsTests
     }
 
     [Fact]
+    public void Replaced_rows_hit_no_badge_from_the_old_rows_before_the_next_paint()
+    {
+        var graph = Arranged();
+        graph.HwndFreeTooltipForTest = true;
+        graph.Badge = _ => new CommitGraphBadge("Verified", Green, "Good signature");
+        graph.PaintForTest(new RecordingDrawingContext());
+
+        graph.Rows = [Row(5)];
+        graph.MouseMoveForTest((int)(SubjectRight - BadgeWidth("Verified") / 2f), 11);
+
+        Assert.Null(graph.BadgeTooltipForTest);
+    }
+
+    [Fact]
     public void Hooks_that_throw_paint_the_initial_and_no_badge()
     {
         var graph = Arranged();
