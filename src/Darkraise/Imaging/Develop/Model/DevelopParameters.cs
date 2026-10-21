@@ -241,21 +241,74 @@ public sealed record DevelopParameters
     /// </summary>
     public long? CameraProfileBytes { get; init; }
 
+    /// <summary>
+    /// The sections switched off (spec §7.2). Their values stay in the record and in equality; the pipeline
+    /// compiles <see cref="WithoutDisabledSections"/>, so a switch on a section holding no change reuses the plan.
+    /// <para>Omitted at <see cref="DevelopSections.None"/>, so a document with every section on writes the
+    /// develop JSON it wrote before this member existed, byte for byte, and needs no schema bump.</para>
+    /// <para>⚠ "disabledSections" is in <c>DfpDocumentSerializer.KnownDevelopParameterMembers</c>. Without
+    /// it, switching every section back on after a reopen would re-splice the old value from the stored
+    /// section.</para>
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public DevelopSections DisabledSections { get; init; }
+
     public static DevelopParameters Defaults { get; } = new();
 
     /// <summary>
     /// True when the compiled plan is a byte-for-byte passthrough (spec §3.3). This is behaviour, not
     /// an optimisation: entering Develop must change nothing until a slider moves, and the compare
-    /// "before" composite is the source itself.
+    /// "before" composite is the source itself. A switched-off section counts as identity (spec §7.2).
     /// </summary>
+    [JsonIgnore]
     public bool IsIdentity =>
-        WhiteBalance.IsIdentity
-        && Tone.IsIdentity
-        && Presence.IsIdentity
-        && ToneCurve.IsIdentity
-        && Hsl.IsIdentity
-        && Detail.IsIdentity
-        && Effects.IsIdentity;
+        (IsDisabled(DevelopSections.WhiteBalance) || WhiteBalance.IsIdentity)
+        && (IsDisabled(DevelopSections.Tone) || Tone.IsIdentity)
+        && (IsDisabled(DevelopSections.Presence) || Presence.IsIdentity)
+        && (IsDisabled(DevelopSections.ToneCurve) || ToneCurve.IsIdentity)
+        && (IsDisabled(DevelopSections.Hsl) || Hsl.IsIdentity)
+        && (IsDisabled(DevelopSections.Detail) || Detail.IsIdentity)
+        && (IsDisabled(DevelopSections.Effects) || Effects.IsIdentity);
+
+    /// <summary>
+    /// The derived "isIdentity" member on the wire, kept since v0.18: whether the STORED values are all at
+    /// their defaults, ignoring the switches. A build that predates <see cref="DisabledSections"/> ignores
+    /// that member and renders the stored values live, so a true here on a file holding a moved section
+    /// that is switched off would describe its render wrongly. Nothing in this build reads it back.
+    /// </summary>
+    [JsonInclude]
+    [JsonPropertyName("isIdentity")]
+    internal bool IsIdentityOnWire
+    {
+        get =>
+            DisabledSections == DevelopSections.None
+                ? IsIdentity
+                : (this with { DisabledSections = DevelopSections.None }).IsIdentity;
+        // The source generator wants a setter for an included member; the value is derived, so a read drops it.
+        init { }
+    }
+
+    /// <summary>
+    /// These parameters as the pipeline renders them: every switched-off section at its defaults and
+    /// nothing switched off. The same instance when nothing is off, so an existing document compiles
+    /// exactly the record it always did.
+    /// </summary>
+    internal DevelopParameters WithoutDisabledSections() =>
+        DisabledSections == DevelopSections.None
+            ? this
+            : this with
+            {
+                WhiteBalance = IsDisabled(DevelopSections.WhiteBalance) ? new() : WhiteBalance,
+                Tone = IsDisabled(DevelopSections.Tone) ? new() : Tone,
+                Presence = IsDisabled(DevelopSections.Presence) ? new() : Presence,
+                ToneCurve = IsDisabled(DevelopSections.ToneCurve) ? new() : ToneCurve,
+                Hsl = IsDisabled(DevelopSections.Hsl) ? new() : Hsl,
+                Detail = IsDisabled(DevelopSections.Detail) ? new() : Detail,
+                Effects = IsDisabled(DevelopSections.Effects) ? new() : Effects,
+                DisabledSections = DevelopSections.None,
+            };
+
+    private bool IsDisabled(DevelopSections section) => (DisabledSections & section) != 0;
 
     public void Validate()
     {

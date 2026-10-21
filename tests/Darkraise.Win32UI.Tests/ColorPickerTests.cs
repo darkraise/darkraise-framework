@@ -261,6 +261,20 @@ public class ColorPickerTests
         // fill would reintroduce a second, mismatched AA edge inside the clip.
         Assert.All(ctx.Rects.Where(r => r.Op == "FillRoundedRect"), r => Assert.Equal(0f, r.Radius));
 
+        // The saturation and value layers are gradients, which the recorder keeps apart from the rects:
+        // both must be flat, cover the whole area and sit inside the clip bracket.
+        int reset = Assert.Single(ctx.ResetClipSequences);
+        Assert.Equal(2, ctx.Gradients.Count);
+        Assert.All(
+            ctx.Gradients,
+            g =>
+            {
+                Assert.Equal(CornerRadius.Zero, g.Radius);
+                Assert.Equal((0f, 0f, 240f, 160f), (g.X, g.Y, g.W, g.H));
+                Assert.True(clip.Sequence < g.Sequence && g.Sequence < reset);
+            }
+        );
+
         // The clip is pushed before any background fill and popped again before painting returns.
         var backgroundFills = ctx.Rects.Where(r => r.Op is "FillRectangle" or "FillRoundedRect").ToList();
         Assert.NotEmpty(backgroundFills);
@@ -414,6 +428,133 @@ public class ColorPickerTests
         Assert.Equal(0, ctx.ClipDepth);
     }
 
+    // ── Padding: pointer mapping and measure read the content box (spec 5.2) ──
+
+    private static (float X, float Y) PaintedRingCentre(Control part)
+    {
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(part, ctx, part.Width, part.Height);
+        var ring = Assert.Single(ctx.Rects, r => r.Op == "FillEllipse");
+        return (ring.X + ring.W / 2f, ring.Y + ring.H / 2f);
+    }
+
+    [Fact]
+    public void ColorSpectrum_PressOnThePaintedRing_KeepsItsSaturationAndValue_WithPadding()
+    {
+        var spectrum = new ColorSpectrum
+        {
+            Width = 240,
+            Height = 160,
+            Padding = new Padding(20),
+            Saturation = 25,
+            Value = 50,
+        };
+        var (cx, cy) = PaintedRingCentre(spectrum);
+        spectrum.Saturation = 0;
+        spectrum.Value = 0;
+
+        spectrum.OnMouseDown(MouseButton.Left, (int)MathF.Round(cx), (int)MathF.Round(cy));
+
+        Assert.Equal(25.0, spectrum.Saturation, 3);
+        Assert.Equal(50.0, spectrum.Value, 3);
+    }
+
+    [Fact]
+    public void HueSlider_PressOnThePaintedRing_KeepsItsHue_WithPadding()
+    {
+        var hue = new HueSlider
+        {
+            Width = 240,
+            Height = 14,
+            Padding = new Padding(20, 0),
+            Hue = 90,
+        };
+        var (cx, cy) = PaintedRingCentre(hue);
+        hue.Hue = 0;
+
+        hue.OnMouseDown(MouseButton.Left, (int)MathF.Round(cx), (int)MathF.Round(cy));
+
+        Assert.Equal(90.0, hue.Hue, 3);
+    }
+
+    [Fact]
+    public void AlphaSlider_PressOnThePaintedRing_KeepsItsAlpha_WithPadding()
+    {
+        var slider = new AlphaSlider
+        {
+            Width = 240,
+            Height = 14,
+            Padding = new Padding(20, 0),
+            Hue = 200,
+            Alpha = 51,
+        };
+        var (cx, cy) = PaintedRingCentre(slider);
+        slider.Alpha = 255;
+
+        slider.OnMouseDown(MouseButton.Left, (int)MathF.Round(cx), (int)MathF.Round(cy));
+
+        Assert.Equal(51, slider.Alpha);
+    }
+
+    [Fact]
+    public void ColorParts_Unbounded_MeasureGrowsByThePadding()
+    {
+        var unbounded = new Size(int.MaxValue, int.MaxValue);
+        var padding = new Padding(10, 6, 14, 8);
+
+        Assert.Equal(new Size(264, 174), new ColorSpectrum { Padding = padding }.MeasureOverride(unbounded));
+        Assert.Equal(new Size(264, 28), new HueSlider { Padding = padding }.MeasureOverride(unbounded));
+        Assert.Equal(new Size(264, 28), new AlphaSlider { Padding = padding }.MeasureOverride(unbounded));
+        // A bounded width still stretches: the parts fill their row.
+        Assert.Equal(
+            300,
+            new HueSlider { Padding = padding }
+                .MeasureOverride(new Size(300, 40))
+                .Width
+        );
+    }
+
+    [Fact]
+    public void ColorSpectrum_APressInThePaddingBand_ClampsToTheNearestEdge()
+    {
+        // Content box (20, 20, 200, 120): (5, 5) is above-left of it, (235, 155) below-right.
+        var spectrum = new ColorSpectrum
+        {
+            Width = 240,
+            Height = 160,
+            Padding = new Padding(20),
+            Saturation = 50,
+            Value = 50,
+        };
+
+        spectrum.OnMouseDown(MouseButton.Left, 5, 5);
+        Assert.Equal((0.0, 100.0), (spectrum.Saturation, spectrum.Value));
+        spectrum.OnMouseUp(MouseButton.Left, 5, 5);
+
+        spectrum.OnMouseDown(MouseButton.Left, 235, 155);
+        Assert.Equal((100.0, 0.0), (spectrum.Saturation, spectrum.Value));
+    }
+
+    [Fact]
+    public void HueSlider_APressInThePaddingBand_ClampsToTheNearestEnd()
+    {
+        // Content box x 20..220: 5 is in the left band, 235 in the right one.
+        var hue = new HueSlider
+        {
+            Width = 240,
+            Height = 14,
+            Padding = new Padding(20, 0),
+            Hue = 90,
+        };
+
+        hue.OnMouseDown(MouseButton.Left, 5, 7);
+        Assert.Equal(0.0, hue.Hue);
+        hue.OnMouseUp(MouseButton.Left, 5, 7);
+
+        hue.OnMouseDown(MouseButton.Left, 235, 7);
+        Assert.Equal(360.0, hue.Hue);
+    }
+
     // ── Default-off byte compatibility (acceptance criterion) ──
 
     [Fact]
@@ -450,5 +591,40 @@ public class ColorPickerTests
 
         Assert.Equal(0x80, cp.Value.A);
         Assert.Equal("#3b82f680", cp.Hex);
+    }
+
+    // ── Swatch outline against its host ──
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Swatch_ColoredLikeItsHost_TakesTheStrongerOutline(bool showAlpha)
+    {
+        ThemeManager.Initialize(AppTheme.Light);
+        var tokens = ThemeManager.Current;
+        var host = new Panel { Surface = SurfaceLevel.Overlay };
+        var cp = new ColorPicker
+        {
+            ShowAlpha = showAlpha,
+            Value = tokens.SurfaceOverlay,
+            Disabled = true,
+        };
+        host.Add(cp);
+        cp.EnsureBuiltForTests();
+
+        Assert.Equal(tokens.ForegroundSubtle, cp.SwatchForTests!.CurrentBoxStyle.BorderColor);
+    }
+
+    [Fact]
+    public void Swatch_ContrastingWithItsHost_KeepsTheBorder()
+    {
+        ThemeManager.Initialize(AppTheme.Light);
+        var tokens = ThemeManager.Current;
+        var host = new Panel { Surface = SurfaceLevel.Overlay };
+        var cp = new ColorPicker { Value = new Color(0xE1, 0x1D, 0x48) };
+        host.Add(cp);
+        cp.EnsureBuiltForTests();
+
+        Assert.Equal(tokens.Border, cp.SwatchForTests!.CurrentBoxStyle.BorderColor);
     }
 }

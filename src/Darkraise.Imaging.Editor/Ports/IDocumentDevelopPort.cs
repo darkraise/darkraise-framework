@@ -1,4 +1,5 @@
 using Darkraise.Imaging.Develop;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Dcp;
 using Darkraise.Imaging.Primitives;
 
@@ -121,6 +122,15 @@ public interface IDocumentDevelopPort : IAsyncDisposable
     /// v0.37, keeps compiling.
     /// </summary>
     Task SetPreviewAsync(SharpeningPreview mode) => Task.CompletedTask;
+
+    /// <summary>
+    /// A small render of <paramref name="parameters"/> over this session's picture, at most
+    /// <paramref name="maxSize"/> on its long edge, for preset thumbnails (spec §7.3). Rendered off the UI
+    /// thread; it neither previews nor touches <see cref="Current"/>. The default answers null, so a port
+    /// with no picture, and every implementation written before thumbnails existed, keeps compiling.
+    /// </summary>
+    Task<ThumbnailBitmap?> RenderThumbnailAsync(DevelopParameters parameters, int maxSize, CancellationToken ct) =>
+        Task.FromResult<ThumbnailBitmap?>(null);
 
     /// <summary>
     /// Bakes the current parameters, and any pending crop, into the base layer as one undo step.

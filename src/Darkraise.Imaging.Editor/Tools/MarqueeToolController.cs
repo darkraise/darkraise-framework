@@ -9,13 +9,18 @@ namespace Darkraise.Imaging.Editor.Tools;
 using Color = Darkraise.Win32UI.Graphics.Color;
 
 /// <summary>
-/// Rectangular and elliptical marquee (FR-SEL-02). One class constructed twice, for the reason
+/// Rectangular, rounded-rectangle and elliptical marquee (FR-SEL-02). One class constructed three times, for the reason
 /// <see cref="BrushToolController"/>'s own comment gives for serving brush and eraser from one type: the
 /// gesture is identical and only the rasterized shape differs, so two classes would be two copies of one
-/// drag.
+/// drag. <paramref name="rounded"/> makes it the rounded-rectangle variant, whose strip is the radius.
 /// </summary>
-public sealed class MarqueeToolController(ToolId id, bool ellipse, SelectionModeState modes, Action<string>? report = null)
-    : IToolController
+public sealed class MarqueeToolController(
+    ToolId id,
+    bool ellipse,
+    SelectionModeState modes,
+    Action<string>? report = null,
+    RoundedMarqueeOptionsViewModel? rounded = null
+) : IToolController
 {
     private ToolContext? _context;
     private PointD? _anchor;
@@ -28,7 +33,7 @@ public sealed class MarqueeToolController(ToolId id, bool ellipse, SelectionMode
     public ToolId Id => id;
     public CustomCursor? Cursor => null;
     public CursorType SystemCursor => CursorType.Cross;
-    public ToolOptionsViewModel? Options => null;
+    public ToolOptionsViewModel? Options => rounded;
 
     /// <summary>
     /// The most recent commit, exposed so a test can await it. The gesture itself is fire-and-forget for
@@ -38,6 +43,11 @@ public sealed class MarqueeToolController(ToolId id, bool ellipse, SelectionMode
     public Task LastOperation { get; private set; } = Task.CompletedTask;
 
     public bool PaintsOverlay => _anchor is not null;
+
+    public CanvasReadout? Readout => _anchor is { } anchor ? ReadoutFor(RectFor(anchor, _current, _modifiers), _context) : null;
+
+    private static CanvasReadout ReadoutFor(RectD rect, ToolContext? context) =>
+        CanvasReadout.ForSize(rect.Width, rect.Height, LengthUnits.Of(context));
 
     public void Activate(ToolContext context) => _context = context;
 
@@ -90,9 +100,14 @@ public sealed class MarqueeToolController(ToolId id, bool ellipse, SelectionMode
             return;
         }
 
-        var shape = ellipse ? SelectionShapeSpec.Ellipse(rect) : SelectionShapeSpec.Rectangle(rect);
+        var shape =
+            ellipse ? SelectionShapeSpec.Ellipse(rect)
+            : rounded is not null ? SelectionShapeSpec.RoundedRectangle(rect, rounded.Radius)
+            : SelectionShapeSpec.Rectangle(rect);
         LastOperation = ApplyAsync(selection, shape, modes.Latched);
     }
+
+    public string HintFor(KeyModifiers modifiers) => ToolHints.Selection("Drag", modes.Mode, modifiers);
 
     public bool HandleKey(in KeyChord chord)
     {
@@ -155,6 +170,15 @@ public sealed class MarqueeToolController(ToolId id, bool ellipse, SelectionMode
         {
             dc.DrawEllipse(x, y, w, h, new Color(0, 0, 0), 1f);
             dc.DrawEllipse(x, y, w, h, new Color(255, 255, 255), 1f);
+            return;
+        }
+        if (rounded is not null)
+        {
+            // The radius is in document pixels, so it scales with the band; the engine caps it the same way.
+            double scale = dpiScale > 0 ? dpiScale : 1.0;
+            float radius = (float)Math.Min(rounded.Radius * view.Scale / scale, Math.Min(band.Width, band.Height) / 2);
+            dc.DrawRoundedRect(x, y, w, h, radius, new Color(0, 0, 0), 1f);
+            dc.DrawRoundedRect(x, y, w, h, radius, new Color(255, 255, 255), 1f);
             return;
         }
         dc.DrawRectangle(x, y, w, h, new Color(0, 0, 0), 1f, dark);

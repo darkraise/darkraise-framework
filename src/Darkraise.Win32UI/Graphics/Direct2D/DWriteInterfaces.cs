@@ -108,6 +108,17 @@ internal struct DWRITE_HIT_TEST_METRICS
     public int IsTrimmed; // BOOL
 }
 
+// DWRITE_CLUSTER_METRICS: canWrapLineAfter, isWhitespace, isNewline, isSoftHyphen and isRightToLeft are one-bit
+// fields that share one UINT16 with 11 padding bits. The imaging backend reads only Length, to map caret
+// positions onto grapheme-cluster boundaries so a caret step never lands inside a base+combining cluster.
+[StructLayout(LayoutKind.Sequential)]
+internal struct DWRITE_CLUSTER_METRICS
+{
+    public float Width;
+    public ushort Length;
+    public ushort Flags;
+}
+
 /// <summary>Trimming granularity for <see cref="IDWriteTextFormat.SetTrimming"/> — how a trimmed
 /// line may be cut. Character trims mid-word (design-system.md §13.3: single-line labels trim at
 /// the trailing edge, not at a word boundary).</summary>
@@ -130,22 +141,19 @@ internal struct DWRITE_TRIMMING
 // IDWriteTextFormat — text format used for text layout
 // Vtable after IUnknown(3): 25 methods in exact dwrite.h order
 //
-//  1 SetTextAlignment          14 GetFontCollection
-//  2 SetParagraphAlignment     15 GetFontFamilyNameLength
-//  3 SetWordWrapping           16 GetFontFamilyName
-//  4 SetReadingDirection       17 GetFontWeight
-//  5 SetFlowDirection          18 GetFontStyle
-//  6 SetIncrementalTabStop     19 GetFontStretch
-//  7 SetTrimming               20 GetFontSize
-//  8 SetLineSpacing            21 GetLocaleNameLength
-//  9 GetTextAlignment          22 GetLocaleName
-// 10 GetParagraphAlignment
-// 11 GetWordWrapping
-// 12 GetReadingDirection
+//  1 SetTextAlignment          14 GetIncrementalTabStop
+//  2 SetParagraphAlignment     15 GetTrimming
+//  3 SetWordWrapping           16 GetLineSpacing
+//  4 SetReadingDirection       17 GetFontCollection
+//  5 SetFlowDirection          18 GetFontFamilyNameLength
+//  6 SetIncrementalTabStop     19 GetFontFamilyName
+//  7 SetTrimming               20 GetFontWeight
+//  8 SetLineSpacing            21 GetFontStyle
+//  9 GetTextAlignment          22 GetFontStretch
+// 10 GetParagraphAlignment     23 GetFontSize
+// 11 GetWordWrapping           24 GetLocaleNameLength
+// 12 GetReadingDirection       25 GetLocaleName
 // 13 GetFlowDirection
-//    GetIncrementalTabStop (slot between 13 and GetTrimming)
-//    GetTrimming
-//    GetLineSpacing
 // ────────────────────────────────────────────────────────────────
 
 [GeneratedComInterface]
@@ -420,9 +428,9 @@ internal partial interface IDWriteTextLayout : IDWriteTextFormat
     [PreserveSig]
     int GetOverhangMetrics(IntPtr overhangs);
 
-    // 35. GetClusterMetrics(clusterMetrics, maxClusterCount, actualClusterCount)
+    // 35. GetClusterMetrics(clusterMetrics, maxClusterCount, actualClusterCount); a null buffer probes the count
     [PreserveSig]
-    int GetClusterMetrics(IntPtr clusterMetrics, uint maxClusterCount, out uint actualClusterCount);
+    unsafe int GetClusterMetrics(DWRITE_CLUSTER_METRICS* clusterMetrics, uint maxClusterCount, out uint actualClusterCount);
 
     // 36. DetermineMinWidth(minWidth)
     [PreserveSig]
@@ -430,28 +438,41 @@ internal partial interface IDWriteTextLayout : IDWriteTextFormat
 
     // 37. HitTestPoint(pointX, pointY, isTrailingHit, isInside, hitTestMetrics)
     [PreserveSig]
-    int HitTestPoint(float pointX, float pointY, out int isTrailingHit, out int isInside, IntPtr hitTestMetrics);
+    int HitTestPoint(
+        float pointX,
+        float pointY,
+        out int isTrailingHit,
+        out int isInside,
+        out DWRITE_HIT_TEST_METRICS hitTestMetrics
+    );
 
     // 38. HitTestTextPosition(textPosition, isTrailingHit, pointX, pointY, hitTestMetrics)
     [PreserveSig]
-    int HitTestTextPosition(uint textPosition, int isTrailingHit, out float pointX, out float pointY, IntPtr hitTestMetrics);
+    int HitTestTextPosition(
+        uint textPosition,
+        int isTrailingHit,
+        out float pointX,
+        out float pointY,
+        out DWRITE_HIT_TEST_METRICS hitTestMetrics
+    );
 
-    // 39. HitTestTextRange(textPosition, textLength, originX, originY, hitTestMetrics, maxCount, actualCount)
+    // 39. HitTestTextRange(textPosition, textLength, originX, originY, hitTestMetrics, maxCount, actualCount); a null
+    // buffer probes the count
     [PreserveSig]
-    int HitTestTextRange(
+    unsafe int HitTestTextRange(
         uint textPosition,
         uint textLength,
         float originX,
         float originY,
-        IntPtr hitTestMetrics,
+        DWRITE_HIT_TEST_METRICS* hitTestMetrics,
         uint maxHitTestMetricsCount,
         out uint actualHitTestMetricsCount
     );
 }
 
 // ────────────────────────────────────────────────────────────────
-// IDWriteFontCollection — an enumerable set of font families. Used here only to probe whether a
-// family (the mono token's preferred "Cascadia Mono" face) is installed on the system collection.
+// IDWriteFontCollection — an enumerable set of font families: probed for an installed family by FontRegistry
+// and enumerated by the imaging font catalog.
 // Vtable after IUnknown(3): 4 methods in exact dwrite.h order
 //
 // 1 GetFontFamilyCount
@@ -470,15 +491,11 @@ internal partial interface IDWriteFontCollection
 
     // 2. GetFontFamily(index, fontFamily)
     [PreserveSig]
-    int GetFontFamily(uint index, out IntPtr fontFamily);
+    int GetFontFamily(uint index, out IDWriteFontFamily fontFamily);
 
-    // 3. FindFamilyName(familyName, index, exists)
+    // 3. FindFamilyName(familyName, index, exists); exists is a BOOL
     [PreserveSig]
-    int FindFamilyName(
-        [MarshalAs(UnmanagedType.LPWStr)] string familyName,
-        out uint index,
-        [MarshalAs(UnmanagedType.Bool)] out bool exists
-    );
+    int FindFamilyName([MarshalAs(UnmanagedType.LPWStr)] string familyName, out uint index, out int exists);
 
     // 4. GetFontFromFontFace(fontFace, font)
     [PreserveSig]
@@ -506,9 +523,10 @@ internal partial interface IDWriteFontCollection
 [Guid("b859ee5a-d838-4b5b-a2e8-1adc7d93db48")]
 internal partial interface IDWriteFactory
 {
-    // 1. GetSystemFontCollection(fontCollection, checkForUpdates)
+    // 1. GetSystemFontCollection(fontCollection, checkForUpdates); raw, because the imaging font catalog wraps the
+    // collection with its own ComWrappers, and checkForUpdates is a BOOL
     [PreserveSig]
-    int GetSystemFontCollection(out IDWriteFontCollection fontCollection, [MarshalAs(UnmanagedType.Bool)] bool checkForUpdates);
+    int GetSystemFontCollection(out IntPtr fontCollection, int checkForUpdates);
 
     // 2. CreateCustomFontCollection(collectionLoader, collectionKey, collectionKeySize, fontCollection)
     [PreserveSig]
@@ -644,13 +662,13 @@ internal partial interface IDWriteFactory
     // 21. CreateGlyphRunAnalysis(glyphRun, pixelsPerDip, transform, renderingMode, measuringMode, baselineOriginX, baselineOriginY, glyphRunAnalysis)
     [PreserveSig]
     int CreateGlyphRunAnalysis(
-        IntPtr glyphRun,
+        in DWRITE_GLYPH_RUN glyphRun,
         float pixelsPerDip,
-        IntPtr transform,
+        IntPtr transform, // NULL ⇒ identity; else pointer to a DWRITE_MATRIX
         int renderingMode,
         int measuringMode,
         float baselineOriginX,
         float baselineOriginY,
-        out IntPtr glyphRunAnalysis
+        out IDWriteGlyphRunAnalysis glyphRunAnalysis
     );
 }

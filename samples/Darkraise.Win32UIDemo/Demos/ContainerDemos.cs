@@ -541,6 +541,75 @@ internal static class ContainerDemos
                 }
             )
         );
+
+        stack.Add(
+            Section(
+                "Caps header and summary",
+                """
+                new Collapsible
+                {
+                    Title = "Layers",
+                    HeaderStyle = CollapsibleHeaderStyle.Caps,
+                    HeaderSummary = "3 layers · Sky",
+                    Content = new Label { Text = "Open the pane and the summary goes away.", Wrap = true, Width = 480 },
+                    Width = 520,
+                    IsOpen = false,
+                }
+                // A control instead of text, shown only while collapsed:
+                new Collapsible
+                {
+                    Title = "Color",
+                    HeaderStyle = CollapsibleHeaderStyle.Caps,
+                    HeaderSummaryContent = new Kbd { Text = "#3B82F6", Size = Kbd.KbdSize.Sm },
+                    Content = new Label { Text = "The swatch row would live here.", Wrap = true, Width = 480 },
+                    Width = 520,
+                    IsOpen = false,
+                }
+                """,
+                new Collapsible
+                {
+                    Title = "Layers",
+                    HeaderStyle = CollapsibleHeaderStyle.Caps,
+                    HeaderSummary = "3 layers · Sky",
+                    Content = new Label
+                    {
+                        Text = "Open the pane and the summary goes away.",
+                        Wrap = true,
+                        Width = 480,
+                    },
+                    Width = 520,
+                    IsOpen = false,
+                },
+                new Collapsible
+                {
+                    Title = "Color",
+                    HeaderStyle = CollapsibleHeaderStyle.Caps,
+                    HeaderSummaryContent = new Kbd { Text = "#3B82F6", Size = Kbd.KbdSize.Sm },
+                    Content = new Label
+                    {
+                        Text = "The swatch row would live here.",
+                        Wrap = true,
+                        Width = 480,
+                    },
+                    Width = 520,
+                    IsOpen = false,
+                },
+                new Collapsible
+                {
+                    Title = "Properties",
+                    HeaderStyle = CollapsibleHeaderStyle.Caps,
+                    HeaderSummary = "Curves · Adjustment",
+                    Content = new Label
+                    {
+                        Text = "Open: caps title, no summary.",
+                        Wrap = true,
+                        Width = 480,
+                    },
+                    Width = 520,
+                    IsOpen = true,
+                }
+            )
+        );
         return stack;
     }
 

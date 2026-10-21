@@ -9,7 +9,7 @@ using Darkraise.Win32UI.Theming;
 /// Address-bar breadcrumb for the file browser — a row of clickable segment chips separated by "›"
 /// chevrons, with the "This PC" root carrying a leading monitor icon. When the full path is wider
 /// than the control, the middle collapses to a single "…" chip (selection by
-/// <see cref="FileBrowserLogic.CollapseBreadcrumb"/>), always keeping the root and the current
+/// <see cref="BreadcrumbCollapse.Collapse"/>), always keeping the root and the current
 /// folder. Custom-painted like <see cref="NavItem"/>; clips strictly to its own bounds.
 /// </summary>
 internal sealed class BreadcrumbBar : Control
@@ -91,7 +91,7 @@ internal sealed class BreadcrumbBar : Control
         float sep = SeparatorWidth();
         float ell = EllipsisWidth();
 
-        var order = FileBrowserLogic.CollapseBreadcrumb(widths, sep, ell, available);
+        var order = BreadcrumbCollapse.Collapse(widths, sep, ell, available);
         float x = 0f;
         for (int k = 0; k < order.Count; k++)
         {
@@ -100,7 +100,7 @@ internal sealed class BreadcrumbBar : Control
             int seg = order[k];
             float w = seg < 0 ? ell : widths[seg];
 
-            // CollapseBreadcrumb's overflow branch ("root › … › current" when even that does not fit)
+            // BreadcrumbCollapse.Collapse's overflow branch ("root › … › current" when even that does not fit)
             // returns a layout WIDER than `available` by construction, so without this clamp a deep
             // path in a narrow bar lays its last chip straight through the reserved tail and swallows
             // the click that opens the path editor. Clamping here — not at a call site — is what makes

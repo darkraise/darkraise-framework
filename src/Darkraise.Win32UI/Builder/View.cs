@@ -7,7 +7,7 @@ using Darkraise.Win32UI.Layout;
 /// <summary>
 /// Static factory for creating controls via the fluent builder API.
 /// </summary>
-public static class View
+public static partial class View
 {
     // ── Primitives ──
 
@@ -415,6 +415,9 @@ public static class View
 
     /// <summary>Creates a numeric input with a stacked chevron up/down stepper column.</summary>
     public static Controls.NumberInput NumberInput() => new();
+
+    /// <summary>Creates a scrub field: a number shown as a filled bar, dragged sideways to change it, clicked to type.</summary>
+    public static ScrubFieldBuilder ScrubField(string label) => new(label);
 
     /// <summary>Creates a masked password field with an eye toggle that reveals or hides the value.</summary>
     public static Controls.PasswordInput PasswordInput() => new();

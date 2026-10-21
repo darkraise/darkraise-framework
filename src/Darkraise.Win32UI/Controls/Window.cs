@@ -333,7 +333,7 @@ public partial class Window : ContainerControl
                 return;
             _title = value ?? "";
             if (Handle != IntPtr.Zero)
-                NativeMethods.SendMessageString(Handle, NativeConstants.WM_SETTEXT, IntPtr.Zero, _title);
+                NativeMethods.SendMessage(Handle, NativeConstants.WM_SETTEXT, IntPtr.Zero, _title);
         }
     }
 
@@ -411,12 +411,8 @@ public partial class Window : ContainerControl
         // produced no WM_CHAR (e.g. an arrow key).
         _charSwallow.OnKeyDown();
         // The window already offered a key it forwards to the EDIT; offering it again would run every
-        // handler twice. The guard lets a window with no zoom and neither hook skip the three InputState
-        // reads on every keystroke.
-        if (_keyDivertedToEdit || !(AppZoom.Enabled || AppPreviewKeyDown is not null || PreviewKeyDown is not null))
-            return false;
-        var chord = new KeyChord(keyCode, InputState.IsKeyDown(0x11), InputState.IsKeyDown(0x10), InputState.IsKeyDown(0x12));
-        if (!DispatchPreviewChord(chord))
+        // handler twice.
+        if (_keyDivertedToEdit || !OfferKeyDownToPreview(keyCode))
             return false;
         _charSwallow.OnKeyDownSwallowed();
         return true;
@@ -454,6 +450,51 @@ public partial class Window : ContainerControl
             return false;
         _sysCharSwallow.OnKeyDownSwallowed();
         return true;
+    }
+
+    /// <summary>True while the focused control records keys (a listening HotkeyInput).</summary>
+    internal bool FocusedControlYieldsKeys => _inputRouter?.FocusedControl?.YieldsPreviewChords == true;
+
+    /// <summary>
+    /// The WM_KEYDOWN preview step: app zoom and the preview hooks, skipped while the focused control
+    /// yields. True means the key was claimed and must be swallowed.
+    /// </summary>
+    internal bool OfferKeyDownToPreview(int vk)
+    {
+        if (FocusedControlYieldsKeys)
+            return false;
+        // The guard lets a window with no zoom and neither hook skip the three InputState reads on
+        // every keystroke.
+        if (!AppZoom.Enabled && AppPreviewKeyDown is null && PreviewKeyDown is null)
+            return false;
+        var chord = new KeyChord(vk, InputState.IsKeyDown(0x11), InputState.IsKeyDown(0x10), InputState.IsKeyDown(0x12));
+        return DispatchPreviewChord(chord);
+    }
+
+    /// <summary>
+    /// Hands an Alt-held key (WM_SYSKEYDOWN) to the yielding focused control, and arms the WM_SYSCHAR
+    /// swallow so DefWindowProc neither beeps nor opens the system menu.
+    /// </summary>
+    internal void DeliverYieldedSystemKey(int vk)
+    {
+        _sysCharSwallow.OnKeyDown();
+        _sysCharSwallow.OnKeyDownSwallowed();
+        _inputRouter?.DisarmAlt();
+        _inputRouter?.HandleKeyDown(vk);
+    }
+
+    /// <summary>Hands a key release to the yielding focused control, disarming Alt so the release opens no menu bar.</summary>
+    internal void DeliverYieldedKeyUp(int vk)
+    {
+        _inputRouter?.DisarmAlt();
+        _inputRouter?.HandleKeyUp(vk);
+    }
+
+    /// <summary>Ends a recording when the window loses activation; Alt+Tab moves no focus inside the window.</summary>
+    internal void OnDeactivatedForInput()
+    {
+        if (_inputRouter?.FocusedControl is { YieldsPreviewChords: true } recorder)
+            recorder.OnYieldInterrupted();
     }
 
     /// <summary>True when this WM_SYSCHAR belongs to a chord <see cref="DispatchSystemChord"/> claimed.</summary>
@@ -981,9 +1022,13 @@ public partial class Window : ContainerControl
         }
     }
 
+    /// <summary>Test seam: how many times <see cref="InvalidateVisual"/> has run, observable without a live HWND.</summary>
+    internal int InvalidateVisualCountForTest { get; private set; }
+
     /// <summary>Invalidate the window's contents. Visual-node children call this to repaint.</summary>
     internal void InvalidateVisual()
     {
+        InvalidateVisualCountForTest++;
         if (Handle != IntPtr.Zero)
             NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
     }
@@ -1468,6 +1513,11 @@ public partial class Window : ContainerControl
                 }
                 case NativeConstants.WM_SYSKEYDOWN:
                 {
+                    if (FocusedControlYieldsKeys)
+                    {
+                        DeliverYieldedSystemKey((int)wParam);
+                        return IntPtr.Zero;
+                    }
                     int vk = (int)wParam;
                     bool shift = InputState.IsKeyDown(0x10); // VK_SHIFT
                     // Shift+F10 (F10 is a system key) opens the focused control's context menu.
@@ -1494,15 +1544,27 @@ public partial class Window : ContainerControl
                     break;
                 }
                 case NativeConstants.WM_SYSKEYUP:
+                {
+                    if (FocusedControlYieldsKeys)
+                    {
+                        DeliverYieldedKeyUp((int)wParam);
+                        return IntPtr.Zero;
+                    }
                     if (_inputRouter.HandleSystemKeyUp((int)wParam))
                         return IntPtr.Zero;
                     break;
+                }
                 case NativeConstants.WM_SYSCHAR:
                     if (SwallowSysChar())
                         return IntPtr.Zero;
                     break;
                 case NativeConstants.WM_KEYUP:
                 {
+                    if (FocusedControlYieldsKeys)
+                    {
+                        DeliverYieldedKeyUp((int)wParam);
+                        return IntPtr.Zero;
+                    }
                     if (_inputRouter.HandleSystemKeyUp((int)wParam))
                         return IntPtr.Zero;
                     if (_inputRouter.FocusedControl is TextBox tb2 && tb2.NativeEditHandle != IntPtr.Zero)
@@ -1614,6 +1676,9 @@ public partial class Window : ContainerControl
             TeardownWindowResources();
             // A drag still running would otherwise outlive its window and refuse every later drag on this thread.
             InputRouter?.HandleCaptureLost();
+            // A MenuPopup is an unowned WS_POPUP, so the OS does not destroy it with this window, and a popup's leave
+            // animation runs on a WM_TIMER that never fires once the last window's WM_DESTROY has ended the loop.
+            _inputRouter?.CloseOverlaysNow();
             DisposeContentTree();
             // Before NotifyWindowDestroyed: that returns early for a window the shutdown registry
             // never held, which is every dialog.
@@ -2158,7 +2223,10 @@ public partial class Window : ContainerControl
             return;
         _isActive = active;
         if (!active)
+        {
             InputRouter?.DisarmAlt();
+            OnDeactivatedForInput();
+        }
         if (_titleBar is not null)
             _titleBar.WindowActive = active;
         else
@@ -2489,6 +2557,18 @@ public partial class Window : ContainerControl
     private void HandleRetainedMouseWheel(uint msg, IntPtr wParam, IntPtr lParam)
     {
         InputRouter?.DisarmAlt();
+        // An open menu chain holds the mouse capture and is modal for the wheel, but Windows may deliver the wheel to
+        // the focus window, which is this one: hand it to the menu instead of scrolling what lies behind it.
+        if (_inputRouter?.TopmostOverlay is MenuPopup menu)
+        {
+            menu.RouteWheel(
+                HighWord(wParam),
+                msg == NativeConstants.WM_MOUSEHWHEEL || (LowWord(wParam) & NativeConstants.MK_SHIFT) != 0,
+                LowWord(lParam),
+                HighWord(lParam)
+            );
+            return;
+        }
         int screenX = LowWord(lParam);
         int screenY = HighWord(lParam);
         var pt = new POINT { X = screenX, Y = screenY };

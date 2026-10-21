@@ -1,4 +1,6 @@
-﻿namespace Darkraise.Win32UI.Controls;
+﻿using System.Collections.ObjectModel;
+
+namespace Darkraise.Win32UI.Controls;
 
 public partial class NodeGraph
 {
@@ -6,9 +8,14 @@ public partial class NodeGraph
 
     private readonly List<GraphEdge> _selectedEdges = [];
 
-    public IReadOnlyList<GraphNode> SelectedNodes => _selectedNodes;
+    // Live read-only views: the lists themselves would let a caller cast them back and change the selection behind
+    // the graph's back.
+    private ReadOnlyCollection<GraphNode>? _selectedNodesView;
+    private ReadOnlyCollection<GraphEdge>? _selectedEdgesView;
 
-    public IReadOnlyList<GraphEdge> SelectedEdges => _selectedEdges;
+    public IReadOnlyList<GraphNode> SelectedNodes => _selectedNodesView ??= _selectedNodes.AsReadOnly();
+
+    public IReadOnlyList<GraphEdge> SelectedEdges => _selectedEdgesView ??= _selectedEdges.AsReadOnly();
 
     public event EventHandler<EventArgs>? SelectionChanged;
 

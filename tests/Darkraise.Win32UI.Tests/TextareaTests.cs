@@ -1,7 +1,9 @@
 namespace Darkraise.Win32UI.Tests;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 using Xunit;
@@ -218,5 +220,112 @@ public class TextareaTests
         );
 
         Assert.Empty(ctx.Texts);
+    }
+
+    // ── Padding: the content box drives hit-testing and measure (spec 5.2) ──
+
+    [Fact]
+    public void Padding_grows_the_measure()
+    {
+        var plain = Make().MeasureOverride(new Size(400, 1000));
+        var padded = new Textarea { LineHeightOverrideForTest = Lh, Padding = new Padding(10, 6, 14, 8) }.MeasureOverride(
+            new Size(400, 1000)
+        );
+
+        Assert.Equal((24, 14), (padded.Width - plain.Width, padded.Height - plain.Height));
+    }
+
+    [Fact]
+    public void Resize_grip_press_lands_on_the_painted_grip_with_padding()
+    {
+        var spy = new RelayoutSpyHost { IsVisualNode = false };
+        var ta = new Textarea
+        {
+            LineHeightOverrideForTest = Lh,
+            Width = 200,
+            Height = 120,
+            Resize = TextareaResize.Vertical,
+            Padding = new Padding(0, 0, 24, 24),
+        };
+        spy.Add(ta);
+        ta.IsVisualNode = true;
+        ta.CursorScreenYForTests = 500;
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(ta, ctx, ta.Width, ta.Height);
+        var grip = ctx.Rects.Where(r => r.Op == "DrawLine" && r.Thickness == 1.5f).ToList();
+        Assert.Equal(3, grip.Count);
+        int right = (int)grip.Max(r => r.X + r.W);
+        int bottom = (int)grip.Max(r => r.Y + r.H);
+
+        ta.OnMouseDown(MouseButton.Left, right - 2, bottom - 2);
+        ta.CursorScreenYForTests = 540;
+        ta.OnMouseMove(right - 2, bottom + 38);
+        ta.OnMouseUp(MouseButton.Left, right - 2, bottom + 38);
+
+        Assert.Equal(160, ta.Height);
+    }
+
+    [Fact]
+    public void HwndModePaint_PutsTheResizeGripInsideThePadding_WherePressesFindIt()
+    {
+        var spy = new RelayoutSpyHost { IsVisualNode = false };
+        var ta = new Textarea
+        {
+            LineHeightOverrideForTest = Lh,
+            Width = 200,
+            Height = 120,
+            Resize = TextareaResize.Vertical,
+            Padding = new Padding(0, 0, 24, 24),
+        };
+        spy.Add(ta); // stays an HWND-mode control: IsVisualNode is left false
+        ta.CursorScreenYForTests = 500;
+
+        var ctx = new RecordingDrawingContext();
+        ta.OnPaint(new PaintEventArgs(ctx, new Rectangle(0, 0, ta.Width, ta.Height)));
+        var grip = ctx.Rects.Where(r => r.Op == "DrawLine" && r.Thickness == 1.5f).ToList();
+        Assert.Equal(3, grip.Count);
+        int right = (int)grip.Max(r => r.X + r.W);
+        int bottom = (int)grip.Max(r => r.Y + r.H);
+        Assert.True(right <= 200 - 1 - 24 && bottom <= 120 - 1 - 24, $"the grip ends at ({right}, {bottom})");
+
+        ta.OnMouseDown(MouseButton.Left, right - 2, bottom - 2);
+        ta.CursorScreenYForTests = 540;
+        ta.OnMouseMove(right - 2, bottom + 38);
+        ta.OnMouseUp(MouseButton.Left, right - 2, bottom + 38);
+
+        Assert.Equal(160, ta.Height);
+    }
+
+    private static Textarea FourLines(Padding padding)
+    {
+        var ta = new Textarea
+        {
+            LineHeightOverrideForTest = Lh,
+            Width = 200,
+            Height = 120,
+            Padding = padding,
+        };
+        ta.SetTextForTest("a\nb\nc\nd"); // four lines, 80 px at Lh 20
+        return ta;
+    }
+
+    [Fact]
+    public void Padding_shrinks_the_text_region_so_the_text_overflows_sooner()
+    {
+        // 120 tall: the bare text region is about 100 px (80 fits); 40 px of vertical Padding leaves about 60.
+        Assert.False(FourLines(Padding.Zero).ContentOverflowsForTest);
+        Assert.True(FourLines(new Padding(0, 20, 0, 20)).ContentOverflowsForTest);
+    }
+
+    [Fact]
+    public void The_scrollbar_track_sits_inside_the_right_padding()
+    {
+        var ta = FourLines(new Padding(0, 20, 24, 20));
+
+        var track = ta.ScrollbarTrackForTest;
+
+        Assert.Equal(ta.LocalContentBox().Right, track.Right);
+        Assert.Equal(ScrollbarPainter.StripWidth, track.Width);
     }
 }

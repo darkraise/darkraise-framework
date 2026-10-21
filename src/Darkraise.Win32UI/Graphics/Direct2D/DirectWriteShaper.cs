@@ -153,9 +153,9 @@ internal sealed partial class GlyphCapture(int textLength) : IDWriteTextRenderer
         return 0;
     }
 
-    public int GetCurrentTransform(IntPtr context, out D2D1_MATRIX_3X2_F transform)
+    public int GetCurrentTransform(IntPtr context, out DWRITE_MATRIX transform)
     {
-        transform = new D2D1_MATRIX_3X2_F { M11 = 1, M22 = 1 };
+        transform = new DWRITE_MATRIX { M11 = 1, M22 = 1 };
         return 0;
     }
 

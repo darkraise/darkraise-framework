@@ -119,4 +119,10 @@ public sealed class BenchmarkTargetsTests
         // A never-matching reference (impossible RAM floor) must not match this machine.
         Assert.False(fp.Matches(new ReferenceFingerprint(".*", long.MaxValue, 0)));
     }
+
+    [Fact]
+    public void TheShippedTargets_NameTheReferenceMachine()
+    {
+        Assert.Equal(ReferenceMachine.Fingerprint, BenchmarkTargets.Load(ImagingBenchmarks.TargetsPath).Reference);
+    }
 }

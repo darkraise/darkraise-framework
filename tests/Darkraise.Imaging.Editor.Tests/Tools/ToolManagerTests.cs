@@ -85,6 +85,8 @@ public sealed class ToolManagerTests
         mgr.SelectGroup("M");
         Assert.Equal(group.Variants[1], mgr.Active.Id); // re-pressing the group key advances
         mgr.SelectGroup("M");
+        Assert.Equal(group.Variants[2], mgr.Active.Id);
+        mgr.SelectGroup("M");
         Assert.Equal(group.Variants[0], mgr.Active.Id); // and wraps
 
         mgr.SelectGroup("M"); // now on Variants[1]
@@ -389,5 +391,13 @@ public sealed class ToolManagerTests
             new CanvasPointerEvent(new PointD(50, 50), new PointD(50, 50), PointerButton.Left, KeyModifiers.None, 1)
         );
         Assert.Single(port.Shapes);
+    }
+
+    [Fact]
+    public void TheRailOrder_KeepsPaintingAndRetouchingTogether()
+    {
+        var (mgr, _, _) = New();
+
+        Assert.Equal(["V", "M", "L", "W", "C", "B", "E", "G", "J", "S", "T", "U", "I", "H", "Z"], mgr.Rail.Select(g => g.Key));
     }
 }

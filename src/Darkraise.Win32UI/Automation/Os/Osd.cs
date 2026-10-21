@@ -1,8 +1,8 @@
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
-using Darkraise.Win32UI.Automation.Interop;
 using Darkraise.Win32UI.Automation.Screen;
 using Darkraise.Win32UI.Automation.Types;
+using Darkraise.Win32UI.Core;
 
 namespace Darkraise.Win32UI.Automation.Os;
 
@@ -43,7 +43,7 @@ public sealed class Osd : IDisposable
             var className = $"DarkraiseOsd_{Interlocked.Increment(ref _classCounter)}";
             NativeMethods.WndProc wndProc = (hWnd, msg, wParam, lParam) =>
             {
-                if (msg == NativeMethods.WM_TIMER)
+                if (msg == NativeConstants.WM_TIMER)
                 {
                     NativeMethods.KillTimer(hWnd, 1);
                     NativeMethods.DestroyWindow(hWnd);
@@ -111,10 +111,10 @@ public sealed class Osd : IDisposable
             ready.Set();
 
             // Message loop
-            while (NativeMethods.GetMessageW(out var msg, 0, 0, 0) > 0)
+            while (NativeMethods.GetMessage(out var msg, 0, 0, 0) > 0)
             {
-                NativeMethods.TranslateMessage(ref msg);
-                NativeMethods.DispatchMessageW(ref msg);
+                NativeMethods.TranslateMessage(in msg);
+                NativeMethods.DispatchMessageW(in msg);
             }
         });
         thread.SetApartmentState(ApartmentState.STA);
@@ -142,7 +142,7 @@ public sealed class Osd : IDisposable
             var className = $"DarkraiseOsdRect_{Interlocked.Increment(ref _classCounter)}";
             NativeMethods.WndProc wndProc = (hWnd, msg, wParam, lParam) =>
             {
-                if (msg == NativeMethods.WM_TIMER)
+                if (msg == NativeConstants.WM_TIMER)
                 {
                     NativeMethods.KillTimer(hWnd, 1);
                     NativeMethods.DestroyWindow(hWnd);
@@ -197,10 +197,10 @@ public sealed class Osd : IDisposable
             osd = new Osd(hwnd, wndProc);
             ready.Set();
 
-            while (NativeMethods.GetMessageW(out var msg, 0, 0, 0) > 0)
+            while (NativeMethods.GetMessage(out var msg, 0, 0, 0) > 0)
             {
-                NativeMethods.TranslateMessage(ref msg);
-                NativeMethods.DispatchMessageW(ref msg);
+                NativeMethods.TranslateMessage(in msg);
+                NativeMethods.DispatchMessageW(in msg);
             }
         });
         thread.SetApartmentState(ApartmentState.STA);
@@ -216,7 +216,7 @@ public sealed class Osd : IDisposable
     {
         if (_hwnd != 0)
         {
-            NativeMethods.PostMessageW(_hwnd, NativeConstants.WM_CLOSE, 0, 0);
+            NativeMethods.PostMessage(_hwnd, NativeConstants.WM_CLOSE, 0, 0);
         }
     }
 
@@ -255,7 +255,7 @@ public sealed class Osd : IDisposable
         // Fill background with semi-transparent black
         var bgBrush = NativeMethods.CreateSolidBrush(0x00302020);
         var rc = new RECT(0, 0, width, height);
-        _ = NativeMethods.FillRect(memDc, ref rc, bgBrush);
+        _ = NativeMethods.FillRect(memDc, in rc, bgBrush);
         NativeMethods.DeleteObject(bgBrush);
 
         // Draw text
@@ -268,15 +268,15 @@ public sealed class Osd : IDisposable
             0,
             0,
             0,
-            NativeMethods.DEFAULT_CHARSET,
+            NativeConstants.DEFAULT_CHARSET,
             NativeMethods.OUT_DEFAULT_PRECIS,
             NativeMethods.CLIP_DEFAULT_PRECIS,
-            NativeMethods.CLEARTYPE_QUALITY,
+            NativeConstants.CLEARTYPE_QUALITY,
             NativeMethods.DEFAULT_PITCH,
             "Segoe UI"
         );
         var oldFont = NativeMethods.SelectObject(memDc, font);
-        _ = NativeMethods.SetBkMode(memDc, NativeMethods.TRANSPARENT);
+        _ = NativeMethods.SetBkMode(memDc, NativeConstants.TRANSPARENT);
         _ = NativeMethods.SetTextColor(memDc, 0x00FFFFFF); // white
         _ = NativeMethods.DrawTextW(
             memDc,

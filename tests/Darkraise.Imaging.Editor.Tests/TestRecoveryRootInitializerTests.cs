@@ -1,4 +1,5 @@
 using Darkraise.Imaging;
+using Darkraise.Imaging.Testing;
 using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests;
@@ -10,7 +11,7 @@ public sealed class TestRecoveryRootInitializerTests
     {
         Assert.Equal(ImagingProcess.DefaultApplicationName, ImagingProcess.ApplicationName);
 
-        string? root = Environment.GetEnvironmentVariable(TestRecoveryRootInitializer.RecoveryRootVariable);
+        string? root = Environment.GetEnvironmentVariable(TestRecoveryRoot.Variable);
 
         Assert.NotNull(root);
         Assert.StartsWith(Path.GetTempPath(), root, StringComparison.OrdinalIgnoreCase);

@@ -7,12 +7,17 @@ internal static class Crc32
 {
     private static readonly uint[] Table = BuildTable();
 
-    public static uint Compute(ReadOnlySpan<byte> data)
+    public static uint Compute(ReadOnlySpan<byte> data) => Update(0xFFFFFFFFu, data) ^ 0xFFFFFFFFu;
+
+    /// <summary>The CRC of <paramref name="first"/> followed by <paramref name="second"/>, without joining them.</summary>
+    public static uint Compute(ReadOnlySpan<byte> first, ReadOnlySpan<byte> second) =>
+        Update(Update(0xFFFFFFFFu, first), second) ^ 0xFFFFFFFFu;
+
+    private static uint Update(uint crc, ReadOnlySpan<byte> data)
     {
-        uint crc = 0xFFFFFFFFu;
         foreach (byte b in data)
             crc = (crc >> 8) ^ Table[(crc ^ b) & 0xFF];
-        return crc ^ 0xFFFFFFFFu;
+        return crc;
     }
 
     private static uint[] BuildTable()

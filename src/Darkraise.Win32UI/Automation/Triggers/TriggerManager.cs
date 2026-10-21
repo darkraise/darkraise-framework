@@ -2,9 +2,9 @@ using System.Collections.Concurrent;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Automation.Input;
-using Darkraise.Win32UI.Automation.Interop;
 using Darkraise.Win32UI.Automation.Types;
 using Darkraise.Win32UI.Automation.Windows;
+using Darkraise.Win32UI.Core;
 
 namespace Darkraise.Win32UI.Automation.Triggers;
 
@@ -286,13 +286,13 @@ public sealed class TriggerManager : IDisposable
     {
         while (NativeMethods.PeekMessageW(out var msg, 0, 0, 0, NativeConstants.PM_REMOVE))
         {
-            if (msg.Message == NativeConstants.WM_QUIT)
+            if (msg.message == NativeConstants.WM_QUIT)
             {
                 Interlocked.Exchange(ref _running, 0);
                 return false;
             }
-            NativeMethods.TranslateMessage(ref msg);
-            NativeMethods.DispatchMessageW(ref msg);
+            NativeMethods.TranslateMessage(in msg);
+            NativeMethods.DispatchMessageW(in msg);
         }
         return true;
     }

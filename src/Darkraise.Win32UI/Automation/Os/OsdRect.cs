@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
-using Darkraise.Win32UI.Automation.Interop;
 using Darkraise.Win32UI.Automation.Types;
+using Darkraise.Win32UI.Core;
 
 namespace Darkraise.Win32UI.Automation.Os;
 
@@ -147,7 +147,7 @@ public sealed class OsdRect : IDisposable
     public void Hide()
     {
         if (_hwnd != 0)
-            NativeMethods.PostMessageW(_hwnd, NativeConstants.WM_CLOSE, 0, 0);
+            NativeMethods.PostMessage(_hwnd, NativeConstants.WM_CLOSE, 0, 0);
     }
 
     /// <summary>Destroys the overlay window and releases resources.</summary>
@@ -167,7 +167,7 @@ public sealed class OsdRect : IDisposable
 
         var thread = new Thread(() =>
         {
-            _threadId = GetCurrentThreadId();
+            _threadId = NativeMethods.GetCurrentThreadId();
 
             var className = $"DarkraiseOsdRect_{Environment.TickCount64}";
             _wndProc = WndProcHandler;
@@ -207,16 +207,16 @@ public sealed class OsdRect : IDisposable
             if (_hwnd != 0)
             {
                 // Color key transparency: pixels matching ColorKey become transparent
-                NativeMethods.SetLayeredWindowAttributes(_hwnd, ColorKey, 0, NativeMethods.LWA_COLORKEY);
+                NativeMethods.SetLayeredWindowAttributes(_hwnd, ColorKey, 0, NativeConstants.LWA_COLORKEY);
             }
 
             ready.Set();
 
             // Message loop
-            while (NativeMethods.GetMessageW(out var msg, 0, 0, 0) > 0)
+            while (NativeMethods.GetMessage(out var msg, 0, 0, 0) > 0)
             {
-                NativeMethods.TranslateMessage(ref msg);
-                NativeMethods.DispatchMessageW(ref msg);
+                NativeMethods.TranslateMessage(in msg);
+                NativeMethods.DispatchMessageW(in msg);
             }
         });
         thread.SetApartmentState(ApartmentState.STA);
@@ -229,14 +229,14 @@ public sealed class OsdRect : IDisposable
     {
         switch (msg)
         {
-            case NativeMethods.WM_PAINT:
+            case NativeConstants.WM_PAINT:
                 Paint(hWnd);
                 return 0;
 
-            case (uint)NativeMethods.WM_ERASEBKGND:
+            case (uint)NativeConstants.WM_ERASEBKGND:
                 return 1; // We handle erasing in WM_PAINT
 
-            case NativeMethods.WM_TIMER when (nuint)wParam == 2:
+            case NativeConstants.WM_TIMER when (nuint)wParam == 2:
                 if (_animating)
                 {
                     _animFlip = !_animFlip;
@@ -245,22 +245,22 @@ public sealed class OsdRect : IDisposable
                 }
                 return 0;
 
-            case NativeMethods.WM_TIMER when (nuint)wParam == 3:
+            case NativeConstants.WM_TIMER when (nuint)wParam == 3:
                 // Stop animation after cycles
                 StopAnimation();
                 return 0;
 
-            case NativeMethods.WM_TIMER when (nuint)wParam == 1:
+            case NativeConstants.WM_TIMER when (nuint)wParam == 1:
                 // Auto-hide timer
                 NativeMethods.KillTimer(hWnd, 1);
                 NativeMethods.DestroyWindow(hWnd);
                 return 0;
 
-            case NativeMethods.WM_DESTROY:
+            case NativeConstants.WM_DESTROY:
                 NativeMethods.KillTimer(hWnd, 1);
                 NativeMethods.KillTimer(hWnd, 2);
                 NativeMethods.KillTimer(hWnd, 3);
-                NativeMethods.PostMessageW(0, NativeConstants.WM_QUIT, 0, 0);
+                NativeMethods.PostMessage(0, NativeConstants.WM_QUIT, 0, 0);
                 return 0;
 
             case (uint)NativeConstants.WM_CLOSE:
@@ -284,7 +284,7 @@ public sealed class OsdRect : IDisposable
 
         // Fill with color key (becomes transparent)
         var bgBrush = NativeMethods.CreateSolidBrush(ColorKey);
-        _ = NativeMethods.FillRect(memDc, ref clientRect, bgBrush);
+        _ = NativeMethods.FillRect(memDc, in clientRect, bgBrush);
         NativeMethods.DeleteObject(bgBrush);
 
         // Get window position for coordinate conversion
@@ -326,7 +326,7 @@ public sealed class OsdRect : IDisposable
         NativeMethods.DeleteDC(memDc);
         _ = NativeMethods.ReleaseDC(0, screenDc);
 
-        NativeMethods.EndPaint(hWnd, ref ps);
+        NativeMethods.EndPaint(hWnd, in ps);
     }
 
     void DrawLabel(nint hdc, string label, int left, int top, int right)
@@ -341,7 +341,7 @@ public sealed class OsdRect : IDisposable
 
         // Background
         var labelBg = NativeMethods.CreateSolidBrush(_borderColor);
-        _ = NativeMethods.FillRect(hdc, ref labelRect, labelBg);
+        _ = NativeMethods.FillRect(hdc, in labelRect, labelBg);
         NativeMethods.DeleteObject(labelBg);
 
         // Text
@@ -354,15 +354,15 @@ public sealed class OsdRect : IDisposable
             0,
             0,
             0,
-            NativeMethods.DEFAULT_CHARSET,
+            NativeConstants.DEFAULT_CHARSET,
             NativeMethods.OUT_DEFAULT_PRECIS,
             NativeMethods.CLIP_DEFAULT_PRECIS,
-            NativeMethods.CLEARTYPE_QUALITY,
+            NativeConstants.CLEARTYPE_QUALITY,
             NativeMethods.DEFAULT_PITCH,
             "Segoe UI"
         );
         var oldFont = NativeMethods.SelectObject(hdc, font);
-        _ = NativeMethods.SetBkMode(hdc, NativeMethods.TRANSPARENT);
+        _ = NativeMethods.SetBkMode(hdc, NativeConstants.TRANSPARENT);
         _ = NativeMethods.SetTextColor(hdc, 0x00FFFFFF); // white
         _ = NativeMethods.DrawTextW(
             hdc,
@@ -404,9 +404,6 @@ public sealed class OsdRect : IDisposable
 
         return new AutoRect(left, top, right, bottom);
     }
-
-    [DllImport("kernel32.dll")]
-    static extern uint GetCurrentThreadId();
 }
 
 /// <summary>

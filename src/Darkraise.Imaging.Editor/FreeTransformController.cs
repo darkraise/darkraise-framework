@@ -38,6 +38,13 @@ public sealed class FreeTransformController(
     Action<string>? report = null
 ) : IToolController, IGestureOptionsSource
 {
+    /// <summary>Whether Ctrl and Ctrl+Alt+Shift on a corner distort and pull perspective. The Distort and
+    /// Perspective modes a menu command starts are not affected.</summary>
+    public bool AllowQuadChords { get; init; } = true;
+
+    /// <summary>The unit the move readout's X and Y are written in; pixels when the host supplies none.</summary>
+    public Func<LengthUnits>? GetLengthUnits { get; init; }
+
     private const int VkReturn = 0x0D;
     private const int VkEscape = 0x1B;
 
@@ -56,6 +63,10 @@ public sealed class FreeTransformController(
     private TransformHandleId _grabbed;
     private PointD _grabbedFrom;
     private QuadD _grabbedFrame;
+
+    /// <summary>The press landed inside the frame and away from every handle: the drag moves the frame.</summary>
+    private bool _movingInside;
+    private PointD? _moveOffset;
 
     /// <summary>
     /// The axis the held Perspective drag chose, true for horizontal, null until it has run far enough to
@@ -84,7 +95,7 @@ public sealed class FreeTransformController(
     /// </summary>
     private Matrix3x2D _live = Matrix3x2D.Identity;
 
-    /// <summary>A rotation held now, in the document's frame, about the frame's own centre.</summary>
+    /// <summary>A rotation or a move held now, in the document's frame; a rotation turns about the frame's own centre.</summary>
     private Matrix3x2D _spin = Matrix3x2D.Identity;
 
     private bool _quadMode;
@@ -132,10 +143,37 @@ public sealed class FreeTransformController(
 
     public bool PaintsOverlay => IsActive;
 
+    /// <summary>
+    /// The angle while the rotate band is held, the extents as percentages of the source while a handle
+    /// scales. Read from the options the drag has just written back, so the plate and the strip never
+    /// disagree. Nothing in the four-corner modes, whose frame no longer has one width or angle.
+    /// </summary>
+    public CanvasReadout? Readout
+    {
+        get
+        {
+            if (IsActive && _movingInside)
+                return _moveOffset is { } moved
+                    ? CanvasReadout.ForOffset(moved.X, moved.Y, GetLengthUnits?.Invoke() ?? LengthUnits.Pixels)
+                    : null;
+            if (!IsActive || _options is not { } options || _quadMode || _grabbed is TransformHandleId.None)
+                return null;
+            if (_grabbed is TransformHandleId.Rotate)
+                return new CanvasReadout([("Angle", CanvasReadout.FormatDegrees(options.AngleDegrees))]);
+            return new CanvasReadout([
+                ("W", PercentOf(options.Width, _source.Width)),
+                ("H", PercentOf(options.Height, _source.Height)),
+            ]);
+        }
+    }
+
+    private static string PercentOf(double extent, double source) =>
+        CanvasReadout.FormatPercent(source != 0 ? extent / source * 100.0 : 100.0, decimals: 1);
+
     /// <summary>The canvas's pyramid level at the gesture's start, for the engine's warm-up.</summary>
     public void SetPreviewLevel(int level) => _previewLevel = level;
 
-    /// <summary>Whether <c>Layer ▸ Transform ▸ Distort</c> and <c>Perspective</c> can start now.</summary>
+    /// <summary>Whether <c>Edit ▸ Distort</c> and <c>Perspective</c> can start now.</summary>
     public bool CanStartPerspective() =>
         getTransform() is { } transform
         && getTargetLayer() is { } target
@@ -233,6 +271,8 @@ public sealed class FreeTransformController(
             return;
         _grabbedFrame = Frame;
         _grabbed = TransformHandles.HitTest(_grabbedFrame, e.Document, GrabRadius());
+        _movingInside = _grabbed is TransformHandleId.None && TransformHandles.Contains(_grabbedFrame, e.Document);
+        _moveOffset = null;
         _grabbedFrom = e.Document;
         _perspectiveHorizontal = null;
         _live = Matrix3x2D.Identity;
@@ -241,12 +281,28 @@ public sealed class FreeTransformController(
 
     public void PointerMove(in CanvasPointerEvent e)
     {
-        if (!IsActive || _grabbed is TransformHandleId.None)
+        if (!IsActive)
             return;
         var delta = new PointD(e.Document.X - _grabbedFrom.X, e.Document.Y - _grabbedFrom.Y);
+        if (_movingInside)
+        {
+            _moveOffset = delta;
+            if (_quadMode)
+            {
+                PushQuad(TransformHandles.Apply(Matrix3x2D.Translation(delta.X, delta.Y), _grabbedFrame));
+                return;
+            }
+            _spin = Matrix3x2D.Translation(delta.X, delta.Y);
+            Push(Total);
+            return;
+        }
+        if (_grabbed is TransformHandleId.None)
+            return;
         bool corner = TransformHandles.IsCorner(_grabbed);
-        bool perspective = corner && (_mode == TransformStartMode.Perspective || IsPerspectiveChord(e.Modifiers));
-        bool distort = corner && !perspective && (_mode == TransformStartMode.Distort || IsDistortChord(e.Modifiers));
+        bool perspective =
+            corner && (_mode == TransformStartMode.Perspective || (AllowQuadChords && IsPerspectiveChord(e.Modifiers)));
+        bool distort =
+            corner && !perspective && (_mode == TransformStartMode.Distort || (AllowQuadChords && IsDistortChord(e.Modifiers)));
         if ((perspective || distort) && !_supportsPerspective)
         {
             ExplainNoPerspective();
@@ -306,7 +362,10 @@ public sealed class FreeTransformController(
         _live = Matrix3x2D.Identity;
         _spin = Matrix3x2D.Identity;
         _grabbed = TransformHandleId.None;
+        _movingInside = false;
     }
+
+    public string HintFor(KeyModifiers modifiers) => ToolHints.Transform(modifiers);
 
     public bool HandleKey(in KeyChord chord)
     {
@@ -357,7 +416,7 @@ public sealed class FreeTransformController(
         {
             var a = frame[i];
             var b = frame[(i + 1) % 4];
-            dc.DrawLine((float)a.X, (float)a.Y, (float)b.X, (float)b.Y, white, 1f);
+            CanvasChrome.DrawContrastLine(dc, (float)a.X, (float)a.Y, (float)b.X, (float)b.Y);
         }
 
         const float HandleSizeDip = 7f;
@@ -503,6 +562,7 @@ public sealed class FreeTransformController(
         var gesture = _gesture;
         _gesture = null;
         _grabbed = TransformHandleId.None;
+        _movingInside = false;
         ReleaseOptions();
         if (gesture is null)
             return;
@@ -533,6 +593,7 @@ public sealed class FreeTransformController(
         var gesture = _gesture;
         _gesture = null;
         _grabbed = TransformHandleId.None;
+        _movingInside = false;
         ReleaseOptions();
         if (gesture is null)
             return;

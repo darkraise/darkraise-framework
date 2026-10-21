@@ -156,6 +156,39 @@ public sealed class MarqueeToolControllerTests
     }
 
     [Fact]
+    public async Task TheRoundedVariantCommitsARoundedRectangleWithItsRadius()
+    {
+        var port = new FakeSelectionPort();
+        var options = new RoundedMarqueeOptionsViewModel { Radius = 12 };
+        var tool = new MarqueeToolController(
+            ToolId.MarqueeRoundedRect,
+            ellipse: false,
+            new SelectionModeState(),
+            rounded: options
+        );
+        tool.Activate(
+            new ToolContext(
+                () => new CanvasViewState(1.0, new PointD(0, 0)),
+                _ => { },
+                new ToolColorState(),
+                () => null,
+                () => null,
+                () => port
+            )
+        );
+
+        tool.PointerDown(At(10, 10));
+        tool.PointerMove(At(50, 40));
+        tool.PointerUp(At(50, 40));
+        await tool.LastOperation;
+
+        var (shape, _) = Assert.Single(port.Shapes);
+        Assert.Equal(new RectD(10, 10, 40, 30), shape.Rect);
+        Assert.Equal(12, shape.CornerRadius);
+        Assert.Same(options, tool.Options);
+    }
+
+    [Fact]
     public async Task TheBooleanModeIsLatchedAtPointerDown()
     {
         var (tool, port, _) = New();

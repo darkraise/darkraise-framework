@@ -15,7 +15,7 @@ public class ListBoxActivateTests
         {
             Width = 120,
             Height = 200,
-            ItemHeight = 20, // ItemStride = 22; item i spans y in [2 + i*22, 2 + (i+1)*22)
+            ItemHeight = 20, // ItemStride = 22; item i spans y in [3 + i*22, 3 + (i+1)*22)
             ActivateOnClick = activateOnClick,
         };
         lb.Items.Add("A");

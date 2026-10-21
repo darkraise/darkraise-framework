@@ -67,8 +67,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   which a host sets on `EngineOptions`; `Darkraise.Win32UI` supplies the Windows ones (WIC, DirectWrite)
   through `EngineOptions.UseWindowsImaging()`. An engine without a text backend loads and saves documents
   with text layers unchanged and draws the text transparent.
-- `Darkraise.Imaging.Testing`: image comparison, tolerance tables, asset registers and a deterministic fake text backend for imaging tests, portable (`net10.0`)
-  (not packed).
+- `Darkraise.Imaging.Testing`: image comparison, tolerance tables, asset registers and a deterministic fake text
+  backend for imaging tests, portable (`net10.0`) (not packed).
 - `Darkraise.Imaging.Editor`: an embeddable image editor over `Darkraise.Imaging` (canvas, rulers, tool rail
   and tools, options bar, the Layers, History, Properties, Color, Adjustments and Develop panels, free
   transform, content-aware fill, and the New, Image Size, Canvas Size, Fill, Rotate, Gradient Editor and
@@ -77,8 +77,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Darkraise.Imaging.Editor.Testing`: drivers over the editor's internal seams, shared fakes and a test theme,
   for a host's own tests (not packed).
 - `tools/test.sh --project editor` runs the editor's suite shard by shard.
-- Benchmark rows `export.estimate.ms` (the size estimate's latency), `open.png24` and `export.png24` (a 24 MP PNG
-  through the engine's own codec), gated on the reference machine.
 - `Darkraise.Imaging` codec plug-ins can own a format of their own: `FileFormat.Plugin`,
   `IImageCodecPlugin.FormatId` and `IImageCodecPlugin.Probe(header, extension)` (default interface members,
   so an existing plug-in compiles unchanged), `ProbeResult.PluginId` and `CodecDescriptor.PluginId`. The
@@ -114,24 +112,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Darkraise.Imaging.Editor`: several workspaces per session, each over its own `IEditorDocuments`
   (`ImageEditorWorkspace(session, documents)`) with its own `Commands`, `Status` and `ShowExportDialogAsync`;
   `ImageEditorSession.ToolSelection` shares the selected tool and its options across them.
-- `Darkraise.Imaging.Editor`: `EditorSessionOptions.ShowDevelop` (default true) with optional `DevelopPresets`,
-  and `ImageEditorWorkspace.ShowsDevelop`.
+- `Darkraise.Imaging.Editor`: `EditorFeatures`, one flag per tool, panel and capability with group unions, set
+  through `EditorSessionOptions.Features` (default `None`) and read back from `ImageEditorSession.Features` and
+  `ImageEditorWorkspace.Features`. A session with no flag has the canvas, the Move, Crop, Hand and Zoom tools, undo,
+  the clipboard, the Image menu's size, rotate and flip commands, zoom and export. What a disabled flag owns is not
+  built, and the tool rail, panel column, rulers, menus and shortcuts follow. `DevelopPresets` is required only
+  with `EditorFeatures.Develop`.
+- `Darkraise.Imaging.Editor`: `EditorHost.ForWindow`, `ClipboardService.Create` and `InMemoryEditorSettingsStore`,
+  which together make a minimal host a dozen lines.
+- Win32UI Demo: three `Image Editor` pages (baseline, a subset, everything) with a checkbox per flag, and
+  `tools/capture.sh --settle <ms>` for a page that needs longer than 240 ms before it is captured.
 - `Darkraise.Imaging.Editor`: `EditorMenus`, `EditorMenuItem` and `EditorMenuSource`, the editor's own menus
   with a Panels group.
 - `Darkraise.Imaging`: `CodecSource.Plugin`.
 - `Darkraise.Imaging.Editor`: `DocumentRegistry`, a ready `IEditorDocuments` with ordered documents, an
   always-registered active document, untitled numbering and one close path, and `DocumentAdoptionGuard`,
   which closes an adopted document back out of the engine when registering it throws. Moved from darkfoto.
-- `Darkraise.Win32UI.Diagnostics.CrashDump` (in `Darkraise.Win32UI`): local minidumps of this process through a helper copy of the
-  executable (`TryWriteSelf`, `TryRunHelper` for the helper's own `Main`) or of another process
+- `Darkraise.Win32UI.Diagnostics.CrashDump` (in `Darkraise.Win32UI`): local minidumps of this process through a
+  helper copy of the executable (`TryWriteSelf`, `TryRunHelper` for the helper's own `Main`) or of another process
   (`TryWriteFor`), retrying `ERROR_PARTIAL_COPY`. Moved from darkfoto.
 - `Darkraise.Win32UI`: `ApplicationConfiguration.ForwardArguments`. With `SingleInstance`, a second launch
   sends its arguments to the running copy over a current-user named pipe and exits; the running copy brings
   its window forward and receives them in `OnArgumentsForwarded`, never before `OnStarted` has returned.
   `Run(string[])`, `RunAot(string[])` and `Arguments` carry the command line.
 - `Darkraise.Imaging.Benchmarks` (not packed): the engine's benchmark harness and its nineteen rows with
-  their targets, moved from darkfoto (three more rows are added below), and `tools/bench-imaging.sh` to run them. `BenchmarkTargets.Load`
+  their targets, moved from darkfoto, and `tools/bench-imaging.sh` to run them. `BenchmarkTargets.Load`
   reads several targets files, so a host measures the engine's rows beside its own.
+- Benchmark rows `export.estimate.ms` (the size estimate's latency), `open.png24` and `export.png24` (a 24 MP PNG
+  through the engine's own codec), gated on the reference machine.
 - `PkgPackOptions.Include`: an optional filter `PkgBuilder.BuildAsync` asks with each file's full path; a
   file it rejects is left out of the archive and of the progress total.
 - `DataTemplateBinder.RegisterAppShellAot<TShell>()` binds an `AppShellViewModel` subclass to the framework's
@@ -150,6 +158,109 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `WindowDialog.CancelButton`: the safe-exit button of a custom footer, clicked by an Escape nothing else claims.
   `TextBox.SubmitConsumesEnter` (default true) and `NumberInput.SubmitConsumesEnter` (default false): whether a
   wired `Submitted` keeps Enter or commits and lets it reach the enclosing dialog's default action.
+- `Darkraise.Imaging.Editor`: `ValueField` takes a `fill` option that leaves its width to the layout, and
+  `FormLayout.PairName` names a paired row. The Shapes tool has an options strip (kind, fill, stroke, stroke width,
+  corner radius), and the Gradient strip shows the gradient itself as the button that opens the stop editor.
+- `Darkraise.Win32UI`: `ScrubField` and `View.ScrubField(label)`: a `NumberInput` that shows its value as a fill and
+  changes it by dragging, with `Label`, `Unit`, `FillOrigin`, `ScrubPixelsPerStep`, `Size` (`ScrubFieldSize.Sm` 22,
+  `Md` 26), `ScrubStarted` and `ScrubCompleted`. `Slider.TrackStops` paints the track as a gradient and
+  `Slider.ShowOriginNotch` marks `FillOrigin`. `Collapsible.HeaderSummary`, `HeaderSummaryContent` and
+  `CollapsibleHeaderStyle.Caps` (`HeaderStyle`). `RichTooltip.Attach`: a plain `Tooltip` with a title, a shortcut
+  chip, a line of description and an optional illustration. `Control.WantsShiftTabKey` (default `WantsTabKey`).
+  Each except `WantsShiftTabKey` has a Win32UI Demo entry.
+- `Darkraise.Win32UI`: `ScrubField.IsPlain` (`ScrubFieldBuilder.Plain()`): the field reads as plain text at rest, with
+  a border on hover and its box while scrubbing, editing or showing an error. `TreeView` drag hooks for a subclass:
+  the protected `IsDraggingNodes`, `DraggedNodes`, `PendingDrop`, `PointerPosition`, `RowBounds` and `RowContentBounds`,
+  and the virtual `PaintDropIndicator`.
+- `Darkraise.Imaging`: `CompositeThumbnail.RenderCompositeThumbnailAsync(this Document, maxSize, ct)`: the flattened
+  document fitted inside a size, box-averaged as it goes. `DevelopThumbnailRenderer`: develop thumbnails of a document
+  from one cached, downsampled copy of its source.
+- `Darkraise.Imaging`: `DevelopParameters.DisabledSections` (`DevelopSections`): a develop section switched off is
+  skipped and keeps its values; omitted from `.dfp` while nothing is off. `ClippingLimits`, `ClippingStats.From` and
+  `ClippingMask.Compute`: clipped fractions and a per-pixel clipping mask over 8-bit frames.
+- `Darkraise.Imaging.Editor` redesign (spec 2026-10-14): `ImageEditorWorkspace.CanvasHost`, an overlay above the canvas
+  with the zoom capsule, the context bar (`EditorSettings.ShowContextBar`, `CommandId.ContentAwareFill`), the
+  long-operation line and capsule (`EditorSessionOptions.DrawOperationProgress`) and the command search
+  (`CommandId.CommandSearch` on Ctrl+F, `EditorSessionOptions.CommandTitles`, `EditorSettings.RecentCommands`,
+  `ImageEditorWorkspace.CommandSearch`); screen modes (`CommandId.CycleScreenMode` on F, `TogglePanels` on Tab in
+  the canvas, `EditorScreenMode`, `ImageEditorWorkspace.ScreenMode`, `ImageEditorWorkspace.IconStrip`); saved
+  layouts (`SavedLayout`, `EditorSettings.Layouts` and `ActiveLayout`, `ApplyLayout1` to `ApplyLayout4` on Alt+1 to
+  Alt+4, the layout button); the Histogram, Navigator and Info panel (`PanelRegionView.HistogramPanelId`,
+  `CommandId.TogglePanelHistogram`, `IDocumentSurface.RenderCompositeThumbnailAsync`); layer thumbnail sizes
+  (`LayerThumbnailSize`, `EditorSettings.LayerThumbnailSize`); adjustment presets (`AdjustmentPreset`,
+  `AdjustmentDefaults.PresetsFor`); Develop preset thumbnails (`IDocumentDevelopPort.RenderThumbnailAsync`), section
+  switches, split and side-by-side compare (`DevelopCompareView`, `EditorDocument.CompareView`) and the clipping
+  display (`CommandId.ToggleClippingOverlay` on O, the Alt clipping map); canvas readouts (`CanvasReadout`,
+  `IToolController.Readout`), the brush heads-up and the brush picker; status hints (`EditorStatus.Hint`,
+  `EditorStatus.Modifiers`, `IToolController.HintFor`); the canvas surround, checker size and pixel grid
+  (`ViewSettings.Surround`, `CustomSurroundR`/`G`/`B`, `CheckerSize`, `PixelGrid`); `PanelLayoutSettings.ActiveTabs`;
+  `EditorMetrics` and `EditorGlyphs`. The Win32UI Demo's "Image Editor: Surfaces" page shows each as a capture state.
+- `Darkraise.Win32UI`: `AnimationClock.Pin()` and `AnimationClock.Advance(window, duration)`, for a capture harness.
+  Once pinned, a frame-timer tick advances no animation, and time moves only through `Advance`, in whole 8 ms frames,
+  so two captures of the same state are identical.
+- `Darkraise.Win32UI`: `DarkraiseApplication.SuspendThemePersistence()`, a scope during which theme changes are not
+  saved. The Win32UI Demo's capture harness holds it for its whole run, so a run killed at its timeout no longer
+  leaves the demo on the capture's mode or palette.
+- `Darkraise.Imaging.Editor`: `ImageEditorWorkspace.KeepPresentedFrameCopy` and `HasPresentedFrameCopy`. The canvas
+  keeps a CPU copy of the shown frame and draws it in an offscreen capture (`Window.CaptureClient`), which cannot
+  draw its GPU bitmap, so captures show the picture. Off by default.
+- `tools/capture.sh --showcase` captures every Win32UI Showcase window in dark and light. The demo and showcase
+  capture harnesses pin the animation clock, park the pointer outside the window and put it back at the end, so two
+  runs of the same page write identical PNGs.
+
+- `Darkraise.Imaging.Text.TextBackendUnavailableException`: what `Document.BeginTextEdit` throws when
+  `EngineOptions.Text` is null. It derives from `NotSupportedException`, so a host that catches that keeps working;
+  the editor now recognises the refusal by this type instead of by its message, and
+  `IDocumentTextPort.BeginPointText` and `BeginParagraphText` are documented to throw it.
+- `NumberInput.IsBlank` (and so `ScrubField`): a field that shows no value while `Value` keeps its number. Setting
+  `Value` ends the state, and leaving a blank field untouched is not an error; `ScrubField` paints neither value,
+  unit nor fill while blank.
+- `Darkraise.Imaging.Editor`: `TextPromptDialogViewModel.ShownError`, the validation message a prompt shows, which
+  waits until the text has been edited (a pre-filled invalid name still reports at once).
+
+### Changed
+
+- Win32UI layout honours child margins everywhere: `DockLayout`, `GridLayout` and `CanvasLayout` now offer a child the
+  space minus its `Margin`, reserve the margin, and arrange the child inside it, as `StackLayout`, `FlowLayout`,
+  `ToolBarLayout` and `UniformGridLayout` already did, and a container with no layout manager, which already reserved
+  a child's margin, now arranges the child inside it too. A margin that was set and
+  silently ignored now applies, `.drui` markup included (`DramlBuilder` maps `Margin`), so a docked, gridded or canvas
+  child authored with a margin moves. The `Animate` and `Transition` wrappers apply the `Margin` of the child they
+  wrap too.
+- Win32UI controls that paint inside their content box and size from their content now measure their own `Padding`
+  and border: `Label` (a wrapped label wraps inside its padding), `CheckBox`, `RadioButton`, `Icon`, `Image`,
+  `Divider` and `InputOTP`; `Animate` and `Transition` place their child inside their own `Padding` and border.
+  The protected `Control.InflateByBoxInsets` is the shared rule for
+  custom controls. `CheckBox` and `RadioButton` no longer add their own `Margin` to their measured size, which their
+  layout already reserves.
+- A Win32UI `Panel` with a border arranges its children inside it, the content box the renderer paints into, and
+  measures the border around them, so a bordered `Card` or panel that hugs its content is 2 px larger and its
+  content moves in by 1 px. Until now only an explicit `BorderThickness` inset the children. Field composites
+  (`AdornedInput`, `NumberInput`, `PasswordInput`, `TagsInput`, `DateInput`, `DatePicker`, `DateRangePicker`,
+  `TimePicker`), whose inner field already allows for the border, and `SidebarItem`, whose border comes and goes
+  with its state, keep their children spanning the border. Setting `Padding`, `Margin`, `BorderColor` or
+  `ShowBorder` now lays out the host again.
+- `Darkraise.Imaging.Editor` looks and sizes anew (spec 2026-10-14): icon-only buttons are square; controls are about
+  10 to 15 percent smaller, from one `EditorMetrics`; the tool rail is grouped, with variant flyouts, the active-tool
+  bar and color chips at its foot; option strips use scrub fields and a brush-tip preview; panel headers are small
+  capitals with a summary while collapsed, and Layers and History share one tabbed group; layer rows are 24, 30 or 48
+  px with larger thumbnails, mask thumbnails, link and clip marks and a blend and opacity line; adjustments are glyph
+  tiles; Curves in Properties has channel buttons over the luma histogram; Develop has gradient tracks, a preset
+  thumbnail grid and section power switches; the checkerboard follows the theme, lies inside the document only and
+  sits on a chosen surround; rulers read theme tokens. `PanelLayoutSettings.Order` and `Visible`, stored before and
+  never read, are now applied.
+- **Breaking:** `Darkraise.Imaging.Editor` features are opt-in. `EditorSessionOptions.ShowDevelop`,
+  `ImageEditorSession.ShowDevelop` and `ImageEditorWorkspace.ShowsDevelop` are gone: a host that showed everything
+  sets `Features = EditorFeatures.All`, and one that set `ShowDevelop = false` lists the flags it wants.
+  `EditorMenuSource` takes the features as its third argument. `EditorMenus.Build` returns only the menus and rows
+  the features enable, no Filter menu and no Save Selection… or Load Selection… row, and lists Distort and
+  Perspective in Edit after Free Transform. `PanelRegionView.Build` takes the features.
+  `ImageEditorWorkspace.QuickMask` throws without `EditorFeatures.QuickMask`. A workspace's `CommandDispatcher`
+  ignores a registration its features disable, so a host's `CommandId.Preferences` needs
+  `EditorFeatures.Preferences`. `FakeEditorSettingsStore` is `InMemoryEditorSettingsStore`, in the editor.
+  `CommandDispatcher`, `ShortcutManager`, `ShortcutResolver.Resolve` and `LayerActions` each gained an optional
+  parameter, which is source compatible but needs a rebuild of code compiled against an earlier package.
+  `ToolManager.OptionsFor` returns null for a tool the features disable.
 - `Darkraise.Win32UI` automation: `Keyboard.ReleaseAll()` releases every held modifier key and mouse button;
   `JobObject` kills every process assigned to it when it closes; `DetachedProcess.Start` starts a program with no
   console window, in its own process group and outside the caller's job when the job allows it;
@@ -169,6 +280,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- `Darkraise.Win32UI` automation: `TemplateCache.Get` decodes a template outside the cache's lock, so a call for one
+  file no longer waits while another file decodes; callers asking for the same version of one file still share one
+  decode. An image whose decode was under way when `TemplateCache.Clear` ran is returned to its callers but not cached.
 - `TriggerManager`: `Add*` and `Remove*` work while the loop runs, applied on its message thread before they return
   (5 s, then `TimeoutException`), and hooks are installed when the first trigger needing them arrives and removed
   when the last one leaves. A hook that fails to install makes `Add*`, `Run` and `RunAsync` throw
@@ -181,9 +295,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   children come from `AccessibleChildren`), so `UIElement` and `UIElementFinder` are NativeAOT-safe and lose their
   `RequiresDynamicCode` and `RequiresUnreferencedCode` attributes. `UIElement.Invoke`, `SetValue`, `Select` and
   `Focus` (and `Expand`, `Collapse` and `Toggle`, which invoke) throw `AutomationException` when the element refuses,
-  instead of doing nothing, and `ObjectDisposedException` on a disposed element. `UIElementFinder` skips invisible and offscreen elements by default, and skips an element
-  whose role, state or name cannot be read, with its subtree, instead of ending the search (an object that has no
-  name to give stays readable). `UIElementFinder.FindAll` also returns the matches below a match, in pre-order. The
+  instead of doing nothing, and `ObjectDisposedException` on a disposed element. `UIElementFinder` skips invisible
+  and offscreen elements by default, and skips an element whose role, state or name cannot be read, with its subtree,
+  instead of ending the search (an object that has no name to give stays readable). `UIElementFinder.FindAll` also
+  returns the matches below a match, in pre-order. The
   `ImageMatch` constructor throws `ArgumentOutOfRangeException` for a score that is NaN or outside 0 to 1. The
   `tolerance` searches of `ImageFinder` fill `ImageMatch.Score`.
 - `Keyboard.SendKeys`: a brace key's repeat count above 1000, such as `{Enter 2000}`, throws `ArgumentException`
@@ -304,8 +419,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `EpubChapter.RelativePath`, `EpubChapter.HashLocation`, `EpubChapter.Title`, `EpubChapter.Parent`,
   `EpubChapter.Previous`, `EpubChapter.Next`, `EpubArchive.FindEntry`, `ZipArchiveExt.TryGetEntryImproved`,
   `EpubWriter.AddChapter` parameter `fileId`, and the members of the format models.
-- `Darkraise.Text.Ini` (and `.Core`) and `Darkraise.Text.Structured` (and `.Models`, `.Builders`): lookups that can miss and members that can be absent
-  are now annotated nullable. `Block.Children` is now an empty list instead of null.
+- `Darkraise.Text.Ini` (and `.Core`) and `Darkraise.Text.Structured` (and `.Models`, `.Builders`): lookups that
+  can miss and members that can be absent are now annotated nullable. `Block.Children` is now an empty list
+  instead of null.
 - HTML node, child and attribute collections guard their state with `System.Threading.Lock` instead of a
   `ReaderWriterLockSlim` each, so an element no longer holds two undisposed reader-writer locks; concurrent
   readers of one collection now take turns.
@@ -356,6 +472,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `{AppName}.config` in the working directory is read as the starting settings and never changed; pass
   `filePath: $"{AppDomain.CurrentDomain.FriendlyName}.config"` to keep the old location. A file that fails to parse is
   copied to `{path}.corrupt-<UTC timestamp>` before defaults replace it.
+- `Darkraise.Win32UI`: `Slider` paints its track one visible step above its host instead of in `SurfaceSunken`, which
+  matched a sidebar's own colour and nearly vanished on a dark page (1.05:1 against `Background`).
+- `Darkraise.Imaging.Editor` visual pass: every option strip names its tool and is empty in Develop, the strips
+  fit beside the Layers|Develop switcher at 1,800 px, the four scrolling dialogs are as tall as their rows, colour
+  fields are pickers that never open blank, Rotate Canvas pairs a dial with its number, dialog numbers carry their
+  unit and spin buttons and fill their column, the Adjustments buttons wrap, the panel column is inset from its
+  grip, empty states are muted, and every label spells "Color".
 
 ### Deprecated
 
@@ -370,9 +493,49 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `GitConfigFile` stays.
 - `Darkraise` no longer contains `Darkraise.Automation` or `Darkraise.AutomationApp`; both continue in
   `Darkraise.Win32UI` under `Darkraise.Win32UI.*` (see Changed).
+- `Darkraise.Win32UI.Automation.Os.TrayIcon` (1.x `Darkraise.Automation.Os.TrayIcon`): use
+  `Darkraise.Win32UI.Controls.TrayIcon`, created on a thread that runs a message loop.
 
 ### Fixed
 
+- `ScreenCapture.CaptureScreen` and window captures that fall back to the window's device context returned a black
+  image of the asked size when `BitBlt` failed (a locked desktop or a secure prompt); they now return
+  `ImageData.Empty`, as they already did when any other step of the capture failed.
+- `TriggerManager`: autotext read every key without Shift, Ctrl, Alt or CapsLock, because the hook thread's own key
+  state never has them, so capitals and symbols never matched and shortcuts such as Ctrl+C added letters. The typed
+  character now follows the desktop's key state, and a key pressed with Ctrl alone, Alt alone or Win adds nothing
+  (Ctrl+Alt, which is AltGr, still types what the layout gives).
+- `TriggerManager`: autotext never matched what a user typed. The call that turns a key into its character
+  (`ToUnicodeEx`) was declared so that it threw, or returned an empty buffer, so no typed character was ever read.
+- `TriggerManager`: while an autotext trigger existed, reading each key's character also consumed the keyboard's
+  pending dead key, so an accented character typed in any application could lose its accent. The read now leaves the
+  dead-key state alone.
+- `Darkraise.Win32UI`: the frame whose tick settles the last animating control now repaints. `FrameScheduler` invalidated
+  the window only while a control was still registered, so a control that unregistered in its final tick (a
+  `ScrollViewer` reaching the end of a wheel scroll) left its last position unpainted until something else repainted;
+  an editor panel column then looked cut short of its footer.
+- `Darkraise.Imaging.Editor`: Esc closes an open Adjustments presets row and returns focus to the tile that opened it,
+  preset tiles show their full name in a tooltip, the name prompt no longer opens with its error showing, and the
+  Curves Input and Output fields go blank, not stale, when no point is selected.
+- `Darkraise.Imaging`: on Linux and macOS a save that fails because the user's disk quota is exhausted (EDQUOT)
+  reports the disk-full error, as one that runs out of space already did, instead of a generic IO failure.
+- `Darkraise.Win32UI.Automation`: `Coord.ToString` writes its fraction and reverse forms in the invariant culture,
+  so `0.50f` reads the same under every locale.
+- `Darkraise.Imaging`: a file whose embedded profile is CMYK or Gray (a CMYK JPEG, for one) opens as an sRGB
+  document instead of one tagged with a profile no document may have.
+- `Darkraise.Win32UI`: the DirectWrite text backend places centred and right-aligned point text about its anchor,
+  where it was drawn half or all of a 1,000,000 px box away.
+- `Darkraise.Win32UI`: a `Panel` without a layout manager places its children after its left and top border, not
+  over it.
+- `Darkraise.Win32UI`: a `ContainerControl` with both sizes explicit, and a horizontal `SegmentedControl` with an
+  explicit width, measure the size they were given rather than the size of their last arrange.
+- `Darkraise.Win32UI`: a `ColorPicker` swatch the colour of its host is outlined in `ForegroundSubtle`, so a disabled
+  white swatch on a light dialog no longer disappears into the card.
+- `Darkraise.Imaging.Editor`: the gradient strip's swatch follows Reverse and shows keyboard focus; the Shapes strip
+  disables its Fill and Stroke pickers while their check boxes are off, as the dialogs do.
+- `Darkraise.Win32UI`: a `ModalDialog` measured before it had a size reordered its close button while the pass was
+  enumerating its children, which threw "Collection was modified" when a `ColorPicker` was built during the first
+  measure; the close button now stays last as children are added.
 - `Collapsible`: a title wider than its header now ends in an ellipsis instead of being hard-clipped.
 - `TriggerManager`: autotext with `AutotextPostfix.Character` or `Key` (the default) never fired, because Space, Tab
   and Enter resolved to characters before the ending check. It now fires on those keys; without
@@ -382,10 +545,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `UIElement.ScrollIntoView` gives the element the focus (`SELFLAG_TAKEFOCUS`, 0x1), which a list or tree scrolls
   to. It sent 0x10, `SELFLAG_REMOVESELECTION`, under the name `SELFLAG_EXTENDSELECTION`, so a list item lost its
   selection instead of scrolling into view.
-- `tools/test.sh` and `tools/capture.sh` kill only the leftover processes their own run started
-  (`kill_own_descendants` in `tools/lib.sh`), never a test host or demo started meanwhile by hand. `capture.sh` runs
-  the built demo directly under `timeout` and kills it from an `EXIT` trap, so neither a timed-out nor an interrupted
-  capture leaves its demo running.
+- `tools/capture.sh` kills its leftover demo from an `EXIT` trap, so an interrupted capture no longer leaves it
+  running.
 - `Darkraise.Win32UI` automation: a simple MSAA child (an element with a child id) has no children and its `Parent`
   is the object that owns it, instead of repeating that object's children; disposing one `UIElement` no longer
   invalidates another over the same object. `UIElement.Navigate`, `FindAll`, `FindByName` and `FindByRole` dispose
@@ -453,9 +614,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   document opens as sRGB) instead of producing NaN pixels; `ImagingProcess.Configure` updates the name and the
   verification hooks under one lock.
 - `Darkraise.Imaging`: a JPEG export stamps EXIF orientation 1 whenever it carries a metadata carrier or the
-  document holds stored EXIF or XMP, under any metadata policy, as a TIFF export already did; a document reopened from a `.dfp` exported the
-  source's rotation over pixels that were already turned upright. The `eXIf` block of a PNG source is stored
-  on the document, but WIC does not accept its TIFF-header form, so a JPEG export does not carry it.
+  document holds stored EXIF or XMP, under any metadata policy, as a TIFF export already did; a document
+  reopened from a `.dfp` exported the source's rotation over pixels that were already turned upright. The
+  `eXIf` block of a PNG source is stored on the document, but WIC does not accept its TIFF-header form, so a
+  JPEG export does not carry it.
 - A script's logger is not recreated after the script's teardown, so a body that outlives the teardown wait no longer
   holds a log file open until the process exits.
 - `Image` and `Avatar` draw their picture in offscreen captures (`Window.CaptureClient`, `ControlRasterizer`),

@@ -83,6 +83,22 @@ public sealed class FakeDocumentSurface : IDocumentSurface
 
     private TaskCompletionSource<IDocumentDevelopPort>? _developGate;
 
+    /// <summary>
+    /// What <see cref="RenderCompositeThumbnailAsync"/> answers with; unset, it answers null, as a surface with no engine
+    /// document behind it does.
+    /// </summary>
+    public Func<int, CancellationToken, Task<ThumbnailBitmap?>>? CompositeRender { get; set; }
+
+    /// <summary>How many times <see cref="RenderCompositeThumbnailAsync"/> was asked for a thumbnail.</summary>
+    public int CompositeRenderCount { get; private set; }
+
+    /// <summary>Counts the call, then answers from <see cref="CompositeRender"/>, else null.</summary>
+    public Task<ThumbnailBitmap?> RenderCompositeThumbnailAsync(int maxSize, CancellationToken ct)
+    {
+        CompositeRenderCount++;
+        return CompositeRender?.Invoke(maxSize, ct) ?? Task.FromResult<ThumbnailBitmap?>(null);
+    }
+
     public event Action? DirtyChanged;
 
     /// <summary>Replays an engine-thread history change.</summary>

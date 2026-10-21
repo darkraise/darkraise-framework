@@ -22,7 +22,8 @@ internal sealed class CrawlTransportResponse : IDisposable, IAsyncDisposable
         Stream content,
         IReadOnlyDictionary<string, IReadOnlyList<string>> headers,
         IDisposable? disposableOwner = null,
-        IAsyncDisposable? asyncDisposableOwner = null)
+        IAsyncDisposable? asyncDisposableOwner = null
+    )
     {
         ArgumentNullException.ThrowIfNull(responseUri);
         ArgumentNullException.ThrowIfNull(content);
@@ -46,7 +47,8 @@ internal sealed class CrawlTransportResponse : IDisposable, IAsyncDisposable
 
     public IReadOnlyDictionary<string, IReadOnlyList<string>> Headers { get; }
 
-    public string? GetSingleHeader(string name) => Headers.TryGetValue(name, out var values) && values.Count > 0 ? values[0] : null;
+    public string? GetSingleHeader(string name) =>
+        Headers.TryGetValue(name, out var values) && values.Count > 0 ? values[0] : null;
 
     internal void AttachDeadline(CancellationTokenSource deadline)
     {
@@ -73,25 +75,40 @@ internal sealed class CrawlTransportResponse : IDisposable, IAsyncDisposable
         {
             content?.Dispose();
         }
-        catch (Exception exception) { failure = ExceptionDispatchInfo.Capture(exception); }
+        catch (Exception exception)
+        {
+            failure = ExceptionDispatchInfo.Capture(exception);
+        }
         finally
         {
             try
             {
                 disposableOwner?.Dispose();
             }
-            catch (Exception exception) { failure ??= ExceptionDispatchInfo.Capture(exception); }
+            catch (Exception exception)
+            {
+                failure ??= ExceptionDispatchInfo.Capture(exception);
+            }
             finally
             {
                 try
                 {
                     asyncDisposableOwner?.DisposeAsync().AsTask().GetAwaiter().GetResult();
                 }
-                catch (Exception exception) { failure ??= ExceptionDispatchInfo.Capture(exception); }
+                catch (Exception exception)
+                {
+                    failure ??= ExceptionDispatchInfo.Capture(exception);
+                }
                 finally
                 {
-                    try { onDispose?.Invoke(); }
-                    catch (Exception exception) { failure ??= ExceptionDispatchInfo.Capture(exception); }
+                    try
+                    {
+                        onDispose?.Invoke();
+                    }
+                    catch (Exception exception)
+                    {
+                        failure ??= ExceptionDispatchInfo.Capture(exception);
+                    }
                 }
             }
         }
@@ -110,14 +127,20 @@ internal sealed class CrawlTransportResponse : IDisposable, IAsyncDisposable
             if (content is not null)
                 await content.DisposeAsync().ConfigureAwait(false);
         }
-        catch (Exception exception) { failure = ExceptionDispatchInfo.Capture(exception); }
+        catch (Exception exception)
+        {
+            failure = ExceptionDispatchInfo.Capture(exception);
+        }
         finally
         {
             try
             {
                 disposableOwner?.Dispose();
             }
-            catch (Exception exception) { failure ??= ExceptionDispatchInfo.Capture(exception); }
+            catch (Exception exception)
+            {
+                failure ??= ExceptionDispatchInfo.Capture(exception);
+            }
             finally
             {
                 try
@@ -125,11 +148,20 @@ internal sealed class CrawlTransportResponse : IDisposable, IAsyncDisposable
                     if (asyncDisposableOwner is not null)
                         await asyncDisposableOwner.DisposeAsync().ConfigureAwait(false);
                 }
-                catch (Exception exception) { failure ??= ExceptionDispatchInfo.Capture(exception); }
+                catch (Exception exception)
+                {
+                    failure ??= ExceptionDispatchInfo.Capture(exception);
+                }
                 finally
                 {
-                    try { onDispose?.Invoke(); }
-                    catch (Exception exception) { failure ??= ExceptionDispatchInfo.Capture(exception); }
+                    try
+                    {
+                        onDispose?.Invoke();
+                    }
+                    catch (Exception exception)
+                    {
+                        failure ??= ExceptionDispatchInfo.Capture(exception);
+                    }
                     GC.SuppressFinalize(this);
                 }
             }

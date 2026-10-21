@@ -9,8 +9,6 @@ namespace Darkraise.Imaging.Editor.Tests;
 // redirect.
 internal static class TestRecoveryRootInitializer
 {
-    internal static string RecoveryRootVariable => TestRecoveryRoot.Variable;
-
     [ModuleInitializer]
     internal static void RedirectRecoveryRoot() => TestRecoveryRoot.Redirect();
 }

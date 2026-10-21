@@ -61,12 +61,18 @@ public enum CommandId
 
     /// <summary>Edit ▸ Fill… (FR-SEL-01). New in v0.16, alongside the paint bucket.</summary>
     Fill,
+
+    /// <summary>
+    /// The context bar's Content-Aware Fill (spec §7.6): the Fill dialog's content-aware choice over the selection,
+    /// without the dialog. An id of its own because the bar binds an id and <see cref="Fill"/> opens the dialog.
+    /// </summary>
+    ContentAwareFill,
     FreeTransform,
 
-    /// <summary>Layer ▸ Transform ▸ Distort (FR-XFRM-06): corners move independently.</summary>
+    /// <summary>Edit ▸ Distort (FR-XFRM-06): corners move independently.</summary>
     Distort,
 
-    /// <summary>Layer ▸ Transform ▸ Perspective (FR-XFRM-06): a corner pulls its neighbour symmetrically.</summary>
+    /// <summary>Edit ▸ Perspective (FR-XFRM-06): a corner pulls its neighbour symmetrically.</summary>
     Perspective,
 
     // Image
@@ -176,6 +182,12 @@ public enum CommandId
     /// </summary>
     Preferences,
 
+    /// <summary>
+    /// The command search (spec §8.1): a field over every command, tool and adjustment preset the workspace can run
+    /// now. Global on Ctrl+F, and rebindable like any other id.
+    /// </summary>
+    CommandSearch,
+
     // Window / panels (H2-18 Window menu toggles)
     TogglePanelLayers,
     TogglePanelHistory,
@@ -183,9 +195,34 @@ public enum CommandId
     TogglePanelProperties,
     TogglePanelAdjustments,
 
+    /// <summary>F (spec §5.3): standard, panels as icons, canvas only, in turn.</summary>
+    CycleScreenMode,
+
+    /// <summary>
+    /// Hides and restores the panels (spec §5.3). Tab reaches it through the canvas while the canvas has focus, not
+    /// through the shortcut table, so Tab keeps moving focus everywhere else; the id is for a host's menu.
+    /// </summary>
+    TogglePanels,
+
+    // Spec §5.4: the four built-in panel layouts, Painting, Retouch, Develop and Compact, on Alt+1 to Alt+4. Four ids
+    // rather than one parameterized id for the reason the NewAdjustment* ids give: a menu row binds one id.
+    ApplyLayout1,
+    ApplyLayout2,
+    ApplyLayout3,
+    ApplyLayout4,
+
     // Help / diagnostics
     ShowShortcutCheatSheet,
     OpenLogFolder,
     ShowAbout,
     ToggleDevelopCrop,
+
+    /// <summary>
+    /// O in the Develop view (redesign spec §7.4): the clipping overlay on and off. Develop-scoped and
+    /// text-suppressed, so an "o" typed into a preset name or a value field stays text.
+    /// </summary>
+    ToggleClippingOverlay,
+
+    /// <summary>Window ▸ Histogram (spec §6.2): shows and hides the Histogram, Navigator and Info panel. No chord.</summary>
+    TogglePanelHistogram,
 }

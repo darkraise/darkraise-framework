@@ -262,7 +262,7 @@ internal sealed class FunctionCallExpression(string functionName, IReadOnlyList<
         return XPathConvert.ToBoolean(Arguments[0].Evaluate(context));
     }
 
-    private object EvaluateNot(XPathEvaluationContext context)
+    private bool EvaluateNot(XPathEvaluationContext context)
     {
         RequireArgCount(1);
         return !XPathConvert.ToBoolean(Arguments[0].Evaluate(context));

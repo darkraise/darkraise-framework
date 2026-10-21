@@ -1,7 +1,7 @@
 using Darkraise.Win32UI.Automation.Input;
-using Darkraise.Win32UI.Automation.Interop;
 using Darkraise.Win32UI.Automation.Triggers;
 using Darkraise.Win32UI.Automation.Types;
+using Darkraise.Win32UI.Core;
 using static Darkraise.Win32UI.Tests.Automation.Triggers.TriggerTesting;
 
 namespace Darkraise.Win32UI.Tests.Automation.Triggers;
@@ -42,7 +42,7 @@ public class TriggerManagerMaintenanceTests
         Assert.NotEqual(0, manager.DisplayWindow);
         Assert.Equal(1, Volatile.Read(ref _monitorReads));
 
-        NativeMethods.SendMessageW(manager.DisplayWindow, (uint)NativeConstants.WM_DISPLAYCHANGE, 0, 0);
+        NativeMethods.SendMessage(manager.DisplayWindow, (uint)NativeConstants.WM_DISPLAYCHANGE, 0, 0);
 
         Assert.Equal(2, Volatile.Read(ref _monitorReads));
     }

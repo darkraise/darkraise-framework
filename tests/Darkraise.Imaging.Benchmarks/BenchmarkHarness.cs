@@ -1,3 +1,5 @@
+using Darkraise.Imaging.Testing;
+
 namespace Darkraise.Imaging.Benchmarks;
 
 public readonly record struct BenchSample(double Value, double? P99, double? SustainedFps, int Samples)

@@ -406,7 +406,6 @@ public partial class ContainerControl : Control
         }
         else
         {
-            // No layout — fill all children to the container bounds
             foreach (var child in _children)
                 ArrangeFill(child, bounds);
         }
@@ -422,16 +421,17 @@ public partial class ContainerControl : Control
     protected virtual bool ArrangesChildrenItself => false;
 
     /// <summary>
-    /// Arrange <paramref name="child"/> to fill <paramref name="slot"/>, but never stretch an
-    /// axis the child sized explicitly: a child with an explicit <see cref="Control.Width"/> or
-    /// <see cref="Control.Height"/> keeps that size and is pinned to the slot's top-left. Mirrors
-    /// CSS — a definite size wins over a stretching parent.
+    /// Arrange <paramref name="child"/> to fill <paramref name="slot"/> deflated by the child's
+    /// <see cref="Control.Margin"/>, but never stretch an axis the child sized explicitly: a child with an
+    /// explicit <see cref="Control.Width"/> or <see cref="Control.Height"/> keeps that size and is pinned to the
+    /// deflated slot's top-left. Mirrors CSS — a definite size wins over a stretching parent.
     /// </summary>
     private protected static void ArrangeFill(Control child, Rectangle slot)
     {
-        int w = child.HasExplicitWidth ? child.Width : slot.Width;
-        int h = child.HasExplicitHeight ? child.Height : slot.Height;
-        child.ArrangeOverride(new Rectangle(slot.X, slot.Y, w, h));
+        var box = MarginMath.Deflate(slot, child.Margin);
+        int w = child.HasExplicitWidth ? child.Width : box.Width;
+        int h = child.HasExplicitHeight ? child.Height : box.Height;
+        child.ArrangeOverride(new Rectangle(box.X, box.Y, w, h));
     }
 
     protected internal override void OnResize()
@@ -457,11 +457,42 @@ public partial class ContainerControl : Control
         }
     }
 
+    /// <summary>
+    /// Measures a wrapper that hugs one child: the child is offered the space inside this control's border and
+    /// padding, less its own margin, and this control reports that box around it (or its authored size).
+    /// </summary>
+    private protected Size MeasureHuggedChild(Control child, Size available)
+    {
+        var size = InflateByBoxInsets(MarginMath.Grow(child.Measure(HuggedChildOffer(child, available)), child.Margin));
+        return new Size(HasExplicitWidth ? AuthoredWidth : size.Width, HasExplicitHeight ? AuthoredHeight : size.Height);
+    }
+
+    /// <summary>
+    /// Arranges the hugged child at its measured size at the top-left of the content box, after its margin,
+    /// rather than stretching it to fill.
+    /// </summary>
+    private protected void ArrangeHuggedChild(Control child)
+    {
+        var (left, top, _, _) = RestingBorderInsets();
+        var desired = child.Measure(HuggedChildOffer(child, new Size(Width, Height)));
+        var margin = child.Margin;
+        child.ArrangeOverride(
+            new Rectangle(left + Padding.Left + margin.Left, top + Padding.Top + margin.Top, desired.Width, desired.Height)
+        );
+    }
+
+    private Size HuggedChildOffer(Control child, Size available)
+    {
+        var insets = InflateByBoxInsets(Size.Empty);
+        var inner = new Size(Math.Max(available.Width - insets.Width, 0), Math.Max(available.Height - insets.Height, 0));
+        return MarginMath.Shrink(inner, child.Margin);
+    }
+
     public override Size MeasureOverride(Size available)
     {
         // If explicit size is set, use it
         if (HasExplicitWidth && HasExplicitHeight)
-            return new Size(Width, Height);
+            return new Size(AuthoredWidth, AuthoredHeight);
 
         // Delegate to layout manager if available
         if (Layout is not null)

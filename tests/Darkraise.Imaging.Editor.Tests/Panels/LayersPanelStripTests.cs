@@ -1,3 +1,4 @@
+using System.Reflection;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Panels;
@@ -27,6 +28,7 @@ namespace Darkraise.Imaging.Editor.Tests.Panels;
 /// <para><b>3. A selection change mid-drag.</b> The open gesture belongs to the layer it started on,
 /// so it must be committed before the strip is repointed.</para>
 /// </summary>
+[Collection("ThemeManager")]
 public sealed class LayersPanelStripTests
 {
     private static LayerRowInfo Row(uint id, float opacity = 1f, BlendMode blend = BlendMode.Normal) =>
@@ -40,7 +42,7 @@ public sealed class LayersPanelStripTests
         IDisposable Attachment
     ) : IDisposable
     {
-        public Slider Opacity => LayersPanelView.StripFor(Host).Opacity;
+        public ScrubField Opacity => LayersPanelView.StripFor(Host).Opacity;
         public ComboBox Blend => LayersPanelView.StripFor(Host).Blend;
 
         public void Dispose()
@@ -181,26 +183,89 @@ public sealed class LayersPanelStripTests
     }
 
     [Fact]
-    public void TheStripPutsBlendAndALabelledOpacityOnOneRow()
+    public void TheStripPairsTheBlendListWithAnOpacityScrubField()
     {
         using var h = Build(Row(1u));
-        var row = LayersPanelView.OpacityRowForTest(h.Host);
-        Assert.Same(h.Opacity, row.Control);
-        Assert.Equal("100%", row.Value!.Text);
+
+        Assert.Equal("Opacity", h.Opacity.Label);
+        Assert.Equal("%", h.Opacity.Unit);
+        Assert.Equal(ScrubFieldSize.Sm, h.Opacity.Size);
+        Assert.Equal(0d, h.Opacity.Min);
+        Assert.Equal(100d, h.Opacity.Max);
+        Assert.Same(h.Blend, LayersPanelView.StripFor(h.Host).Blend);
     }
 
     [Fact]
-    public async Task ATypedOpacityIsOneScrubAndOneCommit()
+    public async Task AScrubIsOneSessionAndOneCommit()
     {
         using var h = Build(Row(1u));
         h.Model.Select(new LayerId(1u), additive: false);
-        var field = LayersPanelView.OpacityRowForTest(h.Host).Value!;
 
-        field.SetTextForHostTest("40%");
-        field.BlurForHostTest();
+        LayersPanelView.BeginOpacityScrubForTest(h.Attachment);
+        h.Opacity.Value = 30;
+        await Task.Yield();
+        h.Opacity.Value = 35;
+        await Task.Yield();
+        LayersPanelView.EndOpacityScrubForTest(h.Attachment, committed: true);
+        await Task.Yield();
+
+        Assert.Equal(["begin:1", "update:0.30", "update:0.35", "commit"], h.Scrub.Log);
+        Assert.False(h.Model.IsScrubbingOpacity);
+    }
+
+    [Fact]
+    public async Task AnEscapedScrubIsCancelled_NotCommitted()
+    {
+        using var h = Build(Row(1u));
+        h.Model.Select(new LayerId(1u), additive: false);
+
+        LayersPanelView.BeginOpacityScrubForTest(h.Attachment);
+        h.Opacity.Value = 30;
+        await Task.Yield();
+        LayersPanelView.EndOpacityScrubForTest(h.Attachment, committed: false);
+        await Task.Yield();
+
+        Assert.Contains("cancel", h.Scrub.Log);
+        Assert.DoesNotContain("commit", h.Scrub.Log);
+        Assert.False(h.Model.IsScrubbingOpacity);
+    }
+
+    [Fact]
+    public async Task AValueChangeWithNoScrubUnderIt_IsOneSessionAndOneCommit()
+    {
+        using var h = Build(Row(1u));
+        h.Model.Select(new LayerId(1u), additive: false);
+
+        h.Opacity.Value = 40;
         await Task.Yield();
 
         Assert.Equal(["begin:1", "update:0.40", "commit"], h.Scrub.Log);
+        Assert.False(h.Model.IsScrubbingOpacity);
+    }
+
+    [Fact]
+    public void DisposingTheAttachment_DetachesTheOpacityFieldsEvents()
+    {
+        var h = Build(Row(1u));
+        var field = h.Opacity;
+        string[] events = ["ScrubStarted", "ValueChanged", "ScrubCompleted"];
+        var before = events.ToDictionary(e => e, e => HandlerCount(field, e));
+        Assert.All(events, e => Assert.True(before[e] >= 1, $"{e} has no handler to detach"));
+
+        h.Attachment.Dispose();
+
+        // The field may subscribe to some of its own events, so each count drops by exactly the panel's one handler.
+        Assert.All(events, e => Assert.Equal(before[e] - 1, HandlerCount(field, e)));
+        h.Model.Dispose();
+    }
+
+    // A field-like event keeps its handlers in a private field of the same name, declared on whichever class owns the event.
+    private static int HandlerCount(ScrubField field, string eventName)
+    {
+        for (var type = field.GetType(); type is not null; type = type.BaseType)
+            if (type.GetField(eventName, BindingFlags.Instance | BindingFlags.NonPublic) is { } backing)
+                return (backing.GetValue(field) as Delegate)?.GetInvocationList().Length ?? 0;
+        throw new InvalidOperationException($"no backing field for {eventName}");
     }
 
     [Fact]
@@ -223,5 +288,85 @@ public sealed class LayersPanelStripTests
     {
         using var h = Build(Row(1u));
         Assert.Empty(LayersPanelView.FooterButtonsForTest(h.Host));
+    }
+
+    private static string[] ContextRows(Harness h)
+    {
+        var tree = h.Host.Children.OfType<LayersTreeView>().Single();
+        return [.. tree.NodeContextMenu!(tree.Nodes[0])!.Items.Select(i => i.IsSeparator ? "-" : i.Text)];
+    }
+
+    [Fact]
+    public void WithOnlyTheLayersPanelCommands_TheFooterAndTheContextMenuLeaveTheRestOut()
+    {
+        var available = new HashSet<CommandId> { CommandId.NewLayer, CommandId.DuplicateLayer, CommandId.DeleteLayer };
+        using var h = Build(new LayerActions(_ => { }, _ => true, available.Contains), Row(1u));
+
+        Assert.Equal(2, LayersPanelView.FooterButtonsForTest(h.Host).Count);
+        Assert.Equal(["New Layer", "Duplicate Layer", "-", "Rename…", "-", "Delete Layer"], ContextRows(h));
+    }
+
+    [Fact]
+    public void WithTheMaskCommands_TheirButtonAndRowsJoin_AndTheGroupRowsStayOut()
+    {
+        var available = new HashSet<CommandId>
+        {
+            CommandId.NewLayer,
+            CommandId.DuplicateLayer,
+            CommandId.DeleteLayer,
+            CommandId.AddLayerMaskRevealAll,
+            CommandId.ToggleLayerMaskEnabled,
+            CommandId.DeleteLayerMask,
+        };
+        using var h = Build(new LayerActions(_ => { }, _ => true, available.Contains), Row(1u));
+
+        Assert.Equal(3, LayersPanelView.FooterButtonsForTest(h.Host).Count);
+        Assert.Equal(
+            [
+                "New Layer",
+                "Duplicate Layer",
+                "-",
+                "Rename…",
+                "-",
+                "Add Layer Mask",
+                "Enable Layer Mask",
+                "Delete Layer Mask",
+                "-",
+                "Delete Layer",
+            ],
+            ContextRows(h)
+        );
+    }
+
+    [Fact]
+    public void WithTheGroupAndClipCommands_TheirRowsShareOneSeparatorBlock()
+    {
+        var available = new HashSet<CommandId>
+        {
+            CommandId.NewLayer,
+            CommandId.DuplicateLayer,
+            CommandId.DeleteLayer,
+            CommandId.GroupLayers,
+            CommandId.UngroupLayers,
+            CommandId.ClipToBelow,
+        };
+        using var h = Build(new LayerActions(_ => { }, _ => true, available.Contains), Row(1u));
+
+        Assert.Equal(3, LayersPanelView.FooterButtonsForTest(h.Host).Count);
+        Assert.Equal(
+            [
+                "New Layer",
+                "Duplicate Layer",
+                "-",
+                "Rename…",
+                "-",
+                "Group Layers",
+                "Ungroup Layers",
+                "Clip to Layer Below",
+                "-",
+                "Delete Layer",
+            ],
+            ContextRows(h)
+        );
     }
 }

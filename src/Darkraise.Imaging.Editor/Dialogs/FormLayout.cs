@@ -12,6 +12,9 @@ namespace Darkraise.Imaging.Editor.Dialogs;
 /// </summary>
 public static class FormLayout
 {
+    /// <summary>The name <see cref="Pair"/> gives its row: the one place a dialog input keeps a fixed width.</summary>
+    public const string PairName = "form-pair";
+
     public static int Apply(Control body)
     {
         ArgumentNullException.ThrowIfNull(body);
@@ -37,7 +40,7 @@ public static class FormLayout
 
     public static Inline Pair(Control first, string separator, Control second, Control? trailing = null)
     {
-        var row = new Inline { Gap = StackGap.Sm };
+        var row = new Inline { Gap = StackGap.Sm, Name = PairName };
         row.Add(first);
         row.Add(new Label { Text = separator, TextColor = ThemeColor.Muted });
         row.Add(second);

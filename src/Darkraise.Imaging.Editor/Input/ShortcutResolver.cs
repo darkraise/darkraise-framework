@@ -16,11 +16,18 @@ public static class ShortcutResolver
     /// CommandId name to chord string, as persisted in DarkfotoSettings.Shortcuts. A null value unbinds
     /// the command; an unparseable value is ignored so one bad row cannot disable the whole table.
     /// </param>
+    /// <param name="isEnabled">
+    /// Which commands may hold a chord. A refused command gets no entry and claims no chord, by default or by
+    /// override, so its key stays free. Null means every command.
+    /// </param>
     /// <returns>
     /// One entry per command that ends up with a live chord, chords unique across the result. A command
     /// that is explicitly unbound, or whose default chord an override took, produces no entry at all.
     /// </returns>
-    public static ImmutableArray<EffectiveShortcut> Resolve(ImmutableDictionary<string, string?>? overrides)
+    public static ImmutableArray<EffectiveShortcut> Resolve(
+        ImmutableDictionary<string, string?>? overrides,
+        Func<CommandId, bool>? isEnabled = null
+    )
     {
         var claimed = new HashSet<KeyChord>();
         var effective = ImmutableArray.CreateBuilder<EffectiveShortcut>(ShortcutTable.Defaults.Length);
@@ -29,6 +36,8 @@ public static class ShortcutResolver
         // including a default belonging to a DIFFERENT command that happens to sit on the same key.
         foreach (var b in ShortcutTable.Defaults)
         {
+            if (isEnabled is not null && !isEnabled(b.Command))
+                continue;
             if (overrides is null || !overrides.TryGetValue(b.Command.ToString(), out var text))
                 continue; // no override recorded for this command; the defaults pass handles it
             if (text is null)
@@ -43,6 +52,8 @@ public static class ShortcutResolver
         // already claimed is displaced — it stays unbound rather than silently winning by table order.
         foreach (var b in ShortcutTable.Defaults)
         {
+            if (isEnabled is not null && !isEnabled(b.Command))
+                continue;
             if (overrides is not null && overrides.TryGetValue(b.Command.ToString(), out var text))
             {
                 if (text is null)

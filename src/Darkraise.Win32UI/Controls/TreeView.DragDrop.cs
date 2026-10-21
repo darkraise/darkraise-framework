@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Controls;
 
+using System.Collections.ObjectModel;
 using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
@@ -16,7 +17,7 @@ public partial class TreeView
     private TreeNode? _dragPressNode;
 
     private bool _dragging;
-    private List<TreeNode> _dragNodes = [];
+    private ReadOnlyCollection<TreeNode> _dragNodes = ReadOnlyCollection<TreeNode>.Empty;
     private TreeNode? _dropTarget;
     private TreeDropPosition _dropPos;
 
@@ -31,6 +32,54 @@ public partial class TreeView
 
     /// <summary>Raised on a valid, non-vetoed drop. The handler performs the move (e.g. <see cref="MoveNode"/>).</summary>
     public event Action<TreeDragEventArgs>? NodeDropped;
+
+    /// <summary>True from the moment a press travels past the drag threshold until the drop or cancel.</summary>
+    protected bool IsDraggingNodes => _dragging;
+
+    /// <summary>The nodes the drag carries; empty while there is no drag.</summary>
+    protected IReadOnlyList<TreeNode> DraggedNodes => _dragNodes;
+
+    /// <summary>Where a drop would land and how, or null while there is no drag or the pointer is off every row.</summary>
+    protected (TreeNode Target, TreeDropPosition Position)? PendingDrop =>
+        _dragging && _dropTarget is { } target ? (target, _dropPos) : null;
+
+    /// <summary>The pointer's last position, in this control's coordinates.</summary>
+    protected (int X, int Y) PointerPosition => (_mouseX, _mouseY);
+
+    /// <summary>
+    /// Where <paramref name="node"/>'s row is painted inside <paramref name="contentArea"/>, less the scrollbar strip
+    /// when it shows, or null when the node is not in the flattened list (collapsed away or not in the tree).
+    /// </summary>
+    protected Rectangle? RowBounds(TreeNode node, Rectangle contentArea)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        int index = IndexOfFlat(node);
+        if (index < 0)
+            return null;
+        var itemHeight = ItemHeight;
+        int top = contentArea.Y + _reveal.RowTop(index, itemHeight) - _scroller.Offset;
+        int reserve = VisualContentHeight > contentArea.Height ? ScrollbarPainter.StripWidth : 0;
+        return new Rectangle(contentArea.X, top, contentArea.Width - reserve, itemHeight);
+    }
+
+    /// <summary>The bounds PaintRow hands the item template for <paramref name="node"/>: its row past the indent, expander and checkbox column, less the trailing 4 px; null as RowBounds.</summary>
+    protected Rectangle? RowContentBounds(TreeNode node, Rectangle contentArea)
+    {
+        if (RowBounds(node, contentArea) is not { } row)
+            return null;
+        int x = NodeContentX(node);
+        return new Rectangle(row.X + x, row.Y, Math.Max(0, row.Width - x - 4), row.Height);
+    }
+
+    /// <summary>
+    /// Paints where the pending drop lands, in the foreground pass. The default is a 2 px accent line between rows,
+    /// or a 2 px outline round a row being dropped into.
+    /// </summary>
+    protected virtual void PaintDropIndicator(IDrawingContext ctx, Rectangle contentArea)
+    {
+        if (_dropTarget is not null)
+            DrawDropIndicator(ctx, contentArea, _dropTarget, _dropPos);
+    }
 
     /// <summary>Arm a potential drag from a node press; the drag begins once the pointer passes the threshold.</summary>
     private void ArmDrag(TreeNode node, int x, int y)
@@ -75,7 +124,8 @@ public partial class TreeView
     {
         _dragging = true;
         var pressNode = _dragPressNode!;
-        _dragNodes = _selected.Contains(pressNode) ? new List<TreeNode>(_selected) : [pressNode];
+        List<TreeNode> carried = _selected.Contains(pressNode) ? new List<TreeNode>(_selected) : [pressNode];
+        _dragNodes = carried.AsReadOnly();
         (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.Capture(this);
     }
 
@@ -128,7 +178,7 @@ public partial class TreeView
         bool had = _dragging || _dragArmed;
         _dragArmed = false;
         _dragging = false;
-        _dragNodes = [];
+        _dragNodes = ReadOnlyCollection<TreeNode>.Empty;
         _dropTarget = null;
         _dragPressNode = null;
         _hoverExpandNode = null;
@@ -192,14 +242,12 @@ public partial class TreeView
 
     private void DrawDropIndicator(IDrawingContext ctx, Rectangle contentArea, TreeNode target, TreeDropPosition position)
     {
-        int index = IndexOfFlat(target);
-        if (index < 0)
+        if (RowBounds(target, contentArea) is not { } row)
             return;
 
-        var itemHeight = ItemHeight;
-        int top = contentArea.Y + _reveal.RowTop(index, itemHeight) - _scroller.Offset;
-        int reserve = VisualContentHeight > contentArea.Height ? ScrollbarPainter.StripWidth : 0;
-        int w = contentArea.Width - reserve;
+        int top = row.Y;
+        int itemHeight = row.Height;
+        int w = row.Width;
         var color = Tokens.Primary.Base;
 
         var state = ctx.SaveState();

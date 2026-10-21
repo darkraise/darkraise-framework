@@ -19,7 +19,8 @@ public sealed class EpubPackageCoverTests : IDisposable
         var path = WriteEpub(
             "3.0",
             manifest: """<item id="art" href="images/cover.jpg" media-type="image/jpeg" properties="cover-image" />""",
-            entries: new() { ["OPS/images/cover.jpg"] = CoverBytes });
+            entries: new() { ["OPS/images/cover.jpg"] = CoverBytes }
+        );
 
         var cover = await new EpubPackageProbe().ReadCoverAsync(path, CancellationToken.None);
 
@@ -36,7 +37,8 @@ public sealed class EpubPackageCoverTests : IDisposable
             "2.0",
             manifest: """<item id="cover-id" href="../cover.png" media-type="image/png" />""",
             meta: """<meta name="cover" content="cover-id" />""",
-            entries: new() { ["cover.png"] = CoverBytes });
+            entries: new() { ["cover.png"] = CoverBytes }
+        );
 
         var cover = await new EpubPackageProbe().ReadCoverAsync(path, CancellationToken.None);
 
@@ -59,7 +61,8 @@ public sealed class EpubPackageCoverTests : IDisposable
         var path = WriteEpub(
             "3.0",
             manifest: """<item id="art" href="images/cover.jpg" media-type="image/jpeg" properties="cover-image" />""",
-            entries: new());
+            entries: new()
+        );
 
         Assert.Null(await new EpubPackageProbe().ReadCoverAsync(path, CancellationToken.None));
     }
@@ -70,7 +73,8 @@ public sealed class EpubPackageCoverTests : IDisposable
         var path = WriteEpub(
             "3.0",
             manifest: """<item id="art" href="images/cover.jpg" media-type="image/jpeg" properties="cover-image" />""",
-            entries: new() { ["OPS/images/cover.jpg"] = CoverBytes });
+            entries: new() { ["OPS/images/cover.jpg"] = CoverBytes }
+        );
         var probe = new EpubPackageProbe(new EpubPackageProbeOptions { MaximumCoverEntryUncompressedBytes = 4 });
 
         Assert.Null(await probe.ReadCoverAsync(path, CancellationToken.None));
@@ -82,7 +86,8 @@ public sealed class EpubPackageCoverTests : IDisposable
         var inner = WriteEpub(
             "3.0",
             manifest: """<item id="art" href="images/cover.jpg" media-type="image/jpeg" properties="cover-image" />""",
-            entries: new() { ["OPS/images/cover.jpg"] = CoverBytes });
+            entries: new() { ["OPS/images/cover.jpg"] = CoverBytes }
+        );
         var wrapper = Path.Combine(_directory, $"{Guid.NewGuid():N}-wrapper.zip");
         using (var archive = ZipFile.Open(wrapper, ZipArchiveMode.Create))
             archive.CreateEntryFromFile(inner, "book.epub", CompressionLevel.NoCompression);
@@ -116,13 +121,20 @@ public sealed class EpubPackageCoverTests : IDisposable
     {
         var path = Path.Combine(_directory, $"{Guid.NewGuid():N}.epub");
         using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
-        WriteText(archive, "META-INF/container.xml", """
+        WriteText(
+            archive,
+            "META-INF/container.xml",
+            """
             <?xml version="1.0" encoding="UTF-8"?>
             <container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0">
               <rootfiles><rootfile full-path="OPS/package.opf" media-type="application/oebps-package+xml" /></rootfiles>
             </container>
-            """);
-        WriteText(archive, "OPS/package.opf", $"""
+            """
+        );
+        WriteText(
+            archive,
+            "OPS/package.opf",
+            $"""
             <?xml version="1.0" encoding="UTF-8"?>
             <package xmlns="http://www.idpf.org/2007/opf" version="{version}" unique-identifier="book-id">
               <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
@@ -133,7 +145,8 @@ public sealed class EpubPackageCoverTests : IDisposable
               <manifest><item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml" />{manifest}</manifest>
               <spine><itemref idref="chapter" /></spine>
             </package>
-            """);
+            """
+        );
         foreach (var (name, content) in entries)
         {
             using var stream = archive.CreateEntry(name, CompressionLevel.NoCompression).Open();
@@ -145,7 +158,10 @@ public sealed class EpubPackageCoverTests : IDisposable
 
     private static void WriteText(ZipArchive archive, string name, string content)
     {
-        using var writer = new StreamWriter(archive.CreateEntry(name, CompressionLevel.NoCompression).Open(), new UTF8Encoding(false));
+        using var writer = new StreamWriter(
+            archive.CreateEntry(name, CompressionLevel.NoCompression).Open(),
+            new UTF8Encoding(false)
+        );
         writer.Write(content);
     }
 }

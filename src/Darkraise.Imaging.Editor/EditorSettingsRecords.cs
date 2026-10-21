@@ -19,6 +19,31 @@ public enum RulerUnit : byte
     Centimeters,
 }
 
+/// <summary>What fills the canvas around the document (spec §7.1).</summary>
+public enum CanvasSurround
+{
+    FollowTheme,
+    Black,
+    DarkGrey,
+    MediumGrey,
+    LightGrey,
+    Custom,
+}
+
+/// <summary>The transparency checkerboard's square: 4, 8 or 16 device pixels (spec §7.1).</summary>
+public enum CheckerSize
+{
+    Small,
+    Medium,
+    Large,
+}
+
+/// <summary>
+/// Reads an unknown <see cref="CheckerSize"/> as Medium, the setting's default, rather than as Small, whose 4 px squares
+/// are the costliest to paint.
+/// </summary>
+public sealed class CheckerSizeJsonConverter() : LenientEnumConverter<CheckerSize>(CheckerSize.Medium);
+
 public sealed record PanelLayoutSettings
 {
     // Every member needs the same init-accessor normalizing as DarkfotoSettings.RecentFiles, and for
@@ -29,6 +54,7 @@ public sealed record PanelLayoutSettings
     private readonly ImmutableDictionary<string, double> _widths = ImmutableDictionary<string, double>.Empty;
     private readonly ImmutableArray<string> _order = ImmutableArray<string>.Empty;
     private readonly ImmutableDictionary<string, bool> _visible = ImmutableDictionary<string, bool>.Empty;
+    private readonly ImmutableDictionary<string, string> _activeTabs = ImmutableDictionary<string, string>.Empty;
 
     public ImmutableDictionary<string, bool> Collapsed
     {
@@ -43,6 +69,7 @@ public sealed record PanelLayoutSettings
     }
 
     // FR-UI-08 also persists group order.
+    [JsonConverter(typeof(NullAsEmptyArrayConverter<string>))]
     public ImmutableArray<string> Order
     {
         get => _order;
@@ -57,6 +84,14 @@ public sealed record PanelLayoutSettings
     {
         get => _visible;
         init => _visible = value ?? ImmutableDictionary<string, bool>.Empty;
+    }
+
+    // Spec §5.3: which tab a tabbed group shows, keyed by the group's id (the Layers/History group under
+    // LayersPanelId). Absence means the group's first tab, so a file written before tabs existed opens on Layers.
+    public ImmutableDictionary<string, string> ActiveTabs
+    {
+        get => _activeTabs;
+        init => _activeTabs = value ?? ImmutableDictionary<string, string>.Empty;
     }
 }
 
@@ -93,6 +128,25 @@ public sealed record ViewSettings(
         init => _gridSubdivisions = ClampGridSubdivisions(value);
     }
 
+    // Spec §7.1, init members beside the positional ones so no constructor call changes. A file without them loads
+    // these defaults; an unknown enum name falls back to the enum's first member, as everywhere in this file, except
+    // CheckerSize, whose first member is the costliest to paint.
+    [JsonConverter(typeof(LenientEnumConverter<CanvasSurround>))]
+    public CanvasSurround Surround { get; init; }
+
+    // The custom surround, one byte per channel like every other colour in this file. Mid grey until one is chosen.
+    public byte CustomSurroundR { get; init; } = 0x80;
+
+    public byte CustomSurroundG { get; init; } = 0x80;
+
+    public byte CustomSurroundB { get; init; } = 0x80;
+
+    [JsonConverter(typeof(CheckerSizeJsonConverter))]
+    public CheckerSize CheckerSize { get; init; } = CheckerSize.Medium;
+
+    // On by default: it only ever shows above 800 %, where a person is placing individual pixels.
+    public bool PixelGrid { get; init; } = true;
+
     /// <summary>A spacing below one document pixel has no meaning and would spin SnapSolver's grid candidates.</summary>
     public static int ClampGridSpacing(int value) => Math.Max(1, value);
 
@@ -121,6 +175,7 @@ public sealed record ToolOptionsSettings
     private readonly CloneToolOptions _clone = new();
     private readonly BrushOptions _eraser = new();
     private readonly WandOptions _wand = new();
+    private readonly RoundedMarqueeOptions _roundedMarquee = new();
     private readonly QuickMaskSettings _quickMask = new();
     private readonly CropOptions _crop = new();
     private readonly MoveOptions _move = new();
@@ -169,6 +224,12 @@ public sealed record ToolOptionsSettings
     {
         get => _wand;
         init => _wand = value ?? new();
+    }
+
+    public RoundedMarqueeOptions RoundedMarquee
+    {
+        get => _roundedMarquee;
+        init => _roundedMarquee = value ?? new();
     }
 
     // FR-SEL-08: Quick Mask overlay colour/opacity, Task S7-12.
@@ -271,6 +332,9 @@ public sealed record SpotHealToolOptions
 }
 
 public sealed record WandOptions(int Tolerance = 32, bool Contiguous = true, bool SampleAllLayers = false);
+
+/// <summary>The Rounded Rectangle Marquee's corner radius, in document pixels.</summary>
+public sealed record RoundedMarqueeOptions(double Radius = 16);
 
 // Photoshop-standard red at 50% opacity — the well-known default for this overlay.
 public sealed record QuickMaskSettings(byte R = 255, byte G = 0, byte B = 0, double Opacity = 0.5)
@@ -387,6 +451,7 @@ public sealed record GradientOptions(
     /// editor there are no authored stops to store, and storing a snapshot of the foreground instead
     /// would freeze a colour the person expects to keep changing.
     /// </summary>
+    [JsonConverter(typeof(NullAsEmptyArrayConverter<GradientColorStopSetting>))]
     public ImmutableArray<GradientColorStopSetting> ColorStops
     {
         get => _colorStops;
@@ -394,6 +459,7 @@ public sealed record GradientOptions(
     }
 
     /// <inheritdoc cref="ColorStops"/>
+    [JsonConverter(typeof(NullAsEmptyArrayConverter<GradientAlphaStopSetting>))]
     public ImmutableArray<GradientAlphaStopSetting> AlphaStops
     {
         get => _alphaStops;

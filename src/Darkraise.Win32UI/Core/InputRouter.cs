@@ -499,7 +499,7 @@ internal sealed partial class InputRouter
                 return;
 
             var (localX, localY) = ToLocal(target, windowX, windowY);
-            target.OnMouseUp(button, localX, localY);
+            target.DispatchMouseUp(button, localX, localY, landedOutside: hit != target);
 
             if (button == MouseButton.Left && armed is not null && hit == armed)
                 armed.OnClick();
@@ -583,6 +583,11 @@ internal sealed partial class InputRouter
             return true;
         }
 
+        // A recording control (a listening HotkeyInput) records Escape, Tab, Enter and the Apps key
+        // instead of letting them dismiss overlays, move focus or open a context menu.
+        if (FocusedControl is { YieldsPreviewChords: true } recorder)
+            return recorder.OnKeyDown(keyCode);
+
         // VK_ESCAPE is checked ahead of Tab and the general bubble — see HandleEscape.
         if (keyCode == VkEscape)
             return HandleEscape(FocusedControl);
@@ -636,6 +641,9 @@ internal sealed partial class InputRouter
     internal bool TopmostOverlayIsMenu =>
         _openOverlays.Count > 0 && _openOverlays[^1] is IKeyboardNavigableOverlay { IsMenuKeyboardTarget: true };
 
+    /// <summary>The newest open overlay on this window's Esc stack, or null when none is open.</summary>
+    internal IDismissibleOverlay? TopmostOverlay => _openOverlays.Count > 0 ? _openOverlays[^1] : null;
+
     /// <summary>
     /// The single crossing point for VK_ESCAPE — reached both from <see cref="HandleKeyDown"/>'s own
     /// WM_KEYDOWN dispatch and from a native-EDIT host's forwarded Esc (<c>TextBox.HandleEscapeKey</c>,
@@ -682,6 +690,7 @@ internal sealed partial class InputRouter
     /// </summary>
     internal bool HandleEnter(Control? bubbleStart)
     {
+        // HandleKeyDown has already set this; a native EDIT's forwarded Enter has not.
         _lastInputWasKeyboard = true;
         return BubbleDialogKey(bubbleStart, VirtualKeys.Return);
     }
@@ -721,6 +730,31 @@ internal sealed partial class InputRouter
     internal void PopOverlay(IDismissibleOverlay overlay) => _openOverlays.Remove(overlay);
 
     /// <summary>
+    /// Close every open overlay at once, newest first, and empty the Esc stack: the window is being destroyed, so
+    /// nothing may wait for a leave animation. The stack is emptied before the walk, so an overlay that pops itself
+    /// while closing finds nothing to pop. An overlay that throws is reported through
+    /// <see cref="MessageLoop.HandleDispatchException"/> and the walk goes on.
+    /// </summary>
+    internal void CloseOverlaysNow()
+    {
+        var open = _openOverlays.ToArray();
+        _openOverlays.Clear();
+        for (int i = open.Length - 1; i >= 0; i--)
+        {
+            try
+            {
+                open[i].CloseNow();
+            }
+            catch (Exception ex)
+            {
+                // CloseNow runs consumer code (Popover raises Closed) inside WM_DESTROY, where an escaping exception
+                // would skip the content-tree disposal and the last window's loop exit and leave the other popups open.
+                MessageLoop.HandleDispatchException(ex);
+            }
+        }
+    }
+
+    /// <summary>
     /// Core Tab-key handling, isolated from live OS modifier state so tests can drive Shift+Tab
     /// deterministically (<see cref="NativeMethods.GetKeyState"/> reads the real keyboard and
     /// isn't settable from a test — mirrors why <c>TabKeyboardController</c> takes explicit
@@ -736,10 +770,11 @@ internal sealed partial class InputRouter
         // which skips HandleKeyDown — still keyboard input.
         _lastInputWasKeyboard = true;
 
-        // A focused editor (e.g. CodeDisplay) can claim Tab to insert indentation.
-        if (!ctrl && FocusedControl?.WantsTabKey == true)
+        // A focused editor (e.g. CodeDisplay) can claim Tab to insert indentation, and Shift+Tab with it unless it
+        // lets Shift+Tab move focus back (WantsShiftTabKey, which defaults to WantsTabKey).
+        if (!ctrl && FocusedControl is { } focused && (shift ? focused.WantsShiftTabKey : focused.WantsTabKey))
         {
-            FocusedControl.OnKeyDown(0x09); // VK_TAB
+            focused.OnKeyDown(0x09); // VK_TAB
             return true;
         }
         if (ctrl)
@@ -903,6 +938,13 @@ internal sealed partial class InputRouter
 
     public void HandleChar(char c)
     {
+        // A recording control takes characters ahead of any overlay, as it takes key-downs in HandleKeyDown.
+        if (FocusedControl is { YieldsPreviewChords: true } recorder)
+        {
+            recorder.OnChar(c);
+            return;
+        }
+
         // Type-ahead: an open menu overlay gets the character first; only an unconsumed char
         // falls through to the focused control (a form field inside a plain popover keeps typing).
         if (_openOverlays.Count > 0 && _openOverlays[^1] is IKeyboardNavigableOverlay nav && nav.HandleNavigationChar(c))

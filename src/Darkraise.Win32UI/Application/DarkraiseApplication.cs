@@ -21,6 +21,7 @@ public abstract class DarkraiseApplication : IDisposable
     private DebounceDispatcher? _settingsSaveDebounce;
     private CancellationTokenSource? _settingsSaveCts;
     private Action? _detachZoomPersistence;
+    private int _themePersistenceSuspensions;
     private EventHandler<DispatchExceptionEventArgs>? _dispatchExceptionHandler;
     private readonly Queue<IReadOnlyList<string>> _heldForwards = new();
     private bool _forwardsReleased;
@@ -254,7 +255,8 @@ public abstract class DarkraiseApplication : IDisposable
 
     private void OnThemeChanged()
     {
-        if (_themeSection is null)
+        // Suspended: the cached section is left as it is too, so the save at exit writes the theme from before.
+        if (_themeSection is null || _themePersistenceSuspensions > 0)
             return;
 
         // (1) Keep the cached section current, synchronously on the UI thread.
@@ -262,6 +264,39 @@ public abstract class DarkraiseApplication : IDisposable
 
         // (2) Debounced save. The store self-marshals serialize+write onto the UI thread.
         RequestSettingsSave();
+    }
+
+    /// <summary>
+    /// Stops the theme from being saved while the returned scope is open: a theme change made then neither updates
+    /// the saved theme nor schedules a save, and the save at exit writes the theme as it was before the scope opened.
+    /// For a run that changes the theme for its own purposes and may be killed before it can put it back, such as a
+    /// capture harness. Scopes nest, and disposing one twice is harmless. A change made inside a scope is not saved
+    /// when the last scope closes; the next change after that is. Call it on the UI thread. Has no effect unless
+    /// <see cref="ApplicationConfiguration.PersistTheme"/> is set.
+    /// </summary>
+    public IDisposable SuspendThemePersistence()
+    {
+        _themePersistenceSuspensions++;
+        return new ThemePersistenceScope(this);
+    }
+
+    /// <summary>Test seam: the theme section <see cref="OnThemeChanged"/> writes into, as a persisting run sets it.</summary>
+    internal void UseThemeSectionForTest(IApplicationSettings<ThemeState> section) => _themeSection = section;
+
+    /// <summary>Test seam: runs the handler a persisting run attaches to <see cref="ThemeManager.TokensChanged"/>.</summary>
+    internal void ThemeChangedForTest() => OnThemeChanged();
+
+    private sealed class ThemePersistenceScope(DarkraiseApplication application) : IDisposable
+    {
+        private DarkraiseApplication? _application = application;
+
+        public void Dispose()
+        {
+            if (_application is null)
+                return;
+            _application._themePersistenceSuspensions--;
+            _application = null;
+        }
     }
 
     private void RequestSettingsSave()

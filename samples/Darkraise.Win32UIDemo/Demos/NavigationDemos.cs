@@ -33,6 +33,16 @@ internal static class NavigationDemos
             IconKind.ChartBar,
             () => Page("Pagination", "Page-number control.", BuildPagination())
         );
+        yield return new Entry(
+            "Breadcrumb",
+            IconKind.ChevronRight,
+            () =>
+                Page(
+                    "Breadcrumb",
+                    "A trail of clickable ancestors; the middle collapses into a menu when space runs out.",
+                    BuildBreadcrumb()
+                )
+        );
     }
 
     private static Control BuildSidebar()
@@ -1042,6 +1052,83 @@ internal static class NavigationDemos
             )
         );
 
+        return stack;
+    }
+
+    private static Control BuildBreadcrumb()
+    {
+        var clicked = new Label { Text = "Click a segment", TextColor = ThemeColor.Muted };
+        var trail = new Breadcrumb
+        {
+            Items =
+            [
+                new BreadcrumbItem("Home", IconKind.House),
+                new BreadcrumbItem("Projects"),
+                new BreadcrumbItem("Darkraise"),
+                new BreadcrumbItem("Controls"),
+            ],
+        };
+        trail.ItemClicked += item => clicked.Text = $"Clicked: {item.Label}";
+        var basic = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
+        basic.Add(trail);
+        basic.Add(clicked);
+
+        var overflowChosen = new Label { Text = "Choose a level from the … menu", TextColor = ThemeColor.Muted };
+        var overflow = new Breadcrumb
+        {
+            Width = 280,
+            Items = [.. Enumerable.Range(1, 8).Select(i => new BreadcrumbItem($"Level {i}"))],
+        };
+        overflow.ItemClicked += item => overflowChosen.Text = $"Clicked: {item.Label}";
+
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
+        stack.Add(
+            Section(
+                "Trail with a root icon",
+                """
+                var trail = new Breadcrumb { Items = [new("Home", IconKind.House), new("Projects"), new("Darkraise"), new("Controls")] };
+                trail.ItemClicked += item => Navigate(item);
+                """,
+                basic
+            )
+        );
+        stack.Add(
+            Section(
+                "Collapsed into a menu when narrow",
+                """
+                var trail = new Breadcrumb { Items = eightLevels, Width = 280 };
+                trail.ItemClicked += item => Navigate(item);
+                """,
+                overflow,
+                overflowChosen
+            )
+        );
+        stack.Add(
+            Section(
+                "Long labels are middle-truncated",
+                """
+                new Breadcrumb { Items = [new("Reports"), new("Quarterly revenue summary for the northern region"), new("Q3")] }
+                """,
+                new Breadcrumb
+                {
+                    Items =
+                    [
+                        new BreadcrumbItem("Reports"),
+                        new BreadcrumbItem("Quarterly revenue summary for the northern region"),
+                        new BreadcrumbItem("Q3"),
+                    ],
+                }
+            )
+        );
+        stack.Add(
+            Section(
+                "Small",
+                """
+                new Breadcrumb { Size = BreadcrumbSize.Sm, Items = … }
+                """,
+                new Breadcrumb { Size = BreadcrumbSize.Sm, Items = [new BreadcrumbItem("Jobs"), new BreadcrumbItem("Overview")] }
+            )
+        );
         return stack;
     }
 }

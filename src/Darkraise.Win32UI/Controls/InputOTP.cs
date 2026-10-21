@@ -225,7 +225,8 @@ public class InputOTP : Control, IFrameTickable
 
     private static int StatusRowH => (int)BusySpinner.Diameter;
 
-    public override Size MeasureOverride(Size available) => new(RowWidth, SlotH + (_isBusy ? Gap + StatusRowH : 0));
+    public override Size MeasureOverride(Size available) =>
+        InflateByBoxInsets(new Size(RowWidth, SlotH + (_isBusy ? Gap + StatusRowH : 0)));
 
     private int RowWidth => _length * SlotW + System.Math.Max(_length - 1, 0) * Gap;
 

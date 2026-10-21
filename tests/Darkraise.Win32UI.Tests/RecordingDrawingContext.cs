@@ -65,6 +65,16 @@ internal sealed class RecordingDrawingContext : IDrawingContext
         bool Trim = false
     );
 
+    internal readonly record struct RecordedGradient(
+        float X,
+        float Y,
+        float W,
+        float H,
+        CornerRadius Radius,
+        LinearGradient Gradient,
+        int Sequence = 0
+    );
+
     /// <summary>
     /// Backing factory for <see cref="CreateRetainedBitmap"/> — unset, the call throws like the
     /// interface default, so tests that never touch retained bitmaps are unaffected. Residency tests
@@ -112,6 +122,7 @@ internal sealed class RecordingDrawingContext : IDrawingContext
     public List<DashStyle> Dashes { get; } = [];
     public List<RecordedShadow> Shadows { get; } = [];
     public List<RecordedImage> Images { get; } = [];
+    public List<RecordedGradient> Gradients { get; } = [];
 
     private (float M11, float M12, float M21, float M22, float M31, float M32) _m = (1, 0, 0, 1, 0, 0);
 
@@ -127,6 +138,13 @@ internal sealed class RecordingDrawingContext : IDrawingContext
     private int _nextSequence;
 
     private int NextSequence() => _nextSequence++;
+
+    // Recorded as one op: the interface's default body paints 32 stripes, which hides what was asked for.
+    public void FillRoundedRectGradient(float x, float y, float w, float h, CornerRadius radius, LinearGradient gradient)
+    {
+        var (tx, ty) = TransformPoint(x, y);
+        Gradients.Add(new RecordedGradient(tx, ty, w, h, radius, gradient, NextSequence()));
+    }
 
     // World-space clip rectangles, innermost last — SetClip/SetClipRoundedRect push (intersected with
     // any active parent clip), ResetClip pops. Lets DrawBoxShadow tell whether a descendant's own ink

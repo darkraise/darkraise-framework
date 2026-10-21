@@ -233,6 +233,13 @@ bidirectional layout. It does not install missing fonts. Applications own cache
 budgets, cell geometry, decorations, selection, and terminal protocol behavior.
 Native AOT captures cover simulated display scales; actual monitor transitions and
 Asian IME interaction still require application-level qualification.
+
+## 19. HotkeyInput and IMEs
+
+While an IME is converting input, Windows delivers keys as VK_PROCESSKEY, which HotkeyInput ignores, so a chord typed in
+conversion mode is not recorded. Most IMEs pass Ctrl and Alt chords through; switch the IME to direct input to record a
+bare key.
+
 ## Tray lifecycle qualification
 
 TrayIcon uses a hidden top-level window for TaskbarCreated recovery. Hosts should

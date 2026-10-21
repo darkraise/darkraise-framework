@@ -99,6 +99,8 @@ public sealed class SpotHealToolController(ToolId id, SpotHealOptionsViewModel o
         Submit(stroke);
     }
 
+    public string HintFor(KeyModifiers modifiers) => ToolHints.For(Id, modifiers);
+
     public bool HandleKey(in KeyChord chord)
     {
         if (chord is { KeyCode: 0x1B, Ctrl: false, Shift: false, Alt: false } && _live is not null)

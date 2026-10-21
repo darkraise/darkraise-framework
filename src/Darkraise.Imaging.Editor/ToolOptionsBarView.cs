@@ -18,6 +18,7 @@ using Darkraise.Win32UI.Theming;
 namespace Darkraise.Imaging.Editor;
 
 using Color = Darkraise.Win32UI.Graphics.Color;
+using ShapeKind = Darkraise.Imaging.Vector.ShapeKind;
 
 public sealed record ToolOptionsBar(Panel Root, IDisposable Attachment);
 
@@ -62,6 +63,10 @@ public static class ToolOptionsBarView
     /// The Layers|Develop switcher's two halves (spec §1.4). Null leaves the switcher out entirely
     /// rather than building a dead one — the headless suite has no shell to switch.
     /// </param>
+    /// <param name="trailing">
+    /// A control the caller owns that sits at the band's right end, left of the Layers|Develop switcher — the layout
+    /// button (spec §5.4). It survives every rebuild of the band. Null leaves the place empty.
+    /// </param>
     /// <param name="tools">The tool manager whose selection decides which options strip is shown.</param>
     /// <param name="gesture">
     /// The active gesture's own options, which take the whole band while one is running. Null leaves them out.
@@ -73,12 +78,13 @@ public static class ToolOptionsBarView
         IFontCatalogPort? fonts = null,
         Action? returnFocus = null,
         Action<GradientOptionsViewModel>? editGradient = null,
-        DocumentViewSwitch? viewSwitch = null
+        DocumentViewSwitch? viewSwitch = null,
+        Control? trailing = null
     )
     {
         ArgumentNullException.ThrowIfNull(tools);
 
-        var root = new Root(tools, gesture, fonts, returnFocus, editGradient, viewSwitch);
+        var root = new Root(tools, gesture, fonts, returnFocus, editGradient, viewSwitch, trailing);
         return new ToolOptionsBar(root, new Attachment(root.Detach));
     }
 
@@ -96,7 +102,7 @@ public static class ToolOptionsBarView
     ///
     /// <para>
     /// Docked <see cref="Darkraise.Win32UI.Layout.DockPosition.Top"/>, this strip's height is exactly what
-    /// the canvas below loses. Left unpinned, switching to a tool with no options would empty it out and —
+    /// the canvas below loses. Left unpinned, entering Develop, which empties the options, would shrink it and —
     /// worse, for any tool the DOCUMENT's own auto-fit view is still following — the resize would refit the
     /// picture to the canvas's new bounds, changing its on-screen scale for a reason that has nothing to do
     /// with the picture. Pinning the height keeps this strip the constant band a real toolbar is: full or
@@ -132,10 +138,12 @@ public static class ToolOptionsBarView
         private readonly Action<GradientOptionsViewModel>? _editGradient;
 
         private readonly DocumentViewSwitch? _viewSwitch;
+        private readonly Control? _trailing;
 
         private Attachment? _optionsAttachment;
         private Attachment? _modeAttachment;
         private Attachment? _switcherAttachment;
+        private EditorDocument? _watched;
 
         public Root(
             ToolManager tools,
@@ -143,7 +151,8 @@ public static class ToolOptionsBarView
             IFontCatalogPort? fonts,
             Action? returnFocus,
             Action<GradientOptionsViewModel>? editGradient,
-            DocumentViewSwitch? viewSwitch
+            DocumentViewSwitch? viewSwitch,
+            Control? trailing
         )
         {
             _tools = tools;
@@ -152,12 +161,14 @@ public static class ToolOptionsBarView
             _returnFocus = returnFocus;
             _editGradient = editGradient;
             _viewSwitch = viewSwitch;
+            _trailing = trailing;
             // The GUI layout check exempts the band by this name: it clips its content on purpose.
             Name = "options-band";
             // DockPanel's own default, restated because Rebuild depends on it: the options container is
             // added LAST and so is the child that fills whatever the switcher left.
             LastChildFill = true;
             Height = MeasureStripHeight();
+            Watch(_viewSwitch?.Documents.Active);
             Rebuild();
             _tools.ActiveChanged += OnActiveChanged;
             if (_gesture is not null)
@@ -165,7 +176,7 @@ public static class ToolOptionsBarView
             // A tab switch changes WHICH workspace the switcher must follow, not just what it shows, so
             // the strip is rebuilt rather than re-read: the segment's subscription has to move with it.
             if (_viewSwitch is not null)
-                _viewSwitch.Documents.ActiveChanged += OnActiveChanged;
+                _viewSwitch.Documents.ActiveChanged += OnDocumentsActiveChanged;
         }
 
         public void Detach()
@@ -174,11 +185,9 @@ public static class ToolOptionsBarView
             if (_gesture is not null)
                 _gesture.OptionsChanged -= OnActiveChanged;
             if (_viewSwitch is not null)
-                _viewSwitch.Documents.ActiveChanged -= OnActiveChanged;
-            _optionsAttachment?.Dispose();
-            _optionsAttachment = null;
-            _modeAttachment?.Dispose();
-            _modeAttachment = null;
+                _viewSwitch.Documents.ActiveChanged -= OnDocumentsActiveChanged;
+            Watch(null);
+            DisposeOptionAttachments();
             _switcherAttachment?.Dispose();
             _switcherAttachment = null;
         }
@@ -191,37 +200,115 @@ public static class ToolOptionsBarView
 
         private void OnActiveChanged(object? sender, EventArgs e) => Rebuild();
 
+        private void OnDocumentsActiveChanged(object? sender, EventArgs e)
+        {
+            Watch(_viewSwitch?.Documents.Active);
+            Rebuild();
+        }
+
+        private void Watch(EditorDocument? document)
+        {
+            if (ReferenceEquals(_watched, document))
+                return;
+            if (_watched is not null)
+                _watched.PropertyChanged -= OnWatchedChanged;
+            _watched = document;
+            if (_watched is not null)
+                _watched.PropertyChanged += OnWatchedChanged;
+        }
+
+        // Only the options are rebuilt: the switcher's own click sets the view mode synchronously, and
+        // removing the switcher here would dispose the control whose handler is still running.
+        private void OnWatchedChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(EditorDocument.ViewMode))
+                RebuildOptions();
+        }
+
         private void Rebuild()
+        {
+            DisposeOptionAttachments();
+            _switcherAttachment?.Dispose();
+            _switcherAttachment = null;
+            // The trailing control is the caller's and outlives every rebuild: taken out, never disposed.
+            foreach (var child in Children.ToArray())
+            {
+                if (ReferenceEquals(child, _trailing))
+                {
+                    Detach(child);
+                    continue;
+                }
+                Remove(child);
+            }
+
+            var workspace = _viewSwitch?.Documents.Active;
+
+            // FIRST, and before the options: DockLayout consumes space in child order, so the switcher
+            // has to claim its width before the filling child is handed the remainder. No document, no
+            // switcher — there is no view to switch, and an empty window says so better than a greyed
+            // control would, the same principle DevelopCommandRegistrar's predicate follows.
+            if (_viewSwitch is { } viewSwitch && workspace is not null)
+            {
+                // Its own container rather than the bare SegmentedControl: a Right dock is handed the
+                // band's FULL height, which would stretch a control designed at FontSize.Sm, whereas an
+                // Inline centres it. The padding is the gap to the options on its left, which
+                // DockLayout — unlike StackLayout — provides no spacing of its own for.
+                var group = new Inline { Name = ViewSwitcherGroupName, Padding = new Padding(Tokens.SpacingLg, 0, 0, 0) };
+                SetDock(group, DockPosition.Right);
+                Add(group);
+                _switcherAttachment = BuildViewSwitcher(group, workspace, viewSwitch.Invoke);
+            }
+
+            // Second, so it docks left of the switcher, which claimed the right edge first.
+            if (_trailing is not null)
+            {
+                SetDock(_trailing, DockPosition.Right);
+                Add(_trailing);
+            }
+
+            // Added last, so LastChildFill gives it the band minus the switcher.
+            Add(BuildOptions(workspace));
+        }
+
+        private void RebuildOptions()
+        {
+            DisposeOptionAttachments();
+            foreach (var child in Children.Where(c => c.Name == OptionsStripName).ToArray())
+                Remove(child);
+            // Still the last child, so LastChildFill still hands it the band minus the switcher.
+            Add(BuildOptions(_viewSwitch?.Documents.Active));
+        }
+
+        private void DisposeOptionAttachments()
         {
             _optionsAttachment?.Dispose();
             _optionsAttachment = null;
             _modeAttachment?.Dispose();
             _modeAttachment = null;
-            _switcherAttachment?.Dispose();
-            _switcherAttachment = null;
-            foreach (var child in Children.ToArray())
-                Remove(child);
+        }
 
+        private OptionsStrip BuildOptions(EditorDocument? workspace)
+        {
             // The tool's own controls go into one child of this strip rather than straight into it, so
             // that the switcher can be pushed to the far end: Justify spreads CHILDREN, and with the
             // options loose in the band it would spread those apart instead.
-            var options = new OptionsStrip { Gap = StackGap.Lg, Name = OptionsStripName };
+            var options = new OptionsStrip { Gap = StripGap, Name = OptionsStripName };
             options.Padding = new Padding(Tokens.SpacingMd, 0, Tokens.SpacingMd, 0);
+
+            // Develop has no tools: the band keeps the switcher, with Reset and Edit in Editor beside it, and
+            // nothing that would act on the layers the develop view hides.
+            if (workspace?.ViewMode == DocumentViewMode.Develop)
+                return options;
 
             // A live modal gesture owns the whole band, the mode buttons included: Ctrl+T overrides
             // whatever the rail has highlighted, and a combine mode left standing there would go on
             // offering to change the very selection the transform is in the middle of moving.
             var gestureOptions = _gesture?.Options;
             var shownOptions = gestureOptions ?? _tools.Active.Options;
+            // A fixed Auto-Select has nothing to offer, so the Move tool shows its chip alone.
+            if (shownOptions is MoveOptionsViewModel { AutoSelectFixed: true })
+                shownOptions = null;
             bool showsModes = gestureOptions is null && IsSelectionTool(_tools.Active.Id);
-
-            // The tool chip names whose options these are (v0.32, §3.2). A gesture's strip has no chip:
-            // the gesture is not the rail tool, and naming the rail tool there would be wrong.
-            if (gestureOptions is null && (shownOptions is not null || showsModes))
-            {
-                options.Add(BuildToolChip(_tools.Active.Id));
-                AddSeparator(options);
-            }
 
             // The four boolean modes come FIRST and belong to every selection tool, so they are built
             // from ToolManager.SelectionModes rather than from the active tool's own options — a
@@ -243,89 +330,73 @@ public static class ToolOptionsBarView
                 SpotHealOptionsViewModel heal => BuildSpotHealStrip(options, heal),
                 BrushOptionsViewModel brush => BuildBrushStrip(options, brush),
                 WandOptionsViewModel wand => BuildWandStrip(options, wand),
+                RoundedMarqueeOptionsViewModel rounded => BuildRoundedMarqueeStrip(options, rounded),
                 CropOptionsViewModel crop => BuildCropStrip(options, crop),
                 MoveOptionsViewModel move => BuildMoveStrip(options, move),
                 TextOptionsViewModel text => BuildTextStrip(options, text, _fonts, _returnFocus),
                 TransformOptionsViewModel transform => BuildTransformStrip(options, transform),
                 BucketOptionsViewModel bucket => BuildBucketStrip(options, bucket),
                 GradientOptionsViewModel gradient => BuildGradientStrip(options, gradient, _editGradient),
+                ShapeOptionsViewModel shapes => BuildShapesStrip(options, shapes),
                 _ => null,
             };
 
-            var workspace = _viewSwitch?.Documents.Active;
-
-            // FIRST, and before the options: DockLayout consumes space in child order, so the switcher
-            // has to claim its width before the filling child is handed the remainder. No document, no
-            // switcher — there is no view to switch, and an empty window says so better than a greyed
-            // control would, the same principle DevelopCommandRegistrar's predicate follows.
-            if (_viewSwitch is { } viewSwitch && workspace is not null)
+            // The tool chip names whose options these are (v0.32, §3.2), on every rail tool's strip, so the
+            // band is never blank while a tool is active. A gesture's strip names the gesture rather than the
+            // rail tool, which it displaces.
+            var chip = gestureOptions switch
             {
-                // Its own container rather than the bare SegmentedControl: a Right dock is handed the
-                // band's FULL height, which would stretch a control designed at FontSize.Sm, whereas an
-                // Inline centres it. The padding is the gap to the options on its left, which
-                // DockLayout — unlike StackLayout — provides no spacing of its own for.
-                var group = new Inline { Name = ViewSwitcherGroupName, Padding = new Padding(Tokens.SpacingLg, 0, 0, 0) };
-                SetDock(group, DockPosition.Right);
-                Add(group);
-                _switcherAttachment = BuildViewSwitcher(group, workspace, viewSwitch.Invoke);
+                null => BuildToolChip(_tools.Active.Id),
+                TransformOptionsViewModel => BuildToolChip(IconKind.Scale3d, FreeTransformTitle),
+                _ => null,
+            };
+            if (chip is not null)
+            {
+                options.Insert(0, chip);
+                if (options.Children.Count > 1)
+                    options.Insert(1, NewSeparator());
             }
-
-            // Added last, so LastChildFill gives it the band minus the switcher. Skipped entirely when
-            // it is empty AND there is no switcher, which is what keeps a tool with no options showing
-            // a genuinely empty band.
-            if (options.Children.Count > 0 || workspace is not null)
-                Add(options);
+            return options;
         }
 
         private static bool IsSelectionTool(ToolId id) =>
-            id is ToolId.MarqueeRect or ToolId.MarqueeEllipse or ToolId.Lasso or ToolId.PolygonLasso or ToolId.Wand;
+            id
+                is ToolId.MarqueeRect
+                    or ToolId.MarqueeRoundedRect
+                    or ToolId.MarqueeEllipse
+                    or ToolId.Lasso
+                    or ToolId.PolygonLasso
+                    or ToolId.Wand;
 
         /// <summary>
         /// Built and measured off-tree, never attached or shown: this exists purely to learn the height
         /// the tallest strip needs. It probes one of EVERY control kind the strips below use, because
         /// the band is pinned once and <see cref="ClipsContent"/> is true — a kind taller than the
-        /// height measured from a slider alone would be silently cropped rather than given room.
+        /// height measured from a scrub field alone would be silently cropped rather than given room.
         /// Adding a control kind to a strip means adding it here too.
         /// </summary>
         private static int MeasureStripHeight()
         {
-            var probe = new Inline { Gap = StackGap.Lg };
+            var probe = new Inline { Gap = StripGap };
             probe.Add(BuildToolChip(ToolId.Brush));
             AddSeparator(probe);
-            AddSlider(
-                probe,
-                "Size",
-                BrushOptionsViewModel.MinSize,
-                BrushOptionsViewModel.MaxSize,
-                1,
-                1,
-                _ => { },
-                ValueFormat.Pixels
-            );
+            probe.Add(new BrushTipPreview());
+            AddScrub(probe, "Hardness", 0, 1, 0.01, 1, _ => { }, ValueFormat.PercentOfOne);
             // The returned attachment is disposed immediately: this probe is thrown away, and leaving
             // its PropertyChanged subscription behind would tie a discarded control to a live model.
             BuildModeStrip(probe, new SelectionModeState()).Dispose();
             AddCheckBox(probe, "Contiguous", false, _ => { });
             AddNumber(probe, "W", 1, _ => { }, ValueFormat.Plain);
             AddChoice(probe, "Ratio", ["Free"], 0, _ => { });
-            // The available width fed in here is irrelevant to the result: AddSlider gives its Slider an
-            // explicit Width, so Slider.MeasureOverride never consults it, and Label doesn't wrap. Passed
+            probe.Add(new GradientSwatchButton(new GradientOptionsViewModel()));
+            // The available width fed in here is irrelevant to the result: AddScrub gives its field an
+            // explicit Width, so the field never consults it, and Label doesn't wrap. Passed
             // as int.MaxValue rather than some plausible-looking pixel count so nothing about this number
             // needs explaining.
             return probe.Measure(new Size(int.MaxValue, int.MaxValue)).Height;
         }
     }
 
-    /// <summary>
-    /// Every slider is wired both directions through the SAME two setters that already guard against a
-    /// redundant write: <see cref="Slider.Value"/> no-ops when the incoming value already equals its
-    /// current one, and <see cref="BrushOptionsViewModel"/>'s properties go through
-    /// <c>ObservableObject.Set</c>, which does the same. A slider drag sets the view-model, which raises
-    /// <c>PropertyChanged</c>, which sets the slider back to the value it is already at — that second
-    /// setter is the one that stops, since nothing changed on that hop. A boolean re-entry flag would work
-    /// too, but could be left stuck by an exception between set and reset; this has no such state to get
-    /// stuck.
-    /// </summary>
     /// <summary>
     /// FR-TXT-02's eight properties, in the order a person reaches for them: what it looks like, then
     /// how big, then what colour, then how it sits on the line.
@@ -345,10 +416,13 @@ public static class ToolOptionsBarView
         // Families come from the ENGINE's DirectWrite (spec §2.1), so a name offered here is one the
         // engine will resolve the same way when it lays the text out.
         var families = fonts?.Families ?? [];
+        // The three choices go without a label, as in other type bars: their values say what they are, and the
+        // room is what lets Leading and Tracking fit beside the layout button. A tooltip still names each.
+        var tips = new List<Tooltip>();
         if (families.Count > 0)
         {
             int current = Math.Max(0, IndexOfFamily(families, text.FontFamily));
-            AddChoice(
+            var font = AddChoice(
                 root,
                 "Font",
                 families,
@@ -357,11 +431,14 @@ public static class ToolOptionsBarView
                 {
                     text.FontFamily = families[index];
                     returnFocus?.Invoke();
-                }
+                },
+                width: FontChoiceWidth,
+                showLabel: false
             );
+            tips.Add(new Tooltip { Target = font, Text = "Font" });
         }
 
-        AddChoice(
+        var weight = AddChoice(
             root,
             "Weight",
             [.. FontWeights.Ordered.Select(FontWeights.NameOf)],
@@ -370,10 +447,12 @@ public static class ToolOptionsBarView
             {
                 text.Weight = FontWeights.Ordered[index];
                 returnFocus?.Invoke();
-            }
+            },
+            showLabel: false
         );
+        tips.Add(new Tooltip { Target = weight, Text = "Weight" });
 
-        AddChoice(
+        var style = AddChoice(
             root,
             "Style",
             [.. StyleOrder.Select(v => v.ToString())],
@@ -382,8 +461,10 @@ public static class ToolOptionsBarView
             {
                 text.Style = StyleOrder[index];
                 returnFocus?.Invoke();
-            }
+            },
+            showLabel: false
         );
+        tips.Add(new Tooltip { Target = style, Text = "Style" });
 
         AddNumber(
             root,
@@ -413,7 +494,7 @@ public static class ToolOptionsBarView
             text.Color = ToRgba(c);
             returnFocus?.Invoke();
         };
-        AddLabelled(root, "Colour", color);
+        AddLabelled(root, "Color", color);
         AddSeparator(root);
 
         AddChoice(
@@ -440,7 +521,8 @@ public static class ToolOptionsBarView
                 returnFocus?.Invoke();
             },
             new ValueFormat("", 2),
-            min: 0
+            min: 0,
+            width: EditorMetrics.TypeMetricFieldWidth
         );
 
         AddNumber(
@@ -452,12 +534,18 @@ public static class ToolOptionsBarView
                 text.TrackingPerMille = v;
                 returnFocus?.Invoke();
             },
-            ValueFormat.Plain
+            ValueFormat.Plain,
+            width: EditorMetrics.TypeMetricFieldWidth
         );
 
-        // Nothing to unsubscribe: every wire above runs from a control this strip owns into the
+        // Nothing else to unsubscribe: every wire above runs from a control this strip owns into the
         // view-model, never the other way, and the controls go with the strip on the next rebuild.
-        return new Attachment(() => { });
+        // Clearing Target unhooks each tip from its discarded combo and closes it if it is open.
+        return new Attachment(() =>
+        {
+            foreach (var tip in tips)
+                tip.Target = null;
+        });
     }
 
     private static readonly Darkraise.Imaging.Text.FontStyle[] StyleOrder =
@@ -491,10 +579,21 @@ public static class ToolOptionsBarView
 
     private static ColorRgba ToRgba(Color c) => new(c.R, c.G, c.B, c.A);
 
+    /// <summary>
+    /// Every field is wired both directions through the SAME two setters that already guard against a
+    /// redundant write: <see cref="NumberInput.Value"/> raises <c>ValueChanged</c> only when the value changes,
+    /// and <see cref="BrushOptionsViewModel"/>'s properties go through <c>ObservableObject.Set</c>, which does
+    /// the same. A drag sets the view-model, which raises <c>PropertyChanged</c>, which sets the field back to
+    /// the value it is already at — that second setter is the one that stops, since nothing changed on that
+    /// hop. A boolean re-entry flag would work too, but could be left stuck by an exception between set and
+    /// reset; this has no such state to get stuck.
+    /// </summary>
     private static Attachment BuildBrushStrip(Inline root, BrushOptionsViewModel brush)
     {
-        // A pixel field rather than a slider (v0.32, §3.2): a size is a number a person types, and its
-        // range is too wide for a short slider to place with any precision.
+        var tip = new BrushTipPreview { TipSize = brush.Size, Hardness = TipHardness(brush) };
+        root.Add(tip);
+        // A pixel field rather than a scrub (v0.32, §3.2): a size is a number a person types, and its
+        // range is too wide for a drag to place with any precision.
         var size = AddNumber(
             root,
             "Size",
@@ -505,17 +604,17 @@ public static class ToolOptionsBarView
             BrushOptionsViewModel.MaxSize
         );
         // Absent for the pencil rather than present-and-inert: PencilApplier's thresholded tip never
-        // reads TipHardness, so a slider here would move and change nothing on screen.
+        // reads TipHardness, so a field here would move and change nothing on screen.
         var hardness = brush.SupportsHardness
-            ? AddSlider(root, "Hardness", 0, 1, 0.01, brush.Hardness, v => brush.Hardness = v, ValueFormat.PercentOfOne)
+            ? AddScrub(root, "Hardness", 0, 1, 0.01, brush.Hardness, v => brush.Hardness = v, ValueFormat.PercentOfOne)
             : null;
         if (brush.SupportsOpacityAndFlow)
             AddSeparator(root);
         var opacity = brush.SupportsOpacityAndFlow
-            ? AddSlider(root, "Opacity", 0, 1, 0.01, brush.Opacity, v => brush.Opacity = v, ValueFormat.PercentOfOne)
+            ? AddScrub(root, "Opacity", 0, 1, 0.01, brush.Opacity, v => brush.Opacity = v, ValueFormat.PercentOfOne)
             : null;
         var flow = brush.SupportsOpacityAndFlow
-            ? AddSlider(root, "Flow", 0, 1, 0.01, brush.Flow, v => brush.Flow = v, ValueFormat.PercentOfOne)
+            ? AddScrub(root, "Flow", 0, 1, 0.01, brush.Flow, v => brush.Flow = v, ValueFormat.PercentOfOne)
             : null;
 
         void OnBrushPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -524,18 +623,20 @@ public static class ToolOptionsBarView
             {
                 case nameof(BrushOptionsViewModel.Size):
                     size.Value = brush.Size;
+                    tip.TipSize = brush.Size;
                     break;
                 case nameof(BrushOptionsViewModel.Hardness):
-                    if (hardness is { } slider)
-                        slider.Value = brush.Hardness;
+                    if (hardness is { } hardnessField)
+                        hardnessField.Value = brush.Hardness;
+                    tip.Hardness = TipHardness(brush);
                     break;
                 case nameof(BrushOptionsViewModel.Opacity):
-                    if (opacity is { } opacitySlider)
-                        opacitySlider.Value = brush.Opacity;
+                    if (opacity is { } opacityField)
+                        opacityField.Value = brush.Opacity;
                     break;
                 case nameof(BrushOptionsViewModel.Flow):
-                    if (flow is { } flowSlider)
-                        flowSlider.Value = brush.Flow;
+                    if (flow is { } flowField)
+                        flowField.Value = brush.Flow;
                     break;
             }
         }
@@ -543,6 +644,9 @@ public static class ToolOptionsBarView
         brush.PropertyChanged += OnBrushPropertyChanged;
         return new Attachment(() => brush.PropertyChanged -= OnBrushPropertyChanged);
     }
+
+    // The pencil's tip is thresholded and never reads hardness, so its preview is always the hard disc.
+    private static double TipHardness(BrushOptionsViewModel brush) => brush.SupportsHardness ? brush.Hardness : 1.0;
 
     /// <summary>
     /// FR-TOOL-07's two modes, on top of the brush strip the clone stamp shares with the paint tools.
@@ -601,13 +705,20 @@ public static class ToolOptionsBarView
     /// FR-SEL-04's mode buttons, bound two ways to the one <see cref="SelectionModeState"/> every
     /// selection tool reads. Two-way through setters that both no-op on a redundant write —
     /// <see cref="SegmentedControl.SelectedIndex"/> and <c>ObservableObject.Set</c> — so the echo stops
-    /// on the second hop, exactly as the brush sliders do.
+    /// on the second hop, exactly as the brush fields do.
     /// </summary>
     private static Attachment BuildModeStrip(Inline root, SelectionModeState modes)
     {
-        var segmented = new SegmentedControl { SizeVariant = FontSize.Sm };
+        // Square icon segments (spec §5.2, R4): one IconButton per mode, so each segment is as wide as it is tall.
+        var segmented = new SegmentedControl
+        {
+            Name = ModeGroupName,
+            SizeVariant = FontSize.Sm,
+            Width = ModeOrder.Length * EditorMetrics.IconButton,
+            Height = EditorMetrics.IconButton,
+        };
         foreach (var mode in ModeOrder)
-            segmented.AddItem(NameOf(mode));
+            segmented.AddItem("", IconFor(mode), NameOf(mode));
         segmented.SelectedIndex = Array.IndexOf(ModeOrder, modes.Mode);
         segmented.SelectionChanged += index =>
         {
@@ -622,8 +733,7 @@ public static class ToolOptionsBarView
         }
 
         modes.PropertyChanged += OnModesChanged;
-
-        AddLabelled(root, "Mode", segmented);
+        root.Add(segmented);
 
         return new Attachment(() => modes.PropertyChanged -= OnModesChanged);
     }
@@ -648,7 +758,7 @@ public static class ToolOptionsBarView
     {
         var segmented = new SegmentedControl { SizeVariant = FontSize.Sm };
         foreach (var mode in ViewModeOrder)
-            segmented.AddItem(NameOf(mode));
+            segmented.AddItem(NameOf(mode), IconFor(mode));
         segmented.SelectedIndex = Array.IndexOf(ViewModeOrder, workspace.ViewMode);
         segmented.SelectionChanged += index =>
         {
@@ -666,16 +776,56 @@ public static class ToolOptionsBarView
             Variant = ButtonVariant.Primary,
             Command = new RelayCommand(() => invoke(CommandId.CommitDevelop)),
         };
+        EditorTooltips.Command(reset, CommandId.ResetDevelop, DevelopResetText);
+        EditorTooltips.Command(commit, CommandId.CommitDevelop, DevelopCommitText);
+
+        // Develop's compare layout (spec §5.2, §6.5): the edit alone, a split, or two panes. Written straight to the
+        // document because the layout is the document's own display state; no command stands behind it.
+        var compare = new SegmentedControl { Name = CompareViewName, SizeVariant = FontSize.Sm };
+        foreach (var view in CompareViewOrder)
+            compare.AddItem("", IconFor(view), NameOf(view));
+        compare.SelectedIndex = Array.IndexOf(CompareViewOrder, workspace.CompareView);
+        compare.SelectionChanged += index =>
+        {
+            if (index >= 0 && index < CompareViewOrder.Length)
+                workspace.CompareView = CompareViewOrder[index];
+        };
+
+        // Spec §5.2's clipping overlay toggle, the strip's way to the state O and the histogram triangles flip. Written
+        // straight to the document like the compare layout: DevelopSessionCoordinator carries the flag to the canvas.
+        var overlay = new Toggle
+        {
+            Name = ClippingOverlayToggleName,
+            Icon = IconKind.TriangleAlert,
+            IconSize = EditorMetrics.Glyph,
+            Width = EditorMetrics.IconButton,
+            Height = EditorMetrics.IconButton,
+            IsOn = workspace.ClippingOverlay,
+        };
+        overlay.IsOnChanged += on => workspace.ClippingOverlay = on;
+        EditorTooltips.Command(overlay, CommandId.ToggleClippingOverlay, ClippingOverlayText);
 
         void ShowDevelopActions()
         {
             bool developing = workspace.ViewMode == DocumentViewMode.Develop;
+            overlay.Visible = developing;
+            compare.Visible = developing;
             reset.Visible = developing;
             commit.Visible = developing;
         }
 
         void OnWorkspaceChanged(object? sender, PropertyChangedEventArgs e)
         {
+            if (e.PropertyName == nameof(EditorDocument.ClippingOverlay))
+            {
+                overlay.IsOn = workspace.ClippingOverlay;
+                return;
+            }
+            if (e.PropertyName == nameof(EditorDocument.CompareView))
+            {
+                compare.SelectedIndex = Array.IndexOf(CompareViewOrder, workspace.CompareView);
+                return;
+            }
             if (e.PropertyName != nameof(EditorDocument.ViewMode))
                 return;
             segmented.SelectedIndex = Array.IndexOf(ViewModeOrder, workspace.ViewMode);
@@ -684,6 +834,8 @@ public static class ToolOptionsBarView
 
         ShowDevelopActions();
         workspace.PropertyChanged += OnWorkspaceChanged;
+        root.Add(overlay);
+        root.Add(compare);
         root.Add(reset);
         root.Add(commit);
         root.Add(segmented);
@@ -698,6 +850,40 @@ public static class ToolOptionsBarView
     /// </summary>
     internal const string ViewSwitcherGroupName = "viewSwitcher";
 
+    /// <summary>The Develop compare layout's segmented group, named so a test can tell it from the view switch.</summary>
+    internal const string CompareViewName = "compareView";
+
+    internal const string ClippingOverlayToggleName = "clippingOverlay";
+
+    internal const string ClippingOverlayText = "Clipping Overlay";
+
+    private static readonly DevelopCompareView[] CompareViewOrder =
+    [
+        DevelopCompareView.Single,
+        DevelopCompareView.Split,
+        DevelopCompareView.SideBySide,
+    ];
+
+    private static string NameOf(DevelopCompareView view) =>
+        view switch
+        {
+            DevelopCompareView.Single => "Single view",
+            DevelopCompareView.Split => "Split before and after",
+            DevelopCompareView.SideBySide => "Before and after side by side",
+            _ => view.ToString(),
+        };
+
+    private static IconKind IconFor(DevelopCompareView view) =>
+        view switch
+        {
+            DevelopCompareView.Split => IconKind.SquareSplitHorizontal,
+            DevelopCompareView.SideBySide => IconKind.Columns2,
+            _ => IconKind.Square,
+        };
+
+    /// <summary>The selection combine modes' segmented group, named so a test can tell it from the view switch.</summary>
+    internal const string ModeGroupName = "opt:Mode";
+
     internal const string OptionsStripName = "options-strip";
 
     internal const string DevelopResetText = "Reset";
@@ -708,10 +894,13 @@ public static class ToolOptionsBarView
     private static string NameOf(DocumentViewMode mode) =>
         mode switch
         {
-            DocumentViewMode.Layers => "Layers",
+            DocumentViewMode.Layers => "Edit",
             DocumentViewMode.Develop => "Develop",
             _ => mode.ToString(),
         };
+
+    private static IconKind IconFor(DocumentViewMode mode) =>
+        mode == DocumentViewMode.Develop ? IconKind.Aperture : IconKind.Layers;
 
     private static CommandId CommandFor(DocumentViewMode mode) =>
         mode == DocumentViewMode.Develop ? CommandId.EnterDevelop : CommandId.ExitDevelop;
@@ -727,17 +916,26 @@ public static class ToolOptionsBarView
     private static string NameOf(SelectionCombineMode mode) =>
         mode switch
         {
-            SelectionCombineMode.Replace => "New",
-            SelectionCombineMode.Add => "Add",
-            SelectionCombineMode.Subtract => "Subtract",
-            SelectionCombineMode.Intersect => "Intersect",
+            SelectionCombineMode.Replace => "New selection",
+            SelectionCombineMode.Add => "Add to selection",
+            SelectionCombineMode.Subtract => "Subtract from selection",
+            SelectionCombineMode.Intersect => "Intersect with selection",
             _ => mode.ToString(),
         };
 
-    /// <summary>FR-SEL-03's three parameters, bound the same two ways the brush sliders are.</summary>
+    private static IconKind IconFor(SelectionCombineMode mode) =>
+        mode switch
+        {
+            SelectionCombineMode.Add => IconKind.SquaresUnite,
+            SelectionCombineMode.Subtract => IconKind.SquaresSubtract,
+            SelectionCombineMode.Intersect => IconKind.SquaresIntersect,
+            _ => IconKind.Square,
+        };
+
+    /// <summary>FR-SEL-03's three parameters, bound the same two ways the brush fields are.</summary>
     private static Attachment BuildWandStrip(Inline root, WandOptionsViewModel wand)
     {
-        var tolerance = AddSlider(
+        var tolerance = AddScrub(
             root,
             "Tolerance",
             WandOptionsViewModel.MinTolerance,
@@ -770,13 +968,36 @@ public static class ToolOptionsBarView
         return new Attachment(() => wand.PropertyChanged -= OnWandPropertyChanged);
     }
 
+    /// <summary>The corner radius, in the same pixel field the Shapes tool uses for its own.</summary>
+    private static Attachment BuildRoundedMarqueeStrip(Inline root, RoundedMarqueeOptionsViewModel rounded)
+    {
+        var radius = AddNumber(
+            root,
+            "Radius",
+            rounded.Radius,
+            v => rounded.Radius = v,
+            ValueFormat.Pixels,
+            RoundedMarqueeOptionsViewModel.MinRadius,
+            RoundedMarqueeOptionsViewModel.MaxRadius
+        );
+
+        void OnRoundedPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(RoundedMarqueeOptionsViewModel.Radius))
+                radius.Value = rounded.Radius;
+        }
+
+        rounded.PropertyChanged += OnRoundedPropertyChanged;
+        return new Attachment(() => rounded.PropertyChanged -= OnRoundedPropertyChanged);
+    }
+
     /// <summary>
     /// The paint bucket's strip. Nearly the wand's, because the bucket's region IS the wand's — the
     /// differences are an anti-alias toggle and an opacity, neither of which a selection has a use for.
     /// </summary>
     private static Attachment BuildBucketStrip(Inline root, BucketOptionsViewModel bucket)
     {
-        var tolerance = AddSlider(
+        var tolerance = AddScrub(
             root,
             "Tolerance",
             BucketOptionsViewModel.MinTolerance,
@@ -786,7 +1007,7 @@ public static class ToolOptionsBarView
             v => bucket.Tolerance = (int)Math.Round(v),
             ValueFormat.Plain
         );
-        var opacity = AddSlider(
+        var opacity = AddScrub(
             root,
             "Opacity",
             0,
@@ -827,6 +1048,136 @@ public static class ToolOptionsBarView
         return new Attachment(() => bucket.PropertyChanged -= OnChanged);
     }
 
+    private static readonly ShapeKind[] ShapeKindOrder = [ShapeKind.Rectangle, ShapeKind.Ellipse, ShapeKind.Line];
+
+    /// <summary>
+    /// FR-TXT-07's options, bound the same two ways the brush fields are. The corner radius shows only for a
+    /// rectangle, the one kind it changes, and its divider goes with it so Ellipse and Line do not end on one.
+    /// </summary>
+    private static Attachment BuildShapesStrip(Inline root, ShapeOptionsViewModel shapes)
+    {
+        var kind = new SegmentedControl { SizeVariant = FontSize.Sm };
+        foreach (var value in ShapeKindOrder)
+            kind.AddItem(value.ToString());
+        kind.SelectedIndex = Array.IndexOf(ShapeKindOrder, shapes.Kind);
+        kind.SelectionChanged += index =>
+        {
+            if (index >= 0 && index < ShapeKindOrder.Length)
+                shapes.Kind = ShapeKindOrder[index];
+        };
+        AddLabelled(root, "Shape", kind);
+        AddSeparator(root);
+
+        var (hasFill, fill) = AddSwitchedColor(
+            root,
+            "Fill",
+            shapes.HasFill,
+            shapes.Fill,
+            v => shapes.HasFill = v,
+            c => shapes.Fill = c
+        );
+        var (hasStroke, stroke) = AddSwitchedColor(
+            root,
+            "Stroke",
+            shapes.HasStroke,
+            shapes.Stroke,
+            v => shapes.HasStroke = v,
+            c => shapes.Stroke = c
+        );
+        var strokeWidth = AddNumber(
+            root,
+            "Stroke width",
+            shapes.StrokeWidth,
+            v => shapes.StrokeWidth = v,
+            new ValueFormat("px", 1),
+            ShapeOptionsViewModel.MinStrokeWidth,
+            ShapeOptionsViewModel.MaxStrokeWidth
+        );
+
+        var radiusDivider = NewSeparator();
+        root.Add(radiusDivider);
+        var radius = AddNumber(
+            root,
+            "Corner radius",
+            shapes.CornerRadius,
+            v => shapes.CornerRadius = v,
+            ValueFormat.Pixels,
+            0,
+            ShapeOptionsViewModel.MaxCornerRadius
+        );
+        var radiusGroup = radius.Parent!;
+        void ShowRadius()
+        {
+            radiusDivider.Visible = shapes.SupportsCornerRadius;
+            radiusGroup.Visible = shapes.SupportsCornerRadius;
+        }
+        ShowRadius();
+
+        void OnShapesPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            switch (e.PropertyName)
+            {
+                case nameof(ShapeOptionsViewModel.Kind):
+                    kind.SelectedIndex = Array.IndexOf(ShapeKindOrder, shapes.Kind);
+                    ShowRadius();
+                    break;
+                case nameof(ShapeOptionsViewModel.HasFill):
+                    hasFill.IsChecked = shapes.HasFill;
+                    break;
+                case nameof(ShapeOptionsViewModel.Fill):
+                    fill.Value = ToColor(shapes.Fill);
+                    break;
+                case nameof(ShapeOptionsViewModel.HasStroke):
+                    hasStroke.IsChecked = shapes.HasStroke;
+                    break;
+                case nameof(ShapeOptionsViewModel.Stroke):
+                    stroke.Value = ToColor(shapes.Stroke);
+                    break;
+                case nameof(ShapeOptionsViewModel.StrokeWidth):
+                    strokeWidth.Value = shapes.StrokeWidth;
+                    break;
+                case nameof(ShapeOptionsViewModel.CornerRadius):
+                    radius.Value = shapes.CornerRadius;
+                    break;
+            }
+        }
+
+        shapes.PropertyChanged += OnShapesPropertyChanged;
+        return new Attachment(() => shapes.PropertyChanged -= OnShapesPropertyChanged);
+    }
+
+    /// <summary>
+    /// A colour that can be switched off: the check box says whether it is used, the swatch beside it picks it.
+    /// "No fill" is a real answer a color alone cannot express (<see cref="ShapeOptionsViewModel"/>'s remarks).
+    /// </summary>
+    private static (CheckBox Toggle, ColorPicker Picker) AddSwitchedColor(
+        Inline root,
+        string label,
+        bool on,
+        ColorRgba initial,
+        Action<bool> onToggled,
+        Action<ColorRgba> onPicked
+    )
+    {
+        var toggle = new CheckBox { Text = label, IsChecked = on };
+        toggle.CheckedChanged += onToggled;
+        var picker = new ColorPicker
+        {
+            ShowTrigger = true,
+            ShowAlpha = true,
+            ShowHexInput = false,
+            Value = ToColor(initial),
+            Disabled = !on,
+        };
+        toggle.CheckedChanged += v => picker.Disabled = !v;
+        picker.ValueChanged += c => onPicked(ToRgba(c));
+        var group = new Inline { Gap = GroupGap, Name = "opt:" + label };
+        group.Add(toggle);
+        group.Add(picker);
+        root.Add(group);
+        return (toggle, picker);
+    }
+
     private static readonly GradientShape[] ShapeOrder = [GradientShape.Linear, GradientShape.Radial];
 
     /// <summary>
@@ -839,11 +1190,14 @@ public static class ToolOptionsBarView
         Action<GradientOptionsViewModel>? editGradient
     )
     {
+        GradientSwatchButton? swatch = null;
+        Tooltip? swatchTip = null;
         if (editGradient is not null)
         {
-            var edit = new Button { Text = "Gradient..." };
-            edit.Click += () => editGradient(gradient);
-            AddLabelled(root, "Stops", edit);
+            swatch = new GradientSwatchButton(gradient);
+            swatch.Click += () => editGradient(gradient);
+            swatchTip = new Tooltip { Target = swatch, Text = "Edit gradient" };
+            AddLabelled(root, "Stops", swatch);
         }
 
         var shape = AddChoice(
@@ -854,7 +1208,7 @@ public static class ToolOptionsBarView
             i => gradient.Shape = ShapeOrder[Math.Clamp(i, 0, ShapeOrder.Length - 1)]
         );
         AddSeparator(root);
-        var opacity = AddSlider(
+        var opacity = AddScrub(
             root,
             "Opacity",
             0,
@@ -880,15 +1234,25 @@ public static class ToolOptionsBarView
                     break;
                 case nameof(GradientOptionsViewModel.Reverse):
                     reverse.IsChecked = gradient.Reverse;
+                    swatch?.Invalidate();
                     break;
                 case nameof(GradientOptionsViewModel.Dither):
                     dither.IsChecked = gradient.Dither;
+                    break;
+                case nameof(GradientOptionsViewModel.Authored):
+                    swatch?.Invalidate();
                     break;
             }
         }
 
         gradient.PropertyChanged += OnChanged;
-        return new Attachment(() => gradient.PropertyChanged -= OnChanged);
+        return new Attachment(() =>
+        {
+            gradient.PropertyChanged -= OnChanged;
+            // Clearing Target unhooks the tip from the discarded swatch and closes it if it is open.
+            if (swatchTip is not null)
+                swatchTip.Target = null;
+        });
     }
 
     private static readonly AspectPreset[] PresetOrder =
@@ -915,7 +1279,7 @@ public static class ToolOptionsBarView
 
     /// <summary>
     /// The crop tool's aspect preset, its custom ratio and its two mode toggles (doc 12 §Options bar),
-    /// bound the same two ways the brush sliders are. The custom width and height stay visible at every
+    /// bound the same two ways the brush fields are. The custom width and height stay visible at every
     /// preset rather than appearing only under Custom: the strip's height is pinned once, so a row that
     /// comes and goes would leave the band it vacates blank anyway, and a person setting up a custom
     /// ratio can see the numbers before choosing the preset that uses them.
@@ -1082,7 +1446,7 @@ public static class ToolOptionsBarView
     /// <summary>
     /// A labelled numeric field. <paramref name="onChanged"/> is wired AFTER the initial value is set,
     /// so building a strip cannot look like an edit; from then on the two-way echo stops on the second
-    /// hop exactly as the sliders' does, since <see cref="NumberInput.Value"/> raises nothing when the
+    /// hop exactly as the scrub fields' does, since <see cref="NumberInput.Value"/> raises nothing when the
     /// incoming value already equals its own.
     ///
     /// <para>
@@ -1100,7 +1464,7 @@ public static class ToolOptionsBarView
         ValueFormat format,
         double? min = null,
         double? max = null,
-        int width = ValueField.DefaultWidth
+        int width = StripFieldWidth
     )
     {
         var input = new ValueField(format)
@@ -1116,9 +1480,17 @@ public static class ToolOptionsBarView
     }
 
     /// <inheritdoc cref="AddNumber"/>
-    private static ComboBox AddChoice(Inline root, string label, IReadOnlyList<string> items, int initial, Action<int> onChanged)
+    private static ComboBox AddChoice(
+        Inline root,
+        string label,
+        IReadOnlyList<string> items,
+        int initial,
+        Action<int> onChanged,
+        int width = StripChoiceWidth,
+        bool showLabel = true
+    )
     {
-        var combo = new ComboBox { Width = 110 };
+        var combo = new ComboBox { Width = width };
         combo.Items.AddRange(items);
         combo.SelectedIndex = initial;
         combo.SelectionChanged += index =>
@@ -1126,47 +1498,67 @@ public static class ToolOptionsBarView
             if (index >= 0 && index < items.Count)
                 onChanged(index);
         };
-        AddLabelled(root, label, combo);
+        AddLabelled(root, label, combo, showLabel);
         return combo;
     }
 
     internal const string ToolChipName = "toolChip";
 
-    /// <summary>A slider in the strip is short: its value field carries the precision (v0.32, D72).</summary>
-    private const int StripSliderWidth = 110;
+    // The narrowest field that shows "24.0 pt" whole, and the narrowest combo that shows "Semibold". With the
+    // tighter gaps below they let the widest strips, Type and Clone Stamp, fit beside the switcher in a
+    // 1,196 px band; a narrower band still crops.
+    private const int StripFieldWidth = 56;
+    private const int StripChoiceWidth = 92;
+
+    // The narrowest combo that shows "Segoe UI" whole.
+    private const int FontChoiceWidth = 104;
+    private const StackGap StripGap = StackGap.Sm;
+    private const StackGap GroupGap = StackGap.Xs;
 
     private const int TransformFieldWidth = 84;
 
     private const int SeparatorHeight = 18;
 
-    private static Inline BuildToolChip(ToolId id)
+    private const string FreeTransformTitle = "Free Transform";
+
+    private static Inline BuildToolChip(ToolId id) => BuildToolChip(ToolRailView.IconFor(id), ToolRailView.ToolNameFor(id));
+
+    private static Inline BuildToolChip(IconKind icon, string title)
     {
         var chip = new Inline { Gap = StackGap.Xs, Name = ToolChipName };
-        chip.Add(new Icon { Kind = ToolRailView.IconFor(id), IconSize = 16 });
-        chip.Add(new Label { Text = ToolRailView.ToolNameFor(id), FontWeight = ThemeManager.Current.FontWeightBold });
+        chip.Add(new Icon { Kind = icon, IconSize = 16 });
+        chip.Add(new Label { Text = title, FontWeight = ThemeManager.Current.FontWeightBold });
         return chip;
     }
 
-    private static void AddSeparator(Inline root) =>
-        root.Add(new Divider { Orientation = Orientation.Vertical, Height = SeparatorHeight });
+    private static void AddSeparator(Inline root) => root.Add(NewSeparator());
+
+    private static Divider NewSeparator() => new() { Orientation = Orientation.Vertical, Height = SeparatorHeight };
 
     /// <summary>The label to the LEFT of its control, on one row (v0.32, D72): the mockups' <c>.opt-group</c>.</summary>
-    private static void AddLabelled(Inline root, string label, Control control)
+    private static void AddLabelled(Inline root, string label, Control control, bool showLabel = true)
     {
-        var group = new Inline { Gap = StackGap.Sm, Name = "opt:" + label };
-        group.Add(
-            new Label
-            {
-                Text = label,
-                FontSizeKind = FontSize.Sm,
-                TextColor = ThemeColor.Muted,
-            }
-        );
+        var group = new Inline { Gap = GroupGap, Name = "opt:" + label };
+        if (showLabel)
+            group.Add(
+                new Label
+                {
+                    Text = label,
+                    FontSizeKind = FontSize.Sm,
+                    TextColor = ThemeColor.Muted,
+                }
+            );
         group.Add(control);
         root.Add(group);
     }
 
-    private static Slider AddSlider(
+    /// <summary>
+    /// One scrub field where a slider and a value field used to be (spec §5.2): label inside, value as a fill,
+    /// drag to scrub, click to type. Bound the same two ways the old pair was: <see cref="NumberInput.Value"/>
+    /// raises nothing on an unchanged write, so the echo stops on the second hop. An Escaped scrub needs no
+    /// wiring of its own: the field restores its value and raises <see cref="NumberInput.ValueChanged"/>.
+    /// </summary>
+    private static ScrubField AddScrub(
         Inline root,
         string label,
         double min,
@@ -1177,40 +1569,31 @@ public static class ToolOptionsBarView
         ValueFormat format
     )
     {
-        var slider = new Slider
+        var field = new ScrubField
         {
+            Name = "opt:" + label,
+            Label = label,
+            Size = ScrubFieldSize.Sm,
+            Width = EditorMetrics.OptionScrubWidth,
+            Step1 = step,
             Min = min,
             Max = max,
-            Step = step,
+            Format = format.Format,
             Value = initial,
-            Width = StripSliderWidth,
+            SubmitConsumesEnter = true,
         };
-        slider.ValueChanged += onChanged;
-        var field = new ValueField(format)
-        {
-            Min = min,
-            Max = max,
-            Value = initial,
-        };
-        // Both setters no-op on an unchanged value, so the echo stops on the second hop.
-        slider.ValueChanged += v => field.Value = v;
-        field.ValueChanged += v => slider.Value = v;
-        var group = new Inline { Gap = StackGap.Sm, Name = "opt:" + label };
-        group.Add(
-            new Label
-            {
-                Text = label,
-                FontSizeKind = FontSize.Sm,
-                TextColor = ThemeColor.Muted,
-            }
-        );
-        group.Add(slider);
-        group.Add(field);
-        root.Add(group);
-        return slider;
+        // Text that still reads as the current value commits nothing, so a rounded display never writes its
+        // rounding back (ValueField's rule).
+        field.Parse = text => text.Trim() == format.Format(field.Value) ? field.Value : format.Parse(text);
+        field.ValueChanged += onChanged;
+        field.ScrubCompleted += (_, _) => CanvasFocus.ReturnFrom(field);
+        field.Submitted += () => CanvasFocus.ReturnFrom(field);
+        field.Cancelled += () => CanvasFocus.ReturnFrom(field);
+        root.Add(field);
+        return field;
     }
 
-    internal static int SliderCountForTest(ToolOptionsBar bar) => ControlsForTest<Slider>(bar).Count;
+    internal static int ScrubFieldCountForTest(ToolOptionsBar bar) => ControlsForTest<ScrubField>(bar).Count;
 
     internal static void SetSizeForTest(ToolOptionsBar bar, double value) => ControlsForTest<ValueField>(bar)[0].Value = value;
 

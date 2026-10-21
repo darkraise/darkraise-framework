@@ -2028,4 +2028,107 @@ public class SliderTests
         Assert.Equal(1, cancelled);
         Assert.Equal(0, completed);
     }
+
+    // ── Padding: the track paints inside the content box, so the press mapping reads the same box ──
+
+    [Theory]
+    [InlineData(Orientation.Horizontal)]
+    [InlineData(Orientation.Vertical)]
+    public void Padding_APressOnThePaintedThumb_LandsOnItsValue(Orientation orientation)
+    {
+        bool vertical = orientation == Orientation.Vertical;
+        int width = vertical ? 40 : 300;
+        int height = vertical ? 300 : 40;
+        var slider = new Slider
+        {
+            Orientation = orientation,
+            Min = 0,
+            Max = 100,
+            Step = 1,
+            Value = 25,
+            Padding = vertical ? new Padding(4, 40, 4, 20) : new Padding(40, 4, 20, 4),
+            BorderThickness = new BorderThickness(2f),
+        };
+        slider.ArrangeOverride(new Rectangle(0, 0, width, height));
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(slider, ctx, width, height);
+
+        var thumb = ctx.Rects.Where(r => r.Op == "FillEllipse").OrderBy(r => r.Sequence).Last();
+        int cx = (int)MathF.Round(thumb.X + thumb.W / 2f);
+        int cy = (int)MathF.Round(thumb.Y + thumb.H / 2f);
+        slider.Value = 0;
+
+        slider.OnMouseDown(MouseButton.Left, cx, cy);
+
+        Assert.Equal(25, slider.Value, 3);
+    }
+
+    [Theory]
+    [InlineData(Orientation.Horizontal, 64, 12)]
+    [InlineData(Orientation.Vertical, 12, 64)]
+    public void Padding_UnboundedMeasureGrowsByTheInsets(Orientation orientation, int extraWidth, int extraHeight)
+    {
+        bool vertical = orientation == Orientation.Vertical;
+        var plain = new Slider { Orientation = orientation }.MeasureOverride(new Size(int.MaxValue, int.MaxValue));
+        var padded = new Slider
+        {
+            Orientation = orientation,
+            Padding = vertical ? new Padding(4, 40, 4, 20) : new Padding(40, 4, 20, 4),
+            BorderThickness = new BorderThickness(2f),
+        }.MeasureOverride(new Size(int.MaxValue, int.MaxValue));
+
+        Assert.Equal(plain.Width + extraWidth, padded.Width);
+        Assert.Equal(plain.Height + extraHeight, padded.Height);
+    }
+
+    [Fact]
+    public void Padding_BoundedMeasureStillTakesTheOffer_AndTheMinimumGrows()
+    {
+        var slider = new Slider { Padding = new Padding(40, 4, 20, 4), BorderThickness = new BorderThickness(2f) };
+
+        Assert.Equal(300, slider.MeasureOverride(new Size(300, 40)).Width);
+        Assert.Equal(120 + 64, slider.MeasureOverride(new Size(50, 40)).Width);
+    }
+
+    [Fact]
+    public void Padding_VerticalBoundedMeasureStillTakesTheOffer_AndTheMinimumGrows()
+    {
+        var slider = new Slider
+        {
+            Orientation = Orientation.Vertical,
+            Padding = new Padding(4, 40, 4, 20),
+            BorderThickness = new BorderThickness(2f),
+        };
+
+        Assert.Equal(300, slider.MeasureOverride(new Size(40, 300)).Height);
+        Assert.Equal(96 + 64, slider.MeasureOverride(new Size(40, 50)).Height);
+    }
+
+    [Fact]
+    public void Padding_TheVerticalRulerReserveReadsTheContentLength()
+    {
+        // Both sliders have a 30 px content length, so the same labels render and the same ruler is reserved.
+        var plain = new Slider
+        {
+            Orientation = Orientation.Vertical,
+            Min = 0,
+            Max = 10,
+            Step = 2.5,
+            ShowTickLabels = true,
+            Height = 30,
+        }.MeasureOverride(new Size(400, 400));
+        var padded = new Slider
+        {
+            Orientation = Orientation.Vertical,
+            Min = 0,
+            Max = 10,
+            Step = 2.5,
+            ShowTickLabels = true,
+            Height = 94,
+            Padding = new Padding(4, 40, 4, 20),
+            BorderThickness = new BorderThickness(2f),
+        }.MeasureOverride(new Size(400, 400));
+
+        Assert.Equal(plain.Width + 12, padded.Width); // 4 + 4 + 2 * 2
+    }
 }

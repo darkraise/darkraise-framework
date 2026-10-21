@@ -1,5 +1,5 @@
-using System.Text;
 using System.Diagnostics;
+using System.Text;
 using Darkraise.Crawling;
 using Darkraise.Crawling.Internal;
 using Darkraise.Crawling.Models;
@@ -27,8 +27,12 @@ public sealed partial class CrawlClientTests
     [Fact]
     public async Task FetchAsync_ReturnsRobotsDisallowedWithoutOpeningTheDocument()
     {
-        var transport = new RecordingTransport()
-            .Add("https://isach.info/robots.txt", 200, "text/plain", "User-agent: *\nDisallow: /search/");
+        var transport = new RecordingTransport().Add(
+            "https://isach.info/robots.txt",
+            200,
+            "text/plain",
+            "User-agent: *\nDisallow: /search/"
+        );
         var client = new CrawlClient(transport, TimeProvider.System);
 
         var result = await client.FetchAsync(SearchRequest(), Policy());
@@ -94,7 +98,10 @@ public sealed partial class CrawlClientTests
         var elapsed = Stopwatch.StartNew();
         await client.FetchAsync(SearchRequest("second"), policy);
 
-        Assert.True(elapsed.Elapsed >= TimeSpan.FromMilliseconds(85), $"The second request was delayed only {elapsed.Elapsed.TotalMilliseconds:N0} ms.");
+        Assert.True(
+            elapsed.Elapsed >= TimeSpan.FromMilliseconds(85),
+            $"The second request was delayed only {elapsed.Elapsed.TotalMilliseconds:N0} ms."
+        );
     }
 
     [Fact]
@@ -128,14 +135,23 @@ public sealed partial class CrawlClientTests
         if (robotsBody)
             transport.AddStream("https://deadline.example/robots.txt", 200, "text/plain", body);
         else
-            transport.Add("https://deadline.example/robots.txt", 200, "text/plain", "User-agent: *\nAllow: /\n")
+            transport
+                .Add("https://deadline.example/robots.txt", 200, "text/plain", "User-agent: *\nAllow: /\n")
                 .AddStream("https://deadline.example/first", 200, "text/html", body);
         transport.Add("https://deadline.example/second", 200, "text/html", "<html>second</html>");
         var client = new CrawlClient(transport);
-        var policy = CrawlPolicy.Create(["deadline.example"], "DeadlineTest/1.0",
-            requestTimeout: TimeSpan.FromMilliseconds(250), minimumHostInterval: TimeSpan.Zero);
+        var policy = CrawlPolicy.Create(
+            ["deadline.example"],
+            "DeadlineTest/1.0",
+            requestTimeout: TimeSpan.FromMilliseconds(250),
+            minimumHostInterval: TimeSpan.Zero
+        );
         using var safety = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        var fetch = client.FetchAsync(new CrawlRequest("first", new Uri("https://deadline.example/first"), CrawlExpectedContent.Html), policy, safety.Token);
+        var fetch = client.FetchAsync(
+            new CrawlRequest("first", new Uri("https://deadline.example/first"), CrawlExpectedContent.Html),
+            policy,
+            safety.Token
+        );
         Task<CrawlFetchResult>? nextFetch = null;
         try
         {
@@ -144,7 +160,11 @@ public sealed partial class CrawlClientTests
             Assert.Null(result.Body);
             if (!robotsBody)
             {
-                nextFetch = client.FetchAsync(new CrawlRequest("second", new Uri("https://deadline.example/second"), CrawlExpectedContent.Html), policy, safety.Token);
+                nextFetch = client.FetchAsync(
+                    new CrawlRequest("second", new Uri("https://deadline.example/second"), CrawlExpectedContent.Html),
+                    policy,
+                    safety.Token
+                );
                 var next = await nextFetch.WaitAsync(TimeSpan.FromSeconds(1));
                 Assert.Equal("<html>second</html>", next.Body);
             }
@@ -153,11 +173,17 @@ public sealed partial class CrawlClientTests
         {
             body.Release();
             await safety.CancelAsync();
-            try { await fetch.WaitAsync(TimeSpan.FromSeconds(1)); }
+            try
+            {
+                await fetch.WaitAsync(TimeSpan.FromSeconds(1));
+            }
             catch (OperationCanceledException) { }
             if (nextFetch is not null)
             {
-                try { await nextFetch.WaitAsync(TimeSpan.FromSeconds(1)); }
+                try
+                {
+                    await nextFetch.WaitAsync(TimeSpan.FromSeconds(1));
+                }
                 catch (OperationCanceledException) { }
             }
             body.Dispose();
@@ -174,12 +200,17 @@ public sealed partial class CrawlClientTests
         if (robotsBody)
             transport.AddStream("https://cancel.example/robots.txt", 200, "text/plain", body);
         else
-            transport.Add("https://cancel.example/robots.txt", 200, "text/plain", "User-agent: *\nAllow: /\n")
+            transport
+                .Add("https://cancel.example/robots.txt", 200, "text/plain", "User-agent: *\nAllow: /\n")
                 .AddStream("https://cancel.example/document", 200, "text/html", body);
         var client = new CrawlClient(transport);
         var policy = CrawlPolicy.Create(["cancel.example"], "DeadlineTest/1.0", minimumHostInterval: TimeSpan.Zero);
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        var fetch = client.FetchAsync(new CrawlRequest("document", new Uri("https://cancel.example/document"), CrawlExpectedContent.Html), policy, cancellation.Token);
+        var fetch = client.FetchAsync(
+            new CrawlRequest("document", new Uri("https://cancel.example/document"), CrawlExpectedContent.Html),
+            policy,
+            cancellation.Token
+        );
         try
         {
             await body.ReadStarted.Task.WaitAsync(TimeSpan.FromSeconds(1));
@@ -190,7 +221,10 @@ public sealed partial class CrawlClientTests
         {
             body.Release();
             await cancellation.CancelAsync();
-            try { await fetch.WaitAsync(TimeSpan.FromSeconds(1)); }
+            try
+            {
+                await fetch.WaitAsync(TimeSpan.FromSeconds(1));
+            }
             catch (OperationCanceledException) { }
             await body.Disposed.Task.WaitAsync(TimeSpan.FromSeconds(1));
         }
@@ -205,13 +239,26 @@ public sealed partial class CrawlClientTests
             .Add("https://limits.example/large", 200, "text/html", "too large")
             .Add("https://limits.example/second", 200, "text/html", "ok");
         var client = new CrawlClient(transport);
-        var policy = CrawlPolicy.Create(["limits.example"], "DeadlineTest/1.0", maxBodyBytes: 3,
-            requestTimeout: TimeSpan.FromSeconds(1), minimumHostInterval: TimeSpan.Zero);
+        var policy = CrawlPolicy.Create(
+            ["limits.example"],
+            "DeadlineTest/1.0",
+            maxBodyBytes: 3,
+            requestTimeout: TimeSpan.FromSeconds(1),
+            minimumHostInterval: TimeSpan.Zero
+        );
         using var safety = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-        var first = await client.FetchAsync(new CrawlRequest("first", new Uri("https://limits.example/first"), CrawlExpectedContent.Html), policy, safety.Token);
+        var first = await client.FetchAsync(
+            new CrawlRequest("first", new Uri("https://limits.example/first"), CrawlExpectedContent.Html),
+            policy,
+            safety.Token
+        );
         Assert.Equal(CrawlFailureCode.BodyLimitExceeded, first.FailureCode);
         Assert.Null(first.Body);
-        var second = await client.FetchAsync(new CrawlRequest("second", new Uri("https://limits.example/second"), CrawlExpectedContent.Html), policy, safety.Token);
+        var second = await client.FetchAsync(
+            new CrawlRequest("second", new Uri("https://limits.example/second"), CrawlExpectedContent.Html),
+            policy,
+            safety.Token
+        );
         Assert.True(second.IsSuccess);
         Assert.Equal("ok", second.Body);
     }
@@ -221,52 +268,89 @@ public sealed partial class CrawlClientTests
     {
         var opened = new List<string>();
         var redirectDisposed = false;
-        var transport = new DelegateTransport((uri, token) =>
-        {
-            opened.Add(uri.AbsoluteUri);
-            if (uri.AbsoluteUri == "https://redirect.example/robots.txt")
-                Assert.True(redirectDisposed);
-            var redirect = uri.AbsoluteUri == "http://redirect.example/document";
-            var response = new CrawlTransportResponse(uri, redirect ? 302 : 200,
-                uri.AbsolutePath == "/robots.txt" ? "text/plain" : "text/html",
-                new MemoryStream(Encoding.UTF8.GetBytes(uri.AbsolutePath == "/robots.txt" ? "User-agent: *\nAllow: /" : "final content")),
-                redirect ? new Dictionary<string, IReadOnlyList<string>> { ["Location"] = ["https://redirect.example/document"] } : new Dictionary<string, IReadOnlyList<string>>(),
-                disposableOwner: redirect ? new CallbackOwner(() => redirectDisposed = true) : null);
-            return Task.FromResult(response);
-        });
+        var transport = new DelegateTransport(
+            (uri, token) =>
+            {
+                opened.Add(uri.AbsoluteUri);
+                if (uri.AbsoluteUri == "https://redirect.example/robots.txt")
+                    Assert.True(redirectDisposed);
+                var redirect = uri.AbsoluteUri == "http://redirect.example/document";
+                var response = new CrawlTransportResponse(
+                    uri,
+                    redirect ? 302 : 200,
+                    uri.AbsolutePath == "/robots.txt" ? "text/plain" : "text/html",
+                    new MemoryStream(
+                        Encoding.UTF8.GetBytes(uri.AbsolutePath == "/robots.txt" ? "User-agent: *\nAllow: /" : "final content")
+                    ),
+                    redirect
+                        ? new Dictionary<string, IReadOnlyList<string>> { ["Location"] = ["https://redirect.example/document"] }
+                        : new Dictionary<string, IReadOnlyList<string>>(),
+                    disposableOwner: redirect ? new CallbackOwner(() => redirectDisposed = true) : null
+                );
+                return Task.FromResult(response);
+            }
+        );
         var client = new CrawlClient(transport);
-        var policy = CrawlPolicy.Create(["redirect.example"], "RedirectTest/1.0", allowHttp: true, minimumHostInterval: TimeSpan.Zero);
+        var policy = CrawlPolicy.Create(
+            ["redirect.example"],
+            "RedirectTest/1.0",
+            allowHttp: true,
+            minimumHostInterval: TimeSpan.Zero
+        );
         using var safety = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-        var fetch = client.FetchAsync(new CrawlRequest("redirect", new Uri("http://redirect.example/document"), CrawlExpectedContent.Html), policy, safety.Token);
+        var fetch = client.FetchAsync(
+            new CrawlRequest("redirect", new Uri("http://redirect.example/document"), CrawlExpectedContent.Html),
+            policy,
+            safety.Token
+        );
         try
         {
             var result = await fetch.WaitAsync(TimeSpan.FromSeconds(3));
             Assert.True(result.IsSuccess);
             Assert.Equal("final content", result.Body);
-            var next = await client.FetchAsync(new CrawlRequest("next", new Uri("https://redirect.example/next"), CrawlExpectedContent.Html), policy, safety.Token);
+            var next = await client.FetchAsync(
+                new CrawlRequest("next", new Uri("https://redirect.example/next"), CrawlExpectedContent.Html),
+                policy,
+                safety.Token
+            );
             Assert.Equal("final content", next.Body);
-            Assert.Equal([
-                "http://redirect.example/robots.txt", "http://redirect.example/document",
-                "https://redirect.example/robots.txt", "https://redirect.example/document", "https://redirect.example/next"
-            ], opened);
+            Assert.Equal(
+                [
+                    "http://redirect.example/robots.txt",
+                    "http://redirect.example/document",
+                    "https://redirect.example/robots.txt",
+                    "https://redirect.example/document",
+                    "https://redirect.example/next",
+                ],
+                opened
+            );
         }
         finally
         {
             await safety.CancelAsync();
-            try { await fetch.WaitAsync(TimeSpan.FromSeconds(1)); }
+            try
+            {
+                await fetch.WaitAsync(TimeSpan.FromSeconds(1));
+            }
             catch (OperationCanceledException) { }
         }
     }
 
     private sealed class DelegateTransport(Func<Uri, CancellationToken, Task<CrawlTransportResponse>> open) : ICrawlTransport
     {
-        public Task<CrawlTransportResponse> OpenAsync(Uri uri, string userAgent, TimeSpan timeout, CancellationToken cancellationToken) => open(uri, cancellationToken);
+        public Task<CrawlTransportResponse> OpenAsync(
+            Uri uri,
+            string userAgent,
+            TimeSpan timeout,
+            CancellationToken cancellationToken
+        ) => open(uri, cancellationToken);
     }
 
     private sealed class CallbackOwner(Action dispose) : IDisposable
     {
         public void Dispose() => dispose();
     }
+
     [Theory]
     [InlineData(false, "stream")]
     [InlineData(true, "stream")]
@@ -286,12 +370,31 @@ public sealed partial class CrawlClientTests
         var ownerCount = 0;
         var asyncOwnerCount = 0;
         var releaseCount = 0;
-        var response = new CrawlTransportResponse(new Uri("https://cleanup.example/"), 200, "text/html", stream,
+        var response = new CrawlTransportResponse(
+            new Uri("https://cleanup.example/"),
+            200,
+            "text/html",
+            stream,
             new Dictionary<string, IReadOnlyList<string>>(),
-            new CallbackOwner(() => { ownerCount++; if (failure is "owner" or "all") throw failure == "all" ? secondary : original; }),
-            new AsyncCallbackOwner(() => { asyncOwnerCount++; if (failure is "async-owner" or "all") throw failure == "all" ? secondary : original; }));
+            new CallbackOwner(() =>
+            {
+                ownerCount++;
+                if (failure is "owner" or "all")
+                    throw failure == "all" ? secondary : original;
+            }),
+            new AsyncCallbackOwner(() =>
+            {
+                asyncOwnerCount++;
+                if (failure is "async-owner" or "all")
+                    throw failure == "all" ? secondary : original;
+            })
+        );
         using var deadline = new CancellationTokenSource();
-        using var registration = deadline.Token.Register(() => { if (failure == "cancellation") throw original; });
+        using var registration = deadline.Token.Register(() =>
+        {
+            if (failure == "cancellation")
+                throw original;
+        });
         response.AttachDeadline(deadline);
         response.AttachDisposeAction(() => releaseCount++);
 
@@ -319,22 +422,46 @@ public sealed partial class CrawlClientTests
     {
         var stream = new DisposalStream(failure == "stream" ? new IOException("Stream disposal failed.") : null);
         var ownerCount = 0;
-        var transport = new DelegateTransport((uri, token) =>
-        {
-            if (failure == "cancellation" && uri.AbsolutePath == "/first")
-                token.Register(() => throw new IOException("Cancellation callback failed."));
-            return Task.FromResult(new CrawlTransportResponse(uri, 200,
-            uri.AbsolutePath == "/robots.txt" ? "text/plain" : "text/html",
-            uri.AbsolutePath == "/first" ? stream : new MemoryStream(Encoding.UTF8.GetBytes(uri.AbsolutePath == "/robots.txt" ? "User-agent: *\nAllow: /" : "healthy")),
-            new Dictionary<string, IReadOnlyList<string>>(),
-            new CallbackOwner(() => { ownerCount++; if (failure == "owner" && uri.AbsolutePath == "/first") throw new IOException("Owner failed."); })));
-        });
+        var transport = new DelegateTransport(
+            (uri, token) =>
+            {
+                if (failure == "cancellation" && uri.AbsolutePath == "/first")
+                    token.Register(() => throw new IOException("Cancellation callback failed."));
+                return Task.FromResult(
+                    new CrawlTransportResponse(
+                        uri,
+                        200,
+                        uri.AbsolutePath == "/robots.txt" ? "text/plain" : "text/html",
+                        uri.AbsolutePath == "/first"
+                            ? stream
+                            : new MemoryStream(
+                                Encoding.UTF8.GetBytes(uri.AbsolutePath == "/robots.txt" ? "User-agent: *\nAllow: /" : "healthy")
+                            ),
+                        new Dictionary<string, IReadOnlyList<string>>(),
+                        new CallbackOwner(() =>
+                        {
+                            ownerCount++;
+                            if (failure == "owner" && uri.AbsolutePath == "/first")
+                                throw new IOException("Owner failed.");
+                        })
+                    )
+                );
+            }
+        );
         var client = new CrawlClient(transport);
         var policy = CrawlPolicy.Create(["cleanup.example"], "CleanupTest/1.0", minimumHostInterval: TimeSpan.Zero);
         using var safety = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-        var first = await client.FetchAsync(new CrawlRequest("first", new Uri("https://cleanup.example/first"), CrawlExpectedContent.Html), policy, safety.Token);
+        var first = await client.FetchAsync(
+            new CrawlRequest("first", new Uri("https://cleanup.example/first"), CrawlExpectedContent.Html),
+            policy,
+            safety.Token
+        );
         Assert.Equal(CrawlFailureCode.TransportFailure, first.FailureCode);
-        var next = await client.FetchAsync(new CrawlRequest("next", new Uri("https://cleanup.example/next"), CrawlExpectedContent.Html), policy, safety.Token);
+        var next = await client.FetchAsync(
+            new CrawlRequest("next", new Uri("https://cleanup.example/next"), CrawlExpectedContent.Html),
+            policy,
+            safety.Token
+        );
         Assert.Equal("healthy", next.Body);
         Assert.Equal(3, ownerCount);
         Assert.Equal(1, stream.DisposeCount);
@@ -342,7 +469,11 @@ public sealed partial class CrawlClientTests
 
     private sealed class AsyncCallbackOwner(Action dispose) : IAsyncDisposable
     {
-        public ValueTask DisposeAsync() { dispose(); return ValueTask.CompletedTask; }
+        public ValueTask DisposeAsync()
+        {
+            dispose();
+            return ValueTask.CompletedTask;
+        }
     }
 
     private sealed class DisposalStream(Exception? failure) : MemoryStream(Encoding.UTF8.GetBytes("content"))
@@ -357,9 +488,8 @@ public sealed partial class CrawlClientTests
             if (disposing && failure is not null)
                 throw failure;
         }
-
-
     }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
@@ -368,15 +498,30 @@ public sealed partial class CrawlClientTests
     public async Task FetchAsync_ReadFailureSurvivesCleanupFailure(bool robotsBody, bool callerCancelled)
     {
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-        var original = callerCancelled ? (Exception)new OperationCanceledException(cancellation.Token) : new IOException("Original read failure.");
+        var original = callerCancelled
+            ? (Exception)new OperationCanceledException(cancellation.Token)
+            : new IOException("Original read failure.");
         var body = new ReadAndDisposeFailureStream(original, callerCancelled ? cancellation.Cancel : null);
-        var transport = new DelegateTransport((uri, token) => Task.FromResult(new CrawlTransportResponse(uri, 200,
-            uri.AbsolutePath == "/robots.txt" ? "text/plain" : "text/html",
-            (uri.AbsolutePath == "/robots.txt") == robotsBody ? body : new MemoryStream(Encoding.UTF8.GetBytes("User-agent: *\nAllow: /")),
-            new Dictionary<string, IReadOnlyList<string>>())));
+        var transport = new DelegateTransport(
+            (uri, token) =>
+                Task.FromResult(
+                    new CrawlTransportResponse(
+                        uri,
+                        200,
+                        uri.AbsolutePath == "/robots.txt" ? "text/plain" : "text/html",
+                        (uri.AbsolutePath == "/robots.txt") == robotsBody
+                            ? body
+                            : new MemoryStream(Encoding.UTF8.GetBytes("User-agent: *\nAllow: /")),
+                        new Dictionary<string, IReadOnlyList<string>>()
+                    )
+                )
+        );
         var client = new CrawlClient(transport);
-        var fetch = client.FetchAsync(new CrawlRequest("read", new Uri("https://read.example/document"), CrawlExpectedContent.Html),
-            CrawlPolicy.Create(["read.example"], "ReadTest/1.0", minimumHostInterval: TimeSpan.Zero), cancellation.Token);
+        var fetch = client.FetchAsync(
+            new CrawlRequest("read", new Uri("https://read.example/document"), CrawlExpectedContent.Html),
+            CrawlPolicy.Create(["read.example"], "ReadTest/1.0", minimumHostInterval: TimeSpan.Zero),
+            cancellation.Token
+        );
         if (callerCancelled)
             Assert.Same(original, await Record.ExceptionAsync(() => fetch));
         else
@@ -387,17 +532,24 @@ public sealed partial class CrawlClientTests
     private sealed class ReadAndDisposeFailureStream(Exception failure, Action? beforeRead) : MemoryStream
     {
         public int DisposeCount { get; private set; }
+
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
             beforeRead?.Invoke();
             return ValueTask.FromException<int>(failure);
         }
+
         protected override void Dispose(bool disposing)
         {
             base.Dispose(disposing);
-            if (disposing) { DisposeCount++; throw new InvalidOperationException("Secondary cleanup failure."); }
+            if (disposing)
+            {
+                DisposeCount++;
+                throw new InvalidOperationException("Secondary cleanup failure.");
+            }
         }
     }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -405,11 +557,16 @@ public sealed partial class CrawlClientTests
     {
         var body = new BlockingReadStream("User-agent: *\nAllow: /");
         var robotsCalls = 0;
-        var transport = new DelegateTransport((uri, token) =>
-        {
-            if (uri.AbsolutePath == "/robots.txt") Interlocked.Increment(ref robotsCalls);
-            return Task.FromResult(Response(uri, uri.AbsolutePath == "/robots.txt" ? body : new MemoryStream(Encoding.UTF8.GetBytes("healthy"))));
-        });
+        var transport = new DelegateTransport(
+            (uri, token) =>
+            {
+                if (uri.AbsolutePath == "/robots.txt")
+                    Interlocked.Increment(ref robotsCalls);
+                return Task.FromResult(
+                    Response(uri, uri.AbsolutePath == "/robots.txt" ? body : new MemoryStream(Encoding.UTF8.GetBytes("healthy")))
+                );
+            }
+        );
         var client = new CrawlClient(transport);
         var policy = RobotsPolicy();
         using var firstCancellation = new CancellationTokenSource(TimeSpan.FromSeconds(4));
@@ -419,7 +576,8 @@ public sealed partial class CrawlClientTests
         try
         {
             await body.ReadStarted.Task.WaitAsync(TimeSpan.FromSeconds(1));
-            if (secondAlreadyWaiting) second = client.FetchAsync(RobotsRequest("second"), policy, safety.Token);
+            if (secondAlreadyWaiting)
+                second = client.FetchAsync(RobotsRequest("second"), policy, safety.Token);
             await firstCancellation.CancelAsync();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first.WaitAsync(TimeSpan.FromSeconds(1)));
             second ??= client.FetchAsync(RobotsRequest("second"), policy, safety.Token);
@@ -449,19 +607,28 @@ public sealed partial class CrawlClientTests
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var calls = 0;
-        var transport = new DelegateTransport(async (uri, token) =>
-        {
-            if (uri.AbsolutePath == "/robots.txt" && Interlocked.Increment(ref calls) == 1)
+        var transport = new DelegateTransport(
+            async (uri, token) =>
             {
-                started.TrySetResult();
-                await release.Task.WaitAsync(token);
-                if (failure == "fault") throw new IOException("First robots failed.");
-                if (failure == "cancelled") throw new OperationCanceledException("First robots cancelled.");
-                return new CrawlTransportResponse(uri, failure == "status" ? 503 : 429, "text/plain",
-                    new MemoryStream(Encoding.UTF8.GetBytes("unavailable")), new Dictionary<string, IReadOnlyList<string>>());
+                if (uri.AbsolutePath == "/robots.txt" && Interlocked.Increment(ref calls) == 1)
+                {
+                    started.TrySetResult();
+                    await release.Task.WaitAsync(token);
+                    if (failure == "fault")
+                        throw new IOException("First robots failed.");
+                    if (failure == "cancelled")
+                        throw new OperationCanceledException("First robots cancelled.");
+                    return new CrawlTransportResponse(
+                        uri,
+                        failure == "status" ? 503 : 429,
+                        "text/plain",
+                        new MemoryStream(Encoding.UTF8.GetBytes("unavailable")),
+                        new Dictionary<string, IReadOnlyList<string>>()
+                    );
+                }
+                return Response(uri);
             }
-            return Response(uri);
-        });
+        );
         var client = new CrawlClient(transport);
         using var safety = new CancellationTokenSource(TimeSpan.FromSeconds(4));
         var first = client.FetchAsync(RobotsRequest("first"), RobotsPolicy(), safety.Token);
@@ -471,7 +638,9 @@ public sealed partial class CrawlClientTests
             await started.Task.WaitAsync(TimeSpan.FromSeconds(1));
             second = client.FetchAsync(RobotsRequest("second"), RobotsPolicy(), safety.Token);
             release.TrySetResult();
-            var expected = failure is "fault" or "cancelled" ? CrawlFailureCode.TransportFailure : CrawlFailureCode.RobotsUnavailable;
+            var expected = failure is "fault" or "cancelled"
+                ? CrawlFailureCode.TransportFailure
+                : CrawlFailureCode.RobotsUnavailable;
             Assert.Equal(expected, (await first.WaitAsync(TimeSpan.FromSeconds(1))).FailureCode);
             Assert.Equal(expected, (await second.WaitAsync(TimeSpan.FromSeconds(1))).FailureCode);
             Assert.Equal("healthy", (await client.FetchAsync(RobotsRequest("retry"), RobotsPolicy(), safety.Token)).Body);
@@ -495,21 +664,36 @@ public sealed partial class CrawlClientTests
     {
         var clock = new ManualClock();
         var robotsCalls = 0;
-        var transport = new DelegateTransport((uri, token) =>
-        {
-            if (uri.AbsolutePath != "/robots.txt" || Interlocked.Increment(ref robotsCalls) > 1)
-                return Task.FromResult(Response(uri));
-            return Task.FromResult(new CrawlTransportResponse(uri, failure == "status" ? 404 : 200,
-                failure == "mime" ? "image/png" : "text/plain",
-                new MemoryStream(Encoding.UTF8.GetBytes(failure == "body-limit" ? new string('x', 262_145) : "unavailable")),
-                new Dictionary<string, IReadOnlyList<string>>()));
-        });
+        var transport = new DelegateTransport(
+            (uri, token) =>
+            {
+                if (uri.AbsolutePath != "/robots.txt" || Interlocked.Increment(ref robotsCalls) > 1)
+                    return Task.FromResult(Response(uri));
+                return Task.FromResult(
+                    new CrawlTransportResponse(
+                        uri,
+                        failure == "status" ? 404 : 200,
+                        failure == "mime" ? "image/png" : "text/plain",
+                        new MemoryStream(
+                            Encoding.UTF8.GetBytes(failure == "body-limit" ? new string('x', 262_145) : "unavailable")
+                        ),
+                        new Dictionary<string, IReadOnlyList<string>>()
+                    )
+                );
+            }
+        );
         var client = new CrawlClient(transport, clock);
         using var safety = new CancellationTokenSource(TimeSpan.FromSeconds(4));
 
-        Assert.Equal(CrawlFailureCode.RobotsUnavailable, (await client.FetchAsync(RobotsRequest("first"), RobotsPolicy(), safety.Token)).FailureCode);
+        Assert.Equal(
+            CrawlFailureCode.RobotsUnavailable,
+            (await client.FetchAsync(RobotsRequest("first"), RobotsPolicy(), safety.Token)).FailureCode
+        );
         clock.Advance(TimeSpan.FromMinutes(59));
-        Assert.Equal(CrawlFailureCode.RobotsUnavailable, (await client.FetchAsync(RobotsRequest("second"), RobotsPolicy(), safety.Token)).FailureCode);
+        Assert.Equal(
+            CrawlFailureCode.RobotsUnavailable,
+            (await client.FetchAsync(RobotsRequest("second"), RobotsPolicy(), safety.Token)).FailureCode
+        );
         Assert.Equal(1, robotsCalls);
 
         clock.Advance(TimeSpan.FromMinutes(2));
@@ -522,14 +706,16 @@ public sealed partial class CrawlClientTests
     {
         var clock = new ManualClock();
         var documentOpened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var transport = new DelegateTransport(async (uri, token) =>
-        {
-            if (uri.AbsolutePath == "/robots.txt")
+        var transport = new DelegateTransport(
+            async (uri, token) =>
+            {
+                if (uri.AbsolutePath == "/robots.txt")
+                    return Response(uri);
+                documentOpened.TrySetResult();
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
                 return Response(uri);
-            documentOpened.TrySetResult();
-            await Task.Delay(Timeout.InfiniteTimeSpan, token);
-            return Response(uri);
-        });
+            }
+        );
         var client = new CrawlClient(transport, clock);
         using var safety = new CancellationTokenSource(TimeSpan.FromSeconds(4));
         var fetch = client.FetchAsync(RobotsRequest("stalled"), RobotsPolicy(timeoutMilliseconds: 60_000), safety.Token);
@@ -552,8 +738,14 @@ public sealed partial class CrawlClientTests
     {
         var body = new BlockingReadStream("User-agent: *\nAllow: /");
         var calls = 0;
-        var transport = new DelegateTransport((uri, token) => Task.FromResult(
-            uri.AbsolutePath == "/robots.txt" && Interlocked.Increment(ref calls) == 1 ? Response(uri, body) : Response(uri)));
+        var transport = new DelegateTransport(
+            (uri, token) =>
+                Task.FromResult(
+                    uri.AbsolutePath == "/robots.txt" && Interlocked.Increment(ref calls) == 1
+                        ? Response(uri, body)
+                        : Response(uri)
+                )
+        );
         var client = new CrawlClient(transport);
         var policy = RobotsPolicy(timeoutMilliseconds: 150);
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(4));
@@ -596,12 +788,16 @@ public sealed partial class CrawlClientTests
         var holderBody = new BlockingReadStream("holder");
         var httpsRobotsCalls = 0;
         var barrierOpened = false;
-        var transport = new DelegateTransport((uri, token) =>
-        {
-            if (uri.Scheme == "https" && uri.AbsolutePath == "/robots.txt") Interlocked.Increment(ref httpsRobotsCalls);
-            if (uri.AbsolutePath == "/barrier") barrierOpened = true;
-            return Task.FromResult(uri.AbsolutePath == "/holder" ? Response(uri, holderBody) : Response(uri));
-        });
+        var transport = new DelegateTransport(
+            (uri, token) =>
+            {
+                if (uri.Scheme == "https" && uri.AbsolutePath == "/robots.txt")
+                    Interlocked.Increment(ref httpsRobotsCalls);
+                if (uri.AbsolutePath == "/barrier")
+                    barrierOpened = true;
+                return Task.FromResult(uri.AbsolutePath == "/holder" ? Response(uri, holderBody) : Response(uri));
+            }
+        );
         var client = new CrawlClient(transport);
         using var safety = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         using var waiters = new CancellationTokenSource(TimeSpan.FromSeconds(4));
@@ -638,7 +834,9 @@ public sealed partial class CrawlClientTests
         }
         finally
         {
-            var producerObserver = first is null ? null : client.FetchAsync(RobotsRequest("cleanup"), RobotsPolicy(timeoutMilliseconds: 100), CancellationToken.None);
+            var producerObserver = first is null
+                ? null
+                : client.FetchAsync(RobotsRequest("cleanup"), RobotsPolicy(timeoutMilliseconds: 100), CancellationToken.None);
             holderBody.Release();
             await waiters.CancelAsync();
             await safety.CancelAsync();
@@ -650,13 +848,16 @@ public sealed partial class CrawlClientTests
     public async Task RobotsLoad_QueuedAdmissionAndSchedulingRetainFullTransportBudget()
     {
         var holderBody = new BlockingReadStream("holder");
-        var transport = new DelegateTransport(async (uri, token) =>
-        {
-            if (uri.AbsolutePath == "/holder") return Response(uri, holderBody);
-            if (uri.Scheme == "https" && uri.AbsolutePath == "/robots.txt")
-                await Task.Delay(125, token);
-            return Response(uri);
-        });
+        var transport = new DelegateTransport(
+            async (uri, token) =>
+            {
+                if (uri.AbsolutePath == "/holder")
+                    return Response(uri, holderBody);
+                if (uri.Scheme == "https" && uri.AbsolutePath == "/robots.txt")
+                    await Task.Delay(125, token);
+                return Response(uri);
+            }
+        );
         var client = new CrawlClient(transport);
         using var safety = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         var holder = client.FetchAsync(RobotsRequest("holder", "http"), RobotsPolicy(), safety.Token);
@@ -665,7 +866,11 @@ public sealed partial class CrawlClientTests
         {
             await holderBody.ReadStarted.Task.WaitAsync(TimeSpan.FromSeconds(1));
             var elapsed = Stopwatch.StartNew();
-            queued = client.FetchAsync(RobotsRequest("queued"), RobotsPolicy(timeoutMilliseconds: 250, intervalMilliseconds: 500), safety.Token);
+            queued = client.FetchAsync(
+                RobotsRequest("queued"),
+                RobotsPolicy(timeoutMilliseconds: 250, intervalMilliseconds: 500),
+                safety.Token
+            );
             await Task.Delay(75, safety.Token);
             holderBody.Release();
             Assert.Equal("holder", (await holder.WaitAsync(TimeSpan.FromSeconds(1))).Body);
@@ -674,7 +879,13 @@ public sealed partial class CrawlClientTests
         }
         finally
         {
-            var producerObserver = queued is null ? null : client.FetchAsync(RobotsRequest("cleanup"), RobotsPolicy(timeoutMilliseconds: 250, intervalMilliseconds: 500), CancellationToken.None);
+            var producerObserver = queued is null
+                ? null
+                : client.FetchAsync(
+                    RobotsRequest("cleanup"),
+                    RobotsPolicy(timeoutMilliseconds: 250, intervalMilliseconds: 500),
+                    CancellationToken.None
+                );
             holderBody.Release();
             await safety.CancelAsync();
             await JoinFetchesAsync(holder, queued, producerObserver);
@@ -684,43 +895,66 @@ public sealed partial class CrawlClientTests
     [Fact]
     public async Task RobotsLoad_AdmissionDurationDoesNotOverflowForLargePolicyInterval()
     {
-        var client = new CrawlClient(new DelegateTransport((uri, token) => Task.FromResult(Response(uri,
-            new MemoryStream(Encoding.UTF8.GetBytes("User-agent: *\nDisallow: /"))))));
+        var client = new CrawlClient(
+            new DelegateTransport(
+                (uri, token) =>
+                    Task.FromResult(Response(uri, new MemoryStream(Encoding.UTF8.GetBytes("User-agent: *\nDisallow: /"))))
+            )
+        );
         using var safety = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-        var policy = CrawlPolicy.Create(["robots.example"], "RobotsTest/1.0",
-            minimumHostInterval: TimeSpan.MaxValue, requestTimeout: TimeSpan.FromSeconds(1));
+        var policy = CrawlPolicy.Create(
+            ["robots.example"],
+            "RobotsTest/1.0",
+            minimumHostInterval: TimeSpan.MaxValue,
+            requestTimeout: TimeSpan.FromSeconds(1)
+        );
         var result = await client.FetchAsync(RobotsRequest("blocked"), policy, safety.Token);
         Assert.Equal(CrawlFailureCode.RobotsDisallowed, result.FailureCode);
     }
 
-    private static CrawlTransportResponse Response(Uri uri, Stream? content = null) => new(uri, 200,
-        uri.AbsolutePath == "/robots.txt" ? "text/plain" : "text/html",
-        content ?? new MemoryStream(Encoding.UTF8.GetBytes(uri.AbsolutePath == "/robots.txt" ? "User-agent: *\nAllow: /" : "healthy")),
-        new Dictionary<string, IReadOnlyList<string>>());
+    private static CrawlTransportResponse Response(Uri uri, Stream? content = null) =>
+        new(
+            uri,
+            200,
+            uri.AbsolutePath == "/robots.txt" ? "text/plain" : "text/html",
+            content
+                ?? new MemoryStream(
+                    Encoding.UTF8.GetBytes(uri.AbsolutePath == "/robots.txt" ? "User-agent: *\nAllow: /" : "healthy")
+                ),
+            new Dictionary<string, IReadOnlyList<string>>()
+        );
 
-    private static CrawlRequest RobotsRequest(string path, string scheme = "https") => new(path,
-        new Uri($"{scheme}://robots.example/{path}"), CrawlExpectedContent.Html);
+    private static CrawlRequest RobotsRequest(string path, string scheme = "https") =>
+        new(path, new Uri($"{scheme}://robots.example/{path}"), CrawlExpectedContent.Html);
 
     private static CrawlPolicy RobotsPolicy(int timeoutMilliseconds = 2000, int intervalMilliseconds = 0) =>
-        CrawlPolicy.Create(["robots.example"], "RobotsTest/1.0", allowHttp: true,
-            requestTimeout: TimeSpan.FromMilliseconds(timeoutMilliseconds), minimumHostInterval: TimeSpan.FromMilliseconds(intervalMilliseconds));
+        CrawlPolicy.Create(
+            ["robots.example"],
+            "RobotsTest/1.0",
+            allowHttp: true,
+            requestTimeout: TimeSpan.FromMilliseconds(timeoutMilliseconds),
+            minimumHostInterval: TimeSpan.FromMilliseconds(intervalMilliseconds)
+        );
 
     private static async Task JoinFetchesAsync(params Task?[] tasks)
     {
         var started = tasks.OfType<Task>().ToArray();
-        try { await Task.WhenAll(started).WaitAsync(TimeSpan.FromSeconds(2)); }
+        try
+        {
+            await Task.WhenAll(started).WaitAsync(TimeSpan.FromSeconds(2));
+        }
         catch (Exception) when (started.All(task => task.IsCompleted)) { }
     }
-    private static CrawlRequest SearchRequest(string search = "test") => new(
-        $"search-{search}",
-        new Uri($"https://isach.info/search/story_result.php?search={search}"),
-        CrawlExpectedContent.Html);
 
-    private static CrawlPolicy Policy(int maxBodyBytes = 1_048_576) => CrawlPolicy.Create(
-        ["isach.info"],
-        "Darkbrary/1.0",
-        maxBodyBytes: maxBodyBytes,
-        minimumHostInterval: TimeSpan.Zero);
+    private static CrawlRequest SearchRequest(string search = "test") =>
+        new(
+            $"search-{search}",
+            new Uri($"https://isach.info/search/story_result.php?search={search}"),
+            CrawlExpectedContent.Html
+        );
+
+    private static CrawlPolicy Policy(int maxBodyBytes = 1_048_576) =>
+        CrawlPolicy.Create(["isach.info"], "Darkbrary/1.0", maxBodyBytes: maxBodyBytes, minimumHostInterval: TimeSpan.Zero);
 
     private sealed class ManualClock : TimeProvider
     {
@@ -730,7 +964,8 @@ public sealed partial class CrawlClientTests
 
         public override DateTimeOffset GetUtcNow()
         {
-            lock (_gate) return _now;
+            lock (_gate)
+                return _now;
         }
 
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
@@ -775,7 +1010,8 @@ public sealed partial class CrawlClientTests
 
             public void Dispose()
             {
-                lock (clock._gate) clock._timers.Remove(this);
+                lock (clock._gate)
+                    clock._timers.Remove(this);
             }
 
             public ValueTask DisposeAsync()
@@ -788,49 +1024,72 @@ public sealed partial class CrawlClientTests
 
     private sealed class RecordingTransport : ICrawlTransport
     {
-        private readonly Dictionary<string, (int StatusCode, string? ContentType, string Body, IReadOnlyDictionary<string, IReadOnlyList<string>> Headers)> _responses = new(StringComparer.Ordinal);
+        private readonly Dictionary<
+            string,
+            (int StatusCode, string? ContentType, string Body, IReadOnlyDictionary<string, IReadOnlyList<string>> Headers)
+        > _responses = new(StringComparer.Ordinal);
         private readonly Dictionary<string, Stream> _customStreams = new(StringComparer.Ordinal);
 
         public List<Uri> Opened { get; } = [];
 
         public RecordingTransport Add(string uri, int statusCode, string? contentType, string body)
         {
-            _responses.Add(uri, (statusCode, contentType, body, new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase)));
+            _responses.Add(
+                uri,
+                (statusCode, contentType, body, new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase))
+            );
             return this;
         }
 
         public RecordingTransport AddRedirect(string uri, string location)
         {
-            _responses.Add(uri, (
-                302,
-                null,
-                string.Empty,
-                new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["Location"] = [location],
-                }));
+            _responses.Add(
+                uri,
+                (
+                    302,
+                    null,
+                    string.Empty,
+                    new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase) { ["Location"] = [location] }
+                )
+            );
             return this;
         }
 
         public RecordingTransport AddStream(string uri, int statusCode, string? contentType, Stream content)
         {
-            _responses.Add(uri, (statusCode, contentType, string.Empty, new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase)));
+            _responses.Add(
+                uri,
+                (
+                    statusCode,
+                    contentType,
+                    string.Empty,
+                    new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase)
+                )
+            );
             _customStreams.Add(uri, content);
             return this;
         }
 
-        public Task<CrawlTransportResponse> OpenAsync(Uri uri, string userAgent, TimeSpan timeout, CancellationToken cancellationToken)
+        public Task<CrawlTransportResponse> OpenAsync(
+            Uri uri,
+            string userAgent,
+            TimeSpan timeout,
+            CancellationToken cancellationToken
+        )
         {
             Opened.Add(uri);
             var response = _responses[uri.AbsoluteUri];
-            return Task.FromResult(new CrawlTransportResponse(
-                uri,
-                response.StatusCode,
-                response.ContentType,
-                _customStreams.TryGetValue(uri.AbsoluteUri, out var customStream)
-                    ? customStream
-                    : new MemoryStream(Encoding.UTF8.GetBytes(response.Body)),
-                response.Headers));
+            return Task.FromResult(
+                new CrawlTransportResponse(
+                    uri,
+                    response.StatusCode,
+                    response.ContentType,
+                    _customStreams.TryGetValue(uri.AbsoluteUri, out var customStream)
+                        ? customStream
+                        : new MemoryStream(Encoding.UTF8.GetBytes(response.Body)),
+                    response.Headers
+                )
+            );
         }
     }
 
@@ -842,7 +1101,11 @@ public sealed partial class CrawlClientTests
         public override bool CanSeek => false;
         public override bool CanWrite => false;
         public override long Length => 0;
-        public override long Position { get => 0; set => throw new NotSupportedException(); }
+        public override long Position
+        {
+            get => 0;
+            set => throw new NotSupportedException();
+        }
 
         public override void Flush() { }
 
@@ -859,7 +1122,9 @@ public sealed partial class CrawlClientTests
         }
 
         public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
         public override void SetLength(long value) => throw new NotSupportedException();
+
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
@@ -880,7 +1145,8 @@ public sealed partial class CrawlClientTests
         protected override void Dispose(bool disposing)
         {
             base.Dispose(disposing);
-            if (disposing) Disposed.TrySetResult();
+            if (disposing)
+                Disposed.TrySetResult();
         }
 
         public void Release() => _released.TrySetResult();
@@ -889,7 +1155,11 @@ public sealed partial class CrawlClientTests
         public override bool CanSeek => false;
         public override bool CanWrite => false;
         public override long Length => _body.Length;
-        public override long Position { get => _offset; set => throw new NotSupportedException(); }
+        public override long Position
+        {
+            get => _offset;
+            set => throw new NotSupportedException();
+        }
 
         public override void Flush() { }
 
@@ -906,8 +1176,11 @@ public sealed partial class CrawlClientTests
         }
 
         public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
         public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
         public override void SetLength(long value) => throw new NotSupportedException();
+
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }

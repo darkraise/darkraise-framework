@@ -340,8 +340,34 @@ public abstract partial class Control : IDisposable
     }
 
     public Rectangle Bounds => new(X, Y, Width, Height);
-    public Margin Margin { get; set; }
-    public Padding Padding { get; set; }
+    public Margin Margin
+    {
+        get => _margin;
+        set
+        {
+            if (_margin == value)
+                return;
+            _margin = value;
+            RequestHostLayout();
+        }
+    }
+
+    private Margin _margin;
+
+    public Padding Padding
+    {
+        get => _padding;
+        set
+        {
+            if (_padding == value)
+                return;
+            _padding = value;
+            Invalidate();
+            RequestHostLayout();
+        }
+    }
+
+    private Padding _padding;
 
     // ── Appearance ──
 
@@ -393,6 +419,7 @@ public abstract partial class Control : IDisposable
                 NativeMethods.EnableWindow(Handle, value);
             if (!value)
                 OnDisabled();
+            OnEnabledChanged();
         }
     }
 
@@ -403,6 +430,13 @@ public abstract partial class Control : IDisposable
     /// control would keep swallowing every further mouse event in the window.
     /// </summary>
     protected virtual void OnDisabled() { }
+
+    /// <summary>
+    /// Called after every change of <see cref="Enabled"/>, both ways. The input router checks only the
+    /// target's own <see cref="Enabled"/>, so a composite control mirrors the change onto the children
+    /// that take input here.
+    /// </summary>
+    protected virtual void OnEnabledChanged() { }
 
     /// <summary>
     /// Opt-in flag: when true, the renderer dims this control's whole subtree through the shared opacity
@@ -762,8 +796,8 @@ public abstract partial class Control : IDisposable
     /// <summary>Per-control transition engine, created on first animated style change.</summary>
     internal TransitionEngine? BoxTransition { get; private set; }
 
-    /// <summary>The cached box style used by the renderer. Returns the transition's current value when animating.</summary>
-    internal BoxStyle CurrentBoxStyle
+    /// <summary>The style this control rests at: the last one built, which a running transition is heading for.</summary>
+    private BoxStyle RestingBoxStyle
     {
         get
         {
@@ -772,9 +806,12 @@ public abstract partial class Control : IDisposable
                 _currentBoxStyle = BuildBoxStyle();
                 _boxStyleInitialized = true;
             }
-            return BoxTransition is { IsAnimating: true } ? BoxTransition.Current : _currentBoxStyle;
+            return _currentBoxStyle;
         }
     }
+
+    /// <summary>The cached box style used by the renderer. Returns the transition's current value when animating.</summary>
+    internal BoxStyle CurrentBoxStyle => BoxTransition is { IsAnimating: true } ? BoxTransition.Current : RestingBoxStyle;
 
     /// <summary>
     /// Declare visual properties based on current state.
@@ -799,6 +836,7 @@ public abstract partial class Control : IDisposable
                 return;
             _borderColorOverride = value;
             InvalidateBoxStyle(); // animate colour changes (matches box-model colour transitions)
+            RequestHostLayout(); // a colour on a borderless control turns on a 1px edge
         }
     }
 
@@ -889,6 +927,52 @@ public abstract partial class Control : IDisposable
         if (_cornerRadiusOverride is { } r)
             s = s with { Radius = new CornerRadius(r) };
         return s;
+    }
+
+    /// <summary>
+    /// <paramref name="content"/> plus this control's <see cref="Padding"/> and the border the renderer insets
+    /// <see cref="OnPaintContent"/> by, for a control that sizes itself from its content. The border comes from the
+    /// resting style, consumer overrides included, rounded up per edge as <c>VisualTreeRenderer.ComputeContentArea</c>
+    /// rounds it, so the measured box always holds the content box the renderer paints into and a running transition
+    /// never changes the measure. <c>InflateByBoxInsets(Size.Empty)</c> is the insets alone.
+    /// </summary>
+    protected Size InflateByBoxInsets(Size content)
+    {
+        var (left, top, right, bottom) = RestingBorderInsets();
+        int horizontal = left + right + Padding.Horizontal;
+        int vertical = top + bottom + Padding.Vertical;
+        return new Size(MarginMath.Add(content.Width, horizontal), MarginMath.Add(content.Height, vertical));
+    }
+
+    /// <summary>
+    /// The content box <see cref="OnPaintContent"/> receives, in this control's local coordinates: inside the resting
+    /// border (as <see cref="InflateByBoxInsets"/> reads it) and <see cref="Padding"/>. Hit-testing, pointer mapping and
+    /// child positions read it, so a press lands on what is painted.
+    /// </summary>
+    internal Layout.Rectangle LocalContentBox()
+    {
+        var (left, top, right, bottom) = RestingBorderInsets();
+        return new Layout.Rectangle(
+            left + Padding.Left,
+            top + Padding.Top,
+            Math.Max(0, Width - left - right - Padding.Horizontal),
+            Math.Max(0, Height - top - bottom - Padding.Vertical)
+        );
+    }
+
+    /// <summary>
+    /// The border the renderer insets this control's content box by, per edge: the resting style's effective
+    /// thickness, consumer overrides included, rounded up as <c>VisualTreeRenderer.ComputeContentArea</c> rounds it.
+    /// </summary>
+    private protected (int Left, int Top, int Right, int Bottom) RestingBorderInsets()
+    {
+        var border = RestingBoxStyle.EffectiveBorderThickness;
+        return (
+            (int)MathF.Ceiling(border.Left),
+            (int)MathF.Ceiling(border.Top),
+            (int)MathF.Ceiling(border.Right),
+            (int)MathF.Ceiling(border.Bottom)
+        );
     }
 
     /// <summary>
@@ -1297,6 +1381,30 @@ public abstract partial class Control : IDisposable
 
     protected internal virtual void OnMouseUp(MouseButton button, int x, int y) { }
 
+    /// <summary>
+    /// True only while <see cref="OnMouseUp"/> runs for a release the router hands this control although the pointer
+    /// is over another control (the press armed this control, or it holds capture). A right-click handler raises only
+    /// when this is false; left clicks are already filtered by the router.
+    /// </summary>
+    protected bool ReleaseLandedOutside { get; private set; }
+
+    internal void DispatchMouseUp(MouseButton button, int x, int y, bool landedOutside)
+    {
+        ReleaseLandedOutside = landedOutside;
+        try
+        {
+            OnMouseUp(button, x, y);
+        }
+        finally
+        {
+            ReleaseLandedOutside = false;
+        }
+    }
+
+    /// <summary>Test seam: runs <see cref="OnMouseUp"/> as the router would for a release that landed inside or outside.</summary>
+    protected void MouseUpForTest(MouseButton button, int x, int y, bool landedOutside) =>
+        DispatchMouseUp(button, x, y, landedOutside);
+
     /// <summary>Double-click on this control; fired in addition to a plain <see cref="OnMouseDown"/>. FX-04.</summary>
     protected internal virtual void OnMouseDoubleClick(MouseButton button, int x, int y) { }
 
@@ -1424,9 +1532,29 @@ public abstract partial class Control : IDisposable
     /// <summary>
     /// When <c>true</c>, a plain Tab pressed while this control has focus is delivered to
     /// <see cref="OnKeyDown"/> (e.g. to insert indentation) instead of moving focus to the next
-    /// control. Shift+Tab is likewise claimed. Defaults to <c>false</c>.
+    /// control. Shift+Tab is claimed too unless <see cref="WantsShiftTabKey"/> says otherwise.
+    /// Defaults to <c>false</c>.
     /// </summary>
     protected internal virtual bool WantsTabKey => false;
+
+    /// <summary>
+    /// When <c>true</c>, Shift+Tab pressed while this control has focus is delivered to <see cref="OnKeyDown"/>
+    /// instead of moving focus back. Defaults to <see cref="WantsTabKey"/>, so a control that keeps Tab keeps
+    /// Shift+Tab as well unless it overrides this — a canvas that toggles chrome on Tab returns false here so
+    /// Shift+Tab still leaves it.
+    /// </summary>
+    protected internal virtual bool WantsShiftTabKey => WantsTabKey;
+
+    /// <summary>
+    /// True while this control records raw keys (a listening HotkeyInput). The input router then hands it
+    /// every key before its own Escape, Tab, Apps-key and menu handling, and the window skips its
+    /// shortcut hooks and Alt menu handling, so a shortcut can be recorded instead of run. A key its
+    /// <see cref="OnKeyDown"/> leaves unhandled goes no further: the router does not bubble it to the ancestors.
+    /// </summary>
+    internal virtual bool YieldsPreviewChords => false;
+
+    /// <summary>Called on the focused yielding control when its window loses activation, which ends recording.</summary>
+    internal virtual void OnYieldInterrupted() { }
 
     /// <summary>
     /// A translated character was typed while this control had focus (Win32 <c>WM_CHAR</c>).
@@ -1560,8 +1688,15 @@ public abstract partial class Control : IDisposable
 
     // ── Rendering helpers ──
 
+    /// <summary>
+    /// Test seam: how many times <see cref="Invalidate"/> has run on this control. A repaint request has no other
+    /// observable without a live HWND, so this is what lets a test pin that a paint-only setter repaints.
+    /// </summary>
+    internal int InvalidateCountForTest { get; private set; }
+
     public void Invalidate()
     {
+        InvalidateCountForTest++;
         if (IsVisualNode)
         {
             InvalidateRenderHost();

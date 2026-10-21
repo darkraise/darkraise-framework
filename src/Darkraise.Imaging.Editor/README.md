@@ -1,18 +1,277 @@
 # Darkraise.Imaging.Editor
 
-The embeddable image editor darkfoto is built on, moved into the framework (spec
-`docs/superpowers/specs/2026-10-06-imaging-editor-design.md`): canvas and rulers, tool rail and tools, options bar,
-the Layers, History, Properties, Color, Adjustments and Develop panels, free transform, content-aware fill, and the
-New, Image Size, Canvas Size, Fill, Rotate, Gradient Editor and Export As dialogs. It references only .NET,
-`Darkraise` and `Darkraise.Win32UI`, and grants internals only to
-`Darkraise.Imaging.Editor.Testing` and its own tests. A host's tests reach the editor's internal seams through
-the testing library's drivers.
+An embeddable image editor over `Darkraise.Imaging`. A host creates an `ImageEditorSession`, shows an
+`ImageEditorWorkspace` and asks for the features it wants: the canvas with the Move, Crop, Hand and Zoom tools is
+always there, and every other tool, panel and capability is one `EditorFeatures` flag, off unless the host turns it
+on. The package references only .NET, `Darkraise` and `Darkraise.Win32UI`, and grants internals only to
+`Darkraise.Imaging.Editor.Testing` and its own tests. A host's tests reach the editor's internal seams through the
+testing library's drivers.
+
+## A minimal host
+
+```csharp
+ImagingProcess.Configure("myapp"); // recovery root, scratch files and test hooks follow this name
+var engine = EngineRuntime.Create(new EngineOptions().UseWindowsImaging());
+var session = ImageEditorSession.Create(
+    engine,
+    EditorHost.ForWindow(window, new InMemoryEditorSettingsStore()),
+    new EditorSessionOptions
+    {
+        Clipboard = ClipboardService.Create(engine, () => window.Handle),
+        Features = EditorFeatures.LayersPanel | EditorFeatures.Brush | EditorFeatures.Eraser | EditorFeatures.ColorPanel,
+    }
+);
+var documents = new DocumentRegistry(); // this workspace's documents and the active one
+var workspace = new ImageEditorWorkspace(session, documents);
+window.Add(workspace.CreateView());
+documents.ActiveChanged += (_, _) => workspace.ActiveDocument = documents.Active;
+window.PreviewKeyDown += workspace.TryHandleKey; // the editor never hooks a window itself
+```
+
+The host owns the window, the document list and the document lifecycle (New, Open, Save, Close); the editor owns
+the canvas, tools, panels and their commands. A session holds any number of workspaces; each takes its own
+document list.
+
+- **`EditorHost.ForWindow(window, settings)`** fills all nine members of `EditorHost` from a Win32UI window: errors
+  and warnings open themed dialogs, Export As asks through the framework's save dialog, and layout, focus, the
+  modal test and the UI-thread marshaller are the window's own. Replace any member with a `with` expression. A
+  host that builds the record by hand must set every member: all nine are required.
+- **`InMemoryEditorSettingsStore`** keeps the editor's settings for the life of the process. A host with a
+  settings file implements `IEditorSettingsStore` over it.
+- **`ClipboardService.Create(engine, ownerWindow)`** is Cut, Copy and Paste over the Windows clipboard. The public
+  constructor takes a host's own transport.
+- **`Features`** is fixed for the session's lifetime. A host that wants another set disposes the session and
+  creates one.
+- **`EngineOptions`** also takes the host's own codecs and the recovery switch (both below).
+
+darkfoto's `ShellWindowBuilder` is the full host: it asks for `EditorFeatures.All`, docks the workspace's parts
+individually instead of `CreateView()`, builds its menu from `EditorMenus.Build(workspace, shortcutText)`, registers
+its own commands on `workspace.Commands`, and mirrors `workspace.Status` in its status bar. The Win32UI Demo's
+three `Image Editor` pages show the baseline, a subset and everything, with a checkbox per flag.
+
+## The baseline
+
+A session whose `Features` is `EditorFeatures.None` has exactly this, and no flag removes any of it:
+
+- **Canvas:** the canvas, pan and zoom by gesture, Space for the temporary pan.
+- **Tools:** Move, Crop, Hand and Zoom, with their options strips and their rail chords (V, C, H, Z).
+- **History:** Undo, Redo, Step Backward and the alternate Redo chord.
+- **Clipboard:** Cut, Copy, Copy Merged and Paste, files included.
+- **Image:** Image Size…, Canvas Size…, Reveal All, the four canvas rotations and the two canvas flips.
+- **View:** Zoom In, Zoom Out, Fit on Screen, Actual Pixels.
+- **Export:** `ImageEditorWorkspace.ShowExportDialogAsync`, which a host reaches from its own File menu.
+- **Host commands:** every `CommandId` a host registers itself (File, Help and diagnostics ids) stays bindable.
+- **Chrome:** the zoom capsule over the canvas, the command search (`CommandSearch`, Ctrl+F), the screen modes
+  (`CycleScreenMode`, F; Tab on the canvas hides the panels, `TogglePanels`) and the four built-in layouts
+  (`ApplyLayout1` to `ApplyLayout4`, Alt+1 to Alt+4).
+
+## Features
+
+`EditorSessionOptions.Features` is an `EditorFeatures` value: one flag per tool, panel and capability, and a flag
+is on when `features.HasFlag(flag)`. What a disabled flag owns is not built: no tool controller, no command, no
+panel, no menu row and no shortcut, so its key reaches the focused control and the host may bind it.
+
+| Flag | Tools | Commands | Panel and other chrome |
+|---|---|---|---|
+| `LayersPanel` | | `NewLayer`, `DuplicateLayer`, `DeleteLayer`, `TogglePanelLayers`, `TogglePanelHistogram` | Layers panel; the Histogram, Navigator and Info panel; the Layer menu |
+| `LayerMasks` | | the seven `*LayerMask*` ids | Layer ▸ Layer Mask |
+| `LayerGroups` | | `GroupLayers`, `UngroupLayers` | |
+| `LayerMerging` | | `MergeDown`, `MergeVisible`, `Flatten`, `Rasterize` | |
+| `LayerClipping` | | `ClipToBelow` | |
+| `LayerTransform` | | the three `RotateLayer*` and two `FlipLayer*` ids | Layer ▸ Transform |
+| `Brush`, `Pencil`, `Eraser` | the tool of that name | | |
+| `PaintBucket`, `Gradient` | the tool of that name | | Gradient brings the gradient editor dialog |
+| `Eyedropper` | Eyedropper | | |
+| `Fill` | | `Fill` | the Fill dialog |
+| `ColorPanel` | | `TogglePanelColor` | Color panel |
+| `Marquee` | rectangular and elliptical marquee | | |
+| `Lasso` | lasso and polygonal lasso | | |
+| `MagicWand` | magic wand | | |
+| `QuickMask` | | `ToolQuickMask` | the rail's Quick Mask button |
+| `CloneStamp` | clone stamp | | |
+| `SpotHealing` | spot healing brush | | |
+| `HealingBrush` | healing brush | | |
+| `ContentAwareFill` | | `ContentAwareFill` | the Fill dialog's content-aware choice; the context bar's Content-Aware Fill |
+| `Text` | type | | the font catalogue |
+| `Shapes` | shapes | | |
+| `FreeTransform` | | `FreeTransform` | |
+| `DistortPerspective` | | `Distort`, `Perspective` | |
+| `HistoryPanel` | | `TogglePanelHistory` | History panel |
+| `Rulers` | | `ToggleRulers` | both rulers |
+| `Guides` | | `ToggleGuides` | the guide overlay, guide drags, snapping to guides |
+| `Grid` | | `ToggleGrid` | the grid, snapping to the grid |
+| `AdjustmentLayers` | | the nine `NewAdjustment*` ids, `TogglePanelProperties`, `TogglePanelAdjustments` | Adjustments and Properties panels; the adjustment presets |
+| `Develop` | | the six Develop ids, `ToggleClippingOverlay` | Develop panel, the Edit and Develop view switch, the clipping display, the compare views, preset thumbnails, section switches |
+| `Preferences` | | (the host registers `Preferences`) | Edit ▸ Preferences… and its chord |
+
+A flag that needs another carries its bit, so asking for it turns the other on and no combination is invalid:
+
+| Flag | Carries | Because |
+|---|---|---|
+| `LayerMasks`, `LayerGroups`, `LayerMerging`, `LayerClipping`, `LayerTransform`, `AdjustmentLayers` | `LayersPanel` | Each acts on rows a person selects in the Layers panel. |
+| `QuickMask` | `Brush` | Quick Mask is painted. |
+| `ContentAwareFill` | `Fill` | It is an option of the Fill dialog. |
+| `Guides` | `Rulers` | A guide is pulled out of a ruler. |
+
+Removing a flag another one carries turns that one off too: `EditorFeatures.All & ~EditorFeatures.LayersPanel`
+leaves the six flags that carry it off.
+
+Some pieces belong to several flags and have none of their own. "Any selection flag" means any of `Marquee`,
+`Lasso`, `MagicWand` and `QuickMask`:
+
+| Piece | Present with |
+|---|---|
+| `SelectAll`, `Deselect`, `ReselectLast`, `InvertSelection`, `ToggleExtras`, Image ▸ Crop, the Select menu | any selection flag |
+| Layer Mask ▸ From Selection | `LayerMasks` and any selection flag |
+| `SwapColors`, `ResetColors` | any flag of `Painting` |
+| `BrushSmaller`, `BrushLarger` | any of `Brush`, `Pencil`, `Eraser`, `CloneStamp`, `HealingBrush`, `SpotHealing` |
+| the panel column | any enabled panel |
+
+The group names are unions: `Layers`, `Painting`, `Selections`, `Retouching`, `Transform`, `GuidesAndGrid` and
+`All`.
+
+- **Develop** needs `EditorSessionOptions.DevelopPresets`; `ImageEditorSession.Create` refuses the flag without
+  it. Without the flag, a camera raw file pasted onto the canvas reports
+  `ImageEditorWorkspace.DevelopHiddenRawMessage`, and a host's own Open still meets `NeedsDevelopException` for a
+  raw file and reports it.
+- **Layers without the Layers panel.** A document has layers whether or not the panel is shown. Without
+  `LayersPanel` the target is the top layer on open and the newest layer after a paste, and the Move tool always
+  picks the topmost layer under the press.
+- **Chrome.** `Canvas`, `Rail`, `Options`, `Panels`, `RulerTop` and `RulerLeft` exist for every feature set, so
+  docking code never branches on features; a part with nothing to show is invisible and takes no space.
+  `workspace.QuickMask` throws without `EditorFeatures.QuickMask`.
+- **Settings.** Nothing new is saved. A disabled ruler, guide or grid flag reads as off whatever the settings
+  hold, and a saved shortcut for a disabled command stays in the settings untouched.
+
+## Menus
+
+`EditorMenus.Build(workspace, shortcutText)` returns the menus as `EditorMenuItem` trees: only the rows the
+features enable, and only the menus and submenus that keep a row. `EditorMenus.Project` makes the `Menu` controls
+and `EditorMenus.Refresh` re-reads enabled state, checks and the Layer Mask labels on every `AvailabilityChanged`.
+
+| Menu | Rows (flag in brackets; none means baseline) |
+|---|---|
+| Edit | Undo, Redo · Cut, Copy, Copy Merged, Paste · Fill… [`Fill`] · Free Transform [`FreeTransform`], Distort, Perspective [`DistortPerspective`] · Preferences… [`Preferences`] |
+| Image | Image Size…, Canvas Size…, Crop [any selection flag], Develop, Edit in Editor [`Develop`], Reveal All · the four rotations · the two flips |
+| Layer [`LayersPanel`] | New Layer, New Adjustment Layer ▸ [`AdjustmentLayers`], Duplicate Layer, Delete Layer · Clip to Layer Below [`LayerClipping`] · Transform ▸ [`LayerTransform`] · Layer Mask ▸ [`LayerMasks`] · Group Layers, Ungroup Layers [`LayerGroups`], Merge Down, Merge Visible, Flatten Image · Rasterize Layer [`LayerMerging`] |
+| Select [any selection flag] | All, Deselect, Reselect, Inverse · Edit in Quick Mask Mode [`QuickMask`] |
+| View | Zoom In, Zoom Out, Fit on Screen, Actual Pixels · Extras [any selection flag], Rulers [`Rulers`], Guides [`Guides`], Grid [`Grid`] |
+| Panels (`EditorMenus.PanelsMenuText`) | Histogram [`LayersPanel`], Layers [`LayersPanel`], History [`HistoryPanel`], Color [`ColorPanel`], Properties, Adjustments [`AdjustmentLayers`] |
+
+A baseline session gets Edit, Image and View. Edit ▸ Preferences… is built with the `Preferences` flag and is
+enabled once the host registers `CommandId.Preferences` on the workspace; without the flag that registration is
+ignored. A host finds a menu by its text, not by its position: a menu with no row is not returned.
+
+## The canvas host and its floating chrome
+
+`workspace.CanvasHost` is a panel holding the canvas and an overlay layer above it. The overlay carries the floating
+chrome: the zoom capsule (bottom right), the context bar under a selection, the long-operation line and capsule, and
+the command search. `CreateView()` docks `CanvasHost`; a host that docks the parts itself docks `CanvasHost` where it
+docked `Canvas`. `workspace.Canvas` is still the same `CanvasControl`, so a host that keeps docking it builds and runs
+as before, without the floating chrome; the command search then reports itself unavailable, since its card has no
+overlay on screen to sit in.
+
+- **Context bar.** After a selection it offers Fill, Content-Aware Fill, Mask, Invert, Deselect and the remaining
+  Select commands, each an existing command id, built only when its feature is on and greyed when the command
+  cannot run. It hides during a drag, in canvas-only mode, in Develop and in Quick Mask.
+  `EditorSettings.ShowContextBar` (default true) turns it off.
+- **Long operations.** `EditorSessionOptions.DrawOperationProgress` (default true) draws `session.Operations` in the
+  overlay and the editor's status line; a host that draws its own progress sets it false.
+- **Readouts.** Marquee, crop, shape, move and Free Transform drags show their size, position or angle on a plate
+  beside the pointer (`IToolController.Readout`). Alt with the right button on a painting tool sets size and
+  hardness on the canvas; the right button alone opens the brush picker.
+- **Status hints.** `EditorStatus.Hint` says what the next drag does with the keys held now, and
+  `EditorStatus.Modifiers` holds those keys; the editor's own status line shows both, and a host that mirrors
+  `workspace.Status` reads them as data.
+
+## Command search
+
+Ctrl+F (`CommandId.CommandSearch`, Global, rebindable) opens a card at the top centre of the canvas. It lists what
+can run now: the editor's commands, titled as their menu rows are (or after their id, `CommandLabel.For`, without
+one), every tool, and the adjustment presets ("Curves: …"). The host's own commands — File, Help and diagnostics ids,
+which the editor never registers — are listed only when the host titles them:
+
+```csharp
+new EditorSessionOptions
+{
+    Clipboard = clipboard,
+    Features = EditorFeatures.All,
+    CommandTitles = id => id switch
+    {
+        CommandId.Save => "Save",
+        CommandId.Open => "Open…",
+        _ => null,
+    },
+};
+```
+
+Typing matches the start of any word, case ignored, with the matched letters bold. The last ten entries run come
+first (`EditorSettings.RecentCommands`, newest first), then Adjustments, Tools and Commands. Up and Down move, Enter
+runs, Escape closes; a host that routes its window keys to `workspace.TryHandleKey` gets those keys to the card
+ahead of the field. `workspace.CommandSearch` opens, fills and closes it from code.
+
+## Layouts and screen modes
+
+- **Screen modes.** F (`CycleScreenMode`) cycles `workspace.ScreenMode` through `EditorScreenMode.Standard`,
+  `PanelsAsIcons` (the panel column folded into `workspace.IconStrip`, each icon opening its panel as a flyout) and
+  `CanvasOnly` (rail, strip and panels hidden). Tab, while the canvas has the keyboard, hides and restores the panels
+  (`TogglePanels`); everywhere else Tab still moves focus, and Shift+Tab leaves the canvas
+  (`Control.WantsShiftTabKey`). A host that docks the parts itself docks `workspace.IconStrip` beside
+  `workspace.Panels`.
+- **Layouts.** `EditorSettings.Layouts` holds named `SavedLayout`s (a `PanelLayoutSettings` and the icon-strip
+  choice) and `EditorSettings.ActiveLayout` the one in use. The built-ins Painting, Retouch, Develop and Compact
+  (panels as icons) are on Alt+1 to Alt+4 (`ApplyLayout1` to `ApplyLayout4`) and cannot be deleted; the layout button
+  at the right of the options strip saves, resets and manages them. Changing the panels while a layout is active
+  updates it. `PanelLayoutSettings.Order` and `Visible` are applied.
+
+## Settings the redesign added
+
+Every new member is `{ get; init; }` with a default, so a settings file written before reads with defaults and the
+positional constructors are unchanged (the modder builds `EditorSettings` positionally). A collection member reads a
+missing value as empty.
+
+| Record | Member | Default |
+|---|---|---|
+| `EditorSettings` | `Layouts`, `ActiveLayout` | empty (the four built-ins come from `LayoutLibrary`); `"Painting"` |
+| `EditorSettings` | `LayerThumbnailSize` | `LayerThumbnailSize.Medium` |
+| `EditorSettings` | `ShowContextBar` | true |
+| `EditorSettings` | `RecentCommands` | empty, at most ten |
+| `ViewSettings` | `Surround`, `CustomSurroundR`, `CustomSurroundG`, `CustomSurroundB` | `CanvasSurround.FollowTheme` |
+| `ViewSettings` | `CheckerSize`, `PixelGrid` | `CheckerSize.Medium`; true |
+| `PanelLayoutSettings` | `ActiveTabs` | empty (Layers is the active tab of the Layers and History group) |
+
+The engine ports gained two renders with default bodies, so other implementers keep compiling:
+`IDocumentSurface.RenderCompositeThumbnailAsync` (the Navigator) and `IDocumentDevelopPort.RenderThumbnailAsync` (the
+develop preset grid). `.dfp` files gain `DevelopParameters.DisabledSections` only when a section is switched off, so
+an existing file saves byte for byte.
+
+## Upgrading a host that used ShowDevelop
+
+Features are opt-in, which breaks a host written against the earlier options:
+
+- `EditorSessionOptions.ShowDevelop`, `ImageEditorSession.ShowDevelop` and `ImageEditorWorkspace.ShowsDevelop` are
+  gone. A host that showed everything sets `Features = EditorFeatures.All`; a host that set `ShowDevelop = false`
+  lists the flags it wants, or uses `EditorFeatures.All & ~EditorFeatures.Develop` to keep what it had.
+- `EditorMenuSource` takes the features as its third argument.
+- The menus no longer hold Filter, Select ▸ Save Selection… or Select ▸ Load Selection…, and Distort and
+  Perspective are in Edit after Free Transform, not in Layer ▸ Transform.
+- `FakeEditorSettingsStore` (testing library) is `InMemoryEditorSettingsStore` (editor).
+
+## Offscreen captures
+
+An offscreen capture of the window (`Window.CaptureClient`) draws through a context that cannot hold the canvas's
+GPU bitmap, so the canvas shows a bare checkerboard there. A host that captures, such as a visual-test harness, sets
+`workspace.KeepPresentedFrameCopy = true` before the workspace is shown: the canvas then keeps a CPU copy of every
+frame it shows and draws that copy in the capture. `HasPresentedFrameCopy` is true while the copy is of the current
+frame size, which is when a capture shows the picture; a resize, a zoom or a panel sliding open makes it false until a
+frame of the new size lands, so a harness waits for it after each such change. The copy costs one frame of memory
+(about 8 MB at 1080p) and one copy per shown frame; live painting is the same with it on or off.
 
 ## Namespaces
 
 | Namespace | Was | Holds |
 |---|---|---|
-| `Darkraise.Imaging.Editor` | `Darkfoto.Editor` | `ImageEditorSession`, `ImageEditorWorkspace`, `EditorHost`, `EditorSessionOptions`, `IEditorDocuments`, `IEditorSettingsStore` and `EditorSettings`, `EditorStatus`, `OperationTracker`, `ClipboardService`, the command registrars, free transform, inpainting, the rail, options bar and panel region |
+| `Darkraise.Imaging.Editor` | `Darkfoto.Editor` | `ImageEditorSession`, `ImageEditorWorkspace`, `EditorHost`, `EditorSessionOptions`, `EditorFeatures`, `IEditorDocuments`, `IEditorSettingsStore` and `EditorSettings`, `EditorStatus`, `OperationTracker`, `ClipboardService`, the command registrars, free transform, inpainting, the rail, options bar and panel region |
 | `Darkraise.Imaging.Editor.Canvas` | `Darkfoto.Editor.Canvas` | `EditorDocument` (was `DocumentWorkspace`), `CanvasControl`, rulers, guides, the zoom ladder |
 | `Darkraise.Imaging.Editor.Controls` | `Darkfoto.Editor.Controls` | `ValueField`, `ValueFormat`, `CanvasFocus` |
 | `Darkraise.Imaging.Editor.Develop` | `Darkfoto.Editor.Develop` | develop crop |
@@ -23,67 +282,14 @@ the testing library's drivers.
 | `Darkraise.Imaging.Editor.Ports` | `Darkfoto.Editor.Ports` | `IDocumentSurface`, its sub-ports and their engine adapters |
 | `Darkraise.Imaging.Editor.Tools` | `Darkfoto.Editor.Tools` | tool controllers, `ToolManager`, tool option view-models |
 
-## A minimal host
+## Several workspaces
 
-The host owns the window, the document list and the document lifecycle (New, Open, Save, Close); the editor owns
-the canvas, tools, panels and their commands. A session holds any number of workspaces; each takes its own document list (spec D-MA9).
-
-```csharp
-ImagingProcess.Configure("myapp"); // recovery root, scratch files and test hooks follow this name
-var engine = EngineRuntime.Create(new EngineOptions
-{
-    Codecs = [new MyFormatCodecPlugin()],        // optional: the host's own formats (see below)
-    Recovery = new RecoveryOptions { Enabled = false }, // optional: no autosave, no recovery store
-});
-var host = new EditorHost
-{
-    Settings = settings,            // IEditorSettingsStore over the host's settings file
-    ReportError = ShowError,
-    ReportWarning = ShowWarning,
-    PickExportPath = PickExportPathAsync,
-    DialogHost = () => window,
-    PerformLayout = window.PerformLayout,
-    FocusedControl = () => window.FocusedControl,
-    IsModalOpen = () => window.Children.OfType<ModalDialog>().Any(d => d.IsOpen),
-    Post = MessageLoop.BeginInvoke,
-};
-var session = ImageEditorSession.Create(
-    engine,
-    host,
-    new EditorSessionOptions
-    {
-        Clipboard = new ClipboardService(new ClipboardInterop(() => windowHandle), new ClipboardCodecAdapter(engine)),
-        DevelopPresets = new DevelopPresetStore(Path.Combine(appDataFolder, "Presets", "Develop")),
-    }
-);
-var workspace = new ImageEditorWorkspace(session, documents); // IEditorDocuments: this workspace's documents and the active one
-window.Add(workspace.CreateView());
-documents.ActiveChanged += (_, _) => workspace.ActiveDocument = documents.Active;
-window.PreviewKeyDown += workspace.TryHandleKey; // the editor never hooks a window itself (D-ED5)
-```
-
-darkfoto's `ShellWindowBuilder` is the full host: it docks the workspace's parts individually instead of
-`CreateView()`, builds its menu from `EditorMenus.Build(workspace, shortcutText)` and registers its own commands on
-`workspace.Commands`, and mirrors `workspace.Status` in its status bar.
-
-## Several workspaces, Develop and menus
-
-- **Several workspaces.** `new ImageEditorWorkspace(session, documents)` takes the documents that workspace
-  shows; a tab-per-document host passes a one-document list per tab. Each workspace owns its dispatcher
-  (`workspace.Commands`), shortcuts, status (`workspace.Status`), unavailable-command report and Export As
-  (`workspace.ShowExportDialogAsync`); the host routes keys and menus to the active tab's workspace. The
-  session keeps what is application-wide: the selected tool, the tool options and selection mode
-  (`session.ToolSelection`, loaded once when the session is created and saved when it is disposed), the
-  colours, the clipboard and the operation tracker.
-- **Hiding Develop.** `new EditorSessionOptions { Clipboard = …, ShowDevelop = false }` needs no
-  `DevelopPresets`: the workspaces build no Develop panel, switch, coordinator or commands, and a camera raw
-  file pasted onto the canvas reports `ImageEditorWorkspace.DevelopHiddenRawMessage`. A host's own Open
-  still meets `NeedsDevelopException` for a raw file and reports it.
-- **Menus.** `EditorMenus.Build(workspace, shortcutText)` returns Edit, Image, Layer, Select, Filter, View and
-  a `Panels` group (`EditorMenus.PanelsMenuText`) as `EditorMenuItem` trees; `EditorMenus.Project` makes the
-  `Menu` controls and `EditorMenus.Refresh` re-reads enabled state, checks and the Layer Mask labels on every
-  `AvailabilityChanged`. A row bound to a host command (Edit ▸ Preferences…) is enabled once the host
-  registers that command on the workspace.
+`new ImageEditorWorkspace(session, documents)` takes the documents that workspace shows; a tab-per-document host
+passes a one-document list per tab. Each workspace owns its dispatcher (`workspace.Commands`), shortcuts, status
+(`workspace.Status`), unavailable-command report and Export As (`workspace.ShowExportDialogAsync`); the host routes
+keys and menus to the active tab's workspace. The session keeps what is application-wide: the features, the
+selected tool, the tool options and selection mode (`session.ToolSelection`, loaded once when the session is
+created and saved when it is disposed), the colours, the clipboard and the operation tracker.
 
 ## The open documents
 

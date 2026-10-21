@@ -58,7 +58,7 @@ public class ListBoxSelectionTests
     {
         var lb = MakeMultiList();
 
-        // ItemStride = 22: item i spans y in [2 + i*22, 2 + (i+1)*22).
+        // ItemStride = 22: item i spans y in [3 + i*22, 3 + (i+1)*22).
         lb.OnMouseMove(10, 13); // item 0
         lb.ClickRow(ctrl: false, shift: false);
         lb.OnMouseMove(10, 57); // item 2

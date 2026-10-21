@@ -18,13 +18,14 @@ public sealed class RestStreamResponse : IDisposable, IAsyncDisposable
         StatusCode = response.StatusCode;
         ResponseUri = response.RequestMessage?.RequestUri;
         ContentType = response.Content.Headers.ContentType?.MediaType;
-        Headers = response.Headers
-            .Concat(response.Content.Headers)
+        Headers = response
+            .Headers.Concat(response.Content.Headers)
             .GroupBy(header => header.Key, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(
                 group => group.Key,
                 group => (IReadOnlyList<string>)group.SelectMany(header => header.Value).ToArray(),
-                StringComparer.OrdinalIgnoreCase);
+                StringComparer.OrdinalIgnoreCase
+            );
     }
 
     public HttpStatusCode StatusCode { get; }
@@ -46,11 +47,20 @@ public sealed class RestStreamResponse : IDisposable, IAsyncDisposable
         {
             content?.Dispose();
         }
-        catch (Exception exception) { failure = ExceptionDispatchInfo.Capture(exception); }
+        catch (Exception exception)
+        {
+            failure = ExceptionDispatchInfo.Capture(exception);
+        }
         finally
         {
-            try { response?.Dispose(); }
-            catch (Exception exception) { failure ??= ExceptionDispatchInfo.Capture(exception); }
+            try
+            {
+                response?.Dispose();
+            }
+            catch (Exception exception)
+            {
+                failure ??= ExceptionDispatchInfo.Capture(exception);
+            }
         }
         failure?.Throw();
     }
@@ -65,11 +75,20 @@ public sealed class RestStreamResponse : IDisposable, IAsyncDisposable
             if (content is not null)
                 await content.DisposeAsync().ConfigureAwait(false);
         }
-        catch (Exception exception) { failure = ExceptionDispatchInfo.Capture(exception); }
+        catch (Exception exception)
+        {
+            failure = ExceptionDispatchInfo.Capture(exception);
+        }
         finally
         {
-            try { response?.Dispose(); }
-            catch (Exception exception) { failure ??= ExceptionDispatchInfo.Capture(exception); }
+            try
+            {
+                response?.Dispose();
+            }
+            catch (Exception exception)
+            {
+                failure ??= ExceptionDispatchInfo.Capture(exception);
+            }
             GC.SuppressFinalize(this);
         }
         failure?.Throw();

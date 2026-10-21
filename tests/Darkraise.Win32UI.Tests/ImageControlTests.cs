@@ -171,6 +171,43 @@ public class ImageControlTests
     }
 
     [Fact]
+    public void Measure_Padding_GrowsTheSourceSize()
+    {
+        using var source = ImageSource.FromBytes(SolidPng(16, 8))!;
+        var size = new Image { Source = source, Padding = new Padding(2, 3) }.MeasureOverride(new Size(1000, 1000));
+
+        Assert.Equal(new Size(20, 14), size);
+    }
+
+    [Fact]
+    public void Measure_ExplicitWidthWithPadding_DerivesHeightFromTheContentBox()
+    {
+        using var source = ImageSource.FromBytes(SolidPng(4, 8))!; // H/W = 2
+        var size = new Image
+        {
+            Width = 30,
+            Padding = new Padding(5),
+            Source = source,
+        }.MeasureOverride(new Size(1000, 1000));
+
+        Assert.Equal(new Size(30, 50), size); // a 20 px content box is 40 px tall, plus 10 px of padding
+    }
+
+    [Fact]
+    public void Measure_ExplicitHeightWithPadding_DerivesWidthFromTheContentBox()
+    {
+        using var source = ImageSource.FromBytes(SolidPng(8, 4))!; // W/H = 2
+        var size = new Image
+        {
+            Height = 30,
+            Padding = new Padding(5),
+            Source = source,
+        }.MeasureOverride(new Size(1000, 1000));
+
+        Assert.Equal(new Size(50, 30), size);
+    }
+
+    [Fact]
     public void Measure_NoExplicit_UsesNaturalSizeCappedToAvailable()
     {
         using var source = ImageSource.FromBytes(SolidPng(16, 8))!;

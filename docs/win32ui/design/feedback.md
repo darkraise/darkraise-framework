@@ -599,3 +599,59 @@ Sub-pixel X translation is required for smooth slow scroll, but sub-pixel Y must
 shimmers. The edge fades are plain linear-gradient fills of the surface color over the text (alpha compositing — no
 blend modes, which are out of bounds). Unregister the continuous tick on hide/minimize/dispose; a marquee that ticks
 while invisible fails the §11 budget.
+
+## EmptyState
+
+_Status: shipped (`EmptyState`, `View.EmptyState`)._
+
+### Purpose & when to use
+
+The invitation shown when a list, grid, tree or pane has no items, or a search has no matches: one line of what
+belongs here, and the action that puts it there. Use it inside the surface that is empty, never as a dialog. Don't use
+it for an error (that is `Alert`) or for loading (that is `Skeleton`; a skeleton degrades to the empty state after about
+10s, status.md).
+
+### Anatomy
+
+- A centred vertical stack at `SpacingSm`, at most 360px wide, centred in the space its parent gives it.
+- **Icon** (optional) — Functional: a 20px outline icon in `ForegroundMuted`. Illustrative: 48px in `ForegroundSubtle`,
+  never `Primary`.
+- **Line** — Body, `ForegroundMuted`, wrapping, centred. An empty `Text` hides the line and it takes no stack slot.
+- **Hint** (optional) — Small 12, `ForegroundSubtle`.
+- **Action** (optional) — a Secondary `Button`, `SpacingMd` below the text.
+
+### Variants & sizes
+
+- **Functional** (default) — panes, lists, grids, search results.
+- **Illustrative** — a whole page or a large first-run surface.
+- One size; the stack fills its host and centres.
+
+### States
+
+Static. The action button runs the Button state matrix. The icon and the text are not hit-test visible.
+
+### Motion
+
+Fades in over 180ms (the open duration, opacity only on the entrance curve; the control has no scale) the first time it
+is arranged inside a window; arranging it while detached does not use the fade up. It does not re-fade when hidden and
+shown again; it has no hook to detect a later hide and show. Reduced motion: instant.
+
+### Content & copy
+
+One line of what belongs here, at most 60 characters, no period: "No files in this folder", not "There are no files.".
+The action restates the verb: "Add file". Show separate copy for an unfiltered empty view and a filtered one ("No
+matching files" with a "Clear filters" action). Don't stack two messages.
+
+### Keyboard & accessibility
+
+Only the action takes focus. The line is read as the surface's content.
+
+### Do / Don't
+
+- **Do** name what belongs here. **Don't** apologise or explain the system.
+- **Do** offer the action that fills the surface. **Don't** offer an action that does something else.
+- **Do** use the Illustrative kind only for whole pages.
+
+### D2D notes
+
+Composed of `Icon`, two `Label`s and a `Button` in a vertical `StackLayout`; the fade drives `Control.Opacity`.

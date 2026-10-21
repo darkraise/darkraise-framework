@@ -176,12 +176,14 @@ public class DataSurfaceSelectionFillTests
         tree.SelectFromClickForTest(nodes[0], ctrl: false, shift: false);
         tree.SelectFromClickForTest(nodes[2], ctrl: true, shift: false); // primary/current = nodes[2]
         tree.IsFocused = true;
+        tree.IsFocusVisible = true;
 
         var ctx = RenderTree(tree);
         var tokens = ThemeManager.Current;
         var outline = Assert.Single(
             ctx.Rects,
-            r => r.Op == "DrawRoundedRect" && SameRgb(r.Color, tokens.BorderFocus) && r.Thickness == 1f
+            // A row's outline, not the frame's keyboard-focus ring round the whole tree.
+            r => r.Op == "DrawRoundedRect" && SameRgb(r.Color, tokens.BorderFocus) && r.Thickness == 1f && r.H < tree.Height
         );
         // nodes[2] is row index 2 → Y = BorderWidth(1) + 2 * 24 = 49. Only the current node gets an
         // outline — nodes[0] is also selected (fill only) but must not draw a second one.

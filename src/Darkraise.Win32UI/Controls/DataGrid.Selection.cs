@@ -347,9 +347,9 @@ public partial class DataGrid
 
     /// <summary>
     /// Ctrl+A (data.md: "Ctrl+A selects all"): selects every unit of the current
-    /// <see cref="SelectionUnit"/>. <see cref="DataGridSelectionMode.Multiple"/> only — Single-mode
-    /// grids leave the key unhandled. The checkbox CHECKED set is deliberately untouched (G9:
-    /// checked ≠ selected; the select-all header owns that set).
+    /// <see cref="SelectionUnit"/>. <see cref="DataGridSelectionMode.Multiple"/> only — a
+    /// <see cref="DataGridSelectionMode.One"/> grid leaves the key unhandled. The checkbox CHECKED set
+    /// is deliberately untouched (G9: checked ≠ selected; the select-all header owns that set).
     /// </summary>
     private bool SelectAllUnits()
     {

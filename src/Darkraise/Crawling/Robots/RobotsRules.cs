@@ -85,7 +85,10 @@ public sealed class RobotsRules
             if (directive.Equals("crawl-delay", StringComparison.OrdinalIgnoreCase))
             {
                 hasDirectives = true;
-                if (decimal.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var seconds) && seconds >= 0m)
+                if (
+                    decimal.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var seconds)
+                    && seconds >= 0m
+                )
                     crawlDelay = TimeSpan.FromSeconds((double)seconds);
             }
         }
@@ -111,8 +114,8 @@ public sealed class RobotsRules
             return new RobotsDecision(true, null, string.Empty);
 
         var pathAndQuery = uri.PathAndQuery;
-        var rule = selected.Group.Rules
-            .Where(candidate => pathAndQuery.StartsWith(candidate.Path, StringComparison.Ordinal))
+        var rule = selected
+            .Group.Rules.Where(candidate => pathAndQuery.StartsWith(candidate.Path, StringComparison.Ordinal))
             .OrderByDescending(candidate => candidate.Path.Length)
             .ThenByDescending(candidate => candidate.IsAllowed)
             .FirstOrDefault();
@@ -137,9 +140,10 @@ public sealed class RobotsRules
             return matchLength;
         }
 
-        public string DescribeMatch(string userAgent) => Agents
-            .Where(agent => agent == "*" || userAgent.StartsWith(agent, StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(agent => agent == "*" ? 0 : agent.Length)
-            .First();
+        public string DescribeMatch(string userAgent) =>
+            Agents
+                .Where(agent => agent == "*" || userAgent.StartsWith(agent, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(agent => agent == "*" ? 0 : agent.Length)
+                .First();
     }
 }

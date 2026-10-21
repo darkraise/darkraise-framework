@@ -301,10 +301,9 @@ public class RadioButton : Control, IFrameTickable
         float fontSize = SizeMetrics().FontSize;
         int textWidth = string.IsNullOrEmpty(_text) ? 0 : (int)ThemeRenderer.MeasureText(_text, fontSize).Width;
         int contentWidth = IndicatorSize + (textWidth > 0 ? IndicatorGap + textWidth : 0);
-        int w = HasExplicitWidth ? AuthoredWidth : contentWidth + Margin.Left + Margin.Right;
         int textHeight = (int)(fontSize + 4);
-        int h = HasExplicitHeight ? AuthoredHeight : Math.Max(IndicatorSize, textHeight) + Margin.Top + Margin.Bottom;
-        return new Size(w, h);
+        var box = InflateByBoxInsets(new Size(contentWidth, Math.Max(IndicatorSize, textHeight)));
+        return new Size(HasExplicitWidth ? AuthoredWidth : box.Width, HasExplicitHeight ? AuthoredHeight : box.Height);
     }
 
     // ── State-change transition (mirrors ToggleSwitch) ──

@@ -1,6 +1,11 @@
+using System.Reflection;
 using Darkraise.Imaging.Editor.Canvas;
+using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Testing.Fakes;
+using Darkraise.Imaging.Editor.Tools;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Xunit;
 
@@ -396,6 +401,186 @@ public sealed class CanvasControlTests
         );
 
         Assert.Null(region);
+    }
+
+    [Fact]
+    public void Tab_TogglesThePanels_OnlyWhileSomethingListens()
+    {
+        using var canvas = NewCanvas();
+        int toggles = 0;
+
+        Assert.False(canvas.WantsTabKeyForTest);
+        Assert.False(canvas.HandleKeyDown(CanvasControl.TabKeyCode));
+
+        canvas.TogglePanels = () => toggles++;
+
+        Assert.True(canvas.WantsTabKeyForTest);
+        Assert.False(canvas.WantsShiftTabKeyForTest); // Shift+Tab still moves focus off the canvas
+        Assert.True(canvas.HandleKeyDown(CanvasControl.TabKeyCode));
+        Assert.Equal(1, toggles);
+    }
+
+    /// <summary>A real <c>InputRouter</c> over a window with no HWND, scoped to <paramref name="first"/> and
+    /// <paramref name="second"/>, as Win32UI's <c>WantsShiftTabKeyTests.Scope</c> builds one. The router and its seams are
+    /// internal to Win32UI, so they are reached by reflection.</summary>
+    private static (Window Window, Func<bool, bool> Tab, Func<Control?> Focused) RouterOver(Control first, Control second)
+    {
+        var window = new Window { Width = 800, Height = 600 };
+        var routerType = typeof(Window).Assembly.GetType("Darkraise.Win32UI.Core.InputRouter", throwOnError: true)!;
+        var router = Activator.CreateInstance(routerType, window)!;
+        typeof(Window)
+            .GetMethod("SetInputRouterForTest", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(window, [router]);
+        var scope = new ContainerControl();
+        typeof(Control).GetProperty("OwnerWindow", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(scope, window);
+        typeof(Control).GetProperty("IsVisualNode", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(scope, true);
+        scope.Add(first);
+        scope.Add(second);
+        routerType.GetMethod("PushFocusScope")!.Invoke(router, [scope, null]);
+        var handleTab = routerType.GetMethod("HandleTabKey", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var focused = routerType.GetProperty("FocusedControl")!;
+        return (window, shift => (bool)handleTab.Invoke(router, [false, shift])!, () => (Control?)focused.GetValue(router));
+    }
+
+    [Fact]
+    public void TheRouter_HandsPlainTabToTheCanvas_AndShiftTabToTraversal()
+    {
+        using var canvas = NewCanvas();
+        int toggles = 0;
+        canvas.TogglePanels = () => toggles++;
+        var other = new Button();
+        var (window, tab, focused) = RouterOver(canvas, other);
+        using var _ = window;
+        Assert.Same(canvas, focused());
+
+        Assert.True(tab(false));
+        Assert.Equal(1, toggles);
+        Assert.Same(canvas, focused());
+        // A real keyboard releases Tab before the next press; without it the one-toggle-per-press latch swallows it.
+        canvas.HandleKeyUp(CanvasControl.TabKeyCode);
+
+        Assert.True(tab(true));
+        Assert.Equal(1, toggles);
+        Assert.Same(other, focused());
+    }
+
+    [Fact]
+    public void HoldingTab_TogglesThePanelsOnce_UntilItIsReleased()
+    {
+        using var canvas = NewCanvas();
+        int toggles = 0;
+        canvas.TogglePanels = () => toggles++;
+
+        Assert.True(canvas.HandleKeyDown(CanvasControl.TabKeyCode));
+        Assert.True(canvas.HandleKeyDown(CanvasControl.TabKeyCode)); // auto-repeat, still swallowed
+        Assert.True(canvas.HandleKeyDown(CanvasControl.TabKeyCode));
+        Assert.Equal(1, toggles);
+
+        canvas.HandleKeyUp(CanvasControl.TabKeyCode);
+        Assert.True(canvas.HandleKeyDown(CanvasControl.TabKeyCode));
+        Assert.Equal(2, toggles);
+    }
+
+    [Fact]
+    public void FocusLeavingWithTabHeld_DoesNotEatTheNextPress()
+    {
+        using var canvas = NewCanvas();
+        int toggles = 0;
+        canvas.TogglePanels = () => toggles++;
+        canvas.HandleKeyDown(CanvasControl.TabKeyCode);
+
+        canvas.HandleLostFocus();
+        canvas.HandleGotFocus();
+        canvas.HandleKeyDown(CanvasControl.TabKeyCode);
+
+        Assert.Equal(2, toggles);
+    }
+
+    [Theory]
+    [InlineData(KeyModifiers.Ctrl)]
+    [InlineData(KeyModifiers.Alt)]
+    [InlineData(KeyModifiers.Shift)]
+    public void Tab_WithAModifierHeld_IsNotAPanelToggle(KeyModifiers held)
+    {
+        using var canvas = NewCanvas();
+        int toggles = 0;
+        canvas.TogglePanels = () => toggles++;
+        canvas.ModifierProbe = () => held;
+
+        Assert.False(canvas.HandleKeyDown(CanvasControl.TabKeyCode));
+        Assert.Equal(0, toggles);
+    }
+
+    [Fact]
+    public void Tab_StaysWithAToolThatIsTakingText()
+    {
+        using var canvas = NewCanvas();
+        int toggles = 0;
+        canvas.TogglePanels = () => toggles++;
+        var tool = new TypingTool();
+        canvas.ActiveTool = tool;
+
+        Assert.False(canvas.WantsTabKeyForTest);
+        Assert.False(canvas.HandleKeyDown(CanvasControl.TabKeyCode));
+        Assert.Equal(0, toggles);
+        Assert.Equal([CanvasControl.TabKeyCode], tool.Keys.Select(k => k.KeyCode));
+    }
+
+    [Fact]
+    public async Task InTheWorkspace_TabOnTheCanvas_HidesAndRestoresThePanels()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+
+        Assert.True(workspace.Canvas.HandleKeyDown(CanvasControl.TabKeyCode));
+        Assert.True(workspace.PanelsHidden);
+        Assert.False(workspace.Panels.Pane.Visible);
+        workspace.Canvas.HandleKeyUp(CanvasControl.TabKeyCode);
+
+        Assert.True(workspace.Canvas.HandleKeyDown(CanvasControl.TabKeyCode));
+        Assert.False(workspace.PanelsHidden);
+        Assert.True(workspace.Panels.Pane.Visible);
+    }
+
+    [Fact]
+    public async Task InTheWorkspace_TabIsNotAShortcut()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+
+        Assert.False(workspace.TryHandleKey(KeyChord.Parse("Tab")));
+        Assert.DoesNotContain(workspace.Shortcuts.Effective, e => e.Binding.Command == CommandId.TogglePanels);
+        Assert.Equal("", workspace.Status.Message);
+    }
+
+    /// <summary>A tool in a text session: it takes typed characters and declines every key it is offered.</summary>
+    private sealed class TypingTool : IToolController
+    {
+        public List<KeyChord> Keys { get; } = [];
+
+        public ToolId Id => ToolId.Type;
+        public CustomCursor? Cursor => null;
+        public CursorType SystemCursor => CursorType.IBeam;
+        public ToolOptionsViewModel? Options => null;
+        public bool ConsumesTypedCharacters => true;
+
+        public void Activate(ToolContext context) { }
+
+        public void Deactivate() { }
+
+        public void PointerDown(in CanvasPointerEvent e) { }
+
+        public void PointerMove(in CanvasPointerEvent e) { }
+
+        public void PointerUp(in CanvasPointerEvent e) { }
+
+        public bool HandleKey(in KeyChord chord)
+        {
+            Keys.Add(chord);
+            return false;
+        }
+
+        public void PaintOverlay(IDrawingContext dc, CanvasViewState view, double dpiScale) { }
     }
 
     private static CanvasControl NewCanvas() => new(post: _ => { }) { Width = LogicalWidth, Height = LogicalHeight };

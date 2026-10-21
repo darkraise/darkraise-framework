@@ -1,8 +1,10 @@
+using System.Collections.ObjectModel;
+
 namespace Darkraise.Win32UI.Controls;
 
 public partial class TreeView
 {
-    // All selected nodes (the primary is _selectedNode). In Single mode this never exceeds one.
+    // All selected nodes (the primary is _selectedNode). With TreeSelectionMode.One this never exceeds one.
     private readonly List<TreeNode> _selected = [];
 
     // The Shift-range anchor — the last node selected without Shift.
@@ -11,13 +13,17 @@ public partial class TreeView
     /// <summary>Whether one node or many may be selected at once.</summary>
     public TreeSelectionMode SelectionMode { get; set; } = TreeSelectionMode.One;
 
-    /// <summary>Every selected node; the primary is <see cref="SelectedNode"/>.</summary>
-    public IReadOnlyList<TreeNode> SelectedNodes => _selected;
+    // A live read-only view: the list itself would let a caller cast it back and change the selection behind the
+    // tree's back.
+    private ReadOnlyCollection<TreeNode>? _selectedView;
+
+    /// <summary>Every selected node, read-only and live; the primary is <see cref="SelectedNode"/>.</summary>
+    public IReadOnlyList<TreeNode> SelectedNodes => _selectedView ??= _selected.AsReadOnly();
 
     /// <summary>Raised whenever the set of selected nodes changes (single or multi).</summary>
     public event Action<IReadOnlyList<TreeNode>>? SelectionChangedMulti;
 
-    private void RaiseSelectionChangedMulti() => SelectionChangedMulti?.Invoke(_selected);
+    private void RaiseSelectionChangedMulti() => SelectionChangedMulti?.Invoke(SelectedNodes);
 
     /// <summary>Collapse the selection to exactly <paramref name="node"/> (or clear it when null).</summary>
     private void SelectOnly(TreeNode? node)

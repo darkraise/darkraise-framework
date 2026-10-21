@@ -60,14 +60,16 @@ public static partial class ImageSizeDialog
         var pixelWidthInput = new ValueField(ValueFormat.Pixels)
         {
             Name = "widthPx",
+            ShowStepper = true,
             Min = 1,
-            Width = 96,
+            Width = EditorMetrics.DialogNumberWidth,
         };
         var pixelHeightInput = new ValueField(ValueFormat.Pixels)
         {
             Name = "heightPx",
+            ShowStepper = true,
             Min = 1,
-            Width = 96,
+            Width = EditorMetrics.DialogNumberWidth,
         };
         // A link toggle between the two pixel fields (v0.32, §3.4), as the size dialogs of other editors
         // show it, rather than a check box on a row of its own.
@@ -75,7 +77,7 @@ public static partial class ImageSizeDialog
         // Kept alive by the toggle itself: setting Target subscribes the tip to its hover events.
         _ = new Tooltip { Target = constrainToggle, Text = "Constrain proportions" };
 
-        var unitCombo = new ComboBox { Width = 110 };
+        var unitCombo = new ComboBox { Width = EditorMetrics.DialogUnitWidth };
         unitCombo.Items.Add("Inches");
         unitCombo.Items.Add("Centimeters");
 
@@ -85,20 +87,22 @@ public static partial class ImageSizeDialog
         var widthPhysicalInput = new ValueField(new ValueFormat("", 2))
         {
             Name = "widthPhysical",
+            ShowStepper = true,
             Min = 0.01,
-            Width = 80,
+            Width = EditorMetrics.DialogNumberWidth,
         };
         var heightPhysicalInput = new ValueField(new ValueFormat("", 2))
         {
             Name = "heightPhysical",
+            ShowStepper = true,
             Min = 0.01,
-            Width = 80,
+            Width = EditorMetrics.DialogNumberWidth,
         };
-        var ppiInput = new ValueField(new ValueFormat("PPI", 0))
+        var ppiInput = new ValueField(new ValueFormat("PPI", 0), fill: true)
         {
             Name = "ppi",
+            ShowStepper = true,
             Min = 1,
-            Width = 96,
         };
         var resampleCheckbox = new CheckBox { Text = "Resample image" };
 
@@ -207,8 +211,9 @@ public static partial class ImageSizeDialog
         // hit-tested PAST the card, beneath a footer that is a later sibling and therefore wins the hit
         // test. Nine rows exceed the cap in the region the shell leaves this dialog at ordinary window
         // sizes, which put "Resample image" and the filter combo it governs out of reach of both mouse
-        // and keyboard. A scroll viewport fills the capped height instead of overflowing it.
-        var viewport = new ScrollViewer();
+        // and keyboard. A scroll viewport scrolls the capped height instead of overflowing it, and
+        // HugContent keeps it as short as its rows when they fit, rather than filling the window.
+        var viewport = new ScrollViewer { HugContent = true };
         viewport.Add(body);
         dialog.Content = viewport;
 

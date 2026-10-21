@@ -184,6 +184,26 @@ public class TextBoxEnterForwardingTests
     }
 
     [Fact]
+    public void CtrlEnterInATextarea_SwallowsItsLineFeedCharacterOnce()
+    {
+        var (router, host) = Host();
+        var area = Focused(router, host, new Textarea());
+
+        Assert.True(area.HandleEnterKeyDown(shift: false, ctrl: true));
+
+        Assert.True(area.SwallowsEditChar(0x0A));
+        Assert.False(area.SwallowsEditChar(0x0A));
+    }
+
+    [Fact]
+    public void ALineFeedWithNoHandledEnter_ReachesTheEdit()
+    {
+        var area = new Textarea();
+
+        Assert.False(area.SwallowsEditChar(0x0A));
+    }
+
+    [Fact]
     public void TheCharacterSwallow_IsTakenOnce()
     {
         var (router, host) = Host();

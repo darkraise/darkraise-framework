@@ -59,6 +59,8 @@ public sealed class CanvasInputReducer
 
     public bool IsPanning => _panAnchor is not null;
 
+    internal bool IsButtonHeld => _heldButton != PointerButton.None;
+
     /// <summary>Idempotent: Window.PreviewKeyDown repeats while the key is held.</summary>
     public void BeginTemporaryPan() => SpaceHeld = true;
 

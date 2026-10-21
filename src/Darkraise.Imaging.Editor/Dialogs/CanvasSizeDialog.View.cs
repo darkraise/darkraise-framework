@@ -62,14 +62,16 @@ public static partial class CanvasSizeDialog
         var widthInput = new ValueField(ValueFormat.Pixels)
         {
             Name = "width",
+            ShowStepper = true,
             Min = 1,
-            Width = 96,
+            Width = EditorMetrics.DialogNumberWidth,
         };
         var heightInput = new ValueField(ValueFormat.Pixels)
         {
             Name = "height",
+            ShowStepper = true,
             Min = 1,
-            Width = 96,
+            Width = EditorMetrics.DialogNumberWidth,
         };
 
         var anchorCombo = new ComboBox { Name = "anchor" };
@@ -77,7 +79,7 @@ public static partial class CanvasSizeDialog
             anchorCombo.Items.Add(label);
 
         var fillExtensionCheckbox = new CheckBox { Name = "fillExtension", Text = "Fill extension with color" };
-        var extensionColorHex = new TextBox { Name = "extensionColorHex", Width = 100 };
+        var extensionColor = new ColorPicker { Name = "extensionColor" };
 
         var messageLabel = new Label
         {
@@ -96,14 +98,10 @@ public static partial class CanvasSizeDialog
             anchorCombo.SelectedIndex = Array.FindIndex(AnchorLabels, x => x.Anchor == vm.Anchor);
 
             fillExtensionCheckbox.IsChecked = vm.FillExtension;
-            // Mirrors NewDocumentDialog's own backgroundHex remarks: while extension fill is off,
-            // vm.ExtensionColor is meaningless, so the box is left showing whatever colour was last
-            // chosen instead of decoding a colour nothing is about to use.
-            extensionColorHex.Enabled = vm.FillExtension;
-            if (vm.FillExtension)
-                extensionColorHex.Text = ColorMath.ToHex(
-                    new Color(vm.ExtensionColor.R, vm.ExtensionColor.G, vm.ExtensionColor.B)
-                );
+            // Shown whether or not the extension is filled, so the picker never opens blank; disabled
+            // while it is not, because vm.ExtensionColor then reaches no command.
+            extensionColor.Value = new Color(vm.ExtensionColor.R, vm.ExtensionColor.G, vm.ExtensionColor.B);
+            extensionColor.Disabled = !vm.FillExtension;
 
             messageLabel.Text = vm.ValidationMessage ?? "";
             messageLabel.Visible = vm.ValidationMessage is not null;
@@ -125,27 +123,19 @@ public static partial class CanvasSizeDialog
                 vm.Anchor = AnchorLabels[index].Anchor;
         };
         fillExtensionCheckbox.CheckedChanged += value => vm.FillExtension = value;
-        void CommitExtensionColorHex()
-        {
-            if (ColorMath.NormalizeHex(extensionColorHex.Text) is { } normalized && ColorMath.HexToColor(normalized) is { } color)
-                vm.ExtensionColor = new ColorRgba(color.R, color.G, color.B, 255);
-            else
-                SyncFields(); // rejected edit: revert the box rather than leave garbage showing
-        }
-        extensionColorHex.Submitted += CommitExtensionColorHex;
-        extensionColorHex.FocusLost += CommitExtensionColorHex;
+        extensionColor.ValueChanged += c => vm.ExtensionColor = new ColorRgba(c.R, c.G, c.B, 255);
 
         var body = new Panel { Layout = new StackLayout(Orientation.Vertical, ThemeManager.Current.SpacingMd) };
         body.Add(new Field { Label = "Size", Input = FormLayout.Pair(widthInput, "×", heightInput) });
         body.Add(new Field { Label = "Anchor", Input = anchorCombo });
         body.Add(new Field { Input = fillExtensionCheckbox });
-        body.Add(new Field { Label = "Extension color", Input = extensionColorHex });
+        body.Add(new Field { Label = "Extension color", Input = extensionColor });
         body.Add(new Field { Input = messageLabel });
         FormLayout.Apply(body);
         // Mirrors ImageSizeDialog's and NewDocumentDialog's own fix for the same defect: ModalDialog caps
         // its card height but leaves ClipChildren false, so a body taller than the cap is arranged and
-        // hit-tested past the card, under the footer.
-        var viewport = new ScrollViewer();
+        // hit-tested past the card, under the footer. HugContent keeps the card as short as its rows.
+        var viewport = new ScrollViewer { HugContent = true };
         viewport.Add(body);
         dialog.Content = viewport;
 
@@ -181,8 +171,6 @@ public static partial class CanvasSizeDialog
         {
             reg.Dispose();
             vm.PropertyChanged -= OnViewModelChanged;
-            extensionColorHex.Submitted -= CommitExtensionColorHex;
-            extensionColorHex.FocusLost -= CommitExtensionColorHex;
             host.Remove(dialog); // one-shot: drop the overlay from the host's tree, disposing its subtree.
             tcs.TrySetResult(captured);
         };

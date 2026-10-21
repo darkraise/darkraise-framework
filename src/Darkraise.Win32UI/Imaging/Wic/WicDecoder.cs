@@ -167,7 +167,7 @@ internal sealed class WicDecoder(WicFactory factory)
         {
             fixed (byte* p = bytes)
             {
-                stream = Wic.SHCreateMemStream((nint)p, (uint)bytes.Length);
+                stream = Core.NativeMethods.SHCreateMemStream((nint)p, (uint)bytes.Length);
             }
         }
         if (stream == 0)

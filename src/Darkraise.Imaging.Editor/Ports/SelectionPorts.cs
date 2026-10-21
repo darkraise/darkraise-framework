@@ -15,10 +15,15 @@ public sealed record SelectionShapeSpec
     private SelectionShapeSpec() { }
 
     public RectD? Rect { get; private init; }
+
+    /// <summary>The corner radius of <see cref="Rect"/>, in document pixels; zero for square corners.</summary>
+    public double CornerRadius { get; private init; }
     public RectD? EllipseBounds { get; private init; }
     public ImmutableArray<PointD> Points { get; private init; } = [];
 
     public static SelectionShapeSpec Rectangle(RectD rect) => new() { Rect = rect };
+
+    public static SelectionShapeSpec RoundedRectangle(RectD rect, double radius) => new() { Rect = rect, CornerRadius = radius };
 
     public static SelectionShapeSpec Ellipse(RectD bounds) => new() { EllipseBounds = bounds };
 

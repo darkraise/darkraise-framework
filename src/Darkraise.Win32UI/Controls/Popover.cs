@@ -896,6 +896,20 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
         return _target;
     }
 
+    /// <summary>
+    /// The owner window is being destroyed: close without the leave animation, as <see cref="OnDisposing"/> does.
+    /// Not <see cref="Close"/>: on a live window that hands the teardown to the leave animation's WM_TIMER, which never
+    /// fires once the message loop has ended. The router pop inside <see cref="LogicalClose"/> is safe, because the
+    /// window walks a snapshot of its overlay stack.
+    /// </summary>
+    void IDismissibleOverlay.CloseNow()
+    {
+        if (_isOpen)
+            LogicalClose();
+        if (_leaving || Handle != IntPtr.Zero || _d2dManager is not null)
+            Teardown();
+    }
+
     // Forward in-menu navigation keys/chars to the content only when it is a menu target
     // (DropdownMenu's MenuItemsView). A generic popover hosting a form returns false, so the
     // router lets those keys bubble to the focused control (or its native EDIT) untouched.
@@ -1647,6 +1661,19 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
     // CodeDisplay or ListBox). Without this, a popup HWND only scrolls via its scrollbar.
     private void RouteMouseWheel(uint msg, IntPtr wParam, IntPtr lParam)
     {
+        // A menu opened over this popover holds the mouse capture and is modal for the wheel, but the wheel can still
+        // arrive here: from Windows with the pointer over the popover, or from a focused EDIT inside it, which sends its
+        // wheel to this window. Hand it to the menu instead of scrolling the content behind it.
+        if ((_overlayOwnerWindow ?? ResolveOwnerWindow())?.InputRouter?.TopmostOverlay is MenuPopup menu)
+        {
+            menu.RouteWheel(
+                HighWord(wParam),
+                msg == NativeConstants.WM_MOUSEHWHEEL || (LowWord(wParam) & NativeConstants.MK_SHIFT) != 0,
+                LowWord(lParam),
+                HighWord(lParam)
+            );
+            return;
+        }
         // WM_MOUSEWHEEL/HWHEEL carry SCREEN coordinates in lParam — convert to popup-client space.
         var pt = new POINT { X = LowWord(lParam), Y = HighWord(lParam) };
         NativeMethods.ScreenToClient(Handle, ref pt);
@@ -1661,6 +1688,9 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
             current = current.Parent;
         }
     }
+
+    /// <summary>Test seam — the wheel as this popup window receives it.</summary>
+    internal void RouteMouseWheelForTest(uint msg, nint wParam, IntPtr lParam) => RouteMouseWheel(msg, wParam, lParam);
 
     private static int LowWord(IntPtr value) => unchecked((short)(long)value);
 

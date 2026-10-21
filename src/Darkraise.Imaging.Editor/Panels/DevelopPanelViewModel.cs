@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Darkraise.Imaging.Adjustments;
 using Darkraise.Imaging.Develop;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Develop;
 using Darkraise.Imaging.Editor.Mvvm;
 using Darkraise.Imaging.Editor.Ports;
@@ -46,6 +47,9 @@ public sealed class DevelopPanelViewModel : ObservableObject
     /// <summary>The property name every HSL slider change is raised under; the view refreshes all
     /// sliders on any change, so one name serves the eight.</summary>
     public const string HslPropertyName = "Hsl";
+
+    /// <summary>The property name a section switch is raised under; the view repaints every switch on it.</summary>
+    public const string SectionsPropertyName = "DisabledSections";
 
     private readonly IDocumentDevelopPort _port;
     private readonly Action<Exception>? _onFault;
@@ -510,6 +514,11 @@ public sealed class DevelopPanelViewModel : ObservableObject
     /// silently discard that drag.</para></summary>
     public DevelopParameters Session => _current;
 
+    /// <summary>A thumbnail of <paramref name="parameters"/> over this session's picture (spec §7.3), or null
+    /// when the port has none. Previews nothing and leaves <see cref="Session"/> alone.</summary>
+    public Task<ThumbnailBitmap?> RenderThumbnailAsync(DevelopParameters parameters, int maxSize, CancellationToken ct) =>
+        _port.RenderThumbnailAsync(parameters, maxSize, ct);
+
     /// <summary>One-deep slot holding what to put back if the last <see cref="Adopt"/> is undone
     /// (decision D49). One level, not a stack: FR-DEV-04 asks that applying be one undo step, not that
     /// the session grow a parameter history — that is FR-DEV-02-era work.</summary>
@@ -571,6 +580,23 @@ public sealed class DevelopPanelViewModel : ObservableObject
         RaiseAll();
         Raise(nameof(CanRestoreApplied));
         return true;
+    }
+
+    /// <summary>Whether <paramref name="section"/> renders (spec §6.5, §7.2). Read from the session's own
+    /// record, so a preset, a restore or a reset that moves it is reflected.</summary>
+    public bool IsSectionEnabled(DevelopSections section) => (_current.DisabledSections & section) == 0;
+
+    /// <summary>
+    /// Switches a section on or off, keeping its values. Through <see cref="Adopt"/>, because Develop has no
+    /// parameter history and the one-deep restore slot is its only undo: one Ctrl+Z puts the switch back,
+    /// and a preset's pending restore is displaced, as applying another preset displaces it.
+    /// </summary>
+    public void SetSectionEnabled(DevelopSections section, bool enabled)
+    {
+        var next = enabled ? _current.DisabledSections & ~section : _current.DisabledSections | section;
+        if (next == _current.DisabledSections)
+            return;
+        Adopt(_current with { DisabledSections = next });
     }
 
     /// <summary>Posts without the equality gate <see cref="Post"/> applies and without touching
@@ -863,6 +889,7 @@ public sealed class DevelopPanelViewModel : ObservableObject
                     nameof(HighlightSplit),
                     nameof(Curves),
                     HslPropertyName,
+                    SectionsPropertyName,
                     nameof(VignetteAmount),
                     nameof(VignetteMidpoint),
                     nameof(VignetteRoundness),

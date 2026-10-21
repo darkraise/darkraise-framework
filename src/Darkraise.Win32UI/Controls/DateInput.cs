@@ -119,6 +119,8 @@ public class DateInput : Panel
 
     private void OnFieldHoverChanged() => InvalidateBoxStyle();
 
+    private protected override bool InsetsChildrenByBorder => false;
+
     protected override BoxStyle ComputeBoxStyle()
     {
         bool error = HasError;

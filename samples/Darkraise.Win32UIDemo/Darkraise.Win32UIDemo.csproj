@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Darkraise.Win32UI\Darkraise.Win32UI.csproj" />
+    <ProjectReference Include="..\..\src\Darkraise.Imaging.Editor\Darkraise.Imaging.Editor.csproj" />
     <ProjectReference
       Include="..\..\src\Darkraise.Win32UI.Generators\Darkraise.Win32UI.Generators.csproj"
       OutputItemType="Analyzer"
@@ -19,6 +20,10 @@
   <ItemGroup>
     <AdditionalFiles Include="**/*.drui" />
     <AdditionalFiles Include="**/*.draml" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- One PNG writer for both capture harnesses; the showcase links the same file. -->
+    <Compile Include="..\Shared\CapturePng.cs" Link="CapturePng.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- ViewModels/Views are discovered by reflection scanning, so the trimmer must keep

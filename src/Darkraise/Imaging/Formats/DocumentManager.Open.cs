@@ -526,10 +526,12 @@ namespace Darkraise.Imaging.Documents
             ];
         }
 
-        // An embedded profile the colour engine can parse becomes the document's working profile;
+        // An embedded RGB profile the colour engine can parse becomes the document's working profile;
         // anything it refuses (LUT-based, an exotic colour space, corrupt bytes) leaves the document
         // sRGB rather than failing the open, because a readable image with a suspect profile is
-        // still worth opening.
+        // still worth opening. A CMYK or Gray profile parses but is never a document's own profile
+        // (doc 03, ProfileCommandRules), and the decoder has already handed over RGB pixels, so it
+        // leaves the document sRGB too.
         private ColorProfileId ResolveEmbeddedProfile(byte[]? iccBytes)
         {
             if (iccBytes is null || iccBytes.Length == 0)
@@ -539,7 +541,12 @@ namespace Darkraise.Imaging.Documents
 
             try
             {
-                return _runtime.Color.RegisterProfile(iccBytes).Id;
+                var profile = ColorEngine.LoadProfile(iccBytes);
+                if (profile.ColorSpace != ColorSpaceClass.Rgb)
+                {
+                    return ColorProfileId.SRgb;
+                }
+                return _runtime.Color.EnsureRegistered(profile).Id;
             }
             catch (Exception ex) when (ex is FileFormatException)
             {

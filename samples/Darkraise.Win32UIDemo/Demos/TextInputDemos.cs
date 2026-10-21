@@ -25,6 +25,17 @@ internal static class TextInputDemos
             () => Page("NumberInput", "Numeric input with step buttons.", BuildNumberInput())
         );
         yield return new Entry(
+            "ScrubField",
+            IconKind.MoveHorizontal,
+            () =>
+                Page(
+                    "ScrubField",
+                    "A number shown as a filled bar. Drag sideways to scrub (Shift ×10, Alt ÷10), click or press Enter "
+                        + "to type, Escape to cancel.",
+                    BuildScrubField()
+                )
+        );
+        yield return new Entry(
             "PasswordInput",
             IconKind.KeyRound,
             () => Page("PasswordInput", "Masked text input.", BuildPasswordInput())
@@ -40,6 +51,111 @@ internal static class TextInputDemos
             IconKind.FormInput,
             () => Page("Field", "Label + Input + Hint/Error scaffold.", BuildField())
         );
+        yield return new Entry(
+            "HotkeyInput",
+            IconKind.Keyboard,
+            () =>
+                Page(
+                    "HotkeyInput",
+                    "Records the next key chord as keycaps; while it listens, the app's own shortcuts are recorded instead of run.",
+                    BuildHotkeyInput()
+                )
+        );
+    }
+
+    private static Control BuildHotkeyInput()
+    {
+        var ctrlS = new KeySequence(new KeyChord(0x53, true, false, false));
+        var conflict = new Label { TextColor = ThemeColor.Destructive };
+        var checkedInput = new HotkeyInput { ConflictCheck = sequence => sequence == ctrlS ? "Save" : null, Width = 240 };
+        checkedInput.ValueChanged += () => conflict.Text = checkedInput.ConflictMessage ?? "";
+        var withConflict = new LPC.StackPanel { Gap = LPC.StackGap.Sm };
+        withConflict.Add(checkedInput);
+        withConflict.Add(conflict);
+
+        var stack = new HotkeyPage(checkedInput, ctrlS) { Gap = LPC.StackGap.Lg };
+        stack.Add(
+            Section(
+                "Default",
+                """
+                new HotkeyInput { Value = new KeySequence(new KeyChord(0x53, Ctrl: true, Shift: false, Alt: false)) }
+                """,
+                Row(new HotkeyInput { Width = 240 }, new HotkeyInput { Value = ctrlS, Width = 240 })
+            )
+        );
+        stack.Add(
+            Section(
+                "Chord required (Ctrl or Alt)",
+                """
+                new HotkeyInput { Mode = HotkeyInputMode.ChordRequired }
+                """,
+                new HotkeyInput { Mode = HotkeyInputMode.ChordRequired, Width = 240 }
+            )
+        );
+        stack.Add(
+            Section(
+                "Two-chord sequence",
+                """
+                new HotkeyInput { Mode = HotkeyInputMode.Sequence }
+                """,
+                new HotkeyInput
+                {
+                    Mode = HotkeyInputMode.Sequence,
+                    Value = new KeySequence(new KeyChord(0x4B, true, false, false), new KeyChord(0x53, true, false, false)),
+                    Width = 240,
+                }
+            )
+        );
+        stack.Add(
+            Section(
+                "Conflict check (try Ctrl+S)",
+                """
+                new HotkeyInput { ConflictCheck = sequence => sequence == ctrlS ? "Save" : null }
+                """,
+                withConflict
+            )
+        );
+        stack.Add(
+            Section(
+                "Large and disabled",
+                """
+                new HotkeyInput { Size = HotkeyInputSize.Lg }
+                new HotkeyInput { Enabled = false }
+                """,
+                Row(
+                    new HotkeyInput
+                    {
+                        Size = HotkeyInputSize.Lg,
+                        Value = ctrlS,
+                        Width = 240,
+                    },
+                    new HotkeyInput
+                    {
+                        Enabled = false,
+                        Value = ctrlS,
+                        Width = 240,
+                    }
+                )
+            )
+        );
+        return stack;
+    }
+
+    /// <summary>Lets <c>tools/capture.sh --state recording,conflict</c> capture states a static capture cannot reach.</summary>
+    private sealed class HotkeyPage(HotkeyInput input, KeySequence conflicting) : LPC.StackPanel, ICaptureStates
+    {
+        public IReadOnlyList<string> States { get; } = ["recording", "conflict"];
+
+        public Task EnterAsync(string state)
+        {
+            input.CancelRecording();
+            input.Value = null;
+            if (state == "recording")
+                input.StartRecording();
+            else
+                input.Value = conflicting;
+            return Task.CompletedTask;
+        }
     }
 
     private static Control BuildTextBox()
@@ -793,6 +909,36 @@ internal static class TextInputDemos
             )
         );
 
+        stack.Add(
+            Section(
+                "Padding",
+                """
+                new Textarea
+                {
+                    Width = 320,
+                    Height = 120,
+                    Padding = new Padding(16, 12, 16, 12),
+                    Resize = TextareaResize.Vertical,
+                    Text = "Padding insets the text, the caret, the wrap width and the grip.",
+                }
+                """,
+                WrapRow(
+                    LabelOver(
+                        "Padding 16 x 12",
+                        new Textarea
+                        {
+                            Width = 320,
+                            Height = 120,
+                            Padding = new Padding(16, 12, 16, 12),
+                            Resize = TextareaResize.Vertical,
+                            Text =
+                                "Padding insets the text, the caret, the wrap width and the grip. Type past the end of this line: the wrap stays inside the padded box.",
+                        }
+                    )
+                )
+            )
+        );
+
         stack.Add(Section("Submit (Ctrl+Enter)", SubmitDemoCode, BuildSubmitDemo()));
 
         stack.Add(
@@ -1056,6 +1202,7 @@ internal static class TextInputDemos
                 """
                 new NumberInput { Width = 160, Value = 10 }
                 new NumberInput { Width = 160, Value = 5, Enabled = false }
+                new NumberInput { Width = 160, IsBlank = true } // no value until one is set or typed
                 """,
                 WrapRow(
                     LabelOver("Default", new NumberInput { Width = 160, Value = 10 }),
@@ -1067,7 +1214,8 @@ internal static class TextInputDemos
                             Value = 5,
                             Enabled = false,
                         }
-                    )
+                    ),
+                    LabelOver("Blank", new NumberInput { Width = 160, IsBlank = true })
                 )
             )
         );
@@ -1279,6 +1427,165 @@ internal static class TextInputDemos
         );
 
         stack.Add(BorderOptionsShowcase(() => new NumberInput { Width = 160, Value = 10 }));
+
+        return stack;
+    }
+
+    private static Control BuildScrubField()
+    {
+        var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
+
+        stack.Add(
+            Section(
+                "Default",
+                """
+                new ScrubField
+                {
+                    Label = "Opacity",
+                    Unit = "%",
+                    Min = 0,
+                    Max = 100,
+                    Value = 65,
+                    Width = 220,
+                }
+                """,
+                new ScrubField
+                {
+                    Label = "Opacity",
+                    Unit = "%",
+                    Min = 0,
+                    Max = 100,
+                    Value = 65,
+                    Width = 220,
+                }
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Sizes",
+                """
+                View.ScrubField("Size").Range(1, 500).Value(48).Unit("px").Size(ScrubFieldSize.Sm).Width(200)
+                View.ScrubField("Size").Range(1, 500).Value(48).Unit("px").Size(ScrubFieldSize.Md).Width(200)
+                """,
+                WrapRow(
+                    LabelOver(
+                        "Sm (22)",
+                        View.ScrubField("Size").Range(1, 500).Value(48).Unit("px").Size(ScrubFieldSize.Sm).Width(200)
+                    ),
+                    LabelOver(
+                        "Md (26)",
+                        View.ScrubField("Size").Range(1, 500).Value(48).Unit("px").Size(ScrubFieldSize.Md).Width(200)
+                    )
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Two-sided (FillFrom)",
+                """
+                View.ScrubField("Exposure").Range(-5, 5).Value(1.5).Step(0.1).Unit("EV").FillFrom(0).Width(220)
+                View.ScrubField("Exposure").Range(-5, 5).Value(-2).Step(0.1).Unit("EV").FillFrom(0).Width(220)
+                View.ScrubField("Exposure").Range(-5, 5).Value(0).Step(0.1).Unit("EV").FillFrom(0).Width(220)
+                """,
+                WrapRow(
+                    View.ScrubField("Exposure").Range(-5, 5).Value(1.5).Step(0.1).Unit("EV").FillFrom(0).Width(220),
+                    View.ScrubField("Exposure").Range(-5, 5).Value(-2).Step(0.1).Unit("EV").FillFrom(0).Width(220),
+                    View.ScrubField("Exposure").Range(-5, 5).Value(0).Step(0.1).Unit("EV").FillFrom(0).Width(220)
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "States",
+                """
+                // Disabled
+                new ScrubField { Label = "Hardness", Unit = "%", Min = 0, Max = 100, Value = 80, Width = 200, Enabled = false }
+                // No bounds: no fill, the value still scrubs
+                new ScrubField { Label = "Count", Value = 12, Width = 200 }
+                // Error
+                new ScrubField { Label = "Angle", Unit = "°", Min = -180, Max = 180, Value = 30, Width = 200, HasError = true }
+                // Blank: nothing to show (a curve with no point selected); setting Value ends it
+                new ScrubField { Label = "Input", Min = 0, Max = 255, Width = 200, IsBlank = true, Enabled = false }
+                """,
+                WrapRow(
+                    LabelOver(
+                        "Disabled",
+                        new ScrubField
+                        {
+                            Label = "Hardness",
+                            Unit = "%",
+                            Min = 0,
+                            Max = 100,
+                            Value = 80,
+                            Width = 200,
+                            Enabled = false,
+                        }
+                    ),
+                    LabelOver(
+                        "No bounds",
+                        new ScrubField
+                        {
+                            Label = "Count",
+                            Value = 12,
+                            Width = 200,
+                        }
+                    ),
+                    LabelOver(
+                        "Error",
+                        new ScrubField
+                        {
+                            Label = "Angle",
+                            Unit = "°",
+                            Min = -180,
+                            Max = 180,
+                            Value = 30,
+                            Width = 200,
+                            HasError = true,
+                        }
+                    )
+                ),
+                WrapRow(
+                    LabelOver(
+                        "Blank",
+                        new ScrubField
+                        {
+                            Label = "Input",
+                            Min = 0,
+                            Max = 255,
+                            Width = 200,
+                            IsBlank = true,
+                            Enabled = false,
+                        }
+                    )
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Plain (IsPlain)",
+                """
+                // Reads as text at rest; the box shows on hover, scrub and edit
+                new ScrubField { Label = "Exposure", Unit = "EV", IsPlain = true, Value = 0.5, Step1 = 0.1, Width = 200 }
+                View.ScrubField("Count").Plain().Value(12).Width(200)
+                """,
+                WrapRow(
+                    new ScrubField
+                    {
+                        Label = "Exposure",
+                        Unit = "EV",
+                        IsPlain = true,
+                        Value = 0.5,
+                        Step1 = 0.1,
+                        Width = 200,
+                    },
+                    View.ScrubField("Count").Plain().Value(12).Width(200)
+                )
+            )
+        );
 
         return stack;
     }

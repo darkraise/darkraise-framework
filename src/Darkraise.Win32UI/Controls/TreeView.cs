@@ -655,7 +655,8 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     private static float SelectionRadius => Tokens.RadiusSm;
 
     // Current-node cue: by default a 1px BorderFocus rounded outline around the primary (current)
-    // selected row, shown only while the tree has focus — other selected members (multi-select) show
+    // selected row, shown only while the tree has keyboard focus (IsFocusVisible: a click focuses the tree
+    // without it, an arrow key turns it on, as the frame's ring) — other selected members (multi-select) show
     // the fill only, never their own cue (data.md: current ≠ selected in multi-select). SelectionStyle
     // swaps this cue: Filled paints none (the fill alone reads as current since only one outline-style
     // node exists per tree); LeftIndicator swaps the outline for a Primary.Base bar. SelectionVariant is
@@ -669,7 +670,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         base.OnPaintForeground(ctx, contentArea);
 
         if (_dragging && _dropTarget is not null)
-            DrawDropIndicator(ctx, contentArea, _dropTarget, _dropPos);
+            PaintDropIndicator(ctx, contentArea);
         else if (DropHighlightNode is { } highlighted)
             DrawDropIndicator(ctx, contentArea, highlighted, TreeDropPosition.Into);
 
@@ -677,7 +678,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         // TextBox draws its own themed box; the host paints no chrome of its own.
         bool renameOpen = _renaming && _renameHost is { IsOpen: true };
         bool currentNodeCue =
-            (IsFocused || ShowCurrentNodeCueUnfocused)
+            (IsFocusVisible || ShowCurrentNodeCueUnfocused)
             && _selectedNode is not null
             && SelectionStyle != TreeSelectionStyle.Filled;
         if (!renameOpen && !currentNodeCue)
@@ -707,7 +708,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
                     // Default/Custom keep the neutral focus ring.
                     var strokeColor =
                         SelectionVariant.Colors(Tokens) is { } variantSet ? variantSet.Base
-                        : IsFocused ? Tokens.BorderFocus
+                        : IsFocusVisible ? Tokens.BorderFocus
                         : Tokens.Border;
                     ctx.DrawRoundedRect(
                         contentArea.X,
@@ -743,7 +744,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         float inset = SelectionRadius;
         var barColor =
             SelectionVariant.Colors(Tokens) is { } variantSet ? variantSet.Base
-            : IsFocused ? Tokens.Primary.Base
+            : IsFocusVisible ? Tokens.Primary.Base
             : Tokens.Border;
         ctx.FillRoundedRect(x, nodeY + inset, barWidth, itemHeight - inset * 2, barWidth / 2f, barColor);
     }
@@ -1536,7 +1537,11 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     protected internal override bool OnKeyDown(int keyCode)
     {
         base.OnKeyDown(keyCode);
-        return HandleKey(keyCode, ControlIsDown(), ShiftIsDown());
+        bool handled = HandleKey(keyCode, ControlIsDown(), ShiftIsDown());
+        // Keys move the current node, so it becomes the keyboard's and its cue shows (Calendar does the same).
+        if (handled)
+            IsFocusVisible = true;
+        return handled;
     }
 
     private bool HandleKey(int keyCode, bool ctrl, bool shift)

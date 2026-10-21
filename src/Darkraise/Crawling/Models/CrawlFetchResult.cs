@@ -19,7 +19,8 @@ public sealed record CrawlFetchResult(
     string? ContentType,
     string? Body,
     CrawlFailureCode? FailureCode,
-    string? Diagnostic)
+    string? Diagnostic
+)
 {
     public bool IsSuccess => FailureCode is null;
 
@@ -37,7 +38,8 @@ public sealed record CrawlFetchResult(
         CrawlFailureCode code,
         string diagnostic,
         Uri? finalUri = null,
-        int? statusCode = null)
+        int? statusCode = null
+    )
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(diagnostic);

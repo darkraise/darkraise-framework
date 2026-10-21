@@ -102,6 +102,7 @@ public class TreeViewRenderTests
         // The rounded fill underlies the 1px cursor outline exactly, so no square corners poke out
         // behind the selection emphasis.
         var tree = Tree(focused: true, out _);
+        tree.IsFocusVisible = true;
         var ctx = Render(tree);
 
         // Exact Color equality (not SameRgb) — SelectionFill and BorderFocus share Primary.Base's RGB,
@@ -110,7 +111,7 @@ public class TreeViewRenderTests
         var fill = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == ThemeManager.Current.SelectionFill);
         var outline = Assert.Single(
             ctx.Rects,
-            r => r.Op == "DrawRoundedRect" && r.Color == ThemeManager.Current.BorderFocus && r.Thickness == 1f
+            r => r.Op == "DrawRoundedRect" && r.Color == ThemeManager.Current.BorderFocus && r.Thickness == 1f && r.H == NodeH
         );
         Assert.Equal(fill.X, outline.X);
         Assert.Equal(fill.Y, outline.Y);
@@ -135,11 +136,35 @@ public class TreeViewRenderTests
     }
 
     [Fact]
-    public void Focused_CursorOutline_IsDrawn()
+    public void KeyboardFocused_CursorOutline_IsDrawn()
     {
         var tree = Tree(focused: true, out _);
+        tree.IsFocusVisible = true;
         var ctx = Render(tree);
 
+        var focus = ThemeManager.Current.BorderFocus;
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawRoundedRect" && SameRgb(r.Color, focus) && r.Thickness == 1f);
+    }
+
+    [Fact]
+    public void MouseFocus_DrawsNoCursorOutline()
+    {
+        var tree = Tree(focused: true, out _); // IsFocused only — pointer-style focus
+        var ctx = Render(tree);
+
+        var focus = ThemeManager.Current.BorderFocus;
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawRoundedRect" && SameRgb(r.Color, focus) && r.Thickness == 1f);
+    }
+
+    [Fact]
+    public void AnArrowKey_AfterMouseFocus_ShowsTheCursorOutline()
+    {
+        var tree = Tree(focused: true, out _);
+
+        tree.OnKeyDown(0x28); // VK_DOWN
+        var ctx = Render(tree);
+
+        Assert.True(tree.IsFocusVisible);
         var focus = ThemeManager.Current.BorderFocus;
         Assert.Contains(ctx.Rects, r => r.Op == "DrawRoundedRect" && SameRgb(r.Color, focus) && r.Thickness == 1f);
     }
@@ -184,6 +209,7 @@ public class TreeViewRenderTests
     {
         // Opting in must not change the FOCUSED render — still BorderFocus, not the de-emphasised Border.
         var tree = Tree(focused: true, out _, t => t.ShowCurrentNodeCueUnfocused = true);
+        tree.IsFocusVisible = true;
         var ctx = Render(tree);
 
         var focus = ThemeManager.Current.BorderFocus;

@@ -124,12 +124,6 @@ public class Animate : ContainerControl, IFrameTickable, IVisualEffect
         ApplyTransform(ctx, w, h);
     }
 
-    /// <summary>Apply opacity/scale effects AFTER children are painted.</summary>
-    internal static void ApplyAnimationPostEffects(IDrawingContext ctx, float w, float h)
-    {
-        // No post-effects — Pulse and Ping now use transforms (opacity/scale), not overlays
-    }
-
     private void ApplyTransform(IDrawingContext ctx, float w, float h)
     {
         // Pivot on the child's own centre, not the wrapper's: a vertical stack
@@ -309,11 +303,9 @@ public class Animate : ContainerControl, IFrameTickable, IVisualEffect
 
     public override Size MeasureOverride(Size available)
     {
-        var childSize = Child is not null ? Child.Measure(available) : base.MeasureOverride(available);
-        return new Size(
-            HasExplicitWidth ? AuthoredWidth : childSize.Width,
-            HasExplicitHeight ? AuthoredHeight : childSize.Height
-        );
+        if (Child is null)
+            return base.MeasureOverride(available);
+        return MeasureHuggedChild(Child, available);
     }
 
     public override void ArrangeOverride(Rectangle bounds)
@@ -342,8 +334,7 @@ public class Animate : ContainerControl, IFrameTickable, IVisualEffect
             return;
         }
 
-        var desired = child.Measure(new Size(Width, Height));
-        child.ArrangeOverride(new Rectangle(0, 0, desired.Width, desired.Height));
+        ArrangeHuggedChild(child);
     }
 
     private void EnsureAnimatedChildTree()

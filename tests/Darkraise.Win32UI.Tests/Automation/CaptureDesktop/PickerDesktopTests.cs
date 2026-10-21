@@ -1,10 +1,10 @@
 using Darkraise.Win32UI.Automation;
 using Darkraise.Win32UI.Automation.Capture;
 using Darkraise.Win32UI.Automation.Input;
-using Darkraise.Win32UI.Automation.Interop;
 using Darkraise.Win32UI.Automation.Screen;
 using Darkraise.Win32UI.Automation.Types;
 using Darkraise.Win32UI.Automation.Windows;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Tests.Automation.Elements;
 using Darkraise.Win32UI.Tests.Automation.Support;
 
@@ -63,8 +63,8 @@ public sealed class PickerDesktopTests : IAsyncDisposable
         if (_shown.Task.IsCompletedSuccessfully)
         {
             var (window, _) = await _shown.Task;
-            _ = NativeMethods.PostMessageW(window, NativeConstants.WM_LBUTTONUP, 0, 0);
-            _ = NativeMethods.PostMessageW(window, NativeConstants.WM_RBUTTONUP, 0, 0);
+            _ = NativeMethods.PostMessage(window, NativeConstants.WM_LBUTTONUP, 0, 0);
+            _ = NativeMethods.PostMessage(window, NativeConstants.WM_RBUTTONUP, 0, 0);
         }
         await Task.WhenAny(Task.WhenAll(_picks), Task.Delay(Ten, CancellationToken.None));
         CaptureOverlay.ShownForTest = null;

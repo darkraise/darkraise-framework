@@ -49,6 +49,32 @@ public class FrameSchedulerTests
 
         Assert.Equal(0, probe.Ticks);
     }
+
+    [Fact]
+    public void Tick_RepaintsOnTheFrameWhoseTickReleasesTheLastRegistration()
+    {
+        var window = new Window { Width = 100, Height = 100 };
+        var scheduler = new FrameScheduler(window);
+        var probe = new SettlingProbe(scheduler) { OwnerWindow = window };
+
+        scheduler.RegisterContinuous(probe);
+        scheduler.Tick();
+
+        Assert.Equal(1, probe.Ticks);
+        Assert.Equal(0, scheduler.ContinuousRegistrationCountForTest);
+        Assert.Equal(1, window.InvalidateVisualCountForTest);
+    }
+
+    private sealed class SettlingProbe(FrameScheduler scheduler) : Control, IFrameTickable
+    {
+        public int Ticks;
+
+        void IFrameTickable.OnFrameTick(float deltaMs)
+        {
+            Ticks++;
+            scheduler.UnregisterContinuous(this);
+        }
+    }
 }
 
 /// <summary>

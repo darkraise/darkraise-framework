@@ -45,6 +45,11 @@ namespace Darkraise.Imaging.Editor;
 /// <param name="invalidateOverlay">Repaints the canvas overlay after a change the canvas cannot see for itself.</param>
 /// <param name="resetDevelop">Restores the open session's parameters to their defaults.</param>
 /// <param name="toggleCrop">Turns the Develop view's crop overlay on or off.</param>
+/// <param name="settleCompareCapture">
+/// <see cref="DevelopSessionCoordinator.SettleCompareCaptureAsync"/>: ends a split or side-by-side capture that is
+/// holding the session on Before for a moment of its own (spec §6.5), so the backslash toggle and Edit in Editor read
+/// the person's compare mode. Null where nothing captures.
+/// </param>
 public sealed class DevelopCommandRegistrar(
     CommandDispatcher dispatcher,
     Func<EditorDocument?> getActiveWorkspace,
@@ -54,7 +59,8 @@ public sealed class DevelopCommandRegistrar(
     Action<bool> onComparingChanged,
     Action<bool> onCommittingChanged,
     Action resetDevelop,
-    Action toggleCrop
+    Action toggleCrop,
+    Func<Task>? settleCompareCapture = null
 )
 {
     /// <summary>
@@ -69,6 +75,7 @@ public sealed class DevelopCommandRegistrar(
         CommandId.CommitDevelop,
         CommandId.ResetDevelop,
         CommandId.ToggleDevelopCrop,
+        CommandId.ToggleClippingOverlay,
     ];
 
     public void Attach()
@@ -79,6 +86,7 @@ public sealed class DevelopCommandRegistrar(
         BindCommit();
         BindReset();
         BindToggleCrop();
+        BindToggleClipping();
     }
 
     public void Detach()
@@ -138,6 +146,8 @@ public sealed class DevelopCommandRegistrar(
             {
                 if (CurrentSession() is not { } port)
                     return;
+                if (settleCompareCapture is not null)
+                    await settleCompareCapture().ConfigureAwait(true);
                 var next = port.CompareMode == DevelopCompareMode.Off ? DevelopCompareMode.Before : DevelopCompareMode.Off;
                 // Suppression BRACKETS the toggle, in both directions, because SetCompareAsync awaits and
                 // the message loop runs underneath it. A hover that posted inside that window would land
@@ -200,6 +210,10 @@ public sealed class DevelopCommandRegistrar(
             {
                 if (getActiveWorkspace() is not { } workspace || getSession(workspace) is not { } port)
                     return;
+                // A capture holding Before would be what the bake reads first; the port turns compare off on its
+                // way in, but the capture would then keep a frame of the developed picture as its "before".
+                if (settleCompareCapture is not null)
+                    await settleCompareCapture().ConfigureAwait(true);
                 onCommittingChanged(true);
                 try
                 {
@@ -235,6 +249,29 @@ public sealed class DevelopCommandRegistrar(
                 getActiveWorkspace() is { ViewMode: DocumentViewMode.Develop } workspace
                 && getSession(workspace) is not null
                 && !commit.IsCommitting(workspace)
+        );
+    }
+
+    /// <summary>
+    /// O (spec §7.4): the clipping overlay on the document on screen. A display toggle only, so it stays live while a
+    /// commit bakes, unlike crop; DevelopSessionCoordinator carries the flag to the canvas.
+    /// </summary>
+    private void BindToggleClipping()
+    {
+        if (dispatcher.IsRegistered(CommandId.ToggleClippingOverlay))
+            return;
+        dispatcher.Register(
+            CommandId.ToggleClippingOverlay,
+            () =>
+            {
+                if (getActiveWorkspace() is { ViewMode: DocumentViewMode.Develop } workspace)
+                {
+                    workspace.ClippingOverlay = !workspace.ClippingOverlay;
+                    invalidateOverlay();
+                }
+                return Task.CompletedTask;
+            },
+            () => CurrentSession() is not null
         );
     }
 

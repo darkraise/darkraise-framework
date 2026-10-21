@@ -3,6 +3,7 @@ using System.Runtime.InteropServices.Marshalling;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Rendering;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Win32UI.Graphics.Direct2D;
 
 namespace Darkraise.Win32UI.Imaging;
 
@@ -29,9 +30,9 @@ internal sealed partial class GlyphRasterizer : IDWriteTextRenderer
         return S_OK;
     }
 
-    public int GetCurrentTransform(nint clientDrawingContext, out DWriteMatrix transform)
+    public int GetCurrentTransform(nint clientDrawingContext, out DWRITE_MATRIX transform)
     {
-        transform = new DWriteMatrix
+        transform = new DWRITE_MATRIX
         {
             M11 = 1f,
             M12 = 0f,
@@ -65,17 +66,17 @@ internal sealed partial class GlyphRasterizer : IDWriteTextRenderer
         {
             if (glyphRun == 0)
                 return S_OK;
-            var run = *(DWriteGlyphRun*)glyphRun;
+            var run = *(DWRITE_GLYPH_RUN*)glyphRun;
             int count = checked((int)run.GlyphCount);
             var indices = new ushort[count];
             var advances = new float[count];
-            var offsets = new DWriteGlyphOffset[count];
+            var offsets = new DWRITE_GLYPH_OFFSET[count];
             if (count > 0)
             {
                 new ReadOnlySpan<ushort>((void*)run.GlyphIndices, count).CopyTo(indices);
                 new ReadOnlySpan<float>((void*)run.GlyphAdvances, count).CopyTo(advances);
-                if (run.GlyphOffsets != 0)
-                    new ReadOnlySpan<DWriteGlyphOffset>((void*)run.GlyphOffsets, count).CopyTo(offsets);
+                if (run.GlyphOffsets != null)
+                    new ReadOnlySpan<DWRITE_GLYPH_OFFSET>((void*)run.GlyphOffsets, count).CopyTo(offsets);
             }
             if (run.FontFace != 0)
                 Marshal.AddRef(run.FontFace); // outlive the callback; released in RenderInto
@@ -137,7 +138,7 @@ internal sealed partial class GlyphRasterizer : IDWriteTextRenderer
     // bit-identical across build configurations (a float path rounds AA-edge pixels differently under
     // Release JIT, which would desync a checked-in golden). Coverage is DirectWrite's CLEARTYPE_3x1 texture
     // averaged over its three subpixels, modulated by the color's own alpha (doc 07 §Glyph rasterization).
-    public void RenderInto(IDWriteFactory factory, ColorRgba color, DWriteMatrix? transform, in ContentRasterRequest request)
+    public void RenderInto(IDWriteFactory factory, ColorRgba color, DWRITE_MATRIX? transform, in ContentRasterRequest request)
     {
         var region = request.Region;
         if (region.IsEmpty)
@@ -154,7 +155,7 @@ internal sealed partial class GlyphRasterizer : IDWriteTextRenderer
     internal void RenderIntoBuffer(
         IDWriteFactory factory,
         ColorRgba color,
-        DWriteMatrix? transform,
+        DWRITE_MATRIX? transform,
         RectI region,
         Span<byte> dest,
         TileFormat format
@@ -171,11 +172,11 @@ internal sealed partial class GlyphRasterizer : IDWriteTextRenderer
 
     // Runs the captured glyph runs through DirectWrite glyph-run analysis into a straight-coverage buffer
     // (0..255) for the region, modulated by the color's alpha. Releases the AddRef'd font faces exactly once.
-    private unsafe byte[] AccumulateCoverage(IDWriteFactory factory, DWriteMatrix? transform, RectI region, byte colorAlpha)
+    private unsafe byte[] AccumulateCoverage(IDWriteFactory factory, DWRITE_MATRIX? transform, RectI region, byte colorAlpha)
     {
         int w = region.Width;
         var alpha = new byte[w * region.Height]; // accumulated straight coverage, 0..255
-        DWriteMatrix mtx = transform ?? default;
+        DWRITE_MATRIX mtx = transform ?? default;
         try
         {
             foreach (var run in _runs)
@@ -186,16 +187,16 @@ internal sealed partial class GlyphRasterizer : IDWriteTextRenderer
                 nint transformPtr = transform is null ? 0 : (nint)(&mtx);
                 fixed (ushort* pIndices = run.Indices)
                 fixed (float* pAdvances = run.Advances)
-                fixed (DWriteGlyphOffset* pOffsets = run.Offsets)
+                fixed (DWRITE_GLYPH_OFFSET* pOffsets = run.Offsets)
                 {
-                    var native = new DWriteGlyphRun
+                    var native = new DWRITE_GLYPH_RUN
                     {
                         FontFace = run.FontFace,
                         FontEmSize = run.EmSize,
                         GlyphCount = (uint)run.Indices.Length,
-                        GlyphIndices = (nint)pIndices,
-                        GlyphAdvances = (nint)pAdvances,
-                        GlyphOffsets = (nint)pOffsets,
+                        GlyphIndices = pIndices,
+                        GlyphAdvances = pAdvances,
+                        GlyphOffsets = pOffsets,
                         IsSideways = run.IsSideways,
                         BidiLevel = run.BidiLevel,
                     };
@@ -203,7 +204,7 @@ internal sealed partial class GlyphRasterizer : IDWriteTextRenderer
                         in native,
                         1f, // pixelsPerDip; any scale is carried by `transform`
                         transformPtr,
-                        DWrite.RenderingModeNaturalSymmetric,
+                        DWriteConstants.RenderingModeNaturalSymmetric,
                         run.MeasuringMode,
                         run.BaselineOriginX,
                         run.BaselineOriginY,
@@ -231,7 +232,7 @@ internal sealed partial class GlyphRasterizer : IDWriteTextRenderer
 
     private static unsafe void CompositeRun(IDWriteGlyphRunAnalysis analysis, RectI region, byte[] alpha, int w, byte colorAlpha)
     {
-        int bhr = analysis.GetAlphaTextureBounds(DWrite.TextureClearType3x1, out var bounds);
+        int bhr = analysis.GetAlphaTextureBounds(DWriteConstants.TextureClearType3x1, out var bounds);
         if (bhr < 0)
             return;
         int bw = bounds.Right - bounds.Left;
@@ -247,7 +248,7 @@ internal sealed partial class GlyphRasterizer : IDWriteTextRenderer
         var texture = new byte[bufSize];
         fixed (byte* pTexture = texture)
         {
-            int chr = analysis.CreateAlphaTexture(DWrite.TextureClearType3x1, in bounds, pTexture, (uint)bufSize);
+            int chr = analysis.CreateAlphaTexture(DWriteConstants.TextureClearType3x1, in bounds, pTexture, (uint)bufSize);
             if (chr < 0)
                 return;
         }
@@ -364,7 +365,7 @@ internal sealed partial class GlyphRasterizer : IDWriteTextRenderer
         float EmSize,
         ushort[] Indices,
         float[] Advances,
-        DWriteGlyphOffset[] Offsets,
+        DWRITE_GLYPH_OFFSET[] Offsets,
         int IsSideways,
         uint BidiLevel,
         float BaselineOriginX,

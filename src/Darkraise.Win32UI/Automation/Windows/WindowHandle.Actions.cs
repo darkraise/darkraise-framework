@@ -1,5 +1,5 @@
-using Darkraise.Win32UI.Automation.Interop;
 using Darkraise.Win32UI.Automation.Types;
+using Darkraise.Win32UI.Core;
 using Marshal = global::System.Runtime.InteropServices.Marshal;
 
 namespace Darkraise.Win32UI.Automation.Windows;
@@ -21,7 +21,7 @@ public readonly partial struct WindowHandle
     /// True if the message was posted, which does not mean the window has closed. False for a null handle, a destroyed
     /// window, or a window of a higher-integrity (for example elevated) process.
     /// </returns>
-    public bool Close() => !IsNull && NativeMethods.PostMessageW(_handle, NativeConstants.WM_CLOSE, 0, 0);
+    public bool Close() => !IsNull && NativeMethods.PostMessage(_handle, NativeConstants.WM_CLOSE, 0, 0);
 
     /// <summary>Sets this window as the foreground window.</summary>
     public bool SetForeground() => NativeMethods.SetForegroundWindow(_handle);
@@ -103,10 +103,10 @@ public readonly partial struct WindowHandle
         );
 
     /// <summary>Sends a window message synchronously.</summary>
-    public nint Send(uint msg, nint wParam = 0, nint lParam = 0) => NativeMethods.SendMessageW(_handle, msg, wParam, lParam);
+    public nint Send(uint msg, nint wParam = 0, nint lParam = 0) => NativeMethods.SendMessage(_handle, msg, wParam, lParam);
 
     /// <summary>Posts a window message asynchronously.</summary>
-    public bool Post(uint msg, nint wParam = 0, nint lParam = 0) => NativeMethods.PostMessageW(_handle, msg, wParam, lParam);
+    public bool Post(uint msg, nint wParam = 0, nint lParam = 0) => NativeMethods.PostMessage(_handle, msg, wParam, lParam);
 
     /// <summary>Sends a message with timeout.</summary>
     public nint SendTimeout(uint msg, nint wParam, nint lParam, uint timeoutMs, uint flags = NativeConstants.SMTO_ABORTIFHUNG)

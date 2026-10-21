@@ -85,10 +85,17 @@ public sealed class RestClient : IRestClient
             {
                 return await BuildResponseAsync(httpResponse);
             }
-            catch { failed = true; throw; }
+            catch
+            {
+                failed = true;
+                throw;
+            }
             finally
             {
-                try { httpResponse.Dispose(); }
+                try
+                {
+                    httpResponse.Dispose();
+                }
                 catch when (failed) { }
             }
         }
@@ -160,7 +167,11 @@ public sealed class RestClient : IRestClient
         return await OpenResponseCoreAsync(request, useRetry: true, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<RestStreamResponse> OpenResponseCoreAsync(RestRequest request, bool useRetry, CancellationToken cancellationToken)
+    private async Task<RestStreamResponse> OpenResponseCoreAsync(
+        RestRequest request,
+        bool useRetry,
+        CancellationToken cancellationToken
+    )
     {
         CancellationTokenSource? deadline = null;
         HttpResponseMessage? httpResponse = null;
@@ -174,9 +185,10 @@ public sealed class RestClient : IRestClient
                 return await SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false);
             }
 
-            httpResponse = useRetry && _retryPolicy is not null
-                ? await _retryPolicy.ExecuteAsync(SendAttemptAsync, cancellationToken).ConfigureAwait(false)
-                : await SendAttemptAsync().ConfigureAwait(false);
+            httpResponse =
+                useRetry && _retryPolicy is not null
+                    ? await _retryPolicy.ExecuteAsync(SendAttemptAsync, cancellationToken).ConfigureAwait(false)
+                    : await SendAttemptAsync().ConfigureAwait(false);
             var content = await httpResponse.Content.ReadAsStreamAsync(deadline!.Token).ConfigureAwait(false);
             var readTimeout = Timeout.InfiniteTimeSpan;
             if (!HasRequestTimeout(request))
@@ -192,15 +204,25 @@ public sealed class RestClient : IRestClient
             deadline = null;
             return response;
         }
-        catch { failed = true; throw; }
+        catch
+        {
+            failed = true;
+            throw;
+        }
         finally
         {
             try
             {
-                try { httpResponse?.Dispose(); }
+                try
+                {
+                    httpResponse?.Dispose();
+                }
                 catch when (failed) { }
             }
-            finally { deadline?.Dispose(); }
+            finally
+            {
+                deadline?.Dispose();
+            }
         }
     }
 
@@ -215,7 +237,10 @@ public sealed class RestClient : IRestClient
         if ((int)response.StatusCode is < 200 or >= 300)
         {
             var statusCode = response.StatusCode;
-            try { response.Dispose(); }
+            try
+            {
+                response.Dispose();
+            }
             catch { }
             throw new HttpRequestException($"Response status code does not indicate success: {(int)statusCode} ({statusCode}).");
         }
@@ -228,8 +253,11 @@ public sealed class RestClient : IRestClient
     private CancellationTokenSource CreateDeadline(RestRequest request, CancellationToken cancellationToken)
     {
         var timeout = _httpClient.Timeout;
-        if (request.Timeout is { } requested && requested != Timeout.InfiniteTimeSpan
-            && (timeout == Timeout.InfiniteTimeSpan || requested < timeout))
+        if (
+            request.Timeout is { } requested
+            && requested != Timeout.InfiniteTimeSpan
+            && (timeout == Timeout.InfiniteTimeSpan || requested < timeout)
+        )
             timeout = requested;
         var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(timeout);
@@ -247,7 +275,11 @@ public sealed class RestClient : IRestClient
     // The HttpRequestMessage (and its content) is manually disposed after the response
     // is received. HttpContent is not re-sent once consumed, so each attempt in the retry
     // loop calls BuildHttpRequest to produce a fresh HttpRequestMessage.
-    private async Task<HttpResponseMessage> SendAsync(RestRequest request, HttpCompletionOption completionOption, CancellationToken cancellationToken)
+    private async Task<HttpResponseMessage> SendAsync(
+        RestRequest request,
+        HttpCompletionOption completionOption,
+        CancellationToken cancellationToken
+    )
     {
         var httpRequest = BuildHttpRequest(request);
 
@@ -272,7 +304,9 @@ public sealed class RestClient : IRestClient
                 httpRequest.RequestUri = uriBuilder.Uri;
             }
 
-            var httpResponse = await _httpClient.SendAsync(httpRequest, completionOption, cancellationToken).ConfigureAwait(false);
+            var httpResponse = await _httpClient
+                .SendAsync(httpRequest, completionOption, cancellationToken)
+                .ConfigureAwait(false);
             try
             {
                 await Middleware.ProcessResponseAsync(httpResponse);
@@ -280,7 +314,10 @@ public sealed class RestClient : IRestClient
             }
             catch
             {
-                try { httpResponse.Dispose(); }
+                try
+                {
+                    httpResponse.Dispose();
+                }
                 catch { }
                 throw;
             }
@@ -460,13 +497,22 @@ public sealed class RestClient : IRestClient
                 if (disposing)
                     response.Dispose();
             }
-            finally { base.Dispose(disposing); }
+            finally
+            {
+                base.Dispose(disposing);
+            }
         }
 
         public override async ValueTask DisposeAsync()
         {
-            try { await response.DisposeAsync().ConfigureAwait(false); }
-            finally { await base.DisposeAsync().ConfigureAwait(false); }
+            try
+            {
+                await response.DisposeAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                await base.DisposeAsync().ConfigureAwait(false);
+            }
         }
     }
 }

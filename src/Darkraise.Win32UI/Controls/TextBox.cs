@@ -54,9 +54,11 @@ public class TextBox : Control, IFrameTickable
     /// <summary>
     /// Optional hook consulted by the <c>WM_KEYDOWN</c> branch of <see cref="EditSubclassProc"/> for a
     /// fixed 9-key allowlist (Up/Down/PageUp/PageDown/Left/Right/Backspace/Delete/F3). The argument is the
-    /// raw virtual-key code; the hook reads its own modifier state via <see cref="NativeMethods.GetKeyState"/>
-    /// rather than taking it as a parameter. Returning true consumes the key (the EDIT's default
-    /// handling — caret movement, character deletion — is skipped); returning false leaves it with the
+    /// raw virtual-key code; the hook reads its own modifier state (GetKeyState) rather than taking it as a
+    /// parameter. Public so a field outside this assembly can take keys its native EDIT would otherwise keep,
+    /// which the window's <see cref="Window.PreviewKeyDown"/> never sees while the EDIT has focus. Returning
+    /// true consumes the key (the EDIT's default handling — caret movement, character deletion — is
+    /// skipped); returning false leaves it with the
     /// EDIT untouched. Null for every plain <see cref="TextBox"/>/<see cref="Textarea"/> — zero behavior
     /// change, the same precedent as <see cref="Submitted"/>/<see cref="Cancelled"/> having no default
     /// subscriber. <see cref="NumberInput"/> wires Up/Down/PageUp/PageDown (returns true) and leaves
@@ -64,7 +66,7 @@ public class TextBox : Control, IFrameTickable
     /// <see cref="FindReplaceBar"/>'s find/replace fields wire F3 (step to the next/previous match, per
     /// code.md's "F3/Shift+F3 work while focus is inside the bar") and leave every other key alone.
     /// </summary>
-    internal Func<int, bool>? KeyInterceptor { get; set; }
+    public Func<int, bool>? KeyInterceptor { get; set; }
 
     /// <summary>
     /// Set by the WM_KEYDOWN branch immediately after a <see cref="KeyInterceptor"/> consumes
@@ -120,14 +122,14 @@ public class TextBox : Control, IFrameTickable
         filter is not null && !char.IsControl(ch) && !filter(ch);
 
     /// <summary>
-    /// When true, Tab is yielded to focus navigation: a key-down forwards it to
-    /// <see cref="InputRouter.HandleTabKey"/> (moving focus off the field) and the resulting 0x09
-    /// <c>WM_CHAR</c> is swallowed so a multi-line <see cref="Textarea"/> never inserts a literal
-    /// tab. An editor that keeps Tab for its own use (<see cref="Control.WantsTabKey"/>, e.g. a
-    /// hosted DataGrid cell editor indenting) yields nothing — the key stays with the native EDIT.
+    /// When true, Tab (or Shift+Tab when <paramref name="shift"/>) is yielded to focus navigation: a key-down
+    /// forwards it to <see cref="InputRouter.HandleTabKey"/> (moving focus off the field) and the resulting 0x09
+    /// <c>WM_CHAR</c> is swallowed so a multi-line <see cref="Textarea"/> never inserts a literal tab. An editor that
+    /// keeps the key for its own use (<see cref="Control.WantsTabKey"/> for Tab, <see cref="Control.WantsShiftTabKey"/>
+    /// for Shift+Tab, e.g. a hosted DataGrid cell editor indenting) yields nothing — the key stays with the native EDIT.
     /// Extracted like <see cref="EnterSubmits"/> so the gate is exercisable without a live EDIT.
     /// </summary>
-    internal bool TabMovesFocus => !WantsTabKey;
+    internal bool TabMovesFocus(bool shift) => shift ? !WantsShiftTabKey : !WantsTabKey;
 
     /// <summary>
     /// The EDIT holds OS keyboard focus while its field is focused, so Alt reaches it rather than the window,
@@ -206,11 +208,10 @@ public class TextBox : Control, IFrameTickable
             {
                 return IntPtr.Zero;
             }
-            else if (vk == VkTab && owner.TabMovesFocus)
+            else if (vk == VkTab)
             {
                 bool shift = InputState.IsKeyDown(VkShift);
-                bool ctrl = InputState.IsKeyDown(VkControl);
-                if (owner.HandleTabForward(ctrl, shift))
+                if (owner.TabMovesFocus(shift) && owner.HandleTabForward(InputState.IsKeyDown(VkControl), shift))
                     return IntPtr.Zero;
             }
             else if (IsInterceptableVk(vk) && owner.KeyInterceptor is { } intercept && intercept(vk))
@@ -234,43 +235,8 @@ public class TextBox : Control, IFrameTickable
         {
             if (RoutePreviewKey(charOwner.OwnerWindow ?? charOwner.FindOwnerWindow(), msg, (int)wParam))
                 return IntPtr.Zero;
-            // Swallow the Enter/Esc character only when we handled it, so the EDIT does not beep.
-            // A multi-line field must still receive a plain Enter to insert the newline.
-            int ch = (int)wParam;
-            if (ch == VkReturn)
-            {
-                if (charOwner.SwallowsEnterChar(InputState.IsKeyDown(VkShift), InputState.IsKeyDown(VkControl)))
-                    return IntPtr.Zero;
-            }
-            else if (ch == VkLineFeed && charOwner.TakePendingEnterCharSwallow())
-            {
+            if (charOwner.SwallowsEditChar((int)wParam))
                 return IntPtr.Zero;
-            }
-            else if (ch == VkEscape && charOwner.Cancelled is not null)
-            {
-                return IntPtr.Zero;
-            }
-            else if (ch == VirtualKeys.Back && charOwner._pendingBackspaceCharSwallow)
-            {
-                charOwner._pendingBackspaceCharSwallow = false;
-                return IntPtr.Zero;
-            }
-            else if (ch == VkPasteChar && TryConsumePaste(charOwner.PasteInterceptor))
-            {
-                charOwner.SyncAndInvalidate();
-                return IntPtr.Zero;
-            }
-            else if (ch == VkTab && charOwner.TabMovesFocus)
-            {
-                // Focus already moved on the key-down; drop the tab char so a multi-line field
-                // never inserts a literal \t. (A single-line EDIT ignores it anyway — swallowing
-                // keeps both paths symmetric with the Enter/Esc char handling above.)
-                return IntPtr.Zero;
-            }
-            else if (RejectsCharacter(charOwner.CharacterFilter, (char)ch))
-            {
-                return IntPtr.Zero;
-            }
         }
 
         return _editOrigProcs.TryGetValue(hWnd, out var orig) && orig != IntPtr.Zero
@@ -440,7 +406,7 @@ public class TextBox : Control, IFrameTickable
                 // A multi-line native EDIT only treats CRLF as a line break — feed it CRLF while the
                 // public value keeps bare LF. Single-line fields pass the value through unchanged.
                 var native = IsMultiline ? ToCrlf(value) : value;
-                NativeMethods.SendMessageString(_editHandle, NativeConstants.WM_SETTEXT, IntPtr.Zero, native);
+                NativeMethods.SendMessage(_editHandle, NativeConstants.WM_SETTEXT, IntPtr.Zero, native);
             }
             else if (EchoTextChangedOnSetForTest)
             {
@@ -456,6 +422,12 @@ public class TextBox : Control, IFrameTickable
     private static string ToCrlf(string s) => s.Contains('\n') ? s.Replace("\r\n", "\n").Replace("\n", "\r\n") : s;
 
     public string Placeholder { get; set; } = "";
+
+    /// <summary>Keeps the <see cref="Placeholder"/> painted while the field is focused and empty, for fields that are always focused.</summary>
+    internal bool PlaceholderWhileFocused { get; set; }
+
+    internal bool PlaceholderVisible =>
+        string.IsNullOrEmpty(_text) && !string.IsNullOrEmpty(Placeholder) && (!_editHasFocus || PlaceholderWhileFocused);
     public int MaxLength { get; set; }
     public bool IsReadOnly { get; set; }
 
@@ -632,9 +604,57 @@ public class TextBox : Control, IFrameTickable
         return pending;
     }
 
+    // Keep the Submitted fallback: a box with a Submitted handler must drop the carriage return even when no
+    // swallow is pending, because a handler that runs a nested message loop can let a key-down on this EDIT
+    // clear the pending swallow before this character arrives.
     /// <summary>Whether the WM_CHAR carriage return paired with an Enter key-down is dropped.</summary>
     internal bool SwallowsEnterChar(bool shift, bool ctrl) =>
         TakePendingEnterCharSwallow() || (EnterSubmits(IsMultiline, SubmitOnEnter, shift, ctrl) && Submitted is not null);
+
+    /// <summary>
+    /// The <c>WM_CHAR</c> branch of <see cref="EditSubclassProc"/>, extracted like <see cref="HandleEnterKeyDown"/> so it
+    /// runs without a live EDIT: whether a character of <paramref name="ch"/> is dropped instead of reaching the EDIT.
+    /// </summary>
+    internal bool SwallowsEditChar(int ch)
+    {
+        // Swallow the Enter/Esc character only when we handled it, so the EDIT does not beep.
+        // A multi-line field must still receive a plain Enter to insert the newline.
+        if (ch == VkReturn)
+        {
+            if (SwallowsEnterChar(InputState.IsKeyDown(VkShift), InputState.IsKeyDown(VkControl)))
+                return true;
+        }
+        else if (ch == VkLineFeed && TakePendingEnterCharSwallow())
+        {
+            return true;
+        }
+        else if (ch == VkEscape && Cancelled is not null)
+        {
+            return true;
+        }
+        else if (ch == VirtualKeys.Back && _pendingBackspaceCharSwallow)
+        {
+            _pendingBackspaceCharSwallow = false;
+            return true;
+        }
+        else if (ch == VkPasteChar && TryConsumePaste(PasteInterceptor))
+        {
+            SyncAndInvalidate();
+            return true;
+        }
+        else if (ch == VkTab && TabMovesFocus(InputState.IsKeyDown(VkShift)))
+        {
+            // Focus already moved on the key-down; drop the tab char so a multi-line field
+            // never inserts a literal \t. (A single-line EDIT ignores it anyway — swallowing
+            // keeps both paths symmetric with the Enter/Esc char handling above.)
+            return true;
+        }
+        else if (RejectsCharacter(CharacterFilter, (char)ch))
+        {
+            return true;
+        }
+        return false;
+    }
 
     /// <summary>
     /// VK_ESCAPE branch of <see cref="EditSubclassProc"/>, extracted so this is exercisable without
@@ -988,7 +1008,7 @@ public class TextBox : Control, IFrameTickable
         string displayText = IsPassword && !string.IsNullOrEmpty(_text) ? new string(PasswordChar, _text.Length) : _text;
 
         // Placeholder
-        if (string.IsNullOrEmpty(_text) && !_editHasFocus && !string.IsNullOrEmpty(Placeholder))
+        if (PlaceholderVisible)
         {
             ThemeRenderer.DrawText(
                 ctx,
@@ -1003,7 +1023,8 @@ public class TextBox : Control, IFrameTickable
                 hAlign: 0,
                 vAlign: 1
             );
-            return;
+            if (!_editHasFocus)
+                return;
         }
 
         // Get selection range from the offscreen EDIT
@@ -1144,7 +1165,9 @@ public class TextBox : Control, IFrameTickable
         var h = e.ClipBounds.Height;
 
         VisualTreeRenderer.PaintBoxChrome(e.Context, style, w, h);
-        OnPaintContent(e.Context, new Layout.Rectangle(0, 0, w, h));
+        // The renderer hands a visual node its content box; this path paints into the same box, or the border and
+        // Padding are painted over and a press lands off the character drawn under it.
+        OnPaintContent(e.Context, LocalContentBox());
         VisualTreeRenderer.PaintFocusRing(e.Context, w, h, style);
     }
 
@@ -1381,12 +1404,12 @@ public class TextBox : Control, IFrameTickable
         Invalidate();
     }
 
-    /// <summary>Hit-test the clear button: a forgiving strip on the right edge spanning its reserve.</summary>
+    /// <summary>Hit-test the clear button: a forgiving strip from just before the painted glyph to the content edge.</summary>
     private bool ClearButtonHit(int x, int y)
     {
-        int padding = InnerTextPadding;
-        int zoneLeft = Width - padding - ClearButtonSize - Tokens.SpacingXs;
-        return x >= zoneLeft && x <= Width && y >= 0 && y <= Height;
+        var box = LocalContentBox();
+        int zoneLeft = box.Right - InnerTextPadding - ClearButtonSize - Tokens.SpacingXs;
+        return x >= zoneLeft && x <= box.Right && y >= 0 && y <= Height;
     }
 
     /// <summary>Empty the field via the clear button (a user action — notifies and keeps focus).</summary>
@@ -1406,6 +1429,9 @@ public class TextBox : Control, IFrameTickable
 
     /// <summary>Test seam — simulate a clear-button click without a live message loop.</summary>
     internal void ClickClearForTest() => OnClearClicked();
+
+    /// <summary>Test seam — the character index a press at local (x, y) places the caret before.</summary>
+    internal int CharIndexFromPointForTest(int x, int y) => CharIndexFromPoint(x, y);
 
     /// <summary>Right-click clipboard menu (Cut/Copy/Paste/Select All) wired to the native EDIT.</summary>
     private void ShowEditContextMenu()
@@ -1485,7 +1511,8 @@ public class TextBox : Control, IFrameTickable
     /// TextBox ignores <paramref name="y"/>; <see cref="Textarea"/> overrides this to resolve the
     /// clicked line before measuring the column.
     /// </summary>
-    protected virtual int CharIndexFromPoint(int x, int y) => GetCharIndexFromX(x - InnerTextPadding + _scrollX);
+    protected virtual int CharIndexFromPoint(int x, int y) =>
+        GetCharIndexFromX(x - LocalContentBox().X - InnerTextPadding + _scrollX);
 
     private int GetCharIndexFromX(float clickX)
     {

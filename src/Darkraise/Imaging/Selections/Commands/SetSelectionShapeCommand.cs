@@ -18,7 +18,7 @@ internal static class SelectionResult
             return new DocumentSelection(SelectionState.None, prior.Stored, prior.QuickMask);
         }
         return new DocumentSelection(
-            SelectionState.FromMask(combined, SelectionVersion.Next(ctx.Revision)),
+            SelectionState.FromMask(combined, ctx.NextSelectionVersion()),
             prior.Stored,
             prior.QuickMask
         );
@@ -79,6 +79,7 @@ public sealed class SetSelectionShapeCommand : DocumentCommand
         {
             RectangleShape r => r.Rect.Width <= 0 || r.Rect.Height <= 0,
             EllipseShape e => e.Bounds.Width <= 0 || e.Bounds.Height <= 0,
+            RoundedRectangleShape r => r.Rect.Width <= 0 || r.Rect.Height <= 0,
             PolygonShape p => p.Points.Length < 3,
             _ => true,
         };

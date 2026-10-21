@@ -40,6 +40,20 @@ public class TabForwardingTests
         protected internal override bool WantsTabKey => true;
     }
 
+    /// <summary>Keeps Tab for its own use but yields Shift+Tab, the split <see cref="Control.WantsShiftTabKey"/> exists for.</summary>
+    private sealed class ShiftTabYieldingBox : TextBox
+    {
+        protected internal override bool WantsTabKey => true;
+
+        protected internal override bool WantsShiftTabKey => false;
+    }
+
+    /// <summary>Yields Tab to focus navigation but keeps Shift+Tab, the other half of the split.</summary>
+    private sealed class ShiftTabKeepingBox : TextBox
+    {
+        protected internal override bool WantsShiftTabKey => true;
+    }
+
     /// <summary>Exposes the protected <c>IsMultiline</c> so the Textarea case can be asserted.</summary>
     private sealed class MultilineProbe : Textarea
     {
@@ -118,7 +132,7 @@ public class TabForwardingTests
     {
         var probe = new MultilineProbe();
         Assert.True(probe.Multi); // the case where a literal \t used to be inserted
-        Assert.True(probe.TabMovesFocus); // WM_CHAR 0x09 decision: swallow it after focus moved
+        Assert.True(probe.TabMovesFocus(shift: false)); // WM_CHAR 0x09 decision: swallow it after focus moved
     }
 
     // ── WantsTabKey opt-out: a Tab-keeping editor forwards nothing and swallows nothing ──
@@ -127,13 +141,31 @@ public class TabForwardingTests
     public void WantsTabKeyEditor_KeepsTab_NoForward_NoCharSwallow()
     {
         var editor = new TabHungryBox();
-        Assert.False(editor.TabMovesFocus); // gate closed: proc leaves both keydown and char with the EDIT
+        Assert.False(editor.TabMovesFocus(shift: false)); // gate closed: proc leaves both keydown and char with the EDIT
+    }
+
+    [Fact]
+    public void AnEditorThatKeepsTabButYieldsShiftTab_ForwardsOnlyShiftTab()
+    {
+        var editor = new ShiftTabYieldingBox();
+
+        Assert.False(editor.TabMovesFocus(shift: false)); // Tab stays with the EDIT
+        Assert.True(editor.TabMovesFocus(shift: true)); // Shift+Tab goes to the router
+    }
+
+    [Fact]
+    public void AnEditorThatYieldsTabButKeepsShiftTab_ForwardsOnlyTab()
+    {
+        var editor = new ShiftTabKeepingBox();
+
+        Assert.True(editor.TabMovesFocus(shift: false)); // Tab goes to the router
+        Assert.False(editor.TabMovesFocus(shift: true)); // Shift+Tab stays with the EDIT
     }
 
     [Fact]
     public void PlainTextBox_TabMovesFocus_IsTrueByDefault()
     {
-        Assert.True(new TextBox().TabMovesFocus);
+        Assert.True(new TextBox().TabMovesFocus(shift: false));
     }
 
     // ── Focus-scope confinement inherited from HandleTabKey (Task 4.2) ──

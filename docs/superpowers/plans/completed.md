@@ -1,3 +1,5 @@
+- 2026-07-29 `docs/superpowers/plans/2026-07-27-win32ui-controls-backlog-2-plan.md` — merged into `master` at 87a3d423
+- 2026-08-05 `docs/superpowers/plans/2026-08-04-win32ui-nodegraph-canvas-core.md` — merged into `master` at 4eb2ad7e
 - 2026-10-05 `docs/superpowers/plans/2026-10-05-imaging-1a-seams.md` — merged into `main` at 3a709ee8 (darkfoto repository)
 - 2026-10-05 `docs/superpowers/plans/2026-10-05-imaging-1b-untangle.md` — merged into `main` at 9cc9ad60 (darkfoto repository)
 - 2026-10-06 `docs/superpowers/plans/2026-10-05-imaging-1c-move-base.md` — merged into `main` at caf37dde (darkfoto repository)
@@ -25,3 +27,12 @@
 - 2026-10-13 `docs/superpowers/plans/2026-10-13-cross-platform-7-register-sweep-2.md` — merged into `master` at 4cffa8a7
 - 2026-10-13 `docs/superpowers/plans/2026-10-13-application-settings-default-path.md` — merged into `master` at 3fff1051
 - 2026-10-13 `docs/superpowers/plans/2026-10-13-win32ui-dialog-key-routing.md` — merged into `master` at 54f816b5
+- 2026-10-14 `docs/superpowers/plans/2026-10-13-editor-features.md` — merged into `master` at 96b60e61
+- 2026-10-14 `docs/superpowers/plans/2026-10-14-editor-visual-polish.md` — merged into `master` at f7ccbff9
+- 2026-10-16 `docs/superpowers/plans/2026-10-15-editor-redesign.md` — merged into `master` at a1bb098a
+- 2026-10-17 `docs/superpowers/plans/2026-10-17-layout-margin-padding-contract.md` — merged into `master` at bf79c977
+- 2026-10-18 `docs/superpowers/plans/2026-10-17-win32ui-proposed-controls.md` — merged into `master` at 195f06dd
+- 2026-10-18 `docs/superpowers/plans/2026-10-18-closeout-analysis-worker.md` — merged into `master` at 17ba6e5f
+- 2026-10-19 `docs/superpowers/plans/2026-10-18-closeout-win32ui.md` — merged into `master` at c74cdfdd
+- 2026-10-19 `docs/superpowers/plans/2026-10-19-closeout-captures.md` — merged into `master` at b45f775e
+- 2026-10-21 `docs/superpowers/plans/2026-10-19-closeout-remaining.md` — merged into `master` at c31aaeef

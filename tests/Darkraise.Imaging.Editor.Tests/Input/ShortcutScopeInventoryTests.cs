@@ -101,6 +101,7 @@ public sealed class ShortcutScopeInventoryTests
         "Ctrl+-",
         "Ctrl+H",
         "Ctrl+K",
+        "Ctrl+F",
         "Ctrl+;",
         "Ctrl+'",
         "Ctrl+E",
@@ -109,6 +110,10 @@ public sealed class ShortcutScopeInventoryTests
         "Ctrl+G",
         "Ctrl+Shift+G",
         "Ctrl+Shift+N",
+        "Alt+1",
+        "Alt+2",
+        "Alt+3",
+        "Alt+4",
     ];
 
     /// <summary>
@@ -136,6 +141,7 @@ public sealed class ShortcutScopeInventoryTests
             .. GlobalChords,
             "\\", // before/after compare (spec 4.4)
             "R", // crop mode (v0.36 spec 3.5)
+            "O", // clipping overlay (redesign spec 7.4)
             "Space", // held pan -- navigation, not an editor single-key (doc 12 D30)
         ];
 

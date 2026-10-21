@@ -105,6 +105,7 @@ public class Panel : ContainerControl
                 return;
             _showBorder = value;
             InvalidateBoxStyle();
+            RequestHostLayout(); // the border insets the children
         }
     }
 
@@ -115,34 +116,20 @@ public class Panel : ContainerControl
         if (BackgroundColor.HasValue)
             return BackgroundColor.Value;
 
-        return Surface switch
-        {
-            SurfaceLevel.Background => Tokens.SurfaceBase,
-            SurfaceLevel.Surface1 => Tokens.Surface1,
-            SurfaceLevel.Surface2 => Tokens.Surface2,
-            SurfaceLevel.Surface3 => Tokens.Surface3,
-            SurfaceLevel.Base => Tokens.SurfaceBase,
-            SurfaceLevel.Raised => Tokens.SurfaceRaised,
-            SurfaceLevel.Overlay => Tokens.SurfaceOverlay,
-            SurfaceLevel.Sunken => Tokens.SurfaceSunken,
-            SurfaceLevel.Sidebar => Tokens.SurfaceSidebar,
-            SurfaceLevel.Header => Tokens.SurfaceHeader,
-            _ => GetInheritedBackground(),
-        };
+        return Tokens.FillOf(Surface) ?? GetInheritedBackground();
     }
 
-    // Per-edge border inset applied to measure/layout — only when an explicit per-edge BorderThickness
-    // override is set (which always renders a border). The historical uniform/ShowBorder case keeps the
-    // padding-only layout so existing bordered panels (e.g. Card) don't shift by a pixel.
+    /// <summary>
+    /// Whether children sit inside the rendered border, the content box the renderer paints into. A field composite
+    /// returns false: its flat inner field's metrics (<c>TextBox.InnerTextPadding</c>, <c>ControlHeight</c>) already
+    /// include the border, so the field spans the border box like a standalone <see cref="TextBox"/>, and the clip
+    /// keeps it off the border. A panel whose border comes and goes with its state returns false so its content does
+    /// not shift. Either way an explicit <see cref="Control.BorderThickness"/> still insets.
+    /// </summary>
+    private protected virtual bool InsetsChildrenByBorder => true;
+
     private (int Left, int Top, int Right, int Bottom) BorderLayoutInset() =>
-        BorderThickness is { } bt
-            ? (
-                (int)MathF.Ceiling(bt.Left),
-                (int)MathF.Ceiling(bt.Top),
-                (int)MathF.Ceiling(bt.Right),
-                (int)MathF.Ceiling(bt.Bottom)
-            )
-            : (0, 0, 0, 0);
+        InsetsChildrenByBorder || BorderThickness is not null ? RestingBorderInsets() : (0, 0, 0, 0);
 
     protected Padding GetEffectivePadding() => Padding;
 
@@ -271,8 +258,7 @@ public class Panel : ContainerControl
             bounds = new Rectangle(0, 0, DpiUtil.ToLogical(rect.Width, scale), DpiUtil.ToLogical(rect.Height, scale));
         }
 
-        // Inset the layout bounds by the per-edge border so children sit inside it, not over it (no-op
-        // for the historical uniform/no-BorderThickness case — see BorderLayoutInset).
+        // Inset the layout bounds by the border so children sit inside it, not over it.
         var (il, it, ir, ib) = BorderLayoutInset();
         if (il != 0 || it != 0 || ir != 0 || ib != 0)
             bounds = new Rectangle(
@@ -294,7 +280,12 @@ public class Panel : ContainerControl
         {
             // Auto-fill: children fill the panel's inner bounds (an explicitly-sized
             // child keeps its size and pins to the top-left instead of stretching).
-            var inner = new Rectangle(ep.Left, ep.Top, bounds.Width - ep.Horizontal, bounds.Height - ep.Vertical);
+            var inner = new Rectangle(
+                bounds.X + ep.Left,
+                bounds.Y + ep.Top,
+                bounds.Width - ep.Horizontal,
+                bounds.Height - ep.Vertical
+            );
             foreach (var child in Children)
                 ArrangeFill(child, inner);
         }

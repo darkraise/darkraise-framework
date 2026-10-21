@@ -1,5 +1,6 @@
 namespace Darkraise.Imaging.Editor.Dialogs;
 
+using Darkraise.Imaging.Editor.Controls;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -18,8 +19,8 @@ public static class FillDialog
 {
     private static readonly (FillSource Source, string Label)[] Sources =
     [
-        (FillSource.Foreground, "Foreground colour"),
-        (FillSource.Background, "Background colour"),
+        (FillSource.Foreground, "Foreground color"),
+        (FillSource.Background, "Background color"),
         (FillSource.Custom, "Black"),
         (FillSource.ContentAware, "Content-Aware"),
     ];
@@ -70,18 +71,19 @@ public static class FillDialog
         sourceCombo.SelectionChanged += i =>
             sampleAll.Visible = i >= 0 && i < sources.Length && sources[i].Source == FillSource.ContentAware;
 
-        var opacityInput = new NumberInput
+        var opacityInput = new ValueField(ValueFormat.Percent, fill: true)
         {
             Name = "opacity",
-            Value = 100,
+            ShowStepper = true,
             Min = 0,
             Max = 100,
+            Value = 100,
         };
 
         var body = new Panel { Layout = new StackLayout(Orientation.Vertical, ThemeManager.Current.SpacingSm) };
         body.Add(new Field { Label = "Use", Input = sourceCombo });
         body.Add(new Field { Input = sampleAll });
-        body.Add(new Field { Label = "Opacity (%)", Input = opacityInput });
+        body.Add(new Field { Label = "Opacity", Input = opacityInput });
         FormLayout.Apply(body);
         dialog.Content = body;
 

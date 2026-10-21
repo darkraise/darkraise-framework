@@ -24,7 +24,12 @@ internal static class ControlRasterizer
     /// <para><paramref name="width"/> and <paramref name="height"/> are logical; <paramref name="scale"/> rasterises
     /// them at 96 DPI times that factor, so the bitmap is the logical size times the scale.</para>
     /// </summary>
-    internal static (byte[] Bgra, int Width, int Height)? Render(int width, int height, Action<IDrawingContext, int, int> paint, float scale = 1f)
+    internal static (byte[] Bgra, int Width, int Height)? Render(
+        int width,
+        int height,
+        Action<IDrawingContext, int, int> paint,
+        float scale = 1f
+    )
     {
         if (width <= 0 || height <= 0 || scale <= 0f)
             return null;

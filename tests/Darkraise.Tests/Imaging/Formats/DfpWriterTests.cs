@@ -52,7 +52,6 @@ public sealed class DfpWriterTests
 
     // No backend: the preview is a PNG the engine's own decoder reads back, the canvas box-downscaled to fit.
     [Fact]
-    [Portable]
     public void Write_WithoutAnyBackend_EmbedsAPreviewTheEngineDecodes()
     {
         var (store, revision) = TestDocs.TwoLayerRgb8(px: 1024);
@@ -82,7 +81,13 @@ public sealed class DfpWriterTests
         Assert.Equal(0x7F, painted[3]);
         Assert.Equal(painted[0], painted[1]);
         Assert.Equal(painted[1], painted[2]);
-        Assert.Equal(0, sink.Pixel8At(60, 60)[3]);
+        // Preview pixel 23 averages source 253 to 263, three of them painted, so the transparent region starts at 24.
+        for (int y = 0; y < 94; y++)
+        for (int x = 0; x < 94; x++)
+        {
+            if (x >= 24 || y >= 24)
+                Assert.True(sink.Pixel8At(x, y)[3] == 0, $"preview pixel ({x}, {y}) is not transparent");
+        }
     }
 
     [Fact]

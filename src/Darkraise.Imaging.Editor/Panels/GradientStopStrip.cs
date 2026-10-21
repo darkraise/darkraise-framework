@@ -143,6 +143,13 @@ internal sealed class GradientStopStrip : Control
         Invalidate();
     }
 
+    /// <summary>Selects colour stop <paramref name="id"/>, as a click on it would.</summary>
+    public void Select(GradientStopId id)
+    {
+        Select(id, alpha: false);
+        Invalidate();
+    }
+
     private void Select(GradientStopId? id, bool alpha)
     {
         Selection = id;

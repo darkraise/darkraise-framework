@@ -53,9 +53,9 @@ public sealed class ToolManager : IDisposable
         _dispatcher = dispatcher;
         _context = context;
         _selection = selection ?? new ToolSelection();
-        Rail = RailGroups;
+        Rail = _selection.Groups;
         _tools = [];
-        foreach (var id in Enum.GetValues<ToolId>())
+        foreach (var id in Enum.GetValues<ToolId>().Where(_selection.IsEnabled))
             _tools[id] = id switch
             {
                 ToolId.Hand => new HandToolController(),
@@ -100,6 +100,13 @@ public sealed class ToolManager : IDisposable
                 // options view-models above: FR-SEL-04's boolean mode is a property of the SELECTION,
                 // not of whichever tool is drawing it, and Photoshop carries it across a tool switch.
                 ToolId.MarqueeRect => new MarqueeToolController(id, ellipse: false, _selection.SelectionModes, report),
+                ToolId.MarqueeRoundedRect => new MarqueeToolController(
+                    id,
+                    ellipse: false,
+                    _selection.SelectionModes,
+                    report,
+                    _selection.Options<RoundedMarqueeOptionsViewModel>(id)
+                ),
                 ToolId.MarqueeEllipse => new MarqueeToolController(id, ellipse: true, _selection.SelectionModes, report),
                 ToolId.Lasso => new LassoToolController(id, polygonal: false, _selection.SelectionModes, report),
                 ToolId.PolygonLasso => new LassoToolController(id, polygonal: true, _selection.SelectionModes, report),
@@ -147,7 +154,9 @@ public sealed class ToolManager : IDisposable
         // Every id is checked before any of them is bound, so a collision cannot leave the rail half
         // attached: the groups Register had already reached would keep routing here while the rest
         // stayed with whoever holds the colliding one.
-        var commandIds = Rail.Select(g => g.Command).Append(CommandId.BrushLarger).Append(CommandId.BrushSmaller);
+        var commandIds = Rail.Select(g => g.Command);
+        if (BindsBrushSize)
+            commandIds = commandIds.Append(CommandId.BrushLarger).Append(CommandId.BrushSmaller);
         foreach (var id in commandIds)
             if (_dispatcher.IsRegistered(id))
                 throw new InvalidOperationException($"Command '{id}' is already registered; detach its current owner first.");
@@ -164,8 +173,11 @@ public sealed class ToolManager : IDisposable
                 }
             );
         }
-        _dispatcher.Register(CommandId.BrushLarger, () => StepActiveBrush(+1));
-        _dispatcher.Register(CommandId.BrushSmaller, () => StepActiveBrush(-1));
+        if (BindsBrushSize)
+        {
+            _dispatcher.Register(CommandId.BrushLarger, () => StepActiveBrush(+1));
+            _dispatcher.Register(CommandId.BrushSmaller, () => StepActiveBrush(-1));
+        }
         _attached = true;
     }
 
@@ -176,8 +188,11 @@ public sealed class ToolManager : IDisposable
             return;
         foreach (var group in Rail)
             _dispatcher.Unregister(group.Command);
-        _dispatcher.Unregister(CommandId.BrushLarger);
-        _dispatcher.Unregister(CommandId.BrushSmaller);
+        if (BindsBrushSize)
+        {
+            _dispatcher.Unregister(CommandId.BrushLarger);
+            _dispatcher.Unregister(CommandId.BrushSmaller);
+        }
         _attached = false;
     }
 
@@ -195,6 +210,9 @@ public sealed class ToolManager : IDisposable
         foreach (var tool in _tools.Values)
             (tool as IDisposable)?.Dispose();
     }
+
+    // The bracket keys resize a brush-like tool, so they are bound only when this feature set has one.
+    private bool BindsBrushSize => EditorFeatureMap.IsEnabled(CommandId.BrushLarger, _selection.Features);
 
     private Task StepActiveBrush(int direction)
     {
@@ -214,9 +232,11 @@ public sealed class ToolManager : IDisposable
     /// </summary>
     public bool ActiveToolConsumesTypedCharacters => Active.ConsumesTypedCharacters;
 
-    /// <summary>The options strip for a tool that need not be active — every controller exists from
-    /// construction on, unlike <see cref="Active"/> which only one tool holds at a time.</summary>
-    public ToolOptionsViewModel? OptionsFor(ToolId id) => _tools[id].Options;
+    /// <summary>
+    /// The options strip for a tool that need not be active. Null for a tool with no options and for a tool this
+    /// manager's features leave out.
+    /// </summary>
+    public ToolOptionsViewModel? OptionsFor(ToolId id) => _tools.TryGetValue(id, out var tool) ? tool.Options : null;
 
     public void Select(ToolId id)
     {
@@ -285,10 +305,31 @@ public sealed class ToolManager : IDisposable
     /// <summary>The rail's groups, one list for every manager and for <see cref="ToolSelection"/>.</summary>
     internal static readonly ImmutableArray<ToolGroup> RailGroups = BuildRail();
 
+    /// <summary>
+    /// <see cref="RailGroups"/> with only the variants <paramref name="features"/> enables. A group with none is
+    /// dropped, and a group's primary is its first enabled variant.
+    /// </summary>
+    internal static ImmutableArray<ToolGroup> GroupsFor(EditorFeatures features)
+    {
+        var groups = ImmutableArray.CreateBuilder<ToolGroup>(RailGroups.Length);
+        foreach (var group in RailGroups)
+        {
+            ImmutableArray<ToolId> variants = [.. group.Variants.Where(id => EditorFeatureMap.IsEnabled(id, features))];
+            if (variants.Length > 0)
+                groups.Add(group with { Primary = variants[0], Variants = variants });
+        }
+        return groups.ToImmutable();
+    }
+
     private static ImmutableArray<ToolGroup> BuildRail() =>
         [
             new(ToolId.Move, [ToolId.Move], "V", CommandId.ToolMove),
-            new(ToolId.MarqueeRect, [ToolId.MarqueeRect, ToolId.MarqueeEllipse], "M", CommandId.ToolMarquee),
+            new(
+                ToolId.MarqueeRect,
+                [ToolId.MarqueeRect, ToolId.MarqueeRoundedRect, ToolId.MarqueeEllipse],
+                "M",
+                CommandId.ToolMarquee
+            ),
             new(ToolId.Lasso, [ToolId.Lasso, ToolId.PolygonLasso], "L", CommandId.ToolLasso),
             new(ToolId.Wand, [ToolId.Wand], "W", CommandId.ToolWand),
             new(ToolId.Crop, [ToolId.Crop], "C", CommandId.ToolCrop),
@@ -297,15 +338,15 @@ public sealed class ToolManager : IDisposable
             // mechanism marquee and lasso already use for exactly this.
             new(ToolId.Brush, [ToolId.Brush, ToolId.Pencil], "B", CommandId.ToolBrush),
             new(ToolId.Eraser, [ToolId.Eraser], "E", CommandId.ToolEraser),
-            new(ToolId.Clone, [ToolId.Clone], "S", CommandId.ToolClone),
-            new(ToolId.SpotHeal, [ToolId.SpotHeal, ToolId.HealingBrush], "J", CommandId.ToolSpotHeal),
-            new(ToolId.Type, [ToolId.Type], "T", CommandId.ToolType),
             // Two variants on one chord, the mechanism marquee, lasso and brush/pencil already use.
             // Gradient is primary because it is the one people reach for more often, which is also
-            // Photoshop's ordering.
+            // Photoshop's ordering. It sits with the painting tools, as the rail groups them.
             new(ToolId.Gradient, [ToolId.Gradient, ToolId.PaintBucket], "G", CommandId.ToolBucketGradient),
-            new(ToolId.Eyedropper, [ToolId.Eyedropper], "I", CommandId.ToolEyedropper),
+            new(ToolId.SpotHeal, [ToolId.SpotHeal, ToolId.HealingBrush], "J", CommandId.ToolSpotHeal),
+            new(ToolId.Clone, [ToolId.Clone], "S", CommandId.ToolClone),
+            new(ToolId.Type, [ToolId.Type], "T", CommandId.ToolType),
             new(ToolId.Shapes, [ToolId.Shapes], "U", CommandId.ToolShapes),
+            new(ToolId.Eyedropper, [ToolId.Eyedropper], "I", CommandId.ToolEyedropper),
             new(ToolId.Hand, [ToolId.Hand], "H", CommandId.ToolHand),
             new(ToolId.Zoom, [ToolId.Zoom], "Z", CommandId.ToolZoom),
         ];

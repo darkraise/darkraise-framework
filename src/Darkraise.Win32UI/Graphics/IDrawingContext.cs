@@ -56,6 +56,25 @@ public interface IDrawingContext : IDisposable
     void FillEllipse(float x, float y, float w, float h, Color color);
 
     /// <summary>
+    /// Fill a rectangle with a transparency checkerboard: <paramref name="baseTone"/> everywhere, and
+    /// <paramref name="alternate"/> on every square of side <paramref name="square"/> whose row and column, counted
+    /// from (<paramref name="originX"/>, <paramref name="originY"/>), agree in parity. The default fills square by
+    /// square, which is a few hundred thousand fills for small squares on a large surface; a backend that can tile a
+    /// pattern overrides it with one fill.
+    /// </summary>
+    void FillCheckerboard(
+        float x,
+        float y,
+        float w,
+        float h,
+        float originX,
+        float originY,
+        float square,
+        Color baseTone,
+        Color alternate
+    ) => CheckerboardFill.FillSquares(this, x, y, w, h, originX, originY, square, baseTone, alternate);
+
+    /// <summary>
     /// Fill a rounded rectangle with a linear gradient. The default
     /// implementation rasterises the gradient as a stack of solid-colour
     /// stripes along the gradient axis — visually approximate but works

@@ -7,7 +7,6 @@ using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats.Png;
 
-[Portable]
 public sealed class PngImageTests
 {
     private const int W = 23;
@@ -47,7 +46,15 @@ public sealed class PngImageTests
     public void DecodeRgba8_EveryColourTypeAndDepth_MatchesTheEngineDecode(int colorType, int depth, bool interlaced)
     {
         int[] samples = PngFixture.Samples(W, H, depth, colorType);
-        byte[] file = PngFixture.Encode(W, H, depth, colorType, interlaced, samples, palette: PngFixture.PaletteFor(colorType, depth));
+        byte[] file = PngFixture.Encode(
+            W,
+            H,
+            depth,
+            colorType,
+            interlaced,
+            samples,
+            palette: PngFixture.PaletteFor(colorType, depth)
+        );
 
         var image = PngImage.DecodeRgba8(file);
 
@@ -62,7 +69,16 @@ public sealed class PngImageTests
         int[] samples = PngFixture.Samples(W, H, depth, colorType);
         byte[]? palette = PngFixture.PaletteFor(colorType, depth);
         byte[] transparency = PngFixture.Transparency(colorType, kind, samples, palette);
-        byte[] file = PngFixture.Encode(W, H, depth, colorType, interlaced, samples, palette: palette, transparency: transparency);
+        byte[] file = PngFixture.Encode(
+            W,
+            H,
+            depth,
+            colorType,
+            interlaced,
+            samples,
+            palette: palette,
+            transparency: transparency
+        );
 
         Assert.Equal(Reference(file), PngImage.DecodeRgba8(file).Rgba);
     }
@@ -100,7 +116,9 @@ public sealed class PngImageTests
         int[] samples = PngFixture.Samples(3, 2, 8, 6);
         var plain = PngImage.DecodeRgba8(PngFixture.Encode(3, 2, 8, 6, false, samples));
 
-        var profiled = PngImage.DecodeRgba8(PngFixture.Encode(3, 2, 8, 6, false, samples, extra: [PngFixture.Iccp(new byte[132])]));
+        var profiled = PngImage.DecodeRgba8(
+            PngFixture.Encode(3, 2, 8, 6, false, samples, extra: [PngFixture.Iccp(new byte[132])])
+        );
 
         Assert.Equal(samples.Select(s => (byte)s).ToArray(), plain.Rgba);
         Assert.Equal(plain.Rgba, profiled.Rgba);
@@ -113,6 +131,12 @@ public sealed class PngImageTests
     [Fact]
     public void DecodeRgba8_SizePastTheDocumentLimits_Throws() =>
         Assert.Throws<MalformedFileException>(() =>
-            PngImage.DecodeRgba8(PngFixture.File(PngFixture.Ihdr(40_000, 1, 8, 6), PngFixture.Chunk("IDAT", PngFixture.Zlib([0])), PngFixture.Iend()))
+            PngImage.DecodeRgba8(
+                PngFixture.File(
+                    PngFixture.Ihdr(40_000, 1, 8, 6),
+                    PngFixture.Chunk("IDAT", PngFixture.Zlib([0])),
+                    PngFixture.Iend()
+                )
+            )
         );
 }

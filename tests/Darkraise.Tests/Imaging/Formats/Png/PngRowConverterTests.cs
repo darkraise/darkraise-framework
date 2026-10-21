@@ -6,7 +6,6 @@ namespace Darkraise.Imaging.Tests.Formats.Png;
 
 // One scanline at a time, against values worked out by hand from the PNG specification and the rules the
 // engine pins (a 16-bit image is Bgra16; a grey key match below 16 bits is transparent black).
-[Portable]
 public sealed class PngRowConverterTests
 {
     private static byte[] Convert(

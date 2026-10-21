@@ -14,7 +14,7 @@ internal sealed class GraphObjectToolbar : Inline
     internal GraphObjectToolbar(IReadOnlyList<MenuItem> items, object commandParameter)
     {
         ArgumentNullException.ThrowIfNull(items);
-        // Inline is the HORIZONTAL layout primitive (Stack is vertical, and its orientation is not
+        // Inline is the HORIZONTAL layout primitive (StackPanel is vertical, and its orientation is not
         // an assignable property). Inline defaults to Gap = Sm; tighten it for a toolbar.
         Gap = StackGap.Xs;
         IsVisualNode = true;

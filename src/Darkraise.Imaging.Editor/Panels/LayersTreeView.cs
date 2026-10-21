@@ -30,6 +30,23 @@ public sealed partial class LayersTreeView : TreeView
     private readonly Dictionary<LayerId, (Rectangle Layer, Rectangle? Mask)> _focusRects = [];
     private readonly Dictionary<LayerId, Rectangle> _effectBadgeRects = [];
 
+    /// <summary>The opacity a dragged row's own slot is painted at while the row is away (spec §6.3).</summary>
+    internal const float DraggedSlotOpacity = 0.35f;
+
+    private bool _paintingLifted;
+
+    private float ContentClipRadius => ShowBorder ? Math.Max(Tokens.RadiusLg - 1f, 0f) : 0f;
+
+    /// <summary>True while the lifted copy of the dragged row paints; the row template records no hit zone then.</summary>
+    internal bool PaintingLifted => _paintingLifted;
+
+    /// <summary>Whether <paramref name="node"/>'s own slot is being dragged away, which the row template dims.</summary>
+    internal bool IsDragged(TreeNode node) => !_paintingLifted && IsDraggingNodes && DraggedNodes.Contains(node);
+
+    internal (TreeDropPosition Position, Rectangle Row)? DropMarkForTest { get; private set; }
+
+    internal Rectangle? LiftedRowForTest { get; private set; }
+
     /// <summary>
     /// A left click that landed on a row's visibility eye. The second argument is whether Alt was
     /// held, which <see cref="LayersPanelViewModel.ToggleVisibilityAsync"/> already reads as solo.
@@ -67,10 +84,18 @@ public sealed partial class LayersTreeView : TreeView
         _focusRects.TryGetValue(id, out var rects) ? rects : null;
 
     /// <summary>Called by the row template with the rectangle it just drew the eye into.</summary>
-    internal void RecordVisibilityRect(LayerId id, Rectangle rect) => _visibilityRects[id] = rect;
+    internal void RecordVisibilityRect(LayerId id, Rectangle rect)
+    {
+        if (!_paintingLifted)
+            _visibilityRects[id] = rect;
+    }
 
     /// <summary>Called by the row template with the rectangles it just drew the two squares into.</summary>
-    internal void RecordFocusRects(LayerId id, Rectangle layer, Rectangle? mask) => _focusRects[id] = (layer, mask);
+    internal void RecordFocusRects(LayerId id, Rectangle layer, Rectangle? mask)
+    {
+        if (!_paintingLifted)
+            _focusRects[id] = (layer, mask);
+    }
 
     /// <summary>
     /// Where the effect badge was last painted for <paramref name="id"/>, or null when that row has no
@@ -80,7 +105,11 @@ public sealed partial class LayersTreeView : TreeView
     /// </summary>
     public Rectangle? EffectBadgeRect(LayerId id) => _effectBadgeRects.TryGetValue(id, out var rect) ? rect : null;
 
-    internal void RecordEffectBadgeRect(LayerId id, Rectangle rect) => _effectBadgeRects[id] = rect;
+    internal void RecordEffectBadgeRect(LayerId id, Rectangle rect)
+    {
+        if (!_paintingLifted)
+            _effectBadgeRects[id] = rect;
+    }
 
     protected override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
@@ -90,6 +119,113 @@ public sealed partial class LayersTreeView : TreeView
         _focusRects.Clear();
         _effectBadgeRects.Clear();
         base.OnPaintContent(ctx, contentArea);
+    }
+
+    /// <summary>
+    /// Left to <see cref="OnPaintForeground"/>, which paints the mark after the lifted row: the drop gap is where the
+    /// pointer is, so the lifted row, centred on the pointer, would cover a mark painted before it.
+    /// </summary>
+    protected override void PaintDropIndicator(IDrawingContext ctx, Rectangle contentArea) { }
+
+    /// <summary>
+    /// A 2 px accent line with a ring at its leading end in the gap a drop lands in, or a 2 px accent outline round a
+    /// row being dropped into (spec §6.3).
+    /// </summary>
+    private void PaintDropMark(IDrawingContext ctx, Rectangle contentArea)
+    {
+        if (PendingDrop is not { } drop || RowBounds(drop.Target, contentArea) is not { } row)
+            return;
+        DropMarkForTest = (drop.Position, row);
+        var accent = Tokens.Primary.Base;
+        var state = ctx.SaveState();
+        ctx.SetClipRoundedRect(
+            contentArea.X,
+            contentArea.Y,
+            contentArea.Width,
+            contentArea.Height,
+            new CornerRadius(ContentClipRadius)
+        );
+        try
+        {
+            if (drop.Position == TreeDropPosition.Into)
+            {
+                ctx.DrawRoundedRect(row.X + 1, row.Y + 1, row.Width - 2, row.Height - 2, Tokens.RadiusSm, accent, 2f);
+                return;
+            }
+            float ring = EditorMetrics.SmallGlyph / 2f;
+            float y = drop.Position == TreeDropPosition.Before ? row.Y : row.Bottom;
+            ctx.DrawEllipse(row.X + 1, y - (ring / 2f), ring, ring, accent, 2f);
+            ctx.DrawLine(row.X + 1 + ring, y, row.Right, y, accent, 2f);
+        }
+        finally
+        {
+            ctx.RestoreState(state);
+        }
+    }
+
+    protected override void OnPaintForeground(IDrawingContext ctx, Rectangle contentArea)
+    {
+        DropMarkForTest = null;
+        LiftedRowForTest = null;
+        base.OnPaintForeground(ctx, contentArea);
+        if (!IsDraggingNodes)
+            return;
+        if (DraggedNodes.Count > 0 && ItemTemplate is { } template)
+            PaintLifted(ctx, contentArea, DraggedNodes[0], template);
+        PaintDropMark(ctx, contentArea);
+    }
+
+    /// <summary>The dragged row again, on a raised plate under a shadow, centred on the pointer inside the list.</summary>
+    private void PaintLifted(
+        IDrawingContext ctx,
+        Rectangle contentArea,
+        TreeNode node,
+        Action<IDrawingContext, TreeViewItemContext> template
+    )
+    {
+        if (RowBounds(node, contentArea) is not { } slot)
+            return;
+        int top = Math.Clamp(
+            PointerPosition.Y - (slot.Height / 2),
+            contentArea.Y,
+            Math.Max(contentArea.Y, contentArea.Bottom - slot.Height)
+        );
+        var lifted = new Rectangle(slot.X, top, slot.Width, slot.Height);
+        LiftedRowForTest = lifted;
+        var state = ctx.SaveState();
+        try
+        {
+            ctx.SetClipRoundedRect(
+                contentArea.X,
+                contentArea.Y,
+                contentArea.Width,
+                contentArea.Height,
+                new CornerRadius(ContentClipRadius)
+            );
+            ctx.DrawBoxShadow(lifted.X, lifted.Y, lifted.Width, lifted.Height, Tokens.RadiusSm, BoxShadow.Md);
+            ctx.FillRoundedRect(lifted.X, lifted.Y, lifted.Width, lifted.Height, Tokens.RadiusSm, Tokens.Surface2);
+            _paintingLifted = true;
+            if (RowContentBounds(node, contentArea) is not { } content)
+                return;
+            template(
+                ctx,
+                new TreeViewItemContext
+                {
+                    Node = node,
+                    Bounds = new Rectangle(content.X, top, content.Width, content.Height),
+                    IsSelected = true,
+                    IsHovered = false,
+                    IsFocused = IsFocused,
+                    Enabled = Enabled,
+                    Tokens = Tokens,
+                }
+            );
+        }
+        finally
+        {
+            _paintingLifted = false;
+            ctx.RestoreState(state);
+        }
     }
 
     protected override void OnMouseDown(MouseButton button, int x, int y)
@@ -177,6 +313,12 @@ public sealed partial class LayersTreeView : TreeView
     }
 
     internal void PaintForTest(IDrawingContext ctx, Rectangle contentArea) => OnPaintContent(ctx, contentArea);
+
+    internal void MouseMoveForTest(int x, int y) => OnMouseMove(x, y);
+
+    internal void MouseUpForTest(MouseButton button, int x, int y) => OnMouseUp(button, x, y);
+
+    internal void PaintForegroundForTest(IDrawingContext ctx, Rectangle contentArea) => OnPaintForeground(ctx, contentArea);
 
     [LibraryImport("user32.dll")]
     private static partial short GetKeyState(int nVirtKey);

@@ -31,6 +31,12 @@ internal sealed class PanelSlider : Slider
     /// <summary>The preview an Alt-held press on this slider shows, or None for a slider that has none.</summary>
     internal SharpeningPreview Preview { get; init; }
 
+    /// <summary>Whether an Alt-held press shows the clipping map (spec §7.4): Exposure, Whites and Blacks.</summary>
+    internal bool ShowsClippingMap { get; init; }
+
+    /// <summary>True when an Alt-held press starts the clipping map, false exactly once when that press ends.</summary>
+    internal event Action<bool>? ClippingMapChanged;
+
     /// <summary>Where the press reads Alt from; the real key state outside tests.</summary>
     internal Func<KeyModifiers> ReadModifiers { get; init; } = () => CanvasControl.Modifiers.Current;
 
@@ -77,12 +83,17 @@ internal sealed class PanelSlider : Slider
 
     internal void BeginPress(MouseButton button)
     {
-        if (button != MouseButton.Left || !Enabled || Preview == SharpeningPreview.None || _previewing)
+        if (button != MouseButton.Left || !Enabled || _previewing)
+            return;
+        if (Preview == SharpeningPreview.None && !ShowsClippingMap)
             return;
         if ((ReadModifiers() & KeyModifiers.Alt) == 0)
             return;
         _previewing = true;
-        PreviewStarted?.Invoke(Preview);
+        if (Preview != SharpeningPreview.None)
+            PreviewStarted?.Invoke(Preview);
+        if (ShowsClippingMap)
+            ClippingMapChanged?.Invoke(true);
     }
 
     internal void EndPress(MouseButton button)
@@ -96,6 +107,9 @@ internal sealed class PanelSlider : Slider
         if (!_previewing)
             return;
         _previewing = false;
-        PreviewEnded?.Invoke();
+        if (Preview != SharpeningPreview.None)
+            PreviewEnded?.Invoke();
+        if (ShowsClippingMap)
+            ClippingMapChanged?.Invoke(false);
     }
 }

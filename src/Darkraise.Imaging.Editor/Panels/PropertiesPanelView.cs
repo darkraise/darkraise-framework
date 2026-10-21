@@ -2,6 +2,10 @@ using System.ComponentModel;
 using Darkraise.Imaging.Adjustments;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Controls;
+using Darkraise.Imaging.Editor.Input;
+using Darkraise.Imaging.Editor.Ports;
+using Darkraise.Imaging.Primitives;
+using Darkraise.Mvvm;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.LayoutPrimitives;
 using Darkraise.Win32UI.Graphics;
@@ -11,26 +15,36 @@ using Darkraise.Win32UI.Theming;
 namespace Darkraise.Imaging.Editor.Panels;
 
 /// <summary>
+/// What the Properties footer acts through (spec §6.4): the layer commands (clip to the layer below, delete), the
+/// document's layer rows (the shown layer's visibility and clip state) and the visibility toggle.
+/// </summary>
+public sealed record PropertiesFooter(LayerActions Actions, ILayerTreeSource Layers, Func<LayerId, Task> ToggleVisibility);
+
+/// <summary>
 /// Projects <see cref="PropertiesPanelViewModel"/> onto the Properties panel (FR-UI-06): whichever
 /// controls the selected adjustment's <see cref="PropertiesPanelViewModel.Fields"/> ask for, and the
 /// scrub gesture that turns a slider, checkbox or curve-plot edit into an engine session. The
 /// histogram underlay (task 11) paints behind the Curves plot (inside <see cref="CurveEditorControl"/>
 /// itself) and behind the Levels sliders (this view's own <see cref="HistogramBackdropStack"/>).
 /// </summary>
-public static class PropertiesPanelView
+public static partial class PropertiesPanelView
 {
     private const string StatusLabelName = "status";
-    private const int CurvePlotSize = 200;
+    private const string FooterName = "PropertiesFooter";
+    private const string CurveChannelsName = "CurveChannel";
+    private const string PointInputName = "Input";
+    private const string PointOutputName = "Output";
 
     /// <summary>
     /// Builds the panel, adds it to <paramref name="host"/>, and keeps it in sync with
-    /// <paramref name="model"/> until the returned handle is disposed.
+    /// <paramref name="model"/> until the returned handle is disposed. Without <paramref name="footer"/> the footer's
+    /// layer buttons are built disabled.
     /// </summary>
-    public static IDisposable Attach(Panel host, PropertiesPanelViewModel model)
+    public static IDisposable Attach(Panel host, PropertiesPanelViewModel model, PropertiesFooter? footer = null)
     {
         ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(model);
-        return new Attachment(host, model);
+        return new Attachment(host, model, footer);
     }
 
     /// <summary>
@@ -46,7 +60,25 @@ public static class PropertiesPanelView
 
     internal static IEnumerable<CurveEditorControl> CurveEditorsForTest(Panel host) => Descendants<CurveEditorControl>(host);
 
+    internal static (SegmentedControl Channels, ScrubField Input, ScrubField Output) CurveControlsForTest(Panel host) =>
+        (
+            Descendants<SegmentedControl>(host).Single(c => c.Name == CurveChannelsName),
+            Descendants<ScrubField>(host).Single(f => f.Name == PointInputName),
+            Descendants<ScrubField>(host).Single(f => f.Name == PointOutputName)
+        );
+
+    internal static void BeginPointScrubForTest(IDisposable attachment) =>
+        ((Attachment)attachment).OnPointScrubStarted(null, EventArgs.Empty);
+
+    internal static void EndPointScrubForTest(IDisposable attachment, bool committed) =>
+        ((Attachment)attachment).OnPointScrubCompleted(null, new ScrubCompletedEventArgs(committed));
+
     internal static IReadOnlyList<ControlRow> RowsForTest(Panel host) => [.. Descendants<ControlRow>(host)];
+
+    internal static IReadOnlyList<Button> FooterButtonsForTest(Panel host) =>
+        [.. Descendants<Inline>(host).Single(i => i.Name == FooterName).Children.OfType<Button>()];
+
+    internal static bool FooterVisibleForTest(Panel host) => Descendants<Inline>(host).Single(i => i.Name == FooterName).Visible;
 
     internal static (int Left, int Right) HistogramInsetsForTest(Panel host)
     {
@@ -65,7 +97,7 @@ public static class PropertiesPanelView
                 yield return descendant;
     }
 
-    private sealed class Attachment : IDisposable
+    private sealed partial class Attachment : IDisposable
     {
         private readonly Panel _host;
         private readonly PropertiesPanelViewModel _model;
@@ -77,17 +109,34 @@ public static class PropertiesPanelView
         private readonly List<(SliderField Field, Slider Control)> _sliderControls = [];
         private readonly List<ControlRow> _rows = [];
         private readonly List<(CheckField Field, CheckBox Control)> _checkControls = [];
+        private readonly PropertiesFooter? _footer;
+        private readonly Inline _footerRow;
+        private readonly List<(Button Button, Func<bool> Enabled)> _footerButtons = [];
+        private readonly List<Tooltip> _footerTooltips = [];
+        private Button? _clipButton;
+        private Button? _visibilityButton;
         private HistogramBackdropStack? _histogramBackdrop;
         private CurveEditorControl? _curveEditor;
+        private ScrubField? _pointInput;
+        private ScrubField? _pointOutput;
+        private bool _pointScrubbing;
+        private bool _syncingPointFields;
+
+        // Every step of the running point scrub, so its release or cancel lands after the last of them.
+        private Task _pointScrubSteps = Task.CompletedTask;
+
+        private const double CurveLevels = 255;
+        private static readonly CurveChannel[] CurveChannels = Enum.GetValues<CurveChannel>();
         private long _issuedScrubSequence;
         private int _inFlightScrubCount;
         private bool _isRefreshing;
         private bool _disposed;
 
-        public Attachment(Panel host, PropertiesPanelViewModel model)
+        public Attachment(Panel host, PropertiesPanelViewModel model, PropertiesFooter? footer)
         {
             _host = host;
             _model = model;
+            _footer = footer;
 
             _status = new Label
             {
@@ -99,6 +148,10 @@ public static class PropertiesPanelView
             _root = new StackPanel { Gap = StackGap.Md };
             _root.Add(_status);
             _root.Add(_formHost);
+            _footerRow = BuildFooter();
+            _root.Add(_footerRow);
+            if (_footer is { } layerFooter)
+                layerFooter.Layers.Changed += RefreshFooter;
 
             _onModelChanged = OnModelPropertyChanged;
             _model.PropertyChanged += _onModelChanged;
@@ -114,6 +167,8 @@ public static class PropertiesPanelView
             _disposed = true;
 
             _model.PropertyChanged -= _onModelChanged;
+            if (_footer is { } layerFooter)
+                layerFooter.Layers.Changed -= RefreshFooter;
             UnsubscribeFieldHandlers();
 
             // The framework Slider has no capture-loss handler (a drag interrupted by capture theft,
@@ -121,16 +176,22 @@ public static class PropertiesPanelView
             // scrub left open by whatever tore this panel down would otherwise hold the document's one
             // interactive slot forever. CancelScrubAsync is a no-op when nothing is open, so firing it
             // unconditionally here is cheap and always correct — it does not chase the general framework
-            // gap, only the one case this panel's own teardown can honestly answer for.
-            _ = CancelLiveScrubForTeardown();
+            // gap, only the one case this panel's own teardown can honestly answer for. The cancel
+            // follows the point scrub's in-flight steps, so a step whose session is still opening
+            // cannot open it after the cancel.
+            var steps = _pointScrubSteps;
+            _pointScrubSteps = Task.CompletedTask;
+            _pointScrubbing = false;
+            _ = CancelLiveScrubForTeardown(steps);
 
             _host.Remove(_root);
         }
 
-        private async Task CancelLiveScrubForTeardown()
+        private async Task CancelLiveScrubForTeardown(Task steps)
         {
             try
             {
+                await steps.ConfigureAwait(true);
                 await _model.CancelScrubAsync().ConfigureAwait(true);
             }
             catch
@@ -195,6 +256,7 @@ public static class PropertiesPanelView
                     // but gating here costs nothing and keeps this in step with that rule regardless.
                     if (_inFlightScrubCount == 0)
                         RefreshHistogramForSelectionChange();
+                    RefreshFooter();
                     break;
                 case nameof(PropertiesPanelViewModel.Histogram):
                 case nameof(PropertiesPanelViewModel.HistogramIsPreviewQuality):
@@ -351,10 +413,15 @@ public static class PropertiesPanelView
             _checkControls.Clear();
             _histogramBackdrop = null;
             _curveEditor = null;
+            _pointInput = null;
+            _pointOutput = null;
+            _pointScrubbing = false;
+            _pointScrubSteps = Task.CompletedTask;
+            RefreshFooter();
 
             if (_model.Kind is null)
             {
-                _formHost.Add(new Label { Text = "Select an adjustment layer to edit it." });
+                _formHost.Add(new Label { Text = "Select an adjustment layer to edit it.", TextColor = ThemeColor.Muted });
                 return;
             }
 
@@ -391,7 +458,7 @@ public static class PropertiesPanelView
                         break;
                     case HistogramField:
                         // Curves paints its own histogram inside CurveEditorControl (see BuildCurve) —
-                        // its plot is a fixed-size custom control, not a stack of framework controls, so
+                        // its plot is one custom control, not a stack of framework controls, so
                         // there is nothing here for a backdrop to sit behind. Every other kind that asks
                         // for a HistogramField (Levels) routes its remaining fields onto the backdrop.
                         if (_model.Kind != AdjustmentKind.Curves)
@@ -468,7 +535,7 @@ public static class PropertiesPanelView
             void OnChanged(double value)
             {
                 bool dragging = slider.IsPressed;
-                FireScrub(async () =>
+                _ = FireScrub(async () =>
                 {
                     await _model.ScrubFieldAsync(field, value).ConfigureAwait(true);
                     if (dragging)
@@ -499,45 +566,121 @@ public static class PropertiesPanelView
         }
 
         /// <summary>
-        /// The curve control reads and writes <see cref="PropertiesPanelViewModel.Curves"/> directly
-        /// (not a value snapshot like a slider's), so — unlike <see cref="BuildSlider"/> — there is
-        /// nothing to push back into it from <see cref="RefreshValues"/>: the control repaints itself
-        /// whenever any of the four channel models changes, including a reselect's own
-        /// <see cref="CurvesEditorState.LoadFrom"/>, entirely on its own (see
-        /// <c>CurveEditorControl.OnModelChanged</c>). That subscription deliberately never raises
-        /// <see cref="CurveEditorControl.Edited"/>, so a write-back from a reselect can never be
-        /// mistaken for a person's drag and open a session nothing would close — the same hazard
-        /// <see cref="RefreshValues"/>'s own remarks describe for sliders, avoided here by construction
-        /// rather than by an <see cref="_isRefreshing"/> check.
+        /// Clip to the layer below, visibility, reset, delete (spec §6.4). A layer command the host's features lack
+        /// has no button, as in the Layers footer; without a <see cref="PropertiesFooter"/> the layer buttons are
+        /// built and stay disabled.
         /// </summary>
-        private StackPanel BuildCurve(CurveField field)
+        private Inline BuildFooter()
         {
-            var control = new CurveEditorControl
-            {
-                Name = field.Label,
-                Model = _model.Curves,
-                Width = CurvePlotSize,
-                Height = CurvePlotSize,
-                Histogram = _model.Histogram,
-                HistogramIsPreviewQuality = _model.HistogramIsPreviewQuality,
-            };
-            _curveEditor = control;
+            var row = new Inline { Name = FooterName, Gap = StackGap.Xs };
+            var actions = _footer?.Actions;
 
-            void OnEdited() => FireScrub(() => _model.ScrubCurvesAsync());
-            void OnFinished() => FireRelease();
-            void OnCancelled() => Fire(() => _model.CancelScrubAsync());
-
-            control.Edited += OnEdited;
-            control.EditFinished += OnFinished;
-            control.EditCancelled += OnCancelled;
-            _fieldHandlers.Add(() =>
+            Button Add(
+                string name,
+                IconKind icon,
+                string tip,
+                CommandId? command,
+                string? description,
+                Action run,
+                Func<bool> enabled
+            )
             {
-                control.Edited -= OnEdited;
-                control.EditFinished -= OnFinished;
-                control.EditCancelled -= OnCancelled;
+                var button = new Button
+                {
+                    Name = name,
+                    Icon = icon,
+                    Variant = ButtonVariant.Ghost,
+                    Size = ButtonSize.Sm,
+                    Command = new RelayCommand(run),
+                };
+                _footerTooltips.Add(
+                    command is { } id
+                        ? EditorTooltips.Command(button, id, tip)
+                        : EditorTooltips.Rich(button, tip, null, description)
+                );
+                _footerButtons.Add((button, enabled));
+                row.Add(button);
+                return button;
+            }
+
+            if (actions?.Has(CommandId.ClipToBelow) ?? true)
+                _clipButton = Add(
+                    "ClipToBelow",
+                    IconKind.CornerLeftDown,
+                    "Clip to Layer Below",
+                    CommandId.ClipToBelow,
+                    null,
+                    () => actions?.Invoke(CommandId.ClipToBelow),
+                    // Needs the shown row as well: the button shows the row's clip state, which only the row holds.
+                    () => actions is { } a && SelectedRow() is not null && a.CanExecute(CommandId.ClipToBelow)
+                );
+            _visibilityButton = Add(
+                "Visibility",
+                IconKind.Eye,
+                "Visibility",
+                null,
+                "Shows or hides this adjustment's effect.",
+                ToggleSelectedVisibility,
+                () => SelectedRow() is not null
+            );
+            Add(
+                "Reset",
+                IconKind.RotateCcw,
+                "Reset",
+                null,
+                "Puts this adjustment's values back to their defaults.",
+                ResetSelected,
+                () => _model.Kind is not null
+            );
+            if (actions?.Has(CommandId.DeleteLayer) ?? true)
+                Add(
+                    "Delete",
+                    IconKind.Trash2,
+                    "Delete Layer",
+                    CommandId.DeleteLayer,
+                    null,
+                    () => actions?.Invoke(CommandId.DeleteLayer),
+                    // No row needed: it deletes the Layers selection, which CanExecute already answers for.
+                    () => actions is { } a && a.CanExecute(CommandId.DeleteLayer)
+                );
+            return row;
+        }
+
+        /// <summary>The shown layer's row, or null without a footer or when the rows do not hold it.</summary>
+        private LayerRowInfo? SelectedRow()
+        {
+            if (_footer is not { } footer || _model.Layer is not { } layer)
+                return null;
+            foreach (var row in footer.Layers.Rows)
+                if (row.Id == layer)
+                    return row;
+            return null;
+        }
+
+        private void ToggleSelectedVisibility()
+        {
+            if (_footer is { } footer && _model.Layer is { } layer)
+                Fire(() => footer.ToggleVisibility(layer));
+        }
+
+        private void ResetSelected() =>
+            Fire(async () =>
+            {
+                if (await _model.ResetAsync().ConfigureAwait(true))
+                    RefreshHistogram();
             });
 
-            return LabeledField(field.Label, control);
+        /// <summary>Shows the footer for a selected adjustment and brings its buttons to the shown layer's state.</summary>
+        private void RefreshFooter()
+        {
+            _footerRow.Visible = _model.Kind is not null;
+            foreach (var (button, enabled) in _footerButtons)
+                button.Enabled = enabled();
+            var row = SelectedRow();
+            if (_visibilityButton is { } visibility)
+                visibility.Icon = row is { IsVisible: false } ? IconKind.EyeOff : IconKind.Eye;
+            if (_clipButton is { } clip)
+                clip.Variant = row is { ClipsToBelow: true } ? ButtonVariant.Secondary : ButtonVariant.Ghost;
         }
 
         /// <summary>A checkbox click is a whole gesture: it scrubs and releases together.</summary>
@@ -551,7 +694,7 @@ public static class PropertiesPanelView
             };
 
             void OnToggled(bool value) =>
-                FireScrub(async () =>
+                _ = FireScrub(async () =>
                 {
                     await _model.ScrubCheckAsync(field, value).ConfigureAwait(true);
                     await _model.ReleaseAsync().ConfigureAwait(true);
@@ -630,13 +773,13 @@ public static class PropertiesPanelView
         /// session — see <see cref="RefreshValues"/>'s own remarks for the session-leak this closes.
         /// </para>
         /// </summary>
-        private void FireScrub(Func<Task> work)
+        private Task FireScrub(Func<Task> work)
         {
             if (_isRefreshing)
-                return;
+                return Task.CompletedTask;
             long mySequence = ++_issuedScrubSequence;
             _inFlightScrubCount++;
-            _ = RunAsync();
+            return RunAsync();
 
             async Task RunAsync()
             {

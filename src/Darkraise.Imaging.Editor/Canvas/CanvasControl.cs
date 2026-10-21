@@ -1,4 +1,5 @@
 ﻿using System.Collections.Immutable;
+using System.ComponentModel;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Darkraise.Imaging.Documents;
@@ -10,6 +11,7 @@ using Darkraise.Imaging.Viewports;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 namespace Darkraise.Imaging.Editor.Canvas;
 
@@ -23,19 +25,22 @@ using Color = Darkraise.Win32UI.Graphics.Color;
 /// </summary>
 public sealed partial class CanvasControl : Control, IFrameTickable
 {
-    private const int CheckerSquarePhysicalPx = 8;
-
     /// <summary>Above this the blit switches to nearest-neighbor so magnified pixels stay crisp.</summary>
     private const double CrispAboveScale = 4.0;
 
-    private static readonly Color CheckerLight = new(0x60, 0x60, 0x60);
-    private static readonly Color CheckerDark = new(0x4C, 0x4C, 0x4C);
+    /// <summary>Above 800 % a document pixel is big enough for a grid between pixels to help rather than clutter (spec §7.1).</summary>
+    private const double PixelGridAboveScale = 8.0;
 
     /// <summary>
-    /// Guide cyan. A hue the picture almost never contains, which is the whole requirement of a guide
-    /// colour: it has to stay findable over a photograph rather than match one.
+    /// The pixel grid's ink: a dark line with a light one beside it, so whatever tone the pixel under them is, one of
+    /// the two contrasts with it and the grid shows over any picture without a hue of its own. A single mid-grey line
+    /// vanishes over a mid-grey pixel.
     /// </summary>
-    private static readonly Color GuideInk = new(0x00, 0xBC, 0xE6);
+    private static readonly Color PixelGridDarkInk = new(0x00, 0x00, 0x00, 0x66);
+
+    private static readonly Color PixelGridLightInk = new(0xFF, 0xFF, 0xFF, 0x66);
+
+    private static readonly ViewSettings DefaultViewOptions = new();
 
     /// <summary>
     /// Grid ink, alpha-blended so the picture reads through it. A grid is a measure laid over the work,
@@ -46,32 +51,38 @@ public sealed partial class CanvasControl : Control, IFrameTickable
 
     private static readonly Color GridMinorInk = new(0xB4, 0xB4, 0xB4, 0x40);
 
-    /// <summary>
-    /// Badge caption white. Unlike <see cref="GuideInk"/>, this has no hue to hide behind: the badge
-    /// sits over an arbitrary photograph, not a picked colour the picture rarely contains, so it is
-    /// <see cref="CompareBadgeBack"/>'s plate — not this ink alone — that guarantees the contrast.
-    /// </summary>
-    private static readonly Color CompareBadgeInk = new(0xFF, 0xFF, 0xFF);
-
-    /// <summary>
-    /// The badge's plate, translucent black. What actually makes the caption legible over ANY
-    /// photograph: a hue the picture "almost never contains" is <see cref="GuideInk"/>'s trick, and it
-    /// is not available here, since a person's own photo can be anything, including white text's own
-    /// white.
-    /// </summary>
-    private static readonly Color CompareBadgeBack = new(0x00, 0x00, 0x00, 0xB0);
-
-    /// <summary>The badge caption's font. Matches <c>RulerControl.LabelFont</c> — this control's own
-    /// nearest neighbour for painted text — rather than reaching into the theme for one.</summary>
-    private const string CompareBadgeFont = "Segoe UI";
-
     private readonly Action<Action>? _post;
     private readonly CanvasInputReducer _input = new();
     private readonly AntsModel _ants = new();
     private EditorDocument? _workspace;
     private ViewportFramePump? _pump;
+    private Action<Action>? _analyseOnForTest;
+    private ClippingDisplayMode _clippingDisplay;
+    private RetainedBitmap? _clipBitmap;
+    private byte[] _clipPixels = [];
+
+    /// <summary>The clipping display's owner key in <see cref="RequestAnalysis"/>, distinct from every panel's.</summary>
+    private readonly object _clippingOwner = new();
+
+    private FrameAnalysisResult? _clipSource;
+    private ClippingDisplayMode _clipSourceMode;
+    private SizeI _specViewport;
+    private readonly Dictionary<object, FrameAnalysisRequest> _analysisRequests = new(ReferenceEqualityComparer.Instance);
+    private FrameAnalysisRequest _analysis;
     private RetainedBitmap? _bitmap;
     private bool _bitmapFilled;
+    private bool _keepPresentedFrameCopy;
+
+    /// <summary>
+    /// The last shown frame's pixels under <see cref="KeepPresentedFrameCopy"/>, tightly packed at their own size,
+    /// which is <see cref="_framePx"/> as it was when the frame landed.
+    /// </summary>
+    private (byte[] Pixels, SizeI Size)? _presentedCopy;
+
+    // What a context without retained bitmaps draws in their place under KeepPresentedFrameCopy: the clipping overlay
+    // or map for the latest analysis and display mode, and the compare capture's before frame for one revision.
+    private (byte[] Pixels, SizeI Size)? _clipImage;
+    private ClippingDisplayMode _clipImageMode;
 
     /// <summary>
     /// The engine's frame size under the current spec, and so the blit's source rectangle. It is smaller
@@ -111,6 +122,31 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// <summary>VK_SPACE. The temporary-pan latch closes on this key's release.</summary>
     public const int SpaceKeyCode = 0x20;
 
+    /// <summary>VK_TAB.</summary>
+    public const int TabKeyCode = 0x09;
+
+    /// <summary>
+    /// What a plain Tab does while the canvas has keyboard focus (spec §5.3): the workspace hides and restores the
+    /// panels with it. Null leaves Tab moving focus, as it does everywhere else. Shift+Tab always moves focus, so the
+    /// canvas can be left from the keyboard.
+    /// </summary>
+    public Action? TogglePanels { get; set; }
+
+    // Windows repeats WM_KEYDOWN while a key is held, so a held Tab would toggle on every repeat. One toggle per
+    // press: released by Tab's key-up, or by focus leaving, since the key-up then goes to whatever took focus.
+    private bool _tabHeld;
+
+    // The router hands Tab to the focused control only while this is true (InputRouter.HandleTabKey). A tool taking
+    // typed text keeps Tab out of it, as it keeps every other key that text needs.
+    protected override bool WantsTabKey => TogglePanels is not null && Driver is not { ConsumesTypedCharacters: true };
+
+    // False whatever WantsTabKey says, so Shift+Tab goes to traversal and leaves the canvas.
+    protected override bool WantsShiftTabKey => false;
+
+    internal bool WantsTabKeyForTest => WantsTabKey;
+
+    internal bool WantsShiftTabKeyForTest => WantsShiftTabKey;
+
     /// <summary>
     /// The canvas input state machine. Exposed because the Space latch opens from the global
     /// TemporaryPan command (key-down is previewed at the window, before focus routing) and closes here
@@ -122,7 +158,17 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// The tool that receives pointer events the view itself did not consume. May be null, in which
     /// case the canvas still pans and zooms exactly as it would with a tool attached.
     /// </summary>
-    public IToolController? ActiveTool { get; set; }
+    public IToolController? ActiveTool
+    {
+        get => _activeTool;
+        set
+        {
+            _activeTool = value;
+            HintInputsChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private IToolController? _activeTool;
 
     /// <summary>
     /// A modal gesture that takes pointer events, key presses and the overlay AHEAD of
@@ -135,7 +181,17 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// cancelled.
     /// </para>
     /// </summary>
-    public IToolController? ActiveGesture { get; set; }
+    public IToolController? ActiveGesture
+    {
+        get => _activeGesture;
+        set
+        {
+            _activeGesture = value;
+            HintInputsChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private IToolController? _activeGesture;
 
     /// <summary>
     /// Asked before a press reaches the driving tool; true refuses the whole gesture, so the tool sees none
@@ -164,11 +220,196 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     public Func<CanvasGrid>? Grid { get; set; }
 
     /// <summary>
-    /// The develop compare badge: the caption to show while the canvas is displaying something other
-    /// than the person's edit, or null while it is showing the edit. Read per paint rather than
-    /// cached, so it cannot latch on after compare goes back off.
+    /// What the canvas shows of clipping (spec §7.4), set by DevelopSessionCoordinator while a Develop session is on
+    /// screen and Off otherwise. It also decides what the frame pump analyses (<see cref="ClippingAnalysis"/>).
+    ///
+    /// <para>Assigning it repaints nothing, like <see cref="CompareCapture"/>: the coordinator repaints when the
+    /// display changes on screen, and clears it on its way out of a session, where an early repaint is forbidden
+    /// (DevelopSessionCoordinator.DetachPanel).</para>
     /// </summary>
-    public Func<string?>? CompareBadge { get; set; }
+    internal ClippingDisplayMode ClippingDisplay
+    {
+        get => _clippingDisplay;
+        set
+        {
+            if (_clippingDisplay == value)
+                return;
+            _clippingDisplay = value;
+            // Its own owner (C13): Off removes the request, and the histogram panels' requests are never touched. A
+            // newly gained mask asks for a full frame inside RequestAnalysis, so no stale flags are drawn.
+            RequestAnalysis(_clippingOwner, ClippingAnalysis);
+        }
+    }
+
+    /// <summary>
+    /// The analysis the clipping display needs: the histogram for the triangles, the clip mask for the overlay and the
+    /// map, and preview frames too for the map, so it follows an Alt drag rather than waiting for each refine.
+    /// </summary>
+    internal FrameAnalysisRequest ClippingAnalysis =>
+        _clippingDisplay switch
+        {
+            ClippingDisplayMode.Stats => FrameAnalysisRequest.Histogram,
+            ClippingDisplayMode.Overlay => FrameAnalysisRequest.Histogram | FrameAnalysisRequest.ClipMask,
+            ClippingDisplayMode.Map => FrameAnalysisRequest.Histogram
+                | FrameAnalysisRequest.ClipMask
+                | FrameAnalysisRequest.IncludePreviewFrames,
+            _ => FrameAnalysisRequest.None,
+        };
+
+    /// <summary>
+    /// The frame blit, with clipping: the map takes the frame's place, the overlay is drawn over it with the same
+    /// geometry, so both stay on the pixels they were computed from through a stale-but-instant pan.
+    /// </summary>
+    private void DrawFrameWithClipping(
+        IDrawingContext ctx,
+        RetainedBitmap frame,
+        float x,
+        float y,
+        float width,
+        float height,
+        SizeI source,
+        BitmapInterpolation interpolation
+    )
+    {
+        var clipping = _clippingDisplay is ClippingDisplayMode.Overlay or ClippingDisplayMode.Map
+            ? EnsureClippingBitmap(ctx)
+            : null;
+        if (clipping is { } map && _clippingDisplay == ClippingDisplayMode.Map)
+        {
+            ctx.DrawRetainedBitmap(map.Bitmap, x, y, width, height, 0, 0, map.Size.Width, map.Size.Height, interpolation);
+            return;
+        }
+        ctx.DrawRetainedBitmap(frame, x, y, width, height, 0, 0, source.Width, source.Height, interpolation);
+        if (clipping is { } overlay)
+            ctx.DrawRetainedBitmap(
+                overlay.Bitmap,
+                x,
+                y,
+                width,
+                height,
+                0,
+                0,
+                overlay.Size.Width,
+                overlay.Size.Height,
+                BitmapInterpolation.NearestNeighbor
+            );
+    }
+
+    /// <summary>
+    /// The overlay or map built from <see cref="LatestAnalysis"/>'s clip flags, on the UI thread, once per analysis
+    /// and display mode. Null when the latest analysis carries no flags (the mask was not yet asked for) or the
+    /// context cannot hold a bitmap.
+    /// </summary>
+    private (RetainedBitmap Bitmap, SizeI Size)? EnsureClippingBitmap(IDrawingContext ctx)
+    {
+        if (LatestAnalysis is not { ClipFlags: { } flags } analysis || analysis.Width <= 0 || analysis.Height <= 0)
+            return null;
+        int count = analysis.Width * analysis.Height;
+        if (flags.Length < count)
+            return null;
+        var size = new SizeI(analysis.Width, analysis.Height);
+        if (_clipBitmap is { } owned && !ctx.CanDrawRetainedBitmap(owned))
+            return null;
+        if (_clipBitmap is null || _clipBitmap.Width != size.Width || _clipBitmap.Height != size.Height)
+        {
+            ReleaseClippingBitmap();
+            RetainedBitmap fresh;
+            try
+            {
+                fresh = ctx.CreateRetainedBitmap(size.Width, size.Height);
+            }
+            catch (Exception ex)
+                when (ex is NotSupportedException or ArgumentOutOfRangeException or COMException or OutOfMemoryException)
+            {
+                return null;
+            }
+            fresh.ContentLost += OnClippingBitmapContentLost;
+            _clipBitmap = fresh;
+        }
+        if (!ReferenceEquals(_clipSource, analysis) || _clipSourceMode != _clippingDisplay)
+        {
+            int length = count * 4;
+            if (_clipPixels.Length != length)
+                _clipPixels = new byte[length];
+            if (_clippingDisplay == ClippingDisplayMode.Map)
+                ClippingPixels.Map(flags.AsSpan(0, count), _clipPixels);
+            else
+                ClippingPixels.Overlay(flags.AsSpan(0, count), _clipPixels);
+            try
+            {
+                _clipBitmap.CopyFromMemory(_clipPixels, size.Width * 4, 0, 0, size.Width, size.Height);
+            }
+            catch (DrawingBackendException)
+            {
+                return null;
+            }
+            _clipSource = analysis;
+            _clipSourceMode = _clippingDisplay;
+        }
+        return (_clipBitmap, size);
+    }
+
+    internal FrameAnalysisResult? ClipSourceForTest
+    {
+        get => _clipSource;
+        set => _clipSource = value;
+    }
+
+    /// <summary>
+    /// Runs the frame pump's analyses on the caller's schedule instead of the pump's worker thread, so a test sees each
+    /// result in order on its own thread; null, the default, is the worker.
+    /// </summary>
+    internal Action<Action>? AnalyseOnForTest
+    {
+        get => _analyseOnForTest;
+        set
+        {
+            _analyseOnForTest = value;
+            if (_pump is { } pump)
+                pump.AnalyseOnForTest = value;
+        }
+    }
+
+    private void OnClippingBitmapContentLost()
+    {
+        _clipSource = null;
+        Invalidate();
+    }
+
+    private void ReleaseClippingBitmap()
+    {
+        if (_clipBitmap is not { } bitmap)
+            return;
+        bitmap.ContentLost -= OnClippingBitmapContentLost;
+        bitmap.Dispose();
+        _clipBitmap = null;
+        _clipSource = null;
+    }
+
+    /// <summary>
+    /// The view settings the canvas paints from — surround, checker size, pixel grid (spec §7.1) — read per paint, like
+    /// <see cref="Grid"/>. Null paints the defaults.
+    /// </summary>
+    public Func<ViewSettings>? ViewOptions { get; set; }
+
+    /// <summary>
+    /// What a right-click on the surround — the canvas outside the document — does (spec §7.1); the workspace opens the
+    /// surround menu with it. Null lets the right button through to the tool, as before.
+    /// </summary>
+    public Action? SurroundMenu { get; set; }
+
+    /// <summary>A right press landed on the surround; the menu opens on its release.</summary>
+    private bool _surroundMenuArmed;
+
+    /// <summary>Whether a control-local point is on the surround: a document is shown and the point is outside it.</summary>
+    internal bool IsOnSurround(int x, int y)
+    {
+        if (_workspace is null)
+            return false;
+        if (DocumentRect(new Rectangle(0, 0, Width, Height)) is not { } document)
+            return true; // the document is panned wholly out of view
+        return x < document.X || x >= document.X + document.Width || y < document.Y || y >= document.Y + document.Height;
+    }
 
     /// <summary>
     /// D120: hides the selection outline and the guides, and stops a guide drag from starting, for as
@@ -177,12 +418,102 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// </summary>
     public bool SuppressDocumentChrome { get; set; }
 
+    private const FrameAnalysisRequest MeasuredParts = FrameAnalysisRequest.Histogram | FrameAnalysisRequest.ClipMask;
+
+    /// <summary>
+    /// What the frame pump measures on each presented frame (spec §6.1): the union of every owner's
+    /// <see cref="RequestAnalysis"/>.
+    /// </summary>
+    public FrameAnalysisRequest Analysis => _analysis;
+
+    /// <summary>
+    /// Records what <paramref name="owner"/> wants measured, replacing its earlier request; <see cref="FrameAnalysisRequest.None"/>
+    /// removes the owner. Owners never touch each other's bits, so two panels that both want a histogram keep it until
+    /// both withdraw. Gaining a measure in the union asks for a full frame, so the first result does not wait for the
+    /// next edit; a union with no measure clears <see cref="LatestAnalysis"/>.
+    /// </summary>
+    public void RequestAnalysis(object owner, FrameAnalysisRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        if (request == FrameAnalysisRequest.None)
+            _analysisRequests.Remove(owner);
+        else
+            _analysisRequests[owner] = request;
+
+        var union = FrameAnalysisRequest.None;
+        foreach (var each in _analysisRequests.Values)
+            union |= each;
+        if (_analysis == union)
+            return;
+        bool gained = (union & ~_analysis & MeasuredParts) != 0;
+        _analysis = union;
+        if (_pump is { } pump)
+            pump.Analysis = union;
+        if ((union & MeasuredParts) == 0)
+            ClearAnalysis();
+        if (gained)
+            _workspace?.Frames?.RequestFullFrame();
+    }
+
+    /// <summary>
+    /// The measurement of the newest presented frame that had one, or null. The pump reuses the object once a newer
+    /// result replaces it, so a reader copies what it keeps past the next <see cref="AnalysisUpdated"/>.
+    /// </summary>
+    public FrameAnalysisResult? LatestAnalysis { get; private set; }
+
+    /// <summary>Raised on the UI thread when <see cref="LatestAnalysis"/> changes.</summary>
+    public event EventHandler? AnalysisUpdated;
+
+    // UI thread, via the pump: the measurement of a frame ApplyFrame reported as shown.
+    private void PublishAnalysis(FrameAnalysisResult analysis)
+    {
+        if ((_analysis & MeasuredParts) == 0)
+        {
+            // Measured on the analysis worker before the request was dropped; nobody wants it now.
+            _pump?.Recycle(analysis);
+            return;
+        }
+        var replaced = LatestAnalysis;
+        LatestAnalysis = analysis;
+        _clipSource = null;
+        _clipImage = null;
+        if (replaced is not null && !ReferenceEquals(replaced, analysis))
+            _pump?.Recycle(replaced);
+        AnalysisUpdated?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void ClearAnalysis()
+    {
+        if (LatestAnalysis is not { } stale)
+            return;
+        LatestAnalysis = null;
+        _pump?.Recycle(stale);
+        AnalysisUpdated?.Invoke(this, EventArgs.Empty);
+    }
+
     /// <summary>
     /// True while a guide is being dragged on the canvas. The gesture is taken AHEAD of the reducer
     /// rather than routed through it: grabbing a guide is not tool use and not a pan, and the reducer
     /// never sees the press, so nothing of its state has to be unwound afterwards.
     /// </summary>
     private bool _guideDragging;
+
+    /// <summary>The right button over a painting tool (spec §7.7), taken ahead of the tool and the reducer.</summary>
+    private readonly BrushRightGesture _brushRight = new();
+
+    private bool _brushRightSwallowRelease;
+
+    /// <summary>
+    /// A right click over a painting tool that stayed a click: the options to edit and the release point in
+    /// control-local DIPs, where the shell anchors the brush picker.
+    /// </summary>
+    internal event Action<BrushOptionsViewModel, PointD>? BrushPickerRequested;
+
+    /// <summary>
+    /// The pointer in viewport-local DIPs, or null once it has left. The readout plate sits beside it, so it
+    /// is tracked here rather than asked of a tool: a tool knows document points, not where the cursor is.
+    /// </summary>
+    private PointD? _pointer;
 
     /// <summary>
     /// FR-SEL-06's hide-extras toggle, driven by Ctrl+H. Suppresses the marching-ants DRAWING only —
@@ -249,6 +580,11 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         // a half-finished drag carried onto the incoming document would commit a guide into it on the
         // next mouse-up, at a position measured against a view that document never had.
         _guideDragging = false;
+        _brushRightSwallowRelease = false;
+        if (_brushRight.Cancel())
+            InvalidateOverlay();
+        _dividerDragging = false;
+        _pressInRightPane = null;
         Guides?.Cancel();
         RefreshCursor();
     }
@@ -265,6 +601,13 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         {
             CustomCursor = null;
             Cursor = CursorType.Hand;
+            return;
+        }
+
+        if (_dividerDragging || _dividerHover)
+        {
+            CustomCursor = null;
+            Cursor = CursorType.SizeWE;
             return;
         }
 
@@ -301,13 +644,52 @@ public sealed partial class CanvasControl : Control, IFrameTickable
 
     protected override void OnLostFocus() => HandleLostFocus();
 
+    protected override void OnGotFocus() => HandleGotFocus();
+
     protected override void OnMouseLeave() => HandleMouseLeave();
 
     internal void HandleMouseDown(MouseButton button, int x, int y)
     {
+        x = ToViewportX(x, press: true);
         SyncInput();
+        _pointer = new PointD(x, y);
         // Focus follows the click so the Space key-up lands here rather than on the menu bar.
         TakeFocus();
+        _surroundMenuArmed = false;
+        _brushRightSwallowRelease = false;
+        if (_brushRight.IsActive && _brushRight.Cancel())
+            InvalidateOverlay();
+        if (TryBeginDividerDrag(button, x))
+            return;
+        // Spec §7.1: a right press on the surround belongs to the surround menu, which opens on the release. A modal
+        // gesture keeps the right button, as it keeps every other press.
+        if (
+            button == MouseButton.Right
+            && SurroundMenu is not null
+            && ActiveGesture is null
+            && !_input.SpaceHeld
+            && !_input.IsPanning
+            && !_input.IsButtonHeld
+            && IsOnSurround(x, y)
+        )
+        {
+            _surroundMenuArmed = true;
+            return;
+        }
+        if (
+            button == MouseButton.Right
+            && !_input.SpaceHeld
+            && !_input.IsPanning
+            && !_input.IsButtonHeld
+            && _brushRight.Begin(ActiveGesture is null ? ActiveTool : null, PhysicalAt(x, y), ModifierProbe())
+        )
+        {
+            // Taken directly, as a guide drag is: the reducer never saw this press and would not release it.
+            CaptureMouse();
+            if (_brushRight.IsHeadsUp)
+                InvalidateOverlay();
+            return;
+        }
         if (TryBeginGuideDrag(button, x, y))
             return;
         Apply(_input.MouseDown(CurrentView, button, x, y, Modifiers.Current, clickCount: 1));
@@ -315,7 +697,25 @@ public sealed partial class CanvasControl : Control, IFrameTickable
 
     internal void HandleMouseMove(int x, int y)
     {
+        x = ToViewportX(x);
         SyncInput();
+        _pointer = new PointD(x, y);
+        if (_brushRight.IsActive)
+        {
+            _brushRight.Move(PhysicalAt(x, y), CurrentView.Scale);
+            if (_brushRight.IsHeadsUp)
+                InvalidateOverlay();
+            return;
+        }
+        if (_dividerDragging)
+        {
+            CompareDivider = CompareGeometry.FractionAt(x * DpiScale);
+            Invalidate();
+            return;
+        }
+        _dividerHover = !_input.IsPanning && CompareGeometry.NearDivider(x * DpiScale);
+        _hoverLocal = (x, y);
+        SetHover(_workspace is { } shown ? shown.View.ScreenToDocument(PhysicalAt(x, y)) : null);
         if (_guideDragging)
         {
             Guides?.Update(PhysicalAt(x, y), CurrentView);
@@ -326,7 +726,39 @@ public sealed partial class CanvasControl : Control, IFrameTickable
 
     internal void HandleMouseUp(MouseButton button, int x, int y)
     {
+        x = ToViewportX(x);
+        _pressInRightPane = null;
         SyncInput();
+        if (_dividerDragging && button == MouseButton.Left)
+        {
+            _dividerDragging = false;
+            ReleaseCaptureIfHeld();
+            RefreshCursor();
+            return;
+        }
+        if (button == MouseButton.Right && _surroundMenuArmed)
+        {
+            _surroundMenuArmed = false;
+            SurroundMenu?.Invoke();
+            return;
+        }
+        if (button == MouseButton.Right && _brushRight.IsActive)
+        {
+            bool wasHeadsUp = _brushRight.IsHeadsUp;
+            var picker = _brushRight.End(PhysicalAt(x, y), CurrentView.Scale);
+            ReleaseCaptureIfHeld();
+            if (wasHeadsUp)
+                InvalidateOverlay();
+            if (picker is { } options)
+                BrushPickerRequested?.Invoke(options, new PointD(x, y));
+            RefreshCursor();
+            return;
+        }
+        if (button == MouseButton.Right && _brushRightSwallowRelease)
+        {
+            _brushRightSwallowRelease = false;
+            return;
+        }
         if (_guideDragging && button == MouseButton.Left)
         {
             _guideDragging = false;
@@ -379,7 +811,22 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// </summary>
     internal void HandleMouseDoubleClick(MouseButton button, int x, int y)
     {
+        x = ToViewportX(x, press: true);
         SyncInput();
+        if (TryBeginDividerDrag(button, x))
+            return;
+        // The second click of a right double-click is the gesture's own press, never a tool press.
+        if (
+            button == MouseButton.Right
+            && !_input.SpaceHeld
+            && !_input.IsPanning
+            && !_input.IsButtonHeld
+            && BrushRightGesture.Handles(ActiveGesture is null ? ActiveTool : null)
+        )
+        {
+            _brushRightSwallowRelease = true;
+            return;
+        }
         Apply(_input.MouseDown(CurrentView, button, x, y, Modifiers.Current, clickCount: 2));
     }
 
@@ -394,6 +841,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         // same, so the wheel has to be converted here or Ctrl+wheel anchors off by this control's
         // offset in the window — the menu bar's height, in the shipped shell.
         var (localX, localY) = ToLocal(e.X, e.Y);
+        localX = ToViewportX(localX);
         var local = new MouseWheelInput(e.Delta, e.Horizontal, e.Modifiers, localX, localY);
         Apply(_input.Wheel(CurrentView, in local));
         return true;
@@ -401,14 +849,19 @@ public sealed partial class CanvasControl : Control, IFrameTickable
 
     internal void HandleMouseLeave()
     {
+        _dividerHover = false;
+        _hoverLocal = null;
+        _pointer = null;
+        SetHover(null);
         if (Driver is not { } tool)
             return;
         bool hadOverlay = tool.PaintsOverlay;
+        bool hadReadout = tool.Readout is not null;
         tool.PointerLeave();
         // The counterpart of Apply's ToolPointerMove gate: an overlay that was showing has to be told
         // to repaint gone, or the last-drawn ring would survive on screen until an unrelated repaint.
         // The before-state is read too, so a leave that clears the overlay still repaints it away.
-        if (hadOverlay || tool.PaintsOverlay)
+        if (hadOverlay || hadReadout || tool.PaintsOverlay)
             InvalidateOverlay();
     }
 
@@ -430,9 +883,27 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// </summary>
     internal bool HandleKeyDown(int keyCode)
     {
+        RefreshHeldModifiers();
+        // Spec §5.3's Tab. Checked against the held modifiers because Ctrl+Tab is left to bubble by the router and
+        // can still reach the focused control.
+        if (
+            keyCode == TabKeyCode
+            && TogglePanels is { } togglePanels
+            && WantsTabKey
+            && (HeldModifiers & (KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Shift)) == 0
+        )
+        {
+            if (_tabHeld)
+                return true;
+            _tabHeld = true;
+            togglePanels();
+            return true;
+        }
+
         if (Driver is not { } tool)
             return false;
-        var modifiers = Modifiers.Current;
+        // The same probe the Tab check reads through HeldModifiers; outside a test it is Modifiers.Current.
+        var modifiers = ModifierProbe();
         bool hadOverlay = tool.PaintsOverlay;
         bool handled = tool.HandleKey(
             new KeyChord(
@@ -472,11 +943,22 @@ public sealed partial class CanvasControl : Control, IFrameTickable
 
     internal void HandleKeyUp(int keyCode)
     {
+        RefreshHeldModifiers();
+        if (keyCode == TabKeyCode)
+            _tabHeld = false;
         if (keyCode != SpaceKeyCode)
             return;
         _input.EndTemporaryPan();
         RefreshCursor();
     }
+
+    internal void HandleGotFocus()
+    {
+        _keyboardElsewhere = false;
+        RefreshHeldModifiers();
+    }
+
+    private bool _keyboardElsewhere;
 
     internal void HandleLostFocus()
     {
@@ -487,13 +969,26 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         // and window DEACTIVATION (alt-tab) never clears router focus, so it does not fire there. The
         // Space latch is re-derived from the keyboard in SyncInput for exactly that reason.
         _input.Reset();
+        _surroundMenuArmed = false;
+        _tabHeld = false;
         // The guide latch is dropped here for the reason the paragraph above gives about the pan
         // anchor: this hook exists precisely because the mouse-up never arrives, and a guide drag left
         // live would keep taking every later hover move with no button held — then commit the guide
         // wherever the pointer happened to be at the next press.
         _guideDragging = false;
+        _brushRightSwallowRelease = false;
+        if (_brushRight.Cancel())
+            InvalidateOverlay();
+        _dividerDragging = false;
+        _pressInRightPane = null;
+        // The key-ups go to the control that took focus, so the hint row would go on showing a modifier held
+        // (Ctrl after Ctrl+F opens command search). A hover replayed under the still pointer would read the key
+        // while it is still down, so the canvas reports no held keys until focus comes back.
+        _keyboardElsewhere = true;
+        RefreshHeldModifiers();
         Guides?.Cancel();
         ReleaseCaptureIfHeld();
+        ChromeInvalidated?.Invoke(this, EventArgs.Empty);
         RefreshCursor();
     }
 
@@ -509,12 +1004,41 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         // — which is itself produced by an event reduced at the wrong scale.
         _input.DpiScale = DpiScale;
         ReconcileTemporaryPan(SpaceKeyProbe());
+        RefreshHeldModifiers();
     }
 
     /// <summary>
     /// Reads the real Space key state. Replaced in tests, which have no keyboard to hold a key down on.
     /// </summary>
     internal Func<bool> SpaceKeyProbe { get; set; } = Modifiers.IsSpaceDown;
+
+    /// <summary>Reads the real Shift, Ctrl and Alt state. Replaced in tests, which have no keyboard to hold.</summary>
+    internal Func<KeyModifiers> ModifierProbe { get; set; } = () => Modifiers.Current;
+
+    /// <summary>The Shift, Ctrl and Alt keys held at the last pointer or key event this canvas received.</summary>
+    public KeyModifiers HeldModifiers { get; private set; }
+
+    /// <summary>
+    /// Raised when <see cref="HeldModifiers"/> changes and whenever <see cref="ActiveTool"/> or
+    /// <see cref="ActiveGesture"/> is assigned: the two inputs <see cref="CurrentHint"/> is computed from
+    /// (redesign spec §5.5).
+    /// </summary>
+    public event EventHandler? HintInputsChanged;
+
+    /// <summary>What the tool or gesture driving input says its next press or drag does with
+    /// <see cref="HeldModifiers"/> held; empty with nothing driving.</summary>
+    public string CurrentHint => Driver?.HintFor(HeldModifiers) ?? "";
+
+    // Polled per event rather than hooked: Alt arrives as a system key the framework may route to menu mode, but
+    // the very next pointer move over the canvas still reads it here.
+    private void RefreshHeldModifiers()
+    {
+        var held = _keyboardElsewhere ? KeyModifiers.None : ModifierProbe();
+        if (held == HeldModifiers)
+            return;
+        HeldModifiers = held;
+        HintInputsChanged?.Invoke(this, EventArgs.Empty);
+    }
 
     /// <summary>
     /// Reconciles the temporary-pan latch with the keyboard, rather than trusting that the key-up which
@@ -552,6 +1076,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         if (Driver is { } tool)
         {
             bool hadOverlay = tool.PaintsOverlay;
+            bool hadReadout = tool.Readout is not null;
             if ((outcome.Effect & CanvasInputEffect.ToolPointerDown) != 0)
             {
                 _pressRefused = RefusePointerDown?.Invoke(tool.Id) ?? false;
@@ -566,7 +1091,9 @@ public sealed partial class CanvasControl : Control, IFrameTickable
                 // whose overlay tracks the pointer needs this to avoid freezing at the point it entered
                 // at — but a canvas with no tool, or one with no overlay (Move, Hand, Zoom), must not
                 // start repainting on every motion event just because a pointer moved past it.
-                if (tool.PaintsOverlay)
+                // A readout follows the pointer too, and a tool can offer one with no overlay at all (Move,
+                // Shapes), so either one earns the per-move repaint.
+                if (tool.PaintsOverlay || tool.Readout is not null)
                     InvalidateOverlay();
             }
             if ((outcome.Effect & CanvasInputEffect.ToolPointerUp) != 0)
@@ -589,11 +1116,17 @@ public sealed partial class CanvasControl : Control, IFrameTickable
             // Invalidate calls; the redundancy is deliberate. This fires only at a gesture boundary or
             // an overlay flip, never per move — hover repainting stays gated exactly as above.
             bool gestureEnded = (outcome.Effect & CanvasInputEffect.ToolPointerUp) != 0;
-            if ((hadOverlay && !tool.PaintsOverlay) || (gestureEnded && tool.PaintsOverlay))
+            if (
+                (hadOverlay && !tool.PaintsOverlay)
+                || (gestureEnded && tool.PaintsOverlay)
+                || (hadReadout && tool.Readout is null)
+            )
                 InvalidateOverlay();
         }
 
         RefreshCursor();
+        if ((outcome.Effect & (CanvasInputEffect.BeginCapture | CanvasInputEffect.EndCapture)) != 0)
+            ChromeInvalidated?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>
@@ -662,8 +1195,15 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         {
             if (ReferenceEquals(_workspace, value))
                 return;
+            if (_workspace is { } previous)
+                previous.PropertyChanged -= OnWorkspacePropertyChanged;
             Release();
             _workspace = value;
+            if (value is not null)
+                value.PropertyChanged += OnWorkspacePropertyChanged;
+            // DevelopSessionCoordinator clears CompareCapture before the host repoints the canvas, and that detach
+            // cancels the capture's debounce. A host that repointed first would have this re-spec invalidate, and so
+            // re-arm, the outgoing document's capture.
             RespecViewport();
             Invalidate();
         }
@@ -705,6 +1245,80 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     public event EventHandler? ViewChanged;
 
     /// <summary>
+    /// Raised when something the floating chrome over the canvas follows has moved without a view change: a pointer
+    /// drag starting or ending (the canvas takes or releases the capture), an arriving frame changing the selection
+    /// outline, or the canvas being resized (spec §7.6). <see cref="ViewChanged"/> covers pan and zoom.
+    /// </summary>
+    public event EventHandler? ChromeInvalidated;
+
+    /// <summary>
+    /// <paramref name="documentRect"/> in this control's DIPs under the current view, or null with no document. The
+    /// view maps document pixels to physical ones and layout works in DIPs, so the DPI scale divides out here.
+    /// </summary>
+    internal RectD? DocumentRectToLocal(RectI documentRect)
+    {
+        if (_workspace is null)
+            return null;
+        var view = CurrentView;
+        double scale = DpiScale > 0 ? DpiScale : 1.0;
+        var topLeft = view.DocumentToScreen(new PointD(documentRect.X, documentRect.Y));
+        var bottomRight = view.DocumentToScreen(new PointD(documentRect.Right, documentRect.Bottom));
+        return new RectD(
+            topLeft.X / scale,
+            topLeft.Y / scale,
+            (bottomRight.X - topLeft.X) / scale,
+            (bottomRight.Y - topLeft.Y) / scale
+        );
+    }
+
+    /// <summary>The document point under the pointer, or null while the pointer is off the canvas or no document is shown.</summary>
+    public PointD? HoverDocumentPoint { get; private set; }
+
+    /// <summary>Raised when <see cref="HoverDocumentPoint"/> changes.</summary>
+    public event EventHandler? HoverChanged;
+
+    /// <summary>The part of the document the canvas shows, in document pixels; null with no document or no size.</summary>
+    public RectD? VisibleDocumentRect
+    {
+        get
+        {
+            if (_workspace is not { } workspace)
+                return null;
+            var size = PhysicalSize;
+            if (size.Width <= 0 || size.Height <= 0)
+                return null;
+            var view = workspace.View;
+            var topLeft = view.ScreenToDocument(new PointD(0, 0));
+            return new RectD(topLeft.X, topLeft.Y, size.Width / view.Scale, size.Height / view.Scale);
+        }
+    }
+
+    /// <summary>Pans, at the current zoom, so <paramref name="documentPoint"/> sits at the centre of the canvas.</summary>
+    public void CenterOn(PointD documentPoint)
+    {
+        if (_workspace is not { } workspace)
+            return;
+        var size = PhysicalSize;
+        if (size.Width <= 0 || size.Height <= 0)
+            return;
+        double scale = workspace.View.Scale;
+        ApplyView(
+            new CanvasViewState(
+                scale,
+                new PointD(documentPoint.X - (size.Width / 2.0 / scale), documentPoint.Y - (size.Height / 2.0 / scale))
+            )
+        );
+    }
+
+    private void SetHover(PointD? point)
+    {
+        if (HoverDocumentPoint == point)
+            return;
+        HoverDocumentPoint = point;
+        HoverChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
     /// The ONE place a view reaches the workspace. Everything that changes the view goes through here,
     /// because <see cref="_framePx"/> is the blit's source rectangle and only <see cref="RespecViewport"/>
     /// refreshes it — a path that assigns the view without re-speccing blits a stale source region.
@@ -731,6 +1345,8 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         RespecViewport();
         Invalidate();
         ViewChanged?.Invoke(this, EventArgs.Empty);
+        if (_hoverLocal is { } p)
+            SetHover(workspace.View.ScreenToDocument(PhysicalAt(p.X, p.Y)));
     }
 
     private void ZoomAboutCentre(Func<CanvasViewState, CanvasViewState> zoom)
@@ -770,6 +1386,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         base.ArrangeOverride(bounds);
         if (!resized)
             return;
+        ChromeInvalidated?.Invoke(this, EventArgs.Empty);
 
         // A picture still sitting where the fit put it is refitted to the new size; one the user zoomed
         // or panned is left exactly where they put it. This hook is the only place the change is
@@ -809,12 +1426,33 @@ public sealed partial class CanvasControl : Control, IFrameTickable
 
     protected override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
-        PaintCheckerboard(ctx, contentArea);
+        var geometry = CompareGeometry;
+        if (geometry.View == DevelopCompareView.SideBySide)
+        {
+            // Up to the after pane, so the translucent gutter lies over the before pane's backdrop, not over nothing.
+            var before = new Rectangle(contentArea.X, contentArea.Y, Dip(geometry.ViewportOffset), contentArea.Height);
+            PaintViewportContent(ctx, before, drawFrame: false);
+            PaintBefore(ctx, before, before);
+            PaintViewportContent(ctx, ViewportArea(contentArea, geometry), drawFrame: true);
+            return;
+        }
+        PaintViewportContent(ctx, contentArea, drawFrame: true);
+        if (geometry.View == DevelopCompareView.Split)
+            PaintBefore(ctx, contentArea, new Rectangle(contentArea.X, contentArea.Y, Dip(geometry.Divider), contentArea.Height));
+    }
+
+    private void PaintViewportContent(IDrawingContext ctx, Rectangle viewport, bool drawFrame)
+    {
+        PaintBackdrop(ctx, viewport);
 
         if (_workspace is not { } workspace)
             return;
         var size = PhysicalSize;
         if (size.Width <= 0 || size.Height <= 0)
+            return;
+
+        // Side by side paints the left pane's surround and checkerboard through here too, without the after frame.
+        if (!drawFrame)
             return;
 
         // A bitmap belongs to the device that allocated it, and handing one to a foreign context fails
@@ -825,7 +1463,10 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         // manager-less offscreen ones do, and the next live paint draws normally. Reallocating instead
         // would destroy the live bitmap and then throw, since those contexts refuse to allocate at all.
         if (_bitmap is { } owned && !ctx.CanDrawRetainedBitmap(owned))
+        {
+            PaintPresentedCopy(ctx, viewport, workspace);
             return;
+        }
 
         if (_bitmap is null || _bitmap.Width != size.Width || _bitmap.Height != size.Height)
         {
@@ -860,6 +1501,15 @@ public sealed partial class CanvasControl : Control, IFrameTickable
                 )
             {
                 // Leave the field null so a later live paint retries cleanly.
+                if (_keepPresentedFrameCopy)
+                {
+                    // A context that cannot allocate never reaches the full-frame request below, so without a copy to
+                    // show, a capture-only run would wait for a frame nobody asked for.
+                    if (_presentedCopy is null)
+                        workspace.Frames?.RequestFullFrame();
+                    else
+                        PaintPresentedCopy(ctx, viewport, workspace);
+                }
                 return;
             }
             fresh.ContentLost += OnBitmapContentLost;
@@ -878,14 +1528,11 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         // mapping lands one bitmap pixel on one physical pixel. Above 100% the engine renders only the
         // visible document pixels, so the source is the frame, not the whole bitmap.
         var source = _framePx.Width > 0 ? _framePx : new SizeI(_bitmap.Width, _bitmap.Height);
-        // Doc 12's stale-but-instant pan. The offset is in physical pixels and the destination is in the
-        // ambient logical space, so it is divided by the DPI scale on the way in — the mirror of how
-        // PhysicalSize multiplies going out.
-        var offset = PendingPanOffset;
-        var offsetX = (float)(offset.X / DpiScale);
-        var offsetY = (float)(offset.Y / DpiScale);
+        // Doc 12's stale-but-instant pan, in DIPs and snapped, so the stale picture's edge lands on the device pixel
+        // the checkerboard starts on rather than a fraction of one away.
+        var (offsetX, offsetY) = SnappedPanOffset();
 
-        // The shifted destination extends past contentArea on whichever axis the pan moves toward, and
+        // The shifted destination extends past viewport on whichever axis the pan moves toward, and
         // this control cannot reach the framework's BoxStyle.ClipContent to have the renderer clip it for
         // us: that path requires UsesBoxModel, which is internal to Darkraise.Win32UI and invisible from
         // this assembly (confirmed by trying it — CS0103, the member does not exist in this context).
@@ -893,18 +1540,20 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         // VisualTreeRenderer.PaintNodeContent uses for a control that CAN reach ClipContent. Without it an
         // upward pan paints the stale bitmap over whatever is docked above this control (e.g. the menu
         // bar), since the shell adds the menu first and children paint in child-list order.
+        // The clip is the document's snapped rectangle, the one the checkerboard fills, so the two edges cannot differ
+        // by a device pixel; outside it the frame is transparent anyway.
+        if (DocumentRect(viewport) is not { } document)
+            return;
         var clip = ctx.SaveState();
-        ctx.SetClip(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height);
-        ctx.DrawRetainedBitmap(
+        ctx.SetClip(document.X, document.Y, document.Width, document.Height);
+        DrawFrameWithClipping(
+            ctx,
             _bitmap,
-            contentArea.X + offsetX,
-            contentArea.Y + offsetY,
-            contentArea.Width,
-            contentArea.Height,
-            0,
-            0,
-            source.Width,
-            source.Height,
+            viewport.X + offsetX,
+            viewport.Y + offsetY,
+            viewport.Width,
+            viewport.Height,
+            source,
             workspace.View.Scale > CrispAboveScale ? BitmapInterpolation.NearestNeighbor : BitmapInterpolation.Linear
         );
         ctx.RestoreState(clip);
@@ -913,7 +1562,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// <summary>
     /// Tool chrome (currently just the brush outline). Painted here rather than in
     /// <see cref="OnPaintContent"/> so it always lands above the checkerboard and the document bitmap.
-    /// Translated by <paramref name="contentArea"/>'s origin because <see cref="IToolController.PaintOverlay"/>
+    /// Translated by <paramref name="viewport"/>'s origin because <see cref="IToolController.PaintOverlay"/>
     /// works in DIPs relative to the canvas content origin — the same space <see cref="OnPaintContent"/>'s
     /// bitmap blit lands in via <c>contentArea.X + offsetX</c> — not this control's own ambient space.
     /// The framework's renderer calls this hook AFTER the child clip is released (its own step 5.5, past
@@ -923,21 +1572,26 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// translate exception-safe — a throwing <see cref="IToolController.PaintOverlay"/> still gets its
     /// transform restored by <c>RestoreState</c> rather than leaking it into the next paint.
     /// </summary>
-    protected override void OnPaintForeground(IDrawingContext ctx, Rectangle contentArea)
+    private void PaintViewportForeground(IDrawingContext ctx, Rectangle viewport)
     {
         // No early return on a null tool any more: the ants must paint with no tool selected, and with
         // the Hand or Zoom tool, neither of which draws anything of its own.
+        var options = ViewOptions?.Invoke() ?? DefaultViewOptions;
+        bool pixelGrid = _workspace is not null && options.PixelGrid && CurrentView.Scale > PixelGridAboveScale;
         bool ants = !SuppressDocumentChrome && ExtrasVisible && _ants.HasGeometry;
         bool guides = !SuppressDocumentChrome && _workspace is not null && Guides is { } layer && layer.Visible();
         var grid = _workspace is not null ? Grid?.Invoke() : null;
         bool showGrid = grid is { Visible: true };
         string? badge = _workspace is not null ? CompareBadge?.Invoke() : null;
-        if (!ants && !guides && !showGrid && badge is null && Driver is null)
+        if (!pixelGrid && !ants && !guides && !showGrid && badge is null && Driver is null)
             return;
 
         var state = ctx.SaveState();
-        ctx.SetClip(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height);
-        ctx.Translate(contentArea.X, contentArea.Y);
+        ctx.SetClip(viewport.X, viewport.Y, viewport.Width, viewport.Height);
+        ctx.Translate(viewport.X, viewport.Y);
+        // The pixel grid first: the finest measure, under the ants, the document grid, the guides and the tool chrome.
+        if (pixelGrid)
+            PaintPixelGrid(ctx);
         if (ants)
             PaintAnts(ctx);
         // Grid under guides under tool chrome, all over the picture: the grid is the background measure,
@@ -947,11 +1601,26 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         if (guides)
             PaintGuides(ctx);
         Driver?.PaintOverlay(ctx, CurrentView, DpiScale);
+        // After the tool's own chrome, so a ring or a frame never hides the numbers describing it.
+        if (Driver?.Readout is { } readout && _pointer is { } pointer)
+            ReadoutPlate.Paint(ctx, readout, pointer, new SizeD(viewport.Width, viewport.Height));
+        if (_brushRight.IsHeadsUp)
+            _brushRight.Paint(ctx, CurrentView, DpiScale, new SizeD(viewport.Width, viewport.Height));
         // Painted last, over everything above: the badge is the one overlay that must never be hidden
         // by another, since it exists to correct what the picture itself is claiming.
         if (badge is { } caption)
             PaintCompareBadge(ctx, caption);
         ctx.RestoreState(state);
+    }
+
+    protected override void OnPaintForeground(IDrawingContext ctx, Rectangle contentArea)
+    {
+        var geometry = CompareGeometry;
+        PaintViewportForeground(ctx, ViewportArea(contentArea, geometry));
+        if (geometry.View == DevelopCompareView.Single)
+            return;
+        bool backslash = _workspace is not null && CompareBadge?.Invoke() is not null;
+        ComparePainter.PaintChrome(ctx, contentArea, geometry, DpiScale, showAfter: !backslash);
     }
 
     // ── Test seam ──
@@ -960,6 +1629,136 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     // pass drives, the way LayersTreeView.PaintForTest reaches OnPaintContent.
 
     internal void PaintForegroundForTest(IDrawingContext ctx, Rectangle contentArea) => OnPaintForeground(ctx, contentArea);
+
+    internal void PaintContentForTest(IDrawingContext ctx, Rectangle contentArea) => OnPaintContent(ctx, contentArea);
+
+    // The pump's own last step, for a headless test whose message loop never runs the pump's posted drain.
+    internal bool ApplyFrameForTest(IFramePayload payload, RectI dirty) => ApplyFrame(payload, dirty);
+
+    internal ViewportFramePump? PumpForTest => _pump;
+
+    /// <summary>
+    /// Keeps a CPU copy of every frame that becomes the shown picture and draws it where the drawing context cannot
+    /// draw the retained bitmap: the offscreen capture contexts, which have no render target manager. Off by default,
+    /// because the copy costs one frame of memory and one copy per shown frame. Turning it on asks for a full frame,
+    /// so a copy arrives without waiting for an edit; turning it off drops the copy.
+    /// </summary>
+    internal bool KeepPresentedFrameCopy
+    {
+        get => _keepPresentedFrameCopy;
+        set
+        {
+            if (_keepPresentedFrameCopy == value)
+                return;
+            _keepPresentedFrameCopy = value;
+            if (value)
+                _workspace?.Frames?.RequestFullFrame();
+            else
+            {
+                _presentedCopy = null;
+                _clipImage = null;
+                _beforeImage = null;
+            }
+        }
+    }
+
+    /// <summary>
+    /// True while the copy kept under <see cref="KeepPresentedFrameCopy"/> is of the current frame size, which is when
+    /// <see cref="PaintPresentedCopy"/> draws it instead of asking for a new frame.
+    /// </summary>
+    internal bool HasPresentedFrameCopy => _presentedCopy is { } copy && copy.Size == _framePx;
+
+    // A new array every time: DrawImageData may cache its upload against the array reference, so reusing one array
+    // could show an older frame. A frame whose size is not the current spec's belongs to a superseded spec.
+    private void CopyShownFrame(IFramePayload payload)
+    {
+        if (!_keepPresentedFrameCopy)
+            return;
+        var size = _framePx;
+        int rowBytes = size.Width * 4;
+        var pixels = payload.PixelsBgra;
+        if (size.Width <= 0 || size.Height <= 0 || payload.Stride != rowBytes || pixels.Length < rowBytes * size.Height)
+            return;
+        _presentedCopy = (pixels[..(rowBytes * size.Height)].ToArray(), size);
+    }
+
+    /// <summary>
+    /// The kept copy, drawn where <see cref="PaintViewportContent"/> blits the retained bitmap: the same destination,
+    /// pan offset, clip and sampling. Draws nothing without a copy, or with one whose size is not the current spec's.
+    /// </summary>
+    private void PaintPresentedCopy(IDrawingContext ctx, Rectangle viewport, EditorDocument workspace)
+    {
+        if (_presentedCopy is not { } copy)
+            return;
+        // A copy from before a re-spec (a resize, a zoom, a panel that slid open) would be stretched into the new
+        // viewport; the capture shows the checkerboard instead and asks for the current frame.
+        if (copy.Size != _framePx)
+        {
+            workspace.Frames?.RequestFullFrame();
+            return;
+        }
+        if (DocumentRect(viewport) is not { } document)
+            return;
+        var (offsetX, offsetY) = SnappedPanOffset();
+        float x = viewport.X + offsetX;
+        float y = viewport.Y + offsetY;
+        var interpolation =
+            workspace.View.Scale > CrispAboveScale ? BitmapInterpolation.NearestNeighbor : BitmapInterpolation.Linear;
+        var clipping = ClippingImage();
+        var clip = ctx.SaveState();
+        ctx.SetClip(document.X, document.Y, document.Width, document.Height);
+        // As DrawFrameWithClipping: the map takes the frame's place, the overlay is drawn over it.
+        if (clipping is { } map && _clippingDisplay == ClippingDisplayMode.Map)
+            ctx.DrawImageData(map.Pixels, map.Size.Width, map.Size.Height, x, y, viewport.Width, viewport.Height, interpolation);
+        else
+        {
+            ctx.DrawImageData(
+                copy.Pixels,
+                copy.Size.Width,
+                copy.Size.Height,
+                x,
+                y,
+                viewport.Width,
+                viewport.Height,
+                interpolation
+            );
+            if (clipping is { } overlay)
+                ctx.DrawImageData(
+                    overlay.Pixels,
+                    overlay.Size.Width,
+                    overlay.Size.Height,
+                    x,
+                    y,
+                    viewport.Width,
+                    viewport.Height,
+                    BitmapInterpolation.NearestNeighbor
+                );
+        }
+        ctx.RestoreState(clip);
+    }
+
+    // The overlay or map as BGRA, built from LatestAnalysis's clip flags. A new array per analysis and display mode, so
+    // DrawImageData's cache by array reference never shows an older picture; PublishAnalysis drops it.
+    private (byte[] Pixels, SizeI Size)? ClippingImage()
+    {
+        if (_clippingDisplay is not (ClippingDisplayMode.Overlay or ClippingDisplayMode.Map))
+            return null;
+        if (LatestAnalysis is not { ClipFlags: { } flags } analysis || analysis.Width <= 0 || analysis.Height <= 0)
+            return null;
+        int count = analysis.Width * analysis.Height;
+        if (flags.Length < count)
+            return null;
+        if (_clipImage is { } kept && _clipImageMode == _clippingDisplay)
+            return kept;
+        var pixels = new byte[count * 4];
+        if (_clippingDisplay == ClippingDisplayMode.Map)
+            ClippingPixels.Map(flags.AsSpan(0, count), pixels);
+        else
+            ClippingPixels.Overlay(flags.AsSpan(0, count), pixels);
+        _clipImage = (pixels, new SizeI(analysis.Width, analysis.Height));
+        _clipImageMode = _clippingDisplay;
+        return _clipImage;
+    }
 
     /// <summary>
     /// The grid, in DOCUMENT pixels, so it scrolls and zooms with the picture. Cell edges are drawn a
@@ -994,6 +1793,84 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     }
 
     /// <summary>
+    /// Spec §7.1: a one-device-pixel dark and light line pair on every document pixel boundary in view, filled rather than stroked and
+    /// rounded to a whole device pixel, so no line straddles two.
+    /// </summary>
+    private void PaintPixelGrid(IDrawingContext ctx)
+    {
+        if (_workspace is not { } workspace)
+            return;
+        var size = PhysicalSize;
+        if (size.Width <= 0 || size.Height <= 0)
+            return;
+        var view = CurrentView;
+        var document = workspace.Surface.CanvasSize;
+        double dpi = DpiScale;
+        float line = (float)(1.0 / dpi);
+        var first = view.ScreenToDocument(new PointD(0, 0));
+        var last = view.ScreenToDocument(new PointD(size.Width, size.Height));
+        int left = Math.Max(0, (int)Math.Floor(first.X));
+        int right = Math.Min(document.Width, (int)Math.Ceiling(last.X));
+        int top = Math.Max(0, (int)Math.Floor(first.Y));
+        int bottom = Math.Min(document.Height, (int)Math.Ceiling(last.Y));
+        if (right <= left || bottom <= top)
+            return;
+
+        float x0 = SnapToDevice(view.DocumentToScreen(new PointD(left, 0)).X, dpi);
+        float x1 = SnapToDevice(view.DocumentToScreen(new PointD(right, 0)).X, dpi);
+        float y0 = SnapToDevice(view.DocumentToScreen(new PointD(0, top)).Y, dpi);
+        float y1 = SnapToDevice(view.DocumentToScreen(new PointD(0, bottom)).Y, dpi);
+        // Each pair lies inside the pixel its boundary opens, so the picture's own right and bottom edges, which open
+        // none of its pixels, get none: a pair there would lie on the surround.
+        int lastColumn = right == document.Width ? right - 1 : right;
+        int lastRow = bottom == document.Height ? bottom - 1 : bottom;
+        for (int x = left; x <= lastColumn; x++)
+        {
+            float at = SnapToDevice(view.DocumentToScreen(new PointD(x, 0)).X, dpi);
+            ctx.FillRectangle(at, y0, line, y1 - y0, PixelGridDarkInk);
+            ctx.FillRectangle(at + line, y0, line, y1 - y0, PixelGridLightInk);
+        }
+        for (int y = top; y <= lastRow; y++)
+        {
+            float at = SnapToDevice(view.DocumentToScreen(new PointD(0, y)).Y, dpi);
+            ctx.FillRectangle(x0, at, x1 - x0, line, PixelGridDarkInk);
+            ctx.FillRectangle(x0, at + line, x1 - x0, line, PixelGridLightInk);
+        }
+    }
+
+    /// <summary>A physical coordinate moved to its <see cref="DeviceEdge"/>, in DIPs.</summary>
+    private static float SnapToDevice(double physical, double dpi) => (float)(DeviceEdge(physical) / dpi);
+
+    /// <summary>
+    /// The device pixel edge at which the engine's frame starts drawing whatever begins at <paramref name="physical"/>:
+    /// each output pixel samples the document at its left edge, so the first one showing the picture is the first
+    /// whole pixel at or past the picture's edge. Every edge drawn against the picture goes through here, so the
+    /// frame's clip, the checkerboard and the pixel grid meet on one device pixel.
+    /// </summary>
+    private static double DeviceEdge(double physical) => Math.Ceiling(physical - DeviceEdgeTolerance);
+
+    // Floating-point noise in the view arithmetic must not move an edge that sits on a pixel boundary one pixel on.
+    private const double DeviceEdgeTolerance = 1e-6;
+
+    /// <summary>
+    /// <see cref="PendingPanOffset"/> in DIPs, measured between where the current view and the rendered view put the
+    /// document's snapped corner, so a stale frame's picture starts on the checkerboard's device pixel.
+    /// </summary>
+    private (float X, float Y) SnappedPanOffset()
+    {
+        if (
+            _workspace is not { } workspace
+            || _renderedView is not { } rendered
+            || workspace.View.TranslationFrom(rendered) is null
+        )
+            return (0f, 0f);
+        double dpi = DpiScale;
+        var now = workspace.View.DocumentToScreen(new PointD(0, 0));
+        var then = rendered.DocumentToScreen(new PointD(0, 0));
+        return ((float)((DeviceEdge(now.X) - DeviceEdge(then.X)) / dpi), (float)((DeviceEdge(now.Y) - DeviceEdge(then.Y)) / dpi));
+    }
+
+    /// <summary>
     /// Cyan, one device pixel wide, spanning the whole surface. Painted from
     /// <see cref="GuideOverlay.ForPaint"/> rather than from the document directly, so a guide being
     /// dragged is drawn where it is GOING rather than where it still is.
@@ -1017,14 +1894,14 @@ public sealed partial class CanvasControl : Control, IFrameTickable
                 float y = (float)(view.DocumentToScreen(new PointD(0, guide.Position)).Y / dpi);
                 if (y < 0 || y > heightDip)
                     continue;
-                ctx.DrawLine(0, y, widthDip, y, GuideInk);
+                ctx.DrawLine(0, y, widthDip, y, EditorMetrics.GuideInk);
             }
             else
             {
                 float x = (float)(view.DocumentToScreen(new PointD(guide.Position, 0)).X / dpi);
                 if (x < 0 || x > widthDip)
                     continue;
-                ctx.DrawLine(x, 0, x, heightDip, GuideInk);
+                ctx.DrawLine(x, 0, x, heightDip, EditorMetrics.GuideInk);
             }
         }
     }
@@ -1036,16 +1913,27 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// </summary>
     private static void PaintCompareBadge(IDrawingContext ctx, string caption)
     {
-        const float FontSize = 12f;
-        const float PadX = 8f;
-        const float PadY = 4f;
-        const float Margin = 12f;
+        var tokens = Tokens;
+        float fontSize = tokens.FontSizeSmall;
+        float padX = tokens.SpacingSm;
+        float padY = tokens.SpacingXs;
+        float margin = tokens.SpacingMd;
 
-        var (textW, textH) = ctx.MeasureText(caption, CompareBadgeFont, FontSize, 0);
-        float w = textW + PadX * 2;
-        float h = textH + PadY * 2;
-        ctx.FillRoundedRect(Margin, Margin, w, h, 4f, CompareBadgeBack);
-        ctx.DrawText(caption, CompareBadgeFont, FontSize, 0, CompareBadgeInk, Margin + PadX, Margin + PadY, textW, textH);
+        var (textW, textH) = ctx.MeasureText(caption, tokens.FontFamily, fontSize, 0);
+        float w = textW + padX * 2;
+        float h = textH + padY * 2;
+        ctx.FillRoundedRect(margin, margin, w, h, tokens.RadiusSm, EditorMetrics.ReadoutPlate);
+        ctx.DrawText(
+            caption,
+            tokens.FontFamily,
+            fontSize,
+            0,
+            EditorMetrics.ReadoutText,
+            margin + padX,
+            margin + padY,
+            textW,
+            textH
+        );
     }
 
     /// <summary>
@@ -1079,10 +1967,15 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         }
 
         float half = _ants.PatternLength / 2f;
-        ctx.StrokePath(path, new Color(0, 0, 0), 1f, DashStyle.Dash(AntsModel.DashLength, AntsModel.GapLength, _ants.DashOffset));
         ctx.StrokePath(
             path,
-            new Color(255, 255, 255),
+            EditorMetrics.AntsDark,
+            1f,
+            DashStyle.Dash(AntsModel.DashLength, AntsModel.GapLength, _ants.DashOffset)
+        );
+        ctx.StrokePath(
+            path,
+            EditorMetrics.AntsLight,
             1f,
             DashStyle.Dash(AntsModel.DashLength, AntsModel.GapLength, _ants.DashOffset + half)
         );
@@ -1124,7 +2017,10 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     private void SyncAnts(SelectionOutline? outline)
     {
         if (_ants.Sync(outline, CurrentView))
+        {
             Invalidate();
+            ChromeInvalidated?.Invoke(this, EventArgs.Empty);
+        }
 
         RefreshFrameTicks();
     }
@@ -1163,7 +2059,13 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         Invalidate();
     }
 
-    protected override void OnDisposing() => Release();
+    protected override void OnDisposing()
+    {
+        if (_workspace is { } workspace)
+            workspace.PropertyChanged -= OnWorkspacePropertyChanged;
+        _compareCapture = null;
+        Release();
+    }
 
     /// <summary>
     /// Creates the frame source on first call and re-specs it afterwards, at this control's current
@@ -1176,6 +2078,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         var size = PhysicalSize;
         if (size.Width <= 0 || size.Height <= 0)
             return;
+        _specViewport = size;
 
         // Subscribed BEFORE the re-spec, whenever the source already exists. EnsureFrames' Update path
         // calls ViewportView.Update, which requests a full frame and has RenderDirector schedule a render
@@ -1187,25 +2090,45 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         // Reachable on every switch BACK to a document that has been on screen before, because detaching
         // the workspace disposes the pump while the workspace keeps its frame source.
         if (_pump is null && workspace.Frames is { } existing)
-            _pump = new ViewportFramePump(existing, ApplyFrame, _post);
+            _pump = new ViewportFramePump(existing, ApplyFrame, PublishAnalysis, _post)
+            {
+                Analysis = _analysis,
+                AnalyseOnForTest = _analyseOnForTest,
+            };
 
         var frames = workspace.EnsureFrames(size, MonitorProfileId.Default);
         _framePx = workspace.View.ToViewportSpec(size, MonitorProfileId.Default).OutputPixels;
         _specView = workspace.View;
-        _pump ??= new ViewportFramePump(frames, ApplyFrame, _post);
+        _pump ??= new ViewportFramePump(frames, ApplyFrame, PublishAnalysis, _post)
+        {
+            Analysis = _analysis,
+            AnalyseOnForTest = _analyseOnForTest,
+        };
+        // After the pump exists, so a before frame the capture asks for has a pump to arrive through.
+        _compareCapture?.Invalidate();
     }
 
     /// <summary>D28: the framework keeps no CPU shadow copy, so lost content has to be re-rendered.</summary>
     internal void OnBitmapContentLost() => _workspace?.Frames?.RequestFullFrame();
 
     // UI thread, via the pump.
-    private void ApplyFrame(IFramePayload payload, RectI dirty)
+    /// <summary>
+    /// Uploads a frame's pixels. True when the frame is now the shown picture, so a measurement of it describes what
+    /// is on screen; false when it was withheld or could not be uploaded.
+    /// </summary>
+    private bool ApplyFrame(IFramePayload payload, RectI dirty)
     {
         // Before the bitmap branch below: the selection outline is independent of whether these pixels
         // could be uploaded, and a frame that returns early for a superseded spec still carries the
         // current selection. Syncing after those returns would leave the ants a frame behind whenever
         // an upload was skipped.
         SyncAnts(payload.Selection);
+
+        // A withheld frame is the before picture, or may be: it is neither uploaded nor published, and it does not
+        // promote _renderedView, since the bitmap still holds the after picture the pan offset is measured from. A
+        // measurement of it would describe the before picture, so it does not count as shown.
+        if (_compareCapture is { } capture && capture.Withhold(payload, _framePx, _specView))
+            return false;
 
         if (_bitmap is not { } bitmap)
         {
@@ -1214,13 +2137,18 @@ public sealed partial class CanvasControl : Control, IFrameTickable
             // rendered _specView, and that is the state PendingPanOffset needs once a bitmap and real
             // content do exist — _bitmapFilled, untouched here, is what keeps this from ever reaching
             // an actual draw before then, so this cannot promote a blit of undefined bitmap memory.
+            // No bitmap yet: this frame is still the current picture.
             _renderedView = _specView;
-            return;
+            CopyShownFrame(payload);
+            return true;
         }
 
         var pixels = payload.PixelsBgra;
         if (UploadRegion(dirty, payload.Stride, pixels.Length, new SizeI(bitmap.Width, bitmap.Height)) is not { } rows)
-            return;
+        {
+            // A superseded spec's frame: its pixels are never shown.
+            return false;
+        }
 
         // Whole rows rather than the dirty rect's columns: CopyFromMemory reads the span as beginning
         // at the destination rect's first pixel and demands stride x height bytes behind it, which a
@@ -1244,14 +2172,17 @@ public sealed partial class CanvasControl : Control, IFrameTickable
             // This runs on the UI thread from the pump's drain, so an escape here leaves the message
             // loop, not just this upload. Skipping leaves the bitmap as it was and _bitmapFilled
             // untouched, so a never-filled bitmap still paints as checkerboard rather than garbage.
-            return;
+            // Counted as shown, as before; the next frame re-measures.
+            return true;
         }
 
         _bitmapFilled = true;
+        CopyShownFrame(payload);
         // Promoted here rather than at spec time: until pixels actually arrive, the bitmap still holds
         // the PREVIOUS view's content, and offsetting against the newer view would shift the wrong image.
         _renderedView = _specView;
         Invalidate();
+        return true;
     }
 
     /// <summary>
@@ -1282,39 +2213,114 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         return rows;
     }
 
-    private void PaintCheckerboard(IDrawingContext ctx, Rectangle area)
+    /// <summary>
+    /// Spec §7.1: the surround fills the viewport, then the checkerboard fills the document rectangle only; the frame
+    /// blitted over it shows the checkerboard through transparent pixels. The squares stay anchored to the control,
+    /// not the document, so the pattern does not swim as the picture pans.
+    /// </summary>
+    private void PaintBackdrop(IDrawingContext ctx, Rectangle area)
     {
         if (area.Width <= 0 || area.Height <= 0)
             return;
-
-        ctx.FillRectangle(area.X, area.Y, area.Width, area.Height, CheckerLight);
-
-        // Anchored to the control, not the document, so the pattern does not swim as the image pans.
-        var square = CheckerSquarePhysicalPx / DpiScale;
-        float right = area.X + area.Width;
-        float bottom = area.Y + area.Height;
-        var rows = (int)MathF.Ceiling(area.Height / square);
-        var columns = (int)MathF.Ceiling(area.Width / square);
-        for (var row = 0; row < rows; row++)
-        {
-            var y = area.Y + (row * square);
-            var h = MathF.Min(square, bottom - y);
-            for (var column = row & 1; column < columns; column += 2)
-            {
-                var x = area.X + (column * square);
-                ctx.FillRectangle(x, y, MathF.Min(square, right - x), h, CheckerDark);
-            }
-        }
+        var options = ViewOptions?.Invoke() ?? DefaultViewOptions;
+        ctx.FillRectangle(area.X, area.Y, area.Width, area.Height, SurroundColor(options, Tokens));
+        if (DocumentRect(area) is not { } document)
+            return;
+        var (baseTone, alternate) = CheckerColors(Tokens);
+        PaintCheckerboard(ctx, area, document, CheckerSquarePx(options.CheckerSize) / DpiScale, baseTone, alternate);
     }
+
+    /// <summary>
+    /// The document's rectangle in DIPs, clipped to <paramref name="area"/>; null with no document or none of it in
+    /// view. From the current view, which is where the pan offset puts the bitmap. Each edge is a
+    /// <see cref="DeviceEdge"/>, so the frame's clip, the checkerboard and the surround hit test share it exactly.
+    /// </summary>
+    private (float X, float Y, float Width, float Height)? DocumentRect(Rectangle area)
+    {
+        if (_workspace is not { } workspace)
+            return null;
+        var view = workspace.View;
+        var size = workspace.Surface.CanvasSize;
+        double dpi = DpiScale;
+        var topLeft = view.DocumentToScreen(new PointD(0, 0));
+        var bottomRight = view.DocumentToScreen(new PointD(size.Width, size.Height));
+        float left = MathF.Max(area.X, area.X + (float)(DeviceEdge(topLeft.X) / dpi));
+        float top = MathF.Max(area.Y, area.Y + (float)(DeviceEdge(topLeft.Y) / dpi));
+        float right = MathF.Min(area.X + area.Width, area.X + (float)(DeviceEdge(bottomRight.X) / dpi));
+        float bottom = MathF.Min(area.Y + area.Height, area.Y + (float)(DeviceEdge(bottomRight.Y) / dpi));
+        return right > left && bottom > top ? (left, top, right - left, bottom - top) : null;
+    }
+
+    /// <summary>
+    /// The document's checkerboard, its squares anchored to <paramref name="area"/>'s corner. One fill: a context that
+    /// can tile draws it as a pattern, any other square by square, in the pattern the canvas has always painted.
+    /// </summary>
+    internal static void PaintCheckerboard(
+        IDrawingContext ctx,
+        Rectangle area,
+        (float X, float Y, float Width, float Height) document,
+        float square,
+        Color baseTone,
+        Color alternate
+    ) =>
+        ctx.FillCheckerboard(
+            document.X,
+            document.Y,
+            document.Width,
+            document.Height,
+            area.X,
+            area.Y,
+            square,
+            baseTone,
+            alternate
+        );
+
+    /// <summary>The surround for a setting (spec §7.1); Follow theme is the theme's sunken surface.</summary>
+    internal static Color SurroundColor(ViewSettings view, ThemeTokens tokens) =>
+        view.Surround switch
+        {
+            CanvasSurround.Black => new Color(0x00, 0x00, 0x00),
+            CanvasSurround.DarkGrey => new Color(0x28, 0x28, 0x28),
+            CanvasSurround.MediumGrey => new Color(0x80, 0x80, 0x80),
+            CanvasSurround.LightGrey => new Color(0xC8, 0xC8, 0xC8),
+            CanvasSurround.Custom => new Color(view.CustomSurroundR, view.CustomSurroundG, view.CustomSurroundB),
+            _ => tokens.SurfaceSunken,
+        };
+
+    /// <summary>
+    /// The checkerboard's two tones (spec §7.1): two adjacent surface steps of the theme, so its squares are dark in a
+    /// dark theme and light in a light one, and never louder than the chrome around them.
+    /// </summary>
+    internal static (Color Base, Color Alternate) CheckerColors(ThemeTokens tokens) => (tokens.Surface3, tokens.Surface2);
+
+    /// <summary>The checker square's side in device pixels (spec §7.1).</summary>
+    internal static int CheckerSquarePx(CheckerSize size) =>
+        size switch
+        {
+            CheckerSize.Small => 4, // metrics-exempt: device pixels, divided by DpiScale where it is painted
+            CheckerSize.Large => 16, // metrics-exempt: device pixels, divided by DpiScale where it is painted
+            _ => 8, // metrics-exempt: device pixels, divided by DpiScale where it is painted
+        };
+
+    private (int X, int Y)? _hoverLocal;
 
     private void Release()
     {
+        ClearAnalysis();
+        _hoverLocal = null;
+        SetHover(null);
         _pump?.Dispose();
         _pump = null;
         _framePx = default;
         _specView = null;
         _renderedView = null;
+        _presentedCopy = null;
+        _clipImage = null;
+        _beforeImage = null;
+        _specViewport = default;
         ReleaseBitmap();
+        ReleaseBeforeBitmap();
+        ReleaseClippingBitmap();
     }
 
     private void ReleaseBitmap()
@@ -1338,14 +2344,8 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         }
     }
 
-    private SizeI PhysicalSize
-    {
-        get
-        {
-            var scale = DpiScale;
-            return new SizeI((int)MathF.Round(Width * scale), (int)MathF.Round(Height * scale));
-        }
-    }
+    /// <summary>The engine viewport in physical pixels: the whole canvas, or the right pane side by side.</summary>
+    private SizeI PhysicalSize => CompareGeometry.Viewport;
 
     /// <summary>
     /// Live keyboard state. The framework carries modifiers on wheel events but not on

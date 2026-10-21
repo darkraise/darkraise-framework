@@ -48,6 +48,9 @@ public static class ShortcutTable
         K("D", CommandId.ResetColors, Tool),
         K("[", CommandId.BrushSmaller, Tool),
         K("]", CommandId.BrushLarger, Tool),
+        // Spec §5.3's screen modes. A view key, in the tool scope so it stands down while text is typed and in
+        // Develop, where the panel column is the develop controls.
+        K("F", CommandId.CycleScreenMode, Tool),
         // Navigation rather than an editor single-key, so it is the one member of the bare-letter
         // block that stays live in Develop -- doc 12's D30 paragraph names Space-pan beside
         // Ctrl+0/1/plus/minus as a chord the Develop view keeps.
@@ -72,12 +75,14 @@ public static class ShortcutTable
         K("Ctrl+T", CommandId.FreeTransform, ShortcutScope.Canvas),
         K("\\", CommandId.ToggleDevelopCompare, ShortcutScope.Develop),
         K("R", CommandId.ToggleDevelopCrop, ShortcutScope.Develop),
+        K("O", CommandId.ToggleClippingOverlay, ShortcutScope.Develop | ShortcutScope.TextEditSuppressed),
         K("Ctrl+0", CommandId.ZoomFit, ShortcutScope.Global),
         K("Ctrl+1", CommandId.ZoomActual, ShortcutScope.Global),
         K("Ctrl++", CommandId.ZoomIn, ShortcutScope.Global), // empty '+' segment == the plus key
         K("Ctrl+-", CommandId.ZoomOut, ShortcutScope.Global),
         K("Ctrl+H", CommandId.ToggleExtras, ShortcutScope.Global),
         K("Ctrl+K", CommandId.Preferences, ShortcutScope.Global),
+        K("Ctrl+F", CommandId.CommandSearch, ShortcutScope.Global),
         K("Ctrl+;", CommandId.ToggleGuides, ShortcutScope.Global),
         K("Ctrl+'", CommandId.ToggleGrid, ShortcutScope.Global), // needs the H2-03 apostrophe mapping
         K("Ctrl+E", CommandId.MergeDown, ShortcutScope.Global),
@@ -86,5 +91,10 @@ public static class ShortcutTable
         K("Ctrl+G", CommandId.GroupLayers, ShortcutScope.Global),
         K("Ctrl+Shift+G", CommandId.UngroupLayers, ShortcutScope.Global),
         K("Ctrl+Shift+N", CommandId.NewLayer, ShortcutScope.Global),
+        // Spec §5.4's layouts. Global, so a layout can be put on screen from Develop too.
+        K("Alt+1", CommandId.ApplyLayout1, ShortcutScope.Global),
+        K("Alt+2", CommandId.ApplyLayout2, ShortcutScope.Global),
+        K("Alt+3", CommandId.ApplyLayout3, ShortcutScope.Global),
+        K("Alt+4", CommandId.ApplyLayout4, ShortcutScope.Global),
     ];
 }

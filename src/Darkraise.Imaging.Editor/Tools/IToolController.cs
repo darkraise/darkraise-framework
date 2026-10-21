@@ -15,6 +15,9 @@ public enum ToolId
 {
     Move,
     MarqueeRect,
+
+    /// <summary>The marquee group's middle variant: a rectangle with rounded corners of a chosen radius.</summary>
+    MarqueeRoundedRect,
     MarqueeEllipse,
     Lasso,
     PolygonLasso,
@@ -150,6 +153,10 @@ public sealed record ToolGroup(ToolId Primary, ImmutableArray<ToolId> Variants, 
 /// selection instead of a layer. Optional with a null default so every construction that predates Quick
 /// Mask keeps meaning "never in Quick Mask", which is exactly true of them.
 /// </param>
+/// <param name="GetLengthUnits">
+/// The ruler unit and the active document's PPI, which a readout reads lengths in (spec §7.7). Optional with a
+/// null default so every construction that predates readouts keeps compiling and reads in pixels.
+/// </param>
 public sealed record ToolContext(
     Func<CanvasViewState> GetView,
     Action<CanvasViewState> SetView,
@@ -169,7 +176,8 @@ public sealed record ToolContext(
     Func<IDocumentGradientPort?>? GetGradient = null,
     Func<SpotHealRequest, Task<bool>>? HealSpot = null,
     Action? SelectNextAddedLayers = null,
-    Func<bool>? IsQuickMask = null
+    Func<bool>? IsQuickMask = null,
+    Func<LengthUnits>? GetLengthUnits = null
 );
 
 public interface IToolController
@@ -252,6 +260,12 @@ public interface IToolController
     bool PaintsOverlay => false;
 
     /// <summary>
+    /// What the current drag is doing, for the plate the canvas draws beside the cursor (spec §7.7), or null
+    /// when there is nothing to say. Read on every paint, so an implementation computes it from live state.
+    /// </summary>
+    CanvasReadout? Readout => null;
+
+    /// <summary>
     /// Whether this tool wants the FX-06 continuous frame tick — an animation of its own, as
     /// distinct from the marching ants, which <see cref="Canvas.CanvasControl"/> already drives
     /// from the selection. Default false, so a document with nothing animating does not repaint at
@@ -265,6 +279,13 @@ public interface IToolController
     /// <see cref="ToolContext.Invalidate"/>: the canvas cannot see a change inside a controller.
     /// </summary>
     void OnFrameTick(float deltaMs) { }
+
+    /// <summary>
+    /// What the next press or drag does with <paramref name="modifiers"/> held, for the status line (redesign
+    /// spec §5.5). Default empty: a tool with nothing to say leaves the hint blank, and an implementer outside
+    /// this assembly keeps compiling.
+    /// </summary>
+    string HintFor(KeyModifiers modifiers) => "";
 
     /// <summary>
     /// Tool chrome drawn after the ants in CanvasControl.OnPaintForeground, in DIPs — the same unit
