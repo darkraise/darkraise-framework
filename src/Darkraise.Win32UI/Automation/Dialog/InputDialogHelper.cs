@@ -26,9 +26,6 @@ internal static class InputDialogHelper
     // -------------------------------------------------------------------------
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    static extern bool UnregisterClassW(string lpClassName, nint hInstance);
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     static extern nint SendDlgItemMessageW(nint hDlg, int nIDDlgItem, uint msg, nint wParam, nint lParam);
 
     // -------------------------------------------------------------------------
@@ -162,7 +159,7 @@ internal static class InputDialogHelper
 
         if (hWnd == nint.Zero)
         {
-            UnregisterClassW(className, hInstance);
+            NativeMethods.UnregisterClassW(className, hInstance);
             return null;
         }
 
@@ -193,7 +190,7 @@ internal static class InputDialogHelper
             if (cancelTimer == 0)
             {
                 NativeMethods.DestroyWindow(hWnd);
-                UnregisterClassW(className, hInstance);
+                NativeMethods.UnregisterClassW(className, hInstance);
                 throw new InvalidOperationException("SetTimer failed, so the input dialog could not be made cancellable.");
             }
         }
@@ -209,7 +206,7 @@ internal static class InputDialogHelper
             NativeMethods.KillTimer(0, cancelTimer);
         GC.KeepAlive(cancelPoll);
 
-        UnregisterClassW(className, hInstance);
+        NativeMethods.UnregisterClassW(className, hInstance);
 
         return _accepted ? _resultValue : null;
     }

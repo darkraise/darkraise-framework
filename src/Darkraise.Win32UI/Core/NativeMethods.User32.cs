@@ -8,6 +8,10 @@ internal static partial class NativeMethods
     [LibraryImport("user32.dll", SetLastError = true)]
     internal static partial ushort RegisterClassExW(ref WNDCLASSEXW lpwcx);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool UnregisterClassW(string lpClassName, IntPtr hInstance);
+
     // Window creation and destruction
     [LibraryImport(
         "user32.dll",
