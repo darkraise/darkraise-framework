@@ -1,8 +1,10 @@
 using System.Collections.Concurrent;
+using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Automation.Input;
 using Darkraise.Win32UI.Automation.Screen;
 using Darkraise.Win32UI.Automation.Triggers;
 using Darkraise.Win32UI.Automation.Types;
+using Darkraise.Win32UI.Automation.Windows;
 using Darkraise.Win32UI.Core;
 using static Darkraise.Win32UI.Tests.Automation.Triggers.TriggerTesting;
 
@@ -138,6 +140,76 @@ public sealed class TriggerManagerDesktopTests
             Keyboard.Press(KeyCode.CapsLock, Token);
         }
     }
+
+    // The owner's layouts have no dead key, so US-International is loaded into this process for the window's thread,
+    // and unloaded afterwards unless it was loaded already; the user's input language list is not changed.
+    [Fact]
+    public void ADeadKey_ReachesTheApplicationWhole_WhileAnAutotextTriggerExists()
+    {
+        var loaded = KeyboardLayouts();
+        var international = LoadKeyboardLayoutW(UsInternational, 0);
+        Assert.NotEqual(0, international);
+        try
+        {
+            using var typed = new BlockingCollection<(KeyCode Key, char? Char)>();
+            var environment = new TriggerEnvironment
+            {
+                TypedChar = data =>
+                {
+                    var resolved = TriggerEnvironment.Default.TypedChar(data);
+                    typed.Add((data.Key, resolved));
+                    return resolved;
+                },
+            };
+            using var window = new TypingTestWindow();
+            window.RequestLayout(international);
+            Until(() => window.Layout == international, "the window's thread to type with US-International");
+            using var manager = new TriggerManager(new TriggerOptions(), environment);
+            manager.RunAsync();
+            manager.AddAutotext("zq!", () => { });
+            Until(() => manager.IsWaiting, "the wait");
+            Mouse.Click(new WindowHandle(window.Edit).Rect.Center, Token);
+            Until(() => WindowHandle.Active.Handle == window.Handle, "the window to take the foreground");
+
+            Keyboard.Press(KeyCode.OemQuotes, Token);
+            Keyboard.Press(KeyCode.E, Token);
+            Until(() => window.Text.Length > 0, "the typed text");
+            // A doubled or split accent arrives with the e; give any second character time to land.
+            Thread.Sleep(200);
+
+            var resolved = string.Join(", ", typed.Select(entry => $"{entry.Key} {entry.Char?.ToString() ?? "nothing"}"));
+            TestContext.Current.TestOutputHelper?.WriteLine(
+                $"dead-key: the window got '{window.Text}'; the hook resolved {resolved}; hook layout {GetKeyboardLayout(0):X}, window layout {window.Layout:X}"
+            );
+            Assert.Equal("é", window.Text);
+        }
+        finally
+        {
+            if (!loaded.Contains(international))
+                UnloadKeyboardLayout(international);
+        }
+    }
+
+    const string UsInternational = "00020409";
+
+    static nint[] KeyboardLayouts()
+    {
+        var layouts = new nint[GetKeyboardLayoutList(0, null)];
+        _ = GetKeyboardLayoutList(layouts.Length, layouts);
+        return layouts;
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern nint LoadKeyboardLayoutW(string layout, uint flags);
+
+    [DllImport("user32.dll")]
+    static extern bool UnloadKeyboardLayout(nint layout);
+
+    [DllImport("user32.dll")]
+    static extern int GetKeyboardLayoutList(int count, nint[]? layouts);
+
+    [DllImport("user32.dll")]
+    static extern nint GetKeyboardLayout(uint threadId);
 
     // MapVirtualKey sets the top bit of the character a dead key (an accent waiting for its letter) gives.
     static KeyCode? FindDeadKey()
