@@ -7,7 +7,7 @@ using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
-public class TextBox : Control, IFrameTickable
+public partial class TextBox : Control, IFrameTickable
 {
     // Subclass the native EDIT so its mouse-wheel reaches the window's retained-mode router
     // (which scrolls an enclosing ScrollViewer), and so Enter/Esc can raise Submitted/Cancelled.
@@ -273,10 +273,21 @@ public class TextBox : Control, IFrameTickable
             }
         }
 
-        return _editOrigProcs.TryGetValue(hWnd, out var orig) && orig != IntPtr.Zero
+        if (IsImeMessage(msg) && _editInstances.TryGetValue(hWnd, out var imeOwner))
+        {
+            // The EDIT re-anchors the IME windows at its offscreen caret while it handles these; anchor them after it.
+            var result = CallEditProc(hWnd, msg, wParam, lParam);
+            imeOwner.OnImeMessage(msg);
+            return result;
+        }
+
+        return CallEditProc(hWnd, msg, wParam, lParam);
+    }
+
+    private static IntPtr CallEditProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam) =>
+        _editOrigProcs.TryGetValue(hWnd, out var orig) && orig != IntPtr.Zero
             ? NativeMethods.CallWindowProcW(orig, hWnd, msg, wParam, lParam)
             : NativeMethods.DefWindowProcW(hWnd, msg, wParam, lParam);
-    }
 
     public TextBox()
     {
@@ -1103,6 +1114,9 @@ public class TextBox : Control, IFrameTickable
                 vAlign: 1
             );
         }
+
+        if (_editHasFocus)
+            UpdateImeCaret(new RectangleF(drawX + caretOffset, textY, caretW, lineH));
 
         // Blinking caret. Visibility is driven by the Window-managed shared
         // blink timer (RegisterCaretBlinker on focus gain) — paint just reads

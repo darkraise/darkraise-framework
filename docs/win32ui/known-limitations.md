@@ -24,11 +24,13 @@ procurement rules).
 
 Support depends on how a control takes text input:
 
-- **`TextBox`** hosts a real, visible, in-place Win32 `EDIT` child control and therefore inherits standard IME behavior —
-  CJK composition works as in any native edit field.
-- **`Textarea`** also hosts a real `EDIT`, but keeps it moved offscreen (at −9999,−9999) as a text/layout model while
-  Direct2D paints the visible lines. Committed text arrives correctly, but the IME composition UI anchors to the offscreen
-  `EDIT` caret, so the composition window does not appear at the visible caret position.
+- **`TextBox`** and **`Textarea`** host a real Win32 `EDIT` child but keep it offscreen (at −9999,−9999) while Direct2D
+  paints the text and the caret; a `TextBox` with `InlineHost` shows its `EDIT` in place instead. The `EDIT` owns input,
+  so composed text commits correctly. The `EDIT` anchors the IME composition and candidate windows at its own, offscreen
+  caret, so both controls re-anchor them at the caret Direct2D painted, after every composition message and whenever a
+  repaint moves the caret during a composition. The coordinate mapping and the recorded caret are unit-tested;
+  placement under a real IME (Vietnamese Telex, Japanese, Chinese, Korean) is still to be qualified by hand (the
+  v1.0-additions plan's Task 10 asks the owner to check it).
 - **`CodeDisplay`**, **`InputOTP`**, and custom controls using only `OnChar` retain
   their legacy character input and default IME placement.
 - **Opt-in native input controls** can implement `CapturesNativeInput`, `OnNativeKey`,
