@@ -1,0 +1,206 @@
+namespace Darkraise.Win32UI.Controls;
+
+using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+using static Darkraise.Win32UI.Controls.CommitGraphGeometry;
+
+/// <summary>A small badge at the trailing end of a row's subject column, such as a commit's signature status.</summary>
+public sealed record CommitGraphBadge(string Text, Color Color, string? ToolTip);
+
+/// <summary>
+/// Per-row decorations a host supplies after the rows exist: author avatars and a trailing badge. Both are asked for
+/// at paint time, for painted rows only; call <see cref="InvalidateDecorations"/> when their answers change.
+/// </summary>
+public sealed partial class CommitGraph
+{
+    // Trailing badge extents of the rows painted last, relative to the row's left edge; only painted badges are hit.
+    private readonly Dictionary<int, (float X, float Width, string? ToolTip)> _trailingBadges = [];
+    private Func<CommitGraphRow, ImageSource?>? _avatarSource;
+    private Func<CommitGraphRow, CommitGraphBadge?>? _badge;
+    private Tooltip? _badgeTooltip;
+    private int _badgeTooltipRow = -1;
+
+    /// <summary>
+    /// The avatar painted in the author column, cover-fit into the initials square. Null, a null result, or an image
+    /// that cannot be drawn paints the author's initial. The graph never disposes the image.
+    /// </summary>
+    public Func<CommitGraphRow, ImageSource?>? AvatarSource
+    {
+        get => _avatarSource;
+        set
+        {
+            _avatarSource = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// The badge painted at the end of the subject column; ref badges and the subject stop before it. A badge that does
+    /// not fit is not painted. Its tool tip shows while the pointer is over it.
+    /// </summary>
+    public Func<CommitGraphRow, CommitGraphBadge?>? Badge
+    {
+        get => _badge;
+        set
+        {
+            _badge = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>Repaints the visible rows so <see cref="AvatarSource"/> and <see cref="Badge"/> are asked again.</summary>
+    public void InvalidateDecorations() => Invalidate();
+
+    internal Tooltip? BadgeTooltipForTest => _badgeTooltip;
+
+    internal bool HwndFreeTooltipForTest { get; set; }
+
+    internal void MouseLeaveForTest() => OnMouseLeave();
+
+    // Cover-fit and clipped to the initials square, the way Avatar paints a source. False when there is nothing to
+    // draw or the image cannot be drawn (a disposed source, a backend without retained bitmaps), so the caller paints
+    // the initial instead.
+    private bool PaintAvatar(IDrawingContext ctx, CommitGraphRow row, float x, float y)
+    {
+        if (Ask(_avatarSource, row) is not { } source)
+            return false;
+        var (dest, src) = ImageFit.Compute(ImageSizeMode.Fill, source.Width, source.Height, AvatarSize, AvatarSize);
+        if (dest.Width <= 0 || dest.Height <= 0)
+            return false;
+
+        var state = ctx.SaveState();
+        ctx.SetClipRoundedRect(x, y, AvatarSize, AvatarSize, new CornerRadius(AvatarRadius));
+        try
+        {
+            ctx.DrawRetainedBitmap(
+                source.GetBitmap(ctx),
+                x + dest.X,
+                y + dest.Y,
+                dest.Width,
+                dest.Height,
+                src.X,
+                src.Y,
+                src.Width,
+                src.Height,
+                BitmapInterpolation.Linear
+            );
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+        finally
+        {
+            ctx.RestoreState(state);
+        }
+    }
+
+    // Paints the row's trailing badge right-aligned at `right` and returns where the ref badges and subject must stop.
+    private float PaintTrailingBadge(
+        IDrawingContext ctx,
+        ThemeTokens tokens,
+        CommitGraphRow row,
+        int index,
+        float left,
+        float textLeft,
+        float right,
+        float top,
+        float fontSize
+    )
+    {
+        if (Ask(_badge, row) is not { } badge)
+            return right;
+        var width = BadgePadding * 2f + ThemeRenderer.MeasureText(ctx, badge.Text, fontSize, tokens.FontWeightNormal).Width;
+        var x = right - width;
+        if (x < textLeft)
+            return right;
+
+        var y = top + (_rowHeight - BadgeHeight) / 2f;
+        ctx.FillRoundedRectWithBorder(x, y, width, BadgeHeight, BadgeRadius, badge.Color.WithAlpha(28), badge.Color, 1f);
+        ThemeRenderer.DrawText(
+            ctx,
+            badge.Text,
+            tokens.Foreground,
+            x + BadgePadding,
+            y,
+            width - BadgePadding * 2f,
+            BadgeHeight,
+            fontSize,
+            tokens.FontWeightNormal,
+            vAlign: 1
+        );
+        _trailingBadges[index] = (x - left, width, badge.ToolTip);
+        return x - BadgeGap;
+    }
+
+    // A host hook that throws must not take painting down: its row paints as if the hook had returned null.
+    private static T? Ask<T>(Func<CommitGraphRow, T?>? hook, CommitGraphRow row)
+        where T : class
+    {
+        if (hook is null)
+            return null;
+        try
+        {
+            return hook(row);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    // The row whose painted trailing badge, with a tool tip, is under the pointer, or -1.
+    internal int TrailingBadgeRowAt(int row, float x, float y)
+    {
+        if (row < 0 || !_trailingBadges.TryGetValue(row, out var bounds) || string.IsNullOrEmpty(bounds.ToolTip))
+            return -1;
+        var top = row * _rowHeight - _offset + (_rowHeight - BadgeHeight) / 2f;
+        var inside = y >= top && y < top + BadgeHeight && x >= bounds.X && x < bounds.X + bounds.Width;
+        return inside ? row : -1;
+    }
+
+    // One tip shown at once, opened at once over a badge (it is too small to dwell on) and closed as the pointer leaves
+    // it. Detaching the target closes an open tip.
+    private void SyncBadgeTooltip(int row, int x, int y)
+    {
+        var target = TrailingBadgeRowAt(row, x, y);
+        if (target == _badgeTooltipRow)
+            return;
+        _badgeTooltipRow = target;
+        if (_badgeTooltip is not null)
+            _badgeTooltip.Target = null;
+        if (target < 0)
+            return;
+
+        var bounds = _trailingBadges[target];
+        _badgeTooltip ??= new Tooltip { AnchorToCursor = false, HwndFreeOpenForTest = HwndFreeTooltipForTest };
+        _badgeTooltip.Text = bounds.ToolTip;
+        _badgeTooltip.AnchorRect = new Rectangle(
+            (int)bounds.X,
+            (int)(target * _rowHeight - _offset + (_rowHeight - BadgeHeight) / 2f),
+            (int)MathF.Ceiling(bounds.Width),
+            (int)BadgeHeight
+        );
+        _badgeTooltip.Target = this;
+        _badgeTooltip.IsOpen = true;
+    }
+
+    private void CloseBadgeTooltip()
+    {
+        _badgeTooltipRow = -1;
+        if (_badgeTooltip is not null)
+            _badgeTooltip.Target = null;
+    }
+
+    protected override void OnDisposing()
+    {
+        if (_badgeTooltip is not null)
+        {
+            _badgeTooltip.Target = null;
+            _badgeTooltip.Dispose();
+        }
+        base.OnDisposing();
+    }
+}

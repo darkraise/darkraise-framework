@@ -26,6 +26,8 @@ internal static class CommitGraphGeometry
     public const float BadgeIconGap = 4f;
     public const float BadgeGap = 4f;
     public const float AvatarSize = 14f;
+    public const float AvatarRadius = 2f;
+    public const float BadgeRadius = 3f;
     public const int LanePaletteSize = 8;
 
     public const int VkReturn = 0x0D;
