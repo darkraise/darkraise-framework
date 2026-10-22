@@ -1,6 +1,6 @@
 # Closeout plan 5: engine, core, tooling and CI Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: the skill the **Execution:** line names — dr-superpowers:subagent-driven-development for `subagent`, dr-superpowers:executing-plans for `inline`. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: the skill the **Execution:** line names — dforge:subagent-driven-development for `subagent`, dforge:executing-plans for `inline`. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Resolve every engine, core, automation, tooling, docs and CI item of the framework closeout (spec Part C, section 7, with the section 3 promotions) the closeout plan 1 review minors (closeout register rows 13 to 21) and the findings filed as closeout rows 26 to 29: fix the defects test-first, close the test gaps and tidy items, and write every item's outcome into the registers.
 
@@ -114,7 +114,7 @@
 
 **Triage:** XP-59
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 1 - spec 0 - coupling 0 - risk 1 = 2
 
 A save to a home directory over its quota fails with EDQUOT. `IoErrors.Classify` reads only ENOSPC (28) as disk full on Unix, so a Linux or macOS host gets `IoFailure.Other` and a generic `IOException` instead of the disk-full report. EDQUOT is 122 on Linux and 69 on macOS and the BSDs; each value is read only on its own platform, because 69 means something else on Linux.
@@ -228,7 +228,7 @@ git commit -m "fix(imaging): classify EDQUOT as disk full"
 
 **Triage:** IS4-6
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 1 - spec 0 - coupling 0 - risk 1 = 2
 
 `imaging-bench bench --gate` drops every argument that starts with `--` from the row list and looks only for `--force-gate`, so a mistyped flag silently turns gating off. An unknown flag now prints the usage and exits 2 (spec section 3). The flag names stay as they are, since renaming is cross-repo. The reading moves into the benchmark library, because the runner is an executable no test project references.
@@ -420,7 +420,7 @@ git commit -m "fix(bench): refuse unknown runner flags"
 
 **Triage:** XP-35-2
 
-**Implementer:** dr-superpowers:impl-sonnet-medium
+**Implementer:** dforge:impl-sonnet-medium
 **Evaluation:** files 1 - spec 0 - coupling 2 - risk 1 = 4
 
 The editor recognises the "no text backend" refusal by matching the message text "EngineOptions.Text", which breaks the moment the message is reworded or localised. The engine now throws a dedicated type derived from `NotSupportedException` (spec section 3), so hosts that catch `NotSupportedException` keep working. Task 4 changes the editor to match the type.
@@ -521,7 +521,7 @@ git commit -m "feat(imaging): type the no-text-backend refusal"
 
 **Triage:** XP-35-2
 
-**Implementer:** dr-superpowers:impl-sonnet-medium
+**Implementer:** dforge:impl-sonnet-medium
 **Evaluation:** files 2 - spec 0 - coupling 1 - risk 1 = 4
 
 The Type tool and the document text port catch `NotSupportedException` only when its message contains "EngineOptions.Text". They now catch `TextBackendUnavailableException`, so a host whose engine words the refusal differently is still reported instead of crashing the tool, and any other `NotSupportedException` still propagates as an engine fault. The fake port throws the typed exception, as the engine does.
@@ -645,7 +645,7 @@ git commit -m "fix(editor): match the text refusal by its type"
 
 **Triage:** XP-21-1
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 0 - spec 0 - coupling 0 - risk 1 = 1
 
 Neither the portable job nor its test step has a timeout, so a hung run would hold an Ubuntu and a macOS runner for GitHub's six-hour default. `ci.yml` and `publish.yml` bound their core run at 3600 seconds; the portable job gets the same bound through the test platform's own `--timeout` (it runs the DLL directly, not `tools/test.sh`), and the job a `timeout-minutes` that leaves room for the build.
@@ -722,7 +722,7 @@ git commit -m "ci: bound the portable tests with a timeout"
 
 **Triage:** XP-119-m1, XP-157-1
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 0 - spec 0 - coupling 0 - risk 2 = 2
 
 `IFS=',' read -r -a` drops a trailing empty field, so `--project "core,"` runs core while `"core,,win32ui"` is refused; both are now refused. A full run reports how many tests were skipped but never which, so a parked test (XP-157-1) or a machine-gated one goes unseen; each skipped test is now printed with its reason. The platform prints a skip as `skipped <name> (<duration>)` with the reason on the next indented line (Assumptions).
@@ -816,7 +816,7 @@ git commit -m "fix(tools): reject an empty suite, name skips"
 
 **Triage:** XP-157-1
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 0 - spec 0 - coupling 0 - risk 0 = 0
 
 `RepeatedAttachAndRemove_DoesNotLeakMemory` has been skipped since it flaked beside the parallel suite: it measured `GC.GetTotalMemory`, which counts every thread's allocations. The same check, that repeated attach and remove leaves no control rooted, is made deterministic with weak references, as the class's other tests do, and runs again.
@@ -904,7 +904,7 @@ git commit -m "test(win32ui): unpark the attach-remove leak test"
 
 **Triage:** XP-92-1
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 1 - spec 0 - coupling 0 - risk 1 = 2
 
 The Absolute form already uses the invariant culture, but the Fraction form interpolates with the current one, giving `0,50f` under de-DE, and the Reverse form does too. Both now use the invariant culture.
@@ -980,7 +980,7 @@ git commit -m "fix(automation): format Coord invariantly"
 
 **Triage:** CR-13
 
-**Implementer:** dr-superpowers:impl-sonnet-medium
+**Implementer:** dforge:impl-sonnet-medium
 **Evaluation:** files 1 - spec 0 - coupling 0 - risk 2 = 3
 
 `QueueAnalysis` stores the job and sets `_analysisPending` before it dispatches. If the dispatch throws (the worker thread cannot be created), the flag stays set, so no later frame dispatches again, and the job's pooled buffer is held until `Dispose`. The dispatch now takes the job back on failure, returns its buffer and clears the flag, then rethrows, so the failure is still seen and the next shown frame is measured.
@@ -1101,7 +1101,7 @@ git commit -m "fix(editor): reclaim a job whose dispatch failed"
 
 **Triage:** CR-15
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 0 - spec 0 - coupling 0 - risk 0 = 0
 
 The test drives the real analysis worker, and a failure inside `Parallel.For` skips `pump.Dispose()`, leaving a background thread running for the rest of the suite. The pump is now disposed in a `finally` block; the assertions are unchanged and still read the pump after its dispose, as before.
@@ -1180,7 +1180,7 @@ git commit -m "test(editor): dispose the pump in a finally"
 
 **Triage:** CR-17
 
-**Implementer:** dr-superpowers:impl-sonnet-medium
+**Implementer:** dforge:impl-sonnet-medium
 **Evaluation:** files 1 - spec 0 - coupling 0 - risk 2 = 3
 
 `Dispose` joins the worker thread for up to 2 s. Called from a work item on that same thread, the join can never succeed, so it waits the full 2 s. The worker's own thread now skips the join: its loop ends once the current item returns, because adding is already complete. Unreachable today (the pump disposes only from the UI thread), but small and safe.
@@ -1264,7 +1264,7 @@ git commit -m "fix(editor): skip the self-join in worker Dispose"
 
 **Triage:** CR-18
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 0 - spec 0 - coupling 0 - risk 0 = 0
 
 `TheCurrentMachine_ReportsItsMemoryAndProcessor` asserts only that `CpuBrand` is not empty, which the non-x86 fallback `unknown` also satisfies, so a CPUID read that silently fell back on x86 would pass. Where x86 CPUID exists the brand must now be a read one; elsewhere it must be the fallback.
@@ -1322,7 +1322,7 @@ git commit -m "test(imaging): pin the CPU brand fallback"
 
 **Triage:** XP-50-3, XP-120-m2
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 1 - spec 0 - coupling 0 - risk 0 = 1
 
 The 16-bit round trip checks format and pixels but not size, unlike its 8-bit sibling (XP-50-3). The PNG and DIB encoder refusal tests assert the exception type only, so a refusal naming the wrong parameter passes (XP-120-m2). The PNG encoder names `format`, `size` and `pixels` (`PngEncoder.Encode`); the DIB encoders name `size` and `pixelsBgra8` (`DibV5.ValidateEncodeSize`, the public parameter names of `Encode` and `EncodeLegacyDib`).
@@ -1466,7 +1466,7 @@ git commit -m "test(imaging): assert encoder param names"
 
 **Triage:** XP-120-m1
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 0 - spec 1 - coupling 0 - risk 0 = 1
 
 The reader's Adler-32 check (`PngChunkReader.EndsWithAdler32Of`) is tested only by truncation, never by a complete stream whose trailer is wrong while its data is intact. Whether .NET's `ZLibStream` already rejects such a trailer before the reader's own check is unverified (Assumptions); Step 2 finds out with two ordered faults, and the commit body records which layer rejected it.
@@ -1518,7 +1518,7 @@ git commit -m "test(imaging): cover a wrong zlib Adler-32" -m "<the recorded lay
 
 **Triage:** XP-128-m2
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 0 - spec 0 - coupling 0 - risk 0 = 0
 
 `Write_WithoutAnyBackend_EmbedsAPreviewTheEngineDecodes` probes one transparent pixel, (60, 60). Layer B paints only tile (0, 0), the canvas's top-left 256 px, which the factor-11 preview shrinks to its top-left 23 px; the 24th column and row are partly covered (source 253 to 263 holds three painted pixels), so every pixel with x or y of 24 or more must be transparent.
@@ -1572,7 +1572,7 @@ git commit -m "test(imaging): probe the whole preview margin"
 
 **Triage:** XP-118-m1
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 0 - spec 0 - coupling 0 - risk 0 = 0
 
 The after-dispose fact covers six members of the DirectWrite text layout but not `Rasterize(in ContentRasterRequest)`, which has the same guard. The request's target is never reached, because the guard throws first.
@@ -1629,7 +1629,7 @@ git commit -m "test(imaging): refuse Rasterize after dispose"
 
 **Triage:** XP-122-m1, XP-122-m2
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 0 - spec 1 - coupling 0 - risk 0 = 1
 
 `Dispose_FromTheScriptsOwnBody_Returns` waits for `BodyReturned`, which the body's `finally` sets even when its own `Dispose` threw, so a throwing self-dispose passes (XP-122-m1); its sibling at line 81 also asserts `Assert.Null(script.BodyFailure)`. `ExitScript_AfterDispose_DoesNotThrow_AndStillReportsTheExit` was never shown red (XP-122-m2); Step 2 shows it red against two faults and needs no test change, and the commit body records both runs.
@@ -1684,7 +1684,7 @@ git commit -m "test(automation): check a self-dispose body" -m "XP-122-m2: ExitS
 
 **Triage:** XP-51-3
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 0 - spec 2 - coupling 0 - risk 0 = 2
 
 `Difference` compares format, size, pixels and ICC only, so the parity tests cannot see EXIF, XMP or the EXIF orientation. Orientation is compared from both sinks' `ExifOrientation`. Whether WIC reads a PNG's `eXIf` and XMP `iTXt` as the bytes the file holds is unknown (Assumptions), so Step 2 probes it and Step 3 takes one of two branches: WIC is the oracle for the metadata blocks only if it reads them exactly.
@@ -1872,7 +1872,7 @@ git commit -m "test(imaging): compare PNG metadata with WIC"
 
 **Triage:** XP-34-2
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 1 - spec 0 - coupling 0 - risk 1 = 2
 
 `Begin` always rents `_stride * BandRows` bytes from the pool, even when every row then takes the direct path (whole aligned bands at the image's own stride, as the WIC decoder writes them), so the buffer is rented and never used. It is now rented on the first row that needs the copy. No decoded tile changes; `AnyRowChunking_WritesTheTilesTheBandLoopWrites` pins the tiles. A test seam reports whether the sink holds the buffer.
@@ -1988,7 +1988,7 @@ git commit -m "refactor(imaging): rent the band buffer lazily"
 
 **Triage:** XP-50-2
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 1 - spec 0 - coupling 0 - risk 1 = 2
 
 `PngEncoder.WriteChunk` allocates `new byte[4 + data.Length]` for every chunk, a mebibyte per IDAT chunk, only so the CRC can run over the type and data together. A two-part `Crc32.Compute` runs over both without joining them, and the chunk writes its type and data straight to the stream. The bytes written are the same: `PngChunkReader` rejects a critical chunk whose CRC is wrong, so every `PngEncoderTests` decode would fail otherwise.
@@ -2117,7 +2117,7 @@ git commit -m "refactor(imaging): CRC a PNG chunk without a copy"
 
 **Triage:** XP-42, XP-35-1
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 1 - spec 0 - coupling 0 - risk 0 = 1
 
 `SessionLock`'s `//` block says `IsDead` is authoritative, and its `<remarks>` say it is not on Unix without flock, with neither pointing at the other (XP-42). `ExportServiceAdapter._disposed` guards nothing, because the adapter owns nothing to release, but darkfoto's `DocumentSurfacePortsTests` reads it by reflection to check that a closing surface disposes its export adapter, so it stays, and now says why (XP-35-1). Removing it needs a darkfoto change. Comments only.
@@ -2176,7 +2176,7 @@ git commit -m "docs(imaging): explain SessionLock and _disposed"
 
 **Triage:** XP-72, XP-138-1
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 1 - spec 0 - coupling 0 - risk 0 = 1
 
 `EvaluateNot` returns `object` while its sibling `EvaluateBoolean` returns `bool` (XP-72); its one caller is an arm of a switch that returns `object`, so the boxed value is the same. The `ResolvedPath` summary says the path is null until something has loaded or saved, but the getter calls `EnsureLoaded`, which always resolves it (XP-138-1). The property stays `string?`, since changing a public type is not a tidy change.
@@ -2242,7 +2242,7 @@ git commit -m "refactor(core): tidy EvaluateNot and ResolvedPath"
 
 **Triage:** XP-92-3, XP-55, XP-121-m2, XP-126-m2, XP-129-m1
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 2 - spec 0 - coupling 0 - risk 0 = 2
 
 Test-only tidy, no assertion changes: test names that still use old type names (XP-92-3), a name that overstates what the test does, since the png and bmp rows encode with the managed encoders and only decode through WIC (XP-55), a needlessly fully qualified name (XP-121-m2: `Wic` is a class in `Darkraise.Win32UI.Imaging`, which the file imports, and no namespace or type named `Wic` exists under `Darkraise.Imaging.Tests`; `WicDecodeToSinkTests` already writes it short), an inline qualified `RectI` (XP-126-m2) and a helper between test methods (XP-129-m1).
@@ -2295,7 +2295,7 @@ git commit -m "test: rename tests to current type names"
 
 **Triage:** XP-95-2, XP-95-5
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 2 - spec 0 - coupling 0 - risk 0 = 2
 
 `PortableAttribute` says "the portable CI job runs exactly the tests that carry this trait", which is no longer true: `portable-tests.yml` runs the whole suite and filters out only `Category=Timing` and `Category=Corpus`, so the trait marks nothing anyone reads (XP-95-2). The editor tests' `TestRecoveryRootInitializer.RecoveryRootVariable` only forwards `TestRecoveryRoot.Variable` (XP-95-5). Test-only tidy.
@@ -2359,7 +2359,7 @@ git commit -m "test: drop the Portable trait and a forwarder"
 
 **Triage:** CR-26
 
-**Implementer:** dr-superpowers:impl-sonnet-medium
+**Implementer:** dforge:impl-sonnet-medium
 **Evaluation:** files 1 - spec 1 - coupling 0 - risk 1 = 3
 
 Suspected, not yet seen (closeout row 26): point text has no wrapping box, so `TextLayoutBuilder` gives DirectWrite a 1,000,000 px wide one, and DirectWrite places a centred line in the middle of its box and a right-aligned one at its far edge. Centred point text would then start about 500,000 px right of its anchor and right-aligned text about 1,000,000 px. The engine's text design (darkfoto `docs/design/07-text-shapes-styles.md`, Point text) says alignment positions lines relative to the anchor. Step 2 decides: the fix is made only if the test is red. The fix gives point text a zero-width box with wrapping off, so DirectWrite aligns each line about x = 0, the anchor; whether DirectWrite aligns an overflowing line that way is checked by the same test.
@@ -2487,7 +2487,7 @@ git commit -m "test(imaging): pin point-text alignment"
 
 **Triage:** CR-28
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 1 - spec 0 - coupling 0 - risk 1 = 2
 
 Closeout row 28: every single-surface open (JPEG, TIFF and GIF through WIC, and the managed PNG) hands its embedded profile to `ResolveEmbeddedProfile`, which registers whatever `IccProfileReader` parses. The reader parses CMYK and Gray profiles too (with sRGB stand-in primaries and curves, `IccProfileReader.cs:57-65`), so a CMYK JPEG, whose pixels WIC has already converted to RGB, opens as a document tagged with a CMYK profile. The engine's rule is that a CMYK or Gray profile is never a document's own profile (`ProfileCommandRules.RequireAssignable`, doc 03:49, `src/Darkraise/Imaging/Documents/Commands/ProfileCommands.cs:300-316`); the open now applies the same rule and keeps the document sRGB. The test opens a PNG, which reaches the same method through the managed decoder, so it runs on every OS; the CMYK profile is the sRGB fixture with its header colour-space field set to `CMYK`, which is all the reader reads for a non-RGB space.
@@ -2613,7 +2613,7 @@ git commit -m "fix(imaging): open non-RGB tagged files as sRGB"
 
 **Triage:** CR-29
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 0 - spec 0 - coupling 0 - risk 1 = 1
 
 Closeout row 29: the script strips each warning's path up to `src/<project>/` and then matches the prefixes against what is left, so a repository-relative prefix such as `src/Darkraise/Imaging/` matches nothing and the run reports `total: 0`, which reads as clean. Each prefix now has a leading `src/<project>/` (and `./`) removed first, so both forms name the same files.
@@ -2703,7 +2703,7 @@ git commit -m "fix(tools): accept repo-relative warning prefixes"
 
 **Triage:** XP-22, XP-135-m1, XP-135-m2
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 0 - spec 0 - coupling 1 - risk 0 = 1
 
 Five lines run past 130 columns or past their neighbours (XP-22, XP-135-m1); the benchmark rows bullet sits mid-list under Added instead of next to the benchmark harness bullet it extends (XP-135-m2). The plan's public changes get their entries: the typed text refusal and the port's documented throw (Tasks 3 and 4), EDQUOT (Task 1), `Coord.ToString` (Task 8), non-RGB embedded profiles (Task 26), and the point-text alignment if Task 25 fixed it. `CHANGELOG.md` has CRLF line endings; keep them. Find each passage by its text, since other plans may have added entries above it.
@@ -2863,7 +2863,7 @@ git commit -m "docs(changelog): rewrap and record closeout fixes"
 
 **Triage:** none
 
-**Implementer:** dr-superpowers:impl-sonnet-medium
+**Implementer:** dforge:impl-sonnet-medium
 **Evaluation:** files 2 - spec 0 - coupling 1 - risk 0 = 3
 
 First the suites and the warnings are checked (closeout register row 4's acceptance: "each defect red then green; core suite green"). Then the script below reads this plan file (the one file under `docs/superpowers/plans/` whose first line starts `# Closeout plan 5`), takes each task's `**Triage:**` line and its `git commit -m "<subject>"` line, and looks the subject up in `git log --format='%h %s' master..HEAD`. Each item ID is matched to the commit of the task whose Triage line names it, and every item with code must have one before anything is written. It moves the closeout register's per-item record out of the Covers cell (row 21), then writes each row's outcome by appending to its existing note, so plan 2's records and the old rulings stay. Close items carry the triage note's reason as their ruling (spec section 4); out-of-scope items keep their state with a note naming the closeout spec (spec section 1).
