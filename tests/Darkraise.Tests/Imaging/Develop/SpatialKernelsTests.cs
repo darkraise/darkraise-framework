@@ -187,4 +187,31 @@ public sealed class SpatialKernelsTests
         SpatialKernels.Gaussian(src, vector, new float[w * h], w, h, weights, vectorize: true);
         SameBits(scalar, vector);
     }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(3, 3)]
+    [InlineData(9, 4)]
+    [InlineData(10, 5)]
+    [InlineData(11, 3)]
+    [InlineData(18, 6)]
+    [InlineData(19, 1)]
+    [InlineData(40, 23)]
+    [InlineData(70, 5)]
+    public void Range3x3_VectorsAgreeWithScalarsBitForBit(int w, int h)
+    {
+        var rng = new Random(w * 31 + h);
+        float[] palette = [-0f, 0f, 0.25f, -0.25f, 0.5f, 1f, 1.5f];
+        var src = new float[w * h];
+        for (int i = 0; i < src.Length; i++)
+            src[i] = palette[rng.Next(palette.Length)];
+        var loScalar = new float[w * h];
+        var hiScalar = new float[w * h];
+        var loVector = new float[w * h];
+        var hiVector = new float[w * h];
+        SpatialKernels.Range3x3(src, w, h, loScalar, hiScalar, vectorize: false);
+        SpatialKernels.Range3x3(src, w, h, loVector, hiVector, vectorize: true);
+        SameBits(loScalar, loVector);
+        SameBits(hiScalar, hiVector);
+    }
 }
