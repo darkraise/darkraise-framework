@@ -79,6 +79,15 @@ public sealed class CustomCursor : IDisposable
         return (x, y);
     }
 
+    /// <summary>The cursor size Windows uses at <paramref name="dpiScale"/> (32 at 100%).</summary>
+    public static int SystemSize(double dpiScale) =>
+        SystemSizeFor(
+            NativeMethods.GetSystemMetricsForDpi(NativeConstants.SM_CXCURSOR, (uint)Math.Round(96 * dpiScale)),
+            dpiScale
+        );
+
+    internal static int SystemSizeFor(int metric, double dpiScale) => metric > 0 ? metric : (int)Math.Round(32 * dpiScale);
+
     // The halo is the glyph itself stamped white one pixel out in every direction, which works for any
     // painter: a CustomIconPainter takes no stroke width that a wider white pass could use.
     [ThemeExempt(

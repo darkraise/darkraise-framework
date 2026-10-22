@@ -186,4 +186,21 @@ public class CursorGlyphTests
             _ = NativeMethods.ReleaseDC(IntPtr.Zero, screen);
         }
     }
+
+    [Theory]
+    [InlineData(32, 1.0, 32)]
+    [InlineData(48, 1.5, 48)]
+    [InlineData(0, 1.0, 32)]
+    [InlineData(0, 1.5, 48)]
+    [InlineData(0, 2.0, 64)]
+    public void SystemSizeFor_TakesTheMetric_OrScales32WhenItIsMissing(int metric, double dpiScale, int expected)
+    {
+        Assert.Equal(expected, CustomCursor.SystemSizeFor(metric, dpiScale));
+    }
+
+    [Fact]
+    public void SystemSize_IsPositiveAt100Percent()
+    {
+        Assert.True(CustomCursor.SystemSize(1.0) > 0);
+    }
 }
