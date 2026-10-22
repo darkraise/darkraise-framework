@@ -67,11 +67,18 @@ internal sealed class PackReverseIndex
         if (!checksum.SequenceEqual(data[^ObjectId.Length..]))
             return false;
 
-        // An out-of-range position would read past the index's tables.
+        // An out-of-range position would read past the index's tables, and offsets out of pack order would give an
+        // entry an end before its start. Strictly rising offsets also prove the positions are a permutation.
+        long previous = -1;
         for (var i = 0; i < count; i++)
         {
-            if (BinaryPrimitives.ReadUInt32BigEndian(data[(HeaderLength + i * 4)..]) >= (uint)count)
+            var position = BinaryPrimitives.ReadUInt32BigEndian(data[(HeaderLength + i * 4)..]);
+            if (position >= (uint)count)
                 return false;
+            var offset = index.OffsetAt((int)position);
+            if (offset <= previous)
+                return false;
+            previous = offset;
         }
         return true;
     }
