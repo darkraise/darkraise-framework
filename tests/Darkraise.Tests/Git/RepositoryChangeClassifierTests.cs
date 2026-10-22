@@ -187,4 +187,35 @@ public sealed class RepositoryChangeClassifierTests
         Assert.True(RepositoryChangeClassifier.RequiresPolling(onShare));
         Assert.False(RepositoryChangeClassifier.RequiresPolling(Normal));
     }
+
+    private static readonly string[] Backups = ["refs/sourced/backups/"];
+
+    [Theory]
+    [InlineData(@"C:\repo\.git\refs\sourced\backups\1", RepositoryChangeKind.PrivateRefs)]
+    [InlineData(@"C:\repo\.git\refs\sourced\backups", RepositoryChangeKind.PrivateRefs)]
+    [InlineData(@"C:\repo\.git\refs\sourced", RepositoryChangeKind.PrivateRefs)]
+    [InlineData(@"C:\repo\.git\logs\refs\sourced\backups\1", RepositoryChangeKind.PrivateRefs)]
+    [InlineData(@"C:\repo\.git\refs\sourced\backups\1.lock", RepositoryChangeKind.None)]
+    [InlineData(@"C:\repo\.git\refs", RepositoryChangeKind.Refs)]
+    [InlineData(@"C:\repo\.git\refs\heads\main", RepositoryChangeKind.Refs)]
+    [InlineData(@"C:\repo\.git\refs\sourced\other", RepositoryChangeKind.Refs)]
+    [InlineData(@"C:\repo\.git\packed-refs", RepositoryChangeKind.Refs)]
+    [InlineData(@"C:\repo\.git\logs\HEAD", RepositoryChangeKind.Refs)]
+    public void Private_ref_paths_are_reported_apart(string path, RepositoryChangeKind expected)
+    {
+        Assert.Equal(expected, RepositoryChangeClassifier.Classify(Normal, path, Backups));
+    }
+
+    [Fact]
+    public void Private_ref_seen_from_a_linked_worktree_is_reported_apart_and_needs_a_prefix()
+    {
+        Assert.Equal(
+            RepositoryChangeKind.PrivateRefs,
+            RepositoryChangeClassifier.Classify(Linked, @"C:\repo\.git\refs\sourced\backups\1", Backups)
+        );
+        Assert.Equal(
+            RepositoryChangeKind.Refs,
+            RepositoryChangeClassifier.Classify(Normal, @"C:\repo\.git\refs\sourced\backups\1")
+        );
+    }
 }
