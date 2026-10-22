@@ -314,6 +314,60 @@ public sealed class GitRunnerLimitsTests : IDisposable
         Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(15), $"took {stopwatch.Elapsed}");
     }
 
+    [Fact]
+    public async Task The_observer_sees_a_streaming_run_whose_consumer_throws_as_cancelled()
+    {
+        var (repository, sha, _) = await StoreBlobAsync(8 * 1024 * 1024, 19);
+        var observer = new RecordingObserver();
+        var runner = new GitRunner(
+            _environment.Runner.Git,
+            new GitRunnerOptions { Isolation = _environment.Runner.Options.Isolation, Observer = observer }
+        );
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            runner
+                .RunStreamingAsync(
+                    new GitInvocation(repository, ["cat-file", "blob", sha]),
+                    _ => throw new InvalidOperationException("consumer failed")
+                )
+                .WaitAsync(TimeSpan.FromSeconds(20))
+        );
+
+        var completed = Assert.Single(observer.Completed);
+        Assert.True(completed.Cancelled);
+        Assert.Null(completed.ExitCode);
+    }
+
+    [Fact]
+    public async Task The_observer_sees_a_streaming_run_cancelled_between_pieces_as_cancelled()
+    {
+        var (repository, sha, _) = await StoreBlobAsync(8 * 1024 * 1024, 23);
+        var observer = new RecordingObserver();
+        var runner = new GitRunner(
+            _environment.Runner.Git,
+            new GitRunnerOptions { Isolation = _environment.Runner.Options.Isolation, Observer = observer }
+        );
+        using var cancellation = new CancellationTokenSource();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            runner
+                .RunStreamingAsync(
+                    new GitInvocation(repository, ["cat-file", "blob", sha]),
+                    _ =>
+                    {
+                        cancellation.Cancel();
+                        return true;
+                    },
+                    cancellation.Token
+                )
+                .WaitAsync(TimeSpan.FromSeconds(20))
+        );
+
+        var completed = Assert.Single(observer.Completed);
+        Assert.True(completed.Cancelled);
+        Assert.Null(completed.ExitCode);
+    }
+
     public void Dispose() => _environment.Dispose();
 
     private sealed class RecordingObserver : IGitRunObserver
