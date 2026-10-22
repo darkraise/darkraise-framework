@@ -1,6 +1,6 @@
 # Closeout plan 6: tall menus, three Win32UI defects and the plan 2 followups Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: the skill the **Execution:** line names — dr-superpowers:subagent-driven-development for `subagent`, dr-superpowers:executing-plans for `inline`. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: the skill the **Execution:** line names — dforge:subagent-driven-development for `subagent`, dforge:executing-plans for `inline`. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Make a `MenuPopup` taller than the work area cap at it and scroll (spec Part F, XP-151) so a 2,000-item ContextMenu opens without visible delay and every row is reachable by wheel and keys; fix the three Win32UI defects found while drafting closeout plan 2 (closeout register rows 22 to 24); resolve every bullet of the closeout plan 2 followups note (row 25); and write the outcomes into the registers.
 
@@ -11,7 +11,7 @@
 **Spec:** docs/superpowers/specs/2026-10-18-framework-closeout-design.md
 
 **Execution:** subagent — `claude --model sonnet --effort high` — the repo's standing rule (`CLAUDE.md`: plans are executed subagent-driven) and spec section 13 execute every closeout plan subagent-driven.
-**Plan review:** 2026-10-19 — dr-superpowers:judge-opus — executability 16 / coherence 16 / coverage 13 / assumptions 13 (round 1)
+**Plan review:** 2026-10-19 — dforge:judge-opus — executability 16 / coherence 16 / coverage 13 / assumptions 13 (round 1)
 
 **Parallelism:** sequential — the spec's execution strategy is sequential: `tools/test.sh` and `tools/capture.sh` kill each other's runs, and Tasks 3 to 6 and 40 edit `MenuPopup.cs` and `MenuPopupScrollTests.cs` in turn.
 
@@ -143,7 +143,7 @@
 
 **Triage:** none (the spec's first-task probe for Part F; it changes no code and has no commit)
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 1 - spec 1 - coupling 0 - risk 0 = 2
 
 Spec 10.1 asks the first task to confirm, in the running demo, which window procedure receives `WM_MOUSEWHEEL` while a context menu is open and holds mouse capture, including a menu opened over a popover. A temporary log line in the three window procedures shows it. Task 5 wires both deliveries either way, so the answer is recorded, not built on.
@@ -226,7 +226,7 @@ Replace the four `<...>` placeholders with what the log showed before running th
 
 **Triage:** `XP-151`
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 1 - spec 0 - coupling 1 - risk 0 = 2
 
 Item heights vary (a separator is 9 px, a row `ControlHeight`), so a menu locates its rows through a prefix sum of the heights: `Top(i)` is one array read and the row at a point is a binary search. `MenuRendering.Paint` gains a first index so a scrolled menu starts painting at the row at its viewport's top instead of walking every row above it.
@@ -456,7 +456,7 @@ git commit -m "feat(menu): locate menu rows by prefix sum"
 
 **Triage:** `XP-151`
 
-**Implementer:** dr-superpowers:impl-sonnet-high
+**Implementer:** dforge:impl-sonnet-high
 **Evaluation:** files 1 - spec 0 - coupling 2 - risk 2 = 5
 
 `Show` sizes the popup against the work area of the monitor it opens on: a menu that does not fit keeps the work-area height, widens by the scrollbar strip so its rows keep their width, and scrolls. One `LayOut` step does the sizing for `Show`, `RenderOffscreen` and the test seam alike. Every place that turns a local y into a row, or a row into a local y, reads the scroll offset: paint (which starts at the row at the viewport's top and stops at its bottom), `IndexFromY`, `ItemYFromIndex` and the submenu anchor. A popup that was never laid out (every HWND-free test before this plan) has `MaxScroll` 0 and behaves exactly as before.
@@ -877,7 +877,7 @@ git commit -m "feat(menu): cap a tall menu at the work area"
 
 **Triage:** `XP-151`
 
-**Implementer:** dr-superpowers:impl-sonnet-medium
+**Implementer:** dforge:impl-sonnet-medium
 **Evaluation:** files 1 - spec 0 - coupling 1 - risk 1 = 3
 
 Down, Up, Home, End and type-ahead can land on a row the viewport does not show; the pointer can only reach one it does. So a keyboard-set highlight moves the rows by the shortest distance that shows the row whole, and a mouse-set one never scrolls. The scroll runs before `UpdateHighlight`'s same-index early return, because Home on an already highlighted first row must still bring it back after the wheel moved the rows away. Keyboard jumps land at once, not animated (overlays.md:394), as `MenuItemsView.ScrollHighlightIntoView` does.
@@ -1065,7 +1065,7 @@ git commit -m "feat(menu): scroll a keyboard highlight into view"
 
 **Triage:** `XP-151`
 
-**Implementer:** dr-superpowers:impl-sonnet-high
+**Implementer:** dforge:impl-sonnet-high
 **Evaluation:** files 2 - spec 0 - coupling 1 - risk 2 = 5
 
 `MenuPopup` handles no wheel message today. Windows may deliver `WM_MOUSEWHEEL` to the popup (the capture holder, or the window under the pointer when "Scroll inactive windows" is on) or to the owner `Window` (the focus window); Task 1's probe recorded which on this machine, and both are wired to one entry, `RouteWheel`, so the menu scrolls either way. `Popover.RouteMouseWheel` is the precedent for reading the wheel's screen point from `lParam`, and it gets the same early return: a wheel that reaches a popover (the pointer over it, or a focused EDIT inside it forwarding its wheel to the popover window) while a menu opened over it is open must reach the menu, not the popover's content. The popup under the point scrolls, or the deepest open one when the point is beside the chain, three rows per detent scaled in floating point (a sub-detent touchpad delta must not floor to nothing). The wheel is always consumed while a menu is open, so nothing behind it scrolls; after a scroll the row now under a still pointer takes the hover.
@@ -1379,7 +1379,7 @@ git commit -m "feat(menu): scroll an open menu with the wheel"
 
 **Triage:** `XP-151`
 
-**Implementer:** dr-superpowers:impl-sonnet-medium
+**Implementer:** dforge:impl-sonnet-medium
 **Evaluation:** files 1 - spec 0 - coupling 1 - risk 2 = 4
 
 A painted scrollbar must also work: its hover chrome, its stepper arrows and its thumb drag, exactly as `MenuItemsView` drives the same `ScrollbarPainter`. Only the root popup receives mouse messages (it holds capture), so the root routes a left press on any popup's strip to that popup, remembers it until the release, feeds the drag from the cursor, and swallows that release so it never activates a row. A press on the rows, a right press, and a press outside the chain behave as before.
@@ -1706,7 +1706,7 @@ git commit -m "feat(menu): drag and step the menu scrollbar"
 
 **Triage:** `XP-151`
 
-**Implementer:** dr-superpowers:impl-sonnet-medium
+**Implementer:** dforge:impl-sonnet-medium
 **Evaluation:** files 1 - spec 1 - coupling 1 - risk 0 = 3
 
 Every new state ships with a demo entry, so the ContextMenu page gains a 2,000-item menu. No capture reaches an open popup, so the open menu is checked by driving the demo: it opens without visible delay, stops at the work area, and every part of it is reached by the wheel and the keys. In the same demo session the task drives every owed live check (C9) that closeout plan 4's record lacks, so the closing task can write each one's outcome.
@@ -1861,7 +1861,7 @@ git commit -m "feat(menu): demo a 2,000-item context menu"
 
 **Triage:** `CR-22, CW-T25-1`
 
-**Implementer:** dr-superpowers:impl-sonnet-medium
+**Implementer:** dforge:impl-sonnet-medium
 **Evaluation:** files 2 - spec 0 - coupling 1 - risk 1 = 4
 
 The renderer hands a visual-node TextBox its content box (inside the border and Padding), but the HWND paint path passes the whole client, so there the border and Padding are painted over. `CharIndexFromPoint` subtracts only the inner text padding, so in both modes a press lands `border + Padding.Left` pixels to the right of the character painted under it, and the clear button's hit zone reads `Width`, so with right Padding it sits in the padding instead of over the painted glyph. All three now read `LocalContentBox()`. `Textarea` inherits this `OnPaint` and matches its HWND path through `PaintedArea()`, so that method now returns the content box in both modes, which also makes its measure (which already adds Padding) agree with its HWND paint (`CW-T25-1`).
@@ -2053,7 +2053,7 @@ git commit -m "fix(textbox): paint and hit-test inside Padding"
 
 **Triage:** `CR-23`
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 0 - spec 0 - coupling 0 - risk 1 = 1
 
 With one explicit side, `MeasureOverride` derives the other from the image aspect over the outer box, but the picture is drawn into the content box, so with Padding (or a consumer border) the free side comes out wrong: a 2:1 image in a 120-wide view with Padding 10 is drawn 100 by 50 inside, so the view must be 70 tall, not 60. The insets come off the authored side before the aspect is applied and go back on the free side. Without an image the square fallback stays.
@@ -2153,7 +2153,7 @@ git commit -m "fix(imageview): keep aspect inside Padding"
 
 **Triage:** `CR-24`
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 0 - spec 0 - coupling 0 - risk 1 = 1
 
 `SelectedNodes` and the `SelectionChangedMulti` payload are the internal `List<TreeNode>` typed as `IReadOnlyList<TreeNode>`, so a caller can cast them back and add or remove nodes behind the tree's back (the selection flags and the primary node would then disagree with the list). A cached `ReadOnlyCollection<TreeNode>` over the list is handed out instead: still live, so a consumer that kept the reference sees what it saw before, and allocated once.
@@ -2242,7 +2242,7 @@ git commit -m "fix(treeview): hand out the selection read-only"
 
 **Triage:** `CW-T02-1`
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 0 - spec 0 - coupling 0 - risk 0 = 0
 
 `Collapsible.HeaderSummaryContent` saves the incoming control's `IsHitTestTransparent` and restores it when the control is replaced or cleared, but every existing test hands it a control whose flag starts `false`, so a setter that always restored `false` would pass. This test starts with `true`. The behaviour already holds on master, so the test is shown red against a deliberate fault and the fault is reverted (spec goal 3).
@@ -2308,7 +2308,7 @@ git commit -m "test(collapsible): restore summary transparency"
 
 **Triage:** `CW-T03-1`
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 0 - spec 0 - coupling 0 - risk 0 = 0
 
 `RichTip` re-applies its theme values in `Open()` and in `OnThemeChanged()`. The density test opens the tip, so deleting the `ApplyTokens()` call from `OnThemeChanged` leaves every test green. This test changes the density and raises the theme change directly, without an open (`OnThemeChanged` is `protected internal`, so the test assembly can call it; the tip has no HWND, so `ThemeManager` does not reach it on its own). The behaviour already holds, so the test is shown red against the deleted call and the fault is reverted.
@@ -2385,7 +2385,7 @@ git commit -m "test(richtooltip): reapply tokens on theme change"
 
 **Triage:** `CW-T04-1, CW-T04-2`
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 1 - spec 0 - coupling 0 - risk 1 = 2
 
 Two parts, no behaviour change. The tidy: the `WM_KEYDOWN` Tab branch reads `InputState.IsKeyDown(VkShift)` once for the gate and again for the forward; it now reads it once. The `else if` chain stays equivalent: Tab is not in `IsInterceptableVk`'s list, so a Tab the gate keeps fell through the chain before and still does. The test gap: no test covers an editor that yields Tab but keeps Shift+Tab (`WantsTabKey = false`, `WantsShiftTabKey = true`). The gate already returns the right answers, so the test is shown red against a fault that keeps Shift+Tab only while Tab is also kept.
@@ -2482,7 +2482,7 @@ git commit -m "refactor(textbox): read Shift once for Tab"
 
 **Triage:** `CW-T05-1, CW-T05-2`
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 0 - spec 0 - coupling 0 - risk 0 = 0
 
 The explicit-size test caps only a too-wide child, and no test gives an explicitly sized child a margin. Both behaviours hold on master (`AlignInCell` caps each explicit axis with `Math.Min`, and `Arrange` deflates the cell by the margin before aligning), so each test is shown red against its own one-line fault, reverted each time.
@@ -2567,7 +2567,7 @@ git commit -m "test(uniformgrid): cap height, inset by margin"
 
 **Triage:** `CW-T06-1, CW-T06-2, CW-T06-3`
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 0 - spec 0 - coupling 0 - risk 0 = 0
 
 The tab-stop tests start with the first chip selected and never disable every chip or remove one before toggling it. Three cases hold on master: with every chip disabled no chip is a stop; a selected chip that is not first is the stop, and disabling it moves the stop to the first enabled chip and back; a removed chip's enabled change no longer recomputes the group's stops (`RemoveChip` unsubscribes `EnabledChanged`). Each test is shown red against its own one-line fault. The third test clears the first chip's `Focusable` by hand first, because a recompute over the remaining chips gives the same answer they already have and would otherwise be invisible.
@@ -2672,7 +2672,7 @@ git commit -m "test(filterchipgroup): cover tab-stop edge cases"
 
 **Triage:** `CW-T08-2, CW-T09-1, CW-T10-1`
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 0 - spec 0 - coupling 0 - risk 0 = 0
 
 Three gaps in one test class, all behaviour that already holds on master, so each is shown red against a deliberate one-line fault and the fault is reverted. `MenuPopup`'s `CloseNow` calls `Teardown()` explicitly because `OnDisposing` skips it without a live window; the observable effect HWND-free is that a pending submenu dwell (armed by hovering a submenu parent) is cancelled. The Popover Esc-stack test passes vacuously if the popover never reached the stack, so it gains a non-destructive precondition through `Popover.EscapeHandler` (a handler that returns `true` keeps the popover open, so one Esc proves the popover is the stack's top without closing it). The window must close its overlays before it disposes its content, because a Popover's close (`LogicalClose`) drops focus and detaches content that lives in that tree.
@@ -2806,7 +2806,7 @@ git commit -m "test(overlay): pin CloseNow teardown and order"
 
 **Triage:** `CW-T12-1`
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 1 - spec 0 - coupling 0 - risk 0 = 1
 
 The Adjustments and ToolRail outside-release tests only assert that nothing opened, which would also pass if the outside release left the control unable to raise a right click at all (for instance a `ReleaseLandedOutside` flag that is never reset). Each gains a positive control: a normal right click on the same tile or slot afterwards opens what it should. `PresetThumbnailTileTests.ARightReleaseOutsideTheTile_RaisesNoRightClicked` already carries one and is the model.
@@ -2890,7 +2890,7 @@ git commit -m "test(editor): right click after an outside release"
 
 **Triage:** `CW-T13-1`
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 0 - spec 0 - coupling 0 - risk 0 = 0
 
 `Control.LocalContentBox()` clamps its width and height to zero when border plus Padding exceed the control's size, so a squeezed control's hit sites never see a negative extent; nothing exercises the clamp.
@@ -2951,7 +2951,7 @@ git commit -m "test(layout): pin the LocalContentBox clamp"
 
 **Triage:** `CW-T14-1`
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 0 - spec 0 - coupling 0 - risk 0 = 0
 
 Tidy, no behaviour change. Closeout plan 2 made `AvatarGroup.MeasureOverride` grow the footprint by `InflateByBoxInsets` and let an explicit `Width` or `Height` win, but its doc comment still describes the bare disc footprint.
@@ -3007,7 +3007,7 @@ git commit -m "docs(avatargroup): describe the inset measure"
 
 **Triage:** `CW-T14-3`
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 0 - spec 0 - coupling 0 - risk 0 = 0
 
 Test gap whose behaviour already holds: `AvatarGroup.AvatarAt` rejects a point left of or above the content box through its `localX >= b.X` and `localY >= b.Y` checks, and nothing presses there today. The test is shown red against two deliberate one-line faults, each reverted before the commit.
@@ -3072,7 +3072,7 @@ git commit -m "test(avatargroup): pin the content-box hit edges"
 
 **Triage:** `CW-T15-1, CW-T15-2`
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 1 - spec 0 - coupling 0 - risk 1 = 2
 
 `Pagination.OnPaintContent` paints the cells as one row of `CellSize`-tall squares centred in the content box (`y = contentArea.Y + (contentArea.Height - size) / 2f`), but `OnMouseMove` ignores `y`, so a pointer in the top or bottom Padding (or above or below the cells in a taller control) hovers a cell it is not over and a click there changes the page (CW-T15-2, a defect). The cells are several discrete targets, unlike a ToggleSwitch's single row target, so the hover reads the painted row. CW-T15-1 pins the existing `localX >= 0` guard for the left padding against a deliberate fault.
@@ -3191,7 +3191,7 @@ git commit -m "fix(pagination): hover only on the cell row"
 
 **Triage:** `CW-T16-1`
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 0 - spec 0 - coupling 0 - risk 0 = 0
 
 Test gap whose behaviour holds: `ToggleSwitch.MeasureOverride` returns `AuthoredWidth`/`AuthoredHeight` when set, so the explicit size wins over the inset-grown box (CLAUDE.md: explicit Width/Height beats a stretching parent), but no test combines it with Padding. Shown red against a deliberate fault.
@@ -3252,7 +3252,7 @@ git commit -m "test(toggleswitch): explicit size beats Padding"
 
 **Triage:** `CW-T17-1, CW-T17-3`
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 1 - spec 0 - coupling 0 - risk 1 = 2
 
 `SegmentedControl.OnMouseMove` clamps any point, including one in the Padding or border, to the first or last segment, so a click in the left padding selects the first segment and a click in the top padding selects the segment below it (CW-T17-1). Closeout plan 2's brief mandated the clamp, but on the merits a press in the Padding should select nothing, as Pagination, AvatarGroup and ToggleSwitch's column already reject theirs: a click changes the selected value, so a misclick beside the control must not. The clamp stays only for the integer-division remainder inside the content box (a 301 px box of three 100 px segments leaves its last pixel to segment 2). CW-T17-3: zero-Padding hover is already exercised by `HoveringASegment_ShowsThatSegmentsTooltip` and the remainder test below; the Padding-plus-border case is new here.
@@ -3392,7 +3392,7 @@ git commit -m "fix(segmented): ignore presses in the Padding"
 
 **Triage:** `CW-T17-2`
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 0 - spec 0 - coupling 0 - risk 0 = 0
 
 No behaviour change: `MeasureOverride` runs `MaxItemWidth` (one DirectWrite text measure per item) even when `HasExplicitWidth`, where the result is replaced by `AuthoredWidth`; the height on either orientation never reads it. Skipping the measure changes no returned size, so the existing measure tests stay green and no new test is possible.
@@ -3445,7 +3445,7 @@ git commit -m "perf(segmented): skip item measure under Width"
 
 **Triage:** `CW-T19-1, CW-T19-2`
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 0 - spec 0 - coupling 0 - risk 0 = 0
 
 Test gaps whose behaviour holds. CW-T19-1: the vertical branch of `Slider.MeasureOverride` grows its bounded minimum by the insets (`Math.Max(available.Height, MinLengthVertical + insets.Height)`), mirrored by no test. CW-T19-2: the vertical ruler reserve is computed on the content length, `VerticalRulerReserve(h - insets.Height)`, and nothing pins that argument. The tooltip reserves and the horizontal ruler reserve read no length, so Padding only adds the insets to them, which `Padding_UnboundedMeasureGrowsByTheInsets` already pins; the vertical ruler is the one reserve Padding can disturb. The ruler test uses Step 2.5 over 0 to 10: on a 30 px content length (a 14 px track) the milestone stride is 5 and no interior label renders, while on 94 px (a 78 px track) the stride is 1 and 2.5, 5 and 7.5 render; 2.5 and 7.5 are wider than 10 (tabular digits plus a period), so the reserve differs. Each is shown red against a deliberate fault.
@@ -3534,7 +3534,7 @@ git commit -m "test(slider): pin padded vertical measure paths"
 
 **Triage:** `CW-T20-1, CW-T20-2`
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 0 - spec 0 - coupling 0 - risk 0 = 0
 
 Test gaps whose behaviour holds. CW-T20-1: `Breadcrumb.Activate` anchors the overflow menu at `LocalContentBox().X + slot.X` (`Breadcrumb.cs:309`), so it opens under the painted ellipsis, and no test pins the content-box offset. CW-T20-2: `MeasureOverride` guards the separator sum with `if (_items.Count > 0)`, so an empty trail measures to its insets alone, and no test measures an empty trail. Breadcrumb is not a box-model control, so its content box is Padding only. Each is shown red against a deliberate fault.
@@ -3606,7 +3606,7 @@ git commit -m "test(breadcrumb): pin overflow anchor, empty size"
 
 **Triage:** `CW-T21-2`
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 0 - spec 0 - coupling 0 - risk 0 = 0
 
 The existing measure test checks Padding on a bordered editor and the border on an unpadded one, so a measure that inflated by the box insets only while `ShowBorder` is true (dropping Padding on a full-bleed editor) would pass it. This adds the borderless-and-padded case and the bordered-and-padded case against the bare editor. Behaviour already holds on master; the test is shown red against a deliberate fault.
@@ -3677,7 +3677,7 @@ git commit -m "test(codedisplay): pin borderless padded measure"
 
 **Triage:** `CW-T22-1, CW-T27-1`
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 0 - spec 0 - coupling 0 - risk 0 = 0
 
 `ColorSpectrum.UpdateFromPoint` and `HueSlider.UpdateFromX` map the pointer through `LocalContentBox()` and clamp, so a press in the Padding band lands on the nearest edge value; no test presses there. The plan 2 fault check on `ColorSpectrum_Paint_ClipsOnceAndFillsFlat` broke only the first (saturation) gradient; Step 3 also runs it on the second (value) layer. `AlphaSlider` is not pinned here: its `(byte)` conversion saturates on .NET 10, so removing its clamp changes nothing a test can see.
@@ -3769,7 +3769,7 @@ git commit -m "test(colorpicker): pin padding-band presses"
 
 **Triage:** `CW-T24-1`
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 1 - spec 0 - coupling 0 - risk 1 = 2
 
 `ListBox.OnMouseMove` resolves the hovered row from `ItemIndexAt(y)` alone, so a pointer in the left or right Padding (or the border) hovers the row at that height and shows the hand cursor. It is worse than a cosmetic hover: `ClickRow` selects `_hoveredIndex`, so a click in the side Padding selects that row. The top and bottom Padding already hit no row (`ItemIndexAt` checks the box's y range); this adds the same x check against `LocalContentBox()`, the box the rows are painted in. Right-click targeting (`OnMouseDown`, `contextIndex = ItemIndexAt(y)`) is outside this item and unchanged.
@@ -3857,7 +3857,7 @@ git commit -m "fix(listbox): no row hover in side Padding"
 
 **Triage:** `CW-T25-2`
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 1 - spec 0 - coupling 1 - risk 0 = 2
 
 Precondition: Task 8 has already made `Textarea.PaintedArea()` always return `LocalContentBox()` (check: `rg -n "private Rectangle PaintedArea" src/Darkraise.Win32UI/Controls/Textarea.cs` shows no `IsVisualNode` test). If it has not, stop and report BLOCKED: this task's tests depend on it.
@@ -3954,7 +3954,7 @@ git commit -m "test(textarea): pin overflow and track in Padding"
 
 **Triage:** `CW-T28-1, CW-T26-1`
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 1 - spec 0 - coupling 0 - risk 0 = 1
 
 The summary test asserts that clearing `HeaderSummary` hides the text in a fresh paint, but not that the clear asked for a repaint, so a setter that repainted only on a non-null value would pass it. Separately, plan 2's `TheBoundAndFormatSetters_Repaint` theory was fault-checked for Min and Format but never for Max; Step 3 runs that check (no code change: `RefreshStepperBounds` only touches the stepper, so the counter on the field moves only through the setter's own `Invalidate()`).
@@ -4017,7 +4017,7 @@ git commit -m "test(collapsible): pin summary clear repaint"
 
 **Triage:** `CW-T30-1`
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 0 - spec 0 - coupling 0 - risk 0 = 0
 
 Since `75ac980d` (`refactor(treeview): tidy the drag-drop helpers`) `DrawDropIndicator` reads its width from `RowBounds`, so the separate reserve copy the followup named is gone; but no test checks the indicator's own width when the tree overflows (`RowBounds_LeavesTheScrollbarStrip_WhenTheTreeOverflows` checks the helper, and both indicator tests use a four-row tree that never overflows). A `DrawDropIndicator` that went back to `contentArea.Width` would pass every test today.
@@ -4086,7 +4086,7 @@ git commit -m "test(treeview): pin drop indicator scrollbar gap"
 
 **Triage:** `CW-T32-1, CW-T47-2, CW-T33-2`
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 1 - spec 0 - coupling 0 - risk 0 = 1
 
 Three test gaps whose behaviour already holds on master, each shown red against a deliberate one-line fault that is reverted before the commit (spec goal 3). `HighlightPainter.Merge` drops spans with a non-positive length and `Paint` clamps each span into the text, so a negative-length span, a span starting past the end and a span wholly before the text all paint the plain text only. `FuzzyMatcher`'s pre-scan (`IsSubsequence`) and its table compare the same `char.ToLowerInvariant` UTF-16 units, so a surrogate pair matches as its two units and a pair differing in its low unit is rejected. On a zero range (`Min == Max`) `RangeSlider.OnMouseDown` takes the coincident-thumb branch, where `ValueAt(p)` equals `_low`, so the press grabs and focuses the low thumb; the existing zero-range test never says which thumb it grabbed.
@@ -4178,7 +4178,7 @@ git commit -m "test(highlight): pin spans, surrogates, zero range"
 
 **Triage:** `CW-T36-1, CW-T36-2, CW-T34-2`
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 1 - spec 0 - coupling 0 - risk 0 = 1
 
 Test gaps whose behaviour holds on master, shown red against named faults. `HotkeyRecorder.Tick` commits the lone first chord once `now - _firstAt` reaches `SecondStrokeTimeout` (`HotkeyRecorder.cs:156` is a strict `<`), and `KeyDown` runs `Tick(now)` first, so a second stroke 1 ms before the timeout joins the sequence and one exactly at it does not. At the `HotkeyInput` level the late stroke's first key-down (the Ctrl) commits the first chord through that same `Tick`, so `Value` is set and `ValueChanged` is raised exactly once without any frame tick. `CommandPaletteSession.Finish` drops a result whose generation is stale (`:130`); the existing Dispose test checks only that a late success leaves no rows, and a late failure would otherwise replace `Status` with its message, which `Rows` alone cannot show.
@@ -4293,7 +4293,7 @@ git commit -m "test(hotkey): pin timeout edge and late results"
 
 **Triage:** `CW-T37-1, CW-T44-1, CW-T46-1`
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 1 - spec 0 - coupling 0 - risk 0 = 1
 
 Three test gaps whose behaviour holds on master. A non-dismissible drawer stops Escape at itself, but the test never says the key reached the focused control inside it first (`InputRouter.BubbleDialogKey` starts at the focused control when it lies inside the scope). `Breadcrumb.SlotInputsMatch` compares the items one by one by reference (`Breadcrumb.cs:173-177`), and no test replaces an item in place at an unchanged count, the one case only that loop catches. `SplitButton.ChevronTooltip` stores null as empty text (`SplitButton.cs:109`); the getter's own `?? ""` hides a fault there, so the test reads the tooltip itself (`Popover.Text` is a plain `string?` auto-property).
@@ -4381,7 +4381,7 @@ git commit -m "test(controls): pin drawer esc, crumb, chevron tip"
 
 **Triage:** `CW-T46-3`
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 0 - spec 0 - coupling 0 - risk 0 = 0
 
 `Every_FiresMultipleTimes` counts firings of a 50 ms `System.Threading.Timer` after a fixed 300 ms `Task.Delay` and was seen with fewer than two under full-suite load (closeout plan 2 Task 46 and its final review): the pool runs the callbacks late when it is saturated. The fix is the idiom `After_FiresOnlyOnce` and `Now_TriggersCallbackImmediately` already use in this file: wait for the event (the second firing) with a 30 s bound, so load can delay the test but not fail it. A Timing trait would only hide the test from the portable runs; it is not a wall-clock gate, so the trait does not fit. The flake cannot be reproduced on demand, so the red step is a deliberate fault that makes `Every` fire only once.
@@ -4450,7 +4450,7 @@ git commit -m "test(automation): wait for the second timer firing"
 
 **Triage:** `CW-T34-1, CW-T41-1, CW-T42-1, CW-T37-2`
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 2 - spec 0 - coupling 0 - risk 0 = 2
 
 Tidy only: no production behaviour and no assertion's meaning changes, committed on its own. `ThePlaceholderFollowsTheActiveSource` repeats `Open`'s whole body to add a second source; one helper taking extra sources removes the copy. The three `TallContentDialog(...).CardRectForTests(...)` sites never dispose the dialog, unlike every other `ModalDialog` local in the file. In `TextBox.cs` a three-line `//` rationale sits between `SwallowsEnterChar`'s `/// <summary>` and the member; it moves above the doc comment. `OpenDrawer` sets `window.IsVisualNode = true` with no reason given; the reason is the one `DrawerAnimationTests.OpenSheetWithTween` documents for the same line: opening re-attaches the drawer (Detach, then Add), Detach clears its visual-node flag, and `ContainerControl.Insert` keeps `OwnerWindow` only when the child or the parent is a visual node, so without the line the drawer pushes no focus scope. Step 1 confirms that before the comment says it.
@@ -4581,7 +4581,7 @@ git commit -m "refactor(tests): tidy palette helper and comments"
 
 **Triage:** `CR-30`
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 0 - spec 0 - coupling 0 - risk 1 = 1
 
 The same loophole as Task 10, on `NodeGraph`: `SelectedNodes` and `SelectedEdges` are the internal `List<GraphNode>` and `List<GraphEdge>` typed as read-only lists, so a caller can cast them back and add or remove items behind the graph's back (the `Selected` flags and every selection invariant `SelectNode` keeps would then disagree with the lists). Cached `ReadOnlyCollection` wrappers are handed out instead: live, so a consumer that kept the reference (the demo's properties panel reads `SelectedNodes[0]`) sees what it saw before, and allocated once. Internal code keeps using the lists.
@@ -4664,7 +4664,7 @@ git commit -m "fix(nodegraph): hand out the selection read-only"
 
 **Triage:** `CR-31`
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 1 - spec 0 - coupling 0 - risk 1 = 2
 
 The right-click branch of `ListBox.OnMouseDown` targets `ItemIndexAt(y)` alone, so a right press in the left or right Padding (or the border) selects the row at that height and opens its item menu. Under the plan's press rule a row is picked only on its painted geometry, so a right press beside the rows is a right press on no row: the empty-area menu answers it, as it does below the last row.
@@ -4759,7 +4759,7 @@ git commit -m "fix(listbox): right-click in Padding hits no row"
 
 **Triage:** `XP-151`
 
-**Implementer:** dr-superpowers:impl-sonnet-medium
+**Implementer:** dforge:impl-sonnet-medium
 **Evaluation:** files 1 - spec 0 - coupling 1 - risk 1 = 3
 
 The spec's acceptance: a 2,000-item ContextMenu opens without visible delay, and every row is reachable by wheel and keys. Two tests pin reachability over the whole list (a separator every fifty rows, so the heights vary); they pass on arrival, so each is shown red against a deliberate fault. The opening cost (sizing plus the first painted frame) is gated at 100 ms the way `FrameAnalysisTimingTests` gates spec section 8's budget: `Category=Timing`, skipped in Debug, alone in a `DisableParallelization` collection. Its remedy is decided here: the cost that grows with the menu is `MenuRendering.ContentWidth`, one DirectWrite layout per label, and a layout's width is its widest line, so the labels without a shortcut are measured as one layout per sub-arrow group, which gives the same width.
@@ -5029,7 +5029,7 @@ git commit -m "test(menu): pin 2,000-item reach and open budget"
 
 **Triage:** none (register close-out: spec section 13; closeout register rows 6, 11, 22 to 25, 30 and 31)
 
-**Implementer:** dr-superpowers:impl-sonnet-medium
+**Implementer:** dforge:impl-sonnet-medium
 **Evaluation:** files 2 - spec 0 - coupling 1 - risk 0 = 3
 
 How the commits are found: the script reads this plan file (the one file under `docs/superpowers/plans/` whose first line starts `# Closeout plan 6`), takes each task's `**Triage:**` line and its `git commit -m "<subject>"` line, and looks the subject up in `git log --format='%h %s' master..HEAD`. Each item ID is matched to the commit of the task whose `**Triage:**` line names it. Before it writes anything it checks that every item with code has a commit, and stops if one has none. Items closed without code carry their ruling text in the script, written from the code read on 2026-10-19. The probe (Task 1) and the live check (Task 7) are written from their record files. Each owed live check (C9) and the parked finding that names it gets the outcome closeout plan 4 recorded in `docs/superpowers/notes/2026-10-19-closeout-live-checks.md`, else the outcome Task 7 recorded in `.superpowers/tmp/menus-owed-checks.txt`; a check neither record holds, or one recorded as not run, is written as `done — closed by owner ruling 2026-10-19 without a live check`, with its reason. The script stops with a clear message if the register script is not at the path it names.
