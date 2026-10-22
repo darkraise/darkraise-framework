@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Runtime.Intrinsics;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 
@@ -127,15 +128,18 @@ internal static class SpatialTileRenderer
             gd = g.Data,
             bd = b.Data;
 
+        int count = w - 2 * inset;
+        var a = new float[count];
+        var b0 = new float[count];
+        bool vectorize = Vector256.IsHardwareAccelerated;
+
         if (dehaze is not null)
         {
             bool positive = s.Dehaze > 0;
             for (int j = inset; j < h - inset; j++)
-            for (int i = inset; i < w - inset; i++)
             {
-                int k = j * w + i;
-                dehaze.Sample(level, ox + i, oy + j, out float a, out float b0);
-                DehazeOp.Apply(ref rd[k], ref gd[k], ref bd[k], a, b0, coarse.Haze, positive);
+                dehaze.SampleRow(level, ox + inset, oy + j, count, a, b0, vectorize);
+                DehazeOp.ApplyRow(rd, gd, bd, j * w + inset, count, a, b0, coarse.Haze, positive, vectorize);
             }
             trace?.Invoke("dehaze");
         }
@@ -144,11 +148,11 @@ internal static class SpatialTileRenderer
         {
             float gain = ClarityOp.Gain(s.Clarity);
             for (int j = inset; j < h - inset; j++)
-            for (int i = inset; i < w - inset; i++)
             {
-                int k = j * w + i;
-                clarity.Sample(level, ox + i, oy + j, out float a, out float b0);
-                ClarityOp.Apply(ref rd[k], ref gd[k], ref bd[k], a, b0, gain);
+                clarity.SampleRow(level, ox + inset, oy + j, count, a, b0, vectorize);
+                int row = j * w + inset;
+                for (int i = 0; i < count; i++)
+                    ClarityOp.Apply(ref rd[row + i], ref gd[row + i], ref bd[row + i], a[i], b0[i], gain);
             }
             trace?.Invoke("clarity");
         }
