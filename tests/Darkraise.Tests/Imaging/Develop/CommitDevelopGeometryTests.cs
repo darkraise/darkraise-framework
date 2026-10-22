@@ -187,4 +187,21 @@ public sealed class CommitDevelopGeometryTests
         Assert.True(result.Succeeded, result.Failure?.Message ?? "the bake was refused");
         Assert.DoesNotContain(result.Warnings, w => w.Code == DevelopWarning.BaseLayerEditsDiscarded);
     }
+
+    [Theory]
+    [InlineData("crop")]
+    [InlineData("rotate-90")]
+    [InlineData("crop-straighten")]
+    public async Task PaintedPixels_MovedByAnEditorCommand_StayUnclaimed(string command)
+    {
+        using var h = DevelopTestHarness.TexturedDocument(512, 384);
+        await h.CommitDevelopAsync(DevelopParameters.Defaults);
+        await h.PaintOnTheBaseLayerAsync();
+        await h.Document.ExecuteAsync(DevelopFollowsGeometryTests.CommandFor(command), ct: Ct);
+
+        var (_, result) = await PreviewThenBakeAsync(h, ParametersFor("plain"));
+
+        Assert.True(result.Succeeded, result.Failure?.Message ?? "the bake was refused");
+        Assert.Contains(result.Warnings, w => w.Code == DevelopWarning.BaseLayerEditsDiscarded);
+    }
 }
