@@ -132,6 +132,13 @@ public class TextBox : Control, IFrameTickable
     internal bool TabMovesFocus(bool shift) => shift ? !WantsShiftTabKey : !WantsTabKey;
 
     /// <summary>
+    /// The EDIT holds OS keyboard focus while its field is focused, so the window procedure never sees Shift,
+    /// Ctrl or Alt go down; the subclass hands them over so the control under the pointer still hears them.
+    /// </summary>
+    internal static void NoteModifierKeyFromEdit(Window? window, uint msg, nint wParam, IntPtr lParam) =>
+        window?.NoteModifierKey(msg, (int)wParam, lParam);
+
+    /// <summary>
     /// The EDIT holds OS keyboard focus while its field is focused, so Alt reaches it rather than the window,
     /// and its default proc would turn the release into SC_KEYMENU. Alt goes to the window's router instead.
     /// Any other Alt+key is offered to the window's preview chords, and a claimed chord's WM_SYSCHAR swallowed;
@@ -171,6 +178,17 @@ public class TextBox : Control, IFrameTickable
 
     private static IntPtr EditSubclassProc(IntPtr hWnd, uint msg, nint wParam, IntPtr lParam)
     {
+        if (
+            (
+                msg
+                is NativeConstants.WM_KEYDOWN
+                    or NativeConstants.WM_KEYUP
+                    or NativeConstants.WM_SYSKEYDOWN
+                    or NativeConstants.WM_SYSKEYUP
+            ) && _editInstances.TryGetValue(hWnd, out var modifierOwner)
+        )
+            NoteModifierKeyFromEdit(modifierOwner.OwnerWindow ?? modifierOwner.FindOwnerWindow(), msg, wParam, lParam);
+
         if (msg is NativeConstants.WM_MOUSEWHEEL or NativeConstants.WM_MOUSEHWHEEL)
         {
             var parent = NativeMethods.GetParent(hWnd);
