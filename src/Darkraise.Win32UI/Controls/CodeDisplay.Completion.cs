@@ -706,6 +706,7 @@ public partial class CodeDisplay
         parenLine = -1;
         parenCol = -1;
         int depth = 0,
+            braces = 0,
             commas = 0,
             line = _caretLine,
             scanned = 0;
@@ -718,6 +719,21 @@ public partial class CodeDisplay
                 char c = s[i];
                 if (!IsCodePosition(line, i))
                     continue; // ignore parens/commas inside strings & comments
+                // A table constructor or block is one argument: its parens, commas and ';' belong to it, not the call.
+                if (c == '}')
+                {
+                    braces++;
+                    continue;
+                }
+                if (c == '{')
+                {
+                    if (braces == 0)
+                        return false; // the caret is inside the braces themselves
+                    braces--;
+                    continue;
+                }
+                if (braces > 0)
+                    continue;
                 if (c == ')')
                     depth++;
                 else if (c == '(')
@@ -732,7 +748,7 @@ public partial class CodeDisplay
                 }
                 else if (c == ',' && depth == 0)
                     commas++;
-                else if (c is ';' or '{' or '}')
+                else if (c == ';')
                     return false; // a statement boundary → the caret isn't inside a call
             }
             line--;
@@ -776,6 +792,10 @@ public partial class CodeDisplay
             Language = _language,
             FunctionName = func,
             ActiveParameter = activeParam,
+            LineCount = _document.LineCount,
+            GetLine = _document.GetLine,
+            CallLine = parenLine,
+            CallColumn = parenCol,
         };
         SignatureHelp? help = null;
         foreach (var provider in _signatureProviders)
