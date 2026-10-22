@@ -130,6 +130,42 @@ public sealed class GitEnvironmentTests
     }
 
     [Fact]
+    public void Isolated_and_non_interactive_runs_drop_inherited_askpass_programs_unless_the_bridge_is_configured()
+    {
+        var isolated = Inherited();
+        var nonInteractive = Inherited();
+        var bridged = Inherited();
+        var unisolated = Inherited();
+        foreach (var environment in new[] { isolated, nonInteractive, bridged, unisolated })
+        {
+            environment["GIT_ASKPASS"] = @"C:\owner\askpass.exe";
+            environment["SSH_ASKPASS"] = @"C:\owner\git-askpass.exe";
+            environment["SSH_ASKPASS_REQUIRE"] = "prefer";
+        }
+        var bridge = new GitRunnerOptions
+        {
+            Isolation = new GitIsolation(UnusedHome),
+            AskpassExecutable = @"C:\Apps\Host.exe",
+            AskpassPipeName = "pipe-123",
+        };
+
+        GitEnvironment.Apply(isolated, new GitRunnerOptions { Isolation = new GitIsolation(UnusedHome) }, isRead: true, "op-1");
+        GitEnvironment.Apply(nonInteractive, new GitRunnerOptions { NonInteractive = true }, isRead: true, "op-4");
+        GitEnvironment.Apply(bridged, bridge, isRead: true, "op-2");
+        GitEnvironment.Apply(unisolated, new GitRunnerOptions(), isRead: true, "op-3");
+
+        foreach (var name in new[] { "GIT_ASKPASS", "SSH_ASKPASS", "SSH_ASKPASS_REQUIRE" })
+        {
+            Assert.False(isolated.ContainsKey(name), name);
+            Assert.False(nonInteractive.ContainsKey(name), "non-interactive " + name);
+        }
+        Assert.Equal(@"C:\Apps\Host.exe", bridged["GIT_ASKPASS"]);
+        Assert.Equal(@"C:\Apps\Host.exe", bridged["SSH_ASKPASS"]);
+        Assert.Equal("force", bridged["SSH_ASKPASS_REQUIRE"]);
+        Assert.Equal(@"C:\owner\git-askpass.exe", unisolated["SSH_ASKPASS"]);
+    }
+
+    [Fact]
     public void BuildArguments_prefixes_the_baseline_flags_for_reads()
     {
         var arguments = GitEnvironment.BuildArguments(["status"], isRead: true, isolation: null);

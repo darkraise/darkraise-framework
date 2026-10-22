@@ -21,6 +21,10 @@ public static class GitEnvironment
         "LANGUAGE",
     ];
 
+    // Prompt programs a process inherits. git falls back to them for HTTP credentials before it honours
+    // GIT_TERMINAL_PROMPT, and Git for Windows' login shell exports SSH_ASKPASS as Credential Manager's dialog.
+    internal static readonly string[] InheritedPromptVariables = ["GIT_ASKPASS", "SSH_ASKPASS", "SSH_ASKPASS_REQUIRE"];
+
     internal static void Apply(
         IDictionary<string, string?> environment,
         GitRunnerOptions options,
@@ -64,6 +68,14 @@ public static class GitEnvironment
             environment["SSH_ASKPASS_REQUIRE"] = "force";
             environment["DISPLAY"] = "1";
             environment[AskpassPipeVariable] = options.AskpassPipeName;
+        }
+        else if (options.Isolation is not null || options.NonInteractive)
+        {
+            // An isolated run reaches none of the owner's prompts, as it reads none of the owner's config, and a
+            // non-interactive run must open no dialog: an inherited askpass would answer, or stall on a dialog, where
+            // the run expects "terminal prompts disabled".
+            foreach (var name in InheritedPromptVariables)
+                environment.Remove(name);
         }
 
         if (bridge is not null)
