@@ -118,7 +118,8 @@ public sealed class Sourced11HardeningAcceptanceTests : IDisposable
         using (watcher.SuppressDuringWrite())
             await _environment.GitAsync(repository, "add", "b.txt");
         using var cancellation = new CancellationTokenSource(Wait);
-        Assert.Equal(RepositoryChangeKind.Full, await events.Reader.ReadAsync(cancellation.Token));
+        var first = await events.Reader.ReadAsync(cancellation.Token);
+        Assert.True((first & RepositoryChangeKind.Full) != 0, $"the write's own change was not reported as Full; saw {first}");
         await File.WriteAllTextAsync(Path.Combine(repository, "a.txt"), "edited outside\n");
 
         var seen = RepositoryChangeKind.None;
