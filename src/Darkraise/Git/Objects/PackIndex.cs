@@ -16,8 +16,9 @@ internal sealed class PackIndex
     private readonly int _largeOffsetsOffset;
     private readonly int _largeOffsetCount;
     private long[]? _sortedOffsets;
+    private readonly Lazy<PackReverseIndex?> _reverseIndex;
 
-    private PackIndex(byte[] data, int count, int largeOffsetCount)
+    private PackIndex(byte[] data, int count, int largeOffsetCount, string? reverseIndexPath)
     {
         _data = data;
         Count = count;
@@ -25,9 +26,17 @@ internal sealed class PackIndex
         _offsetsOffset = _crcOffset + count * 4;
         _largeOffsetsOffset = _offsetsOffset + count * 4;
         _largeOffsetCount = largeOffsetCount;
+        _reverseIndex = new Lazy<PackReverseIndex?>(() =>
+            reverseIndexPath is null ? null : PackReverseIndex.TryRead(reverseIndexPath, this)
+        );
     }
 
     public int Count { get; }
+
+    // True when git's .rev file for this pack exists and is valid; it is read on first use.
+    public bool HasReverseIndex => _reverseIndex.Value is not null;
+
+    internal bool HasSortedOffsetsForTest => _sortedOffsets is not null;
 
     public int LargeOffsetCount
     {
@@ -58,10 +67,12 @@ internal sealed class PackIndex
             throw new InvalidDataException($"Pack index '{path}' is too large.");
         var data = new byte[stream.Length];
         stream.ReadExactly(data);
-        return Parse(data, path);
+        return Parse(data, path, Path.ChangeExtension(path, ".rev"));
     }
 
-    public static PackIndex Parse(byte[] data, string path)
+    public static PackIndex Parse(byte[] data, string path) => Parse(data, path, reverseIndexPath: null);
+
+    internal static PackIndex Parse(byte[] data, string path, string? reverseIndexPath)
     {
         ArgumentNullException.ThrowIfNull(data);
 
@@ -95,7 +106,7 @@ internal sealed class PackIndex
         if (!checksum.SequenceEqual(data.AsSpan(data.Length - ObjectId.Length)))
             throw new InvalidDataException($"Pack index '{path}' fails its checksum.");
 
-        var index = new PackIndex(data, (int)count, (int)((data.Length - fixedLength) / 8));
+        var index = new PackIndex(data, (int)count, (int)((data.Length - fixedLength) / 8), reverseIndexPath);
         for (var i = 0; i < index.Count; i++)
         {
             var name = index.Name(i);
@@ -137,10 +148,14 @@ internal sealed class PackIndex
     }
 
     // The offset after the entry at offset: the next entry's, or dataEnd for the last. False when offset is not an
-    // entry this index lists. The sorted offsets are built once and published atomically, because an
-    // ObjectDatabase shares one index across sessions.
+    // entry this index lists. With git's .rev file the next entry is a binary search over pack order away; without
+    // one the sorted offsets are built once and published atomically, because an ObjectDatabase shares one index
+    // across sessions.
     public bool TryGetEntryEnd(long offset, long dataEnd, out long end)
     {
+        if (_reverseIndex.Value is { } reverse)
+            return TryGetEntryEnd(reverse, offset, dataEnd, out end);
+
         var sorted = _sortedOffsets;
         if (sorted is null)
         {
@@ -159,6 +174,29 @@ internal sealed class PackIndex
         }
         end = position + 1 < sorted.Length ? sorted[position + 1] : dataEnd;
         return true;
+    }
+
+    private bool TryGetEntryEnd(PackReverseIndex reverse, long offset, long dataEnd, out long end)
+    {
+        var low = 0;
+        var high = Count;
+        while (low < high)
+        {
+            var middle = (low + high) >>> 1;
+            var found = OffsetAt(reverse.Position(middle));
+            if (found == offset)
+            {
+                end = middle + 1 < Count ? OffsetAt(reverse.Position(middle + 1)) : dataEnd;
+                return true;
+            }
+            if (found < offset)
+                low = middle + 1;
+            else
+                high = middle;
+        }
+
+        end = 0;
+        return false;
     }
 
     public ReadOnlySpan<byte> Name(int index) => _data.AsSpan(NamesOffset + index * ObjectId.Length, ObjectId.Length);

@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Security.Cryptography;
 using Darkraise.Git.Execution;
@@ -160,6 +161,89 @@ public sealed class PackIndexTests : IDisposable
         // Moving the largest id into the 0xFF bucket keeps the order but contradicts the fanout table.
         Assert.Throws<InvalidDataException>(() => PackIndex.Parse(Rehash(Mutate(d => d[lastName] = 0xFF)), "bucket"));
         Assert.Equal(count, PackIndex.Parse(Rehash(Mutate(_ => { })), "rehashed").Count);
+    }
+
+    private static string ReverseIndexPath(string indexPath) => Path.ChangeExtension(indexPath, ".rev");
+
+    // One pack with a .rev file, which the test then deletes when reverseIndex is false.
+    private async Task<string> RepackedIndexAsync(bool reverseIndex)
+    {
+        var repository = await ObjectFixtures.CreateEditedFileRepositoryAsync(_environment, "repo", revisions: 20);
+        await _environment.GitAsync(repository, "-c", "pack.writeReverseIndex=true", "repack", "-adfq");
+        var indexPath = Assert.Single(ObjectFixtures.IndexPaths(repository));
+        Assert.True(File.Exists(ReverseIndexPath(indexPath)));
+        // git writes pack files read-only, which on Windows blocks deleting and overwriting them.
+        File.SetAttributes(ReverseIndexPath(indexPath), FileAttributes.Normal);
+        if (!reverseIndex)
+            File.Delete(ReverseIndexPath(indexPath));
+        return indexPath;
+    }
+
+    private static void AssertEntryEnds(PackFile pack)
+    {
+        var offsets = Enumerable.Range(0, pack.Index.Count).Select(pack.Index.OffsetAt).Order().ToArray();
+        for (var i = 0; i < offsets.Length; i++)
+        {
+            Assert.True(pack.Index.TryGetEntryEnd(offsets[i], pack.DataEnd, out var end));
+            Assert.Equal(i + 1 < offsets.Length ? offsets[i + 1] : pack.DataEnd, end);
+        }
+        Assert.False(pack.Index.TryGetEntryEnd(offsets[0] + 1, pack.DataEnd, out _));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Entry_ends_come_from_the_reverse_index_when_git_wrote_one(bool reverseIndex)
+    {
+        var indexPath = await RepackedIndexAsync(reverseIndex);
+        using var pack = PackFile.TryOpen(indexPath)!;
+
+        AssertEntryEnds(pack);
+
+        Assert.Equal(reverseIndex, pack.Index.HasReverseIndex);
+        Assert.Equal(!reverseIndex, pack.Index.HasSortedOffsetsForTest);
+    }
+
+    [Theory]
+    [InlineData("magic")]
+    [InlineData("version")]
+    [InlineData("hash")]
+    [InlineData("position")]
+    [InlineData("length")]
+    [InlineData("pack checksum")]
+    [InlineData("checksum")]
+    public async Task A_damaged_reverse_index_is_ignored(string field)
+    {
+        var indexPath = await RepackedIndexAsync(reverseIndex: true);
+        var valid = await File.ReadAllBytesAsync(ReverseIndexPath(indexPath));
+        var count = (valid.Length - 12 - 40) / 4;
+
+        byte[] Mutate(Action<byte[]> change)
+        {
+            var copy = (byte[])valid.Clone();
+            change(copy);
+            return copy;
+        }
+
+        // Every field but the trailing checksum is damaged with the checksum recomputed, so the field's own check fails.
+        var damaged = field switch
+        {
+            "magic" => Rehash(Mutate(d => d[0] = 0)),
+            "version" => Rehash(Mutate(d => d[7] = 2)),
+            "hash" => Rehash(Mutate(d => d[11] = 2)),
+            "position" => Rehash(Mutate(d => BinaryPrimitives.WriteUInt32BigEndian(d.AsSpan(12), (uint)count))),
+            "length" => Rehash([.. valid.AsSpan(0, valid.Length - 40), 0, 0, 0, 0, .. valid.AsSpan(valid.Length - 40)]),
+            "pack checksum" => Rehash(Mutate(d => d[^40] ^= 0x01)),
+            "checksum" => Mutate(d => d[^1] ^= 0x01),
+            _ => throw new ArgumentOutOfRangeException(nameof(field), field, null),
+        };
+        await File.WriteAllBytesAsync(ReverseIndexPath(indexPath), damaged);
+        using var pack = PackFile.TryOpen(indexPath)!;
+
+        AssertEntryEnds(pack);
+
+        Assert.False(pack.Index.HasReverseIndex);
+        Assert.True(pack.Index.HasSortedOffsetsForTest);
     }
 
     public void Dispose() => _environment.Dispose();
