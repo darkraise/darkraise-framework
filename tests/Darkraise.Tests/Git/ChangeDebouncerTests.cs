@@ -12,8 +12,8 @@ public sealed class ChangeDebouncerTests
     {
         private readonly Stopwatch _clock = Stopwatch.StartNew();
 
-        public Recorder(TimeSpan debounce) =>
-            Debouncer = new ChangeDebouncer(debounce, kinds => Reports.Add((kinds, _clock.Elapsed)));
+        public Recorder(TimeSpan debounce, TimeSpan? graceWindow = null) =>
+            Debouncer = new ChangeDebouncer(debounce, kinds => Reports.Add((kinds, _clock.Elapsed)), graceWindow);
 
         public ChangeDebouncer Debouncer { get; }
 
@@ -29,6 +29,76 @@ public sealed class ChangeDebouncerTests
             Assert.False(Reports.TryTake(out var report, period), $"unexpected report {report.Kinds}");
 
         public void Dispose() => Debouncer.Dispose();
+    }
+
+    // Far longer than any test step, so "inside the window" never depends on scheduling.
+    private static readonly TimeSpan LongGrace = TimeSpan.FromSeconds(30);
+
+    [Fact]
+    public void A_late_notice_of_kinds_the_write_produced_folds_into_its_full_change()
+    {
+        using var recorder = new Recorder(TimeSpan.FromMilliseconds(50), LongGrace);
+        var suppression = recorder.Debouncer.Suppress();
+        recorder.Debouncer.Add(RepositoryChangeKind.Index | RepositoryChangeKind.Refs);
+
+        suppression.Dispose();
+        recorder.Debouncer.Add(RepositoryChangeKind.Index);
+
+        Assert.Equal(RepositoryChangeKind.Full, recorder.Next());
+        recorder.Debouncer.Add(RepositoryChangeKind.Refs);
+        recorder.Debouncer.Add(RepositoryChangeKind.Index | RepositoryChangeKind.Refs);
+        recorder.AssertQuiet(TimeSpan.FromMilliseconds(300));
+    }
+
+    [Fact]
+    public void An_outside_work_tree_edit_after_an_index_only_write_is_reported()
+    {
+        using var recorder = new Recorder(TimeSpan.FromMilliseconds(50), LongGrace);
+        var suppression = recorder.Debouncer.Suppress();
+        recorder.Debouncer.Add(RepositoryChangeKind.Index);
+        suppression.Dispose();
+        Assert.Equal(RepositoryChangeKind.Full, recorder.Next());
+
+        recorder.Debouncer.Add(RepositoryChangeKind.WorkingTree);
+        var outside = recorder.Next();
+        recorder.Debouncer.Add(RepositoryChangeKind.Index | RepositoryChangeKind.WorkingTree);
+        var mixed = recorder.Next();
+
+        Assert.Equal(RepositoryChangeKind.WorkingTree, outside);
+        Assert.Equal(RepositoryChangeKind.Index | RepositoryChangeKind.WorkingTree, mixed);
+    }
+
+    [Fact]
+    public void After_the_grace_window_a_kind_the_write_produced_is_reported_again()
+    {
+        using var recorder = new Recorder(TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(100));
+        var suppression = recorder.Debouncer.Suppress();
+        recorder.Debouncer.Add(RepositoryChangeKind.Index);
+        suppression.Dispose();
+        Assert.Equal(RepositoryChangeKind.Full, recorder.Next());
+        Thread.Sleep(300);
+
+        recorder.Debouncer.Add(RepositoryChangeKind.Index);
+
+        Assert.Equal(RepositoryChangeKind.Index, recorder.Next());
+    }
+
+    [Fact]
+    public void A_new_write_starts_its_own_record_of_kinds()
+    {
+        using var recorder = new Recorder(TimeSpan.FromMilliseconds(50), LongGrace);
+        var first = recorder.Debouncer.Suppress();
+        recorder.Debouncer.Add(RepositoryChangeKind.Refs);
+        first.Dispose();
+        Assert.Equal(RepositoryChangeKind.Full, recorder.Next());
+        var second = recorder.Debouncer.Suppress();
+        recorder.Debouncer.Add(RepositoryChangeKind.Index);
+        second.Dispose();
+        Assert.Equal(RepositoryChangeKind.Full, recorder.Next());
+
+        recorder.Debouncer.Add(RepositoryChangeKind.Refs);
+
+        Assert.Equal(RepositoryChangeKind.Refs, recorder.Next());
     }
 
     [Fact]
