@@ -152,7 +152,7 @@ public sealed class GitSigningTests : IDisposable
     public async Task Requests_are_checked_before_git_runs()
     {
         var repository = await _environment.InitRepositoryAsync("repo");
-        await _environment.CommitFileAsync(repository, "a.txt", "a\n", "first");
+        var first = await _environment.CommitFileAsync(repository, "a.txt", "a\n", "first");
         var layout = await LayoutAsync(repository);
 
         Assert.Empty(await GitSigning.ReadAsync(_environment.Runner, layout, []));
@@ -160,6 +160,7 @@ public sealed class GitSigningTests : IDisposable
         await Assert.ThrowsAsync<ArgumentException>(() => GitSigning.ReadAsync(_environment.Runner, layout, ["a b"]));
         await Assert.ThrowsAsync<ArgumentException>(() => GitSigning.ReadAsync(_environment.Runner, layout, ["HEAD"]));
         await Assert.ThrowsAsync<ArgumentException>(() => GitSigning.ReadAsync(_environment.Runner, layout, ["^HEAD"]));
+        await Assert.ThrowsAsync<ArgumentException>(() => GitSigning.ReadAsync(_environment.Runner, layout, [first[..7]]));
         await Assert.ThrowsAsync<GitCommandException>(() =>
             GitSigning.ReadAsync(_environment.Runner, layout, ["0123456789012345678901234567890123456789"])
         );

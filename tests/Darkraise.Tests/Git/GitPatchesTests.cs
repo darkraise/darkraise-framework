@@ -83,6 +83,9 @@ public sealed class GitPatchesTests : IDisposable
         await Assert.ThrowsAsync<ArgumentException>(() =>
             GitPatches.FormatAsync(_environment.Runner, layout, [side + ".." + merge], output)
         );
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            GitPatches.FormatAsync(_environment.Runner, layout, [side[..7]], output)
+        );
     }
 
     // main holds f.txt "a b c"; patch changes b to B on a side branch. With conflicting, main changes b to X first.
