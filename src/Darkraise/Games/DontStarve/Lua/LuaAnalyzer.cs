@@ -15,9 +15,11 @@ public sealed class LuaFileAnalysis
         Dictionary<string, LuaValue> globals,
         List<ClassValue> classes,
         List<CallSite> callSites,
-        LuaHarvest harvest
+        LuaHarvest harvest,
+        List<TopLevelMark> topLevel
     )
     {
+        TopLevel = topLevel;
         ModulePath = modulePath;
         ErrorCount = errorCount;
         ModImports = modImports;
@@ -54,6 +56,9 @@ public sealed class LuaFileAnalysis
     internal List<CallSite> CallSites { get; }
 
     internal LuaHarvest Harvest { get; }
+
+    /// <summary>The chunk's scope after each top-level statement, in order; empty for a corpus analysis.</summary>
+    internal List<TopLevelMark> TopLevel { get; }
 }
 
 public static class LuaAnalyzer
