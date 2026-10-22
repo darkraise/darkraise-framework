@@ -90,6 +90,8 @@ public sealed class ObjectReadSession : IDisposable
 
     private byte[]? _run;
 
+    internal bool HasReadRunForTest => _run is not null;
+
     private readonly record struct Located(int Index, PackFile Pack, long Offset, long End);
 
     // Reads the objects in pack order rather than the order given, so neighbouring entries share one read, and
