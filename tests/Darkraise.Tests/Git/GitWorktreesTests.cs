@@ -271,6 +271,21 @@ public sealed class GitWorktreesTests : IDisposable
     }
 
     [Fact]
+    public async Task A_worktree_folder_with_an_at_sign_still_has_its_reflog_name()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        var first = await _environment.CommitFileAsync(repository, "a.txt", "1\n", "first");
+        var layout = await LayoutAsync(repository);
+        var work = Sibling(layout, "repo@v1");
+        Assert.True((await GitWorktrees.AddAsync(_environment.Runner, layout, work, null, null, false)).Success);
+        Assert.True(Directory.Exists(Path.Combine(layout.CommonDir, "worktrees", "repo@v1")));
+        await _environment.CommitFileAsync(work, "w.txt", "w\n", "detached work");
+        await _environment.GitAsync(work, "switch", "-q", "--detach", first);
+
+        Assert.True(await GitWorktrees.HasUnreachableHeadAsync(_environment.Runner, layout, work));
+    }
+
+    [Fact]
     public async Task A_reflog_commit_gc_already_removed_is_ignored()
     {
         var repository = await _environment.InitRepositoryAsync("repo");
