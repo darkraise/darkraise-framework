@@ -26,4 +26,6 @@ public sealed class ObjectDatabase
     public ObjectReadSession OpenSession() => new(this, DefaultDeltaBaseCacheLimit);
 
     internal ObjectReadSession OpenSession(long deltaBaseCacheLimit) => new(this, deltaBaseCacheLimit);
+
+    internal ObjectReadSession OpenSession(DeltaBaseCache cache) => new(this, cache);
 }
