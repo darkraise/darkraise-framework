@@ -17,21 +17,32 @@ public sealed class ImageFinderWindowDesktopTests : IDisposable
 
     static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    // The window paints on its own thread; wait until the button is drawn over the white client.
+    // The window paints on its own thread, and until it has, the screen shows whatever lies behind it there (another
+    // window, a desktop icon's label): wait until the button's face shows and two captures in a row agree.
     static ImageData DrawnButton(WindowHandle window)
     {
+        var colorRef = GetSysColor(COLOR_BTNFACE);
+        var face = ((colorRef & 0xFF) << 16) | (colorRef & 0xFF00) | ((colorRef >> 16) & 0xFF);
         var deadline = Environment.TickCount64 + 5000;
+        ImageData? previous = null;
         while (true)
         {
             var image = ScreenCapture.CaptureWindow(window, Button);
-            if (
-                image.Pixels.Any(pixel => (pixel & 0xFFFFFF) != MsaaTestWindow.BackgroundRgb)
-                || Environment.TickCount64 > deadline
-            )
+            var drawn =
+                previous is not null
+                && previous.Pixels.SequenceEqual(image.Pixels)
+                && image.Pixels.Any(pixel => (pixel & 0xFFFFFF) == face);
+            if (drawn || Environment.TickCount64 > deadline)
                 return image;
+            previous = image;
             Thread.Sleep(50);
         }
     }
+
+    const int COLOR_BTNFACE = 15;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern uint GetSysColor(int index);
 
     [Fact]
     public void TheWindowSearches_ReportTheMatchInScreenCoordinates()
