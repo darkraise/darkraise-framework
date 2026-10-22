@@ -8,5 +8,5 @@ Left open by the whole-branch review; none blocks the merge.
 - No report is made when the one-second limit releases the hold.
 - A stalled `Replay` (`SendInput` blocked) holds keys with no deadline during a drain, and `_draining` is not cleared in a `finally`.
 - The one-key drain assumes `SendInput` returns after the hook has seen the injected key; verify by hand (type a trigger, then a second trigger plus a key during the first expansion).
-- The stale-expansion count after an overrun and the `LLKHF_INJECTED` mapping have no unit test; the manual check covers them.
+- The stale-expansion count after an overrun and the `LLKHF_INJECTED` mapping have no unit test, and no manual check has been run for them (as of 2026-10-23), nor for the one-key drain above.
 - Spec items 4 and 7 still describe the batch drain and the unconditional `ReleaseHeld`; update them to the one-key drain and the early return when another drain runs.
