@@ -158,6 +158,23 @@ public sealed class AskpassServerTests
     }
 
     [Fact]
+    public async Task A_negative_connect_timeout_fails_the_helper_instead_of_throwing()
+    {
+        using var output = new MemoryStream();
+
+        var exitCode = await AskpassClient.RunAsync(
+            ["Username: "],
+            $"dr-askpass-none-{Guid.NewGuid().ToString("N")[..16]}",
+            "op",
+            output,
+            TimeSpan.FromSeconds(-5),
+            Response
+        );
+
+        Assert.Equal(1, exitCode);
+    }
+
+    [Fact]
     public async Task Each_server_answers_on_its_own_pipe()
     {
         await using var first = new AskpassServer(new ScriptedPrompt((_, _) => Task.FromResult<string?>("first")));
