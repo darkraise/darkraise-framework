@@ -296,6 +296,21 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void SaveFailed_IsNotRaisedForASuccessfulSave()
+    {
+        var path = PathFor("settings.json");
+        var store = new SettingsStore(new SettingsOptions { FilePath = path });
+        store.Section<Prefs>().Settings.Name = "ok";
+        var raised = 0;
+        store.SaveFailed += (_, _) => raised++;
+
+        store.Save();
+
+        Assert.Equal(0, raised);
+        Assert.True(File.Exists(path));
+    }
+
+    [Fact]
     public void SaveFailed_IsRaisedInsideTheMarshal()
     {
         var inMarshal = false;
