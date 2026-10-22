@@ -1,5 +1,6 @@
 using System.Runtime.Intrinsics;
 using System.Runtime.Intrinsics.X86;
+using Darkraise.Imaging.Color;
 
 namespace Darkraise.Imaging.Develop;
 
@@ -92,6 +93,44 @@ internal static class ColorRows
         v.CopyTo(lanes);
         for (int k = 0; k < Lanes; k++)
             lanes[k] = f(lanes[k]);
+        return Vector256.Create((ReadOnlySpan<float>)lanes);
+    }
+
+    // Pure functions of a constant, evaluated once: the flat-white develop.scrub frame sits at exactly 1.0,
+    // so without these every one of its lanes would pay a Pow.
+    private static readonly float DecodeOfOne = Srgb.Decode(1f);
+    private static readonly float EncodeOfOne = Srgb.Encode(1f);
+
+    internal static Vector256<float> Decode(Vector256<float> e) =>
+        Transfer(e, SrgbTransfer.DecodeTable, SrgbTransfer.DecodeSize, DecodeOfOne, Srgb.Decode);
+
+    internal static Vector256<float> Encode(Vector256<float> l) =>
+        Transfer(l, SrgbTransfer.EncodeTable, SrgbTransfer.EncodeSize, EncodeOfOne, Srgb.Encode);
+
+    // SrgbTransfer.Decode and Encode lane by lane: +0 at or below 0, the exact curve at or above 1, and the
+    // table lerp between, NaN included (its i is 0, as the scalar (int)NaN is, and the lerp stays NaN). The
+    // gather index is clamped so the out-of-range lanes read inside the table; their lerp is discarded.
+    private static Vector256<float> Transfer(Vector256<float> v, float[] table, int size, float atOne, Func<float, float> exact)
+    {
+        var x = v * Vector256.Create((float)size);
+        var i = Vector256.ConvertToInt32(x);
+        var at = Vector256.Min(Vector256.Max(i, Vector256<int>.Zero), Vector256.Create(size - 1));
+        var t0 = Gather(table, at);
+        var t1 = Gather(table, at + Vector256<int>.One);
+        var result = t0 + (t1 - t0) * (x - Vector256.ConvertToSingle(i));
+        result = Vector256.ConditionalSelect(Vector256.LessThanOrEqual(v, Vector256<float>.Zero), Vector256<float>.Zero, result);
+        uint tail = Vector256.GreaterThanOrEqual(v, Vector256.Create(1f)).ExtractMostSignificantBits();
+        if (tail == 0)
+            return result;
+        Span<float> lanes = stackalloc float[Lanes];
+        result.CopyTo(lanes);
+        for (int k = 0; k < Lanes; k++)
+        {
+            if ((tail & (1u << k)) == 0)
+                continue;
+            float value = v.GetElement(k);
+            lanes[k] = value == 1f ? atOne : exact(value);
+        }
         return Vector256.Create((ReadOnlySpan<float>)lanes);
     }
 }
