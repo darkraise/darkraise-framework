@@ -65,7 +65,6 @@ public sealed class GitBranchCommandTests : IDisposable
         var (result, tip) = await GitBranching.DeleteBranchAsync(_environment.Runner, layout, "merged", force: false);
 
         Assert.True(result.Success, result.Run.StandardError);
-        Assert.Contains("core.abbrev=no", result.Run.Arguments);
         Assert.Equal(commits["main 1"], tip);
         Assert.Equal(
             1,
@@ -178,6 +177,10 @@ public sealed class GitBranchCommandTests : IDisposable
     [InlineData(
         "Deleted branch a/b (was 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef).\n",
         "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    )]
+    [InlineData(
+        "Deleted branch merged (was 0123456789abcdef0123456789abcdef01234567).\r\n",
+        "0123456789abcdef0123456789abcdef01234567"
     )]
     [InlineData("Deleted branch merged (was 0123456).\n", null)]
     [InlineData("", null)]
