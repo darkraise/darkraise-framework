@@ -32,11 +32,15 @@ internal sealed class PackFile : IDisposable
     {
         PackPath = packPath;
         Index = index;
+        Checksum = Convert.ToHexString(index.PackChecksum);
         _handle = handle;
         _dataEnd = length - ObjectId.Length;
     }
 
     public string PackPath { get; }
+
+    // Two PackFile objects with the same checksum read byte-identical packs, so an offset means the same entry in both.
+    public string Checksum { get; }
 
     public PackIndex Index { get; }
 
