@@ -284,15 +284,15 @@ public sealed class CanvasCursorTests
         var options = new BrushOptionsViewModel { Size = 10 };
         var (canvas, _, _) = NewCanvas();
         using var owned = canvas;
-        var replaced = new KeyedTool(options);
-        canvas.ActiveTool = replaced;
-        canvas.ActiveTool = new DescribedTool { Described = ToolCursors.Crop };
+        canvas.ActiveTool = new KeyedTool(options);
+        var current = new KeyedTool();
+        canvas.ActiveTool = current;
         canvas.RefreshCursor();
-        int asked = replaced.CursorForCalls;
+        int asked = current.CursorForCalls;
 
         options.Size = 80;
 
-        Assert.Equal(asked, replaced.CursorForCalls);
+        Assert.Equal(asked, current.CursorForCalls);
     }
 
     [Fact]
