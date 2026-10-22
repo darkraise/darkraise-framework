@@ -249,6 +249,38 @@ public sealed class CompiledDevelopPlanRowTests
     public void BackRow_IsBack_WithTheVignette(string plan, int n, bool masked) =>
         BackRowIsBack(BackPlan(plan), n, finiteOnly: false, mask: masked ? Mask(n, n) : null);
 
+    // 8-bit input is divided by 255, and x / 255f differs from x * (1f / 255f) in the last bit for half the byte
+    // values. A last-bit difference reaches the output byte only where the result sits on a rounding boundary,
+    // so the exposure sweep gives every byte value many chances to land on one.
+    [Fact]
+    public void ProcessRow_8Bit_IsThePerPixelLoop_ForEveryByteValueAcrossExposures()
+    {
+        var source = new byte[256 * 4];
+        for (int i = 0; i < 256; i++)
+        {
+            source[i * 4] = (byte)i;
+            source[i * 4 + 1] = (byte)(i + 85);
+            source[i * 4 + 2] = (byte)(i + 170);
+            source[i * 4 + 3] = 255;
+        }
+        var expected = new byte[source.Length];
+        var actual = new byte[source.Length];
+        for (int step = -100; step <= 100; step++)
+        {
+            var plan = CompiledDevelopPlan.Compile(
+                DevelopParameters.Defaults with
+                {
+                    Tone = DevelopParameters.Defaults.Tone with { ExposureEv = step * 0.05 },
+                },
+                PixelDepth.Unorm8,
+                Matrix3.SRgbToXyz
+            );
+            plan.ProcessRowReferenceForTests(source, expected);
+            plan.ProcessRow(source, actual);
+            Assert.True(expected.AsSpan().SequenceEqual(actual), $"exposure {step * 0.05}");
+        }
+    }
+
     public static TheoryData<string, int, int, bool> ProcessRowCases()
     {
         var data = new TheoryData<string, int, int, bool>();
