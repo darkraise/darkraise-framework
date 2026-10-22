@@ -26,7 +26,8 @@ public static class DstIndexBuilder
                 errorFiles.Add(file.ModulePath);
             analyses.Add(analysis);
         }
-        return new Resolver(analyses, baseIndex).Build(errorFiles);
+        cancellationToken.ThrowIfCancellationRequested();
+        return new Resolver(analyses, baseIndex).Build(errorFiles, cancellationToken);
     }
 
     internal static IReadOnlyList<string> CallParameters(FunctionValue function) =>
@@ -88,7 +89,7 @@ public static class DstIndexBuilder
             );
         }
 
-        public DstApiIndex Build(List<string> errorFiles)
+        public DstApiIndex Build(List<string> errorFiles, CancellationToken cancellationToken)
         {
             var index = new DstApiIndex
             {
@@ -97,15 +98,24 @@ public static class DstIndexBuilder
                 ErrorFiles = errorFiles,
             };
             foreach (var (name, events) in _prefabEvents)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
                 index.Prefabs[name] = _expander.Expand(events);
+            }
             foreach (var (name, shape) in _prefabShapes)
                 index.Prefabs.TryAdd(name, shape);
             if (_playerEvents is not null)
                 index.Player = _expander.Expand(_playerEvents);
             foreach (var (key, function) in _functions)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
                 index.Functions[key] = Summarize(key, function);
+            }
             foreach (var analysis in _analyses)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
                 AddFile(index, analysis);
+            }
             var parts = index.AllEngineParts();
             parts.Add("entity");
             foreach (string objectName in index.EngineMethods.Keys.ToList())

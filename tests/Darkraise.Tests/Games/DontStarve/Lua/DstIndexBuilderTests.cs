@@ -100,4 +100,12 @@ public class DstIndexBuilderTests
         Assert.Equal(new[] { "broken" }, index.ErrorFiles);
         Assert.Equal(2, index.FileCount);
     }
+
+    [Fact]
+    public void Build_StopsInTheResolvePhaseOnceCancelled()
+    {
+        using var cancel = new CancellationTokenSource();
+        cancel.Cancel();
+        Assert.ThrowsAny<OperationCanceledException>(() => DstIndexBuilder.Build([], cancellationToken: cancel.Token));
+    }
 }
