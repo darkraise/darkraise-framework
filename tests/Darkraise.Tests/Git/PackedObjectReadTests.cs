@@ -59,6 +59,163 @@ public sealed class PackedObjectReadTests : IDisposable
     }
 
     [Fact]
+    public async Task Sessions_sharing_a_delta_base_cache_keep_it_across_dispose()
+    {
+        var repository = await ObjectFixtures.CreateEditedFileRepositoryAsync(_environment, "repo", revisions: 40);
+        await _environment.GitAsync(repository, "repack", "-adfq", "--depth=50", "--window=250");
+        var database = await OpenAsync(repository);
+        var cache = new DeltaBaseCache(ObjectDatabase.DefaultDeltaBaseCacheLimit);
+        using (var first = database.OpenSession(cache))
+        {
+            await CatFileOracle.AssertMatchesGitAsync(
+                _environment,
+                repository,
+                sha => first.TryRead(sha, out var found) ? found : null
+            );
+            Assert.Same(cache, first.Cache);
+        }
+        Assert.True(cache.Count > 0);
+
+        using var second = database.OpenSession(cache);
+
+        await CatFileOracle.AssertMatchesGitAsync(
+            _environment,
+            repository,
+            sha => second.TryRead(sha, out var found) ? found : null
+        );
+        Assert.InRange(cache.Size, 1, cache.Limit);
+    }
+
+    [Fact]
+    public async Task A_session_that_owns_its_cache_clears_it_on_dispose()
+    {
+        var repository = await ObjectFixtures.CreateEditedFileRepositoryAsync(_environment, "repo", revisions: 40);
+        await _environment.GitAsync(repository, "repack", "-adfq", "--depth=50", "--window=250");
+        var session = (await OpenAsync(repository)).OpenSession();
+        await CatFileOracle.AssertMatchesGitAsync(
+            _environment,
+            repository,
+            sha => session.TryRead(sha, out var found) ? found : null
+        );
+        var cache = session.Cache;
+        Assert.True(cache.Count > 0);
+
+        session.Dispose();
+
+        Assert.Equal(0, cache.Count);
+    }
+
+    [Fact]
+    public async Task Sessions_of_one_database_share_a_parsed_pack_index()
+    {
+        var repository = await ObjectFixtures.CreateEditedFileRepositoryAsync(_environment, "repo", revisions: 2);
+        await _environment.GitAsync(repository, "repack", "-adfq");
+        var head = await _environment.GitAsync(repository, "rev-parse", "HEAD");
+        var database = await OpenAsync(repository);
+        PackIndex first;
+        using (var session = database.OpenSession())
+        {
+            Assert.True(session.TryRead(head, out _));
+            first = Assert.Single(session.Packs).Index;
+        }
+
+        using var again = database.OpenSession();
+        Assert.True(again.TryRead(head, out _));
+
+        Assert.Same(first, Assert.Single(again.Packs).Index);
+    }
+
+    [Fact]
+    public async Task An_entry_read_from_memory_matches_the_entry_read_from_the_file()
+    {
+        var repository = await ObjectFixtures.CreateEditedFileRepositoryAsync(_environment, "repo", revisions: 40);
+        await _environment.GitAsync(repository, "repack", "-adfq", "--depth=50", "--window=250");
+        using var pack = PackFile.TryOpen(Assert.Single(ObjectFixtures.IndexPaths(repository)))!;
+        var offsets = Enumerable.Range(0, pack.Index.Count).Select(pack.Index.OffsetAt).Order().ToArray();
+        var whole = new byte[pack.DataEnd - offsets[0]];
+        pack.ReadExactlyAt(offsets[0], whole);
+
+        for (var i = 0; i < offsets.Length; i++)
+        {
+            Assert.True(pack.Index.TryGetEntryEnd(offsets[i], pack.DataEnd, out var end));
+            Assert.Equal(i + 1 < offsets.Length ? offsets[i + 1] : pack.DataEnd, end);
+            var fromFile = pack.ReadHeader(offsets[i]);
+            var fromMemory = pack.ParseHeader(whole.AsSpan((int)(offsets[i] - offsets[0]), (int)(end - offsets[i])), offsets[i]);
+            Assert.Equal(fromFile with { BaseId = null }, fromMemory with { BaseId = null });
+            Assert.Equal(fromFile.BaseId, fromMemory.BaseId);
+            Assert.Equal(
+                pack.Inflate(fromFile.DataOffset, fromFile.Size),
+                pack.Inflate(
+                    whole,
+                    (int)(fromMemory.DataOffset - offsets[0]),
+                    (int)(end - fromMemory.DataOffset),
+                    fromMemory.DataOffset,
+                    fromMemory.Size
+                )
+            );
+        }
+        Assert.False(pack.Index.TryGetEntryEnd(offsets[0] + 1, pack.DataEnd, out _));
+    }
+
+    [Fact]
+    public async Task Reading_many_objects_at_once_matches_reading_each_alone()
+    {
+        var repository = await ObjectFixtures.CreateEditedFileRepositoryAsync(_environment, "repo", revisions: 40);
+        await _environment.GitAsync(repository, "repack", "-adfq", "--depth=50", "--window=250");
+        var loose = await _environment.CommitFileAsync(repository, "loose.txt", "loose", "loose");
+        var listing = await _environment.GitAsync(repository, "cat-file", "--batch-all-objects", "--batch-check=%(objectname)");
+        var shas = listing.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Contains(loose, shas);
+        var absent = new string('0', ObjectId.HexLength);
+        string[] requested = [.. shas, absent];
+        new Random(3).Shuffle(requested);
+        var database = await OpenAsync(repository);
+        using var many = database.OpenSession();
+        using var single = database.OpenSession();
+
+        var objects = many.TryReadMany(requested);
+
+        Assert.Equal(requested.Length, objects.Length);
+        for (var i = 0; i < requested.Length; i++)
+        {
+            if (requested[i] == absent)
+            {
+                Assert.Null(objects[i]);
+                continue;
+            }
+            Assert.True(single.TryRead(requested[i], out var expected));
+            var actual = Assert.IsType<GitObject>(objects[i]);
+            Assert.Equal(expected.Type, actual.Type);
+            Assert.True(expected.Content.Span.SequenceEqual(actual.Content.Span));
+        }
+    }
+
+    [Fact]
+    public async Task Reading_many_caches_a_full_delta_base()
+    {
+        var repository = await ObjectFixtures.CreateEditedFileRepositoryAsync(_environment, "repo", revisions: 40);
+        await _environment.GitAsync(repository, "repack", "-adfq", "--depth=50", "--window=250");
+        var database = await OpenAsync(repository);
+        using var probe = database.OpenSession();
+        Assert.True(probe.TryRead(await _environment.GitAsync(repository, "rev-parse", "HEAD"), out _));
+        var pack = Assert.Single(probe.Packs);
+        var entry = -1;
+        PackEntryHeader header = default!;
+        for (var i = 0; i < pack.Index.Count && entry < 0; i++)
+        {
+            header = pack.ReadHeader(pack.Index.OffsetAt(i));
+            if (header.Kind == PackEntryKind.OffsetDelta && !pack.ReadHeader(header.BaseOffset).IsDelta)
+                entry = i;
+        }
+        Assert.True(entry >= 0);
+        using var fresh = database.OpenSession();
+
+        Assert.NotNull(Assert.Single(fresh.TryReadMany([ObjectId.ToHex(pack.Index.Name(entry))])));
+
+        Assert.True(fresh.Cache.TryGet(Assert.Single(fresh.Packs), header.BaseOffset, out _, out _));
+    }
+
+    [Fact]
     public async Task Reference_delta_chains_match_git()
     {
         var repository = await ObjectFixtures.CreateEditedFileRepositoryAsync(_environment, "repo", revisions: 120);

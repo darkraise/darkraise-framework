@@ -85,5 +85,36 @@ public sealed class GitHistoryEnvironmentTests : IDisposable
         );
     }
 
+    [Fact]
+    public async Task Replace_refs_stay_on_git_when_git_is_told_to_ignore_them()
+    {
+        var repository = await _environment.InitRepositoryAsync("replaced");
+        var one = await _environment.CommitFileAsync(repository, "a.txt", "1", "one");
+        await _environment.CommitFileAsync(repository, "a.txt", "2", "two");
+        var three = await _environment.CommitFileAsync(repository, "a.txt", "3", "three");
+        await _environment.GitAsync(repository, "replace", one, three);
+        var layout = await CrossCheckHarness.LayoutAsync(_environment, repository);
+        var query = new LogQuery(["HEAD"]);
+        var replaced = await CrossCheckHarness.GitRecordsAsync(_environment.Runner, layout, query);
+
+        await WithVariableAsync(
+            "GIT_NO_REPLACE_OBJECTS",
+            "1",
+            async () =>
+            {
+                Assert.Equal(LogSource.Git, GitHistory.Resolve(layout, query, LogSource.Managed));
+                var expected = await CrossCheckHarness.GitRecordsAsync(_environment.Runner, layout, query);
+                // git now ignores the replacement, so it reports the original history.
+                Assert.NotEqual(replaced, expected);
+
+                var records = new List<string>();
+                await foreach (var commit in GitHistory.ReadAsync(_environment.Runner, layout, query))
+                    records.Add(CrossCheckHarness.FormatRecord(commit));
+
+                CrossCheckHarness.AssertSameRecords(expected, records);
+            }
+        );
+    }
+
     public void Dispose() => _environment.Dispose();
 }

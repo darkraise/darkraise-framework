@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using Darkraise.Git.Objects;
 
@@ -38,6 +39,17 @@ public sealed class GitObjectTests : IDisposable
         ObjectId.Verify(id, GitObjectType.Blob, "hello\n"u8);
         Assert.Throws<InvalidDataException>(() => ObjectId.Verify(id, GitObjectType.Tree, "hello\n"u8));
         Assert.Throws<InvalidDataException>(() => ObjectId.Verify(id, GitObjectType.Blob, "hello!"u8));
+    }
+
+    [Fact]
+    public void A_reused_hash_verifies_each_object_on_its_own()
+    {
+        var id = ObjectId.Parse("ce013625030ba8dba906f756967f9e9ca394464a");
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA1);
+
+        ObjectId.Verify(hash, id, GitObjectType.Blob, "hello\n"u8);
+        Assert.Throws<InvalidDataException>(() => ObjectId.Verify(hash, id, GitObjectType.Blob, "hello!"u8));
+        ObjectId.Verify(hash, id, GitObjectType.Blob, "hello\n"u8);
     }
 
     [Fact]
