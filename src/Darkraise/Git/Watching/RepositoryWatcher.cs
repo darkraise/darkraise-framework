@@ -111,6 +111,16 @@ public sealed class RepositoryWatcher : IDisposable
 
     internal void OverflowForTest() => _debouncer.Add(RepositoryChangeKind.Full);
 
+    internal void TerminalErrorForTest(string root)
+    {
+        FileSystemWatcher failed;
+        lock (_gate)
+            failed = _watchers.Single(watcher => watcher.Path == root);
+        // FileSystemWatcher stops raising events after any error but a buffer overflow.
+        failed.EnableRaisingEvents = false;
+        OnError(root, failed, new IOException("simulated terminal watcher error"));
+    }
+
     private FileSystemWatcher CreateWatcher(string root)
     {
         var watcher = new FileSystemWatcher(root)
@@ -132,13 +142,52 @@ public sealed class RepositoryWatcher : IDisposable
             OnPath(e.OldFullPath);
             OnPath(e.FullPath);
         };
-        // A buffer overflow loses events, so everything must be re-read.
-        watcher.Error += (_, _) => _debouncer.Add(RepositoryChangeKind.Full);
+        watcher.Error += (_, e) => OnError(root, watcher, e.GetException());
         watcher.EnableRaisingEvents = true;
         return watcher;
     }
 
     private void OnPath(string fullPath) => _debouncer.Add(RepositoryChangeClassifier.Classify(_layout, fullPath));
+
+    // A buffer overflow loses events, so everything must be re-read. Any other error has also stopped the
+    // watcher for good, so that root gets a new one before the refresh is asked for. The restart disposes the
+    // failed watcher, so it runs on the thread pool rather than inside that watcher's own callback.
+    private void OnError(string root, FileSystemWatcher failed, Exception exception)
+    {
+        if (exception is InternalBufferOverflowException)
+        {
+            _debouncer.Add(RepositoryChangeKind.Full);
+            return;
+        }
+        ThreadPool.QueueUserWorkItem(_ =>
+        {
+            if (Restart(root, failed))
+                _debouncer.Add(RepositoryChangeKind.Full);
+        });
+    }
+
+    private bool Restart(string root, FileSystemWatcher failed)
+    {
+        lock (_gate)
+        {
+            var index = _watchers.IndexOf(failed);
+            if (_disposed || index < 0)
+                return false;
+            failed.Dispose();
+            try
+            {
+                _watchers[index] = CreateWatcher(root);
+            }
+            catch (Exception exception)
+            {
+                // This runs on a thread-pool thread, where an escaping exception would end the process. A root
+                // that cannot be watched again (the repository was deleted, the share dropped) stays unwatched.
+                _watchers.RemoveAt(index);
+                Trace.TraceWarning($"RepositoryWatcher: could not restart the watcher for {root}: {exception}");
+            }
+            return true;
+        }
+    }
 
     // Network locations cannot report work-tree edits cheaply, so every poll asks for a status refresh too.
     private void Poll()
