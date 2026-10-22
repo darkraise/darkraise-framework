@@ -234,6 +234,91 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.NotEmpty(logger.Warnings);
     }
 
+    // The parent path is a FILE, so Directory.CreateDirectory throws IOException on every save.
+    private SettingsStore BlockedStore(RecordingLogger? logger = null, Action<Action>? marshal = null)
+    {
+        var blocker = PathFor("blocker");
+        File.WriteAllText(blocker, "x");
+        var store = new SettingsStore(
+            new SettingsOptions { FilePath = Path.Combine(blocker, "settings.json"), Marshal = marshal },
+            logger
+        );
+        store.Section<Prefs>().Settings.Name = "y";
+        return store;
+    }
+
+    [Fact]
+    public async Task SaveFailed_IsRaisedOnTheSavingThread_AfterTheLockIsReleased()
+    {
+        var store = BlockedStore();
+        var raised = new List<(int Thread, SettingsSaveFailedEventArgs Args)>();
+        store.SaveFailed += (_, args) =>
+        {
+            raised.Add((Environment.CurrentManagedThreadId, args));
+            // Saving again takes the write lock: this deadlocks unless the lock was released before the event.
+            if (raised.Count == 1)
+                store.Save();
+        };
+        var savingThread = 0;
+
+        await Task.Run(() =>
+            {
+                savingThread = Environment.CurrentManagedThreadId;
+                store.Save();
+            })
+            .WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.Equal(2, raised.Count);
+        Assert.All(
+            raised,
+            entry =>
+            {
+                Assert.Equal(savingThread, entry.Thread);
+                Assert.Equal(store.ResolvedPath, entry.Args.Path);
+                Assert.IsAssignableFrom<IOException>(entry.Args.Exception);
+            }
+        );
+    }
+
+    [Fact]
+    public void SaveFailed_ThrowingHandler_IsLogged_NextHandlerStillRuns()
+    {
+        var logger = new RecordingLogger();
+        var store = BlockedStore(logger);
+        var secondRan = false;
+        store.SaveFailed += (_, _) => throw new InvalidOperationException("handler failed");
+        store.SaveFailed += (_, _) => secondRan = true;
+
+        store.Save(); // must not throw
+
+        Assert.True(secondRan);
+        Assert.Equal(2, logger.Warnings.Count);
+    }
+
+    [Fact]
+    public void SaveFailed_IsRaisedInsideTheMarshal()
+    {
+        var inMarshal = false;
+        bool? raisedInMarshal = null;
+        var store = BlockedStore(marshal: action =>
+        {
+            inMarshal = true;
+            try
+            {
+                action();
+            }
+            finally
+            {
+                inMarshal = false;
+            }
+        });
+        store.SaveFailed += (_, _) => raisedInMarshal = inMarshal;
+
+        store.Save();
+
+        Assert.True(raisedInMarshal);
+    }
+
     [Fact]
     public void MissingFile_IsNotCreatedOnLoad()
     {

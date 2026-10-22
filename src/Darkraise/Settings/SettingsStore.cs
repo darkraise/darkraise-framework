@@ -10,8 +10,9 @@ namespace Darkraise.Settings;
 
 /// <summary>
 /// A single JSON file holding many independent, strongly-typed sections, each vended as
-/// <see cref="IApplicationSettings{T}"/>. Self-marshals its writes (via <see cref="SettingsOptions.Marshal"/>)
-/// and logs+swallows save failures (when constructed with a logger).
+/// <see cref="IApplicationSettings{T}"/>. Self-marshals its writes (via <see cref="SettingsOptions.Marshal"/>).
+/// A failed save is logged (when constructed with a logger) and reported through <see cref="SaveFailed"/>; it is
+/// never thrown.
 /// </summary>
 /// <remarks>
 /// Serialization goes through a <see cref="JsonTypeInfo{T}"/> obtained from the configured
@@ -74,10 +75,8 @@ public sealed class SettingsStore
     /// The file this store reads and writes. Reading it loads the store first when nothing has yet,
     /// so the path is resolved by the time it returns.
     /// <para>
-    /// Exposed because <see cref="Save"/> is deliberately best-effort — it logs an IO failure and
-    /// returns normally rather than crashing an application on its exit flush — so a caller that
-    /// needs to KNOW a write landed has to read the file back, and cannot do that without knowing
-    /// which file it is.
+    /// <see cref="Save"/> never throws for a failed write — it logs and raises <see cref="SaveFailed"/>, so an
+    /// application's exit flush cannot crash — and this names the file a caller reads back or reports.
     /// </para>
     /// </summary>
     public string? ResolvedPath
@@ -88,6 +87,14 @@ public sealed class SettingsStore
             return _resolvedPath;
         }
     }
+
+    /// <summary>
+    /// Raised when a save fails, after its retries, on the thread that ran the save: inside
+    /// <see cref="SettingsOptions.Marshal"/> when one is set. The store's write lock is already released, so a handler
+    /// may call <see cref="Save"/> again. Each handler runs on its own: one that throws is logged and the next still
+    /// runs, so <see cref="Save"/> never throws for a failed write.
+    /// </summary>
+    public event EventHandler<SettingsSaveFailedEventArgs>? SaveFailed;
 
     /// <summary>Serialize every materialized section and write the whole file (routed through the marshaler).</summary>
     public void Save() => Dispatch(SaveCore);
@@ -232,6 +239,7 @@ public sealed class SettingsStore
 
     private void SaveCore()
     {
+        Exception? failure = null;
         _ioLock.Wait();
         try
         {
@@ -266,10 +274,39 @@ public sealed class SettingsStore
             // Persistence is best-effort: never crash the app (especially on the exit-flush path).
             // NotSupported/InvalidOperation cover a missing AOT metadata context for a section type.
             _logger?.Warning($"Settings save failed ({_resolvedPath}); changes not persisted.", ex);
+            failure = ex;
         }
         finally
         {
             _ioLock.Release();
+        }
+
+        // After the release, so a handler that saves again does not wait on _ioLock forever.
+        if (failure is not null)
+        {
+            RaiseSaveFailed(failure);
+        }
+    }
+
+    private void RaiseSaveFailed(Exception exception)
+    {
+        if (SaveFailed is not { } handlers)
+        {
+            return;
+        }
+
+        var args = new SettingsSaveFailedEventArgs(_resolvedPath, exception);
+        foreach (EventHandler<SettingsSaveFailedEventArgs> handler in handlers.GetInvocationList())
+        {
+            try
+            {
+                handler(this, args);
+            }
+            catch (Exception ex)
+            {
+                // A handler must neither crash the exit flush nor keep the next handler from running.
+                _logger?.Warning("A SettingsStore.SaveFailed handler threw.", ex);
+            }
         }
     }
 
