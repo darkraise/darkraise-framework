@@ -46,12 +46,7 @@ public sealed class ObjectReadSession : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         var id = ObjectId.Parse(sha);
 
-        if (!_packsLoaded)
-        {
-            LoadMultiPackIndexes();
-            LoadNewPacks();
-            _packsLoaded = true;
-        }
+        EnsurePacksLoaded();
 
         obj = ReadFromPacks(id) ?? ReadLoose(id);
         // A repack since the last scan may have moved the object into a pack this session has not opened.
@@ -79,7 +74,153 @@ public sealed class ObjectReadSession : IDisposable
             _cache.Clear();
         _lastHit = null;
         _pending.Clear();
+        _run = null;
         _hash.Dispose();
+    }
+
+    // A run is one positional read over neighbouring entries of one pack; gaps up to RunGap bytes are read through.
+    private const int RunGap = 64 * 1024;
+    private const int RunLimit = 4 * 1024 * 1024;
+
+    private byte[]? _run;
+
+    private readonly record struct Located(int Index, PackFile Pack, long Offset, long End);
+
+    // Reads the objects in pack order rather than the order given, so neighbouring entries share one read, and
+    // returns them in the order given: null where TryRead would return false. Every object is verified.
+    internal GitObject?[] TryReadMany(IReadOnlyList<string> shas)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(shas);
+
+        var results = new GitObject?[shas.Count];
+        if (shas.Count == 0)
+            return results;
+        EnsurePacksLoaded();
+
+        var ids = new byte[shas.Count][];
+        var located = new List<Located>(shas.Count);
+        var unlocated = new List<int>();
+        var ordinals = new Dictionary<PackFile, int>();
+        for (var i = 0; i < shas.Count; i++)
+        {
+            ids[i] = ObjectId.Parse(shas[i]);
+            if (!TryLocate(ids[i], out var pack, out var offset))
+            {
+                unlocated.Add(i);
+                continue;
+            }
+            ordinals.TryAdd(pack, ordinals.Count);
+            // An offset the pack's own index does not list cannot be bounded, so it is read alone (End -1).
+            var end = pack.Index.TryGetEntryEnd(offset, pack.DataEnd, out var entryEnd) ? entryEnd : -1;
+            located.Add(new Located(i, pack, offset, end));
+        }
+        located.Sort((x, y) => x.Pack == y.Pack ? x.Offset.CompareTo(y.Offset) : ordinals[x.Pack].CompareTo(ordinals[y.Pack]));
+
+        var first = 0;
+        while (first < located.Count)
+        {
+            var head = located[first];
+            var last = first;
+            if (head.End < 0 || head.End - head.Offset > RunLimit)
+            {
+                var (type, data) = ReadPacked(head.Pack, head.Offset);
+                results[head.Index] = Verified(ids[head.Index], type, data);
+            }
+            else
+            {
+                while (last + 1 < located.Count)
+                {
+                    var next = located[last + 1];
+                    if (
+                        next.Pack != head.Pack
+                        || next.End < 0
+                        || next.Offset - located[last].End > RunGap
+                        || next.End - head.Offset > RunLimit
+                    )
+                        break;
+                    last++;
+                }
+                ReadRun(located, first, last, ids, results);
+            }
+            first = last + 1;
+        }
+
+        // Loose objects, and objects a repack moved into a pack this session has not opened, take TryRead's path.
+        foreach (var i in unlocated)
+            results[i] = TryRead(shas[i], out var obj) ? obj : null;
+        return results;
+    }
+
+    private void EnsurePacksLoaded()
+    {
+        if (_packsLoaded)
+            return;
+        LoadMultiPackIndexes();
+        LoadNewPacks();
+        _packsLoaded = true;
+    }
+
+    private void ReadRun(List<Located> located, int first, int last, byte[][] ids, GitObject?[] results)
+    {
+        var pack = located[first].Pack;
+        var start = located[first].Offset;
+        var length = (int)(located[last].End - start);
+        if (_run is null || _run.Length < length)
+            _run = new byte[length];
+        pack.ReadExactlyAt(start, _run.AsSpan(0, length));
+        for (var k = first; k <= last; k++)
+        {
+            var entry = located[k];
+            var (type, data) = ReadFromRun(entry, start, _run);
+            results[entry.Index] = Verified(ids[entry.Index], type, data);
+        }
+    }
+
+    private (GitObjectType Type, byte[] Data) ReadFromRun(Located entry, long runStart, byte[] run)
+    {
+        if (_cache.TryGet(entry.Pack, entry.Offset, out var cachedType, out var cachedData))
+            return (cachedType, cachedData);
+
+        var header = entry.Pack.ParseHeader(
+            run.AsSpan((int)(entry.Offset - runStart), (int)(entry.End - entry.Offset)),
+            entry.Offset
+        );
+        if (header.DataOffset >= entry.End)
+            throw new InvalidDataException($"Entry at {entry.Offset} in '{entry.Pack.PackPath}' is truncated.");
+        var inflated = entry.Pack.Inflate(
+            run,
+            (int)(header.DataOffset - runStart),
+            (int)(entry.End - header.DataOffset),
+            header.DataOffset,
+            header.Size
+        );
+        if (!header.IsDelta)
+            return ((GitObjectType)header.Kind, inflated);
+
+        var (type, baseData) =
+            header.Kind == PackEntryKind.OffsetDelta
+                ? ReadPacked(entry.Pack, header.BaseOffset)
+                : ReadReferenceBase(entry.Pack, header.BaseId!);
+        var data = DeltaApplier.Apply(baseData, inflated);
+        _cache.Add(entry.Pack, entry.Offset, type, data);
+        return (type, data);
+    }
+
+    private (GitObjectType Type, byte[] Data) ReadReferenceBase(PackFile pack, byte[] baseId)
+    {
+        if (TryLocate(baseId, out var basePack, out var baseOffset))
+            return ReadPacked(basePack, baseOffset);
+        var loose =
+            ReadLoose(baseId)
+            ?? throw new InvalidDataException($"Delta base {ObjectId.ToHex(baseId)} for '{pack.PackPath}' is missing.");
+        return (loose.Type, loose.Content.ToArray());
+    }
+
+    private GitObject Verified(byte[] id, GitObjectType type, byte[] data)
+    {
+        ObjectId.Verify(_hash, id, type, data);
+        return new GitObject(type, data);
     }
 
     private GitObject? ReadFromPacks(byte[] id)

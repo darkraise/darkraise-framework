@@ -158,6 +158,39 @@ public sealed class PackedObjectReadTests : IDisposable
     }
 
     [Fact]
+    public async Task Reading_many_objects_at_once_matches_reading_each_alone()
+    {
+        var repository = await ObjectFixtures.CreateEditedFileRepositoryAsync(_environment, "repo", revisions: 40);
+        await _environment.GitAsync(repository, "repack", "-adfq", "--depth=50", "--window=250");
+        var loose = await _environment.CommitFileAsync(repository, "loose.txt", "loose", "loose");
+        var listing = await _environment.GitAsync(repository, "cat-file", "--batch-all-objects", "--batch-check=%(objectname)");
+        var shas = listing.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Contains(loose, shas);
+        var absent = new string('0', ObjectId.HexLength);
+        string[] requested = [.. shas, absent];
+        new Random(3).Shuffle(requested);
+        var database = await OpenAsync(repository);
+        using var many = database.OpenSession();
+        using var single = database.OpenSession();
+
+        var objects = many.TryReadMany(requested);
+
+        Assert.Equal(requested.Length, objects.Length);
+        for (var i = 0; i < requested.Length; i++)
+        {
+            if (requested[i] == absent)
+            {
+                Assert.Null(objects[i]);
+                continue;
+            }
+            Assert.True(single.TryRead(requested[i], out var expected));
+            var actual = Assert.IsType<GitObject>(objects[i]);
+            Assert.Equal(expected.Type, actual.Type);
+            Assert.True(expected.Content.Span.SequenceEqual(actual.Content.Span));
+        }
+    }
+
+    [Fact]
     public async Task Reference_delta_chains_match_git()
     {
         var repository = await ObjectFixtures.CreateEditedFileRepositoryAsync(_environment, "repo", revisions: 120);
