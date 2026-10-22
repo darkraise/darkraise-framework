@@ -46,6 +46,7 @@ public sealed class CoarseParallelTests
         CoarseKernels.BoxMean(src, parallel, new float[w * h], w, h, r, team);
 
         SameBits(serial, parallel);
+        Assert.Equal((h > 1 ? 1 : 0) + (w > 1 ? 1 : 0), team.JobsForTests);
     }
 
     [Theory]
@@ -64,6 +65,7 @@ public sealed class CoarseParallelTests
         CoarseKernels.MinFilter(src, parallel, new float[w * h], w, h, r, team);
 
         SameBits(serial, parallel);
+        Assert.Equal((h > 1 ? 1 : 0) + (w > 1 ? 1 : 0), team.JobsForTests);
     }
 
     [Theory]
@@ -85,6 +87,7 @@ public sealed class CoarseParallelTests
 
         SameBits(a0, a1);
         SameBits(b0, b1);
+        Assert.Equal(15, team.JobsForTests);
     }
 
     [Theory]

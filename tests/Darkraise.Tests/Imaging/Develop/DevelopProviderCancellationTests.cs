@@ -111,6 +111,25 @@ public sealed class DevelopProviderCancellationTests
     }
 
     [Fact]
+    public void ABuildThatFails_LeavesNoRequestBehind_AndTheNextRenderBuildsAfresh()
+    {
+        using var h = DevelopTestHarness.WithPaintedSource(512, 512);
+        var pool = new PlanePool();
+        using var provider = ProviderOver(h, pool);
+        var revision = h.RevisionWithDevelop(Spatial);
+        provider.CoarseBuildStartedForTests = () => throw new InvalidOperationException("build failed");
+
+        Assert.ThrowsAny<Exception>(() => Render(provider, revision, Ct));
+        Assert.Equal(0, provider.CoarseBuildCount);
+        Assert.Equal(0, provider.CoarseLiveForTests);
+        Assert.Equal(0, pool.Outstanding);
+
+        provider.CoarseBuildStartedForTests = null;
+        Render(provider, revision, Ct);
+        Assert.Equal(1, provider.CoarseBuildCount);
+    }
+
+    [Fact]
     public void ABuildThatFinishesAfterItsLastRenderWasCancelled_IsStored()
     {
         using var h = DevelopTestHarness.WithPaintedSource(512, 512);
