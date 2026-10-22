@@ -75,7 +75,7 @@ public sealed class DevelopPanelViewTests
     }
 
     [Fact]
-    public void TheSixSectionsAreCaptioned()
+    public void EverySectionIsCaptioned()
     {
         var host = new Panel();
         var model = new DevelopPanelViewModel(new FakeDevelopPort());
@@ -83,7 +83,7 @@ public sealed class DevelopPanelViewTests
 
         // Each caption is a collapsible section's title since v0.32 (§3.3); SectionForTest throws on a
         // missing one.
-        foreach (var caption in new[] { "White Balance", "Tone", "Presence", "Tone Curve", "HSL", "Detail" })
+        foreach (var caption in new[] { "White Balance", "Tone", "Presence", "Tone Curve", "HSL", "Detail", "Crop", "Effects" })
             Assert.Equal(caption, DevelopPanelView.SectionForTest(host, caption).Title);
     }
 
