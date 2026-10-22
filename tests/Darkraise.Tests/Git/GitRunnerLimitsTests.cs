@@ -229,6 +229,91 @@ public sealed class GitRunnerLimitsTests : IDisposable
         Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(15), $"took {stopwatch.Elapsed}");
     }
 
+    // Random content, so neither git nor the pipe can shrink it; far more than a pipe holds, so git is still writing
+    // when a consumer stops reading.
+    private async Task<(string Repository, string Sha, byte[] Content)> StoreBlobAsync(int size, int seed)
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        var content = new byte[size];
+        new Random(seed).NextBytes(content);
+        var stored = await _environment.Runner.RunAsync(
+            new GitInvocation(repository, ["hash-object", "-w", "--stdin"]) { IsRead = false, StandardInput = content }
+        );
+        Assert.True(stored.Success, stored.StandardError);
+        return (repository, stored.OutputText.Trim(), content);
+    }
+
+    [Fact]
+    public async Task A_streaming_run_hands_over_all_output_as_it_arrives()
+    {
+        var (repository, sha, content) = await StoreBlobAsync(3 * 1024 * 1024, 11);
+        using var received = new MemoryStream();
+        var pieces = 0;
+
+        var result = await _environment
+            .Runner.RunStreamingAsync(
+                new GitInvocation(repository, ["cat-file", "blob", sha]),
+                chunk =>
+                {
+                    pieces++;
+                    Assert.InRange(chunk.Length, 1, GitRunner.StreamChunkBytes);
+                    received.Write(chunk.Span);
+                    return true;
+                }
+            )
+            .WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.True(result.Success, result.StandardError);
+        Assert.False(result.IsTruncated);
+        Assert.Empty(result.StandardOutput);
+        Assert.Equal(content.Length, result.StandardOutputBytesRead);
+        Assert.Equal(content, received.ToArray());
+        Assert.True(pieces > 1, $"{pieces} pieces");
+    }
+
+    [Fact]
+    public async Task A_consumer_that_stops_a_streaming_run_gets_a_truncated_result_and_git_is_killed()
+    {
+        var (repository, sha, _) = await StoreBlobAsync(8 * 1024 * 1024, 13);
+        var observer = new RecordingObserver();
+        var runner = new GitRunner(
+            _environment.Runner.Git,
+            new GitRunnerOptions { Isolation = _environment.Runner.Options.Isolation, Observer = observer }
+        );
+        var pieces = 0;
+
+        var result = await runner
+            .RunStreamingAsync(new GitInvocation(repository, ["cat-file", "blob", sha]), _ => ++pieces < 2)
+            .WaitAsync(TimeSpan.FromSeconds(20));
+
+        Assert.Equal(2, pieces);
+        Assert.True(result.IsTruncated);
+        Assert.True(result.Success);
+        Assert.InRange(result.StandardOutputBytesRead, 2L, 2L * GitRunner.StreamChunkBytes);
+        var completed = Assert.Single(observer.Completed, run => run.OperationId == result.OperationId);
+        Assert.True(completed.Cancelled);
+        Assert.Null(completed.ExitCode);
+    }
+
+    [Fact]
+    public async Task A_consumer_that_throws_fails_the_streaming_run_and_stops_git()
+    {
+        var (repository, sha, _) = await StoreBlobAsync(8 * 1024 * 1024, 17);
+        var stopwatch = Stopwatch.StartNew();
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            _environment
+                .Runner.RunStreamingAsync(
+                    new GitInvocation(repository, ["cat-file", "blob", sha]),
+                    _ => throw new InvalidOperationException("consumer failed")
+                )
+                .WaitAsync(TimeSpan.FromSeconds(20))
+        );
+
+        Assert.Equal("consumer failed", error.Message);
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(15), $"took {stopwatch.Elapsed}");
+    }
+
     public void Dispose() => _environment.Dispose();
 
     private sealed class RecordingObserver : IGitRunObserver
