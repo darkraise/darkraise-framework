@@ -73,6 +73,9 @@ public sealed class MouseTrigger
 
     internal bool FiredThisVisit { get; set; }
 
+    // The manager's pause count when the visit began; a later pause ends the visit, since moves are not tracked while paused.
+    internal int VisitPauses { get; set; }
+
     MouseTrigger(
         MouseTriggerEvent triggerEvent,
         Action action,

@@ -489,6 +489,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `TriggerManager`: pausing triggers (`Disabled = true`) ends every edge visit in progress, so a pause and resume
+  before the dwell ends no longer fires for a cursor that left the edge in between, and a cursor back at the edge
+  starts a fresh visit. An autotext ending key that was swallowed (the default, without `DontErase`) has its key-up
+  swallowed too, so no application sees a key-up without its key-down.
 - `ScreenCapture.CaptureScreen` and window captures that fall back to the window's device context returned a black
   image of the asked size when `BitBlt` failed (a locked desktop or a secure prompt); they now return
   `ImageData.Empty`, as they already did when any other step of the capture failed.
