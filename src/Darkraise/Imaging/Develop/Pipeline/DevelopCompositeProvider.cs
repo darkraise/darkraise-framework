@@ -83,11 +83,16 @@ public sealed class DevelopCompositeProvider : ICompositeProvider, IDisposable
     /// caller keys the provider on: a provider over other pixels composites another image.</summary>
     internal TileSurface Source => _source;
 
-    public bool RenderBaseTile(DocumentRevision revision, TileIndex tile, Span<byte> dst) =>
+    public bool RenderBaseTile(DocumentRevision revision, TileIndex tile, Span<byte> dst, CancellationToken ct = default) =>
         RenderAtLevel(revision, 0, tile, dst);
 
-    public bool TryRenderLevelTile(DocumentRevision revision, int level, TileIndex tile, Span<byte> dst) =>
-        RenderAtLevel(revision, level, tile, dst);
+    public bool TryRenderLevelTile(
+        DocumentRevision revision,
+        int level,
+        TileIndex tile,
+        Span<byte> dst,
+        CancellationToken ct = default
+    ) => RenderAtLevel(revision, level, tile, dst);
 
     private bool RenderAtLevel(DocumentRevision revision, int level, TileIndex tile, Span<byte> dst)
     {
