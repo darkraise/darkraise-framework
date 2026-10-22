@@ -11,3 +11,14 @@ public interface ICompletionProvider
 {
     IEnumerable<CompletionItem> GetCompletions(CompletionContext context);
 }
+
+/// <summary>
+/// Optional on an <see cref="ICompletionProvider"/>: whether a quote just typed should open the completion list.
+/// Any filter answering true opens the list.
+/// </summary>
+public interface ICompletionTriggerFilter
+{
+    /// <param name="context">The editor after the quote (and any auto-closed partner) went in, with an empty prefix.</param>
+    /// <param name="quote">The quote character just typed.</param>
+    bool ShouldTriggerOnQuote(CompletionContext context, char quote);
+}
