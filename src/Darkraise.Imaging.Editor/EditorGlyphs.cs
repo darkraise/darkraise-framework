@@ -36,6 +36,14 @@ public static class EditorGlyphs
         Open((12, 10.5f), (12, 13.5f))
     );
 
+    /// <summary>The precise cross: four arms around an open centre, so the pixel under the hotspot stays visible.</summary>
+    public static readonly CustomIconPainter PreciseCross = Painter(
+        Open((12, 6), (12, 10.5f)),
+        Open((12, 13.5f), (12, 18)),
+        Open((6, 12), (10.5f, 12)),
+        Open((13.5f, 12), (18, 12))
+    );
+
     /// <summary>A selection frame with a sparkle at its corner.</summary>
     public static readonly CustomIconPainter ContentAwareFill = Painter(
         Shape((4.5f, 4.5f), (15, 4.5f), (15, 15), (4.5f, 15)),
