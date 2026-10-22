@@ -122,4 +122,10 @@ public sealed class DevelopCropTests
         Assert.Equal(new RectD(10, 20, 100, 50), DevelopCrop.SnapInward(new RectD(10, 20, 100, 50)));
         Assert.Equal(new RectD(11, 21, 1, 1), DevelopCrop.SnapInward(new RectD(10.2, 20.2, 0.5, 0.5)));
     }
+
+    [Fact]
+    public void SnapInward_TreatsFloatNoiseAroundAWholeEdgeAsThatEdge()
+    {
+        Assert.Equal(new RectD(10, 20, 100, 50), DevelopCrop.SnapInward(new RectD(10 + 4e-7, 20 - 4e-7, 100, 50)));
+    }
 }
