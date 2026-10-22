@@ -24,7 +24,6 @@ public sealed class EditorToolCursorsAcceptanceTests
     public EditorToolCursorsAcceptanceTests()
     {
         ThemeManager.Initialize();
-        using var _ = new OffscreenRenderer(1, 1);
     }
 
     // ---- expectations, from the spec's table --------------------------------------------------------------
@@ -712,6 +711,7 @@ public sealed class EditorToolCursorsAcceptanceTests
         workspace.Canvas.HandleLostFocus();
         workspace.Canvas.HandleMouseMove(50, 50);
         var size = CustomCursor.SystemSize(1.0);
+        Assert.NotNull(workspace.Canvas.CustomCursor);
         Assert.Same(ToolCursorCache.Shared.Get(Cross(), size), workspace.Canvas.CustomCursor);
 
         held = KeyModifiers.Shift;
@@ -733,6 +733,7 @@ public sealed class EditorToolCursorsAcceptanceTests
 
         workspace.Tools.SelectionModes.Mode = SelectionCombineMode.Intersect;
 
+        Assert.NotNull(workspace.Canvas.CustomCursor);
         Assert.Same(ToolCursorCache.Shared.Get(Cross(IconKind.X), size), workspace.Canvas.CustomCursor);
     }
 }

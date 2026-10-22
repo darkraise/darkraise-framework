@@ -1397,6 +1397,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         ViewChanged?.Invoke(this, EventArgs.Empty);
         if (_hoverLocal is { } p)
             SetHover(workspace.View.ScreenToDocument(PhysicalAt(p.X, p.Y)));
+        RefreshCursor(); // a painting tool's tip clamp depends on the scale, which a zoom changes with the pointer still
     }
 
     private void ZoomAboutCentre(Func<CanvasViewState, CanvasViewState> zoom)

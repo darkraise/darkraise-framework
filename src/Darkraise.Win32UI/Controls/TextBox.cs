@@ -138,6 +138,26 @@ public class TextBox : Control, IFrameTickable
     internal static void NoteModifierKeyFromEdit(Window? window, uint msg, nint wParam, IntPtr lParam) =>
         window?.NoteModifierKey(msg, (int)wParam, lParam);
 
+    internal static void NoteModifierKeyFromEdit(IntPtr hWnd, uint msg, nint wParam, IntPtr lParam)
+    {
+        if (
+            msg
+                is not (
+                    NativeConstants.WM_KEYDOWN
+                    or NativeConstants.WM_KEYUP
+                    or NativeConstants.WM_SYSKEYDOWN
+                    or NativeConstants.WM_SYSKEYUP
+                )
+            || !_editInstances.TryGetValue(hWnd, out var owner)
+        )
+            return;
+        NoteModifierKeyFromEdit(owner.OwnerWindow ?? owner.FindOwnerWindow(), msg, wParam, lParam);
+    }
+
+    internal static void RegisterEditForTest(IntPtr hWnd, TextBox box) => _editInstances[hWnd] = box;
+
+    internal static void UnregisterEditForTest(IntPtr hWnd) => _editInstances.Remove(hWnd);
+
     /// <summary>
     /// The EDIT holds OS keyboard focus while its field is focused, so Alt reaches it rather than the window,
     /// and its default proc would turn the release into SC_KEYMENU. Alt goes to the window's router instead.
@@ -178,16 +198,7 @@ public class TextBox : Control, IFrameTickable
 
     private static IntPtr EditSubclassProc(IntPtr hWnd, uint msg, nint wParam, IntPtr lParam)
     {
-        if (
-            (
-                msg
-                is NativeConstants.WM_KEYDOWN
-                    or NativeConstants.WM_KEYUP
-                    or NativeConstants.WM_SYSKEYDOWN
-                    or NativeConstants.WM_SYSKEYUP
-            ) && _editInstances.TryGetValue(hWnd, out var modifierOwner)
-        )
-            NoteModifierKeyFromEdit(modifierOwner.OwnerWindow ?? modifierOwner.FindOwnerWindow(), msg, wParam, lParam);
+        NoteModifierKeyFromEdit(hWnd, msg, wParam, lParam);
 
         if (msg is NativeConstants.WM_MOUSEWHEEL or NativeConstants.WM_MOUSEHWHEEL)
         {

@@ -12,8 +12,6 @@ public sealed class ToolCursorCacheTests
     public ToolCursorCacheTests()
     {
         ThemeManager.Initialize();
-        // Direct2D is initialised by the first window or offscreen target; the real builder needs it.
-        using var _ = new OffscreenRenderer(1, 1);
     }
 
     private static CustomCursor Tiny() => CustomCursor.FromBgra(new byte[] { 0, 0, 0, 255 }, 1, 1, 0, 0);

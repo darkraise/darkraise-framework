@@ -65,6 +65,28 @@ public sealed class SelectionToolCursorTests
         Assert.Equal(ToolCursors.Cross, tool.CursorFor(KeyModifiers.Shift, View, 1.0));
     }
 
+    [Theory]
+    [InlineData(ToolId.Lasso, false)]
+    [InlineData(ToolId.PolygonLasso, true)]
+    public void ALassoGesture_KeepsTheModeLatchedAtItsFirstPress(ToolId id, bool polygonal)
+    {
+        var tool = new LassoToolController(id, polygonal, new SelectionModeState());
+        tool.Activate(
+            new ToolContext(() => View, _ => { }, new ToolColorState(), () => null, () => null, () => new FakeSelectionPort())
+        );
+        var baseCursor = polygonal ? ToolCursors.PolygonLasso : ToolCursors.Lasso;
+        tool.PointerDown(At(10, 10, KeyModifiers.Alt));
+
+        Assert.Equal(
+            ToolCursors.ForSelection(baseCursor, SelectionCombineMode.Subtract),
+            tool.CursorFor(KeyModifiers.None, View, 1.0)
+        );
+        Assert.Equal(
+            ToolCursors.ForSelection(baseCursor, SelectionCombineMode.Subtract),
+            tool.CursorFor(KeyModifiers.Shift, View, 1.0)
+        );
+    }
+
     [Fact]
     public void AltHeldAtPress_KeepsTheSubtractBadgeAfterItIsReleased()
     {

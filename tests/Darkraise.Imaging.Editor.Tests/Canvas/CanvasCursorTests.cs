@@ -170,10 +170,15 @@ public sealed class CanvasCursorTests
 
         public ToolOptionsViewModel? Options => options;
 
-        public ToolCursor? CursorFor(KeyModifiers modifiers, CanvasViewState view, double dpiScale) =>
-            options is BrushOptionsViewModel brush && brush.Size > 50
+        public int CursorForCalls { get; private set; }
+
+        public ToolCursor? CursorFor(KeyModifiers modifiers, CanvasViewState view, double dpiScale)
+        {
+            CursorForCalls++;
+            return options is BrushOptionsViewModel brush && brush.Size > 50
                 ? ToolCursors.BrushTip
                 : ToolCursors.ForSelection(ToolCursors.Cross, SelectionModeState.Resolve(Modes.Mode, modifiers));
+        }
 
         public void Activate(ToolContext context) { }
 
@@ -277,15 +282,46 @@ public sealed class CanvasCursorTests
     public void AReplacedTool_IsNoLongerListenedTo()
     {
         var options = new BrushOptionsViewModel { Size = 10 };
-        var (canvas, built, _) = NewCanvas();
+        var (canvas, _, _) = NewCanvas();
         using var owned = canvas;
-        canvas.ActiveTool = new KeyedTool(options);
+        var replaced = new KeyedTool(options);
+        canvas.ActiveTool = replaced;
         canvas.ActiveTool = new DescribedTool { Described = ToolCursors.Crop };
         canvas.RefreshCursor();
-        int builds = built.Count;
+        int asked = replaced.CursorForCalls;
 
         options.Size = 80;
 
-        Assert.Equal(builds, built.Count);
+        Assert.Equal(asked, replaced.CursorForCalls);
+    }
+
+    [Fact]
+    public void ACursorThatCannotBeBuilt_ShowsTheToolsStockCursorAndIsTriedOnce()
+    {
+        var attempts = 0;
+        var canvas = new CanvasControl(post: _ => { })
+        {
+            Width = 400,
+            Height = 300,
+            SpaceKeyProbe = () => false,
+            ModifierProbe = () => KeyModifiers.None,
+            CursorCache = new ToolCursorCache(
+                (_, _) =>
+                {
+                    attempts++;
+                    throw new InvalidOperationException("no device");
+                }
+            ),
+            ApplyCursorNowForTest = () => { },
+        };
+        using var owned = canvas;
+        canvas.ActiveTool = new DescribedTool { Described = ToolCursors.Eyedropper };
+
+        canvas.RefreshCursor();
+        canvas.RefreshCursor();
+
+        Assert.Null(canvas.CustomCursor);
+        Assert.Equal(CursorType.Cross, canvas.Cursor);
+        Assert.Equal(1, attempts);
     }
 }

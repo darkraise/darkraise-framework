@@ -80,7 +80,9 @@ public class ModifierKeyDeliveryTests
         var window = new Window { Width = 800, Height = 600 };
         window.SetInputRouterForTest(new InputRouter(window));
 
-        window.NoteModifierKey(NativeConstants.WM_KEYDOWN, 0x10, IntPtr.Zero);
+        var ex = Record.Exception(() => window.NoteModifierKey(NativeConstants.WM_KEYDOWN, 0x10, IntPtr.Zero));
+
+        Assert.Null(ex);
     }
 
     [Fact]
@@ -103,6 +105,44 @@ public class ModifierKeyDeliveryTests
     [Fact]
     public void AnEditWithNoWindow_DeliversNothing()
     {
-        TextBox.NoteModifierKeyFromEdit(null, NativeConstants.WM_KEYDOWN, 0x10, IntPtr.Zero);
+        var ex = Record.Exception(() =>
+            TextBox.NoteModifierKeyFromEdit((Window?)null, NativeConstants.WM_KEYDOWN, 0x10, IntPtr.Zero)
+        );
+
+        Assert.Null(ex);
+    }
+
+    [Theory]
+    [InlineData(NativeConstants.WM_KEYDOWN, 1)]
+    [InlineData(NativeConstants.WM_SYSKEYDOWN, 1)]
+    [InlineData(NativeConstants.WM_KEYUP, 1)]
+    [InlineData(NativeConstants.WM_SYSKEYUP, 1)]
+    [InlineData(NativeConstants.WM_CHAR, 0)]
+    [InlineData(NativeConstants.WM_MOUSEMOVE, 0)]
+    public void TheEditSubclass_DeliversOnlyKeyMessagesOfARegisteredEdit(uint msg, int expectedCalls)
+    {
+        var window = new Window { Width = 800, Height = 600 };
+        var probe = new Probe { Width = 100, Height = 50 };
+        var field = new TextBox { Width = 100, Height = 20 };
+        window.Add(probe);
+        window.Add(field);
+        probe.IsVisualNode = true;
+        probe.ArrangeOverride(new Rectangle(0, 0, 100, 50));
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+        router.HandleMouseMove(50, 25);
+        var hwnd = new IntPtr(0x7001);
+        TextBox.RegisterEditForTest(hwnd, field);
+        try
+        {
+            TextBox.NoteModifierKeyFromEdit(hwnd, msg, 0x10, IntPtr.Zero);
+            TextBox.NoteModifierKeyFromEdit(new IntPtr(0x7002), msg, 0x10, IntPtr.Zero); // not an edit of ours
+        }
+        finally
+        {
+            TextBox.UnregisterEditForTest(hwnd);
+        }
+
+        Assert.Equal(expectedCalls, probe.Calls);
     }
 }
