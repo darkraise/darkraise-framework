@@ -142,14 +142,57 @@ public sealed partial class DstCompletionEngine
         return Filter(items, context.Prefix);
     }
 
-    /// <summary>Whether a quote just typed opens a string argument this engine has a vocabulary for.</summary>
+    /// <summary>Whether a quote just typed opens a string argument this engine has a vocabulary for. A quote inside a
+    /// long comment or long string opened on an earlier line never does.</summary>
     public static bool ShouldOpenOnQuote(DstEditorRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         if ((uint)request.Line >= (uint)request.LineCount)
             return false;
-        var context = LuaCaretContext.At(request.GetLine(request.Line), request.Column);
-        return context is { Kind: CaretContextKind.String, Prefix.Length: 0 } && StringVocabulary(context, request) is not null;
+        string line = request.GetLine(request.Line);
+        int column = Math.Clamp(request.Column, 0, line.Length);
+        bool opens = OpensOnQuote(line, column, request);
+        // The lines above are lexed only when they could change the answer: the line scan says yes, or a long-bracket
+        // closer before the caret could end a comment or string opened above and leave code after it.
+        if (!opens && !HasLongCloser(line, column))
+            return false;
+        int level = OpenLongBracketAbove(request);
+        if (level < 0)
+            return opens;
+        string closer = "]" + new string('=', level) + "]";
+        int at = line.IndexOf(closer, StringComparison.Ordinal);
+        if (at < 0 || at + closer.Length > column)
+            return false;
+        int code = at + closer.Length;
+        return OpensOnQuote(new string(' ', code) + line[code..], column, request);
+    }
+
+    private static bool OpensOnQuote(string line, int column, DstEditorRequest request) =>
+        LuaCaretContext.At(line, column) is { Kind: CaretContextKind.String, Prefix.Length: 0 } context
+        && StringVocabulary(context, request) is not null;
+
+    private static bool HasLongCloser(string line, int column)
+    {
+        for (int i = line.IndexOf(']'); i >= 0 && i < column; i = line.IndexOf(']', i + 1))
+        {
+            int j = i + 1;
+            while (j < column && line[j] == '=')
+                j++;
+            if (j < column && line[j] == ']')
+                return true;
+        }
+        return false;
+    }
+
+    // The level of the long comment or long string the lines above the caret's line end inside, or -1.
+    private static int OpenLongBracketAbove(DstEditorRequest request)
+    {
+        if (request.Line == 0)
+            return -1;
+        var text = new StringBuilder();
+        for (int line = 0; line < request.Line; line++)
+            text.Append(request.GetLine(line)).Append('\n');
+        return LuaLexer.OpenLongBracketLevel(text.ToString());
     }
 
     /// <summary>True after '.' or ':' on a name, or inside a string: where keywords and document words do not belong.</summary>
