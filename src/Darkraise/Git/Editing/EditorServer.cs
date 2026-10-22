@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Darkraise.Git.Credentials;
 using Darkraise.Git.Execution;
 
@@ -51,16 +52,21 @@ public sealed class EditorServer : IAsyncDisposable
 
         using var stopWatching = new CancellationTokenSource();
         var watcher = CancelOnDisconnectAsync(server, timeout, stopWatching.Token);
+        var request = new EditorRequest(received.OperationId, received.Text, EditorProtocol.Classify(received.Text));
         bool accepted;
         try
         {
-            var request = new EditorRequest(received.OperationId, received.Text, EditorProtocol.Classify(received.Text));
             // WaitAsync answers on timeout or shutdown even when the host's editor ignores its token.
             accepted = await _editor.EditAsync(request, timeout.Token).WaitAsync(timeout.Token).ConfigureAwait(false);
         }
-        catch (Exception)
+        catch (Exception exception)
         {
-            // Timeout, shutdown, a helper that went away or a failing editor all mean git is told to abort.
+            // Timeout, shutdown, a helper that went away or a failing editor all mean git is told to abort. Only the
+            // last is a host bug, and the helper's exit code carries no reason, so that one is traced.
+            if (!(exception is OperationCanceledException && timeout.IsCancellationRequested))
+                Trace.TraceWarning(
+                    $"EditorServer: the host's IGitEditor failed on {request.FilePath} (operation {request.OperationId}): {exception}"
+                );
             accepted = false;
         }
         await stopWatching.CancelAsync().ConfigureAwait(false);
