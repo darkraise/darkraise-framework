@@ -7,8 +7,13 @@ namespace Darkraise.Git.Diff;
 
 // Commit and range diffs use the diff-tree plumbing command, which ignores the user's diff.* settings
 // (noprefix, external drivers, textconv, submodule=log) that would change the patch format.
+// Patches are parsed as git writes them. A single-file read stops git once the file passes MaxLines or MaxBytes; a
+// commit or range read runs to the end but keeps no file's text past those limits.
 public static class GitDiff
 {
+    // Receives each patch run's result. Set only by tests; AsyncLocal, so tests running in parallel never share it.
+    internal static readonly AsyncLocal<Action<GitRunResult>?> PatchRunForTest = new();
+
     public static async Task<FileDiff?> ReadCommitFileAsync(
         GitRunner runner,
         RepositoryLayout layout,
@@ -37,14 +42,19 @@ public static class GitDiff
             return null;
 
         string[] pathspec = change.OldPath is { } oldPath ? [oldPath, change.Path] : [change.Path];
-        var patch = await RunAsync(
+        var (files, stopped) = await ReadPatchAsync(
                 runner,
                 layout,
                 [.. PatchArguments(options), .. CommitRange(commit), .. Literal(pathspec)],
+                options,
+                singleFile: true,
+                differIsSuccess: false,
                 cancellationToken
             )
             .ConfigureAwait(false);
-        foreach (var diff in UnifiedDiffParser.Parse(patch, options))
+        if (stopped)
+            return TruncatedDiff(change, files);
+        foreach (var diff in files)
         {
             if ((diff.NewPath ?? diff.OldPath) == change.Path)
                 return diff;
@@ -67,9 +77,17 @@ public static class GitDiff
         ArgumentNullException.ThrowIfNull(commit);
         ArgumentNullException.ThrowIfNull(options);
 
-        var patch = await RunAsync(runner, layout, [.. PatchArguments(options), .. CommitRange(commit)], cancellationToken)
+        var (files, _) = await ReadPatchAsync(
+                runner,
+                layout,
+                [.. PatchArguments(options), .. CommitRange(commit)],
+                options,
+                singleFile: false,
+                differIsSuccess: false,
+                cancellationToken
+            )
             .ConfigureAwait(false);
-        return UnifiedDiffParser.Parse(patch, options);
+        return files;
     }
 
     public static async Task<IReadOnlyList<FileDiff>> ReadRangeAsync(
@@ -87,14 +105,17 @@ public static class GitDiff
         ArgumentNullException.ThrowIfNull(toRevision);
         ArgumentNullException.ThrowIfNull(options);
 
-        var patch = await RunAsync(
+        var (files, _) = await ReadPatchAsync(
                 runner,
                 layout,
                 [.. PatchArguments(options), "--end-of-options", fromRevision, toRevision, "--"],
+                options,
+                singleFile: false,
+                differIsSuccess: false,
                 cancellationToken
             )
             .ConfigureAwait(false);
-        return UnifiedDiffParser.Parse(patch, options);
+        return files;
     }
 
     // Unstaged: index against work tree (diff-files). Staged: HEAD, or the empty tree on an unborn branch, against
@@ -129,14 +150,19 @@ public static class GitDiff
             return null;
 
         string[] pathspec = change.OldPath is { } oldPath ? [oldPath, change.Path] : [change.Path];
-        var patch = await RunAsync(
+        var (files, stopped) = await ReadPatchAsync(
                 runner,
                 layout,
                 [.. command, .. WorkTreePatchArguments(options), .. baseTree, .. Literal(pathspec)],
+                options,
+                singleFile: true,
+                differIsSuccess: false,
                 cancellationToken
             )
             .ConfigureAwait(false);
-        foreach (var diff in UnifiedDiffParser.Parse(patch, options))
+        if (stopped)
+            return TruncatedDiff(change, files);
+        foreach (var diff in files)
         {
             if ((diff.NewPath ?? diff.OldPath) == change.Path)
                 return diff;
@@ -168,37 +194,36 @@ public static class GitDiff
         if (!file.Exists)
             return null;
         if (file.Length > options.MaxBytes)
-            return new FileDiff(null, path, ChangeKind.Added, false, null, null, null, [], true);
+            return TruncatedUntracked(path);
 
-        var result = await runner
-            .RunAsync(
-                new GitInvocation(
-                    layout.CommandDirectory,
-                    [
-                        "diff",
-                        "--no-index",
-                        "--no-color",
-                        "--no-ext-diff",
-                        "--no-textconv",
-                        "--src-prefix=a/",
-                        "--dst-prefix=b/",
-                        .. ContextArguments(options),
-                        "--",
-                        "/dev/null",
-                        path,
-                    ]
-                ),
+        var (files, stopped) = await ReadPatchAsync(
+                runner,
+                layout,
+                [
+                    "diff",
+                    "--no-index",
+                    "--no-color",
+                    "--no-ext-diff",
+                    "--no-textconv",
+                    "--src-prefix=a/",
+                    "--dst-prefix=b/",
+                    .. ContextArguments(options),
+                    "--",
+                    "/dev/null",
+                    path,
+                ],
+                options,
+                singleFile: true,
+                differIsSuccess: true,
                 cancellationToken
             )
             .ConfigureAwait(false);
-        if (result.ExitCode is not (0 or 1))
-            throw new GitCommandException(result);
-        foreach (var diff in UnifiedDiffParser.Parse(result.StandardOutput, options))
+        foreach (var diff in files)
         {
             if (diff.NewPath == path)
                 return diff;
         }
-        return null;
+        return stopped ? TruncatedUntracked(path) : null;
     }
 
     // A change is found by its path; with matchRenameSource a rename is also found by its old path, so a caller
@@ -228,6 +253,20 @@ public static class GitDiff
             [],
             false
         );
+
+    // A read stopped at the limits can end inside the first half of a type change, so the change itself names the
+    // kind and the paths; the parsed sections give what they read of the modes.
+    private static FileDiff TruncatedDiff(FileChange change, IReadOnlyList<FileDiff> parsed) =>
+        HunklessDiff(change) with
+        {
+            IsBinary = parsed.Any(diff => diff.IsBinary),
+            OldMode = parsed.Count > 0 ? parsed[0].OldMode : null,
+            NewMode = parsed.Count > 0 ? parsed[^1].NewMode : null,
+            IsTruncated = true,
+        };
+
+    private static FileDiff TruncatedUntracked(string path) =>
+        new(null, path, ChangeKind.Added, false, null, null, null, [], true);
 
     private static string[] WorkTreePatchArguments(DiffOptions options) => ["-p", "--no-color", .. ContextArguments(options)];
 
@@ -286,5 +325,31 @@ public static class GitDiff
         if (!result.Success)
             throw new GitCommandException(result);
         return result.StandardOutput;
+    }
+
+    // Parses the patch as git writes it. A single-file read stops git once the reader passes the limits, and Stopped
+    // then says the files were cut short. differIsSuccess accepts diff --no-index's exit code 1.
+    private static async Task<(IReadOnlyList<FileDiff> Files, bool Stopped)> ReadPatchAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        IReadOnlyList<string> arguments,
+        DiffOptions options,
+        bool singleFile,
+        bool differIsSuccess,
+        CancellationToken cancellationToken
+    )
+    {
+        var reader = new UnifiedDiffReader(options, singleFile, TextDecoding.DefaultFallbackCodePage);
+        var result = await runner
+            .RunStreamingAsync(
+                new GitInvocation(layout.CommandDirectory, arguments),
+                chunk => reader.Write(chunk.Span),
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+        PatchRunForTest.Value?.Invoke(result);
+        if (!result.Success && !(differIsSuccess && result.ExitCode == 1))
+            throw new GitCommandException(result);
+        return (reader.Complete(), result.IsTruncated);
     }
 }
