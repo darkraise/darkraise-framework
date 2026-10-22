@@ -111,6 +111,26 @@ public sealed class RepositoryChangeClassifierTests
     }
 
     [Theory]
+    [InlineData(@"C:\repo\.git\reftable\tables.list", RepositoryChangeKind.Head | RepositoryChangeKind.Refs)]
+    [InlineData(
+        @"C:\repo\.git\reftable\0x000000000001-0x000000000003-5a2b1c9d.ref",
+        RepositoryChangeKind.Head | RepositoryChangeKind.Refs
+    )]
+    [InlineData(@"C:\repo\.git\reftable\tables.list.lock", RepositoryChangeKind.None)]
+    public void Reftable_paths_in_an_ordinary_repository_report_head_and_refs(string path, RepositoryChangeKind expected)
+    {
+        Assert.Equal(expected, RepositoryChangeClassifier.Classify(Normal, path));
+    }
+
+    [Theory]
+    [InlineData(@"C:\repo\.git\worktrees\wt\reftable\tables.list", RepositoryChangeKind.Head | RepositoryChangeKind.Refs)]
+    [InlineData(@"C:\repo\.git\reftable\tables.list", RepositoryChangeKind.Refs)]
+    public void Reftable_paths_seen_from_a_linked_worktree_report_only_its_own_head(string path, RepositoryChangeKind expected)
+    {
+        Assert.Equal(expected, RepositoryChangeClassifier.Classify(Linked, path));
+    }
+
+    [Theory]
     [InlineData(@"C:\super\mod\x.txt", RepositoryChangeKind.WorkingTree)]
     [InlineData(@"C:\super\mod\.git", RepositoryChangeKind.None)]
     [InlineData(@"C:\super\.git\modules\mod\HEAD", RepositoryChangeKind.Head)]

@@ -42,7 +42,12 @@ internal sealed class GitDirSnapshot
         var commonDir = layout.CommonDir;
         var fingerprints = new Dictionary<RepositoryChangeKind, int>
         {
-            [RepositoryChangeKind.Head] = Fingerprint(Path.Combine(gitDir, "HEAD")),
+            // Under reftable HEAD lives in the tables, whose list changes with every ref update; a files
+            // repository has no tables.list, so only its HEAD file counts.
+            [RepositoryChangeKind.Head] = Fingerprint(
+                Path.Combine(gitDir, "HEAD"),
+                Path.Combine(gitDir, "reftable", "tables.list")
+            ),
             [RepositoryChangeKind.Index] = Fingerprint(Path.Combine(gitDir, "index")),
             [RepositoryChangeKind.Config] = Fingerprint(
                 Path.Combine(commonDir, "config"),

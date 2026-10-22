@@ -31,6 +31,22 @@ public sealed class GitDirSnapshotTests : IDisposable
     }
 
     [Fact]
+    public async Task Reftable_head_move_moves_the_head_fingerprint()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo", "--ref-format=reftable");
+        await _environment.CommitFileAsync(repository, "a.txt", "a\n", "first");
+        await _environment.GitAsync(repository, "branch", "feature");
+        var layout = await LayoutAsync(repository);
+
+        var checkout = await ChangedByAsync(
+            layout,
+            () => _environment.GitAsync(repository, "symbolic-ref", "HEAD", "refs/heads/feature")
+        );
+
+        Assert.True(checkout.HasFlag(RepositoryChangeKind.Head), checkout.ToString());
+    }
+
+    [Fact]
     public async Task Nothing_changes_between_two_captures_of_an_idle_repository()
     {
         var layout = await LayoutAsync(await RepositoryAsync());
