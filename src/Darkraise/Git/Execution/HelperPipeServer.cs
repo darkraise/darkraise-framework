@@ -1,0 +1,196 @@
+using System.IO.Pipes;
+
+namespace Darkraise.Git.Execution;
+
+// The listening half of AskpassServer and EditorServer. One pipe instance always waits for the next helper, each
+// connection is served on its own task, and the pipe accepts the current user only. The owner says what one
+// connection does; a handler that throws ends only its own connection.
+internal sealed class HelperPipeServer : IAsyncDisposable
+{
+    internal static readonly TimeSpan ReplyWriteTimeout = TimeSpan.FromSeconds(5);
+    private const long MaxTimeoutMilliseconds = uint.MaxValue - 1;
+
+    private readonly object _owner;
+    private readonly Func<Stream, CancellationToken, Task> _handle;
+    private readonly CancellationTokenSource _stop = new();
+    private readonly object _gate = new();
+    private readonly HashSet<Task> _handlers = [];
+    private Task? _acceptLoop;
+    private bool _disposed;
+    private int _createFailuresForTest;
+
+    // owner is the public server, so an ObjectDisposedException names the type the host holds.
+    internal HelperPipeServer(string pipeName, object owner, Func<Stream, CancellationToken, Task> handle)
+    {
+        PipeName = pipeName;
+        _owner = owner;
+        _handle = handle;
+    }
+
+    internal string PipeName { get; }
+
+    // The range CancellationTokenSource.CancelAfter accepts; outside it, every handler would throw instead.
+    internal static TimeSpan CheckTimeout(TimeSpan value)
+    {
+        if ((long)value.TotalMilliseconds is < -1 or > MaxTimeoutMilliseconds)
+            throw new ArgumentOutOfRangeException(
+                nameof(value),
+                value,
+                "Use a non-negative timeout or Timeout.InfiniteTimeSpan."
+            );
+        return value;
+    }
+
+    // A helper that stops reading would block its reply for good, and DisposeAsync waits for every handler, so a
+    // reply gets a bounded time to go out.
+    internal static async Task ReplyAsync(Stream connection, Func<Stream, CancellationToken, Task> write, TimeSpan timeout)
+    {
+        using var bound = new CancellationTokenSource(timeout);
+        await write(connection, bound.Token).ConfigureAwait(false);
+        await connection.FlushAsync(bound.Token).ConfigureAwait(false);
+    }
+
+    internal void Start()
+    {
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, _owner);
+            if (_acceptLoop is not null)
+                return;
+            // The first instance exists before Start returns, so a helper started right afterwards finds the pipe.
+            var first = CreateInstance();
+            _acceptLoop = Task.Run(() => AcceptLoopAsync(first));
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Task? acceptLoop;
+        lock (_gate)
+        {
+            if (_disposed)
+                return;
+            _disposed = true;
+            acceptLoop = _acceptLoop;
+        }
+
+        await _stop.CancelAsync().ConfigureAwait(false);
+        try
+        {
+            if (acceptLoop is not null)
+                await acceptLoop.ConfigureAwait(false);
+        }
+        finally
+        {
+            Task[] handlers;
+            lock (_gate)
+                handlers = [.. _handlers];
+            await Task.WhenAll(handlers).ConfigureAwait(false);
+            _stop.Dispose();
+        }
+    }
+
+    private NamedPipeServerStream CreateInstance() =>
+        new(
+            PipeName,
+            PipeDirection.InOut,
+            NamedPipeServerStream.MaxAllowedServerInstances,
+            PipeTransmissionMode.Byte,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly
+        );
+
+    private async Task AcceptLoopAsync(NamedPipeServerStream first)
+    {
+        NamedPipeServerStream? next = first;
+        while (true)
+        {
+            next ??= await CreateInstanceAsync().ConfigureAwait(false);
+            if (next is null)
+                return;
+            var server = next;
+            next = null;
+            try
+            {
+                await server.WaitForConnectionAsync(_stop.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                await server.DisposeAsync().ConfigureAwait(false);
+                return;
+            }
+            catch (IOException)
+            {
+                // A helper that connected and vanished at once; listen again.
+                await server.DisposeAsync().ConfigureAwait(false);
+                continue;
+            }
+
+            // Served on its own task, and before the next instance exists: a host prompt or editor that does blocking
+            // work before returning its task must not stall this loop, and a failing creation must not delay this helper.
+            Track(Task.Run(() => ServeAsync(server)));
+            next = await CreateInstanceAsync().ConfigureAwait(false);
+        }
+    }
+
+    // Creating an instance can fail for a while (the system's pipe or handle limits). The loop retries instead of
+    // ending, because an ended loop would fail every later request without a trace. Null once the server stops.
+    private async Task<NamedPipeServerStream?> CreateInstanceAsync()
+    {
+        while (true)
+        {
+            try
+            {
+                if (Interlocked.Decrement(ref _createFailuresForTest) >= 0)
+                    throw new IOException("Simulated pipe creation failure.");
+                return CreateInstance();
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                try
+                {
+                    await Task.Delay(TimeSpan.FromMilliseconds(100), _stop.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    return null;
+                }
+            }
+        }
+    }
+
+    // Makes the next n instance creations fail, so a test can drive the retry path.
+    internal void FailInstanceCreationForTest(int count) => Volatile.Write(ref _createFailuresForTest, count);
+
+    private void Track(Task handler)
+    {
+        lock (_gate)
+            _handlers.Add(handler);
+        _ = handler.ContinueWith(
+            static (task, state) =>
+            {
+                var pipe = (HelperPipeServer)state!;
+                lock (pipe._gate)
+                    pipe._handlers.Remove(task);
+            },
+            this,
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default
+        );
+    }
+
+    private async Task ServeAsync(NamedPipeServerStream server)
+    {
+        await using (server.ConfigureAwait(false))
+        {
+            try
+            {
+                await _handle(server, _stop.Token).ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                // A helper that went away or sent a malformed request; the server keeps serving others.
+            }
+        }
+    }
+}
