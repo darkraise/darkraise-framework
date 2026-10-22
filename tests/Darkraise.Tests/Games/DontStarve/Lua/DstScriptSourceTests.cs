@@ -59,6 +59,69 @@ public sealed class DstScriptSourceTests : IDisposable
         Assert.Null(DstScriptSource.Find(""));
     }
 
+    private static string Oversized() => "--" + new string('x', (int)DstScriptSource.MaxScriptBytes);
+
+    [Fact]
+    public void Zip_SkipsAndCountsAnOversizedEntry()
+    {
+        string zip = WriteZip(("scripts/big.lua", Oversized()), ("scripts/small.lua", "x = 1"));
+        var source = DstScriptSource.FromZip(zip);
+        Assert.Equal("small", Assert.Single(source.ReadAll()).ModulePath);
+        Assert.Equal(1, source.SkippedEntries);
+    }
+
+    [Fact]
+    public void Zip_SkipsAndCountsAnEntryItCannotDecompress()
+    {
+        string bundles = Path.Combine(_root, "data", "databundles");
+        Directory.CreateDirectory(bundles);
+        string zip = Path.Combine(bundles, "scripts.zip");
+        using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+        {
+            foreach (string name in new[] { "scripts/odd.lua", "scripts/fine.lua" })
+            {
+                using var writer = new StreamWriter(
+                    archive.CreateEntry(name, CompressionLevel.NoCompression).Open(),
+                    new UTF8Encoding(false)
+                );
+                writer.Write("x = 1");
+            }
+        }
+        // Rewrite the first entry's compression method (local and central headers) to one no reader knows.
+        byte[] bytes = File.ReadAllBytes(zip);
+        PatchMethod(bytes, [0x50, 0x4B, 0x03, 0x04], methodOffset: 8);
+        PatchMethod(bytes, [0x50, 0x4B, 0x01, 0x02], methodOffset: 10);
+        File.WriteAllBytes(zip, bytes);
+
+        var source = DstScriptSource.FromZip(zip);
+        Assert.Equal("fine", Assert.Single(source.ReadAll()).ModulePath);
+        Assert.Equal(1, source.SkippedEntries);
+    }
+
+    private static void PatchMethod(byte[] bytes, byte[] signature, int methodOffset)
+    {
+        int at = bytes.AsSpan().IndexOf(signature);
+        Assert.True(at >= 0);
+        bytes[at + methodOffset] = 99;
+        bytes[at + methodOffset + 1] = 0;
+    }
+
+    [Fact]
+    public void Folder_SkipsAndCountsALockedOrOversizedFile()
+    {
+        string folder = Path.Combine(_root, "data", "scripts");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "locked.lua"), "x = 1");
+        File.WriteAllText(Path.Combine(folder, "big.lua"), Oversized());
+        File.WriteAllText(Path.Combine(folder, "fine.lua"), "x = 1");
+        var source = DstScriptSource.FromFolder(folder);
+        List<DstScriptFile> files;
+        using (new FileStream(Path.Combine(folder, "locked.lua"), FileMode.Open, FileAccess.Read, FileShare.None))
+            files = source.ReadAll().ToList();
+        Assert.Equal("fine", Assert.Single(files).ModulePath);
+        Assert.Equal(2, source.SkippedEntries);
+    }
+
     [Fact]
     public void CacheKey_ChangesWhenTheZipChanges()
     {

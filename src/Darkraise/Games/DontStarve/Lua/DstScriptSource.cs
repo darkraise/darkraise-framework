@@ -13,6 +13,9 @@ public readonly record struct DstScriptFile(string ModulePath, string Text);
 /// </summary>
 public sealed class DstScriptSource
 {
+    // The largest game script is well under 1 MB; anything this big is not a script worth holding in memory.
+    internal const long MaxScriptBytes = 8 * 1024 * 1024;
+
     private DstScriptSource(string path, bool isZip)
     {
         Path = path;
@@ -23,7 +26,8 @@ public sealed class DstScriptSource
 
     public bool IsZip { get; }
 
-    /// <summary>Zip entries that could not be read during the last <see cref="ReadAll"/>.</summary>
+    /// <summary>Scripts (zip entries or folder files) that could not be read, or were larger than
+    /// <see cref="MaxScriptBytes"/>, during the last <see cref="ReadAll"/>.</summary>
     public int SkippedEntries { get; private set; }
 
     public static DstScriptSource? Find(string installRoot)
@@ -74,7 +78,7 @@ public sealed class DstScriptSource
                 || !name.EndsWith(".lua", StringComparison.OrdinalIgnoreCase)
             )
                 continue;
-            string? text = ReadEntry(entry);
+            string? text = entry.Length > MaxScriptBytes ? null : ReadEntry(entry);
             if (text is null)
             {
                 SkippedEntries++;
@@ -92,11 +96,7 @@ public sealed class DstScriptSource
             using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
             return reader.ReadToEnd();
         }
-        catch (InvalidDataException)
-        {
-            return null;
-        }
-        catch (IOException)
+        catch (Exception ex) when (ex is InvalidDataException or IOException or NotSupportedException)
         {
             return null;
         }
@@ -108,7 +108,25 @@ public sealed class DstScriptSource
         foreach (string file in Directory.EnumerateFiles(Path, "*.lua", SearchOption.AllDirectories))
         {
             string relative = System.IO.Path.GetRelativePath(Path, file);
-            yield return new DstScriptFile(ModulePathOf(relative), File.ReadAllText(file));
+            string? text = ReadFile(file);
+            if (text is null)
+            {
+                SkippedEntries++;
+                continue;
+            }
+            yield return new DstScriptFile(ModulePathOf(relative), text);
+        }
+    }
+
+    private static string? ReadFile(string file)
+    {
+        try
+        {
+            return new FileInfo(file).Length > MaxScriptBytes ? null : File.ReadAllText(file);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
         }
     }
 

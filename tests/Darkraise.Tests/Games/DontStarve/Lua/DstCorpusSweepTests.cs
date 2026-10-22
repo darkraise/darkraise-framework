@@ -55,6 +55,7 @@ public class DstCorpusSweepTests(ITestOutputHelper output)
         output.WriteLine(report.ToString());
         File.WriteAllText(Path.Combine(Path.GetTempPath(), "dst-corpus-sweep.txt"), report.ToString());
         Assert.True(files > 3000, $"only {files} scripts were read from {source.Path}");
+        Assert.Equal(0, source.SkippedEntries);
         Assert.True(failing.Count == 0, report.ToString());
     }
 }
