@@ -29,6 +29,74 @@ public partial class CodeDisplay
     public bool IsCompletionActive => _completionActive;
 
     /// <summary>
+    /// Characters that open the completion list as they are typed, such as '.' and ':' for Lua. The list opens only
+    /// when the character follows a name, ')' or ']', that name is not a number, the character is code rather than
+    /// part of a string or comment, and it is not the second '.' of "..". Empty by default, so nothing opens unless
+    /// a caller opts in.
+    /// </summary>
+    public ISet<char> CompletionTriggerCharacters { get; } = new HashSet<char>();
+
+    /// <summary>The items the open completion list shows; empty while it is closed.</summary>
+    public IReadOnlyList<CompletionItem> CompletionItems => _completionActive ? _completionItems : [];
+
+    /// <summary>
+    /// Types <paramref name="text"/> as the keyboard does: every character runs the typing path, so auto-close,
+    /// completion triggers and signature help behave as for keystrokes. A '\n' closes any open list first (text
+    /// typed by a program has no list to choose from) and then inserts a line break.
+    /// </summary>
+    public void TypeText(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        EnsureInputLayout();
+        foreach (char c in text)
+        {
+            if (c == '\n')
+            {
+                DismissCompletion();
+                if (!ReadOnly)
+                    InsertNewLine();
+                continue;
+            }
+            OnChar(c);
+        }
+    }
+
+    // Runs after a typed character went in (single caret only).
+    private void MaybeTriggerCompletion(char c)
+    {
+        if (ReadOnly || !CompletionTriggerCharacters.Contains(c))
+            return;
+        int at = _caretCol - 1;
+        string line = _document.GetLine(_caretLine);
+        if (at < 0 || at >= line.Length || line[at] != c)
+            return;
+        if (c == '.' && at > 0 && line[at - 1] == '.')
+        {
+            DismissCompletion();
+            return;
+        }
+        if (at == 0)
+            return;
+        char before = line[at - 1];
+        if (IsWordChar(before))
+        {
+            int start = at - 1;
+            while (start > 0 && IsWordChar(line[start - 1]))
+                start--;
+            if (char.IsDigit(line[start]))
+                return;
+        }
+        else if (before is not (')' or ']'))
+        {
+            return;
+        }
+        EnsureTokens();
+        if (!IsCodePosition(_caretLine, at))
+            return;
+        TriggerCompletion();
+    }
+
+    /// <summary>
     /// Show the document-word completion list for the identifier being typed (Ctrl+Space): every distinct
     /// word in the document that starts with the current prefix. No-op when read-only or when nothing matches.
     /// </summary>
