@@ -61,6 +61,50 @@ public sealed class AskpassServerTests
         Assert.Equal((1, ""), await AskAsync(failing.PipeName, "Username for 'https://example.com': "));
     }
 
+    private sealed class RecordingTraceListener : TraceListener
+    {
+        public ConcurrentQueue<string> Messages { get; } = new();
+
+        public override void Write(string? message)
+        {
+            if (message is not null)
+                Messages.Enqueue(message);
+        }
+
+        public override void WriteLine(string? message) => Write(message);
+    }
+
+    [Fact]
+    public async Task A_failing_prompt_is_traced_and_a_cancelled_one_is_not()
+    {
+        var failingId = "op-fail-" + Guid.NewGuid().ToString("N");
+        var cancellingId = "op-cancel-" + Guid.NewGuid().ToString("N");
+        using var listener = new RecordingTraceListener();
+        Trace.Listeners.Add(listener);
+        try
+        {
+            await using var failing = new AskpassServer(
+                new ScriptedPrompt((_, _) => Task.FromException<string?>(new InvalidOperationException("dialog broke")))
+            );
+            await using var cancelling = new AskpassServer(new ScriptedPrompt((_, _) => Task.FromResult<string?>(null)));
+            failing.Start();
+            cancelling.Start();
+
+            Assert.Equal((1, ""), await AskAsync(failing.PipeName, "Username for 'https://example.com': ", failingId));
+            Assert.Equal((1, ""), await AskAsync(cancelling.PipeName, "Username for 'https://example.com': ", cancellingId));
+        }
+        finally
+        {
+            Trace.Listeners.Remove(listener);
+        }
+
+        Assert.Contains(
+            listener.Messages,
+            line => line.Contains(failingId, StringComparison.Ordinal) && line.Contains("dialog broke", StringComparison.Ordinal)
+        );
+        Assert.DoesNotContain(listener.Messages, line => line.Contains(cancellingId, StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task Prompts_from_parallel_operations_are_served_at_the_same_time()
     {
