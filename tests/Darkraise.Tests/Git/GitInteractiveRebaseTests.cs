@@ -338,6 +338,39 @@ public sealed class GitInteractiveRebaseTests : IDisposable
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             GitInteractiveRebase.ContinueAsync(_environment.Runner, layout)
         );
+        await Assert.ThrowsAsync<InvalidOperationException>(() => GitInteractiveRebase.SkipAsync(_environment.Runner, layout));
+    }
+
+    [Fact]
+    public async Task Skipping_a_conflicting_commit_asks_the_host_for_the_next_reworded_message()
+    {
+        // Reversed, "two" (1 -> 2) is replayed onto base (0) first and conflicts; skipping it leaves "one" to reword.
+        var repository = await _environment.InitRepositoryAsync("repo");
+        var baseSha = await _environment.CommitFileAsync(repository, "f.txt", "0\n", "base");
+        await _environment.CommitFileAsync(repository, "f.txt", "1\n", "one");
+        await _environment.CommitFileAsync(repository, "f.txt", "2\n", "two");
+        var open = await RepositoryLocator.OpenAsync(_environment.Runner, repository);
+        Assert.True(open.Success, open.Message);
+        var editor = new RebaseEditor(
+            items =>
+                [.. items.Reverse().Select(item => item.Subject == "one" ? item with { Action = RebaseAction.Reword } : item)],
+            text => text.StartsWith("one\n", StringComparison.Ordinal) ? "one, reworded after the skip\n" : null
+        );
+        await using var server = Server(editor);
+        server.Start();
+        var runner = BridgedRunner(server);
+
+        var started = await GitInteractiveRebase.StartAsync(runner, open.Layout, baseSha, autoStash: false);
+        var skipped = await GitInteractiveRebase.SkipAsync(runner, open.Layout);
+
+        Assert.Equal(GitErrorKind.Conflict, started.Error);
+        Assert.True(skipped.Success, skipped.Run.StandardError);
+        Assert.Equal(new[] { "one, reworded after the skip", "base" }, await SubjectsAsync(repository));
+        Assert.Equal(
+            new[] { EditorRequestKind.RebaseTodo, EditorRequestKind.CommitMessage },
+            editor.Received.Select(received => received.Request.Kind)
+        );
+        Assert.Equal(OperationKind.None, OperationStateReader.Read(open.Layout).Kind);
     }
 
     [Fact]
