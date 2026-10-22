@@ -27,4 +27,7 @@ public sealed record RepositoryWatcherOptions
     public TimeSpan Debounce { get; init; } = TimeSpan.FromMilliseconds(300);
 
     public TimeSpan PollingInterval { get; init; } = TimeSpan.FromSeconds(5);
+
+    // Each entry has the form "refs/<name>/". Polling mode cannot tell these refs apart and reports Refs.
+    public IReadOnlyList<string> PrivateRefPrefixes { get; init; } = [];
 }
