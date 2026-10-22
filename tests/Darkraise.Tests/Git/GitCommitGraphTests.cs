@@ -188,4 +188,47 @@ public sealed class GitCommitGraphTests : IDisposable
     }
 
     public void Dispose() => _environment.Dispose();
+
+    [Fact]
+    public async Task A_commit_graph_git_is_told_not_to_use_does_not_count()
+    {
+        var repository = await RepositoryWithCommitsAsync();
+        var layout = await LayoutAsync(repository);
+        Assert.True((await GitCommitGraph.WriteAsync(_environment.Runner, layout)).Success);
+
+        await _environment.GitAsync(repository, "config", "core.commitGraph", "false");
+        Assert.False(await GitCommitGraph.ExistsAsync(_environment.Runner, layout));
+        await _environment.GitAsync(repository, "config", "core.commitGraph", "true");
+        Assert.True(await GitCommitGraph.ExistsAsync(_environment.Runner, layout));
+    }
+
+    [Theory]
+    [InlineData("\"unterminated")]
+    [InlineData("\"bad\\q\"")]
+    [InlineData("\"nul\\000here\"")]
+    public async Task An_alternates_entry_git_cannot_use_is_skipped(string entry)
+    {
+        var repository = await _environment.InitRepositoryAsync("odd");
+        var layout = await LayoutAsync(repository);
+        WriteAlternates(Path.Combine(repository, ".git", "objects"), entry);
+
+        Assert.False(await GitCommitGraph.ExistsAsync(_environment.Runner, layout));
+    }
+
+    [Fact]
+    public async Task An_alternates_file_that_cannot_be_read_is_skipped()
+    {
+        var repository = await _environment.InitRepositoryAsync("held");
+        var layout = await LayoutAsync(repository);
+        var objects = Path.Combine(repository, ".git", "objects");
+        WriteAlternates(objects, "../../elsewhere");
+        using var held = new FileStream(
+            Path.Combine(objects, "info", "alternates"),
+            FileMode.Open,
+            FileAccess.ReadWrite,
+            FileShare.None
+        );
+
+        Assert.False(await GitCommitGraph.ExistsAsync(_environment.Runner, layout));
+    }
 }
