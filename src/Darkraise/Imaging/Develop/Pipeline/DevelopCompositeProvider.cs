@@ -18,6 +18,7 @@ public sealed class DevelopCompositeProvider : ICompositeProvider, IDisposable
     private readonly DevelopSourcePyramid _pyramid;
     private readonly TileSurface _source;
     private readonly Matrix3 _documentRgbToXyz;
+    private readonly PlanePool _pool;
 
     /// <summary>The camera colour of the raw file these pixels were decoded from, or null for a
     /// rendered source. Fixed for the life of the provider, because a provider is keyed on the surface
@@ -50,13 +51,15 @@ public sealed class DevelopCompositeProvider : ICompositeProvider, IDisposable
         TileSurface source,
         TileStore store,
         Matrix3 documentRgbToXyz,
-        RawCameraColor? camera = null
+        RawCameraColor? camera = null,
+        PlanePool? pool = null
     )
     {
         _pyramid = new DevelopSourcePyramid(source, store);
         _source = source;
         _documentRgbToXyz = documentRgbToXyz;
         _camera = camera;
+        _pool = pool ?? PlanePool.Shared;
     }
 
     internal int CompileCount
@@ -84,7 +87,7 @@ public sealed class DevelopCompositeProvider : ICompositeProvider, IDisposable
     internal TileSurface Source => _source;
 
     public bool RenderBaseTile(DocumentRevision revision, TileIndex tile, Span<byte> dst, CancellationToken ct = default) =>
-        RenderAtLevel(revision, 0, tile, dst);
+        RenderAtLevel(revision, 0, tile, dst, ct);
 
     public bool TryRenderLevelTile(
         DocumentRevision revision,
@@ -92,10 +95,11 @@ public sealed class DevelopCompositeProvider : ICompositeProvider, IDisposable
         TileIndex tile,
         Span<byte> dst,
         CancellationToken ct = default
-    ) => RenderAtLevel(revision, level, tile, dst);
+    ) => RenderAtLevel(revision, level, tile, dst, ct);
 
-    private bool RenderAtLevel(DocumentRevision revision, int level, TileIndex tile, Span<byte> dst)
+    private bool RenderAtLevel(DocumentRevision revision, int level, TileIndex tile, Span<byte> dst, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         // Parameters come from the revision we were handed, never from session state: a render pinned
         // to an older revision must paint that revision (spec §3.6). Nothing on this type may hold the
         // parameters of the last frame, or a fast drag would tear one.
@@ -116,8 +120,8 @@ public sealed class DevelopCompositeProvider : ICompositeProvider, IDisposable
                 new RectI(tile.X * S, tile.Y * S, S, S),
                 dst,
                 S * revision.Format.BytesPerPixel,
-                PlanePool.Shared,
-                CancellationToken.None
+                _pool,
+                ct
             );
             return true;
         }
@@ -128,7 +132,6 @@ public sealed class DevelopCompositeProvider : ICompositeProvider, IDisposable
         );
         if (plan.HasSpatial)
         {
-            // ICompositeProvider carries no token, so a superseded frame still finishes its tile.
             SpatialTileRenderer.RenderTile(
                 plan,
                 _pyramid,
@@ -136,13 +139,13 @@ public sealed class DevelopCompositeProvider : ICompositeProvider, IDisposable
                 level,
                 tile,
                 dst,
-                PlanePool.Shared,
-                CancellationToken.None,
+                _pool,
+                ct,
                 placement: placement
             );
             return true;
         }
-        using var lease = _pyramid.GetTile(level, tile, CancellationToken.None);
+        using var lease = _pyramid.GetTile(level, tile, ct);
         int stride = TileFormat.TileSize * revision.Format.BytesPerPixel;
         for (int y = 0; y < TileFormat.TileSize; y++)
             plan.ProcessRow(
@@ -211,7 +214,7 @@ public sealed class DevelopCompositeProvider : ICompositeProvider, IDisposable
                 return newest.Result;
             if (_coarseOlder is { } older && older.Key == key)
                 return older.Result;
-            var built = CoarsePass.Build(plan, _pyramid, PlanePool.Shared, CancellationToken.None);
+            var built = CoarsePass.Build(plan, _pyramid, _pool, CancellationToken.None);
             _coarseBuildCount++;
             _coarseOlder = _coarseNewest;
             _coarseNewest = (key, built);
