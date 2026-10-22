@@ -65,6 +65,36 @@ public sealed class TagListingTests : IDisposable
     }
 
     [Fact]
+    public async Task A_tag_message_keeps_the_line_breaks_of_its_first_paragraph()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "a.txt", "a", "first");
+        await _environment.GitAsync(repository, "tag", "-a", "v2", "-m", "Release two\nstill the subject\n\nBody line");
+        var layout = await LayoutAsync(repository);
+
+        var tag = Assert.Single(await GitListing.TagsAsync(_environment.Runner, layout));
+
+        Assert.Equal("Release two\nstill the subject\n\nBody line", tag.Message);
+    }
+
+    [Fact]
+    public void A_signed_tag_message_leaves_out_its_signature()
+    {
+        const string signature = "-----BEGIN PGP SIGNATURE-----\nabc\n-----END PGP SIGNATURE-----\n";
+        var output =
+            "refs/tags/signed\0aaaa\0tag\0bbbb\0commit\0T\0<t@example.com>\02026-10-05T22:40:23+07:00\0"
+            + "Release\nnotes\n\nBody\n"
+            + signature
+            + "\0"
+            + signature
+            + "\0\n";
+
+        var tags = GitListing.ParseTags(output, out _);
+
+        Assert.Equal("Release\nnotes\n\nBody", Assert.Single(tags).Message);
+    }
+
+    [Fact]
     public async Task Tags_left_pointing_at_a_tag_are_peeled_to_their_commit()
     {
         var repository = await _environment.InitRepositoryAsync("repo");

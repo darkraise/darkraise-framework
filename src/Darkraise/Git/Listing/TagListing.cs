@@ -14,9 +14,11 @@ public static partial class GitListing
     private const int TagFieldCount = 10;
 
     // Every field ends with NUL, so a multi-line tag message cannot be confused with the next record.
+    // %(contents) keeps the first paragraph's line breaks (%(contents:subject) joins them) but ends with a signed
+    // tag's signature, which %(contents:signature) gives on its own so it can be cut off.
     private const string TagFormat =
         "--format=%(refname)%00%(objectname)%00%(objecttype)%00%(*objectname)%00%(*objecttype)%00"
-        + "%(taggername)%00%(taggeremail)%00%(taggerdate:iso-strict)%00%(contents:subject)%00%(contents:body)%00";
+        + "%(taggername)%00%(taggeremail)%00%(taggerdate:iso-strict)%00%(contents)%00%(contents:signature)%00";
 
     private const string TagPrefix = "refs/tags/";
 
@@ -93,9 +95,11 @@ public static partial class GitListing
                 continue;
             }
 
-            var subject = fields[start + 8];
-            var body = fields[start + 9].TrimEnd('\n');
-            var message = body.Length == 0 ? subject : subject + "\n\n" + body;
+            var contents = fields[start + 8];
+            var signature = fields[start + 9];
+            if (signature.Length > 0 && contents.EndsWith(signature, StringComparison.Ordinal))
+                contents = contents[..^signature.Length];
+            var message = contents.TrimEnd('\n');
             GitSignature? tagger =
                 fields[start + 7].Length == 0
                     ? null
