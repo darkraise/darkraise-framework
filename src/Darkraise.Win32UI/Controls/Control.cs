@@ -1383,6 +1383,13 @@ public abstract partial class Control : IDisposable
         MouseExited?.Invoke();
     }
 
+    /// <summary>
+    /// Shift, Ctrl or Alt went down or up while the pointer was over this control or one of its descendants,
+    /// whatever holds keyboard focus. Default no-op. For a control whose cursor or hover feedback depends on the
+    /// held keys; the key itself still goes wherever it went before.
+    /// </summary>
+    protected internal virtual void OnModifierKeysChanged() { }
+
     protected internal virtual void OnMouseMove(int x, int y) { }
 
     protected internal virtual void OnMouseDown(MouseButton button, int x, int y) { }
