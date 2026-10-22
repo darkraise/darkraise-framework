@@ -157,7 +157,7 @@ public sealed class GitHistoryTests : IDisposable
     // 1,200 older commits in a pack with a version-1 index, which git reads and F1's reader rejects, then 800
     // newer commits in a normal pack, and a commit-graph: the walk succeeds from the graph alone, and only
     // reading commit objects fails.
-    private async Task<RepositoryLayout> CreateVersionOneIndexRepositoryAsync(bool multiPackIndex)
+    private async Task<RepositoryLayout> CreateVersionOneIndexRepositoryAsync(bool multiPackIndex, bool separateAuthor = false)
     {
         var repository = await _environment.InitRepositoryAsync("v1-index");
         await SyntheticHistory.ImportAsync(_environment, repository, SyntheticHistory.MainLineScript(1200));
@@ -166,6 +166,13 @@ public sealed class GitHistoryTests : IDisposable
         for (var i = 1; i <= 800; i++)
         {
             later.Append(System.Globalization.CultureInfo.InvariantCulture, $"commit refs/heads/main\nmark :{i}\n");
+            if (separateAuthor)
+            {
+                later.Append(
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    $"author Writer <writer@example.invalid> {1_800_000_000 + i} +0000\n"
+                );
+            }
             later.Append(
                 System.Globalization.CultureInfo.InvariantCulture,
                 $"committer Bench <bench@example.invalid> {1_800_000_000 + i} +0000\n"
@@ -240,6 +247,117 @@ public sealed class GitHistoryTests : IDisposable
         {
             await commits.DisposeAsync();
         }
+    }
+
+    private static readonly DateTimeOffset Noon = new(2026, 10, 22, 12, 0, 0, TimeSpan.Zero);
+
+    private static CommitInfo Sample(DateTimeOffset when) =>
+        new(
+            "1111111111111111111111111111111111111111",
+            ["2222222222222222222222222222222222222222", "3333333333333333333333333333333333333333"],
+            new GitSignature("Author", "author@example.invalid", when),
+            new GitSignature("Committer", "committer@example.invalid", when),
+            "subject"
+        );
+
+    [Fact]
+    public void A_fingerprint_ignores_the_offset_of_the_same_instant()
+    {
+        Assert.Equal(GitHistory.Fingerprint(Sample(Noon)), GitHistory.Fingerprint(Sample(Noon.ToOffset(TimeSpan.FromHours(7)))));
+    }
+
+    [Fact]
+    public void A_fingerprint_changes_with_every_compared_field()
+    {
+        var sample = Sample(Noon);
+        var later = Noon.AddSeconds(1);
+        CommitInfo[] variants =
+        [
+            sample with
+            {
+                Sha = "4444444444444444444444444444444444444444",
+            },
+            sample with
+            {
+                Subject = "subject!",
+            },
+            sample with
+            {
+                Author = sample.Author with { Name = "Other" },
+            },
+            sample with
+            {
+                Author = sample.Author with { Email = "other@example.invalid" },
+            },
+            sample with
+            {
+                Author = sample.Author with { When = later },
+            },
+            sample with
+            {
+                Committer = sample.Committer with { Name = "Other" },
+            },
+            sample with
+            {
+                Committer = sample.Committer with { Email = "other@example.invalid" },
+            },
+            sample with
+            {
+                Committer = sample.Committer with { When = later },
+            },
+            sample with
+            {
+                Parents = [sample.Parents[1], sample.Parents[0]],
+            },
+            sample with
+            {
+                Parents = [sample.Parents[0]],
+            },
+            sample with
+            {
+                Parents = [.. sample.Parents, "5555555555555555555555555555555555555555"],
+            },
+        ];
+        var fingerprint = GitHistory.Fingerprint(sample);
+
+        Assert.All(variants, variant => Assert.NotEqual(fingerprint, GitHistory.Fingerprint(variant)));
+        // Field boundaries cannot shift: the same characters split differently between two fields differ.
+        Assert.NotEqual(
+            GitHistory.Fingerprint(sample with { Author = sample.Author with { Name = "ab", Email = "c" } }),
+            GitHistory.Fingerprint(sample with { Author = sample.Author with { Name = "a", Email = "bc" } })
+        );
+    }
+
+    [Fact]
+    public async Task A_later_fallback_after_a_committer_only_mailmap_edit_fails()
+    {
+        var layout = await CreateVersionOneIndexRepositoryAsync(multiPackIndex: true, separateAuthor: true);
+        var query = new LogQuery(["HEAD"]);
+        var commits = GitHistory.ReadAsync(_environment.Runner, layout, query).GetAsyncEnumerator();
+        try
+        {
+            Assert.True(await commits.MoveNextAsync());
+            Assert.Equal("Writer", commits.Current.Author.Name);
+            // The mailmap maps the committer's email only, so the produced commits and git's later ones differ in
+            // their committer alone.
+            await File.WriteAllTextAsync(
+                Path.Combine(_environment.Root, "v1-index", ".mailmap"),
+                "Renamed <renamed@example.invalid> <bench@example.invalid>\n"
+            );
+
+            await Assert.ThrowsAsync<InvalidDataException>(async () =>
+            {
+                while (await commits.MoveNextAsync()) { }
+            });
+        }
+        finally
+        {
+            await commits.DisposeAsync();
+        }
+
+        var git = await CrossCheckHarness.GitRecordsAsync(_environment.Runner, layout, query);
+        Assert.Contains("Writer", git[0]);
+        Assert.Contains("Renamed", git[0]);
     }
 
     [Fact]

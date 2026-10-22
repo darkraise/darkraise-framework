@@ -72,7 +72,7 @@ public static class GitHistory
             yield break;
         }
 
-        var produced = new List<CommitInfo>();
+        var produced = new List<ulong>();
         var failed = false;
         var managed = history.ReadAsync(cancellationToken).GetAsyncEnumerator(cancellationToken);
         try
@@ -89,7 +89,7 @@ public static class GitHistory
                     failed = true;
                     break;
                 }
-                produced.Add(managed.Current);
+                produced.Add(Fingerprint(managed.Current));
                 yield return managed.Current;
             }
         }
@@ -109,10 +109,10 @@ public static class GitHistory
         {
             if (skipped < produced.Count)
             {
-                if (!SameCommit(commit, produced[skipped]))
+                if (Fingerprint(commit) != produced[skipped])
                 {
                     throw new InvalidDataException(
-                        $"git log has {commit.Sha} at position {skipped} where the managed reader produced {produced[skipped].Sha}; the history changed while it was read."
+                        $"git log has {commit.Sha} at position {skipped}, which differs from the commit the managed reader produced there; the history changed while it was read."
                     );
                 }
                 skipped++;
@@ -129,12 +129,46 @@ public static class GitHistory
         }
     }
 
-    private static bool SameCommit(CommitInfo git, CommitInfo managed) =>
-        git.Sha == managed.Sha
-        && git.Subject == managed.Subject
-        && git.Author == managed.Author
-        && git.Committer == managed.Committer
-        && git.Parents.SequenceEqual(managed.Parents);
+    private const ulong FnvOffsetBasis = 14695981039346656037;
+    private const ulong FnvPrime = 1099511628211;
+
+    // FNV-1a over the fields the late-fallback check compares, so it keeps 8 bytes per produced commit rather
+    // than the commit. Equal for exactly the commits record equality treats as equal: DateTimeOffset equality
+    // compares the instant, so only UtcTicks is hashed, and every string is length-prefixed so field boundaries
+    // cannot shift.
+    internal static ulong Fingerprint(CommitInfo commit)
+    {
+        var hash = HashText(FnvOffsetBasis, commit.Sha);
+        hash = HashText(hash, commit.Subject);
+        hash = HashSignature(hash, commit.Author);
+        hash = HashSignature(hash, commit.Committer);
+        hash = HashValue(hash, (ulong)commit.Parents.Count);
+        foreach (var parent in commit.Parents)
+            hash = HashText(hash, parent);
+        return hash;
+    }
+
+    private static ulong HashSignature(ulong hash, GitSignature signature)
+    {
+        hash = HashText(hash, signature.Name);
+        hash = HashText(hash, signature.Email);
+        return HashValue(hash, (ulong)signature.When.UtcTicks);
+    }
+
+    private static ulong HashText(ulong hash, string text)
+    {
+        hash = HashValue(hash, (ulong)text.Length);
+        foreach (var c in text)
+            hash = (hash ^ c) * FnvPrime;
+        return hash;
+    }
+
+    private static ulong HashValue(ulong hash, ulong value)
+    {
+        for (var shift = 0; shift < 64; shift += 8)
+            hash = (hash ^ (byte)(value >> shift)) * FnvPrime;
+        return hash;
+    }
 
     // The managed path alone, for the cross-check harness: throws where ReadAsync would fall back to git.
     internal static async IAsyncEnumerable<CommitInfo> ReadManagedAsync(
