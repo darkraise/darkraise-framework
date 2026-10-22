@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Controls.Completion;
 
+using System;
 using Darkraise.Win32UI.Controls.CodeHighlighting;
 
 /// <summary>The token under the pointer, handed to an <see cref="IHoverProvider"/>.</summary>
@@ -15,6 +16,11 @@ public sealed class HoverContext
     public required string LineText { get; init; }
 
     public required CodeLanguage Language { get; init; }
+
+    public required int LineCount { get; init; }
+
+    /// <summary>Reads a document line (0-based), so a provider can look beyond the hovered line.</summary>
+    public required Func<int, string> GetLine { get; init; }
 }
 
 /// <summary>Information shown in the hover tooltip for a symbol.</summary>

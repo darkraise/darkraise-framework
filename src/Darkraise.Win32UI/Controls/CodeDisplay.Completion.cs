@@ -517,6 +517,8 @@ public partial class CodeDisplay
                     Word = s[start..end],
                     LineText = s,
                     Language = _language,
+                    LineCount = _document.LineCount,
+                    GetLine = _document.GetLine,
                 }
             );
         }
@@ -646,6 +648,8 @@ public partial class CodeDisplay
                 Word = s[start..end],
                 LineText = s,
                 Language = _language,
+                LineCount = _document.LineCount,
+                GetLine = _document.GetLine,
             }
         );
     }
