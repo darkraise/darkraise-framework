@@ -150,10 +150,13 @@ public sealed class DocumentDevelopPortPreviewTests
         await using var port = (DocumentDevelopPort)await surface.BeginDevelopAsync(Ct);
         await port.SetPreviewAsync(SharpeningPreview.Masking);
         await port.CommitAsync(null, Ct);
+        var posted = port.LastPostedPreview;
+        Assert.Equal(SharpeningPreview.Masking, posted);
 
         await port.SetPreviewAsync(SharpeningPreview.None);
 
         Assert.Equal(SharpeningPreview.None, port.LatestPreview);
+        Assert.Equal(posted, port.LastPostedPreview);
     }
 
     [Fact]

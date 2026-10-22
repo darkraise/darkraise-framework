@@ -18,7 +18,6 @@ public sealed class DevelopPreviewPlanTests
         var plan = Plan(DevelopParameters.Defaults, SharpeningPreview.Masking);
 
         Assert.True(plan.HasSpatial);
-        Assert.Equal(SharpeningPreview.Masking, plan.Preview);
         Assert.Equal(SharpeningPreview.Masking, plan.Spatial.Preview);
         Assert.False(Plan(DevelopParameters.Defaults, SharpeningPreview.None).HasSpatial);
     }
@@ -32,6 +31,9 @@ public sealed class DevelopPreviewPlanTests
         Assert.Equal(Sharpening.MinSigma, Sharpening.SigmaAt(s, 3));
         Assert.Equal((int)MathF.Ceiling(3f * Sharpening.MinSigma) + 1, Sharpening.MarginAt(s, 3));
         Assert.False(Sharpening.RunsAt(Plan(DevelopParameters.Defaults, SharpeningPreview.None).Spatial, 0));
+        var unfloored = Plan(DevelopParameters.Defaults, SharpeningPreview.None).Spatial;
+        Assert.Equal(unfloored.SharpenRadius / 8, Sharpening.SigmaAt(unfloored, 3));
+        Assert.True(Sharpening.SigmaAt(unfloored, 3) < Sharpening.MinSigma);
     }
 
     [Fact]
