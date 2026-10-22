@@ -30,7 +30,8 @@ public static partial class GitFlow
     private const string DefaultHotfixPrefix = "hotfix/";
 
     // Null until both branch names are configured in the repository's own config (a global gitflow key would make
-    // every repository look initialized); a missing prefix takes git-flow's default.
+    // every repository look initialized); a missing prefix takes git-flow's default. --local reads that one file, so
+    // keys reached through include.* or config.worktree are not seen.
     public static async Task<FlowConfig?> ReadConfigAsync(
         GitRunner runner,
         RepositoryLayout layout,
