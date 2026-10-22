@@ -2,6 +2,7 @@ namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Graphics.Direct2D;
 using Darkraise.Win32UI.Theming;
 using PointF = System.Drawing.PointF;
 
@@ -55,6 +56,7 @@ public sealed class CustomCursor : IDisposable
     public static byte[] RenderGlyphPixels(CursorGlyph glyph, CursorGlyph? badge, int pixelSize)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(pixelSize, 8);
+        D2DFactoryManager.Initialize();
         var rendered = ControlRasterizer.Render(
             pixelSize,
             pixelSize,
@@ -68,7 +70,8 @@ public sealed class CustomCursor : IDisposable
                 }
             }
         );
-        return rendered?.Bgra ?? throw new InvalidOperationException("Direct2D could not rasterize the glyph cursor.");
+        return rendered?.Bgra
+            ?? throw new InvalidOperationException($"Direct2D could not rasterize the glyph cursor at {pixelSize} px.");
     }
 
     internal static (int X, int Y) GlyphHotspot(PointF hotspot, int pixelSize)

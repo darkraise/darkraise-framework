@@ -16,8 +16,6 @@ public sealed class ToolCursorSheetTests
     public ToolCursorSheetTests()
     {
         ThemeManager.Initialize();
-        // Direct2D is initialised by the first window or offscreen target; the rasterizer needs it.
-        using var _ = new OffscreenRenderer(1, 1);
     }
 
     [Fact]

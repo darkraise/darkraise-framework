@@ -48,7 +48,7 @@ public sealed class ToolCursorCache
             _built[key] = made;
             return made;
         }
-        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             _failed.Add(key);
             Trace.TraceWarning($"Tool cursor {cursor} at {pixelSize} px could not be built: {ex.Message}");
