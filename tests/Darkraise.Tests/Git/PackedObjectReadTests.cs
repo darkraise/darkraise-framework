@@ -79,6 +79,41 @@ public sealed class PackedObjectReadTests : IDisposable
     }
 
     [Fact]
+    public async Task Above_the_sorted_offsets_limit_a_pack_with_a_reverse_index_still_reads_runs()
+    {
+        var repository = await ObjectFixtures.CreateEditedFileRepositoryAsync(_environment, "repo", revisions: 40);
+        await _environment.GitAsync(
+            repository,
+            "-c",
+            "pack.writeReverseIndex=true",
+            "repack",
+            "-adfq",
+            "--depth=50",
+            "--window=250"
+        );
+        Assert.Single(Directory.GetFiles(ObjectFixtures.PackDirectory(repository), "*.rev"));
+        var listing = await _environment.GitAsync(repository, "cat-file", "--batch-all-objects", "--batch-check=%(objectname)");
+        var shas = listing.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        using var single = (await OpenAsync(repository)).OpenSession();
+        using var many = (await OpenAsync(repository)).OpenSession();
+        many.SortedOffsetsLimit = 1;
+
+        var objects = many.TryReadMany(shas);
+
+        for (var i = 0; i < shas.Length; i++)
+        {
+            Assert.True(single.TryRead(shas[i], out var expected));
+            var actual = Assert.IsType<GitObject>(objects[i]);
+            Assert.Equal(expected.Type, actual.Type);
+            Assert.True(expected.Content.Span.SequenceEqual(actual.Content.Span));
+        }
+        var index = Assert.Single(many.Packs).Index;
+        Assert.True(index.HasReverseIndex);
+        Assert.False(index.HasSortedOffsetsForTest);
+        Assert.True(many.HasReadRunForTest);
+    }
+
+    [Fact]
     public async Task Deep_offset_delta_chains_match_git()
     {
         var repository = await ObjectFixtures.CreateEditedFileRepositoryAsync(_environment, "repo", revisions: 120);
