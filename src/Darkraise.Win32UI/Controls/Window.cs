@@ -1423,6 +1423,7 @@ public partial class Window : ContainerControl
         // ── Retained-mode input routing ──
         if (_inputRouter is not null)
         {
+            NoteModifierKey(msg, (int)wParam, lParam);
             switch (msg)
             {
                 case NativeConstants.WM_MOUSEMOVE:
@@ -2366,6 +2367,35 @@ public partial class Window : ContainerControl
 
     /// <summary>lParam bit 30 of a key message: the key was already down, i.e. an auto-repeat (or any release).</summary>
     internal static bool IsKeyRepeat(IntPtr lParam) => ((long)lParam & (1L << 30)) != 0;
+
+    /// <summary>
+    /// Tells the hovered control and its ancestors that a modifier key changed, before the key is routed and
+    /// whatever has focus. Alt reaches here as WM_SYSKEYDOWN while the app is active, so no keyboard hook is
+    /// needed. A focused TextBox's EDIT receives its keys itself and calls this from its subclass.
+    /// </summary>
+    internal void NoteModifierKey(uint msg, int vk, IntPtr lParam)
+    {
+        if (IsModifierTransition(msg, vk, lParam))
+            DeliverModifierKeysChanged(_inputRouter?.HoveredControl);
+    }
+
+    internal static bool IsModifierTransition(uint msg, int vk, IntPtr lParam)
+    {
+        bool down = msg is NativeConstants.WM_KEYDOWN or NativeConstants.WM_SYSKEYDOWN;
+        bool up = msg is NativeConstants.WM_KEYUP or NativeConstants.WM_SYSKEYUP;
+        if (!down && !up)
+            return false;
+        // VK_SHIFT, VK_CONTROL, VK_MENU and their left/right codes.
+        if (vk is not (0x10 or 0x11 or 0x12 or 0xA0 or 0xA1 or 0xA2 or 0xA3 or 0xA4 or 0xA5))
+            return false;
+        return !(down && IsKeyRepeat(lParam));
+    }
+
+    internal static void DeliverModifierKeysChanged(Control? hovered)
+    {
+        for (var control = hovered; control is not null; control = control.Parent)
+            control.OnModifierKeysChanged();
+    }
 
     /// <summary>Test seam — receives the HCURSOR a cursor apply would hand to <c>SetCursor</c>, on a Window with no HWND.</summary>
     internal Action<IntPtr>? SetCursorForTest { get; set; }
