@@ -214,6 +214,25 @@ public sealed class GitWorkTreeDiffTests : IDisposable
         Assert.Null(missing);
     }
 
+    // The byte limit is checked before git runs, so only the line limit can stop an untracked file's read.
+    [Fact]
+    public async Task An_untracked_file_past_the_line_limit_stops_git_and_reads_truncated()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "a.txt", "a\n", "base");
+        await WriteAsync(repository, "long.txt", string.Concat(Enumerable.Range(1, 200).Select(i => $"{i}\n")));
+        var layout = await LayoutAsync(repository);
+        var runs = new List<GitRunResult>();
+        GitDiff.PatchRunForTest.Value = runs.Add;
+
+        var diff = await GitDiff.ReadUntrackedAsync(_environment.Runner, layout, "long.txt", new DiffOptions { MaxLines = 50 });
+
+        Assert.NotNull(diff);
+        Assert.Equal((ChangeKind.Added, null, "long.txt", true), (diff.Kind, diff.OldPath, diff.NewPath, diff.IsTruncated));
+        Assert.Empty(diff.Hunks);
+        Assert.True(Assert.Single(runs).IsTruncated);
+    }
+
     [Fact]
     public async Task A_crlf_work_tree_under_autocrlf_diffs_as_lf()
     {

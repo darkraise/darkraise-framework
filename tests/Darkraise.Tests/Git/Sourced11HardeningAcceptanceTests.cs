@@ -8,8 +8,8 @@ using Darkraise.Git.Watching;
 
 namespace Darkraise.Tests.Git;
 
-// Acceptance statements A10 and A17 of the Sourced v1.1 hardening spec. A16 (#65: the askpass end-to-end test passes 20
-// consecutive isolated runs) is checked by running that existing test 20 times through tools/test.sh, not here.
+// Acceptance tests of the Sourced v1.1 hardening spec, named after its statements. The statement that a fixed flaky
+// test passes 20 consecutive isolated runs is checked by running that test through tools/test.sh, not here.
 public sealed class Sourced11HardeningAcceptanceTests : IDisposable
 {
     private const long PatchBytes = 50L * 1024 * 1024;

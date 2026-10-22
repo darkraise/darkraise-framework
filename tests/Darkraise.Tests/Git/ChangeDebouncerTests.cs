@@ -181,6 +181,35 @@ public sealed class ChangeDebouncerTests
         Assert.Equal(RepositoryChangeKind.Full, recorder.Next());
     }
 
+    [Fact]
+    public void A_nested_write_keeps_the_kinds_recorded_before_it()
+    {
+        using var recorder = new Recorder(TimeSpan.FromMilliseconds(50), LongGrace);
+        var outer = recorder.Debouncer.Suppress();
+        recorder.Debouncer.Add(RepositoryChangeKind.Refs);
+        var inner = recorder.Debouncer.Suppress();
+        recorder.Debouncer.Add(RepositoryChangeKind.Index);
+        inner.Dispose();
+        outer.Dispose();
+        Assert.Equal(RepositoryChangeKind.Full, recorder.Next());
+
+        recorder.Debouncer.Add(RepositoryChangeKind.Refs);
+        recorder.Debouncer.Add(RepositoryChangeKind.Index);
+
+        recorder.AssertQuiet(TimeSpan.FromMilliseconds(300));
+    }
+
+    [Fact]
+    public void A_negative_grace_window_is_refused_and_zero_is_accepted()
+    {
+        var refused = Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new ChangeDebouncer(TimeSpan.FromMilliseconds(50), _ => { }, TimeSpan.FromMilliseconds(-1))
+        );
+        using var zero = new ChangeDebouncer(TimeSpan.FromMilliseconds(50), _ => { }, TimeSpan.Zero);
+
+        Assert.Equal("graceWindow", refused.ParamName);
+    }
+
     // A report handler that stops inside the report until released, to hold a report in flight.
     private sealed class BlockingReports : IDisposable
     {
