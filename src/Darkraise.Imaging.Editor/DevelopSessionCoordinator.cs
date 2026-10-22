@@ -178,6 +178,7 @@ public sealed class DevelopSessionCoordinator(
     public void ResetActive() => _model?.Reset();
 
     private DevelopCropController? _cropController;
+    private CanvasViewState? _viewAtCropModeChange;
 
     /// <summary>R and the panel's toggle: crop mode on the session on screen.</summary>
     public void ToggleCropMode()
@@ -197,7 +198,16 @@ public sealed class DevelopSessionCoordinator(
             canvas.ActiveGesture = crop;
         else if (ReferenceEquals(canvas.ActiveGesture, crop))
             canvas.ActiveGesture = null;
-        canvas.FitToWindow();
+        // A zoom or pan made while the crop post was in flight is the person's choice and outranks the refit.
+        var before = _viewAtCropModeChange;
+        _viewAtCropModeChange = null;
+        if (
+            before is null
+            || canvas.Workspace is not { } workspace
+            || ReferenceEquals(workspace.View, before)
+            || workspace.ViewIsAutoFit
+        )
+            canvas.FitToWindow();
         canvas.InvalidateOverlay();
     }
 
@@ -712,6 +722,7 @@ public sealed class DevelopSessionCoordinator(
         }
         ClearCropGesture();
         _cropController = null;
+        _viewAtCropModeChange = null;
         _model = null;
         _presets = null;
         // A badge left behind after the panel it belongs to has gone would be the same class of lie in
@@ -794,6 +805,8 @@ public sealed class DevelopSessionCoordinator(
             RestoreAvailabilityChanged?.Invoke();
         if (e.PropertyName == nameof(DevelopPanelViewModel.Crop))
             canvas.InvalidateOverlay();
+        if (e.PropertyName == nameof(DevelopPanelViewModel.CropMode))
+            _viewAtCropModeChange = canvas.Workspace?.View;
         // The before picture is the identity composite under the pending crop: a crop moves it, a slider does not.
         if (e.PropertyName is nameof(DevelopPanelViewModel.Crop) or nameof(DevelopPanelViewModel.CropMode))
             _capture?.Invalidate();
