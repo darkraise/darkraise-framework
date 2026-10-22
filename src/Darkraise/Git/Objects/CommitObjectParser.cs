@@ -25,7 +25,7 @@ public static class CommitObjectParser
 
     // Single-byte encodings whose .NET decoding matched git's iconv for every byte value (probe, git 2.53.0).
     // Any other declared encoding throws NotSupportedException, so callers read the commit through git.
-    private static readonly HashSet<string> VerifiedEncodings = new(StringComparer.OrdinalIgnoreCase)
+    internal static readonly HashSet<string> VerifiedEncodings = new(StringComparer.OrdinalIgnoreCase)
     {
         "ISO-8859-1",
         "ISO-8859-2",
