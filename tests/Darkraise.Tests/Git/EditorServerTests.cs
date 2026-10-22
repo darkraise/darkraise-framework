@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO.Pipes;
 using Darkraise.Git.Credentials;
 using Darkraise.Git.Editing;
+using Darkraise.Git.Execution;
 
 namespace Darkraise.Tests.Git;
 
@@ -246,6 +247,29 @@ public sealed class EditorServerTests : IDisposable
         }
 
         await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task A_client_that_never_sends_its_request_is_dropped_even_without_an_edit_timeout()
+    {
+        var editor = new ScriptedEditor((_, _) => Task.FromResult(true));
+        await using var server = new EditorServer(editor);
+        server.SetRequestTimeoutForTest(TimeSpan.FromMilliseconds(300));
+        server.Start();
+
+        await using var idle = new NamedPipeClientStream(
+            ".",
+            server.PipeName,
+            PipeDirection.InOut,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly
+        );
+        await idle.ConnectAsync(2000);
+
+        // The server closes its end once the request timeout passes; a handler waiting forever never would.
+        Assert.Equal(0, await idle.ReadAsync(new byte[1]).AsTask().WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Empty(editor.Received);
+        Assert.Equal(Timeout.InfiniteTimeSpan, server.EditTimeout);
+        Assert.Equal(TimeSpan.FromSeconds(30), HelperPipeServer.DefaultRequestTimeout);
     }
 
     [Fact]

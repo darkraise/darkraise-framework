@@ -1,6 +1,9 @@
 using System.IO.Pipes;
+using Darkraise.Git.Credentials;
 
 namespace Darkraise.Git.Execution;
+
+internal sealed record HelperRequest(string OperationId, string Text);
 
 // The listening half of AskpassServer and EditorServer. One pipe instance always waits for the next helper, each
 // connection is served on its own task, and the pipe accepts the current user only. The owner says what one
@@ -8,10 +11,14 @@ namespace Darkraise.Git.Execution;
 internal sealed class HelperPipeServer : IAsyncDisposable
 {
     internal static readonly TimeSpan ReplyWriteTimeout = TimeSpan.FromSeconds(5);
+
+    // A helper writes its request as soon as it connects, so a connection still silent after this is not one; without
+    // the bound it would hold a handler until disposal whenever the owner's own timeout is infinite.
+    internal static readonly TimeSpan DefaultRequestTimeout = TimeSpan.FromSeconds(30);
     private const long MaxTimeoutMilliseconds = uint.MaxValue - 1;
 
     private readonly object _owner;
-    private readonly Func<Stream, CancellationToken, Task> _handle;
+    private readonly Func<Stream, HelperRequest, CancellationToken, Task> _handle;
     private readonly CancellationTokenSource _stop = new();
     private readonly object _gate = new();
     private readonly HashSet<Task> _handlers = [];
@@ -20,7 +27,7 @@ internal sealed class HelperPipeServer : IAsyncDisposable
     private int _createFailuresForTest;
 
     // owner is the public server, so an ObjectDisposedException names the type the host holds.
-    internal HelperPipeServer(string pipeName, object owner, Func<Stream, CancellationToken, Task> handle)
+    internal HelperPipeServer(string pipeName, object owner, Func<Stream, HelperRequest, CancellationToken, Task> handle)
     {
         PipeName = pipeName;
         _owner = owner;
@@ -28,6 +35,8 @@ internal sealed class HelperPipeServer : IAsyncDisposable
     }
 
     internal string PipeName { get; }
+
+    internal TimeSpan RequestTimeout { get; set; } = DefaultRequestTimeout;
 
     // The range CancellationTokenSource.CancelAfter accepts; outside it, every handler would throw instead.
     internal static TimeSpan CheckTimeout(TimeSpan value)
@@ -185,11 +194,19 @@ internal sealed class HelperPipeServer : IAsyncDisposable
         {
             try
             {
-                await _handle(server, _stop.Token).ConfigureAwait(false);
+                HelperRequest request;
+                using (var read = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token))
+                {
+                    read.CancelAfter(RequestTimeout);
+                    var operationId = await AskpassProtocol.ReadStringAsync(server, read.Token).ConfigureAwait(false);
+                    var text = await AskpassProtocol.ReadStringAsync(server, read.Token).ConfigureAwait(false);
+                    request = new HelperRequest(operationId, text);
+                }
+                await _handle(server, request, _stop.Token).ConfigureAwait(false);
             }
             catch (Exception)
             {
-                // A helper that went away or sent a malformed request; the server keeps serving others.
+                // A helper that went away, stayed silent or sent a malformed request; the server keeps serving others.
             }
         }
     }
