@@ -972,7 +972,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
                 )
                 : null;
         if (
-            FindNode(root, baseLayerId) is not RasterLayer baseLayer
+            TreeOps.Find(root, baseLayerId) is not RasterLayer baseLayer
             || !geometry.IsIdentity
             || baseLayer.Surface.Size != source.Size
             || baseLayer.Surface.Format != source.Format
@@ -1109,7 +1109,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
     // which lands on warn: over-warning is the safe direction across a file boundary.
     private static TileSurface? VerifyCommittedPixels(GroupLayer root, LayerId baseLayerId, string? committedSha256)
     {
-        if (string.IsNullOrEmpty(committedSha256) || FindNode(root, baseLayerId) is not RasterLayer baseLayer)
+        if (string.IsNullOrEmpty(committedSha256) || TreeOps.Find(root, baseLayerId) is not RasterLayer baseLayer)
             return null;
         return string.Equals(DevelopPixelDigest.OfSurface(baseLayer.Surface), committedSha256, StringComparison.OrdinalIgnoreCase)
             ? baseLayer.Surface
@@ -1130,17 +1130,6 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
             if (entry.SurfaceId == surfaceId)
                 return true;
         return false;
-    }
-
-    private static LayerNode? FindNode(LayerNode node, LayerId id)
-    {
-        if (node.Id == id)
-            return node;
-        if (node is GroupLayer group)
-            foreach (var child in group.Children)
-                if (FindNode(child, id) is { } found)
-                    return found;
-        return null;
     }
 
     private static LayerNode? Rebuild(

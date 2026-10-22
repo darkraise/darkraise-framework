@@ -88,21 +88,7 @@ public sealed class DocumentRevision
 
     internal int RefCount => Volatile.Read(ref _refCount);
 
-    public LayerNode? FindLayer(LayerId id) => Find(Root, id);
-
-    private static LayerNode? Find(LayerNode node, LayerId id)
-    {
-        if (node.Id == id)
-            return node;
-        if (node is GroupLayer g)
-            foreach (var c in g.Children)
-            {
-                var r = Find(c, id);
-                if (r is not null)
-                    return r;
-            }
-        return null;
-    }
+    public LayerNode? FindLayer(LayerId id) => TreeOps.Find(Root, id);
 
     public LayerPath? PathOf(LayerId id)
     {
