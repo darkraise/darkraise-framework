@@ -215,8 +215,11 @@ public static class GitWorktrees
     private static bool IsRefComponent(string name) =>
         name.Length > 0
         && name[0] != '-'
-        && name.IndexOfAny([' ', '~', '^', ':', '?', '*', '[', '\\', '@']) < 0
+        && name.IndexOfAny([' ', '~', '^', ':', '?', '*', '[', '\\']) < 0
         && !name.AsSpan().ContainsAnyInRange('\0', '\u001f')
+        && !name.Contains('\u007f')
+        && name != "@"
+        && !name.Contains("@{", StringComparison.Ordinal)
         && !name.Contains("..", StringComparison.Ordinal)
         && !name.EndsWith('.')
         && !name.EndsWith(".lock", StringComparison.Ordinal);
