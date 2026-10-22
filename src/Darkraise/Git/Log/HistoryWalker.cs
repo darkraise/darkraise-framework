@@ -36,6 +36,9 @@ internal static class HistoryWalker
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(startObjects);
+        // git ignores the commit-graph in a shallow repository: the graph would still hold the cut parents.
+        if (graph is not null && shallow is not null)
+            throw new ArgumentException("A walk takes a commit-graph or a shallow set, not both.", nameof(graph));
 
         var loader = new NodeLoader(session, graph, shallow);
         var starts = new List<HistoryNode>();
@@ -168,7 +171,7 @@ internal static class HistoryWalker
         {
             var content = obj.Content.Span;
             var header = CommitObjectParser.ParseHeader(sha, content);
-            var parsed = CommitObjectParser.Parse(sha, content);
+            var parsed = CommitObjectParser.Parse(sha, content, header);
             // A shallow clone's boundary commits are read as roots, exactly as git's shallow graft does.
             var parents = shallow is not null && shallow.Contains(sha) ? [] : header.Parents;
             var node = new HistoryNode(sha, parents, header.CommitDate)

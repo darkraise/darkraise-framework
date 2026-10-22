@@ -6,10 +6,10 @@ public sealed class DeltaBaseCacheTests : IDisposable
 {
     private readonly GitTestEnvironment _environment = new();
 
-    // The cache keys on PackFile instances, so the tests open real packs.
-    private async Task<string> IndexPathAsync()
+    // The cache keys on a pack's checksum, which only a real pack has, so the tests open real packs.
+    private async Task<string> IndexPathAsync(string name = "repo", int seed = 1)
     {
-        var repository = await ObjectFixtures.CreateEditedFileRepositoryAsync(_environment, "repo", revisions: 2);
+        var repository = await ObjectFixtures.CreateEditedFileRepositoryAsync(_environment, name, revisions: 2, seed);
         await _environment.GitAsync(repository, "repack", "-adfq");
         return Assert.Single(ObjectFixtures.IndexPaths(repository));
     }
@@ -43,11 +43,11 @@ public sealed class DeltaBaseCacheTests : IDisposable
     }
 
     [Fact]
-    public async Task The_same_offset_in_two_packs_is_two_entries()
+    public async Task The_same_offset_in_two_different_packs_is_two_entries()
     {
-        var indexPath = await IndexPathAsync();
-        using var first = PackFile.TryOpen(indexPath)!;
-        using var second = PackFile.TryOpen(indexPath)!;
+        using var first = PackFile.TryOpen(await IndexPathAsync("first", seed: 1))!;
+        using var second = PackFile.TryOpen(await IndexPathAsync("second", seed: 2))!;
+        Assert.NotEqual(first.Checksum, second.Checksum);
         var cache = new DeltaBaseCache(limit: 100);
 
         cache.Add(first, 100, GitObjectType.Blob, Payload(10, 5));
@@ -59,6 +59,22 @@ public sealed class DeltaBaseCacheTests : IDisposable
         Assert.Equal(Payload(10, 5), firstData);
         Assert.Equal(GitObjectType.Tag, secondType);
         Assert.Equal(Payload(20, 5), secondData);
+    }
+
+    [Fact]
+    public async Task Two_opens_of_one_pack_share_entries_after_the_first_is_disposed()
+    {
+        var indexPath = await IndexPathAsync();
+        var cache = new DeltaBaseCache(limit: 100);
+        using (var first = PackFile.TryOpen(indexPath)!)
+            cache.Add(first, 100, GitObjectType.Blob, Payload(10, 5));
+
+        using var second = PackFile.TryOpen(indexPath)!;
+
+        Assert.True(cache.TryGet(second, 100, out var type, out var data));
+        Assert.Equal(GitObjectType.Blob, type);
+        Assert.Equal(Payload(10, 5), data);
+        Assert.Equal(1, cache.Count);
     }
 
     [Fact]

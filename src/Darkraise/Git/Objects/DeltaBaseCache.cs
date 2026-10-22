@@ -1,9 +1,11 @@
 namespace Darkraise.Git.Objects;
 
-// Least-recently-used cache of resolved pack entries, bounded by the total bytes it holds.
+// Least-recently-used cache of resolved pack entries, bounded by the total bytes it holds. Entries are keyed by
+// the pack's checksum, not the PackFile, so sessions can share one cache and no entry keeps a disposed session's
+// pack reachable.
 internal sealed class DeltaBaseCache(long limit)
 {
-    private readonly Dictionary<(PackFile Pack, long Offset), LinkedListNode<Entry>> _entries = [];
+    private readonly Dictionary<(string Pack, long Offset), LinkedListNode<Entry>> _entries = [];
     private readonly LinkedList<Entry> _order = new();
 
     public long Limit { get; } = limit;
@@ -14,7 +16,7 @@ internal sealed class DeltaBaseCache(long limit)
 
     public bool TryGet(PackFile pack, long offset, out GitObjectType type, out byte[] data)
     {
-        if (_entries.TryGetValue((pack, offset), out var node))
+        if (_entries.TryGetValue((pack.Checksum, offset), out var node))
         {
             _order.Remove(node);
             _order.AddFirst(node);
@@ -30,16 +32,17 @@ internal sealed class DeltaBaseCache(long limit)
 
     public void Add(PackFile pack, long offset, GitObjectType type, byte[] data)
     {
-        if (data.Length > Limit || _entries.ContainsKey((pack, offset)))
+        var key = (pack.Checksum, offset);
+        if (data.Length > Limit || _entries.ContainsKey(key))
             return;
 
-        _entries[(pack, offset)] = _order.AddFirst(new Entry(pack, offset, type, data));
+        _entries[key] = _order.AddFirst(new Entry(key, type, data));
         Size += data.Length;
         while (Size > Limit)
         {
             var oldest = _order.Last!;
             _order.RemoveLast();
-            _entries.Remove((oldest.Value.Pack, oldest.Value.Offset));
+            _entries.Remove(oldest.Value.Key);
             Size -= oldest.Value.Data.Length;
         }
     }
@@ -51,5 +54,5 @@ internal sealed class DeltaBaseCache(long limit)
         Size = 0;
     }
 
-    private sealed record Entry(PackFile Pack, long Offset, GitObjectType Type, byte[] Data);
+    private sealed record Entry((string Pack, long Offset) Key, GitObjectType Type, byte[] Data);
 }

@@ -74,6 +74,20 @@ public sealed class HistoryWalkerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_walk_given_a_commit_graph_and_a_shallow_set_is_rejected()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        var head = await _environment.CommitFileAsync(repository, "a.txt", "1", "one");
+        await _environment.GitAsync(repository, "commit-graph", "write", "--reachable");
+        var database = ObjectDatabase.Open(await CatFileOracle.LayoutAsync(_environment, repository));
+        var graph = CommitGraph.Load(database.Directories);
+        Assert.NotNull(graph);
+        using var session = database.OpenSession();
+
+        Assert.Throws<ArgumentException>(() => HistoryWalker.Walk(session, graph, [head], [head], default));
+    }
+
+    [Fact]
     public async Task The_shallow_file_lists_boundary_commits()
     {
         var repository = await _environment.InitRepositoryAsync("repo");

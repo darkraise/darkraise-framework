@@ -72,7 +72,7 @@ public static class GitHistory
             yield break;
         }
 
-        var produced = new List<CommitInfo>();
+        var produced = new List<ulong>();
         var failed = false;
         var managed = history.ReadAsync(cancellationToken).GetAsyncEnumerator(cancellationToken);
         try
@@ -89,7 +89,7 @@ public static class GitHistory
                     failed = true;
                     break;
                 }
-                produced.Add(managed.Current);
+                produced.Add(Fingerprint(managed.Current));
                 yield return managed.Current;
             }
         }
@@ -109,10 +109,10 @@ public static class GitHistory
         {
             if (skipped < produced.Count)
             {
-                if (!SameCommit(commit, produced[skipped]))
+                if (Fingerprint(commit) != produced[skipped])
                 {
                     throw new InvalidDataException(
-                        $"git log has {commit.Sha} at position {skipped} where the managed reader produced {produced[skipped].Sha}; the history changed while it was read."
+                        $"git log has {commit.Sha} at position {skipped}, which differs from the commit the managed reader produced there; the history changed while it was read."
                     );
                 }
                 skipped++;
@@ -129,12 +129,46 @@ public static class GitHistory
         }
     }
 
-    private static bool SameCommit(CommitInfo git, CommitInfo managed) =>
-        git.Sha == managed.Sha
-        && git.Subject == managed.Subject
-        && git.Author == managed.Author
-        && git.Committer == managed.Committer
-        && git.Parents.SequenceEqual(managed.Parents);
+    private const ulong FnvOffsetBasis = 14695981039346656037;
+    private const ulong FnvPrime = 1099511628211;
+
+    // FNV-1a over the fields the late-fallback check compares, so it keeps 8 bytes per produced commit rather
+    // than the commit. Equal commits always give equal fingerprints; unequal ones collide with probability about
+    // 2^-64. DateTimeOffset equality compares the instant, so only UtcTicks is hashed, and every string is
+    // length-prefixed so field boundaries cannot shift.
+    internal static ulong Fingerprint(CommitInfo commit)
+    {
+        var hash = HashText(FnvOffsetBasis, commit.Sha);
+        hash = HashText(hash, commit.Subject);
+        hash = HashSignature(hash, commit.Author);
+        hash = HashSignature(hash, commit.Committer);
+        hash = HashValue(hash, (ulong)commit.Parents.Count);
+        foreach (var parent in commit.Parents)
+            hash = HashText(hash, parent);
+        return hash;
+    }
+
+    private static ulong HashSignature(ulong hash, GitSignature signature)
+    {
+        hash = HashText(hash, signature.Name);
+        hash = HashText(hash, signature.Email);
+        return HashValue(hash, (ulong)signature.When.UtcTicks);
+    }
+
+    private static ulong HashText(ulong hash, string text)
+    {
+        hash = HashValue(hash, (ulong)text.Length);
+        foreach (var c in text)
+            hash = (hash ^ c) * FnvPrime;
+        return hash;
+    }
+
+    private static ulong HashValue(ulong hash, ulong value)
+    {
+        for (var shift = 0; shift < 64; shift += 8)
+            hash = (hash ^ (byte)(value >> shift)) * FnvPrime;
+        return hash;
+    }
 
     // The managed path alone, for the cross-check harness: throws where ReadAsync would fall back to git.
     internal static async IAsyncEnumerable<CommitInfo> ReadManagedAsync(
@@ -358,6 +392,12 @@ internal sealed class ManagedHistory(ObjectDatabase database, IReadOnlyList<Hist
 {
     public int Count => order.Count;
 
+    public ObjectDatabase Database => database;
+
+    public IReadOnlyList<HistoryNode> Order => order;
+
+    public Mailmap Mailmap => mailmap;
+
     // Each batch opens and disposes its own read session, so no pack handle is held between batches or
     // while the consumer is idle.
     public async IAsyncEnumerable<CommitInfo> ReadAsync([EnumeratorCancellation] CancellationToken cancellationToken)
@@ -382,20 +422,42 @@ internal sealed class ManagedHistory(ObjectDatabase database, IReadOnlyList<Hist
     private CommitInfo[] ReadBatch(int start, int count, CancellationToken cancellationToken)
     {
         using var session = database.OpenSession();
+        var unread = new List<string>();
+        for (var i = 0; i < count; i++)
+        {
+            if (order[start + i].Info is null)
+                unread.Add(order[start + i].Sha);
+        }
+        // Read in pack order rather than walk order, so neighbouring entries come from one read.
+        GitObject?[] objects = unread.Count == 0 ? [] : session.TryReadMany(unread);
+        var next = 0;
         var batch = new CommitInfo[count];
         for (var i = 0; i < count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var node = order[start + i];
-            var info = node.Info ?? ReadInfo(session, node);
-            batch[i] = info with { Author = mailmap.Apply(info.Author), Committer = mailmap.Apply(info.Committer) };
+            var info = node.Info ?? ToInfo(node, objects[next++]);
+            var author = mailmap.Apply(info.Author);
+            var committer = mailmap.Apply(info.Committer);
+            // Apply returns the signature itself when no entry matches, the common case; then no copy is needed.
+            batch[i] =
+                ReferenceEquals(author, info.Author) && ReferenceEquals(committer, info.Committer)
+                    ? info
+                    : info with
+                    {
+                        Author = author,
+                        Committer = committer,
+                    };
         }
         return batch;
     }
 
-    private static CommitInfo ReadInfo(ObjectReadSession session, HistoryNode node)
+    internal static CommitInfo ReadInfo(ObjectReadSession session, HistoryNode node) =>
+        ToInfo(node, session.TryRead(node.Sha, out var obj) ? obj : null);
+
+    private static CommitInfo ToInfo(HistoryNode node, GitObject? obj)
     {
-        if (!session.TryRead(node.Sha, out var obj) || obj.Type != GitObjectType.Commit)
+        if (obj is null || obj.Type != GitObjectType.Commit)
             throw new InvalidDataException($"Commit {node.Sha} from the commit-graph is not in the object store.");
         var parsed = CommitObjectParser.Parse(node.Sha, obj.Content.Span);
         return new CommitInfo(

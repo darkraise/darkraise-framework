@@ -32,16 +32,25 @@ internal sealed class PackFile : IDisposable
     {
         PackPath = packPath;
         Index = index;
+        Checksum = Convert.ToHexString(index.PackChecksum);
         _handle = handle;
         _dataEnd = length - ObjectId.Length;
     }
 
     public string PackPath { get; }
 
+    // Two PackFile objects with the same checksum read byte-identical packs, so an offset means the same entry in both.
+    public string Checksum { get; }
+
     public PackIndex Index { get; }
 
+    internal long DataEnd => _dataEnd;
+
     // Returns null when the index or its pack disappeared or cannot be opened, as happens when a repack replaces them.
-    public static PackFile? TryOpen(string indexPath)
+    public static PackFile? TryOpen(string indexPath) => TryOpen(indexPath, PackIndex.Read);
+
+    // readIndex lets an ObjectDatabase hand out an index it already parsed; it throws what PackIndex.Read throws.
+    internal static PackFile? TryOpen(string indexPath, Func<string, PackIndex> readIndex)
     {
         ArgumentNullException.ThrowIfNull(indexPath);
 
@@ -50,7 +59,7 @@ internal sealed class PackFile : IDisposable
         SafeFileHandle handle;
         try
         {
-            index = PackIndex.Read(indexPath);
+            index = readIndex(indexPath);
             // Sharing Delete lets git gc and repack delete or replace the pack while this handle is open.
             handle = File.OpenHandle(
                 packPath,
@@ -87,7 +96,12 @@ internal sealed class PackFile : IDisposable
 
         Span<byte> buffer = stackalloc byte[MaxEntryHeaderLength];
         var available = RandomAccess.Read(_handle, buffer, offset);
-        var bytes = buffer[..available];
+        return ParseHeader(buffer[..available], offset);
+    }
+
+    // Parses the entry header at the start of bytes, which hold the pack from offset on.
+    internal PackEntryHeader ParseHeader(ReadOnlySpan<byte> bytes, long offset)
+    {
         var position = 0;
 
         var current = Next(bytes, ref position);
@@ -159,6 +173,37 @@ internal sealed class PackFile : IDisposable
 
     private ZLibStream OpenEntryData(long dataOffset) =>
         new(new PositionedReadStream(_handle, dataOffset, _dataEnd), CompressionMode.Decompress);
+
+    internal byte[] Inflate(byte[] source, int start, int length, long dataOffset, long size)
+    {
+        if (size > Array.MaxLength)
+            throw new InvalidDataException($"Entry of {size} bytes in '{PackPath}' is too large.");
+
+        using var zlib = OpenBuffered(source, start, length);
+        return InflateBuffer.Read(
+            zlib,
+            (int)size,
+            () => OpenBuffered(source, start, length),
+            $"Entry data at {dataOffset} in '{PackPath}'"
+        );
+    }
+
+    private static ZLibStream OpenBuffered(byte[] source, int start, int length) =>
+        new(new MemoryStream(source, start, length, writable: false), CompressionMode.Decompress);
+
+    internal void ReadExactlyAt(long offset, Span<byte> buffer)
+    {
+        if (offset < HeaderLength || buffer.Length > _dataEnd - offset)
+            throw new InvalidDataException($"Pack range {offset}+{buffer.Length} is outside '{PackPath}'.");
+        var done = 0;
+        while (done < buffer.Length)
+        {
+            var read = RandomAccess.Read(_handle, buffer[done..], offset + done);
+            if (read == 0)
+                throw new InvalidDataException($"Pack '{PackPath}' is truncated.");
+            done += read;
+        }
+    }
 
     public void Dispose() => _handle.Dispose();
 
