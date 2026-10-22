@@ -174,7 +174,6 @@ internal sealed class PackFile : IDisposable
     private ZLibStream OpenEntryData(long dataOffset) =>
         new(new PositionedReadStream(_handle, dataOffset, _dataEnd), CompressionMode.Decompress);
 
-    // Inflates an entry from a run already read into memory; start and length bound its compressed data.
     internal byte[] Inflate(byte[] source, int start, int length, long dataOffset, long size)
     {
         if (size > Array.MaxLength)
@@ -192,7 +191,6 @@ internal sealed class PackFile : IDisposable
     private static ZLibStream OpenBuffered(byte[] source, int start, int length) =>
         new(new MemoryStream(source, start, length, writable: false), CompressionMode.Decompress);
 
-    // One positional read over a run of neighbouring entries.
     internal void ReadExactlyAt(long offset, Span<byte> buffer)
     {
         if (offset < HeaderLength || buffer.Length > _dataEnd - offset)
