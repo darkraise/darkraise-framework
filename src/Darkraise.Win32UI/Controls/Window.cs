@@ -1423,6 +1423,7 @@ public partial class Window : ContainerControl
         // ── Retained-mode input routing ──
         if (_inputRouter is not null)
         {
+            NoteModifierKey(msg, (int)wParam, lParam);
             switch (msg)
             {
                 case NativeConstants.WM_MOUSEMOVE:
@@ -2051,15 +2052,53 @@ public partial class Window : ContainerControl
     {
         if (_inputRouter?.CapturedControl is not { } captured)
             return;
+        ApplyClientCursor(captured);
+    }
 
+    /// <summary>
+    /// Applies <paramref name="control"/>'s cursor now, for <see cref="Control.ApplyCursorNow"/>. Under a capture
+    /// only the capturing control applies, as in <see cref="RefreshCursor()"/>. With no capture the control must
+    /// be the hovered one with the pointer inside the client area: the router clears its hovered control on
+    /// WM_MOUSELEAVE, so the pair keeps the cursor off borders, other windows and the desktop.
+    /// </summary>
+    internal void RefreshCursor(Control control)
+    {
+        if (_inputRouter is not { } router)
+            return;
+        if (router.CapturedControl is { } captured)
+        {
+            if (ReferenceEquals(captured, control))
+                ApplyClientCursor(captured);
+            return;
+        }
+        if (ReferenceEquals(router.HoveredControl, control) && PointerInClient())
+            ApplyClientCursor(control);
+    }
+
+    /// <summary>Replaces the real pointer position test, which needs an HWND.</summary>
+    internal Func<bool>? PointerInClientForTest { get; set; }
+
+    private bool PointerInClient()
+    {
+        if (PointerInClientForTest is { } probe)
+            return probe();
+        if (Handle == IntPtr.Zero || !NativeMethods.GetCursorPos(out var point))
+            return false;
+        if (!NativeMethods.ScreenToClient(Handle, ref point) || !NativeMethods.GetClientRect(Handle, out var client))
+            return false;
+        return point.X >= client.Left && point.X < client.Right && point.Y >= client.Top && point.Y < client.Bottom;
+    }
+
+    private void ApplyClientCursor(Control control)
+    {
         var resolution = ResolveCursorTarget(
             NativeConstants.HTCLIENT,
             _titleBar is not null,
-            captured.Cursor,
-            captured.CustomCursor?.Handle
+            control.Cursor,
+            control.CustomCursor?.Handle
         );
 
-        // Arrow resolves to "defer to the OS"; under capture nothing runs after this, so load it.
+        // Arrow resolves to "defer to the OS"; nothing runs after this, so load it.
         SetCursorHandle(resolution.CustomHandle ?? StockCursorHandle(resolution.StockId ?? NativeConstants.IDC_ARROW));
     }
 
@@ -2328,6 +2367,35 @@ public partial class Window : ContainerControl
 
     /// <summary>lParam bit 30 of a key message: the key was already down, i.e. an auto-repeat (or any release).</summary>
     internal static bool IsKeyRepeat(IntPtr lParam) => ((long)lParam & (1L << 30)) != 0;
+
+    /// <summary>
+    /// Tells the hovered control and its ancestors that a modifier key changed, before the key is routed and
+    /// whatever has focus. Alt reaches here as WM_SYSKEYDOWN while the app is active, so no keyboard hook is
+    /// needed. A focused TextBox's EDIT receives its keys itself and calls this from its subclass.
+    /// </summary>
+    internal void NoteModifierKey(uint msg, int vk, IntPtr lParam)
+    {
+        if (IsModifierTransition(msg, vk, lParam))
+            DeliverModifierKeysChanged(_inputRouter?.HoveredControl);
+    }
+
+    internal static bool IsModifierTransition(uint msg, int vk, IntPtr lParam)
+    {
+        bool down = msg is NativeConstants.WM_KEYDOWN or NativeConstants.WM_SYSKEYDOWN;
+        bool up = msg is NativeConstants.WM_KEYUP or NativeConstants.WM_SYSKEYUP;
+        if (!down && !up)
+            return false;
+        // VK_SHIFT, VK_CONTROL, VK_MENU and their left/right codes.
+        if (vk is not (0x10 or 0x11 or 0x12 or 0xA0 or 0xA1 or 0xA2 or 0xA3 or 0xA4 or 0xA5))
+            return false;
+        return !(down && IsKeyRepeat(lParam));
+    }
+
+    internal static void DeliverModifierKeysChanged(Control? hovered)
+    {
+        for (var control = hovered; control is not null; control = control.Parent)
+            control.OnModifierKeysChanged();
+    }
 
     /// <summary>Test seam — receives the HCURSOR a cursor apply would hand to <c>SetCursor</c>, on a Window with no HWND.</summary>
     internal Action<IntPtr>? SetCursorForTest { get; set; }

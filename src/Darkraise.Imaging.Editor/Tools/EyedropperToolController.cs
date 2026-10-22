@@ -16,6 +16,9 @@ public sealed class EyedropperToolController : IToolController
     public ToolId Id => ToolId.Eyedropper;
     public CustomCursor? Cursor => null;
     public CursorType SystemCursor => CursorType.Cross;
+
+    public ToolCursor? CursorFor(KeyModifiers modifiers, CanvasViewState view, double dpiScale) => ToolCursors.Eyedropper;
+
     public ToolOptionsViewModel? Options => null;
 
     public void Activate(ToolContext context) => _context = context;

@@ -190,6 +190,15 @@ public interface IToolController
     /// <summary>Stock cursor used when <see cref="Cursor"/> is null. Maps to Control.Cursor (Control.cs:684).</summary>
     CursorType SystemCursor { get; }
 
+    /// <summary>
+    /// The cursor this tool shows now (spec §4), or null to fall back to <see cref="Cursor"/> and
+    /// <see cref="SystemCursor"/>. <paramref name="modifiers"/> are the keys held now; while a gesture is in
+    /// progress a modifier-dependent cursor is the one the gesture latched at press instead, so the badge never
+    /// promises what the drag in hand will not do. Default null, so an implementer outside this assembly keeps
+    /// compiling.
+    /// </summary>
+    ToolCursor? CursorFor(KeyModifiers modifiers, CanvasViewState view, double dpiScale) => null;
+
     /// <summary>Options strip for this tool, or null for tools with no options (Hand, Zoom).</summary>
     ToolOptionsViewModel? Options { get; }
 

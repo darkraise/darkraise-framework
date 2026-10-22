@@ -61,6 +61,8 @@ public sealed class CloneToolController(
 
     private PointD _hover;
 
+    public PointD? HoverPoint { get; private set; }
+
     public ToolId Id => id;
 
     public CursorType SystemCursor => CursorType.Cross;
@@ -71,6 +73,29 @@ public sealed class CloneToolController(
 
     public bool PaintsOverlay => true;
 
+    public void PointerLeave() => HoverPoint = null;
+
+    public bool IsTipClamped(CanvasViewState view, double dpiScale) =>
+        options.Size / 2.0 * view.Scale / dpiScale < BrushToolController.MinOutlineRadiusPx;
+
+    /// <summary>The tip outline in DIPs, as <c>BrushToolController.OutlineFor</c> computes its own.</summary>
+    public (PointD Center, double RadiusPx)? OutlineFor(CanvasViewState view, double dpiScale)
+    {
+        if (HoverPoint is not { } point)
+            return null;
+        var physical = view.DocumentToScreen(point);
+        var center = new PointD(physical.X / dpiScale, physical.Y / dpiScale);
+        var radius = Math.Max(options.Size / 2.0 * view.Scale / dpiScale, BrushToolController.MinOutlineRadiusPx);
+        return (center, radius);
+    }
+
+    public ToolCursor? CursorFor(KeyModifiers modifiers, CanvasViewState view, double dpiScale)
+    {
+        if (_stroke is null && (modifiers & KeyModifiers.Alt) != 0)
+            return ToolCursors.SourcePick;
+        return IsTipClamped(view, dpiScale) ? ToolCursors.TipFor(id) : ToolCursors.Cross;
+    }
+
     public void Activate(ToolContext context) => _context = context;
 
     public void Deactivate()
@@ -78,6 +103,7 @@ public sealed class CloneToolController(
         CancelStroke();
         _strokeOffset = null;
         _context = null;
+        HoverPoint = null;
     }
 
     public void PointerDown(in CanvasPointerEvent e)
@@ -141,12 +167,14 @@ public sealed class CloneToolController(
     public void PointerMove(in CanvasPointerEvent e)
     {
         _hover = e.Document;
+        HoverPoint = e.Document;
         _stroke?.Extend(e.Document);
     }
 
     public void PointerUp(in CanvasPointerEvent e)
     {
         _hover = e.Document;
+        HoverPoint = e.Document;
         if (_stroke is not { } stroke)
             return;
         stroke.Extend(e.Document);
@@ -195,6 +223,16 @@ public sealed class CloneToolController(
     public void PaintOverlay(IDrawingContext dc, CanvasViewState view, double dpiScale)
     {
         ArgumentNullException.ThrowIfNull(dc);
+        var ink = new Color(255, 255, 255);
+        if (!IsTipClamped(view, dpiScale) && OutlineFor(view, dpiScale) is { } outline)
+            dc.DrawEllipse(
+                (float)(outline.Center.X - outline.RadiusPx),
+                (float)(outline.Center.Y - outline.RadiusPx),
+                (float)(outline.RadiusPx * 2),
+                (float)(outline.RadiusPx * 2),
+                ink,
+                1f
+            );
         if (SourceMarkerFor(view, dpiScale) is not { } source)
             return;
 
@@ -203,7 +241,6 @@ public sealed class CloneToolController(
         var physical = view.DocumentToScreen(source);
         float cx = (float)(physical.X / dpiScale);
         float cy = (float)(physical.Y / dpiScale);
-        var ink = new Color(255, 255, 255);
         dc.DrawLine(cx - (float)MarkerArmPx, cy, cx + (float)MarkerArmPx, cy, ink, 1f);
         dc.DrawLine(cx, cy - (float)MarkerArmPx, cx, cy + (float)MarkerArmPx, ink, 1f);
     }
