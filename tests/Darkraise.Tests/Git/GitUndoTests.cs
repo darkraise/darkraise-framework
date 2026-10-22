@@ -1,6 +1,7 @@
 using Darkraise.Git.Errors;
 using Darkraise.Git.Execution;
 using Darkraise.Git.Layout;
+using Darkraise.Git.Refs;
 using Darkraise.Git.Undo;
 
 namespace Darkraise.Tests.Git;
@@ -251,6 +252,44 @@ public sealed class GitUndoTests : IDisposable
         Assert.Empty(result.Run.Arguments);
         Assert.Equal("refs/heads/topic no longer exists.", result.Run.StandardError);
         Assert.Equal("", await _environment.GitAsync(repository, "branch", "--list", "topic"));
+    }
+
+    [Fact]
+    public void Arguments_choose_the_command_for_where_HEAD_is()
+    {
+        var sha = new string('a', 40);
+        var onMain = new HeadState(sha, "main", IsDetached: false);
+        var detached = new HeadState(sha, null, IsDetached: true);
+        UndoEntry Entry(UndoKind kind, string reference, string target) =>
+            new(kind, "message", reference, target, sha, DateTimeOffset.UnixEpoch);
+
+        Assert.Equal(
+            new[] { "switch", "--detach", "--end-of-options", sha },
+            GitUndo.Arguments(Entry(UndoKind.Checkout, "HEAD", sha), onMain)
+        );
+        Assert.Equal(
+            new[] { "switch", "--no-guess", "--end-of-options", "topic" },
+            GitUndo.Arguments(Entry(UndoKind.Checkout, "HEAD", "topic"), detached)
+        );
+        Assert.Equal(
+            new[] { "reset", "--keep", "--end-of-options", sha },
+            GitUndo.Arguments(Entry(UndoKind.Reset, "HEAD", sha), detached)
+        );
+        Assert.Equal(
+            new[] { "reset", "--keep", "--end-of-options", sha },
+            GitUndo.Arguments(Entry(UndoKind.Amend, "refs/heads/main", sha), onMain)
+        );
+        Assert.Equal(
+            new[] { "branch", "--force", "--end-of-options", "topic", sha },
+            GitUndo.Arguments(Entry(UndoKind.Merge, "refs/heads/topic", sha), onMain)
+        );
+        Assert.Equal(
+            new[] { "branch", "--force", "--end-of-options", "main", sha },
+            GitUndo.Arguments(Entry(UndoKind.Rebase, "refs/heads/main", sha), detached)
+        );
+        Assert.Throws<ArgumentException>(() => GitUndo.Arguments(Entry(UndoKind.Reset, "refs/tags/v1", sha), onMain));
+        foreach (var kind in new[] { UndoKind.BranchDelete, UndoKind.Discard, UndoKind.StashDrop })
+            Assert.Throws<ArgumentException>(() => GitUndo.Arguments(Entry(kind, "refs/heads/main", sha), onMain));
     }
 
     public void Dispose() => _environment.Dispose();

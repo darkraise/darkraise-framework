@@ -135,12 +135,12 @@ public static partial class GitUndo
         return entries;
     }
 
-    // Moves entry.Reference back to entry.RestoreTarget. The current branch moves with reset --keep and a checkout is
-    // undone with switch; both change nothing when a local change (staged, unstaged, or an untracked file in the way)
-    // would be overwritten, and git's refusal comes back as the failed result. A branch that is not checked out moves
-    // with branch --force, which leaves the work tree alone. Refused without running git, as a failed result with
-    // empty arguments: an operation in progress, a detached-HEAD entry once HEAD is on a branch again, and a
-    // Reference that no longer exists or no longer points at ResultSha (undoing it would discard later work).
+    // Moves entry.Reference back to entry.RestoreTarget with the command Arguments picks. reset --keep and switch
+    // change nothing when a local change (staged, unstaged, or an untracked file in the way) would be overwritten,
+    // and git's refusal comes back as the failed result; branch --force leaves the work tree alone. Refused without
+    // running git, as a failed result with empty arguments: an operation in progress, a detached-HEAD entry once HEAD
+    // is on a branch again, and a Reference that no longer exists or no longer points at ResultSha (undoing it would
+    // discard later work).
     public static async Task<GitOperationResult> UndoAsync(
         GitRunner runner,
         RepositoryLayout layout,
@@ -151,11 +151,7 @@ public static partial class GitUndo
         ArgumentNullException.ThrowIfNull(runner);
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(entry);
-        if (entry.Kind is UndoKind.BranchDelete or UndoKind.Discard or UndoKind.StashDrop)
-            throw new ArgumentException(
-                $"A {entry.Kind} entry comes from the host's backup log; the host restores it.",
-                nameof(entry)
-            );
+        ThrowIfFromBackupLog(entry);
 
         var operation = OperationStateReader.Read(layout);
         if (operation.Kind != OperationKind.None)
@@ -163,32 +159,9 @@ public static partial class GitUndo
 
         var refs = await RefStore.ReadAsync(runner, layout, cancellationToken).ConfigureAwait(false);
         var head = refs.Head;
-        var target = entry.RestoreTarget;
-        string[] arguments;
-        if (entry.Kind == UndoKind.Checkout)
-        {
-            arguments = IsObjectId(target)
-                ? ["switch", "--detach", "--end-of-options", target]
-                : ["switch", "--no-guess", "--end-of-options", target];
-        }
-        else if (entry.Reference == "HEAD")
-        {
-            if (!head.IsDetached)
-                return Refused($"HEAD is on branch '{head.Branch}' now; this entry undoes a change made on a detached HEAD.");
-            arguments = ["reset", "--keep", "--end-of-options", target];
-        }
-        else if (entry.Reference.StartsWith(HeadsPrefix, StringComparison.Ordinal))
-        {
-            var name = entry.Reference[HeadsPrefix.Length..];
-            arguments =
-                !head.IsDetached && head.Branch == name
-                    ? ["reset", "--keep", "--end-of-options", target]
-                    : ["branch", "--force", "--end-of-options", name, target];
-        }
-        else
-        {
-            throw new ArgumentException($"'{entry.Reference}' is neither HEAD nor a local branch.", nameof(entry));
-        }
+        if (entry.Kind != UndoKind.Checkout && entry.Reference == "HEAD" && !head.IsDetached)
+            return Refused($"HEAD is on branch '{head.Branch}' now; this entry undoes a change made on a detached HEAD.");
+        var arguments = Arguments(entry, head);
 
         var current = entry.Reference == "HEAD" ? head.Sha : refs.Refs.FirstOrDefault(r => r.Name == entry.Reference)?.Target;
         if (current is null)
@@ -200,6 +173,44 @@ public static partial class GitUndo
             .RunAsync(new GitInvocation(layout.CommandDirectory, arguments) { IsRead = false }, cancellationToken)
             .ConfigureAwait(false);
         return GitOperationResult.From(run);
+    }
+
+    // The command UndoAsync runs for entry with HEAD where it is now: a checkout is undone with switch (detached when
+    // RestoreTarget is an object id), a detached-HEAD entry or the checked-out branch moves with reset --keep, and
+    // any other branch moves with branch --force. It does not check that the step can still be undone; UndoAsync
+    // does. Throws ArgumentException for an entry the host's backup log restores and for a Reference that is neither
+    // HEAD nor refs/heads/<name>.
+    public static IReadOnlyList<string> Arguments(UndoEntry entry, HeadState head)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(head);
+        ThrowIfFromBackupLog(entry);
+
+        var target = entry.RestoreTarget;
+        if (entry.Kind == UndoKind.Checkout)
+        {
+            return IsObjectId(target)
+                ? ["switch", "--detach", "--end-of-options", target]
+                : ["switch", "--no-guess", "--end-of-options", target];
+        }
+        if (entry.Reference == "HEAD")
+            return ["reset", "--keep", "--end-of-options", target];
+        if (!entry.Reference.StartsWith(HeadsPrefix, StringComparison.Ordinal))
+            throw new ArgumentException($"'{entry.Reference}' is neither HEAD nor a local branch.", nameof(entry));
+
+        var name = entry.Reference[HeadsPrefix.Length..];
+        return !head.IsDetached && head.Branch == name
+            ? ["reset", "--keep", "--end-of-options", target]
+            : ["branch", "--force", "--end-of-options", name, target];
+    }
+
+    private static void ThrowIfFromBackupLog(UndoEntry entry)
+    {
+        if (entry.Kind is UndoKind.BranchDelete or UndoKind.Discard or UndoKind.StashDrop)
+            throw new ArgumentException(
+                $"A {entry.Kind} entry comes from the host's backup log; the host restores it.",
+                nameof(entry)
+            );
     }
 
     private static GitOperationResult Refused(string message) =>
