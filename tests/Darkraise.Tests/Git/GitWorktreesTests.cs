@@ -248,5 +248,27 @@ public sealed class GitWorktreesTests : IDisposable
         Assert.Contains(rescued, await _environment.GitAsync(repository, "rev-list", "--all", "--reflog"));
     }
 
+    [Fact]
+    public async Task Work_only_a_detached_worktrees_reflog_names_is_reported()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        var first = await _environment.CommitFileAsync(repository, "a.txt", "1\n", "first");
+        var layout = await LayoutAsync(repository);
+        var work = Sibling(layout, "wt reflog");
+        Assert.True((await GitWorktrees.AddAsync(_environment.Runner, layout, work, null, null, false)).Success);
+        var orphan = await _environment.CommitFileAsync(work, "w.txt", "w\n", "detached work");
+        await _environment.GitAsync(work, "switch", "-q", "--detach", first);
+
+        Assert.True(await GitWorktrees.HasUnreachableHeadAsync(_environment.Runner, layout, work));
+        await _environment.GitAsync(repository, "branch", "keep", orphan);
+        Assert.False(await GitWorktrees.HasUnreachableHeadAsync(_environment.Runner, layout, work));
+
+        // The main worktree's reflog is read the same way, as main-worktree/HEAD.
+        await _environment.GitAsync(repository, "switch", "-q", "--detach");
+        await _environment.CommitFileAsync(repository, "m.txt", "m\n", "detached main work");
+        await _environment.GitAsync(repository, "switch", "-q", "--detach", first);
+        Assert.True(await GitWorktrees.HasUnreachableHeadAsync(_environment.Runner, layout, layout.WorkTree!));
+    }
+
     public void Dispose() => _environment.Dispose();
 }
