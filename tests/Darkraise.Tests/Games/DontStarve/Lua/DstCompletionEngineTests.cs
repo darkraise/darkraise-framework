@@ -288,6 +288,52 @@ public class DstCompletionEngineTests
         Assert.False(DstCompletionEngine.IsMemberOrStringContext("ins", 3));
     }
 
+    private static DstEditorRequest Lines(params string[] lines) =>
+        new()
+        {
+            LineCount = lines.Length,
+            GetLine = i => lines[i],
+            Line = lines.Length - 1,
+            Column = lines[^1].Length,
+        };
+
+    [Fact]
+    public void WordlessContext_CoversCommentsAndBracketsOpenedAbove()
+    {
+        Assert.True(DstCompletionEngine.IsWordlessContext(Lines("--[[ disabled", "    loc")));
+        Assert.True(DstCompletionEngine.IsWordlessContext(Lines("local s = [==[", "    ]] still inside", "    loc")));
+        Assert.True(DstCompletionEngine.IsWordlessContext(Lines("    -- loc")));
+        Assert.True(DstCompletionEngine.IsWordlessContext(Lines("    inst.")));
+        Assert.True(DstCompletionEngine.IsWordlessContext(Lines("    f(\"lo")));
+        Assert.False(DstCompletionEngine.IsWordlessContext(Lines("    loc")));
+        Assert.False(DstCompletionEngine.IsWordlessContext(Lines("--[[ disabled", "]] loc")));
+        Assert.False(DstCompletionEngine.IsWordlessContext(Lines("--[[ a ]]", "    loc")));
+    }
+
+    private static List<DstCompletionItem> CompleteLines(bool modEnvironment, params string[] lines)
+    {
+        var request = new DstEditorRequest
+        {
+            LineCount = lines.Length,
+            GetLine = i => lines[i],
+            Line = lines.Length - 1,
+            Column = lines[^1].Length,
+            Analysis = LuaAnalyzer.Analyze(string.Join('\n', lines), "modmain"),
+            ModEnvironment = modEnvironment,
+        };
+        return [.. new DstCompletionEngine(Mod).Complete(request)];
+    }
+
+    [Fact]
+    public void InsideABlockCommentOpenedAbove_ListsNothing()
+    {
+        string[] entity = ["local inst = CreateEntity()", "inst:AddComponent(\"weapon\")"];
+        Assert.Empty(CompleteLines(false, [.. entity, "--[[ disabled", "inst.components."]));
+        Assert.Empty(CompleteLines(true, [.. entity, "--[==[", "AddPre"]));
+        Assert.NotEmpty(CompleteLines(false, [.. entity, "inst.components."]));
+        Assert.NotEmpty(CompleteLines(true, [.. entity, "--[[ disabled ]]", "AddPre"]));
+    }
+
     [Fact]
     public void CaretPass_IsTimed()
     {
