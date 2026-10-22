@@ -12,11 +12,16 @@ internal sealed class LuaParser
 {
     private const int UnaryPriority = 8;
 
+    // Lua 5.1's LUAI_MAXCCALLS: the game refuses deeper code too, and a bound here keeps hostile mod files from
+    // overflowing the stack, which no catch can stop.
+    private const int MaxNesting = 200;
+
     private readonly List<LuaToken> _tokens;
     private readonly bool _columnZeroCloses;
     private readonly List<LuaErrorStatement> _errors = [];
     private int _index;
     private int _depth;
+    private int _nesting;
     private bool _sawUnclosedAtEnd;
     private bool _unclosedPending;
 
@@ -97,6 +102,7 @@ internal sealed class LuaParser
 
     private LuaBlock ParseNestedBlock()
     {
+        EnterLevel();
         _depth++;
         try
         {
@@ -105,7 +111,15 @@ internal sealed class LuaParser
         finally
         {
             _depth--;
+            _nesting--;
         }
+    }
+
+    private void EnterLevel()
+    {
+        if (_nesting >= MaxNesting)
+            throw new FormatException("chunk has too many syntax levels");
+        _nesting++;
     }
 
     private LuaBlock ParseBlock()
@@ -535,6 +549,19 @@ internal sealed class LuaParser
         };
 
     private LuaExpression ParseExpression(int limit = 0)
+    {
+        EnterLevel();
+        try
+        {
+            return ParseExpressionLevel(limit);
+        }
+        finally
+        {
+            _nesting--;
+        }
+    }
+
+    private LuaExpression ParseExpressionLevel(int limit)
     {
         var start = Current;
         LuaExpression left;
