@@ -175,6 +175,8 @@ public sealed class DfpDevelopGeometryTests
 
     [Theory]
     [InlineData("width", "0")]
+    [InlineData("width", "-5")]
+    [InlineData("height", "0")]
     [InlineData("format", "\"Rgba32\"")]
     public async Task AMalformedStoredBaseShape_IsDropped_AndTheNextEntryReCaptures(string field, string rawValue)
     {
