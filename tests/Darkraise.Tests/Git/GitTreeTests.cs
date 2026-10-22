@@ -106,6 +106,35 @@ public sealed class GitTreeTests : IDisposable
         );
     }
 
+    // git refuses ref names that start with '-', so only a caller's mistake gets here; git must still not take it for
+    // an option (exit code 129 and a usage text).
+    [Fact]
+    public async Task A_revision_that_looks_like_an_option_is_read_as_a_revision()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "a.txt", "a", "a");
+        var layout = await LayoutAsync(repository);
+
+        var error = await Assert.ThrowsAsync<GitCommandException>(() =>
+            GitTree.ReadBlobAsync(_environment.Runner, layout, "-p", "a.txt")
+        );
+
+        Assert.Equal(128, error.Result.ExitCode);
+        Assert.DoesNotContain("usage:", error.Result.StandardError, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_backslash_is_refused_only_where_it_is_a_native_separator()
+    {
+        var refused = Assert.Throws<ArgumentException>(() =>
+            GitTree.RejectNativeSeparator("dir a\\one.txt", "path", isWindows: true)
+        );
+        GitTree.RejectNativeSeparator("back\\slash.txt", "path", isWindows: false);
+        GitTree.RejectNativeSeparator("dir a/one.txt", "path", isWindows: true);
+
+        Assert.Equal("path", refused.ParamName);
+    }
+
     [Fact]
     public async Task A_backslash_is_refused_on_windows_and_kept_as_a_name_character_elsewhere()
     {

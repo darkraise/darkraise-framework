@@ -68,7 +68,10 @@ public static class GitTree
         RejectNativeSeparator(path, nameof(path));
 
         var result = await runner
-            .RunAsync(new GitInvocation(layout.CommandDirectory, ["cat-file", "blob", revision + ":" + path]), cancellationToken)
+            .RunAsync(
+                new GitInvocation(layout.CommandDirectory, ["cat-file", "blob", "--end-of-options", revision + ":" + path]),
+                cancellationToken
+            )
             .ConfigureAwait(false);
         if (!result.Success)
             throw new GitCommandException(result);
@@ -77,9 +80,12 @@ public static class GitTree
 
     // Browse paths are repository-relative with '/' separators. A '\' is an ordinary file-name character off Windows,
     // so it is never rewritten; on Windows it can only be a native separator the caller forgot to convert.
-    private static void RejectNativeSeparator(string path, string parameterName)
+    private static void RejectNativeSeparator(string path, string parameterName) =>
+        RejectNativeSeparator(path, parameterName, OperatingSystem.IsWindows());
+
+    internal static void RejectNativeSeparator(string path, string parameterName, bool isWindows)
     {
-        if (OperatingSystem.IsWindows() && path.Contains('\\'))
+        if (isWindows && path.Contains('\\'))
             throw new ArgumentException("A repository path uses '/' separators, not '\\'.", parameterName);
     }
 
