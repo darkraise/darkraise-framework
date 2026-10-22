@@ -108,6 +108,49 @@ public class LuaCaretBoundTests
         Assert.Contains("inst", scope.Visible.Keys);
     }
 
+    // Two edits far apart leave the map vouching only for the lines before the first and after the second.
+    [Fact]
+    public void TwoFarApartEdits_TopLevelCaret_StaysInsideTheBudget()
+    {
+        var lines = LargeModmain();
+        var stale = LuaAnalyzer.Analyze(string.Join("\n", lines), "modmain");
+        lines.Insert(5, "local early = 1");
+        lines.Insert(lines.Count - 2, "local near = CreateEntity()");
+        lines.Insert(lines.Count - 2, "");
+        int caret = lines.Count - 3;
+        var (scope, milliseconds) = Best(Request(lines, caret, stale));
+        Assert.True(milliseconds < BudgetMs, $"caret pass after two far-apart edits took {milliseconds:F2} ms");
+        Assert.Null(scope.Enclosing);
+        Assert.Contains("near", scope.Visible.Keys);
+        Assert.Contains("Setup0", scope.Visible.Keys);
+    }
+
+    [Fact]
+    public void TwoFarApartEdits_CaretInAFunction_KeepsItsOwnFunction()
+    {
+        var lines = LargeModmain();
+        var stale = LuaAnalyzer.Analyze(string.Join("\n", lines), "modmain");
+        lines.Insert(2, "    local early = 1");
+        int header = lines.FindLastIndex(l => l.StartsWith("local function Setup", StringComparison.Ordinal));
+        lines.Insert(header + 2, "");
+        var (scope, milliseconds) = Best(Request(lines, header + 2, stale));
+        Assert.True(milliseconds < BudgetMs, $"caret pass in a function after two far-apart edits took {milliseconds:F2} ms");
+        Assert.Null(scope.Enclosing);
+        Assert.Contains("inst", scope.Visible.Keys);
+    }
+
+    [Fact]
+    public void QueryBeforeTheFirstAnalysis_WithNoColumnZeroStatement_StaysInsideTheBudget()
+    {
+        var lines = new List<string> { "AddPrefabPostInit(\"pig\", function(inst)" };
+        for (int i = 0; i < 5000; i++)
+            lines.Add(string.Create(CultureInfo.InvariantCulture, $"    local value{i} = {i}"));
+        lines.Add("");
+        var (scope, milliseconds) = Best(Request(lines, lines.Count - 1, null));
+        Assert.True(milliseconds < BudgetMs, $"caret pass with no column-0 statement took {milliseconds:F2} ms");
+        Assert.Contains("value4999", scope.Visible.Keys);
+    }
+
     // The long-bracket check behind every query lexes the lines above the caret; a header comment keeps it busy to the end.
     [Fact]
     public void LongBracketCheck_InALargeFile_StaysInsideTheBudget()
