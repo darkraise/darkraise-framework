@@ -42,10 +42,10 @@ public static class GitSigning
         var input = new StringBuilder();
         foreach (var sha in shas)
         {
-            // Object ids only: --stdin reads a line starting with '-' as an option, and "HEAD", "^x" or "a..b" would
-            // read other commits than the keys promise.
-            if (sha is not { Length: >= 4 and <= 64 } || !sha.All(char.IsAsciiHexDigit))
-                throw new ArgumentException($"'{sha}' is not a commit id.", nameof(shas));
+            // Full object ids only: --stdin reads a line starting with '-' as an option, "HEAD", "^x" or "a..b" would
+            // read other commits than the keys promise, and a shorter hex string that is also a ref name means the ref.
+            if (sha is null || sha.Length != layout.ObjectIdHexLength || !sha.All(char.IsAsciiHexDigit))
+                throw new ArgumentException($"'{sha}' is not a full commit id.", nameof(shas));
             input.Append(sha).Append('\n');
         }
 
