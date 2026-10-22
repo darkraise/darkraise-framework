@@ -105,4 +105,26 @@ public class LuaLexerTests
     {
         Assert.Equal("Local Function Name LeftParen RightParen End Eof", Kinds("local function f() end"));
     }
+
+    [Theory]
+    [InlineData("--[[ open\n", 0)]
+    [InlineData("x = 1 --[==[ ]] ]=]\n", 2)]
+    [InlineData("local s = [[\n", 0)]
+    [InlineData("local s = [=[ a ]] b\n", 1)]
+    [InlineData("--[[ a ]] x = [[ b ]]\n", -1)]
+    [InlineData("-- [[ a line comment\n", -1)]
+    [InlineData("x = \"[[\" .. '--[['\n", -1)]
+    [InlineData("x = \"a\\\"--[[\"\n", -1)]
+    [InlineData("x = \"open\n--[[\n", 0)]
+    [InlineData("x = \"a\\\n--[[\" y\n", -1)]
+    [InlineData("x1e--x [[\n", -1)]
+    [InlineData("x = 3e--x [[\n", 0)]
+    [InlineData("#!/bin/lua --[[\nx = 1\n", -1)]
+    [InlineData("t[ [[k]] ] = 1\n", -1)]
+    [InlineData("", -1)]
+    public void OpenLongBracketLevel_MatchesTheFullLex(string text, int level)
+    {
+        Assert.Equal(level, LuaLexer.Lex(text).OpenLongBracketLevel);
+        Assert.Equal(level, LuaLexer.OpenLongBracketLevel(text));
+    }
 }

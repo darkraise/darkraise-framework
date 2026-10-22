@@ -73,9 +73,12 @@ internal readonly record struct LuaToken(
 /// which is what lets it document the definition below it.</summary>
 internal sealed record LuaComment(int Line, int EndLine, string Text, bool Standalone);
 
-internal sealed class LuaLexResult(List<LuaToken> tokens, List<LuaComment> comments)
+internal sealed class LuaLexResult(List<LuaToken> tokens, List<LuaComment> comments, int openLongBracketLevel = -1)
 {
     public List<LuaToken> Tokens { get; } = tokens;
 
     public List<LuaComment> Comments { get; } = comments;
+
+    /// <summary>The level of the long comment or long string the text ends inside, or -1 when it ends outside one.</summary>
+    public int OpenLongBracketLevel { get; } = openLongBracketLevel;
 }
