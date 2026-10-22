@@ -14,6 +14,8 @@ public class TriggerManagerEdgeTests
         ["one"] = [Screen],
         ["sideBySide"] = [Screen, new AutoRect(1920, 0, 3840, 1080)],
         ["uneven"] = [Screen, new AutoRect(1920, 0, 3840, 1200)],
+        ["stacked"] = [Screen, new AutoRect(0, -1080, 1920, 0)],
+        ["leftOfPrimary"] = [Screen, new AutoRect(-1920, 0, 0, 1080)],
     };
 
     readonly FakeClock _clock = new();
@@ -59,6 +61,20 @@ public class TriggerManagerEdgeTests
     [InlineData("uneven", 1920, 1079, null)]
     [InlineData("uneven", 1920, 1100, ScreenEdge.Left)]
     [InlineData("uneven", 1920, 1199, ScreenEdge.BottomLeft)]
+    [InlineData("stacked", 500, -1080, ScreenEdge.Top)]
+    [InlineData("stacked", 0, -1080, ScreenEdge.TopLeft)]
+    [InlineData("stacked", 500, -1, null)]
+    [InlineData("stacked", 500, 0, null)]
+    [InlineData("stacked", 1919, -1, ScreenEdge.Right)]
+    [InlineData("stacked", 500, -2000, ScreenEdge.Top)]
+    [InlineData("stacked", 500, 1079, ScreenEdge.Bottom)]
+    [InlineData("leftOfPrimary", -1920, 500, ScreenEdge.Left)]
+    [InlineData("leftOfPrimary", -1920, 1079, ScreenEdge.BottomLeft)]
+    [InlineData("leftOfPrimary", -1, 500, null)]
+    [InlineData("leftOfPrimary", 0, 500, null)]
+    [InlineData("leftOfPrimary", -1, 0, ScreenEdge.Top)]
+    [InlineData("leftOfPrimary", -2500, 500, ScreenEdge.Left)]
+    [InlineData("leftOfPrimary", 1919, 500, ScreenEdge.Right)]
     public void ZoneAt_FindsTheEdgeOrCornerOfTheMonitorUnderThePoint(string layout, int x, int y, ScreenEdge? expected)
     {
         Assert.Equal(expected, TriggerManager.ZoneAt(new AutoPoint(x, y), Layouts[layout]));
