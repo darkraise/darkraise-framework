@@ -172,4 +172,33 @@ public sealed class DfpDevelopGeometryTests
         Assert.Null(opened.Document.CurrentRevision.Develop);
         Assert.Contains(opened.Warnings, w => w.Kind == ImportWarningKind.DevelopSourceMissing);
     }
+
+    [Theory]
+    [InlineData("width", "0")]
+    [InlineData("format", "\"Rgba32\"")]
+    public async Task AMalformedStoredBaseShape_IsDropped_AndTheNextEntryReCaptures(string field, string rawValue)
+    {
+        using var h = DevelopTestHarness.SingleLayerDocument(512, 384);
+        await h.CommitDevelopAsync(Brighter);
+        string path = h.TempDfpPath();
+        await h.SaveAsync(path);
+        using (var section = await SectionAsync(path))
+        {
+            var kept = new Dictionary<string, JsonElement>();
+            foreach (var member in section.RootElement.EnumerateObject())
+                kept[member.Name] = member.Value.Clone();
+            var shape = new Dictionary<string, JsonElement>();
+            foreach (var member in kept["baseShape"].EnumerateObject())
+                shape[member.Name] = member.Value.Clone();
+            using (var value = JsonDocument.Parse(rawValue))
+                shape[field] = value.RootElement.Clone();
+            kept["baseShape"] = JsonSerializer.SerializeToElement(shape);
+            await DevelopTestHarness.SetManifestDevelopAsync(path, JsonSerializer.Serialize(kept));
+        }
+
+        var reopened = await h.OpenAsync(path);
+        Assert.Null(reopened.CurrentRevision.Develop!.BaseShape);
+        await using var session = await reopened.BeginDevelopAsync(Ct);
+        Assert.True(reopened.LastDevelopEntryRecaptured);
+    }
 }
