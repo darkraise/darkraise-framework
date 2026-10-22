@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -40,7 +41,20 @@ internal static class ObjectId
     public static void Verify(ReadOnlySpan<byte> id, GitObjectType type, ReadOnlySpan<byte> content)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA1);
-        hash.AppendData(Encoding.ASCII.GetBytes($"{TypeName(type)} {content.Length}\0"));
+        Verify(hash, id, type, content);
+    }
+
+    // GetHashAndReset leaves the hash empty after every call, so a session reuses one for all its objects.
+    public static void Verify(IncrementalHash hash, ReadOnlySpan<byte> id, GitObjectType type, ReadOnlySpan<byte> content)
+    {
+        // "commit", a space, ten digits and a NUL is the longest header: 18 bytes.
+        Span<byte> header = stackalloc byte[32];
+        var length = Encoding.ASCII.GetBytes(TypeName(type), header);
+        header[length++] = (byte)' ';
+        _ = content.Length.TryFormat(header[length..], out var digits, provider: CultureInfo.InvariantCulture);
+        length += digits;
+        header[length++] = 0;
+        hash.AppendData(header[..length]);
         hash.AppendData(content);
         Span<byte> actual = stackalloc byte[Length];
         hash.GetHashAndReset(actual);

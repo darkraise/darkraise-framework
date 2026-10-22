@@ -55,7 +55,12 @@ public static class CommitObjectParser
     {
         ArgumentNullException.ThrowIfNull(sha);
 
-        var header = ParseHeader(sha, content);
+        return Parse(sha, content, ParseHeader(sha, content));
+    }
+
+    // For a caller that already holds ParseHeader's result for this content, so the header is not parsed twice.
+    internal static ParsedCommit Parse(string sha, ReadOnlySpan<byte> content, CommitHeader header)
+    {
         var encodingName = FindHeader(content, "encoding"u8);
         var text = Decode(sha, content, encodingName);
 
