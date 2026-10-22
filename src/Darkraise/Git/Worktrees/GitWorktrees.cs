@@ -99,8 +99,9 @@ public static class GitWorktrees
     // ref and no other worktree's HEAD. Removing or pruning such a worktree deletes that reflog, the last thing that
     // names commits made there, so the host checks this first and offers to create a branch. False for a worktree on
     // a branch. Works for a worktree whose directory is gone; throws ArgumentException for a path that is no worktree
-    // of the repository. Pass WorktreeInfo.Path: git reports resolved paths (no 8.3 short names or symlinks), and they
-    // are compared as is.
+    // of the repository, and InvalidOperationException for a detached linked worktree whose administrative directory
+    // cannot be found, since its reflog then cannot be checked. Pass WorktreeInfo.Path: git reports resolved paths (no
+    // 8.3 short names or symlinks), and they are compared as is.
     public static async Task<bool> HasUnreachableHeadAsync(
         GitRunner runner,
         RepositoryLayout layout,
@@ -119,22 +120,28 @@ public static class GitWorktrees
         if (target.Branch is not null || target.Head is not { } head)
             return false;
 
+        var reflog =
+            ReflogName(layout, target)
+            ?? throw new InvalidOperationException($"The HEAD reflog of the worktree at '{path}' cannot be located.");
+        var present = await runner
+            .RunAsync(new GitInvocation(layout.CommandDirectory, ["cat-file", "-e", head]), cancellationToken)
+            .ConfigureAwait(false);
+        if (!present.Success)
+            throw new GitCommandException(present);
+
         var input = new StringBuilder().Append(head).Append('\n');
-        if (ReflogName(layout, target) is { } reflog)
-        {
-            var log = await runner
-                .RunAsync(
-                    new GitInvocation(
-                        layout.CommandDirectory,
-                        ["log", "-g", "--no-show-signature", "--format=%H", "--end-of-options", reflog]
-                    ),
-                    cancellationToken
-                )
-                .ConfigureAwait(false);
-            if (!log.Success)
-                throw new GitCommandException(log);
-            input.Append(log.OutputText);
-        }
+        var log = await runner
+            .RunAsync(
+                new GitInvocation(
+                    layout.CommandDirectory,
+                    ["log", "-g", "--no-show-signature", "--format=%H", "--end-of-options", reflog]
+                ),
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+        if (!log.Success)
+            throw new GitCommandException(log);
+        input.Append(log.OutputText);
 
         // Prints a commit the candidates reach that no ref and no other worktree's HEAD reaches; --ignore-missing
         // skips reflog entries whose commit gc already removed.
@@ -163,7 +170,8 @@ public static class GitWorktrees
 
     // The name the worktree's HEAD reflog goes by from any worktree: main-worktree/HEAD for the main one, and
     // worktrees/<id>/HEAD for a linked one, where <id> is the administrative directory whose gitdir file names the
-    // worktree's .git file (absolute, or relative to that directory). Null when no such directory exists.
+    // worktree's .git file (absolute, or relative to that directory). Null when no such directory exists. A directory
+    // that cannot be read, or whose name could not be a ref component (the name goes into a revision), is skipped.
     private static string? ReflogName(RepositoryLayout layout, WorktreeInfo worktree)
     {
         if (worktree.IsMain)
@@ -171,28 +179,47 @@ public static class GitWorktrees
         var administrative = Path.Combine(layout.CommonDir, "worktrees");
         if (!Directory.Exists(administrative))
             return null;
-        foreach (var directory in Directory.EnumerateDirectories(administrative))
+        try
         {
-            string gitdir;
-            try
+            foreach (var directory in Directory.EnumerateDirectories(administrative))
             {
-                gitdir = File.ReadAllText(Path.Combine(directory, "gitdir")).TrimEnd('\r', '\n');
+                var name = Path.GetFileName(directory);
+                if (!IsRefComponent(name))
+                    continue;
+                try
+                {
+                    var gitdir = File.ReadAllText(Path.Combine(directory, "gitdir")).TrimEnd('\r', '\n');
+                    if (gitdir.Length == 0)
+                        continue;
+                    var worktreePath = Path.GetDirectoryName(Path.GetFullPath(gitdir, directory));
+                    if (
+                        worktreePath is not null
+                        && string.Equals(Path.TrimEndingDirectorySeparator(worktreePath), worktree.Path, PathComparison)
+                    )
+                        return "worktrees/" + name + "/HEAD";
+                }
+                catch (Exception exception)
+                    when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+                {
+                    continue;
+                }
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                continue;
-            }
-            if (gitdir.Length == 0)
-                continue;
-            var worktreePath = Path.GetDirectoryName(Path.GetFullPath(gitdir, directory));
-            if (
-                worktreePath is not null
-                && string.Equals(Path.TrimEndingDirectorySeparator(worktreePath), worktree.Path, PathComparison)
-            )
-                return "worktrees/" + Path.GetFileName(directory) + "/HEAD";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return null;
         }
         return null;
     }
+
+    private static bool IsRefComponent(string name) =>
+        name.Length > 0
+        && name[0] != '-'
+        && name.IndexOfAny([' ', '~', '^', ':', '?', '*', '[', '\\', '@']) < 0
+        && !name.AsSpan().ContainsAnyInRange('\0', '\u001f')
+        && !name.Contains("..", StringComparison.Ordinal)
+        && !name.EndsWith('.')
+        && !name.EndsWith(".lock", StringComparison.Ordinal);
 
     private static async Task<GitOperationResult> RunAsync(
         GitRunner runner,

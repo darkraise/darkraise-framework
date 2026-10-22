@@ -270,5 +270,55 @@ public sealed class GitWorktreesTests : IDisposable
         Assert.True(await GitWorktrees.HasUnreachableHeadAsync(_environment.Runner, layout, layout.WorkTree!));
     }
 
+    [Fact]
+    public async Task A_reflog_commit_gc_already_removed_is_ignored()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        var first = await _environment.CommitFileAsync(repository, "a.txt", "1\n", "first");
+        var layout = await LayoutAsync(repository);
+        var work = Sibling(layout, "wt pruned");
+        Assert.True((await GitWorktrees.AddAsync(_environment.Runner, layout, work, null, null, false)).Success);
+        var orphan = await _environment.CommitFileAsync(work, "w.txt", "w\n", "detached work");
+        await _environment.GitAsync(work, "switch", "-q", "--detach", first);
+        var objectFile = Path.Combine(repository, ".git", "objects", orphan[..2], orphan[2..]);
+        File.SetAttributes(objectFile, FileAttributes.Normal);
+        File.Delete(objectFile);
+
+        Assert.False(await GitWorktrees.HasUnreachableHeadAsync(_environment.Runner, layout, work));
+    }
+
+    [Fact]
+    public async Task A_worktree_whose_gitdir_file_is_relative_is_found()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        var first = await _environment.CommitFileAsync(repository, "a.txt", "1\n", "first");
+        await _environment.GitAsync(repository, "config", "worktree.useRelativePaths", "true");
+        var layout = await LayoutAsync(repository);
+        var work = Sibling(layout, "wt relative");
+        Assert.True((await GitWorktrees.AddAsync(_environment.Runner, layout, work, null, null, false)).Success);
+        await _environment.CommitFileAsync(work, "w.txt", "w\n", "detached work");
+        await _environment.GitAsync(work, "switch", "-q", "--detach", first);
+
+        Assert.True(await GitWorktrees.HasUnreachableHeadAsync(_environment.Runner, layout, work));
+    }
+
+    [Fact]
+    public async Task A_detached_worktree_whose_reflog_cannot_be_located_is_an_error_rather_than_clean()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "a.txt", "1\n", "first");
+        var layout = await LayoutAsync(repository);
+        var work = Sibling(layout, "wt odd");
+        Assert.True((await GitWorktrees.AddAsync(_environment.Runner, layout, work, null, null, false)).Success);
+        var administrative = Path.Combine(layout.CommonDir, "worktrees");
+        var directory = Assert.Single(Directory.GetDirectories(administrative));
+        // '~' could not appear in a ref name, so the directory is not trusted as a reflog name.
+        Directory.Move(directory, Path.Combine(administrative, "odd~name"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            GitWorktrees.HasUnreachableHeadAsync(_environment.Runner, layout, work)
+        );
+    }
+
     public void Dispose() => _environment.Dispose();
 }
