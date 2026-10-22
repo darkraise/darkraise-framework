@@ -68,7 +68,7 @@ public static partial class GitBranching
         return match.Success ? match.Groups["sha"].Value : null;
     }
 
-    [GeneratedRegex(@"^Deleted branch \S+ \(was (?<sha>[0-9a-f]{40}|[0-9a-f]{64})\)\.$", RegexOptions.Multiline)]
+    [GeneratedRegex(@"^Deleted branch \S+ \(was (?<sha>[0-9a-f]{40}|[0-9a-f]{64})\)\.\r?$", RegexOptions.Multiline)]
     private static partial Regex DeletedLine();
 
     // Deletes refs/heads/<branch> on the remote; git also drops the matching remote-tracking ref.
