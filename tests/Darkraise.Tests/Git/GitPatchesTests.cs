@@ -88,6 +88,38 @@ public sealed class GitPatchesTests : IDisposable
         );
     }
 
+    [Theory]
+    [InlineData(39)]
+    [InlineData(41)]
+    [InlineData(64)]
+    public async Task An_id_that_is_not_the_repositorys_full_length_is_refused(int length)
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        var layout = await LayoutAsync(repository);
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            GitPatches.FormatAsync(_environment.Runner, layout, [new string('a', length)], Path.Combine(_environment.Root, "out"))
+        );
+    }
+
+    [Fact]
+    public async Task A_sha256_repository_takes_full_length_ids_only()
+    {
+        var repository = await _environment.InitRepositoryAsync("sha256", "--object-format=sha256");
+        var sha = await _environment.CommitFileAsync(repository, "a.txt", "a\n", "first");
+        var layout = await LayoutAsync(repository);
+        var output = Path.Combine(_environment.Root, "out");
+        Assert.Equal(64, sha.Length);
+
+        var (result, files) = await GitPatches.FormatAsync(_environment.Runner, layout, [sha], output);
+
+        Assert.True(result.Success, result.Run.StandardError);
+        Assert.Single(files);
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            GitPatches.FormatAsync(_environment.Runner, layout, [sha[..40]], output)
+        );
+    }
+
     // main holds f.txt "a b c"; patch changes b to B on a side branch. With conflicting, main changes b to X first.
     private async Task<(string Repository, RepositoryLayout Layout, string Patch)> PatchAsync(bool conflicting)
     {
