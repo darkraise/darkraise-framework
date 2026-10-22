@@ -132,4 +132,45 @@ public sealed class CommitDevelopCropTests
         Assert.False(result.Succeeded);
         Assert.Contains("Position", result.Failure!.Message, StringComparison.Ordinal);
     }
+
+    private static DevelopCrop Fractional => new(0, new RectD(64 + 50.4, 128 + 40.6, 299.3, 199.2));
+
+    [Fact]
+    public async Task CommittingFromCropMode_SnapsAMovedFrameLikeEnter()
+    {
+        using var h = DevelopTestHarness.DocumentWithLayerAbove(512, 384);
+        var top = (RasterLayer)h.Document.CurrentRevision.FindLayer(h.TopLayerId)!;
+
+        await using var session = await h.Document.BeginDevelopAsync(Ct);
+        await session.UpdateAsync(new DevelopSessionValue(Brighter, Fractional, true), Ct);
+        var result = await session.CommitAsync(Ct);
+
+        Assert.True(result.Succeeded, result.Failure?.Message ?? "the bake was refused");
+        Assert.Equal(new SizeI(298, 198), h.Document.CurrentRevision.CanvasSize);
+        var moved = (RasterLayer)h.Document.CurrentRevision.FindLayer(h.TopLayerId)!;
+        Assert.Same(top.Surface, moved.Surface);
+        Assert.Equal(new PointI(top.Offset.X - 51, top.Offset.Y - 41), moved.Offset);
+    }
+
+    [Fact]
+    public async Task AnUntouchedFrame_CommittedFromCropMode_KeepsItsEdges()
+    {
+        using var h = DevelopTestHarness.TexturedDocument(512, 384);
+        await using (var first = await h.Document.BeginDevelopAsync(Ct))
+        {
+            await first.UpdateAsync(new DevelopSessionValue(Brighter, Fractional, false), Ct);
+            await first.CommitAsync(Ct);
+        }
+        var committed = h.Document.CurrentRevision.Develop!.Geometry;
+        Assert.Equal(new SizeI(299, 199), h.Document.CurrentRevision.CanvasSize);
+
+        await using var again = await h.Document.BeginDevelopAsync(Ct);
+        var untouched = DevelopCrop.FromCommitted(h.Document.CurrentRevision.Develop!, h.Document.CurrentRevision.CanvasSize);
+        await again.UpdateAsync(new DevelopSessionValue(Brighter, untouched, true), Ct);
+        var result = await again.CommitAsync(Ct);
+
+        Assert.True(result.Succeeded, result.Failure?.Message ?? "the bake was refused");
+        Assert.Equal(new SizeI(299, 199), h.Document.CurrentRevision.CanvasSize);
+        Assert.Equal(committed.Origin, h.Document.CurrentRevision.Develop!.Geometry.Origin);
+    }
 }
