@@ -2,6 +2,9 @@ using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Selections;
+using Darkraise.Imaging.Selections.Commands;
+using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Transforms.Commands;
 using Xunit;
 
@@ -172,5 +175,64 @@ public sealed class CommitDevelopCropTests
         Assert.True(result.Succeeded, result.Failure?.Message ?? "the bake was refused");
         Assert.Equal(new SizeI(299, 199), h.Document.CurrentRevision.CanvasSize);
         Assert.Equal(committed.Origin, h.Document.CurrentRevision.Develop!.Geometry.Origin);
+    }
+
+    [Fact]
+    public async Task ALayerAbove_MovesByTheChange_FromANonIdentityGeometry()
+    {
+        using var h = DevelopTestHarness.DocumentWithLayerAbove(512, 384);
+        var top = (RasterLayer)h.Document.CurrentRevision.FindLayer(h.TopLayerId)!;
+        await using (var first = await h.Document.BeginDevelopAsync(Ct))
+        {
+            await first.UpdateAsync(new DevelopSessionValue(Brighter, Whole, false), Ct);
+            await first.CommitAsync(Ct);
+        }
+        var committed = DevelopCrop.FromCommitted(h.Document.CurrentRevision.Develop!, h.Document.CurrentRevision.CanvasSize);
+        var next = committed with { Frame = new RectD(committed.Frame.X + 10, committed.Frame.Y + 20, 250, 150) };
+
+        await using var second = await h.Document.BeginDevelopAsync(Ct);
+        await second.UpdateAsync(new DevelopSessionValue(Brighter, next, false), Ct);
+        var result = await second.CommitAsync(Ct);
+
+        Assert.True(result.Succeeded, result.Failure?.Message ?? "the bake was refused");
+        Assert.Equal(new SizeI(250, 150), h.Document.CurrentRevision.CanvasSize);
+        var moved = (RasterLayer)h.Document.CurrentRevision.FindLayer(h.TopLayerId)!;
+        Assert.Same(top.Surface, moved.Surface);
+        Assert.Equal(new PointI(top.Offset.X - 60, top.Offset.Y - 60), moved.Offset);
+    }
+
+    [Fact]
+    public async Task AFractionalCrop_ResamplesTheSelectionAndAlphaChannels_AndShiftsGuides()
+    {
+        using var h = DevelopTestHarness.TexturedDocument(512, 384);
+        await h.Document.ExecuteAsync(new AddGuideCommand(new Guide(new GuideId(1), GuideOrientation.Vertical, 100)), ct: Ct);
+        await h.Document.ExecuteAsync(
+            new SetSelectionShapeCommand(new RectangleShape(new RectD(150, 100, 64, 64)), SelectionCombineMode.Replace),
+            ct: Ct
+        );
+        await h.Document.ExecuteAsync(new KeepSelectionAsChannelCommand(), ct: Ct);
+        var crop = new DevelopCrop(0, new RectD(64 + 50.5, 128 + 40, 300, 200));
+
+        await using var session = await h.Document.BeginDevelopAsync(Ct);
+        await session.UpdateAsync(new DevelopSessionValue(Brighter, crop, false), Ct);
+        var result = await session.CommitAsync(Ct);
+
+        Assert.True(result.Succeeded, result.Failure?.Message ?? "the bake was refused");
+        var revision = h.Document.CurrentRevision;
+        Assert.Equal(49.5, revision.Guides.Single().Position, 9);
+        foreach (var mask in new[] { revision.Selection.Active.Mask, revision.AlphaChannels.Single().Surface })
+        {
+            using var reader = new MaskPixelReader(mask);
+            Assert.Equal(255, reader.At(131, 92));
+            Assert.Equal(0, reader.At(182, 132));
+        }
+    }
+
+    private sealed class KeepSelectionAsChannelCommand : DocumentCommand
+    {
+        public override string DisplayName => "Keep Selection";
+
+        protected internal override DocumentRevision Apply(CommandContext ctx) =>
+            ctx.With(channels: [new AlphaChannel(new ChannelId(1), "Spot", ctx.Revision.Selection.Active.Mask)]);
     }
 }
