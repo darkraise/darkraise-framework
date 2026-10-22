@@ -492,8 +492,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - `TriggerManager` autotext: keys the user presses while an expansion erases and types are held and replayed after it,
-  so they no longer land between its Backspaces and the replacement. The hold ends when the expansion does, after at
-  most one second, or when the trigger manager stops.
+  so they no longer land between its Backspaces and the replacement. The hold ends when the expansion does, at the
+  first key pressed after one second, or when the trigger manager stops.
 - `TriggerManager`: pausing triggers (`Disabled = true`) ends every edge visit in progress, so a pause and resume
   before the dwell ends no longer fires for a cursor that left the edge in between, and a cursor back at the edge
   starts a fresh visit. An autotext ending key that was swallowed (the default, without `DontErase`) has its key-up

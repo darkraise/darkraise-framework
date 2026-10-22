@@ -74,6 +74,7 @@ public class TriggerManagerAutotextTests
         Assert.True(Release(manager, KeyCode.Space));
         manager.DrainActionsForTest();
 
+        Assert.Empty(_replayed);
         Assert.False(Press(manager, KeyCode.Space));
         Assert.False(Release(manager, KeyCode.Space));
     }
@@ -93,7 +94,7 @@ public class TriggerManagerAutotextTests
     }
 
     [Fact]
-    public void AKeyUpOfAnotherKey_IsNotSwallowed()
+    public void AKeyUpOfAnotherKey_IsHeldAndReplayed_NotSwallowedWithTheEnding()
     {
         using var manager = NewManager();
         manager.AddAutotext("btw", () => { });

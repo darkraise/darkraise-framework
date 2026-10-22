@@ -59,6 +59,7 @@ public sealed class TriggerManager : IDisposable
     readonly object _holdLock = new();
     readonly List<KeyboardHookData> _held = [];
     bool _holding;
+    bool _draining;
     int _expansions;
     const long HoldLimitMilliseconds = 1000;
     long _holdDeadline;
@@ -725,7 +726,8 @@ public sealed class TriggerManager : IDisposable
         {
             if (!_holding)
                 return false;
-            if (_environment.Milliseconds() >= _holdDeadline)
+            // With no expansion running the hold is a drain in progress, which must keep its order.
+            if (_expansions > 0 && _environment.Milliseconds() >= _holdDeadline)
             {
                 // The expansion has overrun: stop holding rather than freeze the keyboard behind it.
                 _holding = false;
@@ -748,27 +750,44 @@ public sealed class TriggerManager : IDisposable
         DrainHeld();
     }
 
-    // The hold ends only on an empty check made under the lock the hook appends under, so no key can arrive between
-    // the last replay and the end of the hold; a key that arrives during a replay is replayed after it.
+    // One drain runs at a time, one key per lock check: a replayed key can complete another trigger, and its
+    // expansion must start before any later held key goes out. The hold ends only on an empty check made under the
+    // lock the hook appends under, so no key can arrive between the last replay and the end of the hold.
     void DrainHeld()
     {
+        lock (_holdLock)
+        {
+            if (_draining)
+                return;
+            _draining = true;
+        }
         while (true)
         {
-            KeyboardHookData[] batch;
+            KeyboardHookData next;
             lock (_holdLock)
             {
                 if (_expansions > 0)
+                {
+                    _draining = false;
                     return;
+                }
                 if (_held.Count == 0)
                 {
                     _holding = false;
+                    _draining = false;
                     return;
                 }
-                batch = [.. _held];
-                _held.Clear();
+                next = _held[0];
+                _held.RemoveAt(0);
             }
-            foreach (var data in batch)
-                _environment.Replay(data);
+            try
+            {
+                _environment.Replay(next);
+            }
+            catch (Exception ex)
+            {
+                AutomationFaults.Report("Autotext hold replay", ex);
+            }
         }
     }
 

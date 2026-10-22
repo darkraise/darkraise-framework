@@ -129,6 +129,149 @@ public class TriggerManagerHoldTests
     }
 
     [Fact]
+    public async Task AfterTheLimit_WhileTheExpansionIsStillRunning_WhatWasHeldIsReplayedWithoutWaitingForIt()
+    {
+        using var manager = NewManager();
+        using var gate = new ManualResetEventSlim();
+        using var started = new ManualResetEventSlim();
+        manager.AddAutotext(
+            "btw",
+            () =>
+            {
+                started.Set();
+                gate.Wait(TimeSpan.FromSeconds(10));
+                Log("action");
+            }
+        );
+        Type(manager, "btw");
+        Assert.True(Key(manager, KeyCode.Space));
+        var expansion = Task.Run(manager.DrainActionsForTest);
+        Assert.True(started.Wait(TimeSpan.FromSeconds(5)), "the expansion never started");
+        Assert.True(Key(manager, KeyCode.X, 1));
+
+        _clock.Now = 1000;
+        Assert.False(Key(manager, KeyCode.Y, 2));
+        Assert.Equal(1, manager.DrainActionsForTest());
+
+        Assert.Equal(new[] { "erase 3", "replay 1 down" }, Snapshot());
+        gate.Set();
+        await expansion.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public void AKeyArrivingDuringTheDrain_PastTheLimit_IsStillHeldBehindTheOnesBeforeIt()
+    {
+        TriggerManager manager = null!;
+        manager = new TriggerManager(
+            new TriggerOptions(),
+            new TriggerEnvironment
+            {
+                TypedChar = UsTyped,
+                Erase = count => Log($"erase {count}"),
+                Replay = data =>
+                {
+                    Log($"replay {data.ScanCode} down");
+                    if (data.ScanCode != 1)
+                        return;
+                    _clock.Now = 1000;
+                    Log($"during {Key(manager, KeyCode.Y, 9)}");
+                },
+                Modifiers = () => ModifierKeys.None,
+                Milliseconds = () => _clock.Now,
+            }
+        );
+        using var _ = manager;
+        manager.AddAutotext("btw", () => Log("action"));
+        Type(manager, "btw");
+        Assert.True(Key(manager, KeyCode.Space));
+        Assert.True(Key(manager, KeyCode.X, 1));
+
+        manager.DrainActionsForTest();
+
+        Assert.Equal(new[] { "erase 3", "action", "replay 1 down", "during True", "replay 9 down" }, Snapshot());
+    }
+
+    [Fact]
+    public void AReplayedKeyThatCompletesAnotherTrigger_HoldsTheKeysAfterItUntilThatExpansionEnds()
+    {
+        TriggerManager manager = null!;
+        manager = new TriggerManager(
+            new TriggerOptions(),
+            new TriggerEnvironment
+            {
+                TypedChar = UsTyped,
+                Erase = count => Log($"erase {count}"),
+                Replay = data =>
+                {
+                    Log($"replay {data.ScanCode} down");
+                    manager.OnKeyboardEvent(data with { IsInjected = true });
+                },
+                Modifiers = () => ModifierKeys.None,
+                Milliseconds = () => _clock.Now,
+            }
+        );
+        using var _ = manager;
+        manager.AddAutotext("btw", () => Log("action"));
+        manager.AddAutotext("xyz", () => Log("action2"));
+        Type(manager, "btw");
+        Assert.True(Key(manager, KeyCode.Space));
+        Assert.True(Key(manager, KeyCode.X, 1));
+        Assert.True(Key(manager, KeyCode.Y, 2));
+        Assert.True(Key(manager, KeyCode.Z, 3));
+        Assert.True(Key(manager, KeyCode.Space, 4));
+        Assert.True(Key(manager, KeyCode.Q, 5));
+
+        Assert.Equal(2, manager.DrainActionsForTest());
+
+        Assert.Equal(
+            new[]
+            {
+                "erase 3",
+                "action",
+                "replay 1 down",
+                "replay 2 down",
+                "replay 3 down",
+                "replay 4 down",
+                "erase 3",
+                "action2",
+                "replay 5 down",
+            },
+            Snapshot()
+        );
+    }
+
+    [Fact]
+    public void AReplayThatThrows_LosesOnlyThatKey_AndStillEndsTheHold()
+    {
+        using var manager = new TriggerManager(
+            new TriggerOptions(),
+            new TriggerEnvironment
+            {
+                TypedChar = UsTyped,
+                Erase = count => Log($"erase {count}"),
+                Replay = data =>
+                {
+                    if (data.ScanCode == 1)
+                        throw new InvalidOperationException("boom");
+                    Log($"replay {data.ScanCode} down");
+                },
+                Modifiers = () => ModifierKeys.None,
+                Milliseconds = () => _clock.Now,
+            }
+        );
+        manager.AddAutotext("btw", () => Log("action"));
+        Type(manager, "btw");
+        Assert.True(Key(manager, KeyCode.Space));
+        Assert.True(Key(manager, KeyCode.X, 1));
+        Assert.True(Key(manager, KeyCode.X, 2));
+
+        manager.DrainActionsForTest();
+
+        Assert.Equal(new[] { "erase 3", "action", "replay 2 down" }, Snapshot());
+        Assert.False(Key(manager, KeyCode.Y, 3));
+    }
+
+    [Fact]
     public void BeforeTheLimit_TheHoldStays()
     {
         using var manager = NewManager();
