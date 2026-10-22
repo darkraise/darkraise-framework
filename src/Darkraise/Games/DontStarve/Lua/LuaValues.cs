@@ -356,6 +356,72 @@ internal sealed class ScopeMark(List<(Scope Scope, int Count)> levels)
     }
 }
 
+/// <summary>
+/// The chunk's own scope just after one top-level statement (the first mark: before any), where a caret pass in
+/// top-level code starts instead of at line 0. Line and Column are where the statement ended. An entity is kept at the
+/// event count it had then, so code below the point does not leak into it; other values read as they are now, as
+/// a function's <see cref="FunctionValue.Definition"/> does.
+/// </summary>
+internal sealed class TopLevelMark
+{
+    private readonly Scope _scope;
+    private readonly int _count;
+    private readonly List<(int Index, EntityValue Entity, int Events)>? _entities;
+
+    private TopLevelMark(
+        int line,
+        int column,
+        Scope scope,
+        int count,
+        List<(int Index, EntityValue Entity, int Events)>? entities
+    )
+    {
+        Line = line;
+        Column = column;
+        _scope = scope;
+        _count = count;
+        _entities = entities;
+    }
+
+    public int Line { get; }
+
+    public int Column { get; }
+
+    public static TopLevelMark Take(int line, int column, Scope scope)
+    {
+        List<(int Index, EntityValue Entity, int Events)>? entities = null;
+        for (int i = 0; i < scope.Bindings.Count; i++)
+        {
+            if (scope.Bindings[i].Value is { Kind: ValueKind.Entity, Entity: { } entity })
+                (entities ??= []).Add((i, entity, entity.Events.Count));
+        }
+        return new TopLevelMark(line, column, scope, scope.Bindings.Count, entities);
+    }
+
+    /// <summary>A new scope holding what the chunk's scope held at this point.</summary>
+    public Scope Restore()
+    {
+        var restored = new Scope(null);
+        int next = 0;
+        for (int i = 0; i < _count; i++)
+        {
+            var (name, value) = _scope.Bindings[i];
+            if (_entities is not null && next < _entities.Count && _entities[next].Index == i)
+            {
+                var (_, entity, events) = _entities[next++];
+                value = LuaValue.Including(EntityEvent.Including(entity, events));
+            }
+            else if (value.Kind == ValueKind.Entity)
+            {
+                // Bound to an entity only later.
+                value = LuaValue.Unknown;
+            }
+            restored.Declare(name, value);
+        }
+        return restored;
+    }
+}
+
 /// <summary>A call whose callee is a module, a module member, or a global called with a function argument: what the
 /// index's second phase needs to register prefabs made through factories.</summary>
 internal sealed record CallSite(string CalleeKey, List<LuaValue> Arguments);
