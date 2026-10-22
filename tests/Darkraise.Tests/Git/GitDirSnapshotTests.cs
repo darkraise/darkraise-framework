@@ -1,3 +1,4 @@
+using System.Text;
 using Darkraise.Git.Execution;
 using Darkraise.Git.Layout;
 using Darkraise.Git.Watching;
@@ -28,6 +29,39 @@ public sealed class GitDirSnapshotTests : IDisposable
         var before = GitDirSnapshot.Capture(layout);
         await change();
         return before.Compare(GitDirSnapshot.Capture(layout));
+    }
+
+    // Stands in for two writes inside one coarse timestamp tick (FAT, many network shares): same length, same
+    // last write time, different content.
+    private static async Task RewriteKeepingTimestampAsync(string path, string content)
+    {
+        var stamp = File.GetLastWriteTimeUtc(path);
+        var length = new FileInfo(path).Length;
+        await File.WriteAllTextAsync(path, content, new UTF8Encoding(false));
+        File.SetLastWriteTimeUtc(path, stamp);
+        Assert.Equal(length, new FileInfo(path).Length);
+    }
+
+    [Fact]
+    public async Task A_same_length_rewrite_with_an_unchanged_timestamp_still_moves_the_fingerprint()
+    {
+        var repository = await RepositoryAsync();
+        await _environment.GitAsync(repository, "branch", "feature");
+        var second = await _environment.CommitFileAsync(repository, "a.txt", "second\n", "second");
+        var layout = await LayoutAsync(repository);
+        var head = Path.Combine(layout.GitDir, "HEAD");
+        var current = (await File.ReadAllTextAsync(head)).TrimEnd('\n')["ref: refs/heads/".Length..];
+        var sameLength = new string('z', current.Length);
+        await _environment.GitAsync(repository, "branch", sameLength);
+
+        var refMove = await ChangedByAsync(
+            layout,
+            () => RewriteKeepingTimestampAsync(Path.Combine(layout.CommonDir, "refs", "heads", "feature"), second + "\n")
+        );
+        var headMove = await ChangedByAsync(layout, () => RewriteKeepingTimestampAsync(head, $"ref: refs/heads/{sameLength}\n"));
+
+        Assert.Equal(RepositoryChangeKind.Refs, refMove);
+        Assert.Equal(RepositoryChangeKind.Head, headMove);
     }
 
     [Fact]

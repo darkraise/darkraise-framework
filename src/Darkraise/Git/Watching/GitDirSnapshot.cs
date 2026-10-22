@@ -3,9 +3,12 @@ using Darkraise.Git.Layout;
 namespace Darkraise.Git.Watching;
 
 // Polling mode compares two snapshots of the files that carry repository state: one fingerprint per change
-// kind, built from each file's path, length and last write time. The work tree is not fingerprinted.
+// kind, built from each file's path, length, last write time and, for files of at most 4 KiB, content. The
+// work tree is not fingerprinted.
 internal sealed class GitDirSnapshot
 {
+    private const int ContentHashLimit = 4 * 1024;
+
     private static readonly RepositoryChangeKind[] Kinds =
     [
         RepositoryChangeKind.Head,
@@ -111,8 +114,25 @@ internal sealed class GitDirSnapshot
                 continue;
             hash.Add(info.Length);
             hash.Add(info.LastWriteTimeUtc.Ticks);
+            if (info.Length <= ContentHashLimit)
+                AddContent(ref hash, path);
         }
         return hash.ToHashCode();
+    }
+
+    // HEAD and loose refs keep one length, and a coarse timestamp can give two writes in one tick the same last
+    // write time; their content still differs.
+    private static void AddContent(ref HashCode hash, string path)
+    {
+        try
+        {
+            hash.AddBytes(File.ReadAllBytes(path));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Git replaces these files by rename, so one can vanish or be locked between the stat and the read;
+            // the next poll sees the settled file.
+        }
     }
 
     private static IEnumerable<string> Files(string directory, bool recursive)
