@@ -56,4 +56,19 @@ public sealed class DstApiIndexJsonTests : IDisposable
         File.WriteAllBytes(path, bytes[..(bytes.Length / 2)]);
         Assert.ThrowsAny<JsonException>(() => DstApiIndexJson.Load(path));
     }
+
+    [Theory]
+    [InlineData("\\[\"[^\"]*\",\"[^\"]*\",(?:true|false)\\]", "[\"x\"]")]
+    [InlineData("\"\\d+\":\\{\"c\":", "\"99999999999\":{\"c\":")]
+    [InlineData("\"\\d+\":\\{\"c\":", "\"four\":{\"c\":")]
+    public void Load_ReportsDamagedContentAsInvalidData(string pattern, string replacement)
+    {
+        string path = Path.Combine(_dir, "damaged.json");
+        DstApiIndexJson.Save(DstIndexBuilder.Build(DstMiniCorpus.Files), path);
+        string text = File.ReadAllText(path);
+        var regex = new System.Text.RegularExpressions.Regex(pattern);
+        Assert.Matches(regex, text);
+        File.WriteAllText(path, regex.Replace(text, replacement, 1));
+        Assert.Throws<InvalidDataException>(() => DstApiIndexJson.Load(path));
+    }
 }
