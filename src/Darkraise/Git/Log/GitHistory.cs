@@ -392,6 +392,12 @@ internal sealed class ManagedHistory(ObjectDatabase database, IReadOnlyList<Hist
 {
     public int Count => order.Count;
 
+    public ObjectDatabase Database => database;
+
+    public IReadOnlyList<HistoryNode> Order => order;
+
+    public Mailmap Mailmap => mailmap;
+
     // Each batch opens and disposes its own read session, so no pack handle is held between batches or
     // while the consumer is idle.
     public async IAsyncEnumerable<CommitInfo> ReadAsync([EnumeratorCancellation] CancellationToken cancellationToken)
@@ -427,7 +433,7 @@ internal sealed class ManagedHistory(ObjectDatabase database, IReadOnlyList<Hist
         return batch;
     }
 
-    private static CommitInfo ReadInfo(ObjectReadSession session, HistoryNode node)
+    internal static CommitInfo ReadInfo(ObjectReadSession session, HistoryNode node)
     {
         if (!session.TryRead(node.Sha, out var obj) || obj.Type != GitObjectType.Commit)
             throw new InvalidDataException($"Commit {node.Sha} from the commit-graph is not in the object store.");
