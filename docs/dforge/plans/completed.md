@@ -1,1 +1,0 @@
-- 2026-10-23 `docs/dforge/plans/2026-10-22-editor-tool-cursors.md` — merged into `master` at d629bcc4
