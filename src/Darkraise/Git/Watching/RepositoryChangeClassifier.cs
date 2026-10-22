@@ -5,16 +5,21 @@ namespace Darkraise.Git.Watching;
 // Maps a changed path to the repository state it invalidates (spec 6.1 watcher rules).
 internal static class RepositoryChangeClassifier
 {
-    internal static RepositoryChangeKind Classify(RepositoryLayout layout, string fullPath)
+    internal static RepositoryChangeKind Classify(
+        RepositoryLayout layout,
+        string fullPath,
+        IReadOnlyList<string>? privateRefPrefixes = null
+    )
     {
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(fullPath);
 
+        IReadOnlyList<string> prefixes = privateRefPrefixes ?? [];
         var path = Normalize(fullPath);
         if (TryRelative(path, layout.GitDir, out var gitRelative))
-            return ClassifyGitDir(gitRelative);
+            return ClassifyGitDir(gitRelative, prefixes);
         if (TryRelative(path, layout.CommonDir, out var commonRelative))
-            return ClassifyCommonDir(commonRelative);
+            return ClassifyCommonDir(commonRelative, prefixes);
         if (layout.WorkTree is { } workTree && TryRelative(path, workTree, out var workRelative))
             return ClassifyWorkTree(workRelative);
         return RepositoryChangeKind.None;
@@ -69,7 +74,7 @@ internal static class RepositoryChangeClassifier
 
     private static DriveType DriveTypeOf(string root) => new DriveInfo(root).DriveType;
 
-    private static RepositoryChangeKind ClassifyGitDir(string relative)
+    private static RepositoryChangeKind ClassifyGitDir(string relative, IReadOnlyList<string> privateRefPrefixes)
     {
         if (relative.Length == 0 || IsIgnoredInGitDir(relative))
             return RepositoryChangeKind.None;
@@ -88,6 +93,8 @@ internal static class RepositoryChangeClassifier
             || relative.Equals("config.worktree", StringComparison.OrdinalIgnoreCase)
         )
             return RepositoryChangeKind.Config;
+        if (IsAny(top, "refs", "logs") && IsPrivateRef(relative, privateRefPrefixes))
+            return RepositoryChangeKind.PrivateRefs;
         // Under reftable the HEAD file is a fixed stub: HEAD lives in the tables beside every other ref.
         if (top.Equals("reftable", StringComparison.OrdinalIgnoreCase))
             return RepositoryChangeKind.Head | RepositoryChangeKind.Refs;
@@ -131,14 +138,15 @@ internal static class RepositoryChangeClassifier
     // Seen from a linked worktree, the common dir holds shared refs, config and objects; its HEAD, index and
     // operation files belong to the main worktree, whose HEAD only matters as a checked-out-branch marker. The
     // shared reftable holds that HEAD too, so the Head part of a reftable change is dropped here.
-    private static RepositoryChangeKind ClassifyCommonDir(string relative)
+    private static RepositoryChangeKind ClassifyCommonDir(string relative, IReadOnlyList<string> privateRefPrefixes)
     {
         if (relative.Equals("HEAD", StringComparison.OrdinalIgnoreCase))
             return RepositoryChangeKind.Refs;
-        var kind = ClassifyGitDir(relative) & ~RepositoryChangeKind.Head;
+        var kind = ClassifyGitDir(relative, privateRefPrefixes) & ~RepositoryChangeKind.Head;
         return
             kind
                 is RepositoryChangeKind.Refs
+                    or RepositoryChangeKind.PrivateRefs
                     or RepositoryChangeKind.Config
                     or RepositoryChangeKind.Objects
                     or RepositoryChangeKind.WorkingTree
@@ -159,6 +167,25 @@ internal static class RepositoryChangeClassifier
                 return RepositoryChangeKind.None;
         }
         return RepositoryChangeKind.WorkingTree;
+    }
+
+    // A ref's reflog sits under logs/ at the ref's own path. Git creates the directories leading to a loose ref
+    // and prunes them once empty; those notices change no ref themselves, so they count as private too.
+    private static bool IsPrivateRef(string relative, IReadOnlyList<string> prefixes)
+    {
+        if (relative.StartsWith("logs/", StringComparison.OrdinalIgnoreCase))
+            relative = relative["logs/".Length..];
+        if (!relative.Contains('/'))
+            return false;
+        foreach (var prefix in prefixes)
+        {
+            if (
+                relative.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                || prefix.StartsWith(relative + "/", StringComparison.OrdinalIgnoreCase)
+            )
+                return true;
+        }
+        return false;
     }
 
     // *.lock files come and go around every git write; the final rename reports the real file.

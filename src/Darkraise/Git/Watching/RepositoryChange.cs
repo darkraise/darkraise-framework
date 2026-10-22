@@ -12,6 +12,9 @@ public enum RepositoryChangeKind
     OperationState = 32,
     Objects = 64,
     Full = 128,
+
+    // Only refs under RepositoryWatcherOptions.PrivateRefPrefixes changed; Refs is not set for them.
+    PrivateRefs = 256,
 }
 
 public sealed class RepositoryChangedEventArgs(RepositoryChangeKind kinds) : EventArgs
