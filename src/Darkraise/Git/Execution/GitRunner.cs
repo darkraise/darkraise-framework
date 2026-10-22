@@ -95,6 +95,16 @@ public sealed class GitRunner(GitExecutable git, GitRunnerOptions? options = nul
             }
             catch
             {
+                // The observer's report must carry git's real outcome, which exists only once Completion has finished.
+                process.Stop();
+                try
+                {
+                    await process.Completion.ConfigureAwait(false);
+                }
+                catch (Exception)
+                {
+                    // The outer exception is the one the caller sees.
+                }
                 process.ReportCompleted(null);
                 throw;
             }
