@@ -163,7 +163,11 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         get => _activeTool;
         set
         {
+            if (_activeTool?.Options is { } previous)
+                previous.PropertyChanged -= OnCursorInputChanged;
             _activeTool = value;
+            if (_activeTool?.Options is { } current)
+                current.PropertyChanged += OnCursorInputChanged;
             HintInputsChanged?.Invoke(this, EventArgs.Empty);
         }
     }
@@ -192,6 +196,29 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     }
 
     private IToolController? _activeGesture;
+
+    /// <summary>
+    /// The selection tools' shared mode (FR-SEL-04). The canvas listens so a strip-mode change re-badges the
+    /// cursor with the pointer still. Null for a canvas with no selection tools. The workspace clears it on
+    /// teardown: the mode belongs to the session and would otherwise keep this canvas alive.
+    /// </summary>
+    public SelectionModeState? SelectionModes
+    {
+        get => _selectionModes;
+        set
+        {
+            if (_selectionModes is not null)
+                _selectionModes.PropertyChanged -= OnCursorInputChanged;
+            _selectionModes = value;
+            if (_selectionModes is not null)
+                _selectionModes.PropertyChanged += OnCursorInputChanged;
+            RefreshCursor();
+        }
+    }
+
+    private SelectionModeState? _selectionModes;
+
+    private void OnCursorInputChanged(object? sender, PropertyChangedEventArgs e) => RefreshCursor();
 
     /// <summary>
     /// Asked before a press reaches the driving tool; true refuses the whole gesture, so the tool sees none
@@ -661,6 +688,8 @@ public sealed partial class CanvasControl : Control, IFrameTickable
 
     protected override void OnMouseLeave() => HandleMouseLeave();
 
+    protected override void OnModifierKeysChanged() => HandleModifierKeysChanged();
+
     internal void HandleMouseDown(MouseButton button, int x, int y)
     {
         x = ToViewportX(x, press: true);
@@ -860,6 +889,13 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         return true;
     }
 
+    /// <summary>The window says Shift, Ctrl or Alt went down or up with the pointer over this canvas.</summary>
+    internal void HandleModifierKeysChanged()
+    {
+        RefreshHeldModifiers();
+        RefreshCursor();
+    }
+
     internal void HandleMouseLeave()
     {
         _dividerHover = false;
@@ -1051,6 +1087,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
             return;
         HeldModifiers = held;
         HintInputsChanged?.Invoke(this, EventArgs.Empty);
+        RefreshCursor();
     }
 
     /// <summary>
