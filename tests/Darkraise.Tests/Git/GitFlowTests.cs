@@ -237,5 +237,45 @@ public sealed class GitFlowTests : IDisposable
         );
     }
 
+    [Fact]
+    public async Task A_develop_branch_checked_out_in_another_worktree_stops_the_finish_before_any_change()
+    {
+        var (repository, layout) = await InitAsync();
+        Assert.True((await GitFlow.StartAsync(_environment.Runner, layout, FlowBranchKind.Release, "9.0")).Success);
+        await _environment.CommitFileAsync(repository, "app.txt", "9.0\n", "bump to 9.0");
+        var sibling = Path.Combine(Path.GetDirectoryName(layout.WorkTree)!, "develop wt");
+        await GitAsync(repository, "worktree", "add", "-q", sibling, "develop");
+        var main = await GitAsync(repository, "rev-parse", "main");
+        var develop = await GitAsync(repository, "rev-parse", "develop");
+
+        // A release merges into main and tags it before it reaches develop; the refusal must come before both.
+        var finished = await GitFlow.FinishAsync(_environment.Runner, layout, FlowBranchKind.Release, "9.0", false, null);
+
+        Assert.False(finished.Success);
+        Assert.StartsWith("The branch 'develop' is checked out in the worktree at '", finished.Run.StandardError);
+        Assert.Empty(finished.Run.Arguments);
+        Assert.Equal(main, await GitAsync(repository, "rev-parse", "main"));
+        Assert.Equal(develop, await GitAsync(repository, "rev-parse", "develop"));
+        Assert.Equal("", await GitAsync(repository, "tag", "--list"));
+        Assert.Equal("release/9.0", await GitAsync(repository, "branch", "--show-current"));
+        Assert.True(await BranchExistsAsync(repository, "release/9.0"));
+    }
+
+    [Fact]
+    public async Task A_feature_whose_upstream_is_behind_is_still_deleted()
+    {
+        var (repository, layout) = await InitAsync();
+        Assert.True((await GitFlow.StartAsync(_environment.Runner, layout, FlowBranchKind.Feature, "tracked")).Success);
+        await _environment.CommitFileAsync(repository, "tracked.txt", "1\n", "tracked one");
+        await _environment.CommitFileAsync(repository, "tracked.txt", "2\n", "tracked two");
+        await GitAsync(repository, "branch", "--set-upstream-to=main", "feature/tracked");
+
+        var finished = await GitFlow.FinishAsync(_environment.Runner, layout, FlowBranchKind.Feature, "tracked", false, null);
+
+        Assert.True(finished.Success, finished.Run.StandardError);
+        Assert.False(await BranchExistsAsync(repository, "feature/tracked"));
+        Assert.Equal("develop", await GitAsync(repository, "branch", "--show-current"));
+    }
+
     public void Dispose() => _environment.Dispose();
 }
