@@ -1329,6 +1329,9 @@ public sealed class ImageEditorWorkspace : IDisposable
             tools.ActiveChanged += OnActiveToolChanged;
             var activeToolAttachment = new Attachment(() => tools.ActiveChanged -= OnActiveToolChanged);
             undo.Push(activeToolAttachment.Dispose);
+            canvas.SelectionModes = tools.SelectionModes;
+            undo.Push(() => canvas.SelectionModes = null);
+            undo.Push(() => canvas.ActiveTool = null);
 
             // The font catalogue is built lazily by the port itself, so this costs nothing until the type
             // tool's strip is first shown — and the strip is what the canvas hands focus back FROM. The
@@ -2520,6 +2523,8 @@ public sealed class ImageEditorWorkspace : IDisposable
                 adjustmentsPanelAttachment.Dispose();
                 histogramPanelAttachment.Dispose();
                 activeToolAttachment.Dispose();
+                canvas.SelectionModes = null;
+                canvas.ActiveTool = null;
                 progressAttachment.Dispose();
                 contextBarAttachment.Dispose();
                 commandSearchAttachment.Dispose();

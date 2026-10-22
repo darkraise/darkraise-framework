@@ -1,6 +1,7 @@
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Tools;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Selections;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
@@ -155,5 +156,136 @@ public sealed class CanvasCursorTests
 
         Assert.Equal(KeyModifiers.None, canvas.HeldModifiers);
         Assert.Equal(KeyModifiers.Shift, tool.LastModifiers);
+    }
+
+    private sealed class KeyedTool(ToolOptionsViewModel? options = null) : IToolController
+    {
+        public SelectionModeState Modes { get; } = new();
+
+        public ToolId Id => ToolId.MarqueeRect;
+
+        public CustomCursor? Cursor => null;
+
+        public CursorType SystemCursor => CursorType.Cross;
+
+        public ToolOptionsViewModel? Options => options;
+
+        public ToolCursor? CursorFor(KeyModifiers modifiers, CanvasViewState view, double dpiScale) =>
+            options is BrushOptionsViewModel brush && brush.Size > 50
+                ? ToolCursors.BrushTip
+                : ToolCursors.ForSelection(ToolCursors.Cross, SelectionModeState.Resolve(Modes.Mode, modifiers));
+
+        public void Activate(ToolContext context) { }
+
+        public void Deactivate() { }
+
+        public void PointerDown(in CanvasPointerEvent e) { }
+
+        public void PointerMove(in CanvasPointerEvent e) { }
+
+        public void PointerUp(in CanvasPointerEvent e) { }
+
+        public bool HandleKey(in KeyChord chord) => false;
+
+        public void PaintOverlay(IDrawingContext dc, CanvasViewState view, double dpiScale) { }
+    }
+
+    [Fact]
+    public void AModifierPress_WithThePointerStill_ReBadgesAndApplies()
+    {
+        var held = KeyModifiers.None;
+        var (canvas, built, applied) = NewCanvas(() => held);
+        using var owned = canvas;
+        canvas.ActiveTool = new KeyedTool();
+        canvas.HandleMouseMove(50, 50);
+        int appliedBefore = applied.Count;
+
+        held = KeyModifiers.Shift;
+        canvas.HandleModifierKeysChanged();
+
+        Assert.Equal(ToolCursors.ForSelection(ToolCursors.Cross, SelectionCombineMode.Add), built[^1]);
+        Assert.Equal(appliedBefore + 1, applied.Count);
+    }
+
+    [Fact]
+    public void AModifierPress_ReachesTheCursor_WhileFocusIsElsewhere()
+    {
+        var held = KeyModifiers.None;
+        var (canvas, built, _) = NewCanvas(() => held);
+        using var owned = canvas;
+        canvas.ActiveTool = new KeyedTool();
+        canvas.HandleMouseMove(50, 50);
+        canvas.HandleLostFocus();
+        canvas.HandleMouseMove(51, 50);
+
+        held = KeyModifiers.Shift;
+        canvas.HandleModifierKeysChanged();
+
+        Assert.Equal(ToolCursors.ForSelection(ToolCursors.Cross, SelectionCombineMode.Add), built[^1]);
+    }
+
+    [Fact]
+    public void AnAltPressAndRelease_SwapsAndSwapsBack()
+    {
+        var held = KeyModifiers.None;
+        var (canvas, built, _) = NewCanvas(() => held);
+        using var owned = canvas;
+        canvas.ActiveTool = new KeyedTool();
+        canvas.HandleMouseMove(50, 50);
+        var atRest = canvas.CustomCursor;
+
+        held = KeyModifiers.Alt;
+        canvas.HandleModifierKeysChanged();
+        var subtracting = canvas.CustomCursor;
+        held = KeyModifiers.None;
+        canvas.HandleModifierKeysChanged();
+
+        Assert.NotSame(atRest, subtracting);
+        Assert.Same(atRest, canvas.CustomCursor);
+        Assert.Equal(ToolCursors.ForSelection(ToolCursors.Cross, SelectionCombineMode.Subtract), built[^1]);
+    }
+
+    [Fact]
+    public void AnOptionsChange_ReResolvesWithoutAPointerMove()
+    {
+        var options = new BrushOptionsViewModel { Size = 10 };
+        var (canvas, built, _) = NewCanvas();
+        using var owned = canvas;
+        canvas.ActiveTool = new KeyedTool(options);
+        canvas.RefreshCursor();
+
+        options.Size = 80;
+
+        Assert.Equal(ToolCursors.BrushTip, built[^1]);
+    }
+
+    [Fact]
+    public void AStripModeChange_ReResolvesWithoutAPointerMove()
+    {
+        var tool = new KeyedTool();
+        var (canvas, built, _) = NewCanvas();
+        using var owned = canvas;
+        canvas.ActiveTool = tool;
+        canvas.SelectionModes = tool.Modes;
+
+        tool.Modes.Mode = SelectionCombineMode.Intersect;
+
+        Assert.Equal(ToolCursors.ForSelection(ToolCursors.Cross, SelectionCombineMode.Intersect), built[^1]);
+    }
+
+    [Fact]
+    public void AReplacedTool_IsNoLongerListenedTo()
+    {
+        var options = new BrushOptionsViewModel { Size = 10 };
+        var (canvas, built, _) = NewCanvas();
+        using var owned = canvas;
+        canvas.ActiveTool = new KeyedTool(options);
+        canvas.ActiveTool = new DescribedTool { Described = ToolCursors.Crop };
+        canvas.RefreshCursor();
+        int builds = built.Count;
+
+        options.Size = 80;
+
+        Assert.Equal(builds, built.Count);
     }
 }
