@@ -54,7 +54,7 @@ public static class EditorClient
             );
             await using (pipe.ConfigureAwait(false))
             {
-                await pipe.ConnectAsync((int)connectTimeout.TotalMilliseconds).ConfigureAwait(false);
+                await pipe.ConnectAsync(HelperPipeServer.ConnectMilliseconds(connectTimeout)).ConfigureAwait(false);
                 await AskpassProtocol.WriteStringAsync(pipe, operationId ?? "", CancellationToken.None).ConfigureAwait(false);
                 await AskpassProtocol.WriteStringAsync(pipe, path, CancellationToken.None).ConfigureAwait(false);
                 await pipe.FlushAsync().ConfigureAwait(false);

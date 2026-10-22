@@ -59,6 +59,11 @@ internal sealed class HelperPipeServer : IAsyncDisposable
         await connection.FlushAsync(bound.Token).ConfigureAwait(false);
     }
 
+    // NamedPipeClientStream.ConnectAsync takes int milliseconds and throws for a negative value other than -1, so a
+    // plain cast would turn a too-long or negative timeout into an exception or a different wait.
+    internal static int ConnectMilliseconds(TimeSpan timeout) =>
+        timeout == Timeout.InfiniteTimeSpan ? Timeout.Infinite : (int)Math.Clamp(timeout.TotalMilliseconds, 0, int.MaxValue);
+
     internal void Start()
     {
         lock (_gate)

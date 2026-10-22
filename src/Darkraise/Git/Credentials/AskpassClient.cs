@@ -68,7 +68,8 @@ public static class AskpassClient
             );
             await using (pipe.ConfigureAwait(false))
             {
-                await pipe.ConnectAsync((int)connectTimeout.TotalMilliseconds, cancellation.Token).ConfigureAwait(false);
+                await pipe.ConnectAsync(HelperPipeServer.ConnectMilliseconds(connectTimeout), cancellation.Token)
+                    .ConfigureAwait(false);
                 await AskpassProtocol.WriteStringAsync(pipe, operationId ?? "", cancellation.Token).ConfigureAwait(false);
                 await AskpassProtocol.WriteStringAsync(pipe, string.Join(' ', args), cancellation.Token).ConfigureAwait(false);
                 await pipe.FlushAsync(cancellation.Token).ConfigureAwait(false);
