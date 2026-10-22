@@ -125,8 +125,7 @@ public sealed partial class DstCompletionEngine
         LastCaretPassMilliseconds = 0;
         if ((uint)request.Line >= (uint)request.LineCount)
             return [];
-        var context = LuaCaretContext.At(request.GetLine(request.Line), request.Column);
-        if (context is null)
+        if (CodeLine(request) is not { } line || LuaCaretContext.At(line, request.Column) is not { } context)
             return [];
         var items = new List<DstCompletionItem>();
         if (context.Kind == CaretContextKind.String)
@@ -156,15 +155,25 @@ public sealed partial class DstCompletionEngine
         // closer before the caret could end a comment or string opened above and leave code after it.
         if (!opens && !HasLongCloser(line, column))
             return false;
+        string? code = CodeLine(request, line);
+        return code is not null && (ReferenceEquals(code, line) ? opens : OpensOnQuote(code, column, request));
+    }
+
+    private static string? CodeLine(DstEditorRequest request) => CodeLine(request, request.GetLine(request.Line));
+
+    // The caret's line as code sees it: null when the caret sits inside a long comment or long string an earlier line
+    // opened, else the line itself, or with the part before that bracket's closer blanked when the closer is on it.
+    private static string? CodeLine(DstEditorRequest request, string line)
+    {
         int level = OpenLongBracketAbove(request);
         if (level < 0)
-            return opens;
+            return line;
         string closer = "]" + new string('=', level) + "]";
         int at = line.IndexOf(closer, StringComparison.Ordinal);
-        if (at < 0 || at + closer.Length > column)
-            return false;
+        if (at < 0 || at + closer.Length > Math.Clamp(request.Column, 0, line.Length))
+            return null;
         int code = at + closer.Length;
-        return OpensOnQuote(new string(' ', code) + line[code..], column, request);
+        return new string(' ', code) + line[code..];
     }
 
     private static bool OpensOnQuote(string line, int column, DstEditorRequest request) =>
@@ -198,6 +207,17 @@ public sealed partial class DstCompletionEngine
     /// <summary>True after '.' or ':' on a name, or inside a string: where keywords and document words do not belong.</summary>
     public static bool IsMemberOrStringContext(string lineText, int column) =>
         LuaCaretContext.At(lineText ?? "", column) is { Kind: CaretContextKind.Member or CaretContextKind.String };
+
+    /// <summary>True wherever keywords and document words do not belong: after '.' or ':', inside a string or a
+    /// comment, after a number, and inside a long comment or long string that an earlier line opened.</summary>
+    public static bool IsWordlessContext(DstEditorRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if ((uint)request.Line >= (uint)request.LineCount)
+            return false;
+        return CodeLine(request) is not { } line
+            || LuaCaretContext.At(line, request.Column) is null or { Kind: CaretContextKind.Member or CaretContextKind.String };
+    }
 
     private CaretScope Scope(DstEditorRequest request)
     {

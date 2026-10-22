@@ -108,6 +108,25 @@ public class LuaCaretBoundTests
         Assert.Contains("inst", scope.Visible.Keys);
     }
 
+    // The long-bracket check behind every query lexes the lines above the caret; a header comment keeps it busy to the end.
+    [Fact]
+    public void LongBracketCheck_InALargeFile_StaysInsideTheBudget()
+    {
+        var lines = LargeModmain();
+        lines.InsertRange(0, ["--[[", "    Large mod header", "]]"]);
+        var request = Request(lines, lines.Count - 3, null);
+        double best = double.MaxValue;
+        bool wordless = true;
+        for (int run = 0; run < 7; run++)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            wordless = DstCompletionEngine.IsWordlessContext(request);
+            best = Math.Min(best, clock.Elapsed.TotalMilliseconds);
+        }
+        Assert.False(wordless);
+        Assert.True(best < BudgetMs, $"long-bracket check took {best:F2} ms");
+    }
+
     [Fact]
     public void TopLevelCaret_DoesNotSeeComponentsAddedBelowIt()
     {
