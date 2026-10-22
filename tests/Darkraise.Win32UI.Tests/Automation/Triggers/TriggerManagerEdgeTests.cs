@@ -142,6 +142,41 @@ public class TriggerManagerEdgeTests
     }
 
     [Fact]
+    public void APauseAndResumeBeforeTheDwellEnds_ForgetsTheVisit()
+    {
+        using var manager = NewManager();
+        manager.AddMouse(EdgeTrigger(ScreenEdge.Top, () => { }, 300));
+        manager.OnMouseEvent(MoveTo(500, 0));
+
+        manager.Disabled = true;
+        manager.Disabled = false;
+        _clock.Now = 400;
+        manager.CheckDwell();
+
+        Assert.Equal(0, manager.DrainActionsForTest());
+    }
+
+    [Fact]
+    public void ACursorBackAtTheEdgeAfterAPause_StartsANewVisit()
+    {
+        using var manager = NewManager();
+        manager.AddMouse(EdgeTrigger(ScreenEdge.Top, () => { }, 300));
+        manager.OnMouseEvent(MoveTo(500, 0));
+
+        manager.Disabled = true;
+        manager.Disabled = false;
+        _clock.Now = 250;
+        manager.OnMouseEvent(MoveTo(600, 0));
+        _clock.Now = 400;
+        manager.CheckDwell();
+        Assert.Equal(0, manager.DrainActionsForTest());
+
+        _clock.Now = 550;
+        manager.CheckDwell();
+        Assert.Equal(1, manager.DrainActionsForTest());
+    }
+
+    [Fact]
     public void ADwell_FiresWhenTheWaitTimesOut_WithNoFurtherEvent()
     {
         var hooks = new FakeHooks();

@@ -59,6 +59,45 @@ public class TriggerManagerAutotextTests
         Assert.Equal(new[] { 3 }, _erased);
     }
 
+    static bool Release(TriggerManager manager, KeyCode key) => manager.OnKeyboardEvent(new KeyboardHookData(key, 0, true, false));
+
+    [Fact]
+    public void TheSwallowedEnding_HasItsKeyUpSwallowedToo_ButOnlyOnce()
+    {
+        using var manager = NewManager();
+        manager.AddAutotext("btw", () => { });
+        Type(manager, "btw");
+
+        Assert.True(Press(manager, KeyCode.Space));
+        Assert.True(Release(manager, KeyCode.Space));
+
+        Assert.False(Press(manager, KeyCode.Space));
+        Assert.False(Release(manager, KeyCode.Space));
+    }
+
+    [Fact]
+    public void AnEndingThatPassesThrough_KeepsItsKeyUp()
+    {
+        using var manager = NewManager();
+        manager.AddAutotext("btw", () => { }, AutotextOptions.DontErase);
+        Type(manager, "btw");
+
+        Assert.False(Press(manager, KeyCode.Space));
+        Assert.False(Release(manager, KeyCode.Space));
+    }
+
+    [Fact]
+    public void AKeyUpOfAnotherKey_IsNotSwallowed()
+    {
+        using var manager = NewManager();
+        manager.AddAutotext("btw", () => { });
+        Type(manager, "btw");
+
+        Assert.True(Press(manager, KeyCode.Space));
+        Assert.False(Release(manager, KeyCode.B));
+        Assert.True(Release(manager, KeyCode.Space));
+    }
+
     [Fact]
     public void WithDontErase_TheEndingPassesThrough_AndNothingIsErased()
     {
