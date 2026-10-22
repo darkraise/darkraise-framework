@@ -763,6 +763,14 @@ public abstract partial class Control : IDisposable
     /// <summary>Custom cursor for this control; wins over <see cref="Cursor"/> when non-null. FX-08.</summary>
     public CustomCursor? CustomCursor { get; set; }
 
+    /// <summary>
+    /// Shows this control's <see cref="Cursor"/> or <see cref="CustomCursor"/> now rather than at the next mouse
+    /// message. Windows applies a cursor only on WM_SETCURSOR, which a key press never sends, so a cursor that
+    /// changes with a modifier key would otherwise wait for the pointer to move. A no-op unless this control
+    /// holds the mouse capture, or is hovered with the pointer inside its window's client area.
+    /// </summary>
+    public void ApplyCursorNow() => (OwnerWindow ?? FindOwnerWindow())?.RefreshCursor(this);
+
     public event Action? Click;
 
     /// <summary>Fired when the cursor enters the control's hit area. Pairs with <see cref="MouseExited"/>.</summary>
