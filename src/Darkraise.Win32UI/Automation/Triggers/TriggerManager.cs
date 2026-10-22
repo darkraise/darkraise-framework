@@ -56,6 +56,10 @@ public sealed class TriggerManager : IDisposable
     volatile bool _disabled;
     int _pauses;
     KeyCode? _swallowedEnding; // hook thread only
+    readonly object _holdLock = new();
+    readonly List<KeyboardHookData> _held = [];
+    bool _holding;
+    int _expansions;
 
     const string DisplayWindowClass = "Darkraise.TriggerManager";
     static readonly NativeMethods.WndProc DisplayWindowProc = OnDisplayWindowMessage;
@@ -575,6 +579,8 @@ public sealed class TriggerManager : IDisposable
             _swallowedEnding = null;
         if (swallowed && data.IsKeyUp)
             return true;
+        if (!data.IsInjected && HoldIfExpanding(data))
+            return true;
         if (Disabled)
             return false;
         bool blocked = false;
@@ -677,19 +683,81 @@ public sealed class TriggerManager : IDisposable
             var erase = (trigger.Flags & AutotextOptions.DontErase) == 0 ? trigger.Text.Length : 0;
             var replacement = trigger.Replacement;
             var action = trigger.Action;
+            BeginHold();
             _actionQueue.Enqueue(() =>
             {
-                if (erase > 0)
-                    _environment.Erase(erase);
+                try
+                {
+                    if (erase > 0)
+                        _environment.Erase(erase);
 
-                if (action is not null)
-                    action();
-                else
-                    Keyboard.SendText(replacement);
+                    if (action is not null)
+                        action();
+                    else
+                        Keyboard.SendText(replacement);
+                }
+                finally
+                {
+                    EndHold();
+                }
             });
             return trigger;
         }
         return null;
+    }
+
+    void BeginHold()
+    {
+        lock (_holdLock)
+        {
+            _holding = true;
+            _expansions++;
+        }
+    }
+
+    bool HoldIfExpanding(KeyboardHookData data)
+    {
+        lock (_holdLock)
+        {
+            if (!_holding)
+                return false;
+            _held.Add(data);
+            return true;
+        }
+    }
+
+    void EndHold()
+    {
+        lock (_holdLock)
+        {
+            if (_expansions > 0)
+                _expansions--;
+        }
+        DrainHeld();
+    }
+
+    // The hold ends only on an empty check made under the lock the hook appends under, so no key can arrive between
+    // the last replay and the end of the hold; a key that arrives during a replay is replayed after it.
+    void DrainHeld()
+    {
+        while (true)
+        {
+            KeyboardHookData[] batch;
+            lock (_holdLock)
+            {
+                if (_expansions > 0)
+                    return;
+                if (_held.Count == 0)
+                {
+                    _holding = false;
+                    return;
+                }
+                batch = [.. _held];
+                _held.Clear();
+            }
+            foreach (var data in batch)
+                _environment.Replay(data);
+        }
     }
 
     internal bool OnMouseEvent(MouseHookData data)
