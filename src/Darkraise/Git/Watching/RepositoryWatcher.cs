@@ -23,6 +23,7 @@ public sealed class RepositoryWatcher : IDisposable
     private Timer? _pollTimer;
     private GitDirSnapshot? _snapshot;
     private int _polling;
+    private Exception? _restartFailureForTest;
     private bool _started;
     private bool _disposed;
 
@@ -120,16 +121,32 @@ public sealed class RepositoryWatcher : IDisposable
 
     internal void NotifyForTest(string fullPath) => OnPath(fullPath);
 
-    internal void OverflowForTest() => _debouncer.Add(RepositoryChangeKind.Full);
+    internal IReadOnlyList<FileSystemWatcher> WatchersForTest
+    {
+        get
+        {
+            lock (_gate)
+                return [.. _watchers];
+        }
+    }
+
+    internal void OverflowForTest(string root) => OnError(root, WatcherForTest(root), new InternalBufferOverflowException());
 
     internal void TerminalErrorForTest(string root)
     {
-        FileSystemWatcher failed;
-        lock (_gate)
-            failed = _watchers.Single(watcher => watcher.Path == root);
+        var failed = WatcherForTest(root);
         // FileSystemWatcher stops raising events after any error but a buffer overflow.
         failed.EnableRaisingEvents = false;
         OnError(root, failed, new IOException("simulated terminal watcher error"));
+    }
+
+    // Makes every later restart fail with this exception, as for a root that no longer exists.
+    internal void FailRestartForTest(Exception failure) => _restartFailureForTest = failure;
+
+    private FileSystemWatcher WatcherForTest(string root)
+    {
+        lock (_gate)
+            return _watchers.Single(watcher => watcher.Path == root);
     }
 
     private FileSystemWatcher CreateWatcher(string root)
@@ -195,7 +212,7 @@ public sealed class RepositoryWatcher : IDisposable
             failed.Dispose();
             try
             {
-                _watchers[index] = CreateWatcher(root);
+                _watchers[index] = _restartFailureForTest is { } failure ? throw failure : CreateWatcher(root);
             }
             catch (Exception exception)
             {

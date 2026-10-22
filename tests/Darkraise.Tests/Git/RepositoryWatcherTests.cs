@@ -197,10 +197,44 @@ public sealed class RepositoryWatcherTests : IDisposable
     public async Task A_buffer_overflow_asks_for_a_full_refresh()
     {
         var (watcher, events) = Start(await LayoutAsync(await RepositoryAsync()));
+        var before = watcher.WatchersForTest;
 
-        watcher.OverflowForTest();
+        watcher.OverflowForTest(watcher.Roots[0]);
+        var kinds = await events.WaitForAsync(RepositoryChangeKind.Full);
 
-        Assert.Equal(RepositoryChangeKind.Full, await events.WaitForAsync(RepositoryChangeKind.Full));
+        Assert.Equal(RepositoryChangeKind.Full, kinds);
+        // An overflow leaves the watcher running, so it is kept rather than restarted.
+        Assert.Equal(before, watcher.WatchersForTest);
+    }
+
+    [Fact]
+    public async Task A_root_that_cannot_be_watched_again_is_dropped_and_traced_and_the_watcher_lives_on()
+    {
+        var marker = Guid.NewGuid().ToString("N");
+        var listener = new RecordingTraceListener();
+        // Trace.Listeners is process-global: the listener only adds, and the assertion looks for this test's marker.
+        Trace.Listeners.Add(listener);
+        try
+        {
+            var repository = await RepositoryAsync();
+            var (watcher, events) = Start(await LayoutAsync(repository));
+            var root = watcher.Roots[0];
+            watcher.FailRestartForTest(new IOException(marker));
+
+            watcher.TerminalErrorForTest(root);
+            var afterError = await events.WaitForAsync(RepositoryChangeKind.Full);
+            watcher.NotifyForTest(Path.Combine(repository, "a.txt"));
+            var afterNotice = await events.WaitForAsync(RepositoryChangeKind.WorkingTree);
+
+            Assert.Equal(RepositoryChangeKind.Full, afterError);
+            Assert.Equal(RepositoryChangeKind.WorkingTree, afterNotice);
+            Assert.DoesNotContain(watcher.WatchersForTest, item => item.Path == root);
+            Assert.Contains(listener.Messages, message => message.Contains(marker, StringComparison.Ordinal));
+        }
+        finally
+        {
+            Trace.Listeners.Remove(listener);
+        }
     }
 
     [Fact]
@@ -263,6 +297,29 @@ public sealed class RepositoryWatcherTests : IDisposable
             RepositoryChangeKind.Refs | RepositoryChangeKind.WorkingTree,
             kinds & (RepositoryChangeKind.Refs | RepositoryChangeKind.WorkingTree)
         );
+    }
+
+    // The polling fingerprint keeps every ref in one bucket, so a private ref write reads as an ordinary ref change.
+    [Fact]
+    public async Task Polling_mode_reports_a_private_ref_write_as_refs()
+    {
+        var repository = await RepositoryAsync();
+        var (_, events) = Start(
+            await LayoutAsync(repository),
+            new RepositoryWatcherOptions
+            {
+                Debounce = TimeSpan.FromMilliseconds(50),
+                PollingInterval = TimeSpan.FromMilliseconds(200),
+                PrivateRefPrefixes = ["refs/sourced/backups/"],
+            },
+            forcePolling: true
+        );
+
+        await _environment.GitAsync(repository, "update-ref", "refs/sourced/backups/1", "HEAD");
+        var kinds = await events.WaitForAsync(RepositoryChangeKind.Refs);
+
+        Assert.True(kinds.HasFlag(RepositoryChangeKind.Refs), kinds.ToString());
+        Assert.False(kinds.HasFlag(RepositoryChangeKind.PrivateRefs), kinds.ToString());
     }
 
     [Fact]
