@@ -32,7 +32,7 @@ public static class GitDiff
                 cancellationToken
             )
             .ConfigureAwait(false);
-        var change = FindChange(changes, path);
+        var change = FindChange(changes, path, matchRenameSource: true);
         if (change is null)
             return null;
 
@@ -201,14 +201,19 @@ public static class GitDiff
         return null;
     }
 
-    private static FileChange? FindChange(ReadOnlySpan<byte> nameStatus, string path)
+    // A change is found by its path; with matchRenameSource a rename is also found by its old path, so a caller
+    // holding the name from before the rename still gets the rename's diff. An exact path match wins.
+    private static FileChange? FindChange(ReadOnlySpan<byte> nameStatus, string path, bool matchRenameSource = false)
     {
+        FileChange? renameSource = null;
         foreach (var candidate in NameStatusParser.Parse(nameStatus))
         {
             if (candidate.Path == path)
                 return candidate;
+            if (matchRenameSource && candidate.Kind == ChangeKind.Renamed && candidate.OldPath == path)
+                renameSource ??= candidate;
         }
-        return null;
+        return renameSource;
     }
 
     private static FileDiff HunklessDiff(FileChange change) =>
