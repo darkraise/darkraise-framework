@@ -62,7 +62,12 @@ public sealed class GitRunner(GitExecutable git, GitRunnerOptions? options = nul
             );
 
         var operationId = invocation.OperationId ?? Guid.NewGuid().ToString("N");
-        var arguments = GitEnvironment.BuildArguments(invocation.Arguments, invocation.IsRead, Options.Isolation);
+        var arguments = GitEnvironment.BuildArguments(
+            invocation.Arguments,
+            invocation.IsRead,
+            Options.Isolation,
+            Options.NonInteractive
+        );
         var startInfo = new ProcessStartInfo(Git.Path)
         {
             WorkingDirectory = invocation.WorkingDirectory,

@@ -89,12 +89,13 @@ public static class GitEnvironment
     internal static IReadOnlyList<string> BuildArguments(
         IReadOnlyList<string> commandArguments,
         bool isRead,
-        GitIsolation? isolation
+        GitIsolation? isolation,
+        bool nonInteractive = false
     )
     {
         ArgumentNullException.ThrowIfNull(commandArguments);
 
-        var arguments = new List<string>(commandArguments.Count + 16)
+        var arguments = new List<string>(commandArguments.Count + 18)
         {
             "--no-pager",
             "-c",
@@ -109,6 +110,12 @@ public static class GitEnvironment
         {
             arguments.Add("-c");
             arguments.Add("gc.auto=0");
+        }
+
+        if (nonInteractive)
+        {
+            arguments.Add("-c");
+            arguments.Add("credential.interactive=false");
         }
 
         if (isolation is not null)
