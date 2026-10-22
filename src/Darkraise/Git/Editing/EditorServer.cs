@@ -41,19 +41,20 @@ public sealed class EditorServer : IAsyncDisposable
     // Makes the next n instance creations fail, so a test can drive the retry path.
     internal void FailInstanceCreationForTest(int count) => _pipe.FailInstanceCreationForTest(count);
 
-    private async Task HandleAsync(Stream server, CancellationToken stop)
+    // Shortens the wait for a request, so a test can watch a silent client being dropped.
+    internal void SetRequestTimeoutForTest(TimeSpan timeout) => _pipe.RequestTimeout = timeout;
+
+    private async Task HandleAsync(Stream server, HelperRequest received, CancellationToken stop)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
         timeout.CancelAfter(EditTimeout);
-        var operationId = await AskpassProtocol.ReadStringAsync(server, timeout.Token).ConfigureAwait(false);
-        var filePath = await AskpassProtocol.ReadStringAsync(server, timeout.Token).ConfigureAwait(false);
 
         using var stopWatching = new CancellationTokenSource();
         var watcher = CancelOnDisconnectAsync(server, timeout, stopWatching.Token);
         bool accepted;
         try
         {
-            var request = new EditorRequest(operationId, filePath, EditorProtocol.Classify(filePath));
+            var request = new EditorRequest(received.OperationId, received.Text, EditorProtocol.Classify(received.Text));
             // WaitAsync answers on timeout or shutdown even when the host's editor ignores its token.
             accepted = await _editor.EditAsync(request, timeout.Token).WaitAsync(timeout.Token).ConfigureAwait(false);
         }

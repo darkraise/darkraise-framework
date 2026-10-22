@@ -39,19 +39,20 @@ public sealed class AskpassServer : IAsyncDisposable
     // Makes the next n instance creations fail, so a test can drive the retry path.
     internal void FailInstanceCreationForTest(int count) => _pipe.FailInstanceCreationForTest(count);
 
-    private async Task HandleAsync(Stream server, CancellationToken stop)
+    private async Task HandleAsync(Stream server, HelperRequest request, CancellationToken stop)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
         timeout.CancelAfter(PromptTimeout);
-        var operationId = await AskpassProtocol.ReadStringAsync(server, timeout.Token).ConfigureAwait(false);
-        var text = await AskpassProtocol.ReadStringAsync(server, timeout.Token).ConfigureAwait(false);
 
         string? answer;
         try
         {
             // WaitAsync answers on timeout even when the host's prompt ignores its token.
             answer = await _prompt
-                .PromptAsync(new CredentialPrompt(operationId, text, AskpassProtocol.Classify(text)), timeout.Token)
+                .PromptAsync(
+                    new CredentialPrompt(request.OperationId, request.Text, AskpassProtocol.Classify(request.Text)),
+                    timeout.Token
+                )
                 .WaitAsync(timeout.Token)
                 .ConfigureAwait(false);
         }
