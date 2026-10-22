@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Threading.Channels;
 using Darkraise.Git.Layout;
@@ -291,6 +292,57 @@ public sealed class RepositoryWatcherTests : IDisposable
         );
         Assert.Equal(TimeSpan.FromMilliseconds(300), new RepositoryWatcherOptions().Debounce);
         Assert.Equal(TimeSpan.FromSeconds(5), new RepositoryWatcherOptions().PollingInterval);
+    }
+
+    private sealed class RecordingTraceListener : TraceListener
+    {
+        public ConcurrentQueue<string> Messages { get; } = new();
+
+        public override void Write(string? message)
+        {
+            if (message is not null)
+                Messages.Enqueue(message);
+        }
+
+        public override void WriteLine(string? message) => Write(message);
+    }
+
+    [Fact]
+    public async Task A_throwing_handler_is_traced()
+    {
+        var marker = Guid.NewGuid().ToString("N");
+        var listener = new RecordingTraceListener();
+        // Trace.Listeners is process-global: the listener only adds, and the assertion looks for this test's marker.
+        Trace.Listeners.Add(listener);
+        try
+        {
+            var repository = await RepositoryAsync();
+            var watcher = new RepositoryWatcher(await LayoutAsync(repository), Fast);
+            _watchers.Add(watcher);
+            watcher.Changed += (_, _) => throw new InvalidOperationException(marker);
+            watcher.Start();
+
+            watcher.NotifyForTest(Path.Combine(repository, "a.txt"));
+            await WaitUntilAsync(() => listener.Messages.Any(message => message.Contains(marker, StringComparison.Ordinal)));
+
+            Assert.Contains(listener.Messages, message => message.Contains(marker, StringComparison.Ordinal));
+        }
+        finally
+        {
+            Trace.Listeners.Remove(listener);
+        }
+    }
+
+    [Fact]
+    public async Task A_debounce_beyond_the_timer_range_is_refused()
+    {
+        var layout = await LayoutAsync(await RepositoryAsync());
+        var largest = TimeSpan.FromMilliseconds(int.MaxValue);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new RepositoryWatcher(layout, new RepositoryWatcherOptions { Debounce = largest + TimeSpan.FromMilliseconds(1) })
+        );
+        using var accepted = new RepositoryWatcher(layout, new RepositoryWatcherOptions { Debounce = largest });
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition)
