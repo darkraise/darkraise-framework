@@ -209,6 +209,8 @@ public sealed class PackIndexTests : IDisposable
     [InlineData("version")]
     [InlineData("hash")]
     [InlineData("position")]
+    [InlineData("order")]
+    [InlineData("duplicate")]
     [InlineData("length")]
     [InlineData("pack checksum")]
     [InlineData("checksum")]
@@ -232,6 +234,16 @@ public sealed class PackIndexTests : IDisposable
             "version" => Rehash(Mutate(d => d[7] = 2)),
             "hash" => Rehash(Mutate(d => d[11] = 2)),
             "position" => Rehash(Mutate(d => BinaryPrimitives.WriteUInt32BigEndian(d.AsSpan(12), (uint)count))),
+            // Two positions swapped: a permutation, but not in pack order, so an entry would end before it starts.
+            "order" => Rehash(
+                Mutate(d =>
+                {
+                    var first = d.AsSpan(12, 4).ToArray();
+                    d.AsSpan(16, 4).CopyTo(d.AsSpan(12, 4));
+                    first.CopyTo(d.AsSpan(16, 4));
+                })
+            ),
+            "duplicate" => Rehash(Mutate(d => d.AsSpan(12, 4).CopyTo(d.AsSpan(16, 4)))),
             "length" => Rehash([.. valid.AsSpan(0, valid.Length - 40), 0, 0, 0, 0, .. valid.AsSpan(valid.Length - 40)]),
             "pack checksum" => Rehash(Mutate(d => d[^40] ^= 0x01)),
             "checksum" => Mutate(d => d[^1] ^= 0x01),
