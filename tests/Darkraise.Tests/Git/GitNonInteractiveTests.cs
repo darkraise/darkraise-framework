@@ -47,6 +47,8 @@ public sealed class GitNonInteractiveTests : IDisposable
                 "gc.auto=0",
                 "-c",
                 "credential.interactive=false",
+                "-c",
+                "core.askPass=",
                 "fetch",
             },
             quiet
@@ -68,6 +70,32 @@ public sealed class GitNonInteractiveTests : IDisposable
 
         Assert.Equal(1, plain.ExitCode);
         Assert.Equal("false", set.OutputText.Trim());
+    }
+
+    // git asks GIT_ASKPASS, then core.askPass, then SSH_ASKPASS before it honours GIT_TERMINAL_PROMPT, and Apply
+    // removes only the environment variables. A git that knows credential.interactive skips askpass on its own, so
+    // this fails only on an older git.
+    [Fact]
+    public async Task A_non_interactive_run_never_starts_an_askpass_program_named_in_config()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        var askpass = Path.Combine(_environment.Root, "askpass-" + Guid.NewGuid().ToString("N"));
+        await _environment.GitAsync(repository, "config", "core.askPass", askpass);
+        var quiet = new GitRunner(
+            _environment.Runner.Git,
+            new GitRunnerOptions { Isolation = _environment.Runner.Options.Isolation, NonInteractive = true }
+        );
+
+        var result = await quiet.RunAsync(
+            new GitInvocation(repository, ["credential", "fill"])
+            {
+                StandardInput = "protocol=https\nhost=example.invalid\n\n"u8.ToArray(),
+                Timeout = TimeSpan.FromSeconds(60),
+            }
+        );
+
+        Assert.False(result.Success);
+        Assert.DoesNotContain(Path.GetFileName(askpass), result.StandardError, StringComparison.Ordinal);
     }
 
     public void Dispose() => _environment.Dispose();

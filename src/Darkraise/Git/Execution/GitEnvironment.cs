@@ -124,10 +124,14 @@ public static class GitEnvironment
             arguments.Add("gc.auto=0");
         }
 
+        // git asks core.askPass between GIT_ASKPASS and SSH_ASKPASS, and a git that predates credential.interactive
+        // still prompts through it. An empty value names no program and stops the fallback to SSH_ASKPASS too.
         if (nonInteractive)
         {
             arguments.Add("-c");
             arguments.Add("credential.interactive=false");
+            arguments.Add("-c");
+            arguments.Add("core.askPass=");
         }
 
         if (isolation is not null)
