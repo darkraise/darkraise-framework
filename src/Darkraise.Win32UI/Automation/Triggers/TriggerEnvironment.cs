@@ -43,6 +43,15 @@ internal sealed class TriggerEnvironment
                 Keyboard.Press(KeyCode.Back);
         };
 
+    public Action<KeyboardHookData> Replay { get; init; } =
+        data =>
+        {
+            if (data.IsKeyUp)
+                Keyboard.KeyUp(data.Key);
+            else
+                Keyboard.KeyDown(data.Key);
+        };
+
     // ToUnicodeEx resolves the character under the active keyboard layout (US, UK, German, …). Flag 4 leaves the
     // keyboard's pending dead-key state alone: this runs for every key while an autotext trigger exists, in every
     // application, and must not swallow the first half of an accented character.
