@@ -163,6 +163,9 @@ public sealed class ManagedGraphBenchmarkTests(ITestOutputHelper output) : IDisp
                 firstScreen = now;
         }
         var full = stopwatch.Elapsed;
+        // ReadAsync falls back to git log without saying so, which would pass every bar.
+        if (reader == Reader.Shipped)
+            Assert.Equal(LogSource.Managed, GitHistory.Resolve(layout, query, LogSource.Managed));
         return new Timing(
             prepare,
             firstScreen ?? full,

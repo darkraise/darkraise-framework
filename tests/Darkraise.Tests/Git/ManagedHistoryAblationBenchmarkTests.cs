@@ -9,6 +9,8 @@ namespace Darkraise.Tests.Git;
 
 // Times the managed reader's batch phase under alternative session and cache arrangements, on the pack as
 // fast-import writes it and after a full repack, so the fix for a slow commit-graph read is chosen from data.
+// Arms B to D read one object at a time with TryRead and predate the pack-ordered TryReadMany that arm A (the
+// shipped reader) uses per batch, so A minus D includes that read and is not only iterator overhead.
 public sealed class ManagedHistoryAblationBenchmarkTests(ITestOutputHelper output) : IDisposable
 {
     private const int CommitCount = 50_000;
