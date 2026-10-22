@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Security.Cryptography;
 
 namespace Darkraise.Git.Objects;
 
@@ -11,6 +12,8 @@ public sealed class ObjectReadSession : IDisposable
     private readonly ObjectDatabase _database;
     private readonly DeltaBaseCache _cache;
     private readonly bool _ownsCache;
+    private readonly IncrementalHash _hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA1);
+    private readonly Stack<(PackFile Pack, long Offset, PackEntryHeader Header)> _pending = new();
     private readonly List<PackFile> _packs = [];
     private readonly HashSet<string> _knownIndexes = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<(string PackDirectory, MultiPackIndex Index)> _multiPackIndexes = [];
@@ -57,7 +60,7 @@ public sealed class ObjectReadSession : IDisposable
         if (obj is null)
             return false;
 
-        ObjectId.Verify(id, obj.Type, obj.Content.Span);
+        ObjectId.Verify(_hash, id, obj.Type, obj.Content.Span);
         return true;
     }
 
@@ -75,6 +78,8 @@ public sealed class ObjectReadSession : IDisposable
         if (_ownsCache)
             _cache.Clear();
         _lastHit = null;
+        _pending.Clear();
+        _hash.Dispose();
     }
 
     private GitObject? ReadFromPacks(byte[] id)
@@ -135,7 +140,9 @@ public sealed class ObjectReadSession : IDisposable
 
     private (GitObjectType Type, byte[] Data) ReadPacked(PackFile pack, long offset)
     {
-        var pending = new Stack<(PackFile Pack, long Offset, PackEntryHeader Header)>();
+        // Reused across reads; a read that threw may have left entries behind.
+        var pending = _pending;
+        pending.Clear();
         var currentPack = pack;
         var currentOffset = offset;
         GitObjectType type;

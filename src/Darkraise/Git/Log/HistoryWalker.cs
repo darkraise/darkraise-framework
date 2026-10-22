@@ -171,7 +171,7 @@ internal static class HistoryWalker
         {
             var content = obj.Content.Span;
             var header = CommitObjectParser.ParseHeader(sha, content);
-            var parsed = CommitObjectParser.Parse(sha, content);
+            var parsed = CommitObjectParser.Parse(sha, content, header);
             // A shallow clone's boundary commits are read as roots, exactly as git's shallow graft does.
             var parents = shallow is not null && shallow.Contains(sha) ? [] : header.Parents;
             var node = new HistoryNode(sha, parents, header.CommitDate)

@@ -428,7 +428,17 @@ internal sealed class ManagedHistory(ObjectDatabase database, IReadOnlyList<Hist
             cancellationToken.ThrowIfCancellationRequested();
             var node = order[start + i];
             var info = node.Info ?? ReadInfo(session, node);
-            batch[i] = info with { Author = mailmap.Apply(info.Author), Committer = mailmap.Apply(info.Committer) };
+            var author = mailmap.Apply(info.Author);
+            var committer = mailmap.Apply(info.Committer);
+            // Apply returns the signature itself when no entry matches, the common case; then no copy is needed.
+            batch[i] =
+                ReferenceEquals(author, info.Author) && ReferenceEquals(committer, info.Committer)
+                    ? info
+                    : info with
+                    {
+                        Author = author,
+                        Committer = committer,
+                    };
         }
         return batch;
     }
