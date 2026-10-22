@@ -103,7 +103,18 @@ public sealed class CommitDevelopCommand(DevelopSessionValue value) : DocumentCo
         if (Value.Crop is { } crop)
         {
             var (pending, pendingCanvas, _) = crop.Resolve(state, cropMode: false);
-            if (pendingCanvas != canvas || !DevelopCrop.SameMap(pending, state.Geometry, source.Size))
+            bool moves = pendingCanvas != canvas || !DevelopCrop.SameMap(pending, state.Geometry, source.Size);
+            // Leaving crop mode with Enter snaps a frame moved there to whole pixels, so a commit taken from inside
+            // crop mode does the same; a frame nobody moved keeps the edges it was committed with.
+            if (moves && Value.CropMode)
+            {
+                (pending, pendingCanvas, _) = (crop with { Frame = DevelopCrop.SnapInward(crop.Frame) }).Resolve(
+                    state,
+                    cropMode: false
+                );
+                moves = pendingCanvas != canvas || !DevelopCrop.SameMap(pending, state.Geometry, source.Size);
+            }
+            if (moves)
             {
                 ctx.EnsureUnlocked(baseLayer, LayerMutationKind.Position);
                 geometry = pending;
