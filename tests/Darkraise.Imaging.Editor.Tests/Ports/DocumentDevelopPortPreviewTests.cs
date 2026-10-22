@@ -1,6 +1,7 @@
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Documents.Commands;
 using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Primitives;
 using Xunit;
@@ -13,7 +14,7 @@ public sealed class DocumentDevelopPortPreviewTests
 
     private static DevelopParameters Brighter => DevelopParameters.Defaults with { Tone = new ToneSettings { ExposureEv = 0.5 } };
 
-    private static async Task<(EngineRuntime Engine, DocumentSurface Surface)> OpenAsync()
+    private static async Task<(EngineRuntime Engine, Document Document, DocumentSurface Surface)> OpenDocumentAsync()
     {
         var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
             new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
@@ -26,7 +27,13 @@ public sealed class DocumentDevelopPortPreviewTests
             BackgroundFill.White,
             Ct
         );
-        return (engine, new DocumentSurface(engine.Documents, engine, document, a => a()));
+        return (engine, document, new DocumentSurface(engine.Documents, engine, document, a => a()));
+    }
+
+    private static async Task<(EngineRuntime Engine, DocumentSurface Surface)> OpenAsync()
+    {
+        var (engine, _, surface) = await OpenDocumentAsync();
+        return (engine, surface);
     }
 
     [Fact]
@@ -147,5 +154,30 @@ public sealed class DocumentDevelopPortPreviewTests
         await port.SetPreviewAsync(SharpeningPreview.None);
 
         Assert.Equal(SharpeningPreview.None, port.LatestPreview);
+    }
+
+    [Fact]
+    public async Task ARefusedCommit_PutsThePersonsDevelopBackOnTheCanvas()
+    {
+        var (engine, document, surface) = await OpenDocumentAsync();
+        await using var _ = engine;
+        using var __ = surface;
+        var locked = await document.ExecuteAsync(
+            new SetLayerPropertiesCommand(
+                document.CurrentRevision.Root.Children[0].Id,
+                new LayerPropertyChanges(Locks: LayerLocks.Position)
+            ),
+            ct: Ct
+        );
+        Assert.True(locked.Succeeded, locked.Failure?.Message ?? "locking the base layer failed");
+        await using var port = (DocumentDevelopPort)await surface.BeginDevelopAsync(Ct);
+        await port.UpdateAsync(Brighter);
+        // The 64 x 64 photograph sits on a 91-pixel square shifted by (13, 13); this frame moves it.
+        await port.UpdateCropAsync(new DevelopCrop(0, new RectD(13 + 8, 13 + 8, 40, 40)), cropMode: false);
+
+        var outcome = await port.CommitAsync(null, Ct);
+
+        Assert.False(outcome.Committed);
+        Assert.Equal(Brighter, document.CurrentRevision.Develop!.Parameters);
     }
 }
