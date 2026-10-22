@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Darkraise.Git.Errors;
 using Darkraise.Git.Execution;
 using Darkraise.Git.Layout;
@@ -39,9 +40,8 @@ public static partial class GitBranching
         return WriteAsync(runner, layout, ["branch", "-m", "--end-of-options", oldName, newName], cancellationToken);
     }
 
-    // DeletedTip is the commit the branch pointed at, read just before deleting it, so the host can offer to
-    // restore it; null when git refused. Hosts run writes through GitWriteQueue, so nothing moves the branch between
-    // the read and the delete.
+    // DeletedTip is the commit the branch pointed at, from git's own "Deleted branch <name> (was <sha>)." line, so the
+    // host can offer to restore it; null when git refused. core.abbrev=no makes git print the full id.
     public static async Task<(GitOperationResult Result, string? DeletedTip)> DeleteBranchAsync(
         GitRunner runner,
         RepositoryLayout layout,
@@ -50,31 +50,26 @@ public static partial class GitBranching
         CancellationToken cancellationToken = default
     )
     {
-        ArgumentNullException.ThrowIfNull(runner);
-        ArgumentNullException.ThrowIfNull(layout);
         ArgumentException.ThrowIfNullOrEmpty(name);
-
-        var tip = await runner
-            .RunAsync(
-                new GitInvocation(
-                    layout.CommandDirectory,
-                    ["rev-parse", "-q", "--verify", "--end-of-options", "refs/heads/" + name]
-                ),
-                cancellationToken
-            )
-            .ConfigureAwait(false);
-        if (tip.ExitCode is not (0 or 1))
-            throw new GitCommandException(tip);
 
         var result = await WriteAsync(
                 runner,
                 layout,
-                ["branch", force ? "-D" : "-d", "--end-of-options", name],
+                ["-c", "core.abbrev=no", "branch", force ? "-D" : "-d", "--end-of-options", name],
                 cancellationToken
             )
             .ConfigureAwait(false);
-        return (result, result.Success && tip.Success ? tip.OutputText.Trim() : null);
+        return (result, result.Success ? DeletedTip(result.Run.OutputText) : null);
     }
+
+    internal static string? DeletedTip(string output)
+    {
+        var match = DeletedLine().Match(output);
+        return match.Success ? match.Groups["sha"].Value : null;
+    }
+
+    [GeneratedRegex(@"^Deleted branch \S+ \(was (?<sha>[0-9a-f]{40}|[0-9a-f]{64})\)\.$", RegexOptions.Multiline)]
+    private static partial Regex DeletedLine();
 
     // Deletes refs/heads/<branch> on the remote; git also drops the matching remote-tracking ref.
     public static Task<GitOperationResult> DeleteRemoteBranchAsync(
