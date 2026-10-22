@@ -126,6 +126,38 @@ public sealed class PackedObjectReadTests : IDisposable
     }
 
     [Fact]
+    public async Task An_entry_read_from_memory_matches_the_entry_read_from_the_file()
+    {
+        var repository = await ObjectFixtures.CreateEditedFileRepositoryAsync(_environment, "repo", revisions: 40);
+        await _environment.GitAsync(repository, "repack", "-adfq", "--depth=50", "--window=250");
+        using var pack = PackFile.TryOpen(Assert.Single(ObjectFixtures.IndexPaths(repository)))!;
+        var offsets = Enumerable.Range(0, pack.Index.Count).Select(pack.Index.OffsetAt).Order().ToArray();
+        var whole = new byte[pack.DataEnd - offsets[0]];
+        pack.ReadExactlyAt(offsets[0], whole);
+
+        for (var i = 0; i < offsets.Length; i++)
+        {
+            Assert.True(pack.Index.TryGetEntryEnd(offsets[i], pack.DataEnd, out var end));
+            Assert.Equal(i + 1 < offsets.Length ? offsets[i + 1] : pack.DataEnd, end);
+            var fromFile = pack.ReadHeader(offsets[i]);
+            var fromMemory = pack.ParseHeader(whole.AsSpan((int)(offsets[i] - offsets[0]), (int)(end - offsets[i])), offsets[i]);
+            Assert.Equal(fromFile with { BaseId = null }, fromMemory with { BaseId = null });
+            Assert.Equal(fromFile.BaseId, fromMemory.BaseId);
+            Assert.Equal(
+                pack.Inflate(fromFile.DataOffset, fromFile.Size),
+                pack.Inflate(
+                    whole,
+                    (int)(fromMemory.DataOffset - offsets[0]),
+                    (int)(end - fromMemory.DataOffset),
+                    fromMemory.DataOffset,
+                    fromMemory.Size
+                )
+            );
+        }
+        Assert.False(pack.Index.TryGetEntryEnd(offsets[0] + 1, pack.DataEnd, out _));
+    }
+
+    [Fact]
     public async Task Reference_delta_chains_match_git()
     {
         var repository = await ObjectFixtures.CreateEditedFileRepositoryAsync(_environment, "repo", revisions: 120);

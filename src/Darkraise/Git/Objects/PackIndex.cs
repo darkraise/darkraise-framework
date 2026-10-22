@@ -15,6 +15,7 @@ internal sealed class PackIndex
     private readonly int _offsetsOffset;
     private readonly int _largeOffsetsOffset;
     private readonly int _largeOffsetCount;
+    private long[]? _sortedOffsets;
 
     private PackIndex(byte[] data, int count, int largeOffsetCount)
     {
@@ -133,6 +134,31 @@ internal sealed class PackIndex
 
         offset = 0;
         return false;
+    }
+
+    // The offset after the entry at offset: the next entry's, or dataEnd for the last. False when offset is not an
+    // entry this index lists. The sorted offsets are built once and published atomically, because an
+    // ObjectDatabase shares one index across sessions.
+    public bool TryGetEntryEnd(long offset, long dataEnd, out long end)
+    {
+        var sorted = _sortedOffsets;
+        if (sorted is null)
+        {
+            var built = new long[Count];
+            for (var i = 0; i < Count; i++)
+                built[i] = OffsetAt(i);
+            Array.Sort(built);
+            sorted = Interlocked.CompareExchange(ref _sortedOffsets, built, null) ?? built;
+        }
+
+        var position = Array.BinarySearch(sorted, offset);
+        if (position < 0)
+        {
+            end = 0;
+            return false;
+        }
+        end = position + 1 < sorted.Length ? sorted[position + 1] : dataEnd;
+        return true;
     }
 
     public ReadOnlySpan<byte> Name(int index) => _data.AsSpan(NamesOffset + index * ObjectId.Length, ObjectId.Length);
