@@ -98,7 +98,8 @@ public static class DstApiIndexJson
 
     public static DstApiIndex Load(string path)
     {
-        using var stream = File.OpenRead(path);
+        // FileShare.Delete lets another process (or a newer build) replace the cache file while this read is open.
+        using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
         using var document = JsonDocument.Parse(stream);
         var root = document.RootElement;
         int format = root.GetProperty("format").GetInt32();
