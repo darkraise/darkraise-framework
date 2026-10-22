@@ -57,7 +57,7 @@ public static partial class GitStash
             arguments.AddRange(pathspec.Arguments);
             input = pathspec.StandardInput;
         }
-        return WriteAsync(runner, layout, arguments, input, cancellationToken);
+        return GitWrite.RunAsync(runner, layout, arguments, input, cancellationToken);
     }
 
     // restoreIndex also restores what was staged when the stash was made (--index).
@@ -71,7 +71,7 @@ public static partial class GitStash
     {
         var selector = Selector(index);
         string[] arguments = restoreIndex ? ["stash", "apply", "--index", selector] : ["stash", "apply", selector];
-        return WriteAsync(runner, layout, arguments, null, cancellationToken);
+        return GitWrite.RunAsync(runner, layout, arguments, null, cancellationToken);
     }
 
     // Applies then drops the entry; on a conflict git keeps the entry.
@@ -80,7 +80,7 @@ public static partial class GitStash
         RepositoryLayout layout,
         int index,
         CancellationToken cancellationToken = default
-    ) => WriteAsync(runner, layout, ["stash", "pop", Selector(index)], null, cancellationToken);
+    ) => GitWrite.RunAsync(runner, layout, ["stash", "pop", Selector(index)], null, cancellationToken);
 
     // DroppedSha is the stash commit git reports dropping ("Dropped stash@{0} (<sha>)"), so the host can restore it
     // with `git stash store`; null when git refused.
@@ -91,7 +91,8 @@ public static partial class GitStash
         CancellationToken cancellationToken = default
     )
     {
-        var result = await WriteAsync(runner, layout, ["stash", "drop", Selector(index)], null, cancellationToken)
+        var result = await GitWrite
+            .RunAsync(runner, layout, ["stash", "drop", Selector(index)], null, cancellationToken)
             .ConfigureAwait(false);
         if (!result.Success)
             return (result, null);
@@ -110,7 +111,7 @@ public static partial class GitStash
     )
     {
         ArgumentException.ThrowIfNullOrEmpty(branchName);
-        return WriteAsync(
+        return GitWrite.RunAsync(
             runner,
             layout,
             ["stash", "branch", "--end-of-options", branchName, Selector(index)],
@@ -123,26 +124,6 @@ public static partial class GitStash
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         return "stash@{" + index.ToString(CultureInfo.InvariantCulture) + "}";
-    }
-
-    private static async Task<GitOperationResult> WriteAsync(
-        GitRunner runner,
-        RepositoryLayout layout,
-        IReadOnlyList<string> arguments,
-        ReadOnlyMemory<byte>? standardInput,
-        CancellationToken cancellationToken
-    )
-    {
-        ArgumentNullException.ThrowIfNull(runner);
-        ArgumentNullException.ThrowIfNull(layout);
-
-        var run = await runner
-            .RunAsync(
-                new GitInvocation(layout.CommandDirectory, arguments) { IsRead = false, StandardInput = standardInput },
-                cancellationToken
-            )
-            .ConfigureAwait(false);
-        return GitOperationResult.From(run);
     }
 
     [GeneratedRegex(@"^Dropped [^\n]* \(([0-9a-f]{40}|[0-9a-f]{64})\)$", RegexOptions.Multiline)]
