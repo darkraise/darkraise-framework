@@ -79,4 +79,32 @@ public sealed class RevisionTreeTests
         Assert.Equal(ColorDepth.Bpc8, rev.Depth);
         Assert.Equal(DocumentColorType.Rgb, rev.ColorType);
     }
+
+    [Fact]
+    public void TreeOpsFind_ReachesANestedLayerAndItsGroup_AndNothingElse()
+    {
+        var store = TileStore.CreateForTests(1L << 30);
+        var inner = new GroupLayer(
+            new LayerCommon(
+                new LayerId(9),
+                "G",
+                true,
+                1f,
+                1f,
+                BlendMode.PassThrough,
+                LayerLocks.None,
+                false,
+                null,
+                LayerEffectStack.Empty,
+                0
+            ),
+            ImmutableArray.Create<LayerNode>(Raster(2, store))
+        );
+        var rev = Rev(store, Raster(1, store), inner);
+
+        Assert.Equal(new LayerId(2), TreeOps.Find(rev.Root, new LayerId(2))!.Id);
+        Assert.IsType<GroupLayer>(TreeOps.Find(rev.Root, new LayerId(9)));
+        Assert.Equal(new LayerId(1), TreeOps.Find(rev.Root, new LayerId(1))!.Id);
+        Assert.Null(TreeOps.Find(rev.Root, new LayerId(404)));
+    }
 }
