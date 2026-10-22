@@ -423,7 +423,17 @@ public sealed class DocumentDevelopPort(
         // held during a compare toggle never greys the "before" picture.
         if (CompareMode == DevelopCompareMode.Before)
             return;
-        await PostAsync(ValueOf(_latestParameters)).ConfigureAwait(true);
+        try
+        {
+            await PostAsync(ValueOf(_latestParameters)).ConfigureAwait(true);
+        }
+        catch (InvalidOperationException) when (mode == SharpeningPreview.None)
+        {
+            // Alt released after the document closed: there is no picture left to clear. ObjectDisposedException
+            // derives from this, as in RestorePreviewAsync. Asking for a preview still faults, because that is a
+            // request the person made and can be told about.
+            return;
+        }
         _posted = true;
     }
 

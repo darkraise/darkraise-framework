@@ -183,4 +183,19 @@ public sealed class DocumentDevelopPortPreviewTests
         Assert.False(outcome.Committed);
         Assert.Equal(Brighter, document.CurrentRevision.Develop!.Parameters);
     }
+
+    [Fact]
+    public async Task ClearingAHeldPreview_AfterTheDocumentClosed_IsQuiet_ButSettingOneStillFails()
+    {
+        var (engine, document, surface) = await OpenDocumentAsync();
+        await using var _ = engine;
+        using var __ = surface;
+        await using var port = (DocumentDevelopPort)await surface.BeginDevelopAsync(Ct);
+        await port.SetPreviewAsync(SharpeningPreview.Masking);
+
+        await engine.Documents.CloseAsync(document.Id);
+
+        await Assert.ThrowsAnyAsync<InvalidOperationException>(() => port.SetPreviewAsync(SharpeningPreview.Radius));
+        await port.SetPreviewAsync(SharpeningPreview.None);
+    }
 }
