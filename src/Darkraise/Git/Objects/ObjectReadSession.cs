@@ -9,6 +9,12 @@ public sealed class ObjectReadSession : IDisposable
     // git writes chains of at most 4095; anything longer is a corrupt pack or a reference-delta cycle.
     internal const int MaxDeltaChainLength = 10_000;
 
+    // Without a .rev file, the first entry end sorts every offset of the pack (8 bytes each, kept for the database's
+    // life). Above this many objects that costs the first screen more than run reads save, so each object is read alone.
+    internal const int DefaultSortedOffsetsLimit = 1_000_000;
+
+    internal int SortedOffsetsLimit { get; set; } = DefaultSortedOffsetsLimit;
+
     private readonly ObjectDatabase _database;
     private readonly DeltaBaseCache _cache;
     private readonly bool _ownsCache;
@@ -111,8 +117,14 @@ public sealed class ObjectReadSession : IDisposable
                 continue;
             }
             ordinals.TryAdd(pack, ordinals.Count);
-            // An offset the pack's own index does not list cannot be bounded, so it is read alone (End -1).
-            var end = pack.Index.TryGetEntryEnd(offset, pack.DataEnd, out var entryEnd) ? entryEnd : -1;
+            // An offset the pack's own index does not list cannot be bounded, so it is read alone (End -1), and so is
+            // every object of a pack too large to sort without a .rev file.
+            var index = pack.Index;
+            var end =
+                (index.HasReverseIndex || index.Count <= SortedOffsetsLimit)
+                && index.TryGetEntryEnd(offset, pack.DataEnd, out var entryEnd)
+                    ? entryEnd
+                    : -1;
             located.Add(new Located(i, pack, offset, end));
         }
         located.Sort((x, y) => x.Pack == y.Pack ? x.Offset.CompareTo(y.Offset) : ordinals[x.Pack].CompareTo(ordinals[y.Pack]));
