@@ -37,3 +37,4 @@
 - 2026-10-19 `docs/superpowers/plans/2026-10-19-closeout-captures.md` — merged into `master` at b45f775e
 - 2026-10-21 `docs/superpowers/plans/2026-10-19-closeout-remaining.md` — merged into `master` at c31aaeef
 - 2026-10-23 `docs/dforge/plans/2026-10-22-editor-tool-cursors.md` — merged into `master` at d629bcc4
+- 2026-10-23 `docs/dforge/plans/2026-10-22-autotext-input-hold.md` — merged into `master` at 0b0626f7
