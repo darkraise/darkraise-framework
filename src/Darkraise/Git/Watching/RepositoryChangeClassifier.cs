@@ -88,7 +88,10 @@ internal static class RepositoryChangeClassifier
             || relative.Equals("config.worktree", StringComparison.OrdinalIgnoreCase)
         )
             return RepositoryChangeKind.Config;
-        if (IsAny(relative, "packed-refs", "FETCH_HEAD", "ORIG_HEAD") || IsAny(top, "refs", "reftable", "logs"))
+        // Under reftable the HEAD file is a fixed stub: HEAD lives in the tables beside every other ref.
+        if (top.Equals("reftable", StringComparison.OrdinalIgnoreCase))
+            return RepositoryChangeKind.Head | RepositoryChangeKind.Refs;
+        if (IsAny(relative, "packed-refs", "FETCH_HEAD", "ORIG_HEAD") || IsAny(top, "refs", "logs"))
             return RepositoryChangeKind.Refs;
         if (
             IsAny(
@@ -126,12 +129,13 @@ internal static class RepositoryChangeClassifier
     }
 
     // Seen from a linked worktree, the common dir holds shared refs, config and objects; its HEAD, index and
-    // operation files belong to the main worktree, whose HEAD only matters as a checked-out-branch marker.
+    // operation files belong to the main worktree, whose HEAD only matters as a checked-out-branch marker. The
+    // shared reftable holds that HEAD too, so the Head part of a reftable change is dropped here.
     private static RepositoryChangeKind ClassifyCommonDir(string relative)
     {
         if (relative.Equals("HEAD", StringComparison.OrdinalIgnoreCase))
             return RepositoryChangeKind.Refs;
-        var kind = ClassifyGitDir(relative);
+        var kind = ClassifyGitDir(relative) & ~RepositoryChangeKind.Head;
         return
             kind
                 is RepositoryChangeKind.Refs
