@@ -3,6 +3,7 @@ using Darkraise.Git.Commits;
 using Darkraise.Git.Errors;
 using Darkraise.Git.Execution;
 using Darkraise.Git.Layout;
+using Darkraise.Git.Listing;
 using Darkraise.Git.Status;
 
 namespace Darkraise.Git.Flow;
@@ -49,7 +50,8 @@ public static partial class GitFlow
     // Merges <prefix><name> into its targets, tags main for a release or hotfix, deletes the branch unless keepBranch,
     // and leaves develop checked out. tagMessage is the annotated tag's message (the tag name when null) and is
     // ignored for features. A step already done is skipped, so after a conflict the host resolves and commits the
-    // merge, then calls FinishAsync again. Refused while the work tree has tracked changes or a conflict. Branches are
+    // merge, then calls FinishAsync again. Refused while the work tree has tracked changes or a conflict. Refused before
+    // any change when a target, or the branch unless keepBranch, is checked out in another worktree. Branches are
     // named to git as refs/heads/<name>: a tag of the same name (a version tag prefix equal to the release prefix
     // makes one) would win over the short name.
     public static async Task<GitOperationResult> FinishAsync(
@@ -97,6 +99,15 @@ public static partial class GitFlow
         }
 
         string[] targets = kind == FlowBranchKind.Feature ? [config.Develop] : [config.Main, config.Develop];
+        // switch refuses a branch another worktree has checked out, and so does the branch delete; found only then,
+        // the finish would stop after its first merge.
+        string[] needed = keepBranch ? targets : [.. targets, branch];
+        if (await CheckedOutElsewhereAsync(runner, layout, needed, cancellationToken).ConfigureAwait(false) is { } elsewhere)
+        {
+            return Refusal(
+                $"The branch '{elsewhere.Branch}' is checked out in the worktree at '{elsewhere.Path}'; switch that worktree to another branch first."
+            );
+        }
         GitOperationResult? last = null;
         foreach (var target in targets)
         {
@@ -155,7 +166,8 @@ public static partial class GitFlow
 
         if (!keepBranch)
         {
-            last = await WriteAsync(runner, layout, ["branch", "-d", "--end-of-options", branch], null, cancellationToken)
+            // -D: every target holds the branch by now, and -d would still refuse while the branch's upstream is behind.
+            last = await WriteAsync(runner, layout, ["branch", "-D", "--end-of-options", branch], null, cancellationToken)
                 .ConfigureAwait(false);
         }
         return last!;
@@ -201,6 +213,28 @@ public static partial class GitFlow
             .Where(reference => reference.StartsWith("refs/heads/" + prefix, StringComparison.Ordinal))
             .Select(reference => reference["refs/heads/".Length..])
             .ToArray();
+    }
+
+    // The first of branches that a worktree other than this one has checked out, with that worktree's path.
+    private static async Task<(string Branch, string Path)?> CheckedOutElsewhereAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        IReadOnlyList<string> branches,
+        CancellationToken cancellationToken
+    )
+    {
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var current = Path.TrimEndingDirectorySeparator(Path.GetFullPath(layout.CommandDirectory));
+        var worktrees = await GitListing.WorktreesAsync(runner, layout, cancellationToken).ConfigureAwait(false);
+        foreach (var branch in branches)
+        {
+            foreach (var worktree in worktrees)
+            {
+                if (worktree.Branch == branch && !string.Equals(worktree.Path, current, comparison))
+                    return (branch, worktree.Path);
+            }
+        }
+        return null;
     }
 
     private static async Task<bool> IsAncestorAsync(

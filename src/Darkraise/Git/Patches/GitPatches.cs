@@ -30,10 +30,10 @@ public static class GitPatches
             throw new ArgumentException("At least one commit is required.", nameof(shas));
         foreach (var sha in shas)
         {
-            // Object ids only: --stdin reads a line starting with '-' as an option, and "^x" or "a..b" would change
-            // which commits are written.
-            if (sha is not { Length: >= 4 and <= 64 } || !sha.All(char.IsAsciiHexDigit))
-                throw new ArgumentException($"'{sha}' is not a commit id.", nameof(shas));
+            // Full object ids only: --stdin reads a line starting with '-' as an option, "^x" or "a..b" would change
+            // which commits are written, and a shorter hex string that is also a ref name means the ref.
+            if (sha is null || sha.Length != layout.ObjectIdHexLength || !sha.All(char.IsAsciiHexDigit))
+                throw new ArgumentException($"'{sha}' is not a full commit id.", nameof(shas));
         }
 
         // With one revision format-patch means "everything since it", hence --max-count; --no-walk=unsorted writes

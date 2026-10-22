@@ -26,6 +26,8 @@ public sealed record RepositoryLayout(
 )
 {
     public string CommandDirectory => WorkTree ?? GitDir;
+
+    internal int ObjectIdHexLength => ObjectFormat == ObjectFormat.Sha256 ? 64 : 40;
 }
 
 public enum RepositoryOpenError

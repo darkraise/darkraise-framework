@@ -34,6 +34,14 @@ public static class GitInteractiveRebase
         CancellationToken cancellationToken = default
     ) => RunAsync(runner, layout, ["rebase", "--continue"], cancellationToken);
 
+    // Drops the commit the rebase stopped on (a conflict, an "edit" item) and goes on with the rest of the to-do list,
+    // which may still reword or squash, so this run opts in to the editor bridge too.
+    public static Task<GitOperationResult> SkipAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        CancellationToken cancellationToken = default
+    ) => RunAsync(runner, layout, ["rebase", "--skip"], cancellationToken);
+
     private static async Task<GitOperationResult> RunAsync(
         GitRunner runner,
         RepositoryLayout layout,

@@ -168,4 +168,22 @@ public sealed class GitBranchCommandTests : IDisposable
     }
 
     public void Dispose() => _environment.Dispose();
+
+    [Theory]
+    [InlineData(
+        "Deleted branch merged (was 0123456789abcdef0123456789abcdef01234567).\n",
+        "0123456789abcdef0123456789abcdef01234567"
+    )]
+    [InlineData(
+        "Deleted branch a/b (was 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef).\n",
+        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    )]
+    [InlineData(
+        "Deleted branch merged (was 0123456789abcdef0123456789abcdef01234567).\r\n",
+        "0123456789abcdef0123456789abcdef01234567"
+    )]
+    [InlineData("Deleted branch merged (was 0123456).\n", null)]
+    [InlineData("", null)]
+    public void The_deleted_tip_is_read_from_gits_report(string output, string? expected) =>
+        Assert.Equal(expected, GitBranching.DeletedTip(output));
 }

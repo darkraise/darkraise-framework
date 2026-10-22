@@ -10,17 +10,35 @@ namespace Darkraise.Git.Maintenance;
 // what the host's "write a commit-graph" offer is for.
 public static class GitCommitGraph
 {
-    // A single file or a split chain in objects/info of the common dir or of an alternate object directory: git loads
-    // the first graph it finds across all of them (commit-graph.c, prepare_commit_graph). Reads files only; the runner
-    // is taken for the engine-wide signature and is not used.
-    public static Task<bool> ExistsAsync(GitRunner runner, RepositoryLayout layout, CancellationToken cancellationToken = default)
+    // True when git would use a commit-graph: core.commitGraph is not false, and a single file or a split chain is in
+    // objects/info of the common dir or of an alternate object directory (git loads the first graph it finds across all
+    // of them: commit-graph.c, prepare_commit_graph). An alternates file or entry that cannot be used is skipped.
+    public static async Task<bool> ExistsAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        CancellationToken cancellationToken = default
+    )
     {
         ArgumentNullException.ThrowIfNull(runner);
         ArgumentNullException.ThrowIfNull(layout);
-        cancellationToken.ThrowIfCancellationRequested();
+
+        var setting = await runner
+            .RunAsync(
+                new GitInvocation(layout.CommandDirectory, ["config", "--type=bool", "--get", "core.commitGraph"]),
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+        // Exit code 1: unset, and git's default is true.
+        if (setting.ExitCode != 1)
+        {
+            if (!setting.Success)
+                throw new GitCommandException(setting);
+            if (setting.OutputText.Trim() == "false")
+                return false;
+        }
 
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        return Task.FromResult(HasCommitGraph(Path.Combine(layout.CommonDir, "objects"), 0, seen));
+        return HasCommitGraph(Path.Combine(layout.CommonDir, "objects"), 0, seen);
     }
 
     // git reads the alternates files of the repository and of alternates nested up to five levels below it
@@ -40,12 +58,24 @@ public static class GitCommitGraph
         var alternates = Path.Combine(info, "alternates");
         if (depth > 5 || !File.Exists(alternates))
             return false;
-        foreach (var line in File.ReadAllLines(alternates))
+        string[] lines;
+        try
+        {
+            lines = File.ReadAllLines(alternates);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+        foreach (var line in lines)
         {
             var entry = line.TrimEnd('\r');
             if (entry.Length == 0 || entry[0] == '#')
                 continue;
             var directory = GitQuotedPath.Read(Encoding.UTF8.GetBytes(entry));
+            // A quoted \000 decodes to NUL, which no path may hold.
+            if (directory.Contains('\0', StringComparison.Ordinal))
+                continue;
             if (HasCommitGraph(Path.GetFullPath(directory, objects), depth + 1, seen))
                 return true;
         }

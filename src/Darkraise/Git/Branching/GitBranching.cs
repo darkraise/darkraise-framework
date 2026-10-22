@@ -97,23 +97,11 @@ public static partial class GitBranching
         CancellationToken cancellationToken
     ) => WriteAsync(runner, layout, arguments, null, cancellationToken);
 
-    private static async Task<GitOperationResult> WriteAsync(
+    private static Task<GitOperationResult> WriteAsync(
         GitRunner runner,
         RepositoryLayout layout,
         IReadOnlyList<string> arguments,
         ReadOnlyMemory<byte>? standardInput,
         CancellationToken cancellationToken
-    )
-    {
-        ArgumentNullException.ThrowIfNull(runner);
-        ArgumentNullException.ThrowIfNull(layout);
-
-        var run = await runner
-            .RunAsync(
-                new GitInvocation(layout.CommandDirectory, arguments) { IsRead = false, StandardInput = standardInput },
-                cancellationToken
-            )
-            .ConfigureAwait(false);
-        return GitOperationResult.From(run);
-    }
+    ) => GitWrite.RunAsync(runner, layout, arguments, standardInput, cancellationToken);
 }
