@@ -10,74 +10,120 @@ namespace Darkraise.Imaging.Develop;
 internal static class CoarseKernels
 {
     /// <summary>Mean over a (2r+1)² window, each divided by the count of pixels the window covers.</summary>
-    internal static void BoxMean(float[] src, float[] dst, float[] scratch, int w, int h, int r)
+    internal static void BoxMean(float[] src, float[] dst, float[] scratch, int w, int h, int r, CoarseTeam? team = null)
     {
-        var prefix = ArrayPool<double>.Shared.Rent(Math.Max(w, h) + 1);
-        try
-        {
-            for (int y = 0; y < h; y++)
+        CoarseTeam.For(
+            team,
+            h,
+            (from, to) =>
             {
-                int row = y * w;
-                prefix[0] = 0;
-                for (int x = 0; x < w; x++)
-                    prefix[x + 1] = prefix[x] + src[row + x];
-                for (int x = 0; x < w; x++)
+                var prefix = ArrayPool<double>.Shared.Rent(w + 1);
+                try
                 {
-                    int lo = Math.Max(0, x - r),
-                        hi = Math.Min(w, x + r + 1);
-                    scratch[row + x] = (float)((prefix[hi] - prefix[lo]) / (hi - lo));
+                    for (int y = from; y < to; y++)
+                    {
+                        int row = y * w;
+                        prefix[0] = 0;
+                        for (int x = 0; x < w; x++)
+                            prefix[x + 1] = prefix[x] + src[row + x];
+                        for (int x = 0; x < w; x++)
+                        {
+                            int lo = Math.Max(0, x - r),
+                                hi = Math.Min(w, x + r + 1);
+                            scratch[row + x] = (float)((prefix[hi] - prefix[lo]) / (hi - lo));
+                        }
+                    }
+                }
+                finally
+                {
+                    ArrayPool<double>.Shared.Return(prefix);
                 }
             }
-            for (int x = 0; x < w; x++)
+        );
+        CoarseTeam.For(
+            team,
+            w,
+            (from, to) =>
             {
-                prefix[0] = 0;
-                for (int y = 0; y < h; y++)
-                    prefix[y + 1] = prefix[y] + scratch[y * w + x];
-                for (int y = 0; y < h; y++)
+                var prefix = ArrayPool<double>.Shared.Rent(h + 1);
+                try
                 {
-                    int lo = Math.Max(0, y - r),
-                        hi = Math.Min(h, y + r + 1);
-                    dst[y * w + x] = (float)((prefix[hi] - prefix[lo]) / (hi - lo));
+                    for (int x = from; x < to; x++)
+                    {
+                        prefix[0] = 0;
+                        for (int y = 0; y < h; y++)
+                            prefix[y + 1] = prefix[y] + scratch[y * w + x];
+                        for (int y = 0; y < h; y++)
+                        {
+                            int lo = Math.Max(0, y - r),
+                                hi = Math.Min(h, y + r + 1);
+                            dst[y * w + x] = (float)((prefix[hi] - prefix[lo]) / (hi - lo));
+                        }
+                    }
+                }
+                finally
+                {
+                    ArrayPool<double>.Shared.Return(prefix);
                 }
             }
-        }
-        finally
-        {
-            ArrayPool<double>.Shared.Return(prefix);
-        }
+        );
     }
 
     /// <summary>Minimum over a (2r+1)² window truncated at the borders, separable, by van Herk /
     /// Gil-Werman block minima.</summary>
-    internal static void MinFilter(float[] src, float[] dst, float[] scratch, int w, int h, int r)
+    internal static void MinFilter(float[] src, float[] dst, float[] scratch, int w, int h, int r, CoarseTeam? team = null)
     {
         int k = 2 * r + 1;
         int longest = Math.Max(w, h);
         int padded = ((longest + 2 * r + k - 1) / k) * k;
-        var line = ArrayPool<float>.Shared.Rent(longest);
-        var result = ArrayPool<float>.Shared.Rent(longest);
-        var forward = ArrayPool<float>.Shared.Rent(padded);
-        var backward = ArrayPool<float>.Shared.Rent(padded);
-        try
-        {
-            for (int y = 0; y < h; y++)
-                MinLine(src.AsSpan(y * w, w), scratch.AsSpan(y * w, w), r, forward, backward);
-            for (int x = 0; x < w; x++)
+        CoarseTeam.For(
+            team,
+            h,
+            (from, to) =>
             {
-                for (int y = 0; y < h; y++)
-                    line[y] = scratch[y * w + x];
-                MinLine(line.AsSpan(0, h), result.AsSpan(0, h), r, forward, backward);
-                for (int y = 0; y < h; y++)
-                    dst[y * w + x] = result[y];
+                var forward = ArrayPool<float>.Shared.Rent(padded);
+                var backward = ArrayPool<float>.Shared.Rent(padded);
+                try
+                {
+                    for (int y = from; y < to; y++)
+                        MinLine(src.AsSpan(y * w, w), scratch.AsSpan(y * w, w), r, forward, backward);
+                }
+                finally
+                {
+                    ArrayPool<float>.Shared.Return(forward);
+                    ArrayPool<float>.Shared.Return(backward);
+                }
             }
-        }
-        finally
-        {
-            ArrayPool<float>.Shared.Return(line);
-            ArrayPool<float>.Shared.Return(result);
-            ArrayPool<float>.Shared.Return(forward);
-            ArrayPool<float>.Shared.Return(backward);
-        }
+        );
+        CoarseTeam.For(
+            team,
+            w,
+            (from, to) =>
+            {
+                var line = ArrayPool<float>.Shared.Rent(longest);
+                var result = ArrayPool<float>.Shared.Rent(longest);
+                var forward = ArrayPool<float>.Shared.Rent(padded);
+                var backward = ArrayPool<float>.Shared.Rent(padded);
+                try
+                {
+                    for (int x = from; x < to; x++)
+                    {
+                        for (int y = 0; y < h; y++)
+                            line[y] = scratch[y * w + x];
+                        MinLine(line.AsSpan(0, h), result.AsSpan(0, h), r, forward, backward);
+                        for (int y = 0; y < h; y++)
+                            dst[y * w + x] = result[y];
+                    }
+                }
+                finally
+                {
+                    ArrayPool<float>.Shared.Return(line);
+                    ArrayPool<float>.Shared.Return(result);
+                    ArrayPool<float>.Shared.Return(forward);
+                    ArrayPool<float>.Shared.Return(backward);
+                }
+            }
+        );
     }
 
     private static float Padded(ReadOnlySpan<float> x, int r, int i) =>
@@ -162,7 +208,8 @@ internal static class CoarseKernels
         float eps,
         float[] aBar,
         float[] bBar,
-        PlanePool pool
+        PlanePool pool,
+        CoarseTeam? team = null
     )
     {
         int n = w * h;
@@ -179,25 +226,46 @@ internal static class CoarseKernels
             tmp = tmpPlane.Data,
             scratch = scratchPlane.Data;
 
-        BoxMean(guide, meanI, scratch, w, h, r);
-        BoxMean(input, meanP, scratch, w, h, r);
-        for (int i = 0; i < n; i++)
-            tmp[i] = guide[i] * input[i];
-        BoxMean(tmp, corrIP, scratch, w, h, r);
-        for (int i = 0; i < n; i++)
-            tmp[i] = guide[i] * guide[i];
-        BoxMean(tmp, corrII, scratch, w, h, r);
+        BoxMean(guide, meanI, scratch, w, h, r, team);
+        BoxMean(input, meanP, scratch, w, h, r, team);
+        CoarseTeam.For(
+            team,
+            n,
+            (from, to) =>
+            {
+                for (int i = from; i < to; i++)
+                    tmp[i] = guide[i] * input[i];
+            }
+        );
+        BoxMean(tmp, corrIP, scratch, w, h, r, team);
+        CoarseTeam.For(
+            team,
+            n,
+            (from, to) =>
+            {
+                for (int i = from; i < to; i++)
+                    tmp[i] = guide[i] * guide[i];
+            }
+        );
+        BoxMean(tmp, corrII, scratch, w, h, r, team);
 
         // corrIP and corrII are reused for a and b once their own values are consumed.
-        for (int i = 0; i < n; i++)
-        {
-            float variance = corrII[i] - meanI[i] * meanI[i];
-            float covariance = corrIP[i] - meanI[i] * meanP[i];
-            float a = covariance / (variance + eps);
-            corrIP[i] = a;
-            corrII[i] = meanP[i] - a * meanI[i];
-        }
-        BoxMean(corrIP, aBar, scratch, w, h, r);
-        BoxMean(corrII, bBar, scratch, w, h, r);
+        CoarseTeam.For(
+            team,
+            n,
+            (from, to) =>
+            {
+                for (int i = from; i < to; i++)
+                {
+                    float variance = corrII[i] - meanI[i] * meanI[i];
+                    float covariance = corrIP[i] - meanI[i] * meanP[i];
+                    float a = covariance / (variance + eps);
+                    corrIP[i] = a;
+                    corrII[i] = meanP[i] - a * meanI[i];
+                }
+            }
+        );
+        BoxMean(corrIP, aBar, scratch, w, h, r, team);
+        BoxMean(corrII, bBar, scratch, w, h, r, team);
     }
 }

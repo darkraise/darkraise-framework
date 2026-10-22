@@ -11,7 +11,24 @@ internal static class CoarsePass
     internal const float TransmissionEpsilon = 1e-3f;
     internal const float ClarityEpsilon = 0.10f;
 
+    // Below this many coarse pixels a team's start-up costs more than the loops it would split.
+    private const int TeamMinPixels = 1 << 16;
+
     internal static CoarseResult Build(CompiledDevelopPlan plan, IDevelopLevelSource source, PlanePool pool, CancellationToken ct)
+    {
+        int level = CoarseLevel.For(source.Size);
+        long pixels = (long)Math.Max(1, source.Size.Width >> level) * Math.Max(1, source.Size.Height >> level);
+        using var team = pixels >= TeamMinPixels ? CoarseTeam.Create() : null;
+        return Build(plan, source, pool, team, ct);
+    }
+
+    internal static CoarseResult Build(
+        CompiledDevelopPlan plan,
+        IDevelopLevelSource source,
+        PlanePool pool,
+        CoarseTeam? team,
+        CancellationToken ct
+    )
     {
         var s = plan.Spatial;
         int level = CoarseLevel.For(source.Size);
@@ -43,32 +60,61 @@ internal static class CoarsePass
                 dark = darkPlane.Data,
                 guide = guidePlane.Data;
 
-            for (int i = 0; i < n; i++)
-                min[i] = Math.Min(r[i], Math.Min(g[i], b[i]));
-            CoarseKernels.MinFilter(min, dark, scratch.Data, w, h, scale);
+            CoarseTeam.For(
+                team,
+                n,
+                (from, to) =>
+                {
+                    for (int i = from; i < to; i++)
+                        min[i] = Math.Min(r[i], Math.Min(g[i], b[i]));
+                }
+            );
+            CoarseKernels.MinFilter(min, dark, scratch.Data, w, h, scale, team);
             haze = CoarseKernels.BrightestMean(dark, r, g, b, n, HazeFraction);
 
             float ar = Math.Max(haze.R, 1e-4f),
                 ag = Math.Max(haze.G, 1e-4f),
                 ab = Math.Max(haze.B, 1e-4f);
-            for (int i = 0; i < n; i++)
-                min[i] = Math.Min(r[i] / ar, Math.Min(g[i] / ag, b[i] / ab));
-            CoarseKernels.MinFilter(min, dark, scratch.Data, w, h, scale);
+            CoarseTeam.For(
+                team,
+                n,
+                (from, to) =>
+                {
+                    for (int i = from; i < to; i++)
+                        min[i] = Math.Min(r[i] / ar, Math.Min(g[i] / ag, b[i] / ab));
+                }
+            );
+            CoarseKernels.MinFilter(min, dark, scratch.Data, w, h, scale, team);
             float omega = DehazeOp.Omega(s.Dehaze);
-            for (int i = 0; i < n; i++)
-            {
-                dark[i] = 1f - omega * dark[i];
-                guide[i] = DehazeOp.Guide(r[i], g[i], b[i]);
-            }
+            CoarseTeam.For(
+                team,
+                n,
+                (from, to) =>
+                {
+                    for (int i = from; i < to; i++)
+                    {
+                        dark[i] = 1f - omega * dark[i];
+                        guide[i] = DehazeOp.Guide(r[i], g[i], b[i]);
+                    }
+                }
+            );
 
             var a = new float[n];
             var b0 = new float[n];
-            CoarseKernels.GuidedCoefficients(guide, dark, w, h, 4 * scale, TransmissionEpsilon, a, b0, pool);
+            CoarseKernels.GuidedCoefficients(guide, dark, w, h, 4 * scale, TransmissionEpsilon, a, b0, pool, team);
             dehaze = new CoefficientMap(level, w, h, a, b0);
 
             bool positive = s.Dehaze > 0;
-            for (int i = 0; i < n; i++)
-                DehazeOp.Apply(ref r[i], ref g[i], ref b[i], a[i], b0[i], haze, positive);
+            var hazeColour = haze;
+            CoarseTeam.For(
+                team,
+                n,
+                (from, to) =>
+                {
+                    for (int i = from; i < to; i++)
+                        DehazeOp.Apply(ref r[i], ref g[i], ref b[i], a[i], b0[i], hazeColour, positive);
+                }
+            );
         }
 
         CoefficientMap? clarity = null;
@@ -77,11 +123,18 @@ internal static class CoarsePass
             ct.ThrowIfCancellationRequested();
             using var logPlane = pool.Rent(w, h);
             float[] log = logPlane.Data;
-            for (int i = 0; i < n; i++)
-                log[i] = ClarityOp.Log(r[i], g[i], b[i]);
+            CoarseTeam.For(
+                team,
+                n,
+                (from, to) =>
+                {
+                    for (int i = from; i < to; i++)
+                        log[i] = ClarityOp.Log(r[i], g[i], b[i]);
+                }
+            );
             var a = new float[n];
             var b0 = new float[n];
-            CoarseKernels.GuidedCoefficients(log, log, w, h, scale, ClarityEpsilon, a, b0, pool);
+            CoarseKernels.GuidedCoefficients(log, log, w, h, scale, ClarityEpsilon, a, b0, pool, team);
             clarity = new CoefficientMap(level, w, h, a, b0);
         }
 
