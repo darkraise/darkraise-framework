@@ -106,6 +106,26 @@ public sealed class PackedObjectReadTests : IDisposable
     }
 
     [Fact]
+    public async Task Sessions_of_one_database_share_a_parsed_pack_index()
+    {
+        var repository = await ObjectFixtures.CreateEditedFileRepositoryAsync(_environment, "repo", revisions: 2);
+        await _environment.GitAsync(repository, "repack", "-adfq");
+        var head = await _environment.GitAsync(repository, "rev-parse", "HEAD");
+        var database = await OpenAsync(repository);
+        PackIndex first;
+        using (var session = database.OpenSession())
+        {
+            Assert.True(session.TryRead(head, out _));
+            first = Assert.Single(session.Packs).Index;
+        }
+
+        using var again = database.OpenSession();
+        Assert.True(again.TryRead(head, out _));
+
+        Assert.Same(first, Assert.Single(again.Packs).Index);
+    }
+
+    [Fact]
     public async Task Reference_delta_chains_match_git()
     {
         var repository = await ObjectFixtures.CreateEditedFileRepositoryAsync(_environment, "repo", revisions: 120);

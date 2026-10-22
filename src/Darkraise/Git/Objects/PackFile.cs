@@ -45,7 +45,10 @@ internal sealed class PackFile : IDisposable
     public PackIndex Index { get; }
 
     // Returns null when the index or its pack disappeared or cannot be opened, as happens when a repack replaces them.
-    public static PackFile? TryOpen(string indexPath)
+    public static PackFile? TryOpen(string indexPath) => TryOpen(indexPath, PackIndex.Read);
+
+    // readIndex lets an ObjectDatabase hand out an index it already parsed; it throws what PackIndex.Read throws.
+    internal static PackFile? TryOpen(string indexPath, Func<string, PackIndex> readIndex)
     {
         ArgumentNullException.ThrowIfNull(indexPath);
 
@@ -54,7 +57,7 @@ internal sealed class PackFile : IDisposable
         SafeFileHandle handle;
         try
         {
-            index = PackIndex.Read(indexPath);
+            index = readIndex(indexPath);
             // Sharing Delete lets git gc and repack delete or replace the pack while this handle is open.
             handle = File.OpenHandle(
                 packPath,
