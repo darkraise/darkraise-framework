@@ -1025,6 +1025,28 @@ public class SidebarTests
         Assert.Equal(54, strip.Height - strip.Padding.Vertical);
     }
 
+    [Fact]
+    public void SidebarSection_RowGap_DefaultsToTwo()
+    {
+        Assert.Equal(2, new SidebarSection().RowGap);
+    }
+
+    [Fact]
+    public void SidebarSection_RowGap_SpacesTheRows()
+    {
+        var sidebar = new Sidebar { ReserveScrollbarLane = false };
+        var section = sidebar.AddSection();
+        section.RowGap = 8;
+        var first = section.AddItem(new SidebarItem(IconKind.House, "Home") { Height = 40 });
+        var second = section.AddItem(new SidebarItem(IconKind.Search, "Search") { Height = 40 });
+        sidebar.IsCollapsed = true;
+        sidebar.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(sidebar);
+        sidebar.ArrangeOverride(new Rectangle(0, 0, sidebar.Width, 600));
+
+        Assert.Equal(first.Y + 40 + 8, second.Y);
+    }
+
     private static Icon FindIcon(Control root) => FindIconOrNull(root) ?? throw new Xunit.Sdk.XunitException("no Icon found");
 
     private static Icon? FindIconOrNull(Control root)
