@@ -168,6 +168,17 @@ public sealed class BrushToolController(
     public bool PaintsOverlay => true;
 
     /// <summary>
+    /// Whether the tip is too small on screen for its outline (spec §4): its radius would be raised to
+    /// <see cref="MinOutlineRadiusPx"/>, so the tool's glyph shows instead of the outline and the cross.
+    /// Independent of the hover point, because the cursor is decided before the pointer moves.
+    /// </summary>
+    public bool IsTipClamped(CanvasViewState view, double dpiScale) =>
+        options.Size / 2.0 * view.Scale / dpiScale < MinOutlineRadiusPx;
+
+    public ToolCursor? CursorFor(KeyModifiers modifiers, CanvasViewState view, double dpiScale) =>
+        IsTipClamped(view, dpiScale) ? ToolCursors.TipFor(id) : ToolCursors.Cross;
+
+    /// <summary>
     /// The outline in DIPs — the unit <see cref="IDrawingContext"/> draws in — or null when the
     /// pointer is off the canvas. Kept separate from <see cref="PaintOverlay"/> so the scaling math can
     /// be asserted without a drawing context.
@@ -193,7 +204,7 @@ public sealed class BrushToolController(
 
     public void PaintOverlay(IDrawingContext dc, CanvasViewState view, double dpiScale)
     {
-        if (OutlineFor(view, dpiScale) is not { } outline)
+        if (IsTipClamped(view, dpiScale) || OutlineFor(view, dpiScale) is not { } outline)
             return;
         dc.DrawEllipse(
             (float)(outline.Center.X - outline.RadiusPx),
