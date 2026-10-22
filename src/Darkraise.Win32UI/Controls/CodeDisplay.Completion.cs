@@ -153,7 +153,7 @@ public partial class CodeDisplay
             return;
         var item = _completionItems[_completionIndex];
         int line = _completionLine,
-            start = _completionStartCol;
+            start = item.ReplaceStartColumn is int from && from >= 0 && from <= _completionStartCol ? from : _completionStartCol;
         DismissCompletion(); // before the edit so the edit's caret move doesn't re-trigger a refresh
         if (_caretLine != line || _caretCol < start)
             return;
