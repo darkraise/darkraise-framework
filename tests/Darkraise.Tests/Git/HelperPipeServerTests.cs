@@ -54,6 +54,18 @@ public sealed class HelperPipeServerTests
         Assert.Equal(TimeSpan.FromSeconds(5), HelperPipeServer.ReplyWriteTimeout);
     }
 
+    [Fact]
+    public async Task A_new_server_reads_each_request_under_the_default_timeout()
+    {
+        await using var server = new HelperPipeServer(
+            $"dr-timeout-{Guid.NewGuid().ToString("N")[..16]}",
+            new object(),
+            (_, _, _) => Task.CompletedTask
+        );
+
+        Assert.Equal(HelperPipeServer.DefaultRequestTimeout, server.RequestTimeout);
+    }
+
     private sealed class RecordingTraceListener : TraceListener
     {
         public ConcurrentQueue<string> Messages { get; } = new();
