@@ -37,7 +37,14 @@ public sealed record GitRunResult(
 {
     public string OperationId { get; init; } = "";
 
-    public bool Success => ExitCode == 0;
+    // RunStreamingAsync's consumer stopped the run and git was killed: the output read is a prefix of the whole, and
+    // ExitCode is the kill's unless git had already exited. Such a run did what its caller asked, so it succeeds.
+    public bool IsTruncated { get; init; }
+
+    // The standard output bytes RunStreamingAsync handed its consumer.
+    internal long StandardOutputBytesRead { get; init; }
+
+    public bool Success => ExitCode == 0 || IsTruncated;
 
     public string OutputText => Encoding.UTF8.GetString(StandardOutput);
 }

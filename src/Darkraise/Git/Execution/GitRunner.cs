@@ -10,6 +10,9 @@ public sealed class GitRunner(GitExecutable git, GitRunnerOptions? options = nul
     // RunAsync shows the observer this much of the captured stdout; Start reports none because the caller reads it.
     internal const int OutputPreviewBytes = 4096;
 
+    // The largest piece of standard output RunStreamingAsync hands its consumer at once.
+    internal const int StreamChunkBytes = 81920;
+
     public GitExecutable Git { get; } = git ?? throw new ArgumentNullException(nameof(git));
 
     public GitRunnerOptions Options { get; } = options ?? new GitRunnerOptions();
@@ -43,6 +46,55 @@ public sealed class GitRunner(GitExecutable git, GitRunnerOptions? options = nul
                     TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
                     TaskScheduler.Default
                 );
+                process.ReportCompleted(null);
+                throw;
+            }
+        }
+    }
+
+    // Hands standard output to onOutput as git writes it; a piece is valid only during the call. Returning false stops
+    // the run: git's tree is killed as on cancellation, and the result reports IsTruncated rather than a failure. The
+    // result's StandardOutput is empty, since the consumer had every byte.
+    public async Task<GitRunResult> RunStreamingAsync(
+        GitInvocation invocation,
+        Func<ReadOnlyMemory<byte>, bool> onOutput,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(onOutput);
+        var process = StartCore(invocation, reportCompletion: false, cancellationToken);
+        await using (process.ConfigureAwait(false))
+        {
+            var buffer = new byte[StreamChunkBytes];
+            var preview = new byte[OutputPreviewBytes];
+            var previewLength = 0;
+            long bytesRead = 0;
+            var stopped = false;
+            try
+            {
+                int read;
+                while (
+                    (read = await process.StandardOutput.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false))
+                    > 0
+                )
+                {
+                    var copied = Math.Min(read, preview.Length - previewLength);
+                    buffer.AsSpan(0, copied).CopyTo(preview.AsSpan(previewLength));
+                    previewLength += copied;
+                    bytesRead += read;
+                    if (!onOutput(buffer.AsMemory(0, read)))
+                    {
+                        stopped = true;
+                        process.Stop();
+                        break;
+                    }
+                }
+                var result = await process.Completion.ConfigureAwait(false);
+                process.ReportCompleted(Encoding.UTF8.GetString(preview, 0, previewLength));
+                return result with { IsTruncated = stopped, StandardOutputBytesRead = bytesRead };
+            }
+            catch
+            {
                 process.ReportCompleted(null);
                 throw;
             }
@@ -279,13 +331,7 @@ public sealed class GitProcess : IAsyncDisposable
         try
         {
             if (!Completion.IsCompleted)
-            {
-                // A run its owner stopped early is reported as cancelled, not as git's kill exit code. A git that
-                // already exited and is only draining stderr keeps its real exit code.
-                if (!_process.HasExited)
-                    _abandoned = true;
-                Terminate();
-            }
+                Stop();
             await Completion.ConfigureAwait(false);
         }
         catch (Exception)
@@ -313,6 +359,15 @@ public sealed class GitProcess : IAsyncDisposable
             _observer,
             new GitRunCompleted(_operationId, _exitCode, _cancelled, _duration, _standardError, standardOutputPreview)
         );
+    }
+
+    // Ends a run its owner no longer reads. A run stopped early is reported as cancelled, not as git's kill exit code.
+    // A git that already exited and is only draining stderr keeps its real exit code.
+    internal void Stop()
+    {
+        if (!_process.HasExited)
+            _abandoned = true;
+        Terminate();
     }
 
     private void Terminate()
