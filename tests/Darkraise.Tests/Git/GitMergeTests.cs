@@ -46,7 +46,14 @@ public sealed class GitMergeTests : IDisposable
         );
         Assert.Equal("Hợp nhất topic\n\n#7 kept", await _environment.GitAsync(repository, "log", "-1", "--format=%B"));
         var messageFile = result.Run.Arguments[result.Run.Arguments.ToList().IndexOf("-F") + 1];
+        var messageDirectory = Path.GetDirectoryName(messageFile)!;
+        Assert.StartsWith("darkraise-merge-", Path.GetFileName(messageDirectory));
+        Assert.NotEqual(
+            Path.TrimEndingDirectorySeparator(Path.GetTempPath()),
+            Path.TrimEndingDirectorySeparator(messageDirectory)
+        );
         Assert.False(File.Exists(messageFile), messageFile);
+        Assert.False(Directory.Exists(messageDirectory), messageDirectory);
     }
 
     [Fact]
