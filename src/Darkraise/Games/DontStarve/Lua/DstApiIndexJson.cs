@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Text.Json;
 
 /// <summary>
-/// The index's cache file. Load throws on anything it cannot read — another format version
+/// The index's cache file. Load throws on anything it cannot read — another format version or malformed content
 /// (<see cref="InvalidDataException"/>), malformed JSON (<see cref="JsonException"/>), a missing property
 /// (<see cref="KeyNotFoundException"/>) or a wrong value kind (<see cref="InvalidOperationException"/>) — and the
 /// caller deletes the file and rebuilds. A loaded index has no Base.
@@ -100,6 +100,26 @@ public static class DstApiIndexJson
     {
         // FileShare.Delete lets another process (or a newer build) replace the cache file while this read is open.
         using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        try
+        {
+            return Read(stream);
+        }
+        catch (Exception ex)
+            when (ex
+                    is IndexOutOfRangeException
+                        or ArgumentException
+                        or OverflowException
+                        or FormatException
+                        or NullReferenceException
+            )
+        {
+            // A short array, an out-of-range number or a null where a value belongs: the file is damaged, not code.
+            throw new InvalidDataException("the index cache is malformed", ex);
+        }
+    }
+
+    private static DstApiIndex Read(Stream stream)
+    {
         using var document = JsonDocument.Parse(stream);
         var root = document.RootElement;
         int format = root.GetProperty("format").GetInt32();
