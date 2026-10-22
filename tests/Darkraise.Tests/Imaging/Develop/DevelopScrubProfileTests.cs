@@ -98,6 +98,26 @@ public sealed class DevelopScrubProfileTests
 
     private static RectI Rect(TileIndex tile) => new(tile.X * S, tile.Y * S, S, S);
 
+    private static double WarmCoarse(
+        CompiledDevelopPlan plan,
+        IDevelopLevelSource pyramid,
+        PlanePool pool,
+        CoarseTeam? team,
+        CancellationToken ct
+    )
+    {
+        var times = new List<double>();
+        for (int run = 0; run <= Repeats; run++)
+        {
+            long start = Stopwatch.GetTimestamp();
+            CoarsePass.Build(plan, pyramid, pool, team, ct);
+            if (run > 0)
+                times.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+        }
+        times.Sort();
+        return times[times.Count / 2];
+    }
+
     private static void ProfileSpatial(DevelopTestHarness h, string name, DevelopParameters look, List<string> report)
     {
         var ct = TestContext.Current.CancellationToken;
@@ -107,6 +127,9 @@ public sealed class DevelopScrubProfileTests
         long coarseStart = Stopwatch.GetTimestamp();
         var coarse = CoarsePass.Build(plan, pyramid, pool, ct);
         report.Add($"{name} coarse build (once per key) {Stopwatch.GetElapsedTime(coarseStart).TotalMilliseconds:0.0}");
+        report.Add($"{name} coarse build, warm, serial {WarmCoarse(plan, pyramid, pool, team: null, ct):0.0}");
+        using (var team = CoarseTeam.Create())
+            report.Add($"{name} coarse build, warm, on a team {WarmCoarse(plan, pyramid, pool, team, ct):0.0}");
         int margin = SpatialTileRenderer.MarginAt(plan.Spatial, Level);
         var dst = new byte[TileFormat.Bgra8.BytesPerTile];
         var runs = new List<Dictionary<string, double>>();
