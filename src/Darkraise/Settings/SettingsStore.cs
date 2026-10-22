@@ -93,6 +93,10 @@ public sealed class SettingsStore
     /// <see cref="SettingsOptions.Marshal"/> when one is set. The store's write lock is already released, so a handler
     /// may call <see cref="Save"/> again. Each handler runs on its own: one that throws is logged and the next still
     /// runs, so <see cref="Save"/> never throws for a failed write.
+    /// <para>
+    /// A handler that saves again on a store that keeps failing re-enters itself, so it bounds its own retries. Without
+    /// a logger a failed save and a throwing handler leave no trace, so a host that must know subscribes.
+    /// </para>
     /// </summary>
     public event EventHandler<SettingsSaveFailedEventArgs>? SaveFailed;
 
