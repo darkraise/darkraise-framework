@@ -191,6 +191,31 @@ public sealed class PackedObjectReadTests : IDisposable
     }
 
     [Fact]
+    public async Task Reading_many_caches_a_full_delta_base()
+    {
+        var repository = await ObjectFixtures.CreateEditedFileRepositoryAsync(_environment, "repo", revisions: 40);
+        await _environment.GitAsync(repository, "repack", "-adfq", "--depth=50", "--window=250");
+        var database = await OpenAsync(repository);
+        using var probe = database.OpenSession();
+        Assert.True(probe.TryRead(await _environment.GitAsync(repository, "rev-parse", "HEAD"), out _));
+        var pack = Assert.Single(probe.Packs);
+        var entry = -1;
+        PackEntryHeader header = default!;
+        for (var i = 0; i < pack.Index.Count && entry < 0; i++)
+        {
+            header = pack.ReadHeader(pack.Index.OffsetAt(i));
+            if (header.Kind == PackEntryKind.OffsetDelta && !pack.ReadHeader(header.BaseOffset).IsDelta)
+                entry = i;
+        }
+        Assert.True(entry >= 0);
+        using var fresh = database.OpenSession();
+
+        Assert.NotNull(Assert.Single(fresh.TryReadMany([ObjectId.ToHex(pack.Index.Name(entry))])));
+
+        Assert.True(fresh.Cache.TryGet(Assert.Single(fresh.Packs), header.BaseOffset, out _, out _));
+    }
+
+    [Fact]
     public async Task Reference_delta_chains_match_git()
     {
         var repository = await ObjectFixtures.CreateEditedFileRepositoryAsync(_environment, "repo", revisions: 120);

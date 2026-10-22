@@ -200,7 +200,7 @@ public sealed class ObjectReadSession : IDisposable
 
         var (type, baseData) =
             header.Kind == PackEntryKind.OffsetDelta
-                ? ReadPacked(entry.Pack, header.BaseOffset)
+                ? ReadPacked(entry.Pack, header.BaseOffset, isBase: true)
                 : ReadReferenceBase(entry.Pack, header.BaseId!);
         var data = DeltaApplier.Apply(baseData, inflated);
         _cache.Add(entry.Pack, entry.Offset, type, data);
@@ -210,7 +210,7 @@ public sealed class ObjectReadSession : IDisposable
     private (GitObjectType Type, byte[] Data) ReadReferenceBase(PackFile pack, byte[] baseId)
     {
         if (TryLocate(baseId, out var basePack, out var baseOffset))
-            return ReadPacked(basePack, baseOffset);
+            return ReadPacked(basePack, baseOffset, isBase: true);
         var loose =
             ReadLoose(baseId)
             ?? throw new InvalidDataException($"Delta base {ObjectId.ToHex(baseId)} for '{pack.PackPath}' is missing.");
@@ -279,7 +279,7 @@ public sealed class ObjectReadSession : IDisposable
         return false;
     }
 
-    private (GitObjectType Type, byte[] Data) ReadPacked(PackFile pack, long offset)
+    private (GitObjectType Type, byte[] Data) ReadPacked(PackFile pack, long offset, bool isBase = false)
     {
         // Reused across reads; a read that threw may have left entries behind.
         var pending = _pending;
@@ -299,7 +299,7 @@ public sealed class ObjectReadSession : IDisposable
             {
                 type = (GitObjectType)header.Kind;
                 data = currentPack.Inflate(header.DataOffset, header.Size);
-                if (pending.Count > 0)
+                if (pending.Count > 0 || isBase)
                     _cache.Add(currentPack, currentOffset, type, data);
                 break;
             }
