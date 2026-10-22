@@ -18,7 +18,8 @@ public sealed class GitRunnerOptions
     public IGitRunObserver? Observer { get; init; }
 
     // For background runs that must never open a sign-in window: Git Credential Manager's dialog ignores
-    // GIT_TERMINAL_PROMPT, so the run also sets GCM_INTERACTIVE=never and credential.interactive=false.
+    // GIT_TERMINAL_PROMPT, so the run also sets GCM_INTERACTIVE=never and credential.interactive=false, and empties
+    // core.askPass.
     public bool NonInteractive { get; init; }
 }
 
