@@ -1,3 +1,4 @@
+using System.Runtime.Intrinsics;
 using Darkraise.Imaging.Adjustments;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Formats.Dcp;
@@ -464,6 +465,101 @@ internal sealed class CompiledDevelopPlan
         r = wr;
         g = wg;
         b = wb;
+    }
+
+    /// <summary><see cref="Front"/> over a row of planar pixels, in place.</summary>
+    internal void FrontRow(Span<float> r, Span<float> g, Span<float> b) => FrontRow(r, g, b, Vector256.IsHardwareAccelerated);
+
+    // Every stage is pointwise, so running each block of eight pixels through the stages in Front's order
+    // gives every pixel Front's operations in Front's order; `vectorize` exists so the tests can compare
+    // the two. The last n mod 8 pixels take Front itself.
+    internal void FrontRow(Span<float> r, Span<float> g, Span<float> b, bool vectorize)
+    {
+        int n = r.Length;
+        int body = vectorize ? n & ~(ColorRows.Lanes - 1) : 0;
+        for (int i = 0; i < body; i += ColorRows.Lanes)
+        {
+            var vr = ColorRows.Load(r, i);
+            var vg = ColorRows.Load(g, i);
+            var vb = ColorRows.Load(b, i);
+            FrontLanes(ref vr, ref vg, ref vb);
+            ColorRows.Store(vr, r, i);
+            ColorRows.Store(vg, g, i);
+            ColorRows.Store(vb, b, i);
+        }
+        for (int i = body; i < n; i++)
+            Front(ref r[i], ref g[i], ref b[i]);
+    }
+
+    private void FrontLanes(ref Vector256<float> r, ref Vector256<float> g, ref Vector256<float> b)
+    {
+        Vector256<float> wr,
+            wg,
+            wb;
+        if (_cameraGains is { } gains && _cameraToWorking is { } cameraToWorking)
+        {
+            cameraToWorking.Apply(
+                r * Vector256.Create(gains.R),
+                g * Vector256.Create(gains.G),
+                b * Vector256.Create(gains.B),
+                out wr,
+                out wg,
+                out wb
+            );
+            wr = ColorRows.Max(Vector256<float>.Zero, wr);
+            wg = ColorRows.Max(Vector256<float>.Zero, wg);
+            wb = ColorRows.Max(Vector256<float>.Zero, wb);
+            if (_hueSatMap is { } hueSatMap)
+                PerPixel(hueSatMap, ref wr, ref wg, ref wb);
+        }
+        else
+        {
+            _toWorking.Apply(DecodeLanes(r), DecodeLanes(g), DecodeLanes(b), out wr, out wg, out wb);
+        }
+
+        if (_whiteBalance is { } whiteBalance)
+            whiteBalance.Apply(wr, wg, wb, out wr, out wg, out wb);
+        var exposure = Vector256.Create(_exposureScale);
+        wr *= exposure;
+        wg *= exposure;
+        wb *= exposure;
+
+        if (_lookTable is { } lookTable)
+            PerPixel(lookTable, ref wr, ref wg, ref wb);
+
+        r = wr;
+        g = wg;
+        b = wb;
+    }
+
+    private Vector256<float> DecodeLanes(Vector256<float> e) =>
+        _exactTransfer ? ColorRows.PerLane(e, Srgb.Decode) : ColorRows.Decode(e);
+
+    private Vector256<float> EncodeLanes(Vector256<float> l) =>
+        _exactTransfer ? ColorRows.PerLane(l, Srgb.Encode) : ColorRows.Encode(l);
+
+    // The DCP tables stay scalar, conservatively: the eight lanes go out to scalars and come back.
+    private static void PerPixel(DcpColorTable table, ref Vector256<float> r, ref Vector256<float> g, ref Vector256<float> b)
+    {
+        Span<float> lanes = stackalloc float[3 * ColorRows.Lanes];
+        Spill(r, g, b, lanes);
+        for (int k = 0; k < ColorRows.Lanes; k++)
+            table.Apply(ref lanes[k], ref lanes[ColorRows.Lanes + k], ref lanes[2 * ColorRows.Lanes + k]);
+        Reload(lanes, out r, out g, out b);
+    }
+
+    private static void Spill(Vector256<float> r, Vector256<float> g, Vector256<float> b, Span<float> lanes)
+    {
+        r.CopyTo(lanes);
+        g.CopyTo(lanes[ColorRows.Lanes..]);
+        b.CopyTo(lanes[(2 * ColorRows.Lanes)..]);
+    }
+
+    private static void Reload(ReadOnlySpan<float> lanes, out Vector256<float> r, out Vector256<float> g, out Vector256<float> b)
+    {
+        r = ColorRows.Load(lanes, 0);
+        g = ColorRows.Load(lanes, ColorRows.Lanes);
+        b = ColorRows.Load(lanes, 2 * ColorRows.Lanes);
     }
 
     /// <summary>Steps 4-7: the clamp at zero and the encode, the display-referred stages, and the

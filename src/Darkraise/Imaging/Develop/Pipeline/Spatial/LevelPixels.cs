@@ -80,15 +80,10 @@ internal sealed class LevelPixels : IDisposable
         for (int j = 0; j < h; j++)
         {
             _ct.ThrowIfCancellationRequested();
+            int row = j * w;
             for (int i = 0; i < w; i++)
-            {
-                Unpack(ClampedPixel(x0 + i, y0 + j), Is16, out float pr, out float pg, out float pb);
-                plan.Front(ref pr, ref pg, ref pb);
-                int k = j * w + i;
-                rd[k] = pr;
-                gd[k] = pg;
-                bd[k] = pb;
-            }
+                Unpack(ClampedPixel(x0 + i, y0 + j), Is16, out rd[row + i], out gd[row + i], out bd[row + i]);
+            plan.FrontRow(rd.AsSpan(row, w), gd.AsSpan(row, w), bd.AsSpan(row, w));
         }
     }
 
