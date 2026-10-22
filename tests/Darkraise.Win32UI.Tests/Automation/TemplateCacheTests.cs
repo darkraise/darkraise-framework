@@ -233,6 +233,114 @@ public sealed class TemplateCacheTests : IDisposable
     }
 
     [Fact]
+    public void Get_AfterAFailedDecode_DecodesAgainOnTheNextCall()
+    {
+        var path = Save("a.png", TestImages.Noise(5, 4, seed: 1));
+        var loads = 0;
+        var store = new TemplateStore(
+            file => ++loads == 1 ? throw new InvalidOperationException("The first decode fails.") : ImageLoader.LoadFromFile(file),
+            TemplateCache.Capacity
+        );
+
+        Assert.Throws<InvalidOperationException>(() => store.Get(path));
+        var image = store.Get(path);
+
+        Assert.Same(image, store.Get(path));
+        Assert.Equal(2, loads);
+        Assert.Equal(1, store.CountForTest);
+    }
+
+    [Fact]
+    public async Task Clear_DuringADecode_KeepsItsImageOutOfTheCache()
+    {
+        var path = Save("a.png", TestImages.Noise(5, 4, seed: 1));
+        var five = TimeSpan.FromSeconds(5);
+        using var decoding = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var loads = 0;
+        var store = new TemplateStore(
+            file =>
+            {
+                if (Interlocked.Increment(ref loads) == 1)
+                {
+                    decoding.Set();
+                    release.Wait(five);
+                }
+                return ImageLoader.LoadFromFile(file);
+            },
+            TemplateCache.Capacity
+        );
+        var during = Task.Run(() => store.Get(path));
+        try
+        {
+            Assert.True(decoding.Wait(five));
+            store.Clear();
+        }
+        finally
+        {
+            release.Set();
+        }
+        var image = await during.WaitAsync(five);
+
+        Assert.NotNull(image);
+        Assert.Equal(0, store.CountForTest);
+        Assert.NotSame(image, store.Get(path));
+        Assert.Equal(2, Volatile.Read(ref loads));
+    }
+
+    [Fact]
+    public async Task Get_OfAFileReplacedDuringItsDecode_CachesTheNewerVersion()
+    {
+        var path = Save("a.png", TestImages.Noise(5, 4, seed: 1), Earlier);
+        var five = TimeSpan.FromSeconds(5);
+        using var olderDecoding = new ManualResetEventSlim();
+        using var releaseOlder = new ManualResetEventSlim();
+        using var newerDecoding = new ManualResetEventSlim();
+        using var releaseNewer = new ManualResetEventSlim();
+        var loads = 0;
+        var store = new TemplateStore(
+            file =>
+            {
+                var load = Interlocked.Increment(ref loads);
+                if (load == 1)
+                {
+                    olderDecoding.Set();
+                    releaseOlder.Wait(five);
+                }
+                else if (load == 2)
+                {
+                    newerDecoding.Set();
+                    releaseNewer.Wait(five);
+                }
+                return ImageLoader.LoadFromFile(file);
+            },
+            TemplateCache.Capacity
+        );
+        var older = Task.Run(() => store.Get(path));
+        Task<ImageData> newer;
+        try
+        {
+            Assert.True(olderDecoding.Wait(five));
+            Save("a.png", TestImages.Noise(5, 4, seed: 2), Earlier.AddMinutes(1));
+            newer = Task.Run(() => store.Get(path));
+            Assert.True(newerDecoding.Wait(five), "the newer version waited for the older version's decode");
+            // The older decode ends first, while the newer one is still pending: it must not take the newer one's place.
+            releaseOlder.Set();
+            await older.WaitAsync(five);
+        }
+        finally
+        {
+            releaseOlder.Set();
+            releaseNewer.Set();
+        }
+        var newest = await newer.WaitAsync(five);
+
+        Assert.Same(newest, store.Get(path));
+        Assert.Equal(2, Volatile.Read(ref loads));
+        Assert.Equal(1, store.CountForTest);
+    }
+
+    [Fact]
     public void Get_ThroughASymbolicLink_KeysTheTargetAndSeesItChange()
     {
         var target = Save("target.png", TestImages.Noise(5, 4, seed: 1), Earlier);
