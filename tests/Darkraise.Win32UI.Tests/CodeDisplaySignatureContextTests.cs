@@ -98,6 +98,37 @@ public class CodeDisplaySignatureContextTests
     }
 
     [Fact]
+    public void Lua_InsideACallbackBody_ThereIsNoCall()
+    {
+        var (body, _) = Editor("f(1, function(x)\n    local y = 1", CodeLanguage.Lua);
+        body.ShowSignatureHelp();
+        Assert.False(body.DebugSignatureActive);
+
+        var (nested, _) = Editor("f(1, function(x)\n    if x then y() end\n    local y = 1", CodeLanguage.Lua);
+        nested.ShowSignatureHelp();
+        Assert.False(nested.DebugSignatureActive);
+    }
+
+    [Fact]
+    public void Lua_AfterAClosedFunctionArgument_KeepsTheHint()
+    {
+        var (cd, _) = Editor("f(function(x)\n    if x then return 1 end\nend", CodeLanguage.Lua);
+        cd.OnChar(',');
+        Assert.True(cd.DebugSignatureActive);
+        Assert.Equal("f(a, b)", cd.DebugSignatureLabel);
+        Assert.Equal(1, cd.DebugSignatureActiveParam);
+    }
+
+    [Fact]
+    public void PlainText_FunctionWord_BehavesAsBefore()
+    {
+        var (cd, _) = Editor("f(1, function(x)\n    local y = 1");
+        cd.ShowSignatureHelp();
+        Assert.True(cd.DebugSignatureActive);
+        Assert.Equal(1, cd.DebugSignatureActiveParam);
+    }
+
+    [Fact]
     public void InsideATableConstructor_ThereIsNoCall()
     {
         var (cd, _) = Editor("f({ a = 1");

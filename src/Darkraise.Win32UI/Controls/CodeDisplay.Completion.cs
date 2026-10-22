@@ -707,9 +707,11 @@ public partial class CodeDisplay
         parenCol = -1;
         int depth = 0,
             braces = 0,
+            blocks = 0,
             commas = 0,
             line = _caretLine,
             scanned = 0;
+        bool lua = _language == CodeLanguage.Lua;
         while (line >= 0 && scanned < SignatureScanMaxLines && parenLine < 0)
         {
             string s = _document.GetLine(line);
@@ -734,6 +736,18 @@ public partial class CodeDisplay
                 }
                 if (braces > 0)
                     continue;
+                // Lua's blocks are keywords: a closed `function ... end` is one argument, and an open block means the
+                // caret is in a body, where the call around the function is not the one being typed.
+                if (lua && depth == 0 && IsWordChar(c) && (i == 0 || !IsWordChar(s[i - 1])))
+                {
+                    int block = LuaBlockWord(s, i, from + 1);
+                    if (block > 0)
+                        blocks++;
+                    else if (block < 0 && blocks-- == 0)
+                        return false;
+                    if (block != 0)
+                        continue;
+                }
                 if (c == ')')
                     depth++;
                 else if (c == '(')
@@ -768,6 +782,21 @@ public partial class CodeDisplay
         functionName = ps[start..end];
         activeParameter = commas;
         return true;
+    }
+
+    // +1 for a word that closes a Lua block (end, until), -1 for one that opens it (function, if, do, repeat; while and
+    // for open theirs with the do), 0 for any other word starting at start and ending before limit.
+    private static int LuaBlockWord(string s, int start, int limit)
+    {
+        int end = start;
+        while (end < limit && IsWordChar(s[end]))
+            end++;
+        return s.AsSpan(start, end - start) switch
+        {
+            "end" or "until" => 1,
+            "function" or "if" or "do" or "repeat" => -1,
+            _ => 0,
+        };
     }
 
     private void UpdateSignatureHelp(bool trigger)
