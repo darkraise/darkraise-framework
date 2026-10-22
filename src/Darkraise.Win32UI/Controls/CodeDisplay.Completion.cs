@@ -64,7 +64,15 @@ public partial class CodeDisplay
     // Runs after a typed character went in (single caret only).
     private void MaybeTriggerCompletion(char c)
     {
-        if (ReadOnly || !CompletionTriggerCharacters.Contains(c))
+        if (ReadOnly)
+            return;
+        if (c is '"' or '\'')
+        {
+            if (QuoteOpensCompletion(c))
+                TriggerCompletion();
+            return;
+        }
+        if (!CompletionTriggerCharacters.Contains(c))
             return;
         int at = _caretCol - 1;
         string line = _document.GetLine(_caretLine);
@@ -94,6 +102,20 @@ public partial class CodeDisplay
         if (!IsCodePosition(_caretLine, at))
             return;
         TriggerCompletion();
+    }
+
+    private bool QuoteOpensCompletion(char quote)
+    {
+        CompletionContext? context = null;
+        foreach (var provider in _completionProviders)
+        {
+            if (provider is not ICompletionTriggerFilter filter)
+                continue;
+            context ??= CompletionContextFor("");
+            if (filter.ShouldTriggerOnQuote(context, quote))
+                return true;
+        }
+        return false;
     }
 
     /// <summary>
@@ -218,9 +240,8 @@ public partial class CodeDisplay
 
     // Merge every provider's candidates for the prefix: de-duplicate by insert text (first provider wins),
     // sort by priority then label, and cap the list.
-    private List<CompletionItem> GatherCompletions(string prefix)
-    {
-        var context = new CompletionContext
+    private CompletionContext CompletionContextFor(string prefix) =>
+        new()
         {
             Prefix = prefix,
             Line = _caretLine,
@@ -230,6 +251,10 @@ public partial class CodeDisplay
             LineCount = _document.LineCount,
             GetLine = _document.GetLine,
         };
+
+    private List<CompletionItem> GatherCompletions(string prefix)
+    {
+        var context = CompletionContextFor(prefix);
         var byInsert = new Dictionary<string, CompletionItem>(StringComparer.Ordinal);
         foreach (var provider in _completionProviders)
         {
