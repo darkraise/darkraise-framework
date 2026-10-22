@@ -1,13 +1,18 @@
+using System.Diagnostics;
 using Darkraise.Git.Layout;
 
 namespace Darkraise.Git.Watching;
 
 // Raises Changed on a thread-pool thread; handlers marshal to their own thread and must not block on a
 // thread that is calling SuppressDuringWrite or Dispose (see ChangeDebouncer). A handler that throws is
-// ignored, because an exception on the timer thread would end the process.
+// traced and otherwise ignored, because an exception on the timer thread would end the process.
 public sealed class RepositoryWatcher : IDisposable
 {
     private const int BufferSize = 64 * 1024;
+
+    // ChangeDebouncer arms a Timer with up to one debounce interval, and Timer.Change refuses due times past
+    // about 49.7 days; int.MaxValue milliseconds stays inside that.
+    private static readonly TimeSpan MaxDebounce = TimeSpan.FromMilliseconds(int.MaxValue);
 
     private readonly object _gate = new();
     private readonly RepositoryLayout _layout;
@@ -29,6 +34,7 @@ public sealed class RepositoryWatcher : IDisposable
         _layout = layout;
         _options = options ?? new RepositoryWatcherOptions();
         ArgumentOutOfRangeException.ThrowIfLessThan(_options.Debounce, TimeSpan.Zero, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(_options.Debounce, MaxDebounce, nameof(options));
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(_options.PollingInterval, TimeSpan.Zero, nameof(options));
 
         Roots = RepositoryChangeClassifier.WatchRoots(layout);
@@ -176,9 +182,10 @@ public sealed class RepositoryWatcher : IDisposable
             {
                 ((EventHandler<RepositoryChangedEventArgs>)handler)(this, args);
             }
-            catch (Exception)
+            catch (Exception exception)
             {
                 // See the class comment: the watcher must outlive a failing handler.
+                Trace.TraceWarning($"RepositoryWatcher: a Changed handler threw: {exception}");
             }
         }
     }
