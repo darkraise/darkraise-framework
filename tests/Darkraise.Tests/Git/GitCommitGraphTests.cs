@@ -1,3 +1,4 @@
+using Darkraise.Git.Errors;
 using Darkraise.Git.Execution;
 using Darkraise.Git.Layout;
 using Darkraise.Git.Maintenance;
@@ -200,6 +201,16 @@ public sealed class GitCommitGraphTests : IDisposable
         Assert.False(await GitCommitGraph.ExistsAsync(_environment.Runner, layout));
         await _environment.GitAsync(repository, "config", "core.commitGraph", "true");
         Assert.True(await GitCommitGraph.ExistsAsync(_environment.Runner, layout));
+    }
+
+    [Fact]
+    public async Task A_core_commit_graph_value_git_cannot_read_is_an_error()
+    {
+        var repository = await RepositoryWithCommitsAsync();
+        var layout = await LayoutAsync(repository);
+        await _environment.GitAsync(repository, "config", "core.commitGraph", "sometimes");
+
+        await Assert.ThrowsAsync<GitCommandException>(() => GitCommitGraph.ExistsAsync(_environment.Runner, layout));
     }
 
     [Theory]
