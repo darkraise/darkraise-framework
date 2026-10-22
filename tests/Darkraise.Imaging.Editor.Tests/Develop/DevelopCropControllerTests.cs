@@ -135,4 +135,79 @@ public sealed class DevelopCropControllerTests
         tool.PaintOverlay(dc, new CanvasViewState(1.0, new PointD(0, 0)), 1.0);
         Assert.Equal(4, dc.Fills.Count(f => f.Color == new Color(0, 0, 0, 128)));
     }
+
+    [Fact]
+    public void AClickWithNoMove_BringsAFramePartlyOutsideIn()
+    {
+        var port = new FakeDevelopPort { Crop = new Darkraise.Imaging.Develop.DevelopCrop(0, new RectD(20, 100, 300, 200)) };
+        var model = new DevelopPanelViewModel(port);
+        model.CropMode = true;
+        var tool = new DevelopCropController(model, () => new CanvasViewState(1.0, new PointD(0, 0)));
+
+        tool.PointerDown(At(170, 200));
+        tool.PointerUp(At(170, 200));
+
+        Assert.True(CropFrameMath.FrameInside(model.OrientedSize, 0, model.Crop.Frame));
+    }
+
+    [Fact]
+    public void ARightButtonDrag_ChangesNothing()
+    {
+        var (tool, model, port) = Open();
+        var before = model.Crop;
+        int posts = port.CropPosts.Count;
+
+        tool.PointerDown(
+            new CanvasPointerEvent(new PointD(300, 300), new PointD(300, 300), PointerButton.Right, KeyModifiers.None, 1)
+        );
+        tool.PointerMove(At(320, 290));
+        tool.PointerUp(At(320, 290));
+
+        Assert.Equal(before, model.Crop);
+        Assert.Equal(posts, port.CropPosts.Count);
+    }
+
+    [Theory]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, true)]
+    public void AModifiedEnter_IsLeftToTheShell(bool ctrl, bool shift, bool alt)
+    {
+        var (tool, model, _) = Open();
+        Assert.False(tool.HandleKey(new KeyChord(0x0D, ctrl, shift, alt)));
+        Assert.True(model.CropMode);
+    }
+
+    [Fact]
+    public void ALockedSquare_KeepsItsRatio_WhenAnEdgeIsDragged()
+    {
+        var (tool, model, _) = Open();
+        model.CropAspectLocked = true;
+        model.CropAspect = CropAspect.Square;
+        Assert.Equal(new RectD(240, 250, 120, 120), model.Crop.Frame);
+
+        Drag(tool, new PointD(360, 310), new PointD(390, 310));
+
+        Assert.Equal(new RectD(240, 235, 150, 150), model.Crop.Frame);
+    }
+
+    [Fact]
+    public void TheLevelTool_DrawsItsLine_FromThePressToThePointer()
+    {
+        var (tool, model, _) = Open();
+        model.Straightening = true;
+        tool.PointerDown(At(100, 300));
+        tool.PointerMove(At(300, 320));
+        var view = new CanvasViewState(2.0, new PointD(10, 20));
+        var dc = new RecordingDrawingContext();
+
+        tool.PaintOverlay(dc, view, 1.0);
+
+        var from = CropFrameOverlay.ProjectPoint(new PointD(100, 300), view, 1.0);
+        var to = CropFrameOverlay.ProjectPoint(new PointD(300, 320), view, 1.0);
+        Assert.Contains(
+            dc.Lines,
+            l => l.X1 == (float)from.X && l.Y1 == (float)from.Y && l.X2 == (float)to.X && l.Y2 == (float)to.Y
+        );
+    }
 }

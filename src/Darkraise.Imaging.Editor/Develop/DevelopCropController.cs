@@ -109,8 +109,12 @@ public sealed class DevelopCropController(DevelopPanelViewModel model, Func<Canv
             model.Straightening = false;
             return;
         }
+        // A click that moved nothing still brings a frame hanging outside the photograph in.
         if (gesture is Gesture.Move or Gesture.Resize)
-            model.SetCrop(model.Crop.AngleDegrees, CropFrameMath.SnapInward(model.Crop.Frame));
+            model.SetCrop(
+                model.Crop.AngleDegrees,
+                CropFrameMath.SnapInward(CropFrameMath.ShrinkToFit(model.OrientedSize, model.Crop.AngleDegrees, model.Crop.Frame))
+            );
     }
 
     public string HintFor(KeyModifiers modifiers) => ToolHints.For(Id, modifiers);
