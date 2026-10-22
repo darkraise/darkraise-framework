@@ -210,7 +210,7 @@ public sealed class ObjectReadSession : IDisposable
                 if (_knownIndexes.Contains(indexPath) || _coveredIndexes.Contains(indexPath))
                     continue;
                 // An index whose pack is missing stays unknown, so a later rescan can still pick it up.
-                var pack = PackFile.TryOpen(indexPath);
+                var pack = PackFile.TryOpen(indexPath, _database.ReadPackIndex);
                 if (pack is null)
                     continue;
                 _knownIndexes.Add(indexPath);
@@ -249,7 +249,7 @@ public sealed class ObjectReadSession : IDisposable
         if (!_coveredPacks.TryGetValue(indexPath, out var pack))
         {
             // A null result is remembered too: a pack the index names but a repack deleted stays a miss here.
-            pack = PackFile.TryOpen(indexPath);
+            pack = PackFile.TryOpen(indexPath, _database.ReadPackIndex);
             _coveredPacks[indexPath] = pack;
             if (pack is not null)
             {
