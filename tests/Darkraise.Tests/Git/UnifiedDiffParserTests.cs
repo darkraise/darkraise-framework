@@ -320,6 +320,94 @@ public sealed class UnifiedDiffParserTests
         Assert.Equal(3, at[0].Hunks[0].Lines.Count);
     }
 
+    private static string Describe(FileDiff file) =>
+        $"{file.Kind} {file.OldPath}>{file.NewPath} {file.OldMode}>{file.NewMode} {file.Similarity} binary={file.IsBinary} "
+        + $"truncated={file.IsTruncated}: "
+        + string.Join(" | ", file.Hunks.Select(hunk => hunk.Header + " " + string.Join(",", hunk.Lines)));
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(7)]
+    [InlineData(64)]
+    public void Output_read_in_pieces_parses_like_the_whole(int pieceSize)
+    {
+        var output = Encoding.UTF8.GetBytes(
+            TypeChange(3, 2)
+                + AddedFile("big.txt", 20)
+                + AddedFile("small.txt", 3)
+                + "diff --git a/n.txt b/n.txt\nindex 1111111..2222222 100644\n--- a/n.txt\n+++ b/n.txt\n@@ -1 +1 @@\n"
+                + "-a\n\\ No newline at end of file\n+b\n\\ No newline at end of file"
+        );
+        var options = new DiffOptions { MaxLines = 10 };
+        var reader = new UnifiedDiffReader(options, stopAtLimit: false, 1252);
+
+        for (var start = 0; start < output.Length; start += pieceSize)
+            Assert.True(reader.Write(output.AsSpan(start, Math.Min(pieceSize, output.Length - start))));
+        var pieces = reader.Complete();
+
+        Assert.Equal(UnifiedDiffParser.Parse(output, options, 1252).Select(Describe), pieces.Select(Describe));
+        Assert.Equal(4, pieces.Count);
+        Assert.Equal((ChangeKind.TypeChanged, false), (pieces[0].Kind, pieces[0].IsTruncated));
+        Assert.True(pieces[1].IsTruncated);
+        Assert.Equal(new[] { Deleted(1, "a"), NoNewline(), Added(1, "b"), NoNewline() }, pieces[3].Hunks[0].Lines);
+    }
+
+    [Fact]
+    public void A_single_file_read_stops_once_its_output_passes_the_byte_limit()
+    {
+        var output = Encoding.UTF8.GetBytes(AddedFile("big.txt", 200));
+        var reader = new UnifiedDiffReader(new DiffOptions { MaxBytes = 300 }, stopAtLimit: true, 1252);
+
+        var accepted = 0;
+        while (reader.Write(output.AsSpan(accepted * 100, 100)))
+            accepted++;
+        var file = Assert.Single(reader.Complete());
+
+        Assert.Equal(3, accepted);
+        Assert.True(reader.IsStopped);
+        Assert.False(reader.Write("+more\n"u8));
+        Assert.Equal((ChangeKind.Added, "big.txt", true), (file.Kind, file.NewPath, file.IsTruncated));
+        Assert.Empty(file.Hunks);
+    }
+
+    [Fact]
+    public void A_single_file_read_counts_both_halves_of_a_type_change_and_stops_at_the_line_limit()
+    {
+        var fits = new UnifiedDiffReader(new DiffOptions { MaxLines = 10 }, stopAtLimit: true, 1252);
+        var over = new UnifiedDiffReader(new DiffOptions { MaxLines = 10 }, stopAtLimit: true, 1252);
+
+        Assert.True(fits.Write(Encoding.UTF8.GetBytes(TypeChange(5, 5))));
+        Assert.False(over.Write(Encoding.UTF8.GetBytes(TypeChange(6, 6))));
+
+        Assert.Equal((ChangeKind.TypeChanged, false, 2), Summary(Assert.Single(fits.Complete())));
+        Assert.Equal((ChangeKind.TypeChanged, true, 0), Summary(Assert.Single(over.Complete())));
+
+        static (ChangeKind, bool, int) Summary(FileDiff file) => (file.Kind, file.IsTruncated, file.Hunks.Count);
+    }
+
+    [Fact]
+    public void A_long_line_past_the_limits_is_not_kept()
+    {
+        var reader = new UnifiedDiffReader(new DiffOptions { MaxBytes = 1000 }, stopAtLimit: false, 1252);
+        Assert.True(
+            reader.Write(
+                "diff --git a/one.txt b/one.txt\nnew file mode 100644\nindex 0000000..1234567\n--- /dev/null\n+++ b/one.txt\n@@ -0,0 +1 @@\n+"u8
+            )
+        );
+        var piece = new byte[4096];
+        piece.AsSpan().Fill((byte)'x');
+
+        for (var i = 0; i < 256; i++)
+            Assert.True(reader.Write(piece));
+        var kept = reader.KeptBytesForTest;
+        Assert.True(reader.Write(Encoding.UTF8.GetBytes("\n" + AddedFile("small.txt", 3))));
+        var files = reader.Complete();
+
+        Assert.True(kept < 1000, $"kept {kept} bytes of a 1 MiB line");
+        Assert.Equal((true, false), (files[0].IsTruncated, files[1].IsTruncated));
+        Assert.Equal(3, files[1].Hunks[0].Lines.Count);
+    }
+
     [Fact]
     public void Content_that_is_not_utf8_is_decoded_with_the_fallback_code_page_per_file()
     {
