@@ -285,5 +285,125 @@ public sealed class GitDiffTests : IDisposable
         );
     }
 
+    private sealed class RecordingObserver : IGitRunObserver
+    {
+        public List<GitRunCompleted> Completed { get; } = [];
+
+        public void OnStarted(GitRunStarted run) { }
+
+        public void OnCompleted(GitRunCompleted run)
+        {
+            lock (Completed)
+                Completed.Add(run);
+        }
+    }
+
+    // A10: a 50 MB patch read with MaxBytes stops after one more chunk, comes back truncated, and git is killed.
+    [Fact]
+    public async Task A_patch_past_the_byte_limit_stops_git_one_chunk_later()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        var content = new byte[50 * 1024 * 1024];
+        for (var i = 0; i < content.Length; i++)
+            content[i] = i % 100 == 99 ? (byte)'\n' : (byte)'x';
+        await WriteAsync(repository, "huge.txt", content);
+        await _environment.GitAsync(repository, "add", "huge.txt");
+        await _environment.GitAsync(repository, "commit", "-q", "-m", "huge");
+        var (layout, commit) = await CommitAsync(repository);
+        var observer = new RecordingObserver();
+        var runner = new GitRunner(
+            _environment.Runner.Git,
+            new GitRunnerOptions { Isolation = _environment.Runner.Options.Isolation, Observer = observer }
+        );
+        var options = new DiffOptions { MaxLines = int.MaxValue, MaxBytes = 1_048_576 };
+        var runs = new List<GitRunResult>();
+        GitDiff.PatchRunForTest.Value = runs.Add;
+
+        var diff = await GitDiff
+            .ReadCommitFileAsync(runner, layout, commit, "huge.txt", options)
+            .WaitAsync(TimeSpan.FromSeconds(60));
+
+        Assert.NotNull(diff);
+        Assert.Equal((ChangeKind.Added, "huge.txt", true), (diff.Kind, diff.NewPath, diff.IsTruncated));
+        Assert.Empty(diff.Hunks);
+        var run = Assert.Single(runs);
+        Assert.True(run.IsTruncated);
+        Assert.InRange(run.StandardOutputBytesRead, options.MaxBytes + 1L, options.MaxBytes + (long)GitRunner.StreamChunkBytes);
+        var completed = Assert.Single(observer.Completed, item => item.OperationId == run.OperationId);
+        Assert.True(completed.Cancelled);
+        Assert.Null(completed.ExitCode);
+    }
+
+    [Fact]
+    public async Task A_work_tree_patch_past_the_line_limit_is_stopped_and_read_truncated()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "grow.txt", "", "empty");
+        await WriteAsync(
+            repository,
+            "grow.txt",
+            Encoding.UTF8.GetBytes(string.Concat(Enumerable.Range(1, 200_000).Select(i => $"{i}\n")))
+        );
+        var (layout, _) = await CommitAsync(repository);
+        var runs = new List<GitRunResult>();
+        GitDiff.PatchRunForTest.Value = runs.Add;
+
+        var diff = await GitDiff.ReadWorkTreeAsync(
+            _environment.Runner,
+            layout,
+            "grow.txt",
+            false,
+            new DiffOptions { MaxLines = 100 }
+        );
+
+        Assert.NotNull(diff);
+        Assert.Equal((ChangeKind.Modified, "grow.txt", true), (diff.Kind, diff.NewPath, diff.IsTruncated));
+        Assert.Empty(diff.Hunks);
+        Assert.True(Assert.Single(runs).IsTruncated);
+    }
+
+    // The first half of a type change (the old file's deletion) spans several chunks and passes the limit, so git is
+    // stopped before it writes the symlink half; the change from the name-status listing still names the kind.
+    [Fact]
+    public async Task A_type_change_stopped_in_its_first_half_keeps_its_kind_and_paths()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(
+            repository,
+            "f.txt",
+            string.Concat(Enumerable.Range(1, 100_000).Select(i => $"line {i}\n")),
+            "file"
+        );
+        var hash = await _environment.Runner.RunAsync(
+            new GitInvocation(repository, ["hash-object", "-w", "--stdin"])
+            {
+                IsRead = false,
+                StandardInput = "target"u8.ToArray(),
+            }
+        );
+        await _environment.GitAsync(repository, "rm", "-q", "--cached", "f.txt");
+        await _environment.GitAsync(repository, "update-index", "--add", "--cacheinfo", $"120000,{hash.OutputText.Trim()},f.txt");
+        await _environment.GitAsync(repository, "commit", "-q", "-m", "symlink");
+        var (layout, commit) = await CommitAsync(repository);
+        var runs = new List<GitRunResult>();
+        GitDiff.PatchRunForTest.Value = runs.Add;
+
+        var diff = await GitDiff.ReadCommitFileAsync(
+            _environment.Runner,
+            layout,
+            commit,
+            "f.txt",
+            new DiffOptions { MaxLines = 50_000 }
+        );
+
+        Assert.NotNull(diff);
+        Assert.Equal((ChangeKind.TypeChanged, "f.txt", "f.txt", true), (diff.Kind, diff.OldPath, diff.NewPath, diff.IsTruncated));
+        Assert.Empty(diff.Hunks);
+        var run = Assert.Single(runs);
+        Assert.True(run.IsTruncated);
+        Assert.True(run.StandardOutputBytesRead > GitRunner.StreamChunkBytes, $"read {run.StandardOutputBytesRead} bytes");
+        Assert.True(run.StandardOutputBytesRead < 1_000_000, $"read {run.StandardOutputBytesRead} bytes");
+    }
+
     public void Dispose() => _environment.Dispose();
 }
