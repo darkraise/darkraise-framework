@@ -162,7 +162,7 @@ internal static class CanvasReanchor
         var common = ShiftMask(node.Common, dx, dy);
         switch (node)
         {
-            case RasterLayer r when fillTargetId is { } id && id == r.Id:
+            case RasterLayer r when fillTargetId is { } id && id == r.Id && Exposes(r, dx, dy, newCanvas):
                 return ExtendAndFill(r, common, dx, dy, newCanvas, extensionColor!.Value, ctx);
             case RasterLayer r:
                 return new RasterLayer(common, r.Surface, new PointI(r.Offset.X + dx, r.Offset.Y + dy));
@@ -175,6 +175,11 @@ internal static class CanvasReanchor
                 return node.WithCommon(common);
         }
     }
+
+    // A shrink exposes nothing for the fill to cover, so the layer shifts like any other and keeps its surface: pixels
+    // Develop wrote stay Develop's, and its next bake does not warn that it discarded edits.
+    private static bool Exposes(RasterLayer r, int dx, int dy, SizeI newCanvas) =>
+        dx > 0 || dy > 0 || dx + r.Surface.Size.Width < newCanvas.Width || dy + r.Surface.Size.Height < newCanvas.Height;
 
     // Position-only change: no ContentVersion bump (mirrors the Move tool's offset-only fast path — the
     // per-layer content/thumbnail caches key on pixel content, which nothing here touches).

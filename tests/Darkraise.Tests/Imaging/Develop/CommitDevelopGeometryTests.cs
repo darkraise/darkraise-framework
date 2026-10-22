@@ -168,4 +168,23 @@ public sealed class CommitDevelopGeometryTests
         var (_, result) = await PreviewThenBakeAsync(h, ParametersFor("plain"));
         Assert.True(result.Succeeded, result.Failure?.Message ?? "re-entry did not repair it");
     }
+
+    [Fact]
+    public async Task ACanvasSizeShrinkWithAFillColour_KeepsDevelopsPixels_SoTheBakeDoesNotWarn()
+    {
+        using var h = DevelopTestHarness.TexturedDocument(512, 384);
+        await h.CommitDevelopAsync(DevelopParameters.Defaults);
+        var developed = ((RasterLayer)h.Document.CurrentRevision.Root.Children[0]).Surface;
+        var resized = await h.Document.ExecuteAsync(
+            new ResizeCanvasCommand(new SizeI(400, 300), CanvasAnchor.Center, new ColorRgba(255, 255, 255, 255)),
+            ct: Ct
+        );
+        Assert.True(resized.Succeeded, resized.Failure?.Message ?? "the canvas was not resized");
+        Assert.Same(developed, ((RasterLayer)h.Document.CurrentRevision.Root.Children[0]).Surface);
+
+        var (_, result) = await PreviewThenBakeAsync(h, ParametersFor("plain"));
+
+        Assert.True(result.Succeeded, result.Failure?.Message ?? "the bake was refused");
+        Assert.DoesNotContain(result.Warnings, w => w.Code == DevelopWarning.BaseLayerEditsDiscarded);
+    }
 }
