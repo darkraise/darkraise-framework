@@ -163,7 +163,11 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         get => _activeTool;
         set
         {
+            if (_activeTool?.Options is { } previous)
+                previous.PropertyChanged -= OnCursorInputChanged;
             _activeTool = value;
+            if (_activeTool?.Options is { } current)
+                current.PropertyChanged += OnCursorInputChanged;
             HintInputsChanged?.Invoke(this, EventArgs.Empty);
         }
     }
@@ -192,6 +196,29 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     }
 
     private IToolController? _activeGesture;
+
+    /// <summary>
+    /// The selection tools' shared mode (FR-SEL-04). The canvas listens so a strip-mode change re-badges the
+    /// cursor with the pointer still. Null for a canvas with no selection tools. The workspace clears it on
+    /// teardown: the mode belongs to the session and would otherwise keep this canvas alive.
+    /// </summary>
+    public SelectionModeState? SelectionModes
+    {
+        get => _selectionModes;
+        set
+        {
+            if (_selectionModes is not null)
+                _selectionModes.PropertyChanged -= OnCursorInputChanged;
+            _selectionModes = value;
+            if (_selectionModes is not null)
+                _selectionModes.PropertyChanged += OnCursorInputChanged;
+            RefreshCursor();
+        }
+    }
+
+    private SelectionModeState? _selectionModes;
+
+    private void OnCursorInputChanged(object? sender, PropertyChangedEventArgs e) => RefreshCursor();
 
     /// <summary>
     /// Asked before a press reaches the driving tool; true refuses the whole gesture, so the tool sees none
@@ -589,38 +616,51 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         RefreshCursor();
     }
 
+    /// <summary>Where the canvas's glyph cursors come from. Replaced in tests with a cache whose builder records.</summary>
+    internal ToolCursorCache CursorCache { get; set; } = ToolCursorCache.Shared;
+
+    /// <summary>Replaces <see cref="Control.ApplyCursorNow"/> in tests, which have no window to apply a cursor to.</summary>
+    internal Action? ApplyCursorNowForTest { get; set; }
+
     /// <summary>
-    /// Re-reads the reducer's latches and shows the matching cursor. Called after anything that can
-    /// change them, including the command-driven half of the Space latch, which this control never sees.
-    /// The pan cursor takes priority over the active tool's: a pan gesture is not tool use, and a middle
-    /// or Space drag with a tool set must still read as panning.
+    /// Re-reads the reducer's latches and the driving tool, and shows the matching cursor. Called after anything
+    /// that can change them, including the command-driven half of the Space latch, which this control never sees.
+    /// The pan cursor takes priority over the active tool's: a pan gesture is not tool use, and a middle or Space
+    /// drag with a tool set must still read as panning. A changed cursor is applied at once rather than at the
+    /// next mouse message, because a modifier key changes it with the pointer still.
     /// </summary>
     public void RefreshCursor()
     {
-        if (_input.SpaceHeld || _input.IsPanning)
-        {
-            CustomCursor = null;
-            Cursor = CursorType.Hand;
+        var (custom, stock) = ResolveCursor();
+        if (ReferenceEquals(custom, CustomCursor) && stock == Cursor)
             return;
-        }
-
-        if (_dividerDragging || _dividerHover)
-        {
-            CustomCursor = null;
-            Cursor = CursorType.SizeWE;
-            return;
-        }
-
-        if (Driver is { } tool)
-        {
-            CustomCursor = tool.Cursor;
-            Cursor = tool.SystemCursor;
-            return;
-        }
-
-        CustomCursor = null;
-        Cursor = CursorType.Arrow;
+        CustomCursor = custom;
+        Cursor = stock;
+        if (ApplyCursorNowForTest is { } apply)
+            apply();
+        else
+            ApplyCursorNow();
     }
+
+    private (CustomCursor? Custom, CursorType Stock) ResolveCursor()
+    {
+        if (_input.SpaceHeld || _input.IsPanning)
+            return (Built(_input.IsPanning ? ToolCursors.HandGrab : ToolCursors.Hand), CursorType.Hand);
+        if (_dividerDragging || _dividerHover)
+            return (null, CursorType.SizeWE);
+        if (Driver is not { } tool)
+            return (null, CursorType.Arrow);
+        if (tool.CursorFor(CursorModifiers(), CurrentView, DpiScale) is { } described && Built(described) is { } built)
+            return (built, tool.SystemCursor);
+        return (tool.Cursor, tool.SystemCursor);
+    }
+
+    private CustomCursor? Built(ToolCursor cursor) =>
+        CursorCache.Get(cursor, Darkraise.Win32UI.Controls.CustomCursor.SystemSize(DpiScale));
+
+    // Live whenever the pointer is over the canvas, whatever holds focus: a press reads Modifiers.Current too,
+    // so the cursor shows what the click will do. HeldModifiers reads none while focus is elsewhere.
+    private KeyModifiers CursorModifiers() => _pointer is not null ? ModifierProbe() : HeldModifiers;
 
     // The framework declares these hooks protected internal, which across an assembly boundary an
     // override may only narrow to protected (CS0507) — so they cannot be driven from the test project
@@ -647,6 +687,8 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     protected override void OnGotFocus() => HandleGotFocus();
 
     protected override void OnMouseLeave() => HandleMouseLeave();
+
+    protected override void OnModifierKeysChanged() => HandleModifierKeysChanged();
 
     internal void HandleMouseDown(MouseButton button, int x, int y)
     {
@@ -847,6 +889,13 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         return true;
     }
 
+    /// <summary>The window says Shift, Ctrl or Alt went down or up with the pointer over this canvas.</summary>
+    internal void HandleModifierKeysChanged()
+    {
+        RefreshHeldModifiers();
+        RefreshCursor();
+    }
+
     internal void HandleMouseLeave()
     {
         _dividerHover = false;
@@ -1038,6 +1087,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
             return;
         HeldModifiers = held;
         HintInputsChanged?.Invoke(this, EventArgs.Empty);
+        RefreshCursor();
     }
 
     /// <summary>
@@ -1347,6 +1397,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         ViewChanged?.Invoke(this, EventArgs.Empty);
         if (_hoverLocal is { } p)
             SetHover(workspace.View.ScreenToDocument(PhysicalAt(p.X, p.Y)));
+        RefreshCursor(); // a painting tool's tip clamp depends on the scale, which a zoom changes with the pointer still
     }
 
     private void ZoomAboutCentre(Func<CanvasViewState, CanvasViewState> zoom)

@@ -80,6 +80,9 @@ public sealed class CropToolController : IToolController, IDisposable
     public ToolId Id { get; }
     public CustomCursor? Cursor => null;
     public CursorType SystemCursor => CursorType.Cross;
+
+    public ToolCursor? CursorFor(KeyModifiers modifiers, CanvasViewState view, double dpiScale) => ToolCursors.Crop;
+
     public ToolOptionsViewModel? Options => _options;
 
     /// <summary>The crop rectangle in document coordinates, or null when no document is open.</summary>

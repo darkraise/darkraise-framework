@@ -374,8 +374,8 @@ secrets.json
 credentials.json
 *.key
 *.pem
-.superpowers/
-docs/superpowers/
+.dforge/
+docs/dforge/
 
 # Git worktrees for isolated task execution
 .worktrees/
