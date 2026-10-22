@@ -122,7 +122,19 @@ public sealed class GitDiffTests : IDisposable
         var (layout, commit) = await CommitAsync(await BuildChangesAsync());
 
         Assert.Null(await GitDiff.ReadCommitFileAsync(_environment.Runner, layout, commit, "nonexistent.txt", Defaults));
-        Assert.Null(await GitDiff.ReadCommitFileAsync(_environment.Runner, layout, commit, "big.txt", Defaults));
+        Assert.Null(await GitDiff.ReadCommitFileAsync(_environment.Runner, layout, commit, "a/new.txt", Defaults));
+    }
+
+    [Fact]
+    public async Task A_single_file_diff_finds_a_rename_by_its_old_path()
+    {
+        var (layout, commit) = await CommitAsync(await BuildChangesAsync());
+
+        var renamed = await GitDiff.ReadCommitFileAsync(_environment.Runner, layout, commit, "big.txt", Defaults);
+
+        Assert.NotNull(renamed);
+        Assert.Equal((ChangeKind.Renamed, "big.txt", "moved.txt"), (renamed.Kind, renamed.OldPath, renamed.NewPath));
+        Assert.Contains(new DiffLine(DiffLineKind.Added, null, 15, "fifteen"), Assert.Single(renamed.Hunks).Lines);
     }
 
     [Fact]
