@@ -173,6 +173,22 @@ public sealed class RepositoryWatcherTests : IDisposable
     }
 
     [Fact]
+    public async Task A_terminal_watcher_error_restarts_that_root_and_asks_for_one_full_refresh()
+    {
+        var repository = await RepositoryAsync();
+        var (watcher, events) = Start(await LayoutAsync(repository));
+
+        watcher.TerminalErrorForTest(watcher.Roots[0]);
+        var afterError = await events.CollectAsync(TimeSpan.FromSeconds(1));
+        var reportsAfterError = events.Count;
+        await File.WriteAllTextAsync(Path.Combine(repository, "a.txt"), "edited\n");
+        var afterEdit = await events.WaitForAsync(RepositoryChangeKind.WorkingTree);
+
+        Assert.Equal((RepositoryChangeKind.Full, 1), (afterError, reportsAfterError));
+        Assert.True(afterEdit.HasFlag(RepositoryChangeKind.WorkingTree), afterEdit.ToString());
+    }
+
+    [Fact]
     public async Task A_linked_worktree_watches_its_work_tree_and_the_shared_git_dir()
     {
         var repository = await RepositoryAsync();
