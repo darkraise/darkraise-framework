@@ -13,6 +13,12 @@ public sealed class HandToolController : IToolController
     public ToolId Id => ToolId.Hand;
     public CustomCursor? Cursor => null;
     public CursorType SystemCursor => CursorType.Hand;
+
+    public bool IsDragging => _dragAnchor is not null;
+
+    public ToolCursor? CursorFor(KeyModifiers modifiers, CanvasViewState view, double dpiScale) =>
+        IsDragging ? ToolCursors.HandGrab : ToolCursors.Hand;
+
     public ToolOptionsViewModel? Options => null;
 
     public int ActivateCount { get; private set; }

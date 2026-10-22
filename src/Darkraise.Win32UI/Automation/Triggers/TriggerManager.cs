@@ -53,6 +53,9 @@ public sealed class TriggerManager : IDisposable
     nint _displayWindow;
     long _nextReinstall;
     int _hookInstallCount;
+    volatile bool _disabled;
+    int _pauses;
+    KeyCode? _swallowedEnding; // hook thread only
 
     const string DisplayWindowClass = "Darkraise.TriggerManager";
     static readonly NativeMethods.WndProc DisplayWindowProc = OnDisplayWindowMessage;
@@ -64,7 +67,16 @@ public sealed class TriggerManager : IDisposable
     readonly object _typedCharsLock = new();
 
     /// <summary>Whether triggers are globally disabled.</summary>
-    public bool Disabled { get; set; }
+    public bool Disabled
+    {
+        get => _disabled;
+        set
+        {
+            if (value)
+                Interlocked.Increment(ref _pauses);
+            _disabled = value;
+        }
+    }
 
     public TriggerManager()
         : this(new TriggerOptions()) { }
@@ -557,6 +569,12 @@ public sealed class TriggerManager : IDisposable
 
     internal bool OnKeyboardEvent(KeyboardHookData data)
     {
+        // An ending key's down was swallowed, so its up goes the same way, even if triggers were paused in between.
+        var swallowed = _swallowedEnding == data.Key;
+        if (swallowed)
+            _swallowedEnding = null;
+        if (swallowed && data.IsKeyUp)
+            return true;
         if (Disabled)
             return false;
         bool blocked = false;
@@ -600,7 +618,12 @@ public sealed class TriggerManager : IDisposable
             && (_environment.Modifiers() & (ModifierKeys.Ctrl | ModifierKeys.Alt | ModifierKeys.Win)) == 0
             && MatchAutotext(autotextSnapshot, ending: true) is { } ended
         )
-            return blocked || (ended.Flags & AutotextOptions.DontErase) == 0;
+        {
+            if ((ended.Flags & AutotextOptions.DontErase) != 0)
+                return blocked;
+            _swallowedEnding = data.Key;
+            return true;
+        }
 
         var typedChar = _environment.TypedChar(data);
         if (typedChar.HasValue)
@@ -737,6 +760,13 @@ public sealed class TriggerManager : IDisposable
             trigger.FiredThisVisit = false;
             return;
         }
+        var pauses = Volatile.Read(ref _pauses);
+        if (trigger.VisitPauses != pauses)
+        {
+            trigger.VisitStart = null;
+            trigger.FiredThisVisit = false;
+            trigger.VisitPauses = pauses;
+        }
         trigger.VisitStart ??= now;
         if (trigger.Dwell <= TimeSpan.Zero && !trigger.FiredThisVisit)
             FireEdge(trigger);
@@ -761,6 +791,11 @@ public sealed class TriggerManager : IDisposable
             if (disabled)
             {
                 // No move is tracked while disabled, so the visit could never end; forget it rather than wake for it.
+                trigger.VisitStart = null;
+                trigger.FiredThisVisit = false;
+            }
+            else if (trigger.VisitPauses != Volatile.Read(ref _pauses))
+            {
                 trigger.VisitStart = null;
                 trigger.FiredThisVisit = false;
             }

@@ -24,6 +24,7 @@ public sealed class MoveToolController(ToolId id, MoveOptionsViewModel options, 
 
     private ToolContext? _context;
     private IGestureHandle? _gesture;
+    private bool _duplicateFirst;
     private PointD _anchor;
     private Task? _pendingCommit;
 
@@ -33,6 +34,11 @@ public sealed class MoveToolController(ToolId id, MoveOptionsViewModel options, 
     public ToolId Id => id;
     public CustomCursor? Cursor => null;
     public CursorType SystemCursor => CursorType.Arrow;
+
+    public ToolCursor? CursorFor(KeyModifiers modifiers, CanvasViewState view, double dpiScale) =>
+        (_gesture is not null ? _duplicateFirst : (modifiers & KeyModifiers.Alt) != 0)
+            ? ToolCursors.MoveDuplicate
+            : ToolCursors.Move;
 
     /// <summary>FR-XFRM-09's auto-select-topmost toggle, rendered by <c>ToolOptionsBarView</c>.</summary>
     public ToolOptionsViewModel? Options => options;
@@ -100,6 +106,7 @@ public sealed class MoveToolController(ToolId id, MoveOptionsViewModel options, 
             return;
         }
         _gesture = start.Handle;
+        _duplicateFirst = (e.Modifiers & KeyModifiers.Alt) != 0;
         _anchor = e.Document;
         _moved = null;
     }

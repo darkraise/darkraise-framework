@@ -33,6 +33,13 @@ public sealed class MarqueeToolController(
     public ToolId Id => id;
     public CustomCursor? Cursor => null;
     public CursorType SystemCursor => CursorType.Cross;
+
+    public ToolCursor? CursorFor(KeyModifiers modifiers, CanvasViewState view, double dpiScale) =>
+        ToolCursors.ForSelection(
+            ToolCursors.Cross,
+            _anchor is not null ? modes.Latched : SelectionModeState.Resolve(modes.Mode, modifiers)
+        );
+
     public ToolOptionsViewModel? Options => rounded;
 
     /// <summary>

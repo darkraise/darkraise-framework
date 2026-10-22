@@ -1,6 +1,6 @@
 # Closeout plan 7: banded interlaced PNG decode Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: the skill the **Execution:** line names — dr-superpowers:subagent-driven-development for `subagent`, dr-superpowers:executing-plans for `inline`. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: the skill the **Execution:** line names — dforge:subagent-driven-development for `subagent`, dforge:executing-plans for `inline`. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Resolve Part G of the framework closeout (spec section 10.2, cross-platform row 48, triage XP-48): the engine's interlaced PNG decode keeps only the even rows in memory and streams the odd rows in 256-row bands through `IRasterSink.WriteRows`, so its largest buffer is about half the image instead of all of it, and write the outcome into the registers.
 
@@ -12,7 +12,7 @@
 
 **Execution:** subagent — `claude --model sonnet --effort high` — the repo's standing rule (`CLAUDE.md`, "Plans are executed subagent-driven") and spec section 13 execute every closeout plan subagent-driven; neither of the two tasks is heavy.
 
-**Plan review:** 2026-10-19 — dr-superpowers:judge-opus — executability 18 / coherence 19 / coverage 19 / assumptions 17 (round 1)
+**Plan review:** 2026-10-19 — dforge:judge-opus — executability 18 / coherence 19 / coverage 19 / assumptions 17 (round 1)
 
 **Parallelism:** sequential — the spec's execution strategy is sequential: `tools/test.sh` kills every darkraise process started since its run began and shuts the build servers down (`tools/lib.sh`), and Task 2 reads Task 1's commit.
 
@@ -80,7 +80,7 @@
 
 **Triage:** `XP-48`
 
-**Implementer:** dr-superpowers:impl-sonnet-medium
+**Implementer:** dforge:impl-sonnet-medium
 **Evaluation:** files 1 - spec 0 - coupling 0 - risk 2 = 3
 **Approach:** inline - skip 3: owner call OC-14 chose the even-row buffer and the streamed pass 7; the buffer seam follows the repository's internal static ForTest hook (skip 2)
 
@@ -300,7 +300,7 @@ git commit -m "perf(png): decode interlaced PNGs in bands"
 
 **Triage:** none (register close-out for Part G: spec section 13; closeout register row 7, cross-platform register row 48)
 
-**Implementer:** dr-superpowers:impl-sonnet-low
+**Implementer:** dforge:impl-sonnet-low
 **Evaluation:** files 1 - spec 0 - coupling 1 - risk 0 = 2
 
 How the commit is found: the script reads this plan file (the one file under `docs/superpowers/plans/` whose first line starts `# Closeout plan 7`), takes each task's `**Triage:**` line and its `git commit -m "<subject>"` line, and looks the subject up in `git log --format='%h %s' master..HEAD`. XP-48 is then matched to the commit of the task whose `**Triage:**` line names it. Before it writes anything, it checks that XP-48 has a commit, and stops if it has none.
