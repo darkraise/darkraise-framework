@@ -93,6 +93,9 @@ public sealed class DstApiIndex
     /// <summary>Whether this index or its base defines component <paramref name="name"/>.</summary>
     public bool HasComponent(string name) => FindComponent(name) is not null;
 
+    /// <summary>Whether the player's shape was derived (from prefabs/player_common's factory), here or in a base.</summary>
+    public bool HasPlayer => FindPlayer() is not null;
+
     internal bool HasPrefab(string name) => FindPrefab(name) is not null;
 
     internal Dictionary<string, DstClassInfo> Components { get; } = new(StringComparer.Ordinal);
