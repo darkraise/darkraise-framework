@@ -298,12 +298,13 @@ public sealed class GitDiffTests : IDisposable
         }
     }
 
-    // A10: a 50 MB patch read with MaxBytes stops after one more chunk, comes back truncated, and git is killed.
+    // A patch four times MaxBytes, read with MaxBytes, stops after one more chunk, comes back truncated, and git is
+    // killed. The acceptance tests read a 50 MB work-tree patch the same way.
     [Fact]
     public async Task A_patch_past_the_byte_limit_stops_git_one_chunk_later()
     {
         var repository = await _environment.InitRepositoryAsync("repo");
-        var content = new byte[50 * 1024 * 1024];
+        var content = new byte[4 * 1024 * 1024];
         for (var i = 0; i < content.Length; i++)
             content[i] = i % 100 == 99 ? (byte)'\n' : (byte)'x';
         await WriteAsync(repository, "huge.txt", content);
@@ -398,6 +399,8 @@ public sealed class GitDiffTests : IDisposable
 
         Assert.NotNull(diff);
         Assert.Equal((ChangeKind.TypeChanged, "f.txt", "f.txt", true), (diff.Kind, diff.OldPath, diff.NewPath, diff.IsTruncated));
+        // Only the deletion half was read, so the new mode is unknown.
+        Assert.Equal(("100644", (string?)null), (diff.OldMode, diff.NewMode));
         Assert.Empty(diff.Hunks);
         var run = Assert.Single(runs);
         Assert.True(run.IsTruncated);
