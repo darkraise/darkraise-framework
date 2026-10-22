@@ -166,5 +166,33 @@ public sealed class GitSigningTests : IDisposable
         );
     }
 
+    [Theory]
+    [InlineData(39)]
+    [InlineData(41)]
+    [InlineData(64)]
+    public async Task An_id_that_is_not_the_repositorys_full_length_is_refused(int length)
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        var layout = await LayoutAsync(repository);
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            GitSigning.ReadAsync(_environment.Runner, layout, [new string('a', length)])
+        );
+    }
+
+    [Fact]
+    public async Task A_sha256_repository_takes_full_length_ids_only()
+    {
+        var repository = await _environment.InitRepositoryAsync("sha256", "--object-format=sha256");
+        var sha = await _environment.CommitFileAsync(repository, "a.txt", "a\n", "first");
+        var layout = await LayoutAsync(repository);
+        Assert.Equal(64, sha.Length);
+
+        var signatures = await GitSigning.ReadAsync(_environment.Runner, layout, [sha]);
+
+        Assert.Equal(SignatureStatus.None, Assert.Single(signatures).Value.Status);
+        await Assert.ThrowsAsync<ArgumentException>(() => GitSigning.ReadAsync(_environment.Runner, layout, [sha[..40]]));
+    }
+
     public void Dispose() => _environment.Dispose();
 }
