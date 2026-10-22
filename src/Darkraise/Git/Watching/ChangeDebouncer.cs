@@ -14,25 +14,37 @@ internal sealed class ChangeDebouncer : IDisposable
 {
     internal const int MaxDelayFactor = 10;
 
+    // Below RepositoryWatcherOptions' default debounce, so with the defaults the write's Full is still pending
+    // when the window closes.
+    internal static readonly TimeSpan DefaultGraceWindow = TimeSpan.FromMilliseconds(250);
+
     private readonly object _gate = new();
     private readonly object _dispatch = new();
     private readonly TimeSpan _debounce;
     private readonly TimeSpan _maxDelay;
+    private readonly TimeSpan _graceWindow;
     private readonly Action<RepositoryChangeKind> _report;
     private readonly Timer _timer;
     private RepositoryChangeKind _pending;
+    private RepositoryChangeKind _suppressedKinds;
+    private RepositoryChangeKind _graceKinds;
     private long _firstChange;
     private long _lastChange;
+    private long _graceStart;
+    private bool _graceOpen;
     private int _suppressions;
     private bool _disposed;
 
-    public ChangeDebouncer(TimeSpan debounce, Action<RepositoryChangeKind> report)
+    public ChangeDebouncer(TimeSpan debounce, Action<RepositoryChangeKind> report, TimeSpan? graceWindow = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(debounce, TimeSpan.Zero);
         ArgumentNullException.ThrowIfNull(report);
+        var grace = graceWindow ?? DefaultGraceWindow;
+        ArgumentOutOfRangeException.ThrowIfLessThan(grace, TimeSpan.Zero, nameof(graceWindow));
 
         _debounce = debounce;
         _maxDelay = debounce * MaxDelayFactor;
+        _graceWindow = grace;
         _report = report;
         _timer = new Timer(static state => ((ChangeDebouncer)state!).OnTimer(), this, Timeout.Infinite, Timeout.Infinite);
     }
@@ -43,13 +55,22 @@ internal sealed class ChangeDebouncer : IDisposable
             return;
         lock (_gate)
         {
-            if (_disposed || _suppressions > 0)
+            if (_disposed)
+                return;
+            if (_suppressions > 0)
+            {
+                _suppressedKinds |= kinds;
+                return;
+            }
+            if (IsLateEcho(kinds))
                 return;
             Accumulate(kinds);
         }
     }
 
-    // Changes are dropped until every suppression is disposed; then one Full change is reported.
+    // Changes are dropped until every suppression is disposed; then one Full change is reported. For the grace
+    // window after that, a change made only of kinds dropped meanwhile is taken for a late notice of the write
+    // and folds into that Full; an outside edit of such a kind folds too, by design.
     public IDisposable Suppress()
     {
         lock (_dispatch)
@@ -57,7 +78,11 @@ internal sealed class ChangeDebouncer : IDisposable
             lock (_gate)
             {
                 ObjectDisposedException.ThrowIf(_disposed, this);
-                _suppressions++;
+                if (_suppressions++ == 0)
+                {
+                    _suppressedKinds = RepositoryChangeKind.None;
+                    _graceOpen = false;
+                }
                 _pending = RepositoryChangeKind.None;
                 _timer.Change(Timeout.Infinite, Timeout.Infinite);
             }
@@ -87,9 +112,16 @@ internal sealed class ChangeDebouncer : IDisposable
             _suppressions--;
             if (_disposed || _suppressions > 0)
                 return;
+            _graceKinds = _suppressedKinds;
+            _graceStart = Stopwatch.GetTimestamp();
+            _graceOpen = true;
             Accumulate(RepositoryChangeKind.Full);
         }
     }
+
+    // Called under _gate.
+    private bool IsLateEcho(RepositoryChangeKind kinds) =>
+        _graceOpen && Stopwatch.GetElapsedTime(_graceStart) < _graceWindow && (kinds & ~_graceKinds) == RepositoryChangeKind.None;
 
     // Called under _gate.
     private void Accumulate(RepositoryChangeKind kinds)
