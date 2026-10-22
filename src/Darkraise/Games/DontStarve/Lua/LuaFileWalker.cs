@@ -68,7 +68,15 @@ internal sealed class LuaFileWalker
     {
         var main = _frame.Function;
         _scope = new Scope(null);
-        WalkBlock(chunk.Body, newScope: false);
+        var topLevel = new List<TopLevelMark>();
+        if (_keepScopes)
+            topLevel.Add(TopLevelMark.Take(0, 0, _scope));
+        foreach (var statement in chunk.Body.Statements)
+        {
+            WalkStatement(statement);
+            if (_keepScopes)
+                topLevel.Add(TopLevelMark.Take(statement.EndLine, statement.EndColumn, _scope));
+        }
         HarvestKeyTables();
         return new LuaFileAnalysis(
             _modulePath,
@@ -80,7 +88,8 @@ internal sealed class LuaFileWalker
             _globals,
             _classes,
             _callSites,
-            _harvest
+            _harvest,
+            topLevel
         );
     }
 

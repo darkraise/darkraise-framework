@@ -52,57 +52,104 @@ internal sealed class CaretScope
     public Dictionary<string, LuaValue> Visible { get; } = new(StringComparer.Ordinal);
 }
 
+/// <summary>
+/// The bounded pass behind every completion, the only analysis on the UI thread: it re-reads only the text between a
+/// point the background analysis vouches for and the caret. That point is the body of the innermost enclosing function
+/// whose header the edits left in place, else the end of the last top-level statement they left in place. Before the
+/// first background analysis lands it is the nearest earlier line that starts a statement in column 0, and what came
+/// before that line stays unseen until the analysis lands. No path re-reads the whole file.
+/// </summary>
 internal static class LuaCaretAnalyzer
 {
+    private static readonly LuaFileAnalysis NoAnalysis = LuaAnalyzer.Analyze("", "");
+
     public static CaretScope Analyze(DstEditorRequest request, out double milliseconds)
     {
         var clock = Stopwatch.StartNew();
-        var analysis = request.Analysis is { Lines.Length: > 0 } stale ? stale : Reanalyze(request);
-        var map = new LuaLineMap(analysis.Lines, request.LineCount, request.GetLine);
-        var enclosing = Enclosing(analysis, map.ToStale(request.Line));
-        int? start = enclosing is null ? 0 : map.ToCurrent(enclosing.BodyLine);
-        if (start is null)
-        {
-            // The function's own header was edited: nothing stale can be trusted for it.
-            analysis = Reanalyze(request);
-            enclosing = Enclosing(analysis, request.Line);
-            start = enclosing?.BodyLine ?? 0;
-        }
-        int bodyColumn = enclosing?.BodyColumn ?? 0;
-        var chunk = LuaParser.Parse(Snippet(request, start.Value, bodyColumn), start.Value, bodyColumn);
-        var walker = new LuaFileWalker(analysis.ModulePath, chunk.Comments, keepScopes: true);
-        var mark = walker.RunProbe(chunk, InitialScope(enclosing));
+        var scope = request.Analysis is { Lines.Length: > 0 } stale ? FromStale(request, stale) : WithoutAnalysis(request);
         milliseconds = clock.Elapsed.TotalMilliseconds;
-        return new CaretScope(mark, analysis, enclosing);
+        return scope;
     }
 
-    private static LuaFileAnalysis Reanalyze(DstEditorRequest request)
+    private static CaretScope FromStale(DstEditorRequest request, LuaFileAnalysis stale)
     {
-        var text = new StringBuilder();
-        for (int line = 0; line < request.LineCount; line++)
+        var map = new LuaLineMap(stale.Lines, request.LineCount, request.GetLine);
+        if (Enclosing(stale, map, map.ToStale(request.Line)) is (FunctionValue enclosing, int start))
+            return Probe(request, stale, start, enclosing.BodyColumn, InitialScope(enclosing), enclosing);
+        for (int i = stale.TopLevel.Count - 1; i >= 0; i--)
         {
-            if (line > 0)
-                text.Append('\n');
-            text.Append(request.GetLine(line));
+            var mark = stale.TopLevel[i];
+            if (map.ToCurrent(mark.Line) is int line && line < request.Line)
+                return Probe(request, stale, line, mark.Column, mark.Restore(), null);
         }
-        return LuaAnalyzer.Analyze(text.ToString(), request.Analysis?.ModulePath ?? "");
+        return Probe(request, stale, 0, 0, new Scope(null), null);
     }
 
-    private static FunctionValue? Enclosing(LuaFileAnalysis analysis, int line)
+    private static CaretScope WithoutAnalysis(DstEditorRequest request)
+    {
+        int start = request.Line - 1;
+        while (start > 0 && !StartsStatementInColumnZero(request.GetLine(start)))
+            start--;
+        var analysis = request.Analysis ?? NoAnalysis;
+        return Probe(request, analysis, Math.Max(0, start), 0, new Scope(null), null);
+    }
+
+    // The parser's own sign of a top-level statement when blocks are unclosed: a statement keyword in column 0. A name
+    // in column 0 would stop sooner but miss the locals above it, and most modmain lines start with one.
+    private static bool StartsStatementInColumnZero(string line)
+    {
+        int end = 0;
+        while (end < line.Length && char.IsAsciiLetter(line[end]))
+            end++;
+        if (end < line.Length && (char.IsAsciiDigit(line[end]) || line[end] == '_'))
+            return false;
+        return line.AsSpan(0, end)
+            is "local"
+                or "function"
+                or "if"
+                or "for"
+                or "while"
+                or "repeat"
+                or "return"
+                or "do"
+                or "break";
+    }
+
+    private static CaretScope Probe(
+        DstEditorRequest request,
+        LuaFileAnalysis analysis,
+        int start,
+        int column,
+        Scope initial,
+        FunctionValue? enclosing
+    )
+    {
+        var chunk = LuaParser.Parse(Snippet(request, start, column), start, column);
+        var walker = new LuaFileWalker(analysis.ModulePath, chunk.Comments, keepScopes: true);
+        return new CaretScope(walker.RunProbe(chunk, initial), analysis, enclosing);
+    }
+
+    // The innermost function around the line whose body start is outside the edits; an edited header is skipped for
+    // the function around it, or for top-level code when there is none.
+    private static (FunctionValue Function, int Start)? Enclosing(LuaFileAnalysis analysis, LuaLineMap map, int line)
     {
         FunctionValue? best = null;
+        int bestStart = 0;
         foreach (var candidate in analysis.Functions)
         {
-            if (candidate.BodyLine > line || candidate.EndLine < line)
+            if (candidate.BodyLine > line || candidate.EndLine < line || map.ToCurrent(candidate.BodyLine) is not int start)
                 continue;
             if (
                 best is null
                 || candidate.BodyLine > best.BodyLine
                 || (candidate.BodyLine == best.BodyLine && candidate.BodyColumn > best.BodyColumn)
             )
+            {
                 best = candidate;
+                bestStart = start;
+            }
         }
-        return best;
+        return best is null ? null : (best, bestStart);
     }
 
     // The enclosing body from just past its parameter list up to the end of the line before the caret.
