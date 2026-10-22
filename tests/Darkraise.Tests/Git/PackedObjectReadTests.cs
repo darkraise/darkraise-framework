@@ -40,6 +40,45 @@ public sealed class PackedObjectReadTests : IDisposable
     }
 
     [Fact]
+    public async Task Above_the_sorted_offsets_limit_a_pack_without_a_reverse_index_is_read_object_by_object()
+    {
+        var repository = await ObjectFixtures.CreateEditedFileRepositoryAsync(_environment, "repo", revisions: 40);
+        await _environment.GitAsync(
+            repository,
+            "-c",
+            "pack.writeReverseIndex=false",
+            "repack",
+            "-adfq",
+            "--depth=50",
+            "--window=250"
+        );
+        Assert.Empty(Directory.GetFiles(ObjectFixtures.PackDirectory(repository), "*.rev"));
+        var listing = await _environment.GitAsync(repository, "cat-file", "--batch-all-objects", "--batch-check=%(objectname)");
+        var shas = listing.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        using var single = (await OpenAsync(repository)).OpenSession();
+
+        foreach (var (limit, sorts) in new[] { (1, false), (ObjectReadSession.DefaultSortedOffsetsLimit, true) })
+        {
+            // A fresh database per limit, so the second does not reuse the first one's parsed index.
+            using var many = (await OpenAsync(repository)).OpenSession();
+            many.SortedOffsetsLimit = limit;
+
+            var objects = many.TryReadMany(shas);
+
+            for (var i = 0; i < shas.Length; i++)
+            {
+                Assert.True(single.TryRead(shas[i], out var expected));
+                var actual = Assert.IsType<GitObject>(objects[i]);
+                Assert.Equal(expected.Type, actual.Type);
+                Assert.True(expected.Content.Span.SequenceEqual(actual.Content.Span));
+            }
+            var index = Assert.Single(many.Packs).Index;
+            Assert.False(index.HasReverseIndex);
+            Assert.Equal(sorts, index.HasSortedOffsetsForTest);
+        }
+    }
+
+    [Fact]
     public async Task Deep_offset_delta_chains_match_git()
     {
         var repository = await ObjectFixtures.CreateEditedFileRepositoryAsync(_environment, "repo", revisions: 120);
