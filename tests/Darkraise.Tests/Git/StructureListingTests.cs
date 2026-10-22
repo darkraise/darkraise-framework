@@ -131,9 +131,13 @@ public sealed class StructureListingTests : IDisposable
     {
         var repository = await _environment.InitRepositoryAsync("repo");
         var head = await _environment.CommitFileAsync(repository, "a.txt", "a", "first");
-        var feature = Path.Combine(_environment.Root, "wt feature");
-        var detached = Path.Combine(_environment.Root, "wt detached");
-        var gone = Path.Combine(_environment.Root, "wt gone");
+        // Built from the work tree git resolved, as the worktree paths git reports are: the temporary folder can be an
+        // 8.3 short name on Windows or reached through a symlink (/var -> /private/var) on macOS.
+        var resolved = (await LayoutAsync(repository)).WorkTree!;
+        var root = Path.GetDirectoryName(resolved)!;
+        var feature = Path.Combine(root, "wt feature");
+        var detached = Path.Combine(root, "wt detached");
+        var gone = Path.Combine(root, "wt gone");
         await _environment.GitAsync(repository, "worktree", "add", "-q", "-b", "feature", feature);
         await _environment.GitAsync(repository, "worktree", "add", "-q", "--detach", detached);
         await _environment.GitAsync(repository, "worktree", "lock", "--reason", "on a usb drive", detached);
@@ -144,7 +148,7 @@ public sealed class StructureListingTests : IDisposable
 
         // The main worktree comes first; linked ones follow in the order of their admin directory names.
         Assert.Equal(4, worktrees.Count);
-        AssertSamePath(repository, worktrees[0].Path);
+        AssertSamePath(resolved, worktrees[0].Path);
         Assert.Equal(
             (head, "main", true, false, false),
             (worktrees[0].Head, worktrees[0].Branch, worktrees[0].IsMain, worktrees[0].IsDetached, worktrees[0].IsLocked)

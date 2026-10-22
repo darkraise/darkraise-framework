@@ -35,9 +35,12 @@ public sealed class BranchListingTests : IDisposable
         await _environment.GitAsync(clone, "fetch", "-q", "--prune");
         await _environment.CommitFileAsync(clone, "c.txt", "c", "local work");
         await _environment.GitAsync(clone, "branch", "feature");
-        var worktree = Path.Combine(_environment.Root, "wt feature");
+        // Built from the work tree git resolved, as the worktree paths git reports are: the temporary folder can be an
+        // 8.3 short name on Windows or reached through a symlink (/var -> /private/var) on macOS.
+        var resolved = (await LayoutAsync(clone)).WorkTree!;
+        var worktree = Path.Combine(Path.GetDirectoryName(resolved)!, "wt feature");
         await _environment.GitAsync(clone, "worktree", "add", "-q", worktree, "feature");
-        return (clone, worktree);
+        return (resolved, worktree);
     }
 
     [Fact]
