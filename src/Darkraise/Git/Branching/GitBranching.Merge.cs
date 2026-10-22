@@ -32,14 +32,15 @@ public static partial class GitBranching
         if (request.NoCommit)
             arguments.Add("--no-commit");
 
-        // merge -F does not read stdin ("could not read file '-'"), so the message goes through a temporary file
-        // rather than the command line.
-        string? messageFile = null;
+        // merge -F does not read stdin ("could not read file '-'"), so the message goes through a file, in a directory
+        // only this user can read (CreateTempSubdirectory creates it with mode 0700 on Unix).
+        string? messageDirectory = null;
         try
         {
             if (request.Message is { } message)
             {
-                messageFile = Path.Combine(Path.GetTempPath(), $"darkraise-merge-{Guid.NewGuid():N}.txt");
+                messageDirectory = Directory.CreateTempSubdirectory("darkraise-merge-").FullName;
+                var messageFile = Path.Combine(messageDirectory, "message.txt");
                 await File.WriteAllBytesAsync(messageFile, GitCommits.EncodeMessage(message), cancellationToken)
                     .ConfigureAwait(false);
                 arguments.Add("-F");
@@ -55,8 +56,17 @@ public static partial class GitBranching
         }
         finally
         {
-            if (messageFile is not null)
-                File.Delete(messageFile);
+            if (messageDirectory is not null)
+            {
+                try
+                {
+                    Directory.Delete(messageDirectory, recursive: true);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    // A scanner or indexer holding the file must not turn a finished merge into a failure.
+                }
+            }
         }
     }
 }
