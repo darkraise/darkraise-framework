@@ -107,6 +107,7 @@ public sealed class CoarseTeamTests
     {
         using var team = new CoarseTeam(3);
         int caller = Environment.CurrentManagedThreadId;
+        using var helperEntered = new ManualResetEventSlim();
 
         var thrown = Assert.Throws<InvalidOperationException>(() =>
             CoarseTeam.For(
@@ -115,8 +116,12 @@ public sealed class CoarseTeamTests
                 (_, _) =>
                 {
                     if (Environment.CurrentManagedThreadId != caller)
+                    {
+                        helperEntered.Set();
                         throw new InvalidOperationException("helper");
-                    Thread.Sleep(20);
+                    }
+                    // The caller holds its chunk until a helper has claimed one, so the helper path is always taken.
+                    Assert.True(helperEntered.Wait(TimeSpan.FromSeconds(30)));
                 }
             )
         );
