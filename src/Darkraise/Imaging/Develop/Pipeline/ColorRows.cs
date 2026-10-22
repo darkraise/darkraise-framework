@@ -1,0 +1,97 @@
+using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.X86;
+
+namespace Darkraise.Imaging.Develop;
+
+/// <summary>
+/// Eight-lane forms of the scalar operations the colour stages use. Each one mirrors
+/// its scalar original bit for bit, signed zeros and NaN payloads included, so a row run through them gives
+/// every pixel what <see cref="CompiledDevelopPlan.Front"/> and <c>Back</c> give it.
+/// </summary>
+internal static class ColorRows
+{
+    internal const int Lanes = 8;
+
+    internal static Vector256<float> Load(ReadOnlySpan<float> source, int index) => Vector256.Create(source.Slice(index, Lanes));
+
+    internal static void Store(Vector256<float> v, Span<float> destination, int index) =>
+        v.CopyTo(destination.Slice(index, Lanes));
+
+    // Math.Max(float, float), IEEE 754:2019 maximum: unequal operands give x when x is NaN and otherwise the
+    // greater by `<` (a NaN y wins that comparison's false arm); equal ones give x unless y is the -0 of a
+    // ±0 pair. Vector256.Max is not used, so its NaN and zero rules never have to be trusted.
+    internal static Vector256<float> Max(Vector256<float> x, Vector256<float> y) =>
+        Vector256.ConditionalSelect(
+            Vector256.Equals(x, y),
+            Vector256.ConditionalSelect(SignBit(y), x, y),
+            Vector256.ConditionalSelect(Vector256.Equals(x, x), Vector256.ConditionalSelect(Vector256.LessThan(y, x), x, y), x)
+        );
+
+    // Math.Min(float, float), IEEE 754:2019 minimum, the mirror of Max.
+    internal static Vector256<float> Min(Vector256<float> x, Vector256<float> y) =>
+        Vector256.ConditionalSelect(
+            Vector256.Equals(x, y),
+            Vector256.ConditionalSelect(SignBit(x), x, y),
+            Vector256.ConditionalSelect(Vector256.Equals(x, x), Vector256.ConditionalSelect(Vector256.LessThan(x, y), x, y), x)
+        );
+
+    // Math.Clamp(float, float, float): -0 and NaN compare neither below min nor above max, so they pass through.
+    internal static Vector256<float> Clamp(Vector256<float> v, Vector256<float> min, Vector256<float> max) =>
+        Vector256.ConditionalSelect(
+            Vector256.LessThan(v, min),
+            min,
+            Vector256.ConditionalSelect(Vector256.GreaterThan(v, max), max, v)
+        );
+
+    private static Vector256<float> SignBit(Vector256<float> v) =>
+        Vector256.LessThan(v.AsInt32(), Vector256<int>.Zero).AsSingle();
+
+    // Every index must already be inside the table: callers clamp them, and keep the gathered value only in
+    // lanes the scalar code would have read.
+    internal static unsafe Vector256<float> Gather(float[] table, Vector256<int> index)
+    {
+        if (Avx2.IsSupported)
+        {
+            fixed (float* p = table)
+                return Avx2.GatherVector256(p, index, 4);
+        }
+        return Vector256.Create(
+            table[index.GetElement(0)],
+            table[index.GetElement(1)],
+            table[index.GetElement(2)],
+            table[index.GetElement(3)],
+            table[index.GetElement(4)],
+            table[index.GetElement(5)],
+            table[index.GetElement(6)],
+            table[index.GetElement(7)]
+        );
+    }
+
+    // CompiledDevelopPlan.SampleUnitLut: the input clamped to [0, 1], the last entry where i reaches it, and
+    // the lerp with the unclamped i elsewhere (a NaN lane has i == 0 there, as (int)NaN does, and stays NaN).
+    internal static Vector256<float> SampleUnitLut(float[] lut, Vector256<float> v)
+    {
+        int last = lut.Length - 1;
+        var x = Clamp(v, Vector256<float>.Zero, Vector256.Create(1f)) * Vector256.Create((float)last);
+        var i = Vector256.ConvertToInt32(x);
+        var at = Vector256.Min(Vector256.Max(i, Vector256<int>.Zero), Vector256.Create(last - 1));
+        var t0 = Gather(lut, at);
+        var t1 = Gather(lut, at + Vector256<int>.One);
+        var lerp = t0 + (t1 - t0) * (x - Vector256.ConvertToSingle(i));
+        return Vector256.ConditionalSelect(
+            Vector256.GreaterThanOrEqual(i, Vector256.Create(last)).AsSingle(),
+            Vector256.Create(lut[last]),
+            lerp
+        );
+    }
+
+    /// <summary>A scalar stage applied to each lane in turn, for the stages that stay scalar.</summary>
+    internal static Vector256<float> PerLane(Vector256<float> v, Func<float, float> f)
+    {
+        Span<float> lanes = stackalloc float[Lanes];
+        v.CopyTo(lanes);
+        for (int k = 0; k < Lanes; k++)
+            lanes[k] = f(lanes[k]);
+        return Vector256.Create((ReadOnlySpan<float>)lanes);
+    }
+}
