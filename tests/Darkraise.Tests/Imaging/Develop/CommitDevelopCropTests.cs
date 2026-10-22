@@ -156,6 +156,35 @@ public sealed class CommitDevelopCropTests
     }
 
     [Fact]
+    public async Task AFrameNudgedUnderAPixel_CommittedFromCropMode_SnapsBackAndMovesNothing()
+    {
+        using var h = DevelopTestHarness.TexturedDocument(512, 384);
+        await using (var first = await h.Document.BeginDevelopAsync(Ct))
+        {
+            await first.UpdateAsync(new DevelopSessionValue(Brighter, Whole, false), Ct);
+            await first.CommitAsync(Ct);
+        }
+        await h.SetBaseLayerLocksAsync(LayerLocks.Position);
+        var committed = DevelopCrop.FromCommitted(h.Document.CurrentRevision.Develop!, h.Document.CurrentRevision.CanvasSize);
+        var nudged = committed with
+        {
+            Frame = new RectD(
+                committed.Frame.X - 0.3,
+                committed.Frame.Y - 0.3,
+                committed.Frame.Width + 0.6,
+                committed.Frame.Height + 0.6
+            ),
+        };
+
+        await using var again = await h.Document.BeginDevelopAsync(Ct);
+        await again.UpdateAsync(new DevelopSessionValue(Brighter, nudged, true), Ct);
+        var result = await again.CommitAsync(Ct);
+
+        Assert.True(result.Succeeded, result.Failure?.Message ?? "the bake was refused");
+        Assert.Equal(new SizeI(300, 200), h.Document.CurrentRevision.CanvasSize);
+    }
+
+    [Fact]
     public async Task AnUntouchedFrame_CommittedFromCropMode_KeepsItsEdges()
     {
         using var h = DevelopTestHarness.TexturedDocument(512, 384);
