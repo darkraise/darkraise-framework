@@ -1,5 +1,7 @@
 namespace Darkraise.Games.DontStarve.Lua;
 
+using System.Runtime.CompilerServices;
+
 /// <summary>
 /// Walks one syntax tree in source order with scopes for locals, parameters and upvalues, flowing values through
 /// assignments. An entity accumulates events as statements run, so its state at a point is what came before it;
@@ -162,6 +164,8 @@ internal sealed class LuaFileWalker
 
     private void WalkStatement(LuaStatement statement)
     {
+        if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            return;
         switch (statement)
         {
             case LocalStatement local:
@@ -465,8 +469,12 @@ internal sealed class LuaFileWalker
         return values;
     }
 
+    // The parser bounds nesting, but a suffix or left-associative chain (a.b.c..., 1+1+1...) is a loop there and a
+    // left-deep tree here, so its depth is only bounded by the file's length.
     private LuaValue Evaluate(LuaExpression expression)
     {
+        if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            return LuaValue.Unknown;
         switch (expression)
         {
             case StringExpression text:
