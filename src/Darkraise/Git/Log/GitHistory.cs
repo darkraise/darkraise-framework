@@ -422,12 +422,21 @@ internal sealed class ManagedHistory(ObjectDatabase database, IReadOnlyList<Hist
     private CommitInfo[] ReadBatch(int start, int count, CancellationToken cancellationToken)
     {
         using var session = database.OpenSession();
+        var unread = new List<string>();
+        for (var i = 0; i < count; i++)
+        {
+            if (order[start + i].Info is null)
+                unread.Add(order[start + i].Sha);
+        }
+        // Read in pack order rather than walk order, so neighbouring entries come from one read.
+        GitObject?[] objects = unread.Count == 0 ? [] : session.TryReadMany(unread);
+        var next = 0;
         var batch = new CommitInfo[count];
         for (var i = 0; i < count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var node = order[start + i];
-            var info = node.Info ?? ReadInfo(session, node);
+            var info = node.Info ?? ToInfo(node, objects[next++]);
             var author = mailmap.Apply(info.Author);
             var committer = mailmap.Apply(info.Committer);
             // Apply returns the signature itself when no entry matches, the common case; then no copy is needed.
@@ -443,9 +452,12 @@ internal sealed class ManagedHistory(ObjectDatabase database, IReadOnlyList<Hist
         return batch;
     }
 
-    internal static CommitInfo ReadInfo(ObjectReadSession session, HistoryNode node)
+    internal static CommitInfo ReadInfo(ObjectReadSession session, HistoryNode node) =>
+        ToInfo(node, session.TryRead(node.Sha, out var obj) ? obj : null);
+
+    private static CommitInfo ToInfo(HistoryNode node, GitObject? obj)
     {
-        if (!session.TryRead(node.Sha, out var obj) || obj.Type != GitObjectType.Commit)
+        if (obj is null || obj.Type != GitObjectType.Commit)
             throw new InvalidDataException($"Commit {node.Sha} from the commit-graph is not in the object store.");
         var parsed = CommitObjectParser.Parse(node.Sha, obj.Content.Span);
         return new CommitInfo(
