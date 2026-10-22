@@ -291,7 +291,8 @@ public partial class CodeDisplay
         };
 
     // A Lua long comment ends at the first closer of its own level, so a selection holding "]]" takes the lowest
-    // level whose closer it does not contain; a long comment of any level unwraps with its own delimiters.
+    // level whose closer it does not contain; a long comment of any level unwraps with its own delimiters, but only
+    // when that first closer is the selection's last text, so "--[[ a ]] x --[[ b ]]" is two comments, not one.
     private static (string Open, string Close) LuaBlockDelimiters(string core)
     {
         if (core.StartsWith("--[", StringComparison.Ordinal))
@@ -304,7 +305,10 @@ public partial class CodeDisplay
                 string equals = new('=', level);
                 string open = "--[" + equals + "[";
                 string close = "]" + equals + "]";
-                if (core.Length >= open.Length + close.Length && core.EndsWith(close, StringComparison.Ordinal))
+                if (
+                    core.Length >= open.Length + close.Length
+                    && core.IndexOf(close, open.Length, StringComparison.Ordinal) == core.Length - close.Length
+                )
                     return (open, close);
             }
         }
