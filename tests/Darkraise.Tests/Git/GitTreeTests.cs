@@ -107,6 +107,33 @@ public sealed class GitTreeTests : IDisposable
     }
 
     [Fact]
+    public async Task A_backslash_is_refused_on_windows_and_kept_as_a_name_character_elsewhere()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "dir a/one.txt", "1", "one");
+        var layout = await LayoutAsync(repository);
+
+        if (OperatingSystem.IsWindows())
+        {
+            var list = await Assert.ThrowsAsync<ArgumentException>(() =>
+                GitTree.ListAsync(_environment.Runner, layout, "HEAD", "dir a\\")
+            );
+            var blob = await Assert.ThrowsAsync<ArgumentException>(() =>
+                GitTree.ReadBlobAsync(_environment.Runner, layout, "HEAD", "dir a\\one.txt")
+            );
+            Assert.Equal(("path", "path"), (list.ParamName, blob.ParamName));
+            return;
+        }
+
+        await _environment.CommitFileAsync(repository, "back\\slash.txt", "kept", "backslash");
+        Assert.Equal("kept"u8.ToArray(), await GitTree.ReadBlobAsync(_environment.Runner, layout, "HEAD", "back\\slash.txt"));
+        Assert.Contains(
+            "back\\slash.txt",
+            (await GitTree.ListAsync(_environment.Runner, layout, "HEAD")).Select(entry => entry.Path)
+        );
+    }
+
+    [Fact]
     public void Records_parse_mode_kind_sha_size_and_a_path_with_a_tab()
     {
         var entries = GitTree.Parse(
