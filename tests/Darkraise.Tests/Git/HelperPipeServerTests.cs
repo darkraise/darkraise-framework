@@ -1,5 +1,7 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO.Pipes;
+using Darkraise.Git.Credentials;
 using Darkraise.Git.Execution;
 
 namespace Darkraise.Tests.Git;
@@ -50,5 +52,79 @@ public sealed class HelperPipeServerTests
 
         Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(10), $"took {stopwatch.Elapsed}");
         Assert.Equal(TimeSpan.FromSeconds(5), HelperPipeServer.ReplyWriteTimeout);
+    }
+
+    private sealed class RecordingTraceListener : TraceListener
+    {
+        public ConcurrentQueue<string> Messages { get; } = new();
+
+        public override void Write(string? message)
+        {
+            if (message is not null)
+                Messages.Enqueue(message);
+        }
+
+        public override void WriteLine(string? message) => Write(message);
+    }
+
+    private static async Task<NamedPipeClientStream> ConnectAsync(string pipeName)
+    {
+        var helper = new NamedPipeClientStream(
+            ".",
+            pipeName,
+            PipeDirection.InOut,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly
+        );
+        await helper.ConnectAsync(2000);
+        return helper;
+    }
+
+    // Returns once the server has closed its end of the connection.
+    private static async Task WaitForCloseAsync(Stream helper)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (await helper.ReadAsync(new byte[16], timeout.Token) > 0) { }
+    }
+
+    [Fact]
+    public async Task A_handler_that_throws_is_traced_and_a_helper_that_hangs_up_is_not()
+    {
+        var throwingName = $"dr-throw-{Guid.NewGuid().ToString("N")[..16]}";
+        var quietName = $"dr-quiet-{Guid.NewGuid().ToString("N")[..16]}";
+        using var listener = new RecordingTraceListener();
+        Trace.Listeners.Add(listener);
+        try
+        {
+            await using var throwing = new HelperPipeServer(
+                throwingName,
+                new object(),
+                (_, _, _) => throw new InvalidOperationException("handler broke")
+            );
+            await using var quiet = new HelperPipeServer(quietName, new object(), (_, _, _) => Task.CompletedTask);
+            throwing.Start();
+            quiet.Start();
+
+            await using (var helper = await ConnectAsync(throwingName))
+            {
+                await AskpassProtocol.WriteStringAsync(helper, "op-1", CancellationToken.None);
+                await AskpassProtocol.WriteStringAsync(helper, "request", CancellationToken.None);
+                await WaitForCloseAsync(helper);
+            }
+            await using (var helper = await ConnectAsync(quietName))
+                await AskpassProtocol.WriteStringAsync(helper, "op-2", CancellationToken.None);
+            await quiet.DisposeAsync();
+            await throwing.DisposeAsync();
+        }
+        finally
+        {
+            Trace.Listeners.Remove(listener);
+        }
+
+        Assert.Contains(
+            listener.Messages,
+            line =>
+                line.Contains(throwingName, StringComparison.Ordinal) && line.Contains("handler broke", StringComparison.Ordinal)
+        );
+        Assert.DoesNotContain(listener.Messages, line => line.Contains(quietName, StringComparison.Ordinal));
     }
 }

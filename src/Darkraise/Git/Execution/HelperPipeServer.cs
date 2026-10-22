@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO.Pipes;
 using Darkraise.Git.Credentials;
 
@@ -209,9 +210,14 @@ internal sealed class HelperPipeServer : IAsyncDisposable
                 }
                 await _handle(server, request, _stop.Token).ConfigureAwait(false);
             }
-            catch (Exception)
+            catch (Exception exception) when (exception is OperationCanceledException or IOException or InvalidDataException)
             {
                 // A helper that went away, stayed silent or sent a malformed request; the server keeps serving others.
+            }
+            catch (Exception exception)
+            {
+                // Anything else is a fault in the owner's handler, which would otherwise end the connection unseen.
+                Trace.TraceWarning($"{_owner.GetType().Name} ({PipeName}): serving a helper failed: {exception}");
             }
         }
     }

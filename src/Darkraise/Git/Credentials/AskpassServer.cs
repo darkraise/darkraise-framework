@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Darkraise.Git.Execution;
 
 namespace Darkraise.Git.Credentials;
@@ -56,9 +57,14 @@ public sealed class AskpassServer : IAsyncDisposable
                 .WaitAsync(timeout.Token)
                 .ConfigureAwait(false);
         }
-        catch (Exception)
+        catch (Exception exception)
         {
-            // Timeout, shutdown or a failing prompt all mean the helper reports a cancel.
+            // Timeout, shutdown or a failing prompt all mean the helper reports a cancel. Only the last is a host bug,
+            // and the helper's exit code carries no reason, so that one is traced.
+            if (!(exception is OperationCanceledException && timeout.IsCancellationRequested))
+                Trace.TraceWarning(
+                    $"AskpassServer: the host's IGitCredentialPrompt failed (operation {request.OperationId}): {exception}"
+                );
             answer = null;
         }
 
