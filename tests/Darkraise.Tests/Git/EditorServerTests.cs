@@ -29,6 +29,19 @@ public sealed class EditorServerTests : IDisposable
         }
     }
 
+    private sealed class RecordingTraceListener : TraceListener
+    {
+        public ConcurrentQueue<string> Messages { get; } = new();
+
+        public override void Write(string? message)
+        {
+            if (message is not null)
+                Messages.Enqueue(message);
+        }
+
+        public override void WriteLine(string? message) => Write(message);
+    }
+
     private string File(string name, string content)
     {
         var path = Path.Combine(_root, name);
@@ -73,6 +86,63 @@ public sealed class EditorServerTests : IDisposable
 
         Assert.Equal(1, await EditAsync(declining.PipeName, message));
         Assert.Equal(1, await EditAsync(failing.PipeName, message));
+    }
+
+    [Fact]
+    public async Task A_failing_editor_is_traced_and_a_declined_one_is_not()
+    {
+        var failingId = "op-fail-" + Guid.NewGuid().ToString("N");
+        var decliningId = "op-decline-" + Guid.NewGuid().ToString("N");
+        var message = File("COMMIT_EDITMSG", "subject\n");
+        using var listener = new RecordingTraceListener();
+        Trace.Listeners.Add(listener);
+        try
+        {
+            await using var failing = Server(
+                new ScriptedEditor((_, _) => Task.FromException<bool>(new InvalidOperationException("editor broke")))
+            );
+            await using var declining = Server(new ScriptedEditor((_, _) => Task.FromResult(false)));
+            failing.Start();
+            declining.Start();
+
+            Assert.Equal(1, await EditAsync(failing.PipeName, message, failingId));
+            Assert.Equal(1, await EditAsync(declining.PipeName, message, decliningId));
+        }
+        finally
+        {
+            Trace.Listeners.Remove(listener);
+        }
+
+        Assert.Contains(
+            listener.Messages,
+            line => line.Contains(failingId, StringComparison.Ordinal) && line.Contains("editor broke", StringComparison.Ordinal)
+        );
+        Assert.DoesNotContain(listener.Messages, line => line.Contains(decliningId, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task An_edit_timeout_outside_what_a_timer_accepts_is_rejected()
+    {
+        var editor = new ScriptedEditor((_, _) => Task.FromResult(true));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => new EditorServer(editor) { EditTimeout = TimeSpan.FromSeconds(-5) });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new EditorServer(editor) { EditTimeout = TimeSpan.FromDays(60) });
+        await using var infinite = new EditorServer(editor) { EditTimeout = Timeout.InfiniteTimeSpan };
+        await using var zero = new EditorServer(editor) { EditTimeout = TimeSpan.Zero };
+        Assert.Equal(Timeout.InfiniteTimeSpan, infinite.EditTimeout);
+        Assert.Equal(TimeSpan.Zero, zero.EditTimeout);
+    }
+
+    [Fact]
+    public async Task A_file_git_names_for_another_purpose_reaches_the_host_as_other()
+    {
+        var editor = new ScriptedEditor((_, _) => Task.FromResult(true));
+        await using var server = Server(editor);
+        server.Start();
+        var tag = File("TAG_EDITMSG", "v1.0\n");
+
+        Assert.Equal(0, await EditAsync(server.PipeName, tag, "op-tag"));
+        Assert.Equal(new EditorRequest("op-tag", tag, EditorRequestKind.Other), Assert.Single(editor.Received));
     }
 
     [Fact]
@@ -128,9 +198,9 @@ public sealed class EditorServerTests : IDisposable
     }
 
     [Fact]
-    public void Edits_have_no_time_limit_by_default()
+    public async Task Edits_have_no_time_limit_by_default()
     {
-        var server = new EditorServer(new ScriptedEditor((_, _) => Task.FromResult(true)));
+        await using var server = new EditorServer(new ScriptedEditor((_, _) => Task.FromResult(true)));
 
         Assert.Equal(Timeout.InfiniteTimeSpan, server.EditTimeout);
     }
