@@ -122,7 +122,7 @@ public sealed class CompositorTests
         public Compositor? SwapDuringRender { get; set; }
         public ICompositeProvider? Next { get; set; }
 
-        public bool RenderBaseTile(DocumentRevision revision, TileIndex tile, Span<byte> dst)
+        public bool RenderBaseTile(DocumentRevision revision, TileIndex tile, Span<byte> dst, CancellationToken ct = default)
         {
             for (int i = 0; i < dst.Length; i += 4)
             {
@@ -171,7 +171,7 @@ public sealed class CompositorTests
         public byte Fill { get; set; }
         public Compositor? InvalidateDuringRender { get; set; }
 
-        public bool RenderBaseTile(DocumentRevision revision, TileIndex tile, Span<byte> dst)
+        public bool RenderBaseTile(DocumentRevision revision, TileIndex tile, Span<byte> dst, CancellationToken ct = default)
         {
             for (int i = 0; i < dst.Length; i += 4)
             {
@@ -210,5 +210,62 @@ public sealed class CompositorTests
 
         using var second = comp.CompositeTile(rev, comp.TakeStamp(), 0, new TileIndex(0, 0), ct);
         Assert.Equal(0xB0, second.Pixels[0]); // and the invalidated-away tile was never cached
+    }
+
+    // Counts its renders and honours the token on both paths, the way the develop provider does.
+    private sealed class CancellableProvider : ICompositeProvider
+    {
+        public int Renders;
+
+        public bool RenderBaseTile(DocumentRevision revision, TileIndex tile, Span<byte> dst, CancellationToken ct = default) =>
+            Render(dst, ct);
+
+        public bool TryRenderLevelTile(
+            DocumentRevision revision,
+            int level,
+            TileIndex tile,
+            Span<byte> dst,
+            CancellationToken ct = default
+        ) => Render(dst, ct);
+
+        private bool Render(Span<byte> dst, CancellationToken ct)
+        {
+            Renders++;
+            ct.ThrowIfCancellationRequested();
+            dst.Fill(0x40);
+            return true;
+        }
+    }
+
+    // v0.38 spec §3.5: a cancelled tile render throws out of CompositeTile, whose catch releases the rented
+    // buffer, and nothing enters the cache.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void ACancelledTileRender_Throws_ReleasesItsBuffer_AndCachesNothing(int level)
+    {
+        var (store, rev, _) = Setup(512, 0x20);
+        var provider = new CancellableProvider();
+        using var comp = new Compositor(provider, store);
+        long resident = store.Pool.ResidentBytes;
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+
+        Assert.Throws<OperationCanceledException>(() =>
+            comp.CompositeTile(rev, comp.TakeStamp(), level, new TileIndex(0, 0), cancelled.Token).Dispose()
+        );
+        Assert.Equal(resident, store.Pool.ResidentBytes);
+
+        using (
+            var lease = comp.CompositeTile(
+                rev,
+                comp.TakeStamp(),
+                level,
+                new TileIndex(0, 0),
+                TestContext.Current.CancellationToken
+            )
+        )
+            Assert.Equal(0x40, lease.Pixels[0]);
+        Assert.Equal(2, provider.Renders);
     }
 }

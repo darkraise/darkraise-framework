@@ -76,10 +76,10 @@ internal sealed class Compositor : IEvictionHandler, IDisposable
         {
             if (level == 0)
             {
-                if (!provider.RenderBaseTile(revision, tile, buffer.Data!))
+                if (!provider.RenderBaseTile(revision, tile, buffer.Data!, ct))
                     buffer.Data!.AsSpan().Clear(); // transparent
             }
-            else if (!provider.TryRenderLevelTile(revision, level, tile, buffer.Data!))
+            else if (!provider.TryRenderLevelTile(revision, level, tile, buffer.Data!, ct))
             {
                 RenderPyramidTile(revision, stamp, level, tile, buffer.Data!, ct);
             }

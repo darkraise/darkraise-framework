@@ -218,7 +218,7 @@ public sealed class CompositeCacheStampTests
     {
         public Compositor? Target { get; set; }
 
-        public bool RenderBaseTile(DocumentRevision revision, TileIndex tile, Span<byte> dst)
+        public bool RenderBaseTile(DocumentRevision revision, TileIndex tile, Span<byte> dst, CancellationToken ct = default)
         {
             if (Target is { } compositor)
             {
@@ -248,13 +248,13 @@ public sealed class CompositeCacheStampTests
             Release.Dispose();
         }
 
-        public bool RenderBaseTile(DocumentRevision revision, TileIndex tile, Span<byte> dst)
+        public bool RenderBaseTile(DocumentRevision revision, TileIndex tile, Span<byte> dst, CancellationToken ct = default)
         {
             byte fill = tile == new TileIndex(0, 0) ? FillAt00 : Other;
             if (tile == new TileIndex(1, 1))
             {
                 Reached.Set();
-                Release.Wait(TimeSpan.FromSeconds(10));
+                Release.Wait(TimeSpan.FromSeconds(10), CancellationToken.None);
             }
             for (int i = 0; i < dst.Length; i += 4)
             {
