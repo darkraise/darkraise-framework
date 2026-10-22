@@ -65,6 +65,18 @@ public class CodeDisplayLuaCommentTests
     }
 
     [Fact]
+    public void BlockComment_FromOneCommentToAnother_WrapsInsteadOfUnwrapping()
+    {
+        const string code = "--[[ a ]] x = 1 --[[ b ]]";
+        var cd = Editor(code);
+        cd.SelectAll();
+        cd.ToggleBlockComment();
+        Assert.Equal("--[=[ " + code + " ]=]", cd.Code);
+        cd.ToggleBlockComment();
+        Assert.Equal(code, cd.Code);
+    }
+
+    [Fact]
     public void Goto_IsNotALua51Keyword()
     {
         var words = SyntaxTokenizers.For(CodeLanguage.Lua).CompletionWords;
