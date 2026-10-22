@@ -83,6 +83,37 @@ public sealed class RepositoryWatcherTests : IDisposable
     }
 
     [Fact]
+    public async Task Private_ref_writes_are_reported_as_private_refs_only()
+    {
+        var repository = await RepositoryAsync();
+        var (_, events) = Start(await LayoutAsync(repository), Fast with { PrivateRefPrefixes = ["refs/sourced/backups/"] });
+
+        await _environment.GitAsync(repository, "update-ref", "refs/sourced/backups/1", "HEAD");
+        var backup = await events.WaitForAsync(RepositoryChangeKind.PrivateRefs);
+        backup |= await events.CollectAsync(TimeSpan.FromMilliseconds(600));
+        await _environment.GitAsync(repository, "branch", "feature");
+        var branch = await events.WaitForAsync(RepositoryChangeKind.Refs);
+
+        Assert.Equal(RepositoryChangeKind.PrivateRefs, backup);
+        Assert.True(branch.HasFlag(RepositoryChangeKind.Refs), branch.ToString());
+    }
+
+    [Theory]
+    [InlineData("sourced/backups/")]
+    [InlineData("refs/sourced/backups")]
+    [InlineData("refs/")]
+    [InlineData("refs//")]
+    [InlineData("refs/sourced\\backups/")]
+    public async Task Private_ref_prefixes_are_validated(string prefix)
+    {
+        var layout = await LayoutAsync(await RepositoryAsync());
+
+        Assert.Throws<ArgumentException>(() =>
+            new RepositoryWatcher(layout, new RepositoryWatcherOptions { PrivateRefPrefixes = [prefix] })
+        );
+    }
+
+    [Fact]
     public async Task A_work_tree_edit_is_reported_as_a_working_tree_change_only()
     {
         var repository = await RepositoryAsync();

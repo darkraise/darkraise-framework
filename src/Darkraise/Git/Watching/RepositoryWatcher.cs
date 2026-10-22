@@ -18,6 +18,7 @@ public sealed class RepositoryWatcher : IDisposable
     private readonly RepositoryLayout _layout;
     private readonly RepositoryWatcherOptions _options;
     private readonly ChangeDebouncer _debouncer;
+    private readonly string[] _privateRefPrefixes;
     private readonly List<FileSystemWatcher> _watchers = [];
     private Timer? _pollTimer;
     private GitDirSnapshot? _snapshot;
@@ -36,6 +37,16 @@ public sealed class RepositoryWatcher : IDisposable
         ArgumentOutOfRangeException.ThrowIfLessThan(_options.Debounce, TimeSpan.Zero, nameof(options));
         ArgumentOutOfRangeException.ThrowIfGreaterThan(_options.Debounce, MaxDebounce, nameof(options));
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(_options.PollingInterval, TimeSpan.Zero, nameof(options));
+        ArgumentNullException.ThrowIfNull(_options.PrivateRefPrefixes, nameof(options));
+        foreach (var prefix in _options.PrivateRefPrefixes)
+        {
+            if (!IsRefPrefix(prefix))
+                throw new ArgumentException(
+                    $"A private ref prefix must have the form 'refs/<name>/', not '{prefix}'.",
+                    nameof(options)
+                );
+        }
+        _privateRefPrefixes = [.. _options.PrivateRefPrefixes];
 
         Roots = RepositoryChangeClassifier.WatchRoots(layout);
         UsesPolling = forcePolling || RepositoryChangeClassifier.RequiresPolling(layout);
@@ -147,7 +158,15 @@ public sealed class RepositoryWatcher : IDisposable
         return watcher;
     }
 
-    private void OnPath(string fullPath) => _debouncer.Add(RepositoryChangeClassifier.Classify(_layout, fullPath));
+    private void OnPath(string fullPath) =>
+        _debouncer.Add(RepositoryChangeClassifier.Classify(_layout, fullPath, _privateRefPrefixes));
+
+    private static bool IsRefPrefix(string? prefix) =>
+        prefix is { Length: > 5 }
+        && prefix.StartsWith("refs/", StringComparison.Ordinal)
+        && prefix.EndsWith('/')
+        && !prefix.Contains('\\')
+        && !prefix.Contains("//", StringComparison.Ordinal);
 
     // A buffer overflow loses events, so everything must be re-read. Any other error has also stopped the
     // watcher for good, so that root gets a new one before the refresh is asked for. The restart disposes the
