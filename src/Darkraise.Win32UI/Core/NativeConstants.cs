@@ -313,6 +313,7 @@ internal static class NativeConstants
 
     // System metrics
     internal const int SM_CXSCREEN = 0;
+    internal const int SM_CXCURSOR = 13; // cursor width at the DPI GetSystemMetricsForDpi is asked for
     internal const int SM_CYSCREEN = 1;
     internal const int SM_CXBORDER = 5;
     internal const int SM_CYBORDER = 6;

@@ -48,6 +48,12 @@ public sealed class SpotHealToolController(ToolId id, SpotHealOptionsViewModel o
 
     public bool PaintsOverlay => true;
 
+    public bool IsTipClamped(CanvasViewState view, double dpiScale) =>
+        HealRadius() * view.Scale / dpiScale < BrushToolController.MinOutlineRadiusPx;
+
+    public ToolCursor? CursorFor(KeyModifiers modifiers, CanvasViewState view, double dpiScale) =>
+        IsTipClamped(view, dpiScale) ? ToolCursors.HealTip : ToolCursors.Cross;
+
     public PointD? HoverPoint { get; private set; }
 
     /// <summary>Heals submitted and not yet landed or failed; each is still drawn.</summary>
@@ -138,7 +144,7 @@ public sealed class SpotHealToolController(ToolId id, SpotHealOptionsViewModel o
                 Mark(dc, view, dpiScale, live);
             dc.PopOpacity();
         }
-        if (OutlineFor(view, dpiScale) is { } outline)
+        if (!IsTipClamped(view, dpiScale) && OutlineFor(view, dpiScale) is { } outline)
             dc.DrawEllipse(
                 (float)(outline.Center.X - outline.RadiusPx),
                 (float)(outline.Center.Y - outline.RadiusPx),
