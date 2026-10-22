@@ -44,6 +44,8 @@ internal sealed class PackFile : IDisposable
 
     public PackIndex Index { get; }
 
+    internal long DataEnd => _dataEnd;
+
     // Returns null when the index or its pack disappeared or cannot be opened, as happens when a repack replaces them.
     public static PackFile? TryOpen(string indexPath) => TryOpen(indexPath, PackIndex.Read);
 
@@ -94,7 +96,12 @@ internal sealed class PackFile : IDisposable
 
         Span<byte> buffer = stackalloc byte[MaxEntryHeaderLength];
         var available = RandomAccess.Read(_handle, buffer, offset);
-        var bytes = buffer[..available];
+        return ParseHeader(buffer[..available], offset);
+    }
+
+    // Parses the entry header at the start of bytes, which hold the pack from offset on.
+    internal PackEntryHeader ParseHeader(ReadOnlySpan<byte> bytes, long offset)
+    {
         var position = 0;
 
         var current = Next(bytes, ref position);
@@ -166,6 +173,39 @@ internal sealed class PackFile : IDisposable
 
     private ZLibStream OpenEntryData(long dataOffset) =>
         new(new PositionedReadStream(_handle, dataOffset, _dataEnd), CompressionMode.Decompress);
+
+    // Inflates an entry from a run already read into memory; start and length bound its compressed data.
+    internal byte[] Inflate(byte[] source, int start, int length, long dataOffset, long size)
+    {
+        if (size > Array.MaxLength)
+            throw new InvalidDataException($"Entry of {size} bytes in '{PackPath}' is too large.");
+
+        using var zlib = OpenBuffered(source, start, length);
+        return InflateBuffer.Read(
+            zlib,
+            (int)size,
+            () => OpenBuffered(source, start, length),
+            $"Entry data at {dataOffset} in '{PackPath}'"
+        );
+    }
+
+    private static ZLibStream OpenBuffered(byte[] source, int start, int length) =>
+        new(new MemoryStream(source, start, length, writable: false), CompressionMode.Decompress);
+
+    // One positional read over a run of neighbouring entries.
+    internal void ReadExactlyAt(long offset, Span<byte> buffer)
+    {
+        if (offset < HeaderLength || buffer.Length > _dataEnd - offset)
+            throw new InvalidDataException($"Pack range {offset}+{buffer.Length} is outside '{PackPath}'.");
+        var done = 0;
+        while (done < buffer.Length)
+        {
+            var read = RandomAccess.Read(_handle, buffer[done..], offset + done);
+            if (read == 0)
+                throw new InvalidDataException($"Pack '{PackPath}' is truncated.");
+            done += read;
+        }
+    }
 
     public void Dispose() => _handle.Dispose();
 
