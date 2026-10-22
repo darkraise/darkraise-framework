@@ -589,38 +589,51 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         RefreshCursor();
     }
 
+    /// <summary>Where the canvas's glyph cursors come from. Replaced in tests with a cache whose builder records.</summary>
+    internal ToolCursorCache CursorCache { get; set; } = ToolCursorCache.Shared;
+
+    /// <summary>Replaces <see cref="Control.ApplyCursorNow"/> in tests, which have no window to apply a cursor to.</summary>
+    internal Action? ApplyCursorNowForTest { get; set; }
+
     /// <summary>
-    /// Re-reads the reducer's latches and shows the matching cursor. Called after anything that can
-    /// change them, including the command-driven half of the Space latch, which this control never sees.
-    /// The pan cursor takes priority over the active tool's: a pan gesture is not tool use, and a middle
-    /// or Space drag with a tool set must still read as panning.
+    /// Re-reads the reducer's latches and the driving tool, and shows the matching cursor. Called after anything
+    /// that can change them, including the command-driven half of the Space latch, which this control never sees.
+    /// The pan cursor takes priority over the active tool's: a pan gesture is not tool use, and a middle or Space
+    /// drag with a tool set must still read as panning. A changed cursor is applied at once rather than at the
+    /// next mouse message, because a modifier key changes it with the pointer still.
     /// </summary>
     public void RefreshCursor()
     {
-        if (_input.SpaceHeld || _input.IsPanning)
-        {
-            CustomCursor = null;
-            Cursor = CursorType.Hand;
+        var (custom, stock) = ResolveCursor();
+        if (ReferenceEquals(custom, CustomCursor) && stock == Cursor)
             return;
-        }
-
-        if (_dividerDragging || _dividerHover)
-        {
-            CustomCursor = null;
-            Cursor = CursorType.SizeWE;
-            return;
-        }
-
-        if (Driver is { } tool)
-        {
-            CustomCursor = tool.Cursor;
-            Cursor = tool.SystemCursor;
-            return;
-        }
-
-        CustomCursor = null;
-        Cursor = CursorType.Arrow;
+        CustomCursor = custom;
+        Cursor = stock;
+        if (ApplyCursorNowForTest is { } apply)
+            apply();
+        else
+            ApplyCursorNow();
     }
+
+    private (CustomCursor? Custom, CursorType Stock) ResolveCursor()
+    {
+        if (_input.SpaceHeld || _input.IsPanning)
+            return (Built(_input.IsPanning ? ToolCursors.HandGrab : ToolCursors.Hand), CursorType.Hand);
+        if (_dividerDragging || _dividerHover)
+            return (null, CursorType.SizeWE);
+        if (Driver is not { } tool)
+            return (null, CursorType.Arrow);
+        if (tool.CursorFor(CursorModifiers(), CurrentView, DpiScale) is { } described && Built(described) is { } built)
+            return (built, tool.SystemCursor);
+        return (tool.Cursor, tool.SystemCursor);
+    }
+
+    private CustomCursor? Built(ToolCursor cursor) =>
+        CursorCache.Get(cursor, Darkraise.Win32UI.Controls.CustomCursor.SystemSize(DpiScale));
+
+    // Live whenever the pointer is over the canvas, whatever holds focus: a press reads Modifiers.Current too,
+    // so the cursor shows what the click will do. HeldModifiers reads none while focus is elsewhere.
+    private KeyModifiers CursorModifiers() => _pointer is not null ? ModifierProbe() : HeldModifiers;
 
     // The framework declares these hooks protected internal, which across an assembly boundary an
     // override may only narrow to protected (CS0507) — so they cannot be driven from the test project
