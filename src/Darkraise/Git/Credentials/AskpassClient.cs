@@ -18,7 +18,16 @@ public static class AskpassClient
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 
     public static bool IsHelperInvocation() =>
-        !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(GitEnvironment.AskpassPipeVariable));
+        IsHelperInvocation(
+            Environment.GetEnvironmentVariable(GitEnvironment.AskpassPipeVariable),
+            Environment.GetCommandLineArgs()
+        );
+
+    // commandLine is Environment.GetCommandLineArgs(): the executable, then the prompt git or ssh passes. The pipe
+    // variable alone proves nothing: every process git starts inherits it, and the editor helper, which inherits it
+    // too, carries EditorArgument where the prompt would be.
+    internal static bool IsHelperInvocation(string? pipeName, string[] commandLine) =>
+        !string.IsNullOrEmpty(pipeName) && commandLine.Length >= 2 && commandLine[1] != GitEnvironment.EditorArgument;
 
     public static int Run(string[] args)
     {

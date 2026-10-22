@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO.Pipes;
 using System.Text;
 using Darkraise.Git.Credentials;
+using Darkraise.Git.Execution;
 
 namespace Darkraise.Tests.Git;
 
@@ -278,5 +279,15 @@ public sealed class AskpassServerTests
     public void The_test_process_is_not_a_helper()
     {
         Assert.False(AskpassClient.IsHelperInvocation());
+    }
+
+    [Fact]
+    public void A_helper_needs_the_pipe_variable_and_a_prompt_that_is_not_the_editor_marker()
+    {
+        Assert.True(AskpassClient.IsHelperInvocation("pipe-1", ["host.exe", "Password for 'https://example.com': "]));
+        Assert.False(AskpassClient.IsHelperInvocation("pipe-1", ["host.exe"]));
+        Assert.False(AskpassClient.IsHelperInvocation("pipe-1", ["host.exe", GitEnvironment.EditorArgument, "COMMIT_EDITMSG"]));
+        Assert.False(AskpassClient.IsHelperInvocation(null, ["host.exe", "Password: "]));
+        Assert.False(AskpassClient.IsHelperInvocation("", ["host.exe", "Password: "]));
     }
 }
