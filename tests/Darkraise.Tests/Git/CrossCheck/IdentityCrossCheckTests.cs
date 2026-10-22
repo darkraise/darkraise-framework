@@ -1,5 +1,6 @@
 using System.Text;
 using Darkraise.Git.Log;
+using Darkraise.Git.Objects;
 
 namespace Darkraise.Tests.Git.CrossCheck;
 
@@ -170,6 +171,67 @@ public sealed class IdentityCrossCheckTests : IDisposable
             }
         )
             Assert.Contains(text, records);
+    }
+
+    [Fact]
+    public async Task Every_verified_encoding_decodes_every_defined_byte_like_git()
+    {
+        var repository = await _environment.InitRepositoryAsync("every-encoding");
+        var names = CommitObjectParser.VerifiedEncodings.Order(StringComparer.Ordinal).ToArray();
+        var expected = new List<string>();
+        using (var script = new MemoryStream())
+        {
+            for (var i = 0; i < names.Length; i++)
+            {
+                var encoding = CodePages(names[i]);
+                var run = DefinedHighBytes(encoding);
+                byte[] author = [.. "Name A"u8, .. run, .. Encoding.ASCII.GetBytes($"Z <e{i}@example.invalid>")];
+                byte[] message = [.. "subject A"u8, .. run, .. "Z"u8];
+                AppendCommit(script, i + 1, author, Encoding.ASCII.GetBytes(names[i]), message);
+                if (encoding.CodePage != UsAsciiCodePage)
+                    expected.Add("A" + encoding.GetString(run) + "Z");
+            }
+            await SyntheticHistory.ImportAsync(_environment, repository, script.ToArray());
+        }
+
+        var records = string.Join('\n', await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, repository));
+
+        foreach (var text in expected)
+            Assert.Contains(text, records);
+    }
+
+    private const int UsAsciiCodePage = 20127;
+
+    // Every byte from 0x80 up that the encoding decodes, less those the Windows code pages leave undefined (.NET
+    // maps them to C1 controls, which iconv rejects). US-ASCII keeps all of them: git and the reader then both
+    // fall back to the raw bytes, which this pins.
+    private static byte[] DefinedHighBytes(Encoding encoding)
+    {
+        if (encoding.CodePage == UsAsciiCodePage)
+            return [.. Enumerable.Range(0x80, 0x80).Select(b => (byte)b)];
+
+        var strict = Encoding.GetEncoding(
+            encoding.CodePage,
+            EncoderFallback.ExceptionFallback,
+            DecoderFallback.ExceptionFallback
+        );
+        var bytes = new List<byte>();
+        for (var b = 0x80; b <= 0xFF; b++)
+        {
+            string decoded;
+            try
+            {
+                decoded = strict.GetString([(byte)b]);
+            }
+            catch (DecoderFallbackException)
+            {
+                continue;
+            }
+            if (encoding.CodePage is >= 1250 and <= 1258 && decoded.Any(c => c is >= '\u0080' and <= '\u009f'))
+                continue;
+            bytes.Add((byte)b);
+        }
+        return [.. bytes];
     }
 
     [Fact]
