@@ -30,13 +30,15 @@ public static class GitTree
         ArgumentNullException.ThrowIfNull(runner);
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(revision);
+        if (path is not null)
+            RejectNativeSeparator(path, nameof(path));
 
         var arguments = new List<string> { "ls-tree", "-z", "-l" };
         if (recursive)
             arguments.Add("-r");
         arguments.Add("--end-of-options");
         arguments.Add(revision);
-        var directory = path?.Replace('\\', '/').Trim('/');
+        var directory = path?.Trim('/');
         if (!string.IsNullOrEmpty(directory))
         {
             arguments.Add("--");
@@ -63,16 +65,22 @@ public static class GitTree
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(revision);
         ArgumentNullException.ThrowIfNull(path);
+        RejectNativeSeparator(path, nameof(path));
 
         var result = await runner
-            .RunAsync(
-                new GitInvocation(layout.CommandDirectory, ["cat-file", "blob", revision + ":" + path.Replace('\\', '/')]),
-                cancellationToken
-            )
+            .RunAsync(new GitInvocation(layout.CommandDirectory, ["cat-file", "blob", revision + ":" + path]), cancellationToken)
             .ConfigureAwait(false);
         if (!result.Success)
             throw new GitCommandException(result);
         return result.StandardOutput;
+    }
+
+    // Browse paths are repository-relative with '/' separators. A '\' is an ordinary file-name character off Windows,
+    // so it is never rewritten; on Windows it can only be a native separator the caller forgot to convert.
+    private static void RejectNativeSeparator(string path, string parameterName)
+    {
+        if (OperatingSystem.IsWindows() && path.Contains('\\'))
+            throw new ArgumentException("A repository path uses '/' separators, not '\\'.", parameterName);
     }
 
     // Each record is "<mode> <type> <sha> <padded size>\t<path>", NUL-terminated; size is "-" for trees and commits.
