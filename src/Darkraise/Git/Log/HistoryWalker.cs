@@ -36,6 +36,9 @@ internal static class HistoryWalker
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(startObjects);
+        // git ignores the commit-graph in a shallow repository: the graph would still hold the cut parents.
+        if (graph is not null && shallow is not null)
+            throw new ArgumentException("A walk takes a commit-graph or a shallow set, not both.", nameof(graph));
 
         var loader = new NodeLoader(session, graph, shallow);
         var starts = new List<HistoryNode>();
