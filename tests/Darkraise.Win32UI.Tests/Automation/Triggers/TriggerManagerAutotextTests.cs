@@ -8,6 +8,7 @@ namespace Darkraise.Win32UI.Tests.Automation.Triggers;
 public class TriggerManagerAutotextTests
 {
     readonly List<int> _erased = [];
+    readonly List<string> _replayed = [];
     ModifierKeys _held = ModifierKeys.None;
 
     TriggerManager NewManager() =>
@@ -18,6 +19,7 @@ public class TriggerManagerAutotextTests
                 TypedChar = TypedLikeAUsLayout,
                 Erase = _erased.Add,
                 Modifiers = () => _held,
+                Replay = data => _replayed.Add($"{data.Key} {(data.IsKeyUp ? "up" : "down")}"),
             }
         );
 
@@ -70,20 +72,24 @@ public class TriggerManagerAutotextTests
 
         Assert.True(Press(manager, KeyCode.Space));
         Assert.True(Release(manager, KeyCode.Space));
+        manager.DrainActionsForTest();
 
         Assert.False(Press(manager, KeyCode.Space));
         Assert.False(Release(manager, KeyCode.Space));
     }
 
     [Fact]
-    public void AnEndingThatPassesThrough_KeepsItsKeyUp()
+    public void AnEndingThatPassesThrough_HasItsKeyUpHeldWithTheExpansion()
     {
         using var manager = NewManager();
         manager.AddAutotext("btw", () => { }, AutotextOptions.DontErase);
         Type(manager, "btw");
 
         Assert.False(Press(manager, KeyCode.Space));
-        Assert.False(Release(manager, KeyCode.Space));
+        Assert.True(Release(manager, KeyCode.Space));
+        manager.DrainActionsForTest();
+
+        Assert.Equal(new[] { "Space up" }, _replayed);
     }
 
     [Fact]
@@ -94,6 +100,10 @@ public class TriggerManagerAutotextTests
         Type(manager, "btw");
 
         Assert.True(Press(manager, KeyCode.Space));
+        Assert.True(Release(manager, KeyCode.B));
+        manager.DrainActionsForTest();
+
+        Assert.Equal(new[] { "B up" }, _replayed);
         Assert.False(Release(manager, KeyCode.B));
         Assert.True(Release(manager, KeyCode.Space));
     }

@@ -34,8 +34,9 @@ public sealed class LowLevelHook : IDisposable
                         (KeyCode)data.VkCode,
                         data.ScanCode,
                         (int)wParam == NativeConstants.WM_KEYUP || (int)wParam == NativeConstants.WM_SYSKEYUP,
-                        (data.Flags & 0x20) != 0
-                    ); // LLKHF_ALTDOWN
+                        (data.Flags & 0x20) != 0, // LLKHF_ALTDOWN
+                        (data.Flags & 0x10) != 0 // LLKHF_INJECTED
+                    );
                     if (callback(hookData))
                         return 1;
                 }
@@ -137,7 +138,13 @@ public sealed class LowLevelHook : IDisposable
 }
 
 /// <summary>Keyboard hook event data.</summary>
-public readonly record struct KeyboardHookData(KeyCode Key, uint ScanCode, bool IsKeyUp, bool IsAltDown);
+public readonly record struct KeyboardHookData(
+    KeyCode Key,
+    uint ScanCode,
+    bool IsKeyUp,
+    bool IsAltDown,
+    bool IsInjected = false
+);
 
 /// <summary>Mouse hook event data.</summary>
 public readonly record struct MouseHookData(AutoPoint Position, uint MessageId, uint MouseData, uint Flags)
