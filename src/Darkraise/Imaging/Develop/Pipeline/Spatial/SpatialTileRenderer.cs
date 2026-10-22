@@ -190,7 +190,28 @@ internal static class SpatialTileRenderer
                         mask[i] = plan.VignetteMask(placement!.Value, region.X + i, y);
                 plan.BackRow(rd.AsSpan(row, inCanvas), gd.AsSpan(row, inCanvas), bd.AsSpan(row, inCanvas), mask);
             }
-            for (int i = 0; i < region.Width; i++)
+            int packed = 0;
+            if (!grey && !pixels.Is16 && y < pixels.CeilHeight)
+            {
+                int limit = Math.Clamp(Math.Min(pixels.CeilWidth, pixels.WholeWidth) - region.X, 0, region.Width);
+                int sourceRow = Math.Min(y, pixels.WholeHeight - 1);
+                while (packed < limit)
+                {
+                    int x = region.X + packed;
+                    int run = Math.Min(limit - packed, LevelPixels.TileRemaining(x));
+                    PixelPack.Bgra8(
+                        rd.AsSpan(row + packed, run),
+                        gd.AsSpan(row + packed, run),
+                        bd.AsSpan(row + packed, run),
+                        pixels.Run(x, sourceRow, run),
+                        dst.Slice(j * dstStride + packed * bpp, run * bpp),
+                        run,
+                        Vector256.IsHardwareAccelerated
+                    );
+                    packed += run;
+                }
+            }
+            for (int i = packed; i < region.Width; i++)
             {
                 int x = region.X + i;
                 var target = dst.Slice(j * dstStride + i * bpp, bpp);
