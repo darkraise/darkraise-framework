@@ -19,6 +19,8 @@ public sealed class GitEnvironmentTests
             ["GIT_OPTIONAL_LOCKS"] = "1",
         };
 
+    private static string UnusedHome => Path.Combine(Path.GetTempPath(), "darkraise-unused-home");
+
     [Fact]
     public void Apply_removes_repository_overrides_and_keeps_everything_else()
     {
@@ -114,12 +116,12 @@ public sealed class GitEnvironmentTests
     public void Isolation_points_config_and_identity_at_the_test_home()
     {
         var environment = Inherited();
-        var options = new GitRunnerOptions { Isolation = new GitIsolation(@"C:\temp\home") };
+        var options = new GitRunnerOptions { Isolation = new GitIsolation(UnusedHome) };
 
         GitEnvironment.Apply(environment, options, isRead: false, "op-1");
 
-        Assert.Equal(@"C:\temp\home", environment["HOME"]);
-        Assert.Equal(Path.Combine(@"C:\temp\home", ".gitconfig"), environment["GIT_CONFIG_GLOBAL"]);
+        Assert.Equal(UnusedHome, environment["HOME"]);
+        Assert.Equal(Path.Combine(UnusedHome, ".gitconfig"), environment["GIT_CONFIG_GLOBAL"]);
         Assert.Equal("1", environment["GIT_CONFIG_NOSYSTEM"]);
         Assert.Equal("Darkraise Test", environment["GIT_AUTHOR_NAME"]);
         Assert.Equal("test@darkraise.invalid", environment["GIT_AUTHOR_EMAIL"]);
@@ -174,7 +176,7 @@ public sealed class GitEnvironmentTests
     [Fact]
     public void BuildArguments_adds_isolation_config_before_the_command()
     {
-        var arguments = GitEnvironment.BuildArguments(["init"], isRead: true, new GitIsolation(@"C:\temp\home"));
+        var arguments = GitEnvironment.BuildArguments(["init"], isRead: true, new GitIsolation(UnusedHome));
 
         Assert.Equal(
             new[]
