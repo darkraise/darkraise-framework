@@ -38,6 +38,8 @@ public static class GitEnvironment
         // C.UTF-8 keeps git's messages in English while MSYS2 tools (ssh, gpg, hook shells) stay UTF-8 clean.
         environment["LC_ALL"] = "C.UTF-8";
         environment["GIT_TERMINAL_PROMPT"] = "0";
+        if (options.NonInteractive)
+            environment["GCM_INTERACTIVE"] = "never";
         // Both or neither, as for askpass: a helper started without the pipe variable does not know it is one and
         // runs the whole host. Only a run that opted in uses the bridge; every other write keeps `true`.
         var bridge =
