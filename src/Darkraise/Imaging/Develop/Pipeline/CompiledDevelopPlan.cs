@@ -263,13 +263,15 @@ internal sealed class CompiledDevelopPlan
     // divides by 255 and 65535 as the loop did; Depth8.ToUnit's reciprocal multiply would move some values.
     private void ProcessRows(ReadOnlySpan<byte> source, Span<byte> destination, VignettePlacement? placement, int x0, int y)
     {
-        Span<float> r = stackalloc float[RowChunk];
-        Span<float> g = stackalloc float[RowChunk];
-        Span<float> b = stackalloc float[RowChunk];
-        Span<float> mask = stackalloc float[RowChunk];
         var s16 = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, ushort>(source);
         var d16 = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, ushort>(destination);
         int pixels = _is16 ? s16.Length / 4 : source.Length / 4;
+        // Sized to the row, not to RowChunk: a one-pixel call must not zero four full-size buffers.
+        int capacity = Math.Min(RowChunk, pixels);
+        Span<float> r = stackalloc float[capacity];
+        Span<float> g = stackalloc float[capacity];
+        Span<float> b = stackalloc float[capacity];
+        Span<float> mask = stackalloc float[capacity];
         for (int start = 0; start < pixels; start += RowChunk)
         {
             int n = Math.Min(RowChunk, pixels - start);
