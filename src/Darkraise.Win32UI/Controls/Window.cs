@@ -2051,15 +2051,53 @@ public partial class Window : ContainerControl
     {
         if (_inputRouter?.CapturedControl is not { } captured)
             return;
+        ApplyClientCursor(captured);
+    }
 
+    /// <summary>
+    /// Applies <paramref name="control"/>'s cursor now, for <see cref="Control.ApplyCursorNow"/>. Under a capture
+    /// only the capturing control applies, as in <see cref="RefreshCursor()"/>. With no capture the control must
+    /// be the hovered one with the pointer inside the client area: the router clears its hovered control on
+    /// WM_MOUSELEAVE, so the pair keeps the cursor off borders, other windows and the desktop.
+    /// </summary>
+    internal void RefreshCursor(Control control)
+    {
+        if (_inputRouter is not { } router)
+            return;
+        if (router.CapturedControl is { } captured)
+        {
+            if (ReferenceEquals(captured, control))
+                ApplyClientCursor(captured);
+            return;
+        }
+        if (ReferenceEquals(router.HoveredControl, control) && PointerInClient())
+            ApplyClientCursor(control);
+    }
+
+    /// <summary>Replaces the real pointer position test, which needs an HWND.</summary>
+    internal Func<bool>? PointerInClientForTest { get; set; }
+
+    private bool PointerInClient()
+    {
+        if (PointerInClientForTest is { } probe)
+            return probe();
+        if (Handle == IntPtr.Zero || !NativeMethods.GetCursorPos(out var point))
+            return false;
+        if (!NativeMethods.ScreenToClient(Handle, ref point) || !NativeMethods.GetClientRect(Handle, out var client))
+            return false;
+        return point.X >= client.Left && point.X < client.Right && point.Y >= client.Top && point.Y < client.Bottom;
+    }
+
+    private void ApplyClientCursor(Control control)
+    {
         var resolution = ResolveCursorTarget(
             NativeConstants.HTCLIENT,
             _titleBar is not null,
-            captured.Cursor,
-            captured.CustomCursor?.Handle
+            control.Cursor,
+            control.CustomCursor?.Handle
         );
 
-        // Arrow resolves to "defer to the OS"; under capture nothing runs after this, so load it.
+        // Arrow resolves to "defer to the OS"; nothing runs after this, so load it.
         SetCursorHandle(resolution.CustomHandle ?? StockCursorHandle(resolution.StockId ?? NativeConstants.IDC_ARROW));
     }
 
