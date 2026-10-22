@@ -32,6 +32,22 @@ public sealed class GitFlowTests : IDisposable
         (await GitAsync(repository, "branch", "--list", branch)).Length > 0;
 
     [Fact]
+    public async Task Only_the_repositorys_own_config_counts_as_initialized()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "app.txt", "1.0\n", "initial");
+        var open = await RepositoryLocator.OpenAsync(_environment.Runner, repository);
+        Assert.True(open.Success, open.Message);
+        // The test environment's home is its own, so these global keys reach no other test.
+        await GitAsync(repository, "config", "--global", "gitflow.branch.master", "main");
+        await GitAsync(repository, "config", "--global", "gitflow.branch.develop", "develop");
+
+        Assert.Null(await GitFlow.ReadConfigAsync(_environment.Runner, open.Layout));
+        Assert.True((await GitFlow.InitAsync(_environment.Runner, open.Layout, Classic)).Success);
+        Assert.Equal(Classic, await GitFlow.ReadConfigAsync(_environment.Runner, open.Layout));
+    }
+
+    [Fact]
     public async Task A_feature_with_several_commits_finishes_as_a_merge_commit_on_develop()
     {
         var (repository, layout) = await InitAsync();
@@ -166,6 +182,10 @@ public sealed class GitFlowTests : IDisposable
 
         Assert.Equal(GitErrorKind.Conflict, stopped.Error);
         Assert.True(File.Exists(Path.Combine(layout.GitDir, "MERGE_HEAD")));
+        Assert.Equal(
+            "Merge branch 'release/2.0' into develop\n\n\n# Conflicts:\n#\tnotes.txt\n"u8.ToArray(),
+            await File.ReadAllBytesAsync(Path.Combine(layout.GitDir, "MERGE_MSG"))
+        );
         Assert.Equal("develop", await GitAsync(repository, "branch", "--show-current"));
         Assert.Equal("v2.0", await GitAsync(repository, "tag", "--list"));
         await File.WriteAllTextAsync(Path.Combine(repository, "notes.txt"), "merged notes\n");

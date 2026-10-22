@@ -29,7 +29,8 @@ public static partial class GitFlow
     private const string DefaultReleasePrefix = "release/";
     private const string DefaultHotfixPrefix = "hotfix/";
 
-    // Null until both branch names are configured; a missing prefix takes git-flow's default.
+    // Null until both branch names are configured in the repository's own config (a global gitflow key would make
+    // every repository look initialized); a missing prefix takes git-flow's default.
     public static async Task<FlowConfig?> ReadConfigAsync(
         GitRunner runner,
         RepositoryLayout layout,
@@ -40,7 +41,10 @@ public static partial class GitFlow
         ArgumentNullException.ThrowIfNull(layout);
         var run = await runner
             .RunAsync(
-                new GitInvocation(layout.CommandDirectory, ["config", "-z", "--get-regexp", @"^gitflow\.(branch|prefix)\."]),
+                new GitInvocation(
+                    layout.CommandDirectory,
+                    ["config", "--local", "-z", "--get-regexp", @"^gitflow\.(branch|prefix)\."]
+                ),
                 cancellationToken
             )
             .ConfigureAwait(false);
