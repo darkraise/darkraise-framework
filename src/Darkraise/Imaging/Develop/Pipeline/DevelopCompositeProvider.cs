@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
@@ -24,7 +25,12 @@ public sealed class DevelopCompositeProvider : ICompositeProvider, IDisposable
     /// rather than keyed into <see cref="PlanFor"/> alongside the parameters.</summary>
     private readonly RawCameraColor? _camera;
     private readonly Lock _gate = new();
+
+    // The two most recent plans, as CoarseFor keeps two coarse results: while a superseded frame's last
+    // tiles finish beside the newer frame's, the two parameter sets alternate, and one entry would
+    // recompile on every tile.
     private CompiledDevelopPlan? _cached;
+    private CompiledDevelopPlan? _cachedOlder;
     private int _compileCount;
 
     // The two most recent coarse results, so a render pinned to the previous revision does not evict
@@ -158,9 +164,12 @@ public sealed class DevelopCompositeProvider : ICompositeProvider, IDisposable
         var parameters = state.Parameters.WithoutDisabledSections();
         lock (_gate)
         {
-            if (_cached is { } c && c.Depth == depth && c.Parameters == parameters && c.Preview == state.Preview)
-                return c; // structural equality is the cache key (doc 06 CompiledAdjustment pattern)
+            if (Matches(_cached, parameters, depth, state.Preview))
+                return _cached;
+            if (Matches(_cachedOlder, parameters, depth, state.Preview))
+                return _cachedOlder;
             _compileCount++;
+            _cachedOlder = _cached;
             _cached = CompiledDevelopPlan.Compile(
                 parameters,
                 depth,
@@ -171,6 +180,14 @@ public sealed class DevelopCompositeProvider : ICompositeProvider, IDisposable
             return _cached;
         }
     }
+
+    // Structural equality is the cache key (doc 06 CompiledAdjustment pattern).
+    private static bool Matches(
+        [NotNullWhen(true)] CompiledDevelopPlan? plan,
+        DevelopParameters parameters,
+        PixelDepth depth,
+        SharpeningPreview preview
+    ) => plan is not null && plan.Depth == depth && plan.Parameters == parameters && plan.Preview == preview;
 
     /// <summary>
     /// The coarse result for this plan, built once per <see cref="CoarseKey"/>. Tile renders call this
