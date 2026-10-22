@@ -10,6 +10,7 @@ public sealed class ObjectReadSession : IDisposable
 
     private readonly ObjectDatabase _database;
     private readonly DeltaBaseCache _cache;
+    private readonly bool _ownsCache;
     private readonly List<PackFile> _packs = [];
     private readonly HashSet<string> _knownIndexes = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<(string PackDirectory, MultiPackIndex Index)> _multiPackIndexes = [];
@@ -20,9 +21,17 @@ public sealed class ObjectReadSession : IDisposable
     private bool _disposed;
 
     internal ObjectReadSession(ObjectDatabase database, long deltaBaseCacheLimit)
+        : this(database, new DeltaBaseCache(deltaBaseCacheLimit), ownsCache: true) { }
+
+    // Borrows a cache that outlives this session; the caller keeps it to one session at a time.
+    internal ObjectReadSession(ObjectDatabase database, DeltaBaseCache cache)
+        : this(database, cache, ownsCache: false) { }
+
+    private ObjectReadSession(ObjectDatabase database, DeltaBaseCache cache, bool ownsCache)
     {
         _database = database;
-        _cache = new DeltaBaseCache(deltaBaseCacheLimit);
+        _cache = cache;
+        _ownsCache = ownsCache;
     }
 
     internal DeltaBaseCache Cache => _cache;
@@ -63,7 +72,8 @@ public sealed class ObjectReadSession : IDisposable
         _multiPackIndexes.Clear();
         _coveredIndexes.Clear();
         _coveredPacks.Clear();
-        _cache.Clear();
+        if (_ownsCache)
+            _cache.Clear();
         _lastHit = null;
     }
 

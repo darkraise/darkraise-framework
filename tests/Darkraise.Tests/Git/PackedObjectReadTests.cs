@@ -59,6 +59,53 @@ public sealed class PackedObjectReadTests : IDisposable
     }
 
     [Fact]
+    public async Task Sessions_sharing_a_delta_base_cache_keep_it_across_dispose()
+    {
+        var repository = await ObjectFixtures.CreateEditedFileRepositoryAsync(_environment, "repo", revisions: 40);
+        await _environment.GitAsync(repository, "repack", "-adfq", "--depth=50", "--window=250");
+        var database = await OpenAsync(repository);
+        var cache = new DeltaBaseCache(ObjectDatabase.DefaultDeltaBaseCacheLimit);
+        using (var first = database.OpenSession(cache))
+        {
+            await CatFileOracle.AssertMatchesGitAsync(
+                _environment,
+                repository,
+                sha => first.TryRead(sha, out var found) ? found : null
+            );
+            Assert.Same(cache, first.Cache);
+        }
+        Assert.True(cache.Count > 0);
+
+        using var second = database.OpenSession(cache);
+
+        await CatFileOracle.AssertMatchesGitAsync(
+            _environment,
+            repository,
+            sha => second.TryRead(sha, out var found) ? found : null
+        );
+        Assert.InRange(cache.Size, 1, cache.Limit);
+    }
+
+    [Fact]
+    public async Task A_session_that_owns_its_cache_clears_it_on_dispose()
+    {
+        var repository = await ObjectFixtures.CreateEditedFileRepositoryAsync(_environment, "repo", revisions: 40);
+        await _environment.GitAsync(repository, "repack", "-adfq", "--depth=50", "--window=250");
+        var session = (await OpenAsync(repository)).OpenSession();
+        await CatFileOracle.AssertMatchesGitAsync(
+            _environment,
+            repository,
+            sha => session.TryRead(sha, out var found) ? found : null
+        );
+        var cache = session.Cache;
+        Assert.True(cache.Count > 0);
+
+        session.Dispose();
+
+        Assert.Equal(0, cache.Count);
+    }
+
+    [Fact]
     public async Task Reference_delta_chains_match_git()
     {
         var repository = await ObjectFixtures.CreateEditedFileRepositoryAsync(_environment, "repo", revisions: 120);
