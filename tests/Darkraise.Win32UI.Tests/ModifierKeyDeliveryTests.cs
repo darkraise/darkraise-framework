@@ -82,4 +82,27 @@ public class ModifierKeyDeliveryTests
 
         window.NoteModifierKey(NativeConstants.WM_KEYDOWN, 0x10, IntPtr.Zero);
     }
+
+    [Fact]
+    public void AFocusedTextFieldsEdit_StillDeliversModifiers()
+    {
+        var window = new Window { Width = 800, Height = 600 };
+        var probe = new Probe { Width = 100, Height = 50 };
+        window.Add(probe);
+        probe.IsVisualNode = true;
+        probe.ArrangeOverride(new Rectangle(0, 0, 100, 50));
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+        router.HandleMouseMove(50, 25);
+
+        TextBox.NoteModifierKeyFromEdit(window, NativeConstants.WM_KEYDOWN, 0x10, IntPtr.Zero);
+
+        Assert.Equal(1, probe.Calls);
+    }
+
+    [Fact]
+    public void AnEditWithNoWindow_DeliversNothing()
+    {
+        TextBox.NoteModifierKeyFromEdit(null, NativeConstants.WM_KEYDOWN, 0x10, IntPtr.Zero);
+    }
 }
