@@ -32,6 +32,22 @@ public sealed class GitFlowTests : IDisposable
         (await GitAsync(repository, "branch", "--list", branch)).Length > 0;
 
     [Fact]
+    public async Task Only_the_repositorys_own_config_counts_as_initialized()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "app.txt", "1.0\n", "initial");
+        var open = await RepositoryLocator.OpenAsync(_environment.Runner, repository);
+        Assert.True(open.Success, open.Message);
+        // The test environment's home is its own, so these global keys reach no other test.
+        await GitAsync(repository, "config", "--global", "gitflow.branch.master", "main");
+        await GitAsync(repository, "config", "--global", "gitflow.branch.develop", "develop");
+
+        Assert.Null(await GitFlow.ReadConfigAsync(_environment.Runner, open.Layout));
+        Assert.True((await GitFlow.InitAsync(_environment.Runner, open.Layout, Classic)).Success);
+        Assert.Equal(Classic, await GitFlow.ReadConfigAsync(_environment.Runner, open.Layout));
+    }
+
+    [Fact]
     public async Task A_feature_with_several_commits_finishes_as_a_merge_commit_on_develop()
     {
         var (repository, layout) = await InitAsync();
@@ -166,6 +182,10 @@ public sealed class GitFlowTests : IDisposable
 
         Assert.Equal(GitErrorKind.Conflict, stopped.Error);
         Assert.True(File.Exists(Path.Combine(layout.GitDir, "MERGE_HEAD")));
+        Assert.Equal(
+            "Merge branch 'release/2.0' into develop\n\n\n# Conflicts:\n#\tnotes.txt\n"u8.ToArray(),
+            await File.ReadAllBytesAsync(Path.Combine(layout.GitDir, "MERGE_MSG"))
+        );
         Assert.Equal("develop", await GitAsync(repository, "branch", "--show-current"));
         Assert.Equal("v2.0", await GitAsync(repository, "tag", "--list"));
         await File.WriteAllTextAsync(Path.Combine(repository, "notes.txt"), "merged notes\n");
@@ -235,6 +255,112 @@ public sealed class GitFlowTests : IDisposable
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             GitFlow.StartAsync(_environment.Runner, open.Layout, FlowBranchKind.Feature, "x")
         );
+    }
+
+    [Fact]
+    public async Task A_develop_branch_checked_out_in_another_worktree_stops_the_finish_before_any_change()
+    {
+        var (repository, layout) = await InitAsync();
+        Assert.True((await GitFlow.StartAsync(_environment.Runner, layout, FlowBranchKind.Release, "9.0")).Success);
+        await _environment.CommitFileAsync(repository, "app.txt", "9.0\n", "bump to 9.0");
+        var sibling = Path.Combine(Path.GetDirectoryName(layout.WorkTree)!, "develop wt");
+        await GitAsync(repository, "worktree", "add", "-q", sibling, "develop");
+        var main = await GitAsync(repository, "rev-parse", "main");
+        var develop = await GitAsync(repository, "rev-parse", "develop");
+
+        // A release merges into main and tags it before it reaches develop; the refusal must come before both.
+        var finished = await GitFlow.FinishAsync(_environment.Runner, layout, FlowBranchKind.Release, "9.0", false, null);
+
+        Assert.False(finished.Success);
+        Assert.StartsWith("The branch 'develop' is checked out in the worktree at '", finished.Run.StandardError);
+        Assert.Empty(finished.Run.Arguments);
+        Assert.Equal(main, await GitAsync(repository, "rev-parse", "main"));
+        Assert.Equal(develop, await GitAsync(repository, "rev-parse", "develop"));
+        Assert.Equal("", await GitAsync(repository, "tag", "--list"));
+        Assert.Equal("release/9.0", await GitAsync(repository, "branch", "--show-current"));
+        Assert.True(await BranchExistsAsync(repository, "release/9.0"));
+    }
+
+    // A feature checked out in a sibling worktree, with the main worktree left on develop.
+    private async Task<(string Repository, RepositoryLayout Layout)> FeatureCheckedOutElsewhereAsync()
+    {
+        var (repository, layout) = await InitAsync();
+        Assert.True((await GitFlow.StartAsync(_environment.Runner, layout, FlowBranchKind.Feature, "x")).Success);
+        await _environment.CommitFileAsync(repository, "x.txt", "x\n", "x one");
+        await _environment.CommitFileAsync(repository, "x.txt", "x2\n", "x two");
+        await GitAsync(repository, "switch", "-q", "develop");
+        await GitAsync(
+            repository,
+            "worktree",
+            "add",
+            "-q",
+            Path.Combine(Path.GetDirectoryName(layout.WorkTree)!, "feature wt"),
+            "feature/x"
+        );
+        return (repository, layout);
+    }
+
+    [Fact]
+    public async Task A_finished_branch_checked_out_in_another_worktree_stops_the_finish_unless_it_is_kept()
+    {
+        var (repository, layout) = await FeatureCheckedOutElsewhereAsync();
+        var develop = await GitAsync(repository, "rev-parse", "develop");
+
+        var refused = await GitFlow.FinishAsync(_environment.Runner, layout, FlowBranchKind.Feature, "x", false, null);
+
+        Assert.False(refused.Success);
+        Assert.StartsWith("The branch 'feature/x' is checked out in the worktree at '", refused.Run.StandardError);
+        Assert.Empty(refused.Run.Arguments);
+        Assert.Equal(develop, await GitAsync(repository, "rev-parse", "develop"));
+        Assert.True(await BranchExistsAsync(repository, "feature/x"));
+
+        var kept = await GitFlow.FinishAsync(_environment.Runner, layout, FlowBranchKind.Feature, "x", true, null);
+
+        Assert.True(kept.Success, kept.Run.StandardError);
+        Assert.Equal(2, (await ParentsAsync(repository, "develop")).Length);
+        Assert.True(await BranchExistsAsync(repository, "feature/x"));
+    }
+
+    [Fact]
+    public async Task A_main_branch_checked_out_in_another_worktree_stops_a_release_finish_before_any_change()
+    {
+        var (repository, layout) = await InitAsync();
+        Assert.True((await GitFlow.StartAsync(_environment.Runner, layout, FlowBranchKind.Release, "9.0")).Success);
+        await _environment.CommitFileAsync(repository, "app.txt", "9.0\n", "bump to 9.0");
+        await GitAsync(
+            repository,
+            "worktree",
+            "add",
+            "-q",
+            Path.Combine(Path.GetDirectoryName(layout.WorkTree)!, "main wt"),
+            "main"
+        );
+        var develop = await GitAsync(repository, "rev-parse", "develop");
+
+        var finished = await GitFlow.FinishAsync(_environment.Runner, layout, FlowBranchKind.Release, "9.0", false, null);
+
+        Assert.False(finished.Success);
+        Assert.StartsWith("The branch 'main' is checked out in the worktree at '", finished.Run.StandardError);
+        Assert.Empty(finished.Run.Arguments);
+        Assert.Equal(develop, await GitAsync(repository, "rev-parse", "develop"));
+        Assert.Equal("", await GitAsync(repository, "tag", "--list"));
+        Assert.True(await BranchExistsAsync(repository, "release/9.0"));
+    }
+
+    [Fact]
+    public async Task A_feature_whose_upstream_is_behind_is_still_deleted()
+    {
+        var (repository, layout) = await InitAsync();
+        Assert.True((await GitFlow.StartAsync(_environment.Runner, layout, FlowBranchKind.Feature, "tracked")).Success);
+        await _environment.CommitFileAsync(repository, "tracked.txt", "1\n", "tracked one");
+        await _environment.CommitFileAsync(repository, "tracked.txt", "2\n", "tracked two");
+        await GitAsync(repository, "branch", "--set-upstream-to=main", "feature/tracked");
+
+        var finished = await GitFlow.FinishAsync(_environment.Runner, layout, FlowBranchKind.Feature, "tracked", false, null);
+
+        Assert.True(finished.Success, finished.Run.StandardError);
+        Assert.False(await BranchExistsAsync(repository, "feature/tracked"));
+        Assert.Equal("develop", await GitAsync(repository, "branch", "--show-current"));
     }
 
     public void Dispose() => _environment.Dispose();
