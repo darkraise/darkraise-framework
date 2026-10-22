@@ -103,10 +103,36 @@ public sealed class CoarseTeamTests
     }
 
     [Fact]
+    public void For_RethrowsAFailureThatHappensOnlyOnAHelperThread()
+    {
+        using var team = new CoarseTeam(3);
+        int caller = Environment.CurrentManagedThreadId;
+
+        var thrown = Assert.Throws<InvalidOperationException>(() =>
+            CoarseTeam.For(
+                team,
+                400,
+                (_, _) =>
+                {
+                    if (Environment.CurrentManagedThreadId != caller)
+                        throw new InvalidOperationException("helper");
+                    Thread.Sleep(20);
+                }
+            )
+        );
+
+        Assert.Equal("helper", thrown.Message);
+    }
+
+    [Fact]
     public void Dispose_StopsTheHelpersAndMayRepeat()
     {
         var team = new CoarseTeam(2);
+        Assert.Equal(2, team.LiveHelpersForTests);
+
         team.Dispose();
         team.Dispose();
+
+        Assert.Equal(0, team.LiveHelpersForTests);
     }
 }

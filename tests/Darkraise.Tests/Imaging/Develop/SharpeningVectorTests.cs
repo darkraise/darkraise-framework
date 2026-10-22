@@ -69,6 +69,7 @@ public sealed class SharpeningVectorTests
 
     [Theory]
     [InlineData("unmasked")]
+    [InlineData("limited")]
     [InlineData("half")]
     [InlineData("masked")]
     public void Apply_ChangesPixels_SoTheComparisonProvesSomething(string look)

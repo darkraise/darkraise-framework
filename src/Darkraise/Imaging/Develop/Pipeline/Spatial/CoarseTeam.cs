@@ -27,6 +27,10 @@ internal sealed class CoarseTeam : IDisposable
 
     private int Workers => _helpers.Length + 1;
 
+    internal int JobsForTests { get; private set; }
+
+    internal int LiveHelpersForTests => _helpers.Count(h => h.IsAlive);
+
     /// <summary>A team of one helper per core beyond the calling thread, or null on a single-core machine.</summary>
     internal static CoarseTeam? Create()
     {
@@ -51,6 +55,7 @@ internal sealed class CoarseTeam : IDisposable
 
     private void Run(int count, Action<int, int> range)
     {
+        JobsForTests++;
         int chunk = Math.Max(1, (count + Workers * 4 - 1) / (Workers * 4));
         var job = new Job(count, chunk, range);
         _job = job;
