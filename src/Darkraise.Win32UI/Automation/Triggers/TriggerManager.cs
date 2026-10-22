@@ -60,6 +60,8 @@ public sealed class TriggerManager : IDisposable
     readonly List<KeyboardHookData> _held = [];
     bool _holding;
     int _expansions;
+    const long HoldLimitMilliseconds = 1000;
+    long _holdDeadline;
 
     const string DisplayWindowClass = "Darkraise.TriggerManager";
     static readonly NativeMethods.WndProc DisplayWindowProc = OnDisplayWindowMessage;
@@ -293,6 +295,7 @@ public sealed class TriggerManager : IDisposable
                 _loopAlive = false;
             ApplyChanges();
             UninstallHooks();
+            ReleaseHeld();
             DestroyDisplayWindow();
         }
     }
@@ -712,6 +715,7 @@ public sealed class TriggerManager : IDisposable
         {
             _holding = true;
             _expansions++;
+            _holdDeadline = _environment.Milliseconds() + HoldLimitMilliseconds;
         }
     }
 
@@ -721,6 +725,14 @@ public sealed class TriggerManager : IDisposable
         {
             if (!_holding)
                 return false;
+            if (_environment.Milliseconds() >= _holdDeadline)
+            {
+                // The expansion has overrun: stop holding rather than freeze the keyboard behind it.
+                _holding = false;
+                _expansions = 0;
+                _actionQueue.Enqueue(DrainHeld);
+                return false;
+            }
             _held.Add(data);
             return true;
         }
@@ -758,6 +770,13 @@ public sealed class TriggerManager : IDisposable
             foreach (var data in batch)
                 _environment.Replay(data);
         }
+    }
+
+    internal void ReleaseHeld()
+    {
+        lock (_holdLock)
+            _expansions = 0;
+        DrainHeld();
     }
 
     internal bool OnMouseEvent(MouseHookData data)
