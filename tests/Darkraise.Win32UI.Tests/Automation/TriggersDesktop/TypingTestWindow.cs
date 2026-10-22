@@ -115,6 +115,12 @@ internal sealed unsafe class TypingTestWindow : IDisposable
                     instance,
                     0
                 );
+                // A topmost window fading out after Dispose covers the next desktop test's window for a moment.
+                if (Handle != 0)
+                {
+                    var disabled = 1;
+                    _ = DwmSetWindowAttribute(Handle, DWMWA_TRANSITIONS_FORCEDISABLED, ref disabled, sizeof(int));
+                }
                 if (Handle != 0)
                     Edit = CreateWindowExW(
                         0,
@@ -207,6 +213,11 @@ internal sealed unsafe class TypingTestWindow : IDisposable
 
     [DllImport("user32.dll")]
     static extern nint GetKeyboardLayout(uint threadId);
+
+    const uint DWMWA_TRANSITIONS_FORCEDISABLED = 3;
+
+    [DllImport("dwmapi.dll")]
+    static extern int DwmSetWindowAttribute(nint hwnd, uint attribute, ref int value, int size);
 
     [DllImport("user32.dll")]
     static extern bool PostMessageW(nint hwnd, uint msg, nint wParam, nint lParam);

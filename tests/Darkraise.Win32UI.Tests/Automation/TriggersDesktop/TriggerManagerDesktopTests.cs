@@ -162,14 +162,15 @@ public sealed class TriggerManagerDesktopTests
                 },
             };
             using var window = new TypingTestWindow();
-            window.RequestLayout(international);
-            Until(() => window.Layout == international, "the window's thread to type with US-International");
             using var manager = new TriggerManager(new TriggerOptions(), environment);
             manager.RunAsync();
             manager.AddAutotext("zq!", () => { });
             Until(() => manager.IsWaiting, "the wait");
             Mouse.Click(new WindowHandle(window.Edit).Rect.Center, Token);
             Until(() => WindowHandle.Active.Handle == window.Handle, "the window to take the foreground");
+            // Taking the foreground gives the window the desktop's input language, so the layout is asked for after it.
+            window.RequestLayout(international);
+            Until(() => window.Layout == international, "the window's thread to type with US-International");
 
             Keyboard.Press(KeyCode.OemQuotes, Token);
             Keyboard.Press(KeyCode.E, Token);

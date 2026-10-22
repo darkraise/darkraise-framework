@@ -34,7 +34,7 @@ internal sealed class TriggerEnvironment
     public Func<IReadOnlyList<AutoRect>> Monitors { get; init; } = () => [.. ScreenInfo.All.Select(screen => screen.Rect)];
 
     public Func<KeyboardHookData, char?> TypedChar { get; init; } =
-        data => ResolveTypedChar(data, Keyboard.IsPressed, CapsLockOn());
+        data => ResolveTypedChar(data, Keyboard.IsPressed, CapsLockOn(), NativeMethods.GetKeyboardLayout(0));
 
     public Action<int> Erase { get; init; } =
         count =>
@@ -63,7 +63,7 @@ internal sealed class TriggerEnvironment
 
     // The hook runs on the TriggerManager thread, which never receives keyboard input, so its own key state
     // (GetKeyboardState) never has a modifier down: the state is built from the desktop's instead.
-    internal static unsafe char? ResolveTypedChar(KeyboardHookData data, Func<KeyCode, bool> isDown, bool capsLock)
+    internal static unsafe char? ResolveTypedChar(KeyboardHookData data, Func<KeyCode, bool> isDown, bool capsLock, nint layout)
     {
         if (isDown(KeyCode.LWin) || isDown(KeyCode.RWin))
             return null;
@@ -91,13 +91,15 @@ internal sealed class TriggerEnvironment
                 text,
                 chars.Length,
                 LeaveKeyboardStateAlone,
-                NativeMethods.GetKeyboardLayout(0)
+                layout
             );
         }
         // Backspace, Tab, Enter and Escape give control characters; the hook handles them as keys.
         return result == 1 && !char.IsControl(chars[0]) ? chars[0] : null;
     }
 
+    // GetAsyncKeyState, which the modifiers come from, has no toggle bit. GetKeyState's follows the desktop's CapsLock
+    // on the hook thread too, as the gated TheTypedCharacter_FollowsShiftAndCapsLock_OnTheHookThread checks.
     static bool CapsLockOn() => (NativeMethods.GetKeyState((int)KeyCode.CapsLock) & 0x0001) != 0;
 
     static ModifierKeys ReadModifiers()
