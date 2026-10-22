@@ -173,9 +173,19 @@ internal static class SpatialTileRenderer
         float[] rd = r.Data,
             gd = g.Data,
             bd = b.Data;
+        int inCanvas = Math.Clamp(pixels.CeilWidth - region.X, 0, region.Width);
+        float[]? mask = !grey && placement is not null && plan.HasVignette ? new float[inCanvas] : null;
         for (int j = 0; j < region.Height; j++)
         {
             int y = region.Y + j;
+            int row = (j + margin) * w + margin;
+            if (!grey && y < pixels.CeilHeight)
+            {
+                if (mask is not null)
+                    for (int i = 0; i < inCanvas; i++)
+                        mask[i] = plan.VignetteMask(placement!.Value, region.X + i, y);
+                plan.BackRow(rd.AsSpan(row, inCanvas), gd.AsSpan(row, inCanvas), bd.AsSpan(row, inCanvas), mask);
+            }
             for (int i = 0; i < region.Width; i++)
             {
                 int x = region.X + i;
@@ -187,7 +197,7 @@ internal static class SpatialTileRenderer
                     plan.ProcessRow(pixels.Pixel(x, y), target);
                     continue;
                 }
-                int k = (j + margin) * w + i + margin;
+                int k = row + i;
                 float rr = rd[k],
                     gg = gd[k],
                     bb = bd[k];
@@ -199,10 +209,6 @@ internal static class SpatialTileRenderer
                     gg = rr;
                     bb = rr;
                 }
-                else if (placement is { } p && plan.HasVignette)
-                    plan.Back(ref rr, ref gg, ref bb, plan.VignetteMask(p, x, y));
-                else
-                    plan.Back(ref rr, ref gg, ref bb);
                 var alpha = pixels.ClampedPixel(x, y);
                 if (pixels.Is16)
                 {

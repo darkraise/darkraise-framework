@@ -231,35 +231,7 @@ internal sealed class CompiledDevelopPlan
             source.CopyTo(destination);
             return;
         }
-
-        if (!_is16)
-            for (int i = 0; i < source.Length; i += 4)
-            {
-                float b = source[i] / 255f,
-                    g = source[i + 1] / 255f,
-                    r = source[i + 2] / 255f;
-                Transform(ref r, ref g, ref b);
-                destination[i] = Depth8.FromUnit(b);
-                destination[i + 1] = Depth8.FromUnit(g);
-                destination[i + 2] = Depth8.FromUnit(r);
-                destination[i + 3] = source[i + 3];
-            }
-        else
-        {
-            var s = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, ushort>(source);
-            var d = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, ushort>(destination);
-            for (int i = 0; i < s.Length; i += 4)
-            {
-                float b = s[i] / 65535f,
-                    g = s[i + 1] / 65535f,
-                    r = s[i + 2] / 65535f;
-                Transform(ref r, ref g, ref b);
-                d[i] = Depth16.FromUnit(b);
-                d[i + 1] = Depth16.FromUnit(g);
-                d[i + 2] = Depth16.FromUnit(r);
-                d[i + 3] = s[i + 3];
-            }
-        }
+        ProcessRows(source, destination, null, 0, 0);
     }
 
     /// <summary>The vignette's mask for level-<paramref name="placement"/>.Level pixel
@@ -282,14 +254,99 @@ internal sealed class CompiledDevelopPlan
             ProcessRow(source, destination);
             return;
         }
+        ProcessRows(source, destination, placement, x0, y);
+    }
+
+    private const int RowChunk = 256;
+
+    // The per-pixel loop's unpack and pack around the row forms, a chunk of pixels at a time. The unpack
+    // divides by 255 and 65535 as the loop did; Depth8.ToUnit's reciprocal multiply would move some values.
+    private void ProcessRows(ReadOnlySpan<byte> source, Span<byte> destination, VignettePlacement? placement, int x0, int y)
+    {
+        Span<float> r = stackalloc float[RowChunk];
+        Span<float> g = stackalloc float[RowChunk];
+        Span<float> b = stackalloc float[RowChunk];
+        Span<float> mask = stackalloc float[RowChunk];
+        var s16 = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, ushort>(source);
+        var d16 = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, ushort>(destination);
+        int pixels = _is16 ? s16.Length / 4 : source.Length / 4;
+        for (int start = 0; start < pixels; start += RowChunk)
+        {
+            int n = Math.Min(RowChunk, pixels - start);
+            var cr = r[..n];
+            var cg = g[..n];
+            var cb = b[..n];
+            for (int k = 0; k < n; k++)
+            {
+                int i = (start + k) * 4;
+                if (_is16)
+                {
+                    cb[k] = s16[i] / 65535f;
+                    cg[k] = s16[i + 1] / 65535f;
+                    cr[k] = s16[i + 2] / 65535f;
+                }
+                else
+                {
+                    cb[k] = source[i] / 255f;
+                    cg[k] = source[i + 1] / 255f;
+                    cr[k] = source[i + 2] / 255f;
+                }
+            }
+            FrontRow(cr, cg, cb);
+            if (placement is { } p)
+                for (int k = 0; k < n; k++)
+                    mask[k] = VignetteMask(p, x0 + start + k, y);
+            BackRow(cr, cg, cb, placement is null ? ReadOnlySpan<float>.Empty : mask[..n]);
+            for (int k = 0; k < n; k++)
+            {
+                int i = (start + k) * 4;
+                if (_is16)
+                {
+                    d16[i] = Depth16.FromUnit(cb[k]);
+                    d16[i + 1] = Depth16.FromUnit(cg[k]);
+                    d16[i + 2] = Depth16.FromUnit(cr[k]);
+                    d16[i + 3] = s16[i + 3];
+                }
+                else
+                {
+                    destination[i] = Depth8.FromUnit(cb[k]);
+                    destination[i + 1] = Depth8.FromUnit(cg[k]);
+                    destination[i + 2] = Depth8.FromUnit(cr[k]);
+                    destination[i + 3] = source[i + 3];
+                }
+            }
+        }
+    }
+
+    /// <summary>Test-only: the per-pixel row loop the row forms replaced, kept as the reference
+    /// <see cref="ProcessRow(ReadOnlySpan{byte}, Span{byte})"/> is tested against.</summary>
+    internal void ProcessRowReferenceForTests(
+        ReadOnlySpan<byte> source,
+        Span<byte> destination,
+        VignettePlacement? placement = null,
+        int x0 = 0,
+        int y = 0
+    )
+    {
+        if (IsPassthrough)
+        {
+            source.CopyTo(destination);
+            return;
+        }
+        bool vignetted = placement is not null && _vignette is not null;
         if (!_is16)
             for (int i = 0, x = x0; i < source.Length; i += 4, x++)
             {
                 float b = source[i] / 255f,
                     g = source[i + 1] / 255f,
                     r = source[i + 2] / 255f;
-                Front(ref r, ref g, ref b);
-                Back(ref r, ref g, ref b, VignetteMask(placement, x, y));
+                if (vignetted)
+                {
+                    Front(ref r, ref g, ref b);
+                    Back(ref r, ref g, ref b, VignetteMask(placement!.Value, x, y));
+                }
+                else
+                    Transform(ref r, ref g, ref b);
                 destination[i] = Depth8.FromUnit(b);
                 destination[i + 1] = Depth8.FromUnit(g);
                 destination[i + 2] = Depth8.FromUnit(r);
@@ -304,8 +361,13 @@ internal sealed class CompiledDevelopPlan
                 float b = s[i] / 65535f,
                     g = s[i + 1] / 65535f,
                     r = s[i + 2] / 65535f;
-                Front(ref r, ref g, ref b);
-                Back(ref r, ref g, ref b, VignetteMask(placement, x, y));
+                if (vignetted)
+                {
+                    Front(ref r, ref g, ref b);
+                    Back(ref r, ref g, ref b, VignetteMask(placement!.Value, x, y));
+                }
+                else
+                    Transform(ref r, ref g, ref b);
                 d[i] = Depth16.FromUnit(b);
                 d[i + 1] = Depth16.FromUnit(g);
                 d[i + 2] = Depth16.FromUnit(r);
@@ -601,6 +663,141 @@ internal sealed class CompiledDevelopPlan
         r = System.Math.Clamp(Encode(System.Math.Max(0f, or_)), 0f, 1f);
         g = System.Math.Clamp(Encode(System.Math.Max(0f, og)), 0f, 1f);
         b = System.Math.Clamp(Encode(System.Math.Max(0f, ob)), 0f, 1f);
+    }
+
+    /// <summary><see cref="Back(ref float, ref float, ref float, float)"/> over a row of planar pixels, in
+    /// place, pixel i taking <paramref name="vignetteMask"/>[i]; an empty mask means no vignette.</summary>
+    internal void BackRow(Span<float> r, Span<float> g, Span<float> b, ReadOnlySpan<float> vignetteMask) =>
+        BackRow(r, g, b, vignetteMask, Vector256.IsHardwareAccelerated);
+
+    // As FrontRow: each stage runs on eight lanes in Back's order, and the stages that stay scalar (HSL, the
+    // profile's tone table, the vignette) run lane by lane between the vectorised ones.
+    internal void BackRow(Span<float> r, Span<float> g, Span<float> b, ReadOnlySpan<float> vignetteMask, bool vectorize)
+    {
+        int n = r.Length;
+        int body = vectorize ? n & ~(ColorRows.Lanes - 1) : 0;
+        for (int i = 0; i < body; i += ColorRows.Lanes)
+        {
+            var vr = ColorRows.Load(r, i);
+            var vg = ColorRows.Load(g, i);
+            var vb = ColorRows.Load(b, i);
+            BackLanes(ref vr, ref vg, ref vb, vignetteMask.IsEmpty ? default : vignetteMask.Slice(i, ColorRows.Lanes));
+            ColorRows.Store(vr, r, i);
+            ColorRows.Store(vg, g, i);
+            ColorRows.Store(vb, b, i);
+        }
+        for (int i = body; i < n; i++)
+            Back(ref r[i], ref g[i], ref b[i], vignetteMask.IsEmpty ? 0f : vignetteMask[i]);
+    }
+
+    private void BackLanes(ref Vector256<float> r, ref Vector256<float> g, ref Vector256<float> b, ReadOnlySpan<float> mask)
+    {
+        var zero = Vector256<float>.Zero;
+        var one = Vector256.Create(1f);
+        var dr = EncodeToDisplayLanes(ColorRows.Max(zero, r));
+        var dg = EncodeToDisplayLanes(ColorRows.Max(zero, g));
+        var db = EncodeToDisplayLanes(ColorRows.Max(zero, b));
+
+        ToneLanes(ref dr, ref dg, ref db);
+        if (_redCurveLut is { } redCurve)
+            dr = ColorRows.SampleUnitLut(redCurve, dr);
+        if (_greenCurveLut is { } greenCurve)
+            dg = ColorRows.SampleUnitLut(greenCurve, dg);
+        if (_blueCurveLut is { } blueCurve)
+            db = ColorRows.SampleUnitLut(blueCurve, db);
+        if (_masterCurveLut is { } master)
+        {
+            dr = ColorRows.SampleUnitLut(master, dr);
+            dg = ColorRows.SampleUnitLut(master, dg);
+            db = ColorRows.SampleUnitLut(master, db);
+        }
+        if (_hsl is { } hsl)
+            PerPixel(hsl, ref dr, ref dg, ref db);
+        if (_hasPresence)
+            PresenceLanes(ref dr, ref dg, ref db);
+        if (_vignette is { } vignette && !mask.IsEmpty)
+            VignetteLanes(vignette, ref dr, ref dg, ref db, mask);
+
+        _fromWorking.Apply(DecodeLanes(dr), DecodeLanes(dg), DecodeLanes(db), out var or_, out var og, out var ob);
+        r = ColorRows.Clamp(EncodeLanes(ColorRows.Max(zero, or_)), zero, one);
+        g = ColorRows.Clamp(EncodeLanes(ColorRows.Max(zero, og)), zero, one);
+        b = ColorRows.Clamp(EncodeLanes(ColorRows.Max(zero, ob)), zero, one);
+    }
+
+    private Vector256<float> EncodeToDisplayLanes(Vector256<float> l)
+    {
+        if (_profileToneLut is null)
+            return EncodeLanes(l);
+        Span<float> lanes = stackalloc float[ColorRows.Lanes];
+        l.CopyTo(lanes);
+        for (int k = 0; k < ColorRows.Lanes; k++)
+            lanes[k] = EncodeToDisplay(lanes[k]);
+        return ColorRows.Load(lanes, 0);
+    }
+
+    // ApplyDisplayReferredStages' tone stage: both arms of its luma branch, selected per lane, then the clamp.
+    // SampleUnitLut over the 1024-entry tone table is SampleToneLut, operation for operation.
+    private void ToneLanes(ref Vector256<float> r, ref Vector256<float> g, ref Vector256<float> b)
+    {
+        var zero = Vector256<float>.Zero;
+        var one = Vector256.Create(1f);
+        var luma = Luma601(r, g, b);
+        var scale = ColorRows.SampleUnitLut(_toneLut, luma) / luma;
+        var lifted = Vector256.Create(SampleToneLut(0f));
+        var bright = Vector256.GreaterThan(luma, Vector256.Create(1e-6f));
+        r = ColorRows.Clamp(Vector256.ConditionalSelect(bright, r * scale, r + lifted), zero, one);
+        g = ColorRows.Clamp(Vector256.ConditionalSelect(bright, g * scale, g + lifted), zero, one);
+        b = ColorRows.Clamp(Vector256.ConditionalSelect(bright, b * scale, b + lifted), zero, one);
+    }
+
+    private void PresenceLanes(ref Vector256<float> r, ref Vector256<float> g, ref Vector256<float> b)
+    {
+        var zero = Vector256<float>.Zero;
+        var one = Vector256.Create(1f);
+        var mx = ColorRows.Max(r, ColorRows.Max(g, b));
+        var mn = ColorRows.Min(r, ColorRows.Min(g, b));
+        var sat = Vector256.ConditionalSelect(Vector256.LessThanOrEqual(mx, zero), zero, (mx - mn) / mx);
+        var boost = Vector256.Create(_saturation) + Vector256.Create(_vibrance) * (one - sat);
+        boost = ColorRows.Max(Vector256.Create(-1f), boost);
+        var pl = Luma601(r, g, b);
+        r = ColorRows.Clamp(pl + (r - pl) * (one + boost), zero, one);
+        g = ColorRows.Clamp(pl + (g - pl) * (one + boost), zero, one);
+        b = ColorRows.Clamp(pl + (b - pl) * (one + boost), zero, one);
+    }
+
+    private static Vector256<float> Luma601(Vector256<float> r, Vector256<float> g, Vector256<float> b) =>
+        Vector256.Create(0.299f) * r + Vector256.Create(0.587f) * g + Vector256.Create(0.114f) * b;
+
+    private void VignetteLanes(
+        VignetteStage vignette,
+        ref Vector256<float> r,
+        ref Vector256<float> g,
+        ref Vector256<float> b,
+        ReadOnlySpan<float> mask
+    )
+    {
+        Span<float> lanes = stackalloc float[3 * ColorRows.Lanes];
+        Spill(r, g, b, lanes);
+        for (int k = 0; k < ColorRows.Lanes; k++)
+            if (mask[k] > 0)
+                ApplyVignette(
+                    vignette,
+                    ref lanes[k],
+                    ref lanes[ColorRows.Lanes + k],
+                    ref lanes[2 * ColorRows.Lanes + k],
+                    mask[k]
+                );
+        Reload(lanes, out r, out g, out b);
+    }
+
+    // HSL calls Cos, Sin, Sqrt and Pow per pixel, which .NET's vector maths does not promise to match.
+    private static void PerPixel(HslStage hsl, ref Vector256<float> r, ref Vector256<float> g, ref Vector256<float> b)
+    {
+        Span<float> lanes = stackalloc float[3 * ColorRows.Lanes];
+        Spill(r, g, b, lanes);
+        for (int k = 0; k < ColorRows.Lanes; k++)
+            hsl.Apply(ref lanes[k], ref lanes[ColorRows.Lanes + k], ref lanes[2 * ColorRows.Lanes + k]);
+        Reload(lanes, out r, out g, out b);
     }
 
     private void ApplyVignette(VignetteStage v, ref float dr, ref float dg, ref float db, float mask)
