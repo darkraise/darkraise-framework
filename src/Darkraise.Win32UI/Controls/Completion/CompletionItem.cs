@@ -40,6 +40,13 @@ public sealed class CompletionItem
     /// </summary>
     public string? Snippet { get; init; }
 
+    /// <summary>
+    /// The column the accepted text replaces from, when the provider matched more than the word before the caret
+    /// (a whole module path inside a string, say). Null, or a column after the word the list opened on, replaces
+    /// just that word.
+    /// </summary>
+    public int? ReplaceStartColumn { get; init; }
+
     /// <summary>Whether accepting this item starts a snippet session rather than a plain insertion.</summary>
     public bool IsSnippet => Snippet is not null;
 
