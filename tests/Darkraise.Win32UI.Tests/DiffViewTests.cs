@@ -44,6 +44,65 @@ public sealed class DiffViewTests
             )
         );
 
+    private static FileDiff AddedLines(int lines) =>
+        Diff(
+            new DiffHunk(
+                0,
+                0,
+                1,
+                lines,
+                $"@@ -0,0 +1,{lines} @@",
+                Enumerable.Range(1, lines).Select(i => Added(i, $"line {i}")).ToArray()
+            )
+        );
+
+    [Fact]
+    public void A_press_in_the_bottom_padding_selects_nothing()
+    {
+        var view = Arranged(AddedLines(30), width: 400, height: 220);
+        view.Padding = new Padding(10);
+        view.AllowLineSelection = true;
+        view.ShiftDown = () => false;
+
+        view.MouseDownForTest(MouseButton.Left, 50, 215);
+        view.MouseUpForTest(MouseButton.Left, 50, 215);
+
+        Assert.Empty(view.SelectedLines);
+    }
+
+    [Fact]
+    public void Navigation_keys_do_not_scroll_a_placeholder()
+    {
+        var view = Arranged(Sample() with { IsBinary = true, Hunks = [] }, height: 60);
+
+        Assert.False(view.KeyDownForTest(VkEnd));
+        Assert.Equal(0, view.ScrollOffset);
+    }
+
+    [Fact]
+    public void An_unconstrained_measure_includes_the_padding()
+    {
+        var view = new DiffView { Diff = Long(10), Padding = new Padding(10) };
+
+        Assert.Equal(240, view.MeasureOverride(new Size(400, int.MaxValue)).Height);
+    }
+
+    [Fact]
+    public void Changing_the_row_height_drops_the_old_button_targets()
+    {
+        var view = Arranged(Sample());
+        view.ShowHunkActions = true;
+        view.HunkActions = [DiffHunkAction.Stage];
+        var requests = 0;
+        view.HunkActionRequested += (_, _) => requests++;
+        Painted(view);
+
+        view.RowHeight = 40;
+        view.MouseDownForTest(MouseButton.Left, 750, 10);
+
+        Assert.Equal(0, requests);
+    }
+
     private static (float X, float Y) TextPosition(CommitGraphRecorder recorder, string text)
     {
         var call = recorder.Calls.First(call =>
