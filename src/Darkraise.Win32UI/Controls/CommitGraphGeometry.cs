@@ -149,7 +149,8 @@ internal static class CommitGraphGeometry
         if (count == 0 || viewportHeight <= 0)
             return (0, -1);
         var first = Math.Min((int)(offset / rowHeight), count - 1);
-        var last = Math.Min((int)((offset + viewportHeight - 1) / rowHeight), count - 1);
+        // The row the viewport's bottom edge cuts through is visible too, however little of it shows.
+        var last = Math.Min((int)MathF.Ceiling((offset + viewportHeight) / rowHeight) - 1, count - 1);
         return (first, last);
     }
 
@@ -196,6 +197,7 @@ internal static class CommitGraphGeometry
     public static int PaletteIndex(int color) => ((color % LanePaletteSize) + LanePaletteSize) % LanePaletteSize;
 
     // FNV-1a: string.GetHashCode is randomized per process, and an author's avatar color must not change between runs.
+    // Never negative; the painter wraps it by the palette in use.
     public static int AuthorColor(string author)
     {
         var hash = 2166136261u;
@@ -204,7 +206,7 @@ internal static class CommitGraphGeometry
             hash ^= character;
             hash *= 16777619u;
         }
-        return (int)(hash % LanePaletteSize);
+        return (int)(hash & int.MaxValue);
     }
 
     public static string Initial(string author)
