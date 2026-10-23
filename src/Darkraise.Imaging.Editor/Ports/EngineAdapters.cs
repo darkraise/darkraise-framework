@@ -430,8 +430,11 @@ public sealed class DocumentDevelopPort(
         catch (InvalidOperationException) when (mode == SharpeningPreview.None)
         {
             // Alt released after the document closed: there is no picture left to clear. ObjectDisposedException
-            // derives from this, as in RestorePreviewAsync. Asking for a preview still faults, because that is a
-            // request the person made and can be told about.
+            // derives from this, as in RestorePreviewAsync. A commit cannot be what refused it, because CommitAsync
+            // drops the held mode first and the guard above returns. The catch also takes a develop fault raised
+            // while rendering the cleared picture; that leaves the mask on screen, but the next post of the same
+            // parameters raises the fault again where it is reported. Asking for a preview still faults, because
+            // that is a request the person made and can be told about.
             return;
         }
         _posted = true;
