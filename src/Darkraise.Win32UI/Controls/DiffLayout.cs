@@ -376,9 +376,10 @@ internal static class DiffLayout
     public static int ClampOffset(int offset, int content, int viewport) =>
         Math.Clamp(offset, 0, Math.Max(0, content - viewport));
 
-    // Hunk action buttons sit at the right end of a hunk header row, laid out right to left in list order.
+    // Hunk action buttons sit at the right end of a hunk header row, in list order.
     // With lines selected in the hunk, the buttons name them ("Stage 2 selected lines") instead of the hunk.
-    // A button that would cross `left` is not placed, so the first actions of a narrow row drop out.
+    // A row too narrow for every button keeps the longest leading run that fits between `left` and `right`, still
+    // right-aligned, so the first actions stay reachable.
     public static IReadOnlyList<(DiffHunkAction Action, float X, float Width)> ActionButtons(
         IReadOnlyList<DiffHunkAction> actions,
         float right,
@@ -387,18 +388,28 @@ internal static class DiffLayout
         float left = 0f
     )
     {
-        var buttons = new List<(DiffHunkAction, float, float)>(actions.Count);
-        var x = right - ActionGap;
-        for (var i = actions.Count - 1; i >= 0; i--)
+        var widths = new float[actions.Count];
+        for (var i = 0; i < actions.Count; i++)
+            widths[i] = measureText(ActionText(actions[i], selectedLines)) + ActionPadding * 2f;
+
+        var count = 0;
+        var used = 0f;
+        while (count < actions.Count)
         {
-            var width = measureText(ActionText(actions[i], selectedLines)) + ActionPadding * 2f;
-            x -= width;
-            if (x < left)
+            var next = used + (count > 0 ? ActionGap : 0f) + widths[count];
+            if (right - ActionGap - next < left)
                 break;
-            buttons.Add((actions[i], x, width));
-            x -= ActionGap;
+            used = next;
+            count++;
         }
-        buttons.Reverse();
+
+        var buttons = new List<(DiffHunkAction, float, float)>(count);
+        var x = right - ActionGap - used;
+        for (var i = 0; i < count; i++)
+        {
+            buttons.Add((actions[i], x, widths[i]));
+            x += widths[i] + ActionGap;
+        }
         return buttons;
     }
 
