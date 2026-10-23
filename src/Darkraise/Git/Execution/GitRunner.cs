@@ -360,14 +360,20 @@ public sealed class GitProcess : IAsyncDisposable
             // Disposing the registration waits for a timeout callback already running, so none outlives the process.
             _timeoutRegistration.Dispose();
             _timeout?.Dispose();
-            _scope.Dispose();
-            _process.Dispose();
-            // Process.Close leaves a redirected stream the caller has read open, and a launcher's streams are never
-            // the Process's own.
-            StandardOutput.Dispose();
-            _error.Dispose();
-            CloseInput();
-            _inputStop.Dispose();
+            try
+            {
+                _scope.Dispose();
+            }
+            finally
+            {
+                _process.Dispose();
+                // Process.Close leaves a redirected stream the caller has read open, and a launcher's streams are never
+                // the Process's own.
+                StandardOutput.Dispose();
+                _error.Dispose();
+                CloseInput();
+                _inputStop.Dispose();
+            }
         }
     }
 

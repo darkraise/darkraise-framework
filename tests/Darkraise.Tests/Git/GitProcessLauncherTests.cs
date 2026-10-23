@@ -28,6 +28,8 @@ public sealed class GitProcessLauncherTests : IDisposable
         public int Launched;
         public int Contained;
         public int Disposed;
+        public bool ScopeDisposeThrows;
+        public bool OutputDisposed;
 
         public GitLaunchedProcess? Launch(ProcessStartInfo startInfo)
         {
@@ -39,7 +41,7 @@ public sealed class GitProcessLauncherTests : IDisposable
                 process,
                 new Scope(this),
                 process.StandardInput.BaseStream,
-                process.StandardOutput.BaseStream,
+                new TrackingStream(process.StandardOutput.BaseStream, () => OutputDisposed = true),
                 process.StandardError.BaseStream
             );
         }
@@ -54,7 +56,48 @@ public sealed class GitProcessLauncherTests : IDisposable
         {
             public void Terminate() { }
 
-            public void Dispose() => Interlocked.Increment(ref owner.Disposed);
+            public void Dispose()
+            {
+                Interlocked.Increment(ref owner.Disposed);
+                if (owner.ScopeDisposeThrows)
+                    throw new InvalidOperationException("the scope could not be released");
+            }
+        }
+    }
+
+    private sealed class TrackingStream(Stream inner, Action onDispose) : Stream
+    {
+        public override bool CanRead => inner.CanRead;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush() { }
+
+        public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            inner.ReadAsync(buffer, cancellationToken);
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                onDispose();
+                inner.Dispose();
+            }
+            base.Dispose(disposing);
         }
     }
 
@@ -93,6 +136,19 @@ public sealed class GitProcessLauncherTests : IDisposable
         Assert.Equal(0, launcher.Launched);
         Assert.Equal(1, launcher.Contained);
         Assert.Equal(1, launcher.Disposed);
+    }
+
+    [Fact]
+    public async Task A_scope_that_throws_on_dispose_still_releases_the_streams_and_the_throw_surfaces()
+    {
+        var launcher = new FakeLauncher(launches: true) { ScopeDisposeThrows = true };
+        var process = Runner(launcher).Start(new GitInvocation(_root, ["version"]));
+        await process.Completion;
+
+        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(async () => await process.DisposeAsync());
+
+        Assert.Equal("the scope could not be released", thrown.Message);
+        Assert.True(launcher.OutputDisposed);
     }
 
     public void Dispose()
