@@ -222,6 +222,18 @@ public class CodeDisplayCtrlClickTests
     }
 
     [Fact]
+    public void WithNoDefinitionProvider_CtrlClickIsAPlainClick()
+    {
+        var p = new Probe(ctrl: true);
+        p.Editor.ClearDefinitionProviders();
+
+        p.Click(1, 2);
+
+        Assert.Empty(p.Requested);
+        Assert.Equal((1, 2), (p.Editor.CaretLine, p.Editor.CaretColumn));
+    }
+
+    [Fact]
     public void WithNoSeamSet_CtrlIsReadThroughInputState()
     {
         var p = new Probe(ctrl: false);
