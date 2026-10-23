@@ -623,9 +623,9 @@ public sealed class DevelopPanelViewModel : ObservableObject
     private DevelopCrop? _cropAtModeStart;
     private bool _straightening;
 
-    /// <summary>Raised once a change of crop mode has reached the canvas, which is when the canvas has
-    /// its new size and can be refitted.</summary>
-    public event Action? CropModeSettled;
+    /// <summary>Raised once the newest change of crop mode has reached the canvas, which is when the canvas
+    /// has its new size and can be refitted. False when that change was refused and the canvas kept its size.</summary>
+    public event Action<bool>? CropModeSettled;
 
     public SizeI OrientedSize => _port.OrientedSize;
 
@@ -788,13 +788,18 @@ public sealed class DevelopPanelViewModel : ObservableObject
         Raise(nameof(Crop));
         Raise(nameof(CropAngle));
         if (modeChanged)
+        {
+            _cropModeChanges++;
             Raise(nameof(CropMode));
-        _ = PostCropAsync(crop, cropMode, modeChanged);
+        }
+        _ = PostCropAsync(crop, cropMode, modeChanged, _cropModeChanges);
     }
+
+    private int _cropModeChanges;
 
     // Awaited inside, unlike the parameter posts, because the refit must wait for the canvas to have
     // its new size; the fault is routed exactly as Post routes a parameter fault.
-    private async Task PostCropAsync(DevelopCrop crop, bool cropMode, bool modeChanged)
+    private async Task PostCropAsync(DevelopCrop crop, bool cropMode, bool modeChanged, int modeChange)
     {
         try
         {
@@ -809,10 +814,13 @@ public sealed class DevelopPanelViewModel : ObservableObject
                 Raise(nameof(CropMode));
             }
             _onFault?.Invoke(ex);
+            if (modeChanged && modeChange == _cropModeChanges)
+                CropModeSettled?.Invoke(false);
             return;
         }
-        if (modeChanged)
-            CropModeSettled?.Invoke();
+        // Only the newest of overlapping changes settles: the canvas is not at its final size before then.
+        if (modeChanged && modeChange == _cropModeChanges)
+            CropModeSettled?.Invoke(true);
     }
 
     public double VignetteAmount

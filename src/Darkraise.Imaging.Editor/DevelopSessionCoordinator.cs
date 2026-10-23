@@ -190,7 +190,7 @@ public sealed class DevelopSessionCoordinator(
     // Crop mode takes the canvas's input as a modal gesture, the seam Free Transform uses: it runs
     // ahead of the active tool without replacing it, so the rail and the tool are untouched. The canvas
     // refits because it has just changed size (the square in crop mode, the frame outside it).
-    private void OnCropModeSettled()
+    private void OnCropModeSettled(bool resized)
     {
         if (_model is not { } model || _cropController is not { } crop)
             return;
@@ -201,6 +201,8 @@ public sealed class DevelopSessionCoordinator(
         // A zoom or pan made while the crop post was in flight is the person's choice and outranks the refit.
         var before = _viewAtCropModeChange;
         _viewAtCropModeChange = null;
+        if (!resized)
+            return;
         if (
             before is null
             || canvas.Workspace is not { } workspace
@@ -632,7 +634,7 @@ public sealed class DevelopSessionCoordinator(
         );
         _model.CropModeSettled += OnCropModeSettled;
         if (_model.CropMode)
-            OnCropModeSettled();
+            OnCropModeSettled(true);
         // Raw or Rendered decides whether a preset's white balance may be applied at all (spec §3.8):
         // a camera reading means the session neutralises through camera-matrix gains with tint zero on
         // the Planckian locus, no reading means a Bradford adaptation with tint zero on the daylight
@@ -805,8 +807,9 @@ public sealed class DevelopSessionCoordinator(
             RestoreAvailabilityChanged?.Invoke();
         if (e.PropertyName == nameof(DevelopPanelViewModel.Crop))
             canvas.InvalidateOverlay();
+        // The view from the first of overlapping changes: a zoom between two of them is the person's too.
         if (e.PropertyName == nameof(DevelopPanelViewModel.CropMode))
-            _viewAtCropModeChange = canvas.Workspace?.View;
+            _viewAtCropModeChange ??= canvas.Workspace?.View;
         // The before picture is the identity composite under the pending crop: a crop moves it, a slider does not.
         if (e.PropertyName is nameof(DevelopPanelViewModel.Crop) or nameof(DevelopPanelViewModel.CropMode))
             _capture?.Invalidate();

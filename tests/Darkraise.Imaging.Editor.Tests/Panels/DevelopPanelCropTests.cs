@@ -29,7 +29,7 @@ public sealed class DevelopPanelCropTests
     {
         var (m, port) = Open();
         int settled = 0;
-        m.CropModeSettled += () => settled++;
+        m.CropModeSettled += _ => settled++;
         m.CropMode = true;
         Assert.Equal((port.Crop, true), port.CropPosts[^1]);
         Assert.Equal(1, settled);
