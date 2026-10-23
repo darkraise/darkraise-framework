@@ -66,12 +66,13 @@ public sealed class TriggerManagerDesktopTests
         }
     }
 
-    // Hotkeys swallow every key the experiment presses, so nothing reaches the foreground window; the autotext trigger
-    // makes the hook resolve each key, as it does in every application while one exists.
+    // The hook swallows A and the dead key once the manager has seen them, so nothing reaches the foreground window; the
+    // autotext trigger makes the hook resolve each key, as it does in every application while one exists.
     [Fact]
     public void TheTypedCharacter_FollowsShiftAndCapsLock_OnTheHookThread()
     {
         using var typed = new BlockingCollection<(KeyCode Key, char? Char)>();
+        var deadKey = FindDeadKey();
         var environment = new TriggerEnvironment
         {
             TypedChar = data =>
@@ -80,14 +81,11 @@ public sealed class TriggerManagerDesktopTests
                 typed.Add((data.Key, resolved));
                 return resolved;
             },
+            KeyboardHook = callback =>
+                TriggerEnvironment.Default.KeyboardHook(data => callback(data) || data.Key == KeyCode.A || data.Key == deadKey),
         };
-        var deadKey = FindDeadKey();
         using var manager = new TriggerManager(new TriggerOptions(), environment);
         manager.RunAsync();
-        manager.AddHotkey(KeyCode.A, ModifierKeys.None, () => { });
-        manager.AddHotkey(KeyCode.A, ModifierKeys.Shift, () => { });
-        if (deadKey is { } dead)
-            manager.AddHotkey(dead, ModifierKeys.None, () => { });
         manager.AddAutotext("Zq!", () => { }, AutotextOptions.MatchCase);
         Until(() => manager.IsWaiting, "the wait");
 

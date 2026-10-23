@@ -24,7 +24,6 @@ public sealed class LuaTokenizer : ISyntaxTokenizer
         "do",
         "return",
         "break",
-        "goto",
         "and",
         "or",
         "not",
