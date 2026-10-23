@@ -344,4 +344,42 @@ public sealed class CommitGraphTests
 
         Assert.True(renderer.LastRenderMilliseconds >= 0);
     }
+
+    [Fact]
+    public void End_on_the_selected_last_row_reveals_it_again()
+    {
+        var graph = Arranged(100);
+        graph.SelectedIndex = 99;
+        graph.MouseWheelForTest(120 * 100);
+        var scrolledAway = graph.ScrollOffset;
+
+        Assert.True(graph.KeyDownForTest(VkEnd));
+
+        Assert.Equal(0, scrolledAway);
+        Assert.Equal(1980, graph.ScrollOffset);
+    }
+
+    [Fact]
+    public void An_explicit_height_waits_for_the_arranged_height_to_reveal()
+    {
+        var graph = new CommitGraph { Rows = Rows(100), Height = 400 };
+
+        graph.SelectedIndex = 50;
+        graph.ArrangeOverride(new Rectangle(0, 0, 800, 220));
+
+        Assert.Equal(902, graph.ScrollOffset);
+    }
+
+    [Fact]
+    public void Scrolling_moves_the_hover_to_the_row_under_the_pointer()
+    {
+        var graph = Arranged(100);
+        graph.OnMouseMove(100, 30);
+        graph.MouseWheelForTest(-120);
+        var (context, recorder) = CommitGraphRecorder.Create();
+
+        graph.PaintForTest(context);
+
+        Assert.Contains(recorder.Rectangles, r => r.Y == 22f && r.H == 22f && r.Color == ThemeManager.Current.SubtleHoverFill);
+    }
 }
