@@ -17,6 +17,12 @@ public sealed class ToolManager : IDisposable
     public IToolController Active { get; private set; }
     public event EventHandler? ActiveChanged;
 
+    /// <summary>Raised when the type tool's text edit starts or ends.</summary>
+    public event EventHandler? TextSessionChanged;
+
+    /// <summary>True while the type tool holds a live text edit.</summary>
+    public bool IsTyping => Active is TypeToolController { LiveSession: not null };
+
     /// <summary>
     /// FR-SEL-04's boolean mode, shared by every selection tool and by the options bar's mode buttons.
     /// Exposed here because the bar is built from <see cref="Active"/> and needs the same instance; it is the session's (<see cref="ToolSelection"/>).
@@ -128,7 +134,11 @@ public sealed class ToolManager : IDisposable
         Active = _tools[_selection.Selected];
         Active.Activate(_context);
         _selection.SelectedChanged += OnSelectionChanged;
+        if (_tools.TryGetValue(ToolId.Type, out var type) && type is TypeToolController typing)
+            typing.SessionChanged += OnTextSessionChanged;
     }
+
+    private void OnTextSessionChanged() => TextSessionChanged?.Invoke(this, EventArgs.Empty);
 
     private void OnSelectionChanged(object? sender, EventArgs e)
     {
@@ -207,6 +217,8 @@ public sealed class ToolManager : IDisposable
         _disposed = true;
         Detach();
         _selection.SelectedChanged -= OnSelectionChanged;
+        if (_tools.TryGetValue(ToolId.Type, out var type) && type is TypeToolController typing)
+            typing.SessionChanged -= OnTextSessionChanged;
         foreach (var tool in _tools.Values)
             (tool as IDisposable)?.Dispose();
     }
