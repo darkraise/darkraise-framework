@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `ViewBase.Cleanup()`: releases a view, running `OnCleanup` the first time only, so a host that composes views by
+  hand and a `NavigationHost` can both call it. `ViewBase.OnCleanup` is now `protected internal`, so a view in
+  another assembly overrides it (`protected override`) to unsubscribe from its view model.
+- `IGitProcessLauncher` and `GitLaunchedProcess` (`Darkraise.Git.Execution`): a containment that can start git
+  already inside it hands the runner the process and its three redirected streams, and the runner then never calls
+  `Contain`. `WindowsJobContainment` implements it: git starts suspended inside its Job Object
+  (`PROC_THREAD_ATTRIBUTE_JOB_LIST`) and inherits only its own pipe ends, so nothing git starts can run outside the
+  job. Without .NET's process-start lock it falls back to starting and then assigning.
 - `Darkraise.Git` engine (namespaces `Darkraise.Git.Execution`, `.Layout`, `.Refs`, `.Log`, `.Graph`): `GitRunner`
   runs git with an argument list, a fixed environment, raw stdout and a process-tree kill on cancel; a host adds
   containment through `GitRunnerOptions.Containment`, and `Darkraise.Win32UI.Git.WindowsJobContainment` supplies a
@@ -222,6 +230,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- `InputRouter.ReleaseCapture()` ends the armed press without a mouse-up or a click, as a real window already did
+  through `WM_CAPTURECHANGED`; a second mouse button no longer replaces the first button's press; `DiffView` keeps
+  the first hunk actions (Stage before Discard) when the header is too narrow for all of them.
+- `CommitGraph` hands its `LaneColor` hook author-avatar colors over the whole non-negative `int` range (previously
+  0-7; the value modulo 8 is unchanged), so a hook wraps the value by its own palette. `MergeView` no longer raises
+  `CurrentConflictChanged` when a new `Document` leaves the current conflict at -1, as it already was. An
+  unconstrained `DiffView` measure now includes the border and `Padding`.
 - Win32UI layout honours child margins everywhere: `DockLayout`, `GridLayout` and `CanvasLayout` now offer a child the
   space minus its `Margin`, reserve the margin, and arrange the child inside it, as `StackLayout`, `FlowLayout`,
   `ToolBarLayout` and `UniformGridLayout` already did, and a container with no layout manager, which already reserved
