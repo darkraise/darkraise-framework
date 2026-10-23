@@ -230,6 +230,40 @@ public class WindowZoomDeferralTests
     }
 
     [Fact]
+    public void A_change_held_before_the_window_closed_is_not_applied_after_it_is_shown_again()
+    {
+        var window = ScaledWindow();
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+        var control = new Panel();
+        router.Capture(control);
+        window.RequestZoom(1.44f);
+        window.HandleMessageForTest(NativeConstants.WM_DESTROY, IntPtr.Zero, IntPtr.Zero);
+        Assert.True(window.ZoomGateForTest.HasPending);
+
+        window.SimulateHandleCreatedForTest();
+        router.Capture(control);
+        router.ReleaseCapture();
+
+        Assert.False(window.ZoomGateForTest.HasPending);
+        Assert.Equal(1f, window.AppliedZoom);
+    }
+
+    [Fact]
+    public void A_zoom_change_is_applied_again_once_the_window_is_shown_after_a_close()
+    {
+        var window = ScaledWindow();
+        window.HandleMessageForTest(NativeConstants.WM_DESTROY, IntPtr.Zero, IntPtr.Zero);
+        window.RequestZoom(1.44f);
+        Assert.Equal(1f, window.AppliedZoom);
+
+        window.SimulateHandleCreatedForTest();
+        window.RequestZoom(1.44f);
+
+        Assert.Equal(1.44f, window.AppliedZoom);
+    }
+
+    [Fact]
     public void A_throw_while_releasing_the_press_does_not_hold_later_zoom_changes()
     {
         var window = ScaledWindow();

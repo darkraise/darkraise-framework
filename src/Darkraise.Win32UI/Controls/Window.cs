@@ -739,6 +739,7 @@ public partial class Window : ContainerControl
     {
         // Show() after a close creates a new handle: the window is live again.
         _zoomGate.IsClosed = false;
+        _zoomGate.DiscardPending();
         _closeApproved = false;
         OwnerWindow = this;
         PropagateRetainedMode();
