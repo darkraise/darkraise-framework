@@ -98,6 +98,14 @@ public partial class TreeView
 
         if (!_dragging)
         {
+            // A press whose capture was lost or handed to a popup never sees its mouse-up, and must not start a drag on
+            // a later hover.
+            if ((OwnerWindow ?? FindOwnerWindow())?.InputRouter is { } router && !router.IsPressHeldBy(this))
+            {
+                _dragArmed = false;
+                _dragPressNode = null;
+                return false;
+            }
             if (!SystemDragThreshold.Exceeds(x - _dragStartX, y - _dragStartY))
                 return true; // armed but still within the click slop
             BeginDrag();
