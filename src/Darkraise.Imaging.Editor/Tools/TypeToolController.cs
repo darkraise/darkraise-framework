@@ -128,6 +128,9 @@ public sealed class TypeToolController : IToolController, IDisposable
     /// <summary>The live session, or null. Exposed so the overlay and the tests can see one exists.</summary>
     public ITextEditHandle? LiveSession => _session;
 
+    /// <summary>Raised when a text edit starts and when it ends, committed or cancelled.</summary>
+    public event Action? SessionChanged;
+
     /// <summary>
     /// The most recent caret, selection and layout geometry the engine published, or null before the
     /// first layout pass. In DOCUMENT space, which is what the overlay needs.
@@ -444,6 +447,7 @@ public sealed class TypeToolController : IToolController, IDisposable
         }
 
         handle.GeometryChanged += OnGeometryChanged;
+        SessionChanged?.Invoke();
     }
 
     /// <summary>Whether the live session was begun on empty canvas, making a new text layer.</summary>
@@ -461,6 +465,7 @@ public sealed class TypeToolController : IToolController, IDisposable
         _session = null;
         _geometry = null;
         session.GeometryChanged -= OnGeometryChanged;
+        SessionChanged?.Invoke();
 
         if (commitIfInked && session.HasInk)
         {
