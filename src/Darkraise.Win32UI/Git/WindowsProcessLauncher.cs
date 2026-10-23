@@ -222,9 +222,17 @@ internal static unsafe class WindowsProcessLauncher
 
     private static FileStream Wrap(ref nint handle, FileAccess access, int bufferSize)
     {
-        var stream = new FileStream(new SafeFileHandle(handle, ownsHandle: true), access, bufferSize, isAsync: false);
+        var owner = new SafeFileHandle(handle, ownsHandle: true);
         handle = 0;
-        return stream;
+        try
+        {
+            return new FileStream(owner, access, bufferSize, isAsync: false);
+        }
+        catch
+        {
+            owner.Dispose();
+            throw;
+        }
     }
 
     private static void Close(ref nint handle)
