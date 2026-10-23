@@ -411,7 +411,8 @@ public sealed class ImageEditorWorkspace : IDisposable
                     new ActiveDocumentEditPort(() => documents.Active?.Surface.Edit),
                     () =>
                         layersModel?.SelectedIds is [var onlySelectedForAdjustment] ? onlySelectedForAdjustment : (LayerId?)null,
-                    id => layersModel?.Select(id, additive: false)
+                    id => layersModel?.Select(id, additive: false),
+                    message => postToUi(() => editorStatus.Message = message)
                 );
                 adjustmentCoordinator.Register(commands);
             }
@@ -1203,6 +1204,18 @@ public sealed class ImageEditorWorkspace : IDisposable
                 postToUi(() => editorStatus.Message = Unavailable.Message(id, reason));
             };
             sayStatus = message => editorStatus.Message = message;
+
+            // The History panel's clicks, undo and redo read the same hold (spec §3.1).
+            bool MayJumpInHistory()
+            {
+                var hold = HoldOf(documents.Active);
+                if (hold == DocumentHold.None)
+                    return true;
+                string reason = CommandHoldPolicy.HoldReason(hold) ?? "right now";
+                host.Log?.Invoke($"refused History hold={hold} reason={reason}");
+                editorStatus.Message = $"History isn't available {reason}.";
+                return false;
+            }
 
             // A zoom made mid-transform changes how many document pixels the handles' 8 px grab radius
             // covers; read once at Begin, it went stale (v0.32, B21).
@@ -2064,7 +2077,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                     historyModel = null;
                     if (incoming is not null && !historyDetached && features.HasFlag(EditorFeatures.HistoryPanel))
                     {
-                        historyModel = new HistoryPanelViewModel(incoming.Surface.History);
+                        historyModel = new HistoryPanelViewModel(incoming.Surface.History, MayJumpInHistory);
                         historyViewAttachment = HistoryPanelView.Attach(panels.HistoryHost, historyModel);
                     }
                 });

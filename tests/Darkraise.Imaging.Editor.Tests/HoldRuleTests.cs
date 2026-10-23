@@ -1,6 +1,8 @@
+using Darkraise.Imaging.Adjustments;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Input;
+using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Editor.Tools;
@@ -153,5 +155,41 @@ public sealed class HoldRuleTests
 
         Assert.True(model.CropMode);
         Assert.Equal(ToolId.Hand, workspace.Tools.Active.Id);
+    }
+
+    [Fact]
+    public async Task AHistoryClickTheHoldRefuses_DoesNotJump()
+    {
+        var feed = new FakeHistoryFeed();
+        using var model = new HistoryPanelViewModel(feed, () => false);
+
+        Assert.False(await model.ActivateAsync(model.Rows[0], TestContext.Current.CancellationToken));
+        Assert.False(await model.UndoAsync(TestContext.Current.CancellationToken));
+
+        Assert.Empty(feed.Calls);
+    }
+
+    [Fact]
+    public async Task AFailedAdjustmentCreate_IsReported()
+    {
+        var reports = new List<string>();
+        var coordinator = new AdjustmentCoordinator(new RefusingEditPort(), () => null, _ => { }, reports.Add);
+
+        await coordinator.CreateAsync(AdjustmentKind.Curves, TestContext.Current.CancellationToken);
+
+        Assert.Equal(["This layer is locked."], reports);
+    }
+
+    private sealed class RefusingEditPort : ILayerEditPort
+    {
+        public Task<CommandResult> ExecuteAsync(DocumentCommand command, CancellationToken ct = default) =>
+            Task.FromResult(CommandResult.Fail(new CommandFailure("Locked", "This layer is locked.")));
+
+        public IDisposable BeginHistoryGroup(string displayName) => new Group();
+
+        private sealed class Group : IDisposable
+        {
+            public void Dispose() { }
+        }
     }
 }
