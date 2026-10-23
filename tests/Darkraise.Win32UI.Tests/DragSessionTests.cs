@@ -259,8 +259,8 @@ public class DragSessionTests : IDisposable
     public void Releasing_a_button_other_than_the_one_that_armed_the_drag_neither_drops_nor_ends_it()
     {
         var scene = Arrange();
-        scene.Router.HandleMouseDown(MouseButton.Right, 10, 10);
         scene.Router.HandleMouseDown(MouseButton.Left, 10, 10);
+        scene.Router.HandleMouseDown(MouseButton.Right, 10, 10);
         scene.Router.HandleMouseMove(30, 30);
         Assert.True(DragSession.IsActive);
         scene.Router.HandleMouseMove(250, 50);

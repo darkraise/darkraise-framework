@@ -438,7 +438,9 @@ internal sealed partial class InputRouter
         // but must not arm the press flash, grab capture, or steal keyboard focus: no click fires for
         // it (HandleMouseUp gates OnClick to Left), so those would be a visible side-effect on any
         // focusable control the pointer happens to be over.
-        bool armsPress = button != MouseButton.Middle;
+        // A second button pressed while another button's press still holds the capture joins that press rather than
+        // replacing it: only the arming button's release ends it.
+        bool armsPress = button != MouseButton.Middle && !(_pressedControl is not null && _pressCaptureHeld);
 
         if (armsPress)
         {
@@ -495,6 +497,14 @@ internal sealed partial class InputRouter
         var hit = HitTestEngine.HitTest(_window, windowX, windowY);
         var armed = _pressedControl;
         var target = _capturedControl ?? armed;
+        // Not the button that armed the press: the press and its capture stay until that button comes up.
+        if (armed is not null && _pressedButton != button)
+        {
+            var receiver = _capturedControl ?? armed;
+            var (otherX, otherY) = ToLocal(receiver, windowX, windowY);
+            receiver.DispatchMouseUp(button, otherX, otherY, landedOutside: hit != receiver);
+            return;
+        }
         // A hold taken by HoldGestureSync stays: a nested loop inside it (a drop handler's dialog) delivers whole clicks.
         var priorDeferred = _syncDeferred;
         _syncDeferred = true;
