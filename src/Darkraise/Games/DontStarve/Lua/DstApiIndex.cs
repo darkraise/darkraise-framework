@@ -77,7 +77,7 @@ internal static class DstTypeRef
 public sealed class DstApiIndex
 {
     /// <summary>Bumped with any parser, analyzer or schema change; part of the cache name.</summary>
-    public const int FormatVersion = 1;
+    public const int FormatVersion = 2;
 
     public static DstApiIndex Empty { get; } = new();
 

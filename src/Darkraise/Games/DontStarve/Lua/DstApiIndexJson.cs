@@ -41,6 +41,15 @@ public static class DstApiIndexJson
             WriteShape(writer, shape);
         }
         writer.WriteEndObject();
+        writer.WriteStartObject("prefabLocations");
+        foreach (var (name, (file, line)) in index.PrefabLocations)
+        {
+            writer.WriteStartArray(name);
+            writer.WriteStringValue(file);
+            writer.WriteNumberValue(line);
+            writer.WriteEndArray();
+        }
+        writer.WriteEndObject();
         if (index.Player is { } player)
         {
             writer.WritePropertyName("player");
@@ -138,6 +147,8 @@ public static class DstApiIndexJson
             index.Classes[property.Name] = ReadClass(property.Value);
         foreach (var property in root.GetProperty("prefabs").EnumerateObject())
             index.Prefabs[property.Name] = ReadShape(property.Value);
+        foreach (var property in root.GetProperty("prefabLocations").EnumerateObject())
+            index.PrefabLocations[property.Name] = (property.Value[0].GetString()!, property.Value[1].GetInt32());
         if (root.TryGetProperty("player", out var player))
             index.Player = ReadShape(player);
         foreach (var property in root.GetProperty("functions").EnumerateObject())
