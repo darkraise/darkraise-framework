@@ -36,14 +36,21 @@ public sealed class DstApiIndexJsonTests : IDisposable
         Assert.Null(loaded.AllModEnvironment()["GLOBAL"]);
         Assert.Equal(DstTypeRef.Class("M:components/health"), loaded.FindModuleExport("components/health"));
         Assert.Contains("player", loaded.AllTags());
+        Assert.Equal(index.FindPrefabLocation("beefalo"), loaded.FindPrefabLocation("beefalo"));
+        Assert.Equal(index.FindPrefabLocation("wilson"), loaded.FindPrefabLocation("wilson"));
+        Assert.NotNull(loaded.FindPrefabLocation("beefalo"));
     }
 
-    [Fact]
-    public void Load_RefusesAnotherFormatVersion()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void A39_Load_RefusesAnotherFormatVersion_AndARebuildFindsPrefabLocations(int format)
     {
+        Assert.Equal(2, DstApiIndex.FormatVersion);
         string path = Path.Combine(_dir, "old.json");
-        File.WriteAllText(path, "{\"format\":0}");
+        File.WriteAllText(path, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{{\"format\":{format}}}"));
         Assert.Throws<InvalidDataException>(() => DstApiIndexJson.Load(path));
+        Assert.NotNull(DstIndexBuilder.Build(DstMiniCorpus.Files).FindPrefabLocation("beefalo"));
     }
 
     [Fact]
