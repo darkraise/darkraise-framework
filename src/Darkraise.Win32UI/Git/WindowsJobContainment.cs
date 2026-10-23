@@ -7,7 +7,7 @@ using Darkraise.Win32UI.Core;
 
 namespace Darkraise.Win32UI.Git;
 
-public sealed class WindowsJobContainment : IGitProcessContainment
+public sealed class WindowsJobContainment : IGitProcessContainment, IGitProcessLauncher
 {
     public IGitProcessScope Contain(Process process)
     {
@@ -29,6 +29,27 @@ public sealed class WindowsJobContainment : IGitProcessContainment
         }
 
         return job;
+    }
+
+    // Starts git already inside a new job, so nothing git starts can run outside it. Null when .NET's process-start
+    // lock was not found: without it a concurrent Process.Start could inherit git's pipe ends.
+    public GitLaunchedProcess? Launch(ProcessStartInfo startInfo)
+    {
+        ArgumentNullException.ThrowIfNull(startInfo);
+        if (WindowsProcessLauncher.ProcessStartLock.Value is not { } startLock)
+            return null;
+
+        var job = new JobObject();
+        try
+        {
+            var (process, input, output, error) = WindowsProcessLauncher.Launch(startInfo, job.Handle, startLock);
+            return new GitLaunchedProcess(process, job, input, output, error);
+        }
+        catch
+        {
+            job.Dispose();
+            throw;
+        }
     }
 }
 

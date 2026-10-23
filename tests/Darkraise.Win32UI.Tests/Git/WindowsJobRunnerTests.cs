@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using Darkraise.Git.Execution;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Git;
 
 namespace Darkraise.Win32UI.Tests.Git;
@@ -68,6 +69,41 @@ public sealed class WindowsJobRunnerTests : IDisposable
         Assert.True(result.Success, result.StandardError);
         Assert.Equal("ready", result.OutputText.Trim());
         Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(60), $"took {stopwatch.Elapsed}");
+    }
+
+    [Fact]
+    public async Task A_launched_git_is_in_its_job_from_the_start()
+    {
+        var git =
+            await GitExecutable.ResolveAsync()
+            ?? throw new InvalidOperationException("git 2.43.1+ is required to run these tests.");
+        var info = new ProcessStartInfo(git.Path)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        info.ArgumentList.Add("--version");
+
+        var launched = new WindowsJobContainment().Launch(info);
+
+        Assert.NotNull(launched);
+        try
+        {
+            Assert.True(NativeMethods.IsProcessInJob(launched.Process.Handle, ((JobObject)launched.Scope).Handle, out var inJob));
+            Assert.True(inJob);
+        }
+        finally
+        {
+            launched.StandardInput.Dispose();
+            launched.Process.WaitForExit(10_000);
+            launched.StandardOutput.Dispose();
+            launched.StandardError.Dispose();
+            launched.Process.Dispose();
+            launched.Scope.Dispose();
+        }
     }
 
     public void Dispose()
