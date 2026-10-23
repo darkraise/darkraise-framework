@@ -39,6 +39,7 @@ internal sealed class JobObject : IGitProcessScope
     // reused by another job.
     private readonly object _gate = new();
     private nint _handle;
+    internal nint Handle => _handle;
 
     public JobObject()
     {
