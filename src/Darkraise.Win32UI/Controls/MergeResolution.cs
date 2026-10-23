@@ -35,7 +35,7 @@ internal sealed class MergeResolution
             if (document.Regions[i].Kind == ConflictRegionKind.Conflict)
                 conflicts.Add(i);
         }
-        ConflictRegions = conflicts;
+        ConflictRegions = conflicts.AsReadOnly();
     }
 
     public ConflictDocument Document { get; }

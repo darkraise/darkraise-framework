@@ -101,4 +101,12 @@ public sealed class MergeResolutionTests
         Assert.Null(resolution.Choices[3]);
         Assert.Equal(2, resolution.UnresolvedCount);
     }
+
+    [Fact]
+    public void The_conflict_regions_cannot_be_changed_through_a_cast()
+    {
+        var regions = new MergeResolution(MergeViewTests.Long()).ConflictRegions;
+
+        Assert.Throws<NotSupportedException>(() => ((IList<int>)regions).Add(9));
+    }
 }

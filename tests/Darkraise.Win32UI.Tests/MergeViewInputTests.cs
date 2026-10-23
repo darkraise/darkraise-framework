@@ -13,6 +13,7 @@ public sealed class MergeViewInputTests
     private const int VkHome = 0x24;
     private const int VkUp = 0x26;
     private const int VkNext = 0x22;
+    private const int VkPrior = 0x21;
     private const int VkN = 0x4E;
     private const int VkP = 0x50;
 
@@ -120,5 +121,46 @@ public sealed class MergeViewInputTests
         Assert.Equal(660, down);
         Assert.Equal(0, view.ScrollOffset);
         Assert.False(Arranged(Sample()).MouseWheelForTest(-120));
+    }
+
+    [Fact]
+    public void Page_keys_move_by_a_page_of_rows()
+    {
+        var view = Arranged(Long(), height: 200);
+
+        Assert.True(view.KeyDownForTest(VkNext));
+        var down = view.ScrollOffset;
+        Assert.True(view.KeyDownForTest(VkPrior));
+
+        Assert.Equal(760, down);
+        Assert.Equal(600, view.ScrollOffset);
+    }
+
+    [Fact]
+    public void A_horizontal_wheel_is_left_to_an_outer_scroller()
+    {
+        var view = Arranged(Long(), height: 200);
+
+        Assert.False(view.MouseWheelForTest(-120, horizontal: true));
+        Assert.Equal(600, view.ScrollOffset);
+    }
+
+    [Fact]
+    public void The_scrollbar_drags_until_the_capture_is_lost()
+    {
+        // A 600 x 200 view: the track is x 586-600 below the caption row, and at offset 0 its thumb sits at the top.
+        var view = Arranged(Long(), height: 200);
+        view.KeyDownForTest(VkHome);
+
+        view.MouseDownForTest(MouseButton.Left, 593, 150);
+        var pressed = view.ScrollOffset;
+        view.MouseMoveForTest(593, 170);
+        var dragged = view.ScrollOffset;
+        view.OnMouseCaptureLost();
+        view.MouseMoveForTest(593, 60);
+
+        Assert.True(pressed > 0);
+        Assert.True(dragged > pressed);
+        Assert.Equal(dragged, view.ScrollOffset);
     }
 }

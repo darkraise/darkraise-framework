@@ -195,4 +195,18 @@ public sealed class MergeViewTests
 
         Assert.Empty(recorder.Texts);
     }
+
+    [Fact]
+    public void Clearing_a_choice_reports_once()
+    {
+        var view = Arranged(Sample());
+        view.Choose(1, ConflictChoice.Theirs);
+        var raised = 0;
+        view.ChoicesChanged += (_, _) => raised++;
+
+        view.ClearChoice(1);
+        view.ClearChoice(1);
+
+        Assert.Equal(1, raised);
+    }
 }
