@@ -122,16 +122,31 @@ public sealed partial class CommitGraph : Control
 
     internal int ScrollOffset => _offset;
 
-    private int ViewportHeight => Height;
+    // Pointer coordinates are relative to the control's outer edge; painting gets the content box inside the border and
+    // Padding, and hit testing, the viewport and the scrollbar use the same box.
+    private Rectangle Content => LocalContentBox();
+
+    private int ViewportHeight => Content.Height;
 
     private int ContentHeight => CommitGraphGeometry.ContentHeight(_rows.Count, _rowHeight);
 
     private bool Overflowing => ContentHeight > ViewportHeight;
 
-    private Rectangle Track =>
-        Overflowing
-            ? new Rectangle(Width - ScrollbarPainter.StripWidth, 0, ScrollbarPainter.StripWidth, ViewportHeight)
-            : default;
+    private Rectangle Track
+    {
+        get
+        {
+            if (!Overflowing)
+                return default;
+            var content = Content;
+            return new Rectangle(
+                content.Right - ScrollbarPainter.StripWidth,
+                content.Y,
+                ScrollbarPainter.StripWidth,
+                content.Height
+            );
+        }
+    }
 
     // Appends without moving the scroll position or the selection, so streaming batches do not disturb the user.
     public void AppendRows(IReadOnlyList<CommitGraphRow> rows)
@@ -494,7 +509,7 @@ public sealed partial class CommitGraph : Control
         if (InScrollbar(x, y))
             return;
 
-        var row = RowAt(y, _offset, _rowHeight, _rows.Count);
+        var row = RowAtPoint(x, y);
         if (row < 0)
             return;
         // Before the selection: it can scroll the row into view, and the chips are found at the offset the press landed on.
@@ -511,7 +526,7 @@ public sealed partial class CommitGraph : Control
         base.OnMouseDoubleClick(button, x, y);
         if (button != MouseButton.Left || InScrollbar(x, y))
             return;
-        var row = RowAt(y, _offset, _rowHeight, _rows.Count);
+        var row = RowAtPoint(x, y);
         if (row >= 0)
             RowActivated?.Invoke(this, new CommitGraphRowEventArgs(row));
     }
@@ -528,7 +543,7 @@ public sealed partial class CommitGraph : Control
             return;
 
         var scrollbarChanged = Overflowing ? _scrollbar.UpdateHover(Track, x, y) : _scrollbar.ClearHover();
-        var row = _scrollbar.IsHovered ? -1 : RowAt(y, _offset, _rowHeight, _rows.Count);
+        var row = _scrollbar.IsHovered ? -1 : RowAtPoint(x, y);
         SyncBadgeTooltip(row, x, y);
         if (row != _hovered)
         {
@@ -613,7 +628,7 @@ public sealed partial class CommitGraph : Control
         Invalidate();
     }
 
-    internal void PaintForTest(IDrawingContext ctx) => OnPaintContent(ctx, new Rectangle(0, 0, Width, Height));
+    internal void PaintForTest(IDrawingContext ctx) => OnPaintContent(ctx, LocalContentBox());
 
     internal void MouseDownForTest(MouseButton button, int x, int y) => OnMouseDown(button, x, y);
 
@@ -628,6 +643,15 @@ public sealed partial class CommitGraph : Control
     {
         var track = Track;
         return Overflowing && x >= track.X && x < track.Right && y >= track.Y && y < track.Bottom;
+    }
+
+    // The row under a point in control coordinates, or -1 outside the content box or below the last row.
+    private int RowAtPoint(int x, int y)
+    {
+        var content = Content;
+        if (x < content.X || x >= content.Right || y < content.Y || y >= content.Bottom)
+            return -1;
+        return RowAt(y - content.Y, _offset, _rowHeight, _rows.Count);
     }
 
     private bool ScrollTo(int offset)

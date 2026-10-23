@@ -51,7 +51,7 @@ public sealed partial class CommitGraph
         if (!(x >= 0 && x < Width && y >= 0 && y < Height))
             return -1;
         var (ix, iy) = ((int)MathF.Floor(x), (int)MathF.Floor(y));
-        return InScrollbar(ix, iy) ? -1 : RowAt(iy, _offset, _rowHeight, _rows.Count);
+        return InScrollbar(ix, iy) ? -1 : RowAtPoint(ix, iy);
     }
 
     /// <summary>
@@ -64,12 +64,13 @@ public sealed partial class CommitGraph
         var row = RowIndexAt(x, y);
         if (row < 0 || !_badgeBounds.TryGetValue(row, out var bounds))
             return (-1, -1);
-        var top = row * _rowHeight - _offset + (_rowHeight - BadgeHeight) / 2f;
+        var content = Content;
+        var top = content.Y + row * _rowHeight - _offset + (_rowHeight - BadgeHeight) / 2f;
         if (y < top || y >= top + BadgeHeight)
             return (-1, -1);
         for (var i = 0; i < bounds.Length; i++)
         {
-            if (x >= bounds[i].X && x < bounds[i].X + bounds[i].Width)
+            if (x >= content.X + bounds[i].X && x < content.X + bounds[i].X + bounds[i].Width)
                 return (row, i);
         }
         return (-1, -1);

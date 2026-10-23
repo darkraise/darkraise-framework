@@ -38,6 +38,40 @@ public sealed class CommitGraphTests
         return graph;
     }
 
+    // Padding 10 on every side of an 800 x 220 graph: a 780 x 200 content box at (10, 10).
+    private static CommitGraph Padded(int count)
+    {
+        var graph = new CommitGraph { Rows = Rows(count), Padding = new Padding(10) };
+        graph.ArrangeOverride(new Rectangle(0, 0, 800, 220));
+        return graph;
+    }
+
+    [Fact]
+    public void Padding_moves_hit_testing_and_scrolling_onto_the_content_box()
+    {
+        var clicked = Padded(100);
+        clicked.MouseDownForTest(MouseButton.Left, 100, 25);
+        var revealed = Padded(100);
+        revealed.SelectedIndex = 19;
+
+        Assert.Equal(0, clicked.SelectedIndex);
+        Assert.Equal(-1, clicked.RowIndexAt(100f, 5f));
+        Assert.Equal(240, revealed.ScrollOffset);
+    }
+
+    [Fact]
+    public void The_scrollbar_sits_inside_the_padding()
+    {
+        var track = Padded(100);
+        track.MouseDownForTest(MouseButton.Left, 783, 110);
+        var padding = Padded(100);
+        padding.MouseDownForTest(MouseButton.Left, 795, 110);
+
+        Assert.True(track.ScrollOffset > 0);
+        Assert.Equal(0, padding.ScrollOffset);
+        Assert.Equal(-1, padding.SelectedIndex);
+    }
+
     [Fact]
     public void The_contract_defaults_apply()
     {
