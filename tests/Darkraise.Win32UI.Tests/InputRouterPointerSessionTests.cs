@@ -153,4 +153,39 @@ public class InputRouterPointerSessionTests
 
         Assert.Throws<InvalidOperationException>(() => router.BeginPointerSession(new FakeSession(router)));
     }
+
+    // Ends itself when cancelled or released, as DragSession does.
+    private sealed class SelfEndingSession(InputRouter router) : IPointerSession
+    {
+        public void PointerMoved(int windowX, int windowY) { }
+
+        public void PointerReleased(int windowX, int windowY) => router.EndPointerSession(this);
+
+        public void Cancel() => router.EndPointerSession(this);
+
+        public void ModifiersChanged() { }
+
+        public Control? DismissForEscape()
+        {
+            router.EndPointerSession(this);
+            return null;
+        }
+    }
+
+    [Fact]
+    public void A_session_ended_by_a_lost_capture_does_not_release_the_capture_again()
+    {
+        var (_, lost, _) = Arrange();
+        lost.BeginPointerSession(new SelfEndingSession(lost));
+        lost.HandleCaptureLost();
+
+        var (_, released, _) = Arrange();
+        released.BeginPointerSession(new SelfEndingSession(released));
+        released.HandleMouseUp(MouseButton.Left, 10, 10);
+
+        Assert.False(lost.IsPointerSessionActive);
+        Assert.Equal(0, lost.SessionCaptureReleasesForTest);
+        Assert.False(released.IsPointerSessionActive);
+        Assert.Equal(1, released.SessionCaptureReleasesForTest);
+    }
 }
