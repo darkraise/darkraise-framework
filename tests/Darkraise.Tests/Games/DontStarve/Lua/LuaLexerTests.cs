@@ -127,4 +127,31 @@ public class LuaLexerTests
         Assert.Equal(level, LuaLexer.Lex(text).OpenLongBracketLevel);
         Assert.Equal(level, LuaLexer.OpenLongBracketLevel(text));
     }
+
+    [Theory]
+    [InlineData("x = 1\n--[[ open\ny = 2", 1, 0, true)]
+    [InlineData("x = 1 --[==[ open ]] ]=]\n", 0, 6, true)]
+    [InlineData("local s = [==[ open\n", 0, 10, false)]
+    [InlineData("t = {\n  [[\n", 1, 2, false)]
+    public void UnfinishedLongBracket_IsReportedAtItsOpener(string text, int line, int column, bool isComment)
+    {
+        Assert.Equal((line, column, isComment), LuaLexer.Lex(text).UnfinishedLongBracket);
+    }
+
+    [Theory]
+    [InlineData("--[[ closed ]] x = [[ b ]]\n")]
+    [InlineData("-- [[ a line comment\n")]
+    [InlineData("x = \"--[[\"\n")]
+    [InlineData("")]
+    public void ClosedOrNoLongBracket_ReportsNone(string text)
+    {
+        Assert.Null(LuaLexer.Lex(text).UnfinishedLongBracket);
+    }
+
+    [Fact]
+    public void UnfinishedLongBracket_UsesTheDocumentsPositions()
+    {
+        Assert.Equal((5, 3, true), LuaLexer.Lex("--[[", 5, 3).UnfinishedLongBracket);
+        Assert.Equal((6, 0, false), LuaLexer.Lex("a\n[[", 5, 3).UnfinishedLongBracket);
+    }
 }

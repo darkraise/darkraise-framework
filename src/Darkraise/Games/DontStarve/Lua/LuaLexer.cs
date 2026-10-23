@@ -41,7 +41,10 @@ internal static class LuaLexer
         ArgumentNullException.ThrowIfNull(text);
         var cursor = new Cursor(text, lineOffset, columnOffset);
         cursor.Run();
-        return new LuaLexResult(cursor.Tokens, cursor.Comments, cursor.OpenLongBracketLevel);
+        return new LuaLexResult(cursor.Tokens, cursor.Comments, cursor.OpenLongBracketLevel)
+        {
+            UnfinishedLongBracket = cursor.UnfinishedLongBracket,
+        };
     }
 
     /// <summary>The level of the long comment or long string <paramref name="text"/> ends inside, or -1: what
@@ -71,6 +74,8 @@ internal static class LuaLexer
         public List<LuaComment> Comments { get; } = [];
 
         public int OpenLongBracketLevel { get; private set; } = -1;
+
+        public (int Line, int Column, bool IsComment)? UnfinishedLongBracket { get; private set; }
 
         private bool AtEnd => _pos >= text.Length;
 
@@ -136,6 +141,8 @@ internal static class LuaLexer
                 {
                     value = ReadLongBracket(level, out bool closed);
                     kind = closed ? LuaTokenKind.StringLiteral : LuaTokenKind.Error;
+                    if (!closed)
+                        UnfinishedLongBracket = (line, column, false);
                 }
                 else
                 {
@@ -259,12 +266,15 @@ internal static class LuaLexer
         private void ReadComment()
         {
             int line = _line;
+            int column = _column;
             bool standalone = _lastTokenLine != line;
             Advance();
             Advance();
             if (Peek() == '[' && LongBracketLevel() is >= 0 and var level)
             {
-                string body = ReadLongBracket(level, out _);
+                string body = ReadLongBracket(level, out bool closed);
+                if (!closed)
+                    UnfinishedLongBracket = (line, column, true);
                 Comments.Add(new LuaComment(line, _line, body, standalone));
                 return;
             }
