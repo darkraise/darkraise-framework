@@ -53,6 +53,9 @@ public sealed class ImageEditorWorkspace : IDisposable
     private readonly Func<LayersPanelViewModel?> _layersModel;
     private readonly Action<EditorDocument?> _showActiveDocument;
     private readonly Action _refreshAvailability;
+    private readonly Func<EditorDocument?, DocumentHold> _hold;
+
+    private const string OutsideDevelopReason = "outside Develop";
     private readonly Func<CommandId, bool> _isChecked;
     private readonly Func<CommandId, string?> _commandLabel;
     private readonly Func<bool> _isTextInputActive;
@@ -101,10 +104,13 @@ public sealed class ImageEditorWorkspace : IDisposable
             // handler can predict are still reported by that handler, on the status bar; this is the
             // backstop for the ones it cannot, and it uses the same Error dialog as every other unexpected
             // failure in the host's window.
+            // Assigned once the transform, the develop sessions and the tools it reads exist (spec §3.1).
+            Func<CommandId, GateAnswer>? holdGate = null;
             var commands = new CommandDispatcher(
                 (id, ex) => host.ReportError($"Couldn't finish {id}: {ex.Message}"),
                 id => reportUnavailable?.Invoke(id),
-                id => EditorFeatureMap.IsEnabled(id, features)
+                id => EditorFeatureMap.IsEnabled(id, features),
+                id => holdGate?.Invoke(id) ?? GateAnswer.Allow
             );
 
             // The Image menu's commands and the two colour commands are this workspace's (spec §3.3, D-MA9):
@@ -273,6 +279,13 @@ public sealed class ImageEditorWorkspace : IDisposable
                 AvailabilityChanged?.Invoke(this, EventArgs.Empty);
                 quickMaskToggle?.NotifyChanged();
                 refreshPanelSummaries?.Invoke();
+            }
+
+            // Every hold edge spec §3.1 lists ends here, so the menu, the switcher and the host read the hold again together.
+            void RaiseHoldChanged()
+            {
+                RefreshAvailability();
+                HoldChanged?.Invoke();
             }
 
             bool HasLayerSelection() => layersModel is { } m && m.SelectedIds.Count > 0;
@@ -1136,7 +1149,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                     canvas.ActiveGesture = null;
                     canvas.Invalidate();
                     canvas.RefreshCursor();
-                    RefreshAvailability();
+                    RaiseHoldChanged();
                 };
 
             void BeginTransform(TransformStartMode mode)
@@ -1149,28 +1162,43 @@ public sealed class ImageEditorWorkspace : IDisposable
                 freeTransform.Begin(mode);
                 canvas.ActiveGesture = freeTransform.IsActive ? freeTransform : null;
                 canvas.Invalidate();
-                RefreshAvailability();
+                RaiseHoldChanged();
             }
 
-            // v0.32, D75: a command that cannot run says why, on the status line, from one place. The reason
-            // comes from the few states that disable most commands; anything else reads "right now".
-            // Develop's own commands are never unavailable BECAUSE of Develop, so they skip that reason.
-            string? ReasonUnavailable(CommandId id) =>
-                freeTransform is { IsActive: true } ? "while transforming"
-                : documents.Active is not { } active ? "with no picture open"
-                : developSessions?.IsDeveloping(active) == true && !IsDevelopCommand(id) ? "in Develop"
-                : layersModel is { SelectedIds.Count: 0 } ? "with no layer selected"
-                : null;
-            static bool IsDevelopCommand(CommandId id) =>
-                id
-                    is CommandId.EnterDevelop
-                        or CommandId.ExitDevelop
-                        or CommandId.CommitDevelop
-                        or CommandId.ResetDevelop
-                        or CommandId.ToggleDevelopCompare
-                        or CommandId.ToggleDevelopCrop
-                        or CommandId.ToggleClippingOverlay;
-            reportUnavailable = id => postToUi(() => editorStatus.Message = Unavailable.Message(id, ReasonUnavailable(id)));
+            // Read when asked, from the states that hold a document, so it cannot drift from them (spec §3.1).
+            DocumentHold HoldOf(EditorDocument? document)
+            {
+                if (document is null)
+                    return DocumentHold.NoDocument;
+                if (developSessions?.IsDeveloping(document) == true)
+                    return DocumentHold.Develop;
+                if (!ReferenceEquals(document, documents.Active))
+                    return DocumentHold.None;
+                if (freeTransform is { IsActive: true })
+                    return DocumentHold.Transform;
+                return tools.IsTyping ? DocumentHold.Text : DocumentHold.None;
+            }
+
+            // The one gate every command passes (spec §3.1). Later rules extend it here, in place.
+            GateAnswer GateFor(CommandId id)
+            {
+                var hold = HoldOf(documents.Active);
+                // The keys the policy hands to the text being typed are refused until the type tool takes them.
+                return CommandHoldPolicy.Verdict(id, hold) == HoldVerdict.Allow
+                    ? GateAnswer.Allow
+                    : GateAnswer.Refuse(CommandHoldPolicy.HoldReason(hold) ?? OutsideDevelopReason);
+            }
+            holdGate = GateFor;
+
+            // The command's own reason, after the gate's (spec §3.1's order); the hold reasons are the gate's.
+            string? ReasonUnavailable(CommandId id) => layersModel is { SelectedIds.Count: 0 } ? "with no layer selected" : null;
+
+            reportUnavailable = id =>
+            {
+                string reason = commands.ReasonFor(id) ?? ReasonUnavailable(id) ?? "right now";
+                host.Log?.Invoke($"refused {id} hold={HoldOf(documents.Active)} reason={reason}");
+                postToUi(() => editorStatus.Message = Unavailable.Message(id, reason));
+            };
             sayStatus = message => editorStatus.Message = message;
 
             // A zoom made mid-transform changes how many document pixels the handles' 8 px grab radius
@@ -1247,6 +1275,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 // The menu's third feeder, beside the active-document switch and the history log below: a preset
                 // applied or put back changes Undo's answer without either of those firing.
                 coordinator.RestoreAvailabilityChanged += RefreshAvailability;
+                coordinator.SessionStateChanged += RaiseHoldChanged;
                 // Assigns the field forward-declared beside the undo registration, which reads it to put a
                 // preset application back before it reaches layer history (decision D49).
                 developSessions = coordinator;
@@ -1329,6 +1358,10 @@ public sealed class ImageEditorWorkspace : IDisposable
             tools.ActiveChanged += OnActiveToolChanged;
             var activeToolAttachment = new Attachment(() => tools.ActiveChanged -= OnActiveToolChanged);
             undo.Push(activeToolAttachment.Dispose);
+            void OnTextSessionChanged(object? sender, EventArgs e) => RaiseHoldChanged();
+            tools.TextSessionChanged += OnTextSessionChanged;
+            var textSessionAttachment = new Attachment(() => tools.TextSessionChanged -= OnTextSessionChanged);
+            undo.Push(textSessionAttachment.Dispose);
             canvas.SelectionModes = tools.SelectionModes;
             undo.Push(() => canvas.SelectionModes = null);
             undo.Push(() => canvas.ActiveTool = null);
@@ -2136,7 +2169,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 summaryLayers = incoming?.Surface.Layers;
                 if (summaryLayers is not null)
                     summaryLayers.Changed += OnLayersChangedForSummary;
-                RefreshAvailability();
+                RaiseHoldChanged();
             }
 
             var menuHistoryAttachment = new Attachment(() =>
@@ -2338,6 +2371,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             _isChecked = IsChecked;
             _commandLabel = CommandLabel;
             _isTextInputActive = isTextInputFocused;
+            _hold = HoldOf;
 
             // Spec §7.5: the session's long operations, drawn in the overlay layer above the canvas. Off when the
             // host draws its own.
@@ -2523,6 +2557,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 adjustmentsPanelAttachment.Dispose();
                 histogramPanelAttachment.Dispose();
                 activeToolAttachment.Dispose();
+                textSessionAttachment.Dispose();
                 canvas.SelectionModes = null;
                 canvas.ActiveTool = null;
                 progressAttachment.Dispose();
@@ -2861,6 +2896,16 @@ public sealed class ImageEditorWorkspace : IDisposable
     /// <see cref="IsChecked"/>.
     /// </summary>
     public event EventHandler? AvailabilityChanged;
+
+    /// <summary>What holds <paramref name="document"/> now (spec §3.1), read from Develop's sessions, the live transform and
+    /// the type tool, never stored.</summary>
+    public DocumentHold Hold(EditorDocument? document) => _hold(document);
+
+    /// <summary>
+    /// Raised on every edge of a hold: a Develop session opening, closing or baking, a transform starting or ending, a text
+    /// edit starting or ending, and the active document changing.
+    /// </summary>
+    public event Action? HoldChanged;
 
     /// <summary>Raises <see cref="AvailabilityChanged"/> and refreshes the rail's Quick Mask button.</summary>
     public void RefreshAvailability() => _refreshAvailability();

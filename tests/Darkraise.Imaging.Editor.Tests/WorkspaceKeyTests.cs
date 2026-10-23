@@ -32,6 +32,7 @@ public sealed class WorkspaceKeyTests
     {
         await using var h = new EditorTestHost();
         var workspace = h.AddWorkspace();
+        await h.OpenAsync(MinimalHostTests.Fixture());
 
         h.Focused = new TextBox();
         Assert.True(workspace.IsTextInputActive);
