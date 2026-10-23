@@ -230,11 +230,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- `InputRouter.ReleaseCapture()` ends the armed press without a mouse-up or a click, as a real window already did
+- `Control.ReleaseMouseCapture()` ends the armed press without a mouse-up or a click, as a real window already did
   through `WM_CAPTURECHANGED`; a second mouse button no longer replaces the first button's press; `DiffView` keeps
   the first hunk actions (Stage before Discard) when the header is too narrow for all of them.
 - `CommitGraph` hands its `LaneColor` hook author-avatar colors over the whole non-negative `int` range (previously
-  0-7; the value modulo 8 is unchanged), so a hook wraps the value by its own palette. `MergeView` no longer raises
+  0-7; the value modulo 8 is unchanged), so a hook wraps the value by its own palette: a hook that indexes a palette
+  directly must wrap the value first. Without a hook the default avatar colors may change, because the theme fallback
+  wraps by the chart palette length (5). `MergeView` no longer raises
   `CurrentConflictChanged` when a new `Document` leaves the current conflict at -1, as it already was. An
   unconstrained `DiffView` measure now includes the border and `Padding`.
 - Win32UI layout honours child margins everywhere: `DockLayout`, `GridLayout` and `CanvasLayout` now offer a child the
@@ -515,6 +517,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `CommitGraph` hit-testing, hover and the scrollbar now work inside `Padding` and a border instead of an outer box;
+  a row cut by the bottom edge is painted, and the End key reveals the last row again after it was scrolled away.
+- `TreeView` no longer starts a drag on a later hover when the press that armed it lost its capture or handed it to a
+  popup.
+- A window torn down while a drag held an app zoom change no longer applies that change, and a window shown again
+  forgets it.
+- `DiffView` starts no line selection from a press on its border or `Padding`, ignores scroll keys while it shows a
+  placeholder, drops hunk-button targets placed at the old height when `RowHeight` changes, and highlights a changed
+  span in whole code points instead of splitting a surrogate pair.
+- `MergeView` ignores clicks on conflict buttons hidden under the caption row, raises no `CurrentConflictChanged` for
+  a new `Document` that leaves no current conflict, and draws nothing for an empty placeholder text.
 - `TriggerManager` autotext: keys the user presses while an expansion erases and types are held and replayed after it,
   so they no longer land between its Backspaces and the replacement. The hold ends when the expansion does, at the
   first key pressed after one second, or when the trigger manager stops.
