@@ -579,9 +579,9 @@ internal sealed class LuaFileWalker
             return EvaluateClass(call);
         var callee = Evaluate(call.Callee);
         var arguments = EvaluateList(call.Arguments);
-        if (callee.Kind == ValueKind.Global && TrySpecialCall(Unprefixed(callee.Name), arguments, out var special))
+        if (callee.Kind == ValueKind.Global && TrySpecialCall(Unprefixed(callee.Name), arguments, call.Line, out var special))
             return special;
-        return ApplyCall(callee, arguments);
+        return ApplyCall(callee, arguments, call.Line);
     }
 
     private LuaValue EvaluateClass(CallExpression call)
@@ -611,7 +611,7 @@ internal sealed class LuaFileWalker
         return self;
     }
 
-    private bool TrySpecialCall(string name, List<LuaValue> arguments, out LuaValue result)
+    private bool TrySpecialCall(string name, List<LuaValue> arguments, int line, out LuaValue result)
     {
         result = LuaValue.Unknown;
         switch (name)
@@ -620,7 +620,7 @@ internal sealed class LuaFileWalker
                 result = LuaValue.OfEntity(new EntityValue());
                 return true;
             case "Prefab":
-                RegisterPrefab(arguments);
+                RegisterPrefab(arguments, line);
                 return true;
             case "require":
                 result = Require(arguments);
@@ -669,22 +669,22 @@ internal sealed class LuaFileWalker
         return LuaValue.OfModule(module);
     }
 
-    private void RegisterPrefab(List<LuaValue> arguments)
+    private void RegisterPrefab(List<LuaValue> arguments, int line)
     {
         if (FunctionArg(arguments, 1) is not { } constructor)
             return;
         if (TextArg(arguments, 0) is { } name)
         {
-            _frame.Function.Prefabs.Add(new PrefabRegistration(name, -1, constructor));
+            _frame.Function.Prefabs.Add(new PrefabRegistration(name, -1, constructor, line));
             _harvest.PrefabNames.Add(name);
         }
         else if (arguments[0].Kind == ValueKind.Param)
         {
-            arguments[0].Function!.Prefabs.Add(new PrefabRegistration(null, arguments[0].ParamIndex, constructor));
+            arguments[0].Function!.Prefabs.Add(new PrefabRegistration(null, arguments[0].ParamIndex, constructor, line));
         }
     }
 
-    private LuaValue ApplyCall(LuaValue callee, List<LuaValue> arguments)
+    private LuaValue ApplyCall(LuaValue callee, List<LuaValue> arguments, int line)
     {
         switch (callee.Kind)
         {
@@ -743,7 +743,7 @@ internal sealed class LuaFileWalker
                     }
                 }
                 if (callee.Kind != ValueKind.Global || hasFunction)
-                    _callSites.Add(new CallSite(key, arguments));
+                    _callSites.Add(new CallSite(key, arguments, line));
                 return LuaValue.Unknown;
             }
             default:
