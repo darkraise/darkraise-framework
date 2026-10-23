@@ -397,4 +397,42 @@ public class LuaAnalyzerTests
         Assert.Equal(new[] { "a = 1", "b = 2" }, LuaAnalyzer.Analyze("a = 1\r\nb = 2", "x").Lines);
         Assert.Empty(LuaAnalyzer.Analyze("a = 1\nb = 2", "x", keepScopes: false).Lines);
     }
+
+    [Fact]
+    public void Analyze_FromParsedText_MatchesTheTextOverload_AndLeavesTheTreeReusable()
+    {
+        const string text = "local M = {}\nfunction M.f(a)\nend\nfunction g(b, c)\nend\nreturn M\n";
+        var parsed = LuaParsedText.Parse(text);
+        var fromText = LuaAnalyzer.Analyze(text, "util");
+        var first = LuaAnalyzer.Analyze(parsed, "util");
+        var second = LuaAnalyzer.Analyze(parsed, "util");
+
+        Assert.Same(text, parsed.Text);
+        Assert.Equal(7, parsed.LineCount);
+        Assert.Equal(LuaAnalyzer.SplitLines(text), parsed.Lines);
+        foreach (var analysis in new[] { first, second })
+        {
+            Assert.Equal(fromText.Lines, analysis.Lines);
+            Assert.Equal(fromText.ErrorCount, analysis.ErrorCount);
+            Assert.Equal(
+                fromText.Globals.Keys.Order(StringComparer.Ordinal),
+                analysis.Globals.Keys.Order(StringComparer.Ordinal)
+            );
+            Assert.Equal(
+                fromText.Functions.Select(f => (f.Name, f.Line, f.EndLine, f.Parameters.Count)),
+                analysis.Functions.Select(f => (f.Name, f.Line, f.EndLine, f.Parameters.Count))
+            );
+            Assert.Equal(new[] { "f" }, analysis.Export.Table!.Fields.Keys);
+        }
+        Assert.NotSame(first.Main, second.Main);
+    }
+
+    [Fact]
+    public void OpenLongBracketLevel_ReportsTheLevelTheTextEndsInside()
+    {
+        Assert.Equal(-1, LuaAnalyzer.OpenLongBracketLevel("local a = 1\n"));
+        Assert.Equal(0, LuaAnalyzer.OpenLongBracketLevel("--[[ open\nstill open\n"));
+        Assert.Equal(2, LuaAnalyzer.OpenLongBracketLevel("local s = [==[ text\n"));
+        Assert.Equal(-1, LuaAnalyzer.OpenLongBracketLevel("--[[ closed ]] local b\n"));
+    }
 }
