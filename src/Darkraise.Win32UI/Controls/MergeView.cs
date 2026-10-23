@@ -9,7 +9,7 @@ namespace Darkraise.Win32UI.Controls;
 // The tints of the three sides and of a resolved conflict's result. Null Palette means theme-token defaults.
 public sealed record MergeViewColors(Color Ours, Color Base, Color Theirs, Color Resolved);
 
-// Three-way conflict resolution for one file (spec section 3): common text full width, and each conflict as a header
+// Three-way conflict resolution for one file: common text full width, and each conflict as a header
 // with its choice buttons, its ours, base and theirs lines side by side, and, once chosen, the lines it resolves to.
 // The column captions stay at the top while the rows scroll. Row-virtualized; long lines are trimmed, not scrolled.
 public sealed partial class MergeView : Control
