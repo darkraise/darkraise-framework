@@ -505,6 +505,112 @@ public sealed partial class Document : IDisposable
         CancellationToken ct = default
     ) => ExecuteCoreAsync(command, forcedKind, null, ct);
 
+    /// <summary>
+    /// Bakes <paramref name="parameters"/> and <paramref name="crop"/> into a revision that is never published: the
+    /// revision Edit in Editor would publish for the same value, for an export or a copy taken from inside Develop. The
+    /// document, its history, and a live Develop session's baseline and preview are left exactly as they were. The caller
+    /// owns the result and disposes it once the pixels are read. The crop is resolved with crop mode off.
+    /// </summary>
+    /// <exception cref="OperationCanceledException"><paramref name="ct"/> was cancelled.</exception>
+    /// <exception cref="DevelopSourceUnavailableException">The document has never entered Develop.</exception>
+    public async Task<DetachedRevision> RenderDevelopedAsync(
+        DevelopParameters parameters,
+        DevelopCrop? crop,
+        CancellationToken ct = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+        var command = new CommitDevelopCommand(new DevelopSessionValue(parameters, crop));
+        await _writeGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            // Inside a session the current revision is the preview, whose develop state and canvas are the preview's
+            // own; a commit replays its command against the pinned baseline, so the bake reads that baseline too.
+            var source =
+                IsDevelopComposite && _interactiveBaseline is { } baseline && baseline.TryRetain() ? baseline : _revisions.Pin();
+            var tcs = new TaskCompletionSource<DocumentRevision>(TaskCreationOptions.RunContinuationsAsynchronously);
+            try
+            {
+                // No token on the enqueue: WorkerPool skips a cancelled entry without running it, and this job is the
+                // only thing that releases the source pin and completes the task.
+                _runtime.Workers.Enqueue(
+                    EngineJob.FromAction(JobLane.Refine, _ => BakeDetached(command, source, tcs, ct)),
+                    CancellationToken.None
+                );
+            }
+            catch
+            {
+                source.Release();
+                throw;
+            }
+            return new DetachedRevision(await tcs.Task.ConfigureAwait(false));
+        }
+        finally
+        {
+            _writeGate.Release();
+        }
+    }
+
+    private void BakeDetached(
+        DocumentCommand command,
+        DocumentRevision source,
+        TaskCompletionSource<DocumentRevision> tcs,
+        CancellationToken ct
+    )
+    {
+        CommandContext? ctx = null;
+        DocumentRevision? kept = null;
+        Exception? failure = null;
+        try
+        {
+            ct.ThrowIfCancellationRequested();
+            ctx = new CommandContext(
+                source,
+                _revisions,
+                _runtime.Store,
+                _runtime.Diagnostics,
+                _runtime.Color,
+                _runtime.Text,
+                null,
+                ct
+            );
+            var next = command.Apply(ctx);
+            // A command answering its own input holds no reference of its own to hand over; take one.
+            if (ReferenceEquals(next, source) && !next.TryRetain())
+                throw new InvalidOperationException("the develop source was released during the bake");
+            kept = next;
+        }
+        catch (Exception ex)
+        {
+            failure = ex;
+        }
+        finally
+        {
+            try
+            {
+                // ExecuteCoreAsync's cleanup with nothing published: every created revision but the kept one goes, and
+                // FinalizeDeltas leaves the kept revision the sole owner of the tiles the bake wrote.
+                if (ctx is not null)
+                {
+                    foreach (var rev in ctx.CreatedRevisions)
+                        if (!ReferenceEquals(rev, kept))
+                            rev.Release();
+                    ctx.FinalizeDeltas();
+                }
+                source.Release();
+            }
+            finally
+            {
+                if (failure is OperationCanceledException)
+                    tcs.TrySetCanceled(ct);
+                else if (failure is not null)
+                    tcs.TrySetException(failure);
+                else
+                    tcs.TrySetResult(kept!);
+            }
+        }
+    }
+
     private async Task<CommandResult> ExecuteCoreAsync(
         DocumentCommand command,
         HistoryEntryKind? forcedKind,
