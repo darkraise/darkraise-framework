@@ -133,13 +133,13 @@ public class TreeViewDropTargetTests : IDisposable
     [Fact]
     public void The_trees_own_reordering_still_works()
     {
-        var (_, tree, nodes) = Arrange();
+        var (scene, tree, nodes) = Arrange();
         TreeDragEventArgs? dropped = null;
         tree.NodeDropped += args => dropped = args;
 
-        tree.OnMouseDown(MouseButton.Left, 50, 13);
-        tree.OnMouseMove(50, 61);
-        tree.OnMouseUp(MouseButton.Left, 50, 61);
+        scene.Router.HandleMouseDown(MouseButton.Left, 250, 13);
+        scene.Router.HandleMouseMove(250, 61);
+        scene.Router.HandleMouseUp(MouseButton.Left, 250, 61);
 
         Assert.NotNull(dropped);
         Assert.Same(nodes[0], Assert.Single(dropped.Dragged));

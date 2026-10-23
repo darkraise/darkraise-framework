@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Tests;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -30,6 +31,32 @@ public class TreeViewDragDropTests
         tree.IsVisualNode = true;
         tree.ArrangeOverride(new Rectangle(0, 0, 200, 300));
         return tree;
+    }
+
+    private static (InputRouter Router, TreeView Tree) InWindow()
+    {
+        var window = new Window { Width = 400, Height = 400 };
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+        var tree = DragTree(out _);
+        window.Add(tree);
+        return (router, tree);
+    }
+
+    [Fact]
+    public void A_hover_after_a_lost_press_does_not_start_a_drag()
+    {
+        var (held, heldTree) = InWindow();
+        held.HandleMouseDown(MouseButton.Left, 50, 13);
+        held.HandleMouseMove(50, 60);
+
+        var (lost, lostTree) = InWindow();
+        lost.HandleMouseDown(MouseButton.Left, 50, 13);
+        lost.HandleCaptureLost();
+        lost.HandleMouseMove(50, 60);
+
+        Assert.True(heldTree.IsDraggingForTest);
+        Assert.False(lostTree.IsDraggingForTest);
     }
 
     /// <summary>
