@@ -1,4 +1,5 @@
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Theming;
 using static Darkraise.Win32UI.Tests.MergeResolutionTests;
 using static Darkraise.Win32UI.Tests.MergeViewTests;
@@ -16,6 +17,28 @@ public sealed class MergeViewInputTests
     private const int VkP = 0x50;
 
     public MergeViewInputTests() => ThemeManager.Initialize();
+
+    [Fact]
+    public void A_button_under_the_caption_row_does_not_resolve_its_conflict()
+    {
+        var view = Arranged(Long(), height: 200);
+        view.MouseWheelForTest(-16);
+        var (context, recorder) = CommitGraphRecorder.Create();
+        view.PaintForTest(context);
+        var button = recorder.Calls.First(call =>
+            call.Method == nameof(IDrawingContext.DrawText) && (string)call.Arguments[0]! == "Ours + theirs"
+        );
+        var x = (int)(float)button.Arguments[5]! + 2;
+        var offset = view.ScrollOffset;
+
+        view.MouseDownForTest(MouseButton.Left, x, 16);
+        var underCaption = view.Choices[1];
+        view.MouseDownForTest(MouseButton.Left, x, 25);
+
+        Assert.Equal(608, offset);
+        Assert.Null(underCaption);
+        Assert.Equal(ConflictChoice.OursThenTheirs, view.Choices[1]);
+    }
 
     // Buttons are hit-tested where the last paint put them.
     private static void Paint(MergeView view)

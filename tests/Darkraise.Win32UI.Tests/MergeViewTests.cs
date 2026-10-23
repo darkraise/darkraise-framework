@@ -171,4 +171,28 @@ public sealed class MergeViewTests
 
         Assert.Equal(["Select a conflicted file."], recorder.Texts);
     }
+
+    [Fact]
+    public void Documents_without_conflicts_report_no_current_conflict_change()
+    {
+        var view = Arranged(null);
+        var raised = 0;
+        view.CurrentConflictChanged += (_, _) => raised++;
+
+        view.Document = new ConflictDocument("plain.txt", [Common("a")], "\n");
+        view.Document = null;
+
+        Assert.Equal(0, raised);
+    }
+
+    [Fact]
+    public void Without_a_document_or_an_empty_text_nothing_is_drawn()
+    {
+        var view = Arranged(null);
+        var (context, recorder) = CommitGraphRecorder.Create();
+
+        view.PaintForTest(context);
+
+        Assert.Empty(recorder.Texts);
+    }
 }
