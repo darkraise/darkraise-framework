@@ -184,4 +184,84 @@ public class TriggerManagerAutotextTests
         Assert.False(Press(manager, KeyCode.Space));
         Assert.Equal(0, manager.DrainActionsForTest());
     }
+
+    [Fact]
+    public void ABlockedHotkeyOnTheEnding_DoesNotCompleteAnAutotext()
+    {
+        using var manager = NewManager();
+        var expanded = 0;
+        manager.AddHotkey(KeyCode.Space, ModifierKeys.None, () => { });
+        manager.AddAutotext("btw", () => expanded++);
+        Type(manager, "btw");
+
+        Assert.True(Press(manager, KeyCode.Space));
+        Assert.Equal(1, manager.DrainActionsForTest());
+        Assert.Equal(0, expanded);
+        Assert.Empty(_erased);
+    }
+
+    [Fact]
+    public void ABlockedHotkeyKey_IsNotAddedToTheTypedText()
+    {
+        using var manager = NewManager();
+        var expanded = 0;
+        manager.AddHotkey(KeyCode.W, ModifierKeys.None, () => { });
+        manager.AddAutotext("btw", () => expanded++);
+        Type(manager, "bt");
+
+        Assert.True(Press(manager, KeyCode.W));
+        Assert.False(Press(manager, KeyCode.Space));
+        manager.DrainActionsForTest();
+        Assert.Equal(0, expanded);
+    }
+
+    [Fact]
+    public void AHotkeyThatSharesTheEvent_StillCompletesAnAutotext()
+    {
+        using var manager = NewManager();
+        var expanded = 0;
+        manager.AddHotkey(KeyCode.Space, ModifierKeys.None, () => { }).ShareEvent = true;
+        manager.AddAutotext("btw", () => expanded++);
+        Type(manager, "btw");
+
+        Assert.True(Press(manager, KeyCode.Space));
+        Assert.Equal(2, manager.DrainActionsForTest());
+        Assert.Equal(1, expanded);
+        Assert.Equal(new[] { 3 }, _erased);
+    }
+
+    [Fact]
+    public void ABlockedHotkey_HasItsKeyUpSwallowedToo_ButOnlyOnce()
+    {
+        using var manager = NewManager();
+        var hotkey = manager.AddHotkey(KeyCode.F13, ModifierKeys.None, () => { });
+
+        Assert.True(Press(manager, KeyCode.F13));
+        Assert.True(Release(manager, KeyCode.F13));
+        Assert.False(Release(manager, KeyCode.F13));
+
+        Assert.True(Press(manager, KeyCode.F13));
+        manager.RemoveHotkey(hotkey);
+        Assert.False(Press(manager, KeyCode.F13));
+        Assert.False(Release(manager, KeyCode.F13));
+    }
+
+    [Fact]
+    public void ABlockedHotkeyHeldAcrossASwallowedEnding_HasBothKeyUpsSwallowed()
+    {
+        using var manager = NewManager();
+        manager.AddHotkey(KeyCode.J, ModifierKeys.Ctrl, () => { });
+        manager.AddAutotext("btw", () => { });
+
+        _held = ModifierKeys.Ctrl;
+        Assert.True(Press(manager, KeyCode.J));
+        _held = ModifierKeys.None;
+        Type(manager, "btw");
+        Assert.True(Press(manager, KeyCode.Space));
+        manager.DrainActionsForTest();
+
+        Assert.True(Release(manager, KeyCode.Space));
+        Assert.True(Release(manager, KeyCode.J));
+        Assert.Empty(_replayed);
+    }
 }

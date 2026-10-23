@@ -55,7 +55,7 @@ public sealed class TriggerManager : IDisposable
     int _hookInstallCount;
     volatile bool _disabled;
     int _pauses;
-    KeyCode? _swallowedEnding; // hook thread only
+    readonly HashSet<KeyCode> _swallowedDowns = []; // hook thread only
     readonly object _holdLock = new();
     readonly List<KeyboardHookData> _held = [];
     bool _holding;
@@ -577,11 +577,9 @@ public sealed class TriggerManager : IDisposable
 
     internal bool OnKeyboardEvent(KeyboardHookData data)
     {
-        // An ending key's down was swallowed, so its up goes the same way, even if triggers were paused in between.
-        var swallowed = _swallowedEnding == data.Key;
-        if (swallowed)
-            _swallowedEnding = null;
-        if (swallowed && data.IsKeyUp)
+        // A key whose down was swallowed has its up swallowed too, even if triggers were paused in between; another
+        // down of that key first means its up was missed.
+        if (_swallowedDowns.Remove(data.Key) && data.IsKeyUp)
             return true;
         if (!data.IsInjected && HoldIfExpanding(data))
             return true;
@@ -619,8 +617,14 @@ public sealed class TriggerManager : IDisposable
             }
         }
 
+        if (blocked)
+        {
+            // The application never receives a blocked key, so it is no typed text for an autotext either.
+            _swallowedDowns.Add(data.Key);
+            return true;
+        }
         if (autotextSnapshot.Length == 0 || data.IsKeyUp)
-            return blocked;
+            return false;
 
         // The ending comes first: keyboard layouts resolve Space, Tab and Enter to characters too.
         if (
@@ -630,8 +634,8 @@ public sealed class TriggerManager : IDisposable
         )
         {
             if ((ended.Flags & AutotextOptions.DontErase) != 0)
-                return blocked;
-            _swallowedEnding = data.Key;
+                return false;
+            _swallowedDowns.Add(data.Key);
             return true;
         }
 
@@ -660,7 +664,7 @@ public sealed class TriggerManager : IDisposable
                 _typedChars.Clear();
         }
 
-        return blocked;
+        return false;
     }
 
     // ending: whether an ending key was pressed, which completes Character and Key triggers; otherwise a character

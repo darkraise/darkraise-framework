@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Controls.Completion;
 
+using System;
 using System.Collections.Generic;
 using Darkraise.Win32UI.Controls.CodeHighlighting;
 
@@ -19,6 +20,16 @@ public sealed class SignatureHelpContext
 
     /// <summary>Zero-based index of the argument the caret is in (counted by top-level commas).</summary>
     public required int ActiveParameter { get; init; }
+
+    public required int LineCount { get; init; }
+
+    /// <summary>Reads a document line (0-based).</summary>
+    public required Func<int, string> GetLine { get; init; }
+
+    /// <summary>The position of the call's opening parenthesis (0-based), which may be on an earlier line.</summary>
+    public required int CallLine { get; init; }
+
+    public required int CallColumn { get; init; }
 }
 
 /// <summary>One parameter of a signature.</summary>
