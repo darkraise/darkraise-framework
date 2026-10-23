@@ -254,6 +254,9 @@ public sealed class CommitDevelopCropTests
             using var reader = new MaskPixelReader(mask);
             Assert.Equal(255, reader.At(131, 92));
             Assert.Equal(0, reader.At(182, 132));
+            // The left edge lands at x = 99.5, so column 99 is half covered; a whole-pixel shift leaves it 0 or 255.
+            Assert.InRange(reader.At(99, 92), 96, 160);
+            Assert.InRange(reader.At(163, 92), 96, 160);
         }
     }
 
