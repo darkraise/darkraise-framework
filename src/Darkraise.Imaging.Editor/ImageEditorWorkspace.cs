@@ -274,11 +274,15 @@ public sealed class ImageEditorWorkspace : IDisposable
 
             // Raised wherever a command's availability, a menu label or a checkmark may have moved; the host
             // re-reads them through the dispatcher, CommandLabel and IsChecked.
+            // The Layers|Develop switcher's own refresh, assigned once the options bar exists.
+            Action? refreshViewSwitch = null;
+
             void RefreshAvailability()
             {
                 AvailabilityChanged?.Invoke(this, EventArgs.Empty);
                 quickMaskToggle?.NotifyChanged();
                 refreshPanelSummaries?.Invoke();
+                refreshViewSwitch?.Invoke();
             }
 
             // Every hold edge spec §3.1 lists ends here, so the menu, the switcher and the host read the hold again together.
@@ -1399,6 +1403,10 @@ public sealed class ImageEditorWorkspace : IDisposable
                     gradient.Authored = edited;
             }
 
+            // The switcher and Develop's two buttons also grey while a session is still opening or baking (register row 16).
+            bool CanInvokeFromSwitch(CommandId id) =>
+                commands.CanExecute(id) && !(developSessions?.IsHandingOver(documents.Active) ?? false);
+
             var toolOptions = ToolOptionsBarView.Build(
                 tools,
                 freeTransform,
@@ -1407,11 +1415,12 @@ public sealed class ImageEditorWorkspace : IDisposable
                 gradient => _ = ShowGradientEditorAsync(gradient),
                 // Spec §1.4's Layers|Develop switcher. It runs the same two ids Image ▸ Develop binds
                 // rather than writing ViewMode itself, so the segment and the menu row cannot drift.
-                showDevelop ? new DocumentViewSwitch(documents, id => _ = commands.InvokeAsync(id)) : null,
+                showDevelop ? new DocumentViewSwitch(documents, id => _ = commands.InvokeAsync(id), CanInvokeFromSwitch) : null,
                 // Spec §5.4's layout button. It reads Layouts only when clicked, after construction has finished.
                 LayoutMenuView.BuildStripItem(this)
             );
             undo.Push(toolOptions.Attachment.Dispose);
+            refreshViewSwitch = () => ToolOptionsBarView.RefreshAvailability(toolOptions);
             // The parts a field commits from. The status bar's zoom field registers below, once it exists.
             var toolOptionsFocus = CanvasFocus.Register(toolOptions.Root, canvas.TakeFocus);
             var paneFocus = CanvasFocus.Register(panels.Pane, canvas.TakeFocus);

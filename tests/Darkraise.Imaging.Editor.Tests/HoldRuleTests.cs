@@ -5,6 +5,7 @@ using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Editor.Testing.Fakes;
+using Darkraise.Imaging.Editor.Tests.Dialogs;
 using Darkraise.Imaging.Editor.Tools;
 using Darkraise.Win32UI.Controls;
 using Xunit;
@@ -178,6 +179,35 @@ public sealed class HoldRuleTests
         await coordinator.CreateAsync(AdjustmentKind.Curves, TestContext.Current.CancellationToken);
 
         Assert.Equal(["This layer is locked."], reports);
+    }
+
+    [Fact]
+    public async Task TheSwitcherAndDevelopsButtons_GreyWhileTheSessionIsOpening()
+    {
+        await using var h = new EditorTestHost();
+        var (workspace, surface, _) = Open(h);
+        surface.HoldDevelopOpen = true;
+
+        await workspace.Commands.InvokeAsync(CommandId.EnterDevelop);
+        var controls = DialogFixtures.Descendants(workspace.Options.Root).ToList();
+        var commit = controls.OfType<Button>().Single(b => b.Text == ToolOptionsBarView.DevelopCommitText);
+        var reset = controls.OfType<Button>().Single(b => b.Text == ToolOptionsBarView.DevelopResetText);
+        var switcher = controls
+            .OfType<SegmentedControl>()
+            .Single(s =>
+                s.Parent?.Name == ToolOptionsBarView.ViewSwitcherGroupName && s.Name != ToolOptionsBarView.CompareViewName
+            );
+
+        Assert.False(commit.Enabled);
+        Assert.False(reset.Enabled);
+        Assert.False(switcher.Enabled);
+
+        surface.CompleteDevelopOpen();
+        await workspace.DevelopSessions.DrainForTest();
+
+        Assert.True(commit.Enabled);
+        Assert.True(reset.Enabled);
+        Assert.True(switcher.Enabled);
     }
 
     private sealed class RefusingEditPort : ILayerEditPort

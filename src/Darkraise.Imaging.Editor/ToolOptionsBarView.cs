@@ -32,7 +32,11 @@ public sealed record ToolOptionsBar(Panel Root, IDisposable Attachment);
 /// only one of them would build a switcher that could not follow the document, or follow a document it
 /// could not switch.</para>
 /// </summary>
-public sealed record DocumentViewSwitch(IEditorDocuments Documents, Action<CommandId> Invoke);
+public sealed record DocumentViewSwitch(
+    IEditorDocuments Documents,
+    Action<CommandId> Invoke,
+    Func<CommandId, bool>? CanInvoke = null
+);
 
 /// <summary>
 /// Projects a <see cref="ToolOptionsViewModel"/> onto a horizontal strip (FR-UI-04), rebuilt from scratch
@@ -143,7 +147,10 @@ public static class ToolOptionsBarView
         private Attachment? _optionsAttachment;
         private Attachment? _modeAttachment;
         private Attachment? _switcherAttachment;
+        private Action? _syncAvailability;
         private EditorDocument? _watched;
+
+        public void SyncAvailability() => _syncAvailability?.Invoke();
 
         public Root(
             ToolManager tools,
@@ -230,6 +237,7 @@ public static class ToolOptionsBarView
             DisposeOptionAttachments();
             _switcherAttachment?.Dispose();
             _switcherAttachment = null;
+            _syncAvailability = null;
             // The trailing control is the caller's and outlives every rebuild: taken out, never disposed.
             foreach (var child in Children.ToArray())
             {
@@ -256,7 +264,7 @@ public static class ToolOptionsBarView
                 var group = new Inline { Name = ViewSwitcherGroupName, Padding = new Padding(Tokens.SpacingLg, 0, 0, 0) };
                 SetDock(group, DockPosition.Right);
                 Add(group);
-                _switcherAttachment = BuildViewSwitcher(group, workspace, viewSwitch.Invoke);
+                _switcherAttachment = BuildViewSwitcher(group, workspace, viewSwitch, out _syncAvailability);
             }
 
             // Second, so it docks left of the switcher, which claimed the right edge first.
@@ -754,7 +762,19 @@ public static class ToolOptionsBarView
     /// initial index is written BEFORE the handler is attached — otherwise merely building the strip
     /// would dispatch a command.</para>
     /// </summary>
-    private static Attachment BuildViewSwitcher(Inline root, EditorDocument workspace, Action<CommandId> invoke)
+    /// <summary>Re-reads whether the switcher and Develop's two buttons may be pressed; the workspace calls it on every availability change.</summary>
+    public static void RefreshAvailability(ToolOptionsBar bar)
+    {
+        ArgumentNullException.ThrowIfNull(bar);
+        (bar.Root as Root)?.SyncAvailability();
+    }
+
+    private static Attachment BuildViewSwitcher(
+        Inline root,
+        EditorDocument workspace,
+        DocumentViewSwitch viewSwitch,
+        out Action syncAvailability
+    )
     {
         var segmented = new SegmentedControl { SizeVariant = FontSize.Sm };
         foreach (var mode in ViewModeOrder)
@@ -763,18 +783,22 @@ public static class ToolOptionsBarView
         segmented.SelectionChanged += index =>
         {
             if (index >= 0 && index < ViewModeOrder.Length)
-                invoke(CommandFor(ViewModeOrder[index]));
+                viewSwitch.Invoke(CommandFor(ViewModeOrder[index]));
         };
 
         // Develop's two actions sit beside the switch (v0.32, D82), where doc 12 puts them, instead of at
         // the foot of a panel that scrolls. Through the dispatcher like the switch itself, so the menu row
         // and the button cannot disagree about when either is allowed.
-        var reset = new Button { Text = DevelopResetText, Command = new RelayCommand(() => invoke(CommandId.ResetDevelop)) };
+        var reset = new Button
+        {
+            Text = DevelopResetText,
+            Command = new RelayCommand(() => viewSwitch.Invoke(CommandId.ResetDevelop)),
+        };
         var commit = new Button
         {
             Text = DevelopCommitText,
             Variant = ButtonVariant.Primary,
-            Command = new RelayCommand(() => invoke(CommandId.CommitDevelop)),
+            Command = new RelayCommand(() => viewSwitch.Invoke(CommandId.CommitDevelop)),
         };
         EditorTooltips.Command(reset, CommandId.ResetDevelop, DevelopResetText);
         EditorTooltips.Command(commit, CommandId.CommitDevelop, DevelopCommitText);
@@ -830,9 +854,26 @@ public static class ToolOptionsBarView
                 return;
             segmented.SelectedIndex = Array.IndexOf(ViewModeOrder, workspace.ViewMode);
             ShowDevelopActions();
+            SyncAvailability();
         }
 
+        // The switch and the two buttons grey with the commands they run (register row 16). The segment is put back on
+        // the document's own view too, so a leave that was cancelled does not leave it showing Edit.
+        void SyncAvailability()
+        {
+            segmented.SelectedIndex = Array.IndexOf(ViewModeOrder, workspace.ViewMode);
+            if (viewSwitch.CanInvoke is not { } canInvoke)
+                return;
+            segmented.Enabled = canInvoke(
+                workspace.ViewMode == DocumentViewMode.Develop ? CommandId.ExitDevelop : CommandId.EnterDevelop
+            );
+            reset.Enabled = canInvoke(CommandId.ResetDevelop);
+            commit.Enabled = canInvoke(CommandId.CommitDevelop);
+        }
+        syncAvailability = SyncAvailability;
+
         ShowDevelopActions();
+        SyncAvailability();
         workspace.PropertyChanged += OnWorkspaceChanged;
         root.Add(overlay);
         root.Add(compare);
