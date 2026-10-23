@@ -214,6 +214,20 @@ public class WindowZoomDeferralTests
         return (window, router);
     }
 
+    [Fact]
+    public void A_change_held_by_a_drag_never_applies_once_the_window_is_destroyed()
+    {
+        var window = ScaledWindow();
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+        router.Capture(new Panel());
+        window.RequestZoom(1.44f);
+
+        window.HandleMessageForTest(NativeConstants.WM_DESTROY, IntPtr.Zero, IntPtr.Zero);
+
+        Assert.Equal(1f, window.AppliedZoom);
+    }
+
     private sealed class CaptureLossProbe : Control
     {
         internal float ZoomWhenToldOfLoss { get; private set; }

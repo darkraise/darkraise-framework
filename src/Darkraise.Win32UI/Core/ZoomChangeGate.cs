@@ -17,7 +17,10 @@ internal sealed class ZoomChangeGate
     /// <summary>The OS is running its modal move/size loop for this window.</summary>
     internal bool IsInSizeMove { get; set; }
 
-    internal bool Blocked => IsGesturing || IsInSizeMove;
+    /// <summary>The window is being torn down: a held change is never applied.</summary>
+    internal bool IsClosed { get; set; }
+
+    internal bool Blocked => IsClosed || IsGesturing || IsInSizeMove;
 
     internal bool HasPending { get; private set; }
 

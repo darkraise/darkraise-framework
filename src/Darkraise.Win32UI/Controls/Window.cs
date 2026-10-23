@@ -737,6 +737,8 @@ public partial class Window : ContainerControl
     /// </summary>
     protected override void OnHandleCreated()
     {
+        // Show() after a close creates a new handle: the window is live again.
+        _zoomGate.IsClosed = false;
         _closeApproved = false;
         OwnerWindow = this;
         PropagateRetainedMode();
@@ -1271,6 +1273,10 @@ public partial class Window : ContainerControl
     /// </summary>
     private void TeardownWindowResources()
     {
+        // WM_DESTROY ends a running drag after this, and the end of a drag applies a held zoom to a window with no
+        // render target left.
+        _zoomGate.IsClosed = true;
+
         // Before FrameScheduler for no ordering reason of its own, but for the same reason: both need
         // the HWND to still be valid, and this method runs before DestroyHandle.
         RevokeFileDropCore();
