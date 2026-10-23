@@ -185,6 +185,14 @@ public sealed class DiffLayoutTests
     }
 
     [Fact]
+    public void Highlights_never_split_a_surrogate_pair()
+    {
+        // U+1F600 and U+1F601 share their high surrogate; U+1F600 and U+1E600 share their low surrogate.
+        Assert.Equal((new DiffSpan(1, 2), new DiffSpan(1, 2)), DiffLayout.Highlight("a😀b", "a😁b"));
+        Assert.Equal((new DiffSpan(1, 2), new DiffSpan(1, 2)), DiffLayout.Highlight("a😀", "a𞘀"));
+    }
+
+    [Fact]
     public void Geometry_helpers_place_columns_rows_and_buttons()
     {
         Assert.Equal(new DiffColumns(33f, 16f, 400f), DiffLayout.Columns(3, 7f, 801f));

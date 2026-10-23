@@ -289,6 +289,11 @@ internal static class DiffLayout
         var suffix = 0;
         while (suffix < shorter - prefix && oldText[oldText.Length - 1 - suffix] == newText[newText.Length - 1 - suffix])
             suffix++;
+        // A code point is highlighted whole: the common prefix and suffix never end inside a surrogate pair.
+        if (prefix > 0 && char.IsHighSurrogate(oldText[prefix - 1]))
+            prefix--;
+        if (suffix > 0 && char.IsLowSurrogate(oldText[oldText.Length - suffix]))
+            suffix--;
         if (prefix + suffix == 0)
             return (DiffSpan.None, DiffSpan.None);
         return (new DiffSpan(prefix, oldText.Length - prefix - suffix), new DiffSpan(prefix, newText.Length - prefix - suffix));
