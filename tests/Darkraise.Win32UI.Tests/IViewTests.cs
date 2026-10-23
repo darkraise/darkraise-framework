@@ -13,7 +13,7 @@ public class IViewTests
 
         protected override Control BuildView(ProbeScreen vm) => new Panel();
 
-        internal override void OnCleanup() => Cleanups++;
+        protected internal override void OnCleanup() => Cleanups++;
     }
 
     [Fact]
@@ -22,6 +22,18 @@ public class IViewTests
         var view = new ProbeView();
         IView asView = view; // compiles only if ViewBase<T> : IView
         asView.OnCleanup();
+        Assert.Equal(1, view.Cleanups);
+    }
+
+    [Fact]
+    public void Cleanup_RunsOnCleanupOnce_HoweverItIsReached()
+    {
+        var view = new ProbeView();
+
+        view.Cleanup();
+        view.Cleanup();
+        ((IView)view).OnCleanup();
+
         Assert.Equal(1, view.Cleanups);
     }
 }

@@ -90,7 +90,7 @@ public sealed class AppShellView : ViewBase<AppShellViewModel>, ITitleBarProvide
             _titleBar.Title = CurrentTitle();
     }
 
-    internal override void OnCleanup()
+    protected internal override void OnCleanup()
     {
         if (_vm is not null)
             _vm.PropertyChanged -= OnVmPropertyChanged;
