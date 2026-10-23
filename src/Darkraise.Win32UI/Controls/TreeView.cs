@@ -250,8 +250,13 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     /// row that is already selected still raises it). A click on the chevron or a checkbox does not.</summary>
     public event Action<TreeNode>? NodeClicked;
 
-    /// <summary>Raised when a leaf node is activated (double-clicked or Enter). Folders toggle instead.</summary>
+    /// <summary>Raised when a leaf node is activated (double-clicked or Enter). Folders toggle instead, unless
+    /// <see cref="EnterActivatesParents"/> is set.</summary>
     public event Action<TreeNode>? NodeActivated;
+
+    /// <summary>Enter activates a row with children too instead of toggling it, for a tree whose every row is a
+    /// destination (an outline). The arrow keys and the chevron still expand and collapse; a double-click still toggles.</summary>
+    public bool EnterActivatesParents { get; set; }
 
     private const long DoubleClickMs = 500;
     private long _lastClickTicks;
@@ -1631,7 +1636,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             case 0x0D: // VK_RETURN
                 if (_selectedNode is not null)
                 {
-                    if (_selectedNode.ShowsExpander)
+                    if (_selectedNode.ShowsExpander && !EnterActivatesParents)
                         ToggleExpand(_selectedNode);
                     else
                         NodeActivated?.Invoke(_selectedNode);
