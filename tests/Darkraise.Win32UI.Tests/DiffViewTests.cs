@@ -505,7 +505,7 @@ public sealed class DiffViewTests
     }
 
     [Fact]
-    public void A_very_narrow_header_drops_the_buttons_that_do_not_fit()
+    public void A_very_narrow_header_keeps_the_first_buttons_that_fit()
     {
         var recorder = PaintRecorded(WithTwoSelectedLines(100));
 
@@ -513,8 +513,8 @@ public sealed class DiffViewTests
             .Calls.Where(call => call.Method == nameof(IDrawingContext.FillRoundedRectWithBorder))
             .Select(call => (float)call.Arguments[0]!)
             .ToArray();
-        Assert.Contains("Discard hunk", recorder.Texts);
-        Assert.DoesNotContain("Stage hunk", recorder.Texts);
+        Assert.Contains("Stage hunk", recorder.Texts);
+        Assert.DoesNotContain("Discard hunk", recorder.Texts);
         Assert.All(buttonXs, x => Assert.True(x >= 0f));
     }
 
@@ -527,7 +527,47 @@ public sealed class DiffViewTests
         Assert.Contains("Discard 2 selected lines", recorder.Texts);
     }
 
-    private static float WideAwareWidth(string text) => text.Sum(character => character >= '　' ? 12f : 6f);
+    // Twice the width for the East Asian Wide and Fullwidth blocks the tests draw from, per code point.
+    private static float WideAwareWidth(string text)
+    {
+        var width = 0f;
+        foreach (var rune in text.EnumerateRunes())
+            width += IsWide(rune.Value) ? 12f : 6f;
+        return width;
+    }
+
+    private static bool IsWide(int codePoint) =>
+        codePoint
+            is >= 0x1100
+                and <= 0x115F
+                or >= 0x2E80
+                and <= 0x303E
+                or >= 0x3041
+                and <= 0x33FF
+                or >= 0x3400
+                and <= 0x4DBF
+                or >= 0x4E00
+                and <= 0x9FFF
+                or >= 0xA000
+                and <= 0xA4CF
+                or >= 0xAC00
+                and <= 0xD7A3
+                or >= 0xF900
+                and <= 0xFAFF
+                or >= 0xFE30
+                and <= 0xFE4F
+                or >= 0xFF00
+                and <= 0xFF60
+                or >= 0xFFE0
+                and <= 0xFFE6
+                or >= 0x1F300
+                and <= 0x1F64F
+                or >= 0x1F900
+                and <= 0x1F9FF
+                or >= 0x20000
+                and <= 0x2FFFD
+                or >= 0x30000
+                and <= 0x3FFFD;
 
     private static (IDrawingContext Context, CommitGraphRecorder Recorder) WideRecorder()
     {

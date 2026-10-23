@@ -140,15 +140,15 @@ public sealed class DiffSelectionTests
     }
 
     [Fact]
-    public void Buttons_that_would_cross_the_left_edge_are_not_placed()
+    public void A_narrow_row_keeps_the_first_buttons_that_fit()
     {
         var actions = new[] { DiffHunkAction.Stage, DiffHunkAction.Discard };
 
         var narrow = DiffLayout.ActionButtons(actions, 100f, text => text.Length * 6f);
         var inset = DiffLayout.ActionButtons(actions, 500f, text => text.Length * 6f, left: 400f);
 
-        Assert.Equal((DiffHunkAction.Discard, 8f, 88f), Assert.Single(narrow));
-        Assert.Equal((DiffHunkAction.Discard, 408f, 88f), Assert.Single(inset));
+        Assert.Equal((DiffHunkAction.Stage, 20f, 76f), Assert.Single(narrow));
+        Assert.Equal((DiffHunkAction.Stage, 420f, 76f), Assert.Single(inset));
     }
 
     [Theory]
