@@ -223,7 +223,10 @@ public partial class CodeDisplay
 
         // A one-directional command that changes nothing writes nothing: pressing Uncomment twice
         // must not leave an undo step that restores identical text.
-        if (comment is not null && string.Equals(replacement, _document.GetTextRange(sL, 0, lastLine, lastLen), StringComparison.Ordinal))
+        if (
+            comment is not null
+            && string.Equals(replacement, _document.GetTextRange(sL, 0, lastLine, lastLen), StringComparison.Ordinal)
+        )
             return;
 
         int caretCol = _caretCol;
@@ -269,7 +272,7 @@ public partial class CodeDisplay
         {
             CodeLanguage.CSharp or CodeLanguage.JavaScript or CodeLanguage.TypeScript or CodeLanguage.SrScript => "//",
             CodeLanguage.Python or CodeLanguage.Yaml or CodeLanguage.Bash => "#",
-            CodeLanguage.Sql => "--",
+            CodeLanguage.Sql or CodeLanguage.Lua => "--",
             _ => null,
         };
 
@@ -283,8 +286,39 @@ public partial class CodeDisplay
             or CodeLanguage.Sql
             or CodeLanguage.SrScript => ("/*", "*/"),
             CodeLanguage.Xml => ("<!--", "-->"),
+            CodeLanguage.Lua => ("--[[", "]]"),
             _ => null,
         };
+
+    // A Lua long comment ends at the first closer of its own level, so a selection holding "]]" takes the lowest
+    // level whose closer it does not contain; a long comment of any level unwraps with its own delimiters, but only
+    // when that first closer is the selection's last text, so "--[[ a ]] x --[[ b ]]" is two comments, not one.
+    private static (string Open, string Close) LuaBlockDelimiters(string core)
+    {
+        if (core.StartsWith("--[", StringComparison.Ordinal))
+        {
+            int level = 0;
+            while (3 + level < core.Length && core[3 + level] == '=')
+                level++;
+            if (3 + level < core.Length && core[3 + level] == '[')
+            {
+                string equals = new('=', level);
+                string open = "--[" + equals + "[";
+                string close = "]" + equals + "]";
+                if (
+                    core.Length >= open.Length + close.Length
+                    && core.IndexOf(close, open.Length, StringComparison.Ordinal) == core.Length - close.Length
+                )
+                    return (open, close);
+            }
+        }
+        for (int level = 0; ; level++)
+        {
+            string equals = new('=', level);
+            if (!core.Contains("]" + equals + "]", StringComparison.Ordinal))
+                return ("--[" + equals + "[", "]" + equals + "]");
+        }
+    }
 
     /// <summary>
     /// Wrap the selection (or the caret's line content) in a block comment — or unwrap it when it already
@@ -332,6 +366,8 @@ public partial class CodeDisplay
         string lead = text[..firstNonWs];
         string core = text[firstNonWs..lastNonWs];
         string trail = text[lastNonWs..];
+        if (_language == CodeLanguage.Lua)
+            (open, close) = LuaBlockDelimiters(core);
 
         string replacement;
         if (
