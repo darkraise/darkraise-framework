@@ -19,13 +19,17 @@ public sealed partial class MergeView
         base.OnMouseDown(button, x, y);
         if (button != MouseButton.Left || _resolution is null)
             return;
-        foreach (var (region, conflict, choice, left, top, width) in _buttons)
+        // A header scrolled partly under the caption row keeps buttons there that the caption hides.
+        if (y >= _rowHeight)
         {
-            if (x >= left && x < left + width && y >= top && y < top + MergeLayout.ButtonHeight)
+            foreach (var (region, conflict, choice, left, top, width) in _buttons)
             {
-                CurrentConflict = conflict;
-                Choose(region, choice);
-                return;
+                if (x >= left && x < left + width && y >= top && y < top + MergeLayout.ButtonHeight)
+                {
+                    CurrentConflict = conflict;
+                    Choose(region, choice);
+                    return;
+                }
             }
         }
         if (_scrollbar.BeginDrag(Track, x, y, _offset, ContentHeight - _rowHeight, RowsHeight) is int offset)

@@ -41,13 +41,15 @@ public sealed partial class MergeView : Control
         get => _resolution?.Document;
         set
         {
+            var previous = _current;
             _resolution = value is null ? null : new MergeResolution(value);
             _offset = 0;
             _current = ConflictCount > 0 ? 0 : -1;
             Rebuild();
             ScrollIntoView(_current);
             ChoicesChanged?.Invoke(this, EventArgs.Empty);
-            CurrentConflictChanged?.Invoke(this, EventArgs.Empty);
+            if (previous != -1 || _current != -1)
+                CurrentConflictChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 
@@ -178,19 +180,20 @@ public sealed partial class MergeView : Control
         var fontSize = tokens.FontSizeSmall;
         if (_resolution is null)
         {
-            ctx.DrawText(
-                _emptyText ?? "",
-                tokens.FontFamily,
-                fontSize,
-                0,
-                tokens.ForegroundMuted,
-                contentArea.X,
-                contentArea.Y + _rowHeight,
-                contentArea.Width,
-                _rowHeight,
-                hAlign: 1,
-                vAlign: 1
-            );
+            if (!string.IsNullOrEmpty(_emptyText))
+                ctx.DrawText(
+                    _emptyText,
+                    tokens.FontFamily,
+                    fontSize,
+                    0,
+                    tokens.ForegroundMuted,
+                    contentArea.X,
+                    contentArea.Y + _rowHeight,
+                    contentArea.Width,
+                    _rowHeight,
+                    hAlign: 1,
+                    vAlign: 1
+                );
         }
         else
         {
