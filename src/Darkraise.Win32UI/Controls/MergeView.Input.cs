@@ -134,7 +134,8 @@ public sealed partial class MergeView
 
     internal void MouseUpForTest(MouseButton button, int x, int y) => OnMouseUp(button, x, y);
 
-    internal bool MouseWheelForTest(int delta) => OnMouseWheel(new MouseWheelInput(delta, false, KeyModifiers.None, 0, 0));
+    internal bool MouseWheelForTest(int delta, bool horizontal = false) =>
+        OnMouseWheel(new MouseWheelInput(delta, horizontal, KeyModifiers.None, 0, 0));
 
     internal bool KeyDownForTest(int keyCode) => OnKeyDown(keyCode);
 
