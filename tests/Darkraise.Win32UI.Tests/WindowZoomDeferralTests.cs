@@ -2,6 +2,7 @@ namespace Darkraise.Win32UI.Tests;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 
 /// <summary>
@@ -226,6 +227,40 @@ public class WindowZoomDeferralTests
         window.HandleMessageForTest(NativeConstants.WM_DESTROY, IntPtr.Zero, IntPtr.Zero);
 
         Assert.Equal(1f, window.AppliedZoom);
+    }
+
+    [Fact]
+    public void A_throw_while_releasing_the_press_does_not_hold_later_zoom_changes()
+    {
+        var window = ScaledWindow();
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+        var probe = new RestyleProbe
+        {
+            Width = 100,
+            Height = 100,
+            UsesBoxModel = true,
+        };
+        window.Add(probe);
+        probe.IsVisualNode = true;
+        probe.ArrangeOverride(new Rectangle(0, 0, 100, 100));
+        router.HandleMouseDown(MouseButton.Left, 10, 10);
+        window.RequestZoom(1.44f);
+
+        probe.ThrowOnRestyle = true;
+        Assert.Throws<InvalidOperationException>(() => router.HandleMouseUp(MouseButton.Left, 10, 10));
+        probe.ThrowOnRestyle = false;
+        router.HandleMouseUp(MouseButton.Left, 10, 10);
+
+        Assert.Equal(1.44f, window.AppliedZoom);
+    }
+
+    private sealed class RestyleProbe : Control
+    {
+        internal bool ThrowOnRestyle { get; set; }
+
+        protected override BoxStyle ComputeBoxStyle() =>
+            ThrowOnRestyle ? throw new InvalidOperationException("restyle") : BoxStyle.Default;
     }
 
     private sealed class CaptureLossProbe : Control

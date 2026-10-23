@@ -509,21 +509,21 @@ internal sealed partial class InputRouter
         var priorDeferred = _syncDeferred;
         _syncDeferred = true;
 
-        // Release the implicit press capture before routing the up, so a handler that opens a
-        // capture-holding popup (menu, popover) isn't immediately un-captured by us.
-        if (armed is not null && _capturedControl is null)
-            NativeMethods.ReleaseCapture();
-
-        if (armed is not null)
-        {
-            armed.IsPressed = false;
-            _pressedControl = null;
-            _pressCaptureHeld = false;
-            _pressedButton = null;
-        }
-
         try
         {
+            // Release the implicit press capture before routing the up, so a handler that opens a
+            // capture-holding popup (menu, popover) isn't immediately un-captured by us.
+            if (armed is not null && _capturedControl is null)
+                NativeMethods.ReleaseCapture();
+
+            if (armed is not null)
+            {
+                armed.IsPressed = false;
+                _pressedControl = null;
+                _pressCaptureHeld = false;
+                _pressedButton = null;
+            }
+
             if (target is null)
                 return;
 
