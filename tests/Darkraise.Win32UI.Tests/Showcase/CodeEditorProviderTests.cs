@@ -80,6 +80,10 @@ public class CodeEditorProviderTests
             Language = CodeLanguage.CSharp,
             FunctionName = function,
             ActiveParameter = activeParameter,
+            LineCount = 1,
+            GetLine = _ => "",
+            CallLine = 0,
+            CallColumn = 0,
         };
 
     // ── Outline / breadcrumbs ──

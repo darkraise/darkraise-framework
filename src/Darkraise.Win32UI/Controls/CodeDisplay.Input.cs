@@ -697,13 +697,21 @@ public partial class CodeDisplay
         if (_snippetActive && !HasMultipleCarets)
         {
             if (SnippetTypeChar(c))
+            {
+                MaybeTriggerCompletion(c);
                 return;
+            }
             EndSnippetSession();
         }
         if (HasMultipleCarets)
+        {
             InsertAtAllCarets(c.ToString());
+        }
         else
+        {
             TypeChar(c);
+            MaybeTriggerCompletion(c);
+        }
         if (c is '(' or ',')
             UpdateSignatureHelp(trigger: true); // typing into a call shows / advances signature help
         else if (c is ')')

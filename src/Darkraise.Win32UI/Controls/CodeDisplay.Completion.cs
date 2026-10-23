@@ -29,6 +29,96 @@ public partial class CodeDisplay
     public bool IsCompletionActive => _completionActive;
 
     /// <summary>
+    /// Characters that open the completion list as they are typed, such as '.' and ':' for Lua. The list opens only
+    /// when the character follows a name, ')' or ']', that name is not a number, the character is code rather than
+    /// part of a string or comment, and it is not the second '.' of "..". Empty by default, so nothing opens unless
+    /// a caller opts in.
+    /// </summary>
+    public ISet<char> CompletionTriggerCharacters { get; } = new HashSet<char>();
+
+    /// <summary>The items the open completion list shows; empty while it is closed.</summary>
+    public IReadOnlyList<CompletionItem> CompletionItems => _completionActive ? _completionItems : [];
+
+    /// <summary>
+    /// Types <paramref name="text"/> as the keyboard does: every character runs the typing path, so auto-close,
+    /// completion triggers and signature help behave as for keystrokes. A '\n' closes any open list first (text
+    /// typed by a program has no list to choose from) and then inserts a line break.
+    /// </summary>
+    public void TypeText(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        EnsureInputLayout();
+        foreach (char c in text)
+        {
+            if (c == '\n')
+            {
+                DismissCompletion();
+                if (!ReadOnly)
+                    InsertNewLine();
+                continue;
+            }
+            OnChar(c);
+        }
+    }
+
+    // Runs after a typed character went in (single caret only).
+    private void MaybeTriggerCompletion(char c)
+    {
+        if (ReadOnly)
+            return;
+        if (c is '"' or '\'')
+        {
+            if (QuoteOpensCompletion(c))
+                TriggerCompletion();
+            return;
+        }
+        if (!CompletionTriggerCharacters.Contains(c))
+            return;
+        int at = _caretCol - 1;
+        string line = _document.GetLine(_caretLine);
+        if (at < 0 || at >= line.Length || line[at] != c)
+            return;
+        if (c == '.' && at > 0 && line[at - 1] == '.')
+        {
+            DismissCompletion();
+            return;
+        }
+        if (at == 0)
+            return;
+        char before = line[at - 1];
+        if (IsWordChar(before))
+        {
+            int start = at - 1;
+            while (start > 0 && IsWordChar(line[start - 1]))
+                start--;
+            if (char.IsDigit(line[start]))
+                return;
+        }
+        else if (before is not (')' or ']'))
+        {
+            return;
+        }
+        EnsureTokens();
+        if (!IsCodePosition(_caretLine, at))
+            return;
+        TriggerCompletion();
+    }
+
+    private bool QuoteOpensCompletion(char quote)
+    {
+        CompletionContext? context = null;
+        foreach (var provider in _completionProviders)
+        {
+            if (provider is not ICompletionTriggerFilter filter)
+                continue;
+            context ??= CompletionContextFor("");
+            if (filter.ShouldTriggerOnQuote(context, quote))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
     /// Show the document-word completion list for the identifier being typed (Ctrl+Space): every distinct
     /// word in the document that starts with the current prefix. No-op when read-only or when nothing matches.
     /// </summary>
@@ -63,7 +153,7 @@ public partial class CodeDisplay
             return;
         var item = _completionItems[_completionIndex];
         int line = _completionLine,
-            start = _completionStartCol;
+            start = item.ReplaceStartColumn is int from && from >= 0 && from <= _completionStartCol ? from : _completionStartCol;
         DismissCompletion(); // before the edit so the edit's caret move doesn't re-trigger a refresh
         if (_caretLine != line || _caretCol < start)
             return;
@@ -150,9 +240,8 @@ public partial class CodeDisplay
 
     // Merge every provider's candidates for the prefix: de-duplicate by insert text (first provider wins),
     // sort by priority then label, and cap the list.
-    private List<CompletionItem> GatherCompletions(string prefix)
-    {
-        var context = new CompletionContext
+    private CompletionContext CompletionContextFor(string prefix) =>
+        new()
         {
             Prefix = prefix,
             Line = _caretLine,
@@ -162,6 +251,10 @@ public partial class CodeDisplay
             LineCount = _document.LineCount,
             GetLine = _document.GetLine,
         };
+
+    private List<CompletionItem> GatherCompletions(string prefix)
+    {
+        var context = CompletionContextFor(prefix);
         var byInsert = new Dictionary<string, CompletionItem>(StringComparer.Ordinal);
         foreach (var provider in _completionProviders)
         {
@@ -424,6 +517,8 @@ public partial class CodeDisplay
                     Word = s[start..end],
                     LineText = s,
                     Language = _language,
+                    LineCount = _document.LineCount,
+                    GetLine = _document.GetLine,
                 }
             );
         }
@@ -553,6 +648,8 @@ public partial class CodeDisplay
                 Word = s[start..end],
                 LineText = s,
                 Language = _language,
+                LineCount = _document.LineCount,
+                GetLine = _document.GetLine,
             }
         );
     }
@@ -609,9 +706,12 @@ public partial class CodeDisplay
         parenLine = -1;
         parenCol = -1;
         int depth = 0,
+            braces = 0,
+            blocks = 0,
             commas = 0,
             line = _caretLine,
             scanned = 0;
+        bool lua = _language == CodeLanguage.Lua;
         while (line >= 0 && scanned < SignatureScanMaxLines && parenLine < 0)
         {
             string s = _document.GetLine(line);
@@ -621,6 +721,33 @@ public partial class CodeDisplay
                 char c = s[i];
                 if (!IsCodePosition(line, i))
                     continue; // ignore parens/commas inside strings & comments
+                // A table constructor or block is one argument: its parens, commas and ';' belong to it, not the call.
+                if (c == '}')
+                {
+                    braces++;
+                    continue;
+                }
+                if (c == '{')
+                {
+                    if (braces == 0)
+                        return false; // the caret is inside the braces themselves
+                    braces--;
+                    continue;
+                }
+                if (braces > 0)
+                    continue;
+                // Lua's blocks are keywords: a closed `function ... end` is one argument, and an open block means the
+                // caret is in a body, where the call around the function is not the one being typed.
+                if (lua && depth == 0 && IsWordChar(c) && (i == 0 || !IsWordChar(s[i - 1])))
+                {
+                    int block = LuaBlockWord(s, i, from + 1);
+                    if (block > 0)
+                        blocks++;
+                    else if (block < 0 && blocks-- == 0)
+                        return false;
+                    if (block != 0)
+                        continue;
+                }
                 if (c == ')')
                     depth++;
                 else if (c == '(')
@@ -635,7 +762,7 @@ public partial class CodeDisplay
                 }
                 else if (c == ',' && depth == 0)
                     commas++;
-                else if (c is ';' or '{' or '}')
+                else if (c == ';')
                     return false; // a statement boundary → the caret isn't inside a call
             }
             line--;
@@ -655,6 +782,21 @@ public partial class CodeDisplay
         functionName = ps[start..end];
         activeParameter = commas;
         return true;
+    }
+
+    // +1 for a word that closes a Lua block (end, until), -1 for one that opens it (function, if, do, repeat; while and
+    // for open theirs with the do), 0 for any other word starting at start and ending before limit.
+    private static int LuaBlockWord(string s, int start, int limit)
+    {
+        int end = start;
+        while (end < limit && IsWordChar(s[end]))
+            end++;
+        return s.AsSpan(start, end - start) switch
+        {
+            "end" or "until" => 1,
+            "function" or "if" or "do" or "repeat" => -1,
+            _ => 0,
+        };
     }
 
     private void UpdateSignatureHelp(bool trigger)
@@ -679,6 +821,10 @@ public partial class CodeDisplay
             Language = _language,
             FunctionName = func,
             ActiveParameter = activeParam,
+            LineCount = _document.LineCount,
+            GetLine = _document.GetLine,
+            CallLine = parenLine,
+            CallColumn = parenCol,
         };
         SignatureHelp? help = null;
         foreach (var provider in _signatureProviders)
