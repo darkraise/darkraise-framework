@@ -82,6 +82,23 @@ public class TemplateMatcherTests
         Assert.InRange(match.Score, 0.95, 0.999);
     }
 
+    // A crop of noise changes every 2x2 average when it moves one pixel, unlike the smooth gradient above.
+    [Theory]
+    [InlineData(20, 10)]
+    [InlineData(21, 10)]
+    [InlineData(20, 11)]
+    [InlineData(21, 11)]
+    public void ATexturedCrop_IsFoundAtEveryOffset(int x, int y)
+    {
+        var haystack = TestImages.Noise(64, 48, seed: 13);
+        var template = haystack.SubImage(x, y, 16, 16);
+        var match = TemplateMatcher.Match(haystack, template, 0.95, Token);
+        Assert.Equal(AutoRect.FromXYWH(x, y, 16, 16), match?.Rect);
+        Assert.Equal(1, match!.Score);
+        var all = TemplateMatcher.MatchAll(haystack, template, 0.95, Token);
+        Assert.Equal([AutoRect.FromXYWH(x, y, 16, 16)], all.Select(m => m.Rect));
+    }
+
     [Theory]
     [InlineData(9, 7)]
     [InlineData(10, 8)]
@@ -294,7 +311,7 @@ public class TemplateMatcherTests
         Assert.Equal(score, new ImageMatch(AutoRect.FromXYWH(1, 2, 3, 4), score).Score);
 
     [Fact]
-    public void Match_ThroughThePrePass_ScoresOnlyTheNeighbourhoodsItKeeps()
+    public void Match_ThroughThePrePass_ScoresOnlyThePositionsItKeeps()
     {
         var haystack = TestImages.Noise(64, 48, seed: 7);
         var template = TestImages.Gradient(16, 16);
@@ -304,7 +321,7 @@ public class TemplateMatcherTests
         AssertSameAsExhaustive(haystack, template, 0.95, match);
         var positions = (64 - 16 + 1) * (48 - 16 + 1);
         Assert.Equal(1, stats.Preparations);
-        Assert.Equal((32 - 8 + 1) * (24 - 8 + 1), stats.PrePassPositions);
+        Assert.Equal(positions, stats.PrePassPositions);
         Assert.InRange(stats.Candidates, 1, positions / 10);
         Assert.True(stats.Abandoned > 0, "no position was abandoned");
         Assert.True(stats.RowsCompared < stats.Candidates * 16, $"{stats.RowsCompared} rows for {stats.Candidates} positions");
@@ -369,5 +386,44 @@ public class TemplateMatcherTests
         AssertSameAsExhaustive(haystack, template, 0.95, TemplateMatcher.Match(haystack, template, 0.95, stats, Token));
         Assert.True(TemplateMatcher.IsFrozen(template));
         Assert.Equal(0, stats.Preparations);
+    }
+
+    [Fact]
+    public void PreCancelled_WithAnInvalidArgument_ReportsTheArgument()
+    {
+        var cancelled = new CancellationToken(canceled: true);
+        var haystack = TestImages.Noise(16, 16, seed: 1);
+        var template = TestImages.Gradient(4, 4);
+        var transparent = new ImageData(new uint[16], 4, 4);
+        Assert.Throws<ArgumentOutOfRangeException>(() => TemplateMatcher.Match(haystack, template, 1.5, cancelled));
+        Assert.Throws<ArgumentOutOfRangeException>(() => TemplateMatcher.MatchAll(haystack, template, 1.5, cancelled));
+        Assert.Throws<ArgumentException>(() => TemplateMatcher.Match(haystack, transparent, 0.9, cancelled));
+        Assert.Throws<ArgumentException>(() => TemplateMatcher.MatchAll(haystack, transparent, 0.9, cancelled));
+    }
+
+    [Theory]
+    [InlineData(3, 0)]
+    [InlineData(0, 3)]
+    [InlineData(-1, 0)]
+    [InlineData(0, -1)]
+    public void ScoreAt_WhereTheTemplateLeavesTheHaystack_Throws(int x, int y)
+    {
+        var haystack = TestImages.Noise(4, 4, seed: 1);
+        var template = TestImages.Gradient(2, 2);
+        Assert.Throws<ArgumentOutOfRangeException>(() => TemplateMatcher.ScoreAt(haystack, template, x, y));
+    }
+
+    // Every position ties at score 1, so the kept tiling depends only on the order of equal scores: row, then column.
+    [Theory]
+    [InlineData(6)]
+    [InlineData(10)]
+    public void MatchAll_OfAFlatTemplateOnAFlatHaystack_TilesItLikeTheExhaustiveScan(int side)
+    {
+        var color = TestImages.Argb(255, 30, 120, 200);
+        var haystack = TestImages.Solid(40, 30, color);
+        var template = TestImages.Solid(side, side, color);
+        var matches = TemplateMatcher.MatchAll(haystack, template, 0.95, Token);
+        Assert.Equal((40 / side) * (30 / side), matches.Count);
+        AssertAllSameAsExhaustive(haystack, template, 0.95, matches);
     }
 }

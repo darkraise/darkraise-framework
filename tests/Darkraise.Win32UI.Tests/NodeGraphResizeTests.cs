@@ -308,6 +308,30 @@ public class NodeGraphResizeTests
         Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ACancelFromOutsideRestoresTheOriginalSize(bool captureLost)
+    {
+        var graph = SelectedResizableNode();
+        var node = graph.Nodes["a"]!;
+        int fired = 0;
+        graph.NodeResized += (_, _) => fired++;
+
+        graph.OnMouseDownForTests(MouseButton.Left, 200, 150);
+        graph.OnMouseMove(300, 250);
+        if (captureLost)
+            graph.OnMouseCaptureLost();
+        else
+            graph.CancelGesture();
+
+        Assert.Equal(100f, node.Width);
+        Assert.Equal(50f, node.Height);
+        Assert.Equal(0, fired);
+        Assert.False(graph.HasMouseCapture);
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+    }
+
     [Fact]
     public void AResizeThatChangedNothingRaisesNoEvent()
     {

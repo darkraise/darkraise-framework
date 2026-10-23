@@ -159,10 +159,11 @@ public partial class NodeGraph
             return false;
 
         // Win32 delivers a double-click as a press followed by the double-click, so the press has
-        // already armed a drag on this very grip. Tear it down first, or the removal leaves the
-        // gesture pointing at a slot that no longer exists.
-        if (_mode == InteractionMode.DraggingWaypoint)
-            ResetWaypointDrag();
+        // already armed a gesture on this very grip: a waypoint drag, or a reconnect where a reconnect
+        // grip sits over the waypoint. End it first, or the removal leaves the gesture pointing at a
+        // slot that no longer exists. The press never moved, so a cancelled waypoint drag restores
+        // the list it already holds.
+        CancelActiveGesture();
 
         var before = grip.Edge.Waypoints.ToArray();
         grip.Edge.Waypoints.RemoveAt(grip.Index);

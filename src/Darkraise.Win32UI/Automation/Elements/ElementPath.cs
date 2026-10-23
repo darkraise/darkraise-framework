@@ -15,9 +15,12 @@ internal static class ElementPath
     /// <summary>
     /// <paramref name="parentPath"/> with one more segment, or null when the parent has no path or
     /// <paramref name="role"/> has no canonical name. The empty parent path is the client root.
+    /// <paramref name="occurrence"/> counts from 1 among the parent's children with the same role and name.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="occurrence"/> is less than 1.</exception>
     internal static string? Append(string? parentPath, ElementRole role, string name, int occurrence)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(occurrence, 1);
         if (parentPath is null)
             return null;
         var roleName = ElementRoleNames.Name(role);
@@ -104,9 +107,11 @@ internal static class ElementPath
             var digits = ++i;
             while (i < path.Length && char.IsAsciiDigit(path[i]))
                 i++;
+            // Append never writes a leading zero, so one is refused, and #0 with it.
             if (
-                !int.TryParse(path.AsSpan(digits, i - digits), NumberStyles.None, CultureInfo.InvariantCulture, out occurrence)
-                || occurrence < 1
+                i == digits
+                || path[digits] == '0'
+                || !int.TryParse(path.AsSpan(digits, i - digits), NumberStyles.None, CultureInfo.InvariantCulture, out occurrence)
             )
                 return false;
         }

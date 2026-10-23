@@ -53,7 +53,12 @@ public sealed class ImageData
         return new ImageData(pixels, width, height);
     }
 
-    /// <summary>Writes the image to <paramref name="path"/> as a PNG, creating the parent folder.</summary>
+    /// <summary>
+    /// Writes the image to <paramref name="path"/> as a PNG, creating the parent folder; a relative path is taken from
+    /// the current directory.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="path"/> names a root folder, not a file.</exception>
     /// <exception cref="InvalidOperationException">The image is empty.</exception>
     public void SaveAsPng(string path)
     {
@@ -61,9 +66,10 @@ public sealed class ImageData
         if (Width == 0 || Height == 0)
             throw new InvalidOperationException("An empty image cannot be saved as a PNG.");
         var fullPath = Path.GetFullPath(path);
-        var folder = Path.GetDirectoryName(fullPath);
-        if (!string.IsNullOrEmpty(folder))
-            Directory.CreateDirectory(folder);
+        var folder =
+            Path.GetDirectoryName(fullPath)
+            ?? throw new ArgumentException($"'{path}' names a root folder, not a file.", nameof(path));
+        Directory.CreateDirectory(folder);
         File.WriteAllBytes(fullPath, ImageEncoder.EncodePng(this));
     }
 

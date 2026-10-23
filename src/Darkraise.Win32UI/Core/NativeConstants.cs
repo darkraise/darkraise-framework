@@ -313,6 +313,7 @@ internal static class NativeConstants
 
     // System metrics
     internal const int SM_CXSCREEN = 0;
+    internal const int SM_CXCURSOR = 13; // cursor width at the DPI GetSystemMetricsForDpi is asked for
     internal const int SM_CYSCREEN = 1;
     internal const int SM_CXBORDER = 5;
     internal const int SM_CYBORDER = 6;
@@ -391,6 +392,7 @@ internal static class NativeConstants
     // Window Messages
     internal const int WM_NULL = 0x0000;
     internal const int WM_QUIT = 0x0012;
+    internal const int WM_DISPLAYCHANGE = 0x007E;
     internal const int WM_HOTKEY = 0x0312;
     internal const int WM_SHOWWINDOW = 0x0018;
     internal const int WM_WINDOWPOSCHANGING = 0x0046;
@@ -508,6 +510,13 @@ internal static class NativeConstants
     internal const int OBJID_CLIENT = -4;
     internal const int CHILDID_SELF = 0;
 
+    // accSelect flags (oleacc.h).
+    internal const int SELFLAG_TAKEFOCUS = 0x1;
+    internal const int SELFLAG_TAKESELECTION = 0x2;
+    internal const int SELFLAG_EXTENDSELECTION = 0x4;
+    internal const int SELFLAG_ADDSELECTION = 0x8;
+    internal const int SELFLAG_REMOVESELECTION = 0x10;
+
     // PrintWindow flags
     internal const uint PW_CLIENTONLY = 0x1;
     internal const uint PW_RENDERFULLCONTENT = 0x2;
@@ -517,4 +526,11 @@ internal static class NativeConstants
     internal const int SM_YVIRTUALSCREEN = 77;
     internal const int SM_CXVIRTUALSCREEN = 78;
     internal const int SM_CYVIRTUALSCREEN = 79;
+
+    // Message waits
+    internal const uint PM_NOREMOVE = 0x0000;
+    internal const uint PM_REMOVE = 0x0001;
+    internal const uint QS_ALLINPUT = 0x04FF;
+    internal const uint MWMO_INPUTAVAILABLE = 0x0004;
+    internal const uint INFINITE = 0xFFFFFFFF;
 }

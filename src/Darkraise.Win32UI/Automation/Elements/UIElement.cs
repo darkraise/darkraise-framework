@@ -18,9 +18,6 @@ namespace Darkraise.Win32UI.Automation.Elements;
 /// </remarks>
 public sealed class UIElement : IDisposable
 {
-    const int SELFLAG_TAKEFOCUS = 0x1;
-    const int SELFLAG_TAKESELECTION = 0x2;
-    const int SELFLAG_EXTENDSELECTION = 0x10;
     const int DISP_E_MEMBERNOTFOUND = unchecked((int)0x80020003);
     const int E_NOTIMPL = unchecked((int)0x80004001);
 
@@ -54,10 +51,16 @@ public sealed class UIElement : IDisposable
     public string? Description => !_disposed && _acc.get_accDescription(Self, out var description) >= 0 ? description : null;
 
     /// <summary>Gets the element role.</summary>
-    public ElementRole Role =>
-        !_disposed && TryReadInt(_acc.get_accRole(Self, out var role), role, out var value)
-            ? (ElementRole)value
-            : ElementRole.None;
+    public ElementRole Role
+    {
+        get
+        {
+            var role = default(ComVariant);
+            return !_disposed && TryReadInt(_acc.get_accRole(Self, ref role), role, out var value)
+                ? (ElementRole)value
+                : ElementRole.None;
+        }
+    }
 
     /// <summary>Gets the role as a display string.</summary>
     public string RoleText
@@ -71,10 +74,16 @@ public sealed class UIElement : IDisposable
     }
 
     /// <summary>Gets the element state.</summary>
-    public ElementState State =>
-        !_disposed && TryReadInt(_acc.get_accState(Self, out var state), state, out var value)
-            ? (ElementState)(uint)value
-            : ElementState.None;
+    public ElementState State
+    {
+        get
+        {
+            var state = default(ComVariant);
+            return !_disposed && TryReadInt(_acc.get_accState(Self, ref state), state, out var value)
+                ? (ElementState)(uint)value
+                : ElementState.None;
+        }
+    }
 
     /// <summary>Gets the default action string.</summary>
     public string? DefaultAction => !_disposed && _acc.get_accDefaultAction(Self, out var action) >= 0 ? action : null;
@@ -178,12 +187,13 @@ public sealed class UIElement : IDisposable
     /// <summary>Selects the element.</summary>
     /// <exception cref="AutomationException">The element cannot be selected, or refused it.</exception>
     /// <exception cref="ObjectDisposedException">The element is disposed.</exception>
-    public void Select() => ThrowUnlessDone(Accessible.accSelect(SELFLAG_TAKESELECTION, Self), "take the selection");
+    public void Select() =>
+        ThrowUnlessDone(Accessible.accSelect(NativeConstants.SELFLAG_TAKESELECTION, Self), "take the selection");
 
     /// <summary>Sets focus on the element.</summary>
     /// <exception cref="AutomationException">The element cannot take the focus, or refused it.</exception>
     /// <exception cref="ObjectDisposedException">The element is disposed.</exception>
-    public void Focus() => ThrowUnlessDone(Accessible.accSelect(SELFLAG_TAKEFOCUS, Self), "take the focus");
+    public void Focus() => ThrowUnlessDone(Accessible.accSelect(NativeConstants.SELFLAG_TAKEFOCUS, Self), "take the focus");
 
     /// <summary>
     /// Gets the next sibling element.
@@ -278,11 +288,14 @@ public sealed class UIElement : IDisposable
         return current;
     }
 
-    /// <summary>Scrolls the element into view via MSAA accSelect.</summary>
+    /// <summary>
+    /// Scrolls the element into view by giving it the focus (<c>accSelect</c> with <c>SELFLAG_TAKEFOCUS</c>), which a
+    /// list or tree scrolls to; an object that refuses is left as it is.
+    /// </summary>
     public void ScrollIntoView()
     {
         if (!_disposed)
-            _ = _acc.accSelect(SELFLAG_EXTENDSELECTION, Self);
+            _ = _acc.accSelect(NativeConstants.SELFLAG_TAKEFOCUS, Self);
     }
 
     /// <summary>Expands a collapsed element (e.g. tree node, combo box).</summary>
@@ -306,6 +319,8 @@ public sealed class UIElement : IDisposable
     }
 
     /// <summary>Toggles the expand/collapse state of the element.</summary>
+    /// <exception cref="AutomationException">The element refused its default action.</exception>
+    /// <exception cref="ObjectDisposedException">The element is disposed.</exception>
     public void Toggle() => Invoke();
 
     /// <summary>Returns true if the element is currently expanded.</summary>
@@ -463,10 +478,12 @@ public sealed class UIElement : IDisposable
         if (_disposed)
             return false;
         cancellationToken.ThrowIfCancellationRequested();
-        if (!TryReadInt(_acc.get_accState(Self, out var stateValue), stateValue, out var stateBits))
+        var stateValue = default(ComVariant);
+        if (!TryReadInt(_acc.get_accState(Self, ref stateValue), stateValue, out var stateBits))
             return false;
         cancellationToken.ThrowIfCancellationRequested();
-        if (!TryReadInt(_acc.get_accRole(Self, out var roleValue), roleValue, out var roleNumber))
+        var roleValue = default(ComVariant);
+        if (!TryReadInt(_acc.get_accRole(Self, ref roleValue), roleValue, out var roleNumber))
             return false;
         cancellationToken.ThrowIfCancellationRequested();
         var hr = _acc.get_accName(Self, out var text);
@@ -540,11 +557,10 @@ public sealed class UIElement : IDisposable
     )]
     static void ThrowUnlessDone(int hr, string action)
     {
-        if (hr != 0)
-            throw new AutomationException(
-                $"The element did not {action} (HRESULT 0x{hr:X8}).",
-                new COMException($"HRESULT 0x{hr:X8}", hr)
-            );
+        if (hr == 0)
+            return;
+        var code = $"HRESULT 0x{hr:X8}";
+        throw new AutomationException($"The element did not {action} ({code}).", new COMException(code, hr));
     }
 
     UIElement? WithChildId(int childId)
@@ -699,17 +715,14 @@ public sealed class UIElement : IDisposable
         }
     }
 
-    // False only when the call failed; a value that is not a 32-bit integer reads as 0.
+    // False only when the call failed; a value that is not a 32-bit integer reads as 0. The variant is cleared either
+    // way, since a server may fill it and still fail.
     static bool TryReadInt(int hr, ComVariant variant, out int value)
     {
-        value = 0;
-        if (hr < 0)
-            return false;
         try
         {
-            if (variant.VarType == VarEnum.VT_I4)
-                value = variant.As<int>();
-            return true;
+            value = hr >= 0 && variant.VarType == VarEnum.VT_I4 ? variant.As<int>() : 0;
+            return hr >= 0;
         }
         finally
         {

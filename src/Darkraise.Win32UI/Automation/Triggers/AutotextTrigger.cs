@@ -11,7 +11,10 @@ public enum AutotextOptions
     /// <summary>Match case-sensitively.</summary>
     MatchCase = 1,
 
-    /// <summary>Don't erase the typed trigger text before inserting replacement.</summary>
+    /// <summary>
+    /// Don't erase the typed trigger text before inserting the replacement, and let the ending key (Space, Tab or
+    /// Enter) through.
+    /// </summary>
     DontErase = 2,
 
     /// <summary>Send replacement as raw text (no special key interpretation).</summary>
@@ -23,10 +26,13 @@ public enum AutotextOptions
 /// </summary>
 public enum AutotextPostfix
 {
-    /// <summary>Trigger after typing the text followed by a non-alphanumeric character.</summary>
+    /// <summary>
+    /// Trigger when the text is followed by Space, Tab or Enter. Unless <see cref="AutotextOptions.DontErase"/> is
+    /// set, that key is swallowed and the typed text erased first.
+    /// </summary>
     Character,
 
-    /// <summary>Trigger after typing the text followed by a specific key (e.g., Tab, Space).</summary>
+    /// <summary>The same as <see cref="Character"/>.</summary>
     Key,
 
     /// <summary>Trigger immediately when the text is fully typed.</summary>

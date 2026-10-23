@@ -36,8 +36,8 @@ public partial class NodeGraph
     /// </summary>
     internal (GraphEdge Edge, bool AtEnd)? ReconnectTargetAt(float screenX, float screenY, bool modifier = false)
     {
-        // Set-back grips sit on the edge itself, where a modified press means selection (Ctrl toggles, Shift marquees);
-        // the plain endpoint grip keeps its old behaviour.
+        // Set-back grips sit on the edge itself: a modified press does not reconnect; it acts as the same press off the
+        // grip would. The plain endpoint grip keeps its old behaviour.
         if (modifier && Options.Edges.ReconnectGripOffset > 0f)
             return null;
 

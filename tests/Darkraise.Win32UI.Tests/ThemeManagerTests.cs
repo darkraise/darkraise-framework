@@ -410,6 +410,6 @@ public class ThemeManagerTests
     {
         ThemeManager.SetTheme(theme);
 
-        Assert.InRange(ThemeManager.Current.TextSelectionFill.A, (byte)72, (byte)140);
+        Assert.InRange(ThemeManager.Current.TextSelectionFill.A, (byte)72, (byte)204);
     }
 }

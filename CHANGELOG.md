@@ -7,6 +7,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `KeyboardHookData.IsInjected`: whether the keyboard hook reported the event as injected (`LLKHF_INJECTED`), such as
+  the keys an expansion sends itself.
+- `TreeNode.Description`: muted text painted after the label, such as a file's folder. The label keeps its natural
+  width and the description takes what is left, ending in an ellipsis; a label too wide on its own trims and no
+  description shows.
+- `TriggerManager.AddHotkey(key, modifiers, action, scope)`: a hotkey that fires only while a window in the scope is
+  in the foreground. `ScreenEdge` gains `TopLeft`, `TopRight`, `BottomLeft` and `BottomRight`, and
+  `MouseTrigger.Dwell` makes an edge or corner trigger wait until the cursor has stayed there that long.
+- `FileWatcher.Watch(path, filter, includeSubdirectories, onChange, onError)`: watches subdirectories when asked, and
+  reports the watcher's failures (a deleted watched folder raises a `Win32Exception`) through `onError`; the two
+  existing overloads keep watching the folder alone and report no errors.
+- `KeyCombination` (`Darkraise.Win32UI.Automation.Input`): `TryParse` reads `Ctrl+Alt+S` into `ModifierKeys` and a
+  `KeyCode` (each modifier at most once, exactly one key that is not itself a modifier), and `ToString` writes the
+  modifiers in the order Ctrl, Shift, Alt, Win, then the key (`Ctrl+Alt+S`, `Win+F13`, `Shift+NumPad1`, `Ctrl+7`).
+- `DataGrid.VerticalOffset`: the vertical scroll offset in pixels. Setting it jumps there without animation, clamped
+  to the scroll range, so a host can keep a grid's place across a reload; set before the grid has a layout, it applies
+  on the first paint that has one.
+- `Darkraise.Win32UI` automation capture pickers (`Darkraise.Win32UI.Automation.Capture`): `WindowPicker`,
+  `ElementPicker`, `RegionPicker` and `PointPicker` show a full-screen, per-monitor-v2 overlay that paints a snapshot
+  of the virtual screen, and return a `PickedWindow`, a `PickedElement` (with a path `UIElementFinder.WithPath`
+  resolves), a `PickedRegion` (the pixels cropped from the snapshot; `RegionPickerOptions.MatchMinScore` shows a live
+  match count) or a `PickedPoint`, or null when the user cancels (Esc, a right-click) or the token is cancelled. A
+  pick completes on the button's release, so no click reaches the window beneath. Elements are read on abandonable
+  worker threads; a pick whose element cannot be read within 2 s faults with `TimeoutException`.
 - `Darkraise.Win32UI` automation, for NativeAOT element and image automation: `ElementRoleNames` maps every
   `ElementRole` to and from its canonical English MSAA role name (`push button`, `editable text`, …) whatever the
   display language. `UIElement.Path` names an element from its window's client root (`window "Save"/push button
@@ -14,8 +38,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and offscreen subtrees unless `VisibleOnly(false)`. `ImageMatch.Score` (0 to 1) rates a match by colour difference
   over the template's opaque pixels; `ImageFinder.Match` and `MatchAll` search an image by `minScore` with a
   half-size pre-pass and early abandon, and `Find`, `FindAll`, `Wait` and `WaitDisappear` gain `minScore` overloads.
-  `TemplateCache` keeps up to 64 decoded templates by path and last-write time. `ScreenCapture.CaptureVirtualScreen`
-  and `ScreenCapture.VirtualScreenRect` cover every monitor, and `CaptureVirtualScreen` throws
+  `TemplateCache` keeps up to 64 decoded templates by the file a path names (short names expanded, links followed)
+  and its last-write time. `ScreenCapture.CaptureVirtualScreen` and `ScreenCapture.VirtualScreenRect` cover every
+  monitor, and `CaptureVirtualScreen` throws
   `InvalidOperationException` when the copy fails instead of returning an empty image; `ImageData.SaveAsPng` writes an
   image as PNG.
 - `NodeGraph.BeginSelectionBatch` and `EndSelectionBatch` are public: a host that selects many nodes or edges in one go
@@ -251,6 +276,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- `Darkraise.Win32UI` automation: `TemplateCache.Get` decodes a template outside the cache's lock, so a call for one
+  file no longer waits while another file decodes; callers asking for the same version of one file still share one
+  decode. An image whose decode was under way when `TemplateCache.Clear` ran is returned to its callers but not cached.
+- `TriggerManager`: `Add*` and `Remove*` work while the loop runs, applied on its message thread before they return
+  (5 s, then `TimeoutException`), and hooks are installed when the first trigger needing them arrives and removed
+  when the last one leaves. A hook that fails to install makes `Add*`, `Run` and `RunAsync` throw
+  `AutomationException` instead of only reaching `AutomationFaults`; `RunAsync` now returns once the hooks are in.
+  The loop blocks in `MsgWaitForMultipleObjectsEx` instead of polling every 10 ms; window scopes are matched on the
+  message thread when the foreground window changes, not inside the keyboard and mouse hooks; WinEvents for anything
+  but a whole window are ignored; low-level hooks are installed afresh every 10 minutes. Edge triggers read each
+  monitor's own edges (an edge another monitor continues is none) and fire once per visit instead of on every move.
 - `Darkraise.Win32UI` automation: MSAA runs on source-generated COM (`IAccessible` is a `[GeneratedComInterface]`,
   children come from `AccessibleChildren`), so `UIElement` and `UIElementFinder` are NativeAOT-safe and lose their
   `RequiresDynamicCode` and `RequiresUnreferencedCode` attributes. `UIElement.Invoke`, `SetValue`, `Select` and
@@ -455,6 +491,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `TriggerManager` autotext: keys the user presses while an expansion erases and types are held and replayed after it,
+  so they no longer land between its Backspaces and the replacement. The hold ends when the expansion does, at the
+  first key pressed after one second, or when the trigger manager stops.
+- `TriggerManager`: pausing triggers (`Disabled = true`) ends every edge visit in progress, so a pause and resume
+  before the dwell ends no longer fires for a cursor that left the edge in between, and a cursor back at the edge
+  starts a fresh visit. An autotext ending key that was swallowed (the default, without `DontErase`) has its key-up
+  swallowed too, so no application sees a key-up without its key-down.
+- `ScreenCapture.CaptureScreen` and window captures that fall back to the window's device context returned a black
+  image of the asked size when `BitBlt` failed (a locked desktop or a secure prompt); they now return
+  `ImageData.Empty`, as they already did when any other step of the capture failed.
+- `TriggerManager`: autotext read every key without Shift, Ctrl, Alt or CapsLock, because the hook thread's own key
+  state never has them, so capitals and symbols never matched and shortcuts such as Ctrl+C added letters. The typed
+  character now follows the desktop's key state, and a key pressed with Ctrl alone, Alt alone or Win adds nothing
+  (Ctrl+Alt, which is AltGr, still types what the layout gives).
+- `TriggerManager`: autotext never matched what a user typed. The call that turns a key into its character
+  (`ToUnicodeEx`) was declared so that it threw, or returned an empty buffer, so no typed character was ever read.
+- `TriggerManager`: while an autotext trigger existed, reading each key's character also consumed the keyboard's
+  pending dead key, so an accented character typed in any application could lose its accent. The read now leaves the
+  dead-key state alone.
 - `Darkraise.Win32UI`: the frame whose tick settles the last animating control now repaints. `FrameScheduler` invalidated
   the window only while a control was still registered, so a control that unregistered in its final tick (a
   `ScrollViewer` reaching the end of a wheel scroll) left its last position unpainted until something else repainted;
@@ -481,6 +536,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Darkraise.Win32UI`: a `ModalDialog` measured before it had a size reordered its close button while the pass was
   enumerating its children, which threw "Collection was modified" when a `ColorPicker` was built during the first
   measure; the close button now stays last as children are added.
+- `Collapsible`: a title wider than its header now ends in an ellipsis instead of being hard-clipped.
+- `TriggerManager`: autotext with `AutotextPostfix.Character` or `Key` (the default) never fired, because Space, Tab
+  and Enter resolved to characters before the ending check. It now fires on those keys; without
+  `AutotextOptions.DontErase` the ending key is swallowed and the typed text erased first.
+- `ScreenCapture.CaptureWindow` with `CaptureOptions.PrintWindow` returns `ImageData.Empty` when the copy out of the
+  printed window fails, instead of an image of unfilled pixels.
+- `UIElement.ScrollIntoView` gives the element the focus (`SELFLAG_TAKEFOCUS`, 0x1), which a list or tree scrolls
+  to. It sent 0x10, `SELFLAG_REMOVESELECTION`, under the name `SELFLAG_EXTENDSELECTION`, so a list item lost its
+  selection instead of scrolling into view.
+- `tools/capture.sh` kills its leftover demo from an `EXIT` trap, so an interrupted capture no longer leaves it
+  running.
 - `Darkraise.Win32UI` automation: a simple MSAA child (an element with a child id) has no children and its `Parent`
   is the object that owns it, instead of repeating that object's children; disposing one `UIElement` no longer
   invalidates another over the same object. `UIElement.Navigate`, `FindAll`, `FindByName` and `FindByRole` dispose

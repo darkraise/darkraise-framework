@@ -114,16 +114,18 @@ internal partial interface IAccessible
         [MarshalUsing(typeof(BStrStringMarshaller))] out string? pszDescription
     );
 
+    // ref, not out: the generated stub skips locals init, so the native variant behind an out parameter starts as
+    // stack garbage and a server that fails without writing it hands that back; ref copies the caller's empty one in.
     [PreserveSig]
     int get_accRole(
         [MarshalUsing(typeof(ComVariantPassThrough))] ComVariant varChild,
-        [MarshalUsing(typeof(ComVariantPassThrough))] out ComVariant pvarRole
+        [MarshalUsing(typeof(ComVariantPassThrough))] ref ComVariant pvarRole
     );
 
     [PreserveSig]
     int get_accState(
         [MarshalUsing(typeof(ComVariantPassThrough))] ComVariant varChild,
-        [MarshalUsing(typeof(ComVariantPassThrough))] out ComVariant pvarState
+        [MarshalUsing(typeof(ComVariantPassThrough))] ref ComVariant pvarState
     );
 
     [PreserveSig]
@@ -146,10 +148,10 @@ internal partial interface IAccessible
     );
 
     [PreserveSig]
-    int get_accFocus([MarshalUsing(typeof(ComVariantPassThrough))] out ComVariant pvarChild);
+    int get_accFocus([MarshalUsing(typeof(ComVariantPassThrough))] ref ComVariant pvarChild);
 
     [PreserveSig]
-    int get_accSelection([MarshalUsing(typeof(ComVariantPassThrough))] out ComVariant pvarChildren);
+    int get_accSelection([MarshalUsing(typeof(ComVariantPassThrough))] ref ComVariant pvarChildren);
 
     [PreserveSig]
     int get_accDefaultAction(
@@ -173,11 +175,11 @@ internal partial interface IAccessible
     int accNavigate(
         int navDir,
         [MarshalUsing(typeof(ComVariantPassThrough))] ComVariant varStart,
-        [MarshalUsing(typeof(ComVariantPassThrough))] out ComVariant pvarEndUpAt
+        [MarshalUsing(typeof(ComVariantPassThrough))] ref ComVariant pvarEndUpAt
     );
 
     [PreserveSig]
-    int accHitTest(int xLeft, int yTop, [MarshalUsing(typeof(ComVariantPassThrough))] out ComVariant pvarChild);
+    int accHitTest(int xLeft, int yTop, [MarshalUsing(typeof(ComVariantPassThrough))] ref ComVariant pvarChild);
 
     [PreserveSig]
     int accDoDefaultAction([MarshalUsing(typeof(ComVariantPassThrough))] ComVariant varChild);
