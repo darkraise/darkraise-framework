@@ -102,4 +102,55 @@ public class DstHoverSignatureTests
         Assert.Equal(new[] { "formatstring", "..." }, Signature("string.format(", "string.format")!.Parameters);
         Assert.Null(Signature("MakePlayerCharacter(\"esc", "MakePlayerCharacter"));
     }
+
+    [Fact]
+    public void OpenLongBracketLevelAbove_WhenGiven_ReplacesLexingTheLinesAbove()
+    {
+        string[] commented = ["--[[ open", "inst"];
+        string[] plain = ["x = 1", "inst"];
+        var asked = new List<int>();
+        DstEditorRequest Request(string[] lines, Func<int, int>? above) =>
+            new()
+            {
+                LineCount = lines.Length,
+                GetLine = i => lines[i],
+                Line = 1,
+                Column = 4,
+                OpenLongBracketLevelAbove = above,
+            };
+
+        Assert.True(DstCompletionEngine.IsWordlessContext(Request(commented, null)));
+        Assert.False(
+            DstCompletionEngine.IsWordlessContext(
+                Request(
+                    commented,
+                    line =>
+                    {
+                        asked.Add(line);
+                        return -1;
+                    }
+                )
+            )
+        );
+        Assert.Equal(new[] { 1 }, asked);
+        Assert.True(DstCompletionEngine.IsWordlessContext(Request(plain, _ => 0)));
+    }
+
+    [Fact]
+    public void AtLine_KeepsTheHostsLongBracketState_AndTakesAColumn()
+    {
+        Func<int, int> above = _ => -1;
+        var request = new DstEditorRequest
+        {
+            LineCount = 3,
+            GetLine = _ => "",
+            Line = 0,
+            Column = 2,
+            OpenLongBracketLevelAbove = above,
+        };
+        var moved = request.AtLine(2, 5);
+        Assert.Equal((2, 5), (moved.Line, moved.Column));
+        Assert.Same(above, moved.OpenLongBracketLevelAbove);
+        Assert.Equal(0, request.AtLine(1).Column);
+    }
 }

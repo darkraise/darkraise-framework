@@ -19,15 +19,21 @@ public sealed class DstEditorRequest
 
     public bool ModEnvironment { get; init; }
 
-    internal DstEditorRequest AtLine(int line) =>
+    /// <summary>For a 0-based line, the level of the long comment or long string that the text above that line ends
+    /// inside, or -1. A host that caches it per document version spares every query a lex of the lines above; when
+    /// null the engine lexes them itself.</summary>
+    public Func<int, int>? OpenLongBracketLevelAbove { get; init; }
+
+    internal DstEditorRequest AtLine(int line, int column = 0) =>
         new()
         {
             LineCount = LineCount,
             GetLine = GetLine,
             Line = line,
-            Column = 0,
+            Column = column,
             Prefix = Prefix,
             Analysis = Analysis,
             ModEnvironment = ModEnvironment,
+            OpenLongBracketLevelAbove = OpenLongBracketLevelAbove,
         };
 }
