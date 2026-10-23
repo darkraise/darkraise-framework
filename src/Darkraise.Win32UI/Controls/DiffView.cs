@@ -174,6 +174,9 @@ public sealed class DiffView : Control
         {
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
             _rowHeight = value;
+            // The button and Show-anyway targets were placed at the old row height; the next paint places them again.
+            _buttons.Clear();
+            _showAnyway = null;
             RequestHostLayout();
             Invalidate();
         }
@@ -245,7 +248,7 @@ public sealed class DiffView : Control
                 : 600,
             HasExplicitHeight ? AuthoredHeight
                 : available.Height < int.MaxValue / 2 ? available.Height
-                : ContentHeight
+                : InflateByBoxInsets(new Size(0, ContentHeight)).Height
         );
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
@@ -606,8 +609,9 @@ public sealed class DiffView : Control
                 CaptureMouse();
             return;
         }
-        if (_allowLineSelection)
-            BeginSelecting(y - ContentBounds.Y);
+        var content = ContentBounds;
+        if (_allowLineSelection && Inside(x, y, content.X, content.Y, content.Width, content.Height))
+            BeginSelecting(y - content.Y);
     }
 
     protected internal override void OnMouseMove(int x, int y)
@@ -680,6 +684,9 @@ public sealed class DiffView : Control
             ClearSelection();
             return true;
         }
+        // A placeholder has nothing to scroll.
+        if (DiffLayout.PlaceholderFor(_diff) != DiffPlaceholder.None)
+            return base.OnKeyDown(keyCode);
         var page = Math.Max(_rowHeight, ViewportHeight - _rowHeight);
         int? target = keyCode switch
         {
