@@ -184,8 +184,9 @@ internal sealed class EntityValue
     public int ParamIndex { get; init; }
 }
 
-/// <summary>A Prefab(...) call: a literal Name, or the owner's parameter NameParameter when the name is passed in.</summary>
-internal sealed record PrefabRegistration(string? Name, int NameParameter, FunctionValue Constructor);
+/// <summary>A Prefab(...) call: a literal Name, or the owner's parameter NameParameter when the name is passed in.
+/// Line is the call's 0-based line.</summary>
+internal sealed record PrefabRegistration(string? Name, int NameParameter, FunctionValue Constructor, int Line);
 
 /// <summary>How strongly a rule decided a parameter's value; a lower rank wins.</summary>
 internal static class BindingRank
@@ -423,8 +424,8 @@ internal sealed class TopLevelMark
 }
 
 /// <summary>A call whose callee is a module, a module member, or a global called with a function argument: what the
-/// index's second phase needs to register prefabs made through factories.</summary>
-internal sealed record CallSite(string CalleeKey, List<LuaValue> Arguments);
+/// index's second phase needs to register prefabs made through factories. Line is the call's 0-based line.</summary>
+internal sealed record CallSite(string CalleeKey, List<LuaValue> Arguments, int Line);
 
 internal sealed class DstEngineMethod
 {

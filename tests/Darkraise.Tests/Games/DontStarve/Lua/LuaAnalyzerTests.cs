@@ -435,4 +435,24 @@ public class LuaAnalyzerTests
         Assert.Equal(2, LuaAnalyzer.OpenLongBracketLevel("local s = [==[ text\n"));
         Assert.Equal(-1, LuaAnalyzer.OpenLongBracketLevel("--[[ closed ]] local b\n"));
     }
+
+    private static int LineOf(string text, string needle) =>
+        Array.FindIndex(LuaAnalyzer.SplitLines(text), l => l.Contains(needle, StringComparison.Ordinal));
+
+    [Fact]
+    public void PrefabRegistrations_AndCallSites_KeepTheLineOfTheirCall()
+    {
+        var item = LuaAnalyzer.Analyze("local function fn()\nend\n\nreturn Prefab(\"myitem\", fn)\n", "prefabs/myitem");
+        Assert.Equal(3, Assert.Single(item.Main.Prefabs).Line);
+
+        var factory = LuaAnalyzer.Analyze(DstMiniCorpus.PlayerCommon, "prefabs/player_common");
+        var make = factory.Functions.Single(f => f.Name == "MakePlayerCharacter");
+        Assert.Equal(LineOf(DstMiniCorpus.PlayerCommon, "return Prefab(name"), Assert.Single(make.Prefabs).Line);
+
+        var wilson = LuaAnalyzer.Analyze(DstMiniCorpus.Wilson, "prefabs/wilson");
+        Assert.Equal(
+            LineOf(DstMiniCorpus.Wilson, "return MakePlayerCharacter("),
+            Assert.Single(wilson.CallSites, s => s.CalleeKey == "M:prefabs/player_common").Line
+        );
+    }
 }
