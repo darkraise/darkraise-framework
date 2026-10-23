@@ -76,4 +76,5 @@ public enum CodeEditorCommand
     UncommentSelection,
     CutLine,
     ToggleAllFolds,
+    GoToDefinition,
 }

@@ -57,6 +57,7 @@ public partial class CodeDisplay
     {
         [CodeEditorCommand.ShowSignatureHelp] = new(Always, static e => e.ShowSignatureHelp()),
         [CodeEditorCommand.ShowGoToSymbol] = new(Always, static e => e.RequestGoToSymbol()),
+        [CodeEditorCommand.GoToDefinition] = new(Always, static e => e.GoToDefinition()),
         [CodeEditorCommand.NextDiagnostic] = new(Always, static e => e.NextDiagnostic()),
         [CodeEditorCommand.PreviousDiagnostic] = new(Always, static e => e.PreviousDiagnostic()),
         [CodeEditorCommand.NextChange] = new(Always, static e => e.NextChange()),
@@ -207,6 +208,9 @@ public partial class CodeDisplay
         new(static (e, k, c, _, _) => k == 0x4A && c && !e.ReadOnly, CodeEditorCommand.JoinLines),
         new(static (_, k, _, s, a) => k == 0x27 && a && s, CodeEditorCommand.ExpandSelection),
         new(static (_, k, _, s, a) => k == 0x25 && a && s, CodeEditorCommand.ShrinkSelection),
+        // Exact, unlike the rows above: no one's fingers learned a modified F12 from this editor, and
+        // Ctrl/Shift/Alt+F12 stay free for the peek and references commands other editors put there.
+        new(static (_, k, c, s, a) => k == 0x7B && !c && !s && !a, CodeEditorCommand.GoToDefinition),
     ];
 
     /// <summary>
