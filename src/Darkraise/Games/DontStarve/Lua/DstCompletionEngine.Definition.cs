@@ -88,7 +88,9 @@ public sealed partial class DstCompletionEngine
                     ? Located(entityMethod.File, entityMethod.Line, name, request)
                     : null;
             case ViewKind.Components:
-                return _index.FindComponent(name) is { } component ? Located(component.File, component.Line, name, request) : null;
+                return _index.FindComponent(name) is { } component
+                    ? Located(component.File, component.Line, name, request)
+                    : null;
             case ViewKind.Engine when separator == ':' && _index.EngineMethodsOf(view.Name).ContainsKey(name):
                 return new DstDefinition(
                     DstDefinitionTarget.ThisFile,
@@ -115,10 +117,13 @@ public sealed partial class DstCompletionEngine
             var function = local.Function!;
             // A function of the background analysis carries that text's line; one the caret pass re-read carries the
             // current text's already.
-            int line =
+            int? mapped =
                 request.Analysis is { Lines.Length: > 0 } stale && stale.Functions.Contains(function)
-                    ? new LuaLineMap(stale.Lines, request.LineCount, request.GetLine).ToCurrent(function.Line) ?? function.Line
+                    ? new LuaLineMap(stale.Lines, request.LineCount, request.GetLine).ToCurrent(function.Line)
                     : function.Line;
+            // A line the edit removed has no place in the current text; "No definition found" beats landing on another line.
+            if (mapped is not { } line)
+                return null;
             return new DstDefinition(DstDefinitionTarget.ThisFile, null, line, NameColumn(request, line, name), null);
         }
         return _index.FindFunction("G:" + name) is { } global ? Located(global.File, global.Line, name, request) : null;
@@ -139,7 +144,11 @@ public sealed partial class DstCompletionEngine
         if ((uint)line >= (uint)request.LineCount)
             return 0;
         string text = request.GetLine(line);
-        for (int at = text.IndexOf(name, StringComparison.Ordinal); at >= 0; at = text.IndexOf(name, at + 1, StringComparison.Ordinal))
+        for (
+            int at = text.IndexOf(name, StringComparison.Ordinal);
+            at >= 0;
+            at = text.IndexOf(name, at + 1, StringComparison.Ordinal)
+        )
         {
             bool startsWord = at == 0 || !LuaLexer.IsNameChar(text[at - 1]);
             bool endsWord = at + name.Length >= text.Length || !LuaLexer.IsNameChar(text[at + name.Length]);
