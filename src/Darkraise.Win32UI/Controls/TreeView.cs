@@ -246,6 +246,10 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     /// </summary>
     public event Action<int>? KeyPressed;
 
+    /// <summary>Raised when a left press lands on a row's body, whether or not it changed the selection (a click on the
+    /// row that is already selected still raises it). A click on the chevron or a checkbox does not.</summary>
+    public event Action<TreeNode>? NodeClicked;
+
     /// <summary>Raised when a leaf node is activated (double-clicked or Enter). Folders toggle instead.</summary>
     public event Action<TreeNode>? NodeActivated;
 
@@ -1325,6 +1329,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         else
         {
             SelectFromClick(node, ctrl, shift);
+            NodeClicked?.Invoke(node);
             if (isDoubleClick)
             {
                 // Double-click a folder/section name toggles it; a leaf is activated.
