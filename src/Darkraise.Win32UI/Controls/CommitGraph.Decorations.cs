@@ -156,8 +156,10 @@ public sealed partial class CommitGraph
     {
         if (row < 0 || !_trailingBadges.TryGetValue(row, out var bounds) || string.IsNullOrEmpty(bounds.ToolTip))
             return -1;
-        var top = row * _rowHeight - _offset + (_rowHeight - BadgeHeight) / 2f;
-        var inside = y >= top && y < top + BadgeHeight && x >= bounds.X && x < bounds.X + bounds.Width;
+        var content = Content;
+        var top = content.Y + row * _rowHeight - _offset + (_rowHeight - BadgeHeight) / 2f;
+        var left = content.X + bounds.X;
+        var inside = y >= top && y < top + BadgeHeight && x >= left && x < left + bounds.Width;
         return inside ? row : -1;
     }
 
@@ -177,9 +179,10 @@ public sealed partial class CommitGraph
         var bounds = _trailingBadges[target];
         _badgeTooltip ??= new Tooltip { AnchorToCursor = false, HwndFreeOpenForTest = HwndFreeTooltipForTest };
         _badgeTooltip.Text = bounds.ToolTip;
+        var content = Content;
         _badgeTooltip.AnchorRect = new Rectangle(
-            (int)bounds.X,
-            (int)(target * _rowHeight - _offset + (_rowHeight - BadgeHeight) / 2f),
+            (int)(content.X + bounds.X),
+            (int)(content.Y + target * _rowHeight - _offset + (_rowHeight - BadgeHeight) / 2f),
             (int)MathF.Ceiling(bounds.Width),
             (int)BadgeHeight
         );
