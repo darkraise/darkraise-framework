@@ -339,7 +339,8 @@ public partial class CodeDisplay
             return;
         }
 
-        if (CtrlDownForTest?.Invoke() ?? InputState.IsKeyDown(0x11))
+        // An editor with no definition provider keeps Ctrl+click as the plain click it always was.
+        if (_definitionProviders.Count > 0 && (CtrlDownForTest?.Invoke() ?? InputState.IsKeyDown(0x11)))
         {
             BeginDefinitionClick(line, col);
             return;
