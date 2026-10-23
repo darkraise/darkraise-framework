@@ -130,6 +130,8 @@ public sealed class CommitGraphGeometryTests
         Assert.Equal((0, 4), CommitGraphGeometry.VisibleRows(0, 220, 22f, 5));
         Assert.Equal((0, -1), CommitGraphGeometry.VisibleRows(0, 220, 22f, 0));
         Assert.Equal((0, -1), CommitGraphGeometry.VisibleRows(0, 0, 22f, 10));
+        Assert.Equal((0, 4), CommitGraphGeometry.VisibleRows(0, 100, 24.9f, 10));
+        Assert.Equal((0, 3), CommitGraphGeometry.VisibleRows(0, 99, 24.75f, 10));
     }
 
     [Fact]
@@ -192,8 +194,11 @@ public sealed class CommitGraphGeometryTests
     [Fact]
     public void Author_avatars_are_stable_across_runs()
     {
-        Assert.Equal(3, CommitGraphGeometry.AuthorColor("Darkraise"));
-        Assert.Equal(7, CommitGraphGeometry.AuthorColor("leo"));
+        Assert.Equal(3, CommitGraphGeometry.AuthorColor("Darkraise") % CommitGraphGeometry.LanePaletteSize);
+        Assert.Equal(7, CommitGraphGeometry.AuthorColor("leo") % CommitGraphGeometry.LanePaletteSize);
+        var colors = Enumerable.Range(0, 64).Select(i => CommitGraphGeometry.AuthorColor($"author {i}")).ToArray();
+        Assert.All(colors, color => Assert.True(color >= 0));
+        Assert.Contains(colors, color => color >= CommitGraphGeometry.LanePaletteSize);
         Assert.Equal(CommitGraphGeometry.AuthorColor("Ada"), CommitGraphGeometry.AuthorColor("Ada"));
         Assert.Equal("D", CommitGraphGeometry.Initial("darkraise"));
         Assert.Equal("Đ", CommitGraphGeometry.Initial("  đạt"));
