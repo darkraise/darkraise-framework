@@ -52,6 +52,8 @@ public sealed class ShapesToolController : IToolController
 
     public CursorType SystemCursor => CursorType.Cross;
 
+    public ToolCursor? CursorFor(KeyModifiers modifiers, CanvasViewState view, double dpiScale) => ToolCursors.Cross;
+
     public CustomCursor? Cursor => null;
 
     public ToolOptionsViewModel? Options => _options;

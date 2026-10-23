@@ -284,6 +284,17 @@ public sealed class QuestReaderTests
     }
 
     [Fact]
+    public void A_truncated_quest_keeps_the_cause()
+    {
+        byte[] bytes = QuestBytes.V6Preamble().I32(0).ToArray();
+        var ex = Assert.Throws<ResFormatException>(() => QuestReader.Read(bytes));
+        Assert.True(
+            ex.InnerException is System.ArgumentOutOfRangeException or System.IndexOutOfRangeException,
+            ex.InnerException?.GetType().Name ?? "no inner exception"
+        );
+    }
+
+    [Fact]
     public void Rejects_bytes_after_the_last_jump()
     {
         byte[] bytes = QuestBytes.V6Preamble().I32(0).I32(0).Str("").Str("").U8(7).ToArray();

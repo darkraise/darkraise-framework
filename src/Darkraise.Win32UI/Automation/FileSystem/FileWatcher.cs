@@ -7,12 +7,14 @@ public sealed class FileWatcher : IDisposable
 {
     readonly FileSystemWatcher _watcher;
     readonly Action<FileWatchChange> _onChange;
+    readonly Action<Exception>? _onError;
     bool _disposed;
 
-    FileWatcher(FileSystemWatcher watcher, Action<FileWatchChange> onChange)
+    FileWatcher(FileSystemWatcher watcher, Action<FileWatchChange> onChange, Action<Exception>? onError)
     {
         _watcher = watcher;
         _onChange = onChange;
+        _onError = onError;
     }
 
     /// <summary>
@@ -30,7 +32,28 @@ public sealed class FileWatcher : IDisposable
     /// <param name="filter">File name filter (e.g., "*.txt").</param>
     /// <param name="onChange">Callback invoked on each file system change.</param>
     /// <returns>A <see cref="FileWatcher"/> that must be disposed to stop watching.</returns>
-    public static FileWatcher Watch(string path, string filter, Action<FileWatchChange> onChange)
+    public static FileWatcher Watch(string path, string filter, Action<FileWatchChange> onChange) =>
+        Watch(path, filter, false, onChange, null);
+
+    /// <summary>
+    /// Watches a directory for changes matching a filter pattern, optionally in its subdirectories too.
+    /// </summary>
+    /// <param name="path">Full path to the directory to watch, or to one file in it.</param>
+    /// <param name="filter">File name filter (e.g., "*.txt"); ignored when <paramref name="path"/> names a file.</param>
+    /// <param name="includeSubdirectories">Whether changes in subdirectories are reported too.</param>
+    /// <param name="onChange">Callback invoked on each file system change.</param>
+    /// <param name="onError">
+    /// Callback invoked with the exception when the watcher fails, for example when the watched directory is deleted.
+    /// Watching then stops.
+    /// </param>
+    /// <returns>A <see cref="FileWatcher"/> that must be disposed to stop watching.</returns>
+    public static FileWatcher Watch(
+        string path,
+        string filter,
+        bool includeSubdirectories,
+        Action<FileWatchChange> onChange,
+        Action<Exception>? onError
+    )
     {
         ArgumentNullException.ThrowIfNull(path);
         ArgumentNullException.ThrowIfNull(onChange);
@@ -57,15 +80,16 @@ public sealed class FileWatcher : IDisposable
                 | NotifyFilters.LastWrite
                 | NotifyFilters.Size
                 | NotifyFilters.CreationTime,
-            IncludeSubdirectories = false,
+            IncludeSubdirectories = includeSubdirectories,
         };
 
-        var fw = new FileWatcher(watcher, onChange);
+        var fw = new FileWatcher(watcher, onChange, onError);
 
         watcher.Created += (_, e) => fw.Raise(e.FullPath, e.Name, FileWatchChangeType.Created);
         watcher.Changed += (_, e) => fw.Raise(e.FullPath, e.Name, FileWatchChangeType.Changed);
         watcher.Deleted += (_, e) => fw.Raise(e.FullPath, e.Name, FileWatchChangeType.Deleted);
         watcher.Renamed += (_, e) => fw.Raise(e.FullPath, e.Name, FileWatchChangeType.Renamed);
+        watcher.Error += (_, e) => fw.RaiseError(e.GetException());
 
         watcher.EnableRaisingEvents = true;
         return fw;
@@ -100,6 +124,12 @@ public sealed class FileWatcher : IDisposable
     {
         if (!_disposed)
             _onChange(new FileWatchChange(fullPath, name ?? "", changeType));
+    }
+
+    void RaiseError(Exception exception)
+    {
+        if (!_disposed)
+            _onError?.Invoke(exception);
     }
 }
 

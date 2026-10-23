@@ -11,6 +11,10 @@ public sealed class ZoomToolController : IToolController
     public ToolId Id => ToolId.Zoom;
     public CustomCursor? Cursor => null;
     public CursorType SystemCursor => CursorType.Cross;
+
+    public ToolCursor? CursorFor(KeyModifiers modifiers, CanvasViewState view, double dpiScale) =>
+        (modifiers & KeyModifiers.Alt) != 0 ? ToolCursors.ZoomOut : ToolCursors.ZoomIn;
+
     public ToolOptionsViewModel? Options => null;
 
     public int ActivateCount { get; private set; }

@@ -14,7 +14,8 @@ namespace Darkraise.Win32UI.Automation.Screen;
 /// a per-channel maximum difference, scan every position, accept a template with no opaque pixel as before, and report
 /// the score of what they find.</para>
 /// <para>Every search accepts a <see cref="CancellationToken"/>, checked before the capture and once per row, so a
-/// cancelled search ends with an <see cref="OperationCanceledException"/> instead of scanning to the end.</para>
+/// cancelled search ends with an <see cref="OperationCanceledException"/> instead of scanning to the end. The
+/// <c>minScore</c> searches check their arguments first, before the token and before anything is captured.</para>
 /// </remarks>
 public static class ImageFinder
 {
@@ -50,7 +51,6 @@ public static class ImageFinder
         FindByScore(area, template, minScore, ScreenCapture.CaptureScreen, cancellationToken);
 
     /// <summary>Finds the best match of an image in a window's client area; the rect is in screen coordinates.</summary>
-    /// <remarks>Pass <paramref name="minScore"/> as a double (<c>1.0</c>, not <c>1</c>): a whole-number literal binds to the tolerance overload.</remarks>
     public static ImageMatch? Find(
         WindowHandle window,
         ImageData template,
@@ -79,7 +79,6 @@ public static class ImageFinder
     ) => FindAllByScore(area, template, minScore, ScreenCapture.CaptureScreen, cancellationToken);
 
     /// <summary>Waits for an image to appear in a screen region.</summary>
-    /// <remarks>Pass <paramref name="minScore"/> as a double (<c>1.0</c>, not <c>1</c>): a whole-number literal binds to the tolerance overload.</remarks>
     /// <exception cref="TimeoutException">No position reached <paramref name="minScore"/> in time.</exception>
     public static ImageMatch Wait(
         AutoRect area,
@@ -90,7 +89,6 @@ public static class ImageFinder
     ) => WaitByScore(area, template, minScore, timeoutSeconds, ScreenCapture.CaptureScreen, cancellationToken);
 
     /// <summary>Waits for an image to disappear from a screen region; false when it is still there at the timeout.</summary>
-    /// <remarks>Pass <paramref name="minScore"/> as a double (<c>1.0</c>, not <c>1</c>): a whole-number literal binds to the tolerance overload.</remarks>
     public static bool WaitDisappear(
         AutoRect area,
         ImageData template,
@@ -124,16 +122,16 @@ public static class ImageFinder
         int tolerance = 0,
         CaptureOptions options = CaptureOptions.Default,
         CancellationToken cancellationToken = default
-    )
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        var match = FindInImage(ScreenCapture.CaptureWindow(window, subRect, options), image, tolerance, cancellationToken);
-        if (match is null)
-            return null;
-
-        var clientScreen = window.ClientRectInScreen;
-        return Offset(match, clientScreen.Left + (subRect?.Left ?? 0), clientScreen.Top + (subRect?.Top ?? 0));
-    }
+    ) =>
+        FindByToleranceInWindow(
+            image,
+            tolerance,
+            subRect,
+            options,
+            (rect, captureOptions) => ScreenCapture.CaptureWindow(window, rect, captureOptions),
+            () => window.ClientRectInScreen,
+            cancellationToken
+        );
 
     /// <summary>
     /// Finds all occurrences of an image in a screen region.
@@ -155,15 +153,16 @@ public static class ImageFinder
         int tolerance = 0,
         CaptureOptions options = CaptureOptions.Default,
         CancellationToken cancellationToken = default
-    )
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        var matches = FindAllInImage(ScreenCapture.CaptureWindow(window, subRect, options), image, tolerance, cancellationToken);
-        var clientScreen = window.ClientRectInScreen;
-        var offsetX = clientScreen.Left + (subRect?.Left ?? 0);
-        var offsetY = clientScreen.Top + (subRect?.Top ?? 0);
-        return [.. matches.Select(match => Offset(match, offsetX, offsetY))];
-    }
+    ) =>
+        FindAllByToleranceInWindow(
+            image,
+            tolerance,
+            subRect,
+            options,
+            (rect, captureOptions) => ScreenCapture.CaptureWindow(window, rect, captureOptions),
+            () => window.ClientRectInScreen,
+            cancellationToken
+        );
 
     /// <summary>
     /// Finds a specific pixel color in a screen region.
@@ -284,6 +283,7 @@ public static class ImageFinder
         CancellationToken cancellationToken
     )
     {
+        TemplateMatcher.Validate(template, minScore);
         cancellationToken.ThrowIfCancellationRequested();
         var match = Match(capture(area), template, minScore, cancellationToken);
         return match is null ? null : Offset(match, area.Left, area.Top);
@@ -297,6 +297,7 @@ public static class ImageFinder
         CancellationToken cancellationToken
     )
     {
+        TemplateMatcher.Validate(template, minScore);
         cancellationToken.ThrowIfCancellationRequested();
         return
         [
@@ -314,12 +315,13 @@ public static class ImageFinder
         CancellationToken cancellationToken
     )
     {
+        TemplateMatcher.Validate(template, minScore);
         cancellationToken.ThrowIfCancellationRequested();
         var match = Match(capture(subRect, options), template, minScore, cancellationToken);
         if (match is null)
             return null;
-        var client = clientRectInScreen();
-        return Offset(match, client.Left + (subRect?.Left ?? 0), client.Top + (subRect?.Top ?? 0));
+        var origin = WindowOrigin(clientRectInScreen(), subRect);
+        return Offset(match, origin.X, origin.Y);
     }
 
     internal static ImageMatch WaitByScore(
@@ -331,6 +333,7 @@ public static class ImageFinder
         CancellationToken cancellationToken
     )
     {
+        TemplateMatcher.Validate(template, minScore);
         var result = AutomationWait.WaitFor<ImageMatch>(
             timeoutSeconds,
             () => FindByScore(area, template, minScore, capture, cancellationToken),
@@ -346,12 +349,53 @@ public static class ImageFinder
         double timeoutSeconds,
         Func<AutoRect, ImageData> capture,
         CancellationToken cancellationToken
-    ) =>
-        AutomationWait.WaitFor(
+    )
+    {
+        TemplateMatcher.Validate(template, minScore);
+        return AutomationWait.WaitFor(
             timeoutSeconds,
             () => FindByScore(area, template, minScore, capture, cancellationToken) is null,
             cancellationToken
         );
+    }
+
+    internal static ImageMatch? FindByToleranceInWindow(
+        ImageData image,
+        int tolerance,
+        AutoRect? subRect,
+        CaptureOptions options,
+        Func<AutoRect?, CaptureOptions, ImageData> capture,
+        Func<AutoRect> clientRectInScreen,
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var match = FindInImage(capture(subRect, options), image, tolerance, cancellationToken);
+        if (match is null)
+            return null;
+        var origin = WindowOrigin(clientRectInScreen(), subRect);
+        return Offset(match, origin.X, origin.Y);
+    }
+
+    internal static ImageMatch[] FindAllByToleranceInWindow(
+        ImageData image,
+        int tolerance,
+        AutoRect? subRect,
+        CaptureOptions options,
+        Func<AutoRect?, CaptureOptions, ImageData> capture,
+        Func<AutoRect> clientRectInScreen,
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var matches = FindAllInImage(capture(subRect, options), image, tolerance, cancellationToken);
+        var origin = WindowOrigin(clientRectInScreen(), subRect);
+        return [.. matches.Select(match => Offset(match, origin.X, origin.Y))];
+    }
+
+    // Where pixel (0, 0) of a capture of the window's client area, or of subRect within it, lies on the screen.
+    static AutoPoint WindowOrigin(AutoRect clientInScreen, AutoRect? subRect) =>
+        new(clientInScreen.Left + (subRect?.Left ?? 0), clientInScreen.Top + (subRect?.Top ?? 0));
 
     internal static ImageMatch? FindByTolerance(
         AutoRect area,
@@ -416,6 +460,7 @@ public static class ImageFinder
         CancellationToken cancellationToken = default
     )
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (template.Width > screenshot.Width || template.Height > screenshot.Height)
             return null;
 
@@ -444,6 +489,7 @@ public static class ImageFinder
         CancellationToken cancellationToken = default
     )
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var results = new List<AutoPoint>();
         if (template.Width > screenshot.Width || template.Height > screenshot.Height)
             return results;

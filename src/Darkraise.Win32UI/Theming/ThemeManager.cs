@@ -306,6 +306,38 @@ public static class ThemeManager
     /// <summary>Maps the 1–4 intensity level to an accent-blend ratio: 0, 1/3, 2/3, 1 (0/33/66/100%).</summary>
     private static float IntensityRatio(int level) => (level - 1) / 3f;
 
+    /// <summary>
+    /// design-system.md §3.4: the text selection band starts at 60% of the accent. A bright accent is
+    /// too faint at that weight over a light well and swallows the light text over a dark one, so the
+    /// alpha walks up until the band reads (2:1 against the editor well), then down while the text on
+    /// it would miss the 4.5:1 body floor.
+    /// </summary>
+    private static Color TextSelectionFillFor(Color accent, Color well, Color foreground)
+    {
+        const int StartAlpha = 153;
+        const int MaxAlpha = 204;
+        const int MinAlpha = 72;
+
+        double Contrast(Color a, Color b) =>
+            ColorHelper.GetContrastRatio(ColorHelper.GetLuminance(a), ColorHelper.GetLuminance(b));
+        Color Band(int alpha)
+        {
+            double a = alpha / 255.0;
+            return new Color(
+                (byte)Math.Round(accent.R * a + well.R * (1 - a)),
+                (byte)Math.Round(accent.G * a + well.G * (1 - a)),
+                (byte)Math.Round(accent.B * a + well.B * (1 - a))
+            );
+        }
+
+        int alpha = StartAlpha;
+        while (alpha < MaxAlpha && Contrast(Band(alpha), well) < 2.0 && Contrast(foreground, Band(alpha + 1)) >= 4.5)
+            alpha++;
+        while (alpha > MinAlpha && Contrast(foreground, Band(alpha)) < 4.5)
+            alpha--;
+        return accent.WithAlpha((byte)alpha);
+    }
+
     private static void RebuildTokens()
     {
         var def = Presets.For(Preset);
@@ -377,7 +409,7 @@ public static class ThemeManager
             // Derived state tokens (design-system.md §3.6) — computed once here from the
             // primary/surface locals already built above.
             SelectionFill = primary.Base.WithAlpha(36),
-            TextSelectionFill = primary.Base.WithAlpha(102),
+            TextSelectionFill = TextSelectionFillFor(primary.Base, style.SurfaceSunken(surface, Theme), surface.Foreground),
             SubtleHoverFill = surface.Foreground.WithAlpha(26),
             OnColorHoverOverlay = surface.Foreground.WithAlpha(48),
             OnColorPressedOverlay = surface.Foreground.WithAlpha(72),

@@ -84,7 +84,10 @@ public sealed class UIElementFinder
         return this;
     }
 
-    /// <summary>Maximum depth to search. Default 20.</summary>
+    /// <summary>
+    /// How many levels below the starting element are searched; its children are level 1. The starting element is the
+    /// window's client root, or the element <see cref="WithPath"/> reaches, whose path does not count. Default 20.
+    /// </summary>
     public UIElementFinder MaxDepth(int depth)
     {
         _maxDepth = depth;

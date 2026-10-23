@@ -105,5 +105,6 @@ public sealed class UIElementDesktopTests : IDisposable
         Assert.NotNull(hit);
         Assert.Equal(ElementRole.PushButton, hit.Role);
         Assert.Equal(MsaaTestWindow.SaveText, hit.Name);
+        Assert.Equal(_window.SaveButton, hit.WndContainer.Handle);
     }
 }

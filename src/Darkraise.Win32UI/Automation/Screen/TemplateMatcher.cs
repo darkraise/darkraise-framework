@@ -18,17 +18,35 @@ internal sealed class MatchStats
 /// over the template's opaque pixels, divided by 255.
 /// </summary>
 /// <remarks>
-/// A half-size pre-pass keeps every position whose 2x2-averaged score reaches <c>minScore - 0.05</c>, and only the 3x3
-/// full-size neighbourhood of each is scored exactly: a heuristic, not an exhaustive guarantee. A template is prepared
+/// A half-size pre-pass keeps every position whose 2x2-averaged score reaches <c>minScore - 0.05</c>, and only those
+/// are scored exactly: a heuristic, not an exhaustive guarantee. The template is halved from each of its four 1-pixel
+/// offsets, so at every position some half-size copy lines up with the haystack's 2x2 blocks. A template is prepared
 /// (its opaque pixels counted, its half-size copy made) for every search, because its pixels can change between
 /// searches; only a template handed to <see cref="Freeze"/>, which nobody changes afterwards, keeps its preparation.
+/// A search checks its arguments before its token, so an invalid one is reported even when the search is cancelled.
 /// </remarks>
 internal static class TemplateMatcher
 {
     internal const double PrePassMargin = 0.05;
     internal const int PrePassMinimumSide = 8;
 
-    sealed record Prepared(int Opaque, ImageData? Half, int HalfOpaque);
+    sealed class Prepared(int opaque, HalfTemplate[]? halves)
+    {
+        public int Opaque => opaque;
+
+        public HalfTemplate[]? Halves => halves;
+    }
+
+    sealed class HalfTemplate(int offsetX, int offsetY, ImageData image, int opaque)
+    {
+        public int OffsetX => offsetX;
+
+        public int OffsetY => offsetY;
+
+        public ImageData Image => image;
+
+        public int Opaque => opaque;
+    }
 
     static readonly ConditionalWeakTable<ImageData, Prepared> s_frozen = new();
 
@@ -48,13 +66,14 @@ internal static class TemplateMatcher
         CancellationToken cancellationToken
     )
     {
-        cancellationToken.ThrowIfCancellationRequested();
         var prepared = Prepare(haystack, template, minScore, stats);
+        cancellationToken.ThrowIfCancellationRequested();
         if (!Fits(haystack, template))
             return null;
 
         var candidates = Candidates(haystack, template, prepared, minScore, stats, cancellationToken);
         var maxError = MaxError(prepared.Opaque);
+        var limit = ErrorLimit(minScore, maxError);
         var positionsX = haystack.Width - template.Width + 1;
         var best = -1.0;
         var bestX = 0;
@@ -66,7 +85,7 @@ internal static class TemplateMatcher
             {
                 if (candidates is not null && !candidates[y * positionsX + x])
                     continue;
-                var error = ErrorAt(haystack, template, x, y, ErrorLimit(Math.Max(minScore, best), maxError), out var rows);
+                var error = ErrorAt(haystack, template, x, y, limit, out var rows);
                 Count(stats, rows, error);
                 if (error < 0)
                     continue;
@@ -76,6 +95,7 @@ internal static class TemplateMatcher
                     best = score;
                     bestX = x;
                     bestY = y;
+                    limit = ErrorLimit(best, maxError);
                 }
             }
         }
@@ -98,8 +118,8 @@ internal static class TemplateMatcher
         CancellationToken cancellationToken
     )
     {
-        cancellationToken.ThrowIfCancellationRequested();
         var prepared = Prepare(haystack, template, minScore, stats);
+        cancellationToken.ThrowIfCancellationRequested();
         if (!Fits(haystack, template))
             return [];
 
@@ -107,7 +127,12 @@ internal static class TemplateMatcher
         var maxError = MaxError(prepared.Opaque);
         var limit = ErrorLimit(minScore, maxError);
         var positionsX = haystack.Width - template.Width + 1;
-        var found = new List<(double Score, int X, int Y)>();
+        var positions = (ulong)positionsX * (ulong)(haystack.Height - template.Height + 1);
+        // One 8-byte key per position that reaches minScore, error * positions + index, so ascending keys run best
+        // first, then by row and column. A kept error is at most limit, so every key is below (limit + 1) * positions,
+        // which overflows only for a haystack of hundreds of megapixels.
+        _ = checked(((ulong)limit + 1) * positions);
+        var found = new List<ulong>();
         for (var y = 0; y <= haystack.Height - template.Height; y++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -117,43 +142,52 @@ internal static class TemplateMatcher
                     continue;
                 var error = ErrorAt(haystack, template, x, y, limit, out var rows);
                 Count(stats, rows, error);
-                if (error < 0)
-                    continue;
-                var score = Score(error, maxError);
-                if (score >= minScore)
-                    found.Add((score, x, y));
+                if (error >= 0 && Score(error, maxError) >= minScore)
+                    found.Add((ulong)error * positions + (ulong)(y * positionsX + x));
             }
         }
 
-        found.Sort(
-            (a, b) =>
-                a.Score != b.Score ? b.Score.CompareTo(a.Score)
-                : a.Y != b.Y ? a.Y.CompareTo(b.Y)
-                : a.X.CompareTo(b.X)
-        );
+        found.Sort();
         var kept = new List<ImageMatch>();
         var buckets = new Dictionary<(int, int), List<AutoRect>>();
-        foreach (var (score, x, y) in found)
+        foreach (var key in found)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var rect = AutoRect.FromXYWH(x, y, template.Width, template.Height);
-            var bucketX = x / template.Width;
-            var bucketY = y / template.Height;
+            var (top, left) = Math.DivRem((int)(key % positions), positionsX);
+            var rect = AutoRect.FromXYWH(left, top, template.Width, template.Height);
+            var bucketX = left / template.Width;
+            var bucketY = top / template.Height;
             if (Overlaps(buckets, rect, bucketX, bucketY))
                 continue;
             if (!buckets.TryGetValue((bucketX, bucketY), out var bucket))
                 buckets[(bucketX, bucketY)] = bucket = [];
             bucket.Add(rect);
-            kept.Add(new ImageMatch(rect, score));
+            kept.Add(new ImageMatch(rect, Score((long)(key / positions), maxError)));
         }
         return kept;
     }
 
     /// <summary>The score of <paramref name="template"/> at (<paramref name="x"/>, <paramref name="y"/>); 1 when it has no opaque pixel.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The template does not lie wholly inside the haystack there.</exception>
     internal static double ScoreAt(ImageData haystack, ImageData template, int x, int y)
     {
+        if (x < 0 || y < 0 || x > haystack.Width - template.Width || y > haystack.Height - template.Height)
+            throw new ArgumentOutOfRangeException(
+                nameof(x),
+                $"A {template.Width}x{template.Height} template at ({x}, {y}) leaves the {haystack.Width}x{haystack.Height} haystack."
+            );
         var opaque = CountOpaque(template);
         return opaque == 0 ? 1 : Score(ErrorAt(haystack, template, x, y, long.MaxValue, out _), MaxError(opaque));
+    }
+
+    /// <summary>
+    /// Throws for what no search accepts, before anything is captured: a <paramref name="minScore"/> outside [0, 1] or a
+    /// template with no pixel whose alpha is above 0.
+    /// </summary>
+    internal static void Validate(ImageData template, double minScore)
+    {
+        ArgumentNullException.ThrowIfNull(template);
+        Check(template, minScore, s_frozen.TryGetValue(template, out var frozen) ? frozen.Opaque : CountOpaque(template));
     }
 
     /// <summary>Prepares <paramref name="template"/> once for every later search; its pixels must not change afterwards.</summary>
@@ -194,27 +228,40 @@ internal static class TemplateMatcher
     {
         ArgumentNullException.ThrowIfNull(haystack);
         ArgumentNullException.ThrowIfNull(template);
-        if (double.IsNaN(minScore) || minScore < 0 || minScore > 1)
-            throw new ArgumentOutOfRangeException(nameof(minScore), minScore, "minScore must be between 0 and 1.");
         if (!s_frozen.TryGetValue(template, out var prepared))
         {
             prepared = PrepareTemplate(template);
             if (stats is not null)
                 stats.Preparations++;
         }
-        if (prepared.Opaque == 0)
-            throw new ArgumentException("The template has no pixel whose alpha is above 0.", nameof(template));
+        Check(template, minScore, prepared.Opaque);
         return prepared;
+    }
+
+    static void Check(ImageData template, double minScore, int opaque)
+    {
+        if (double.IsNaN(minScore) || minScore < 0 || minScore > 1)
+            throw new ArgumentOutOfRangeException(nameof(minScore), minScore, "minScore must be between 0 and 1.");
+        if (opaque == 0)
+            throw new ArgumentException("The template has no pixel whose alpha is above 0.", nameof(template));
     }
 
     static Prepared PrepareTemplate(ImageData template)
     {
         var opaque = CountOpaque(template);
         if (template.Width < PrePassMinimumSide || template.Height < PrePassMinimumSide)
-            return new Prepared(opaque, null, 0);
-        var half = Halve(template, opaqueBlocksOnly: true);
-        var halfOpaque = CountOpaque(half);
-        return new Prepared(opaque, halfOpaque == 0 ? null : half, halfOpaque);
+            return new Prepared(opaque, null);
+        var halves = new HalfTemplate[4];
+        for (var i = 0; i < halves.Length; i++)
+        {
+            var (offsetX, offsetY) = (i & 1, i >> 1);
+            var half = Halve(template, offsetX, offsetY, opaqueBlocksOnly: true);
+            var halfOpaque = CountOpaque(half);
+            if (halfOpaque == 0)
+                return new Prepared(opaque, null);
+            halves[i] = new HalfTemplate(offsetX, offsetY, half, halfOpaque);
+        }
+        return new Prepared(opaque, halves);
     }
 
     static bool Fits(ImageData haystack, ImageData template) =>
@@ -230,29 +277,25 @@ internal static class TemplateMatcher
         CancellationToken cancellationToken
     )
     {
-        if (prepared.Half is null)
+        if (prepared.Halves is null)
             return null;
-        var halfTemplate = prepared.Half;
-        var halfHaystack = Halve(haystack, opaqueBlocksOnly: false);
-        if (halfTemplate.Width > halfHaystack.Width || halfTemplate.Height > halfHaystack.Height)
-            return null;
+        var halfHaystack = Halve(haystack, 0, 0, opaqueBlocksOnly: false);
 
         var positionsX = haystack.Width - template.Width + 1;
         var positionsY = haystack.Height - template.Height + 1;
         var candidates = new bool[positionsX * positionsY];
-        var limit = ErrorLimit(Math.Max(0, minScore - PrePassMargin), MaxError(prepared.HalfOpaque));
-        for (var hy = 0; hy <= halfHaystack.Height - halfTemplate.Height; hy++)
+        foreach (var half in prepared.Halves)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            for (var hx = 0; hx <= halfHaystack.Width - halfTemplate.Width; hx++)
+            var limit = ErrorLimit(Math.Max(0, minScore - PrePassMargin), MaxError(half.Opaque));
+            // At (x, y) the half copy's blocks start on haystack pixel (x + OffsetX, y + OffsetY), which is even.
+            for (var y = half.OffsetY; y < positionsY; y += 2)
             {
-                if (stats is not null)
-                    stats.PrePassPositions++;
-                if (ErrorAt(halfHaystack, halfTemplate, hx, hy, limit, out _) < 0)
-                    continue;
-                for (var y = Math.Max(0, 2 * hy - 1); y <= Math.Min(positionsY - 1, 2 * hy + 1); y++)
+                cancellationToken.ThrowIfCancellationRequested();
+                for (var x = half.OffsetX; x < positionsX; x += 2)
                 {
-                    for (var x = Math.Max(0, 2 * hx - 1); x <= Math.Min(positionsX - 1, 2 * hx + 1); x++)
+                    if (stats is not null)
+                        stats.PrePassPositions++;
+                    if (ErrorAt(halfHaystack, half.Image, (x + half.OffsetX) / 2, (y + half.OffsetY) / 2, limit, out _) >= 0)
                         candidates[y * positionsX + x] = true;
                 }
             }
@@ -260,12 +303,12 @@ internal static class TemplateMatcher
         return candidates;
     }
 
-    // 2x2 averages; an odd last row and column are dropped. A template block is opaque when any of its pixels is and
-    // averages only those; a haystack block averages all four.
-    static ImageData Halve(ImageData image, bool opaqueBlocksOnly)
+    // 2x2 averages from (offsetX, offsetY); a leftover last row and column are dropped. A template block is opaque when
+    // any of its pixels is and averages only those; a haystack block averages all four.
+    static ImageData Halve(ImageData image, int offsetX, int offsetY, bool opaqueBlocksOnly)
     {
-        var width = image.Width / 2;
-        var height = image.Height / 2;
+        var width = (image.Width - offsetX) / 2;
+        var height = (image.Height - offsetY) / 2;
         var source = image.Pixels;
         var pixels = new uint[width * height];
         for (var y = 0; y < height; y++)
@@ -280,7 +323,7 @@ internal static class TemplateMatcher
                 {
                     for (var dx = 0; dx < 2; dx++)
                     {
-                        var p = source[(2 * y + dy) * image.Width + 2 * x + dx];
+                        var p = source[(offsetY + 2 * y + dy) * image.Width + offsetX + 2 * x + dx];
                         if (opaqueBlocksOnly && (p >> 24) == 0)
                             continue;
                         r += (int)((p >> 16) & 0xFF);

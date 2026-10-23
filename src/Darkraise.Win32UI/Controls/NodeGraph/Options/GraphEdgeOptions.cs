@@ -23,8 +23,9 @@ public sealed class GraphEdgeOptions : GraphOptionsGroup
     /// <summary>
     /// Screen pixels. Zero (the default) keeps the reconnect grip on the edge's end, where it sits on the node. A positive
     /// value sets each end's grip back that far along the drawn path, clamped to a third of the path, so a small node
-    /// keeps its own body for dragging; such grips are painted while the edge is selected, and a press with Shift or Ctrl
-    /// on one is left to selection. Set <see cref="ReconnectGripRadius"/> first: a grip with no radius can never be hit.
+    /// keeps its own body for dragging; such grips are painted while the edge is selected. A modified press does not
+    /// reconnect; it acts as the same press off the grip would. Set <see cref="ReconnectGripRadius"/> first: a grip with
+    /// no radius can never be hit.
     /// </summary>
     public float ReconnectGripOffset
     {

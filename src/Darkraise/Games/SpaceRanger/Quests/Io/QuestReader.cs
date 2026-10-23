@@ -24,9 +24,9 @@ public static class QuestReader
         {
             return ReadDocument(ref r);
         }
-        catch (ArgumentOutOfRangeException)
+        catch (Exception ex) when (ex is ArgumentOutOfRangeException or IndexOutOfRangeException)
         {
-            throw new ResFormatException("qmm", r.Position, "Unexpected end of quest data.");
+            throw new ResFormatException("qmm", r.Position, "Unexpected end of quest data.", ex);
         }
     }
 

@@ -101,8 +101,11 @@ public sealed class UIElementFinderDesktopTests : IDisposable
         Assert.NotNull(hidden);
         Assert.Equal(HiddenPath, hidden.Path);
         var all = Read(Finder().VisibleOnly(false).WithRole(ElementRole.PushButton).FindAll(Token));
-        Assert.Contains(HiddenPath, all.Select(button => button.Path));
-        Assert.True(all.Length > 4, $"only {all.Length} push buttons with VisibleOnly(false)");
+        Assert.Equal(
+            [SavePath, SecondSavePath, HiddenPath, QuotedPath],
+            all.Select(button => button.Path).Where(path => path is not null && ElementPath.Parse(path)?.Count == 2)
+        );
+        Assert.Equal(_window.HiddenButton, all.Single(button => button.Path == HiddenPath).Window);
     }
 
     [Fact]

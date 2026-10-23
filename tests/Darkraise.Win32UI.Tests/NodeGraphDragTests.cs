@@ -389,6 +389,26 @@ public class NodeGraphDragTests
         Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
     }
 
+    [Fact]
+    public void LosingCaptureMidDrag_PutsTheNodeBack()
+    {
+        var (graph, node, host) = PressableNode();
+        int fired = 0;
+        graph.NodeDragCompleted += (_, _) => fired++;
+
+        graph.OnHostPressedForTests(host, MouseButton.Left, 10, 10); // screen (110, 110)
+        graph.OnMouseMove(140, 130);
+        Assert.Equal(NodeGraph.InteractionMode.DraggingNodes, graph.CurrentModeForTests);
+        Assert.Equal(130f, node.X, 3);
+
+        graph.OnMouseCaptureLost();
+
+        Assert.Equal(100f, node.X, 3);
+        Assert.Equal(100f, node.Y, 3);
+        Assert.Equal(0, fired);
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+    }
+
     /// <summary>
     /// Crossing the threshold measures from the PRESS point, not from the crossing point, so the
     /// grab point stays under the cursor and the node covers the whole 3 units the pointer did -

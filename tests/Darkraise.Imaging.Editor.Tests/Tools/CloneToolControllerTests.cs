@@ -60,6 +60,21 @@ public sealed class CloneToolControllerTests
         tool.PointerUp(At(x + 5, y));
     }
 
+    [Fact]
+    public void AltHeldMidStroke_DoesNotShowTheSourcePicker()
+    {
+        var (tool, port, _) = New();
+        var view = new CanvasViewState(1.0, new PointD(0, 0));
+        tool.PointerDown(AltAt(40, 60));
+        tool.PointerUp(AltAt(40, 60));
+        Assert.Equal(ToolCursors.SourcePick, tool.CursorFor(KeyModifiers.Alt, view, 1.0));
+
+        tool.PointerDown(At(10, 10));
+
+        Assert.Equal(1, port.BeginCalls);
+        Assert.Equal(ToolCursors.Cross, tool.CursorFor(KeyModifiers.Alt, view, 1.0));
+    }
+
     // ── The source pin ────────────────────────────────────────────────────────────────────────────
 
     [Fact]

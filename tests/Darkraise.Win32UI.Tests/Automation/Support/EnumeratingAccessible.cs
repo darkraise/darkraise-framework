@@ -33,8 +33,12 @@ internal sealed partial class EnumeratingAccessible(string name, ElementRole rol
 {
     int _position;
 
+    /// <summary>How many times <c>Next</c> was called, so a test can tell the batched path from the one-by-one one.</summary>
+    public int NextCalls { get; private set; }
+
     public unsafe int Next(uint celt, VARIANT* rgVar, uint* pCeltFetched)
     {
+        NextCalls++;
         _ = get_accChildCount(out var count);
         uint fetched = 0;
         while (fetched < celt && _position < count)

@@ -74,6 +74,20 @@ public class SidebarSection : Panel
         Add(_itemsHost);
     }
 
+    /// <summary>Vertical gap between rows, in pixels. Default 2, the nav-list rhythm; an icon-only rail
+    /// spaces its squares further apart, which is the only reason this is settable.</summary>
+    public int RowGap
+    {
+        get => ((StackLayout)_itemsHost.Layout!).Spacing;
+        set
+        {
+            if (RowGap == value)
+                return;
+            _itemsHost.Layout = new StackLayout(Orientation.Vertical, value) { Align = StackAlign.Center };
+            RequestHostLayout();
+        }
+    }
+
     /// <summary>Optional section header text, rendered as authored. Defaults to subtle color.</summary>
     public string? Title
     {

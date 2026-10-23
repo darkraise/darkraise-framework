@@ -81,7 +81,7 @@ tokenizable source), or for a single-line expression (use a mono `TextBox`).
 **Editing additions (when `ReadOnly` is false):**
 - **Caret & current line:** the caret is a 2px `Primary` bar blinking at the OS rate only while focused; the current
   line is a full-width `Surface1` band behind the selection. Indent guides: 1px `BorderSubtle` verticals.
-- **Selection:** `Primary` at 25% alpha (all carets' selections); on focus loss selections drop to `Surface3` (neutral,
+- **Selection:** `TextSelectionFill` (`Primary` at 60%, adapted per accent — design-system.md §3.4) (all carets' selections); on focus loss selections drop to `Surface3` (neutral,
   still visible). Occurrence highlights (word under caret): `Surface3` — neutral so they never compete with find.
 - **Find/replace bar:** floats `SpacingSm` from the top-right inside the editor. `SurfaceOverlay`, 1px `Border`,
   `RadiusMd`, Raise 2 shadow, `SpacingSm` padding. One `CellSm` (24px) row: search input (min 200px), match counter
@@ -128,7 +128,7 @@ axis:
 | Hover (copy/fold) | Copy button: `Surface2` fill, icon → `Foreground`. Chevron → `ForegroundMuted`. |
 | Pressed | Copy button `Surface3`, instant in / 90ms out; editor sub-controls (find-bar buttons) `Surface3`. The text area itself has no pressed fill. |
 | Focus-visible | Tabbable when scrollable or editable: 1px `BorderFocus` + 3px accent halo at 25% alpha (embedded); a full-bleed editor's caret + current-line band are the focus signal, no ring. Copy button and fold markers get the ring individually. |
-| Selected | Text selection: `Primary` at 25% alpha behind the run; token colors unchanged. On focus loss (editor) → `Surface3`. |
+| Selected | Text selection: `TextSelectionFill` behind the run; token colors unchanged. On focus loss (editor) → `Surface3`. |
 | Disabled | Read-only: omit the block rather than disable it. Editor: content 45%, border `BorderSubtle`, caret hidden, no hover — distinct from read-only, which keeps full color, selection, and copy but shows no caret. |
 | Invalid | Read-only: n/a — nothing to validate. Editor embedded in a form: `Destructive` 1px border + 12px destructive message with icon below, focus halo turns destructive. Content-level errors are squiggles, never a border change. |
 | Busy | Skeleton: `Surface2` bars, `RadiusSm`, 12px tall, staggered widths (90/70/85/40/60%), one per line row. Language-service latency is silent — never block typing behind completion. |
@@ -161,7 +161,7 @@ replace, F3 / Shift+F3 next/previous, Esc closes and returns focus to the text);
 Ctrl+Shift+Space signature help, F2 rename, Ctrl+. code actions, F8 next diagnostic). Overlays stack for Esc, innermost
 first; focus always returns to the caret. Tab is consumed for indentation; Ctrl+M toggles "tab moves focus" so keyboard
 users can escape, and the editor announces the mode change via its status row. All syntax tokens and popup text meet
-4.5:1 on `SurfaceSunken`/`SurfaceOverlay`; selection alpha stays ≤ 25% so selected text still meets 4.5:1; severity is
+4.5:1 on `SurfaceSunken`/`SurfaceOverlay`; the selection band's alpha adapts per accent so selected `Foreground` text still meets 4.5:1; severity is
 never color-only (dot + squiggle + message text); fold state is never color-alone (the `…` pill marks collapsed regions).
 
 **Font zoom.** `ZoomIn` / `ZoomOut` / `ResetZoom` step the font size by 1 DIP (reset: Body 13px). With

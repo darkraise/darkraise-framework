@@ -51,7 +51,7 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
 {
     // ── Layout constants ──
     private const int BorderW = 1;
-    private const int TopPad = 6;
+    private const int TopPad = 10;
     private const int BottomPad = 6;
 
     /// <summary>

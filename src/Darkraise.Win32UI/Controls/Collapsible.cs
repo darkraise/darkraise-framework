@@ -506,7 +506,8 @@ public class Collapsible : Panel, IFrameTickable
             TitleWidth(contentArea, titleX, summaryLeft),
             headerHeight,
             hAlign: 0,
-            vAlign: 1
+            vAlign: 1,
+            trim: true
         );
         float chevronY = headerY + (headerHeight - chevronSize) / 2f;
         IconPainter.Stroke(
@@ -536,7 +537,7 @@ public class Collapsible : Panel, IFrameTickable
     /// <summary>
     /// How much room the title has: up to the chevron, and no further than the seated actions or the summary begin.
     /// <para>Without the second bound a header wide enough for its name but not for its name AND its
-    /// buttons paints one over the other, which reads as neither. Clipped rather than hidden: on a wide
+    /// buttons paints one over the other, which reads as neither. Trimmed to an ellipsis rather than hidden: on a wide
     /// header both fit and both show, and on a narrow one the actions win — which is the trade a
     /// header that has actions has already made.</para>
     /// </summary>

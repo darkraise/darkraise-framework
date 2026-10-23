@@ -478,6 +478,28 @@ public class NodeGraphConnectionTests
         Assert.Empty(graph.Edges);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ACancelFromOutsideEndsAConnectionWithNoEdge(bool captureLost)
+    {
+        var graph = TwoNodes();
+        var (node, handle) = SourceOf(graph, "a");
+
+        graph.BeginConnectionForTests(node, handle, 200, 125);
+        graph.OnMouseMove(395, 125);
+        if (captureLost)
+            graph.OnMouseCaptureLost();
+        else
+            graph.CancelGesture();
+        graph.OnMouseUp(MouseButton.Left, 395, 125);
+
+        Assert.False(graph.IsConnectingForTests);
+        Assert.Empty(graph.Edges);
+        Assert.False(graph.HasMouseCapture);
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+    }
+
     [Fact]
     public void PressingAHandleOnTheCanvasStartsAConnectionRatherThanAPan()
     {
