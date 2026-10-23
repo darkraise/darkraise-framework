@@ -106,6 +106,34 @@ public class TreeViewSelectionTests
     }
 
     [Fact]
+    public void NodeClicked_IsRaisedEvenForTheRowThatIsAlreadySelected()
+    {
+        var tree = Flat(3, TreeSelectionMode.One, out var nodes);
+        var clicked = new List<TreeNode>();
+        int selectionChanges = 0;
+        tree.NodeClicked += clicked.Add;
+        tree.SelectionChanged += _ => selectionChanges++;
+
+        tree.PressNode(MouseButton.Left, 150, 36, ctrl: false, shift: false);
+        tree.PressNode(MouseButton.Left, 150, 36, ctrl: false, shift: false);
+
+        Assert.Equal([nodes[1], nodes[1]], clicked);
+        Assert.Equal(1, selectionChanges);
+    }
+
+    [Fact]
+    public void NodeClicked_IsNotRaisedForARightPress()
+    {
+        var tree = Flat(3, TreeSelectionMode.One, out _);
+        int clicks = 0;
+        tree.NodeClicked += _ => clicks++;
+
+        tree.PressNode(MouseButton.Right, 150, 36, ctrl: false, shift: false);
+
+        Assert.Equal(0, clicks);
+    }
+
+    [Fact]
     public void Press_ShiftRangesFromTheAnchor_ThroughTheRealClickPath()
     {
         var tree = Flat(5, TreeSelectionMode.Extended, out var nodes);
