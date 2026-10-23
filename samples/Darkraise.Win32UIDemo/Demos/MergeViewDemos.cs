@@ -75,7 +75,7 @@ internal static class MergeViewDemos
     {
         var status = new Label { TextColor = ThemeColor.Muted };
         var view = new MergeView { Height = 280, Document = Sample() };
-        view.Choose(1, ConflictChoice.Theirs);
+        view.Choose(view.CurrentRegion, ConflictChoice.Theirs);
         void Report() =>
             status.Text =
                 view.UnresolvedCount == 0
