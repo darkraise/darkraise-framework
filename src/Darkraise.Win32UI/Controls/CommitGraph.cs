@@ -21,6 +21,8 @@ public sealed partial class CommitGraph : Control
     private int _selected = -1;
     private int _hovered = -1;
     private int _pendingReveal = -1;
+    private bool _arranged;
+    private (int X, int Y)? _pointer;
     private float _rowHeight = 22f;
     private float _laneWidth = 14f;
     private float _authorColumnWidth = 130f;
@@ -163,8 +165,9 @@ public sealed partial class CommitGraph : Control
         if (index < 0 || index >= _rows.Count)
             return;
 
-        // Before the first arrangement there is no viewport to reveal into; do it once there is one.
-        if (ViewportHeight <= 0)
+        // Before the first arrangement there is no viewport to reveal into (an explicit Height is not the arranged
+        // height yet); do it once there is one.
+        if (!_arranged || ViewportHeight <= 0)
         {
             _pendingReveal = index;
             return;
@@ -176,6 +179,7 @@ public sealed partial class CommitGraph : Control
     public override void ArrangeOverride(Rectangle bounds)
     {
         base.ArrangeOverride(bounds);
+        _arranged = true;
         if (_pendingReveal >= 0 && ViewportHeight > 0)
             ScrollToIndex(_pendingReveal);
     }
@@ -534,6 +538,7 @@ public sealed partial class CommitGraph : Control
     protected internal override void OnMouseMove(int x, int y)
     {
         base.OnMouseMove(x, y);
+        _pointer = (x, y);
         if (_scrollbar.IsDragging)
         {
             ScrollTo(_scrollbar.DragTo(Track, x, y, ContentHeight, ViewportHeight));
@@ -581,6 +586,7 @@ public sealed partial class CommitGraph : Control
     {
         base.OnMouseLeave();
         CloseBadgeTooltip();
+        _pointer = null;
         var changed = _scrollbar.ClearHover() | _hovered != -1;
         _hovered = -1;
         if (changed)
@@ -612,7 +618,11 @@ public sealed partial class CommitGraph : Control
         var target = NavigationTarget(keyCode, _selected, _rows.Count, PageRows(ViewportHeight, _rowHeight));
         if (target == int.MinValue)
             return base.OnKeyDown(keyCode);
-        SelectedIndex = target;
+        // Setting the selection it already has reveals nothing, and the row may have been scrolled out of view.
+        if (target == _selected)
+            ScrollToIndex(target);
+        else
+            SelectedIndex = target;
         return true;
     }
 
@@ -662,6 +672,9 @@ public sealed partial class CommitGraph : Control
         _offset = clamped;
         // The tip is anchored to where the badge was; the next pointer move reopens it if one is still underneath.
         CloseBadgeTooltip();
+        // The rows moved under a pointer that stood still.
+        if (_pointer is { } pointer)
+            _hovered = _scrollbar.IsHovered || _scrollbar.IsDragging ? -1 : RowAtPoint(pointer.X, pointer.Y);
         Invalidate();
         return true;
     }
