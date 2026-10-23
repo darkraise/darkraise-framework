@@ -130,4 +130,17 @@ public sealed class DstScriptSourceTests : IDisposable
         File.SetLastWriteTimeUtc(zip, DateTime.UtcNow.AddMinutes(5));
         Assert.NotEqual(before, DstScriptSource.FromZip(zip).ComputeCacheKey());
     }
+
+    [Fact]
+    public void ZipPathAndFolderPath_AreWhereFindLooks()
+    {
+        string zip = WriteZip(("scripts/a.lua", "x"));
+        Assert.Equal(zip, DstScriptSource.ZipPath(_root));
+        Assert.Equal(zip, DstScriptSource.Find(_root)!.Path);
+        File.Delete(zip);
+        string folder = Path.Combine(_root, "data", "scripts");
+        Directory.CreateDirectory(folder);
+        Assert.Equal(folder, DstScriptSource.FolderPath(_root));
+        Assert.Equal(folder, DstScriptSource.Find(_root)!.Path);
+    }
 }
