@@ -35,8 +35,8 @@ internal sealed class LuaParser
     {
         var lexed = LuaLexer.Lex(text, lineOffset, columnOffset);
         var first = new LuaParser(lexed.Tokens, columnZeroCloses: false);
-        var chunk = first.ParseChunk(lexed.Comments);
-        return first._sawUnclosedAtEnd ? new LuaParser(lexed.Tokens, columnZeroCloses: true).ParseChunk(lexed.Comments) : chunk;
+        var chunk = first.ParseChunk(lexed);
+        return first._sawUnclosedAtEnd ? new LuaParser(lexed.Tokens, columnZeroCloses: true).ParseChunk(lexed) : chunk;
     }
 
     private LuaToken Current => _tokens[_index];
@@ -89,14 +89,15 @@ internal sealed class LuaParser
                 or LuaTokenKind.Do
                 or LuaTokenKind.Break;
 
-    private LuaChunk ParseChunk(List<LuaComment> comments)
+    private LuaChunk ParseChunk(LuaLexResult lexed)
     {
         var body = ParseBlock();
         return new LuaChunk
         {
             Body = body,
-            Comments = comments,
+            Comments = lexed.Comments,
             Errors = _errors,
+            UnfinishedLongBracket = lexed.UnfinishedLongBracket,
         };
     }
 

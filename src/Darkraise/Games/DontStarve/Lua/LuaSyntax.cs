@@ -34,6 +34,9 @@ internal sealed class LuaChunk
     public required List<LuaComment> Comments { get; init; }
 
     public required List<LuaErrorStatement> Errors { get; init; }
+
+    /// <summary>Where a long comment or long string still open at the end of the text opened, or null.</summary>
+    internal (int Line, int Column, bool IsComment)? UnfinishedLongBracket { get; init; }
 }
 
 internal sealed class NilExpression : LuaExpression;
