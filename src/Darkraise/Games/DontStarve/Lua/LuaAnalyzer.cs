@@ -65,6 +65,19 @@ public static class LuaAnalyzer
 {
     public static LuaFileAnalysis Analyze(string text, string modulePath) => Analyze(text, modulePath, keepScopes: true);
 
+    /// <summary>The analysis of an already parsed text, walking its tree without parsing again.</summary>
+    public static LuaFileAnalysis Analyze(LuaParsedText parsed, string modulePath)
+    {
+        ArgumentNullException.ThrowIfNull(parsed);
+        ArgumentNullException.ThrowIfNull(modulePath);
+        var walker = new LuaFileWalker(modulePath, parsed.Chunk.Comments, keepScopes: true);
+        return walker.Run(parsed.Chunk, parsed.Lines);
+    }
+
+    /// <summary>The level of the long comment or long string <paramref name="text"/> ends inside, or -1. Hosts use it to
+    /// fill <see cref="DstEditorRequest.OpenLongBracketLevelAbove"/>; the lexer itself is internal.</summary>
+    public static int OpenLongBracketLevel(string text) => LuaLexer.OpenLongBracketLevel(text);
+
     /// <summary><paramref name="keepScopes"/> false drops what only the editor needs (definition scopes and the
     /// text's lines), which keeps a whole-corpus build small.</summary>
     internal static LuaFileAnalysis Analyze(string text, string modulePath, bool keepScopes)
