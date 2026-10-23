@@ -231,6 +231,23 @@ public sealed class DevelopSessionCoordinator(
     public event Action? RestoreAvailabilityChanged;
 
     /// <summary>
+    /// Raised when a session's engine half arrives or ends, and when a bake starts or finishes: the moments the hold and
+    /// the commands it greys must be read again (spec §3.1).
+    /// </summary>
+    public event Action? SessionStateChanged;
+
+    private bool _committingShown;
+
+    /// <summary>
+    /// True while <paramref name="workspace"/> is in Develop but its session cannot take a press: still opening, or baking.
+    /// The Layers|Develop switcher and Develop's two buttons grey for it (register row 16).
+    /// </summary>
+    public bool IsHandingOver(EditorDocument? workspace) =>
+        workspace is not null
+        && IsDeveloping(workspace)
+        && (SessionFor(workspace) is null || (ReferenceEquals(workspace, _shown) && _committingShown));
+
+    /// <summary>
     /// Tells the panel on screen that the canvas is about to show, or has stopped showing, the "before"
     /// picture (spec §3.9). Called by <see cref="DevelopCommandRegistrar"/> on BOTH sides of its own
     /// <see cref="IDocumentDevelopPort.SetCompareAsync"/>, which is what brackets the toggle's await.
@@ -294,13 +311,16 @@ public sealed class DevelopSessionCoordinator(
     /// </summary>
     public void SetCommitting(bool committing)
     {
-        if (_presets is not { } presets)
-            return;
-        if (committing)
-            presets.HoverLeave();
-        presets.SuppressPreview = committing;
+        _committingShown = committing;
+        if (_presets is { } presets)
+        {
+            if (committing)
+                presets.HoverLeave();
+            presets.SuppressPreview = committing;
+        }
         // No capture may start under a bake; the registrar has already settled one in flight.
         _capture?.Hold(committing);
+        SessionStateChanged?.Invoke();
     }
 
     /// <summary>
@@ -495,6 +515,7 @@ public sealed class DevelopSessionCoordinator(
         // already returned.
         session.Cancellation.Cancel();
         _ = RunQueuedAsync(state, () => CloseSessionAsync(session));
+        SessionStateChanged?.Invoke();
     }
 
     private async Task OpenAsync(EditorDocument workspace, WorkspaceState state, DevelopSession session)
@@ -518,6 +539,7 @@ public sealed class DevelopSessionCoordinator(
             if (!ReferenceEquals(state.Current, session))
                 return; // nobody is waiting for this any more; the refusal is nobody's news
             state.Current = null;
+            SessionStateChanged?.Invoke();
             // The view mode goes back FIRST: reportError is a modal dialog in the shipped app, and the
             // person dismissing it must not find the window still claiming a Develop view with no panel
             // in it. Writing the mode runs Leave, which is what restores the column.
@@ -543,6 +565,7 @@ public sealed class DevelopSessionCoordinator(
         session.Port = port;
         if (ReferenceEquals(_shown, workspace))
             ShowPanel(port);
+        SessionStateChanged?.Invoke();
     }
 
     private static async Task CloseSessionAsync(DevelopSession session)
