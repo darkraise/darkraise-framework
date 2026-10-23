@@ -179,8 +179,17 @@ public partial class CodeDisplay
 
     // ── Capture ──
 
+    private bool _holdsMouseCapture;
+
+    /// <summary>Whether this editor has taken mouse capture and not yet released it (test hook).</summary>
+    internal bool HoldsMouseCaptureForTest => _holdsMouseCapture;
+
+    /// <summary>Whether a press has started a text or column selection drag (test hook).</summary>
+    internal bool SelectionDragActiveForTest => _selecting || _boxSelecting;
+
     private void BeginMouseCapture()
     {
+        _holdsMouseCapture = true;
         if (IsVisualNode)
             (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.Capture(this);
         else
@@ -189,6 +198,7 @@ public partial class CodeDisplay
 
     private void EndMouseCapture()
     {
+        _holdsMouseCapture = false;
         if (IsVisualNode)
             (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.ReleaseCapture();
         else
