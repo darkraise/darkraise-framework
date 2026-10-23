@@ -3,6 +3,8 @@ using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Editor.Testing.Fakes;
+using Darkraise.Imaging.Editor.Tools;
+using Darkraise.Win32UI.Controls;
 using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests;
@@ -116,5 +118,40 @@ public sealed class HoldRuleTests
 
         Assert.Equal(DocumentHold.None, workspace.Hold(document));
         Assert.True(raised >= 2, "the transform's end raised no hold edge");
+    }
+
+    [Fact]
+    public async Task A4_InDevelop_OtherToolChordsRefuse_SayingInDevelop_AndLeaveTheToolAlone()
+    {
+        await using var h = new EditorTestHost();
+        var (workspace, _, _) = Open(h);
+        await EnterDevelopAsync(workspace);
+        var toolInDevelop = workspace.Tools.Active.Id;
+
+        foreach (var key in new[] { "B", "V", "M" })
+            Assert.False(workspace.TryHandleKey(KeyChord.Parse(key)), $"{key} ran in Develop");
+
+        Assert.Equal(toolInDevelop, workspace.Tools.Active.Id);
+        Assert.EndsWith("isn't available in Develop.", workspace.Status.Message);
+        Assert.Contains(h.Logs, line => line.StartsWith("refused ToolBrush hold=Develop", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task InDevelop_CHAndZ_RunTheToolsDevelopsRailShows()
+    {
+        await using var h = new EditorTestHost();
+        var (workspace, _, _) = Open(h);
+        await EnterDevelopAsync(workspace);
+        var model = workspace.DevelopSessions.ModelForTest!;
+
+        Assert.True(workspace.TryHandleKey(KeyChord.Parse("Z")));
+        Assert.Equal(ToolId.Zoom, workspace.Tools.Active.Id);
+        Assert.True(workspace.TryHandleKey(KeyChord.Parse("H")));
+        Assert.Equal(ToolId.Hand, workspace.Tools.Active.Id);
+        Assert.True(workspace.TryHandleKey(KeyChord.Parse("C")));
+        await workspace.Shortcuts.LastInvocation!;
+
+        Assert.True(model.CropMode);
+        Assert.Equal(ToolId.Hand, workspace.Tools.Active.Id);
     }
 }

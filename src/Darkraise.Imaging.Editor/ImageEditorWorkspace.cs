@@ -1183,6 +1183,9 @@ public sealed class ImageEditorWorkspace : IDisposable
             GateAnswer GateFor(CommandId id)
             {
                 var hold = HoldOf(documents.Active);
+                // C in Develop is Develop's own crop, what the Crop slot on Develop's rail runs.
+                if (hold == DocumentHold.Develop && id == CommandId.ToolCrop)
+                    return GateAnswer.RedirectTo(() => commands.InvokeAsync(CommandId.ToggleDevelopCrop));
                 // The keys the policy hands to the text being typed are refused until the type tool takes them.
                 return CommandHoldPolicy.Verdict(id, hold) == HoldVerdict.Allow
                     ? GateAnswer.Allow

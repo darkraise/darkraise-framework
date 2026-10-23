@@ -65,13 +65,31 @@ public sealed class ShortcutScopeInventoryTests
         }
     }
 
-    // Tool keys are Canvas-scoped, so Develop is exactly where they must go quiet -- spec 4.4's
-    // promise, and the one a person trips over by pressing B while developing.
+    // Tool keys reach the dispatcher in Develop, where the hold rule refuses every tool but the three Develop's rail
+    // shows and says why (spec §3.1); before v0.39 they died silently on scope.
     [Fact]
-    public void ToolKeys_GoQuietInDevelop()
+    public void ToolKeys_InDevelop_AreRefusedByTheHoldRule_AndSaySo()
     {
-        Assert.True(Fires(KeyChord.Parse("B"), ShortcutScope.Canvas));
-        Assert.False(Fires(KeyChord.Parse("B"), ShortcutScope.Develop));
+        var unavailable = new List<CommandId>();
+        var dispatcher = new CommandDispatcher(
+            onUnavailable: unavailable.Add,
+            gate: id =>
+                CommandHoldPolicy.Verdict(id, DocumentHold.Develop) == HoldVerdict.Allow
+                    ? GateAnswer.Allow
+                    : GateAnswer.Refuse("in Develop")
+        );
+        foreach (var id in Enum.GetValues<CommandId>())
+            dispatcher.Register(id, () => Task.CompletedTask);
+        var manager = new ShortcutManager(
+            dispatcher,
+            () => false,
+            activeScope: () => ShortcutScope.Develop,
+            onUnavailable: unavailable.Add
+        );
+
+        Assert.False(manager.Process(KeyChord.Parse("B")));
+        Assert.True(manager.Process(KeyChord.Parse("H")));
+        Assert.Equal([CommandId.ToolBrush], unavailable);
     }
 
     // Global rows fire in every mode by definition, so this is the whole file/edit/selection/zoom/
@@ -143,6 +161,23 @@ public sealed class ShortcutScopeInventoryTests
             "R", // crop mode (v0.36 spec 3.5)
             "O", // clipping overlay (redesign spec 7.4)
             "Space", // held pan -- navigation, not an editor single-key (doc 12 D30)
+            // Every tool chord reaches the hold rule in Develop, which runs C, H and Z and refuses the rest (spec §3.1).
+            "V",
+            "M",
+            "L",
+            "W",
+            "C",
+            "B",
+            "E",
+            "S",
+            "J",
+            "T",
+            "G",
+            "I",
+            "U",
+            "Q",
+            "H",
+            "Z",
         ];
 
         var live = ShortcutTable
