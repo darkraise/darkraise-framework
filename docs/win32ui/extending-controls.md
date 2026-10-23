@@ -409,7 +409,9 @@ a tree node, a row onto a grid). It is not an OLE drag and never leaves the wind
   an explicit capture (`CaptureMouse`) keeps it, and stays pressed, through a popup hand-off. A drop handler sees the
   layout the drag ended on: a zoom change waits until `OnDrop` returns.
 - **Opting a framework control in.** `TreeView` and `DataGrid` keep their own internal drags (tree reorder, column
-  reorder) unchanged and are not drop targets by themselves. Subclass one and implement `IDropTarget` with its
+  reorder) unchanged and are not drop targets by themselves. `TreeView.AllowDragDrop` needs the tree to be the input
+  router's direct press target: a parent that forwards mouse input to a tree without the router arming it will not
+  start a drag. Subclass one and implement `IDropTarget` with its
   lookup and highlight: `TreeView.NodeAt(x, y)` and `DropHighlightNode`, or `DataGrid.RowIndexAt(x, y)` and
   `DropHighlightIndex` (an `ItemsSource` index, so sorting does not move the outline; both lookups report nothing
   over the scrollbar, and replacing `ItemsSource` clears the highlight). Set the highlight in
