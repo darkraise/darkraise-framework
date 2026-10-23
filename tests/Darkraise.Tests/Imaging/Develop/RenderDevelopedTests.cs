@@ -25,11 +25,15 @@ public sealed class RenderDevelopedTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task TheDetachedBake_IsPixelEqualToWhatEditInEditorPublishes(bool cropMode)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task TheDetachedBake_IsPixelEqualToWhatEditInEditorPublishes(bool cropMode, bool layerAbove)
     {
-        using var h = DevelopTestHarness.TexturedDocument(512, 384);
+        using var h = layerAbove
+            ? DevelopTestHarness.DocumentWithLayerAbove(512, 384)
+            : DevelopTestHarness.TexturedDocument(512, 384);
         await using var session = await h.Document.BeginDevelopAsync(Ct);
         await session.UpdateAsync(new DevelopSessionValue(Brighter, Straightened, cropMode), Ct);
 
