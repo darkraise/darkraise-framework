@@ -111,7 +111,8 @@ public sealed partial class CommitGraph : Control
         set => SetMetric(ref _dateColumnWidth, value);
     }
 
-    // Maps a GraphRow or RefBadge color to a paint color; null uses the theme's chart palette.
+    // Maps a GraphRow or RefBadge color to a paint color; null uses the theme's chart palette. Author-avatar colors are
+    // non-negative and unbounded (up to int.MaxValue), so a hook wraps them by its own palette.
     public Func<int, Color>? LaneColor
     {
         get => _laneColor;
