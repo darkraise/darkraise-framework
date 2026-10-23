@@ -102,9 +102,14 @@ internal sealed partial class InputRouter
         SyncGestureState();
     }
 
+    /// <summary>
+    /// Release the capture. The armed press ends with it, without a mouse-up or a click: on a real window the native
+    /// release sends WM_CAPTURECHANGED, which ends the press in <see cref="HandleCaptureLost"/> anyway.
+    /// </summary>
     public void ReleaseCapture()
     {
         _capturedControl = null;
+        DisarmPress();
         NativeMethods.ReleaseCapture();
         SyncGestureState();
     }

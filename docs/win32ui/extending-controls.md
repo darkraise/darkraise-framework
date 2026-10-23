@@ -403,9 +403,11 @@ a tree node, a row onto a grid). It is not an OLE drag and never leaves the wind
 - **Effects.** The session intersects the target's accepted effects with the source's allowed ones and lets the
   modifiers choose: Ctrl+Shift or Alt asks for Link, Ctrl for Copy, Shift for Move; otherwise the first of Move,
   Copy, Link that remains. Escape, a second button, a lost capture or a popup taking the capture (a context menu
-  opened mid-drag) cancel the drag; only releasing the button that started it drops. A press whose capture was lost
-  or handed to a popup stops reporting `IsPressed`, so a source that starts on `IsPressed` does not start on a
-  later hover. A drop handler sees the layout the drag ended on: a zoom change waits until `OnDrop` returns.
+  opened mid-drag) cancel the drag; only releasing the button that started it drops. A press whose capture was lost,
+  handed to a popup or released by the control itself (`ReleaseMouseCapture`) stops reporting `IsPressed` and gets no
+  `OnMouseUp` or `OnClick`, so a source that starts on `IsPressed` does not start on a later hover. A control holding
+  an explicit capture (`CaptureMouse`) keeps it, and stays pressed, through a popup hand-off. A drop handler sees the
+  layout the drag ended on: a zoom change waits until `OnDrop` returns.
 - **Opting a framework control in.** `TreeView` and `DataGrid` keep their own internal drags (tree reorder, column
   reorder) unchanged and are not drop targets by themselves. Subclass one and implement `IDropTarget` with its
   lookup and highlight: `TreeView.NodeAt(x, y)` and `DropHighlightNode`, or `DataGrid.RowIndexAt(x, y)` and

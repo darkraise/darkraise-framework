@@ -1,8 +1,10 @@
 namespace Darkraise.Win32UI.Tests;
 
 using System;
+using System.Collections.Generic;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 using Xunit;
 
@@ -22,6 +24,39 @@ using Xunit;
 public class InputRouterCaptureLossTests
 {
     public InputRouterCaptureLossTests() => ThemeManager.Initialize();
+
+    private sealed class SelfReleasingProbe : Panel
+    {
+        internal readonly List<string> Calls = [];
+
+        protected internal override void OnMouseDown(MouseButton button, int x, int y) => CaptureMouse();
+
+        protected internal override void OnMouseUp(MouseButton button, int x, int y) => Calls.Add("up");
+
+        protected internal override void OnClick() => Calls.Add("click");
+    }
+
+    [Fact]
+    public void AControlReleasingItsOwnCaptureMidPress_EndsThePressWithoutAnUpOrAClick()
+    {
+        // A real window does this already: the native release sends WM_CAPTURECHANGED, which ends the press.
+        var window = new Window { Width = 400, Height = 300 };
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+        var probe = new SelfReleasingProbe { Width = 100, Height = 100 };
+        probe.OwnerWindow = window;
+        window.Add(probe);
+        probe.IsVisualNode = true;
+        probe.ArrangeOverride(new Rectangle(0, 0, 100, 100));
+
+        router.HandleMouseDown(MouseButton.Left, 10, 10);
+        probe.ReleaseMouseCapture();
+        router.HandleMouseUp(MouseButton.Left, 10, 10);
+
+        Assert.Empty(probe.Calls);
+        Assert.False(probe.IsPressed);
+        Assert.False(router.GestureInProgress);
+    }
 
     private sealed class DragProbe : Panel
     {
