@@ -44,6 +44,15 @@ public sealed partial class SourcedV11HardeningAcceptance : IDisposable
         return inJob;
     }
 
+    // A process that exited at once cannot be proven contained by terminating its scope, so ask Windows whether the
+    // exact job the launcher returned holds it; "in any job" is also true when the test host itself runs in one.
+    private static bool InLaunchersScope(GitLaunchedProcess launched)
+    {
+        var job = Assert.IsType<JobObject>(launched.Scope);
+        Assert.True(Kernel32.IsProcessInJob(launched.Process.Handle, job.Handle, out var inJob));
+        return inJob;
+    }
+
     private static void Release(GitLaunchedProcess launched)
     {
         launched.Scope.Terminate();
@@ -86,6 +95,7 @@ public sealed partial class SourcedV11HardeningAcceptance : IDisposable
         {
             Assert.False(launched.Process.HasExited);
             Assert.True(InAnyJob(launched.Process));
+            Assert.True(InLaunchersScope(launched), "the process is not in the job the launcher returned");
         }
         finally
         {
@@ -145,6 +155,7 @@ public sealed partial class SourcedV11HardeningAcceptance : IDisposable
             try
             {
                 Assert.True(InAnyJob(launched.Process), $"launch {i} returned a process outside every job");
+                Assert.True(InLaunchersScope(launched), $"launch {i} returned a process outside its own scope's job");
             }
             finally
             {
