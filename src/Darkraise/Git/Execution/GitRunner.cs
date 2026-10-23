@@ -228,6 +228,8 @@ public sealed class GitProcess : IAsyncDisposable
 
     private readonly Process _process;
     private readonly IGitProcessScope _scope;
+    private readonly Stream _input;
+    private readonly StreamReader _error;
     private readonly IReadOnlyList<string> _arguments;
     private readonly string _operationId;
     private readonly IGitRunObserver? _observer;
@@ -246,8 +248,7 @@ public sealed class GitProcess : IAsyncDisposable
     private TimeSpan _duration;
 
     private GitProcess(
-        Process process,
-        IGitProcessScope scope,
+        GitLaunchedProcess launched,
         IReadOnlyList<string> arguments,
         GitInvocation invocation,
         string operationId,
@@ -256,13 +257,15 @@ public sealed class GitProcess : IAsyncDisposable
         CancellationToken cancellationToken
     )
     {
-        _process = process;
-        _scope = scope;
+        _process = launched.Process;
+        _scope = launched.Scope;
+        _input = launched.StandardInput;
+        _error = new StreamReader(launched.StandardError, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, 4096);
         _arguments = arguments;
         _operationId = operationId;
         _observer = observer;
         _reportOnCompletion = reportOnCompletion;
-        StandardOutput = process.StandardOutput.BaseStream;
+        StandardOutput = launched.StandardOutput;
         _cancellation = cancellationToken.Register(static state => ((GitProcess)state!).Terminate(), this);
         if (invocation.Timeout is { } timeout)
         {
@@ -289,6 +292,15 @@ public sealed class GitProcess : IAsyncDisposable
     {
         cancellationToken.ThrowIfCancellationRequested();
 
+        var launched = (containment as IGitProcessLauncher)?.Launch(startInfo) ?? StartThenContain(startInfo, containment);
+        return new GitProcess(launched, arguments, invocation, operationId, observer, reportOnCompletion, cancellationToken);
+    }
+
+    // The containment takes the process after Start rather than atomically at creation, so a child started in that gap
+    // runs outside it; Terminate() also kills by parent id. A host that can launch inside its containment implements
+    // IGitProcessLauncher instead.
+    private static GitLaunchedProcess StartThenContain(ProcessStartInfo startInfo, IGitProcessContainment containment)
+    {
         var process = new Process { StartInfo = startInfo };
         try
         {
@@ -300,9 +312,6 @@ public sealed class GitProcess : IAsyncDisposable
             throw;
         }
 
-        // The host's containment (a Job Object on Windows) takes the process after Start rather than atomically at
-        // creation; a child started in that gap would run outside it. Measured as unreachable even for the
-        // cmd\git.exe launcher, and Terminate() also kills by parent id.
         IGitProcessScope scope;
         try
         {
@@ -317,15 +326,12 @@ public sealed class GitProcess : IAsyncDisposable
             throw;
         }
 
-        return new GitProcess(
+        return new GitLaunchedProcess(
             process,
             scope,
-            arguments,
-            invocation,
-            operationId,
-            observer,
-            reportOnCompletion,
-            cancellationToken
+            process.StandardInput.BaseStream,
+            process.StandardOutput.BaseStream,
+            process.StandardError.BaseStream
         );
     }
 
@@ -356,6 +362,11 @@ public sealed class GitProcess : IAsyncDisposable
             _timeout?.Dispose();
             _scope.Dispose();
             _process.Dispose();
+            // Process.Close leaves a redirected stream the caller has read open, and a launcher's streams are never
+            // the Process's own.
+            StandardOutput.Dispose();
+            _error.Dispose();
+            CloseInput();
             _inputStop.Dispose();
         }
     }
@@ -476,11 +487,10 @@ public sealed class GitProcess : IAsyncDisposable
 
     private async Task<Exception?> WriteInputAsync(ReadOnlyMemory<byte>? input)
     {
-        var writer = _process.StandardInput;
         try
         {
             if (input is { IsEmpty: false } bytes)
-                await writer.BaseStream.WriteAsync(bytes).ConfigureAwait(false);
+                await _input.WriteAsync(bytes).ConfigureAwait(false);
         }
         catch (IOException)
         {
@@ -488,7 +498,7 @@ public sealed class GitProcess : IAsyncDisposable
         }
         finally
         {
-            CloseInput(writer);
+            CloseInput();
         }
         return null;
     }
@@ -497,7 +507,6 @@ public sealed class GitProcess : IAsyncDisposable
     // closed: git that saw EOF first would take the bytes read so far as the whole input.
     private async Task<Exception?> CopyInputAsync(Stream source)
     {
-        var writer = _process.StandardInput;
         var buffer = new byte[81920];
         try
         {
@@ -525,7 +534,7 @@ public sealed class GitProcess : IAsyncDisposable
                     return null;
                 try
                 {
-                    await writer.BaseStream.WriteAsync(buffer.AsMemory(0, read)).ConfigureAwait(false);
+                    await _input.WriteAsync(buffer.AsMemory(0, read)).ConfigureAwait(false);
                 }
                 catch (IOException)
                 {
@@ -536,7 +545,7 @@ public sealed class GitProcess : IAsyncDisposable
         }
         finally
         {
-            CloseInput(writer);
+            CloseInput();
         }
     }
 
@@ -544,11 +553,11 @@ public sealed class GitProcess : IAsyncDisposable
     // breaks.
     internal bool FailedInputClosedWhileRunningForTest { get; private set; }
 
-    private static void CloseInput(StreamWriter writer)
+    private void CloseInput()
     {
         try
         {
-            writer.Close();
+            _input.Dispose();
         }
         catch (IOException)
         {
@@ -563,7 +572,7 @@ public sealed class GitProcess : IAsyncDisposable
         var buffer = new char[1024];
         Exception? observerFailure = null;
         int read;
-        while ((read = await _process.StandardError.ReadAsync(buffer.AsMemory()).ConfigureAwait(false)) > 0)
+        while ((read = await _error.ReadAsync(buffer.AsMemory()).ConfigureAwait(false)) > 0)
         {
             for (var i = 0; i < read; i++)
             {
