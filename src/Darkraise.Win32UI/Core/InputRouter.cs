@@ -122,7 +122,7 @@ internal sealed partial class InputRouter
     /// </summary>
     internal void HandleCaptureLost()
     {
-        _pointerSession?.Cancel();
+        CancelPointerSessionKeepingCapture();
         var lost = _capturedControl;
         _capturedControl = null;
         DisarmPress();
@@ -138,24 +138,30 @@ internal sealed partial class InputRouter
     /// </summary>
     internal void NotifyCaptureHandedOff()
     {
-        if (_pointerSession is { } session)
-        {
-            _keepCaptureOnSessionEnd = true;
-            try
-            {
-                session.Cancel();
-            }
-            finally
-            {
-                _keepCaptureOnSessionEnd = false;
-            }
-        }
+        CancelPointerSessionKeepingCapture();
 
         if (_pressedControl is not null && _pressedControl == _capturedControl)
             _pressCaptureHeld = false;
         else
             DisarmPress();
         SyncGestureState();
+    }
+
+    // The OS capture is already gone (lost, or handed to a popup): the session ends without releasing a capture that
+    // now belongs to someone else.
+    private void CancelPointerSessionKeepingCapture()
+    {
+        if (_pointerSession is not { } session)
+            return;
+        _keepCaptureOnSessionEnd = true;
+        try
+        {
+            session.Cancel();
+        }
+        finally
+        {
+            _keepCaptureOnSessionEnd = false;
+        }
     }
 
     // Ends the armed press the way a mouse-up does, without the up or the click: its release will never reach this window.
@@ -214,6 +220,9 @@ internal sealed partial class InputRouter
 
     internal bool IsPointerSessionActive => _pointerSession is not null;
 
+    // How many times ending a pointer session released the OS capture.
+    internal int SessionCaptureReleasesForTest { get; private set; }
+
     /// <summary>
     /// Hand the pointer to <paramref name="session"/> until <see cref="EndPointerSession"/>. The press that started
     /// the gesture is disarmed, so its control sees no mouse-up or click for it, and a control holding the capture
@@ -245,7 +254,10 @@ internal sealed partial class InputRouter
         _pointerSessionButton = null;
         PopOverlay(session);
         if (!_keepCaptureOnSessionEnd)
+        {
             NativeMethods.ReleaseCapture();
+            SessionCaptureReleasesForTest++;
+        }
         SyncGestureState();
         RefreshHoverAtCursor();
     }
@@ -275,8 +287,8 @@ internal sealed partial class InputRouter
     private MouseButton? _pressedButton;
     private MouseButton? _pointerSessionButton;
 
-    // Set while a hand-off cancels the pointer session: the capture now belongs to the popup, and releasing it
-    // here would take it back.
+    // Set while a lost or handed-off capture cancels the pointer session: the capture is gone or belongs to the popup,
+    // and releasing it here would take it back.
     private bool _keepCaptureOnSessionEnd;
 
     // Set for the length of HandleMouseUp: releasing the press capture there sends a synchronous
@@ -483,6 +495,8 @@ internal sealed partial class InputRouter
         var hit = HitTestEngine.HitTest(_window, windowX, windowY);
         var armed = _pressedControl;
         var target = _capturedControl ?? armed;
+        // A hold taken by HoldGestureSync stays: a nested loop inside it (a drop handler's dialog) delivers whole clicks.
+        var priorDeferred = _syncDeferred;
         _syncDeferred = true;
 
         // Release the implicit press capture before routing the up, so a handler that opens a
@@ -513,7 +527,7 @@ internal sealed partial class InputRouter
         {
             // After the gesture's own handlers, never before: a deferred zoom change applies here,
             // and it must not re-lay the tree out while the drag is still finishing.
-            _syncDeferred = false;
+            _syncDeferred = priorDeferred;
             SyncGestureState();
         }
     }

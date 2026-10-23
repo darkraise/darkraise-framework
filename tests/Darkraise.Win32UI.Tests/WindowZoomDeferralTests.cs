@@ -20,6 +20,31 @@ public class WindowZoomDeferralTests
     }
 
     [Fact]
+    public void A_press_inside_a_held_gesture_sync_keeps_the_hold()
+    {
+        // DragSession holds the sync around OnDrop, which can pump a nested loop that delivers a whole click.
+        var window = ScaledWindow();
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+        var control = new Panel { Width = 100, Height = 100 };
+        window.Add(control);
+        control.IsVisualNode = true;
+        control.ArrangeOverride(new Rectangle(0, 0, 100, 100));
+
+        router.Capture(control);
+        window.RequestZoom(1.44f);
+        var prior = router.HoldGestureSync();
+        router.ReleaseCapture();
+        router.HandleMouseDown(MouseButton.Left, 10, 10);
+        router.HandleMouseUp(MouseButton.Left, 10, 10);
+        var insideTheHold = window.AppliedZoom;
+        router.ReleaseGestureSync(prior);
+
+        Assert.Equal(1f, insideTheHold);
+        Assert.Equal(1.44f, window.AppliedZoom);
+    }
+
+    [Fact]
     public void Idle_AppliesImmediately()
     {
         var window = ScaledWindow();
