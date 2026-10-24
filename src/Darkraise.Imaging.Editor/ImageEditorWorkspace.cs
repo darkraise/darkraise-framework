@@ -1187,11 +1187,23 @@ public sealed class ImageEditorWorkspace : IDisposable
             // The one gate every command passes (spec §3.1). Later rules extend it here, in place.
             GateAnswer GateFor(CommandId id)
             {
+                // While text is being typed, Select All, Cut, Copy and Paste act on that text, and Save commits it
+                // before saving.
+                if (tools.Active is TypeToolController { LiveSession: not null } typing)
+                {
+                    if (id is CommandId.SelectAll or CommandId.Copy or CommandId.Cut or CommandId.Paste)
+                        return GateAnswer.RedirectTo(() => typing.RunTextCommandAsync(id, session.Clipboard));
+                    if (id == CommandId.Save)
+                        return GateAnswer.RedirectTo(async () =>
+                        {
+                            if (documents.Active is { } active && await TryReleaseHoldAsync(active).ConfigureAwait(true))
+                                await commands.InvokeAsync(CommandId.Save).ConfigureAwait(true);
+                        });
+                }
                 var hold = HoldOf(documents.Active);
                 // C in Develop is Develop's own crop, what the Crop slot on Develop's rail runs.
                 if (hold == DocumentHold.Develop && id == CommandId.ToolCrop)
                     return GateAnswer.RedirectTo(() => commands.InvokeAsync(CommandId.ToggleDevelopCrop));
-                // The keys the policy hands to the text being typed are refused until the type tool takes them.
                 return CommandHoldPolicy.Verdict(id, hold) == HoldVerdict.Allow
                     ? GateAnswer.Allow
                     : GateAnswer.Refuse(CommandHoldPolicy.HoldReason(hold) ?? OutsideDevelopReason);
