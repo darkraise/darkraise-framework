@@ -2826,6 +2826,9 @@ public sealed class ImageEditorWorkspace : IDisposable
     /// </summary>
     public StatusLine StatusLine { get; }
 
+    /// <summary>What the Export dialog reads in place of a size estimate inside Develop (D134).</summary>
+    public const string SizeEstimatedAfterExport = "Size estimated after export";
+
     /// <summary>
     /// File ▸ Export As… over this workspace's active document. Builds a fresh ExportAsViewModel at the moment
     /// the command runs, never at construction — the active document can (and normally does) change between
@@ -2843,8 +2846,13 @@ public sealed class ImageEditorWorkspace : IDisposable
         var surface = workspace.Surface;
         long canvasPixels = surface.CanvasSize.Width * (long)surface.CanvasSize.Height;
         var exportDefaults = host.Settings.Current.ExportDefaults;
+        // Inside Develop the export writes what Develop shows, baked when it runs, so there is nothing to estimate before (D134).
+        var developed = _developSessions?.DevelopedValue(workspace);
+        IExportPort export = developed is { } value
+            ? new DevelopedExportPort(surface.Export, value.Parameters, value.Crop, Session.Operations, host.ReportError)
+            : surface.Export;
         var vm = new ExportAsViewModel(
-            surface.Export,
+            export,
             canvasPixels,
             initialColorMode: exportDefaults.ColorMode,
             initialMetadata: exportDefaults.Metadata,
@@ -2853,7 +2861,8 @@ public sealed class ImageEditorWorkspace : IDisposable
             // Export As is never opened, and Load()/Save() both go through the one export-presets.json
             // path the application name gives its default constructor argument, which is what makes a
             // saved preset survive an app restart.
-            presetStore: new ExportPresetStore()
+            presetStore: new ExportPresetStore(),
+            fixedEstimateText: developed is null ? null : SizeEstimatedAfterExport
         );
 
         // The document's own base name, not ExportAsDialog's placeholder "export" (its own
