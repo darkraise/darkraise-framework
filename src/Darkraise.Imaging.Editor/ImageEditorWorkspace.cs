@@ -93,7 +93,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             bool showDevelop = features.HasFlag(EditorFeatures.Develop);
 
             var canvas = new CanvasControl(postToUi);
-            var editorStatus = new EditorStatus();
+            var editorStatus = new EditorStatus(postToUi);
 
             // Assigned below, once the reasons it reports exist; until then a refusal says nothing (v0.32, D75).
             Action<CommandId>? reportUnavailable = null;
@@ -112,6 +112,8 @@ public sealed class ImageEditorWorkspace : IDisposable
                 id => EditorFeatureMap.IsEnabled(id, features),
                 id => holdGate?.Invoke(id) ?? GateAnswer.Allow
             );
+            // A refusal or a warning gives way to the next command (spec §3.1).
+            commands.Invoking += _ => editorStatus.ClearMessage();
 
             // The Image menu's commands and the two colour commands are this workspace's (spec §3.3, D-MA9):
             // they act on this workspace's active document, and two workspaces register the same ids on two
@@ -121,7 +123,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 documents,
                 host.DialogHost,
                 host.ReportError,
-                message => postToUi(() => editorStatus.Message = message)
+                message => postToUi(() => editorStatus.Say(message))
             );
             imageCommands.Attach();
             undo.Push(imageCommands.Detach);
@@ -222,7 +224,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                     if (develop.IsInSession)
                     {
                         // v0.32, D76 amending D49: Undo inside Develop never reaches the editor's history.
-                        sayStatus?.Invoke("Nothing to undo in Develop");
+                        sayStatus?.Invoke("Nothing to undo in Develop.");
                         return;
                     }
                 }
@@ -416,7 +418,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                     () =>
                         layersModel?.SelectedIds is [var onlySelectedForAdjustment] ? onlySelectedForAdjustment : (LayerId?)null,
                     id => layersModel?.Select(id, additive: false),
-                    message => postToUi(() => editorStatus.Message = message)
+                    message => postToUi(() => editorStatus.Say(message))
                 );
                 adjustmentCoordinator.Register(commands);
             }
@@ -986,7 +988,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                     .Surface.Edit.ExecuteAsync(choice.BuildCommand(target, toolColors), ct)
                     .ConfigureAwait(true);
                 if (!result.Succeeded)
-                    editorStatus.Message = result.Failure?.Message ?? "The fill could not be applied.";
+                    editorStatus.Say(result.Failure?.Message ?? "The fill could not be applied.");
             }
 
             commands.Register(
@@ -1086,7 +1088,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                             documents.Active?.Surface.Ppi ?? LengthUnits.DefaultPpi
                         )
                 ),
-                message => postToUi(() => editorStatus.Message = message),
+                message => postToUi(() => editorStatus.Say(message)),
                 // FR-UI-17's recent colours, completed here. The settle point is a COMMITTED stroke, which
                 // is what v0.5's findings named for this version, and it is posted for the same reason the
                 // report sink above is: the commit continuation runs on a thread-pool thread, and touching
@@ -1110,7 +1112,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                     () => documents.Active?.Surface.Selection,
                     () => host.Settings.Current.ToolOptions.QuickMask,
                     () => tools.AnyStrokeInFlight,
-                    message => postToUi(() => editorStatus.Message = message),
+                    message => postToUi(() => editorStatus.Say(message)),
                     () => developSessions?.IsDeveloping(documents.Active) != true && !(liveTransform?.IsActive ?? false)
                 );
                 quickMaskToggle = quickMask;
@@ -1132,7 +1134,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                     () => documents.Active?.Surface.Transform,
                     () => layersModel?.SelectedIds is [var onlyLayer] ? onlyLayer : (LayerId?)null,
                     () => documents.Active?.Surface.Selection,
-                    message => postToUi(() => editorStatus.Message = message)
+                    message => postToUi(() => editorStatus.Say(message))
                 )
                 {
                     AllowQuadChords = features.HasFlag(EditorFeatures.DistortPerspective),
@@ -1205,9 +1207,9 @@ public sealed class ImageEditorWorkspace : IDisposable
             {
                 string reason = commands.ReasonFor(id) ?? ReasonUnavailable(id) ?? "right now";
                 host.Log?.Invoke($"refused {id} hold={HoldOf(documents.Active)} reason={reason}");
-                postToUi(() => editorStatus.Message = Unavailable.Message(id, reason));
+                postToUi(() => editorStatus.Say(Unavailable.Message(id, reason)));
             };
-            sayStatus = message => editorStatus.Message = message;
+            sayStatus = message => editorStatus.Say(message);
 
             // The History panel's clicks, undo and redo read the same hold (spec §3.1).
             bool MayJumpInHistory()
@@ -1217,7 +1219,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                     return true;
                 string reason = CommandHoldPolicy.HoldReason(hold) ?? "right now";
                 host.Log?.Invoke($"refused History hold={hold} reason={reason}");
-                editorStatus.Message = $"History isn't available {reason}.";
+                editorStatus.Say($"History isn't available {reason}.");
                 return false;
             }
 
@@ -1228,7 +1230,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             var selectionCommands = new SelectionCommandRegistrar(
                 commands,
                 () => documents.Active?.Surface.Selection,
-                message => postToUi(() => editorStatus.Message = message),
+                message => postToUi(() => editorStatus.Say(message)),
                 () => canvas.ExtrasVisible = !canvas.ExtrasVisible,
                 () => BeginTransform(TransformStartMode.Free),
                 () => BeginTransform(TransformStartMode.Distort),
@@ -1259,7 +1261,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 () => documents.Active?.Surface,
                 () => layersModel?.SelectedIds is [var onlyLayer] ? onlyLayer : (LayerId?)null,
                 id => postToUi(() => layersModel?.Select(id, additive: false)),
-                message => postToUi(() => editorStatus.Message = message),
+                message => postToUi(() => editorStatus.Say(message)),
                 // FR-INT-01's files clause. Raster layers, not placed ones, per D27 — see PasteFilesCommand's
                 // own remarks for the list of everyday operations a PlacedLayer is still refused by.
                 new PasteFilesCommand(
@@ -1342,7 +1344,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             {
                 if (!(quickMaskToggle?.IsOn ?? false) || QuickMaskToggle.Allows(id))
                     return false;
-                editorStatus.Message = QuickMaskToggle.OtherToolRefused;
+                editorStatus.Say(QuickMaskToggle.OtherToolRefused);
                 return true;
             };
 
@@ -1365,6 +1367,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             void OnActiveToolChanged(object? sender, EventArgs e)
             {
                 canvas.ActiveTool = tools.Active;
+                editorStatus.ClearMessage();
                 // Unconditional, and deliberately redundant with every controller's own Deactivate
                 // repaint: six stale-overlay defects reached this codebase, and two of them were a
                 // controller forgetting exactly that call — the chord that switches tools is consumed by
@@ -2574,6 +2577,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 zoomCapsuleAttachment.Dispose();
                 hintFeedAttachment.Dispose();
                 statusLine.Attachment.Dispose();
+                editorStatus.Dispose();
                 layersPanelAttachment.Dispose();
                 layerThumbnailSettingAttachment.Dispose();
                 historyPanelAttachment.Dispose();
