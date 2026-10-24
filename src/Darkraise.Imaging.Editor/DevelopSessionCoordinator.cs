@@ -18,6 +18,14 @@ public enum DevelopLeaveChoice
     Cancel,
 }
 
+/// <summary>What entering Develop does with a bottom layer painted since it was last developed.</summary>
+public enum DevelopEntryChoice
+{
+    DevelopOriginal,
+    StartFromCurrent,
+    Cancel,
+}
+
 /// <summary>
 /// Turns a document's Develop VIEW into a develop SESSION (spec §3.4, §4.3). Entering opens
 /// <see cref="IDocumentSurface.BeginDevelopAsync"/>, builds a <see cref="DevelopPanelViewModel"/> over
@@ -374,6 +382,12 @@ public sealed class DevelopSessionCoordinator(
     public event Action? RestoreAvailabilityChanged;
 
     /// <summary>
+    /// Asked before a session opens on a document whose bottom layer was painted since it was last developed.
+    /// Null opens the session over the original, as before the question existed.
+    /// </summary>
+    public Func<EditorDocument, CancellationToken, Task<DevelopEntryChoice>>? AskBaseLayerChanged { get; set; }
+
+    /// <summary>
     /// Raised when a session's engine half arrives or ends, and when a bake starts or finishes: the moments the hold and
     /// the commands it greys must be read again (spec §3.1).
     /// </summary>
@@ -665,10 +679,28 @@ public sealed class DevelopSessionCoordinator(
 
     private async Task OpenAsync(EditorDocument workspace, WorkspaceState state, DevelopSession session)
     {
+        var choice = DevelopEntryChoice.DevelopOriginal;
+        if (workspace.Surface.BaseLayerChangedSinceDevelop && AskBaseLayerChanged is { } ask)
+        {
+            choice = await ask(workspace, session.Cancellation.Token).ConfigureAwait(true);
+            // The person may have left Develop or closed the picture while the question was up.
+            if (!ReferenceEquals(state.Current, session))
+                return;
+            if (choice == DevelopEntryChoice.Cancel)
+            {
+                // Leave ends the session this entry made, which never reached the engine.
+                workspace.ViewMode = DocumentViewMode.Layers;
+                return;
+            }
+        }
+
         IDocumentDevelopPort port;
         try
         {
-            port = await workspace.Surface.BeginDevelopAsync(session.Cancellation.Token).ConfigureAwait(true);
+            port =
+                choice == DevelopEntryChoice.StartFromCurrent
+                    ? await workspace.Surface.BeginDevelopFromCurrentAsync(session.Cancellation.Token).ConfigureAwait(true)
+                    : await workspace.Surface.BeginDevelopAsync(session.Cancellation.Token).ConfigureAwait(true);
         }
         catch (OperationCanceledException) when (session.Cancellation.IsCancellationRequested)
         {

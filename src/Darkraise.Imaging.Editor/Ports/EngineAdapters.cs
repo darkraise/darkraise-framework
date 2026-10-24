@@ -176,9 +176,19 @@ public sealed class DocumentSurface : IDocumentSurface, IDisposable
 
     private void OnHistoryChanged(object? sender, HistoryChangedEventArgs e) => DirtyChanged?.Invoke();
 
-    public async Task<IDocumentDevelopPort> BeginDevelopAsync(CancellationToken ct = default)
+    public bool BaseLayerChangedSinceDevelop => _document.BaseLayerChangedSinceDevelop;
+
+    public Task<IDocumentDevelopPort> BeginDevelopAsync(CancellationToken ct = default) =>
+        OpenDevelopAsync(fromCurrent: false, ct);
+
+    public Task<IDocumentDevelopPort> BeginDevelopFromCurrentAsync(CancellationToken ct = default) =>
+        OpenDevelopAsync(fromCurrent: true, ct);
+
+    private async Task<IDocumentDevelopPort> OpenDevelopAsync(bool fromCurrent, CancellationToken ct)
     {
-        var session = await _document.BeginDevelopAsync(ct).ConfigureAwait(true);
+        var session = fromCurrent
+            ? await _document.BeginDevelopFromCurrentAsync(ct).ConfigureAwait(true)
+            : await _document.BeginDevelopAsync(ct).ConfigureAwait(true);
         // BeginDevelopAsync has already seeded/published DevelopState onto CurrentRevision by the time
         // it returns (Document.cs: PublishDevelop), so this reads the parameters the session actually
         // opened with — defaults on a first entry, or the last commit's on a re-entry — rather than
