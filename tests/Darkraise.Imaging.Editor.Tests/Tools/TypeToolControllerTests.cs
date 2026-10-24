@@ -866,4 +866,42 @@ public sealed class TypeToolControllerTests
 
         Assert.Equal(1, armed);
     }
+
+    [Fact]
+    public async Task CommitLive_CommitsTheTypedText_AndAnswersTrue()
+    {
+        var h = New();
+        Click(h.Tool, 40, 60);
+        h.Tool.HandleChar('x');
+
+        Assert.True(await h.Tool.CommitLiveAsync());
+
+        Assert.Equal(1, h.Port.LastHandle!.Commits);
+        Assert.Null(h.Tool.LiveSession);
+    }
+
+    [Fact]
+    public async Task CommitLive_WithNothingTyped_CancelsAndAnswersTrue()
+    {
+        var h = New();
+        Click(h.Tool, 40, 60);
+
+        Assert.True(await h.Tool.CommitLiveAsync());
+
+        Assert.Equal(1, h.Port.LastHandle!.Cancels);
+        Assert.Equal(0, h.Port.LastHandle.Commits);
+    }
+
+    [Fact]
+    public async Task CommitLive_ARefusedCommit_AnswersFalseAndSaysWhy()
+    {
+        var h = New();
+        Click(h.Tool, 40, 60);
+        h.Tool.HandleChar('x');
+        h.Port.LastHandle!.CommitRefusal = "The text layer could not be added.";
+
+        Assert.False(await h.Tool.CommitLiveAsync());
+
+        Assert.Contains("The text layer could not be added.", h.Reports);
+    }
 }

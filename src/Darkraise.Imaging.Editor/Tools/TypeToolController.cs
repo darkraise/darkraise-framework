@@ -171,7 +171,7 @@ public sealed class TypeToolController : IToolController, IDisposable
     /// </summary>
     public void Deactivate()
     {
-        Settle(commitIfInked: true);
+        _ = Settle(commitIfInked: true);
         _context = null;
     }
 
@@ -182,7 +182,7 @@ public sealed class TypeToolController : IToolController, IDisposable
     /// </summary>
     public void AbandonGesture()
     {
-        Settle(commitIfInked: false);
+        _ = Settle(commitIfInked: false);
         _context = null;
     }
 
@@ -238,7 +238,7 @@ public sealed class TypeToolController : IToolController, IDisposable
         // Clicking away from the text commits it rather than discarding it, then opens a new session
         // where the click landed. Photoshop's behaviour, and the only one that does not silently throw
         // away what was typed.
-        Settle(commitIfInked: true);
+        _ = Settle(commitIfInked: true);
 
         if (_context?.GetText?.Invoke() is not { } text)
             return;
@@ -269,10 +269,10 @@ public sealed class TypeToolController : IToolController, IDisposable
         switch (chord.KeyCode)
         {
             case VirtualKey.Escape:
-                Settle(commitIfInked: false);
+                _ = Settle(commitIfInked: false);
                 return true;
             case VirtualKey.Return when chord.Ctrl:
-                Settle(commitIfInked: true);
+                _ = Settle(commitIfInked: true);
                 return true;
             // A plain Enter is a line break. Ctrl+Enter is FR-TXT-01's commit gesture precisely so this
             // one can stay what a person typing a paragraph expects it to be. It arrives here rather
@@ -403,7 +403,7 @@ public sealed class TypeToolController : IToolController, IDisposable
             return;
         }
 
-        Settle(commitIfInked: true);
+        _ = Settle(commitIfInked: true);
 
         if (_context?.GetText?.Invoke() is not { } text)
             return;
@@ -454,14 +454,21 @@ public sealed class TypeToolController : IToolController, IDisposable
     private bool _sessionAddsLayer;
 
     /// <summary>
+    /// Ctrl+Enter's commit, on request: commits what has ink and cancels an empty session, and completes with
+    /// whether the document took it. False when the engine refused the commit, whose reason has been reported.
+    /// True at once when nothing is live.
+    /// </summary>
+    public Task<bool> CommitLiveAsync() => Settle(commitIfInked: true);
+
+    /// <summary>
     /// Ends the live session, if there is one, and leaves nothing subscribed. <c>commitIfInked</c> is the whole
     /// difference between the two settle paths: false always cancels, true commits what would be visible and
     /// cancels what would not.
     /// </summary>
-    private void Settle(bool commitIfInked)
+    private Task<bool> Settle(bool commitIfInked)
     {
         if (_session is not { } session)
-            return;
+            return Task.FromResult(true);
         _session = null;
         _geometry = null;
         session.GeometryChanged -= OnGeometryChanged;
@@ -473,20 +480,29 @@ public sealed class TypeToolController : IToolController, IDisposable
             // leaves the selection where it was.
             if (_sessionAddsLayer)
                 _context?.SelectNextAddedLayers?.Invoke();
-            _pendingCommit = CommitAsync(session);
-            return;
+            var commit = CommitAsync(session);
+            _pendingCommit = commit;
+            return commit;
         }
         session.Cancel();
         session.Dispose();
+        return Task.FromResult(true);
     }
 
-    private async Task CommitAsync(ITextEditHandle session)
+    private async Task<bool> CommitAsync(ITextEditHandle session)
     {
         try
         {
             var result = await session.CommitAsync().ConfigureAwait(true);
-            if (result.Failure is { } failure)
-                _report?.Invoke(failure.Message);
+            if (result.Failure is not { } failure)
+                return true;
+            _report?.Invoke(failure.Message);
+            return false;
+        }
+        catch (Exception ex)
+        {
+            _report?.Invoke(ex.Message);
+            return false;
         }
         finally
         {

@@ -139,10 +139,15 @@ public sealed class FakeTextEditHandle : ITextEditHandle
 
     public void SetBoxSize(SizeD size) => BoxSizes.Add(size);
 
+    /// <summary>When set, <see cref="CommitAsync"/> answers a refusal carrying this message.</summary>
+    public string? CommitRefusal { get; set; }
+
     public Task<CommandResult> CommitAsync(CancellationToken ct = default)
     {
         Commits++;
-        return Task.FromResult(CommandResult.Ok());
+        return Task.FromResult(
+            CommitRefusal is { } reason ? CommandResult.Fail(new CommandFailure("refused", reason)) : CommandResult.Ok()
+        );
     }
 
     public void Cancel() => Cancels++;
