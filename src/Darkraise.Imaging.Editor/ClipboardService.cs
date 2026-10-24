@@ -175,6 +175,29 @@ public sealed class ClipboardService
         return written;
     }
 
+    /// <summary>Puts <paramref name="text"/> on the clipboard; false when it stayed busy through every retry.</summary>
+    public async Task<bool> CopyTextAsync(string text, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var (written, _) = await RetryAsync(
+                () =>
+                {
+                    _transport.WriteText(text);
+                    return true;
+                },
+                ct
+            )
+            .ConfigureAwait(false);
+        return written;
+    }
+
+    /// <summary>The clipboard's text, or null when it holds none or stayed busy through every retry.</summary>
+    public async Task<string?> TryReadTextAsync(CancellationToken ct)
+    {
+        var (read, text) = await RetryAsync(_transport.ReadText, ct).ConfigureAwait(false);
+        return read ? text : null;
+    }
+
     /// <summary>Copies what Develop shows for the document (D134), as Copy Merged copies it after Edit in Editor.</summary>
     public async Task<bool> CopyDevelopedAsync(
         DocumentId documentId,

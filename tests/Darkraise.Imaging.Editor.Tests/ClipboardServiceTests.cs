@@ -471,6 +471,27 @@ public sealed class ClipboardServiceTests
         Assert.Empty(port.Encoded);
         Assert.Equal(port.Payload, transport.Written);
     }
+
+    [Fact]
+    public async Task TextRoundTripsThroughTheTransport()
+    {
+        var transport = new FakeClipboardTransport();
+        var service = Create(transport, new FakeClipboardPort());
+
+        Assert.True(await service.CopyTextAsync("caption", Ct));
+        Assert.Equal("caption", transport.Text);
+        Assert.Equal("caption", await service.TryReadTextAsync(Ct));
+    }
+
+    [Fact]
+    public async Task ABusyClipboard_StaysBusyThroughEveryRetry_AndTheTextCopyReportsFalse()
+    {
+        var transport = new FakeClipboardTransport { BusyFailuresRemaining = ClipboardService.MaxAttempts };
+        var service = Create(transport, new FakeClipboardPort());
+
+        Assert.False(await service.CopyTextAsync("caption", Ct));
+        Assert.Null(transport.Text);
+    }
 }
 
 public sealed class ClipboardCodecAdapterTests
