@@ -1,9 +1,14 @@
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Input;
+using Darkraise.Imaging.Editor.Ports;
+using Darkraise.Imaging.Editor.Testing.Fakes;
+using Darkraise.Imaging.Editor.Tests.Dialogs;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Testing;
+using Darkraise.Win32UI.Controls;
 using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests;
@@ -55,5 +60,37 @@ public sealed class DevelopOutputTests
         Assert.Equal(committed.Data, developed.Data);
         Assert.NotEqual(Png.Decode(original).Data, developed.Data);
         Assert.Empty(h.Errors);
+    }
+
+    [Fact]
+    public async Task AFailedExportFromDevelop_SaysSoInItsOwnWords_AndWritesNothing()
+    {
+        var reports = new List<string>();
+        var inner = new FakeExportPort();
+        var port = new DevelopedExportPort(inner, DevelopParameters.Defaults, null, operations: null, reports.Add);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => port.ExportAsync("x.png", Png8, null, Ct));
+
+        Assert.Equal(["Export from Develop failed: This document cannot be exported from Develop."], reports);
+        Assert.Empty(inner.Exports);
+    }
+
+    [Fact]
+    public async Task TheExportDialogInDevelop_ReadsSizeEstimatedAfterExport()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = DevelopLeaveTests.NewWorkspace(h);
+        await DevelopLeaveTests.EnterAsync(h, workspace);
+        workspace.DevelopSessions.ModelForTest!.ExposureEv = 1;
+
+        var showing = workspace.ShowExportDialogAsync(Ct);
+        var dialog = Assert.IsAssignableFrom<ModalDialog>(h.Window.Children[^1]);
+
+        Assert.Contains(
+            DialogFixtures.Descendants(dialog).OfType<Label>(),
+            label => label.Text == ImageEditorWorkspace.SizeEstimatedAfterExport
+        );
+        dialog.IsOpen = false;
+        await showing;
     }
 }
