@@ -135,6 +135,33 @@ public sealed class EditorDocumentTests
     }
 
     [Fact]
+    public void HasPendingDevelopEdits_DrivesIsDirty_AndRaisesItOnlyWhenItMoves()
+    {
+        var surface = new FakeDocumentSurface();
+        var document = new EditorDocument(surface, "a.png", post: action => action());
+        var raised = new List<string?>();
+        ((INotifyPropertyChanged)document).PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+
+        document.HasPendingDevelopEdits = true;
+        Assert.True(document.IsDirty);
+        surface.RaiseDirtyChanged(true);
+        document.HasPendingDevelopEdits = false;
+        Assert.True(document.IsDirty);
+        surface.RaiseDirtyChanged(false);
+
+        Assert.False(document.IsDirty);
+        Assert.Equal(
+            [
+                nameof(EditorDocument.HasPendingDevelopEdits),
+                nameof(EditorDocument.IsDirty),
+                nameof(EditorDocument.HasPendingDevelopEdits),
+                nameof(EditorDocument.IsDirty),
+            ],
+            raised
+        );
+    }
+
+    [Fact]
     public async Task DisposeAsync_SuspendsThenClosesThenDisposesFrames_InThatOrder()
     {
         var log = new List<string>();
