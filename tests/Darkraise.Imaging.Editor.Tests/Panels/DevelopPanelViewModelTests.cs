@@ -1,4 +1,5 @@
 using Darkraise.Imaging.Develop;
+using Darkraise.Imaging.Editor.Develop;
 using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Editor.Testing.Fakes;
@@ -795,6 +796,24 @@ public sealed class DevelopPanelViewModelTests
         Assert.False(vm.CanRestoreApplied);
         Assert.True(vm.RedoApplied());
         Assert.Equal(2, vm.ExposureEv);
+    }
+
+    /// <summary>Spec §3.4: leaving crop mode is never recorded, so the whole-pixel snap joins the drag's step.</summary>
+    [Fact]
+    public void A13_ApplyingACrop_FoldsItsSnapIntoTheDragsStep()
+    {
+        var vm = new DevelopPanelViewModel(new FakeDevelopPort());
+        var before = vm.Crop;
+        var dragged = new RectD(10.4, 10.4, 100.3, 80.2);
+        vm.SetCrop(0, dragged);
+        vm.EndGesture();
+
+        vm.ApplyCrop();
+
+        Assert.True(vm.RestoreApplied());
+        Assert.Equal(before, vm.Crop);
+        Assert.True(vm.RedoApplied());
+        Assert.Equal(CropFrameMath.SnapInward(dragged), vm.Crop.Frame);
     }
 
     [Fact]
