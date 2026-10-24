@@ -215,13 +215,11 @@ public sealed class DevelopSessionCoordinator(
     /// </summary>
     public bool CanRestoreApplied => _model is { CanRestoreApplied: true };
 
-    /// <summary>
-    /// Puts back the parameters from before the last preset application, and reports whether it did
-    /// anything. The Undo command calls this FIRST and reaches layer history only when it answers
-    /// false. One level, not a stack: FR-DEV-04 asks that applying a preset be one undo step, not that
-    /// the session grow a parameter history of its own.
-    /// </summary>
+    /// <summary>Develop's undo on the panel on screen (D137); false with nothing to undo.</summary>
     public bool TryRestoreApplied() => _model?.RestoreApplied() ?? false;
+
+    /// <summary>Develop's redo on the panel on screen; false with nothing to redo.</summary>
+    public bool TryRedoApplied() => _model?.RedoApplied() ?? false;
 
     /// <summary>
     /// True while the document on screen is in Develop, which is when the shell's Undo must not reach the
@@ -720,11 +718,14 @@ public sealed class DevelopSessionCoordinator(
         // A slider's setter is fire-and-forget on purpose (DevelopPanelViewModel.Post) and never passes
         // through CommandDispatcher's onError, so without this a failed preview reaches nobody -- the
         // same reporter every other unexpected failure in this window uses.
-        var ui =
-            _shown is { } shownWorkspace && _states.TryGetValue(shownWorkspace, out var state)
-                ? state.PanelUi
-                : new DevelopPanelUiState();
-        _model = new DevelopPanelViewModel(port, ex => reportError($"The preview couldn't be updated. {ex.Message}"), ui);
+        var shownState = _shown is { } shownWorkspace && _states.TryGetValue(shownWorkspace, out var state) ? state : null;
+        var ui = shownState?.PanelUi ?? new DevelopPanelUiState();
+        _model = new DevelopPanelViewModel(
+            port,
+            ex => reportError($"The preview couldn't be updated. {ex.Message}"),
+            ui,
+            shownState?.Current?.Undo
+        );
         _model.PropertyChanged += OnModelPropertyChanged;
         // A first entry's panel picks the default camera profile as it is built; that pick is where the session starts,
         // not an edit made in it.
@@ -908,7 +909,7 @@ public sealed class DevelopSessionCoordinator(
 
     private void OnModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(DevelopPanelViewModel.CanRestoreApplied))
+        if (e.PropertyName is nameof(DevelopPanelViewModel.CanRestoreApplied) or nameof(DevelopPanelViewModel.CanRedoApplied))
             RestoreAvailabilityChanged?.Invoke();
         if (e.PropertyName == nameof(DevelopPanelViewModel.Crop))
             canvas.InvalidateOverlay();
@@ -918,7 +919,10 @@ public sealed class DevelopSessionCoordinator(
         // The before picture is the identity composite under the pending crop: a crop moves it, a slider does not.
         if (e.PropertyName is nameof(DevelopPanelViewModel.Crop) or nameof(DevelopPanelViewModel.CropMode))
             _capture?.Invalidate();
-        else if (e.PropertyName != nameof(DevelopPanelViewModel.CanRestoreApplied))
+        else if (
+            e.PropertyName
+            is not (nameof(DevelopPanelViewModel.CanRestoreApplied) or nameof(DevelopPanelViewModel.CanRedoApplied))
+        )
             _capture?.ParametersChanged();
         if (_shown is { } shown)
             UpdatePending(shown);
@@ -969,5 +973,8 @@ public sealed class DevelopSessionCoordinator(
 
         /// <summary>Whether the first panel built over this session has settled the opening record.</summary>
         public bool OpeningSettled { get; set; }
+
+        /// <summary>Develop's undo for this visit (D137); it ends with the session.</summary>
+        public DevelopUndoStack Undo { get; } = new();
     }
 }

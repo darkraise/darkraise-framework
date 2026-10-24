@@ -56,6 +56,8 @@ public sealed class ImageEditorWorkspace : IDisposable
     private readonly Func<EditorDocument?, DocumentHold> _hold;
 
     private const string OutsideDevelopReason = "outside Develop";
+    private const string NothingToUndoInDevelop = "Nothing to undo in Develop.";
+    private const string NothingToRedoInDevelop = "Nothing to redo in Develop.";
     private readonly Func<CommandId, bool> _isChecked;
     private readonly Func<CommandId, string?> _commandLabel;
     private readonly Func<bool> _isTextInputActive;
@@ -202,31 +204,20 @@ public sealed class ImageEditorWorkspace : IDisposable
             // do not have; extracted as named locals instead of four inline lambdas so that sharing does not
             // mean repeating the same four-line predicate at every call site.
             //
-            // Undo — and so Ctrl+Alt+Z with it — asks the develop coordinator FIRST (decision D49). Redo does
-            // not and must not: a preset application is one undo step, and there is no redo of it to offer.
+            // Undo — and so Ctrl+Alt+Z with it — asks the develop coordinator FIRST (decision D49).
+            // Inside Develop both ask Develop's own stack first and never reach the editor's history (D137).
             bool CanUndo() =>
-                developSessions is { CanRestoreApplied: true }
-                || developSessions?.IsInSession == true
-                || (documents.Active?.Surface is IDocumentSurface s && s.History.CanUndo);
-            bool CanRedo() => documents.Active?.Surface is IDocumentSurface s && s.History.CanRedo;
+                developSessions?.IsInSession == true || (documents.Active?.Surface is IDocumentSurface s && s.History.CanUndo);
+            bool CanRedo() =>
+                developSessions?.IsInSession == true || (documents.Active?.Surface is IDocumentSurface s && s.History.CanRedo);
 
             async Task UndoAsync()
             {
-                // A preset applied inside a develop session is one undo step of its own, and it is the most
-                // recent thing the person did — so it goes back before anything in the layer log does. Only
-                // outside Develop, with nothing to restore, does this fall through to layer history, which is
-                // the behaviour every other context keeps and the reason TryRestoreApplied reports a bool
-                // rather than swallowing the keystroke.
-                if (developSessions is { } develop)
+                if (developSessions is { IsInSession: true } develop)
                 {
-                    if (develop.TryRestoreApplied())
-                        return;
-                    if (develop.IsInSession)
-                    {
-                        // v0.32, D76 amending D49: Undo inside Develop never reaches the editor's history.
-                        sayStatus?.Invoke("Nothing to undo in Develop.");
-                        return;
-                    }
+                    if (!develop.TryRestoreApplied())
+                        sayStatus?.Invoke(NothingToUndoInDevelop);
+                    return;
                 }
                 if (documents.Active?.Surface is IDocumentSurface surface)
                     await surface.History.UndoAsync(CancellationToken.None);
@@ -234,6 +225,12 @@ public sealed class ImageEditorWorkspace : IDisposable
 
             async Task RedoAsync()
             {
+                if (developSessions is { IsInSession: true } develop)
+                {
+                    if (!develop.TryRedoApplied())
+                        sayStatus?.Invoke(NothingToRedoInDevelop);
+                    return;
+                }
                 if (documents.Active?.Surface is IDocumentSurface surface)
                     await surface.History.RedoAsync(CancellationToken.None);
             }
