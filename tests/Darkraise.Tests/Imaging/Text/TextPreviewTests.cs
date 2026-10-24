@@ -252,4 +252,22 @@ public sealed class TextPreviewTests
         );
         Assert.True(served.Pixels.SequenceEqual(truth.Pixels), "old glyphs are still cached");
     }
+
+    [Fact]
+    public async Task SelectedText_IsTheTextBetweenTheAnchorAndTheCaret()
+    {
+        await using var e = NewEngine();
+        var doc = await NewDoc(e);
+        using var s = NewText(doc);
+
+        s.InsertText("hello");
+        Assert.Equal(string.Empty, s.SelectedText);
+
+        s.MoveCaret(CaretMove.DocStart, extend: true);
+        Assert.Equal("hello", s.SelectedText);
+
+        s.SelectAll();
+        Assert.Equal("hello", s.SelectedText);
+        Assert.True((await s.CommitAsync(Ct)).Succeeded);
+    }
 }
