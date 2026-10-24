@@ -53,7 +53,10 @@ public sealed class ImageCommandRegistrar(
         Bind(
             CommandId.Crop,
             CropToSelectionAsync,
-            () => documents.Active is { } workspace && workspace.Surface.Selection.SelectionBounds is not null
+            () =>
+                documents.Active is { } workspace
+                && !workspace.Surface.Selection.IsQuickMask
+                && workspace.Surface.Selection.SelectionBounds is not null
         );
         Bind(CommandId.RevealAll, RevealAllAsync, HasActiveDocument);
         Bind(CommandId.RotateCanvas90Cw, () => RotateCanvasAsync(RotationKind.Cw90), HasActiveDocument);
