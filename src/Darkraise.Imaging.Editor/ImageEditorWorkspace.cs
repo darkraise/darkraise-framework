@@ -1267,7 +1267,9 @@ public sealed class ImageEditorWorkspace : IDisposable
                     needsDevelopMessage: showDevelop ? null : DevelopHiddenRawMessage
                 ),
                 () => freeTransform?.IsActive ?? false,
-                isQuickMask: () => quickMaskToggle?.IsOn ?? false
+                isQuickMask: () => quickMaskToggle?.IsOn ?? false,
+                developedValue: () => documents.Active is { } active ? developSessions?.DevelopedValue(active) : null,
+                operations: operations
             );
             clipboardCommands.Attach();
             undo.Push(clipboardCommands.Detach);
