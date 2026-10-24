@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using Darkraise.Imaging.Editor.Canvas;
+using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Text;
@@ -459,6 +460,57 @@ public sealed class TypeToolController : IToolController, IDisposable
     /// True at once when nothing is live.
     /// </summary>
     public Task<bool> CommitLiveAsync() => Settle(commitIfInked: true);
+
+    /// <summary>
+    /// Select All, Cut, Copy and Paste on the text being typed (D136), which the workspace hands here instead of
+    /// running them on the picture. Does nothing with no live session.
+    /// </summary>
+    public async Task RunTextCommandAsync(CommandId id, ClipboardService clipboard, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(clipboard);
+        if (_session is not { } session)
+            return;
+        switch (id)
+        {
+            case CommandId.SelectAll:
+                session.SelectAll();
+                break;
+            case CommandId.Copy:
+                if (
+                    session.SelectedText is { Length: > 0 } copied
+                    && !await clipboard.CopyTextAsync(copied, ct).ConfigureAwait(true)
+                )
+                    _report?.Invoke(ClipboardCommandRegistrar.ClipboardBusy);
+                break;
+            case CommandId.Cut:
+                if (session.SelectedText is not { Length: > 0 } cut)
+                    break;
+                if (!await clipboard.CopyTextAsync(cut, ct).ConfigureAwait(true))
+                {
+                    _report?.Invoke(ClipboardCommandRegistrar.ClipboardBusy);
+                    break;
+                }
+                // The copy awaited; a session settled in that time has nothing left to cut from.
+                if (ReferenceEquals(_session, session))
+                    session.DeleteBackward();
+                break;
+            case CommandId.Paste:
+                if (
+                    await clipboard.TryReadTextAsync(ct).ConfigureAwait(true) is { Length: > 0 } pasted
+                    && ReferenceEquals(_session, session)
+                )
+                    session.InsertText(pasted.ReplaceLineEndings("\n"));
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(
+                    nameof(id),
+                    id,
+                    "Only Select All, Cut, Copy and Paste act on the text being typed."
+                );
+        }
+        _blink.Restart();
+        _context?.Invalidate?.Invoke();
+    }
 
     /// <summary>
     /// Ends the live session, if there is one, and leaves nothing subscribed. <c>commitIfInked</c> is the whole
