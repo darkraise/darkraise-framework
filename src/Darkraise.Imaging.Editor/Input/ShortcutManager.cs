@@ -107,6 +107,9 @@ public sealed class ShortcutManager
     /// </summary>
     public int DispatchCount { get; private set; }
 
+    /// <summary>The chord being dispatched while its command's handler starts, null otherwise: lets a handler tell a key from a menu row.</summary>
+    public KeyChord? Dispatching { get; private set; }
+
     /// <summary>
     /// Stops dispatching every chord until the returned handle is disposed, so a chord can be READ
     /// rather than RUN. The Preferences ▸ Shortcuts page holds one while it waits for the user to press
@@ -175,7 +178,15 @@ public sealed class ShortcutManager
                 _onUnavailable?.Invoke(b.Command);
             return false;
         }
-        LastInvocation = _dispatcher.InvokeAsync(b.Command);
+        Dispatching = chord;
+        try
+        {
+            LastInvocation = _dispatcher.InvokeAsync(b.Command);
+        }
+        finally
+        {
+            Dispatching = null;
+        }
         DispatchCount++;
         return true;
     }

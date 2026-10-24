@@ -13,7 +13,8 @@ public sealed class QuickMaskToggle(
     Func<QuickMaskSettings> getSettings,
     Func<bool> strokeInFlight,
     Action<string> report,
-    Func<bool>? canToggle = null
+    Func<bool>? canToggle = null,
+    TimeProvider? time = null
 )
 {
     private bool _toggling;
@@ -66,6 +67,34 @@ public sealed class QuickMaskToggle(
             _toggling = false;
         }
         NotifyChanged();
+    }
+
+    // Longer than any keyboard's auto-repeat delay (Windows allows up to one second), so a held key's first
+    // repeat still reads as a repeat.
+    private static readonly TimeSpan RepeatWindow = TimeSpan.FromMilliseconds(1200);
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
+    private int? _heldKey;
+    private long _heldAt;
+
+    /// <summary>
+    /// The Q chord. A held key repeats its chord, and only the press that starts a hold toggles (D139). The hold
+    /// ends when the key comes up on the canvas, or once no repeat has arrived for longer than a keyboard's repeat
+    /// delay, in case the key came up somewhere the canvas could not hear it.
+    /// </summary>
+    public Task ChordAsync(int keyCode)
+    {
+        long now = _time.GetTimestamp();
+        bool repeat = _heldKey == keyCode && _time.GetElapsedTime(_heldAt, now) < RepeatWindow;
+        _heldKey = keyCode;
+        _heldAt = now;
+        return repeat ? Task.CompletedTask : ToggleAsync();
+    }
+
+    /// <summary>A key came up on the canvas; a hold of the chord's key ends with it.</summary>
+    public void ChordReleased(int keyCode)
+    {
+        if (_heldKey == keyCode)
+            _heldKey = null;
     }
 
     /// <summary>Leaves Quick Mask, keeping the selection it edited, and completes with whether it is off.</summary>

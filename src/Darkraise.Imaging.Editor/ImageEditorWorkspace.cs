@@ -1116,6 +1116,9 @@ public sealed class ImageEditorWorkspace : IDisposable
             tools.Attach();
             undo.Push(tools.Dispose);
 
+            // Assigned once the shortcut manager exists below; Q's handler asks it whether a key started it.
+            ShortcutManager? chordSource = null;
+
             // FR-SEL-08's Q (v0.34 D95): a mode of the active document rather than a rail tool, so the shell, not
             // ToolManager, owns its chord and its menu row.
             if (features.HasFlag(EditorFeatures.QuickMask))
@@ -1128,7 +1131,13 @@ public sealed class ImageEditorWorkspace : IDisposable
                     () => developSessions?.IsDeveloping(documents.Active) != true && !(liveTransform?.IsActive ?? false)
                 );
                 quickMaskToggle = quickMask;
-                commands.Register(CommandId.ToolQuickMask, quickMask.ToggleAsync, () => quickMask.CanToggle);
+                commands.Register(
+                    CommandId.ToolQuickMask,
+                    () => chordSource?.Dispatching is { } chord ? quickMask.ChordAsync(chord.KeyCode) : quickMask.ToggleAsync(),
+                    () => quickMask.CanToggle
+                );
+                canvas.KeyReleased += quickMask.ChordReleased;
+                undo.Push(() => canvas.KeyReleased -= quickMask.ChordReleased);
             }
 
             // The six ids below were bound in ShortcutTable and MenuBarBuilder from the moment the shell
@@ -1871,6 +1880,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 id => EditorFeatureMap.IsEnabled(id, features),
                 () => TextInputFocus.ConsumesTypedCharacters(host.FocusedControl())
             );
+            chordSource = shortcuts;
 
             // A rebind takes effect NOW rather than at the next launch. The editor reports a conflict by
             // naming the command that currently holds a chord, and a warning about a map that is not the one
