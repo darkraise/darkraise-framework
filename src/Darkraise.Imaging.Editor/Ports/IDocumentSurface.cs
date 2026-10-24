@@ -167,6 +167,15 @@ public interface IDocumentSurface
     /// </summary>
     Task<IDocumentDevelopPort> BeginDevelopAsync(CancellationToken ct = default);
 
+    /// <summary>Whether the bottom layer was painted since Develop last captured or committed it. False by default.</summary>
+    bool BaseLayerChangedSinceDevelop => false;
+
+    /// <summary>
+    /// Opens a develop session that starts again from the bottom layer as it is now, with default settings and no
+    /// raw link. Defaults to an ordinary open.
+    /// </summary>
+    Task<IDocumentDevelopPort> BeginDevelopFromCurrentAsync(CancellationToken ct = default) => BeginDevelopAsync(ct);
+
     IFrameSource CreateFrameSource(in ViewportSpec spec);
 
     /// <summary>
