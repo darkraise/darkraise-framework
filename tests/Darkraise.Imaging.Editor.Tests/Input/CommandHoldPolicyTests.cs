@@ -44,6 +44,8 @@ public sealed class CommandHoldPolicyTests
     [InlineData(CommandId.ToolBrush, CommandClass.Edit)]
     [InlineData(CommandId.NewAdjustmentCurves, CommandClass.Edit)]
     [InlineData(CommandId.Copy, CommandClass.Edit)]
+    [InlineData(CommandId.FeatherSelection, CommandClass.Edit)]
+    [InlineData(CommandId.SmoothSelection, CommandClass.Edit)]
     public void TheClasses_FollowTheSpecsTable(CommandId id, CommandClass expected)
     {
         Assert.Equal(expected, CommandHoldPolicy.ClassOf(id));
@@ -97,6 +99,7 @@ public sealed class CommandHoldPolicyTests
     [InlineData(CommandId.CloseDocument, DocumentHold.NoDocument, HoldVerdict.Refuse)]
     [InlineData(CommandId.Open, DocumentHold.Transform, HoldVerdict.Allow)]
     [InlineData(CommandId.CloseDocument, DocumentHold.Develop, HoldVerdict.Allow)]
+    [InlineData(CommandId.ExpandSelection, DocumentHold.Text, HoldVerdict.Refuse)]
     public void TheVerdicts_FollowTheSpecsTable(CommandId id, DocumentHold hold, HoldVerdict expected)
     {
         Assert.Equal(expected, CommandHoldPolicy.Verdict(id, hold));
