@@ -806,15 +806,17 @@ public sealed class DevelopPanelViewModel : ObservableObject
     /// <summary>Leaves crop mode keeping the frame (Enter, R, the toggle). A frame moved in this crop
     /// mode is snapped to whole pixels; an untouched one keeps its edges, so entering and leaving does
     /// not nudge a crop the editor made.</summary>
-    public void ApplyCrop() =>
-        AsOneGesture(() =>
-        {
-            var frame = _crop == _cropAtModeStart ? _crop.Frame : CropFrameMath.SnapInward(_crop.Frame);
-            _cropAtModeStart = null;
-            _straightening = false;
-            Raise(nameof(Straightening));
-            PostCrop(_crop with { Frame = frame }, false);
-        });
+    public void ApplyCrop()
+    {
+        EndGesture();
+        var frame = _crop == _cropAtModeStart ? _crop.Frame : CropFrameMath.SnapInward(_crop.Frame);
+        _cropAtModeStart = null;
+        _straightening = false;
+        Raise(nameof(Straightening));
+        PostCrop(_crop with { Frame = frame }, false);
+        // Leaving crop mode is never recorded (spec §3.4), so its snap joins the step that moved the frame.
+        _gestureStart = null;
+    }
 
     /// <summary>Esc: the frame and angle from when crop mode opened.</summary>
     public void CancelCrop() =>
