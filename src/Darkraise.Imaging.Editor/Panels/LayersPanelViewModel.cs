@@ -518,6 +518,9 @@ public sealed class LayersPanelViewModel : ObservableObject, IDisposable
     /// </summary>
     public void SelectNextAddedLayers() => _selectNextAdded = true;
 
+    /// <summary>Takes back <see cref="SelectNextAddedLayers"/> when the command it was armed for added nothing.</summary>
+    public void ForgetNextAddedLayers() => _selectNextAdded = false;
+
     // A refused command adds no rows, and an armed flag would hand the selection to whatever rows the next
     // unrelated change brings in.
     private CommandResult DisarmUnlessSucceeded(CommandResult result)

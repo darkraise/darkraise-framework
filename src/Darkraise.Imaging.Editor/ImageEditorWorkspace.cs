@@ -1083,7 +1083,8 @@ public sealed class ImageEditorWorkspace : IDisposable
                         new LengthUnits(
                             host.Settings.Current.View.RulerUnits,
                             documents.Active?.Surface.Ppi ?? LengthUnits.DefaultPpi
-                        )
+                        ),
+                    ForgetNextAddedLayers: () => layersModel?.ForgetNextAddedLayers()
                 ),
                 message => postToUi(() => editorStatus.Say(message)),
                 // FR-UI-17's recent colours, completed here. The settle point is a COMMITTED stroke, which

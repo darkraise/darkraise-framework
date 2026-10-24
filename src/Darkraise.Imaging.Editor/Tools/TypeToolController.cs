@@ -476,11 +476,15 @@ public sealed class TypeToolController : IToolController, IDisposable
 
         if (commitIfInked && session.HasInk)
         {
+            Action? forget = null;
             // A new text layer is selected once it arrives (v0.32, B7); an edit of an existing one
             // leaves the selection where it was.
             if (_sessionAddsLayer)
+            {
                 _context?.SelectNextAddedLayers?.Invoke();
-            var commit = CommitAsync(session);
+                forget = _context?.ForgetNextAddedLayers;
+            }
+            var commit = CommitAsync(session, forget);
             _pendingCommit = commit;
             return commit;
         }
@@ -489,18 +493,20 @@ public sealed class TypeToolController : IToolController, IDisposable
         return Task.FromResult(true);
     }
 
-    private async Task<bool> CommitAsync(ITextEditHandle session)
+    private async Task<bool> CommitAsync(ITextEditHandle session, Action? forget)
     {
         try
         {
             var result = await session.CommitAsync().ConfigureAwait(true);
             if (result.Failure is not { } failure)
                 return true;
+            forget?.Invoke();
             _report?.Invoke(failure.Message);
             return false;
         }
         catch (Exception ex)
         {
+            forget?.Invoke();
             _report?.Invoke(ex.Message);
             return false;
         }

@@ -55,7 +55,7 @@ public sealed class TypeToolControllerTests
         TextOptionsViewModel Strip
     );
 
-    private static Harness New(LayerId? target = null, Action? selectNextAddedLayers = null)
+    private static Harness New(LayerId? target = null, Action? selectNextAddedLayers = null, Action? forgetNextAddedLayers = null)
     {
         var port = new FakeDocumentTextPort();
         var hits = new FakeTransformPort();
@@ -71,7 +71,8 @@ public sealed class TypeToolControllerTests
                 () => target,
                 GetTransform: () => hits,
                 GetText: () => port,
-                SelectNextAddedLayers: selectNextAddedLayers
+                SelectNextAddedLayers: selectNextAddedLayers,
+                ForgetNextAddedLayers: forgetNextAddedLayers
             )
         );
         return new Harness(tool, port, reports, hits, strip);
@@ -903,5 +904,35 @@ public sealed class TypeToolControllerTests
         Assert.False(await h.Tool.CommitLiveAsync());
 
         Assert.Contains("The text layer could not be added.", h.Reports);
+    }
+
+    [Fact]
+    public async Task AFailedCommit_SaysWhy_AndDisarmsTheNewLayerSelection()
+    {
+        int armed = 0,
+            forgotten = 0;
+        var h = New(selectNextAddedLayers: () => armed++, forgetNextAddedLayers: () => forgotten++);
+        Click(h.Tool, 40, 60);
+        h.Tool.HandleChar('x');
+        h.Port.LastHandle!.CommitRefusal = "The text layer could not be added.";
+
+        Assert.False(await h.Tool.CommitLiveAsync());
+
+        Assert.Equal(1, armed);
+        Assert.Equal(1, forgotten);
+        Assert.Contains("The text layer could not be added.", h.Reports);
+    }
+
+    [Fact]
+    public async Task ASuccessfulCommit_LeavesTheNewLayerSelectionArmed()
+    {
+        int forgotten = 0;
+        var h = New(selectNextAddedLayers: () => { }, forgetNextAddedLayers: () => forgotten++);
+        Click(h.Tool, 40, 60);
+        h.Tool.HandleChar('x');
+
+        Assert.True(await h.Tool.CommitLiveAsync());
+
+        Assert.Equal(0, forgotten);
     }
 }
