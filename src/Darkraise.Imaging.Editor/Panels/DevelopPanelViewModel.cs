@@ -82,10 +82,18 @@ public sealed class DevelopPanelViewModel : ObservableObject
     /// <param name="ui">The panel's per-document choices (HSL mode, curve channel), or null for a
     /// fresh set.</param>
     /// <param name="port">The open develop session the panel previews through.</param>
-    public DevelopPanelViewModel(IDocumentDevelopPort port, Action<Exception>? onFault = null, DevelopPanelUiState? ui = null)
+    /// <param name="undo">Develop's undo for this session (D137); the coordinator passes the document session's own. Null gives
+    /// the panel one of its own, for a panel built without a coordinator.</param>
+    public DevelopPanelViewModel(
+        IDocumentDevelopPort port,
+        Action<Exception>? onFault = null,
+        DevelopPanelUiState? ui = null,
+        DevelopUndoStack? undo = null
+    )
     {
         ArgumentNullException.ThrowIfNull(port);
         _port = port;
+        _undo = undo ?? new DevelopUndoStack();
         _onFault = onFault;
         _ui = ui ?? new DevelopPanelUiState();
         _current = port.Current;
@@ -114,6 +122,9 @@ public sealed class DevelopPanelViewModel : ObservableObject
                 nameof(SelectedCameraProfile)
             );
         }
+
+        // The default profile a first entry picks is where the session starts, not a step to undo.
+        _gestureStart = null;
     }
 
     /// <summary>Whether this document has a camera to name illuminants for. Presets are camera-referred,
@@ -142,27 +153,29 @@ public sealed class DevelopPanelViewModel : ObservableObject
     {
         get => _current.CameraProfileId is { Length: > 0 } id ? _cameraProfiles.FirstOrDefault(p => p.ContentHash == id) : null;
         set =>
-            Apply(
-                _current with
-                {
-                    CameraProfileId = value?.ContentHash,
-                    // The missing-profile placeholder keeps whatever length is already stored rather
-                    // than taking value.Length: its own Length is coerced to 0 (there is nothing real
-                    // to report), and CameraProfileStore.Candidates filters on an EXACT length match,
-                    // so persisting that 0 would permanently strand an identity a stored null would
-                    // still have found by searching the whole pool. Anything else takes value's own
-                    // Length, the real, freshly-resolved one.
-                    //
-                    // ⚠ The test is WHAT THE ROW IS, never whether the identity changed. An empty Path
-                    // is exactly what makes a row the placeholder -- CameraProfileStore indexes every
-                    // real entry with its file's full name, and EngineAdapters.CameraProfilesFor is
-                    // the only producer of an empty one. Keying this on identity-equality instead left
-                    // the corruption two clicks away: the picker prepends "Embedded matrix", so
-                    // choosing that and then the placeholder again arrives here as a CHANGED identity
-                    // and took the coerced 0.
-                    CameraProfileBytes = value is { Path.Length: 0 } ? _current.CameraProfileBytes : value?.Length,
-                },
-                nameof(SelectedCameraProfile)
+            AsOneGesture(() =>
+                Apply(
+                    _current with
+                    {
+                        CameraProfileId = value?.ContentHash,
+                        // The missing-profile placeholder keeps whatever length is already stored rather
+                        // than taking value.Length: its own Length is coerced to 0 (there is nothing real
+                        // to report), and CameraProfileStore.Candidates filters on an EXACT length match,
+                        // so persisting that 0 would permanently strand an identity a stored null would
+                        // still have found by searching the whole pool. Anything else takes value's own
+                        // Length, the real, freshly-resolved one.
+                        //
+                        // ⚠ The test is WHAT THE ROW IS, never whether the identity changed. An empty Path
+                        // is exactly what makes a row the placeholder -- CameraProfileStore indexes every
+                        // real entry with its file's full name, and EngineAdapters.CameraProfilesFor is
+                        // the only producer of an empty one. Keying this on identity-equality instead left
+                        // the corruption two clicks away: the picker prepends "Embedded matrix", so
+                        // choosing that and then the placeholder again arrives here as a CHANGED identity
+                        // and took the coerced 0.
+                        CameraProfileBytes = value is { Path.Length: 0 } ? _current.CameraProfileBytes : value?.Length,
+                    },
+                    nameof(SelectedCameraProfile)
+                )
             );
     }
 
@@ -189,7 +202,7 @@ public sealed class DevelopPanelViewModel : ObservableObject
                     {
                         Mode = value,
                     };
-            Apply(_current with { WhiteBalance = wb }, nameof(WhiteBalanceMode));
+            AsOneGesture(() => Apply(_current with { WhiteBalance = wb }, nameof(WhiteBalanceMode)));
         }
     }
 
@@ -381,18 +394,20 @@ public sealed class DevelopPanelViewModel : ObservableObject
     /// control rolls its model back on Escape without raising Edited, so without this the preview would
     /// keep the abandoned drag.</summary>
     public void OnCurveEdited() =>
-        Apply(
-            _current with
-            {
-                ToneCurve = _current.ToneCurve with
+        AsOneGesture(() =>
+            Apply(
+                _current with
                 {
-                    Composite = ToDevelop(Curves.Composite),
-                    Red = ToDevelop(Curves.Red),
-                    Green = ToDevelop(Curves.Green),
-                    Blue = ToDevelop(Curves.Blue),
+                    ToneCurve = _current.ToneCurve with
+                    {
+                        Composite = ToDevelop(Curves.Composite),
+                        Red = ToDevelop(Curves.Red),
+                        Green = ToDevelop(Curves.Green),
+                        Blue = ToDevelop(Curves.Blue),
+                    },
                 },
-            },
-            nameof(Curves)
+                nameof(Curves)
+            )
         );
 
     public double CurveHighlights
@@ -500,10 +515,13 @@ public sealed class DevelopPanelViewModel : ObservableObject
             CameraProfileId = _autoSelectedCameraProfile?.ContentHash,
             CameraProfileBytes = _autoSelectedCameraProfile?.Length,
         };
-        if (!Post(target))
-            return;
-        LoadCurves();
-        RaiseAll();
+        AsOneGesture(() =>
+        {
+            if (!Post(target))
+                return;
+            LoadCurves();
+            RaiseAll();
+        });
     }
 
     /// <summary>The parameters this session actually holds — what a preview must be restored TO.
@@ -519,12 +537,19 @@ public sealed class DevelopPanelViewModel : ObservableObject
     public Task<ThumbnailBitmap?> RenderThumbnailAsync(DevelopParameters parameters, int maxSize, CancellationToken ct) =>
         _port.RenderThumbnailAsync(parameters, maxSize, ct);
 
-    /// <summary>One-deep slot holding what to put back if the last <see cref="Adopt"/> is undone
-    /// (decision D49). One level, not a stack: FR-DEV-04 asks that applying be one undo step, not that
-    /// the session grow a parameter history — that is FR-DEV-02-era work.</summary>
-    private DevelopParameters? _beforeApplied;
+    private readonly DevelopUndoStack _undo;
 
-    public bool CanRestoreApplied => _beforeApplied is not null;
+    // The value the gesture in progress started from; null between gestures. A scrub's intermediate values are never
+    // recorded: only this start is, when the gesture ends having changed something (spec §3.4).
+    private DevelopUndoEntry? _gestureStart;
+
+    private DevelopUndoEntry CurrentEntry => new(_current, _crop);
+
+    /// <summary>True when Develop's undo has a step to take; what the shell's Undo predicate asks inside Develop.</summary>
+    public bool CanRestoreApplied => _undo.CanUndo;
+
+    /// <summary>True when Develop's redo has a step to take.</summary>
+    public bool CanRedoApplied => _undo.CanRedo;
 
     /// <summary>Posts <paramref name="p"/> without adopting it. Used for hover preview: the session's
     /// own value is untouched, so <see cref="Restore"/> is always exact.</summary>
@@ -541,7 +566,7 @@ public sealed class DevelopPanelViewModel : ObservableObject
     public void Restore() => PostRaw(_current);
 
     /// <summary>Takes <paramref name="p"/> as the session's parameters, posts it ONCE, and moves every
-    /// slider. Records the previous value for <see cref="RestoreApplied"/>.
+    /// slider, as one step of Develop's undo.
     ///
     /// <para><b>Posts unconditionally, unlike every slider setter.</b> Those go through
     /// <see cref="Post"/>, whose equality gate stops a clamped slider held past its end from posting the
@@ -552,45 +577,84 @@ public sealed class DevelopPanelViewModel : ObservableObject
     public void Adopt(DevelopParameters p)
     {
         ArgumentNullException.ThrowIfNull(p);
-        var before = _current;
-        _current = p;
-        LoadCurves();
-        PostRaw(p);
-        _beforeApplied = before;
-        RaiseAll();
-        Raise(nameof(CanRestoreApplied));
+        AsOneGesture(() =>
+        {
+            _current = p;
+            LoadCurves();
+            PostRaw(p);
+            RaiseAll();
+        });
     }
 
-    /// <summary>Undoes the last <see cref="Adopt"/>, once. False when there is nothing to undo, which
-    /// is what lets the Undo command fall through to layer history.
-    ///
-    /// <para><b>Posts unconditionally, for the reason <see cref="Adopt"/> gives.</b> Applying a preset
-    /// whose result EQUALS the session records that identical record as the undo target, so the equality
-    /// gate in <see cref="Post"/> would put nothing on the canvas — and what stays there is a hover
-    /// preview, a picture the session does not hold, now indistinguishable from the person's own.</para>
+    /// <summary>
+    /// Develop's undo (D137): ends the gesture in progress, then puts back the value the last one started from, through the
+    /// path a gesture posts on, keeping crop mode and the preview as they are. False with nothing to undo, which is when the
+    /// shell says so.
     /// </summary>
     public bool RestoreApplied()
     {
-        if (_beforeApplied is not { } before)
+        EndGesture();
+        if (_undo.Undo(CurrentEntry) is not { } previous)
             return false;
-        _beforeApplied = null;
-        _current = before;
+        Put(previous);
+        return true;
+    }
+
+    /// <summary>Develop's redo: the step <see cref="RestoreApplied"/> last took back. False with nothing to redo.</summary>
+    public bool RedoApplied()
+    {
+        EndGesture();
+        if (_undo.Redo(CurrentEntry) is not { } next)
+            return false;
+        Put(next);
+        return true;
+    }
+
+    /// <summary>
+    /// Ends the gesture in progress, recording the value it started from when it changed anything. A slider's release, a
+    /// typed value, an arrow key and a crop frame's release call it; every discrete change calls it for itself.
+    /// </summary>
+    public void EndGesture()
+    {
+        if (_gestureStart is not { } start)
+            return;
+        _gestureStart = null;
+        if (start == CurrentEntry)
+            return;
+        _undo.Push(start);
+        Raise(nameof(CanRestoreApplied));
+        Raise(nameof(CanRedoApplied));
+    }
+
+    private void OpenGesture() => _gestureStart ??= CurrentEntry;
+
+    private void AsOneGesture(Action change)
+    {
+        EndGesture();
+        OpenGesture();
+        change();
+        EndGesture();
+    }
+
+    // Posts without the equality gate, for the reason Adopt gives, and opens no gesture: an undo is not an edit.
+    private void Put(DevelopUndoEntry entry)
+    {
+        _current = entry.Parameters;
         LoadCurves();
-        PostRaw(before);
+        PostRaw(entry.Parameters);
+        if (entry.Crop is { } crop && crop != _crop)
+            PostCrop(crop, _cropMode);
+        _gestureStart = null;
         RaiseAll();
         Raise(nameof(CanRestoreApplied));
-        return true;
+        Raise(nameof(CanRedoApplied));
     }
 
     /// <summary>Whether <paramref name="section"/> renders (spec §6.5, §7.2). Read from the session's own
     /// record, so a preset, a restore or a reset that moves it is reflected.</summary>
     public bool IsSectionEnabled(DevelopSections section) => (_current.DisabledSections & section) == 0;
 
-    /// <summary>
-    /// Switches a section on or off, keeping its values. Through <see cref="Adopt"/>, because Develop has no
-    /// parameter history and the one-deep restore slot is its only undo: one Ctrl+Z puts the switch back,
-    /// and a preset's pending restore is displaced, as applying another preset displaces it.
-    /// </summary>
+    /// <summary>Switches a section on or off, keeping its values, as one step of Develop's undo (through <see cref="Adopt"/>).</summary>
     public void SetSectionEnabled(DevelopSections section, bool enabled)
     {
         var next = enabled ? _current.DisabledSections & ~section : _current.DisabledSections | section;
@@ -677,29 +741,31 @@ public sealed class DevelopPanelViewModel : ObservableObject
     public CropAspect CropAspect
     {
         get => _ui.CropAspect;
-        set
-        {
-            if (value == CropAspect.Custom)
-                _ui.CustomRatio = _crop.Frame.Width / _crop.Frame.Height;
-            _ui.CropAspect = value;
-            Raise();
-            Raise(nameof(CropRatio));
-            // Spec §3.5: editing Aspect enters crop mode, locked or not.
-            if (!FitToRatio())
-                CropMode = true;
-        }
+        set =>
+            AsOneGesture(() =>
+            {
+                if (value == CropAspect.Custom)
+                    _ui.CustomRatio = _crop.Frame.Width / _crop.Frame.Height;
+                _ui.CropAspect = value;
+                Raise(nameof(CropAspect));
+                Raise(nameof(CropRatio));
+                // Spec §3.5: editing Aspect enters crop mode, locked or not.
+                if (!FitToRatio())
+                    CropMode = true;
+            });
     }
 
     public bool CropAspectLocked
     {
         get => _ui.CropAspectLocked;
-        set
-        {
-            _ui.CropAspectLocked = value;
-            Raise();
-            Raise(nameof(CropRatio));
-            FitToRatio();
-        }
+        set =>
+            AsOneGesture(() =>
+            {
+                _ui.CropAspectLocked = value;
+                Raise(nameof(CropAspectLocked));
+                Raise(nameof(CropRatio));
+                FitToRatio();
+            });
     }
 
     /// <summary>The locked width-over-height, or null when the aspect is free.</summary>
@@ -722,12 +788,13 @@ public sealed class DevelopPanelViewModel : ObservableObject
         }
     }
 
-    public void SwapCropAspect()
-    {
-        _ui.CropPortrait = !_ui.CropPortrait;
-        Raise(nameof(CropRatio));
-        FitToRatio();
-    }
+    public void SwapCropAspect() =>
+        AsOneGesture(() =>
+        {
+            _ui.CropPortrait = !_ui.CropPortrait;
+            Raise(nameof(CropRatio));
+            FitToRatio();
+        });
 
     /// <summary>A frame and angle from the crop controller, already kept inside the photograph.</summary>
     public void SetCrop(double angle, RectD frame)
@@ -739,31 +806,34 @@ public sealed class DevelopPanelViewModel : ObservableObject
     /// <summary>Leaves crop mode keeping the frame (Enter, R, the toggle). A frame moved in this crop
     /// mode is snapped to whole pixels; an untouched one keeps its edges, so entering and leaving does
     /// not nudge a crop the editor made.</summary>
-    public void ApplyCrop()
-    {
-        var frame = _crop == _cropAtModeStart ? _crop.Frame : CropFrameMath.SnapInward(_crop.Frame);
-        _cropAtModeStart = null;
-        _straightening = false;
-        Raise(nameof(Straightening));
-        PostCrop(_crop with { Frame = frame }, false);
-    }
+    public void ApplyCrop() =>
+        AsOneGesture(() =>
+        {
+            var frame = _crop == _cropAtModeStart ? _crop.Frame : CropFrameMath.SnapInward(_crop.Frame);
+            _cropAtModeStart = null;
+            _straightening = false;
+            Raise(nameof(Straightening));
+            PostCrop(_crop with { Frame = frame }, false);
+        });
 
     /// <summary>Esc: the frame and angle from when crop mode opened.</summary>
-    public void CancelCrop()
-    {
-        var back = _cropAtModeStart ?? _crop;
-        _cropAtModeStart = null;
-        _straightening = false;
-        Raise(nameof(Straightening));
-        PostCrop(back, false);
-    }
+    public void CancelCrop() =>
+        AsOneGesture(() =>
+        {
+            var back = _cropAtModeStart ?? _crop;
+            _cropAtModeStart = null;
+            _straightening = false;
+            Raise(nameof(Straightening));
+            PostCrop(back, false);
+        });
 
-    public void ResetCrop()
-    {
-        _cropAtModeStart ??= _crop;
-        var whole = CropFrameMath.Whole(OrientedSize);
-        PostCrop(new DevelopCrop(0, CropRatio is { } r ? CropFrameMath.WithRatio(whole, r) : whole), _cropMode);
-    }
+    public void ResetCrop() =>
+        AsOneGesture(() =>
+        {
+            _cropAtModeStart ??= _crop;
+            var whole = CropFrameMath.Whole(OrientedSize);
+            PostCrop(new DevelopCrop(0, CropRatio is { } r ? CropFrameMath.WithRatio(whole, r) : whole), _cropMode);
+        });
 
     private bool FitToRatio()
     {
@@ -782,6 +852,7 @@ public sealed class DevelopPanelViewModel : ObservableObject
 
     private void PostCrop(DevelopCrop crop, bool cropMode)
     {
+        OpenGesture();
         bool modeChanged = cropMode != _cropMode;
         _crop = crop;
         _cropMode = cropMode;
@@ -980,14 +1051,8 @@ public sealed class DevelopPanelViewModel : ObservableObject
     {
         if (next == _current)
             return false;
+        OpenGesture();
         _current = next;
-        // v0.32, D76: the preset's undo slot only lives until the next develop change, so Undo can never
-        // throw away work done after the preset.
-        if (_beforeApplied is not null)
-        {
-            _beforeApplied = null;
-            Raise(nameof(CanRestoreApplied));
-        }
         // Still fire-and-forget: this is a property setter on the UI thread and must not wait on a
         // frame. Only the FAULT is routed -- the engine mailbox is what makes waiting unnecessary,
         // and silence is what made a failed preview indistinguishable from a slider that did nothing.
