@@ -107,6 +107,7 @@ public sealed class DevelopCropController(DevelopPanelViewModel model, Func<Canv
             double angle = CropFrameMath.LevelAngle(_start.AngleDegrees, _anchor, e.Document);
             model.SetCrop(angle, CropFrameMath.ShrinkToFit(model.OrientedSize, angle, _start.Frame));
             model.Straightening = false;
+            model.EndGesture();
             return;
         }
         // A click that moved nothing still brings a frame hanging outside the photograph in.
@@ -115,6 +116,8 @@ public sealed class DevelopCropController(DevelopPanelViewModel model, Func<Canv
                 model.Crop.AngleDegrees,
                 CropFrameMath.SnapInward(CropFrameMath.ShrinkToFit(model.OrientedSize, model.Crop.AngleDegrees, model.Crop.Frame))
             );
+        // The release is the end of one step of Develop's undo (spec §3.4).
+        model.EndGesture();
     }
 
     public string HintFor(KeyModifiers modifiers) => ToolHints.For(Id, modifiers);

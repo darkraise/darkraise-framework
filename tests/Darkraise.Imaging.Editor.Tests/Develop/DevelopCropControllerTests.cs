@@ -210,4 +210,20 @@ public sealed class DevelopCropControllerTests
             l => l.X1 == (float)from.X && l.Y1 == (float)from.Y && l.X2 == (float)to.X && l.Y2 == (float)to.Y
         );
     }
+
+    [Fact]
+    public void A13_A37_EachFrameReleaseIsOneUndoStep_AndUndoKeepsCropMode()
+    {
+        var (tool, model, _) = Open();
+        model.EndGesture();
+        Drag(tool, new PointD(300, 300), new PointD(320, 290));
+        var afterFirst = model.Crop;
+        Drag(tool, new PointD(320, 290), new PointD(340, 280));
+        Assert.NotEqual(afterFirst, model.Crop);
+
+        Assert.True(model.RestoreApplied());
+
+        Assert.Equal(afterFirst, model.Crop);
+        Assert.True(model.CropMode);
+    }
 }

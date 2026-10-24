@@ -1043,7 +1043,13 @@ public static class DevelopPanelView
                 double landed = field.Get(_model);
                 if (landed != value)
                     slider.Value = landed;
+                // A typed value or an arrow key is a whole gesture; a drag is one until its release.
+                if (!slider.IsPressed)
+                    _model.EndGesture();
             }
+
+            void OnDragEnded(double _) => _model.EndGesture();
+            void OnDragCancelled() => _model.EndGesture();
 
             // Built before OnChanged subscribes, so the row's own slider-to-field sync runs first. The other
             // way round, a clamp written back inside OnChanged is followed by that sync with the stale value,
@@ -1051,6 +1057,13 @@ public static class DevelopPanelView
             var row = ControlRow.ForSliderWithPlainValue(field.Label, slider, field.Format);
             slider.ValueChanged += OnChanged;
             _unsubscribe.Add(() => slider.ValueChanged -= OnChanged);
+            slider.DragCompleted += OnDragEnded;
+            slider.DragCancelled += OnDragCancelled;
+            _unsubscribe.Add(() =>
+            {
+                slider.DragCompleted -= OnDragEnded;
+                slider.DragCancelled -= OnDragCancelled;
+            });
             _sliders.Add((field, slider));
             if (field.Preview != SharpeningPreview.None)
             {

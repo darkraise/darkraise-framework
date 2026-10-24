@@ -853,4 +853,20 @@ public sealed class DevelopPanelViewTests
             Darkraise.Win32UI.Theming.ThemeManager.SetTheme(Darkraise.Win32UI.Theming.AppTheme.Dark);
         }
     }
+
+    /// <summary>D137: a typed value or an arrow key is a whole gesture, so it is one undo step at once.</summary>
+    [Fact]
+    public void ANudgedSlider_IsOneStepOfDevelopsUndo()
+    {
+        var host = new Panel();
+        var model = new DevelopPanelViewModel(new FakeDevelopPort());
+        using var attachment = DevelopPanelView.Attach(host, model, NoPresets(model), NoCollapse, NoCollapseStore);
+
+        DevelopPanelView.SliderForTest(host, "Contrast").Value = 20;
+        Assert.True(model.CanRestoreApplied);
+        DevelopPanelView.SliderForTest(host, "Contrast").Value = 30;
+
+        Assert.True(model.RestoreApplied());
+        Assert.Equal(20, model.Contrast);
+    }
 }
