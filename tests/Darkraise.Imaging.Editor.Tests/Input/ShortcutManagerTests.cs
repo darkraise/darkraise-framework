@@ -312,4 +312,26 @@ public sealed class ShortcutManagerTests
 
         Assert.Equal([CommandId.Undo], unavailable);
     }
+
+    [Fact]
+    public void AHandlerSeesTheChordThatStartedIt_AndAMenuRowSeesNone()
+    {
+        var d = new CommandDispatcher();
+        ShortcutManager? mgr = null;
+        var seen = new List<KeyChord?>();
+        d.Register(
+            CommandId.ToolQuickMask,
+            () =>
+            {
+                seen.Add(mgr!.Dispatching);
+                return Task.CompletedTask;
+            }
+        );
+        mgr = new ShortcutManager(d, () => false);
+
+        Assert.True(mgr.Process(KeyChord.Parse("Q")));
+        _ = d.InvokeAsync(CommandId.ToolQuickMask);
+
+        Assert.Equal(new KeyChord?[] { KeyChord.Parse("Q"), null }, seen);
+    }
 }
