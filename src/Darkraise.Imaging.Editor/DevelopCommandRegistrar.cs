@@ -65,6 +65,8 @@ public sealed class DevelopCommandRegistrar(
     Func<EditorDocument, CancellationToken, Task<bool>>? confirmLeave = null
 )
 {
+    private bool _askingToLeave;
+
     /// <summary>
     /// Every id this type brings to life. The test that walks it is what turns "we meant to register
     /// these" into "these are registered".
@@ -114,12 +116,23 @@ public sealed class DevelopCommandRegistrar(
                 // CommandDispatcher.InvokeAsync re-checks it before calling in.
                 if (getActiveWorkspace() is not { } workspace)
                     return;
-                if (
-                    mode == DocumentViewMode.Layers
-                    && confirmLeave is not null
-                    && !await confirmLeave(workspace, CancellationToken.None).ConfigureAwait(true)
-                )
-                    return;
+                if (mode == DocumentViewMode.Layers && confirmLeave is not null)
+                {
+                    if (_askingToLeave)
+                        return;
+                    _askingToLeave = true;
+                    bool leave;
+                    try
+                    {
+                        leave = await confirmLeave(workspace, CancellationToken.None).ConfigureAwait(true);
+                    }
+                    finally
+                    {
+                        _askingToLeave = false;
+                    }
+                    if (!leave)
+                        return;
+                }
                 workspace.ViewMode = mode;
             },
             HasDocument
