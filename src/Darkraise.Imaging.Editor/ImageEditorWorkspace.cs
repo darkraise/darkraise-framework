@@ -1365,7 +1365,12 @@ public sealed class ImageEditorWorkspace : IDisposable
                     coordinator.ToggleCropMode,
                     settleCompareCapture: coordinator.SettleCompareCaptureAsync,
                     confirmLeave: coordinator.ConfirmLeaveAsync,
-                    prepareEnter: document => TryReleaseHoldAsync(document)
+                    prepareEnter: async document =>
+                        await TryReleaseHoldAsync(document).ConfigureAwait(true)
+                        && (
+                            quickMaskToggle is not { IsOn: true } quickMaskOn
+                            || await quickMaskOn.TurnOffAsync().ConfigureAwait(true)
+                        )
                 );
                 developCommands.Attach();
                 undo.Push(developCommands.Detach);
