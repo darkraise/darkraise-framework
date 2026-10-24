@@ -336,6 +336,23 @@ public sealed partial class Document : IDisposable
     public bool LastDevelopEntryRecaptured { get; private set; }
 
     /// <summary>
+    /// Whether the bottom layer holds pixels Develop did not put there: neither the capture it develops from nor
+    /// what its last commit wrote — the test a commit applies before it replaces them, asked before a session opens
+    /// so the person can choose. False for a document that has never been developed.
+    /// </summary>
+    public bool BaseLayerChangedSinceDevelop
+    {
+        get
+        {
+            var revision = _revisions.Current;
+            if (revision.Develop is not { } state || revision.FindLayer(state.BaseLayerId) is not RasterLayer baseLayer)
+                return false;
+            var pixels = baseLayer.Surface;
+            return !ReferenceEquals(pixels, state.Source.Pixels) && !ReferenceEquals(pixels, state.CommittedPixels);
+        }
+    }
+
+    /// <summary>
     /// Enters Develop (spec §3.4): the document composites from its develop pipeline instead of its
     /// layer tree until the returned session commits, cancels, or is disposed. The first entry captures
     /// the bottom-most layer's pixels as the pristine <see cref="EmbeddedSource"/> and seeds
@@ -345,7 +362,18 @@ public sealed partial class Document : IDisposable
     /// <exception cref="DevelopSourceUnavailableException">
     /// The bottom layer is not a raster layer, so there are no pristine pixels to develop from.
     /// </exception>
-    public async Task<InteractiveSession<DevelopSessionValue>> BeginDevelopAsync(CancellationToken ct = default)
+    public Task<InteractiveSession<DevelopSessionValue>> BeginDevelopAsync(CancellationToken ct = default) =>
+        BeginDevelopCoreAsync(fromCurrent: false, ct);
+
+    /// <summary>
+    /// Enters Develop from the bottom layer as it is now: a fresh capture with default settings, the earlier
+    /// settings and any raw link dropped, the outcome a reshaped layer gets — chosen here by the person, so
+    /// <see cref="LastDevelopEntryRecaptured"/> stays false.
+    /// </summary>
+    public Task<InteractiveSession<DevelopSessionValue>> BeginDevelopFromCurrentAsync(CancellationToken ct = default) =>
+        BeginDevelopCoreAsync(fromCurrent: true, ct);
+
+    private async Task<InteractiveSession<DevelopSessionValue>> BeginDevelopCoreAsync(bool fromCurrent, CancellationToken ct)
     {
         // The same write gate every other writer takes, taken the same way. The seed below PUBLISHES,
         // and an unguarded publish races a command's own Publish and CloseAsync's drain — whose comment
@@ -360,13 +388,13 @@ public sealed partial class Document : IDisposable
         {
             var revision = _revisions.Current;
             var state = revision.Develop;
-            bool recapture = state is not null && NeedsRecapture(revision, state);
+            bool recapture = state is not null && (fromCurrent || NeedsRecapture(revision, state));
             if (state is null || recapture)
             {
                 state = BuildDevelopState(revision);
                 PublishDevelop(revision, state);
             }
-            LastDevelopEntryRecaptured = recapture;
+            LastDevelopEntryRecaptured = recapture && !fromCurrent;
             var source = state.Source;
             var sourceSize = source.Pixels.Size;
             if (sourceSize.Width <= 0 || sourceSize.Height <= 0)
