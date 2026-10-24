@@ -137,4 +137,32 @@ public sealed class MaskFillTests
         Assert.True(MaskAt(doc, 2, 32) < 32);
         Assert.True(MaskAt(doc, 61, 32) > 223);
     }
+
+    [Fact]
+    public async Task AGradientDrag_OnTheMask_CommitsIntoTheMask_AndLeavesThePixels()
+    {
+        await using var engine = NewEngine();
+        using var doc = MaskedDoc(engine, new SizeI(64, 64));
+        uint before = PixelAt(doc, 32, 32);
+
+        using (
+            var drag = doc.BeginGradient(
+                Id,
+                TwoStops(Black, White),
+                GradientShape.Linear,
+                false,
+                false,
+                1f,
+                PaintTargetKind.LayerMask
+            )
+        )
+        {
+            await drag.DragToAsync(new PointD(0, 32), new PointD(64, 32), Ct);
+            Assert.True((await drag.CommitAsync(Ct)).Succeeded);
+        }
+
+        Assert.True(MaskAt(doc, 2, 32) < 32);
+        Assert.True(MaskAt(doc, 61, 32) > 223);
+        Assert.Equal(before, PixelAt(doc, 32, 32));
+    }
 }
