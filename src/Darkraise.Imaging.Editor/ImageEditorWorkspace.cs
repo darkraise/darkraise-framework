@@ -447,7 +447,8 @@ public sealed class ImageEditorWorkspace : IDisposable
 
             // Doc 04 / spec §4: AddLayerMaskCommand(FromSelection) refuses with no active selection, and this
             // is disabled in that state too, so the refusal is a backstop rather than the primary answer.
-            bool CanAddMaskFromSelection() => CanAddMask() && (documents.Active?.Surface.Selection.HasSelection ?? false);
+            bool CanAddMaskFromSelection() =>
+                CanAddMask() && documents.Active?.Surface.Selection is { HasSelection: true, IsQuickMask: false };
 
             bool HasSelectedMask() => FirstSelectedMaskRow() is { HasMask: true };
 
@@ -1225,7 +1226,10 @@ public sealed class ImageEditorWorkspace : IDisposable
 
             // The command's own reason, after the gate's (spec §3.1's order); the hold reasons are the gate's.
             string? ReasonUnavailable(CommandId id) =>
-                id == CommandId.Cut && documents.Active is { Surface.Selection.HasSelection: false } ? "with nothing selected"
+                (id is CommandId.Crop or CommandId.AddLayerMaskFromSelection)
+                && documents.Active is { Surface.Selection.IsQuickMask: true }
+                    ? "while Quick Mask is on"
+                : id == CommandId.Cut && documents.Active is { Surface.Selection.HasSelection: false } ? "with nothing selected"
                 : layersModel is { SelectedIds.Count: 0 } ? "with no layer selected"
                 : null;
 
