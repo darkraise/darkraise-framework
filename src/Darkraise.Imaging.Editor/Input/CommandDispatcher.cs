@@ -34,6 +34,9 @@ public sealed class CommandDispatcher(
 
     public bool IsRegistered(CommandId id) => _commands.ContainsKey(id);
 
+    /// <summary>Raised as a command's handler, or its redirect, is about to run; never for a refusal.</summary>
+    public event Action<CommandId>? Invoking;
+
     public bool CanExecute(CommandId id)
     {
         if (!_commands.TryGetValue(id, out var c))
@@ -72,6 +75,7 @@ public sealed class CommandDispatcher(
             run = c.Handler;
         try
         {
+            Invoking?.Invoke(id);
             await run().ConfigureAwait(true);
         }
         catch (Exception ex)
