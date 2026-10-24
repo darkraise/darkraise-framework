@@ -762,10 +762,9 @@ public sealed class DevelopPanelViewModelTests
         Assert.False(vm.CanRestoreApplied);
     }
 
-    /// <summary>A switch takes the one-deep slot, so undoing it returns to the state the switch was flipped
-    /// in, which already had the preset; the preset's own restore is gone, as it is after a second preset.</summary>
+    /// <summary>D137: a switch after a preset is a step of its own, undone first; the preset's step is still there after it.</summary>
     [Fact]
-    public void ASwitchDisplacesAPresetsPendingRestore()
+    public void ASwitchAfterAPreset_UndoesFirst_ThenThePreset()
     {
         var port = new FakeDevelopPort();
         var vm = new DevelopPanelViewModel(port);
@@ -776,7 +775,26 @@ public sealed class DevelopPanelViewModelTests
         vm.RestoreApplied();
 
         Assert.Equal(withPreset, vm.Session);
-        Assert.False(vm.RestoreApplied());
+        Assert.True(vm.RestoreApplied());
+        Assert.Equal(DevelopParameters.Defaults, vm.Session);
+    }
+
+    /// <summary>D137: a slider drag of many values is one step of Develop's undo, and redo puts it back.</summary>
+    [Fact]
+    public void A13_ASliderDragOfManyValues_UndoesInOneStep()
+    {
+        var port = new FakeDevelopPort();
+        var vm = new DevelopPanelViewModel(port);
+
+        for (int i = 1; i <= 20; i++)
+            vm.ExposureEv = i / 10.0;
+        vm.EndGesture();
+
+        Assert.True(vm.RestoreApplied());
+        Assert.Equal(0, vm.ExposureEv);
+        Assert.False(vm.CanRestoreApplied);
+        Assert.True(vm.RedoApplied());
+        Assert.Equal(2, vm.ExposureEv);
     }
 
     [Fact]
