@@ -1330,7 +1330,8 @@ public sealed class ImageEditorWorkspace : IDisposable
                     coordinator.ResetActive,
                     coordinator.ToggleCropMode,
                     settleCompareCapture: coordinator.SettleCompareCaptureAsync,
-                    confirmLeave: coordinator.ConfirmLeaveAsync
+                    confirmLeave: coordinator.ConfirmLeaveAsync,
+                    prepareEnter: document => TryReleaseHoldAsync(document)
                 );
                 developCommands.Attach();
                 undo.Push(developCommands.Detach);
@@ -2977,6 +2978,26 @@ public sealed class ImageEditorWorkspace : IDisposable
 
     /// <summary>Cancels a live Free Transform, restoring the committed revision.</summary>
     public void EndLiveTransform() => _freeTransform?.Deactivate();
+
+    /// <summary>
+    /// What a host awaits before it leaves <paramref name="document"/> — a tab switch, a close, a quit, an open —
+    /// and what Image ▸ Develop runs first (spec §3.3): a live text edit or Free Transform on that document is
+    /// committed while it is still the one on screen. False, with the reason on the status line, when the commit
+    /// fails; true at once when nothing holds it. Develop is not released here.
+    /// </summary>
+    public async Task<bool> TryReleaseHoldAsync(EditorDocument document, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ct.ThrowIfCancellationRequested();
+        // Only the document on screen can hold a gesture: a switch abandons the outgoing one's.
+        if (!ReferenceEquals(document, ActiveDocument))
+            return true;
+        if (_freeTransform is { IsActive: true } transform)
+            return await transform.CommitLiveAsync().ConfigureAwait(true);
+        if (Tools.Active is TypeToolController { LiveSession: not null } type)
+            return await type.CommitLiveAsync().ConfigureAwait(true);
+        return true;
+    }
 
     /// <summary>
     /// What a host awaits before closing a document: a running content-aware fill or spot heal releases its

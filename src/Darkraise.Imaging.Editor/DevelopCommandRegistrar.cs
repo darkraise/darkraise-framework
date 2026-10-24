@@ -51,6 +51,10 @@ namespace Darkraise.Imaging.Editor;
 /// the person's compare mode. Null where nothing captures.
 /// </param>
 /// <param name="confirmLeave">Asked before Exit Develop and the Layers switch leave Develop (D133); false keeps the session. Null never asks.</param>
+/// <param name="prepareEnter">
+/// Run before Image ▸ Develop switches the view: releases whatever else holds the document (a live text edit or
+/// transform) and answers whether the switch may go ahead. Null switches at once.
+/// </param>
 public sealed class DevelopCommandRegistrar(
     CommandDispatcher dispatcher,
     Func<EditorDocument?> getActiveWorkspace,
@@ -62,7 +66,8 @@ public sealed class DevelopCommandRegistrar(
     Action resetDevelop,
     Action toggleCrop,
     Func<Task>? settleCompareCapture = null,
-    Func<EditorDocument, CancellationToken, Task<bool>>? confirmLeave = null
+    Func<EditorDocument, CancellationToken, Task<bool>>? confirmLeave = null,
+    Func<EditorDocument, Task<bool>>? prepareEnter = null
 )
 {
     private bool _askingToLeave;
@@ -116,6 +121,12 @@ public sealed class DevelopCommandRegistrar(
                 // CommandDispatcher.InvokeAsync re-checks it before calling in.
                 if (getActiveWorkspace() is not { } workspace)
                     return;
+                if (
+                    mode == DocumentViewMode.Develop
+                    && prepareEnter is not null
+                    && !await prepareEnter(workspace).ConfigureAwait(true)
+                )
+                    return;
                 if (mode == DocumentViewMode.Layers && confirmLeave is not null)
                 {
                     if (_askingToLeave)
@@ -133,7 +144,10 @@ public sealed class DevelopCommandRegistrar(
                     if (!leave)
                         return;
                 }
-                workspace.ViewMode = mode;
+                // Both questions await; a tab switch in that time means the document asked about is no
+                // longer the one in front.
+                if (ReferenceEquals(getActiveWorkspace(), workspace))
+                    workspace.ViewMode = mode;
             },
             HasDocument
         );
