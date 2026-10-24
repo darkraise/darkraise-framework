@@ -97,4 +97,30 @@ public sealed class TargetRuleTests
 
         Assert.False(workspace.Canvas.RefusePointerDown!(tool));
     }
+
+    [Fact]
+    public void TheBucket_FillsTheTargetTheContextNames()
+    {
+        var edit = new FakeLayerEditPort();
+        var tool = new PaintBucketToolController(ToolId.PaintBucket, new BucketOptionsViewModel());
+        tool.Activate(
+            new ToolContext(
+                () => new CanvasViewState(1.0, new PointD(0, 0)),
+                _ => { },
+                new ToolColorState(),
+                () => null,
+                () => Layer,
+                GetPaintTarget: () => PaintTargetKind.LayerMask,
+                GetEdit: () => edit
+            )
+        );
+
+        tool.PointerDown(new CanvasPointerEvent(new PointD(1, 1), new PointD(1, 1), PointerButton.Left, KeyModifiers.None, 1));
+
+        var command = Assert.IsType<BucketFillCommand>(Assert.Single(edit.Commands));
+        var target = typeof(BucketFillCommand)
+            .GetFields(BindingFlags.NonPublic | BindingFlags.Instance)
+            .Single(f => f.FieldType == typeof(PaintTargetKind));
+        Assert.Equal(PaintTargetKind.LayerMask, target.GetValue(command));
+    }
 }
