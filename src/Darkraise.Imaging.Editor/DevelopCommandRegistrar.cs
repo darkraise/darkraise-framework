@@ -50,6 +50,7 @@ namespace Darkraise.Imaging.Editor;
 /// holding the session on Before for a moment of its own (spec §6.5), so the backslash toggle and Edit in Editor read
 /// the person's compare mode. Null where nothing captures.
 /// </param>
+/// <param name="confirmLeave">Asked before Exit Develop and the Layers switch leave Develop (D133); false keeps the session. Null never asks.</param>
 public sealed class DevelopCommandRegistrar(
     CommandDispatcher dispatcher,
     Func<EditorDocument?> getActiveWorkspace,
@@ -60,7 +61,8 @@ public sealed class DevelopCommandRegistrar(
     Action<bool> onCommittingChanged,
     Action resetDevelop,
     Action toggleCrop,
-    Func<Task>? settleCompareCapture = null
+    Func<Task>? settleCompareCapture = null,
+    Func<EditorDocument, CancellationToken, Task<bool>>? confirmLeave = null
 )
 {
     /// <summary>
@@ -106,13 +108,19 @@ public sealed class DevelopCommandRegistrar(
             return;
         dispatcher.Register(
             id,
-            () =>
+            async () =>
             {
                 // Silent, not reported: the predicate on the registration is the authority, and
                 // CommandDispatcher.InvokeAsync re-checks it before calling in.
-                if (getActiveWorkspace() is { } workspace)
-                    workspace.ViewMode = mode;
-                return Task.CompletedTask;
+                if (getActiveWorkspace() is not { } workspace)
+                    return;
+                if (
+                    mode == DocumentViewMode.Layers
+                    && confirmLeave is not null
+                    && !await confirmLeave(workspace, CancellationToken.None).ConfigureAwait(true)
+                )
+                    return;
+                workspace.ViewMode = mode;
             },
             HasDocument
         );
