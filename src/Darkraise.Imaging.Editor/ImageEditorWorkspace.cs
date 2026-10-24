@@ -294,6 +294,10 @@ public sealed class ImageEditorWorkspace : IDisposable
 
             bool HasLayerSelection() => layersModel is { } m && m.SelectedIds.Count > 0;
 
+            bool IsSelectedLayerHidden() =>
+                layersModel is { SelectedIds: [var only] } m
+                && m.Rows.FirstOrDefault(r => r.Id == only) is { Info.IsVisible: false };
+
             // Ungroup names ONE group rather than acting on a set, so it is offered only where the
             // selection is exactly one row and that row is a group.
             LayerId? SoleSelectedGroup()
@@ -1361,12 +1365,25 @@ public sealed class ImageEditorWorkspace : IDisposable
             canvas.RefreshCursor();
 
             // v0.34 D96: in Quick Mask only the tools that paint the mask or move the view take a press. The
-            // others are refused here, once, rather than in every controller.
+            // others are refused here, once, rather than in every controller, and so are D138's: a hidden layer
+            // and a focused mask refuse here too.
             canvas.RefusePointerDown = id =>
             {
-                if (!(quickMaskToggle?.IsOn ?? false) || QuickMaskToggle.Allows(id))
+                bool quickMask = quickMaskToggle?.IsOn ?? false;
+                if (quickMask && !QuickMaskToggle.Allows(id))
+                {
+                    editorStatus.Say(QuickMaskToggle.OtherToolRefused);
+                    return true;
+                }
+                // Quick Mask paints the selection, and a live transform owns its own presses.
+                if (quickMask || canvas.ActiveGesture is not null)
                     return false;
-                editorStatus.Say(QuickMaskToggle.OtherToolRefused);
+                if (
+                    TargetRefusals.For(id, layersModel?.ActivePaintTarget ?? PaintTargetKind.LayerPixels, IsSelectedLayerHidden())
+                    is not { } reason
+                )
+                    return false;
+                editorStatus.Say(reason);
                 return true;
             };
 
