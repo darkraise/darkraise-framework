@@ -58,9 +58,11 @@ public sealed class ExportAsViewModel : ObservableObject, IDisposable
         Func<TimeSpan, CancellationToken, Task>? delay = null,
         ExportColorMode initialColorMode = ExportColorMode.ConvertToSRgb,
         MetadataPolicy initialMetadata = MetadataPolicy.Preserve,
-        ExportPresetStore? presetStore = null
+        ExportPresetStore? presetStore = null,
+        string? fixedEstimateText = null
     )
     {
+        FixedEstimateText = fixedEstimateText;
         _export = export;
         _canvasPixels = canvasPixels;
         _delay = delay ?? ((duration, ct) => Task.Delay(duration, ct));
@@ -77,6 +79,9 @@ public sealed class ExportAsViewModel : ObservableObject, IDisposable
         // degrades a missing/corrupt file to empty on its own, so no extra try/catch belongs here.
         _presets = _presetStore?.Load() ?? ImmutableArray<ExportPreset>.Empty;
     }
+
+    /// <summary>The text shown in place of a size estimate, or null when the dialog estimates.</summary>
+    public string? FixedEstimateText { get; }
 
     [SuppressMessage(
         "Performance",
@@ -228,7 +233,7 @@ public sealed class ExportAsViewModel : ObservableObject, IDisposable
     public Task RequestEstimate()
     {
         int epoch = Interlocked.Increment(ref _epoch);
-        if (!IsSelectedFormatSupported)
+        if (FixedEstimateText is not null || !IsSelectedFormatSupported)
             return SkipEstimate();
         if (_canvasPixels > AutoEstimatePixelCeiling)
         {
@@ -241,7 +246,9 @@ public sealed class ExportAsViewModel : ObservableObject, IDisposable
     public Task ForceEstimateAsync()
     {
         int epoch = Interlocked.Increment(ref _epoch);
-        return IsSelectedFormatSupported ? RunEstimateAsync(epoch, debounce: false) : SkipEstimate();
+        if (FixedEstimateText is not null || !IsSelectedFormatSupported)
+            return SkipEstimate();
+        return RunEstimateAsync(epoch, debounce: false);
     }
 
     public async Task<bool> ExportAsync(string path, IProgress<OperationProgress>? progress, CancellationToken ct)
