@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Formats;
@@ -162,6 +163,27 @@ public sealed class ClipboardService
     public async Task<bool> CopyAsync(DocumentId documentId, CopyMode mode, LayerId? activeLayer, CancellationToken ct)
     {
         var payload = await _port.EncodeAsync(documentId, ToScope(mode), activeLayer, ct).ConfigureAwait(false);
+        var (written, _) = await RetryAsync(
+                () =>
+                {
+                    _transport.WriteTransaction(payload);
+                    return true;
+                },
+                ct
+            )
+            .ConfigureAwait(false);
+        return written;
+    }
+
+    /// <summary>Copies what Develop shows for the document (D134), as Copy Merged copies it after Edit in Editor.</summary>
+    public async Task<bool> CopyDevelopedAsync(
+        DocumentId documentId,
+        DevelopParameters parameters,
+        DevelopCrop? crop,
+        CancellationToken ct
+    )
+    {
+        var payload = await _port.EncodeDevelopedAsync(documentId, parameters, crop, ct).ConfigureAwait(false);
         var (written, _) = await RetryAsync(
                 () =>
                 {

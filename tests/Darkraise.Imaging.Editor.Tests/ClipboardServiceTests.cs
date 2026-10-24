@@ -1,5 +1,6 @@
 using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor;
 using Darkraise.Imaging.Editor.Ports;
@@ -453,6 +454,22 @@ public sealed class ClipboardServiceTests
         Assert.False(await Create(transport, port).CopyAsync(new DocumentId(Guid.NewGuid()), CopyMode.Merged, null, Ct));
         Assert.Equal(ClipboardService.MaxAttempts, transport.WriteCalls);
         Assert.Single(port.Encoded); // one encode feeds every write attempt
+    }
+
+    [Fact]
+    public async Task CopyDeveloped_WritesTheDevelopedPayload_NotTheDocumentsOwn()
+    {
+        var transport = new FakeClipboardTransport();
+        var port = new FakeClipboardPort();
+        var service = Create(transport, port);
+        var id = new DocumentId(Guid.NewGuid());
+        var brighter = DevelopParameters.Defaults with { Tone = new ToneSettings { ExposureEv = 1 } };
+
+        Assert.True(await service.CopyDevelopedAsync(id, brighter, null, Ct));
+
+        Assert.Equal((id, brighter, (DevelopCrop?)null), Assert.Single(port.EncodedDeveloped));
+        Assert.Empty(port.Encoded);
+        Assert.Equal(port.Payload, transport.Written);
     }
 }
 

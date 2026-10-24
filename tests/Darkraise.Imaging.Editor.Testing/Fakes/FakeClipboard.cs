@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor;
 using Darkraise.Imaging.Editor.Ports;
@@ -121,6 +122,19 @@ public sealed class FakeClipboardPort : IClipboardPort
         if (EncodeFailure is not null)
             return Task.FromException<ClipboardPayload>(EncodeFailure);
         return Task.FromResult(Payload);
+    }
+
+    public List<(DocumentId Document, DevelopParameters Parameters, DevelopCrop? Crop)> EncodedDeveloped { get; } = [];
+
+    public Task<ClipboardPayload> EncodeDevelopedAsync(
+        DocumentId documentId,
+        DevelopParameters parameters,
+        DevelopCrop? crop,
+        CancellationToken ct
+    )
+    {
+        EncodedDeveloped.Add((documentId, parameters, crop));
+        return EncodeFailure is not null ? Task.FromException<ClipboardPayload>(EncodeFailure) : Task.FromResult(Payload);
     }
 
     public static TileSurface Surface(int width, int height) =>
