@@ -122,6 +122,35 @@ public sealed class DevelopOutputTests
     }
 
     [Fact]
+    public async Task A8_CopyMergedFromDevelop_PutsTheDevelopedPictureOnTheClipboard()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = DevelopLeaveTests.NewWorkspace(h);
+        var (document, _) = await DevelopLeaveTests.EnterAsync(h, workspace);
+        workspace.DevelopSessions.ModelForTest!.ExposureEv = 1;
+
+        await workspace.Commands.InvokeAsync(CommandId.CopyMerged);
+
+        var copied = Assert.Single(h.ClipboardPort.EncodedDeveloped);
+        Assert.Equal(document.Surface.Id, copied.Document);
+        Assert.Equal(1, copied.Parameters.Tone.ExposureEv);
+        Assert.Empty(h.ClipboardPort.Encoded);
+    }
+
+    [Fact]
+    public async Task AFailedCopyMergedFromDevelop_SaysSo()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = DevelopLeaveTests.NewWorkspace(h);
+        await DevelopLeaveTests.EnterAsync(h, workspace);
+        h.ClipboardPort.EncodeFailure = new NotSupportedException("This document cannot be copied from Develop.");
+
+        await workspace.Commands.InvokeAsync(CommandId.CopyMerged);
+
+        Assert.Equal("Copy Merged from Develop failed: This document cannot be copied from Develop.", workspace.Status.Message);
+    }
+
+    [Fact]
     public async Task EncodeDeveloped_Throws_WhenTheDocumentIsNotOpen()
     {
         await using var h = new EditorTestHost();

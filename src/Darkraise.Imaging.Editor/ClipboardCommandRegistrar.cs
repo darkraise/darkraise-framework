@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
 using Darkraise.Imaging.Editor.Input;
@@ -49,9 +50,15 @@ public sealed class ClipboardCommandRegistrar(
     Action<string> report,
     PasteFilesCommand? pasteFiles = null,
     Func<bool>? isTransformLive = null,
-    Func<bool>? isQuickMask = null
+    Func<bool>? isQuickMask = null,
+    Func<(DevelopParameters Parameters, DevelopCrop Crop)?>? developedValue = null,
+    OperationTracker? operations = null
 )
 {
+    internal const string DevelopedCopyOperation = "Developing for Copy Merged";
+
+    internal static string CopyFromDevelopFailed(string reason) => $"Copy Merged from Develop failed: {reason.TrimEnd('.')}.";
+
     internal const string NoDocument = "Open a picture first.";
     internal const string NoLayer = "Select a layer first.";
     internal const string LayerLocked = "This layer's pixels are locked. Unlock the layer to cut from it.";
@@ -122,7 +129,32 @@ public sealed class ClipboardCommandRegistrar(
             report(NoLayer);
             return;
         }
+        // Inside Develop, Copy Merged copies what Develop shows (D134).
+        if (mode == CopyMode.Merged && developedValue?.Invoke() is { } developed)
+        {
+            await CopyDevelopedAsync(document.Id, developed.Parameters, developed.Crop).ConfigureAwait(true);
+            return;
+        }
         await TryCopyAsync(document.Id, mode, layer).ConfigureAwait(true);
+    }
+
+    private async Task CopyDevelopedAsync(DocumentId document, DevelopParameters parameters, DevelopCrop crop)
+    {
+        using var cts = new CancellationTokenSource();
+        using var scope = operations?.Begin(DevelopedCopyOperation, cts, longRunning: false);
+        try
+        {
+            if (!await clipboard.CopyDevelopedAsync(document, parameters, crop, cts.Token).ConfigureAwait(true))
+                report(ClipboardBusy);
+        }
+        catch (OperationCanceledException)
+        {
+            report(CopyFromDevelopFailed("it was cancelled"));
+        }
+        catch (Exception ex) when (ex is ImagingException or NotSupportedException or InvalidOperationException)
+        {
+            report(CopyFromDevelopFailed(ex.Message));
+        }
     }
 
     private async Task CutAsync()

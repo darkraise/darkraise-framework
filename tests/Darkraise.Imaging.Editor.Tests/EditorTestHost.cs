@@ -44,7 +44,7 @@ internal sealed class EditorTestHost : IAsyncDisposable
             host,
             new EditorSessionOptions
             {
-                Clipboard = new ClipboardService(ClipboardTransport, new FakeClipboardPort()),
+                Clipboard = new ClipboardService(ClipboardTransport, ClipboardPort),
                 DevelopPresets = features.HasFlag(EditorFeatures.Develop)
                     ? new DevelopPresetStore(Path.Combine(_dir.FullName, "Presets", "Develop"))
                     : null,
@@ -63,6 +63,8 @@ internal sealed class EditorTestHost : IAsyncDisposable
     public InMemoryEditorSettingsStore Settings { get; } = new();
 
     public FakeClipboardTransport ClipboardTransport { get; } = new();
+
+    public FakeClipboardPort ClipboardPort { get; } = new();
 
     public List<string> Errors { get; } = [];
 
