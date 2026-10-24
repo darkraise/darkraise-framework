@@ -1,0 +1,55 @@
+using System.Reflection;
+using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Canvas;
+using Darkraise.Imaging.Editor.Input;
+using Darkraise.Imaging.Editor.Panels;
+using Darkraise.Imaging.Editor.Ports;
+using Darkraise.Imaging.Editor.Testing.Fakes;
+using Darkraise.Imaging.Editor.Tools;
+using Darkraise.Imaging.Ops.Paint;
+using Darkraise.Imaging.Ops.Paint.Commands;
+using Darkraise.Imaging.Primitives;
+using Darkraise.Win32UI.Controls;
+using Xunit;
+
+namespace Darkraise.Imaging.Editor.Tests.Tools;
+
+/// <summary>D138: the tools act on the target the Layers panel shows, and refuse what that target cannot take.</summary>
+public sealed class TargetRuleTests
+{
+    private static readonly LayerId Layer = new(3);
+
+    private static LayerRowInfo Row(bool visible = true, bool hasMask = false) =>
+        new(Layer, new LayerId(0), 0, "Layer", visible, 1f, BlendMode.Normal, LayerLocks.None, hasMask, false, 0, false);
+
+    private static (ImageEditorWorkspace Workspace, FakeDocumentSurface Surface) Open(EditorTestHost h, LayerRowInfo row)
+    {
+        var workspace = h.AddWorkspace();
+        var surface = new FakeDocumentSurface();
+        surface.LayerTree.Publish([row]);
+        h.Documents.Add(new EditorDocument(surface, "a.png", post: action => action()));
+        return (workspace, surface);
+    }
+
+    [Fact]
+    public void TheGradient_DrawsOnTheTargetTheContextNames()
+    {
+        var port = new FakeGradientPort();
+        var tool = new GradientToolController(ToolId.Gradient, new GradientOptionsViewModel());
+        tool.Activate(
+            new ToolContext(
+                () => new CanvasViewState(1.0, new PointD(0, 0)),
+                _ => { },
+                new ToolColorState(),
+                () => null,
+                () => Layer,
+                GetPaintTarget: () => PaintTargetKind.LayerMask,
+                GetGradient: () => port
+            )
+        );
+
+        tool.PointerDown(new CanvasPointerEvent(new PointD(1, 1), new PointD(1, 1), PointerButton.Left, KeyModifiers.None, 1));
+
+        Assert.Contains("target:LayerMask", port.Log);
+    }
+}

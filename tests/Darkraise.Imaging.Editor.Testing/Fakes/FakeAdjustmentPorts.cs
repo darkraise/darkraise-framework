@@ -229,6 +229,21 @@ public sealed class FakeGradientPort : IDocumentGradientPort
         return new Handle(this);
     }
 
+    public IGradientHandle BeginGradient(
+        LayerId target,
+        GradientSpec spec,
+        GradientShape shape,
+        bool reverse,
+        bool dither,
+        float opacity,
+        PaintTargetKind targetKind
+    )
+    {
+        if (targetKind != PaintTargetKind.LayerPixels)
+            Log.Add($"target:{targetKind}");
+        return BeginGradient(target, spec, shape, reverse, dither, opacity);
+    }
+
     private sealed class Handle(FakeGradientPort owner) : IGradientHandle
     {
         public Task DragToAsync(PointD startPoint, PointD endPoint, CancellationToken ct = default)
