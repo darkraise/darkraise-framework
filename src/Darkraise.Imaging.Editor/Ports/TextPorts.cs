@@ -66,6 +66,9 @@ public interface ITextEditHandle : IDisposable
     /// </summary>
     TextStyle Style { get; }
 
+    /// <summary>The text selected in the live edit, or empty: what Copy and Cut take while typing (D136).</summary>
+    string SelectedText { get; }
+
     void InsertText(string text);
     void DeleteBackward();
     void DeleteForward();

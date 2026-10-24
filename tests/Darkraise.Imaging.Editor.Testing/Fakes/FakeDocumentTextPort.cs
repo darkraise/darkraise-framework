@@ -131,7 +131,14 @@ public sealed class FakeTextEditHandle : ITextEditHandle
 
     public void SetCaretFromPoint(PointD point, bool extend) => CaretPoints.Add((point, extend));
 
-    public void SelectAll() => SelectAlls++;
+    /// <summary>What <see cref="SelectedText"/> answers; Select All sets it to everything inserted.</summary>
+    public string SelectedText { get; set; } = string.Empty;
+
+    public void SelectAll()
+    {
+        SelectAlls++;
+        SelectedText = Inserted;
+    }
 
     public void SetLayerStyle(TextStyle style) => LayerStyles.Add(style);
 
