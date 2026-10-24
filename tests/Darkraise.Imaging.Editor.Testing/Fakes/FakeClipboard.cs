@@ -63,6 +63,24 @@ public sealed class FakeClipboardTransport : IClipboardTransport
         Written = payload;
     }
 
+    /// <summary>The clipboard's text, or null for none; <see cref="WriteText"/> sets it.</summary>
+    public string? Text { get; set; }
+
+    public string? ReadText()
+    {
+        ReadCalls++;
+        ThrowIfBusy();
+        ThrowIfReadBusy();
+        return Text;
+    }
+
+    public void WriteText(string text)
+    {
+        WriteCalls++;
+        ThrowIfBusy();
+        Text = text;
+    }
+
     private void ThrowIfBusy()
     {
         if (BusyFailuresRemaining-- > 0)
