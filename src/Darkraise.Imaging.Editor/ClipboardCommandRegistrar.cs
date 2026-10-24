@@ -85,7 +85,9 @@ public sealed class ClipboardCommandRegistrar(
 
     public void Attach()
     {
-        Bind(CommandId.Cut, CutAsync);
+        // With nothing selected Cut would clear the whole layer (D138); Copy copies it, which is harmless.
+        // A missing document still reaches CutAsync, which reports it, as Paste's does.
+        Bind(CommandId.Cut, CutAsync, () => getDocument()?.Selection.HasSelection ?? true);
         Bind(CommandId.Copy, () => CopyAsync(CopyMode.ActiveLayer));
         Bind(CommandId.CopyMerged, () => CopyAsync(CopyMode.Merged), () => !(isTransformLive?.Invoke() ?? false));
         // Paste asks HasContent rather than HasImage: see that method's remarks. A missing document is

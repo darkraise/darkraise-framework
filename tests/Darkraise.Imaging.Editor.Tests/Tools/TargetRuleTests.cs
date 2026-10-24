@@ -123,4 +123,21 @@ public sealed class TargetRuleTests
             .Single(f => f.FieldType == typeof(PaintTargetKind));
         Assert.Equal(PaintTargetKind.LayerMask, target.GetValue(command));
     }
+
+    [Fact]
+    public async Task CutWithNothingSelected_IsGreyed_AndSaysWhy()
+    {
+        await using var h = new EditorTestHost();
+        var (workspace, surface) = Open(h, Row());
+        var selection = (FakeSelectionPort)surface.Selection;
+
+        Assert.False(workspace.Commands.CanExecute(CommandId.Cut));
+        await workspace.Commands.InvokeAsync(CommandId.Cut);
+        Assert.Empty(surface.EditPort.Commands);
+        Assert.Contains("with nothing selected", workspace.Status.Message);
+
+        selection.HasSelection = true;
+        Assert.True(workspace.Commands.CanExecute(CommandId.Cut));
+        Assert.True(workspace.Commands.CanExecute(CommandId.Copy));
+    }
 }

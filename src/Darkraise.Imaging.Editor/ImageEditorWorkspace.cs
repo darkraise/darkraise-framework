@@ -1224,7 +1224,10 @@ public sealed class ImageEditorWorkspace : IDisposable
             holdGate = GateFor;
 
             // The command's own reason, after the gate's (spec §3.1's order); the hold reasons are the gate's.
-            string? ReasonUnavailable(CommandId id) => layersModel is { SelectedIds.Count: 0 } ? "with no layer selected" : null;
+            string? ReasonUnavailable(CommandId id) =>
+                id == CommandId.Cut && documents.Active is { Surface.Selection.HasSelection: false } ? "with nothing selected"
+                : layersModel is { SelectedIds.Count: 0 } ? "with no layer selected"
+                : null;
 
             reportUnavailable = id =>
             {
