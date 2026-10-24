@@ -1,5 +1,7 @@
+using System.Collections.Immutable;
 using System.Collections.Specialized;
 using System.ComponentModel;
+using System.Globalization;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Editor.Canvas;
@@ -7,6 +9,8 @@ using Darkraise.Imaging.Editor.Develop;
 using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Theming;
 
 namespace Darkraise.Imaging.Editor;
 
@@ -386,6 +390,21 @@ public sealed class DevelopSessionCoordinator(
     /// Null opens the session over the original, as before the question existed.
     /// </summary>
     public Func<EditorDocument, CancellationToken, Task<DevelopEntryChoice>>? AskBaseLayerChanged { get; set; }
+
+    private Label? _hiddenLayersNotice;
+
+    /// <summary>The line under the histogram, or null with nothing above the base. A group counts once.</summary>
+    internal static string? HiddenLayersNotice(ImmutableArray<LayerRowInfo> rows)
+    {
+        int above = rows.Count(r => r.Depth == 0) - 1;
+        return above switch
+        {
+            <= 0 => null,
+            1 => "Developing the bottom layer. 1 layer above it is hidden in Develop.",
+            _ =>
+                $"Developing the bottom layer. {above.ToString(CultureInfo.InvariantCulture)} layers above it are hidden in Develop.",
+        };
+    }
 
     /// <summary>
     /// Raised when a session's engine half arrives or ends, and when a bake starts or finishes: the moments the hold and
@@ -869,6 +888,17 @@ public sealed class DevelopSessionCoordinator(
         _histogram = new DevelopHistogramView { Info = InfoFor(port) };
         _histogram.ShowAnalysis(canvas.LatestAnalysis);
         region.DevelopHost.Add(_histogram);
+        if (HiddenLayersNotice(_shown?.Surface.Layers.Rows ?? []) is { } notice)
+        {
+            _hiddenLayersNotice = new Label
+            {
+                Text = notice,
+                Wrap = true,
+                FontSizeKind = FontSize.Small,
+                TextColor = ThemeColor.Subtle,
+            };
+            region.DevelopHost.Add(_hiddenLayersNotice);
+        }
         canvas.AnalysisUpdated += OnAnalysisUpdated;
         canvas.RequestAnalysis(this, FrameAnalysisRequest.Histogram);
         _clippingMap = false;
@@ -929,6 +959,11 @@ public sealed class DevelopSessionCoordinator(
         {
             region.DevelopHost.Remove(histogram);
             _histogram = null;
+        }
+        if (_hiddenLayersNotice is { } shownNotice)
+        {
+            region.DevelopHost.Remove(shownNotice);
+            _hiddenLayersNotice = null;
         }
         if (_model is { } model)
         {

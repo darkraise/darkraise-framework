@@ -1,8 +1,11 @@
+using System.Collections.Immutable;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Canvas;
+using Darkraise.Imaging.Editor.Dialogs;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Editor.Testing.Fakes;
+using Darkraise.Win32UI.Controls;
 using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests.Develop;
@@ -86,5 +89,38 @@ public sealed class DevelopEntryQuestionTests
 
         Assert.Equal(0, asked);
         Assert.Equal(1, surface.BeginDevelopCount);
+    }
+
+    [Fact]
+    public async Task WithTwoLayersAboveTheBase_ThePanelSaysTheyAreHidden()
+    {
+        await using var h = new EditorTestHost();
+        var (workspace, _, _) = Open(h, painted: false, 3, 2, 1);
+
+        await workspace.Commands.InvokeAsync(CommandId.EnterDevelop);
+        await workspace.DevelopSessions.DrainForTest();
+
+        var notice = Assert.Single(workspace.Panels.DevelopHost.Children.OfType<Label>());
+        Assert.Equal("Developing the bottom layer. 2 layers above it are hidden in Develop.", notice.Text);
+    }
+
+    [Theory]
+    [InlineData(1, null)]
+    [InlineData(2, "Developing the bottom layer. 1 layer above it is hidden in Develop.")]
+    [InlineData(4, "Developing the bottom layer. 3 layers above it are hidden in Develop.")]
+    public void TheNoticeCountsTheLayersAboveTheBase(int layers, string? expected)
+    {
+        ImmutableArray<LayerRowInfo> rows = [.. Enumerable.Range(1, layers).Select(i => Row((uint)i))];
+        Assert.Equal(expected, DevelopSessionCoordinator.HiddenLayersNotice(rows));
+    }
+
+    [Fact]
+    public void TheQuestion_NamesThePictureAndBothOutcomes_WithCancelFirst()
+    {
+        Assert.Equal(DevelopEntryChoice.Cancel, DevelopEntryDialog.Order[0].Choice);
+        string message = DevelopEntryDialog.Message("a.png");
+        Assert.Contains("\"a.png\"", message);
+        Assert.Contains("keeps the paint", message);
+        Assert.EndsWith(".", message);
     }
 }

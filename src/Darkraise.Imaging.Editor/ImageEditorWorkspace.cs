@@ -1314,6 +1314,8 @@ public sealed class ImageEditorWorkspace : IDisposable
                 // Assigns the field forward-declared beside the undo registration, which reads it to put a
                 // preset application back before it reaches layer history (decision D49).
                 developSessions = coordinator;
+                coordinator.AskBaseLayerChanged = (document, ct) =>
+                    DevelopEntryDialog.AskAsync(host.DialogHost(), document.DisplayTitle, ct);
 
                 var editInEditor = new EditInEditorCommand(coordinator.ExitAfterCommit, host.ReportWarning, operations);
                 coordinator.CommitCommand = editInEditor;
