@@ -68,5 +68,14 @@ public sealed class QuickMaskToggle(
         NotifyChanged();
     }
 
+    /// <summary>Leaves Quick Mask, keeping the selection it edited, and completes with whether it is off.</summary>
+    public async Task<bool> TurnOffAsync()
+    {
+        if (!IsOn)
+            return true;
+        await ToggleAsync().ConfigureAwait(true);
+        return !IsOn;
+    }
+
     public void NotifyChanged() => Changed?.Invoke(this, EventArgs.Empty);
 }

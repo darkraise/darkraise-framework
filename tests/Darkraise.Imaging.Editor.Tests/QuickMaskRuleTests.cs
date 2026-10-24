@@ -45,4 +45,18 @@ public sealed class QuickMaskRuleTests
         selection.IsQuickMask = false;
         Assert.True(workspace.Commands.CanExecute(id));
     }
+
+    [Fact]
+    public async Task EnteringDevelop_TurnsQuickMaskOff_AndKeepsItsSelection()
+    {
+        await using var h = new EditorTestHost();
+        var (workspace, document, selection) = Open(h);
+
+        await workspace.Commands.InvokeAsync(CommandId.EnterDevelop);
+        await workspace.DevelopSessions.DrainForTest();
+
+        Assert.False(selection.IsQuickMask);
+        Assert.True(selection.HasSelection);
+        Assert.Equal(DocumentViewMode.Develop, document.ViewMode);
+    }
 }
