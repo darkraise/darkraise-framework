@@ -51,6 +51,7 @@ public sealed class ImageEditorWorkspace : IDisposable
 {
     private readonly Func<EditorDocument?> _activeDocument;
     private readonly Func<LayersPanelViewModel?> _layersModel;
+    private readonly Func<PropertiesPanelViewModel?> _propertiesModel;
     private readonly Action<EditorDocument?> _showActiveDocument;
     private readonly Action _refreshAvailability;
     private readonly Func<EditorDocument?, DocumentHold> _hold;
@@ -1944,6 +1945,13 @@ public sealed class ImageEditorWorkspace : IDisposable
                     _ = SyncPropertiesAndRelayout(layers, props);
             }
 
+            // Every history move arrives as a refresh of the rows, so the open adjustment's values follow an undo.
+            void OnLayerRowsRefreshed(object? sender, EventArgs e)
+            {
+                if (layersModel is { } layers && propertiesModel is { } props)
+                    AdjustmentSelectionBinder.ResyncValues(layers, props);
+            }
+
             // Why this exists: PropertiesPanelView.Attachment's constructor gives `_formHost` its first,
             // non-zero size immediately (the "Select an adjustment layer to edit it." placeholder), and a
             // later Rebuild() swaps in a real field form of a completely different shape. When this fix
@@ -2059,7 +2067,10 @@ public sealed class ImageEditorWorkspace : IDisposable
                 postToUi(() =>
                 {
                     if (layersModel is not null)
+                    {
                         layersModel.PropertyChanged -= OnLayerSelectionChanged;
+                        layersModel.RowsRefreshed -= OnLayerRowsRefreshed;
+                    }
                     layersViewAttachment?.Dispose();
                     layersModel?.Dispose();
                     layersViewAttachment = null;
@@ -2073,6 +2084,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                             scrub: incoming.Surface.LayerScrub
                         );
                         layersModel.PropertyChanged += OnLayerSelectionChanged;
+                        layersModel.RowsRefreshed += OnLayerRowsRefreshed;
                         layersModel.ThumbnailMaxSize = LayersPanelViewModel.ThumbnailMaxSizeFor(
                             host.Settings.Current.LayerThumbnailSize
                         );
@@ -2296,7 +2308,10 @@ public sealed class ImageEditorWorkspace : IDisposable
             {
                 layersDetached = true;
                 if (layersModel is not null)
+                {
                     layersModel.PropertyChanged -= OnLayerSelectionChanged;
+                    layersModel.RowsRefreshed -= OnLayerRowsRefreshed;
+                }
                 layersViewAttachment?.Dispose();
                 layersModel?.Dispose();
                 layersViewAttachment = null;
@@ -2416,6 +2431,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             _inpaints = inpaints;
             _activeDocument = () => shown;
             _layersModel = () => layersModel;
+            _propertiesModel = () => propertiesModel;
             _showActiveDocument = ShowActiveDocument;
             _refreshAvailability = RefreshAvailability;
             _isChecked = IsChecked;
@@ -2946,6 +2962,9 @@ public sealed class ImageEditorWorkspace : IDisposable
 
     /// <summary>The active document's layers view-model, which exists with or without the Layers panel.</summary>
     internal LayersPanelViewModel? LayersModelForTest => _layersModel();
+
+    /// <summary>The active document's Properties view-model, which exists while adjustment layers are on.</summary>
+    internal PropertiesPanelViewModel? PropertiesModelForTest => _propertiesModel();
 
     /// <summary>The context bar this workspace floats under a selection (spec §7.6).</summary>
     internal ContextBar ContextBarForTest => _contextBar;
