@@ -52,4 +52,49 @@ public sealed class TargetRuleTests
 
         Assert.Contains("target:LayerMask", port.Log);
     }
+
+    [Theory]
+    [InlineData(ToolId.Brush)]
+    [InlineData(ToolId.Eraser)]
+    [InlineData(ToolId.PaintBucket)]
+    [InlineData(ToolId.Gradient)]
+    [InlineData(ToolId.Move)]
+    [InlineData(ToolId.Clone)]
+    public async Task APressOnAHiddenLayer_IsRefused_AndSaysTheLayerIsHidden(ToolId tool)
+    {
+        await using var h = new EditorTestHost();
+        var (workspace, _) = Open(h, Row(visible: false));
+
+        Assert.True(workspace.Canvas.RefusePointerDown!(tool));
+
+        Assert.Contains("is hidden", workspace.Status.Message);
+    }
+
+    [Theory]
+    [InlineData(ToolId.Clone)]
+    [InlineData(ToolId.HealingBrush)]
+    [InlineData(ToolId.SpotHeal)]
+    public async Task WithTheMaskFocused_CloningAndHealing_AreRefusedWithAReason(ToolId tool)
+    {
+        await using var h = new EditorTestHost();
+        var (workspace, _) = Open(h, Row(hasMask: true));
+        workspace.LayersModelForTest!.SetFocus(Layer, MaskFocus.Mask);
+
+        Assert.True(workspace.Canvas.RefusePointerDown!(tool));
+
+        Assert.Contains("mask", workspace.Status.Message);
+    }
+
+    [Theory]
+    [InlineData(ToolId.Gradient)]
+    [InlineData(ToolId.PaintBucket)]
+    [InlineData(ToolId.Brush)]
+    public async Task WithTheMaskFocused_TheFillingTools_TakeThePress(ToolId tool)
+    {
+        await using var h = new EditorTestHost();
+        var (workspace, _) = Open(h, Row(hasMask: true));
+        workspace.LayersModelForTest!.SetFocus(Layer, MaskFocus.Mask);
+
+        Assert.False(workspace.Canvas.RefusePointerDown!(tool));
+    }
 }
