@@ -1302,6 +1302,7 @@ public sealed class ImageEditorWorkspace : IDisposable
 
                 var editInEditor = new EditInEditorCommand(coordinator.ExitAfterCommit, host.ReportWarning, operations);
                 coordinator.CommitCommand = editInEditor;
+                coordinator.Ask = (message, saving, ct) => DevelopLeaveDialog.AskAsync(host.DialogHost(), message, saving, ct);
 
                 // Image ▸ Develop, the tool options bar's Layers|Develop switcher (spec §1.4), backslash's
                 // before/after (spec §2.2) and Edit in Editor (spec §4.5). Attached with the other
@@ -1325,7 +1326,8 @@ public sealed class ImageEditorWorkspace : IDisposable
                     coordinator.SetCommitting,
                     coordinator.ResetActive,
                     coordinator.ToggleCropMode,
-                    settleCompareCapture: coordinator.SettleCompareCaptureAsync
+                    settleCompareCapture: coordinator.SettleCompareCaptureAsync,
+                    confirmLeave: coordinator.ConfirmLeaveAsync
                 );
                 developCommands.Attach();
                 undo.Push(developCommands.Detach);

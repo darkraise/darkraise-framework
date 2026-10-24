@@ -1,9 +1,13 @@
 using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Editor.Canvas;
+using Darkraise.Imaging.Editor.Dialogs;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Testing.Fakes;
+using Darkraise.Imaging.Editor.Tests.Dialogs;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Win32UI.Controls;
 using Xunit;
+using static Darkraise.Imaging.Editor.Tests.ControlClicks;
 
 namespace Darkraise.Imaging.Editor.Tests;
 
@@ -131,5 +135,68 @@ public sealed class DevelopLeaveTests
         model.SetCrop(0, new RectD(10.25, 20.5, 100.5, 50.75));
         var inCropMode = workspace.DevelopSessions.DevelopedValue(document)!.Value;
         Assert.Equal(DevelopCrop.SnapInward(model.Crop.Frame), inCropMode.Crop.Frame);
+    }
+
+    [Theory]
+    [InlineData(DevelopLeaveChoice.Cancel)]
+    [InlineData(DevelopLeaveChoice.Discard)]
+    [InlineData(DevelopLeaveChoice.Apply)]
+    public async Task A6_ExitDevelopWithPendingEdits_AsksAndDoesWhatTheAnswerSays(DevelopLeaveChoice answer)
+    {
+        await using var h = new EditorTestHost();
+        var workspace = NewWorkspace(h);
+        var (document, surface) = await EnterAsync(h, workspace);
+        var asked = Answer(workspace, answer);
+        workspace.DevelopSessions.ModelForTest!.ExposureEv = 1;
+
+        await workspace.Commands.InvokeAsync(CommandId.ExitDevelop);
+        await workspace.DevelopSessions.DrainForTest();
+
+        Assert.Equal([("Apply your Develop edits to \"photo.png\"?", false)], asked);
+        if (answer == DevelopLeaveChoice.Cancel)
+        {
+            Assert.Equal(DocumentViewMode.Develop, document.ViewMode);
+            Assert.True(document.IsDirty);
+            Assert.Equal(1, workspace.DevelopSessions.ModelForTest!.ExposureEv);
+            Assert.Equal(0, surface.DevelopPort.CancelCount);
+        }
+        else
+        {
+            Assert.Equal(DocumentViewMode.Layers, document.ViewMode);
+            Assert.Equal(answer == DevelopLeaveChoice.Apply ? 1 : 0, surface.DevelopPort.CommitCount);
+            Assert.Equal(answer == DevelopLeaveChoice.Discard ? 1 : 0, surface.DevelopPort.CancelCount);
+        }
+    }
+
+    [Fact]
+    public async Task LeavingWithNothingPending_AsksNothing()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = NewWorkspace(h);
+        var (document, _) = await EnterAsync(h, workspace);
+        var asked = Answer(workspace, DevelopLeaveChoice.Cancel);
+
+        await workspace.Commands.InvokeAsync(CommandId.ExitDevelop);
+
+        Assert.Empty(asked);
+        Assert.Equal(DocumentViewMode.Layers, document.ViewMode);
+    }
+
+    [Fact]
+    public async Task A6_TheQuestionIsTheEditorsDialog_AndItsCancelStaysInDevelop()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = NewWorkspace(h);
+        var (document, _) = await EnterAsync(h, workspace);
+        workspace.DevelopSessions.ModelForTest!.ExposureEv = 1;
+
+        var leaving = workspace.Commands.InvokeAsync(CommandId.ExitDevelop);
+        var dialog = Assert.IsAssignableFrom<ModalDialog>(h.Window.Children[^1]);
+        Assert.Equal(DevelopLeaveDialog.Title, dialog.Title);
+        RaiseClick(DialogFixtures.Descendants(dialog.Footer!).OfType<Button>().Single(b => b.Text == "Cancel"));
+        await leaving;
+
+        Assert.Equal(DocumentViewMode.Develop, document.ViewMode);
+        Assert.True(document.IsDirty);
     }
 }
