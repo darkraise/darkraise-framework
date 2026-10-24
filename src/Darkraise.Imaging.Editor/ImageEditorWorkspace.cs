@@ -1816,7 +1816,8 @@ public sealed class ImageEditorWorkspace : IDisposable
                 () => developSessions?.IsDeveloping(documents.Active) == true ? ShortcutScope.Develop : ShortcutScope.Canvas,
                 id => reportUnavailable?.Invoke(id),
                 host.IsModalOpen,
-                id => EditorFeatureMap.IsEnabled(id, features)
+                id => EditorFeatureMap.IsEnabled(id, features),
+                () => TextInputFocus.ConsumesTypedCharacters(host.FocusedControl())
             );
 
             // A rebind takes effect NOW rather than at the next launch. The editor reports a conflict by

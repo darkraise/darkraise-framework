@@ -299,4 +299,17 @@ public sealed class ShortcutManagerTests
         Assert.False(mgr.Process(KeyChord.Parse("Ctrl+S")));
         Assert.Empty(unavailable);
     }
+
+    [Fact]
+    public void WhileTheCanvasTypes_ARefusedChordNoFieldOwns_IsSpoken()
+    {
+        var unavailable = new List<CommandId>();
+        var d = new CommandDispatcher();
+        d.Register(CommandId.Undo, () => Task.CompletedTask, () => false);
+        var mgr = new ShortcutManager(d, () => true, onUnavailable: unavailable.Add, ownsRefusedKeys: () => false);
+
+        Assert.False(mgr.Process(KeyChord.Parse("Ctrl+Z")));
+
+        Assert.Equal([CommandId.Undo], unavailable);
+    }
 }
