@@ -898,4 +898,38 @@ public sealed class FreeTransformControllerTests
 
         Assert.Equal(before / 4.0, controller.GrabRadiusForTest, 9);
     }
+
+    [Fact]
+    public async Task CommitLive_AppliesTheLiveTransform()
+    {
+        var (controller, port, _) = New();
+        controller.Begin();
+
+        Assert.True(await controller.CommitLiveAsync());
+
+        Assert.False(controller.IsActive);
+        Assert.Equal(1, Assert.Single(port.Handles).Commits);
+    }
+
+    [Fact]
+    public async Task CommitLive_ARefusedCommit_AnswersFalseAndSaysWhy()
+    {
+        var (controller, port, reported) = New();
+        port.NextCommitRefusal = "The layer is locked.";
+        controller.Begin();
+
+        Assert.False(await controller.CommitLiveAsync());
+
+        Assert.Contains("The layer is locked.", reported);
+    }
+
+    [Fact]
+    public async Task CommitLive_WithNothingLive_AnswersTrue()
+    {
+        var (controller, port, _) = New();
+
+        Assert.True(await controller.CommitLiveAsync());
+
+        Assert.Empty(port.Handles);
+    }
 }
