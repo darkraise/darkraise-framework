@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Develop;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Ports;
@@ -92,5 +93,46 @@ public sealed class DevelopOutputTests
         );
         dialog.IsOpen = false;
         await showing;
+    }
+
+    [Fact]
+    public async Task TheClipboardEncodesWhatDevelopShows_AndLeavesHistoryAlone()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = DevelopLeaveTests.NewWorkspace(h);
+        var document = await h.OpenAsync(MinimalHostTests.Fixture());
+        await workspace.Commands.InvokeAsync(CommandId.EnterDevelop);
+        await workspace.DevelopSessions.DrainForTest();
+        var model = workspace.DevelopSessions.ModelForTest!;
+        model.ExposureEv = 1;
+        model.EndGesture();
+        int history = document.Surface.History.Snapshot.Entries.Length;
+        var value = workspace.DevelopSessions.DevelopedValue(document)!.Value;
+
+        var payload = await new ClipboardCodecAdapter(h.Engine).EncodeDevelopedAsync(
+            document.Surface.Id,
+            value.Parameters,
+            value.Crop,
+            Ct
+        );
+
+        Assert.True(payload.Png.Length > 0);
+        Assert.Equal(history, document.Surface.History.Snapshot.Entries.Length);
+        Assert.Equal(DocumentViewMode.Develop, document.ViewMode);
+    }
+
+    [Fact]
+    public async Task EncodeDeveloped_Throws_WhenTheDocumentIsNotOpen()
+    {
+        await using var h = new EditorTestHost();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            new ClipboardCodecAdapter(h.Engine).EncodeDevelopedAsync(
+                new DocumentId(Guid.NewGuid()),
+                DevelopParameters.Defaults,
+                null,
+                Ct
+            )
+        );
     }
 }
