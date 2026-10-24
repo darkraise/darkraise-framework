@@ -1,4 +1,5 @@
 using Darkraise.Imaging;
+using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Export;
 
@@ -30,6 +31,19 @@ public sealed class ExportServiceAdapter : IExportPort, IDisposable
         IProgress<OperationProgress>? progress,
         CancellationToken ct
     ) => _service.ExportAsync(_document.CurrentRevision, path, settings, progress, ct);
+
+    public async Task<ExportResult> ExportDevelopedAsync(
+        DevelopParameters parameters,
+        DevelopCrop? crop,
+        string path,
+        ExportSettings settings,
+        IProgress<OperationProgress>? progress,
+        CancellationToken ct
+    )
+    {
+        using var detached = await _document.RenderDevelopedAsync(parameters, crop, ct).ConfigureAwait(false);
+        return await _service.ExportAsync(detached.Revision, path, settings, progress, ct).ConfigureAwait(false);
+    }
 
     public Task<long> EstimateSizeAsync(ExportSettings settings, CancellationToken ct) =>
         _service.EstimateSizeAsync(_document.CurrentRevision, settings, ct);

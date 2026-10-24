@@ -1,3 +1,4 @@
+using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Export;
 
@@ -28,4 +29,18 @@ public interface IExportPort
     /// off the calling thread. A host that keeps its own file format encodes from this.
     /// </summary>
     Task<FlattenedImage> FlattenToRgba8Async(CancellationToken ct = default);
+
+    /// <summary>
+    /// Exports what Develop shows for <paramref name="parameters"/> and <paramref name="crop"/>, without applying it (D134):
+    /// the revision Edit in Editor would publish, baked apart and released once written. The default refuses, so a port with
+    /// no engine document behind it keeps compiling.
+    /// </summary>
+    Task<ExportResult> ExportDevelopedAsync(
+        DevelopParameters parameters,
+        DevelopCrop? crop,
+        string path,
+        ExportSettings settings,
+        IProgress<OperationProgress>? progress,
+        CancellationToken ct
+    ) => throw new NotSupportedException("This document cannot be exported from Develop.");
 }
