@@ -10,6 +10,14 @@ using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Editor;
 
+/// <summary>What a person chose when asked about Develop edits not yet applied (D133).</summary>
+public enum DevelopLeaveChoice
+{
+    Apply,
+    Discard,
+    Cancel,
+}
+
 /// <summary>
 /// Turns a document's Develop VIEW into a develop SESSION (spec §3.4, §4.3). Entering opens
 /// <see cref="IDocumentSurface.BeginDevelopAsync"/>, builds a <see cref="DevelopPanelViewModel"/> over
@@ -183,6 +191,73 @@ public sealed class DevelopSessionCoordinator(
             return;
         document.ViewMode = DocumentViewMode.Layers;
         await state.Queue.ConfigureAwait(true);
+    }
+
+    /// <summary>The question asked before Develop edits not yet applied are left (spec §3.2); the shell asks it too.</summary>
+    public static string LeaveQuestion(string documentTitle) => $"Apply your Develop edits to \"{documentTitle}\"?";
+
+    /// <summary>What Save asks inside Develop while edits are pending (D134).</summary>
+    public const string SaveQuestion = "Apply your Develop edits and save?";
+
+    /// <summary>Asks a Develop question: the message, and whether it is Save's (Apply and Save, or Cancel). The workspace
+    /// opens the dialog; with nothing set the answer is Cancel, which loses nothing.</summary>
+    internal Func<string, bool, CancellationToken, Task<DevelopLeaveChoice>>? Ask { get; set; }
+
+    /// <summary>
+    /// The Layers switch's and Exit Develop's question (D133): true at once with nothing pending; otherwise asks Apply,
+    /// Discard or Cancel, applies on Apply, and answers whether the caller may go on to Layers. The coordinator's own returns
+    /// to Layers, after a bake or a failed open, never ask.
+    /// </summary>
+    public async Task<bool> ConfirmLeaveAsync(EditorDocument document, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        if (!HasPendingEdits(document))
+            return true;
+        var choice = Ask is { } ask
+            ? await ask(LeaveQuestion(document.DisplayTitle), false, ct).ConfigureAwait(true)
+            : DevelopLeaveChoice.Cancel;
+        switch (choice)
+        {
+            case DevelopLeaveChoice.Apply:
+                await CommitAsync(document, ct).ConfigureAwait(true);
+                return document.ViewMode != DocumentViewMode.Develop;
+            case DevelopLeaveChoice.Discard:
+                return true;
+            default:
+                // The switcher moved to Edit when it was pressed; this puts it back on Develop.
+                SessionStateChanged?.Invoke();
+                return false;
+        }
+    }
+
+    /// <summary>
+    /// Save's question inside Develop (D134): true at once with nothing pending; otherwise asks Apply and Save or Cancel,
+    /// and answers true only once the edits have been applied.
+    /// </summary>
+    public async Task<bool> ConfirmSaveAsync(EditorDocument document, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        if (!HasPendingEdits(document))
+            return true;
+        var choice = Ask is { } ask ? await ask(SaveQuestion, true, ct).ConfigureAwait(true) : DevelopLeaveChoice.Cancel;
+        if (choice != DevelopLeaveChoice.Apply)
+            return false;
+        await CommitAsync(document, ct).ConfigureAwait(true);
+        return !HasPendingEdits(document) && document.ViewMode != DocumentViewMode.Develop;
+    }
+
+    /// <summary>
+    /// What <paramref name="document"/>'s session would bake now, or null outside Develop: what Export As and Copy Merged
+    /// from Develop produce (D134). A crop-mode frame is snapped as the commit snaps it.
+    /// </summary>
+    public (DevelopParameters Parameters, DevelopCrop Crop)? DevelopedValue(EditorDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        if (SessionFor(document) is not { } port)
+            return null;
+        var (parameters, crop) = PendingPair(document, port);
+        bool cropMode = ReferenceEquals(_shown, document) && _model is { } model ? model.CropMode : port.CropMode;
+        return (parameters, cropMode ? crop with { Frame = DevelopCrop.SnapInward(crop.Frame) } : crop);
     }
 
     /// <summary>Edit in Editor, as the Develop registrar runs it; the workspace sets it once both exist.</summary>
