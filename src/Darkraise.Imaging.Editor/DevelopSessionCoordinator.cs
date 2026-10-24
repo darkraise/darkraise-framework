@@ -132,6 +132,76 @@ public sealed class DevelopSessionCoordinator(
         workspace is not null && _states.TryGetValue(workspace, out var state) && state.Current is not null;
 
     /// <summary>
+    /// Whether <paramref name="document"/>'s session holds parameters or a crop other than the ones it opened with, for any
+    /// open document, active or not (spec §3.2). False outside Develop and while the session is still opening.
+    /// </summary>
+    public bool HasPendingEdits(EditorDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        if (!_states.TryGetValue(document, out var state) || state.Current is not { Port: { } port } session)
+            return false;
+        var (parameters, crop) = PendingPair(document, port);
+        return parameters != session.OpeningParameters || crop != session.OpeningCrop;
+    }
+
+    /// <summary>Raised when <see cref="HasPendingEdits"/> changes for a document, which is when its tab dot moves.</summary>
+    public event Action<EditorDocument>? PendingEditsChanged;
+
+    /// <summary>
+    /// Bakes <paramref name="document"/>'s session as Edit in Editor does for the active one, whether or not it is the
+    /// active one, and returns once the session has been let go. Does nothing when the document is not developing.
+    /// </summary>
+    public async Task CommitAsync(EditorDocument document, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        if (CommitCommand is not { } commit || SessionFor(document) is not { } port || commit.IsCommitting(document))
+            return;
+        bool shown = ReferenceEquals(_shown, document);
+        if (shown)
+        {
+            await SettleCompareCaptureAsync().ConfigureAwait(true);
+            SetCommitting(true);
+        }
+        try
+        {
+            await commit.ExecuteAsync(document, port, ct).ConfigureAwait(true);
+        }
+        finally
+        {
+            if (shown)
+                SetCommitting(false);
+        }
+        if (_states.TryGetValue(document, out var state))
+            await state.Queue.ConfigureAwait(true);
+    }
+
+    /// <summary>Ends <paramref name="document"/>'s session without applying it, and returns once it has been let go.</summary>
+    public async Task DiscardAsync(EditorDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        if (!_states.TryGetValue(document, out var state))
+            return;
+        document.ViewMode = DocumentViewMode.Layers;
+        await state.Queue.ConfigureAwait(true);
+    }
+
+    /// <summary>Edit in Editor, as the Develop registrar runs it; the workspace sets it once both exist.</summary>
+    internal EditInEditorCommand? CommitCommand { get; set; }
+
+    // The panel's record leads the port's, which is written only after each post has landed.
+    private (DevelopParameters Parameters, DevelopCrop Crop) PendingPair(EditorDocument document, IDocumentDevelopPort port) =>
+        ReferenceEquals(_shown, document) && _model is { } model ? (model.Session, model.Crop) : (port.Current, port.Crop);
+
+    private void UpdatePending(EditorDocument document)
+    {
+        bool pending = HasPendingEdits(document);
+        if (document.HasPendingDevelopEdits == pending)
+            return;
+        document.HasPendingDevelopEdits = pending;
+        PendingEditsChanged?.Invoke(document);
+    }
+
+    /// <summary>
     /// True when the ACTIVE document's develop panel is holding a preset application that can be put
     /// back (decision D49) — what the shell's Undo predicate asks before it asks layer history.
     ///
@@ -436,6 +506,7 @@ public sealed class DevelopSessionCoordinator(
             layout.ApplyViewMode(region, DocumentViewMode.Layers);
         }
         EndSession(state);
+        UpdatePending(workspace);
     }
 
     private void OnWorkspacePropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -498,6 +569,7 @@ public sealed class DevelopSessionCoordinator(
         }
         if (session is not null)
             EndSession(state, session);
+        UpdatePending(workspace);
     }
 
     private void EndSession(WorkspaceState state)
@@ -563,8 +635,11 @@ public sealed class DevelopSessionCoordinator(
             (reportNotice ?? reportError)(RecapturedNotice);
 
         session.Port = port;
+        session.OpeningParameters = port.Current;
+        session.OpeningCrop = port.Crop;
         if (ReferenceEquals(_shown, workspace))
             ShowPanel(port);
+        UpdatePending(workspace);
         SessionStateChanged?.Invoke();
     }
 
@@ -651,6 +726,13 @@ public sealed class DevelopSessionCoordinator(
                 : new DevelopPanelUiState();
         _model = new DevelopPanelViewModel(port, ex => reportError($"The preview couldn't be updated. {ex.Message}"), ui);
         _model.PropertyChanged += OnModelPropertyChanged;
+        // A first entry's panel picks the default camera profile as it is built; that pick is where the session starts,
+        // not an edit made in it.
+        if (_shown is { } owner && _states.TryGetValue(owner, out var owned) && owned.Current is { OpeningSettled: false } opened)
+        {
+            opened.OpeningSettled = true;
+            opened.OpeningParameters = _model.Session;
+        }
         _cropController = new DevelopCropController(
             _model,
             () => canvas.Workspace?.View ?? new CanvasViewState(1.0, new PointD(0, 0))
@@ -838,6 +920,8 @@ public sealed class DevelopSessionCoordinator(
             _capture?.Invalidate();
         else if (e.PropertyName != nameof(DevelopPanelViewModel.CanRestoreApplied))
             _capture?.ParametersChanged();
+        if (_shown is { } shown)
+            UpdatePending(shown);
     }
 
     private void SyncActiveWorkspace()
@@ -877,5 +961,13 @@ public sealed class DevelopSessionCoordinator(
 
         /// <summary>Set by <see cref="ExitAfterCommit"/>: this session must be disposed, never cancelled.</summary>
         public bool Committed { get; set; }
+
+        /// <summary>The parameters the port opened with: what "no pending edits" compares against (spec §3.2).</summary>
+        public DevelopParameters? OpeningParameters { get; set; }
+
+        public DevelopCrop? OpeningCrop { get; set; }
+
+        /// <summary>Whether the first panel built over this session has settled the opening record.</summary>
+        public bool OpeningSettled { get; set; }
     }
 }

@@ -1298,9 +1298,13 @@ public sealed class ImageEditorWorkspace : IDisposable
                 // applied or put back changes Undo's answer without either of those firing.
                 coordinator.RestoreAvailabilityChanged += RefreshAvailability;
                 coordinator.SessionStateChanged += RaiseHoldChanged;
+                coordinator.PendingEditsChanged += _ => RaiseHoldChanged();
                 // Assigns the field forward-declared beside the undo registration, which reads it to put a
                 // preset application back before it reaches layer history (decision D49).
                 developSessions = coordinator;
+
+                var editInEditor = new EditInEditorCommand(coordinator.ExitAfterCommit, host.ReportWarning, operations);
+                coordinator.CommitCommand = editInEditor;
 
                 // Image ▸ Develop, the tool options bar's Layers|Develop switcher (spec §1.4), backslash's
                 // before/after (spec §2.2) and Edit in Editor (spec §4.5). Attached with the other
@@ -1315,7 +1319,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                     // coordinator for the ACTIVE document's open session, so the registrar can no longer be
                     // constructed until there is a coordinator to ask.
                     coordinator.SessionFor,
-                    new EditInEditorCommand(coordinator.ExitAfterCommit, host.ReportWarning, operations),
+                    editInEditor,
                     canvas.InvalidateOverlay,
                     // Both reach the preset browser the coordinator privately owns (ruling R21 keeps it private:
                     // one poster, or the next slider nudge silently reverts the preset). Delegates, like the two
