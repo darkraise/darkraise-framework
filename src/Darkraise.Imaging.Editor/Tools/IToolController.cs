@@ -157,6 +157,10 @@ public sealed record ToolGroup(ToolId Primary, ImmutableArray<ToolId> Variants, 
 /// The ruler unit and the active document's PPI, which a readout reads lengths in (spec §7.7). Optional with a
 /// null default so every construction that predates readouts keeps compiling and reads in pixels.
 /// </param>
+/// <param name="ForgetNextAddedLayers">
+/// Disarms <see cref="SelectNextAddedLayers"/> when the commit it was armed for fails, so the rows the next
+/// unrelated change brings in are not selected instead. Optional with a null default, as every member above.
+/// </param>
 public sealed record ToolContext(
     Func<CanvasViewState> GetView,
     Action<CanvasViewState> SetView,
@@ -177,7 +181,8 @@ public sealed record ToolContext(
     Func<SpotHealRequest, Task<bool>>? HealSpot = null,
     Action? SelectNextAddedLayers = null,
     Func<bool>? IsQuickMask = null,
-    Func<LengthUnits>? GetLengthUnits = null
+    Func<LengthUnits>? GetLengthUnits = null,
+    Action? ForgetNextAddedLayers = null
 );
 
 public interface IToolController
