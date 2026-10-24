@@ -199,4 +199,25 @@ public sealed class DevelopLeaveTests
         Assert.Equal(DocumentViewMode.Develop, document.ViewMode);
         Assert.True(document.IsDirty);
     }
+
+    [Fact]
+    public async Task A6_ASecondExitWhileTheQuestionIsOpen_DoesNotStackAnotherQuestion()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = NewWorkspace(h);
+        var (document, _) = await EnterAsync(h, workspace);
+        workspace.DevelopSessions.ModelForTest!.ExposureEv = 1;
+
+        var first = workspace.Commands.InvokeAsync(CommandId.ExitDevelop);
+        var second = workspace.Commands.InvokeAsync(CommandId.ExitDevelop);
+
+        Assert.Equal(1, h.Window.Children.OfType<ModalDialog>().Count(d => d.IsOpen));
+        var dialog = h.Window.Children.OfType<ModalDialog>().First(d => d.IsOpen);
+        RaiseClick(DialogFixtures.Descendants(dialog.Footer!).OfType<Button>().Single(b => b.Text == "Cancel"));
+        await first;
+        await second;
+
+        Assert.Equal(DocumentViewMode.Develop, document.ViewMode);
+        Assert.True(document.IsDirty);
+    }
 }
