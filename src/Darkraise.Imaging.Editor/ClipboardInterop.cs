@@ -25,6 +25,7 @@ public sealed partial class ClipboardInterop(Func<IntPtr> ownerWindow) : IClipbo
 {
     private const uint CfBitmap = 2;
     private const uint CfDib = 8;
+    private const uint CfUnicodeText = 13;
     private const uint CfHdrop = 15;
     private const uint CfDibV5 = 17;
     private const uint GmemMoveable = 0x0002;
@@ -122,6 +123,54 @@ public sealed partial class ClipboardInterop(Func<IntPtr> ownerWindow) : IClipbo
             Publish(PngFormat, payload.Png);
             Publish(CfDibV5, payload.DibV5);
             Publish(CfDib, payload.Dib);
+        }
+        finally
+        {
+            CloseClipboard();
+        }
+    }
+
+    public string? ReadText()
+    {
+        if (!IsClipboardFormatAvailable(CfUnicodeText))
+            return null;
+        Open();
+        try
+        {
+            // The handle belongs to the clipboard; it is read through and never freed here.
+            IntPtr handle = GetClipboardData(CfUnicodeText);
+            if (handle == IntPtr.Zero)
+                return null;
+            IntPtr locked = GlobalLock(handle);
+            if (locked == IntPtr.Zero)
+                throw Refused("GlobalLock");
+            try
+            {
+                return Marshal.PtrToStringUni(locked);
+            }
+            finally
+            {
+                GlobalUnlock(handle);
+            }
+        }
+        finally
+        {
+            CloseClipboard();
+        }
+    }
+
+    public void WriteText(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        // The terminating NUL CF_UNICODETEXT requires is the array's last two bytes, left zero.
+        var bytes = new byte[(text.Length + 1) * sizeof(char)];
+        System.Text.Encoding.Unicode.GetBytes(text.AsSpan(), bytes);
+        Open();
+        try
+        {
+            if (!EmptyClipboard())
+                throw Refused("EmptyClipboard");
+            Publish(CfUnicodeText, bytes);
         }
         finally
         {
