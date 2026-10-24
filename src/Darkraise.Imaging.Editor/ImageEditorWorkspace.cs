@@ -970,9 +970,17 @@ public sealed class ImageEditorWorkspace : IDisposable
                     return;
                 if (layersModel?.SelectedIds is not [var target])
                     return;
+                if (IsSelectedLayerHidden())
+                {
+                    editorStatus.Say(TargetRefusals.LayerHidden);
+                    return;
+                }
+                var fillTarget = layersModel?.ActivePaintTarget ?? PaintTargetKind.LayerPixels;
 
                 bool allowContentAware =
-                    features.HasFlag(EditorFeatures.ContentAwareFill) && !(developSessions?.IsDeveloping(workspace) ?? false);
+                    features.HasFlag(EditorFeatures.ContentAwareFill)
+                    && !(developSessions?.IsDeveloping(workspace) ?? false)
+                    && fillTarget == PaintTargetKind.LayerPixels;
                 var choice = await FillDialog
                     .AskAsync(host.DialogHost(), allowContentAware, lastSampleAllLayers, ct)
                     .ConfigureAwait(true);
@@ -987,7 +995,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 }
 
                 var result = await workspace
-                    .Surface.Edit.ExecuteAsync(choice.BuildCommand(target, toolColors), ct)
+                    .Surface.Edit.ExecuteAsync(choice.BuildCommand(target, toolColors, fillTarget), ct)
                     .ConfigureAwait(true);
                 if (!result.Succeeded)
                     editorStatus.Say(result.Failure?.Message ?? "The fill could not be applied.");
