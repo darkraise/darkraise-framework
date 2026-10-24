@@ -2,6 +2,7 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Canvas;
+using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Editor.Tools;
 using Darkraise.Imaging.Primitives;
@@ -934,5 +935,61 @@ public sealed class TypeToolControllerTests
         Assert.True(await h.Tool.CommitLiveAsync());
 
         Assert.Equal(0, forgotten);
+    }
+
+    private static ClipboardService Clipboard(FakeClipboardTransport transport) =>
+        new(transport, new FakeClipboardPort(), (_, _) => Task.CompletedTask);
+
+    [Fact]
+    public async Task TextCommands_ActOnTheLiveText()
+    {
+        var h = New();
+        var transport = new FakeClipboardTransport { Text = "yz" };
+        var clipboard = Clipboard(transport);
+        var ct = TestContext.Current.CancellationToken;
+        Click(h.Tool, 40, 60);
+        h.Tool.HandleChar('a');
+        var handle = h.Port.LastHandle!;
+
+        await h.Tool.RunTextCommandAsync(CommandId.Paste, clipboard, ct);
+        Assert.Equal("ayz", handle.Inserted);
+
+        await h.Tool.RunTextCommandAsync(CommandId.SelectAll, clipboard, ct);
+        Assert.Equal(1, handle.SelectAlls);
+
+        await h.Tool.RunTextCommandAsync(CommandId.Copy, clipboard, ct);
+        Assert.Equal("ayz", transport.Text);
+
+        transport.Text = null;
+        await h.Tool.RunTextCommandAsync(CommandId.Cut, clipboard, ct);
+        Assert.Equal("ayz", transport.Text);
+        Assert.Equal(1, handle.Backspaces);
+    }
+
+    [Fact]
+    public async Task ABusyClipboard_SaysSo_AndCutRemovesNothing()
+    {
+        var h = New();
+        var transport = new FakeClipboardTransport { BusyFailuresRemaining = ClipboardService.MaxAttempts };
+        Click(h.Tool, 40, 60);
+        h.Tool.HandleChar('a');
+        var handle = h.Port.LastHandle!;
+        handle.SelectedText = "a";
+
+        await h.Tool.RunTextCommandAsync(CommandId.Cut, Clipboard(transport), TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, handle.Backspaces);
+        Assert.Contains(ClipboardCommandRegistrar.ClipboardBusy, h.Reports);
+    }
+
+    [Fact]
+    public async Task ACommandThatIsNotATextCommand_IsRefusedLoudly()
+    {
+        var h = New();
+        Click(h.Tool, 40, 60);
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+            h.Tool.RunTextCommandAsync(CommandId.NewLayer, Clipboard(new FakeClipboardTransport()))
+        );
     }
 }
