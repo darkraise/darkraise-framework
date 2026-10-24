@@ -1279,6 +1279,14 @@ public sealed class ImageEditorWorkspace : IDisposable
             );
             selectionCommands.Attach();
             undo.Push(selectionCommands.Detach);
+            var modifyCommands = new SelectionModifyCommands(
+                commands,
+                () => documents.Active?.Surface,
+                host.DialogHost,
+                message => postToUi(() => editorStatus.Say(message))
+            );
+            modifyCommands.Attach();
+            undo.Push(modifyCommands.Detach);
 
             // Edit ▸ Cut/Copy/Copy Merged/Paste and Ctrl+X/C/Shift+C/V, dead in every version until now
             // for the same reason the four above were. Attached here, beside them, because they are the same
