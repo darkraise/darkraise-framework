@@ -373,7 +373,7 @@ public sealed class FreeTransformController(
             return false;
         if (chord.KeyCode == VkReturn)
         {
-            Commit();
+            _ = Commit();
             return true;
         }
         if (chord is { KeyCode: VkEscape, Ctrl: false, Shift: false, Alt: false })
@@ -550,14 +550,20 @@ public sealed class FreeTransformController(
         OptionsChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    private void Commit()
+    /// <summary>
+    /// Enter, on request: applies the live transform and completes with whether the engine took it, the reason
+    /// having been reported when it did not. True at once when no transform is live.
+    /// </summary>
+    public Task<bool> CommitLiveAsync() => IsActive ? Commit() : Task.FromResult(true);
+
+    private Task<bool> Commit()
     {
         // A quad gesture no drag ever shaped has nothing to commit, and committing it would resample the
         // layer through an identity homography for nothing.
         if (_quadMode && !_quadSent)
         {
             CancelGesture();
-            return;
+            return Task.FromResult(true);
         }
         var gesture = _gesture;
         _gesture = null;
@@ -565,22 +571,26 @@ public sealed class FreeTransformController(
         _movingInside = false;
         ReleaseOptions();
         if (gesture is null)
-            return;
-        _pendingCommit = CommitAsync(gesture);
+            return Task.FromResult(true);
+        var commit = CommitAsync(gesture);
+        _pendingCommit = commit;
         Ended?.Invoke();
+        return commit;
     }
 
-    private async Task CommitAsync(IGestureHandle gesture)
+    private async Task<bool> CommitAsync(IGestureHandle gesture)
     {
         try
         {
             var result = await gesture.CommitAsync();
             if (!result.Succeeded)
                 report?.Invoke(result.Failure?.Message ?? "The transform could not be applied.");
+            return result.Succeeded;
         }
         catch (Exception ex)
         {
             report?.Invoke(ex.Message);
+            return false;
         }
         finally
         {
