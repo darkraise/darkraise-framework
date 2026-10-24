@@ -137,6 +137,11 @@ public static class CommandHoldPolicy
             or CommandId.SelectAll
             or CommandId.ReselectLast
             or CommandId.InvertSelection
+            or CommandId.FeatherSelection
+            or CommandId.ExpandSelection
+            or CommandId.ContractSelection
+            or CommandId.BorderSelection
+            or CommandId.SmoothSelection
             or CommandId.Fill
             or CommandId.ContentAwareFill
             or CommandId.FreeTransform

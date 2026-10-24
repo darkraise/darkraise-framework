@@ -225,4 +225,19 @@ public enum CommandId
 
     /// <summary>Window ▸ Histogram (spec §6.2): shows and hides the Histogram, Navigator and Info panel. No chord.</summary>
     TogglePanelHistogram,
+
+    /// <summary>Select ▸ Modify ▸ Feather…, on Shift+F6.</summary>
+    FeatherSelection,
+
+    /// <summary>Select ▸ Modify ▸ Expand….</summary>
+    ExpandSelection,
+
+    /// <summary>Select ▸ Modify ▸ Contract….</summary>
+    ContractSelection,
+
+    /// <summary>Select ▸ Modify ▸ Border….</summary>
+    BorderSelection,
+
+    /// <summary>Select ▸ Modify ▸ Smooth….</summary>
+    SmoothSelection,
 }

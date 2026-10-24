@@ -122,6 +122,11 @@ internal static class EditorFeatureMap
             or CommandId.Deselect
             or CommandId.ReselectLast
             or CommandId.InvertSelection
+            or CommandId.FeatherSelection
+            or CommandId.ExpandSelection
+            or CommandId.ContractSelection
+            or CommandId.BorderSelection
+            or CommandId.SmoothSelection
             or CommandId.ToggleExtras
             or CommandId.Crop => AnySelection(features),
 
