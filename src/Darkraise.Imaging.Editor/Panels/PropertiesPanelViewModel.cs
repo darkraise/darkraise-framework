@@ -89,6 +89,22 @@ public sealed class PropertiesPanelViewModel : ObservableObject
         Raise(nameof(ShowsHistogramUnderlay));
     }
 
+    /// <summary>
+    /// The selected layer's values as the document now holds them, after an undo, a redo or a commit moved them.
+    /// Ignored while a drag holds the scrub, for a different layer or kind (which only a selection change brings),
+    /// and for values already shown. True when the panel changed.
+    /// </summary>
+    public bool Resync(LayerId layer, AdjustmentKind kind, AdjustmentParameters parameters)
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+        if (_binder.IsActive || _layer != layer || _kind != kind || Equals(_parameters, parameters))
+            return false;
+        Parameters = parameters;
+        if (parameters is CurvesParameters curves)
+            Curves.LoadFrom(curves);
+        return true;
+    }
+
     /// <summary>Nothing editable is selected: an empty selection, several layers, or a raster layer.</summary>
     public void Clear()
     {
