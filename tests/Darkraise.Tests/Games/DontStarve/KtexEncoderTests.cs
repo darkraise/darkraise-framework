@@ -7,12 +7,50 @@ namespace Darkraise.Tests.Games.DontStarve;
 
 public class KtexEncoderTests
 {
+    // Opaque, so premultiplying on write and demultiplying on read are both exact.
     private static byte[] Pattern(int width, int height)
     {
         var rgba = new byte[width * height * 4];
         for (int i = 0; i < rgba.Length; i++)
-            rgba[i] = (byte)(i * 37 % 256);
+            rgba[i] = i % 4 == 3 ? (byte)255 : (byte)(i * 37 % 256);
         return rgba;
+    }
+
+    private static byte[] RawRgbaKtex(byte[] bgra, int width, int height)
+    {
+        var bytes = new byte[18 + bgra.Length];
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes, 0x5845544B);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(4), ((uint)KtexPixelFormat.Rgba << 4) | (1u << 9) | (1u << 13));
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(8), (ushort)width);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(10), (ushort)height);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(12), (ushort)(width * 4));
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(14), (uint)bgra.Length);
+        bgra.CopyTo(bytes, 18);
+        return bytes;
+    }
+
+    [Fact]
+    public void Decoding_TurnsTheStoredPremultipliedColourIntoStraightColour()
+    {
+        // Stored BGRA: half-transparent red premultiplied to 128.
+        Assert.True(KtexDecoder.TryDecode(RawRgbaKtex([0, 0, 128, 128], 1, 1), out var image));
+        Assert.Equal(new byte[] { 255, 0, 0, 128 }, image!.Rgba);
+    }
+
+    [Fact]
+    public void Encoding_StoresColourPremultipliedByAlpha()
+    {
+        var bytes = KtexEncoder.Encode([255, 0, 0, 128], 1, 1, KtexPixelFormat.Rgba);
+        Assert.Equal(new byte[] { 0, 0, 128, 128 }, bytes.AsSpan(18, 4).ToArray());
+    }
+
+    [Fact]
+    public void AStoredPremultipliedPixel_SurvivesDecodeAndEncodeUnchanged()
+    {
+        var stored = new byte[] { 3, 7, 10, 10, 40, 0, 90, 200, 0, 0, 0, 0, 1, 1, 1, 1 };
+        Assert.True(KtexDecoder.TryDecode(RawRgbaKtex(stored, 4, 1), out var image));
+        var bytes = KtexEncoder.Encode(image!.Rgba, 4, 1, KtexPixelFormat.Rgba);
+        Assert.Equal(stored, bytes.AsSpan(18).ToArray());
     }
 
     private static (int Width, int Height, int Pitch, uint DataSize) MipHeader(byte[] ktex) =>
@@ -147,12 +185,13 @@ public class KtexEncoderTests
     [Fact]
     public void ASmallerLevel_WeighsColourByAlpha()
     {
-        // One opaque red pixel among three transparent black ones: the halved pixel stays red rather than darkening.
+        // One opaque red pixel among three transparent black ones: the halved pixel stays red rather than darkening,
+        // which premultiplied storage writes as red 64 at alpha 64.
         var rgba = new byte[] { 255, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
         var bytes = KtexEncoder.Encode(rgba, 2, 2, KtexPixelFormat.Rgba, mipCount: 2);
         int level1 = 8 + 2 * 10 + 16;
         // Raw KTEX pixels are BGRA.
-        Assert.Equal(new byte[] { 0, 0, 255, 64 }, bytes.AsSpan(level1, 4).ToArray());
+        Assert.Equal(new byte[] { 0, 0, 64, 64 }, bytes.AsSpan(level1, 4).ToArray());
     }
 
     [Theory]
