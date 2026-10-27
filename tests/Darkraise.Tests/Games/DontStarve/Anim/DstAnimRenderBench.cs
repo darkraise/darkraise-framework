@@ -50,7 +50,7 @@ public sealed class DstAnimRenderBench
             builds[Path.GetFileNameWithoutExtension(path)] = path;
 
         var rng = new Random(20261027);
-        var sample = new List<(Animation Anim, int Frame, IAnimSymbolSource Src)>();
+        var sample = new List<(Animation Anim, int Frame, IAnimSymbolSource Src, string Zip)>();
         var open = new List<ZipArchive>();
         var animZips = Directory.EnumerateFiles(animDir, "*.zip").OrderBy(p => p, StringComparer.Ordinal).ToList();
         int uncovered = 0;
@@ -89,7 +89,7 @@ public sealed class DstAnimRenderBench
                     default
                 )
                 .Misses.Count(m => m.Kind == AnimMissKind.FrameUncovered);
-            sample.Add((a, frame, src));
+            sample.Add((a, frame, src, Path.GetFileName(path)));
         }
 
         var report = new StringBuilder();
@@ -97,13 +97,19 @@ public sealed class DstAnimRenderBench
             CultureInfo.InvariantCulture,
             $"frames={sample.Count} uncovered-elements={uncovered} cores={Environment.ProcessorCount}"
         );
+        const long PopulationBytes = (48L << 20) / 7;
+        var scale1Bytes = new long[sample.Count];
         foreach (float scale in new[] { 1f, 1.5f, 2f, 3f, 4f })
         foreach (int bands in new[] { 1, Environment.ProcessorCount })
         {
             var times = new List<double>();
+            var perFrame = new List<(int I, long Bytes, int W, int H, double Ms)>();
             long bytes = 0;
-            foreach (var (a, f, src) in sample)
+            for (int i = 0; i < sample.Count; i++)
             {
+                if (scale > 1f && scale1Bytes[i] > PopulationBytes)
+                    continue;
+                var (a, f, src, _) = sample[i];
                 var input = new AnimRenderInput
                 {
                     Animation = a,
@@ -114,7 +120,11 @@ public sealed class DstAnimRenderBench
                 };
                 var sw = Stopwatch.StartNew();
                 var r = AnimCompositor.Compose(input, default);
-                times.Add(sw.Elapsed.TotalMilliseconds);
+                double ms = sw.Elapsed.TotalMilliseconds;
+                times.Add(ms);
+                perFrame.Add((i, r.Bgra.LongLength, r.Width, r.Height, ms));
+                if (scale == 1f && bands == 1)
+                    scale1Bytes[i] = r.Bgra.LongLength;
                 bytes = Math.Max(bytes, r.Bgra.LongLength);
                 if (bands > 1)
                     Assert.Equal(
@@ -137,6 +147,59 @@ public sealed class DstAnimRenderBench
             report.AppendLine(
                 CultureInfo.InvariantCulture,
                 $"scale={scale} bands={bands} median={times[times.Count / 2]:F2}ms p95={times[(int)(times.Count * 0.95)]:F2}ms maxBytes={bytes}"
+            );
+            var pop = perFrame.Where(p => scale1Bytes[p.I] <= PopulationBytes).Select(p => p.Ms).OrderBy(m => m).ToList();
+            long popMax = perFrame.Where(p => scale1Bytes[p.I] <= PopulationBytes).Max(p => p.Bytes);
+            report.AppendLine(
+                CultureInfo.InvariantCulture,
+                $"scale={scale} bands={bands} population={pop.Count} medianP={pop[pop.Count / 2]:F2}ms p95P={pop[(int)(pop.Count * 0.95)]:F2}ms maxBytesP={popMax}"
+            );
+            if (scale == 1f && bands == Environment.ProcessorCount)
+                foreach (var p in perFrame.OrderByDescending(x => x.Ms))
+                {
+                    var (a, f, _, zipName) = sample[p.I];
+                    report.AppendLine(
+                        CultureInfo.InvariantCulture,
+                        $"frame zip={zipName} anim={a.Name} facing={a.Facing} f={f} elements={a.Frames[f].Elements.Count} w={p.W} h={p.H} bytes={p.Bytes} ms={p.Ms:F2}"
+                    );
+                }
+        }
+
+        using (var wz = ZipFile.OpenRead(Path.Combine(animDir, "wilson.zip")))
+        using (var pz = ZipFile.OpenRead(Path.Combine(animDir, "player_basic.zip")))
+        {
+            var wbuild = BuildBinary.Read(DstCorpus.ReadAll(wz.GetEntry("build.bin")!));
+            var wsrc = new OneBuild(wbuild, new ZipPages(wz, wbuild));
+            var panim = AnimBinary.Read(DstCorpus.ReadAll(pz.GetEntry("anim.bin")!));
+            var anchorFrames = panim
+                .Animations.Where(an => an.Name is "run_loop" or "idle_loop")
+                .SelectMany(an => Enumerable.Range(0, an.Frames.Count).Select(fr => (an, fr)))
+                .ToList();
+            Assert.True(anchorFrames.Count > 0, "anchor animations not found");
+            AnimRenderInput Anchor(Animation an, int fr) =>
+                new()
+                {
+                    Animation = an,
+                    Frame = fr,
+                    Symbols = wsrc,
+                    Scale = 1f,
+                    Bands = Environment.ProcessorCount,
+                };
+            foreach (var (an, fr) in anchorFrames)
+                AnimCompositor.Compose(Anchor(an, fr), default);
+            var anchorTimes = new List<double>();
+            long anchorBytes = 0;
+            foreach (var (an, fr) in anchorFrames)
+            {
+                var sw = Stopwatch.StartNew();
+                var r = AnimCompositor.Compose(Anchor(an, fr), default);
+                anchorTimes.Add(sw.Elapsed.TotalMilliseconds);
+                anchorBytes = Math.Max(anchorBytes, r.Bgra.LongLength);
+            }
+            anchorTimes.Sort();
+            report.AppendLine(
+                CultureInfo.InvariantCulture,
+                $"anchor frames={anchorTimes.Count} median={anchorTimes[anchorTimes.Count / 2]:F2}ms p95={anchorTimes[(int)(anchorTimes.Count * 0.95)]:F2}ms maxBytes={anchorBytes}"
             );
         }
         foreach (var z in open)
