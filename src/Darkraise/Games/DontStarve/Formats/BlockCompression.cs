@@ -177,13 +177,11 @@ public static class BlockCompression
         int bw = (width + 3) / 4,
             bh = (height + 3) / 4;
         var outp = new byte[bw * bh * 8];
-        Span<byte> block = stackalloc byte[16 * 4];
         int o = 0;
         for (int gy = 0; gy < bh; gy++)
         for (int gx = 0; gx < bw; gx++)
         {
-            GatherBlock(rgba, width, height, gx, gy, block);
-            EncodeColorBlock(block, outp.AsSpan(o, 8));
+            EncodeBc1Block(rgba, width, height, gx, gy, outp.AsSpan(o, 8));
             o += 8;
         }
         return outp;
@@ -195,17 +193,29 @@ public static class BlockCompression
         int bw = (width + 3) / 4,
             bh = (height + 3) / 4;
         var outp = new byte[bw * bh * 16];
-        Span<byte> block = stackalloc byte[16 * 4];
         int o = 0;
         for (int gy = 0; gy < bh; gy++)
         for (int gx = 0; gx < bw; gx++)
         {
-            GatherBlock(rgba, width, height, gx, gy, block);
-            EncodeAlphaBlock(block, outp.AsSpan(o, 8));
-            EncodeColorBlock(block, outp.AsSpan(o + 8, 8));
+            EncodeBc3Block(rgba, width, height, gx, gy, outp.AsSpan(o, 16));
             o += 16;
         }
         return outp;
+    }
+
+    internal static void EncodeBc1Block(byte[] rgba, int width, int height, int gx, int gy, Span<byte> dst8)
+    {
+        Span<byte> block = stackalloc byte[16 * 4];
+        GatherBlock(rgba, width, height, gx, gy, block);
+        EncodeColorBlock(block, dst8);
+    }
+
+    internal static void EncodeBc3Block(byte[] rgba, int width, int height, int gx, int gy, Span<byte> dst16)
+    {
+        Span<byte> block = stackalloc byte[16 * 4];
+        GatherBlock(rgba, width, height, gx, gy, block);
+        EncodeAlphaBlock(block, dst16[..8]);
+        EncodeColorBlock(block, dst16.Slice(8, 8));
     }
 
     private static void GatherBlock(byte[] rgba, int width, int height, int gx, int gy, Span<byte> block)
