@@ -52,6 +52,8 @@ public sealed class AnimCorpusIndex
     public string? DynFor(AnimSource bundleEntry) =>
         bundleEntry.InnerEntry is { } inner ? dyns.GetValueOrDefault(System.IO.Path.GetFileNameWithoutExtension(inner)) : null;
 
+    private static readonly EnumerationOptions Recursive = new() { RecurseSubdirectories = true, IgnoreInaccessible = true };
+
     private AnimCorpusIndex Refresh(
         IEnumerable<string> roots,
         string? dataDir,
@@ -62,14 +64,9 @@ public sealed class AnimCorpusIndex
     {
         var old = previous?.zips.ToDictionary(z => Key(z.Source)) ?? [];
         int seen = 0;
-        var loose = roots
-            .Where(Directory.Exists)
-            .SelectMany(r => Directory.EnumerateFiles(r, "*.zip", SearchOption.AllDirectories))
-            .ToList();
+        var loose = roots.Where(Directory.Exists).SelectMany(r => Directory.EnumerateFiles(r, "*.zip", Recursive)).ToList();
         if (dataDir is not null && Directory.Exists(System.IO.Path.Combine(dataDir, "anim")))
-            loose.AddRange(
-                Directory.EnumerateFiles(System.IO.Path.Combine(dataDir, "anim"), "*.zip", SearchOption.AllDirectories)
-            );
+            loose.AddRange(Directory.EnumerateFiles(System.IO.Path.Combine(dataDir, "anim"), "*.zip", Recursive));
         foreach (string path in loose)
         {
             ct.ThrowIfCancellationRequested();
