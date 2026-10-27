@@ -38,12 +38,28 @@ internal sealed class KleiReader(byte[] data)
         return data[Offset++];
     }
 
+    public ushort U16(string what)
+    {
+        Need(2, what);
+        ushort v = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(Offset));
+        Offset += 2;
+        return v;
+    }
+
     public uint U32(string what)
     {
         Need(4, what);
         uint v = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(Offset));
         Offset += 4;
         return v;
+    }
+
+    public byte[] Bytes(int count, string what)
+    {
+        Need(count, what);
+        byte[] bytes = data.AsSpan(Offset, count).ToArray();
+        Offset += count;
+        return bytes;
     }
 
     public float F32(string what) => BitConverter.Int32BitsToSingle((int)U32(what));
@@ -90,6 +106,12 @@ internal sealed class KleiWriter
     public void Raw(ReadOnlySpan<byte> bytes) => buffer.Write(bytes);
 
     public void U8(byte value) => buffer.Write([value]);
+
+    public void U16(ushort value)
+    {
+        BinaryPrimitives.WriteUInt16LittleEndian(buffer.GetSpan(2), value);
+        buffer.Advance(2);
+    }
 
     public void U32(uint value)
     {
