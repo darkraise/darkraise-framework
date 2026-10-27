@@ -16,24 +16,24 @@ public class KtexEncoderTests
         return rgba;
     }
 
-    private static byte[] RawRgbaKtex(byte[] bgra, int width, int height)
+    private static byte[] RawRgbaKtex(byte[] pixels, int width, int height)
     {
-        var bytes = new byte[18 + bgra.Length];
+        var bytes = new byte[18 + pixels.Length];
         BinaryPrimitives.WriteUInt32LittleEndian(bytes, 0x5845544B);
         BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(4), ((uint)KtexPixelFormat.Rgba << 4) | (1u << 9) | (1u << 13));
         BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(8), (ushort)width);
         BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(10), (ushort)height);
         BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(12), (ushort)(width * 4));
-        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(14), (uint)bgra.Length);
-        bgra.CopyTo(bytes, 18);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(14), (uint)pixels.Length);
+        pixels.CopyTo(bytes, 18);
         return bytes;
     }
 
     [Fact]
     public void Decoding_TurnsTheStoredPremultipliedColourIntoStraightColour()
     {
-        // Stored BGRA: half-transparent red premultiplied to 128.
-        Assert.True(KtexDecoder.TryDecode(RawRgbaKtex([0, 0, 128, 128], 1, 1), out var image));
+        // Stored red first: half-transparent red premultiplied to 128.
+        Assert.True(KtexDecoder.TryDecode(RawRgbaKtex([128, 0, 0, 128], 1, 1), out var image));
         Assert.Equal(new byte[] { 255, 0, 0, 128 }, image!.Rgba);
     }
 
@@ -41,7 +41,7 @@ public class KtexEncoderTests
     public void Encoding_StoresColourPremultipliedByAlpha()
     {
         var bytes = KtexEncoder.Encode([255, 0, 0, 128], 1, 1, KtexPixelFormat.Rgba);
-        Assert.Equal(new byte[] { 0, 0, 128, 128 }, bytes.AsSpan(18, 4).ToArray());
+        Assert.Equal(new byte[] { 128, 0, 0, 128 }, bytes.AsSpan(18, 4).ToArray());
     }
 
     [Fact]
@@ -190,8 +190,8 @@ public class KtexEncoderTests
         var rgba = new byte[] { 255, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
         var bytes = KtexEncoder.Encode(rgba, 2, 2, KtexPixelFormat.Rgba, mipCount: 2);
         int level1 = 8 + 2 * 10 + 16;
-        // Raw KTEX pixels are BGRA.
-        Assert.Equal(new byte[] { 0, 0, 64, 64 }, bytes.AsSpan(level1, 4).ToArray());
+        // Raw KTEX pixels are RGBA.
+        Assert.Equal(new byte[] { 64, 0, 0, 64 }, bytes.AsSpan(level1, 4).ToArray());
     }
 
     [Theory]

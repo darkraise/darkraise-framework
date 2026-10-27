@@ -90,7 +90,7 @@ public sealed class AnimCorpusIndex
             var fi = new FileInfo(bundlePath);
             bundle = new AnimSource(bundlePath, null, fi.Length, fi.LastWriteTimeUtc.Ticks);
             if (previous?.bundle == bundle)
-                zips.AddRange(previous.zips.Where(z => z.Source.InnerEntry is not null));
+                zips.AddRange(previous.zips.Where(z => z.Source.InnerEntry is not null || z.Source == bundle));
             else
                 ReadBundle(bundlePath, old, progress, ref seen, ct);
             string dynDir = System.IO.Path.Combine(dataDir!, "anim", "dynamic");
@@ -139,7 +139,7 @@ public sealed class AnimCorpusIndex
                 progress?.Report(++seen);
             }
         }
-        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             zips.Add(new ZipInfo(bundle!, [], null, [], $"{ex.GetType().Name}: {ex.Message}"));
         }
@@ -169,7 +169,7 @@ public sealed class AnimCorpusIndex
             }
             return new ZipInfo(src, bankHashes, build, [.. found], null);
         }
-        catch (Exception ex) when (ex is DstFormatException or InvalidDataException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return new ZipInfo(src, [], null, [], $"{ex.GetType().Name}: {ex.Message}");
         }

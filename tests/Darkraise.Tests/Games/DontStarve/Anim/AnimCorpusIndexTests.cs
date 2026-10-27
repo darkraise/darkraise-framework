@@ -73,6 +73,11 @@ public sealed class AnimCorpusIndexTests : IDisposable
         Assert.NotNull(read);
         Assert.Equal(updated.ZipsForBuild("wilson"), read.ZipsForBuild("wilson"));
         Assert.Equal("arm", read.NameOf(KleiHash.Of("arm")));
+        Assert.Equal(updated.Sources, read.Sources);
+        Assert.Equal(updated.Failures, read.Failures);
+        Assert.Equal(updated.ZipsForBank(KleiHash.Of("wilson")), read.ZipsForBank(KleiHash.Of("wilson")));
+        var skin = Assert.Single(updated.ZipsForBuild("skin1"));
+        Assert.Equal(updated.DynFor(skin), read.DynFor(skin));
         Assert.Null(AnimCorpusIndex.Read(new MemoryStream([1, 2, 3, 4, 5])));
     }
 }
