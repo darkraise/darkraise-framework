@@ -49,8 +49,10 @@ internal static class PilAntialias
             {
                 float weight = Filter((float)((i - center + 0.5) * ss)) * ss;
                 k[i - lo] = weight;
-                ww += weight;
+                ww = (float)((double)ww + weight);
             }
+            // The 32-bit build evaluates each multiply-add in double and rounds to float on assignment; a pure
+            // float32 chain differs from PIL by one on exact .5 ties.
             ww = ww == 0.0f ? 1.0f : 1.0f / ww;
             int lines = horizontal ? oh : ow;
             for (int line = 0; line < lines; line++)
@@ -60,9 +62,9 @@ internal static class PilAntialias
                 for (int i = lo; i < hi; i++)
                 {
                     int s = horizontal ? (line * w + i) * 4 + b : (i * w + line) * 4 + b;
-                    acc += src[s] * k[i - lo];
+                    acc = (float)(acc + src[s] * (double)k[i - lo]);
                 }
-                acc = (float)(acc * ww + 0.5);
+                acc = (float)((double)acc * ww + 0.5);
                 int d = horizontal ? (line * ow + o) * 4 + b : (o * ow + line) * 4 + b;
                 dst[d] =
                     acc < 0.5f ? (byte)0
