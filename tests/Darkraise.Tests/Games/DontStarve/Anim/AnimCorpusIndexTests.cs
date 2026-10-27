@@ -1,0 +1,78 @@
+namespace Darkraise.Tests.Games.DontStarve.Anim;
+
+using System.IO.Compression;
+using Darkraise.Games.DontStarve.Anim;
+
+public sealed class AnimCorpusIndexTests : IDisposable
+{
+    private readonly string root = Path.Combine(
+        Path.GetTempPath(),
+        "dst-formats-tests",
+        "index-" + Guid.NewGuid().ToString("N")[..8]
+    );
+
+    public void Dispose() => Directory.Delete(root, recursive: true);
+
+    private static void Zip(string path, params (string Name, byte[] Data)[] entries)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
+        foreach (var (name, data) in entries)
+            using (var s = zip.CreateEntry(name).Open())
+                s.Write(data);
+    }
+
+    private (string Mod, string Data) Corpus()
+    {
+        string mod = Path.Combine(root, "mod"),
+            data = Path.Combine(root, "data");
+        Zip(
+            Path.Combine(mod, "anim", "a.zip"),
+            ("anim.bin", AnimBinary.Write(AnimBinaryTests.Sample())),
+            ("build.bin", BuildBinary.Write(BuildBinaryTests.Sample()))
+        );
+        Zip(Path.Combine(data, "anim", "b.zip"), ("build.bin", BuildBinary.Write(BuildBinaryTests.Sample())));
+        File.WriteAllBytes(Path.Combine(data, "anim", "bad.zip"), [1, 2, 3]);
+        Directory.CreateDirectory(Path.Combine(data, "anim", "dynamic"));
+        File.WriteAllBytes(Path.Combine(data, "anim", "dynamic", "skin1.dyn"), [9, 9]);
+        var skin = BuildBinaryTests.Sample();
+        skin.Name = "skin1";
+        using var inner = new MemoryStream();
+        using (var z = new ZipArchive(inner, ZipArchiveMode.Create, leaveOpen: true))
+        using (var s = z.CreateEntry("build.bin").Open())
+            s.Write(BuildBinary.Write(skin));
+        Zip(Path.Combine(data, "databundles", "anim_dynamic.zip"), ("anim/dynamic/skin1.zip", inner.ToArray()));
+        return (mod, data);
+    }
+
+    [Fact]
+    public void Scan_AnswersBanksBuildsNamesAndDyns()
+    {
+        var (mod, data) = Corpus();
+        var index = AnimCorpusIndex.Scan([mod], data, null, default);
+        Assert.Contains(index.ZipsForBank(KleiHash.Of("wilson")), s => s.Path.EndsWith("a.zip", StringComparison.Ordinal));
+        Assert.Equal(["a.zip", "b.zip"], index.ZipsForBuild("WILSON").Select(s => Path.GetFileName(s.Path)));
+        Assert.Equal("arm", index.NameOf(KleiHash.Of("arm")));
+        var skin = Assert.Single(index.ZipsForBuild("skin1"));
+        Assert.EndsWith("skin1.dyn", index.DynFor(skin), StringComparison.Ordinal);
+        Assert.Contains(index.Failures, f => f.Source.Path.EndsWith("bad.zip", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Update_RescansOnlyChangedZips_AndSnapshotsRoundTrip()
+    {
+        var (mod, data) = Corpus();
+        var index = AnimCorpusIndex.Scan([mod], data, null, default);
+        File.SetLastWriteTimeUtc(Path.Combine(mod, "anim", "a.zip"), DateTime.UtcNow.AddMinutes(1));
+        var updated = index.Update([mod], data, default);
+        Assert.Equal(1, updated.Rescanned);
+        using var ms = new MemoryStream();
+        updated.Write(ms);
+        ms.Position = 0;
+        var read = AnimCorpusIndex.Read(ms);
+        Assert.NotNull(read);
+        Assert.Equal(updated.ZipsForBuild("wilson"), read.ZipsForBuild("wilson"));
+        Assert.Equal("arm", read.NameOf(KleiHash.Of("arm")));
+        Assert.Null(AnimCorpusIndex.Read(new MemoryStream([1, 2, 3, 4, 5])));
+    }
+}
