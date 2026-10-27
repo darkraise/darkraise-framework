@@ -80,4 +80,32 @@ public sealed class AnimCorpusIndexTests : IDisposable
         Assert.Equal(updated.DynFor(skin), read.DynFor(skin));
         Assert.Null(AnimCorpusIndex.Read(new MemoryStream([1, 2, 3, 4, 5])));
     }
+
+    [Fact]
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public void A_root_listed_but_missing_mid_scan_and_a_locked_folder_do_not_fail_the_scan()
+    {
+        var (mod, data) = Corpus();
+        string locked = Path.Combine(mod, "locked");
+        Directory.CreateDirectory(locked);
+        var info = new DirectoryInfo(locked);
+        var acl = info.GetAccessControl();
+        var deny = new System.Security.AccessControl.FileSystemAccessRule(
+            System.Security.Principal.WindowsIdentity.GetCurrent().User!,
+            System.Security.AccessControl.FileSystemRights.ListDirectory,
+            System.Security.AccessControl.AccessControlType.Deny
+        );
+        acl.AddAccessRule(deny);
+        info.SetAccessControl(acl);
+        try
+        {
+            var index = AnimCorpusIndex.Scan([mod, Path.Combine(root, "gone")], data, null, default);
+            Assert.NotEmpty(index.Sources);
+        }
+        finally
+        {
+            acl.RemoveAccessRule(deny);
+            info.SetAccessControl(acl);
+        }
+    }
 }
