@@ -10,7 +10,7 @@ using Darkraise.Games.DontStarve.Formats;
 
 public sealed class DstAnimRenderBench
 {
-    private sealed class ZipPages(ZipArchive zip, BuildFile build) : IAtlasPages
+    internal sealed class ZipPages(ZipArchive zip, BuildFile build) : IAtlasPages
     {
         private readonly Dictionary<int, KtexLevel?> cache = [];
 
@@ -29,7 +29,7 @@ public sealed class DstAnimRenderBench
         }
     }
 
-    private sealed class OneBuild(BuildFile build, IAtlasPages pages) : IAnimSymbolSource
+    internal sealed class OneBuild(BuildFile build, IAtlasPages pages) : IAnimSymbolSource
     {
         private readonly Dictionary<uint, BuildSymbol> map = build
             .Symbols.GroupBy(s => s.NameHash)
@@ -54,6 +54,7 @@ public sealed class DstAnimRenderBench
         var open = new List<ZipArchive>();
         var animZips = Directory.EnumerateFiles(animDir, "*.zip").OrderBy(p => p, StringComparer.Ordinal).ToList();
         int uncovered = 0;
+        var uncoveredDetail = new List<string>();
         while (sample.Count < 200 && animZips.Count > 0)
         {
             string path = animZips[rng.Next(animZips.Count)];
@@ -78,17 +79,30 @@ public sealed class DstAnimRenderBench
             var build = BuildBinary.Read(DstCorpus.ReadAll(be));
             var src = new OneBuild(build, new ZipPages(buildZip, build));
             int frame = rng.Next(a.Frames.Count);
-            uncovered += AnimCompositor
-                .Compose(
-                    new AnimRenderInput
-                    {
-                        Animation = a,
-                        Frame = frame,
-                        Symbols = src,
-                    },
-                    default
-                )
-                .Misses.Count(m => m.Kind == AnimMissKind.FrameUncovered);
+            var probe = AnimCompositor.Compose(
+                new AnimRenderInput
+                {
+                    Animation = a,
+                    Frame = frame,
+                    Symbols = src,
+                },
+                default
+            );
+            foreach (var m in probe.Misses.Where(m => m.Kind == AnimMissKind.FrameUncovered))
+            {
+                uncovered++;
+                if (uncoveredDetail.Count >= 10)
+                    continue;
+                var el = a.Frames[frame].Elements[m.Element];
+                string symName = anim.Names.TryGetName(m.SymbolHash, out var sn) ? sn : $"#{m.SymbolHash}";
+                string symFrames = string.Join(
+                    ",",
+                    src.Resolve(m.SymbolHash)?.Symbol.Frames.Select(f => $"{f.FrameNumber}+{f.Duration}") ?? []
+                );
+                uncoveredDetail.Add(
+                    $"uncovered zip={Path.GetFileName(path)} anim={a.Name} frame={frame} symbol={symName} elementFrame={el.SymbolFrame} symbolFrames={symFrames}"
+                );
+            }
             sample.Add((a, frame, src, Path.GetFileName(path)));
         }
 
@@ -97,6 +111,8 @@ public sealed class DstAnimRenderBench
             CultureInfo.InvariantCulture,
             $"frames={sample.Count} uncovered-elements={uncovered} cores={Environment.ProcessorCount}"
         );
+        foreach (string line in uncoveredDetail)
+            report.AppendLine(line);
         const long PopulationBytes = (48L << 20) / 7;
         var scale1Bytes = new long[sample.Count];
         foreach (float scale in new[] { 1f, 1.5f, 2f, 3f, 4f })
