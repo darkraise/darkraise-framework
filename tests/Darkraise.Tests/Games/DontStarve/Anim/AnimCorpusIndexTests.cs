@@ -11,7 +11,11 @@ public sealed class AnimCorpusIndexTests : IDisposable
         "index-" + Guid.NewGuid().ToString("N")[..8]
     );
 
-    public void Dispose() => Directory.Delete(root, recursive: true);
+    public void Dispose()
+    {
+        if (Directory.Exists(root))
+            Directory.Delete(root, recursive: true);
+    }
 
     private static void Zip(string path, params (string Name, byte[] Data)[] entries)
     {
@@ -79,6 +83,36 @@ public sealed class AnimCorpusIndexTests : IDisposable
         var skin = Assert.Single(updated.ZipsForBuild("skin1"));
         Assert.Equal(updated.DynFor(skin), read.DynFor(skin));
         Assert.Null(AnimCorpusIndex.Read(new MemoryStream([1, 2, 3, 4, 5])));
+    }
+
+    [Fact]
+    public void Entries_list_banks_build_and_animation_names_per_zip_and_survive_a_snapshot()
+    {
+        var (mod, data) = Corpus();
+        var index = AnimCorpusIndex.Scan([mod], data, null, default);
+        var a = index.Entries.Single(e => Path.GetFileName(e.Source.Path) == "a.zip");
+        Assert.NotEmpty(a.Banks);
+        Assert.Equal(AnimBinaryTests.Sample().Animations.Select(x => x.Name).Distinct(), a.Animations);
+        Assert.Equal(BuildBinaryTests.Sample().Name, a.Build);
+        Assert.Contains(BuildBinaryTests.Sample().Name, index.BuildNames);
+        using var ms = new MemoryStream();
+        index.Write(ms);
+        ms.Position = 0;
+        var read = AnimCorpusIndex.Read(ms)!;
+        Assert.Equal(a.Animations, read.Entries.Single(e => Path.GetFileName(e.Source.Path) == "a.zip").Animations);
+    }
+
+    [Fact]
+    public void A_version_1_snapshot_reads_as_null()
+    {
+        using var ms = new MemoryStream();
+        using (var w = new BinaryWriter(ms, System.Text.Encoding.UTF8, leaveOpen: true))
+        {
+            w.Write(0x58494144u);
+            w.Write(1);
+        }
+        ms.Position = 0;
+        Assert.Null(AnimCorpusIndex.Read(ms));
     }
 
     [Fact]
