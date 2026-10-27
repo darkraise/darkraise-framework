@@ -58,6 +58,16 @@ public class KtexFileTests
     }
 
     [Fact]
+    public void Rgb_StoresRedFirst()
+    {
+        // Klei's colour cubes only read as dusk-red and night-blue when the first stored byte is red.
+        byte[] px = [200, 100, 50, 255];
+        var file = KtexFile.FromLevels(KtexPixelFormat.Rgb, [new KtexLevel(1, 1, px)]);
+        Assert.Equal([200, 100, 50], file.Mips[0].Data);
+        Assert.Equal(px, file.Decode(0, KtexAlpha.Straight));
+    }
+
+    [Fact]
     public void Parse_IsStrict_TryDecode_StaysTolerant()
     {
         byte[] bytes = KtexEncoder.Encode(Noise(8, 8, 2), 8, 8, KtexPixelFormat.Dxt5, 2);

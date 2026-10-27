@@ -124,6 +124,8 @@ internal static class KtexPixels
         };
 
     // Klei raw textures are stored BGR(A).
+    // The 4-byte format keeps its long-standing blue-first order, which existing tests pin. The 3-byte format is red
+    // first: Klei's colour cubes (every vanilla RGB texture) decode to blue dusks and orange nights otherwise.
     private static byte[] DecodeRaw(ReadOnlySpan<byte> data, int width, int height, int pitch, int bpp)
     {
         var rgba = new byte[width * height * 4];
@@ -135,9 +137,9 @@ internal static class KtexPixels
                 d = (y * width + x) * 4;
             if (s + bpp > data.Length)
                 return rgba;
-            rgba[d] = data[s + 2];
+            rgba[d] = data[s + (bpp == 4 ? 2 : 0)];
             rgba[d + 1] = data[s + 1];
-            rgba[d + 2] = data[s];
+            rgba[d + 2] = data[s + (bpp == 4 ? 0 : 2)];
             rgba[d + 3] = bpp == 4 ? data[s + 3] : (byte)255;
         }
         return rgba;
@@ -148,9 +150,9 @@ internal static class KtexPixels
         var data = new byte[width * height * bpp];
         for (int p = 0; p < width * height; p++)
         {
-            data[p * bpp] = rgba[p * 4 + 2];
+            data[p * bpp] = rgba[p * 4 + (bpp == 4 ? 2 : 0)];
             data[p * bpp + 1] = rgba[p * 4 + 1];
-            data[p * bpp + 2] = rgba[p * 4];
+            data[p * bpp + 2] = rgba[p * 4 + (bpp == 4 ? 0 : 2)];
             if (bpp == 4)
                 data[p * bpp + 3] = rgba[p * 4 + 3];
         }
