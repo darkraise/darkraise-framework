@@ -1,0 +1,282 @@
+namespace Darkraise.Games.DontStarve.Anim.Render;
+
+using Darkraise.Games.DontStarve.Formats;
+
+public static class AnimCompositor
+{
+    private sealed record Tri(
+        int Element,
+        float X0,
+        float Y0,
+        float X1,
+        float Y1,
+        float X2,
+        float Y2,
+        float U0,
+        float V0,
+        float U1,
+        float V1,
+        float U2,
+        float V2,
+        KtexLevel Page,
+        float UMin,
+        float UMax,
+        float VMin,
+        float VMax
+    );
+
+    public static AnimBounds Bounds(AnimRenderInput input)
+    {
+        var tris = Prepare(input, misses: null, needPages: false);
+        return BoundsOf(tris);
+    }
+
+    public static AnimRender Compose(AnimRenderInput input, CancellationToken ct)
+    {
+        var misses = new List<AnimMiss>();
+        var tris = Prepare(input, misses, needPages: true);
+        var bounds = BoundsOf(tris);
+        if (bounds.IsEmpty)
+            return misses.Count == 0 ? AnimRender.Empty : new AnimRender { Bgra = [], Misses = misses };
+
+        int w = bounds.Width,
+            h = bounds.Height;
+        var acc = new float[w * h * 4];
+        int[]? pick = input.WantPick ? new int[w * h] : null;
+        var mod = input.Modulate ?? new Rgba(1, 1, 1, 1);
+        int bands = Math.Clamp(input.Bands, 1, h);
+        int rows = (h + bands - 1) / bands;
+        Parallel.For(
+            0,
+            bands,
+            new ParallelOptions { CancellationToken = ct, MaxDegreeOfParallelism = bands },
+            band =>
+            {
+                int y0 = band * rows,
+                    y1 = Math.Min(h, y0 + rows);
+                foreach (var t in tris)
+                    Raster(t, bounds, w, y0, y1, acc, pick, mod);
+            }
+        );
+
+        var bgra = new byte[w * h * 4];
+        for (int p = 0; p < w * h; p++)
+        {
+            int i = p * 4;
+            bgra[i] = ToByte(acc[i + 2]);
+            bgra[i + 1] = ToByte(acc[i + 1]);
+            bgra[i + 2] = ToByte(acc[i]);
+            bgra[i + 3] = ToByte(acc[i + 3]);
+        }
+        input.Cube?.Apply(bgra);
+        return new AnimRender
+        {
+            Bgra = bgra,
+            Width = w,
+            Height = h,
+            OriginX = -bounds.Left,
+            OriginY = -bounds.Top,
+            Pick = pick,
+            Misses = misses,
+        };
+    }
+
+    private static byte ToByte(float v) => (byte)Math.Clamp((int)MathF.Round(v * 255f), 0, 255);
+
+    private static List<Tri> Prepare(AnimRenderInput input, List<AnimMiss>? misses, bool needPages)
+    {
+        var tris = new List<Tri>();
+        if (input.Frame < 0 || input.Frame >= input.Animation.Frames.Count)
+            return tris;
+        var elements = input.Animation.Frames[input.Frame].Elements;
+        float s = input.Scale;
+        // Element 0 is front-most (V1), so the list is drawn last to first.
+        for (int e = elements.Count - 1; e >= 0; e--)
+        {
+            var el = elements[e];
+            if (input.HiddenSymbols.Contains(el.SymbolHash) || input.HiddenLayers.Contains(el.LayerHash))
+                continue;
+            if (input.Symbols.Resolve(el.SymbolHash) is not { } resolved)
+            {
+                misses?.Add(new AnimMiss(e, el.SymbolHash, AnimMissKind.SymbolAbsent));
+                continue;
+            }
+            var frame = resolved.Symbol.Frames.FirstOrDefault(f =>
+                f.FrameNumber <= el.SymbolFrame && el.SymbolFrame <= f.FrameNumber + Math.Max(f.Duration, 1u) - 1
+            );
+            if (frame is null)
+            {
+                misses?.Add(new AnimMiss(e, el.SymbolHash, AnimMissKind.FrameUncovered));
+                continue;
+            }
+            var verts = resolved.Build.Vertices;
+            int start = (int)frame.VertexStart,
+                end = Math.Min(verts.Count, start + (int)frame.VertexCount);
+            bool missedPage = false;
+            for (int v = start; v + 2 < end; v += 3)
+            {
+                var (a, b, c) = (verts[v], verts[v + 1], verts[v + 2]);
+                KtexLevel page = default;
+                if (needPages)
+                {
+                    if (resolved.Pages.Page((int)a.W) is not { } decoded)
+                    {
+                        if (!missedPage)
+                            misses?.Add(new AnimMiss(e, el.SymbolHash, AnimMissKind.PageUndecodable));
+                        missedPage = true;
+                        continue;
+                    }
+                    page = decoded;
+                }
+                // V2: x' = a·x + c·y + tx, y' = b·x + d·y + ty, then the render scale.
+                (float, float) Map(BuildVertex p) =>
+                    ((el.A * p.X + el.C * p.Y + el.Tx) * s, (el.B * p.X + el.D * p.Y + el.Ty) * s);
+                var (x0, y0) = Map(a);
+                var (x1, y1) = Map(b);
+                var (x2, y2) = Map(c);
+                tris.Add(
+                    new Tri(
+                        e,
+                        x0,
+                        y0,
+                        x1,
+                        y1,
+                        x2,
+                        y2,
+                        a.U,
+                        a.V,
+                        b.U,
+                        b.V,
+                        c.U,
+                        c.V,
+                        page,
+                        Math.Min(a.U, Math.Min(b.U, c.U)),
+                        Math.Max(a.U, Math.Max(b.U, c.U)),
+                        Math.Min(a.V, Math.Min(b.V, c.V)),
+                        Math.Max(a.V, Math.Max(b.V, c.V))
+                    )
+                );
+            }
+        }
+        return tris;
+    }
+
+    private static AnimBounds BoundsOf(List<Tri> tris)
+    {
+        if (tris.Count == 0)
+            return default;
+        float l = float.MaxValue,
+            t = float.MaxValue,
+            r = float.MinValue,
+            b = float.MinValue;
+        foreach (var x in tris)
+        {
+            l = Math.Min(l, Math.Min(x.X0, Math.Min(x.X1, x.X2)));
+            r = Math.Max(r, Math.Max(x.X0, Math.Max(x.X1, x.X2)));
+            t = Math.Min(t, Math.Min(x.Y0, Math.Min(x.Y1, x.Y2)));
+            b = Math.Max(b, Math.Max(x.Y0, Math.Max(x.Y1, x.Y2)));
+        }
+        return new AnimBounds((int)MathF.Floor(l), (int)MathF.Floor(t), (int)MathF.Ceiling(r), (int)MathF.Ceiling(b));
+    }
+
+    // Edge function with the top-left fill rule, so two triangles sharing an edge never both cover a pixel.
+    private static bool Inside(float w, float ex, float ey) => w > 0 || (w == 0 && (ey > 0 || (ey == 0 && ex < 0)));
+
+    private static void Raster(Tri t, AnimBounds bounds, int w, int band0, int band1, float[] acc, int[]? pick, Rgba mod)
+    {
+        float x0 = t.X0 - bounds.Left,
+            y0 = t.Y0 - bounds.Top;
+        float x1 = t.X1 - bounds.Left,
+            y1 = t.Y1 - bounds.Top;
+        float x2 = t.X2 - bounds.Left,
+            y2 = t.Y2 - bounds.Top;
+        float area = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
+        if (area == 0)
+            return;
+        if (area < 0)
+        {
+            (x1, y1, x2, y2) = (x2, y2, x1, y1);
+            t = t with { U1 = t.U2, V1 = t.V2, U2 = t.U1, V2 = t.V1 };
+            area = -area;
+        }
+        int minX = Math.Max(0, (int)MathF.Floor(Math.Min(x0, Math.Min(x1, x2))));
+        int maxX = Math.Min(w - 1, (int)MathF.Ceiling(Math.Max(x0, Math.Max(x1, x2))));
+        int minY = Math.Max(band0, (int)MathF.Floor(Math.Min(y0, Math.Min(y1, y2))));
+        int maxY = Math.Min(band1 - 1, (int)MathF.Ceiling(Math.Max(y0, Math.Max(y1, y2))));
+        var page = t.Page;
+        float pw = page.Width,
+            ph = page.Height;
+        // Sample clamp: the region's texel rectangle less half a texel (V4); texel space has texel i over [i, i+1).
+        float sMin = t.UMin * pw + 0.5f,
+            sMax = t.UMax * pw - 0.5f;
+        float rMin = (1 - t.VMax) * ph + 0.5f,
+            rMax = (1 - t.VMin) * ph - 0.5f;
+        if (sMin > sMax)
+            sMin = sMax = (t.UMin + t.UMax) * pw / 2;
+        if (rMin > rMax)
+            rMin = rMax = (2 - t.VMin - t.VMax) * ph / 2;
+        for (int py = minY; py <= maxY; py++)
+        {
+            float cy = py + 0.5f;
+            for (int px = minX; px <= maxX; px++)
+            {
+                float cx = px + 0.5f;
+                float w0 = (x2 - x1) * (cy - y1) - (y2 - y1) * (cx - x1);
+                float w1 = (x0 - x2) * (cy - y2) - (y0 - y2) * (cx - x2);
+                float w2 = (x1 - x0) * (cy - y0) - (y1 - y0) * (cx - x0);
+                if (!Inside(w0, x2 - x1, y2 - y1) || !Inside(w1, x0 - x2, y0 - y2) || !Inside(w2, x1 - x0, y1 - y0))
+                    continue;
+                float b0 = w0 / area,
+                    b1 = w1 / area,
+                    b2 = w2 / area;
+                float u = b0 * t.U0 + b1 * t.U1 + b2 * t.U2;
+                float v = b0 * t.V0 + b1 * t.V1 + b2 * t.V2;
+                float sx = Math.Clamp(u * pw, sMin, sMax) - 0.5f;
+                float sy = Math.Clamp((1 - v) * ph, rMin, rMax) - 0.5f;
+                Sample(page, sx, sy, out float r, out float g, out float b, out float a);
+                r = Math.Min(r, a) * mod.R * mod.A;
+                g = Math.Min(g, a) * mod.G * mod.A;
+                b = Math.Min(b, a) * mod.B * mod.A;
+                a *= mod.A;
+                if (a <= 0)
+                    continue;
+                int p = py * w + px,
+                    i = p * 4;
+                float k = 1 - a;
+                acc[i] = r + acc[i] * k;
+                acc[i + 1] = g + acc[i + 1] * k;
+                acc[i + 2] = b + acc[i + 2] * k;
+                acc[i + 3] = a + acc[i + 3] * k;
+                if (pick is not null)
+                    pick[p] = t.Element + 1;
+            }
+        }
+    }
+
+    private static void Sample(KtexLevel page, float x, float y, out float r, out float g, out float b, out float a)
+    {
+        int x0 = (int)MathF.Floor(x),
+            y0 = (int)MathF.Floor(y);
+        float fx = x - x0,
+            fy = y - y0;
+        int xa = Math.Clamp(x0, 0, page.Width - 1),
+            xb = Math.Clamp(x0 + 1, 0, page.Width - 1);
+        int ya = Math.Clamp(y0, 0, page.Height - 1),
+            yb = Math.Clamp(y0 + 1, 0, page.Height - 1);
+        var px = page.Rgba;
+        int stride = page.Width * 4;
+        int i00 = ya * stride + xa * 4,
+            i10 = ya * stride + xb * 4,
+            i01 = yb * stride + xa * 4,
+            i11 = yb * stride + xb * 4;
+        float w00 = (1 - fx) * (1 - fy),
+            w10 = fx * (1 - fy),
+            w01 = (1 - fx) * fy,
+            w11 = fx * fy;
+        const float n = 1f / 255f;
+        r = (px[i00] * w00 + px[i10] * w10 + px[i01] * w01 + px[i11] * w11) * n;
+        g = (px[i00 + 1] * w00 + px[i10 + 1] * w10 + px[i01 + 1] * w01 + px[i11 + 1] * w11) * n;
+        b = (px[i00 + 2] * w00 + px[i10 + 2] * w10 + px[i01 + 2] * w01 + px[i11 + 2] * w11) * n;
+        a = (px[i00 + 3] * w00 + px[i10 + 3] * w10 + px[i01 + 3] * w01 + px[i11 + 3] * w11) * n;
+    }
+}
