@@ -84,8 +84,23 @@ public static class KtexDecoder
         // Klei stores texture rows bottom-to-top (OpenGL convention); flip to get
         // a conventional top-down image.
         FlipVertical(rgba, w0, h0);
+        Demultiply(rgba);
         image = new KtexImage(w0, h0, rgba, format);
         return true;
+    }
+
+    // Klei's compiler (image_build.py) and ktech premultiply colour by alpha on write; the game draws the stored
+    // colour as premultiplied, so a straight-alpha reader must divide it back out.
+    private static void Demultiply(byte[] rgba)
+    {
+        for (int i = 0; i + 3 < rgba.Length; i += 4)
+        {
+            int a = rgba[i + 3];
+            if (a is 0 or 255)
+                continue;
+            for (int c = 0; c < 3; c++)
+                rgba[i + c] = (byte)Math.Min(255, (rgba[i + c] * 255 + a / 2) / a);
+        }
     }
 
     private static byte[] DecodeRawRgba(ReadOnlySpan<byte> data, int width, int height)
@@ -171,6 +186,7 @@ public static class KtexEncoder
                 (level, w, h) = Halve(level, w, h);
             // Klei stores rows bottom-up; the decoder flips on read, so flip on write.
             var flipped = FlipVertical(level, w, h);
+            Premultiply(flipped);
             byte[] data = format switch
             {
                 KtexPixelFormat.Dxt1 => BlockCompression.EncodeBc1(flipped, w, h),
@@ -271,6 +287,19 @@ public static class KtexEncoder
             }
         }
         return (outp, w, h);
+    }
+
+    // The game draws a texture's colour as premultiplied by its alpha, as Klei's compiler and ktech write it.
+    private static void Premultiply(byte[] rgba)
+    {
+        for (int i = 0; i + 3 < rgba.Length; i += 4)
+        {
+            int a = rgba[i + 3];
+            if (a == 255)
+                continue;
+            for (int c = 0; c < 3; c++)
+                rgba[i + c] = (byte)((rgba[i + c] * a + 127) / 255);
+        }
     }
 
     private static byte[] FlipVertical(byte[] rgba, int width, int height)
