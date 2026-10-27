@@ -70,8 +70,3 @@ public sealed class AnimRender
     public int[]? Pick { get; init; }
     public required IReadOnlyList<AnimMiss> Misses { get; init; }
 }
-
-public sealed class ColourCube
-{
-    public void Apply(byte[] bgraPremultiplied) { }
-}
