@@ -105,8 +105,22 @@ public class KleiAtlasPackerTests
             Assert.Equal((1, 1), (tex.Mips[^1].Width, tex.Mips[^1].Height));
             var parsed = KtexFile.Parse(tex.ToBytes());
             for (int level = 0; level < parsed.Mips.Count; level++)
-                Assert.NotNull(parsed.Decode(level, KtexAlpha.Straight));
+                Assert.Equal(parsed.Mips[level].Width * parsed.Mips[level].Height * 4, parsed.Decode(level, KtexAlpha.Straight).Length);
         }
         Assert.Throws<ArgumentException>(() => KleiAtlasPacker.Place([("huge", 300, 10)], 256, false, out _));
+    }
+
+    [Fact]
+    public void Pack_AnImageAsTallAsThePage_StillPacks()
+    {
+        // 100 x 128 gives a 128 px page, and the strict row test pushes it to a second page, leaving the first empty.
+        var packed = KleiAtlasPacker.Pack([new PackImage("tall", 100, 128, KtexFileTests.Noise(100, 128, 9))]);
+        var placed = Assert.Single(packed.Placements);
+        Assert.True(placed.X + placed.Width <= packed.Pages[placed.Page].Width);
+        Assert.True(placed.Y + placed.Height <= packed.Pages[placed.Page].Height);
+        foreach (var page in packed.Pages)
+            Assert.Equal((1, 1), (KleiAtlasPacker.ToKtex(page).Mips[^1].Width, KleiAtlasPacker.ToKtex(page).Mips[^1].Height));
+        Assert.Empty(KleiAtlasPacker.Place([], 2048, false, out var none));
+        Assert.Empty(none);
     }
 }

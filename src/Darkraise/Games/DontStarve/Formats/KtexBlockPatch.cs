@@ -114,9 +114,9 @@ public static class KtexBlockPatch
                 continue;
             int s = (y * lw + x) * 4,
                 d = y * stride + x * bpp;
-            data[d] = stored[s + 2];
+            data[d] = stored[s];
             data[d + 1] = stored[s + 1];
-            data[d + 2] = stored[s];
+            data[d + 2] = stored[s + 2];
             if (bpp == 4)
                 data[d + 3] = stored[s + 3];
         }

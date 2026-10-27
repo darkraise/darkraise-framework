@@ -20,7 +20,7 @@ internal sealed class KleiReader(byte[] data)
 
     private void Need(int count, string what)
     {
-        if (count > Remaining)
+        if (count < 0 || count > Remaining)
             throw new DstFormatException(Offset, $"truncated {what}: {count} bytes needed, {Remaining} left");
     }
 

@@ -51,6 +51,11 @@ public static class KleiAtlasPacker
                     $"Image {s.Name} is {s.Width} x {s.Height}, larger than the {maxSize} px atlas limit.",
                     nameof(sizes)
                 );
+        if (sizes.Count == 0)
+        {
+            pageSizes = [];
+            return [];
+        }
         // Python's sorted(reverse=True) is stable, as is OrderByDescending.
         var ordered = sizes.OrderByDescending(s => (long)s.Width * s.Height).ToList();
         var pages = new List<(int Side, List<PackPlacement> Boxes)> { (Dim(ordered, maxSize), []) };
@@ -74,8 +79,8 @@ public static class KleiAtlasPacker
                 h = side;
             if (!forceSquare)
             {
-                int maxX = boxes.Max(b => b.X + b.Width),
-                    maxY = boxes.Max(b => b.Y + b.Height);
+                int maxX = boxes.Count == 0 ? 0 : boxes.Max(b => b.X + b.Width),
+                    maxY = boxes.Count == 0 ? 0 : boxes.Max(b => b.Y + b.Height);
                 if (maxY <= h / 2)
                     h /= 2;
                 if (maxX <= w / 2)

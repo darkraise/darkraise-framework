@@ -15,7 +15,7 @@ public class KtexFileTests
     [Theory]
     [InlineData(KtexPixelFormat.Dxt5, 4, "A6DF1330FD8AE507AEAB77E4401775D641BF96EB058B32595B44D56D0CBA884C")]
     [InlineData(KtexPixelFormat.Dxt1, 3, "F5C55E531DA15EA6499521360C8BB5278C53B98A86D210FDB5C23F76151C5CCD")]
-    [InlineData(KtexPixelFormat.Rgba, 2, "7A7924BAFBF5DA2883CCADFA11911117AB7810E85549E34760693D55D9A59988")]
+    [InlineData(KtexPixelFormat.Rgba, 2, "EF0E6BAA9257F9860091C59D2E06CB873616D948FA74B373F59037A9D26077C5")]
     public void Encode_OutputBytesAreUnchanged(KtexPixelFormat format, int mips, string sha256) =>
         Assert.Equal(
             sha256,

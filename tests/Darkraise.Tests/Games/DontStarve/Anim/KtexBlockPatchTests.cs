@@ -94,13 +94,66 @@ public class KtexBlockPatchTests
     }
 
     [Fact]
-    public void ChangedBlocks_DecodeToTheNewPixels()
+    public void ChangedBlocks_DecodeToTheNewPixels_InEveryRectangle()
     {
         var (original, edited, _) = Edit(32, 32, KtexPixelFormat.Dxt5, 1, (4, 4, 8, 8), (20, 16, 4, 12));
         byte[] decoded = KtexBlockPatch.Apply(original, edited).Decode(0, KtexAlpha.Premultiplied);
-        for (int y = 4; y < 12; y++)
-        for (int x = 4; x < 12; x++)
+        foreach (var (rx, ry, rw, rh) in new[] { (4, 4, 8, 8), (20, 16, 4, 12) })
+        for (int y = ry; y < ry + rh; y++)
+        for (int x = rx; x < rx + rw; x++)
         for (int c = 0; c < 4; c++)
             Assert.InRange(decoded[(y * 32 + x) * 4 + c], 247, 255);
+    }
+
+    [Fact]
+    public void PowerOfTwoPage_RebuildsTouchedBlocksOfTheLowerMips()
+    {
+        var (original, edited, changed) = Edit(32, 32, KtexPixelFormat.Dxt5, 6, (5, 9, 8, 6), (24, 0, 4, 4));
+        var patched = KtexBlockPatch.Apply(original, edited);
+        byte[] level = KtexPixels.Flip(edited, 32, 32);
+        int w = 32,
+            h = 32;
+        for (int mip = 1; mip < original.Mips.Count; mip++)
+        {
+            (level, w, h) = PremultipliedHalving.Halve(level, w, h);
+            byte[] expected = KtexPixels.EncodeStored(KtexPixelFormat.Dxt5, level, w, h);
+            int span = 1 << mip,
+                bw = (w + 3) / 4,
+                bh = (h + 3) / 4,
+                rebuilt = 0;
+            for (int by = 0; by < bh; by++)
+            for (int bx = 0; bx < bw; bx++)
+            {
+                bool touched = false;
+                for (int y = by * span; y < Math.Min(8, (by + 1) * span); y++)
+                for (int x = bx * span; x < Math.Min(8, (bx + 1) * span); x++)
+                    touched |= changed[y * 8 + x];
+                if (!touched)
+                    continue;
+                rebuilt++;
+                int offset = (by * bw + bx) * 16;
+                Assert.True(
+                    expected.AsSpan(offset, 16).SequenceEqual(patched.Mips[mip].Data.AsSpan(offset, 16)),
+                    $"level {mip} block {bx},{by} was not rebuilt from the new pixels"
+                );
+            }
+            Assert.True(rebuilt > 0, $"level {mip}: no touched block was checked");
+        }
+    }
+
+    [Fact]
+    public void Rgb_PatchedPixelsKeepTheirChannelOrder()
+    {
+        byte[] px = KtexFileTests.Noise(8, 8, 3);
+        for (int i = 3; i < px.Length; i += 4)
+            px[i] = 255;
+        var original = KtexFile.FromLevels(KtexPixelFormat.Rgb, [new KtexLevel(8, 8, px)]);
+        byte[] edited = (byte[])px.Clone();
+        edited[(2 * 8 + 2) * 4] = 200;
+        edited[(2 * 8 + 2) * 4 + 1] = 100;
+        edited[(2 * 8 + 2) * 4 + 2] = 50;
+        byte[] decoded = KtexBlockPatch.Apply(original, edited).Decode(0, KtexAlpha.Premultiplied);
+        Assert.Equal(new byte[] { 200, 100, 50, 255 }, decoded.AsSpan((2 * 8 + 2) * 4, 4).ToArray());
+        Assert.Equal(px.AsSpan(0, 4).ToArray(), decoded.AsSpan(0, 4).ToArray());
     }
 }
