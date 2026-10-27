@@ -116,6 +116,9 @@ public class KleiAtlasPackerTests
         // 100 x 128 gives a 128 px page, and the strict row test pushes it to a second page, leaving the first empty.
         var packed = KleiAtlasPacker.Pack([new PackImage("tall", 100, 128, KtexFileTests.Noise(100, 128, 9))]);
         var placed = Assert.Single(packed.Placements);
+        // Klei emits the empty first page, halved; the image lands on the second page.
+        Assert.Equal([(64, 64), (128, 128)], packed.Pages.Select(p => (p.Width, p.Height)));
+        Assert.Equal(1, placed.Page);
         Assert.True(placed.X + placed.Width <= packed.Pages[placed.Page].Width);
         Assert.True(placed.Y + placed.Height <= packed.Pages[placed.Page].Height);
         foreach (var page in packed.Pages)

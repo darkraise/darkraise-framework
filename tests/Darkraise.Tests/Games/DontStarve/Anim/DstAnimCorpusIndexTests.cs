@@ -56,6 +56,7 @@ public class DstAnimCorpusIndexTests(ITestOutputHelper output)
                     index.Failures.Select(f => $"{f.Source.Path}!{f.Source.InnerEntry}: {f.Error}")
                 )
         );
+        Assert.All(index.Failures, f => Assert.Matches("^(DstFormatException|InvalidDataException|IOException):", f.Error));
         Assert.True(scanMs <= 60000 && readMs <= 2000, timing);
         snap.AssertUnchanged();
     }
