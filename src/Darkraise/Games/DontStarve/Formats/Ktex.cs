@@ -2,7 +2,7 @@ namespace Darkraise.Games.DontStarve.Formats;
 
 /// <summary>
 /// A decoded Klei KTEX (.tex) texture: the largest mip level as straight RGBA8
-/// (row-major, top-down).
+/// (row-major, top-down), after demultiplying the premultiplied colour the file stores.
 /// </summary>
 public sealed class KtexImage(int width, int height, byte[] rgba, KtexPixelFormat format)
 {
@@ -65,71 +65,15 @@ public static class KtexDecoder
             size0 = (uint)Math.Max(0, bytes.Length - dataStart);
         var mip0 = bytes.Slice(dataStart, (int)size0);
 
-        byte[] rgba;
-        switch (format)
-        {
-            case KtexPixelFormat.Dxt1:
-                rgba = BlockCompression.DecodeBc1(mip0, w0, h0);
-                break;
-            case KtexPixelFormat.Dxt5:
-                rgba = BlockCompression.DecodeBc3(mip0, w0, h0);
-                break;
-            case KtexPixelFormat.Rgba:
-                rgba = DecodeRawRgba(mip0, w0, h0);
-                break;
-            default:
-                return false;
-        }
-
-        // Klei stores texture rows bottom-to-top (OpenGL convention); flip to get
-        // a conventional top-down image.
-        FlipVertical(rgba, w0, h0);
-        Demultiply(rgba);
+        int pitch0 = bytes[hdr + 4] | (bytes[hdr + 5] << 8);
+        byte[]? stored = KtexPixels.DecodeStored(format, mip0, w0, h0, pitch0);
+        if (stored is null)
+            return false;
+        // Klei stores rows bottom-to-top (OpenGL convention); flip to a conventional top-down image.
+        byte[] rgba = KtexPixels.Flip(stored, w0, h0);
+        KtexPixels.Demultiply(rgba);
         image = new KtexImage(w0, h0, rgba, format);
         return true;
-    }
-
-    // Klei's compiler (image_build.py) and ktech premultiply colour by alpha on write; the game draws the stored
-    // colour as premultiplied, so a straight-alpha reader must divide it back out.
-    private static void Demultiply(byte[] rgba)
-    {
-        for (int i = 0; i + 3 < rgba.Length; i += 4)
-        {
-            int a = rgba[i + 3];
-            if (a is 0 or 255)
-                continue;
-            for (int c = 0; c < 3; c++)
-                rgba[i + c] = (byte)Math.Min(255, (rgba[i + c] * 255 + a / 2) / a);
-        }
-    }
-
-    private static byte[] DecodeRawRgba(ReadOnlySpan<byte> data, int width, int height)
-    {
-        // Klei raw textures are stored BGRA8888; convert to RGBA.
-        var rgba = new byte[width * height * 4];
-        int n = Math.Min(rgba.Length, data.Length);
-        for (int i = 0; i + 3 < n; i += 4)
-        {
-            rgba[i] = data[i + 2];
-            rgba[i + 1] = data[i + 1];
-            rgba[i + 2] = data[i];
-            rgba[i + 3] = data[i + 3];
-        }
-        return rgba;
-    }
-
-    private static void FlipVertical(byte[] rgba, int width, int height)
-    {
-        int stride = width * 4;
-        var tmp = new byte[stride];
-        for (int y = 0; y < height / 2; y++)
-        {
-            int top = y * stride;
-            int bottom = (height - 1 - y) * stride;
-            Array.Copy(rgba, top, tmp, 0, stride);
-            Array.Copy(rgba, bottom, rgba, top, stride);
-            Array.Copy(tmp, 0, rgba, bottom, stride);
-        }
     }
 }
 
@@ -140,8 +84,6 @@ public static class KtexDecoder
 /// </summary>
 public static class KtexEncoder
 {
-    private const uint Magic = 0x5845544B; // 'KTEX'
-
     /// <summary>The widest single-mip texture of this format whose row pitch fits the header's u16 field.</summary>
     public static int MaxWidth(KtexPixelFormat format) =>
         format switch
@@ -175,50 +117,21 @@ public static class KtexEncoder
             );
 
         // The header's mip count field holds 5 bits.
-        int levels = Math.Clamp(Math.Min(mipCount, FullChain(width, height)), 1, 31);
-        var mips = new List<(int Width, int Height, ushort Pitch, byte[] Data)>(levels);
+        int count = Math.Clamp(Math.Min(mipCount, FullChain(width, height)), 1, 31);
+        var levels = new List<KtexLevel>(count);
         byte[] level = rgba;
         int w = width,
             h = height;
-        for (int i = 0; i < levels; i++)
+        for (int i = 0; i < count; i++)
         {
             if (i > 0)
                 (level, w, h) = Halve(level, w, h);
-            // Klei stores rows bottom-up; the decoder flips on read, so flip on write.
-            var flipped = FlipVertical(level, w, h);
-            Premultiply(flipped);
-            byte[] data = format switch
-            {
-                KtexPixelFormat.Dxt1 => BlockCompression.EncodeBc1(flipped, w, h),
-                KtexPixelFormat.Rgba => RgbaToBgra(flipped),
-                _ => BlockCompression.EncodeBc3(flipped, w, h),
-            };
-            ushort pitch = checked(
-                (ushort)(format == KtexPixelFormat.Rgba ? w * 4 : (w + 3) / 4 * (format == KtexPixelFormat.Dxt1 ? 8 : 16))
-            );
-            mips.Add((w, h, pitch, data));
+            byte[] premultiplied = (byte[])level.Clone();
+            KtexPixels.Premultiply(premultiplied);
+            levels.Add(new KtexLevel(w, h, premultiplied));
         }
-
-        uint header = 0;
-        header |= ((uint)format & 0x1F) << 4; // pixel format
-        header |= (1u & 0xF) << 9; // texture type = 1 (2D)
-        header |= ((uint)levels & 0x1F) << 13; // mipmap count
-        header |= 0xFFFu << 20; // fill bits (Klei convention)
-
-        // Every level's header first, then every level's data in the same order: the layout the decoder reads.
-        using var ms = new MemoryStream();
-        WriteU32(ms, Magic);
-        WriteU32(ms, header);
-        foreach (var mip in mips)
-        {
-            WriteU16(ms, (ushort)mip.Width);
-            WriteU16(ms, (ushort)mip.Height);
-            WriteU16(ms, mip.Pitch);
-            WriteU32(ms, (uint)mip.Data.Length);
-        }
-        foreach (var mip in mips)
-            ms.Write(mip.Data);
-        return ms.ToArray();
+        // MaxWidth above admits only Dxt1, Dxt5 and Rgba.
+        return KtexFile.FromLevels(format, levels).ToBytes();
     }
 
     private static int FullChain(int width, int height)
@@ -287,54 +200,5 @@ public static class KtexEncoder
             }
         }
         return (outp, w, h);
-    }
-
-    // The game draws a texture's colour as premultiplied by its alpha, as Klei's compiler and ktech write it.
-    private static void Premultiply(byte[] rgba)
-    {
-        for (int i = 0; i + 3 < rgba.Length; i += 4)
-        {
-            int a = rgba[i + 3];
-            if (a == 255)
-                continue;
-            for (int c = 0; c < 3; c++)
-                rgba[i + c] = (byte)((rgba[i + c] * a + 127) / 255);
-        }
-    }
-
-    private static byte[] FlipVertical(byte[] rgba, int width, int height)
-    {
-        int stride = width * 4;
-        var outp = new byte[rgba.Length];
-        for (int y = 0; y < height; y++)
-            Array.Copy(rgba, y * stride, outp, (height - 1 - y) * stride, stride);
-        return outp;
-    }
-
-    private static byte[] RgbaToBgra(byte[] rgba)
-    {
-        var bgra = new byte[rgba.Length];
-        for (int i = 0; i + 3 < rgba.Length; i += 4)
-        {
-            bgra[i] = rgba[i + 2];
-            bgra[i + 1] = rgba[i + 1];
-            bgra[i + 2] = rgba[i];
-            bgra[i + 3] = rgba[i + 3];
-        }
-        return bgra;
-    }
-
-    private static void WriteU16(Stream s, ushort v)
-    {
-        s.WriteByte((byte)(v & 0xFF));
-        s.WriteByte((byte)(v >> 8));
-    }
-
-    private static void WriteU32(Stream s, uint v)
-    {
-        s.WriteByte((byte)(v & 0xFF));
-        s.WriteByte((byte)((v >> 8) & 0xFF));
-        s.WriteByte((byte)((v >> 16) & 0xFF));
-        s.WriteByte((byte)((v >> 24) & 0xFF));
     }
 }
