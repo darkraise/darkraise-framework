@@ -5,6 +5,13 @@ using System.IO.Compression;
 /// <summary>An anim zip seen by the index. For an entry inside anim_dynamic.zip, LastWriteTicks holds its CRC-32.</summary>
 public sealed record AnimSource(string Path, string? InnerEntry, long Length, long LastWriteTicks);
 
+public sealed record AnimCorpusEntry(
+    AnimSource Source,
+    IReadOnlyList<uint> Banks,
+    string? Build,
+    IReadOnlyList<string> Animations
+);
+
 /// <summary>
 /// Which zips hold a bank, which hold a build, and a name for every hash any of them stores, over the caller's roots
 /// (first) and the install's data folder: loose anim zips, anim_dynamic.zip's inner zips and their .dyn page bundles.
@@ -12,14 +19,15 @@ public sealed record AnimSource(string Path, string? InnerEntry, long Length, lo
 public sealed class AnimCorpusIndex
 {
     private const uint SnapshotMagic = 0x58494144; // 'DAIX'
-    private const int SnapshotVersion = 1;
+    private const int SnapshotVersion = 2;
 
     private sealed record ZipInfo(
         AnimSource Source,
         uint[] Banks,
         string? Build,
         (uint Hash, string Name)[] Names,
-        string? Error
+        string? Error,
+        string[] Animations
     );
 
     private readonly List<ZipInfo> zips = [];
@@ -32,6 +40,9 @@ public sealed class AnimCorpusIndex
     public IReadOnlyList<(AnimSource Source, string Error)> Failures { get; private set; } = [];
     public int Rescanned { get; private set; }
     public IEnumerable<AnimSource> Sources => zips.Select(z => z.Source);
+    public IEnumerable<AnimCorpusEntry> Entries =>
+        zips.Where(z => z.Error is null).Select(z => new AnimCorpusEntry(z.Source, z.Banks, z.Build, z.Animations));
+    public IEnumerable<string> BuildNames => builds.Keys;
 
     public static AnimCorpusIndex Scan(
         IEnumerable<string> roots,
@@ -138,7 +149,7 @@ public sealed class AnimCorpusIndex
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            zips.Add(new ZipInfo(bundle!, [], null, [], $"{ex.GetType().Name}: {ex.Message}"));
+            zips.Add(new ZipInfo(bundle!, [], null, [], $"{ex.GetType().Name}: {ex.Message}", []));
         }
     }
 
@@ -149,12 +160,14 @@ public sealed class AnimCorpusIndex
             using var stream = open();
             using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
             uint[] bankHashes = [];
+            string[] animations = [];
             string? build = null;
             var found = new List<(uint, string)>();
             if (zip.GetEntry("anim.bin") is { } a)
             {
                 var anim = AnimBinary.Read(ReadAll(a));
                 bankHashes = anim.Animations.Select(x => x.BankHash).Distinct().ToArray();
+                animations = anim.Animations.Select(x => x.Name).Distinct().ToArray();
                 found.AddRange(anim.Names.Entries.Select(e => (e.Key, e.Value)));
             }
             if (zip.GetEntry("build.bin") is { } b)
@@ -164,11 +177,11 @@ public sealed class AnimCorpusIndex
                 found.Add((KleiHash.Of(bf.Name), bf.Name));
                 found.AddRange(bf.Names.Entries.Select(e => (e.Key, e.Value)));
             }
-            return new ZipInfo(src, bankHashes, build, [.. found], null);
+            return new ZipInfo(src, bankHashes, build, [.. found], null, animations);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return new ZipInfo(src, [], null, [], $"{ex.GetType().Name}: {ex.Message}");
+            return new ZipInfo(src, [], null, [], $"{ex.GetType().Name}: {ex.Message}", []);
         }
     }
 
@@ -219,6 +232,9 @@ public sealed class AnimCorpusIndex
             }
             w.Write(z.Error ?? "");
             w.Write(z.Error is not null);
+            w.Write(z.Animations.Length);
+            foreach (string name in z.Animations)
+                w.Write(name);
         }
         w.Write(dyns.Count);
         foreach (var (stem, path) in dyns)
@@ -258,7 +274,10 @@ public sealed class AnimCorpusIndex
                     found[j] = (r.ReadUInt32(), r.ReadString());
                 string error = r.ReadString();
                 bool hasError = r.ReadBoolean();
-                index.zips.Add(new ZipInfo(src, bankHashes, hasBuild ? build : null, found, hasError ? error : null));
+                var animations = new string[ReadCount()];
+                for (int j = 0; j < animations.Length; j++)
+                    animations[j] = r.ReadString();
+                index.zips.Add(new ZipInfo(src, bankHashes, hasBuild ? build : null, found, hasError ? error : null, animations));
             }
             int dynCount = ReadCount();
             for (int i = 0; i < dynCount; i++)
