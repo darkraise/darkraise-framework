@@ -161,6 +161,25 @@ public partial class CodeDisplay
         RaiseStateChanged();
     }
 
+    /// <summary>Select the range from an anchor to a caret, as 0-based lines and columns clamped to the text.
+    /// Equal positions place the caret and select nothing. Secondary carets are dropped and the caret is
+    /// scrolled into view.</summary>
+    public void Select(int anchorLine, int anchorColumn, int caretLine, int caretColumn)
+    {
+        int last = _document.LineCount - 1;
+        _anchorLine = Math.Clamp(anchorLine, 0, last);
+        _anchorCol = Math.Clamp(anchorColumn, 0, _document.GetLine(_anchorLine).Length);
+        _caretLine = Math.Clamp(caretLine, 0, last);
+        _caretCol = Math.Clamp(caretColumn, 0, _document.GetLine(_caretLine).Length);
+        _hasSelection = _caretLine != _anchorLine || _caretCol != _anchorCol;
+        _secondaryCarets.Clear();
+        _coalesceBroken = true;
+        _desiredCol = VisualColumn(_document.GetLine(_caretLine), _caretCol);
+        EnsureCaretVisible();
+        Invalidate();
+        RaiseStateChanged();
+    }
+
     private string ExtractSelection()
     {
         var (sL, sC, eL, eC) = OrderedSelection();
