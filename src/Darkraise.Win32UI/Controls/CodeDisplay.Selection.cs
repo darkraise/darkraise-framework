@@ -162,8 +162,8 @@ public partial class CodeDisplay
     }
 
     /// <summary>Select the range from an anchor to a caret, as 0-based lines and columns clamped to the text.
-    /// Equal positions place the caret and select nothing. Secondary carets are dropped and the caret is
-    /// scrolled into view.</summary>
+    /// Equal positions place the caret and select nothing. Secondary carets are dropped, the caret is
+    /// scrolled into view and StateChanged is raised once.</summary>
     public void Select(int anchorLine, int anchorColumn, int caretLine, int caretColumn)
     {
         int last = _document.LineCount - 1;
