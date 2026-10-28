@@ -51,17 +51,6 @@ public static class DstModChecks
         return problems.OrderBy(p => p.Line).ThenBy(p => p.StartColumn).ToList();
     }
 
-    public static IReadOnlyList<LuaProblem> CheckReferences(
-        LuaParsedText parsed,
-        bool checkPrefabFiles,
-        Func<string, bool> prefabModuleExists,
-        Func<string, bool>? assetExists
-    )
-    {
-        Func<string, string, bool>? typed = assetExists is null ? null : (_, path) => assetExists(path);
-        return CheckReferences(parsed, checkPrefabFiles, prefabModuleExists, typed);
-    }
-
     private sealed class Walker(string[] lines, Func<string, bool> prefabModuleExists)
     {
         public List<LuaProblem> Problems { get; } = [];

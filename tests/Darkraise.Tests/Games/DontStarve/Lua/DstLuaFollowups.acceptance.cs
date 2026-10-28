@@ -569,8 +569,11 @@ public class DstLuaFollowupsAcceptanceTests(ITestOutputHelper output)
     // ------------------------------------------------------------------------------------------------------------
     // Item 3: modmain.lua references
 
-    private static IReadOnlyList<LuaProblem> References(string text, Func<string, bool> prefab, Func<string, bool>? asset) =>
-        DstModChecks.CheckReferences(LuaParsedText.Parse(text), checkPrefabFiles: true, prefab, asset);
+    private static IReadOnlyList<LuaProblem> References(
+        string text,
+        Func<string, bool> prefab,
+        Func<string, string, bool>? asset
+    ) => DstModChecks.CheckReferences(LuaParsedText.Parse(text), checkPrefabFiles: true, prefab, asset);
 
     [Fact]
     public void a25_a_prefab_file_naming_no_module_is_a_warning_on_the_string()
@@ -603,7 +606,7 @@ public class DstLuaFollowupsAcceptanceTests(ITestOutputHelper output)
                 Asset("ANIM", "anim/present.zip"),
             }
             """;
-        var problems = References(Main, _ => true, path => path == "anim/present.zip");
+        var problems = References(Main, _ => true, (_, path) => path == "anim/present.zip");
 
         var warning = Assert.Single(problems);
         Assert.Equal(LuaProblemSeverity.Warning, warning.Severity);
