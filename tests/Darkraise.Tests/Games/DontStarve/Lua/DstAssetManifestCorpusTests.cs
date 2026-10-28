@@ -10,13 +10,12 @@ using Darkraise.Tests.Games.DontStarve.Anim;
 
 /// <summary>
 /// Builds a manifest for every installed mod (install/mods/*) and every workshop item, read-only, to measure whether
-/// Unused stays honest on real mods. The report lands in %TEMP%\dst-corpus-asset-manifest-unused-sweep.md. The IO below
-/// is deliberately the test's own: it must not depend on the modder's inputs, which are built later from this finding.
+/// Unused stays honest on real mods. The report lands in a per-run folder under %TEMP%\dst-formats-tests (the test
+/// output names it). The IO below is deliberately the test's own: it must not depend on the modder's inputs, which are
+/// built later from this finding.
 /// </summary>
 public partial class DstAssetManifestCorpusTests(ITestOutputHelper output)
 {
-    private const int MaxHitLinesPerStem = 8;
-
     private const int MaxListedPerMod = 25;
 
     [GeneratedRegex("[A-Za-z0-9_]+")]
@@ -191,7 +190,6 @@ public partial class DstAssetManifestCorpusTests(ITestOutputHelper output)
         var result = new ModResult(root);
         var luaFiles = new List<DstManifestLuaFile>();
         var lines = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
-        var tokens = new Dictionary<string, List<(string File, int Line)>>(StringComparer.OrdinalIgnoreCase);
         var assetFiles = new List<DstManifestAssetFile>();
         foreach (string full in Directory.EnumerateFiles(root.Path, "*", SearchOption.AllDirectories))
         {
@@ -206,18 +204,7 @@ public partial class DstAssetManifestCorpusTests(ITestOutputHelper output)
                     continue;
                 }
                 luaFiles.Add(new DstManifestLuaFile(relative, DstAssetDeclarations.Collect(LuaParsedText.Parse(text))));
-                string[] fileLines = text.Split('\n');
-                lines[relative] = fileLines;
-                for (int i = 0; i < fileLines.Length; i++)
-                {
-                    foreach (Match token in Token().Matches(fileLines[i]))
-                    {
-                        if (!tokens.TryGetValue(token.Value, out var places))
-                            tokens[token.Value] = places = [];
-                        if (places.Count < MaxHitLinesPerStem * 4)
-                            places.Add((relative, i));
-                    }
-                }
+                lines[relative] = text.Split('\n');
             }
             else if (IsAssetFile(relative))
             {
@@ -263,30 +250,42 @@ public partial class DstAssetManifestCorpusTests(ITestOutputHelper output)
             result.ByCall[reference.Call] = (total + 1, pairedCount + (paired ? 1 : 0));
         }
 
-        foreach (var row in manifest.Rows.Where(r => r.Group == DstManifestGroup.Unused))
+        var unusedRows = manifest.Rows.Where(r => r.Group == DstManifestGroup.Unused).ToList();
+        var stems = new HashSet<string>(
+            unusedRows.Select(r => Path.GetFileNameWithoutExtension(r.Path)).Where(s => s.Length >= 3),
+            StringComparer.OrdinalIgnoreCase
+        );
+        // Every line naming a stem is ranked: a cap here would let an early STRINGS line hide a later Asset() line.
+        var best = new Dictionary<string, (int Rank, string File, int Line)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (file, fileLines) in lines)
         {
-            string stem = Path.GetFileNameWithoutExtension(row.Path);
-            if (stem.Length < 3 || !tokens.TryGetValue(stem, out var places))
-                continue;
-            UnusedHit? best = null;
-            int bestRank = int.MaxValue;
-            foreach (var (file, line) in places.Take(MaxHitLinesPerStem))
+            for (int i = 0; i < fileLines.Length; i++)
             {
-                string text = lines[file][line].Trim();
-                int rank = Rank(text);
-                if (rank < bestRank)
+                int? rank = null;
+                foreach (Match token in Token().Matches(fileLines[i]))
                 {
-                    bestRank = rank;
-                    best = new UnusedHit(
-                        row.Path,
-                        CategoryNames[rank],
-                        file,
-                        line + 1,
-                        text.Length > 140 ? text[..140] + "…" : text
-                    );
+                    if (!stems.Contains(token.Value))
+                        continue;
+                    rank ??= Rank(fileLines[i].Trim());
+                    if (!best.TryGetValue(token.Value, out var seen) || rank < seen.Rank)
+                        best[token.Value] = (rank.Value, file, i);
                 }
             }
-            result.Hits.Add(best!);
+        }
+        foreach (var row in unusedRows)
+        {
+            if (!best.TryGetValue(Path.GetFileNameWithoutExtension(row.Path), out var hit))
+                continue;
+            string text = lines[hit.File][hit.Line].Trim();
+            result.Hits.Add(
+                new UnusedHit(
+                    row.Path,
+                    CategoryNames[hit.Rank],
+                    hit.File,
+                    hit.Line + 1,
+                    text.Length > 140 ? text[..140] + "…" : text
+                )
+            );
         }
         return result;
     }
@@ -379,7 +378,9 @@ public partial class DstAssetManifestCorpusTests(ITestOutputHelper output)
         var results = roots.Select(root => Sweep(root, game)).ToList();
 
         string report = Report(install, results);
-        File.WriteAllText(Path.Combine(Path.GetTempPath(), "dst-corpus-asset-manifest-unused-sweep.md"), report);
+        string reportPath = Path.Combine(DstCorpus.TempDir("asset-manifest-unused-sweep"), "unused-sweep.md");
+        File.WriteAllText(reportPath, report);
+        output.WriteLine($"report: {reportPath}");
         output.WriteLine(report.Split("## Per mod")[0]);
         snapshot.AssertUnchanged();
         Assert.True(results.Sum(r => r.LuaFiles) > 0, "no Lua file was read from any mod");
