@@ -63,6 +63,17 @@ public sealed class AnimCorpusIndexTests : IDisposable
     }
 
     [Fact]
+    public void Scan_RecordsAnOversizeEntryAsThatZipsFailure_AndKeepsScanning()
+    {
+        var (mod, data) = Corpus();
+        Zip(Path.Combine(mod, "anim", "huge.zip"), ("anim.bin", new byte[AnimCorpusIndex.MaxEntryBytes + 1]));
+        var index = AnimCorpusIndex.Scan([mod], data, null, default);
+        var failure = Assert.Single(index.Failures, f => f.Source.Path.EndsWith("huge.zip", StringComparison.Ordinal));
+        Assert.Contains("larger than the index reads", failure.Error, StringComparison.Ordinal);
+        Assert.Contains(index.ZipsForBank(KleiHash.Of("wilson")), s => s.Path.EndsWith("a.zip", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Update_RescansOnlyChangedZips_AndSnapshotsRoundTrip()
     {
         var (mod, data) = Corpus();

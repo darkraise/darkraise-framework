@@ -185,11 +185,24 @@ public sealed class AnimCorpusIndex
         }
     }
 
+    // The scan reads zips from installed mods and the Workshop, so an entry's declared length cannot be trusted:
+    // the read itself is bounded, and an oversize entry is recorded as that zip's failure.
+    internal const long MaxEntryBytes = 32L << 20;
+
     private static byte[] ReadAll(ZipArchiveEntry entry)
     {
+        if (entry.Length > MaxEntryBytes)
+            throw new InvalidDataException($"{entry.FullName} is larger than the index reads");
         using var s = entry.Open();
         using var ms = new MemoryStream();
-        s.CopyTo(ms);
+        var buffer = new byte[81920];
+        int read;
+        while ((read = s.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            if (ms.Length + read > MaxEntryBytes)
+                throw new InvalidDataException($"{entry.FullName} is larger than the index reads");
+            ms.Write(buffer, 0, read);
+        }
         return ms.ToArray();
     }
 
