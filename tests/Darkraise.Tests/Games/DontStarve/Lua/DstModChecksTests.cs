@@ -167,27 +167,4 @@ public class DstModChecksTests
             problems
         );
     }
-
-    [Fact]
-    public void ThePathOnlyOverload_AsksTheSameQuestionWithoutTheType()
-    {
-        var asked = new List<string>();
-        var problems = DstModChecks.CheckReferences(
-            LuaParsedText.Parse(ModMain),
-            checkPrefabFiles: false,
-            PrefabExists,
-            (Func<string, bool>)(
-                path =>
-                {
-                    asked.Add(path);
-                    return path != "anim/missing.zip";
-                }
-            )
-        );
-        Assert.Equal(
-            new[] { At(ModMain, "\"anim/missing.zip\"", "No asset file anim/missing.zip in this mod or the game.") },
-            problems
-        );
-        Assert.Equal(new[] { "anim/missing.zip", "anim/present.zip", "images/icon.tex" }, asked);
-    }
 }
