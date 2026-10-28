@@ -5,8 +5,9 @@ using System.Runtime.CompilerServices;
 /// <summary>
 /// Reference checks for a mod's Lua files: a literal string in <c>PrefabFiles = { ... }</c> must name a prefab module
 /// (<c>prefabModuleExists</c> gets "prefabs/&lt;name&gt;"), and the literal path of every
-/// <c>Asset("TYPE", "path")</c> must exist (<c>assetExists</c> gets the path with '/' separators; null
-/// skips the asset check). Paths that are not literals are never checked.
+/// <c>Asset("TYPE", "path")</c> must exist (<c>assetExists</c> gets the asset type and the path with '/' separators,
+/// and is never called for names the game does not resolve as files; null skips the asset check). Paths that are not
+/// literals are never checked. Problems come out in source order.
 /// </summary>
 public static class DstModChecks
 {
@@ -14,22 +15,54 @@ public static class DstModChecks
         LuaParsedText parsed,
         bool checkPrefabFiles,
         Func<string, bool> prefabModuleExists,
-        Func<string, bool>? assetExists
+        Func<string, string, bool>? assetExists
     )
     {
         ArgumentNullException.ThrowIfNull(parsed);
         ArgumentNullException.ThrowIfNull(prefabModuleExists);
-        var walker = new Walker(parsed.Lines, checkPrefabFiles, prefabModuleExists, assetExists);
-        walker.Block(parsed.Chunk.Body);
-        return walker.Problems;
+        var problems = new List<LuaProblem>();
+        if (checkPrefabFiles)
+        {
+            var walker = new Walker(parsed.Lines, prefabModuleExists);
+            walker.Block(parsed.Chunk.Body);
+            problems.AddRange(walker.Problems);
+        }
+        if (assetExists is not null)
+        {
+            foreach (var asset in DstAssetDeclarations.Collect(parsed).Assets)
+            {
+                if (
+                    asset.Path is not { Length: > 0 } path
+                    || DstAssetDeclarations.IsNameOnly(asset.Type, path)
+                    || assetExists(asset.Type, path)
+                )
+                    continue;
+                problems.Add(
+                    new LuaProblem(
+                        asset.Line,
+                        asset.StartColumn,
+                        asset.EndLine == asset.Line ? asset.EndColumn : parsed.Lines[asset.Line].Length,
+                        LuaProblemSeverity.Warning,
+                        "No asset file " + path + " in this mod or the game."
+                    )
+                );
+            }
+        }
+        return problems.OrderBy(p => p.Line).ThenBy(p => p.StartColumn).ToList();
     }
 
-    private sealed class Walker(
-        string[] lines,
+    public static IReadOnlyList<LuaProblem> CheckReferences(
+        LuaParsedText parsed,
         bool checkPrefabFiles,
         Func<string, bool> prefabModuleExists,
         Func<string, bool>? assetExists
     )
+    {
+        Func<string, string, bool>? typed = assetExists is null ? null : (_, path) => assetExists(path);
+        return CheckReferences(parsed, checkPrefabFiles, prefabModuleExists, typed);
+    }
+
+    private sealed class Walker(string[] lines, Func<string, bool> prefabModuleExists)
     {
         public List<LuaProblem> Problems { get; } = [];
 
@@ -58,8 +91,7 @@ public static class DstModChecks
                     for (int i = 0; i < assign.Targets.Count && i < assign.Values.Count; i++)
                     {
                         if (
-                            checkPrefabFiles
-                            && assign.Targets[i] is NameExpression { Name: "PrefabFiles" }
+                            assign.Targets[i] is NameExpression { Name: "PrefabFiles" }
                             && assign.Values[i] is TableExpression list
                         )
                             CheckPrefabFiles(list);
@@ -123,12 +155,6 @@ public static class DstModChecks
             switch (expression)
             {
                 case CallExpression call:
-                    if (
-                        call.Callee is NameExpression { Name: "Asset" }
-                        && call.Arguments.Count >= 2
-                        && call.Arguments[1] is StringExpression { Value.Length: > 0 } path
-                    )
-                        CheckAsset(path);
                     Expression(call.Callee);
                     Expressions(call.Arguments);
                     break;
@@ -188,22 +214,6 @@ public static class DstModChecks
                         )
                     );
             }
-        }
-
-        private void CheckAsset(StringExpression path)
-        {
-            if (assetExists is null)
-                return;
-            string relative = path.Value.Replace('\\', '/');
-            if (!assetExists(relative))
-                Problems.Add(
-                    LuaProblems.On(
-                        path,
-                        lines,
-                        LuaProblemSeverity.Warning,
-                        "No asset file " + relative + " in this mod or the game."
-                    )
-                );
         }
     }
 }
