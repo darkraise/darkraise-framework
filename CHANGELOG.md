@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `CodeDisplay.Select(anchorLine, anchorColumn, caretLine, caretColumn)`: selects a range given as 0-based lines and
+  columns, clamped to the text; it drops secondary carets and scrolls the caret into view.
 - `KeyboardHookData.IsInjected`: whether the keyboard hook reported the event as injected (`LLKHF_INJECTED`), such as
   the keys an expansion sends itself.
 - `TreeNode.Description`: muted text painted after the label, such as a file's folder. The label keeps its natural
