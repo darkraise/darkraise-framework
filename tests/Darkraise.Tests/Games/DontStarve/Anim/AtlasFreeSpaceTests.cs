@@ -3,6 +3,7 @@ namespace Darkraise.Tests.Games.DontStarve.Anim;
 using System.Diagnostics;
 using Darkraise.Games.DontStarve.Formats;
 
+[Collection(AtlasTimingCollectionDefinition.Name)]
 public class AtlasFreeSpaceTests
 {
     private static List<AtlasRect> Rects(int[] flat)
