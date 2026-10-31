@@ -425,6 +425,33 @@ public class DstAssetDeclarationsTests
     }
 
     [Fact]
+    public void TheCollectedFacts_CannotBeChangedThroughTheirLists()
+    {
+        var facts = Collect(
+            """
+            Assets = { Asset("ANIM", "anim/a.zip") }
+            AddMinimapAtlas("images/map.xml")
+            inst.AnimState:SetBank("bank")
+            inst.AnimState:SetBuild("build")
+            local t = "images/x.tex"
+            """
+        );
+        IList<string>[] strings = [(IList<string>)facts.Banks, (IList<string>)facts.Builds, (IList<string>)facts.PathLiterals];
+        foreach (var list in strings)
+        {
+            Assert.Single(list);
+            Assert.Throws<NotSupportedException>(() => list.Add("x"));
+            Assert.Throws<NotSupportedException>(() => list[0] = "x");
+        }
+        var references = (IList<DstAssetReference>)facts.References;
+        Assert.Throws<NotSupportedException>(() => references[0] = references[0] with { Path = "x" });
+        var assets = (IList<DstAssetDeclaration>)facts.Assets;
+        Assert.Throws<NotSupportedException>(() => assets[0] = assets[0] with { Path = "x" });
+        var tables = (IList<DstAssetTable>)facts.AssetTables;
+        Assert.Throws<NotSupportedException>(() => tables[0] = tables[0] with { EntryCount = 9 });
+    }
+
+    [Fact]
     public void KnownTypes_AreTheThirteenTypesTheCorporaUse_AndCaseSensitive()
     {
         Assert.Equal(
