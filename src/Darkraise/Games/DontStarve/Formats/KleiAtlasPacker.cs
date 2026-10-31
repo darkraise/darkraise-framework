@@ -21,8 +21,46 @@ public static class KleiAtlasPacker
         var byName = images.ToDictionary(i => i.Name, StringComparer.Ordinal);
         var pages = new List<PackPage>();
         for (int p = 0; p < sizes.Count; p++)
-            pages.Add(new PackPage(sizes[p].Width, sizes[p].Height, Mips(sizes[p], placements.Where(x => x.Page == p), byName)));
+        {
+            var regions = placements
+                .Where(x => x.Page == p)
+                .Select(x => (new AtlasRect(x.X, x.Y, x.Width, x.Height), byName[x.Name].Rgba))
+                .ToList();
+            pages.Add(BuildPage(sizes[p].Width, sizes[p].Height, regions));
+        }
         return new PackResult(pages, placements);
+    }
+
+    /// <summary>
+    /// Klei's per-region mip chain at fixed placements: every level resamples each region from its full-size straight
+    /// RGBA (exactly Rect.Width x Rect.Height) and pastes it at the rect scaled to that level, in list order.
+    /// </summary>
+    public static PackPage BuildPage(int width, int height, IReadOnlyList<(AtlasRect Rect, byte[] StraightRgba)> regions)
+    {
+        var levels = new List<KtexLevel>();
+        int w = width,
+            h = height,
+            divisor = 1;
+        while (true)
+        {
+            var canvas = new byte[w * h * 4];
+            foreach (var (rect, rgba) in regions)
+            {
+                int bw = rect.Width / divisor,
+                    bh = rect.Height / divisor;
+                if (bw <= 0 || bh <= 0)
+                    continue;
+                byte[] resized = PilAntialias.Resize(rgba, rect.Width, rect.Height, bw, bh);
+                Paste(canvas, w, h, resized, bw, bh, rect.X / divisor, rect.Y / divisor);
+            }
+            levels.Add(new KtexLevel(w, h, canvas));
+            divisor <<= 1;
+            if (w == 1 && h == 1)
+                break;
+            w = Math.Max(1, w >> 1);
+            h = Math.Max(1, h >> 1);
+        }
+        return new PackPage(width, height, levels);
     }
 
     public static KtexFile ToKtex(PackPage page, KtexPixelFormat format = KtexPixelFormat.Dxt5)
@@ -58,25 +96,30 @@ public static class KleiAtlasPacker
         }
         // Python's sorted(reverse=True) is stable, as is OrderByDescending.
         var ordered = sizes.OrderByDescending(s => (long)s.Width * s.Height).ToList();
-        var pages = new List<(int Side, List<PackPlacement> Boxes)> { (Dim(ordered, maxSize), []) };
+        var pages = new List<PlacementPage> { new(Dim(ordered, maxSize)) };
         for (int idx = 0; idx < ordered.Count; idx++)
         {
             var (name, w, h) = ordered[idx];
             bool inserted = false;
             for (int p = 0; p < pages.Count && !inserted; p++)
-                if (TryInsert(w, h, pages[p].Boxes, pages[p].Side) is { } at)
+                if (TryInsert(w, h, pages[p]) is { } at)
                 {
-                    pages[p].Boxes.Add(new PackPlacement(name, p, at.X, at.Y, w, h));
+                    pages[p].Add(new PackPlacement(name, p, at.X, at.Y, w, h));
                     inserted = true;
                 }
             if (!inserted)
-                pages.Add((Dim(ordered.Skip(idx).ToList(), maxSize), [new PackPlacement(name, pages.Count, 0, 0, w, h)]));
+            {
+                var page = new PlacementPage(Dim(ordered.Skip(idx).ToList(), maxSize));
+                page.Add(new PackPlacement(name, pages.Count, 0, 0, w, h));
+                pages.Add(page);
+            }
         }
         var result = new List<(int, int)>();
-        foreach (var (side, boxes) in pages)
+        foreach (var page in pages)
         {
-            int w = side,
-                h = side;
+            var boxes = page.Boxes;
+            int w = page.Side,
+                h = page.Side;
             if (!forceSquare)
             {
                 int maxX = boxes.Count == 0 ? 0 : boxes.Max(b => b.X + b.Width),
@@ -107,28 +150,26 @@ public static class KleiAtlasPacker
         return (int)Math.Min(maxSize, Math.Max(side, bySide));
     }
 
-    private static (int X, int Y)? TryInsert(int w, int h, List<PackPlacement> boxes, int side)
+    // Any blocker will do, not only the first in insertion order: every position skipped after a hit is blocked by the
+    // box that was hit, and a 4-aligned candidate shares a pixel with a 4-aligned box exactly when they share a cell.
+    private static (int X, int Y)? TryInsert(int w, int h, PlacementPage page)
     {
-        int x = 0,
+        int side = page.Side,
+            x = 0,
             y = 0;
+        page.BuildOwner();
         while (y + h < side)
         {
             int? minY = null;
-            var band = boxes.Where(b => Intersects(b, 0, y, side, h)).ToList();
             while (x + w <= side)
             {
-                bool hit = false;
-                foreach (var b in band)
-                    if (Intersects(b, x, y, w, h))
-                    {
-                        x = Align4(b.X + b.Width);
-                        int bottom = b.Y + b.Height;
-                        minY = minY is null or 0 ? bottom : Math.Min(minY.Value, bottom);
-                        hit = true;
-                        break;
-                    }
-                if (!hit)
+                int hit = page.FirstOwner(x, y, w, h);
+                if (hit < 0)
                     return (x, y);
+                var b = page.Boxes[hit];
+                x = Align4(b.X + b.Width);
+                int bottom = b.Y + b.Height;
+                minY = minY is null or 0 ? bottom : Math.Min(minY.Value, bottom);
             }
             y = minY is { } m and not 0 ? Math.Max(Align4(m), y + 4) : y + 4;
             x = 0;
@@ -136,44 +177,7 @@ public static class KleiAtlasPacker
         return null;
     }
 
-    private static bool Intersects(PackPlacement b, int x, int y, int w, int h) =>
-        !(x >= b.X + b.Width || x + w <= b.X || y + h <= b.Y || y >= b.Y + b.Height);
-
     private static int Align4(int v) => (v + 3) & ~3;
-
-    private static List<KtexLevel> Mips(
-        (int Width, int Height) size,
-        IEnumerable<PackPlacement> boxes,
-        Dictionary<string, PackImage> images
-    )
-    {
-        var levels = new List<KtexLevel>();
-        int w = size.Width,
-            h = size.Height,
-            divisor = 1;
-        var list = boxes.ToList();
-        while (true)
-        {
-            var canvas = new byte[w * h * 4];
-            foreach (var b in list)
-            {
-                var img = images[b.Name];
-                int bw = img.Width / divisor,
-                    bh = img.Height / divisor;
-                if (bw <= 0 || bh <= 0)
-                    continue;
-                byte[] resized = PilAntialias.Resize(img.Rgba, img.Width, img.Height, bw, bh);
-                Paste(canvas, w, h, resized, bw, bh, b.X / divisor, b.Y / divisor);
-            }
-            levels.Add(new KtexLevel(w, h, canvas));
-            divisor <<= 1;
-            if (w == 1 && h == 1)
-                break;
-            w = Math.Max(1, w >> 1);
-            h = Math.Max(1, h >> 1);
-        }
-        return levels;
-    }
 
     // PIL paste without a mask replaces pixels and clips at the canvas edge.
     private static void Paste(byte[] canvas, int cw, int ch, byte[] src, int sw, int sh, int x0, int y0)
@@ -183,6 +187,55 @@ public static class KleiAtlasPacker
             int n = Math.Min(sw, cw - x0);
             if (n > 0)
                 Array.Copy(src, y * sw * 4, canvas, ((y0 + y) * cw + x0) * 4, n * 4);
+        }
+    }
+
+    private sealed class PlacementPage(int side)
+    {
+        // Cells per side rounds up so a side that is not a multiple of 4 still indexes its last partial cell.
+        private readonly int _cells = (side + 3) >> 2;
+
+        public int Side { get; } = side;
+
+        public List<PackPlacement> Boxes { get; } = [];
+
+        // For each 4 x 4 pixel cell, the index in Boxes of a box touching it, or -1. Built on the first TryInsert, so
+        // a page that only ever holds its first box never pays for it.
+        private int[]? _owner;
+
+        public void Add(PackPlacement box)
+        {
+            Boxes.Add(box);
+            if (_owner is not null)
+                Mark(Boxes.Count - 1);
+        }
+
+        public void BuildOwner()
+        {
+            if (_owner is not null)
+                return;
+            _owner = new int[_cells * _cells];
+            Array.Fill(_owner, -1);
+            for (int i = 0; i < Boxes.Count; i++)
+                Mark(i);
+        }
+
+        // Shifts floor (-1 >> 2 is -1), so a zero-width or zero-height footprint covers no cell and blocks nothing.
+        public int FirstOwner(int x, int y, int w, int h)
+        {
+            for (int cy = y >> 2; cy <= (y + h - 1) >> 2; cy++)
+            for (int cx = x >> 2; cx <= (x + w - 1) >> 2; cx++)
+                if (_owner![cy * _cells + cx] is var o and >= 0)
+                    return o;
+            return -1;
+        }
+
+        private void Mark(int index)
+        {
+            var b = Boxes[index];
+            for (int cy = b.Y >> 2; cy <= (b.Y + b.Height - 1) >> 2; cy++)
+            for (int cx = b.X >> 2; cx <= (b.X + b.Width - 1) >> 2; cx++)
+                _owner![cy * _cells + cx] = index;
         }
     }
 }
