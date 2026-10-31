@@ -116,6 +116,8 @@ public sealed partial class CanvasControl
     {
         if (e.PropertyName == nameof(EditorDocument.CompareView))
             OnCompareLayoutChanged(repaint: true);
+        else if (e.PropertyName == nameof(EditorDocument.ReadOnlyReason))
+            RefreshCursor();
     }
 
     /// <summary>

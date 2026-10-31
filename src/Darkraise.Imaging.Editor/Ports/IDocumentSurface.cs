@@ -51,6 +51,17 @@ public interface IDocumentSurface
     string? SourceFingerprint { get; }
 
     /// <summary>
+    /// The engine document's read-only reason; non-null makes it read-only. Hosts set it through
+    /// <see cref="Canvas.EditorDocument.ReadOnlyReason"/>. The default body keeps a surface with no engine
+    /// document behind it always writable.
+    /// </summary>
+    string? ReadOnlyReason
+    {
+        get => null;
+        set { }
+    }
+
+    /// <summary>
     /// Raised on an ENGINE thread whenever the history log moves (History/HistoryLog.cs:146).
     /// Subscribers must marshal to the UI thread before touching a control or a view-model.
     /// </summary>

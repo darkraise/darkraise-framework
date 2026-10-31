@@ -44,6 +44,7 @@ public sealed class EditorDocument : ObservableObject, IAsyncDisposable
     private DocumentViewMode _viewMode = DocumentViewMode.Layers;
     private DevelopCompareView _compareView = DevelopCompareView.Single;
     private bool _clippingOverlay;
+    private string? _readOnlyReason;
     private bool _disposed;
 
     public EditorDocument(
@@ -62,6 +63,7 @@ public sealed class EditorDocument : ObservableObject, IAsyncDisposable
         Source = source;
         _post = post ?? MessageLoop.BeginInvoke;
         _isDirty = surface.IsDirty;
+        _readOnlyReason = surface.ReadOnlyReason;
         surface.DirtyChanged += OnSurfaceDirtyChanged;
     }
 
@@ -190,6 +192,23 @@ public sealed class EditorDocument : ObservableObject, IAsyncDisposable
     {
         get => _clippingOverlay;
         set => Set(ref _clippingOverlay, value);
+    }
+
+    /// <summary>
+    /// Why this document cannot be edited, shown on the status line when a tool is refused, or null when it
+    /// can. The one place a host changes it: the setter passes it on to the engine document.
+    /// </summary>
+    public string? ReadOnlyReason
+    {
+        get => _readOnlyReason;
+        set
+        {
+            if (_readOnlyReason == value)
+                return;
+            _readOnlyReason = value;
+            Surface.ReadOnlyReason = value;
+            Raise();
+        }
     }
 
     /// <summary>

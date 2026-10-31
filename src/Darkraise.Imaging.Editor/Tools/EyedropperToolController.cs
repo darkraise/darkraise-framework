@@ -21,6 +21,8 @@ public sealed class EyedropperToolController : IToolController
 
     public ToolOptionsViewModel? Options => null;
 
+    public bool WorksOnReadOnlyDocument => true;
+
     public void Activate(ToolContext context) => _context = context;
 
     public void Deactivate()
