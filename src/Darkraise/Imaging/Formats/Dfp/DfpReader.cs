@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Collections.Immutable;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -54,7 +55,8 @@ internal sealed class DfpReader
         Stream input,
         EngineRuntime runtime,
         IProgress<OperationProgress>? progress,
-        CancellationToken ct
+        CancellationToken ct,
+        ImmutableArray<Slice>? slices = null
     )
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -88,6 +90,7 @@ internal sealed class DfpReader
         try
         {
             CheckDevelopSource(manifest.Develop, warnings);
+            revision = DocumentRevision.ReplaceSlices(revision, slices);
         }
         catch
         {

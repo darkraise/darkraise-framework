@@ -188,6 +188,42 @@ public sealed class DocumentRevision
             slices: Slices
         );
 
+    /// <summary>
+    /// This revision with other slices, every other node shared by reference, in the manner of
+    /// <see cref="WithDevelop"/>: the constructor pins the shared surfaces again, so the caller releases the
+    /// revision it no longer keeps.
+    /// </summary>
+    public DocumentRevision WithSlices(ImmutableArray<Slice> slices) =>
+        new(
+            Id,
+            CanvasSize,
+            Ppi,
+            Depth,
+            ColorType,
+            Profile,
+            Root,
+            AlphaChannels,
+            Guides,
+            Metadata,
+            Selection,
+            Develop,
+            ContentVersion,
+            slices: slices
+        );
+
+    /// <summary>
+    /// <paramref name="owned"/> unchanged for null; otherwise its copy with <paramref name="slices"/>, after
+    /// releasing <paramref name="owned"/>, so the caller owns exactly one revision either way.
+    /// </summary>
+    internal static DocumentRevision ReplaceSlices(DocumentRevision owned, ImmutableArray<Slice>? slices)
+    {
+        if (slices is not { } replacement)
+            return owned;
+        var next = owned.WithSlices(replacement);
+        owned.Release();
+        return next;
+    }
+
     internal DocumentRevision WithTransformPreview(Transforms.TransformPreview preview, RevisionId id, long contentVersion) =>
         new(
             id,
