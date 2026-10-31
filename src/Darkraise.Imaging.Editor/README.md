@@ -103,6 +103,7 @@ panel, no menu row and no shortcut, so its key reaches the focused control and t
 | `AdjustmentLayers` | | the nine `NewAdjustment*` ids, `TogglePanelProperties`, `TogglePanelAdjustments` | Adjustments and Properties panels; the adjustment presets |
 | `Develop` | | the six Develop ids, `ToggleClippingOverlay` | Develop panel, the Edit and Develop view switch, the clipping display, the compare views, preset thumbnails, section switches |
 | `Preferences` | | (the host registers `Preferences`) | Edit ▸ Preferences… and its chord |
+| `Slices` | | `ToggleSlices` | the slice outlines on the canvas |
 
 A flag that needs another carries its bit, so asking for it turns the other on and no combination is invalid:
 
@@ -155,7 +156,7 @@ and `EditorMenus.Refresh` re-reads enabled state, checks and the Layer Mask labe
 | Image | Image Size…, Canvas Size…, Crop [any selection flag], Develop, Edit in Editor [`Develop`], Reveal All · the four rotations · the two flips |
 | Layer [`LayersPanel`] | New Layer, New Adjustment Layer ▸ [`AdjustmentLayers`], Duplicate Layer, Delete Layer · Clip to Layer Below [`LayerClipping`] · Transform ▸ [`LayerTransform`] · Layer Mask ▸ [`LayerMasks`] · Group Layers, Ungroup Layers [`LayerGroups`], Merge Down, Merge Visible, Flatten Image · Rasterize Layer [`LayerMerging`] |
 | Select [any selection flag] | All, Deselect, Reselect, Inverse · Edit in Quick Mask Mode [`QuickMask`] |
-| View | Zoom In, Zoom Out, Fit on Screen, Actual Pixels · Extras [any selection flag], Rulers [`Rulers`], Guides [`Guides`], Grid [`Grid`] |
+| View | Zoom In, Zoom Out, Fit on Screen, Actual Pixels · Extras [any selection flag], Rulers [`Rulers`], Guides [`Guides`], Grid [`Grid`], Slices [`Slices`] |
 | Panels (`EditorMenus.PanelsMenuText`) | Histogram [`LayersPanel`], Layers [`LayersPanel`], History [`HistoryPanel`], Color [`ColorPanel`], Properties, Adjustments [`AdjustmentLayers`] |
 
 A baseline session gets Edit, Image and View. Edit ▸ Preferences… is built with the `Preferences` flag and is

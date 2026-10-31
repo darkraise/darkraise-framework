@@ -249,6 +249,11 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     public GuideOverlay? Guides { get; set; }
 
     /// <summary>
+    /// The slice outlines. Null without the Slices feature, which is every canvas that predates one.
+    /// </summary>
+    public SliceOverlay? Slices { get; set; }
+
+    /// <summary>
     /// The grid (FR-UI-09), resolved per paint from the view settings rather than pushed on change —
     /// the same pull the rulers use, and for the same reason: a pushed copy is one more thing that can
     /// be stale when the paint arrives. Null means no grid at all.
@@ -1652,10 +1657,11 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         bool pixelGrid = _workspace is not null && options.PixelGrid && CurrentView.Scale > PixelGridAboveScale;
         bool ants = !SuppressDocumentChrome && ExtrasVisible && _ants.HasGeometry;
         bool guides = !SuppressDocumentChrome && _workspace is not null && Guides is { } layer && layer.Visible();
+        bool slices = !SuppressDocumentChrome && _workspace is not null && Slices is { } overlay && overlay.Visible();
         var grid = _workspace is not null ? Grid?.Invoke() : null;
         bool showGrid = grid is { Visible: true };
         string? badge = _workspace is not null ? CompareBadge?.Invoke() : null;
-        if (!pixelGrid && !ants && !guides && !showGrid && badge is null && Driver is null)
+        if (!pixelGrid && !ants && !guides && !slices && !showGrid && badge is null && Driver is null)
             return;
 
         var state = ctx.SaveState();
@@ -1666,10 +1672,13 @@ public sealed partial class CanvasControl : Control, IFrameTickable
             PaintPixelGrid(ctx);
         if (ants)
             PaintAnts(ctx);
-        // Grid under guides under tool chrome, all over the picture: the grid is the background measure,
-        // a guide is one a person placed deliberately, and a brush ring has to stay readable across both.
+        // Grid under slices under guides under tool chrome, all over the picture: the grid is the background
+        // measure, the slice outlines mark regions of the picture, a guide is one a person placed deliberately,
+        // and a brush ring has to stay readable across all three.
         if (showGrid && grid is { } spec)
             PaintGrid(ctx, spec);
+        if (slices)
+            SliceOverlay.Paint(ctx, Slices!.Outlines(CurrentView, DpiScale), Tokens, DpiScale);
         if (guides)
             PaintGuides(ctx);
         Driver?.PaintOverlay(ctx, CurrentView, DpiScale);

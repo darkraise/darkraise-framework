@@ -178,7 +178,8 @@ public static class EditorMenus
             Bound("Extras", CommandId.ToggleExtras),
             Bound("Rulers", CommandId.ToggleRulers),
             Bound("Guides", CommandId.ToggleGuides),
-            Bound("Grid", CommandId.ToggleGrid)
+            Bound("Grid", CommandId.ToggleGrid),
+            Bound("Slices", CommandId.ToggleSlices)
         );
 
         // D-MA11: the panel show/hide rows, a group of their own so each host places them where it keeps

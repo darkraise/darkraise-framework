@@ -225,4 +225,7 @@ public enum CommandId
 
     /// <summary>Window ▸ Histogram (spec §6.2): shows and hides the Histogram, Navigator and Info panel. No chord.</summary>
     TogglePanelHistogram,
+
+    /// <summary>View ▸ Slices: shows and hides the slice outlines. No chord.</summary>
+    ToggleSlices,
 }

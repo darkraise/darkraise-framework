@@ -147,6 +147,9 @@ public sealed record ViewSettings(
     // On by default: it only ever shows above 800 %, where a person is placing individual pixels.
     public bool PixelGrid { get; init; } = true;
 
+    // A settings file without the key loads with the slice outlines on.
+    public bool SlicesVisible { get; init; } = true;
+
     /// <summary>A spacing below one document pixel has no meaning and would spin SnapSolver's grid candidates.</summary>
     public static int ClampGridSpacing(int value) => Math.Max(1, value);
 
