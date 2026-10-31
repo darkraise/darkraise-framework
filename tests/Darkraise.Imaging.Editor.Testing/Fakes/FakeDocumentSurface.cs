@@ -27,6 +27,7 @@ public sealed class FakeDocumentSurface : IDocumentSurface
     public SizeI CanvasSize { get; set; } = new(4, 4);
     public double Ppi { get; set; } = 72;
     public ImmutableArray<Guide> Guides { get; set; } = [];
+    public ImmutableArray<Slice> Slices { get; set; } = [];
     public ColorDepth Depth { get; set; } = ColorDepth.Bpc8;
     public ColorProfileId Profile { get; set; } = ColorProfileId.SRgb;
     public bool IsDirty { get; set; }
@@ -107,6 +108,10 @@ public sealed class FakeDocumentSurface : IDocumentSurface
         IsDirty = dirty;
         DirtyChanged?.Invoke();
     }
+
+    public event Action? SlicesChanged;
+
+    public void RaiseSlicesChanged() => SlicesChanged?.Invoke();
 
     public Task<IDocumentDevelopPort> BeginDevelopAsync(CancellationToken ct = default)
     {

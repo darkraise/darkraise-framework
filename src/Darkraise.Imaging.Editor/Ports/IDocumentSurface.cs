@@ -29,6 +29,11 @@ public interface IDocumentSurface
     /// </summary>
     ImmutableArray<Guide> Guides { get; }
 
+    /// <summary>
+    /// The current revision's slices, read per use like <see cref="Guides"/>; a mirror would go stale on undo.
+    /// </summary>
+    ImmutableArray<Slice> Slices { get; }
+
     /// <summary>The current revision's bit depth, for the status bar's document summary (D43).</summary>
     ColorDepth Depth { get; }
 
@@ -50,6 +55,12 @@ public interface IDocumentSurface
     /// Subscribers must marshal to the UI thread before touching a control or a view-model.
     /// </summary>
     event Action? DirtyChanged;
+
+    /// <summary>
+    /// Raised on an ENGINE thread when the current revision's slices differ from the last raised, including
+    /// through undo and redo. Subscribers marshal to the UI thread.
+    /// </summary>
+    event Action? SlicesChanged;
 
     /// <summary>
     /// The document's layer tree, already flattened into rows a panel can render. This and the two

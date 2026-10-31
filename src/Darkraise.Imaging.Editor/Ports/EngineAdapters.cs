@@ -90,6 +90,7 @@ public sealed class DocumentSurface : IDocumentSurface, IDisposable
     private readonly DocumentScrubPort _scrub;
     private readonly DocumentHistogramPort _histogram;
     private readonly CameraProfileStore? _cameraProfiles;
+    private ImmutableArray<Slice> _lastSlices;
 
     /// <param name="post">
     /// The UI-thread marshaller both feeds post their <c>Changed</c> notifications through. Null keeps
@@ -122,6 +123,7 @@ public sealed class DocumentSurface : IDocumentSurface, IDisposable
         _manager = manager;
         _document = document;
         _cameraProfiles = cameraProfiles;
+        _lastSlices = document.CurrentRevision.Slices;
         _document.History.Changed += OnHistoryChanged;
         // Built once and held: the panels subscribe to Changed on these instances, so a fresh adapter
         // per property read would leave every subscription attached to an object nothing republishes.
@@ -146,6 +148,7 @@ public sealed class DocumentSurface : IDocumentSurface, IDisposable
     public SizeI CanvasSize => _document.CurrentRevision.CanvasSize;
     public double Ppi => _document.CurrentRevision.Ppi;
     public ImmutableArray<Guide> Guides => _document.CurrentRevision.Guides;
+    public ImmutableArray<Slice> Slices => _document.CurrentRevision.Slices;
     public ColorDepth Depth => _document.CurrentRevision.Depth;
     public ColorProfileId Profile => _document.CurrentRevision.Profile;
     public bool IsDirty => _document.History.IsDirty;
@@ -174,7 +177,17 @@ public sealed class DocumentSurface : IDocumentSurface, IDisposable
 
     public event Action? DirtyChanged;
 
-    private void OnHistoryChanged(object? sender, HistoryChangedEventArgs e) => DirtyChanged?.Invoke();
+    public event Action? SlicesChanged;
+
+    private void OnHistoryChanged(object? sender, HistoryChangedEventArgs e)
+    {
+        DirtyChanged?.Invoke();
+        var slices = _document.CurrentRevision.Slices;
+        if (slices == _lastSlices)
+            return;
+        _lastSlices = slices;
+        SlicesChanged?.Invoke();
+    }
 
     public async Task<IDocumentDevelopPort> BeginDevelopAsync(CancellationToken ct = default)
     {
