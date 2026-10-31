@@ -227,7 +227,16 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// </summary>
     public Func<ToolId, bool>? RefusePointerDown { get; set; }
 
+    /// <summary>
+    /// Told the reason when a press is refused because the document is read-only and the driving tool does
+    /// not work on one. The shell shows it on the status line.
+    /// </summary>
+    public Action<string>? ReportRefusal { get; set; }
+
     private bool _pressRefused;
+
+    private string? ReadOnlyRefusalFor(IToolController tool) =>
+        _workspace?.ReadOnlyReason is { } reason && !tool.WorksOnReadOnlyDocument ? reason : null;
 
     /// <summary>Whichever of <see cref="ActiveGesture"/> and <see cref="ActiveTool"/> is driving input.</summary>
     private IToolController? Driver => ActiveGesture ?? ActiveTool;
@@ -650,6 +659,8 @@ public sealed partial class CanvasControl : Control, IFrameTickable
             return (null, CursorType.SizeWE);
         if (Driver is not { } tool)
             return (null, CursorType.Arrow);
+        if (ReadOnlyRefusalFor(tool) is not null)
+            return (null, CursorType.No);
         if (tool.CursorFor(CursorModifiers(), CurrentView, DpiScale) is { } described && Built(described) is { } built)
             return (built, tool.SystemCursor);
         return (tool.Cursor, tool.SystemCursor);
@@ -951,6 +962,8 @@ public sealed partial class CanvasControl : Control, IFrameTickable
 
         if (Driver is not { } tool)
             return false;
+        if (ReadOnlyRefusalFor(tool) is not null)
+            return false;
         // The same probe the Tab check reads through HeldModifiers; outside a test it is Modifiers.Current.
         var modifiers = ModifierProbe();
         bool hadOverlay = tool.PaintsOverlay;
@@ -985,9 +998,9 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// </summary>
     internal void HandleChar(char c)
     {
-        if (char.IsControl(c))
+        if (char.IsControl(c) || Driver is not { } tool || ReadOnlyRefusalFor(tool) is not null)
             return;
-        Driver?.HandleChar(c);
+        tool.HandleChar(c);
     }
 
     internal void HandleKeyUp(int keyCode)
@@ -1129,9 +1142,17 @@ public sealed partial class CanvasControl : Control, IFrameTickable
             bool hadReadout = tool.Readout is not null;
             if ((outcome.Effect & CanvasInputEffect.ToolPointerDown) != 0)
             {
-                _pressRefused = RefusePointerDown?.Invoke(tool.Id) ?? false;
-                if (!_pressRefused)
-                    tool.PointerDown(outcome.Pointer);
+                if (ReadOnlyRefusalFor(tool) is { } reason)
+                {
+                    _pressRefused = true;
+                    ReportRefusal?.Invoke(reason);
+                }
+                else
+                {
+                    _pressRefused = RefusePointerDown?.Invoke(tool.Id) ?? false;
+                    if (!_pressRefused)
+                        tool.PointerDown(outcome.Pointer);
+                }
             }
             if ((outcome.Effect & CanvasInputEffect.ToolPointerMove) != 0 && !_pressRefused)
             {

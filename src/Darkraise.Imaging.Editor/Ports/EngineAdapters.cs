@@ -153,6 +153,12 @@ public sealed class DocumentSurface : IDocumentSurface, IDisposable
     public ColorProfileId Profile => _document.CurrentRevision.Profile;
     public bool IsDirty => _document.History.IsDirty;
     public string? SourceFingerprint => _document.SourceFingerprint;
+
+    public string? ReadOnlyReason
+    {
+        get => _document.ReadOnlyReason;
+        set => _document.ReadOnlyReason = value;
+    }
     public ILayerTreeSource Layers => _layers;
     public ILayerEditPort Edit => _edit;
     public ILayerThumbnailRenderer Thumbnails => _document.Thumbnails;

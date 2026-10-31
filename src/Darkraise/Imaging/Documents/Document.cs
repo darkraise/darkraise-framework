@@ -36,6 +36,26 @@ public sealed partial class Document : IDisposable
     // content-aware fill reads this to refuse rather than be overwritten.
     internal bool IsInteractiveSessionLive => Volatile.Read(ref _interactiveActive) == 1;
 
+    public const string ReadOnlyFailureCode = "read-only";
+
+    private string? _readOnlyReason;
+
+    /// <summary>
+    /// Non-null makes the document read-only: commands fail with <see cref="ReadOnlyFailureCode"/> and this
+    /// reason, and gestures cannot begin. Set by the host, before or after load. Undo and redo stay allowed.
+    /// </summary>
+    public string? ReadOnlyReason
+    {
+        get => Volatile.Read(ref _readOnlyReason);
+        set => Volatile.Write(ref _readOnlyReason, value);
+    }
+
+    private void ThrowIfReadOnly()
+    {
+        if (ReadOnlyReason is { } reason)
+            throw new DocumentReadOnlyException(reason);
+    }
+
     // Serialises the failed-commit revival, which runs with NO write gate held, against CloseAsync,
     // which runs inside it. NOT the write gate itself: CloseAsync disposes that gate while still
     // holding it, and SemaphoreSlim drops pending async waiters on Dispose rather than faulting them —
@@ -251,14 +271,18 @@ public sealed partial class Document : IDisposable
         return outline;
     }
 
-    public IInteractiveSession BeginInteractive(InteractiveDescriptor descriptor, IInteractiveHandler handler) =>
-        new InteractiveSession(this, descriptor, handler);
+    public IInteractiveSession BeginInteractive(InteractiveDescriptor descriptor, IInteractiveHandler handler)
+    {
+        ThrowIfReadOnly();
+        return new InteractiveSession(this, descriptor, handler);
+    }
 
     // FR-TOOL-01/02: a brush/pencil/eraser stroke over the dab mailbox. Target and lock validation run
     // here, before the session pins the baseline, so a locked or non-raster target throws with no
     // mutation (doc 05 §Error handling).
     public IInteractiveSession BeginBrushStroke(Ops.Paint.BrushStrokeDescriptor descriptor)
     {
+        ThrowIfReadOnly();
         ArgumentNullException.ThrowIfNull(descriptor);
         // A stroke's pixels are not visible through the develop composite, and a clone stroke's source
         // compositor renders the layer tree rather than the develop pipeline.
@@ -295,6 +319,7 @@ public sealed partial class Document : IDisposable
 
     public InteractiveSession<TValue> BeginInteractive<TValue>(IInteractiveDescriptor<TValue> descriptor)
     {
+        ThrowIfReadOnly();
         ArgumentNullException.ThrowIfNull(descriptor);
         // One gesture at a time: a second scrub would overwrite the single-slot baseline pin and leak
         // or free it. The single-UI-thread contract makes this CAS the guard rather than a full lock.
@@ -512,6 +537,8 @@ public sealed partial class Document : IDisposable
         CancellationToken ct
     )
     {
+        if (ReadOnlyReason is { } reason)
+            return CommandResult.Fail(new CommandFailure(ReadOnlyFailureCode, reason));
         await _writeGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
@@ -791,6 +818,9 @@ public sealed partial class Document : IDisposable
     /// </summary>
     internal Task PreviewInteractiveAsync(DocumentCommand command, DocumentRevision baseline, CancellationToken ct)
     {
+        // Dropped rather than thrown: sessions call this on a pool thread and swallow its failures.
+        if (ReadOnlyReason is not null)
+            return Task.CompletedTask;
         return RunOnWriterLaneAsync(
             () =>
             {

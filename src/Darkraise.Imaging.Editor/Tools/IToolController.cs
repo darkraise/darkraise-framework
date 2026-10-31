@@ -260,6 +260,9 @@ public interface IToolController
     /// </summary>
     bool ConsumesTypedCharacters => false;
 
+    /// <summary>Whether this tool still takes input on a read-only document; a tool that only views or reads returns true.</summary>
+    bool WorksOnReadOnlyDocument => false;
+
     /// <summary>
     /// Whether <see cref="PaintOverlay"/> can currently put anything on screen. Default false, so
     /// <see cref="Canvas.CanvasControl"/> can gate its per-pointer-move repaint on this instead of

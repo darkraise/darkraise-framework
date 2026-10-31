@@ -1287,6 +1287,8 @@ public sealed class ImageEditorWorkspace : IDisposable
             canvas.ActiveTool = tools.Active;
             canvas.RefreshCursor();
 
+            canvas.ReportRefusal = message => editorStatus.Message = message;
+
             // v0.34 D96: in Quick Mask only the tools that paint the mask or move the view take a press. The
             // others are refused here, once, rather than in every controller.
             canvas.RefusePointerDown = id =>
