@@ -41,11 +41,19 @@ public sealed class ResizeImageCommand(SizeI newSize, ResampleFilter filter) : D
         var channels = ScaleChannels(rescaler, rev.AlphaChannels);
         var selection = ScaleSelection(ctx, rescaler, rev.Selection);
         var guides = ScaleGuides(rev.Guides, sx, sy);
+        var slices = SliceTransforms.Scale(rev.Slices, sx, sy);
 
         ctx.MarkWholeCanvas(); // old extent
         ctx.MarkDirty(new RectI(0, 0, newSize.Width, newSize.Height)); // new extent (covers upscale)
 
-        return ctx.With(root: root, guides: guides, channels: channels, selection: selection, canvasSize: newSize);
+        return ctx.With(
+            root: root,
+            guides: guides,
+            channels: channels,
+            selection: selection,
+            canvasSize: newSize,
+            slices: slices
+        );
     }
 
     private static int CountSurfaces(LayerNode node)

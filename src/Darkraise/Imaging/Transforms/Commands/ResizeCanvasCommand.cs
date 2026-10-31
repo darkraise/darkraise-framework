@@ -100,7 +100,8 @@ internal static class CanvasReanchor
                 Matrix3x2D.Translation(dx, dy),
                 root,
                 claimMovedPixels: extensionColor is null
-            )
+            ),
+            slices: SliceTransforms.Shift(rev.Slices, dx, dy)
         );
     }
 
