@@ -352,6 +352,41 @@ public class DstAssetManifestTests
         Assert.DoesNotContain(manifest.Rows, r => r.Group == DstManifestGroup.Unused);
     }
 
+    [Fact]
+    public void TwoAtlasesNamingOneTexture_GiveItOneUsedByAtlasRow_EvenWhenTheFirstHasNoSite()
+    {
+        var mod = new Mod().WithFiles("images/a.xml", "images/b.xml", "images/shared.tex");
+        mod.Atlases["images/a.xml"] = new DstAtlasTexture("images/shared.tex", null);
+        mod.Atlases["images/b.xml"] = new DstAtlasTexture("images/shared.tex", null);
+        mod.WithLua(
+            "modmain.lua",
+            """
+            local first = "images/a.xml"
+            Asset("ATLAS", "images/b.xml")
+            """
+        );
+        Assert.Equal(
+            new[]
+            {
+                "Ok/None ATLAS images/b.xml @modmain.lua:1 Mod | In this mod",
+                "Ok/None - images/shared.tex @modmain.lua:1 Mod | Used by atlas images/b.xml",
+            },
+            Texts(mod.Build())
+        );
+
+        var both = new Mod().WithFiles("images/a.xml", "images/b.xml", "images/shared.tex");
+        both.Atlases["images/a.xml"] = new DstAtlasTexture("images/shared.tex", null);
+        both.Atlases["images/b.xml"] = new DstAtlasTexture("images/shared.tex", null);
+        both.WithLua(
+            "modmain.lua",
+            """
+            Asset("ATLAS", "images/b.xml")
+            Asset("ATLAS", "images/a.xml")
+            """
+        );
+        Assert.Single(both.Build().Rows, r => r.Path == "images/shared.tex");
+    }
+
     [Theory]
     [InlineData(0, "matches 0 files")]
     [InlineData(2, "matches 2 files")]

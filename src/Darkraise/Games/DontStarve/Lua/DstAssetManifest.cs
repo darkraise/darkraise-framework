@@ -346,15 +346,24 @@ public static class DstAssetManifest
         private void UseAtlasTextures()
         {
             var atlasFiles = used.Where(p => EndsWith(p, ".xml")).Order(StringComparer.OrdinalIgnoreCase).ToList();
+            // "Already used" means before this step: another atlas naming the same texture must not hide its row.
+            var usedBefore = new HashSet<string>(used, StringComparer.OrdinalIgnoreCase);
+            var rowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (string xml in atlasFiles)
             {
                 if (AtlasTextureOf(xml).TexturePath is not { } texturePath || FileOf(texturePath) is not { } texture)
                     continue;
-                bool alreadyUsed = !used.Add(texture.RelativePath);
-                if (alreadyUsed || declared.Contains(texture.RelativePath) || named.Contains(texture.RelativePath))
+                used.Add(texture.RelativePath);
+                if (
+                    usedBefore.Contains(texture.RelativePath)
+                    || declared.Contains(texture.RelativePath)
+                    || named.Contains(texture.RelativePath)
+                    || rowed.Contains(texture.RelativePath)
+                )
                     continue;
                 if (!sites.TryGetValue(xml, out var site))
                     continue;
+                rowed.Add(texture.RelativePath);
                 Add(
                     DstManifestGroup.Ok,
                     null,
