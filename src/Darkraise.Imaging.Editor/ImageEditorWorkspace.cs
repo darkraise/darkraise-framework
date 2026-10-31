@@ -2121,7 +2121,13 @@ public sealed class ImageEditorWorkspace : IDisposable
                             incoming.Surface.Edit,
                             message => postToUi(() => editorStatus.Message = message)
                         );
-                        slicesViewAttachment = SlicesPanelView.Attach(panels.SlicesHost, slicesModel, SlicesPanel, ZoomToSlice);
+                        slicesViewAttachment = SlicesPanelView.Attach(
+                            panels.SlicesHost,
+                            slicesModel,
+                            SlicesPanel,
+                            ZoomToSlice,
+                            RevealSlice
+                        );
                         BeginSliceRename = slicesViewAttachment.BeginRename;
                     }
                 });
@@ -3007,6 +3013,13 @@ public sealed class ImageEditorWorkspace : IDisposable
     {
         if (ActiveDocument?.Surface.Slices.FirstOrDefault(s => s.Id == id) is { } slice)
             Canvas.ZoomToRect(slice.Bounds);
+    }
+
+    /// <summary>Pans the canvas, at its zoom, to bring <paramref name="id"/>'s bounds into view; an unknown id does nothing.</summary>
+    public void RevealSlice(SliceId id)
+    {
+        if (ActiveDocument?.Surface.Slices.FirstOrDefault(s => s.Id == id) is { } slice)
+            Canvas.RevealRect(slice.Bounds);
     }
 
     /// <summary>

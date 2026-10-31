@@ -1320,6 +1320,39 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         ApplyView(ZoomLadder.ViewFor(documentRect, viewport));
     }
 
+    /// <summary>
+    /// Pans, at the current scale, by the least that brings <paramref name="documentRect"/> into this surface; on an
+    /// axis where the rectangle is larger than the surface it is centred instead. A rectangle already wholly in view
+    /// leaves the view alone. A chosen view, like <see cref="ZoomToRect"/>'s.
+    /// </summary>
+    public void RevealRect(RectI documentRect)
+    {
+        if (_workspace is not { } workspace || documentRect.Width <= 0 || documentRect.Height <= 0)
+            return;
+        var viewport = PhysicalSize;
+        if (viewport.Width <= 0 || viewport.Height <= 0)
+            return;
+        var view = workspace.View;
+        var origin = view.DocumentOrigin;
+        double x = RevealAxis(origin.X, viewport.Width / view.Scale, documentRect.X, documentRect.Width);
+        double y = RevealAxis(origin.Y, viewport.Height / view.Scale, documentRect.Y, documentRect.Height);
+        if (x == origin.X && y == origin.Y)
+            return;
+        ApplyView(new CanvasViewState(view.Scale, new PointD(x, y)));
+    }
+
+    /// <summary>The origin on one axis that shows <c>[start, start + length)</c> within <paramref name="extent"/>.</summary>
+    private static double RevealAxis(double origin, double extent, int start, int length)
+    {
+        if (length > extent)
+            return start + (length / 2.0) - (extent / 2.0);
+        if (start < origin)
+            return start;
+        if (start + length > origin + extent)
+            return start + length - extent;
+        return origin;
+    }
+
     /// <summary>Ctrl+1 and Ctrl+0's absolute sibling: an exact scale, about the centre of the surface.</summary>
     public void ZoomTo(double scale) => ZoomAboutCentre(view => view.WithScaleAtCursor(scale, Centre));
 
