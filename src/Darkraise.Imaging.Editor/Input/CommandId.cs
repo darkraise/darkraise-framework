@@ -231,4 +231,7 @@ public enum CommandId
 
     /// <summary>K: selects the Slice tool.</summary>
     ToolSlice,
+
+    /// <summary>Panels ▸ Slices: shows and hides the Slices panel. No chord.</summary>
+    TogglePanelSlices,
 }

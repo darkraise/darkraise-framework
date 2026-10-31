@@ -18,7 +18,16 @@ public interface IDocumentOpenPort
     /// throws: NeedsDevelopException for camera raw (Open.cs:37-39), any other FileFormatException for
     /// a rejected file, OperationCanceledException on cancellation.
     /// </summary>
-    Task<OpenedDocument> OpenAsync(string path, IProgress<OperationProgress>? progress, CancellationToken ct);
+    /// <param name="slices">
+    /// When non-null, the document's slices from the start, replacing any the file stored; it records no history
+    /// entry and leaves the document clean. Null keeps what the file holds.
+    /// </param>
+    Task<OpenedDocument> OpenAsync(
+        string path,
+        IProgress<OperationProgress>? progress,
+        CancellationToken ct,
+        ImmutableArray<Slice>? slices = null
+    );
 
     /// <summary>
     /// Wraps DocumentManager.OpenRawAsync: opens a camera raw file as a document already in develop

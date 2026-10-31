@@ -162,6 +162,7 @@ internal static class EditorFeatureMap
             CommandId.ToggleGrid => features.HasFlag(EditorFeatures.Grid),
             CommandId.ToggleSlices => features.HasFlag(EditorFeatures.Slices),
             CommandId.ToolSlice => features.HasFlag(EditorFeatures.Slices),
+            CommandId.TogglePanelSlices => features.HasFlag(EditorFeatures.Slices),
 
             CommandId.NewAdjustmentCurves
             or CommandId.NewAdjustmentLevels
@@ -195,6 +196,7 @@ internal static class EditorFeatureMap
             PanelRegionView.DevelopPanelId => features.HasFlag(EditorFeatures.Develop),
             PanelRegionView.LayersPanelId or PanelRegionView.HistogramPanelId => features.HasFlag(EditorFeatures.LayersPanel),
             PanelRegionView.HistoryPanelId => features.HasFlag(EditorFeatures.HistoryPanel),
+            PanelRegionView.SlicesPanelId => features.HasFlag(EditorFeatures.Slices),
             PanelRegionView.ColorPanelId => features.HasFlag(EditorFeatures.ColorPanel),
             PanelRegionView.PropertiesPanelId or PanelRegionView.AdjustmentsPanelId => features.HasFlag(
                 EditorFeatures.AdjustmentLayers

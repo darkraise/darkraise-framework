@@ -204,7 +204,7 @@ internal static class FeatureExpectations
             EditorFeatures.Rulers => [CommandId.ToggleRulers],
             EditorFeatures.Guides => [CommandId.ToggleGuides],
             EditorFeatures.Grid => [CommandId.ToggleGrid],
-            EditorFeatures.Slices => [CommandId.ToggleSlices, CommandId.ToolSlice],
+            EditorFeatures.Slices => [CommandId.ToggleSlices, CommandId.ToolSlice, CommandId.TogglePanelSlices],
             EditorFeatures.AdjustmentLayers =>
             [
                 CommandId.NewAdjustmentCurves,
@@ -244,6 +244,7 @@ internal static class FeatureExpectations
             EditorFeatures.ColorPanel => [PanelRegionView.ColorPanelId],
             EditorFeatures.AdjustmentLayers => [PanelRegionView.PropertiesPanelId, PanelRegionView.AdjustmentsPanelId],
             EditorFeatures.Develop => [PanelRegionView.DevelopPanelId],
+            EditorFeatures.Slices => [PanelRegionView.SlicesPanelId],
             _ => [],
         };
 

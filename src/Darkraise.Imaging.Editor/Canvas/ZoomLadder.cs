@@ -99,4 +99,19 @@ public static class ZoomLadder
     /// </summary>
     public static PointD CenteredOrigin(SizeI document, SizeI viewport, double scale) =>
         new((document.Width - viewport.Width / scale) / 2.0, (document.Height - viewport.Height / scale) / 2.0);
+
+    /// <summary>
+    /// The view that fits <paramref name="rect"/> in <paramref name="viewport"/> as <see cref="Fit"/> fits a
+    /// document (same margin, same clamp) with the rectangle's centre at the viewport's centre.
+    /// </summary>
+    public static CanvasViewState ViewFor(RectI rect, SizeI viewport)
+    {
+        double scale = Fit(new SizeI(rect.Width, rect.Height), viewport);
+        double centreX = rect.X + rect.Width / 2.0;
+        double centreY = rect.Y + rect.Height / 2.0;
+        return new CanvasViewState(
+            scale,
+            new PointD(centreX - viewport.Width / 2.0 / scale, centreY - viewport.Height / 2.0 / scale)
+        );
+    }
 }
