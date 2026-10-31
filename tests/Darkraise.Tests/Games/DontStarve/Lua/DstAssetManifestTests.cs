@@ -334,6 +334,24 @@ public class DstAssetManifestTests
         Assert.DoesNotContain(manifest.Rows, r => r.Group == DstManifestGroup.Unused);
     }
 
+    [Fact]
+    public void AComputedPathWithALeadingSlash_MatchesTheFilesItsBareFormNames()
+    {
+        var mod = new Mod().WithFiles("images/inv/hat.xml", "images/inv/hat.tex");
+        mod.Atlases["images/inv/hat.xml"] = new DstAtlasTexture("images/inv/hat.tex", null);
+        mod.WithLua("modmain.lua", "Asset(\"ATLAS\", \"/images/inv/\"..name..\".xml\")");
+        var manifest = mod.Build();
+        Assert.Equal(
+            new[]
+            {
+                "Computed/None ATLAS /images/inv/*.xml @modmain.lua:0 - | matches 1 file",
+                "Ok/None - images/inv/hat.tex @modmain.lua:0 Mod | Used by atlas images/inv/hat.xml",
+            },
+            Texts(manifest)
+        );
+        Assert.DoesNotContain(manifest.Rows, r => r.Group == DstManifestGroup.Unused);
+    }
+
     [Theory]
     [InlineData(0, "matches 0 files")]
     [InlineData(2, "matches 2 files")]
