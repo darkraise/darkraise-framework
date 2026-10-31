@@ -50,10 +50,45 @@ public static class DstAssetLineInsert
         {
             if (!IsDeclared(declaredLiterally, path))
             {
-                lines.Add($"Asset(\"{type}\", \"{path}\")");
+                lines.Add($"Asset(\"{type}\", \"{LuaQuoted(path)}\")");
             }
         }
         return lines;
+    }
+
+    // An atlas XML names its texture in an attribute that may decode to a quote or a newline, and the line lands in the
+    // modder's own Lua. Lua 5.1's \ddd escape takes up to three digits, so it is always written with three.
+    private static string LuaQuoted(string value)
+    {
+        var quoted = new StringBuilder(value.Length);
+        foreach (char c in value)
+        {
+            switch (c)
+            {
+                case '\\':
+                    quoted.Append(@"\\");
+                    break;
+                case '"':
+                    quoted.Append("\\\"");
+                    break;
+                case '\n':
+                    quoted.Append(@"\n");
+                    break;
+                case '\r':
+                    quoted.Append(@"\r");
+                    break;
+                case '\t':
+                    quoted.Append(@"\t");
+                    break;
+                case < ' ' or '\u007F':
+                    quoted.Append('\\').Append(((int)c).ToString("D3", System.Globalization.CultureInfo.InvariantCulture));
+                    break;
+                default:
+                    quoted.Append(c);
+                    break;
+            }
+        }
+        return quoted.ToString();
     }
 
     public static DstAssetLineEdit Apply(string text, DstAssetTable? table, bool appendModmainTable, IReadOnlyList<string> lines)

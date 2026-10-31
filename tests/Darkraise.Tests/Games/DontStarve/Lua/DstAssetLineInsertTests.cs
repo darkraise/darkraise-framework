@@ -52,6 +52,29 @@ public class DstAssetLineInsertTests
     }
 
     [Fact]
+    public void LinesFor_EscapesQuotesBackslashesAndControlCharacters_AsLuaStringEscapes()
+    {
+        Assert.Equal(
+            ["Asset(\"IMAGE\", \"images/we\\\"ird\\\\na\\tme\\n\\r\\001\\127.tex\")", "Asset(\"ATLAS\", \"images/hat.xml\")"],
+            DstAssetLineInsert.LinesFor("images/hat.xml", "images/we\"ird\\na\tme\n\r\u0001\u007F.tex", None)
+        );
+    }
+
+    [Theory]
+    [InlineData("images/x\") os.execute(\"rm.tex")]
+    [InlineData("images/two\nlines.tex")]
+    [InlineData("images/bell\u00071.tex")]
+    [InlineData("images/café.tex")]
+    public void LinesFor_AnInsertedLine_ParsesBackToOneAssetCallNamingTheSamePath(string texture)
+    {
+        string line = DstAssetLineInsert.LinesFor("images/hat.xml", texture, None)[0];
+        var facts = DstAssetDeclarations.Collect(LuaParsedText.Parse(line));
+        var asset = Assert.Single(facts.Assets);
+        Assert.Equal(("IMAGE", texture), (asset.Type, asset.Path));
+        Assert.DoesNotContain('\n', line);
+    }
+
+    [Fact]
     public void LinesFor_AnExtensionTheRulesDoNotName_GivesNothing()
     {
         Assert.Empty(DstAssetLineInsert.LinesFor("scripts/hat.lua", null, None));
