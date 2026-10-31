@@ -160,6 +160,9 @@ public static class EditorMetrics
 
     public const int BadgeRadius = 4;
 
+    /// <summary>The side of a selected slice's resize handle on the canvas.</summary>
+    public const int SliceHandle = 7;
+
     // ── Colours that contrast with the picture, not the theme ──
 
     /// <summary>Guide cyan: a hue photographs almost never contain, so a guide stays findable over any picture.</summary>

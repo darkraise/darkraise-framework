@@ -51,6 +51,7 @@ internal static class EditorFeatureMap
             ToolId.PaintBucket => features.HasFlag(EditorFeatures.PaintBucket),
             ToolId.Eyedropper => features.HasFlag(EditorFeatures.Eyedropper),
             ToolId.Shapes => features.HasFlag(EditorFeatures.Shapes),
+            ToolId.Slice => features.HasFlag(EditorFeatures.Slices),
             _ => throw new ArgumentOutOfRangeException(nameof(tool), tool, "This tool has no feature entry."),
         };
 
@@ -160,6 +161,7 @@ internal static class EditorFeatureMap
             CommandId.ToggleGuides => features.HasFlag(EditorFeatures.Guides),
             CommandId.ToggleGrid => features.HasFlag(EditorFeatures.Grid),
             CommandId.ToggleSlices => features.HasFlag(EditorFeatures.Slices),
+            CommandId.ToolSlice => features.HasFlag(EditorFeatures.Slices),
 
             CommandId.NewAdjustmentCurves
             or CommandId.NewAdjustmentLevels

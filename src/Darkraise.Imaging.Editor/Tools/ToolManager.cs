@@ -122,6 +122,7 @@ public sealed class ToolManager : IDisposable
                 ToolId.Gradient => new GradientToolController(id, _selection.Options<GradientOptionsViewModel>(id), report),
                 ToolId.PaintBucket => new PaintBucketToolController(id, _selection.Options<BucketOptionsViewModel>(id), report),
                 ToolId.Crop => new CropToolController(id, _selection.Options<CropOptionsViewModel>(id), report, postToUi),
+                ToolId.Slice => new SliceToolController(id, report),
                 _ => new PlaceholderToolController(id),
             };
 
@@ -333,6 +334,7 @@ public sealed class ToolManager : IDisposable
             new(ToolId.Lasso, [ToolId.Lasso, ToolId.PolygonLasso], "L", CommandId.ToolLasso),
             new(ToolId.Wand, [ToolId.Wand], "W", CommandId.ToolWand),
             new(ToolId.Crop, [ToolId.Crop], "C", CommandId.ToolCrop),
+            new(ToolId.Slice, [ToolId.Slice], "K", CommandId.ToolSlice),
             // The pencil rides B with the brush rather than taking a slot of its own: that is Photoshop's
             // pairing, it costs no new chord on a rail already sixteen slots deep, and Variants is the
             // mechanism marquee and lasso already use for exactly this.

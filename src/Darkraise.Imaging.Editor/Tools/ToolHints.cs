@@ -41,6 +41,7 @@ internal static class ToolHints
             ToolId.Shapes => Shape(modifiers),
             ToolId.Hand => "Drag to pan the view.",
             ToolId.Zoom => alt ? "Click to zoom out." : "Click to zoom in. Alt zooms out.",
+            ToolId.Slice => "Drag to draw a region. Click selects; Shift or Ctrl extends. Arrows nudge by 1, Shift by 10.",
             _ => "",
         };
     }

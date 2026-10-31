@@ -103,7 +103,7 @@ panel, no menu row and no shortcut, so its key reaches the focused control and t
 | `AdjustmentLayers` | | the nine `NewAdjustment*` ids, `TogglePanelProperties`, `TogglePanelAdjustments` | Adjustments and Properties panels; the adjustment presets |
 | `Develop` | | the six Develop ids, `ToggleClippingOverlay` | Develop panel, the Edit and Develop view switch, the clipping display, the compare views, preset thumbnails, section switches |
 | `Preferences` | | (the host registers `Preferences`) | Edit ▸ Preferences… and its chord |
-| `Slices` | | `ToggleSlices` | the slice outlines on the canvas |
+| `Slices` | Slice | `ToggleSlices`, `ToolSlice` | the slice outlines on the canvas |
 
 A flag that needs another carries its bit, so asking for it turns the other on and no combination is invalid:
 
@@ -143,6 +143,11 @@ The group names are unions: `Layers`, `Painting`, `Selections`, `Retouching`, `T
   `workspace.QuickMask` throws without `EditorFeatures.QuickMask`.
 - **Settings.** Nothing new is saved. A disabled ruler, guide or grid flag reads as off whatever the settings
   hold, and a saved shortcut for a disabled command stays in the settings untouched.
+- **Slices.** The Slice tool (K, beside Crop on the rail) draws a slice on a drag over empty canvas, selects
+  on a click (Shift adds, Ctrl toggles), moves the selection on a drag, resizes the one selected slice from
+  its handles, and nudges the selection with the arrows (Shift: 10 pixels). Each draw, move, resize or nudge
+  is one history entry; selecting is not. `workspace.SliceSelection` reads and replaces the selection, and
+  `SliceSelectionChanged` follows it; it is cleared when the active document changes.
 
 ## Menus
 

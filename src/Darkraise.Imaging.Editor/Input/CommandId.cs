@@ -228,4 +228,7 @@ public enum CommandId
 
     /// <summary>View ▸ Slices: shows and hides the slice outlines. No chord.</summary>
     ToggleSlices,
+
+    /// <summary>K: selects the Slice tool.</summary>
+    ToolSlice,
 }

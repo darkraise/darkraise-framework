@@ -44,6 +44,7 @@ public static class ShortcutTable
         K("Q", CommandId.ToolQuickMask, Tool),
         K("H", CommandId.ToolHand, Tool),
         K("Z", CommandId.ToolZoom, Tool),
+        K("K", CommandId.ToolSlice, Tool),
         K("X", CommandId.SwapColors, Tool),
         K("D", CommandId.ResetColors, Tool),
         K("[", CommandId.BrushSmaller, Tool),

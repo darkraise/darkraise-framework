@@ -96,6 +96,7 @@ public static class ToolRailView
             ToolId.Shapes => IconKind.Shapes,
             ToolId.Hand => IconKind.Hand,
             ToolId.Zoom => IconKind.ZoomIn,
+            ToolId.Slice => IconKind.Slice,
             _ => IconKind.Square,
         };
 
@@ -123,6 +124,7 @@ public static class ToolRailView
             ToolId.Shapes => "Shapes",
             ToolId.Hand => "Hand",
             ToolId.Zoom => "Zoom",
+            ToolId.Slice => "Slice",
             _ => id.ToString(),
         };
 
@@ -135,7 +137,7 @@ public static class ToolRailView
         {
             "V" => 0,
             "M" or "L" or "W" => 1,
-            "C" => 2,
+            "C" or "K" => 2,
             "B" or "E" or "G" => 3,
             "J" or "S" => 4,
             "T" or "U" => 5,
