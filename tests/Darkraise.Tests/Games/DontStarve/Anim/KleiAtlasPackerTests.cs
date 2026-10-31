@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using Darkraise.Games.DontStarve.Formats;
 
+[Collection(AtlasTimingCollectionDefinition.Name)]
 public class KleiAtlasPackerTests
 {
     private static (string, int, int)[] Sizes(JsonElement c) =>
