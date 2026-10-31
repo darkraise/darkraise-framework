@@ -1,9 +1,13 @@
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
 using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Input;
+using Darkraise.Imaging.Editor.Ports;
+using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Editor.Tools;
+using Darkraise.Imaging.Formats.Dcp;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Win32UI.Controls;
 using Xunit;
@@ -123,5 +127,81 @@ public sealed class SliceSelectionTests
         Assert.Equal(new RectI(10, 10, 31, 31), slice.Bounds);
         Assert.Equal(slice.Id, Assert.Single(workspace.SliceSelection));
         Assert.Equal(slice.Id, Assert.Single(renames));
+    }
+
+    [Fact]
+    public async Task ADrawsSelectionAndRenameRequestWaitForTheUiThreadPost()
+    {
+        var posted = new ConcurrentQueue<Action>();
+        await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
+        using var window = new Window();
+        var host = new EditorHost
+        {
+            Settings = new InMemoryEditorSettingsStore(),
+            ReportError = _ => { },
+            ReportWarning = _ => { },
+            PickExportPath = (_, _, _) => Task.FromResult<string?>(null),
+            DialogHost = () => window,
+            PerformLayout = () => { },
+            FocusedControl = () => null,
+            IsModalOpen = () => false,
+            Post = posted.Enqueue,
+        };
+        using var session = ImageEditorSession.Create(
+            engine,
+            host,
+            new EditorSessionOptions
+            {
+                Clipboard = new ClipboardService(new FakeClipboardTransport(), new FakeClipboardPort()),
+                Features = EditorFeatures.Slices,
+            }
+        );
+        var port = new EngineDocumentOpenPort(engine, action => action(), () => Task.FromResult(new CameraProfileStore([])));
+        var opened = await port.OpenAsync(MinimalHostTests.Fixture(), null, Ct);
+        await using var document = new EditorDocument(
+            opened.Surface,
+            "source.png",
+            MinimalHostTests.Fixture(),
+            source: null,
+            post: action => action()
+        );
+        var documents = new FakeEditorDocuments();
+        using var workspace = new ImageEditorWorkspace(session, documents);
+        documents.ActiveChanged += (_, _) => workspace.ActiveDocument = documents.Active;
+        documents.Add(document);
+        Drain(posted);
+        var renames = new List<SliceId>();
+        workspace.BeginSliceRename = renames.Add;
+        workspace.Tools.Select(ToolId.Slice);
+        var tool = Assert.IsType<SliceToolController>(workspace.Tools.Active);
+        static CanvasPointerEvent At(double x, double y) =>
+            new(new PointD(x, y), new PointD(x, y), PointerButton.Left, KeyModifiers.None, 1);
+
+        tool.PointerDown(At(10.5, 10.5));
+        tool.PointerMove(At(40.5, 40.5));
+        tool.PointerUp(At(40.5, 40.5));
+        await tool.LastOperation;
+
+        var slice = Assert.Single(document.Surface.Slices);
+        Assert.Empty(workspace.SliceSelection);
+        Assert.Empty(renames);
+
+        Drain(posted);
+
+        Assert.Equal(slice.Id, Assert.Single(workspace.SliceSelection));
+        Assert.Equal(slice.Id, Assert.Single(renames));
+    }
+
+    private static void Drain(ConcurrentQueue<Action> posted)
+    {
+        for (int round = 0; !posted.IsEmpty; round++)
+        {
+            Assert.True(round < 100, "the posted work kept posting more");
+            int count = posted.Count;
+            for (int i = 0; i < count && posted.TryDequeue(out var action); i++)
+                action();
+        }
     }
 }

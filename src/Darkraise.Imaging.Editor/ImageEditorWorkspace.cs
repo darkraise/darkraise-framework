@@ -1071,8 +1071,10 @@ public sealed class ImageEditorWorkspace : IDisposable
                         ),
                     GetSlices: () => documents.Active?.Surface.Slices ?? [],
                     GetSliceSelection: () => _sliceSelection.Selected,
-                    SetSliceSelection: ids => _sliceSelection.Set(ids),
-                    RequestSliceRename: id => BeginSliceRename?.Invoke(id)
+                    // Posted like the report sink below: after a draw both run on the command's thread-pool
+                    // continuation, and the selection state and its subscribers are UI-thread only.
+                    SetSliceSelection: ids => postToUi(() => _sliceSelection.Set(ids)),
+                    RequestSliceRename: id => postToUi(() => BeginSliceRename?.Invoke(id))
                 ),
                 message => postToUi(() => editorStatus.Message = message),
                 // FR-UI-17's recent colours, completed here. The settle point is a COMMITTED stroke, which
