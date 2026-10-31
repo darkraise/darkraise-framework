@@ -74,11 +74,19 @@ public sealed class CropCommand(RectD cropRect, double straightenDegrees, bool d
                 );
                 guides = ImmutableArray<Guide>.Empty;
             }
+            if (rev.Slices.Length > 0)
+                ctx.AddWarning(
+                    new OperationWarning(
+                        "SlicesDroppedOnRotate",
+                        "Slices were removed because straightening does not keep them axis-aligned."
+                    )
+                );
         }
 
         int dx = -snapped.X;
         int dy = -snapped.Y;
         var newCanvas = new SizeI(snapped.Width, snapped.Height);
+        var slices = straightenDegrees != 0 ? ImmutableArray<Slice>.Empty : SliceTransforms.Crop(rev.Slices, dx, dy, newCanvas);
         var (shiftedRoot, shiftedChannels, shiftedSelection, shiftedGuides) = CanvasReanchor.Remap(
             ctx,
             root,
@@ -112,7 +120,8 @@ public sealed class CropCommand(RectD cropRect, double straightenDegrees, bool d
             channels: shiftedChannels,
             selection: shiftedSelection,
             canvasSize: newCanvas,
-            develop: Develop.DevelopFollow.After(rev, documentMap, finalRoot)
+            develop: Develop.DevelopFollow.After(rev, documentMap, finalRoot),
+            slices: slices
         );
     }
 
