@@ -13,7 +13,7 @@ namespace Darkraise.Imaging.Tests.Recovery;
 // enforcing the cap must never silently drop a dirty document's only snapshot — clean snapshots are
 // dropped first, and if that alone cannot satisfy the cap, RecoveryNearCap is raised instead of deleting
 // further.
-[Collection("VerificationHooks")]
+[Collection(HygieneSerialCollectionDefinition.Name)]
 public sealed class HygieneTests
 {
     [Fact]
