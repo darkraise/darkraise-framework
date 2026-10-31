@@ -1306,6 +1306,20 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         );
     }
 
+    /// <summary>
+    /// Fits <paramref name="documentRect"/> in this surface less the fit margin, centred. A chosen view, unlike
+    /// <see cref="FitToWindow"/>'s: a resize afterwards does not refit it.
+    /// </summary>
+    public void ZoomToRect(RectI documentRect)
+    {
+        if (_workspace is null || documentRect.Width <= 0 || documentRect.Height <= 0)
+            return;
+        var viewport = PhysicalSize;
+        if (viewport.Width <= 0 || viewport.Height <= 0)
+            return;
+        ApplyView(ZoomLadder.ViewFor(documentRect, viewport));
+    }
+
     /// <summary>Ctrl+1 and Ctrl+0's absolute sibling: an exact scale, about the centre of the surface.</summary>
     public void ZoomTo(double scale) => ZoomAboutCentre(view => view.WithScaleAtCursor(scale, Centre));
 

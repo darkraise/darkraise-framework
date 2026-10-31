@@ -252,7 +252,12 @@ public sealed class FakeDocumentOpenPort : IDocumentOpenPort
     public IProgress<OperationProgress>? LastProgress { get; private set; }
     public CancellationToken LastToken { get; private set; }
 
-    public Task<OpenedDocument> OpenAsync(string path, IProgress<OperationProgress>? progress, CancellationToken ct)
+    public Task<OpenedDocument> OpenAsync(
+        string path,
+        IProgress<OperationProgress>? progress,
+        CancellationToken ct,
+        ImmutableArray<Slice>? slices = null
+    )
     {
         OpenCount++;
         LastPath = path;

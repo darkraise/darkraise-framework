@@ -646,11 +646,16 @@ public sealed class EngineDocumentOpenPort : IDocumentOpenPort
             return store;
         });
 
-    public async Task<OpenedDocument> OpenAsync(string path, IProgress<OperationProgress>? progress, CancellationToken ct)
+    public async Task<OpenedDocument> OpenAsync(
+        string path,
+        IProgress<OperationProgress>? progress,
+        CancellationToken ct,
+        ImmutableArray<Slice>? slices = null
+    )
     {
         var cameraProfiles = await _cameraProfilesReady.ConfigureAwait(true);
         var manager = _engine.Documents;
-        var result = await manager.OpenAsync(path, null, progress, ct).ConfigureAwait(true);
+        var result = await manager.OpenAsync(path, new OpenOptions(Slices: slices), progress, ct).ConfigureAwait(true);
         return new OpenedDocument(new DocumentSurface(manager, _engine, result.Document, _post, cameraProfiles), result.Warnings);
     }
 
@@ -691,7 +696,8 @@ public sealed class EngineDocumentCreatePort(EngineRuntime engine) : IDocumentCr
         ColorDepth depth,
         ColorProfileId workingDefault,
         ImportColorPolicy policy,
-        CancellationToken ct
+        CancellationToken ct,
+        ImmutableArray<Slice>? slices = null
     )
     {
         ArgumentNullException.ThrowIfNull(read);
@@ -702,7 +708,9 @@ public sealed class EngineDocumentCreatePort(EngineRuntime engine) : IDocumentCr
         // resolves to the working default with no warning — the value here is single-sourcing the rule.
         var decision = ColorPolicies.PlanImport(embedded: null, workingDefault, policy);
         var manager = engine.Documents;
-        var document = await manager.CreateFromSurfaceAsync(content, ppi, depth, decision.Working, ct).ConfigureAwait(true);
+        var document = await manager
+            .CreateFromSurfaceAsync(content, ppi, depth, decision.Working, ct, slices)
+            .ConfigureAwait(true);
 
         // Never disposes `read`: the caller owns it and drops the transient tile reference afterwards.
         return new OpenedDocument(

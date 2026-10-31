@@ -91,6 +91,9 @@ public static class EditorMetrics
     public const int LayerRowSmall = 24;
     public const int LayerRowMedium = 30;
     public const int LayerRowLarge = 48;
+
+    /// <summary>The Slices list's fixed height, so a long list scrolls inside the panel instead of growing it.</summary>
+    public const int SlicesListHeight = 192;
     public const int ThumbSmallW = 20;
     public const int ThumbSmallH = 15;
     public const int ThumbMediumW = 28;

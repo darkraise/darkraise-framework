@@ -52,6 +52,7 @@ public sealed class ImageEditorWorkspace : IDisposable
 {
     private readonly Func<EditorDocument?> _activeDocument;
     private readonly Func<LayersPanelViewModel?> _layersModel;
+    private readonly Func<LayerId?> _targetLayer;
     private readonly Action<EditorDocument?> _showActiveDocument;
     private readonly Action _refreshAvailability;
     private readonly Func<CommandId, bool> _isChecked;
@@ -590,6 +591,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             [
                 PanelRegionView.HistogramPanelId,
                 PanelRegionView.DevelopPanelId,
+                PanelRegionView.SlicesPanelId,
                 PanelRegionView.LayersPanelId,
                 PanelRegionView.HistoryPanelId,
                 PanelRegionView.ColorPanelId,
@@ -763,6 +765,14 @@ public sealed class ImageEditorWorkspace : IDisposable
                 }
             );
             commands.Register(
+                CommandId.TogglePanelSlices,
+                () =>
+                {
+                    TogglePanel(panels.SlicesGroup);
+                    return Task.CompletedTask;
+                }
+            );
+            commands.Register(
                 CommandId.TogglePanelLayers,
                 () =>
                 {
@@ -836,6 +846,12 @@ public sealed class ImageEditorWorkspace : IDisposable
                     panelLayout.SetWidth(PanelRegionView.RegionId, panels.Pane.Extent);
             }
 
+            void OnSlicesGroupOpenChanged(bool open)
+            {
+                panelLayout.SetCollapsed(PanelRegionView.SlicesPanelId, !open);
+                RefreshAvailability();
+            }
+
             void OnPaneOpenChanged(bool open)
             {
                 SamplePaneWidth();
@@ -895,6 +911,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             panels.PropertiesGroup.OpenChanged += OnPropertiesGroupOpenChanged;
             panels.AdjustmentsGroup.OpenChanged += OnAdjustmentsGroupOpenChanged;
             panels.HistogramGroup.OpenChanged += OnHistogramGroupOpenChanged;
+            panels.SlicesGroup.OpenChanged += OnSlicesGroupOpenChanged;
             // Every chrome change ends in UpdatePaneVisibility, which raises ColumnChanged.
             panels.ColumnChanged += SyncHistogramShowing;
             iconStrip.OpenPanelChanged += SyncHistogramShowing;
@@ -919,6 +936,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 panels.PropertiesGroup.OpenChanged -= OnPropertiesGroupOpenChanged;
                 panels.AdjustmentsGroup.OpenChanged -= OnAdjustmentsGroupOpenChanged;
                 panels.HistogramGroup.OpenChanged -= OnHistogramGroupOpenChanged;
+                panels.SlicesGroup.OpenChanged -= OnSlicesGroupOpenChanged;
                 panels.ColumnChanged -= SyncHistogramShowing;
                 iconStrip.OpenPanelChanged -= SyncHistogramShowing;
                 if (panels.LayersTabs is { } tabsToDetach)
@@ -1021,6 +1039,9 @@ public sealed class ImageEditorWorkspace : IDisposable
             // to capture (measured by GuiVerify's ui-thread-context check), and the headless suite runs this
             // builder with neither loop nor context at all. Posting is correct in all three worlds, the same
             // marshalling the per-document panel builds elsewhere in this method go through.
+            //
+            // ActiveLayerId reads TargetLayer too, so the target it reports cannot drift from the tools' own.
+            LayerId? TargetLayer() => layersModel?.SelectedIds is [var only] ? only : null;
             var tools = new ToolManager(
                 commands,
                 new ToolContext(
@@ -1028,7 +1049,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                     canvas.ApplyView,
                     toolColors,
                     () => documents.Active?.Surface.Paint,
-                    () => layersModel?.SelectedIds is [var only] ? only : (LayerId?)null,
+                    TargetLayer,
                     () => documents.Active?.Surface.Selection,
                     () => documents.Active?.Surface.Transform,
                     () => documents.Active?.Surface.Text,
@@ -1858,6 +1879,9 @@ public sealed class ImageEditorWorkspace : IDisposable
             IDisposable? historyViewAttachment = null;
             PropertiesPanelViewModel? propertiesModel = null;
             IDisposable? propertiesViewAttachment = null;
+            SurfaceSliceFeed? slicesFeed = null;
+            SlicesPanelViewModel? slicesModel = null;
+            SlicesPanelAttachment? slicesViewAttachment = null;
 
             // The ordering guard for the two deferred panel builds below. Both are posted, so a synchronous
             // disposal of LayersPanelAttachment/HistoryPanelAttachment can run BEFORE the closure it is meant
@@ -1871,6 +1895,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             bool layersDetached = false;
             bool historyDetached = false;
             bool propertiesDetached = false;
+            bool slicesDetached = false;
 
             // The menu's second feeder. Undo and Redo are the only rows whose enabled state can change
             // WITHOUT the active document changing. The history log is one of the two things that change
@@ -2078,6 +2103,26 @@ public sealed class ImageEditorWorkspace : IDisposable
                     {
                         historyModel = new HistoryPanelViewModel(incoming.Surface.History);
                         historyViewAttachment = HistoryPanelView.Attach(panels.HistoryHost, historyModel);
+                    }
+
+                    // The Slices panel follows the same lifecycle. Its feed posts, because the surface raises its
+                    // slice changes on an engine thread and the panel is controls.
+                    DetachSlicesPanel();
+                    if (
+                        incoming is not null
+                        && !slicesDetached
+                        && EditorFeatureMap.IsPanelEnabled(PanelRegionView.SlicesPanelId, features)
+                    )
+                    {
+                        slicesFeed = new SurfaceSliceFeed(incoming.Surface, postToUi);
+                        slicesModel = new SlicesPanelViewModel(
+                            slicesFeed,
+                            _sliceSelection,
+                            incoming.Surface.Edit,
+                            message => postToUi(() => editorStatus.Message = message)
+                        );
+                        slicesViewAttachment = SlicesPanelView.Attach(panels.SlicesHost, slicesModel, SlicesPanel, ZoomToSlice);
+                        BeginSliceRename = slicesViewAttachment.BeginRename;
                     }
                 });
 
@@ -2327,6 +2372,25 @@ public sealed class ImageEditorWorkspace : IDisposable
             });
             undo.Push(historyPanelAttachment.Dispose);
 
+            void DetachSlicesPanel()
+            {
+                BeginSliceRename = null;
+                slicesViewAttachment?.Dispose();
+                slicesModel?.Dispose();
+                slicesFeed?.Dispose();
+                slicesViewAttachment = null;
+                slicesModel = null;
+                slicesFeed = null;
+            }
+
+            // Mirrors historyPanelAttachment immediately above, for the Slices panel's view, view-model and feed.
+            var slicesPanelAttachment = new Attachment(() =>
+            {
+                slicesDetached = true;
+                DetachSlicesPanel();
+            });
+            undo.Push(slicesPanelAttachment.Dispose);
+
             // Mirrors historyPanelAttachment immediately above, for propertiesViewAttachment/propertiesModel.
             // PropertiesPanelViewModel holds no external subscription of its own (unlike LayersPanelViewModel/
             // HistoryPanelViewModel), so there is nothing beyond the view attachment to dispose here.
@@ -2352,6 +2416,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                     CommandId.TogglePanelProperties => IsPanelEnabledAndShowing(id, panels.PropertiesGroup),
                     CommandId.TogglePanelAdjustments => IsPanelEnabledAndShowing(id, panels.AdjustmentsGroup),
                     CommandId.TogglePanelHistogram => IsPanelEnabledAndShowing(id, panels.HistogramGroup),
+                    CommandId.TogglePanelSlices => IsPanelEnabledAndShowing(id, panels.SlicesGroup),
                     CommandId.ToolQuickMask => quickMaskToggle?.IsOn ?? false,
                     CommandId.ToggleSlices => EditorFeatureMap.IsEnabled(id, features)
                         && host.Settings.Current.View.SlicesVisible,
@@ -2396,6 +2461,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             _inpaints = inpaints;
             _activeDocument = () => shown;
             _layersModel = () => layersModel;
+            _targetLayer = TargetLayer;
             _showActiveDocument = ShowActiveDocument;
             _refreshAvailability = RefreshAvailability;
             _isChecked = IsChecked;
@@ -2929,6 +2995,25 @@ public sealed class ImageEditorWorkspace : IDisposable
 
     /// <summary>Starts renaming a slice; the Slice tool calls it after a draw. Null until the Slices panel binds it.</summary>
     internal Action<SliceId>? BeginSliceRename { get; set; }
+
+    /// <summary>
+    /// The Slices panel's actions and text seams. Always present: actions a host adds before a document opens, or with
+    /// the Slices feature off, are kept, and the seams read as an unbound panel until a panel is attached.
+    /// </summary>
+    public SlicesPanelActions SlicesPanel { get; } = new();
+
+    /// <summary>Fits the canvas on <paramref name="id"/>'s bounds in the active document; an unknown id does nothing.</summary>
+    public void ZoomToSlice(SliceId id)
+    {
+        if (ActiveDocument?.Surface.Slices.FirstOrDefault(s => s.Id == id) is { } slice)
+            Canvas.ZoomToRect(slice.Bounds);
+    }
+
+    /// <summary>
+    /// The Layers panel's target layer, the one the tools read through <c>ToolContext.GetTargetLayer</c>: the one
+    /// selected layer, else null (no document, no selection, or several layers selected).
+    /// </summary>
+    public LayerId? ActiveLayerId => _targetLayer();
 
     /// <summary>The active document's layers view-model, which exists with or without the Layers panel.</summary>
     internal LayersPanelViewModel? LayersModelForTest => _layersModel();

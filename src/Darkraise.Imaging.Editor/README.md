@@ -103,7 +103,7 @@ panel, no menu row and no shortcut, so its key reaches the focused control and t
 | `AdjustmentLayers` | | the nine `NewAdjustment*` ids, `TogglePanelProperties`, `TogglePanelAdjustments` | Adjustments and Properties panels; the adjustment presets |
 | `Develop` | | the six Develop ids, `ToggleClippingOverlay` | Develop panel, the Edit and Develop view switch, the clipping display, the compare views, preset thumbnails, section switches |
 | `Preferences` | | (the host registers `Preferences`) | Edit ▸ Preferences… and its chord |
-| `Slices` | Slice | `ToggleSlices`, `ToolSlice` | the slice outlines on the canvas |
+| `Slices` | Slice | `ToggleSlices`, `ToolSlice`, `TogglePanelSlices` | the slice outlines on the canvas; the Slices panel |
 
 A flag that needs another carries its bit, so asking for it turns the other on and no combination is invalid:
 
@@ -162,11 +162,33 @@ and `EditorMenus.Refresh` re-reads enabled state, checks and the Layer Mask labe
 | Layer [`LayersPanel`] | New Layer, New Adjustment Layer ▸ [`AdjustmentLayers`], Duplicate Layer, Delete Layer · Clip to Layer Below [`LayerClipping`] · Transform ▸ [`LayerTransform`] · Layer Mask ▸ [`LayerMasks`] · Group Layers, Ungroup Layers [`LayerGroups`], Merge Down, Merge Visible, Flatten Image · Rasterize Layer [`LayerMerging`] |
 | Select [any selection flag] | All, Deselect, Reselect, Inverse · Edit in Quick Mask Mode [`QuickMask`] |
 | View | Zoom In, Zoom Out, Fit on Screen, Actual Pixels · Extras [any selection flag], Rulers [`Rulers`], Guides [`Guides`], Grid [`Grid`], Slices [`Slices`] |
-| Panels (`EditorMenus.PanelsMenuText`) | Histogram [`LayersPanel`], Layers [`LayersPanel`], History [`HistoryPanel`], Color [`ColorPanel`], Properties, Adjustments [`AdjustmentLayers`] |
+| Panels (`EditorMenus.PanelsMenuText`) | Histogram [`LayersPanel`], Slices [`Slices`], Layers [`LayersPanel`], History [`HistoryPanel`], Color [`ColorPanel`], Properties, Adjustments [`AdjustmentLayers`] |
 
 A baseline session gets Edit, Image and View. Edit ▸ Preferences… is built with the `Preferences` flag and is
 enabled once the host registers `CommandId.Preferences` on the workspace; without the flag that registration is
 ignored. A host finds a menu by its text, not by its position: a menu with no row is not returned.
+
+## Slices
+
+With `EditorFeatures.Slices` the Slices panel sits in the column above Layers, open by default: a filter box, the
+count ("1,024 regions", "3 of 1,024" while filtered), one row per slice and a toolbar. Up and Down move the
+selection the panel shares with the canvas, Enter calls `workspace.ZoomToSlice(id)` (which fits the canvas on the
+slice; an unknown id does nothing), F2 renames inline and Delete removes, each one history entry.
+
+A host adds its own actions through `workspace.SlicesPanel.AddAction(new SliceAction(label, shortcut, inToolbar,
+inRowMenu, isEnabled, invoke))`, before or after a document opens. The toolbar and the row menu list the host's
+actions in the order added, then the built-in Rename and Remove. A host action with a built-in's label (ignoring
+case) replaces it, and adding a label the host already used replaces that action in place. A host that wants Rename
+in the middle of its toolbar adds its own "Rename" whose `invoke` calls `workspace.SlicesPanel.BeginRename()`. A
+shortcut that is a bare key ("F2", "Delete") runs the enabled action while the list has focus; one with modifiers
+is shown in the menu only and left to the host's own commands.
+
+`workspace.SlicesPanel.CountHeaderText`, `RowTexts`, `EmptyStateText` and `FilterText` (read and write) read the
+attached panel; with no panel (the flag off, or no document) they read `""`, an empty list, null and `""`.
+
+A host that knows a document's slices before it opens passes them to `IDocumentOpenPort.OpenAsync(path, progress,
+ct, slices)` or `IDocumentCreatePort.CreateFromSurfaceAsync(..., ct, slices)`: the document starts with them, with
+no history entry and clean, and for a `.dfp` they replace the slices the file stored. Null keeps what the file holds.
 
 ## The canvas host and its floating chrome
 
@@ -296,6 +318,9 @@ passes a one-document list per tab. Each workspace owns its dispatcher (`workspa
 keys and menus to the active tab's workspace. The session keeps what is application-wide: the features, the
 selected tool, the tool options and selection mode (`session.ToolSelection`, loaded once when the session is
 created and saved when it is disposed), the colours, the clipboard and the operation tracker.
+
+`workspace.ActiveLayerId` is the Layers panel's target layer, the one the tools paint on: the one selected layer, or
+null with no document, no selection or several layers selected.
 
 ## The open documents
 

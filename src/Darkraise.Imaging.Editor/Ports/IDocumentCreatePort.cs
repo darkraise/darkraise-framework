@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor;
@@ -28,12 +29,14 @@ public interface IDocumentCreatePort
     /// <param name="depth">The new document's colour depth.</param>
     /// <param name="policy">What to do with a source profile that differs from the working one.</param>
     /// <param name="ct">Cancels the creation.</param>
+    /// <param name="slices">The new document's slices from the start, with no history entry; null for none.</param>
     Task<OpenedDocument> CreateFromSurfaceAsync(
         ClipboardReadResult read,
         double ppi,
         ColorDepth depth,
         ColorProfileId workingDefault,
         ImportColorPolicy policy,
-        CancellationToken ct
+        CancellationToken ct,
+        ImmutableArray<Slice>? slices = null
     );
 }

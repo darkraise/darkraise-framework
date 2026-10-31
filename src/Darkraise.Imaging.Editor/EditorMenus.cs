@@ -187,6 +187,7 @@ public static class EditorMenus
         var panels = Menu(
             PanelsMenuText,
             Bound("Histogram", CommandId.TogglePanelHistogram),
+            Bound("Slices", CommandId.TogglePanelSlices),
             Bound("Layers", CommandId.TogglePanelLayers),
             Bound("History", CommandId.TogglePanelHistory),
             Bound("Color", CommandId.TogglePanelColor),
