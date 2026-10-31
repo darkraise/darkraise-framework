@@ -159,6 +159,7 @@ internal static class EditorFeatureMap
             CommandId.ToggleRulers => features.HasFlag(EditorFeatures.Rulers),
             CommandId.ToggleGuides => features.HasFlag(EditorFeatures.Guides),
             CommandId.ToggleGrid => features.HasFlag(EditorFeatures.Grid),
+            CommandId.ToggleSlices => features.HasFlag(EditorFeatures.Slices),
 
             CommandId.NewAdjustmentCurves
             or CommandId.NewAdjustmentLevels

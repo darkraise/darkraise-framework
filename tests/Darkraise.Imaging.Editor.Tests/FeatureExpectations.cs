@@ -10,7 +10,7 @@ namespace Darkraise.Imaging.Editor.Tests;
 /// </summary>
 internal static class FeatureExpectations
 {
-    /// <summary>The thirty-three flags in bit order: a flag's own bit is its index here.</summary>
+    /// <summary>The thirty-four flags in bit order: a flag's own bit is its index here.</summary>
     public static readonly EditorFeatures[] Flags =
     [
         EditorFeatures.LayersPanel,
@@ -46,6 +46,7 @@ internal static class FeatureExpectations
         EditorFeatures.AdjustmentLayers,
         EditorFeatures.Develop,
         EditorFeatures.Preferences,
+        EditorFeatures.Slices,
     ];
 
     public static readonly ToolId[] BaselineTools = [ToolId.Move, ToolId.Crop, ToolId.Hand, ToolId.Zoom];
@@ -202,6 +203,7 @@ internal static class FeatureExpectations
             EditorFeatures.Rulers => [CommandId.ToggleRulers],
             EditorFeatures.Guides => [CommandId.ToggleGuides],
             EditorFeatures.Grid => [CommandId.ToggleGrid],
+            EditorFeatures.Slices => [CommandId.ToggleSlices],
             EditorFeatures.AdjustmentLayers =>
             [
                 CommandId.NewAdjustmentCurves,

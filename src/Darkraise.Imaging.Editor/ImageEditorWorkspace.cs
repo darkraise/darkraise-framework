@@ -1587,6 +1587,18 @@ public sealed class ImageEditorWorkspace : IDisposable
                 };
             canvas.Guides = guides;
 
+            // The slice outlines are pure projection too. A slice edit changes no pixel, so nothing repaints the
+            // canvas but the SlicesChanged subscription in ShowActiveDocument and the settings listener below.
+            canvas.Slices = !features.HasFlag(EditorFeatures.Slices)
+                ? null
+                : new SliceOverlay
+                {
+                    Source = () => canvas.Workspace?.Surface.Slices ?? [],
+                    CanvasSize = () => canvas.Workspace?.Surface.CanvasSize ?? default,
+                    Visible = () => host.Settings.Current.View.SlicesVisible,
+                    Invalidate = canvas.Invalidate,
+                };
+
             // The grid reads the same persisted settings the Preferences dialog writes, pulled per paint,
             // so the menu row, the chord and the dialog cannot disagree about what is on or how coarse it is.
             if (features.HasFlag(EditorFeatures.Grid))
@@ -1669,6 +1681,16 @@ public sealed class ImageEditorWorkspace : IDisposable
                 () =>
                 {
                     host.Settings.Update(s => s with { View = s.View with { GridVisible = !s.View.GridVisible } });
+                    canvas.Invalidate();
+                    return Task.CompletedTask;
+                }
+            );
+            // Registered whatever the flag: the dispatcher drops a command its flag disables.
+            commands.Register(
+                CommandId.ToggleSlices,
+                () =>
+                {
+                    host.Settings.Update(s => s with { View = s.View with { SlicesVisible = !s.View.SlicesVisible } });
                     canvas.Invalidate();
                     return Task.CompletedTask;
                 }
@@ -1908,6 +1930,11 @@ public sealed class ImageEditorWorkspace : IDisposable
             ILayerTreeSource? summaryLayers = null;
             void OnLayersChangedForSummary() => refreshPanelSummaries?.Invoke();
 
+            // The slices the overlay draws, followed across document switches like the history above. The event may
+            // fire off the UI thread, and the canvas is UI state.
+            IDocumentSurface? sliceSurface = null;
+            void OnSlicesChangedForCanvas() => postToUi(canvas.Invalidate);
+
             // One set for both footers: the Layers and Properties buttons run the same gated layer commands.
             var layerActions = new LayerActions(
                 id => _ = commands.InvokeAsync(id),
@@ -2138,6 +2165,11 @@ public sealed class ImageEditorWorkspace : IDisposable
                 summaryLayers = incoming?.Surface.Layers;
                 if (summaryLayers is not null)
                     summaryLayers.Changed += OnLayersChangedForSummary;
+                if (sliceSurface is not null)
+                    sliceSurface.SlicesChanged -= OnSlicesChangedForCanvas;
+                sliceSurface = canvas.Slices is null ? null : incoming?.Surface;
+                if (sliceSurface is not null)
+                    sliceSurface.SlicesChanged += OnSlicesChangedForCanvas;
                 RefreshAvailability();
             }
 
@@ -2147,6 +2179,13 @@ public sealed class ImageEditorWorkspace : IDisposable
                     menuHistory.Changed -= OnHistoryChangedForMenu;
             });
             undo.Push(menuHistoryAttachment.Dispose);
+            var sliceAttachment = new Attachment(() =>
+            {
+                if (sliceSurface is not null)
+                    sliceSurface.SlicesChanged -= OnSlicesChangedForCanvas;
+                sliceSurface = null;
+            });
+            undo.Push(sliceAttachment.Dispose);
 
             // A swatch and the hex while the Color group is collapsed. Display-only: a press on it is the
             // header's, so the group still opens from anywhere in its header. Outlined like every swatch
@@ -2294,6 +2333,8 @@ public sealed class ImageEditorWorkspace : IDisposable
                     CommandId.TogglePanelAdjustments => IsPanelEnabledAndShowing(id, panels.AdjustmentsGroup),
                     CommandId.TogglePanelHistogram => IsPanelEnabledAndShowing(id, panels.HistogramGroup),
                     CommandId.ToolQuickMask => quickMaskToggle?.IsOn ?? false,
+                    CommandId.ToggleSlices => EditorFeatureMap.IsEnabled(id, features)
+                        && host.Settings.Current.View.SlicesVisible,
                     _ => false,
                 };
 
@@ -2512,6 +2553,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 settingsAttachment.Dispose();
                 editorFocusAttachment.Dispose();
                 menuHistoryAttachment.Dispose();
+                sliceAttachment.Dispose();
                 summaryAttachment.Dispose();
                 zoomFeedAttachment.Dispose();
                 zoomCapsuleAttachment.Dispose();

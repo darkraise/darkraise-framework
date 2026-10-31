@@ -40,6 +40,7 @@ public sealed class EditorFeaturesTests
             { EditorFeatures.AdjustmentLayers, 30, EditorFeatures.LayersPanel },
             { EditorFeatures.Develop, 31, EditorFeatures.None },
             { EditorFeatures.Preferences, 32, EditorFeatures.None },
+            { EditorFeatures.Slices, 33, EditorFeatures.None },
         };
 
     [Theory]
@@ -51,15 +52,15 @@ public sealed class EditorFeaturesTests
     }
 
     [Fact]
-    public void AllIsTheUnionOfTheThirtyThreeFlags()
+    public void AllIsTheUnionOfTheThirtyFourFlags()
     {
         var union = EditorFeatures.None;
         foreach (var flag in FeatureExpectations.Flags)
             union |= flag;
 
-        Assert.Equal(33, FeatureExpectations.Flags.Length);
+        Assert.Equal(34, FeatureExpectations.Flags.Length);
         Assert.Equal(EditorFeatures.All, union);
-        Assert.Equal(33, long.PopCount((long)EditorFeatures.All));
+        Assert.Equal(34, long.PopCount((long)EditorFeatures.All));
     }
 
     [Fact]
