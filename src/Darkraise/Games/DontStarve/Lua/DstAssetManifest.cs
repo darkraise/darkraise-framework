@@ -241,9 +241,10 @@ public static class DstAssetManifest
             }
 
             int matches = 0;
+            string bare = Bare(d.Pattern);
             foreach (var file in files)
             {
-                if (!DstAssetDeclarations.PatternMatches(d.Pattern, file.RelativePath))
+                if (!DstAssetDeclarations.PatternMatches(bare, file.RelativePath))
                     continue;
                 matches++;
                 Reach(file, site);
