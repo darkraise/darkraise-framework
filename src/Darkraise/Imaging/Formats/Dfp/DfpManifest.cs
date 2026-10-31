@@ -35,6 +35,10 @@ public sealed record DfpManifest
         init => _guides = value.IsDefault ? [] : value;
     }
 
+    // A plain nullable array, unlike its neighbours: null is omitted on write, so a document without slices
+    // writes the same manifest a build before slices did.
+    public DfpSliceDto[]? Slices { get; init; }
+
     public DfpMetadataRef? Metadata { get; init; }
     public DfpDevelopDto? Develop { get; init; }
 
@@ -88,6 +92,12 @@ public sealed record DfpAlphaChannelDto(uint Id, string Name, int SurfaceId)
 }
 
 public sealed record DfpGuideDto(uint Id, string Orientation, double Position)
+{
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? Unknown { get; set; }
+}
+
+public sealed record DfpSliceDto(uint Id, string Name, int X, int Y, int Width, int Height)
 {
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? Unknown { get; set; }

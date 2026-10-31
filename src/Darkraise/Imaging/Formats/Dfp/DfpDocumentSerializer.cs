@@ -89,6 +89,12 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
         foreach (var g in revision.Guides)
             guides.Add(new DfpGuideDto(g.Id.Value, g.Orientation.ToString(), g.Position));
 
+        DfpSliceDto[]? slices = revision.Slices.IsEmpty
+            ? null
+            : revision
+                .Slices.Select(s => new DfpSliceDto(s.Id.Value, s.Name, s.Bounds.X, s.Bounds.Y, s.Bounds.Width, s.Bounds.Height))
+                .ToArray();
+
         var canvas = new DfpCanvas(
             revision.CanvasSize.Width,
             revision.CanvasSize.Height,
@@ -114,6 +120,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
             Root = root,
             AlphaChannels = alpha.ToImmutable(),
             Guides = guides.ToImmutable(),
+            Slices = slices,
             Metadata = null,
             Develop = develop,
             Surfaces = surfaceDtos.ToImmutable(),
@@ -698,6 +705,10 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
         foreach (var g in manifest.Guides)
             guides.Add(new Guide(new GuideId(g.Id), Enum.Parse<GuideOrientation>(g.Orientation), g.Position));
 
+        var slices = (manifest.Slices ?? [])
+            .Select(s => new Slice(new SliceId(s.Id), s.Name, new RectI(s.X, s.Y, s.Width, s.Height)))
+            .ToImmutableArray();
+
         var develop = ReadDevelop(
             manifest,
             canvas,
@@ -728,7 +739,8 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
             metadata ?? DocumentMetadata.Empty,
             DocumentSelection.Empty,
             develop,
-            contentVersion: 0
+            contentVersion: 0,
+            slices: slices
         );
     }
 
