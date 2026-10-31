@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
@@ -94,12 +95,18 @@ public sealed partial class DocumentManager
     /// its own transient reference and must release it exactly once after this returns — for a clipboard
     /// decode that is ClipboardDecodeResult.Dispose.
     /// </summary>
+    [SuppressMessage(
+        "Design",
+        "CA1068:CancellationToken parameters must come last",
+        Justification = "The optional slices were added after the token, so every positional caller keeps compiling."
+    )]
     public async Task<Document> CreateFromSurfaceAsync(
         TileSurface content,
         double ppi,
         ColorDepth depth,
         ColorProfileId profile,
-        CancellationToken ct = default
+        CancellationToken ct = default,
+        ImmutableArray<Slice>? slices = null
     )
     {
         ArgumentNullException.ThrowIfNull(content);
@@ -140,6 +147,7 @@ public sealed partial class DocumentManager
         Document? doc = null;
         try
         {
+            rev0 = DocumentRevision.ReplaceSlices(rev0, slices);
             doc = new Document(_runtime, DocumentId.New(), rev0);
             _docs[doc.Id] = doc;
             Changed?.Invoke(this, new DocumentLifecycleEventArgs(doc, DocumentLifecycle.Opened));
