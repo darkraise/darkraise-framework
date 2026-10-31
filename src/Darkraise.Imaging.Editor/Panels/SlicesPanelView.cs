@@ -22,20 +22,23 @@ public static class SlicesPanelView
     /// <summary>
     /// Builds the panel into <paramref name="host"/> and keeps it in step with <paramref name="model"/> and
     /// <paramref name="actions"/> until the returned attachment is disposed. Enter on a row calls
-    /// <paramref name="zoomTo"/> with its slice.
+    /// <paramref name="zoomTo"/> with its slice. A selection change made in the list calls <paramref name="reveal"/>
+    /// with the list's current row; a selection pushed in from elsewhere does not.
     /// </summary>
     public static SlicesPanelAttachment Attach(
         Panel host,
         SlicesPanelViewModel model,
         SlicesPanelActions actions,
-        Action<SliceId> zoomTo
+        Action<SliceId> zoomTo,
+        Action<SliceId> reveal
     )
     {
         ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(actions);
         ArgumentNullException.ThrowIfNull(zoomTo);
-        return new SlicesPanelAttachment(host, model, actions, zoomTo);
+        ArgumentNullException.ThrowIfNull(reveal);
+        return new SlicesPanelAttachment(host, model, actions, zoomTo, reveal);
     }
 }
 
@@ -46,6 +49,7 @@ public sealed class SlicesPanelAttachment : IDisposable
     private readonly SlicesPanelViewModel _model;
     private readonly SlicesPanelActions _actions;
     private readonly Action<SliceId> _zoomTo;
+    private readonly Action<SliceId> _reveal;
     private readonly TextBox _filter;
     private readonly Label _count;
     private readonly SlicesTreeView _tree;
@@ -66,12 +70,19 @@ public sealed class SlicesPanelAttachment : IDisposable
     /// </summary>
     private bool _reconciling;
 
-    internal SlicesPanelAttachment(Panel host, SlicesPanelViewModel model, SlicesPanelActions actions, Action<SliceId> zoomTo)
+    internal SlicesPanelAttachment(
+        Panel host,
+        SlicesPanelViewModel model,
+        SlicesPanelActions actions,
+        Action<SliceId> zoomTo,
+        Action<SliceId> reveal
+    )
     {
         _host = host;
         _model = model;
         _actions = actions;
         _zoomTo = zoomTo;
+        _reveal = reveal;
         _builtIns =
         [
             new SliceAction("Rename", "F2", true, true, () => _model.SelectedIds.Count == 1, BeginRenameSelected),
@@ -274,6 +285,8 @@ public sealed class SlicesPanelAttachment : IDisposable
         {
             _reconciling = false;
         }
+        if (_tree.SelectedNode?.Tag is SliceId current)
+            _reveal(current);
     }
 
     private void OnNodeActivated(TreeNode node)

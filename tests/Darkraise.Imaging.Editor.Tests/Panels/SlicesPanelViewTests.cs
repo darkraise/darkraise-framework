@@ -24,7 +24,7 @@ public sealed class SlicesPanelViewTests
         {
             Feed.Publish([.. slices]);
             Model = new SlicesPanelViewModel(Feed, Selection, Edit);
-            Attachment = SlicesPanelView.Attach(Host, Model, Actions, Zoomed.Add);
+            Attachment = SlicesPanelView.Attach(Host, Model, Actions, Zoomed.Add, Revealed.Add);
         }
 
         public FakeSliceFeed Feed { get; } = new();
@@ -33,6 +33,7 @@ public sealed class SlicesPanelViewTests
         public SlicesPanelActions Actions { get; } = new();
         public Panel Host { get; } = new();
         public List<SliceId> Zoomed { get; } = [];
+        public List<SliceId> Revealed { get; } = [];
         public SlicesPanelViewModel Model { get; }
         public SlicesPanelAttachment Attachment { get; }
 
@@ -95,6 +96,20 @@ public sealed class SlicesPanelViewTests
 
         rig.Tree.PressKeyForTest(0x0D);
         Assert.Equal(new SliceId(2), Assert.Single(rig.Zoomed));
+    }
+
+    [Fact]
+    public void DownRevealsTheNewRowsSliceOnTheCanvas_ButASelectionFromTheCanvasDoesNot()
+    {
+        using var rig = new Rig(S(1, "a"), S(2, "b"), S(3, "c"));
+
+        rig.Selection.Set([new SliceId(1)]);
+        Assert.Empty(rig.Revealed);
+
+        rig.Tree.PressKeyForTest(0x28);
+
+        Assert.Equal(new SliceId(2), Assert.Single(rig.Revealed));
+        Assert.Empty(rig.Zoomed);
     }
 
     [Fact]
