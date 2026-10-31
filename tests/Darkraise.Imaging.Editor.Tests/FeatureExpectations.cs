@@ -145,6 +145,7 @@ internal static class FeatureExpectations
             EditorFeatures.HealingBrush => [ToolId.HealingBrush],
             EditorFeatures.Text => [ToolId.Type],
             EditorFeatures.Shapes => [ToolId.Shapes],
+            EditorFeatures.Slices => [ToolId.Slice],
             _ => [],
         };
 
@@ -203,7 +204,7 @@ internal static class FeatureExpectations
             EditorFeatures.Rulers => [CommandId.ToggleRulers],
             EditorFeatures.Guides => [CommandId.ToggleGuides],
             EditorFeatures.Grid => [CommandId.ToggleGrid],
-            EditorFeatures.Slices => [CommandId.ToggleSlices],
+            EditorFeatures.Slices => [CommandId.ToggleSlices, CommandId.ToolSlice],
             EditorFeatures.AdjustmentLayers =>
             [
                 CommandId.NewAdjustmentCurves,

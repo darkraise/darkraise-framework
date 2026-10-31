@@ -1,4 +1,5 @@
-﻿using System.ComponentModel;
+﻿using System.Collections.Immutable;
+using System.ComponentModel;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
@@ -65,6 +66,7 @@ public sealed class ImageEditorWorkspace : IDisposable
     private readonly DevelopCommandRegistrar? _developCommands;
     private readonly DevelopSessionCoordinator? _developSessions;
     private readonly ContextBar _contextBar;
+    private readonly SliceSelectionState _sliceSelection = new();
     private ContainerControl? _view;
     private OperationProgressStatusCell? _statusProgress;
     private EditorScreenMode _screenMode;
@@ -1066,7 +1068,11 @@ public sealed class ImageEditorWorkspace : IDisposable
                         new LengthUnits(
                             host.Settings.Current.View.RulerUnits,
                             documents.Active?.Surface.Ppi ?? LengthUnits.DefaultPpi
-                        )
+                        ),
+                    GetSlices: () => documents.Active?.Surface.Slices ?? [],
+                    GetSliceSelection: () => _sliceSelection.Selected,
+                    SetSliceSelection: ids => _sliceSelection.Set(ids),
+                    RequestSliceRename: id => BeginSliceRename?.Invoke(id)
                 ),
                 message => postToUi(() => editorStatus.Message = message),
                 // FR-UI-17's recent colours, completed here. The settle point is a COMMITTED stroke, which
@@ -1594,6 +1600,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 : new SliceOverlay
                 {
                     Source = () => canvas.Workspace?.Surface.Slices ?? [],
+                    Selection = () => _sliceSelection.Selected,
                     CanvasSize = () => canvas.Workspace?.Surface.CanvasSize ?? default,
                     Visible = () => host.Settings.Current.View.SlicesVisible,
                     Invalidate = canvas.Invalidate,
@@ -1933,7 +1940,17 @@ public sealed class ImageEditorWorkspace : IDisposable
             // The slices the overlay draws, followed across document switches like the history above. The event may
             // fire off the UI thread, and the canvas is UI state.
             IDocumentSurface? sliceSurface = null;
-            void OnSlicesChangedForCanvas() => postToUi(canvas.Invalidate);
+            void OnSlicesChangedForCanvas() =>
+                postToUi(() =>
+                {
+                    _sliceSelection.Prune(sliceSurface?.Slices ?? []);
+                    canvas.Invalidate();
+                });
+            _sliceSelection.Changed += () =>
+            {
+                SliceSelectionChanged?.Invoke(this, EventArgs.Empty);
+                postToUi(canvas.Invalidate);
+            };
 
             // One set for both footers: the Layers and Properties buttons run the same gated layer commands.
             var layerActions = new LayerActions(
@@ -2170,6 +2187,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 sliceSurface = canvas.Slices is null ? null : incoming?.Surface;
                 if (sliceSurface is not null)
                     sliceSurface.SlicesChanged += OnSlicesChangedForCanvas;
+                _sliceSelection.Clear();
                 RefreshAvailability();
             }
 
@@ -2892,6 +2910,23 @@ public sealed class ImageEditorWorkspace : IDisposable
         get => _activeDocument();
         set => _showActiveDocument(value);
     }
+
+    /// <summary>
+    /// The selected slices of the active document: view state, so setting it writes no history. Setting it replaces
+    /// the selection and nothing else; ids the document does not hold are dropped at its next slice change. Cleared
+    /// when the active document changes.
+    /// </summary>
+    public ImmutableHashSet<SliceId> SliceSelection
+    {
+        get => _sliceSelection.Selected;
+        set => _sliceSelection.Set(value);
+    }
+
+    /// <summary>Raised when <see cref="SliceSelection"/> changes, from the canvas, the panel or a setter.</summary>
+    public event EventHandler? SliceSelectionChanged;
+
+    /// <summary>Starts renaming a slice; the Slice tool calls it after a draw. Null until the Slices panel binds it.</summary>
+    internal Action<SliceId>? BeginSliceRename { get; set; }
 
     /// <summary>The active document's layers view-model, which exists with or without the Layers panel.</summary>
     internal LayersPanelViewModel? LayersModelForTest => _layersModel();
