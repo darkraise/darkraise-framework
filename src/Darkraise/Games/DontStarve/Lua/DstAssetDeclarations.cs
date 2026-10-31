@@ -208,18 +208,20 @@ public static class DstAssetDeclarations
             if (_modmainTable is not null)
                 tables.Add((_modmainTable, DstAssetTableKind.ModmainAssets, null));
 
+            // Read-only copies: facts are cached and shared between readers, so none may change another's view.
             return new DstAssetFileFacts(
-                _assets.OrderBy(a => a.Line).ThenBy(a => a.StartColumn).ToList(),
+                _assets.OrderBy(a => a.Line).ThenBy(a => a.StartColumn).ToList().AsReadOnly(),
                 tables
                     .OrderBy(t => t.Node.Line)
                     .ThenBy(t => t.Node.Column)
                     .Select(t => Describe(t.Node, t.Kind, t.PrefabName))
-                    .ToList(),
-                _references,
-                _banks,
-                _builds,
+                    .ToList()
+                    .AsReadOnly(),
+                _references.ToList().AsReadOnly(),
+                _banks.ToList().AsReadOnly(),
+                _builds.ToList().AsReadOnly(),
                 _assignsAssetsNonLiterally,
-                _pathLiterals
+                _pathLiterals.ToList().AsReadOnly()
             );
         }
 
