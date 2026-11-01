@@ -54,21 +54,41 @@ public class BuildCompactTests
     }
 
     [Fact]
-    public void KeepsASharedRangeShared()
+    public void WritesASharedRangeOncePerFrame()
     {
         var build = Table(18, (1, [(0, 6), (0, 6)]), (2, [(0, 6), (12, 6)]));
 
         var compact = BuildEditing.Compact(build);
 
-        Assert.Equal(12, compact.Vertices.Count);
-        Assert.Equal(
-            [0u, 0u, 0u],
-            new[] { compact.Symbols[0].Frames[0], compact.Symbols[0].Frames[1], compact.Symbols[1].Frames[0] }.Select(x =>
-                x.VertexStart
-            )
-        );
-        Assert.Equal(6u, compact.Symbols[1].Frames[1].VertexStart);
-        Assert.Equal(Range(build, build.Symbols[1].Frames[1]), Range(compact, compact.Symbols[1].Frames[1]));
+        Assert.Equal(24, compact.Vertices.Count);
+        var frames = compact.Symbols.SelectMany(s => s.Frames).ToList();
+        Assert.Equal([0u, 6u, 12u, 18u], frames.Select(x => x.VertexStart));
+        var sources = build.Symbols.SelectMany(s => s.Frames).ToList();
+        for (int i = 0; i < frames.Count; i++)
+            Assert.Equal(Range(build, sources[i]), Range(compact, frames[i]));
+    }
+
+    [Fact]
+    public void TotalEqualsTheSumOfFrameCounts_AsKraneRequires()
+    {
+        BuildFile[] tables =
+        [
+            Table(18, (1, [(0, 6), (0, 6)]), (2, [(0, 6), (12, 6)])),
+            Table(18, (1, [(0, 12), (6, 12)])),
+            Table(60, (7, [(30, 6), (6, 12)]), (3, [(48, 6)])),
+        ];
+        foreach (var table in tables)
+        {
+            var compact = BuildEditing.Compact(table);
+
+            Assert.Equal(compact.Symbols.SelectMany(s => s.Frames).Sum(f => (long)f.VertexCount), compact.Vertices.Count);
+            uint running = 0;
+            foreach (var frame in compact.Symbols.SelectMany(s => s.Frames))
+            {
+                Assert.Equal(running, frame.VertexStart);
+                running += frame.VertexCount;
+            }
+        }
     }
 
     [Fact]

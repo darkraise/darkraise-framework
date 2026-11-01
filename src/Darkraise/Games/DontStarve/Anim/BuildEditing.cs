@@ -264,26 +264,23 @@ public static class BuildEditing
     }
 
     /// <summary>
-    /// A copy whose vertex table holds the frames' ranges in symbol then frame order: frames that share a range keep
-    /// sharing one copy of it, overlapping ranges are written separately, and no unreferenced vertex is kept.
+    /// A copy whose vertex table holds every frame's range in full, in symbol then frame order, each starting where the
+    /// previous one ended, with no unreferenced vertex. krane reads vertices sequentially per frame and ignores
+    /// VertexStart, so ranges are never shared in the written table.
     /// </summary>
     public static BuildFile Compact(BuildFile build)
     {
         ArgumentNullException.ThrowIfNull(build);
         var compact = HeaderCopy(build);
         compact.AtlasNames.AddRange(build.AtlasNames);
-        var written = new Dictionary<(uint Start, uint Count), uint>();
         foreach (var symbol in build.Symbols)
         {
             var copy = new BuildSymbol { NameHash = symbol.NameHash };
             foreach (var frame in symbol.Frames)
             {
-                var range = (frame.VertexStart, frame.VertexCount);
                 var copied = CopyFrame(frame);
                 if (frame.VertexCount == 0)
                     copied.VertexStart = (uint)compact.Vertices.Count;
-                else if (written.TryGetValue(range, out uint start))
-                    copied.VertexStart = start;
                 else
                 {
                     if ((long)frame.VertexStart + frame.VertexCount > build.Vertices.Count)
@@ -292,7 +289,6 @@ public static class BuildEditing
                                 + $"{(long)frame.VertexStart + frame.VertexCount - 1}, past the {build.Vertices.Count}-vertex table."
                         );
                     copied.VertexStart = (uint)compact.Vertices.Count;
-                    written.Add(range, copied.VertexStart);
                     compact.Vertices.AddRange(build.Vertices.GetRange((int)frame.VertexStart, (int)frame.VertexCount));
                 }
                 copy.Frames.Add(copied);
