@@ -88,11 +88,26 @@ public static class BuildEditing
             scale
         );
         ClearFramePixels(build, pages, [frame]);
-        for (int row = 0; row < h; row++)
-            Array.Copy(image.Premultiplied, row * w * 4, page.Premultiplied, ((y + row) * page.Width + x) * 4, w * 4);
         frame.VertexStart = (uint)build.Vertices.Count;
         frame.VertexCount = (uint)vertices.Count;
         build.Vertices.AddRange(vertices);
+        // Only the pixels the new quads sample are written: page pixels between them, often the packer's edge bleed,
+        // keep their bytes, so the DXT blocks there stay byte-identical.
+        foreach (var q in BuildQuadReader.Read(build, frame, sizes))
+        {
+            int left = Math.Max(x, q.PageX),
+                top = Math.Max(y, q.PageY),
+                right = Math.Min(x + w, q.PageX + q.PixelWidth),
+                bottom = Math.Min(y + h, q.PageY + q.PixelHeight);
+            for (int row = top; row < bottom; row++)
+                Array.Copy(
+                    image.Premultiplied,
+                    ((row - y) * w + left - x) * 4,
+                    page.Premultiplied,
+                    (row * page.Width + left) * 4,
+                    Math.Max(0, right - left) * 4
+                );
+        }
         frame.Width = w / scale;
         frame.Height = h / scale;
         return new PlaceResult(kind, pageIndex, x, y);
