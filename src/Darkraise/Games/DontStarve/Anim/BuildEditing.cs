@@ -92,6 +92,201 @@ public static class BuildEditing
         return new PlaceResult(kind, pageIndex, x, y);
     }
 
+    /// <summary>Inserts an empty symbol in ascending hash order and records its name in the name table.</summary>
+    public static string? AddSymbol(BuildFile build, string name, out int symbolIndex)
+    {
+        ArgumentNullException.ThrowIfNull(build);
+        ArgumentNullException.ThrowIfNull(name);
+        symbolIndex = -1;
+        name = name.Trim();
+        if (NameRefusal(build, name, except: null) is { } refusal)
+            return refusal;
+        uint hash = build.Names.Add(name);
+        symbolIndex = InsertionIndex(build.Symbols, hash);
+        build.Symbols.Insert(symbolIndex, new BuildSymbol { NameHash = hash });
+        return null;
+    }
+
+    /// <summary>
+    /// Gives the symbol a new name: the table entry is replaced and, when the hash changes, the same symbol object moves
+    /// to its hash-ordered place. The old hash's entry stays while another symbol still has that hash.
+    /// </summary>
+    public static string? Rename(BuildFile build, int symbolIndex, string name)
+    {
+        ArgumentNullException.ThrowIfNull(build);
+        ArgumentNullException.ThrowIfNull(name);
+        var symbol = SymbolAt(build, symbolIndex);
+        name = name.Trim();
+        if (NameRefusal(build, name, except: symbol) is { } refusal)
+            return refusal;
+        uint oldHash = symbol.NameHash;
+        if (build.Names.TryGetName(oldHash, out string current) && current == name)
+            return null;
+        uint newHash = KleiHash.Of(name);
+        build.Names.Remove(newHash);
+        build.Names.Add(name);
+        if (newHash != oldHash)
+        {
+            symbol.NameHash = newHash;
+            build.Symbols.RemoveAt(symbolIndex);
+            build.Symbols.Insert(InsertionIndex(build.Symbols, newHash), symbol);
+            if (!build.Symbols.Any(s => s.NameHash == oldHash))
+                build.Names.Remove(oldHash);
+        }
+        return null;
+    }
+
+    /// <summary>Removes the symbol and clears the pixels only its frames drew. Names and vertices stay.</summary>
+    public static string? RemoveSymbol(BuildFile build, IReadOnlyList<BuildPagePixels?> pages, int symbolIndex)
+    {
+        ArgumentNullException.ThrowIfNull(build);
+        ArgumentNullException.ThrowIfNull(pages);
+        var symbol = SymbolAt(build, symbolIndex);
+        ClearFramePixels(build, pages, symbol.Frames);
+        build.Symbols.RemoveAt(symbolIndex);
+        return null;
+    }
+
+    /// <summary>Removes the frame and clears the pixels only it drew. Vertices stay.</summary>
+    public static string? RemoveFrame(BuildFile build, IReadOnlyList<BuildPagePixels?> pages, int symbolIndex, int frameIndex)
+    {
+        ArgumentNullException.ThrowIfNull(build);
+        ArgumentNullException.ThrowIfNull(pages);
+        var symbol = SymbolAt(build, symbolIndex);
+        var frame = FrameAt(symbol, frameIndex);
+        ClearFramePixels(build, pages, [frame]);
+        symbol.Frames.RemoveAt(frameIndex);
+        return null;
+    }
+
+    /// <summary>
+    /// Appends a frame numbered past the end of the symbol's farthest range, with duration 1 and its pivot at the image
+    /// centre, and places <paramref name="image"/> for it.
+    /// </summary>
+    public static string? AddFrame(
+        BuildFile build,
+        IReadOnlyList<BuildPagePixels?> pages,
+        int symbolIndex,
+        FramePixels image,
+        float scale,
+        out int frameIndex
+    )
+    {
+        ArgumentNullException.ThrowIfNull(build);
+        ArgumentNullException.ThrowIfNull(pages);
+        ArgumentNullException.ThrowIfNull(image);
+        var symbol = SymbolAt(build, symbolIndex);
+        long number = symbol.Frames.Count == 0 ? 0 : symbol.Frames.Max(f => (long)f.FrameNumber + Math.Max(f.Duration, 1u));
+        symbol.Frames.Add(new BuildSymbolFrame { FrameNumber = (uint)number, Duration = 1 });
+        frameIndex = symbol.Frames.Count - 1;
+        PlaceResult? placed;
+        try
+        {
+            placed = PlaceFrame(build, pages, symbolIndex, frameIndex, image, scale);
+        }
+        catch
+        {
+            symbol.Frames.RemoveAt(frameIndex);
+            throw;
+        }
+        if (placed is null)
+        {
+            symbol.Frames.RemoveAt(frameIndex);
+            frameIndex = -1;
+            return $"No room for a {image.Width} × {image.Height} image on this build's pages.";
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Sets the frame's number and duration, refusing a range that overlaps another frame of the symbol, and keeps the
+    /// frames in ascending number order. A stored duration of 0 may stay 0; a new 0 is refused.
+    /// </summary>
+    public static string? SetFrameRange(BuildFile build, int symbolIndex, int frameIndex, uint number, uint duration)
+    {
+        ArgumentNullException.ThrowIfNull(build);
+        var symbol = SymbolAt(build, symbolIndex);
+        var frame = FrameAt(symbol, frameIndex);
+        if (frame.FrameNumber == number && frame.Duration == duration)
+            return null;
+        if (duration == 0 && frame.Duration != 0)
+            return "Duration must be 1 or more.";
+        long first = number,
+            last = number + (long)Math.Max(duration, 1u) - 1;
+        foreach (var other in symbol.Frames)
+        {
+            if (ReferenceEquals(other, frame))
+                continue;
+            long otherFirst = other.FrameNumber,
+                otherLast = otherFirst + Math.Max(other.Duration, 1u) - 1;
+            if (first <= otherLast && otherFirst <= last)
+                return $"Frame {number} would overlap frame {other.FrameNumber} of this symbol.";
+        }
+        frame.FrameNumber = number;
+        frame.Duration = duration;
+        var sorted = symbol.Frames.OrderBy(f => f.FrameNumber).ToList();
+        symbol.Frames.Clear();
+        symbol.Frames.AddRange(sorted);
+        return null;
+    }
+
+    /// <summary>
+    /// Moves the frame's pivot by (<paramref name="dx"/>, <paramref name="dy"/>) image units: the stored pivot and the
+    /// frame's vertices shift by the opposite amount. Vertices another frame shares are copied first and left alone.
+    /// </summary>
+    public static void MovePivot(BuildFile build, int symbolIndex, int frameIndex, float dx, float dy)
+    {
+        ArgumentNullException.ThrowIfNull(build);
+        var frame = FrameAt(SymbolAt(build, symbolIndex), frameIndex);
+        var vertices = build.Vertices;
+        var (start, end) = VertexRange(frame, vertices.Count);
+        bool shared = build
+            .Symbols.SelectMany(s => s.Frames)
+            .Any(o => !ReferenceEquals(o, frame) && VertexRange(o, vertices.Count) is var (os, oe) && start < oe && os < end);
+        if (shared)
+        {
+            int copy = vertices.Count;
+            vertices.AddRange(vertices.GetRange(start, end - start));
+            frame.VertexStart = (uint)copy;
+            frame.VertexCount = (uint)(end - start);
+            (start, end) = (copy, vertices.Count);
+        }
+        frame.X -= dx;
+        frame.Y -= dy;
+        for (int i = start; i < end; i++)
+            vertices[i] = vertices[i] with { X = vertices[i].X - dx, Y = vertices[i].Y - dy };
+    }
+
+    private static BuildSymbol SymbolAt(BuildFile build, int symbolIndex) =>
+        symbolIndex >= 0 && symbolIndex < build.Symbols.Count
+            ? build.Symbols[symbolIndex]
+            : throw new ArgumentOutOfRangeException(nameof(symbolIndex), symbolIndex, "No symbol has this index.");
+
+    private static BuildSymbolFrame FrameAt(BuildSymbol symbol, int frameIndex) =>
+        frameIndex >= 0 && frameIndex < symbol.Frames.Count
+            ? symbol.Frames[frameIndex]
+            : throw new ArgumentOutOfRangeException(nameof(frameIndex), frameIndex, "The symbol has no frame with this index.");
+
+    private static string? NameRefusal(BuildFile build, string trimmed, BuildSymbol? except)
+    {
+        if (trimmed.Length == 0)
+            return "Enter a symbol name.";
+        uint hash = KleiHash.Of(trimmed);
+        return build.Symbols.Any(s => !ReferenceEquals(s, except) && s.NameHash == hash)
+            ? $"A symbol named {trimmed} already exists."
+            : null;
+    }
+
+    private static int InsertionIndex(List<BuildSymbol> symbols, uint hash)
+    {
+        int index = symbols.FindIndex(s => s.NameHash > hash);
+        return index < 0 ? symbols.Count : index;
+    }
+
+    /// <summary>The frame's vertex range clamped to the table, as [Start, End).</summary>
+    private static (int Start, int End) VertexRange(BuildSymbolFrame frame, int count) =>
+        ((int)Math.Min(frame.VertexStart, count), (int)Math.Min((long)frame.VertexStart + frame.VertexCount, count));
+
     /// <summary>
     /// Zeroes every pixel the <paramref name="removing"/> frames' quads sample, except pixels a quad of any other frame
     /// also samples.
