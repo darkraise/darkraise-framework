@@ -41,19 +41,22 @@ public static class BuildVertexBuilder
         float frameY,
         PackPlacement placement,
         int pageWidth,
-        int pageHeight
+        int pageHeight,
+        float scale = 1f
     )
     {
+        if (scale <= 0)
+            throw new ArgumentOutOfRangeException(nameof(scale), scale, "The texture scale must be above 0.");
         var (alpha, opaque) = Regions(rgba, width, height);
-        double xoff = frameX - width / 2.0,
-            yoff = frameY - height / 2.0;
+        double xoff = frameX - width / (2.0 * scale),
+            yoff = frameY - height / (2.0 * scale);
         var verts = new List<BuildVertex>();
         foreach (var r in alpha.Concat(opaque))
         {
-            double left = xoff + r.X,
-                right = left + r.Width,
-                top = yoff + r.Y,
-                bottom = top + r.Height;
+            double left = xoff + r.X / (double)scale,
+                right = left + r.Width / (double)scale,
+                top = yoff + r.Y / (double)scale,
+                bottom = top + r.Height / (double)scale;
             double umin = Clamp((placement.X + r.X) / (double)pageWidth),
                 umax = Clamp((placement.X + r.X + r.Width) / (double)pageWidth);
             double vmin = Clamp(1 - (placement.Y + r.Y) / (double)pageHeight),
