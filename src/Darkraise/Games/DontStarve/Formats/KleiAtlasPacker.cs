@@ -19,15 +19,19 @@ public static class KleiAtlasPacker
     {
         var placements = Place(images.Select(i => (i.Name, i.Width, i.Height)).ToList(), maxSize, forceSquare, out var sizes);
         var byName = images.ToDictionary(i => i.Name, StringComparer.Ordinal);
-        var pages = new List<PackPage>();
-        for (int p = 0; p < sizes.Count; p++)
-        {
-            var regions = placements
-                .Where(x => x.Page == p)
-                .Select(x => (new AtlasRect(x.X, x.Y, x.Width, x.Height), byName[x.Name].Rgba))
-                .ToList();
-            pages.Add(BuildPage(sizes[p].Width, sizes[p].Height, regions));
-        }
+        var pages = new PackPage[sizes.Count];
+        Parallel.For(
+            0,
+            sizes.Count,
+            p =>
+            {
+                var regions = placements
+                    .Where(x => x.Page == p)
+                    .Select(x => (new AtlasRect(x.X, x.Y, x.Width, x.Height), byName[x.Name].Rgba))
+                    .ToList();
+                pages[p] = BuildPage(sizes[p].Width, sizes[p].Height, regions);
+            }
+        );
         return new PackResult(pages, placements);
     }
 
@@ -37,28 +41,42 @@ public static class KleiAtlasPacker
     /// </summary>
     public static PackPage BuildPage(int width, int height, IReadOnlyList<(AtlasRect Rect, byte[] StraightRgba)> regions)
     {
-        var levels = new List<KtexLevel>();
-        int w = width,
-            h = height,
-            divisor = 1;
-        while (true)
+        var sizes = new List<(int W, int H)>();
+        for (int w = width, h = height; ; w = Math.Max(1, w >> 1), h = Math.Max(1, h >> 1))
         {
-            var canvas = new byte[w * h * 4];
-            foreach (var (rect, rgba) in regions)
-            {
-                int bw = rect.Width / divisor,
-                    bh = rect.Height / divisor;
-                if (bw <= 0 || bh <= 0)
-                    continue;
-                byte[] resized = PilAntialias.Resize(rgba, rect.Width, rect.Height, bw, bh);
-                Paste(canvas, w, h, resized, bw, bh, rect.X / divisor, rect.Y / divisor);
-            }
-            levels.Add(new KtexLevel(w, h, canvas));
-            divisor <<= 1;
+            sizes.Add((w, h));
             if (w == 1 && h == 1)
                 break;
-            w = Math.Max(1, w >> 1);
-            h = Math.Max(1, h >> 1);
+        }
+        // Each resample reads only its own region; they run in parallel and are pasted afterwards in list order, so an
+        // overlap ends as the serial loop left it.
+        var resized = new byte[sizes.Count * regions.Count][];
+        Parallel.For(
+            0,
+            resized.Length,
+            job =>
+            {
+                int divisor = 1 << (job / regions.Count);
+                var (rect, rgba) = regions[job % regions.Count];
+                int bw = rect.Width / divisor,
+                    bh = rect.Height / divisor;
+                if (bw > 0 && bh > 0)
+                    resized[job] = PilAntialias.Resize(rgba, rect.Width, rect.Height, bw, bh);
+            }
+        );
+        var levels = new List<KtexLevel>();
+        for (int level = 0; level < sizes.Count; level++)
+        {
+            var (w, h) = sizes[level];
+            int divisor = 1 << level;
+            var canvas = new byte[w * h * 4];
+            for (int r = 0; r < regions.Count; r++)
+                if (resized[level * regions.Count + r] is { } image)
+                {
+                    var rect = regions[r].Rect;
+                    Paste(canvas, w, h, image, rect.Width / divisor, rect.Height / divisor, rect.X / divisor, rect.Y / divisor);
+                }
+            levels.Add(new KtexLevel(w, h, canvas));
         }
         return new PackPage(width, height, levels);
     }

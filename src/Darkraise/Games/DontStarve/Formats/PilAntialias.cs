@@ -30,49 +30,83 @@ internal static class PilAntialias
             support = 0.5f;
         }
         support *= filterscale;
-        var k = new float[(int)support * 2 + 10];
+        int taps = (int)support * 2 + 10;
         var dst = new byte[ow * oh * 4];
-        for (int o = 0; o < outSize; o++)
-        {
-            float center = (float)((o + 0.5) * scale);
-            float ww = 0.0f,
-                ss = 1.0f / filterscale;
-            float min = (float)Math.Floor(center - support);
-            if (min < 0.0f)
-                min = 0.0f;
-            float max = (float)Math.Ceiling(center + support);
-            if (max > inSize)
-                max = inSize;
-            int lo = (int)min,
-                hi = (int)max;
-            for (int i = lo; i < hi; i++)
-            {
-                float weight = Filter((float)((i - center + 0.5) * ss)) * ss;
-                k[i - lo] = weight;
-                ww = (float)((double)ww + weight);
-            }
-            // The 32-bit build evaluates each multiply-add in double and rounds to float on assignment; a pure
-            // float32 chain differs from PIL by one on exact .5 ties.
-            ww = ww == 0.0f ? 1.0f : 1.0f / ww;
-            int lines = horizontal ? oh : ow;
-            for (int line = 0; line < lines; line++)
-            for (int b = 0; b < 4; b++)
-            {
-                float acc = 0.0f;
-                for (int i = lo; i < hi; i++)
+        int lines = horizontal ? oh : ow;
+        // Every output column (or row) reads only src and writes only its own dst cells, so running them in parallel
+        // gives the serial bytes; a repack resamples every region at every mip level.
+        if ((long)outSize * lines * taps >= 1 << 18)
+            Parallel.For(
+                0,
+                outSize,
+                () => new float[taps],
+                (o, _, k) =>
                 {
-                    int s = horizontal ? (line * w + i) * 4 + b : (i * w + line) * 4 + b;
-                    acc = (float)(acc + src[s] * (double)k[i - lo]);
-                }
-                acc = (float)((double)acc * ww + 0.5);
-                int d = horizontal ? (line * ow + o) * 4 + b : (o * ow + line) * 4 + b;
-                dst[d] =
-                    acc < 0.5f ? (byte)0
-                    : acc >= 255.0f ? (byte)255
-                    : (byte)acc;
-            }
+                    StretchOne(src, dst, w, ow, o, scale, filterscale, support, inSize, lines, horizontal, k);
+                    return k;
+                },
+                _ => { }
+            );
+        else
+        {
+            var k = new float[taps];
+            for (int o = 0; o < outSize; o++)
+                StretchOne(src, dst, w, ow, o, scale, filterscale, support, inSize, lines, horizontal, k);
         }
         return dst;
+    }
+
+    private static void StretchOne(
+        byte[] src,
+        byte[] dst,
+        int w,
+        int ow,
+        int o,
+        float scale,
+        float filterscale,
+        float support,
+        int inSize,
+        int lines,
+        bool horizontal,
+        float[] k
+    )
+    {
+        float center = (float)((o + 0.5) * scale);
+        float ww = 0.0f,
+            ss = 1.0f / filterscale;
+        float min = (float)Math.Floor(center - support);
+        if (min < 0.0f)
+            min = 0.0f;
+        float max = (float)Math.Ceiling(center + support);
+        if (max > inSize)
+            max = inSize;
+        int lo = (int)min,
+            hi = (int)max;
+        for (int i = lo; i < hi; i++)
+        {
+            float weight = Filter((float)((i - center + 0.5) * ss)) * ss;
+            k[i - lo] = weight;
+            ww = (float)((double)ww + weight);
+        }
+        // The 32-bit build evaluates each multiply-add in double and rounds to float on assignment; a pure
+        // float32 chain differs from PIL by one on exact .5 ties.
+        ww = ww == 0.0f ? 1.0f : 1.0f / ww;
+        for (int line = 0; line < lines; line++)
+        for (int b = 0; b < 4; b++)
+        {
+            float acc = 0.0f;
+            for (int i = lo; i < hi; i++)
+            {
+                int s = horizontal ? (line * w + i) * 4 + b : (i * w + line) * 4 + b;
+                acc = (float)(acc + src[s] * (double)k[i - lo]);
+            }
+            acc = (float)((double)acc * ww + 0.5);
+            int d = horizontal ? (line * ow + o) * 4 + b : (o * ow + line) * 4 + b;
+            dst[d] =
+                acc < 0.5f ? (byte)0
+                : acc >= 255.0f ? (byte)255
+                : (byte)acc;
+        }
     }
 
     private static float Filter(float x) => -3.0f <= x && x < 3.0f ? Sinc(x) * Sinc(x / 3) : 0.0f;
