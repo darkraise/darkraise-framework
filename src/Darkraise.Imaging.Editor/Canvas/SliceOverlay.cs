@@ -6,6 +6,9 @@ using Darkraise.Win32UI.Theming;
 
 namespace Darkraise.Imaging.Editor.Canvas;
 
+// Inside Darkraise.Imaging.* the bare name binds to the Darkraise.Imaging.Color namespace first.
+using Color = Darkraise.Win32UI.Graphics.Color;
+
 /// <summary>One slice as the canvas draws it: the stroke rectangle in DIPs and what the painter needs to colour it.</summary>
 public readonly record struct SliceOutline(
     SliceId Id,
@@ -33,6 +36,25 @@ public sealed class SliceOverlay
 {
     /// <summary>The narrowest a slice may be on screen, in device pixels, and still carry its name.</summary>
     public const double LabelMinScreenPx = 48.0;
+
+    /// <summary>The least WCAG contrast an outline keeps against both checkerboard tones.</summary>
+    public const double OutlineContrastFloor = 3.0;
+
+    internal readonly record struct OutlinePalette(Color Border, Color Accent, Color Warning);
+
+    /// <summary>Each state's token (border, accent, warning), raised only as far as it needs to clear
+    /// <see cref="OutlineContrastFloor"/> against both checkerboard tones; a token that already clears it is unchanged.</summary>
+    internal static OutlinePalette Palette(ThemeTokens tokens)
+    {
+        var (checkerBase, checkerAlternate) = CanvasControl.CheckerColors(tokens);
+        Color Raise(Color token) =>
+            ColorHelper.EnsureContrast(
+                ColorHelper.EnsureContrast(token, checkerBase, OutlineContrastFloor),
+                checkerAlternate,
+                OutlineContrastFloor
+            );
+        return new OutlinePalette(Raise(tokens.Border), Raise(tokens.Primary.Base), Raise(tokens.Warning.Base));
+    }
 
     /// <summary>The document's slices. Default empty, which is a canvas with no document.</summary>
     public Func<ImmutableArray<Slice>> Source { get; set; } = () => [];
@@ -114,25 +136,32 @@ public sealed class SliceOverlay
         ArgumentNullException.ThrowIfNull(outlines);
         ArgumentNullException.ThrowIfNull(tokens);
         float t = StrokeThickness(dpiScale);
+        var palette = Palette(tokens);
         for (int i = 0; i < outlines.Count; i++)
             if (!outlines[i].Selected)
-                PaintOutline(ctx, outlines[i], tokens, t);
+                PaintOutline(ctx, outlines[i], tokens, palette, t);
         for (int i = 0; i < outlines.Count; i++)
             if (outlines[i].Selected)
-                PaintOutline(ctx, outlines[i], tokens, t);
+                PaintOutline(ctx, outlines[i], tokens, palette, t);
     }
 
-    private static void PaintOutline(IDrawingContext ctx, in SliceOutline o, ThemeTokens tokens, float t)
+    private static void PaintOutline(
+        IDrawingContext ctx,
+        in SliceOutline o,
+        ThemeTokens tokens,
+        in OutlinePalette palette,
+        float t
+    )
     {
         bool flagged = o.Flags != SliceFlags.None;
         var color =
-            flagged ? tokens.Warning.Base
-            : o.Selected ? tokens.Primary.Base
-            : tokens.Border;
+            flagged ? palette.Warning
+            : o.Selected ? palette.Accent
+            : palette.Border;
         ctx.DrawRectangle(o.X, o.Y, o.Width, o.Height, color, t);
 
         if (flagged && o.Selected && o.Width - 2 * t > 0 && o.Height - 2 * t > 0)
-            ctx.DrawRectangle(o.X + t, o.Y + t, o.Width - 2 * t, o.Height - 2 * t, tokens.Primary.Base, t);
+            ctx.DrawRectangle(o.X + t, o.Y + t, o.Width - 2 * t, o.Height - 2 * t, palette.Accent, t);
 
         if (o.ShowLabel)
             PaintLabel(ctx, o, tokens, t);

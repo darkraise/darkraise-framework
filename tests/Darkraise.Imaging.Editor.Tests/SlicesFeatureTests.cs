@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Text.Json;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
+using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Primitives;
@@ -95,6 +96,9 @@ public sealed class SlicesFeatureTests
         var ctx = new RecordingDrawingContext();
         workspace.Canvas.PaintForegroundForTest(ctx, new Rectangle(0, 0, workspace.Canvas.Width, workspace.Canvas.Height));
 
-        Assert.Contains(ctx.Outlines, o => o.Color.Equals(ThemeManager.Current.Border) && o.Thickness == 1f);
+        Assert.Contains(
+            ctx.Outlines,
+            o => o.Color.Equals(SliceOverlay.Palette(ThemeManager.Current).Border) && o.Thickness == 1f
+        );
     }
 }

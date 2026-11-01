@@ -9,6 +9,7 @@ using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests.Canvas;
 
+[Collection("ThemeManager")]
 public sealed class SliceOverlayTests
 {
     private static readonly SizeI Canvas = new(200, 100);
@@ -151,7 +152,7 @@ public sealed class SliceOverlayTests
     [Fact]
     public void TheOutlinesWearTheBorderAccentAndWarningTokens()
     {
-        var tokens = ThemeManager.Current;
+        var palette = SliceOverlay.Palette(ThemeManager.Current);
         var overlay = Overlay(
             [S(1, "a", 0, 0, 10, 10), S(2, "b", 20, 0, 10, 10), S(3, "dup", 40, 0, 10, 10), S(4, "dup", 60, 0, 10, 10)],
             null,
@@ -160,25 +161,25 @@ public sealed class SliceOverlayTests
 
         var ctx = Paint(overlay, View());
 
-        Assert.Equal(tokens.Border, ctx.Outlines.Single(o => o.X == 0.5f).Color);
-        Assert.Equal(tokens.Primary.Base, ctx.Outlines.Single(o => o.X == 20.5f).Color);
-        Assert.Equal(tokens.Warning.Base, ctx.Outlines.Single(o => o.X == 40.5f).Color);
-        Assert.Equal(tokens.Warning.Base, ctx.Outlines.Single(o => o.X == 60.5f).Color);
+        Assert.Equal(palette.Border, ctx.Outlines.Single(o => o.X == 0.5f).Color);
+        Assert.Equal(palette.Accent, ctx.Outlines.Single(o => o.X == 20.5f).Color);
+        Assert.Equal(palette.Warning, ctx.Outlines.Single(o => o.X == 40.5f).Color);
+        Assert.Equal(palette.Warning, ctx.Outlines.Single(o => o.X == 60.5f).Color);
         Assert.All(ctx.Outlines, o => Assert.Equal(1f, o.Thickness));
     }
 
     [Fact]
     public void ASelectedFlaggedSliceKeepsBothSignals()
     {
-        var tokens = ThemeManager.Current;
+        var palette = SliceOverlay.Palette(ThemeManager.Current);
         var overlay = Overlay([S(3, "dup", 40, 0, 10, 10), S(4, "dup", 60, 0, 10, 10)], null, 3);
 
         var ctx = Paint(overlay, View());
 
         var warning = Assert.Single(ctx.Outlines, o => o.X == 40.5f);
-        Assert.Equal(tokens.Warning.Base, warning.Color);
+        Assert.Equal(palette.Warning, warning.Color);
         var accent = Assert.Single(ctx.Outlines, o => o.X == 41.5f);
-        Assert.Equal(tokens.Primary.Base, accent.Color);
+        Assert.Equal(palette.Accent, accent.Color);
         Assert.Equal((1.5f, 7f, 7f), (accent.Y, accent.W, accent.H));
     }
 
