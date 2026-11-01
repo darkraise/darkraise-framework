@@ -71,6 +71,152 @@ public static class KtexBlockPatch
         return result;
     }
 
+    /// <summary>
+    /// As <see cref="Apply(KtexFile, byte[])"/>, with the same output bytes, when every pixel <paramref name="newLevel0"/>
+    /// changed lies inside <paramref name="dirty"/> (top-down level-0 rectangles): only the level-0 blocks inside them
+    /// are decoded and compared, and only the blocks above a changed one are re-encoded. The mip chain is still halved
+    /// whole, since a top mip pixel averages the whole page. <paramref name="changedBlocks"/> holds the re-encoded
+    /// level-0 blocks by stored index (stored block row × blocks per row + column); it is null when the page is not a
+    /// power-of-two DXT page, and then the whole-page Apply ran.
+    /// </summary>
+    public static KtexFile Apply(KtexFile original, byte[] newLevel0, IReadOnlyList<AtlasRect> dirty, out int[]? changedBlocks)
+    {
+        var format = original.Format;
+        var m0 = original.Mips[0];
+        int w = m0.Width,
+            h = m0.Height;
+        if (newLevel0.Length != w * h * 4)
+            throw new ArgumentException($"Level 0 is {w} x {h}; got {newLevel0.Length} bytes.", nameof(newLevel0));
+        if (format is not (KtexPixelFormat.Dxt1 or KtexPixelFormat.Dxt5) || !IsPow2(w) || !IsPow2(h) || w < 4 || h < 4)
+        {
+            changedBlocks = null;
+            return Apply(original, newLevel0);
+        }
+        bool dxt1 = format == KtexPixelFormat.Dxt1;
+        int unit = dxt1 ? 8 : 16,
+            bw = w / 4,
+            bh = h / 4;
+        if (m0.Data.Length < bw * bh * unit)
+            throw new NotSupportedException($"A {w} x {h} mip holds {m0.Data.Length} bytes, fewer than its blocks.");
+
+        var seen = new bool[bw * bh];
+        var changed = new List<int>();
+        byte[] data0 = (byte[])m0.Data.Clone();
+        Span<byte> oldBlock = stackalloc byte[64];
+        Span<byte> newBlock = stackalloc byte[64];
+        foreach (var r in dirty)
+        {
+            int x0 = Math.Max(0, r.X),
+                x1 = (int)Math.Min(w, (long)r.X + r.Width),
+                y0 = Math.Max(0, r.Y),
+                y1 = (int)Math.Min(h, (long)r.Y + r.Height);
+            if (x1 <= x0 || y1 <= y0)
+                continue;
+            // Top-down row y is stored row h - 1 - y.
+            for (int by = (h - y1) / 4; by <= (h - 1 - y0) / 4; by++)
+            for (int bx = x0 / 4; bx <= (x1 - 1) / 4; bx++)
+            {
+                int b = by * bw + bx;
+                if (seen[b])
+                    continue;
+                seen[b] = true;
+                var src = m0.Data.AsSpan(b * unit, unit);
+                if (dxt1)
+                    BlockCompression.DecodeBc1Block(src, oldBlock);
+                else
+                    BlockCompression.DecodeBc3Block(src, oldBlock);
+                for (int py = 0; py < 4; py++)
+                    newLevel0.AsSpan(((h - 1 - (by * 4 + py)) * w + bx * 4) * 4, 16).CopyTo(newBlock.Slice(py * 16, 16));
+                if (oldBlock.SequenceEqual(newBlock))
+                    continue;
+                changed.Add(b);
+                var dst = data0.AsSpan(b * unit, unit);
+                if (dxt1)
+                    BlockCompression.EncodeBc1Block(newBlock, dst);
+                else
+                    BlockCompression.EncodeBc3Block(newBlock, dst);
+            }
+        }
+        changed.Sort();
+        changedBlocks = [.. changed];
+
+        var result = new KtexFile { Header = original.Header };
+        result.Mips.Add(new KtexMip(w, h, m0.Pitch, data0));
+        byte[] level = changed.Count > 0 ? KtexPixels.Flip(newLevel0, w, h) : [];
+        int lw = w,
+            lh = h;
+        for (int l = 1; l < original.Mips.Count; l++)
+        {
+            var m = original.Mips[l];
+            int pw = lw,
+                ph = lh;
+            lw = Math.Max(1, pw / 2);
+            lh = Math.Max(1, ph / 2);
+            if (m.Width != lw || m.Height != lh)
+                throw new NotSupportedException($"Mip {l} is {m.Width} x {m.Height}; expected {lw} x {lh}.");
+            byte[] data = (byte[])m.Data.Clone();
+            if (changed.Count > 0)
+            {
+                (level, _, _) = PremultipliedHalving.Halve(level, pw, ph);
+                int lbw = (lw + 3) / 4;
+                if (data.Length < lbw * ((lh + 3) / 4) * unit)
+                    throw new NotSupportedException($"A {lw} x {lh} mip holds {data.Length} bytes, fewer than its blocks.");
+                foreach (int b in BlocksAbove(changed, bw, l, lbw))
+                {
+                    var dst = data.AsSpan(b * unit, unit);
+                    if (dxt1)
+                        BlockCompression.EncodeBc1Block(level, lw, lh, b % lbw, b / lbw, dst);
+                    else
+                        BlockCompression.EncodeBc3Block(level, lw, lh, b % lbw, b / lbw, dst);
+                }
+            }
+            result.Mips.Add(new KtexMip(lw, lh, m.Pitch, data));
+        }
+        return result;
+    }
+
+    /// <summary>The level-<paramref name="level"/> blocks, ascending, whose level-0 footprint holds one of
+    /// <paramref name="changed"/> (level-0 stored block indices on a page <paramref name="blocksPerRow"/> blocks wide).</summary>
+    internal static SortedSet<int> BlocksAbove(IEnumerable<int> changed, int blocksPerRow, int level, int levelBlocksPerRow)
+    {
+        var above = new SortedSet<int>();
+        foreach (int b in changed)
+            above.Add((b / blocksPerRow >> level) * levelBlocksPerRow + (b % blocksPerRow >> level));
+        return above;
+    }
+
+    /// <summary>Decodes the given level-0 blocks (stored indices, as <see cref="Apply(KtexFile, byte[], IReadOnlyList{AtlasRect}, out int[])"/>
+    /// reports them) of a power-of-two DXT page into <paramref name="topDownLevel0"/>, the page's level 0 as
+    /// <see cref="KtexFile.Decode"/> returns it with premultiplied alpha.</summary>
+    public static void DecodeBlocks(KtexFile file, IEnumerable<int> blocks, byte[] topDownLevel0)
+    {
+        var m0 = file.Mips[0];
+        int w = m0.Width,
+            h = m0.Height,
+            bw = w / 4;
+        bool dxt1 = file.Format == KtexPixelFormat.Dxt1;
+        if (file.Format is not (KtexPixelFormat.Dxt1 or KtexPixelFormat.Dxt5) || w % 4 != 0 || h % 4 != 0)
+            throw new NotSupportedException(
+                $"Only DXT pages with sides a multiple of 4 decode by block; this one is {file.Format} {w} x {h}."
+            );
+        if (topDownLevel0.Length != w * h * 4)
+            throw new ArgumentException($"Level 0 is {w} x {h}; got {topDownLevel0.Length} bytes.", nameof(topDownLevel0));
+        int unit = dxt1 ? 8 : 16;
+        Span<byte> block = stackalloc byte[64];
+        foreach (int b in blocks)
+        {
+            var src = m0.Data.AsSpan(b * unit, unit);
+            if (dxt1)
+                BlockCompression.DecodeBc1Block(src, block);
+            else
+                BlockCompression.DecodeBc3Block(src, block);
+            int bx = b % bw,
+                by = b / bw;
+            for (int py = 0; py < 4; py++)
+                block.Slice(py * 16, 16).CopyTo(topDownLevel0.AsSpan(((h - 1 - (by * 4 + py)) * w + bx * 4) * 4, 16));
+        }
+    }
+
     private static byte[] PatchLevel(
         KtexPixelFormat format,
         KtexMip mip,

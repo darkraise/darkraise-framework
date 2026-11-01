@@ -156,4 +156,89 @@ public class KtexBlockPatchTests
         Assert.Equal(new byte[] { 200, 100, 50, 255 }, decoded.AsSpan((2 * 8 + 2) * 4, 4).ToArray());
         Assert.Equal(px.AsSpan(0, 4).ToArray(), decoded.AsSpan(0, 4).ToArray());
     }
+
+    [Theory]
+    [InlineData(KtexPixelFormat.Dxt5, 64, 64)]
+    [InlineData(KtexPixelFormat.Dxt5, 64, 16)]
+    [InlineData(KtexPixelFormat.Dxt1, 32, 64)]
+    public void RectOverload_GivesTheWholePageBytes_AndNamesTheChangedBlocks(KtexPixelFormat format, int w, int h)
+    {
+        int mips = (int)Math.Log2(Math.Max(w, h)) + 1;
+        var (original, edited, changed) = Edit(w, h, format, mips, (5, 9, 8, 6), (w - 4, 0, 4, 4));
+        // Wider than the edits and overlapping, as the editor's frame rectangles are.
+        AtlasRect[] dirty = [new(2, 6, 14, 12), new(4, 8, 4, 4), new(w - 8, 0, 8, 8)];
+
+        var whole = KtexBlockPatch.Apply(original, edited);
+        var local = KtexBlockPatch.Apply(original, edited, dirty, out int[]? blocks);
+
+        Assert.Equal(whole.ToBytes(), local.ToBytes());
+        Assert.NotNull(blocks);
+        var expected = Enumerable.Range(0, changed.Length).Where(i => changed[i]).ToArray();
+        Assert.Equal(expected, blocks);
+    }
+
+    [Fact]
+    public void RectOverload_WithNothingChanged_KeepsEveryByte()
+    {
+        var original = KtexFile.Parse(KtexEncoder.Encode(KtexFileTests.Noise(32, 32, 4), 32, 32, KtexPixelFormat.Dxt5, 6));
+        byte[] same = original.Decode(0, KtexAlpha.Premultiplied);
+
+        var local = KtexBlockPatch.Apply(original, same, [new AtlasRect(0, 0, 32, 32)], out int[]? blocks);
+
+        Assert.Equal(original.ToBytes(), local.ToBytes());
+        Assert.Empty(blocks!);
+    }
+
+    [Theory]
+    [InlineData(KtexPixelFormat.Rgba, 32, 32)]
+    [InlineData(KtexPixelFormat.Dxt5, 48, 32)]
+    public void RectOverload_OffThePowerOfTwoDxtPath_RunsTheWholePageApply(KtexPixelFormat format, int w, int h)
+    {
+        var (original, edited, _) = Edit(w, h, format, 3, (5, 9, 8, 6));
+
+        var local = KtexBlockPatch.Apply(original, edited, [new AtlasRect(5, 9, 8, 6)], out int[]? blocks);
+
+        Assert.Null(blocks);
+        Assert.Equal(KtexBlockPatch.Apply(original, edited).ToBytes(), local.ToBytes());
+    }
+
+    [Fact]
+    public void DecodeBlocks_BringsAnEditedLevelToThePatchedFilesDecode()
+    {
+        var (original, edited, _) = Edit(64, 32, KtexPixelFormat.Dxt5, 7, (5, 9, 8, 6), (60, 0, 4, 4));
+        var patched = KtexBlockPatch.Apply(
+            original,
+            edited,
+            [new AtlasRect(5, 9, 8, 6), new AtlasRect(60, 0, 4, 4)],
+            out int[]? blocks
+        );
+
+        byte[] view = (byte[])edited.Clone();
+        KtexBlockPatch.DecodeBlocks(patched, blocks!, view);
+
+        Assert.Equal(patched.Decode(0, KtexAlpha.Premultiplied), view);
+    }
+
+    [Theory]
+    [InlineData(16, 16)]
+    [InlineData(8, 2)]
+    [InlineData(7, 5)]
+    [InlineData(2, 1)]
+    [InlineData(1, 4)]
+    public void Halve_MatchesTheClampingBoxAverage(int w, int h)
+    {
+        byte[] rgba = KtexFileTests.Noise(w, h, 9);
+        var (halved, hw, hh) = PremultipliedHalving.Halve(rgba, w, h);
+        Assert.Equal((Math.Max(1, w / 2), Math.Max(1, h / 2)), (hw, hh));
+        for (int y = 0; y < hh; y++)
+        for (int x = 0; x < hw; x++)
+        for (int c = 0; c < 4; c++)
+        {
+            int sum = 0;
+            for (int dy = 0; dy < 2; dy++)
+            for (int dx = 0; dx < 2; dx++)
+                sum += rgba[(Math.Min(h - 1, y * 2 + dy) * w + Math.Min(w - 1, x * 2 + dx)) * 4 + c];
+            Assert.Equal((byte)((sum + 2) / 4), halved[(y * hw + x) * 4 + c]);
+        }
+    }
 }
