@@ -48,7 +48,7 @@ public class KtexBlockDeltaTests
         Assert.Equal(beforeBytes, delta.Apply(after, reverse: true).ToBytes());
         Assert.Equal(beforeBytes, before.ToBytes());
         Assert.Equal(afterBytes, after.ToBytes());
-        Assert.Equal(2L * DifferingUnits(before, after, unit), delta.Bytes);
+        Assert.Equal(2L * unit * DifferingUnits(before, after, unit), delta.Bytes);
     }
 
     [Fact]
