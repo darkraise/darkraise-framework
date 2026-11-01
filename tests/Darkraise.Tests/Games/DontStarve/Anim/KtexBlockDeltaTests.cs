@@ -51,6 +51,26 @@ public class KtexBlockDeltaTests
         Assert.Equal(2L * unit * DifferingUnits(before, after, unit), delta.Bytes);
     }
 
+    [Theory]
+    [InlineData(KtexPixelFormat.Dxt5)]
+    [InlineData(KtexPixelFormat.Dxt1)]
+    public void Diff_FromTheChangedBlocks_EqualsTheWholeFileDiff(KtexPixelFormat format)
+    {
+        var before = KtexFile.Parse(KtexEncoder.Encode(KtexFileTests.Noise(64, 32, 7), 64, 32, format, 7));
+        byte[] level0 = before.Decode(0, KtexAlpha.Premultiplied);
+        for (int y = 20; y < 26; y++)
+        for (int x = 9; x < 30; x++)
+            level0.AsSpan((y * 64 + x) * 4, 4).Fill(255);
+        var after = KtexBlockPatch.Apply(before, level0, [new AtlasRect(8, 18, 24, 10)], out int[]? blocks);
+
+        var whole = KtexBlockDelta.Diff(before, after);
+        var local = KtexBlockDelta.Diff(before, after, blocks!);
+
+        Assert.Equal(whole.Bytes, local.Bytes);
+        Assert.Equal(after.ToBytes(), local.Apply(before, reverse: false).ToBytes());
+        Assert.Equal(before.ToBytes(), local.Apply(after, reverse: true).ToBytes());
+    }
+
     [Fact]
     public void Diff_HoldsOnlyTheChangedBlocks()
     {
