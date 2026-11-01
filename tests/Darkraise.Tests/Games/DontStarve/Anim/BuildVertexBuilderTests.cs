@@ -81,4 +81,80 @@ public class BuildVertexBuilderTests
         Assert.Equal(bytes, BuildBinary.Write(BuildBinary.Read(bytes)));
         Assert.Equal(2, BuildBinary.Read(bytes).Names.Entries.Count);
     }
+
+    [Theory]
+    [InlineData(1f, -2f, -7f, 6f, 1f)]
+    [InlineData(0.5f, -6f, -11f, 10f, 5f)]
+    [InlineData(0.25f, -14f, -19f, 18f, 13f)]
+    public void ForFrame_DividesPositionsByTheScale_AndLeavesTheUvsAlone(
+        float scale,
+        float left,
+        float top,
+        float right,
+        float bottom
+    )
+    {
+        byte[] rgba = new byte[8 * 8 * 4];
+        for (int i = 3; i < rgba.Length; i += 4)
+            rgba[i] = 255;
+
+        var verts = BuildVertexBuilder.ForFrame(rgba, 8, 8, 2, -3, new PackPlacement("f", 1, 4, 0, 8, 8), 16, 16, scale);
+
+        Assert.Equal(6, verts.Count);
+        Assert.Equal(new BuildVertex(left, top, 0, 0.25f, 1f, 1f), verts[0]);
+        Assert.Equal(new BuildVertex(right, top, 0, 0.75f, 1f, 1f), verts[1]);
+        Assert.Equal(new BuildVertex(left, bottom, 0, 0.25f, 0.5f, 1f), verts[2]);
+        Assert.Equal(new BuildVertex(right, bottom, 0, 0.75f, 0.5f, 1f), verts[4]);
+    }
+
+    [Fact]
+    public void ForFrame_RejectsAScaleThatIsNotPositive()
+    {
+        byte[] rgba = new byte[4 * 4 * 4];
+        var placement = new PackPlacement("f", 0, 0, 0, 4, 4);
+        Assert.Throws<ArgumentOutOfRangeException>(() => BuildVertexBuilder.ForFrame(rgba, 4, 4, 0, 0, placement, 8, 8, 0f));
+        Assert.Throws<ArgumentOutOfRangeException>(() => BuildVertexBuilder.ForFrame(rgba, 4, 4, 0, 0, placement, 8, 8, -1f));
+    }
+
+    [Fact]
+    public void ForFrame_AtHalfScale_ExtractsBackTheStoredPixels()
+    {
+        int w = 80,
+            h = 72;
+        byte[] image = BuildEditKit.Pattern(w, h, 4);
+        for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++)
+            if (x < 16 || x >= 64 || y < 16 || y >= 56)
+                image.AsSpan((y * w + x) * 4, 4).Clear();
+        var page = BuildEditKit.BlankPage(128, 128);
+        BuildEditKit.Paste(page, 12, 8, image, w, h);
+        var frame = new BuildSymbolFrame
+        {
+            Width = w / 0.5f,
+            Height = h / 0.5f,
+            X = 2,
+            Y = -3,
+        };
+        var build = new BuildFile();
+
+        var verts = BuildVertexBuilder.ForFrame(
+            image,
+            w,
+            h,
+            frame.X,
+            frame.Y,
+            new PackPlacement("f", 0, 12, 8, w, h),
+            128,
+            128,
+            0.5f
+        );
+        build.Vertices.AddRange(verts);
+        frame.VertexCount = (uint)verts.Count;
+        BuildEditKit.NewSymbol(build, "s").Frames.Add(frame);
+
+        Assert.True(verts.Count > 6);
+        var got = BuildFrameImage.Extract(build, frame, [page], 0.5f);
+        Assert.Equal((w, h), (got.Width, got.Height));
+        Assert.Equal(image, got.Premultiplied);
+    }
 }
