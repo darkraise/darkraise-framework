@@ -12,6 +12,12 @@ public enum PlaceKind
 /// <summary>Where a frame's image is stored: page and top-left page pixel. Page -1 for an unchanged frame with no origin.</summary>
 public sealed record PlaceResult(PlaceKind Kind, int Page, int X, int Y);
 
+/// <summary>An image for a repack: it replaces frame <c>FrameIndex</c> of the symbol, or is appended as a new frame when that is null.</summary>
+public sealed record RepackAddition(int SymbolIndex, int? FrameIndex, FramePixels Image);
+
+/// <summary>A repacked copy of a build, its encoded pages and their names in page order.</summary>
+public sealed record RepackResult(BuildFile Build, IReadOnlyList<KtexFile> Pages, IReadOnlyList<string> PageNames);
+
 public static class BuildEditing
 {
     /// <summary>
@@ -255,6 +261,229 @@ public static class BuildEditing
         frame.Y -= dy;
         for (int i = start; i < end; i++)
             vertices[i] = vertices[i] with { X = vertices[i].X - dx, Y = vertices[i].Y - dy };
+    }
+
+    /// <summary>
+    /// A copy whose vertex table holds the frames' ranges in symbol then frame order: frames that share a range keep
+    /// sharing one copy of it, overlapping ranges are written separately, and no unreferenced vertex is kept.
+    /// </summary>
+    public static BuildFile Compact(BuildFile build)
+    {
+        ArgumentNullException.ThrowIfNull(build);
+        var compact = HeaderCopy(build);
+        compact.AtlasNames.AddRange(build.AtlasNames);
+        var written = new Dictionary<(uint Start, uint Count), uint>();
+        foreach (var symbol in build.Symbols)
+        {
+            var copy = new BuildSymbol { NameHash = symbol.NameHash };
+            foreach (var frame in symbol.Frames)
+            {
+                var range = (frame.VertexStart, frame.VertexCount);
+                var copied = CopyFrame(frame);
+                if (frame.VertexCount == 0)
+                    copied.VertexStart = (uint)compact.Vertices.Count;
+                else if (written.TryGetValue(range, out uint start))
+                    copied.VertexStart = start;
+                else
+                {
+                    if ((long)frame.VertexStart + frame.VertexCount > build.Vertices.Count)
+                        throw new ArgumentException(
+                            $"{Label(build, symbol.NameHash)} frame {frame.FrameNumber} reads vertices {frame.VertexStart} to "
+                                + $"{(long)frame.VertexStart + frame.VertexCount - 1}, past the {build.Vertices.Count}-vertex table."
+                        );
+                    copied.VertexStart = (uint)compact.Vertices.Count;
+                    written.Add(range, copied.VertexStart);
+                    compact.Vertices.AddRange(build.Vertices.GetRange((int)frame.VertexStart, (int)frame.VertexCount));
+                }
+                copy.Frames.Add(copied);
+            }
+            compact.Symbols.Add(copy);
+        }
+        return compact;
+    }
+
+    /// <summary>
+    /// Lays every frame out again on new pages of at most <paramref name="maxSize"/> pixels a side, with
+    /// <paramref name="additions"/> replacing or appending frame images, and encodes the pages. Nothing passed in is
+    /// changed.
+    /// </summary>
+    public static RepackResult Repack(
+        BuildFile build,
+        IReadOnlyList<BuildPagePixels?> pages,
+        float scale,
+        int maxSize,
+        KtexPixelFormat format,
+        int mipCount,
+        IReadOnlyList<RepackAddition>? additions = null
+    )
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(mipCount, 1);
+        var packed = RepackPages(build, pages, scale, maxSize, additions, out var repacked);
+        var files = packed.Select(p => KleiAtlasPacker.ToKtex(p, format, mipCount)).ToList();
+        return new RepackResult(repacked, files, repacked.AtlasNames.ToList());
+    }
+
+    /// <summary><see cref="Repack"/> before encoding: the straight-alpha pages and the repacked build.</summary>
+    internal static IReadOnlyList<PackPage> RepackPages(
+        BuildFile build,
+        IReadOnlyList<BuildPagePixels?> pages,
+        float scale,
+        int maxSize,
+        IReadOnlyList<RepackAddition>? additions,
+        out BuildFile repacked
+    )
+    {
+        ArgumentNullException.ThrowIfNull(build);
+        ArgumentNullException.ThrowIfNull(pages);
+        if (scale <= 0)
+            throw new ArgumentOutOfRangeException(nameof(scale), scale, "The texture scale must be above 0.");
+        additions ??= [];
+        var replacing = new Dictionary<(int Symbol, int Frame), FramePixels>();
+        foreach (var addition in additions)
+        {
+            if (addition.SymbolIndex < 0 || addition.SymbolIndex >= build.Symbols.Count)
+                throw new ArgumentException($"No symbol has index {addition.SymbolIndex}.");
+            if (addition.FrameIndex is not { } frameIndex)
+                continue;
+            if (frameIndex < 0 || frameIndex >= build.Symbols[addition.SymbolIndex].Frames.Count)
+                throw new ArgumentException($"Symbol {addition.SymbolIndex} has no frame with index {frameIndex}.");
+            if (!replacing.TryAdd((addition.SymbolIndex, frameIndex), addition.Image))
+                throw new ArgumentException($"Frame {frameIndex} of symbol {addition.SymbolIndex} is replaced twice.");
+        }
+        var appends = additions.Where(a => a.FrameIndex is null).ToLookup(a => a.SymbolIndex);
+
+        var output = HeaderCopy(build);
+        var jobs = new List<(int Symbol, int Frame, BuildSymbolFrame Target, FramePixels Image)>();
+        for (int s = 0; s < build.Symbols.Count; s++)
+        {
+            var symbol = build.Symbols[s];
+            var copy = new BuildSymbol { NameHash = symbol.NameHash };
+            for (int f = 0; f < symbol.Frames.Count; f++)
+            {
+                var frame = symbol.Frames[f];
+                var target = CopyFrame(frame);
+                FramePixels image;
+                if (replacing.TryGetValue((s, f), out var replacement))
+                {
+                    image = replacement;
+                    target.Width = image.Width / scale;
+                    target.Height = image.Height / scale;
+                }
+                else
+                {
+                    RequirePages(build, frame, pages);
+                    image = BuildFrameImage.Extract(build, frame, pages, scale);
+                }
+                copy.Frames.Add(target);
+                jobs.Add((s, f, target, image));
+            }
+            foreach (var addition in appends[s])
+            {
+                long number =
+                    copy.Frames.Count == 0 ? 0 : copy.Frames[^1].FrameNumber + (long)Math.Max(copy.Frames[^1].Duration, 1u);
+                var target = new BuildSymbolFrame
+                {
+                    FrameNumber = (uint)number,
+                    Duration = 1,
+                    Width = addition.Image.Width / scale,
+                    Height = addition.Image.Height / scale,
+                };
+                copy.Frames.Add(target);
+                jobs.Add((s, copy.Frames.Count - 1, target, addition.Image));
+            }
+            output.Symbols.Add(copy);
+        }
+
+        var images = new List<PackImage>();
+        var packImages = new Dictionary<BuildSymbolFrame, PackImage>(ReferenceEqualityComparer.Instance);
+        foreach (var (s, f, target, image) in jobs)
+        {
+            if (!HasVisiblePixel(image.Premultiplied))
+                continue;
+            if (image.Width > maxSize || image.Height > maxSize)
+                throw new ArgumentException(
+                    $"{Label(build, build.Symbols[s].NameHash)} frame {target.FrameNumber} is {image.Width} × {image.Height}, larger than the {maxSize} px page limit."
+                );
+            var packImage = new PackImage($"{s}/{f}", image.Width, image.Height, BuildAlpha.ToStraight(image.Premultiplied));
+            images.Add(packImage);
+            packImages.Add(target, packImage);
+        }
+
+        var packed = KleiAtlasPacker.Pack(images, maxSize);
+        var placements = packed.Placements.ToDictionary(p => p.Name, StringComparer.Ordinal);
+        output.AtlasNames.AddRange(Enumerable.Range(0, packed.Pages.Count).Select(n => $"atlas-{n}.tex"));
+        foreach (var (_, _, target, _) in jobs)
+        {
+            target.VertexStart = (uint)output.Vertices.Count;
+            target.VertexCount = 0;
+            if (!packImages.TryGetValue(target, out var packImage))
+                continue;
+            var placement = placements[packImage.Name];
+            var page = packed.Pages[placement.Page];
+            var vertices = BuildVertexBuilder.ForFrame(
+                packImage.Rgba,
+                packImage.Width,
+                packImage.Height,
+                target.X,
+                target.Y,
+                placement,
+                page.Width,
+                page.Height,
+                scale
+            );
+            target.VertexCount = (uint)vertices.Count;
+            output.Vertices.AddRange(vertices);
+        }
+        repacked = output;
+        return packed.Pages;
+    }
+
+    /// <summary>A build with the header and name table of <paramref name="build"/> and nothing else.</summary>
+    private static BuildFile HeaderCopy(BuildFile build)
+    {
+        var copy = new BuildFile { Version = build.Version, Name = build.Name };
+        foreach (var (hash, name) in build.Names.Entries)
+            copy.Names.AddRaw(hash, name);
+        copy.Names.Present = build.Names.Present;
+        return copy;
+    }
+
+    private static BuildSymbolFrame CopyFrame(BuildSymbolFrame frame) =>
+        new()
+        {
+            FrameNumber = frame.FrameNumber,
+            Duration = frame.Duration,
+            X = frame.X,
+            Y = frame.Y,
+            Width = frame.Width,
+            Height = frame.Height,
+            VertexStart = frame.VertexStart,
+            VertexCount = frame.VertexCount,
+        };
+
+    private static string Label(BuildFile build, uint hash) =>
+        build.Names.TryGetName(hash, out string name) ? name : $"0x{hash:X8}";
+
+    private static void RequirePages(BuildFile build, BuildSymbolFrame frame, IReadOnlyList<BuildPagePixels?> pages)
+    {
+        var (start, end) = VertexRange(frame, build.Vertices.Count);
+        for (int i = start; i < end; i++)
+        {
+            int page = (int)build.Vertices[i].W;
+            if (page < 0 || page >= pages.Count || pages[page] is null)
+                throw new InvalidOperationException($"Atlas page {page} ({AtlasName(build, page)}) is missing.");
+        }
+    }
+
+    private static string AtlasName(BuildFile build, int page) =>
+        page >= 0 && page < build.AtlasNames.Count ? build.AtlasNames[page] : $"atlas-{page}.tex";
+
+    private static bool HasVisiblePixel(byte[] premultiplied)
+    {
+        for (int i = 3; i < premultiplied.Length; i += 4)
+            if (premultiplied[i] != 0)
+                return true;
+        return false;
     }
 
     private static BuildSymbol SymbolAt(BuildFile build, int symbolIndex) =>

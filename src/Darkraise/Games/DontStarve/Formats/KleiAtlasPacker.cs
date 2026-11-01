@@ -63,10 +63,14 @@ public static class KleiAtlasPacker
         return new PackPage(width, height, levels);
     }
 
-    public static KtexFile ToKtex(PackPage page, KtexPixelFormat format = KtexPixelFormat.Dxt5)
+    /// <summary>Encodes the page's first <paramref name="mipCount"/> levels (every level when null; never more than the page has).</summary>
+    public static KtexFile ToKtex(PackPage page, KtexPixelFormat format = KtexPixelFormat.Dxt5, int? mipCount = null)
     {
+        if (mipCount is < 1)
+            throw new ArgumentOutOfRangeException(nameof(mipCount), mipCount, "A texture needs at least one mip level.");
         var levels = page
-            .StraightLevels.Select(l =>
+            .StraightLevels.Take(Math.Min(mipCount ?? page.StraightLevels.Count, page.StraightLevels.Count))
+            .Select(l =>
             {
                 byte[] p = (byte[])l.Rgba.Clone();
                 KtexPixels.Premultiply(p);
