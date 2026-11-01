@@ -127,9 +127,22 @@ public sealed class SlicesPanelViewModel : ObservableObject, IDisposable
         _selection.Changed -= OnSelectionChanged;
     }
 
+    /// <summary>
+    /// A refusal arrives as a failed <see cref="CommandResult"/>; a fault (cancellation racing the write gate, an
+    /// unexpected exception) as a thrown one. Both are reported, because the view starts these without awaiting them.
+    /// </summary>
     private async Task<bool> RunAsync(DocumentCommand command)
     {
-        var result = await _edit.ExecuteAsync(command).ConfigureAwait(true);
+        CommandResult result;
+        try
+        {
+            result = await _edit.ExecuteAsync(command).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            _report?.Invoke(ex.Message);
+            return false;
+        }
         if (result.Succeeded)
             return true;
         if (result.Failure is { } failure)

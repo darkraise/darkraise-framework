@@ -169,6 +169,19 @@ public sealed class SlicesPanelViewModelTests
     }
 
     [Fact]
+    public async Task ACommandThatThrowsIsReportedAndReturnsFalse_ForRenameAndRemove()
+    {
+        var (model, _, selection, edit, reported) = New(S(1, "a"));
+        edit.Throws = new OperationCanceledException("The write gate was cancelled.");
+        selection.Set([new SliceId(1)]);
+
+        Assert.False(await model.RenameAsync(new SliceId(1), "b"));
+        Assert.False(await model.RemoveSelectedAsync());
+
+        Assert.Equal(["The write gate was cancelled.", "The write gate was cancelled."], reported);
+    }
+
+    [Fact]
     public async Task RenameAndRemoveChangeTheRealDocument_OneHistoryEntryEach()
     {
         await using var rig = await SliceDocumentRig.CreateAsync(new SizeI(100, 100), S(1, "a"), S(2, "b"));
