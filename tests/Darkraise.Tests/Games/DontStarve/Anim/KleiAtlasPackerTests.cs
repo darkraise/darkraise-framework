@@ -116,6 +116,30 @@ public class KleiAtlasPackerTests
     }
 
     [Fact]
+    public void ToKtex_MipCount_KeepsTheFirstLevelsOnly_AndNeverInventsMore()
+    {
+        var page = KleiAtlasPacker
+            .Pack([
+                new PackImage("a", 24, 20, KtexFileTests.Noise(24, 20, 3)),
+                new PackImage("b", 16, 16, KtexFileTests.Noise(16, 16, 4)),
+            ])
+            .Pages[0];
+        var full = KleiAtlasPacker.ToKtex(page);
+
+        var two = KleiAtlasPacker.ToKtex(page, KtexPixelFormat.Dxt5, 2);
+
+        Assert.Equal(2, two.Mips.Count);
+        for (int level = 0; level < 2; level++)
+        {
+            Assert.Equal((full.Mips[level].Width, full.Mips[level].Height), (two.Mips[level].Width, two.Mips[level].Height));
+            Assert.Equal(full.Mips[level].Data, two.Mips[level].Data);
+        }
+        Assert.Equal(full.Mips.Count, KleiAtlasPacker.ToKtex(page, KtexPixelFormat.Dxt5, 99).Mips.Count);
+        Assert.Equal(KtexPixelFormat.Dxt1, KleiAtlasPacker.ToKtex(page, KtexPixelFormat.Dxt1, 1).Format);
+        Assert.Throws<ArgumentOutOfRangeException>(() => KleiAtlasPacker.ToKtex(page, KtexPixelFormat.Dxt5, 0));
+    }
+
+    [Fact]
     public void Pack_AnImageAsTallAsThePage_StillPacks()
     {
         // 100 x 128 gives a 128 px page, and the strict row test pushes it to a second page, leaving the first empty.
