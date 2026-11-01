@@ -47,4 +47,17 @@ public sealed class KleiNameTable
         entries.Add(new(hash, name));
         first.TryAdd(hash, name);
     }
+
+    /// <summary>Drops every entry of <paramref name="hash"/>; <see cref="Present"/> stays as it was.</summary>
+    public bool Remove(uint hash)
+    {
+        first.Remove(hash);
+        return entries.RemoveAll(e => e.Key == hash) > 0;
+    }
+
+    internal void Clear()
+    {
+        entries.Clear();
+        first.Clear();
+    }
 }
