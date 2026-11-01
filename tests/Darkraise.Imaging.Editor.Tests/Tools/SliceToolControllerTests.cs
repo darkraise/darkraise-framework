@@ -24,7 +24,7 @@ public sealed class SliceToolControllerTests
     {
         private readonly SliceDocumentRig _doc;
 
-        public Rig(SliceDocumentRig doc)
+        public Rig(SliceDocumentRig doc, Func<string?>? readOnlyReason = null)
         {
             _doc = doc;
             Tool = new SliceToolController(ToolId.Slice, Reported.Add);
@@ -41,7 +41,8 @@ public sealed class SliceToolControllerTests
                     GetSlices: () => doc.Surface.Slices,
                     GetSliceSelection: () => Selection.Selected,
                     SetSliceSelection: ids => Selection.Set(ids),
-                    RequestSliceRename: RenameRequests.Add
+                    RequestSliceRename: RenameRequests.Add,
+                    GetReadOnlyReason: readOnlyReason
                 )
             );
         }
@@ -74,6 +75,75 @@ public sealed class SliceToolControllerTests
     }
 
     private static async Task<Rig> NewRigAsync(params Slice[] seed) => new(await SliceDocumentRig.CreateAsync(Size, seed));
+
+    private const string ReadOnlyReason = "Workshop content is read-only. Copy into mod to edit.";
+
+    private static async Task<Rig> NewReadOnlyRigAsync(params Slice[] seed) =>
+        new(await SliceDocumentRig.CreateAsync(Size, seed), () => ReadOnlyReason);
+
+    [Fact]
+    public async Task OnAReadOnlyDocument_ClicksSelect_ShiftAdds_CtrlToggles_AndAClickOnNothingClears()
+    {
+        await using var rig = await NewReadOnlyRigAsync(S(1, "a", 10, 10, 50, 50), S(2, "b", 100, 10, 50, 50));
+
+        await rig.DragAsync(20, 20, 20, 20);
+        Assert.Equal([new SliceId(1)], rig.Selection.Selected);
+        await rig.DragAsync(110, 20, 110, 20, KeyModifiers.Shift);
+        Assert.Equal([new SliceId(1), new SliceId(2)], rig.Selection.Selected.OrderBy(i => i.Value));
+        await rig.DragAsync(20, 20, 20, 20, KeyModifiers.Ctrl);
+        Assert.Equal([new SliceId(2)], rig.Selection.Selected);
+        await rig.DragAsync(20, 20, 20, 20);
+        Assert.Equal([new SliceId(1)], rig.Selection.Selected);
+        await rig.DragAsync(180, 80, 180, 80);
+        Assert.Empty(rig.Selection.Selected);
+        Assert.Empty(rig.Reported);
+    }
+
+    [Fact]
+    public async Task OnAReadOnlyDocument_NoDrawMoveResizeOrNudgeRuns_AndNoGhostOrHandleIsDrawn()
+    {
+        await using var rig = await NewReadOnlyRigAsync(S(1, "a", 10, 10, 50, 50));
+        int before = rig.HistoryEntries;
+        var view = new CanvasViewState(1.0, new PointD(0, 0));
+
+        rig.Tool.PointerDown(At(120, 10));
+        rig.Tool.PointerMove(At(160, 40));
+        Assert.False(rig.Tool.PaintsOverlay);
+        var ghost = new RecordingDrawingContext();
+        rig.Tool.PaintOverlay(ghost, view, 1.0);
+        Assert.Empty(ghost.DashedOutlines);
+        rig.Tool.PointerUp(At(160, 40));
+        await rig.Tool.LastOperation;
+
+        await rig.DragAsync(30, 30, 40, 30);
+        rig.Selection.Set([new SliceId(1)]);
+        await rig.DragAsync(60, 60, 70, 65);
+        bool nudged = rig.Tool.HandleKey(new KeyChord(0x27, false, false, false));
+        await rig.Tool.LastOperation;
+        var handles = new RecordingDrawingContext();
+        rig.Tool.PaintOverlay(handles, view, 1.0);
+
+        Assert.False(nudged);
+        Assert.Equal(new RectI(10, 10, 50, 50), Assert.Single(rig.Slices).Bounds);
+        Assert.Equal(before, rig.HistoryEntries);
+        Assert.Empty(rig.RenameRequests);
+        Assert.Empty(handles.Fills);
+        Assert.Empty(rig.Reported);
+    }
+
+    [Fact]
+    public async Task OnAReadOnlyDocument_TheToolTakesInput_WithASelectOnlyHintAndNoCrossCursor()
+    {
+        await using var rig = await NewReadOnlyRigAsync(S(1, "a", 10, 10, 50, 50));
+
+        Assert.True(((IToolController)rig.Tool).WorksOnReadOnlyDocument);
+        Assert.Equal(
+            "Click selects a region; Shift or Ctrl extends. Regions cannot be drawn, moved or resized here.",
+            rig.Tool.HintFor(KeyModifiers.None)
+        );
+        Assert.Null(rig.Tool.CursorFor(KeyModifiers.None, new CanvasViewState(1.0, new PointD(0, 0)), 1.0));
+        Assert.Equal(CursorType.Arrow, rig.Tool.SystemCursor);
+    }
 
     [Fact]
     public async Task ADragOnEmptyCanvasAddsOneNamedSliceSelectsItAndAsksForItsName()
