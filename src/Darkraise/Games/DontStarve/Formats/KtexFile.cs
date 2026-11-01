@@ -78,15 +78,22 @@ public sealed class KtexFile
         {
             Header = (((uint)format & 0x1F) << 4) | (1u << 9) | ((uint)premultipliedLevels.Count << 13) | (0xFFFu << 20),
         };
-        foreach (var l in premultipliedLevels)
-            file.Mips.Add(
-                new KtexMip(
-                    l.Width,
-                    l.Height,
-                    KtexPixels.Pitch(format, l.Width),
-                    KtexPixels.EncodeStored(format, KtexPixels.Flip(l.Rgba, l.Width, l.Height), l.Width, l.Height)
-                )
-            );
+        // Levels encode independently; they are added in order afterwards.
+        var data = new byte[premultipliedLevels.Count][];
+        Parallel.For(
+            0,
+            data.Length,
+            i =>
+            {
+                var l = premultipliedLevels[i];
+                data[i] = KtexPixels.EncodeStored(format, KtexPixels.Flip(l.Rgba, l.Width, l.Height), l.Width, l.Height);
+            }
+        );
+        for (int i = 0; i < data.Length; i++)
+        {
+            var l = premultipliedLevels[i];
+            file.Mips.Add(new KtexMip(l.Width, l.Height, KtexPixels.Pitch(format, l.Width), data[i]));
+        }
         return file;
     }
 }

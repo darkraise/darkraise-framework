@@ -208,14 +208,26 @@ public static class BlockCompression
         int bw = (width + 3) / 4,
             bh = (height + 3) / 4;
         var outp = new byte[bw * bh * 8];
-        int o = 0;
-        for (int gy = 0; gy < bh; gy++)
-        for (int gx = 0; gx < bw; gx++)
-        {
-            EncodeBc1Block(rgba, width, height, gx, gy, outp.AsSpan(o, 8));
-            o += 8;
-        }
+        // Each block row reads the source and writes only its own blocks, so rows encode in parallel to the serial bytes.
+        ForRows(
+            bh,
+            bw,
+            gy =>
+            {
+                for (int gx = 0; gx < bw; gx++)
+                    EncodeBc1Block(rgba, width, height, gx, gy, outp.AsSpan((gy * bw + gx) * 8, 8));
+            }
+        );
         return outp;
+    }
+
+    private static void ForRows(int rows, int blocksPerRow, Action<int> row)
+    {
+        if ((long)rows * blocksPerRow >= 4096)
+            Parallel.For(0, rows, row);
+        else
+            for (int r = 0; r < rows; r++)
+                row(r);
     }
 
     /// <summary>Encode RGBA8 to DXT5 (BC3) 16-byte blocks (alpha + color).</summary>
@@ -224,13 +236,15 @@ public static class BlockCompression
         int bw = (width + 3) / 4,
             bh = (height + 3) / 4;
         var outp = new byte[bw * bh * 16];
-        int o = 0;
-        for (int gy = 0; gy < bh; gy++)
-        for (int gx = 0; gx < bw; gx++)
-        {
-            EncodeBc3Block(rgba, width, height, gx, gy, outp.AsSpan(o, 16));
-            o += 16;
-        }
+        ForRows(
+            bh,
+            bw,
+            gy =>
+            {
+                for (int gx = 0; gx < bw; gx++)
+                    EncodeBc3Block(rgba, width, height, gx, gy, outp.AsSpan((gy * bw + gx) * 16, 16));
+            }
+        );
         return outp;
     }
 

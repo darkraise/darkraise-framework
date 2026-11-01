@@ -330,7 +330,9 @@ public static class BuildEditing
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(mipCount, 1);
         var packed = RepackPages(build, pages, scale, maxSize, additions, out var repacked);
-        var files = packed.Select(p => KleiAtlasPacker.ToKtex(p, format, mipCount)).ToList();
+        // Pages encode independently and land at their own index, so the result is the serial one.
+        var files = new KtexFile[packed.Count];
+        Parallel.For(0, packed.Count, i => files[i] = KleiAtlasPacker.ToKtex(packed[i], format, mipCount));
         return new RepackResult(repacked, files, repacked.AtlasNames.ToList());
     }
 
