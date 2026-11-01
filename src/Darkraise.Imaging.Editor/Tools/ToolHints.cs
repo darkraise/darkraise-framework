@@ -10,6 +10,10 @@ namespace Darkraise.Imaging.Editor.Tools;
 /// </summary>
 internal static class ToolHints
 {
+    /// <summary>The Slice tool on a read-only document, where only its selecting clicks run.</summary>
+    public const string SliceReadOnly =
+        "Click selects a region; Shift or Ctrl extends. Regions cannot be drawn, moved or resized here.";
+
     public static string For(ToolId id, KeyModifiers modifiers)
     {
         bool alt = (modifiers & KeyModifiers.Alt) != 0;

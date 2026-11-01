@@ -176,6 +176,10 @@ public sealed record ToolGroup(ToolId Primary, ImmutableArray<ToolId> Variants, 
 /// Asks for a name for a slice the Slice tool just drew. Optional with a null default: null means no slice port,
 /// so a drawn slice keeps its numbered name.
 /// </param>
+/// <param name="GetReadOnlyReason">
+/// Why the active document cannot be edited, or null when it can. Read by a tool that works on a read-only document
+/// but must still refuse its editing gestures. Optional with a null default: null means always editable.
+/// </param>
 public sealed record ToolContext(
     Func<CanvasViewState> GetView,
     Action<CanvasViewState> SetView,
@@ -200,7 +204,8 @@ public sealed record ToolContext(
     Func<ImmutableArray<Slice>>? GetSlices = null,
     Func<ImmutableHashSet<SliceId>>? GetSliceSelection = null,
     Action<ImmutableHashSet<SliceId>>? SetSliceSelection = null,
-    Action<SliceId>? RequestSliceRename = null
+    Action<SliceId>? RequestSliceRename = null,
+    Func<string?>? GetReadOnlyReason = null
 );
 
 public interface IToolController

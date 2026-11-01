@@ -13,7 +13,8 @@ namespace Darkraise.Imaging.Editor.Tools;
 /// <summary>
 /// The Slice tool: drag on empty canvas to draw a slice, click to select (Shift adds, Ctrl toggles), drag a
 /// selected slice to move the selection, drag a handle of the one selected slice to resize it, and nudge the
-/// selection with the arrows. Selecting writes no history; each draw, move, resize or nudge is one entry.
+/// selection with the arrows. Selecting writes no history; each draw, move, resize or nudge is one entry. On a
+/// read-only document only the selecting clicks run.
 /// </summary>
 public sealed class SliceToolController(ToolId id, Action<string>? report = null) : IToolController
 {
@@ -40,9 +41,10 @@ public sealed class SliceToolController(ToolId id, Action<string>? report = null
 
     public ToolId Id { get; } = id;
     public CustomCursor? Cursor => null;
-    public CursorType SystemCursor => CursorType.Cross;
+    public CursorType SystemCursor => ReadOnly ? CursorType.Arrow : CursorType.Cross;
 
-    public ToolCursor? CursorFor(KeyModifiers modifiers, CanvasViewState view, double dpiScale) => ToolCursors.Cross;
+    public ToolCursor? CursorFor(KeyModifiers modifiers, CanvasViewState view, double dpiScale) =>
+        ReadOnly ? null : ToolCursors.Cross;
 
     public ToolOptionsViewModel? Options => null;
 
@@ -51,7 +53,12 @@ public sealed class SliceToolController(ToolId id, Action<string>? report = null
 
     public bool PaintsOverlay => _mode != GestureMode.None;
 
-    public string HintFor(KeyModifiers modifiers) => ToolHints.For(Id, modifiers);
+    /// <summary>Selecting reads a read-only document without changing it; every editing gesture checks <see cref="ReadOnly"/>.</summary>
+    public bool WorksOnReadOnlyDocument => true;
+
+    public string HintFor(KeyModifiers modifiers) => ReadOnly ? ToolHints.SliceReadOnly : ToolHints.For(Id, modifiers);
+
+    private bool ReadOnly => _context?.GetReadOnlyReason?.Invoke() is not null;
 
     public void Activate(ToolContext context) => _context = context;
 
@@ -72,6 +79,19 @@ public sealed class SliceToolController(ToolId id, Action<string>? report = null
         var selection = Selection();
         bool ctrl = (e.Modifiers & KeyModifiers.Ctrl) != 0;
         bool shift = (e.Modifiers & KeyModifiers.Shift) != 0;
+
+        if (ReadOnly)
+        {
+            if (SliceDrag.SliceAt(slices, e.Document) is { } target)
+                SetSelection(
+                    ctrl ? (selection.Contains(target.Id) ? selection.Remove(target.Id) : selection.Add(target.Id))
+                    : shift ? selection.Add(target.Id)
+                    : [target.Id]
+                );
+            else if (!ctrl && !shift)
+                SetSelection([]);
+            return;
+        }
 
         if (selection.Count == 1 && slices.FirstOrDefault(s => s.Id == selection.First()) is { } only)
         {
@@ -172,7 +192,7 @@ public sealed class SliceToolController(ToolId id, Action<string>? report = null
             return true;
         }
 
-        if (chord.Ctrl || chord.Alt)
+        if (chord.Ctrl || chord.Alt || ReadOnly)
             return false;
         int step = chord.Shift ? NudgeShiftStep : 1;
         (int dx, int dy) = chord.KeyCode switch
@@ -213,8 +233,9 @@ public sealed class SliceToolController(ToolId id, Action<string>? report = null
             return;
         }
 
+        // Handles promise a resize, which a read-only document refuses.
         var selection = Selection();
-        if (selection.Count != 1 || Slices().FirstOrDefault(s => s.Id == selection.First()) is not { } selected)
+        if (ReadOnly || selection.Count != 1 || Slices().FirstOrDefault(s => s.Id == selection.First()) is not { } selected)
             return;
 
         double dpi = dpiScale > 0 ? dpiScale : 1.0;
