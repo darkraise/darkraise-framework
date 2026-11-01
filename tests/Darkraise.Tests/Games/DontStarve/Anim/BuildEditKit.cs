@@ -179,6 +179,49 @@ internal static class BuildEditKit
         );
     }
 
+    public static FramePixels Image(int w, int h, int seed) => new(w, h, Pattern(w, h, seed));
+
+    /// <summary>
+    /// A 64 x 64 page holding symbols arm (frames 0 and 1, 16 x 16 at (0,0) and (16,0)) and head (frame 0, 32 x 16 at
+    /// (0,32)). Arm frame 0 has its pivot at (3, -2). The symbols are in insertion order, not hash order.
+    /// </summary>
+    internal sealed class Rig
+    {
+        public BuildFile Build { get; } = new() { Name = "rig" };
+        public List<BuildPagePixels> Pages { get; } = [BlankPage(64, 64)];
+        public BuildSymbol Arm { get; }
+        public BuildSymbol Head { get; }
+        public BuildSymbolFrame Arm0 { get; }
+        public BuildSymbolFrame Arm1 { get; }
+        public BuildSymbolFrame Head0 { get; }
+
+        public Rig()
+        {
+            Arm = NewSymbol(Build, "arm");
+            Head = NewSymbol(Build, "head");
+            Arm0 = PutFrame(Build, Pages, Arm, 0, 0, 0, 0, 16, 16, 1, x: 3, y: -2);
+            Arm1 = PutFrame(Build, Pages, Arm, 1, 0, 16, 0, 16, 16, 2);
+            Head0 = PutFrame(Build, Pages, Head, 0, 0, 0, 32, 32, 16, 3);
+        }
+
+        public int IndexOf(BuildSymbol symbol) => Build.Symbols.IndexOf(symbol);
+
+        public byte[] BuildBytes() => BuildBinary.Write(Build);
+
+        public byte[] PageBytes(int page = 0) => (byte[])Pages[page].Premultiplied.Clone();
+    }
+
+    /// <summary>A 32 x 32 page completely covered by the four 16 x 16 frames of the symbol "tile".</summary>
+    public static (BuildFile Build, List<BuildPagePixels> Pages) FullPage()
+    {
+        var build = new BuildFile { Name = "full" };
+        List<BuildPagePixels> pages = [BlankPage(32, 32)];
+        var tile = NewSymbol(build, "tile");
+        for (int i = 0; i < 4; i++)
+            PutFrame(build, pages, tile, (uint)i, 0, i % 2 * 16, i / 2 * 16, 16, 16, i + 1);
+        return (build, pages);
+    }
+
     private sealed class PagesAdapter(IReadOnlyList<BuildPagePixels?> pages) : IAtlasPages
     {
         public KtexLevel? Page(int index) =>
