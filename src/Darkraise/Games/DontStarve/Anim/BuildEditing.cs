@@ -338,14 +338,20 @@ public static class BuildEditing
         return new RepackResult(repacked, files, repacked.AtlasNames.ToList());
     }
 
-    /// <summary><see cref="Repack"/> before encoding: the straight-alpha pages and the repacked build.</summary>
+    /// <summary>The most frame pixels one repack holds at once: sixteen of the largest pages.</summary>
+    internal const long MaxRepackPixels = 16 * BuildFrameImage.MaxPixels;
+
+    /// <summary><see cref="Repack"/> before encoding: the straight-alpha pages and the repacked build. Frames whose
+    /// images hold more than <paramref name="maxTotalPixels"/> together throw <see cref="InvalidDataException"/>
+    /// before the frame past the limit is extracted.</summary>
     internal static IReadOnlyList<PackPage> RepackPages(
         BuildFile build,
         IReadOnlyList<BuildPagePixels?> pages,
         float scale,
         int maxSize,
         IReadOnlyList<RepackAddition>? additions,
-        out BuildFile repacked
+        out BuildFile repacked,
+        long maxTotalPixels = MaxRepackPixels
     )
     {
         ArgumentNullException.ThrowIfNull(build);
@@ -369,6 +375,18 @@ public static class BuildEditing
 
         var output = HeaderCopy(build);
         var jobs = new List<(int Symbol, int Frame, BuildSymbolFrame Target, FramePixels Image)>();
+        // Every frame's image is held at once, sized from the build: a crafted one could claim gigabytes.
+        long totalPixels = 0;
+        void Hold(long pixels)
+        {
+            totalPixels += pixels;
+            if (totalPixels > maxTotalPixels)
+                throw new InvalidDataException(
+                    FormattableString.Invariant(
+                        $"The build's frames hold more than {maxTotalPixels:N0} pixels, too many to repack."
+                    )
+                );
+        }
         for (int s = 0; s < build.Symbols.Count; s++)
         {
             var symbol = build.Symbols[s];
@@ -381,12 +399,15 @@ public static class BuildEditing
                 if (replacing.TryGetValue((s, f), out var replacement))
                 {
                     image = replacement;
+                    Hold((long)image.Width * image.Height);
                     target.Width = image.Width / scale;
                     target.Height = image.Height / scale;
                 }
                 else
                 {
                     RequirePages(build, frame, pages);
+                    var (width, height) = BuildFrameImage.StoredSize(frame, scale);
+                    Hold((long)width * height);
                     image = BuildFrameImage.Extract(build, frame, pages, scale);
                 }
                 copy.Frames.Add(target);
@@ -394,6 +415,7 @@ public static class BuildEditing
             }
             foreach (var addition in appends[s])
             {
+                Hold((long)addition.Image.Width * addition.Image.Height);
                 long number =
                     copy.Frames.Count == 0 ? 0 : copy.Frames[^1].FrameNumber + (long)Math.Max(copy.Frames[^1].Duration, 1u);
                 var target = new BuildSymbolFrame
