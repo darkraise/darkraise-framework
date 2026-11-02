@@ -122,6 +122,8 @@ public static class BuildEditing
         name = name.Trim();
         if (NameRefusal(build, name, except: null) is { } refusal)
             return refusal;
+        // A removed symbol leaves its name entry behind, and Add keeps an existing entry: the old spelling would win.
+        build.Names.Remove(KleiHash.Of(name));
         uint hash = build.Names.Add(name);
         symbolIndex = InsertionIndex(build.Symbols, hash);
         build.Symbols.Insert(symbolIndex, new BuildSymbol { NameHash = hash });

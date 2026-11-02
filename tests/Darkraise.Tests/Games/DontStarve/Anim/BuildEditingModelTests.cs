@@ -74,6 +74,20 @@ public class BuildEditingModelTests
         Assert.Equal(new[] { "head" }, build.Names.Entries.Select(e => e.Value));
     }
 
+    [Fact]
+    public void AddSymbol_AfterRemovingTheSameName_StoresTheNewSpellingOnce()
+    {
+        var rig = new BuildEditKit.Rig();
+        Assert.Null(BuildEditing.RemoveSymbol(rig.Build, rig.Pages, rig.IndexOf(rig.Head)));
+        Assert.True(rig.Build.Names.TryGetName(KleiHash.Of("head"), out _));
+
+        Assert.Null(BuildEditing.AddSymbol(rig.Build, "Head", out _));
+
+        Assert.True(rig.Build.Names.TryGetName(KleiHash.Of("Head"), out string stored));
+        Assert.Equal("Head", stored);
+        Assert.Single(rig.Build.Names.Entries, e => e.Key == KleiHash.Of("Head"));
+    }
+
     // --- Rename ---
 
     [Fact]
