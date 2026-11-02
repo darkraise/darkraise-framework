@@ -27,6 +27,45 @@ public sealed class BuildSnapshot
         return new BuildSnapshot(build);
     }
 
+    /// <summary>True when <paramref name="build"/> holds exactly what was captured: the same symbols in the same order,
+    /// frames, vertices, atlas names and name table entries.</summary>
+    public bool Matches(BuildFile build)
+    {
+        ArgumentNullException.ThrowIfNull(build);
+        if (
+            build.Symbols.Count != symbols.Length
+            || build.Vertices.Count != vertices.Length
+            || build.Names.Present != namesPresent
+            || !build.AtlasNames.SequenceEqual(atlasNames, StringComparer.Ordinal)
+            || !build.Names.Entries.SequenceEqual(names)
+        )
+            return false;
+        for (int i = 0; i < vertices.Length; i++)
+            if (!build.Vertices[i].Equals(vertices[i]))
+                return false;
+        for (int s = 0; s < symbols.Length; s++)
+        {
+            var (hash, frames) = symbols[s];
+            var symbol = build.Symbols[s];
+            if (symbol.NameHash != hash || symbol.Frames.Count != frames.Length)
+                return false;
+            for (int f = 0; f < frames.Length; f++)
+                if (!SameFrame(symbol.Frames[f], frames[f]))
+                    return false;
+        }
+        return true;
+    }
+
+    private static bool SameFrame(BuildSymbolFrame a, BuildSymbolFrame b) =>
+        a.FrameNumber == b.FrameNumber
+        && a.Duration == b.Duration
+        && a.X.Equals(b.X)
+        && a.Y.Equals(b.Y)
+        && a.Width.Equals(b.Width)
+        && a.Height.Equals(b.Height)
+        && a.VertexStart == b.VertexStart
+        && a.VertexCount == b.VertexCount;
+
     public void RestoreInto(BuildFile build)
     {
         ArgumentNullException.ThrowIfNull(build);
