@@ -163,6 +163,51 @@ public class BuildFrameImageTests
         Assert.Equal(pattern, got.Premultiplied);
     }
 
+    [Theory]
+    [InlineData(5000f, 5000f)]
+    [InlineData(20000000f, 0f)]
+    [InlineData(float.NaN, 8f)]
+    [InlineData(float.PositiveInfinity, 8f)]
+    public void Extract_RefusesAFrameSizeOverTheLimitOrNotANumber_BeforeAllocating(float width, float height)
+    {
+        var build = new BuildFile { Name = "huge" };
+        var symbol = BuildEditKit.NewSymbol(build, "s");
+        var frame = new BuildSymbolFrame
+        {
+            FrameNumber = 3,
+            Duration = 1,
+            Width = width,
+            Height = height,
+        };
+        symbol.Frames.Add(frame);
+
+        var ex = Assert.Throws<InvalidDataException>(() => BuildFrameImage.Extract(build, frame, [], 1f));
+
+        Assert.StartsWith("Frame 3 is ", ex.Message);
+    }
+
+    [Fact]
+    public void Extract_KeepsAFrameAtTheLimit_AndAnEmptyFrame()
+    {
+        var build = new BuildFile { Name = "edge" };
+        var symbol = BuildEditKit.NewSymbol(build, "s");
+        var empty = new BuildSymbolFrame { Duration = 1 };
+        var edge = new BuildSymbolFrame
+        {
+            Duration = 1,
+            Width = 8192,
+            Height = 8192,
+        };
+        symbol.Frames.Add(empty);
+        symbol.Frames.Add(edge);
+
+        var none = BuildFrameImage.Extract(build, empty, [], 1f);
+        var largest = BuildFrameImage.Extract(build, edge, [], 0.5f);
+
+        Assert.Equal((0, 0, 0), (none.Width, none.Height, none.Premultiplied.Length));
+        Assert.Equal((4096, 4096), (largest.Width, largest.Height));
+    }
+
     [Fact]
     public void Extract_NamesTheMissingPage()
     {

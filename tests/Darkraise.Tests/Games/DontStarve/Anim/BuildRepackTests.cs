@@ -95,6 +95,29 @@ public class BuildRepackTests
     }
 
     [Fact]
+    public void RepackPages_RefusesFramesHoldingMorePixelsTogetherThanTheLimit()
+    {
+        var src = RepackFixture.Make(1f);
+        long total = ExtractAll(src.Build, src.Pages, 1f).Sum(f => (long)f.Width * f.Height);
+
+        BuildEditing.RepackPages(src.Build, src.Pages, 1f, 128, null, out _, maxTotalPixels: total);
+        Assert.Throws<InvalidDataException>(() =>
+            BuildEditing.RepackPages(src.Build, src.Pages, 1f, 128, null, out _, maxTotalPixels: total - 1)
+        );
+        Assert.Throws<InvalidDataException>(() =>
+            BuildEditing.RepackPages(
+                src.Build,
+                src.Pages,
+                1f,
+                128,
+                [new RepackAddition(0, null, Flat(1, 1, 9, 9, 9))],
+                out _,
+                maxTotalPixels: total
+            )
+        );
+    }
+
+    [Fact]
     public void Repack_WithASmallMaxSize_SpillsToMorePages_NamedInOrder()
     {
         var src = RepackFixture.Make(1f);
