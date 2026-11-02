@@ -32,6 +32,35 @@ public class BuildSnapshotTests
     }
 
     [Fact]
+    public void Matches_HoldsForTheCapturedBuild_AndFailsAfterEachKindOfEdit()
+    {
+        var rig = new BuildEditKit.Rig();
+        var snapshot = BuildSnapshot.Capture(rig.Build);
+        Assert.True(snapshot.Matches(rig.Build));
+
+        BuildEditing.MovePivot(rig.Build, Find(rig.Build, "arm"), 0, 0f, 0f);
+        Assert.True(snapshot.Matches(rig.Build));
+
+        var edits = new List<Action<BuildFile>>
+        {
+            b => BuildEditing.MovePivot(b, Find(b, "arm"), 0, 1f, 0f),
+            b => b.Symbols[Find(b, "arm")].Frames[1].Duration = 9,
+            b => b.Vertices[0] = b.Vertices[0] with { U = 0.5f },
+            b => b.AtlasNames.Add("atlas-1.tex"),
+            b => Assert.Null(BuildEditing.Rename(b, Find(b, "head"), "HEAD")),
+            b => Assert.Null(BuildEditing.AddSymbol(b, "extra", out _)),
+            b => b.Names.Present = !b.Names.Present,
+        };
+        foreach (var edit in edits)
+        {
+            edit(rig.Build);
+            Assert.False(snapshot.Matches(rig.Build));
+            snapshot.RestoreInto(rig.Build);
+            Assert.True(snapshot.Matches(rig.Build));
+        }
+    }
+
+    [Fact]
     public void RestoreInto_BringsBackAnAbsentNameTable()
     {
         var build = BuildBinaryTests.Sample(names: false);
