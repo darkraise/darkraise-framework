@@ -393,7 +393,7 @@ public static partial class AnimEditing
     }
 
     // The Klei hash folds ASCII letters only, so only ASCII case makes two spellings the same name.
-    private static bool EqualsIgnoringAsciiCase(string a, string b)
+    internal static bool EqualsIgnoringAsciiCase(string a, string b)
     {
         if (a.Length != b.Length)
             return false;
