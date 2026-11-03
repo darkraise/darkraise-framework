@@ -20,7 +20,7 @@ internal static class KraneOracle
         return path;
     }
 
-    public static (int ExitCode, string Output) Run(string krane, string zip, string outDir)
+    public static (int ExitCode, string Output) Run(string krane, string zip, string outDir, string? companionZip = null)
     {
         // The temp folder is the working directory so krane never writes beside itself; its DLLs load from its own folder.
         var psi = new ProcessStartInfo(krane)
@@ -33,7 +33,10 @@ internal static class KraneOracle
         };
         // krane reads build.bin and anim.bin from a directory and finds the atlases beside them; it does not open zips.
         string inDir = Path.Combine(Path.GetDirectoryName(outDir)!, "in");
-        System.IO.Compression.ZipFile.ExtractToDirectory(zip, inDir);
+        // An anim-only zip renders through the companion's build.bin and pages, extracted first.
+        if (companionZip is not null)
+            System.IO.Compression.ZipFile.ExtractToDirectory(companionZip, inDir);
+        System.IO.Compression.ZipFile.ExtractToDirectory(zip, inDir, overwriteFiles: true);
         psi.ArgumentList.Add(inDir);
         psi.ArgumentList.Add(outDir);
         using var process = Process.Start(psi)!;
