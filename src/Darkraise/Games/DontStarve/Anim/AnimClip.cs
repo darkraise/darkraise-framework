@@ -148,6 +148,11 @@ public static class AnimClip
         {
             return null;
         }
+        // JsonDocument.Parse throws ArgumentException, not JsonException, for text that is not valid UTF-16 (a lone surrogate).
+        catch (ArgumentException)
+        {
+            return null;
+        }
     }
 
     private static AnimClipPayload? ReadPayload(JsonElement root)

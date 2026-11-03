@@ -188,6 +188,12 @@ public sealed class AnimClipTests
     }
 
     [Fact]
+    public void Parse_ReturnsNullForALoneSurrogate()
+    {
+        Assert.Null(AnimClip.Parse("\uD800"));
+    }
+
+    [Fact]
     public void Paste_Elements_InsertsAtTheIndex_RewritesZ_AndAppendsOnlyTheNamesTheElementsUse()
     {
         var (f, idle) = Target();
@@ -237,7 +243,7 @@ public sealed class AnimClipTests
             Height = 0,
         };
         pasted.Events.Add(H("footstep"));
-        pasted.Elements.Add(El("hand", 10, z: 9f) with { Ty = 20 });
+        pasted.Elements.Add(El("hand", 10, z: 9f) with { Ty = 20, SymbolFrame = 0 });
         var names = new Dictionary<uint, string>
         {
             [H("footstep")] = "footstep",

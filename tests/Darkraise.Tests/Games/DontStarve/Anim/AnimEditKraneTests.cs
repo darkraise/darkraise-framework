@@ -247,6 +247,7 @@ public class AnimEditKraneTests
         var src = RepackFixture.Make(1f);
         var anim = new AnimFile();
         anim.Names.Add("arm");
+        anim.Names.Add("head");
         var idle = Make(anim, "idle", (AnimFacing)255, 4, "arm", "head");
         Assert.Null(AnimEditing.TransformElements(idle, [(0, 0)], AnimAffine.Translation(5f, 0f), null));
         string krane = KraneOracle.RequireKrane();
@@ -264,10 +265,16 @@ public class AnimEditKraneTests
             using (var zip = ZipFile.Open(animZip, ZipArchiveMode.Create))
                 Put(zip, "anim.bin", AnimBinary.Write(anim));
 
-            var (exit, log) = KraneOracle.Run(krane, animZip, Path.Combine(dir, "out"), buildZip);
+            string outDir = Path.Combine(dir, "out");
+
+            var (exit, log) = KraneOracle.Run(krane, animZip, outDir, buildZip);
 
             if (exit != 0)
                 Assert.Skip($"oracle-skipped-anim-only: krane exit {exit}: {log}");
+            Assert.Equal(
+                src.Build.Symbols.Sum(s => s.Frames.Count),
+                Directory.EnumerateFiles(outDir, "*.png", SearchOption.AllDirectories).Count()
+            );
         }
         finally
         {
