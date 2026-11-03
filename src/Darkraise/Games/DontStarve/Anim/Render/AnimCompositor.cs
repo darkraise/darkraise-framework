@@ -1,5 +1,6 @@
 namespace Darkraise.Games.DontStarve.Anim.Render;
 
+using System.Buffers;
 using Darkraise.Games.DontStarve.Formats;
 
 public static class AnimCompositor
@@ -41,32 +42,44 @@ public static class AnimCompositor
 
         int w = bounds.Width,
             h = bounds.Height;
-        var acc = new float[w * h * 4];
+        // The accumulator is 16 bytes a pixel and dropped after every compose; renting it spares the large-object heap a
+        // fresh one per frame. A band reads and writes only its own rows, so it clears exactly those before drawing.
+        var acc = ArrayPool<float>.Shared.Rent(w * h * 4);
+        var bgra = new byte[w * h * 4];
         int[]? pick = input.WantPick ? new int[w * h] : null;
         var mod = input.Modulate ?? new Rgba(1, 1, 1, 1);
         int bands = Math.Clamp(input.Bands, 1, h);
         int rows = (h + bands - 1) / bands;
-        Parallel.For(
-            0,
-            bands,
-            new ParallelOptions { CancellationToken = ct, MaxDegreeOfParallelism = bands },
-            band =>
-            {
-                int y0 = band * rows,
-                    y1 = Math.Min(h, y0 + rows);
-                foreach (var t in tris)
-                    Raster(t, bounds, w, y0, y1, acc, pick, mod);
-            }
-        );
-
-        var bgra = new byte[w * h * 4];
-        for (int p = 0; p < w * h; p++)
+        try
         {
-            int i = p * 4;
-            bgra[i] = ToByte(acc[i + 2]);
-            bgra[i + 1] = ToByte(acc[i + 1]);
-            bgra[i + 2] = ToByte(acc[i]);
-            bgra[i + 3] = ToByte(acc[i + 3]);
+            Parallel.For(
+                0,
+                bands,
+                new ParallelOptions { CancellationToken = ct, MaxDegreeOfParallelism = bands },
+                band =>
+                {
+                    int y0 = band * rows,
+                        y1 = Math.Min(h, y0 + rows);
+                    if (y1 <= y0)
+                        return;
+                    Array.Clear(acc, y0 * w * 4, (y1 - y0) * w * 4);
+                    foreach (var t in tris)
+                        Raster(t, bounds, w, y0, y1, acc, pick, mod);
+                    // Each band converts its own rows: run once after all the bands, the conversion took as long as the raster.
+                    for (int p = y0 * w; p < y1 * w; p++)
+                    {
+                        int i = p * 4;
+                        bgra[i] = ToByte(acc[i + 2]);
+                        bgra[i + 1] = ToByte(acc[i + 1]);
+                        bgra[i + 2] = ToByte(acc[i]);
+                        bgra[i + 3] = ToByte(acc[i + 3]);
+                    }
+                }
+            );
+        }
+        finally
+        {
+            ArrayPool<float>.Shared.Return(acc);
         }
         input.Cube?.Apply(bgra);
         return new AnimRender
@@ -179,9 +192,6 @@ public static class AnimCompositor
         return new AnimBounds((int)MathF.Floor(l), (int)MathF.Floor(t), (int)MathF.Ceiling(r), (int)MathF.Ceiling(b));
     }
 
-    // Edge function with the top-left fill rule, so two triangles sharing an edge never both cover a pixel.
-    private static bool Inside(float w, float ex, float ey) => w > 0 || (w == 0 && (ey > 0 || (ey == 0 && ex < 0)));
-
     private static void Raster(Tri t, AnimBounds bounds, int w, int band0, int band1, float[] acc, int[]? pick, Rgba mod)
     {
         float x0 = t.X0 - bounds.Left,
@@ -193,10 +203,16 @@ public static class AnimCompositor
         float area = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
         if (area == 0)
             return;
+        float u0 = t.U0,
+            v0 = t.V0,
+            u1 = t.U1,
+            v1 = t.V1,
+            u2 = t.U2,
+            v2 = t.V2;
         if (area < 0)
         {
             (x1, y1, x2, y2) = (x2, y2, x1, y1);
-            t = t with { U1 = t.U2, V1 = t.V2, U2 = t.U1, V2 = t.V1 };
+            (u1, v1, u2, v2) = (u2, v2, u1, v1);
             area = -area;
         }
         int minX = Math.Max(0, (int)MathF.Floor(Math.Min(x0, Math.Min(x1, x2))));
@@ -215,22 +231,41 @@ public static class AnimCompositor
             sMin = sMax = (t.UMin + t.UMax) * pw / 2;
         if (rMin > rMax)
             rMin = rMax = (2 - t.VMin - t.VMax) * ph / 2;
+        // Edge functions with the top-left fill rule, so two triangles sharing an edge never both cover a pixel. The edge
+        // vectors, the tie rules and each row's term are hoisted out of the pixel loop, each float still computed from the
+        // same operands in the same order, so the coverage and the colours are bit-identical to a per-pixel evaluation.
+        float ex0 = x2 - x1,
+            ey0 = y2 - y1,
+            ex1 = x0 - x2,
+            ey1 = y0 - y2,
+            ex2 = x1 - x0,
+            ey2 = y1 - y0;
+        bool tie0 = ey0 > 0 || (ey0 == 0 && ex0 < 0),
+            tie1 = ey1 > 0 || (ey1 == 0 && ex1 < 0),
+            tie2 = ey2 > 0 || (ey2 == 0 && ex2 < 0);
         for (int py = minY; py <= maxY; py++)
         {
             float cy = py + 0.5f;
+            float row0 = ex0 * (cy - y1),
+                row1 = ex1 * (cy - y2),
+                row2 = ex2 * (cy - y0);
             for (int px = minX; px <= maxX; px++)
             {
                 float cx = px + 0.5f;
-                float w0 = (x2 - x1) * (cy - y1) - (y2 - y1) * (cx - x1);
-                float w1 = (x0 - x2) * (cy - y2) - (y0 - y2) * (cx - x2);
-                float w2 = (x1 - x0) * (cy - y0) - (y1 - y0) * (cx - x0);
-                if (!Inside(w0, x2 - x1, y2 - y1) || !Inside(w1, x0 - x2, y0 - y2) || !Inside(w2, x1 - x0, y1 - y0))
+                float w0 = row0 - ey0 * (cx - x1);
+                if (!(w0 > 0 || (w0 == 0 && tie0)))
+                    continue;
+                float w1 = row1 - ey1 * (cx - x2);
+                if (!(w1 > 0 || (w1 == 0 && tie1)))
+                    continue;
+                float w2 = row2 - ey2 * (cx - x0);
+                if (!(w2 > 0 || (w2 == 0 && tie2)))
                     continue;
                 float b0 = w0 / area,
                     b1 = w1 / area,
                     b2 = w2 / area;
-                float u = b0 * t.U0 + b1 * t.U1 + b2 * t.U2;
-                float v = b0 * t.V0 + b1 * t.V1 + b2 * t.V2;
+                float u = b0 * u0 + b1 * u1 + b2 * u2;
+                float v = b0 * v0 + b1 * v1 + b2 * v2;
                 float sx = Math.Clamp(u * pw, sMin, sMax) - 0.5f;
                 float sy = Math.Clamp((1 - v) * ph, rMin, rMax) - 0.5f;
                 Sample(page, sx, sy, out float r, out float g, out float b, out float a);
