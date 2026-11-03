@@ -165,4 +165,44 @@ public sealed class AnimCompareTests
 
         Assert.Equal(["0x1A2B3C4D: only on the left"], Texts(AnimCompare.Diff(Names, left, Frame(), 0.01f)));
     }
+
+    [Fact]
+    public void Diff_PrintsATinyNegativeMoveAsZero_AndKeepsTheSignOfARealOne()
+    {
+        var line = Assert.Single(AnimCompare.Diff(Names, Frame(El("x")), Frame(El("x", -5, -0.001f)), 0.01f));
+
+        Assert.Equal("x: moved -5.0, 0.0", line.Text);
+    }
+
+    [Fact]
+    public void Diff_PrintsATinyNegativeTurnOrSkewAsZero()
+    {
+        float r = (float)(-0.03 * Math.PI / 180);
+        var turned = El("a", a: MathF.Cos(r), b: MathF.Sin(r), c: -MathF.Sin(r), d: MathF.Cos(r));
+        var skewed = El("b", c: MathF.Tan(r));
+
+        var lines = AnimCompare.Diff(Names, Frame(El("a"), El("b")), Frame(turned, skewed), 0.01f);
+
+        Assert.Equal(["a: rotated 0.0°", "b: skewed 0.0°"], Texts(lines));
+    }
+
+    [Fact]
+    public void Diff_PrintsATinyNegativeScaleChangeAsZero()
+    {
+        var line = Assert.Single(AnimCompare.Diff(Names, Frame(El("x")), Frame(El("x", a: 1.5f, d: 0.996f)), 0.01f));
+
+        Assert.Equal("x: scaled 0.50, 0.00", line.Text);
+    }
+
+    [Fact]
+    public void Diff_PrintsATinyNegativeBoundsMoveAsZero()
+    {
+        var left = Frame();
+        var right = Frame();
+        (right.X, right.Y) = (3, -0.001f);
+
+        var line = Assert.Single(AnimCompare.Diff(Names, left, right, 0.01f));
+
+        Assert.Equal("Bounds: moved 3, 0", line.Text);
+    }
 }

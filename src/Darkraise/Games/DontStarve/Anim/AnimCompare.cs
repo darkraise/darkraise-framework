@@ -71,7 +71,7 @@ public static class AnimCompare
         double dx = (double)to.Tx - from.Tx,
             dy = (double)to.Ty - from.Ty;
         if (Math.Abs(dx) > tolerance || Math.Abs(dy) > tolerance)
-            parts.Add(string.Create(CultureInfo.InvariantCulture, $"moved {dx:F1}, {dy:F1}"));
+            parts.Add(string.Create(CultureInfo.InvariantCulture, $"moved {Shown(dx, 1):F1}, {Shown(dy, 1):F1}"));
 
         if (
             AnimMatrix.Decompose(from.A, from.B, from.C, from.D) is { } p
@@ -80,14 +80,14 @@ public static class AnimCompare
         {
             double turn = WrapDegrees((double)q.RotationDegrees - p.RotationDegrees);
             if (Math.Abs(turn) > tolerance)
-                parts.Add(string.Create(CultureInfo.InvariantCulture, $"rotated {turn:F1}°"));
+                parts.Add(string.Create(CultureInfo.InvariantCulture, $"rotated {Shown(turn, 1):F1}°"));
             double dsx = (double)q.ScaleX - p.ScaleX,
                 dsy = (double)q.ScaleY - p.ScaleY;
             if (Math.Abs(dsx) > tolerance || Math.Abs(dsy) > tolerance)
-                parts.Add(string.Create(CultureInfo.InvariantCulture, $"scaled {dsx:F2}, {dsy:F2}"));
+                parts.Add(string.Create(CultureInfo.InvariantCulture, $"scaled {Shown(dsx, 2):F2}, {Shown(dsy, 2):F2}"));
             double skew = (double)q.SkewDegrees - p.SkewDegrees;
             if (Math.Abs(skew) > tolerance)
-                parts.Add(string.Create(CultureInfo.InvariantCulture, $"skewed {skew:F1}°"));
+                parts.Add(string.Create(CultureInfo.InvariantCulture, $"skewed {Shown(skew, 1):F1}°"));
         }
         else if (
             Math.Abs((double)to.A - from.A) > tolerance
@@ -135,12 +135,18 @@ public static class AnimCompare
         if (Math.Abs(dh) > tolerance)
             parts.Add(string.Create(CultureInfo.InvariantCulture, $"{Math.Abs(dh):0.##} {(dh > 0 ? "taller" : "shorter")}"));
         if (Math.Abs(dx) > tolerance || Math.Abs(dy) > tolerance)
-            parts.Add(string.Create(CultureInfo.InvariantCulture, $"moved {dx:0.##}, {dy:0.##}"));
+            parts.Add(string.Create(CultureInfo.InvariantCulture, $"moved {Shown(dx, 2):0.##}, {Shown(dy, 2):0.##}"));
         return parts;
     }
 
     private static string NameOf(AnimFile names, uint hash) =>
         names.Names.TryGetName(hash, out string name) ? name : $"0x{hash:X8}";
+
+    /// <summary>
+    /// <paramref name="value"/> rounded as it is displayed; adding +0.0 turns a negative zero positive, which .NET would
+    /// otherwise print as "-0.0".
+    /// </summary>
+    private static double Shown(double value, int digits) => Math.Round(value, digits, MidpointRounding.AwayFromZero) + 0.0;
 
     /// <summary>The angle brought into (−180, 180], so an exact half turn stays +180.</summary>
     private static double WrapDegrees(double degrees)
