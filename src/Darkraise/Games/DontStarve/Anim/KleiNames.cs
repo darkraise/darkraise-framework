@@ -55,6 +55,18 @@ public sealed class KleiNameTable
         return entries.RemoveAll(e => e.Key == hash) > 0;
     }
 
+    /// <summary>Replaces the table with <paramref name="entries"/> in the given order, duplicate hashes included (the
+    /// first entry of a hash still answers <see cref="TryGetName"/>), and sets <see cref="Present"/>.</summary>
+    public void Restore(IEnumerable<KeyValuePair<uint, string>> entries, bool present)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        var copy = entries.ToList();
+        Clear();
+        foreach (var (hash, name) in copy)
+            AddRaw(hash, name);
+        Present = present;
+    }
+
     internal void Clear()
     {
         entries.Clear();

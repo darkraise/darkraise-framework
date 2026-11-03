@@ -24,6 +24,27 @@ public class KleiNameTableTests
     }
 
     [Fact]
+    public void Restore_ReplacesEveryEntryAndThePresentFlag_ExactlyAsGiven()
+    {
+        var table = new KleiNameTable();
+        uint arm = table.Add("arm");
+        table.Add("head");
+        table.AddRaw(arm, "ARM");
+        var snapshot = table.Entries.ToArray();
+        table.Remove(arm);
+        table.Add("leg");
+        table.Present = false;
+
+        table.Restore(snapshot, present: true);
+
+        Assert.Equal(snapshot, table.Entries);
+        Assert.True(table.Present);
+        Assert.True(table.TryGetName(arm, out string first));
+        Assert.Equal("arm", first);
+        Assert.False(table.TryGetName(KleiHash.Of("leg"), out _));
+    }
+
+    [Fact]
     public void Remove_OnAnAbsentTable_LeavesItAbsent()
     {
         var table = new KleiNameTable { Present = false };
