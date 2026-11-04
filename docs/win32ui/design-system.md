@@ -109,11 +109,11 @@ near-black on mid and bright bases such as dark-theme blue or amber. The **subtl
 
 | Token         | Meaning                     | Dark base | Light base | On-color text |
 |---------------|-----------------------------|-----------|------------|---------------|
-| `Primary`     | Interactive, selected, current (default preset: Raise Teal) | `#14B8A6` | `#0D9488` | `#FAFAFA` |
-| `Destructive` | Irreversible / dangerous    | `#F0564A` | `#DC2626`  | `#FAFAFA` |
+| `Primary`     | Interactive, selected, current (default preset: Raise Teal) | `#14B8A6` | `#0D9488` | `#0A0A0A` both themes |
+| `Destructive` | Irreversible / dangerous    | `#F0564A` | `#DC2626`  | `#0A0A0A` dark / `#FAFAFA` light |
 | `Warning`     | Caution, at-risk            | `#F5A623` | `#B45309`  | `#0A0A0A` dark / `#FAFAFA` light |
-| `Success`     | Completed, valid            | `#3FB950` | `#15803D`  | `#FAFAFA` |
-| `Info`        | Neutral information         | `#4C9AFF` | `#2563EB`  | `#FAFAFA` |
+| `Success`     | Completed, valid            | `#3FB950` | `#15803D`  | `#0A0A0A` dark / `#FAFAFA` light |
+| `Info`        | Neutral information         | `#4C9AFF` | `#2563EB`  | `#0A0A0A` dark / `#FAFAFA` light |
 
 The on-color cells are this rule's outputs — the two fixed candidates near-white `#FAFAFA` and near-black `#0A0A0A` —
 never authored hues; regenerate them whenever a base changes.
