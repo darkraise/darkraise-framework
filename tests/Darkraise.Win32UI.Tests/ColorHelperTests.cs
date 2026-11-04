@@ -43,15 +43,15 @@ public class ColorHelperTests
     {
         var fill = AccentPalette.Shade(preset, shade);
         var fg = ColorHelper.GetContrastForeground(fill);
-        var ratio = ColorHelper.GetContrastRatio(ColorHelper.GetLuminance(fill), ColorHelper.GetLuminance(fg));
-        var whiteRatio = ColorHelper.GetContrastRatio(
-            ColorHelper.GetLuminance(fill),
-            ColorHelper.GetLuminance(new Color(250, 250, 250))
+        var white = new Color(250, 250, 250);
+        var black = new Color(10, 10, 10);
+        var whiteRatio = ColorHelper.GetContrastRatio(ColorHelper.GetLuminance(fill), ColorHelper.GetLuminance(white));
+        var blackRatio = ColorHelper.GetContrastRatio(ColorHelper.GetLuminance(fill), ColorHelper.GetLuminance(black));
+        var expected = whiteRatio >= 4.5 || whiteRatio > blackRatio ? white : black;
+        Assert.True(
+            fg == expected,
+            $"{preset}-{shade}: white {whiteRatio:F2}:1, near-black {blackRatio:F2}:1, expected {expected} but got {fg}"
         );
-        if (whiteRatio >= 4.5)
-            Assert.True(fg.R > 200, $"{preset}-{shade} white clears 4.5:1 but got {fg}");
-        else
-            Assert.True(ratio >= whiteRatio, $"{preset}-{shade} should take the better foreground, got {fg}");
     }
 
     // The DST modder's accents: Blue-500 in the dark theme (white is 3.64:1) takes the dark label,
