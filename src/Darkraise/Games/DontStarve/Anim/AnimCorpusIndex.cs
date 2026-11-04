@@ -134,7 +134,8 @@ public sealed class AnimCorpusIndex
                             src,
                             () =>
                             {
-                                var ms = new MemoryStream();
+                                // The declared length only sizes the buffer, and only up to the entry bound.
+                                var ms = new MemoryStream(entry.Length <= MaxEntryBytes ? (int)entry.Length : 0);
                                 using (var s = entry.Open())
                                     s.CopyTo(ms);
                                 ms.Position = 0;
@@ -165,7 +166,7 @@ public sealed class AnimCorpusIndex
             var found = new List<(uint, string)>();
             if (zip.GetEntry("anim.bin") is { } a)
             {
-                var anim = AnimBinary.Read(ReadAll(a));
+                var anim = AnimBinary.ReadWithoutFrames(ReadAll(a));
                 bankHashes = anim.Animations.Select(x => x.BankHash).Distinct().ToArray();
                 animations = anim.Animations.Select(x => x.Name).Distinct().ToArray();
                 found.AddRange(anim.Names.Entries.Select(e => (e.Key, e.Value)));
@@ -194,15 +195,26 @@ public sealed class AnimCorpusIndex
         if (entry.Length > MaxEntryBytes)
             throw new InvalidDataException($"{entry.FullName} is larger than the index reads");
         using var s = entry.Open();
+        // Read straight into an array of the declared length (a growing copy allocated about three times the entry);
+        // a stream that ends early or runs on gives the bytes it holds, still under the bound.
+        var data = new byte[entry.Length];
+        int filled = s.ReadAtLeast(data, data.Length, throwOnEndOfStream: false);
+        if (filled < data.Length)
+            return data[..filled];
+        Span<byte> next = stackalloc byte[1];
+        if (s.Read(next) == 0)
+            return data;
         using var ms = new MemoryStream();
+        ms.Write(data);
         var buffer = new byte[81920];
-        int read;
-        while ((read = s.Read(buffer, 0, buffer.Length)) > 0)
+        buffer[0] = next[0];
+        int read = 1;
+        do
         {
             if (ms.Length + read > MaxEntryBytes)
                 throw new InvalidDataException($"{entry.FullName} is larger than the index reads");
             ms.Write(buffer, 0, read);
-        }
+        } while ((read = s.Read(buffer, 0, buffer.Length)) > 0);
         return ms.ToArray();
     }
 
