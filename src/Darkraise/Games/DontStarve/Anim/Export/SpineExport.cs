@@ -5,7 +5,10 @@ using Darkraise.Games.DontStarve.Anim.Render;
 using Darkraise.Imaging.Formats.Png;
 using Darkraise.Imaging.Primitives;
 
-/// <summary><paramref name="Bones"/> counts the tracks (each a bone and a slot), not the root bone.</summary>
+/// <summary>
+/// <paramref name="Bones"/> counts the tracks (each a bone and a slot), not the root bone; <paramref name="Misses"/> is the
+/// largest number of elements not drawn in any one frame of any variant.
+/// </summary>
 public sealed record SpineExportResult(int Images, int Bones, int Misses);
 
 /// <summary>
@@ -67,6 +70,7 @@ public static class SpineExport
                 ct.ThrowIfCancellationRequested();
                 var seen = new Dictionary<(uint, uint), int>();
                 var shown = new List<Shown>();
+                int frameMisses = 0;
                 foreach (var el in v.Frames[f].Elements)
                 {
                     int k = seen.GetValueOrDefault((el.SymbolHash, el.LayerHash));
@@ -84,10 +88,11 @@ public static class SpineExport
                             tracks.Shows(track, shownAttachment.Name, shownAttachment.Region);
                         }
                         else
-                            misses++;
+                            frameMisses++;
                     }
                     shown.Add(new Shown(track, el, pose, attachment));
                 }
+                misses = Math.Max(misses, frameMisses);
                 perFrame[f] = [.. shown];
             }
             frames.Add(perFrame);
@@ -276,15 +281,12 @@ public static class SpineExport
                 {
                     string? attachment = byTrack[f][t]?.Attachment;
                     if (f == 0 || attachment != previous)
-                    {
-                        json.WriteStartObject();
-                        json.WriteNumber("time", f / rate);
-                        if (attachment is not null)
-                            json.WriteString("name", attachment);
-                        json.WriteEndObject();
-                    }
+                        WriteAttachmentKey(json, f / rate, attachment);
                     previous = attachment;
                 }
+                // Spine takes the duration from the latest key: this one makes it n / rate, so the last frame shows for a
+                // full frame when the animation loops, as on the canvas.
+                WriteAttachmentKey(json, frames.Length / rate, previous);
                 json.WriteEndArray();
                 json.WriteEndObject();
             }
@@ -312,6 +314,15 @@ public static class SpineExport
         json.WriteEndObject();
 
         WriteDrawOrder(json, frames, tracks, setup, rate);
+        json.WriteEndObject();
+    }
+
+    private static void WriteAttachmentKey(Utf8JsonWriter json, double time, string? attachment)
+    {
+        json.WriteStartObject();
+        json.WriteNumber("time", time);
+        if (attachment is not null)
+            json.WriteString("name", attachment);
         json.WriteEndObject();
     }
 

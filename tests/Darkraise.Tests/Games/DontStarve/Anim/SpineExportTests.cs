@@ -562,6 +562,26 @@ public sealed class SpineExportTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Write_ReportsTheLargestPerFrameMissCount_NotTheRunTotal()
+    {
+        // Task 10 prints Misses as the worst frame's count of undrawn elements (Contracts §Copy); the run total here is 5.
+        var fx = new Fixture();
+        var worst = Fixture.Anim(
+            "worst",
+            AnimFacing.Down,
+            AnimEditingKit.Frame(0, AnimEditingKit.El("nope")),
+            AnimEditingKit.Frame(0, AnimEditingKit.El("nope"), AnimEditingKit.El("nope")),
+            AnimEditingKit.Frame(0, AnimEditingKit.El("nope"))
+        );
+        var other = Fixture.Anim("other", AnimFacing.Down, AnimEditingKit.Frame(0, AnimEditingKit.El("nope")));
+        var sink = new MemoryExportSink();
+
+        _ = Write(fx.Scene(), [worst, other], sink, out var result);
+
+        Assert.Equal(2, result.Misses);
+    }
+
+    [Fact]
     public void Write_CollidingTrackNamesAndImagePaths_GetNumericSuffixes()
     {
         var fx = new Fixture();
@@ -635,6 +655,36 @@ public sealed class SpineExportTests(ITestOutputHelper output)
         Near(-2, state.Bones["head_top_0"].Ty, 1e-6, "head ty");
         Assert.Null(state.Attachments["arm_limb_0"]);
         Assert.Equal("head-0", state.Attachments["head_top_0"]);
+    }
+
+    private static double LatestTime(JsonElement e) =>
+        e.ValueKind switch
+        {
+            JsonValueKind.Object => e.EnumerateObject()
+                .Select(p =>
+                    p.Name == "time" && p.Value.ValueKind == JsonValueKind.Number ? p.Value.GetDouble() : LatestTime(p.Value)
+                )
+                .DefaultIfEmpty(0)
+                .Max(),
+            JsonValueKind.Array => e.EnumerateArray().Select(LatestTime).DefaultIfEmpty(0).Max(),
+            _ => 0,
+        };
+
+    [Fact]
+    public void Write_EndsEveryAnimationAtFrameCountOverFrameRate()
+    {
+        // Spine takes an animation's duration from its latest key, so the last frame needs a closing key to show for a frame.
+        var fx = new Fixture();
+        var mix = Fixture.Mix();
+        var one = Fixture.Anim("one", AnimFacing.Down, AnimEditingKit.Frame(0, AnimEditingKit.El("head", 1, 2, "top")));
+        var sink = new MemoryExportSink();
+
+        var bytes = Write(fx.Scene(), [mix, one], sink, out _);
+
+        using var json = JsonDocument.Parse(bytes);
+        var animations = json.RootElement.GetProperty("animations");
+        Near(mix.Frames.Count / 30.0, LatestTime(animations.GetProperty("mix")), 1e-6, "mix");
+        Near(1 / 30.0, LatestTime(animations.GetProperty("one")), 1e-6, "one");
     }
 
     [Fact]
