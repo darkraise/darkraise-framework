@@ -176,4 +176,26 @@ public sealed class ExportAsDialogTests
 
         Assert.NotNull(port.LastProgress);
     }
+
+    [Fact]
+    public void TheGifPane_OffersADitherCheckBox_ThatReachesTheSettings()
+    {
+        using var window = new Window();
+        var vm = ViewModel(new FakeExportPort());
+        _ = ExportAsDialog.ShowAsync(
+            window,
+            vm,
+            (_, _) => Task.FromResult<string?>(null),
+            _ => { },
+            ct: TestContext.Current.CancellationToken
+        );
+        var dialog = Assert.IsType<ModalDialog>(window.Children[^1]);
+        var format = (ComboBox)Descendants(dialog.Content!).OfType<Field>().Single(f => f.Label == "Format").Input!;
+
+        format.SelectedIndex = format.Items.IndexOf("GIF");
+        var dither = Descendants(dialog.Content!).OfType<CheckBox>().Single(c => c.Text == "Dither");
+        dither.IsChecked = true;
+
+        Assert.Equal(new GifOptions(true), vm.BuildSettings().Options);
+    }
 }

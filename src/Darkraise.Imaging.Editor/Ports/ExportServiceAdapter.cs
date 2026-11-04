@@ -1,5 +1,7 @@
+using System.Collections.Immutable;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Dialogs;
 using Darkraise.Imaging.Formats.Export;
 
 namespace Darkraise.Imaging.Editor.Ports;
@@ -22,7 +24,10 @@ public sealed class ExportServiceAdapter : IExportPort, IDisposable
         ArgumentNullException.ThrowIfNull(engine);
         _service = engine.Export;
         _document = document;
+        Formats = ExportFormats.For(engine.Documents.Codecs, engine.WebPUnavailableNote);
     }
+
+    public ImmutableArray<ExportFormatOption> Formats { get; }
 
     public Task<ExportResult> ExportAsync(
         string path,

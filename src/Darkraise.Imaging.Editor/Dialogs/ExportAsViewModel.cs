@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
@@ -78,13 +77,7 @@ public sealed class ExportAsViewModel : ObservableObject, IDisposable
         _presets = _presetStore?.Load() ?? ImmutableArray<ExportPreset>.Empty;
     }
 
-    [SuppressMessage(
-        "Performance",
-        "CA1822:Mark members as static",
-        Justification = "Bindable view-model surface: the format dropdown binds vm.Formats alongside "
-            + "vm.Format and vm.SelectedOption, all off the same instance."
-    )]
-    public ImmutableArray<ExportFormatOption> Formats => ExportFormats.All;
+    public ImmutableArray<ExportFormatOption> Formats => _export.Formats;
 
     public FileFormat Format
     {
@@ -101,7 +94,7 @@ public sealed class ExportAsViewModel : ObservableObject, IDisposable
         }
     }
 
-    public ExportFormatOption SelectedOption => ExportFormats.All.Single(f => f.Format == Format);
+    public ExportFormatOption SelectedOption => Formats.Single(f => f.Format == Format);
 
     public bool IsSelectedFormatSupported => SelectedOption.IsSupported;
 
@@ -289,6 +282,7 @@ public sealed class ExportAsViewModel : ObservableObject, IDisposable
             FileFormat.Png => new PngOptionsViewModel(),
             FileFormat.Tiff => new TiffOptionsViewModel(),
             FileFormat.WebP => new WebPOptionsViewModel(),
+            FileFormat.Gif => new GifOptionsViewModel(),
             _ => throw new ArgumentOutOfRangeException(nameof(format), format, null),
         };
 
@@ -303,6 +297,7 @@ public sealed class ExportAsViewModel : ObservableObject, IDisposable
             (FileFormat.Png, PngOptions o) => new PngOptionsViewModel { Depth = o.Depth, Alpha = o.Alpha },
             (FileFormat.Tiff, TiffOptions o) => new TiffOptionsViewModel { Compression = o.Compression, Depth = o.Depth },
             (FileFormat.WebP, WebPOptions o) => new WebPOptionsViewModel { Lossless = o.Lossless, Quality = o.Quality },
+            (FileFormat.Gif, GifOptions o) => new GifOptionsViewModel { Dither = o.Dither },
             _ => throw new ArgumentException(
                 $"Format {format} does not match options type {options.GetType().Name}.",
                 nameof(options)

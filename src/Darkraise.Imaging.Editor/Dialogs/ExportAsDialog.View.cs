@@ -409,6 +409,7 @@ public static partial class ExportAsDialog
             PngOptionsViewModel png => BuildPngPane(png),
             TiffOptionsViewModel tiff => BuildTiffPane(tiff),
             WebPOptionsViewModel webp => BuildWebPPane(webp),
+            GifOptionsViewModel gif => BuildGifPane(gif),
             _ => new Panel(),
         };
 
@@ -526,6 +527,16 @@ public static partial class ExportAsDialog
         var panel = new Panel { Layout = new StackLayout(Orientation.Vertical, ThemeManager.Current.SpacingSm) };
         panel.Add(new Field { Input = lossless });
         panel.Add(new Field { Label = "Quality", Input = quality });
+        return panel;
+    }
+
+    private static Panel BuildGifPane(GifOptionsViewModel gif)
+    {
+        var dither = new CheckBox { Text = "Dither", IsChecked = gif.Dither };
+        dither.CheckedChanged += value => gif.Dither = value;
+
+        var panel = new Panel { Layout = new StackLayout(Orientation.Vertical, ThemeManager.Current.SpacingSm) };
+        panel.Add(new Field { Input = dither });
         return panel;
     }
 

@@ -244,4 +244,74 @@ public sealed class ExportPresetTests
 
         await Assert.ThrowsAsync<ArgumentException>(() => vm.SavePresetAsync("   "));
     }
+
+    [Fact]
+    public void ApplyPreset_WithGifOptions_RestoresTheDitherPane()
+    {
+        using var vm = Create();
+        var preset = new ExportPreset(
+            "Looping",
+            new ExportSettings(
+                FileFormat.Gif,
+                new GifOptions(true),
+                Resize: null,
+                MetadataPolicy.StripAll,
+                ExportColorMode.ConvertToSRgb
+            )
+        );
+
+        vm.ApplyPreset(preset);
+
+        Assert.Equal(FileFormat.Gif, vm.Format);
+        Assert.True(Assert.IsType<GifOptionsViewModel>(vm.OptionsPane).Dither);
+        Assert.Equal(preset.Settings, vm.BuildSettings());
+    }
+
+    [Fact]
+    public async Task SavePresetAsync_Gif_RoundTripsThroughTheStore()
+    {
+        string path = TempStorePath();
+        string dir = Path.GetDirectoryName(path)!;
+        try
+        {
+            using var vm = Create(new ExportPresetStore(path));
+            vm.Format = FileFormat.Gif;
+            Assert.IsType<GifOptionsViewModel>(vm.OptionsPane).Dither = true;
+
+            await vm.SavePresetAsync("Dithered GIF");
+
+            var saved = Assert.Single(new ExportPresetStore(path).Load());
+            Assert.Equal(new GifOptions(true), saved.Settings.Options);
+            Assert.Equal(vm.BuildSettings(), saved.Settings);
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+                Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    // A preset stored while WebP was a placeholder row still loads and applies.
+    [Fact]
+    public void ApplyPreset_WithWebPOptions_StillWorks()
+    {
+        using var vm = Create();
+        var preset = new ExportPreset(
+            "Web",
+            new ExportSettings(
+                FileFormat.WebP,
+                new WebPOptions(true, 55),
+                Resize: null,
+                MetadataPolicy.StripAll,
+                ExportColorMode.ConvertToSRgb
+            )
+        );
+
+        vm.ApplyPreset(preset);
+
+        var pane = Assert.IsType<WebPOptionsViewModel>(vm.OptionsPane);
+        Assert.True(pane.Lossless);
+        Assert.Equal(55, pane.Quality);
+        Assert.Equal(preset.Settings, vm.BuildSettings());
+    }
 }

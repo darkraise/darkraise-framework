@@ -129,4 +129,35 @@ public sealed class CodecPluginRegistryTests
         Assert.NotNull(registry.PluginFor(FileFormat.OpenRaster));
         Assert.NotNull(registry.PluginFor(FileFormat.Plugin, "gi"));
     }
+
+    [Fact]
+    public void AWebPPlugin_EncodesOnlyWhenTheHostSuppliesAWebPEncoder_WhateverItAdvertises()
+    {
+        var advertising = new CodecRegistry([new Plugin(FileFormat.WebP, encode: true)]).All.Single(d =>
+            d.Format == FileFormat.WebP
+        );
+        var silentWithEncoder = new CodecRegistry([new Plugin(FileFormat.WebP)], null, webPEncoderAvailable: true).All.Single(d =>
+            d.Format == FileFormat.WebP
+        );
+
+        Assert.True(advertising.CanDecode);
+        Assert.False(advertising.CanEncode);
+        Assert.True(silentWithEncoder.CanDecode && silentWithEncoder.CanEncode);
+    }
+
+    [Fact]
+    public void AWebPEncoderWithNoWebPPlugin_AddsNoRow()
+    {
+        var registry = new CodecRegistry([], null, webPEncoderAvailable: true);
+
+        Assert.DoesNotContain(registry.All, d => d.Format == FileFormat.WebP);
+    }
+
+    [Fact]
+    public void ANonWebPPlugin_KeepsItsOwnEncodeFlag_WhateverTheWebPFlagSays()
+    {
+        var registry = new CodecRegistry([new Plugin(FileFormat.OpenRaster, encode: true)], null, webPEncoderAvailable: false);
+
+        Assert.True(registry.All.Single(d => d.Format == FileFormat.OpenRaster).CanEncode);
+    }
 }
