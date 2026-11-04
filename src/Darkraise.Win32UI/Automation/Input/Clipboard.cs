@@ -22,6 +22,10 @@ public static class Clipboard
         set => SetText(value);
     }
 
+    /// <summary>Sets the clipboard text and says whether it took: false when the clipboard stayed locked by another
+    /// process, in which case the old contents are untouched. <see cref="Text"/> discards that answer.</summary>
+    public static bool TrySetText(string text) => SetText(text);
+
     /// <summary>Clears the clipboard. Returns true on success.</summary>
     public static bool Clear()
     {
