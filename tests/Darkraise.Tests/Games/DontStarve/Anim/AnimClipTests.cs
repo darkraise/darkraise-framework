@@ -193,6 +193,14 @@ public sealed class AnimClipTests
         Assert.Null(AnimClip.Parse("\uD800"));
     }
 
+    [Theory]
+    [InlineData("{\"tag\":\"\\ud800\"}")]
+    [InlineData("{\"tag\":\"darkraise-dst-anim/1\",\"kind\":\"\\ud800\"}")]
+    public void Parse_ReturnsNullForAnEscapedLoneSurrogate(string text)
+    {
+        Assert.Null(AnimClip.Parse(text));
+    }
+
     [Fact]
     public void Paste_Elements_InsertsAtTheIndex_RewritesZ_AndAppendsOnlyTheNamesTheElementsUse()
     {

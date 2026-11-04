@@ -153,6 +153,11 @@ public static class AnimClip
         {
             return null;
         }
+        // Valid JSON can still hold an escaped lone surrogate, which GetString refuses with InvalidOperationException.
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
     }
 
     private static AnimClipPayload? ReadPayload(JsonElement root)
