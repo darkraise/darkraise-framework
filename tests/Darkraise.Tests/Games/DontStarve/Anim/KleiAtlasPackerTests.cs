@@ -157,6 +157,7 @@ public class KleiAtlasPackerTests
     }
 
     [Fact]
+    [Trait("Category", "Timing")]
     public void Place_LaysOut1200ImagesWithin300Ms()
     {
         var rnd = new Random(1200);
