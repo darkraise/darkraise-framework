@@ -350,7 +350,7 @@ public static class ThemeManager
         // Semantic hues are the fixed design-system.md §3.4 bases — independent of the active primary
         // accent, so Destructive stays red even when the primary is itself a red/rose/pink accent (the
         // window close button follows Destructive). Only the base is authored; hover/pressed derive off
-        // it and the on-color foreground resolves via the ColorHelper 2:1 / 0.42-luminance rule.
+        // it and the on-color foreground resolves via the ColorHelper 4.5:1 rule.
         var destructive = AccentColor.BuildColorSet(
             Theme == AppTheme.Dark ? new Color(0xF0, 0x56, 0x4A) : new Color(0xDC, 0x26, 0x26)
         );

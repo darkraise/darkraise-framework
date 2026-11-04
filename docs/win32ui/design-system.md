@@ -104,8 +104,8 @@ All structural borders are 1px. The only thicker strokes are the 2px active-tab 
 Each accent/semantic is a `ColorSet` with four stored members — **base**, **hover**, **pressed**, and
 **foreground-on-color** (the text/glyph color on a solid fill of the base). Hover and pressed are *derived* from the
 base, not authored: **hover = base lightened 8% in HSL lightness**, **pressed = base darkened 15%** (each clamped to
-`[0,1]`). The on-color foreground follows the fixed `ColorHelper` rule — pick the candidate that clears a **2:1 contrast floor**, switching to near-black once the base's relative luminance exceeds **0.42** — so white lands on mid/dark bases,
-near-black on bright bases such as amber. The **subtle** treatment (below) is a *derived recipe*, not a stored member.
+`[0,1]`). The on-color foreground follows the fixed `ColorHelper` rule — white wherever it clears WCAG AA's **4.5:1**, otherwise whichever of near-white and near-black contrasts more — so white lands on dark bases,
+near-black on mid and bright bases such as dark-theme blue or amber. The **subtle** treatment (below) is a *derived recipe*, not a stored member.
 
 | Token         | Meaning                     | Dark base | Light base | On-color text |
 |---------------|-----------------------------|-----------|------------|---------------|
