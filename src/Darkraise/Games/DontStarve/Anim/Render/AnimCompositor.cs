@@ -32,6 +32,8 @@ public static class AnimCompositor
         return BoundsOf(tris);
     }
 
+    public static AnimBoundsF BoundsF(AnimRenderInput input) => BoundsOfF(Prepare(input, misses: null, needPages: false));
+
     public static AnimRender Compose(AnimRenderInput input, CancellationToken ct)
     {
         var misses = new List<AnimMiss>();
@@ -188,6 +190,17 @@ public static class AnimCompositor
 
     private static AnimBounds BoundsOf(List<Tri> tris)
     {
+        var f = BoundsOfF(tris);
+        return new AnimBounds(
+            (int)MathF.Floor(f.Left),
+            (int)MathF.Floor(f.Top),
+            (int)MathF.Ceiling(f.Right),
+            (int)MathF.Ceiling(f.Bottom)
+        );
+    }
+
+    private static AnimBoundsF BoundsOfF(List<Tri> tris)
+    {
         if (tris.Count == 0)
             return default;
         float l = float.MaxValue,
@@ -201,7 +214,7 @@ public static class AnimCompositor
             t = Math.Min(t, Math.Min(x.Y0, Math.Min(x.Y1, x.Y2)));
             b = Math.Max(b, Math.Max(x.Y0, Math.Max(x.Y1, x.Y2)));
         }
-        return new AnimBounds((int)MathF.Floor(l), (int)MathF.Floor(t), (int)MathF.Ceiling(r), (int)MathF.Ceiling(b));
+        return new AnimBoundsF(l, t, r, b);
     }
 
     private static void Raster(Tri t, AnimBounds bounds, int w, int band0, int band1, float[] acc, int[]? pick, Rgba mod)
