@@ -19,6 +19,7 @@ public enum ResizeAxis
 [JsonDerivedType(typeof(PngOptions), "png")]
 [JsonDerivedType(typeof(TiffOptions), "tiff")]
 [JsonDerivedType(typeof(WebPOptions), "webp")]
+[JsonDerivedType(typeof(GifOptions), "gif")]
 public abstract record FormatOptions;
 
 public sealed record JpegOptions(int Quality, ChromaSubsampling Subsampling) : FormatOptions;
@@ -27,9 +28,11 @@ public sealed record PngOptions(PixelDepthOption Depth, bool Alpha) : FormatOpti
 
 public sealed record TiffOptions(TiffCompression Compression, PixelDepthOption Depth) : FormatOptions;
 
-// The codec itself lands in Stage 7 (doc 10 §Export pipeline); the option shape is reserved now so
-// presets and the export dialog can round-trip a WebP choice before ExportService can encode one.
+// The engine ships no WebP codec: the host supplies one through EngineOptions.WebPEncoder, and without
+// it ExportService refuses a WebP export.
 public sealed record WebPOptions(bool Lossless, int Quality) : FormatOptions;
+
+public sealed record GifOptions(bool Dither) : FormatOptions;
 
 // doc 08's resample-filter enum (Stage 4) — the same type Image Size uses, so export resize shares its
 // kernels and quality exactly.

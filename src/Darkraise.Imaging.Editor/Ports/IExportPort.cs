@@ -1,4 +1,6 @@
+using System.Collections.Immutable;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Dialogs;
 using Darkraise.Imaging.Formats.Export;
 
 namespace Darkraise.Imaging.Editor.Ports;
@@ -10,6 +12,9 @@ namespace Darkraise.Imaging.Editor.Ports;
 /// </summary>
 public interface IExportPort
 {
+    /// <summary>The export dialog's format rows, each enabled or disabled by what the engine can encode.</summary>
+    ImmutableArray<ExportFormatOption> Formats { get; }
+
     // Task<ExportResult>, not Task: the result carries the warnings for what the export could not
     // honour (metadata a destination container cannot hold). Declaring it as Task still COMPILES,
     // because Task<T> is a Task — which is exactly how the warnings were silently dropped.

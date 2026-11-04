@@ -27,7 +27,7 @@ public sealed partial class DocumentManager
     internal DocumentManager(EngineRuntime runtime)
     {
         _runtime = runtime;
-        Codecs = new Formats.CodecRegistry(runtime.CodecPlugins, runtime.SystemCodecs);
+        Codecs = new Formats.CodecRegistry(runtime.CodecPlugins, runtime.SystemCodecs, runtime.WebPEncoder is not null);
         PlacedSources = new Formats.PlacedSourceLoader(this);
     }
 

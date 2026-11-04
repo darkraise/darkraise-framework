@@ -52,7 +52,11 @@ public sealed class CodecRegistry
     public CodecRegistry(IEnumerable<IImageCodecPlugin> plugins)
         : this(plugins, null) { }
 
-    public CodecRegistry(IEnumerable<IImageCodecPlugin> plugins, IImageCodecBackend? systemCodecs)
+    public CodecRegistry(
+        IEnumerable<IImageCodecPlugin> plugins,
+        IImageCodecBackend? systemCodecs,
+        bool webPEncoderAvailable = false
+    )
     {
         ArgumentNullException.ThrowIfNull(plugins);
         var list = plugins.ToImmutableArray();
@@ -60,7 +64,7 @@ public sealed class CodecRegistry
         Validate(list, builtIn);
         _plugins = list;
         _systemCodecs = systemCodecs;
-        All = Compose(builtIn, list);
+        All = Compose(builtIn, list, webPEncoderAvailable);
     }
 
     // Static, so a rejected plug-in list is refused before any runtime resource exists.
@@ -107,10 +111,12 @@ public sealed class CodecRegistry
     }
 
     // Plug-in rows sit before PSD, where WebP sat while it was built in, so a build that registers
-    // WebP lists the same rows in the same order as before.
+    // WebP lists the same rows in the same order as before. A WebP plug-in only decodes: WebP encoding is
+    // the export service's, through the host's WebP encoder, so that alone decides the row's encode flag.
     private static ImmutableArray<CodecDescriptor> Compose(
         ImmutableArray<CodecDescriptor> builtIn,
-        ImmutableArray<IImageCodecPlugin> plugins
+        ImmutableArray<IImageCodecPlugin> plugins,
+        bool webPEncoderAvailable
     )
     {
         var rows = builtIn.ToBuilder();
@@ -123,7 +129,7 @@ public sealed class CodecRegistry
                 p.Format,
                 p.Extensions,
                 true,
-                p.AdvertisesEncode,
+                p.Format == FileFormat.WebP ? webPEncoderAvailable : p.AdvertisesEncode,
                 CodecSource.Plugin,
                 p.Format == FileFormat.Plugin ? p.FormatId : null
             ))
@@ -336,7 +342,14 @@ public sealed class CodecRegistry
             new(FileFormat.Png, [".png"], true, true, CodecSource.BuiltIn),
             SystemRow(FileFormat.Tiff, [".tif", ".tiff"], systemCodecs),
             new(FileFormat.Bmp, [".bmp"], true, false, CodecSource.BuiltIn), // decode only: nothing in the engine writes a BMP
-            SystemRow(FileFormat.Gif, [".gif"], systemCodecs), // animated GIF write is Stage 9
+            // Decode through the system codecs; encode always, through the engine's own GIF writer.
+            new(
+                FileFormat.Gif,
+                [".gif"],
+                systemCodecs?.DecodeFormats.Contains(FileFormat.Gif) ?? false,
+                true,
+                CodecSource.WicInbox
+            ),
             // Decode only — PsdWriter writes layered PSDs for exports that call it directly, but it is
             // not wired to this registry, so the row advertises no encode. Advertising the extension
             // claims every .psd, including the colour modes the decoder refuses; a named refusal a user
@@ -344,7 +357,7 @@ public sealed class CodecRegistry
             new(FileFormat.Psd, [".psd"], true, false, CodecSource.BuiltIn),
         ];
 
-    // JPEG, TIFF and GIF decode and encode only through the host's system codec backend, so a host without one
+    // JPEG and TIFF decode and encode only through the host's system codec backend, so a host without one
     // lists them as neither. The probe still recognises their bytes, so opening one is refused by name.
     private static CodecDescriptor SystemRow(
         FileFormat format,
