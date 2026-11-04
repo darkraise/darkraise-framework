@@ -217,6 +217,11 @@ public static class AnimCompositor
         return new AnimBoundsF(l, t, r, b);
     }
 
+    // The edge a→b from whichever endpoint sorts first by (y, then x): its origin, its vector and the sign that turns
+    // that edge function back into a→b's.
+    private static (float Ox, float Oy, float Dx, float Dy, float Sign) CanonicalEdge(float ax, float ay, float bx, float by) =>
+        ay < by || (ay == by && ax < bx) ? (ax, ay, bx - ax, by - ay, 1f) : (bx, by, ax - bx, ay - by, -1f);
+
     private static void Raster(Tri t, AnimBounds bounds, int w, int band0, int band1, float[] acc, int[]? pick, Rgba mod)
     {
         float x0 = t.X0 - bounds.Left,
@@ -256,9 +261,13 @@ public static class AnimCompositor
             sMin = sMax = (t.UMin + t.UMax) * pw / 2;
         if (rMin > rMax)
             rMin = rMax = (2 - t.VMin - t.VMax) * ph / 2;
-        // Edge functions with the top-left fill rule, so two triangles sharing an edge never both cover a pixel. The edge
-        // vectors, the tie rules and each row's term are hoisted out of the pixel loop, each float still computed from the
-        // same operands in the same order, so the coverage and the colours are bit-identical to a per-pixel evaluation.
+        // Edge functions with the top-left fill rule, so two triangles sharing an edge never both cover a pixel. Each edge
+        // is evaluated from its endpoints in a canonical order and its sign restored after, so the two triangles of a
+        // shared edge compute bit-identical magnitudes with opposite signs: evaluated from their own corners, float
+        // rounding could leave both slightly positive on a pixel centre lying on the edge. The tie rules keep the
+        // triangle's own direction. The edge vectors, the tie rules and each row's term are hoisted out of the pixel loop,
+        // each float still computed from the same operands in the same order, so the coverage and the colours are
+        // bit-identical to a per-pixel evaluation.
         float ex0 = x2 - x1,
             ey0 = y2 - y1,
             ex1 = x0 - x2,
@@ -268,6 +277,9 @@ public static class AnimCompositor
         bool tie0 = ey0 > 0 || (ey0 == 0 && ex0 < 0),
             tie1 = ey1 > 0 || (ey1 == 0 && ex1 < 0),
             tie2 = ey2 > 0 || (ey2 == 0 && ex2 < 0);
+        var (ox0, oy0, dx0, dy0, s0) = CanonicalEdge(x1, y1, x2, y2);
+        var (ox1, oy1, dx1, dy1, s1) = CanonicalEdge(x2, y2, x0, y0);
+        var (ox2, oy2, dx2, dy2, s2) = CanonicalEdge(x0, y0, x1, y1);
         // The bilinear sample, the clamps and the mins are written out in the loop and the page and the modulation read
         // once: the same float operations on the same operands in the same order as Sample, Math.Clamp and Math.Min, so
         // every pixel is bit-identical, without a call per covered pixel where the JIT does not inline (a Debug build).
@@ -285,30 +297,30 @@ public static class AnimCompositor
         for (int py = minY; py <= maxY; py++)
         {
             float cy = py + 0.5f;
-            float row0 = ex0 * (cy - y1),
-                row1 = ex1 * (cy - y2),
-                row2 = ex2 * (cy - y0);
+            float row0 = dx0 * (cy - oy0),
+                row1 = dx1 * (cy - oy1),
+                row2 = dx2 * (cy - oy2);
             // Rounding keeps each edge term monotonic in px, so a row's covered pixels are one run and the first miss
             // after it ends the row.
             bool inRun = false;
             for (int px = minX; px <= maxX; px++)
             {
                 float cx = px + 0.5f;
-                float w0 = row0 - ey0 * (cx - x1);
+                float w0 = s0 * (row0 - dy0 * (cx - ox0));
                 if (!(w0 > 0 || (w0 == 0 && tie0)))
                 {
                     if (inRun)
                         break;
                     continue;
                 }
-                float w1 = row1 - ey1 * (cx - x2);
+                float w1 = s1 * (row1 - dy1 * (cx - ox1));
                 if (!(w1 > 0 || (w1 == 0 && tie1)))
                 {
                     if (inRun)
                         break;
                     continue;
                 }
-                float w2 = row2 - ey2 * (cx - x0);
+                float w2 = s2 * (row2 - dy2 * (cx - ox2));
                 if (!(w2 > 0 || (w2 == 0 && tie2)))
                 {
                     if (inRun)
