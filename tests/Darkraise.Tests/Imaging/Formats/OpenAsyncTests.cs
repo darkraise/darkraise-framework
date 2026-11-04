@@ -259,7 +259,7 @@ public sealed class OpenAsyncTests
 
         var psd = Single(codecs, FileFormat.Psd);
         Assert.True(psd.CanDecode);
-        Assert.False(psd.CanEncode); // there is no PSD writer anywhere in this build
+        Assert.False(psd.CanEncode); // PsdWriter exists but is not wired to the registry
         Assert.Equal(CodecSource.BuiltIn, psd.Source);
         Assert.Contains(".psd", psd.Extensions);
 

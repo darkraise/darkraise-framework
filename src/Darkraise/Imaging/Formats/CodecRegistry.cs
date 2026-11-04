@@ -337,9 +337,10 @@ public sealed class CodecRegistry
             SystemRow(FileFormat.Tiff, [".tif", ".tiff"], systemCodecs),
             new(FileFormat.Bmp, [".bmp"], true, false, CodecSource.BuiltIn), // decode only: nothing in the engine writes a BMP
             SystemRow(FileFormat.Gif, [".gif"], systemCodecs), // animated GIF write is Stage 9
-            // Decode only — nothing in this build writes a PSD. Advertising the extension claims every
-            // .psd, including the colour modes the decoder refuses; a named refusal a user can act on
-            // beats a drop the shell silently ignores.
+            // Decode only — PsdWriter writes layered PSDs for exports that call it directly, but it is
+            // not wired to this registry, so the row advertises no encode. Advertising the extension
+            // claims every .psd, including the colour modes the decoder refuses; a named refusal a user
+            // can act on beats a drop the shell silently ignores.
             new(FileFormat.Psd, [".psd"], true, false, CodecSource.BuiltIn),
         ];
 
