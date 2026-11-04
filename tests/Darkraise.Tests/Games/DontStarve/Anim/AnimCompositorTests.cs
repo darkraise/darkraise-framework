@@ -340,6 +340,41 @@ public sealed class AnimCompositorTests
     }
 
     [Fact]
+    public void Triangles_sharing_a_quad_diagonal_never_both_cover_a_pixel()
+    {
+        // A pixel blended by both triangles of the quad shows alpha 100 + 100 · 155 / 255 ≈ 161 instead of 100.
+        var (build, symbol) = Quad("glass", 24, 24);
+        var src = new Source(
+            new() { [symbol.NameHash] = new ResolvedSymbol(build, symbol, new Pages(Solid(50, 0, 0, 100)), "g") }
+        );
+        var random = new Random(20261105);
+        float Tenths(int range) => random.Next(-range, range + 1) / 10f;
+
+        for (int i = 0; i < 200; i++)
+        {
+            float a,
+                b,
+                c,
+                d;
+            do (a, b, c, d) = (Tenths(20), Tenths(20), Tenths(20), Tenths(20));
+            while (MathF.Abs(a * d - b * c) < 0.2f);
+            float tx = Tenths(100) + 0.05f,
+                ty = Tenths(100) + 0.05f;
+            var r = AnimCompositor.Compose(
+                new AnimRenderInput
+                {
+                    Animation = OneFrame(new AnimElement(symbol.NameHash, 0, KleiHash.Of("layer"), a, b, c, d, tx, ty, 0)),
+                    Symbols = src,
+                    Scale = 1,
+                },
+                default
+            );
+            for (int p = 3; p < r.Bgra.Length; p += 4)
+                Assert.True(r.Bgra[p] <= 101, $"matrix {i} ({a}, {b}, {c}, {d}, {tx}, {ty}) pixel {p / 4}: alpha {r.Bgra[p]}");
+        }
+    }
+
+    [Fact]
     public void Empty_frame_composes_to_empty()
     {
         var r = AnimCompositor.Compose(
