@@ -2,7 +2,14 @@ namespace Darkraise.Games.DontStarve.Anim;
 
 public static class AnimBinary
 {
-    public static AnimFile Read(byte[] data)
+    public static AnimFile Read(byte[] data) => Read(data, keepFrames: true);
+
+    /// <summary>Reads and checks the whole file as <see cref="Read(byte[])"/> does, refusing the same input with the same
+    /// message and noting the same diagnostics, but keeps no frame: every animation's Frames is empty. For a reader that
+    /// needs only the animations' names, facings and banks and the name table.</summary>
+    public static AnimFile ReadWithoutFrames(byte[] data) => Read(data, keepFrames: false);
+
+    private static AnimFile Read(byte[] data, bool keepFrames)
     {
         var r = new KleiReader(data);
         r.Magic("ANIM");
@@ -12,6 +19,9 @@ public static class AnimBinary
         uint storedElements = r.U32("element total"),
             storedFrames = r.U32("frame total"),
             storedEvents = r.U32("event total");
+        uint e = 0,
+            f2 = 0,
+            ev = 0;
         var file = new AnimFile { Version = version };
         int animations = r.Count("animation", 17);
         for (int i = 0; i < animations; i++)
@@ -26,33 +36,47 @@ public static class AnimBinary
             int frames = r.Count("frame", 24);
             for (int j = 0; j < frames; j++)
             {
-                var f = new AnimFrame
-                {
-                    X = r.F32("frame x"),
-                    Y = r.F32("frame y"),
-                    Width = r.F32("frame width"),
-                    Height = r.F32("frame height"),
-                };
+                float x = r.F32("frame x"),
+                    y = r.F32("frame y"),
+                    width = r.F32("frame width"),
+                    height = r.F32("frame height");
+                var f = keepFrames
+                    ? new AnimFrame
+                    {
+                        X = x,
+                        Y = y,
+                        Width = width,
+                        Height = height,
+                    }
+                    : null;
                 int events = r.Count("event", 4);
                 for (int k = 0; k < events; k++)
-                    f.Events.Add(r.U32("event hash"));
+                {
+                    uint hash = r.U32("event hash");
+                    f?.Events.Add(hash);
+                }
                 int elements = r.Count("element", 40);
                 for (int k = 0; k < elements; k++)
-                    f.Elements.Add(
-                        new AnimElement(
-                            r.U32("symbol hash"),
-                            r.U32("symbol frame"),
-                            r.U32("layer hash"),
-                            r.F32("a"),
-                            r.F32("b"),
-                            r.F32("c"),
-                            r.F32("d"),
-                            r.F32("tx"),
-                            r.F32("ty"),
-                            r.F32("z")
-                        )
+                {
+                    var element = new AnimElement(
+                        r.U32("symbol hash"),
+                        r.U32("symbol frame"),
+                        r.U32("layer hash"),
+                        r.F32("a"),
+                        r.F32("b"),
+                        r.F32("c"),
+                        r.F32("d"),
+                        r.F32("tx"),
+                        r.F32("ty"),
+                        r.F32("z")
                     );
-                a.Frames.Add(f);
+                    f?.Elements.Add(element);
+                }
+                f2++;
+                e += (uint)elements;
+                ev += (uint)events;
+                if (f is not null)
+                    a.Frames.Add(f);
             }
             file.Animations.Add(a);
         }
@@ -60,7 +84,6 @@ public static class AnimBinary
         for (int i = 0; i < names; i++)
             file.Names.AddRaw(r.U32("name hash"), r.Str("name"));
         r.End();
-        var (e, f2, ev) = Totals(file);
         if (e != storedElements || f2 != storedFrames || ev != storedEvents)
             file.Diagnostics.Add(
                 $"stored totals {storedElements}/{storedFrames}/{storedEvents} differ from counted {e}/{f2}/{ev}"
