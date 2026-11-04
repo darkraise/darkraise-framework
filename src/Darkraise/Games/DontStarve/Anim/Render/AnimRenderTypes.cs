@@ -39,6 +39,11 @@ public readonly record struct AnimBounds(int Left, int Top, int Right, int Botto
         : new(Math.Min(Left, o.Left), Math.Min(Top, o.Top), Math.Max(Right, o.Right), Math.Max(Bottom, o.Bottom));
 }
 
+public readonly record struct AnimBoundsF(float Left, float Top, float Right, float Bottom)
+{
+    public bool IsEmpty => Right <= Left || Bottom <= Top;
+}
+
 public sealed class AnimRenderInput
 {
     public required Animation Animation { get; init; }

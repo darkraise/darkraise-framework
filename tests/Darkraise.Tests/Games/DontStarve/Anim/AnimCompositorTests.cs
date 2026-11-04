@@ -271,6 +271,45 @@ public sealed class AnimCompositorTests
     }
 
     [Fact]
+    public void BoundsF_is_the_unrounded_extent_of_the_same_triangles_and_honours_hide_sets()
+    {
+        var src = Two(out _, out _);
+        AnimRenderInput Input(
+            float scale,
+            string symbol = "red",
+            string layer = "front",
+            uint[]? hiddenSymbols = null,
+            uint[]? hiddenLayers = null
+        ) =>
+            new()
+            {
+                Animation = OneFrame(Element(symbol, tx: 10.3f, ty: -6.6f, layer: layer)),
+                Symbols = src,
+                Scale = scale,
+                HiddenSymbols = new HashSet<uint>(hiddenSymbols ?? []),
+                HiddenLayers = new HashSet<uint>(hiddenLayers ?? []),
+            };
+        static void Near(float expected, float actual) =>
+            Assert.True(MathF.Abs(expected - actual) <= 1e-3f, $"expected {expected}, got {actual}");
+
+        var f = AnimCompositor.BoundsF(Input(1));
+        Near(8.3f, f.Left);
+        Near(-8.6f, f.Top);
+        Near(12.3f, f.Right);
+        Near(-4.6f, f.Bottom);
+        Assert.False(f.IsEmpty);
+        Assert.Equal(new AnimBounds(8, -9, 13, -4), AnimCompositor.Bounds(Input(1)));
+
+        var doubled = AnimCompositor.BoundsF(Input(2));
+        Near(16.6f, doubled.Left);
+        Near(24.6f, doubled.Right);
+
+        Assert.True(AnimCompositor.BoundsF(Input(1, hiddenSymbols: [KleiHash.Of("red")])).IsEmpty);
+        Assert.True(AnimCompositor.BoundsF(Input(1, hiddenLayers: [KleiHash.Of("front")])).IsEmpty);
+        Assert.True(AnimCompositor.BoundsF(Input(1, symbol: "nope")).IsEmpty);
+    }
+
+    [Fact]
     public void Banded_output_equals_single_threaded()
     {
         var src = Two(out _, out _);
