@@ -94,7 +94,19 @@ public static class AnimCompositor
         };
     }
 
-    private static byte ToByte(float v) => (byte)Math.Clamp((int)MathF.Round(v * 255f), 0, 255);
+    // (byte)Math.Clamp((int)MathF.Round(v * 255f), 0, 255) without a call per channel: a NaN casts to 0, and below 255 the
+    // fraction x - (int)x is exact, so rounding half to even matches MathF.Round (compared on every float bit pattern).
+    private static byte ToByte(float v)
+    {
+        float x = v * 255f;
+        if (!(x > 0f))
+            return 0;
+        if (x >= 255f)
+            return 255;
+        int i = (int)x;
+        float f = x - i;
+        return (byte)(f > 0.5f || (f == 0.5f && (i & 1) != 0) ? i + 1 : i);
+    }
 
     private static List<Tri> Prepare(AnimRenderInput input, List<AnimMiss>? misses, bool needPages)
     {
@@ -243,75 +255,128 @@ public static class AnimCompositor
         bool tie0 = ey0 > 0 || (ey0 == 0 && ex0 < 0),
             tie1 = ey1 > 0 || (ey1 == 0 && ex1 < 0),
             tie2 = ey2 > 0 || (ey2 == 0 && ex2 < 0);
+        // The bilinear sample, the clamps and the mins are written out in the loop and the page and the modulation read
+        // once: the same float operations on the same operands in the same order as Sample, Math.Clamp and Math.Min, so
+        // every pixel is bit-identical, without a call per covered pixel where the JIT does not inline (a Debug build).
+        byte[] texels = page.Rgba;
+        int wMax = page.Width - 1,
+            hMax = page.Height - 1,
+            stride = page.Width * 4,
+            element = t.Element + 1;
+        bool noTexels = wMax < 0 || hMax < 0;
+        float modR = mod.R,
+            modG = mod.G,
+            modB = mod.B,
+            modA = mod.A;
+        const float n = 1f / 255f;
         for (int py = minY; py <= maxY; py++)
         {
             float cy = py + 0.5f;
             float row0 = ex0 * (cy - y1),
                 row1 = ex1 * (cy - y2),
                 row2 = ex2 * (cy - y0);
+            // Rounding keeps each edge term monotonic in px, so a row's covered pixels are one run and the first miss
+            // after it ends the row.
+            bool inRun = false;
             for (int px = minX; px <= maxX; px++)
             {
                 float cx = px + 0.5f;
                 float w0 = row0 - ey0 * (cx - x1);
                 if (!(w0 > 0 || (w0 == 0 && tie0)))
+                {
+                    if (inRun)
+                        break;
                     continue;
+                }
                 float w1 = row1 - ey1 * (cx - x2);
                 if (!(w1 > 0 || (w1 == 0 && tie1)))
+                {
+                    if (inRun)
+                        break;
                     continue;
+                }
                 float w2 = row2 - ey2 * (cx - x0);
                 if (!(w2 > 0 || (w2 == 0 && tie2)))
+                {
+                    if (inRun)
+                        break;
                     continue;
+                }
+                inRun = true;
                 float b0 = w0 / area,
                     b1 = w1 / area,
                     b2 = w2 / area;
                 float u = b0 * u0 + b1 * u1 + b2 * u2;
                 float v = b0 * v0 + b1 * v1 + b2 * v2;
-                float sx = Math.Clamp(u * pw, sMin, sMax) - 0.5f;
-                float sy = Math.Clamp((1 - v) * ph, rMin, rMax) - 0.5f;
-                Sample(page, sx, sy, out float r, out float g, out float b, out float a);
-                r = Math.Min(r, a) * mod.R * mod.A;
-                g = Math.Min(g, a) * mod.G * mod.A;
-                b = Math.Min(b, a) * mod.B * mod.A;
-                a *= mod.A;
-                if (a <= 0)
+                // The clamp bounds are ordered (fixed above), so Math.Clamp would not throw, and a NaN passes through.
+                float su = u * pw,
+                    sv = (1 - v) * ph;
+                float sx =
+                    (
+                        su < sMin ? sMin
+                        : su > sMax ? sMax
+                        : su
+                    ) - 0.5f;
+                float sy =
+                    (
+                        sv < rMin ? rMin
+                        : sv > rMax ? rMax
+                        : sv
+                    ) - 0.5f;
+                // (int)MathF.Floor: the truncation, one less below a negative fraction; a saturated int.MinValue stays.
+                int tx = (int)sx,
+                    ty = (int)sy;
+                if (sx < tx && tx != int.MinValue)
+                    tx--;
+                if (sy < ty && ty != int.MinValue)
+                    ty--;
+                // A page without texels gives Math.Clamp crossed bounds, so the first covered pixel throws as it did.
+                if (noTexels)
+                    _ = Math.Clamp(tx, 0, wMax) + Math.Clamp(ty, 0, hMax);
+                float fx = sx - tx,
+                    fy = sy - ty;
+                int xa = tx < 0 ? 0
+                    : tx > wMax ? wMax
+                    : tx,
+                    xb = tx + 1 < 0 ? 0
+                    : tx + 1 > wMax ? wMax
+                    : tx + 1;
+                int ya = ty < 0 ? 0
+                    : ty > hMax ? hMax
+                    : ty,
+                    yb = ty + 1 < 0 ? 0
+                    : ty + 1 > hMax ? hMax
+                    : ty + 1;
+                int i00 = ya * stride + xa * 4,
+                    i10 = ya * stride + xb * 4,
+                    i01 = yb * stride + xa * 4,
+                    i11 = yb * stride + xb * 4;
+                float w00 = (1 - fx) * (1 - fy),
+                    w10 = fx * (1 - fy),
+                    w01 = (1 - fx) * fy,
+                    w11 = fx * fy;
+                float a = (texels[i00 + 3] * w00 + texels[i10 + 3] * w10 + texels[i01 + 3] * w01 + texels[i11 + 3] * w11) * n;
+                // The alpha alone decides whether the pixel blends, so the colour is sampled only for one that does.
+                float blendA = a * modA;
+                if (blendA <= 0)
                     continue;
+                float r = (texels[i00] * w00 + texels[i10] * w10 + texels[i01] * w01 + texels[i11] * w11) * n;
+                float g = (texels[i00 + 1] * w00 + texels[i10 + 1] * w10 + texels[i01 + 1] * w01 + texels[i11 + 1] * w11) * n;
+                float b = (texels[i00 + 2] * w00 + texels[i10 + 2] * w10 + texels[i01 + 2] * w01 + texels[i11 + 2] * w11) * n;
+                // As Math.Min: the channels share the weights, so r and a are NaN together or not at all, and none is -0.
+                r = (r < a ? r : a) * modR * modA;
+                g = (g < a ? g : a) * modG * modA;
+                b = (b < a ? b : a) * modB * modA;
                 int p = py * w + px,
                     i = p * 4;
-                float k = 1 - a;
+                float k = 1 - blendA;
                 acc[i] = r + acc[i] * k;
                 acc[i + 1] = g + acc[i + 1] * k;
                 acc[i + 2] = b + acc[i + 2] * k;
-                acc[i + 3] = a + acc[i + 3] * k;
+                acc[i + 3] = blendA + acc[i + 3] * k;
                 if (pick is not null)
-                    pick[p] = t.Element + 1;
+                    pick[p] = element;
             }
         }
-    }
-
-    private static void Sample(KtexLevel page, float x, float y, out float r, out float g, out float b, out float a)
-    {
-        int x0 = (int)MathF.Floor(x),
-            y0 = (int)MathF.Floor(y);
-        float fx = x - x0,
-            fy = y - y0;
-        int xa = Math.Clamp(x0, 0, page.Width - 1),
-            xb = Math.Clamp(x0 + 1, 0, page.Width - 1);
-        int ya = Math.Clamp(y0, 0, page.Height - 1),
-            yb = Math.Clamp(y0 + 1, 0, page.Height - 1);
-        var px = page.Rgba;
-        int stride = page.Width * 4;
-        int i00 = ya * stride + xa * 4,
-            i10 = ya * stride + xb * 4,
-            i01 = yb * stride + xa * 4,
-            i11 = yb * stride + xb * 4;
-        float w00 = (1 - fx) * (1 - fy),
-            w10 = fx * (1 - fy),
-            w01 = (1 - fx) * fy,
-            w11 = fx * fy;
-        const float n = 1f / 255f;
-        r = (px[i00] * w00 + px[i10] * w10 + px[i01] * w01 + px[i11] * w11) * n;
-        g = (px[i00 + 1] * w00 + px[i10 + 1] * w10 + px[i01 + 1] * w01 + px[i11 + 1] * w11) * n;
-        b = (px[i00 + 2] * w00 + px[i10 + 2] * w10 + px[i01 + 2] * w01 + px[i11 + 2] * w11) * n;
-        a = (px[i00 + 3] * w00 + px[i10 + 3] * w10 + px[i01 + 3] * w01 + px[i11 + 3] * w11) * n;
     }
 }
