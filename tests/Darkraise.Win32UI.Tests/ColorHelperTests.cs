@@ -19,35 +19,55 @@ public class ColorHelperTests
         Assert.True(fg.R < 50);
     }
 
-    // White stays the foreground whenever it clears the tuned 2:1 floor (user decision
-    // 2026-07-03: web-template look wins over strict WCAG here) — pure ratio maximization
-    // would flip Blue/Red/Violet to near-black, which reads as black text on an accent fill.
+    // White stays the foreground only while it clears WCAG AA (4.5:1); otherwise the better of
+    // white and near-black wins (owner ruling 2026-11-04, superseding the 2026-07-03 2:1 floor).
     [Theory]
-    [InlineData(AccentPreset.Blue)]
-    [InlineData(AccentPreset.Red)]
-    [InlineData(AccentPreset.Violet)]
-    [InlineData(AccentPreset.Emerald)]
-    [InlineData(AccentPreset.Sky)]
-    [InlineData(AccentPreset.Orange)]
-    // Green sits just under the luminance ceiling — it must stay white so only Amber flips.
-    [InlineData(AccentPreset.Green)]
-    public void GetContrastForeground_MidLuminanceAccents_KeepLightForeground(AccentPreset preset)
+    [InlineData(AccentPreset.Blue, 500)]
+    [InlineData(AccentPreset.Red, 500)]
+    [InlineData(AccentPreset.Violet, 500)]
+    [InlineData(AccentPreset.Emerald, 500)]
+    [InlineData(AccentPreset.Sky, 500)]
+    [InlineData(AccentPreset.Orange, 500)]
+    [InlineData(AccentPreset.Green, 500)]
+    [InlineData(AccentPreset.Yellow, 500)]
+    [InlineData(AccentPreset.Lime, 500)]
+    [InlineData(AccentPreset.Amber, 500)]
+    [InlineData(AccentPreset.Blue, 600)]
+    [InlineData(AccentPreset.Red, 600)]
+    [InlineData(AccentPreset.Violet, 600)]
+    [InlineData(AccentPreset.Emerald, 600)]
+    [InlineData(AccentPreset.Sky, 600)]
+    [InlineData(AccentPreset.Orange, 600)]
+    [InlineData(AccentPreset.Green, 600)]
+    public void GetContrastForeground_PicksWhiteOnlyWhenItClearsAa(AccentPreset preset, int shade)
     {
-        var fg = ColorHelper.GetContrastForeground(AccentPalette.Shade(preset, 500));
-        Assert.True(fg.R > 200, $"{preset}-500 should get the light foreground, got {fg}");
+        var fill = AccentPalette.Shade(preset, shade);
+        var fg = ColorHelper.GetContrastForeground(fill);
+        var ratio = ColorHelper.GetContrastRatio(ColorHelper.GetLuminance(fill), ColorHelper.GetLuminance(fg));
+        var whiteRatio = ColorHelper.GetContrastRatio(
+            ColorHelper.GetLuminance(fill),
+            ColorHelper.GetLuminance(new Color(250, 250, 250))
+        );
+        if (whiteRatio >= 4.5)
+            Assert.True(fg.R > 200, $"{preset}-{shade} white clears 4.5:1 but got {fg}");
+        else
+            Assert.True(ratio >= whiteRatio, $"{preset}-{shade} should take the better foreground, got {fg}");
     }
 
-    // Very luminous accents take the dark foreground — either white drops under 2:1
-    // (Yellow/Lime), or it clears the floor yet still reads as illegibly low-contrast
-    // near-white text (Amber). The 2026-07-02 review's illegible-white-checkmark cases.
-    [Theory]
-    [InlineData(AccentPreset.Yellow)]
-    [InlineData(AccentPreset.Lime)]
-    [InlineData(AccentPreset.Amber)]
-    public void GetContrastForeground_BrightAccents_TakeDarkForeground(AccentPreset preset)
+    // The DST modder's accents: Blue-500 in the dark theme (white is 3.64:1) takes the dark label,
+    // Blue-600 in the light theme (white is 5.17:1) keeps white.
+    [Fact]
+    public void GetContrastForeground_Blue500_TakesDarkForeground()
     {
-        var fg = ColorHelper.GetContrastForeground(AccentPalette.Shade(preset, 500));
-        Assert.True(fg.R < 50, $"{preset}-500 should get the dark foreground, got {fg}");
+        var fg = ColorHelper.GetContrastForeground(new Color(60, 131, 246));
+        Assert.True(fg.R < 50, $"got {fg}");
+    }
+
+    [Fact]
+    public void GetContrastForeground_Blue600_KeepsLightForeground()
+    {
+        var fg = ColorHelper.GetContrastForeground(new Color(36, 99, 235));
+        Assert.True(fg.R > 200, $"got {fg}");
     }
 
     [Fact]
