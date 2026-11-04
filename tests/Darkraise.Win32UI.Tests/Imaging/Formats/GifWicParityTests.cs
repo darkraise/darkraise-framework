@@ -1,0 +1,74 @@
+using Darkraise.Imaging.Formats;
+using Darkraise.Imaging.Formats.Gif;
+using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Testing;
+using Darkraise.Win32UI.Imaging;
+using Xunit;
+
+namespace Darkraise.Imaging.Tests.Windows;
+
+[Trait("Category", "Windows")]
+public sealed class GifWicParityTests
+{
+    private static (byte B, byte G, byte R, byte A) Pixel(int x, int y, int seed)
+    {
+        int k = ((x * 3) + (y * 5) + (seed * 11)) % 200;
+        byte alpha =
+            (x + y + seed) % 7 == 0 ? (byte)0
+            : (x * y) % 11 == 0 ? (byte)127
+            : (byte)255;
+        return ((byte)k, (byte)(255 - k), (byte)(k * 7), alpha);
+    }
+
+    private static byte[] Frame(SizeI size, int seed)
+    {
+        var bytes = new byte[size.Width * size.Height * 4];
+        for (int y = 0; y < size.Height; y++)
+        {
+            for (int x = 0; x < size.Width; x++)
+            {
+                var (b, g, r, a) = Pixel(x, y, seed);
+                int o = ((y * size.Width) + x) * 4;
+                bytes[o] = b;
+                bytes[o + 1] = g;
+                bytes[o + 2] = r;
+                bytes[o + 3] = a;
+            }
+        }
+        return bytes;
+    }
+
+    [Fact]
+    public void WicDecodes_TheWritersGif_ToTheSameFrameCount_Size_AndFirstFramePixels()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "WIC exists only on Windows");
+        var size = new SizeI(37, 23);
+        byte[][] frames = [Frame(size, 0), Frame(size, 1), Frame(size, 2)];
+        using var ms = new MemoryStream();
+        using (var writer = new GifAnimationWriter(ms, size, GifLoop.Forever, dither: false))
+        {
+            foreach (byte[] frame in frames)
+                writer.AddFrame(frame, 4);
+            writer.Finish();
+        }
+
+        using var codecs = new WindowsImageCodecs();
+        var sink = new MemoryRasterSink();
+        var result = codecs.Decode(ms.ToArray(), FileFormat.Gif, sink, CancellationToken.None);
+
+        Assert.Equal(3, result.FrameCount);
+        Assert.Equal(size, sink.Size);
+        for (int y = 0; y < size.Height; y++)
+        {
+            for (int x = 0; x < size.Width; x++)
+            {
+                var (b, g, r, a) = Pixel(x, y, 0);
+                byte[] decoded = sink.Pixel8At(x, y);
+                if (a >= 128)
+                    Assert.Equal(new byte[] { b, g, r, 255 }, decoded);
+                else
+                    Assert.Equal(0, decoded[3]);
+            }
+        }
+    }
+}
