@@ -606,10 +606,16 @@ public sealed class ExportAsViewModelTests
     public async Task Estimate_ForGif_RunsLikeAnySupportedFormat()
     {
         var port = new FakeExportPort();
-        using var vm = Create(port);
+        var gate = new TaskCompletionSource();
+        using var vm = Create(port, debounceGate: gate);
         vm.Format = FileFormat.Gif;
 
-        await vm.RequestEstimate();
+        // The Format setter already requested an estimate; holding the debounce gate lets this
+        // request supersede it, so exactly one call reaches the engine.
+        var last = vm.RequestEstimate();
+        gate.SetResult();
+        Assert.Null(await Record.ExceptionAsync(() => last));
+        Assert.Equal(TaskStatus.RanToCompletion, last.Status);
 
         var call = Assert.Single(port.Estimates);
         Assert.Equal(new GifOptions(false), call.Settings.Options);
