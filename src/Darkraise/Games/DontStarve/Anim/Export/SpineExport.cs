@@ -48,7 +48,8 @@ public static class SpineExport
         IReadOnlyList<Animation> variants,
         string jsonName,
         IExportSink sink,
-        CancellationToken ct
+        CancellationToken ct,
+        Action<int>? frameDone = null
     )
     {
         ArgumentNullException.ThrowIfNull(scene);
@@ -62,6 +63,7 @@ public static class SpineExport
         var tracks = new SpineTracks(scene);
         var frames = new List<Shown[][]>(variants.Count);
         int misses = 0;
+        int done = 0;
         foreach (var v in variants)
         {
             var perFrame = new Shown[v.Frames.Count][];
@@ -94,6 +96,7 @@ public static class SpineExport
                 }
                 misses = Math.Max(misses, frameMisses);
                 perFrame[f] = [.. shown];
+                frameDone?.Invoke(++done);
             }
             frames.Add(perFrame);
         }

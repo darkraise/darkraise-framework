@@ -657,6 +657,20 @@ public sealed class SpineExportTests(ITestOutputHelper output)
         Assert.Equal("head-0", state.Attachments["head_top_0"]);
     }
 
+    [Fact]
+    public void Write_ReportsTheRunningFrameCountAcrossEveryVariant_InOrder()
+    {
+        var fx = new Fixture();
+        var mix = Fixture.Mix();
+        var one = Fixture.Anim("one", AnimFacing.Down, AnimEditingKit.Frame(0, AnimEditingKit.El("head", 1, 2, "top")));
+        var seen = new List<int>();
+
+        SpineExport.Write(fx.Scene(), [mix, one], "out.json", new MemoryExportSink(), CancellationToken.None, seen.Add);
+
+        int sum = mix.Frames.Count + one.Frames.Count;
+        Assert.Equal(Enumerable.Range(1, sum), seen);
+    }
+
     private static double LatestTime(JsonElement e) =>
         e.ValueKind switch
         {
