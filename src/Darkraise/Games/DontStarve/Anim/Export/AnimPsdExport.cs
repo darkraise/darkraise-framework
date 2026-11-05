@@ -12,8 +12,20 @@ public static class AnimPsdExport
         int frame,
         AnimExportSize size,
         CancellationToken ct
+    ) => Build(scene, v, frame, size, ct, out _);
+
+    /// <summary>As <see cref="Build(AnimExportScene, Animation, int, AnimExportSize, CancellationToken)"/>;
+    /// <paramref name="misses"/> is the number of elements the merged image could not draw.</summary>
+    public static (PsdDocument? Doc, string? Refusal) Build(
+        AnimExportScene scene,
+        Animation v,
+        int frame,
+        AnimExportSize size,
+        CancellationToken ct,
+        out int misses
     )
     {
+        misses = 0;
         ArgumentNullException.ThrowIfNull(scene);
         ArgumentNullException.ThrowIfNull(v);
         if (frame < 0 || frame >= v.Frames.Count)
@@ -26,7 +38,9 @@ public static class AnimPsdExport
         if (plan is null)
             return (null, refusal);
 
-        var merged = AnimExportRenderer.Frames(scene, whole, [0], plan, null, ct).Single().BgraStraight;
+        var rendered = AnimExportRenderer.Frames(scene, whole, [0], plan, null, ct).Single();
+        var merged = rendered.BgraStraight;
+        misses = rendered.Misses;
 
         var layers = new List<(uint LayerHash, PsdLayer Layer)>();
         foreach (var element in source.Elements)

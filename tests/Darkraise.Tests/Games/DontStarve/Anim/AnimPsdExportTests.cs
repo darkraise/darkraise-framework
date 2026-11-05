@@ -225,6 +225,27 @@ public sealed class AnimPsdExportTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Build_CountsTheElementsWhoseSymbolIsNotLoaded()
+    {
+        var anim = Anim(El("red", "fx", 0, 0), El("nope", "body", 0, 0), El("gone", "body", 3, 0), El("red", "fx", 6, 0));
+
+        var (doc, refusal) = AnimPsdExport.Build(
+            NewScene(),
+            anim,
+            0,
+            new AnimExportSize(1, null),
+            CancellationToken.None,
+            out int misses
+        );
+        AnimPsdExport.Build(NewScene(), Interleaved(), 0, new AnimExportSize(1, null), CancellationToken.None, out int none);
+
+        Assert.Null(refusal);
+        Assert.NotNull(doc);
+        Assert.Equal(2, misses);
+        Assert.Equal(0, none);
+    }
+
+    [Fact]
     public void Build_AFrameThatDrawsNothing_IsRefused()
     {
         var scene = NewScene();
