@@ -382,6 +382,35 @@ public sealed class AnimExportTests
     }
 
     [Fact]
+    public void FrameCropped_EqualsTheFullFrameCroppedToItsBounds()
+    {
+        var (_, scene) = NewScene();
+        var sheared = El("red", 3.3f, -1.7f) with { A = 1f, B = 0.35f, C = 0.5f, D = 1f };
+        var mirrored = El("ghost", -2.2f, 4.1f) with { A = -1.2f, B = 0.1f, C = 0f, D = 0.9f };
+        var v = Anim(Frame(sheared, mirrored, El("white", 9, 6)), Frame(), Frame(mirrored));
+        var plan = PlanOf(scene, v, [0, 1, 2], 1.37f);
+
+        foreach (int index in new[] { 0, 2 })
+        {
+            var full = AnimExportRenderer.Frames(scene, v, [index], plan, null, CancellationToken.None).Single().BgraStraight;
+
+            var (bounds, cropped) = AnimExportRenderer.FrameCropped(scene, v, index, plan, CancellationToken.None)!.Value;
+
+            Assert.InRange(bounds.Width * bounds.Height, 1, plan.Width * plan.Height - 1);
+            Assert.Equal(bounds.Width * bounds.Height * 4, cropped.Length);
+            var expected = new byte[cropped.Length];
+            for (int y = 0; y < bounds.Height; y++)
+                Array.Copy(full, ((bounds.Y + y) * plan.Width + bounds.X) * 4, expected, y * bounds.Width * 4, bounds.Width * 4);
+            Assert.True(expected.AsSpan().SequenceEqual(cropped), "the cropped bytes equal the full frame cut to the bounds");
+            for (int y = 0; y < plan.Height; y++)
+            for (int x = 0; x < plan.Width; x++)
+                if (!bounds.Contains(new PointI(x, y)))
+                    Assert.Equal(0, full[(y * plan.Width + x) * 4 + 3]);
+        }
+        Assert.Null(AnimExportRenderer.FrameCropped(scene, v, 1, plan, CancellationToken.None));
+    }
+
+    [Fact]
     public void Frames_StopBeforeTheNextFrame_WhenCancelled()
     {
         var (_, scene) = NewScene();
