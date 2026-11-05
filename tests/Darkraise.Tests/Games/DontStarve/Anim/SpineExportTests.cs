@@ -561,6 +561,60 @@ public sealed class SpineExportTests(ITestOutputHelper output)
         Assert.Equal("arm-0", state.Attachments["arm_arm_1"]);
     }
 
+    private sealed class CountingPages(KtexLevel page) : IAtlasPages
+    {
+        public int Calls;
+
+        public KtexLevel? Page(int index)
+        {
+            Calls++;
+            return index == 0 ? page : null;
+        }
+    }
+
+    [Theory]
+    [InlineData(1e9f)]
+    [InlineData(float.NaN)]
+    [InlineData(float.PositiveInfinity)]
+    [InlineData(-1f)]
+    [InlineData(1f)]
+    public void Write_APageIndexOutsideTheBuildsAtlasNames_IsAMiss_AndNeverSizesThePageList(float w)
+    {
+        var (bad, badSymbol) = AnimCompositorTests.Quad("bad", 4, 4);
+        bad.AtlasNames.Add("atlas-0.tex");
+        for (int i = 0; i < bad.Vertices.Count; i++)
+            bad.Vertices[i] = bad.Vertices[i] with { W = w };
+        var (good, goodSymbol) = AnimCompositorTests.Quad("good", 4, 4);
+        good.AtlasNames.Add("atlas-0.tex");
+        var badPages = new CountingPages(AnimCompositorTests.Solid(255, 0, 0));
+        var map = new Dictionary<uint, ResolvedSymbol>
+        {
+            [badSymbol.NameHash] = new ResolvedSymbol(bad, badSymbol, badPages, "bad"),
+            [goodSymbol.NameHash] = new ResolvedSymbol(
+                good,
+                goodSymbol,
+                new CountingPages(AnimCompositorTests.Solid(0, 255, 0)),
+                "good"
+            ),
+        };
+        var scene = new AnimExportScene(new MapSource(map), new HashSet<uint>(), new HashSet<uint>(), null, _ => null);
+        var v = Fixture.Anim(
+            "pages",
+            AnimFacing.Up,
+            AnimEditingKit.Frame(
+                0,
+                AnimEditingKit.El("bad", 0, 0, "fx", 0, 1, 0, 0, 1),
+                AnimEditingKit.El("good", 6, 0, "fx", 0, 1, 0, 0, 1)
+            )
+        );
+        var sink = new MemoryExportSink();
+
+        var result = SpineExport.Write(scene, [v], "out.json", sink, CancellationToken.None);
+
+        Assert.Equal((1, 1), (result.Misses, result.Images));
+        Assert.True(badPages.Calls <= 1, $"the bad build's pages were asked for {badPages.Calls} times");
+    }
+
     [Fact]
     public void Write_ReportsTheLargestPerFrameMissCount_NotTheRunTotal()
     {

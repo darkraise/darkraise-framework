@@ -480,8 +480,8 @@ public static class SpineExport
                 end = Math.Min((long)frame.VertexStart + frame.VertexCount, vertices.Count);
             for (long i = start; i < end; i++)
             {
-                int page = (int)vertices[(int)i].W;
-                if (page < 0 || page >= pages.List.Count || pages.List[page] is null)
+                float w = vertices[(int)i].W;
+                if (!float.IsFinite(w) || w < 0 || w >= pages.List.Count || pages.List[(int)w] is null)
                     return null;
             }
 
@@ -516,9 +516,13 @@ public static class SpineExport
         {
             if (pagesOf.TryGetValue(resolved.Build, out var known))
                 return known;
+            // W comes from the build file unchecked, so the page list is never longer than the pages the build names.
+            // A build made in memory names none and draws from page 0 only.
+            int limit = Math.Max(1, resolved.Build.AtlasNames.Count);
             int count = 0;
             foreach (var v in resolved.Build.Vertices)
-                count = Math.Max(count, (int)v.W + 1);
+                if (float.IsFinite(v.W) && v.W >= 0 && v.W < limit)
+                    count = Math.Max(count, (int)v.W + 1);
             var list = new BuildPagePixels?[count];
             var sizes = new (int Width, int Height)?[count];
             for (int i = 0; i < count; i++)
