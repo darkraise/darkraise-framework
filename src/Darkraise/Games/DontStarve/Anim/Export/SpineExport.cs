@@ -289,6 +289,7 @@ public static class SpineExport
                 WriteAttachmentKey(json, frames.Length / rate, previous);
                 json.WriteEndArray();
                 json.WriteEndObject();
+                json.Flush();
             }
         json.WriteEndObject();
 
@@ -310,6 +311,8 @@ public static class SpineExport
                 WriteKeys(json, "scale", poses, rate, p => (p.ScaleX, p.ScaleY), "x", "y");
                 WriteKeys(json, "shear", poses, rate, p => (p.ShearX, p.ShearY), "x", "y");
                 json.WriteEndObject();
+                // The writer holds everything it has written until flushed; a whole bank keys every track on every frame.
+                json.Flush();
             }
         json.WriteEndObject();
 

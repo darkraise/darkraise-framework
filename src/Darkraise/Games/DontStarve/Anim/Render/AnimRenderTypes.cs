@@ -58,6 +58,24 @@ public sealed class AnimRenderInput
 
     /// <summary>Row bands composed in parallel; the output is identical for any value.</summary>
     public int Bands { get; init; } = 1;
+
+    /// <summary>A caller-owned accumulator reused across frames in place of one rented from the shared pool, which rounds
+    /// each size up to a power of two and keeps what it was given.</summary>
+    public AnimAccumulator? Accumulator { get; init; }
+}
+
+/// <summary>The working array of <see cref="AnimCompositor.Compose"/>: 16 bytes a pixel, grown to the largest frame it has
+/// served and never shared between threads.</summary>
+public sealed class AnimAccumulator
+{
+    private float[] _buffer = [];
+
+    internal float[] For(int floats)
+    {
+        if (_buffer.Length < floats)
+            _buffer = new float[floats];
+        return _buffer;
+    }
 }
 
 public sealed class AnimRender
