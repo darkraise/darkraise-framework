@@ -46,7 +46,7 @@ public static class AnimCompositor
             h = bounds.Height;
         // The accumulator is 16 bytes a pixel and dropped after every compose; renting it spares the large-object heap a
         // fresh one per frame. A band reads and writes only its own rows, so it clears exactly those before drawing.
-        var acc = ArrayPool<float>.Shared.Rent(w * h * 4);
+        var acc = input.Accumulator?.For(w * h * 4) ?? ArrayPool<float>.Shared.Rent(w * h * 4);
         var bgra = new byte[w * h * 4];
         int[]? pick = input.WantPick ? new int[w * h] : null;
         var mod = input.Modulate ?? new Rgba(1, 1, 1, 1);
@@ -81,7 +81,8 @@ public static class AnimCompositor
         }
         finally
         {
-            ArrayPool<float>.Shared.Return(acc);
+            if (input.Accumulator is null)
+                ArrayPool<float>.Shared.Return(acc);
         }
         input.Cube?.Apply(bgra);
         return new AnimRender

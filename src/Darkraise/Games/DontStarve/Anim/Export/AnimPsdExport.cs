@@ -35,11 +35,10 @@ public static class AnimPsdExport
             if (scene.HiddenSymbols.Contains(element.SymbolHash) || scene.HiddenLayers.Contains(element.LayerHash))
                 continue;
             var alone = Copy(v, source, [element]);
-            var pixels = AnimExportRenderer.Frames(scene, alone, [0], plan, null, ct).Single().BgraStraight;
-            if (Crop(pixels, plan.Width, plan.Height) is not { } cropped)
+            if (AnimExportRenderer.FrameCropped(scene, alone, 0, plan, ct) is not { } cropped)
                 continue;
             string name = $"{NameOf(scene, element.SymbolHash)}-{element.SymbolFrame}";
-            layers.Add((element.LayerHash, new PsdLayer(name, cropped.Bounds, cropped.Pixels)));
+            layers.Add((element.LayerHash, new PsdLayer(name, cropped.Bounds, cropped.BgraStraight)));
         }
         if (layers.Count == 0)
             return (null, AnimExportBounds.NothingToExport);
@@ -79,30 +78,4 @@ public static class AnimPsdExport
 
     private static string NameOf(AnimExportScene scene, uint hash) =>
         scene.NameOf(hash) ?? string.Create(CultureInfo.InvariantCulture, $"0x{hash:X8}");
-
-    private static (RectI Bounds, byte[] Pixels)? Crop(byte[] bgra, int width, int height)
-    {
-        int minX = width,
-            minY = height,
-            maxX = -1,
-            maxY = -1;
-        for (int y = 0; y < height; y++)
-        for (int x = 0; x < width; x++)
-        {
-            if (bgra[(y * width + x) * 4 + 3] == 0)
-                continue;
-            minX = Math.Min(minX, x);
-            maxX = Math.Max(maxX, x);
-            minY = Math.Min(minY, y);
-            maxY = Math.Max(maxY, y);
-        }
-        if (maxX < 0)
-            return null;
-        int w = maxX - minX + 1,
-            h = maxY - minY + 1;
-        var pixels = new byte[w * h * 4];
-        for (int y = 0; y < h; y++)
-            Buffer.BlockCopy(bgra, ((minY + y) * width + minX) * 4, pixels, y * w * 4, w * 4);
-        return (new RectI(minX, minY, w, h), pixels);
-    }
 }
