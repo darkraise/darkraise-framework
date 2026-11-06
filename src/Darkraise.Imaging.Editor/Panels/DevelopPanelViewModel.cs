@@ -74,6 +74,8 @@ public sealed class DevelopPanelViewModel : ObservableObject
     private readonly CameraProfileInfo? _autoSelectedCameraProfile;
     private DevelopParameters _current;
 
+    internal ToneCurveSettings ToneCurve => _current.ToneCurve;
+
     /// <param name="onFault">
     /// Where a failed preview goes. The setters below are fire-and-forget by design, so without this a
     /// failure has nowhere to arrive: a property setter never passes through CommandDispatcher's

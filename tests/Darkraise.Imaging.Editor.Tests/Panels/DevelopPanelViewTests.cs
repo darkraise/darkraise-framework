@@ -881,4 +881,19 @@ public sealed class DevelopPanelViewTests
         Assert.NotEmpty(sliders);
         Assert.All(sliders, s => Assert.True(s.StrongRail, $"'{s.Name}' paints the faint rail"));
     }
+
+    [Fact]
+    public void TheParametricCurve_IsDrawnUnderThePointCurve_AndFollowsItsSliders()
+    {
+        var (host, model, _, view) = Attached();
+        using var attachment = view;
+        var curve = DevelopPanelView.CurveEditorForTest(host);
+
+        Assert.NotNull(curve.Underlay);
+        Assert.Equal(0.1, curve.Underlay!(0.1), 6);
+
+        model.CurveShadows = 100;
+
+        Assert.NotEqual(0.1, curve.Underlay(0.1), 6);
+    }
 }
