@@ -857,7 +857,7 @@ public static class ToolOptionsBarView
             SyncAvailability();
         }
 
-        // The switch and the two buttons grey with the commands they run (register row 16). The segment is put back on
+        // The switch and the two buttons grey with the commands they run. The segment is put back on
         // the document's own view too, so a leave that was cancelled does not leave it showing Edit.
         void SyncAvailability()
         {

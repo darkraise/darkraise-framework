@@ -69,6 +69,34 @@ public sealed class ReleaseHoldTests
     }
 
     [Fact]
+    public async Task AFailedTextCommit_StaysOnTheStatusLine_WhenTheNextCommandClearsRefusals()
+    {
+        await using var h = new EditorTestHost();
+        var (workspace, document, surface) = Open(h);
+        var handle = Type(workspace, surface);
+        handle.CommitRefusal = "The text could not be committed.";
+        Assert.False(await workspace.TryReleaseHoldAsync(document, Ct));
+
+        workspace.Status.ClearMessage();
+
+        Assert.Equal("The text could not be committed.", workspace.Status.Message);
+    }
+
+    [Fact]
+    public async Task AFailedTransformCommit_StaysOnTheStatusLine_WhenTheNextCommandClearsRefusals()
+    {
+        await using var h = new EditorTestHost();
+        var (workspace, document, surface) = Open(h);
+        ((FakeTransformPort)surface.Transform).NextCommitRefusal = "The layer is locked.";
+        await workspace.Commands.InvokeAsync(CommandId.FreeTransform);
+        Assert.False(await workspace.TryReleaseHoldAsync(document, Ct));
+
+        workspace.Status.ClearMessage();
+
+        Assert.Equal("The layer is locked.", workspace.Status.Message);
+    }
+
+    [Fact]
     public async Task ALiveFreeTransformIsApplied_BeforeItsDocumentIsLeft()
     {
         await using var h = new EditorTestHost();

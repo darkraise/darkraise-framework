@@ -41,14 +41,27 @@ public sealed class TypeToolController : IToolController, IDisposable
 {
     private readonly ToolId _id;
     private readonly TextOptionsViewModel _options;
-    private readonly Action<string>? _report;
 
-    public TypeToolController(ToolId id, TextOptionsViewModel options, Action<string>? report = null)
+    /// <summary>The most text one paste puts into a text layer; another program can put any amount on the clipboard.</summary>
+    public const int MaxPastedCharacters = 1_000_000;
+
+    public const string PasteCut = "The pasted text was too long, so only the first million characters were kept.";
+
+    private readonly Action<string>? _report;
+    private readonly Action<string>? _reportFailure;
+
+    public TypeToolController(
+        ToolId id,
+        TextOptionsViewModel options,
+        Action<string>? report = null,
+        Action<string>? reportFailure = null
+    )
     {
         ArgumentNullException.ThrowIfNull(options);
         _id = id;
         _options = options;
         _report = report;
+        _reportFailure = reportFailure ?? report;
         // Subscribed for the controller's whole life, not per session: the strip is live whenever
         // this tool is selected, and a change made with nothing open writes the defaults the NEXT
         // session will open with (spec §2.4).
@@ -499,7 +512,14 @@ public sealed class TypeToolController : IToolController, IDisposable
                     await clipboard.TryReadTextAsync(ct).ConfigureAwait(true) is { Length: > 0 } pasted
                     && ReferenceEquals(_session, session)
                 )
+                {
+                    if (pasted.Length > MaxPastedCharacters)
+                    {
+                        pasted = pasted[..MaxPastedCharacters];
+                        _report?.Invoke(PasteCut);
+                    }
                     session.InsertText(pasted.ReplaceLineEndings("\n"));
+                }
                 break;
             default:
                 throw new ArgumentOutOfRangeException(
@@ -553,13 +573,13 @@ public sealed class TypeToolController : IToolController, IDisposable
             if (result.Failure is not { } failure)
                 return true;
             forget?.Invoke();
-            _report?.Invoke(failure.Message);
+            _reportFailure?.Invoke(failure.Message);
             return false;
         }
         catch (Exception ex)
         {
             forget?.Invoke();
-            _report?.Invoke(ex.Message);
+            _reportFailure?.Invoke(ex.Message);
             return false;
         }
         finally
