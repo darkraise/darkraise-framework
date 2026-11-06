@@ -424,6 +424,19 @@ internal sealed class CurveEditorControl : Control
         }
     }
 
+    private Func<double, double>? _underlay;
+
+    /// <summary>A curve drawn behind the point curve, such as Develop's parametric curve; null draws none.</summary>
+    public Func<double, double>? Underlay
+    {
+        get => _underlay;
+        set
+        {
+            _underlay = value;
+            Invalidate();
+        }
+    }
+
     // ── Painting ──
     // Back to front: background, grid, histogram, identity diagonal, the spline through the current
     // points, then the points themselves with the dragged one emphasized. The histogram paints between
@@ -439,6 +452,7 @@ internal sealed class CurveEditorControl : Control
         PaintGrid(ctx, plot);
         HistogramPainter.Paint(ctx, plot, Histogram, HistogramIsPreviewQuality);
         PaintIdentityDiagonal(ctx, plot);
+        PaintUnderlay(ctx, plot);
 
         if (_model is not { } model)
             return;
@@ -449,6 +463,24 @@ internal sealed class CurveEditorControl : Control
     }
 
     internal void PaintForTest(IDrawingContext ctx, Rectangle contentArea) => OnPaintContent(ctx, contentArea);
+
+    private void PaintUnderlay(IDrawingContext ctx, Rectangle area)
+    {
+        if (_underlay is not { } curve || area.Width < 2)
+            return;
+        using var path = ctx.CreatePath();
+        for (int i = 0; i <= area.Width; i++)
+        {
+            double y = Math.Clamp(curve(i / (double)area.Width), 0, 1);
+            float px = area.X + i;
+            float py = area.Y + (float)((1 - y) * area.Height);
+            if (i == 0)
+                path.MoveTo(px, py);
+            else
+                path.LineTo(px, py);
+        }
+        ctx.StrokePath(path, Tokens.ForegroundMuted, thickness: 1.5f);
+    }
 
     /// <summary>Output up the left edge, input along the bottom, each from black to the active channel's colour.</summary>
     private void PaintAxisBars(IDrawingContext ctx, Rectangle area, Rectangle plot)
