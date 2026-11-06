@@ -324,4 +324,14 @@ public sealed class EditorMenusTests
             EditorFeatureMap.IsEnabled(CommandId.TogglePanelHistogram, EditorFeatures.All & ~EditorFeatures.LayersPanel)
         );
     }
+
+    [Fact]
+    public void Select_HasAModifySubmenu_WithTheFiveOperations()
+    {
+        var menus = EditorMenus.Build(Source());
+
+        var modify = Find(menus, "Select", "Modify");
+
+        Assert.Equal(["Feather…", "Expand…", "Contract…", "Border…", "Smooth…"], modify.Children.Select(c => c.Text));
+    }
 }
