@@ -104,6 +104,10 @@ public sealed class DevelopCropController(DevelopPanelViewModel model, Func<Canv
         _gesture = Gesture.None;
         if (gesture == Gesture.Straighten)
         {
+            // A click that has not travelled levels nothing, posts nothing and leaves the tool on (A27).
+            double travelled = Math.Sqrt(Math.Pow(e.Document.X - _anchor.X, 2) + Math.Pow(e.Document.Y - _anchor.Y, 2));
+            if (travelled * getView().Scale < 4.0)
+                return;
             double angle = CropFrameMath.LevelAngle(_start.AngleDegrees, _anchor, e.Document);
             model.SetCrop(angle, CropFrameMath.ShrinkToFit(model.OrientedSize, angle, _start.Frame));
             model.Straightening = false;

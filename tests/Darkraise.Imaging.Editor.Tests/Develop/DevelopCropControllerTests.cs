@@ -226,4 +226,20 @@ public sealed class DevelopCropControllerTests
         Assert.Equal(afterFirst, model.Crop);
         Assert.True(model.CropMode);
     }
+
+    [Fact]
+    public void APlainStraightenClick_PostsNothing_AndKeepsTheToggle()
+    {
+        var (tool, model, port) = Open();
+        model.Straightening = true;
+        var crop = model.Crop;
+        int posts = port.CropPosts.Count;
+
+        tool.PointerDown(At(300, 300));
+        tool.PointerUp(At(300, 300));
+
+        Assert.Equal(posts, port.CropPosts.Count);
+        Assert.Equal(crop, model.Crop);
+        Assert.True(model.Straightening);
+    }
 }
