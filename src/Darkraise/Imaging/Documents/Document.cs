@@ -107,6 +107,8 @@ public sealed partial class Document : IDisposable
         Id = id;
         _revisions = new RevisionChain(revision0, HighestUnknownNodeId(unknownNodes));
         History = new HistoryLog(this, recoveredDirty); // pins revision0 as the index -1 anchor
+        if (runtime.UndoSteps is { } steps)
+            History.Capacity = steps;
         UnknownNodes = unknownNodes;
         SourceFingerprint = sourceFingerprint;
     }
