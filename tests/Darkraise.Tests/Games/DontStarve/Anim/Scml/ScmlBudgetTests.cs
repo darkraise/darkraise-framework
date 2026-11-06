@@ -16,7 +16,13 @@ public sealed class ScmlBudgetTests
     {
         string? herta = ScmlCorpus.Projects().FirstOrDefault(p => Path.GetFileName(p) == "herta.scml");
         if (herta is null)
-            return;
+        {
+            // The test script exits 0 on a skip, so a run that must measure fails instead.
+            const string reason = "no-corpus: herta.scml is not in the SCML corpus";
+            if (Environment.GetEnvironmentVariable("DARKRAISE_REQUIRE_CORPUS") == "1")
+                Assert.Fail(reason);
+            Assert.Skip(reason);
+        }
         string temp = Directory.CreateTempSubdirectory("scmlbudget-").FullName;
         try
         {
