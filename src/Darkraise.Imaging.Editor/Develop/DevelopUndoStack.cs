@@ -13,7 +13,7 @@ public sealed record DevelopUndoEntry(DevelopParameters Parameters, DevelopCrop?
 [SuppressMessage(
     "Naming",
     "CA1711:Identifiers should not have incorrect suffix",
-    Justification = "The name D137 gives it. It is Develop's undo history, not the Stack<T>-like collection the rule "
+    Justification = "The name is deliberate. It is Develop's undo history, not the Stack<T>-like collection the rule "
         + "guards against: it is not enumerable, and Undo and Redo swap the caller's current value onto the opposite list."
 )]
 public sealed class DevelopUndoStack
