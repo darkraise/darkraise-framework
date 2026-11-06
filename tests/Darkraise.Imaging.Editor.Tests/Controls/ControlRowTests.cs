@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Editor.Controls;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
 using Xunit;
 
 namespace Darkraise.Imaging.Editor.Tests.Controls;
@@ -99,4 +100,36 @@ public sealed class ControlRowTests
 
     [Fact]
     public void RowsAreFoundByName() => Assert.Equal("row:Exposure", new ControlRow("Exposure", new Slider()).Name);
+
+    [Fact]
+    public void ALongLabel_TakesAtMostFortyPercentOfItsRow()
+    {
+        var row = new ControlRow("A label far longer than any panel row could hold beside its slider", new Panel())
+        {
+            LabelWidth = 300,
+        };
+
+        row.ArrangeOverride(new Rectangle(0, 0, 250, 24));
+
+        Assert.Equal(100, row.LabelControl.Width);
+        Assert.Equal(300, row.LabelWidth);
+    }
+
+    [Fact]
+    public void AShortLabel_KeepsItsGroupsColumn()
+    {
+        var row = new ControlRow("Size", new Panel()) { LabelWidth = 60 };
+
+        row.ArrangeOverride(new Rectangle(0, 0, 250, 24));
+
+        Assert.Equal(60, row.LabelControl.Width);
+    }
+
+    [Fact]
+    public void AlignRows_NoLongerStopsAt140()
+    {
+        var row = new ControlRow("A label far longer than any panel row could hold beside its slider", new Panel());
+
+        Assert.True(ControlRowGroup.AlignRows([row]) > 140);
+    }
 }
