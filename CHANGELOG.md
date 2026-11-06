@@ -627,6 +627,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   holds a log file open until the process exits.
 - `Image` and `Avatar` draw their picture in offscreen captures (`Window.CaptureClient`, `ControlRasterizer`),
   which refuse retained bitmaps; the picture was missing there.
+- `TriggerManager` installs its keyboard and mouse hooks afresh when the system resumes from sleep (`WM_POWERBROADCAST`
+  with `PBT_APMRESUMEAUTOMATIC` or `PBT_APMRESUMESUSPEND`), so hotkey, autotext and mouse triggers keep firing if
+  Windows dropped a hook while the machine slept.
 
 ### Darkraise.Win32UI — 1.0 polish
 
