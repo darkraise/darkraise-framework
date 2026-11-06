@@ -160,38 +160,57 @@ public static class ScmlExport
         ct.ThrowIfCancellationRequested();
         using (var scml = sink.Create($"{plan.Stem}.scml"))
             ScmlWriter.Write(scml, plan.Project);
-        using (var json = sink.Create(ScmlRecord.FileNameFor($"{plan.Stem}.scml")))
-            plan.Record.Write(json);
 
         var pagesOf = new Dictionary<BuildFile, FramePages>(ReferenceEqualityComparer.Instance);
-        var made = new Dictionary<(uint Symbol, uint Frame), byte[]>();
-        byte[]? transparent = null;
+        var made = new Dictionary<(uint Symbol, uint Frame), (byte[] Png, string Hash)>();
+        var hashes = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var image in plan.Images)
         {
             ct.ThrowIfCancellationRequested();
             var key = (image.SymbolHash, image.FrameNumber);
-            if (!made.TryGetValue(key, out var png))
+            if (!made.TryGetValue(key, out var written))
             {
-                png = Extract(scene, image, pagesOf) ?? (transparent ??= TransparentPng());
-                made[key] = png;
+                var pixels = Extract(scene, image, pagesOf);
+                written = (Encode(pixels), ScmlRecord.PixelHash(pixels));
+                made[key] = written;
             }
+            hashes[image.RelativePath] = written.Hash;
             using var file = sink.Create(image.RelativePath);
-            file.Write(png);
+            file.Write(written.Png);
         }
+
+        // Last, because the record's pixel hashes are known only once every image is extracted.
+        plan.Record.FrameHashes = hashes;
+        using (var json = sink.Create(ScmlRecord.FileNameFor($"{plan.Stem}.scml")))
+            plan.Record.Write(json);
         return new ScmlExportResult(plan.Images.Count, plan.Losses);
     }
 
     private sealed record FramePages(IReadOnlyList<BuildPagePixels?> List, float Scale);
 
-    private static byte[] TransparentPng() => PngEncoder.Encode(new byte[4], new SizeI(1, 1), TileFormat.Bgra8);
+    private static readonly FramePixels Transparent = new(1, 1, new byte[4]);
 
-    private static byte[]? Extract(AnimExportScene scene, ScmlExportImage image, Dictionary<BuildFile, FramePages> pagesOf)
+    private static byte[] Encode(FramePixels pixels)
     {
+        byte[] bgra = BuildAlpha.ToStraight(pixels.Premultiplied);
+        for (int i = 0; i < bgra.Length; i += 4)
+            (bgra[i], bgra[i + 2]) = (bgra[i + 2], bgra[i]);
+        return PngEncoder.Encode(bgra, new SizeI(pixels.Width, pixels.Height), TileFormat.Bgra8);
+    }
+
+    /// <summary>The image's pixels; the transparent 1 × 1 image for padding (a number the symbol holds no frame for) and
+    /// for a frame with no width or height. A frame whose pixels cannot be extracted is refused, never written blank.</summary>
+    private static FramePixels Extract(AnimExportScene scene, ScmlExportImage image, Dictionary<BuildFile, FramePages> pagesOf)
+    {
+        string symbol = scene.NameOf(image.SymbolHash) ?? FormattableString.Invariant($"0x{image.SymbolHash:X8}");
+        string Refusal(string reason) =>
+            FormattableString.Invariant($"Symbol {symbol} frame {image.FrameNumber} cannot be extracted: {reason}");
+
         if (scene.Symbols.Resolve(image.SymbolHash) is not { } resolved)
-            return null;
+            throw new InvalidDataException(Refusal("no build holds the symbol."));
         var frame = resolved.Symbol.Frames.FirstOrDefault(f => f.FrameNumber == image.FrameNumber);
         if (frame is null)
-            return null;
+            return Transparent;
         if (!pagesOf.TryGetValue(resolved.Build, out var pages))
             pagesOf[resolved.Build] = pages = PagesOf(resolved);
         var vertices = resolved.Build.Vertices;
@@ -201,7 +220,9 @@ public static class ScmlExport
         {
             float w = vertices[(int)i].W;
             if (!float.IsFinite(w) || w < 0 || w >= pages.List.Count || pages.List[(int)w] is null)
-                return null;
+                throw new InvalidDataException(
+                    Refusal(FormattableString.Invariant($"its atlas page {w} is missing or does not decode."))
+                );
         }
 
         FramePixels pixels;
@@ -209,17 +230,11 @@ public static class ScmlExport
         {
             pixels = BuildFrameImage.Extract(resolved.Build, frame, pages.List, pages.Scale);
         }
-        catch (InvalidDataException)
+        catch (InvalidDataException ex)
         {
-            return null;
+            throw new InvalidDataException(Refusal(ex.Message), ex);
         }
-        if (pixels.Width == 0 || pixels.Height == 0)
-            return null;
-
-        byte[] bgra = BuildAlpha.ToStraight(pixels.Premultiplied);
-        for (int i = 0; i < bgra.Length; i += 4)
-            (bgra[i], bgra[i + 2]) = (bgra[i + 2], bgra[i]);
-        return PngEncoder.Encode(bgra, new SizeI(pixels.Width, pixels.Height), TileFormat.Bgra8);
+        return pixels.Width == 0 || pixels.Height == 0 ? Transparent : pixels;
     }
 
     private static FramePages PagesOf(ResolvedSymbol resolved)
