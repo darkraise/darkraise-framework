@@ -198,6 +198,75 @@ public sealed class ScmlRestoreTests
         Assert.DoesNotContain(result.Warnings, w => w.Contains("changed in Spriter"));
     }
 
+    public static TheoryData<string, string> InvalidEntries =>
+        new()
+        {
+            { "rate0", "frame rate 0" },
+            { "rateNaN", "frame rate NaN" },
+            { "rateNegative", "frame rate -30" },
+            { "name", "non-ASCII name" },
+            { "layer", "non-ASCII name" },
+            { "nullFrame", "a missing frame" },
+            { "nullEvents", "a missing frame" },
+            { "events", "more than 1,024 events" },
+        };
+
+    [Theory]
+    [MemberData(nameof(InvalidEntries))]
+    public void Bake_CompilesAnInvalidMatchedEntryLikeKlei_WithAWarning(string fault, string reason)
+    {
+        var original = Sample();
+        var record = RecordFor(original);
+        var entry = record.Entities[0].Animations[0];
+        switch (fault)
+        {
+            case "rate0":
+                entry.FrameRate = 0;
+                break;
+            case "rateNaN":
+                entry.FrameRate = float.NaN;
+                break;
+            case "rateNegative":
+                entry.FrameRate = -30;
+                break;
+            case "name":
+                entry.Name = "walk_é";
+                break;
+            case "layer":
+                entry.Timelines[0].LayerName = "слой";
+                break;
+            case "nullFrame":
+                entry.Frames[1] = null!;
+                break;
+            case "nullEvents":
+                entry.Frames[0].Events = null!;
+                break;
+            case "events":
+                entry.Frames[0].Events = [.. Enumerable.Range(0, 1025).Select(i => (uint)i)];
+                break;
+        }
+
+        var result = ScmlBaker.Bake(original, "herta", record, CancellationToken.None);
+
+        Assert.Equal(new ScmlRestoreSummary(1, 2), result.Restore);
+        Assert.Equal("walk", result.Anim.Animations[0].Name);
+        Assert.Contains(result.Warnings, w => w == $"The record entry for walk has {reason}; it compiles like Klei's compiler.");
+    }
+
+    [Fact]
+    public void TryRead_RefusesARecordLargerThanTheLimit()
+    {
+        var big = new MemoryStream();
+        big.Write("{\"Version\":1,\"BuildName\":\""u8);
+        big.Write(new byte[ScmlRecord.MaxBytes]);
+        big.Position = 0;
+
+        var record = ScmlRecord.TryRead(big, out string? warning);
+
+        Assert.Null(record);
+        Assert.Equal("could not be read: it is larger than 64 MiB. Restore mode is unavailable.", warning);
+    }
+
     [Fact]
     public void Compile_WithARestoredAnimationTakesTheRecordedBuildName()
     {
