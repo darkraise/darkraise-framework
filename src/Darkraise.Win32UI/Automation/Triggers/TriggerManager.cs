@@ -20,7 +20,8 @@ namespace Darkraise.Win32UI.Automation.Triggers;
 /// <para>
 /// Hooks are installed when the first trigger needing them arrives and removed when the last one leaves. A hook that
 /// fails to install makes <c>Add…</c> throw <see cref="AutomationException"/> and leaves the trigger out, and makes
-/// <see cref="Run"/> and <see cref="RunAsync"/> throw it, ending the loop.
+/// <see cref="Run"/> and <see cref="RunAsync"/> throw it, ending the loop. Hooks are also installed afresh when the
+/// system resumes from sleep.
 /// </para>
 /// </remarks>
 public sealed class TriggerManager : IDisposable
@@ -65,6 +66,9 @@ public sealed class TriggerManager : IDisposable
     long _holdDeadline;
 
     const string DisplayWindowClass = "Darkraise.TriggerManager";
+    const uint WM_POWERBROADCAST = 0x0218;
+    const int PBT_APMRESUMESUSPEND = 0x0007;
+    const int PBT_APMRESUMEAUTOMATIC = 0x0012;
     static readonly NativeMethods.WndProc DisplayWindowProc = OnDisplayWindowMessage;
     static readonly ConcurrentDictionary<nint, TriggerManager> DisplayWindows = new();
     static int _displayClassRegistered;
@@ -425,6 +429,14 @@ public sealed class TriggerManager : IDisposable
     {
         if (message == NativeConstants.WM_DISPLAYCHANGE && DisplayWindows.TryGetValue(hwnd, out var manager))
             manager.RefreshMonitors();
+        // Inferred, not measured: Windows can drop a low-level hook while the machine sleeps, and a fresh hook recovers
+        // it as it does after a timeout.
+        else if (
+            message == WM_POWERBROADCAST
+            && (int)wParam is PBT_APMRESUMEAUTOMATIC or PBT_APMRESUMESUSPEND
+            && DisplayWindows.TryGetValue(hwnd, out manager)
+        )
+            manager.ReinstallHooks();
         return NativeMethods.DefWindowProcW(hwnd, message, wParam, lParam);
     }
 
