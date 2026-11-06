@@ -113,6 +113,7 @@ public sealed class ShortcutScopeInventoryTests
         "Ctrl+A",
         "Ctrl+Shift+D",
         "Ctrl+Shift+I",
+        "Shift+F6",
         "Ctrl+0",
         "Ctrl+1",
         "Ctrl++",

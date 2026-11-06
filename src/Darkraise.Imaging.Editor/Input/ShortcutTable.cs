@@ -75,6 +75,7 @@ public static class ShortcutTable
         K("Ctrl+A", CommandId.SelectAll, ShortcutScope.Global),
         K("Ctrl+Shift+D", CommandId.ReselectLast, ShortcutScope.Global),
         K("Ctrl+Shift+I", CommandId.InvertSelection, ShortcutScope.Global),
+        K("Shift+F6", CommandId.FeatherSelection, ShortcutScope.Global),
         K("Ctrl+T", CommandId.FreeTransform, ShortcutScope.Canvas),
         K("\\", CommandId.ToggleDevelopCompare, ShortcutScope.Develop),
         K("R", CommandId.ToggleDevelopCrop, ShortcutScope.Develop),
