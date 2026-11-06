@@ -312,30 +312,40 @@ public static class ScmlBaker
                 Lerp(a.ScaleY, b.ScaleY, blend)
             );
         }
+        // The first bone holding an id is its parent, as Klei's scan finds it.
+        var indexOf = new Dictionary<int, int>(poses.Length);
+        for (int i = 0; i < poses.Length; i++)
+            indexOf.TryAdd(poses[i].Id, i);
         // 0 = not flattened, 1 = being flattened, 2 = flattened.
         var state = new byte[poses.Length];
+        var chain = new Stack<int>();
         for (int i = 0; i < poses.Length; i++)
-            Flatten(poses, i, state);
+            Flatten(poses, i, state, indexOf, chain);
     }
 
-    // flatten (1645-1676). Klei recurses forever on a parent cycle; here a bone met again while it is being flattened
+    // flatten (1645-1676), without Klei's recursion: a hostile SCML can chain every bone to the next, and one stack frame
+    // per ancestor overflows. Klei recurses forever on a parent cycle; here a bone met again while it is being flattened
     // counts as a root.
-    private static void Flatten(Pose[] poses, int i, byte[] state)
+    private static void Flatten(Pose[] poses, int i, byte[] state, Dictionary<int, int> indexOf, Stack<int> chain)
     {
-        if (state[i] != 0 || poses[i].Parent == -1)
-            return;
-        state[i] = 1;
-        for (int j = 0; j < poses.Length; j++)
+        // Up the ancestors not flattened yet, then back down, so every parent is flattened before its child.
+        for (int k = i; state[k] == 0 && poses[k].Parent != -1; )
         {
-            if (poses[j].Id != poses[i].Parent)
-                continue;
-            Flatten(poses, j, state);
-            var b = poses[i];
-            var (x, y, angle, scaleX, scaleY) = InParent(b.X, b.Y, b.Angle, b.ScaleX, b.ScaleY, poses[j]);
-            poses[i] = b with { X = x, Y = y, Angle = angle, ScaleX = scaleX, ScaleY = scaleY };
-            break;
+            state[k] = 1;
+            chain.Push(k);
+            if (!indexOf.TryGetValue(poses[k].Parent, out k))
+                break;
         }
-        state[i] = 2;
+        while (chain.TryPop(out int k))
+        {
+            if (indexOf.TryGetValue(poses[k].Parent, out int j))
+            {
+                var b = poses[k];
+                var (x, y, angle, scaleX, scaleY) = InParent(b.X, b.Y, b.Angle, b.ScaleX, b.ScaleY, poses[j]);
+                poses[k] = b with { X = x, Y = y, Angle = angle, ScaleX = scaleX, ScaleY = scaleY };
+            }
+            state[k] = 2;
+        }
     }
 
     // apply bones to frames (2400-2452): every bone with the parent's id moves the element, on the SCML position.
