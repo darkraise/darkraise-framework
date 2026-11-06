@@ -3,6 +3,9 @@ namespace Darkraise.Games.DontStarve.Anim.Scml;
 using System.Globalization;
 using System.Security.Cryptography;
 using Darkraise.Games.DontStarve.Anim.Export;
+using Darkraise.Games.DontStarve.Anim.Render;
+using Darkraise.Imaging.Formats.Png;
+using Darkraise.Imaging.Primitives;
 
 public sealed record ScmlExportPlan(
     ScmlProject Project,
@@ -20,6 +23,8 @@ public sealed record ScmlExportPlan(
 /// frame for is transparent padding, written as a 1 × 1 transparent image.
 /// </summary>
 public sealed record ScmlExportImage(string RelativePath, uint SymbolHash, uint FrameNumber);
+
+public sealed record ScmlExportResult(int Images, ScmlLosses Losses);
 
 /// <summary>Maps exported animations to a Spriter project that Klei's scml.exe compiles back (spec R5).</summary>
 public static class ScmlExport
@@ -144,6 +149,106 @@ public static class ScmlExport
         );
 
         return new ScmlExportPlan(project, record, [.. folders.SelectMany(f => f.Images)], losses) { Scene = scene, Stem = stem };
+    }
+
+    public static ScmlExportResult Write(ScmlExportPlan plan, IExportSink sink, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(sink);
+        var scene = plan.Scene ?? throw new InvalidOperationException("The plan was not made by ScmlExport.Plan.");
+        ct.ThrowIfCancellationRequested();
+        using (var scml = sink.Create($"{plan.Stem}.scml"))
+            ScmlWriter.Write(scml, plan.Project);
+        using (var json = sink.Create(ScmlRecord.FileNameFor($"{plan.Stem}.scml")))
+            plan.Record.Write(json);
+
+        var pagesOf = new Dictionary<BuildFile, FramePages>(ReferenceEqualityComparer.Instance);
+        var made = new Dictionary<(uint Symbol, uint Frame), byte[]>();
+        byte[]? transparent = null;
+        foreach (var image in plan.Images)
+        {
+            ct.ThrowIfCancellationRequested();
+            var key = (image.SymbolHash, image.FrameNumber);
+            if (!made.TryGetValue(key, out var png))
+            {
+                png = Extract(scene, image, pagesOf) ?? (transparent ??= TransparentPng());
+                made[key] = png;
+            }
+            using var file = sink.Create(image.RelativePath);
+            file.Write(png);
+        }
+        return new ScmlExportResult(plan.Images.Count, plan.Losses);
+    }
+
+    private sealed record FramePages(IReadOnlyList<BuildPagePixels?> List, float Scale);
+
+    private static byte[] TransparentPng() => PngEncoder.Encode(new byte[4], new SizeI(1, 1), TileFormat.Bgra8);
+
+    private static byte[]? Extract(AnimExportScene scene, ScmlExportImage image, Dictionary<BuildFile, FramePages> pagesOf)
+    {
+        if (scene.Symbols.Resolve(image.SymbolHash) is not { } resolved)
+            return null;
+        var frame = resolved.Symbol.Frames.FirstOrDefault(f => f.FrameNumber == image.FrameNumber);
+        if (frame is null)
+            return null;
+        if (!pagesOf.TryGetValue(resolved.Build, out var pages))
+            pagesOf[resolved.Build] = pages = PagesOf(resolved);
+        var vertices = resolved.Build.Vertices;
+        long start = Math.Min(frame.VertexStart, vertices.Count),
+            end = Math.Min((long)frame.VertexStart + frame.VertexCount, vertices.Count);
+        for (long i = start; i < end; i++)
+        {
+            float w = vertices[(int)i].W;
+            if (!float.IsFinite(w) || w < 0 || w >= pages.List.Count || pages.List[(int)w] is null)
+                return null;
+        }
+
+        FramePixels pixels;
+        try
+        {
+            pixels = BuildFrameImage.Extract(resolved.Build, frame, pages.List, pages.Scale);
+        }
+        catch (InvalidDataException)
+        {
+            return null;
+        }
+        if (pixels.Width == 0 || pixels.Height == 0)
+            return null;
+
+        byte[] bgra = BuildAlpha.ToStraight(pixels.Premultiplied);
+        for (int i = 0; i < bgra.Length; i += 4)
+            (bgra[i], bgra[i + 2]) = (bgra[i + 2], bgra[i]);
+        return PngEncoder.Encode(bgra, new SizeI(pixels.Width, pixels.Height), TileFormat.Bgra8);
+    }
+
+    private static FramePages PagesOf(ResolvedSymbol resolved)
+    {
+        // W comes from the build file unchecked, so the page list is never longer than the pages the build names.
+        // A build made in memory names none and draws from page 0 only.
+        int limit = Math.Max(1, resolved.Build.AtlasNames.Count);
+        int count = 0;
+        foreach (var v in resolved.Build.Vertices)
+        {
+            if (float.IsFinite(v.W) && v.W >= 0 && v.W < limit)
+                count = Math.Max(count, (int)v.W + 1);
+        }
+        var list = new BuildPagePixels?[count];
+        var sizes = new (int Width, int Height)?[count];
+        for (int i = 0; i < count; i++)
+        {
+            if (
+                resolved.Pages.Page(i) is { } level
+                && level.Width >= 1
+                && level.Height >= 1
+                && level.Rgba is { } rgba
+                && rgba.LongLength == (long)level.Width * level.Height * 4
+            )
+            {
+                list[i] = new BuildPagePixels(level.Width, level.Height, rgba);
+                sizes[i] = (level.Width, level.Height);
+            }
+        }
+        return new FramePages(list, BuildTextureScale.Measure(resolved.Build, sizes).Scale);
     }
 
     private static List<FolderSymbol> Folders(
