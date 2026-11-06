@@ -379,8 +379,10 @@ public sealed class ScmlExportPlanTests
 
         // With a first animation named BUILD every symbol frame would be written with duration 10, so all 7 frames of the
         // main build differ; with BUILD_PLAYER or no such animation Klei writes 1, so only slab #0 (duration 3) differs.
+        // Klei compares the written name exactly (main.cpp 2478), so BUILD_PLAYER faces all eight directions to stay unsuffixed;
+        // BUILD written as BUILD_down still starts with BUILD and gets 10.
         var withBuild = kit.Plan([Variant("BUILD", AnimFacing.Down, 40, frames), Variant("idle", AnimFacing.Down, 40, frames)]);
-        var player = kit.Plan([Variant("BUILD_PLAYER", AnimFacing.Down, 40, frames)]);
+        var player = kit.Plan([Variant("BUILD_PLAYER", (AnimFacing)255, 40, frames)]);
         var without = kit.Plan([Variant("idle", AnimFacing.Down, 40, frames)]);
 
         Assert.Equal(7, kit.Build.Symbols.Sum(s => s.Frames.Count));
