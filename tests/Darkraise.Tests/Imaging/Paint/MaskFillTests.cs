@@ -31,9 +31,15 @@ public sealed class MaskFillTests
     private static GradientSpec TwoStops(ColorRgba from, ColorRgba to) =>
         new([new ColorStop(0f, from, 0.5f), new ColorStop(1f, to, 0.5f)], []);
 
-    private static Document MaskedDoc(EngineRuntime engine, SizeI size)
+    private static Document MaskedDoc(EngineRuntime engine, SizeI size, SizeI? maskSize = null)
     {
-        var mask = new LayerMask(MaskSurface.CreateUniform(size, 255), 255, new PointI(0, 0), enabled: true, linkedToLayer: true);
+        var mask = new LayerMask(
+            MaskSurface.CreateUniform(maskSize ?? size, 255),
+            255,
+            new PointI(0, 0),
+            enabled: true,
+            linkedToLayer: true
+        );
         var common = new LayerCommon(
             Id,
             "L1",
@@ -96,6 +102,19 @@ public sealed class MaskFillTests
         Assert.True(result.Succeeded);
         Assert.Equal(0, MaskAt(doc, 10, 10));
         Assert.Equal(before, PixelAt(doc, 10, 10));
+    }
+
+    [Fact]
+    public async Task EditFill_OnAMaskSmallerThanTheFilledArea_RefusesInsteadOfFillingPartOfIt()
+    {
+        await using var engine = NewEngine();
+        using var doc = MaskedDoc(engine, new SizeI(64, 64), new SizeI(32, 32));
+
+        var result = await doc.ExecuteAsync(new FillSelectionCommand(Id, Black, 1f, PaintTargetKind.LayerMask), null, Ct);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("mask", result.Failure!.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(255, MaskAt(doc, 10, 10));
     }
 
     [Fact]
