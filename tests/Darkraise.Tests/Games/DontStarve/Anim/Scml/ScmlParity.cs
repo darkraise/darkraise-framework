@@ -95,10 +95,19 @@ internal static partial class ScmlParity
             .FirstOrDefault(f => f.Id == (int)frameNumber);
 
     /// <summary>Differences between our baked animations and scml.exe's, empty when they agree (spec A1).</summary>
-    public static List<string> CompareAnim(AnimFile ours, AnimFile klei, IReadOnlySet<string> skipLayerFor, out int boundsSkipped)
+    public static List<string> CompareAnim(
+        AnimFile ours,
+        AnimFile klei,
+        BuildFile kleiBuild,
+        IReadOnlySet<string> skipLayerFor,
+        out int boundsSkipped
+    )
     {
         var diffs = new List<string>();
         boundsSkipped = 0;
+        var frameCounts = new Dictionary<uint, int>();
+        foreach (var s in kleiBuild.Symbols)
+            frameCounts[s.NameHash] = frameCounts.GetValueOrDefault(s.NameHash) + s.Frames.Count;
         if (ours.Animations.Count != klei.Animations.Count)
         {
             diffs.Add($"animations: ours {ours.Animations.Count}, scml.exe {klei.Animations.Count}");
@@ -154,7 +163,10 @@ internal static partial class ScmlParity
                             $"{where} element {e}: ours ({a.A},{a.B},{a.C},{a.D},{a.Tx},{a.Ty},z {a.Z}), scml.exe ({b.A},{b.B},{b.C},{b.D},{b.Tx},{b.Ty},z {b.Z})"
                         );
                 }
-                if (fo.X == 0 && fo.Y == 0 && fo.Width == 0 && fo.Height == 0)
+                // main.cpp 1053-1077: scml.exe writes an uninitialised box (stack garbage) for a frame none of whose
+                // written elements (alpha >= 0.5) names a build symbol holding that frame index; only then is there
+                // nothing to compare, whatever box we wrote.
+                if (!fk.Elements.Any(el => frameCounts.TryGetValue(el.SymbolHash, out int count) && el.SymbolFrame < count))
                     boundsSkipped++;
                 else if (
                     Math.Abs(fo.X - fk.X) > BoundsTolerance

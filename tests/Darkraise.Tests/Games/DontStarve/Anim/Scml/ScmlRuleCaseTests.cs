@@ -46,7 +46,9 @@ public sealed class ScmlRuleCaseTests
                 if (rule.Refusal is not null)
                 {
                     if (run.ExitCode == 0 || !ScmlParity.SameCause(rule.Refusal, ScmlParity.OracleCause(run.Output)))
-                        failures.Add($"{rule.Name}: scml.exe exit {run.ExitCode}, cause '{ScmlParity.OracleCause(run.Output)}', expected '{rule.Refusal}'");
+                        failures.Add(
+                            $"{rule.Name}: scml.exe exit {run.ExitCode}, cause '{ScmlParity.OracleCause(run.Output)}', expected '{rule.Refusal}'"
+                        );
                     continue;
                 }
                 if (run.ExitCode != 0 || run.ZipPath is null)
@@ -56,8 +58,12 @@ public sealed class ScmlRuleCaseTests
                 }
                 var ours = ScmlParity.CompileFile(scml, out var project);
                 var klei = ScmlParity.ReadZip(run.ZipPath);
-                var unnamed = project.Entities.SelectMany(e => e.Animations).Where(a => a.Timelines.Any(t => string.IsNullOrEmpty(t.Name))).Select(a => ScmlLayerNames.Facing(a.Name).Name).ToHashSet();
-                var diffs = ScmlParity.CompareAnim(ours.Anim, klei.Anim, unnamed, out _);
+                var unnamed = project
+                    .Entities.SelectMany(e => e.Animations)
+                    .Where(a => a.Timelines.Any(t => string.IsNullOrEmpty(t.Name)))
+                    .Select(a => ScmlLayerNames.Facing(a.Name).Name)
+                    .ToHashSet();
+                var diffs = ScmlParity.CompareAnim(ours.Anim, klei.Anim, klei.Build, unnamed, out _);
                 diffs.AddRange(ScmlParity.CompareBuild(ours.Build, klei.Build));
                 failures.AddRange(diffs.Take(5).Select(d => $"{rule.Name}: {d}"));
             }

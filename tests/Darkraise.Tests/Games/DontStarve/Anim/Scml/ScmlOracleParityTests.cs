@@ -79,7 +79,7 @@ public sealed class ScmlOracleParityTests(ITestOutputHelper output)
             .Where(a => a.Timelines.Any(t => string.IsNullOrEmpty(t.Name)))
             .Select(a => ScmlLayerNames.Facing(a.Name).Name)
             .ToHashSet();
-        var diffs = ScmlParity.CompareAnim(ours!.Anim, klei.Anim, unnamed, out int boundsSkipped);
+        var diffs = ScmlParity.CompareAnim(ours!.Anim, klei.Anim, klei.Build, unnamed, out int boundsSkipped);
         diffs.AddRange(ScmlParity.CompareBuild(ours.Build, klei.Build));
 
         string dir = Path.GetDirectoryName(copy)!;
