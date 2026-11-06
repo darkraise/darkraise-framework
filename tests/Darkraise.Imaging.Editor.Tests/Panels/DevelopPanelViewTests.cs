@@ -869,4 +869,16 @@ public sealed class DevelopPanelViewTests
         Assert.True(model.RestoreApplied());
         Assert.Equal(20, model.Contrast);
     }
+
+    [Fact]
+    public void EveryDevelopRowSlider_PaintsAStrongRail()
+    {
+        var (host, _, _, view) = Attached();
+        using var attachment = view;
+
+        var sliders = DevelopPanelView.SlidersForTest(host).ToList();
+
+        Assert.NotEmpty(sliders);
+        Assert.All(sliders, s => Assert.True(s.StrongRail, $"'{s.Name}' paints the faint rail"));
+    }
 }
