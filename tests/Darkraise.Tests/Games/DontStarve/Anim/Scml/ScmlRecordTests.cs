@@ -159,6 +159,7 @@ public sealed class ScmlRecordTests
             BuildName = "wilson",
             AnimBinHash = "aa",
             BuildBinHash = null,
+            AtlasHash = "bb",
         };
         record.Symbols.Add(
             new ScmlRecordSymbol
@@ -227,7 +228,10 @@ public sealed class ScmlRecordTests
         Assert.NotNull(read);
         Assert.Null(warning);
         Assert.Equal(bytes, Bytes(read!));
-        Assert.Equal(("wilson", "aa", (string?)null), (read!.BuildName, read.AnimBinHash, read.BuildBinHash));
+        Assert.Equal(
+            ("wilson", "aa", (string?)null, "bb"),
+            (read!.BuildName, read.AnimBinHash, read.BuildBinHash, read.AtlasHash)
+        );
         var animation = read.Entities[0].Animations[1];
         Assert.Equal(
             ("run", (byte)255, KleiHash.Of("ent"), 30f),
@@ -323,7 +327,7 @@ public sealed class ScmlRecordTests
 
         Assert.Equal(new ScmlRecordMatch(2, 2), updated.Match(renamed));
         Assert.Equal(new ScmlRecordMatch(1, 2), record.Match(renamed));
-        Assert.Equal(("wilson", "aa"), (updated.BuildName, updated.AnimBinHash));
+        Assert.Equal(("wilson", "aa", "bb"), (updated.BuildName, updated.AnimBinHash, updated.AtlasHash));
         Assert.Equal(record.Entities[0].Animations[0].Frames[0].Events, updated.Entities[0].Animations[0].Frames[0].Events);
 
         var smaller = renamed with { Entities = [renamed.Entities[0] with { Animations = [renamed.Entities[0].Animations[0]] }] };
