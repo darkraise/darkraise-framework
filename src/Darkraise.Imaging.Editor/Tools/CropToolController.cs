@@ -57,6 +57,7 @@ public sealed class CropToolController : IToolController, IDisposable
     private PointD _straightenCurrent;
     private double _rotateStartDegrees;
     private const double StraightenMinScreenPx = 4.0;
+    private SizeI? _frameCanvas;
 
     public CropToolController(
         ToolId id,
@@ -132,6 +133,7 @@ public sealed class CropToolController : IToolController, IDisposable
         // Unconditionally the whole canvas — never the current aspect preset's fit — so pressing Enter
         // immediately after activating is a no-op rather than a mystery.
         _rect = size is { } s ? new RectD(0, 0, s.Width, s.Height) : null;
+        _frameCanvas = size;
         _mode = CropGestureMode.None;
         _handle = TransformHandleId.None;
         // A straighten angle measured against the PREVIOUS document has no meaning against this one;
@@ -153,10 +155,35 @@ public sealed class CropToolController : IToolController, IDisposable
         _context = null;
     }
 
+    /// <summary>
+    /// Puts the frame back over the whole canvas as it is now, abandoning any gesture and straighten angle. The
+    /// workspace calls it whenever the history moves while this tool is active (spec §3.7), so Enter never crops a
+    /// region sized for a canvas an undo, Image Size or Rotate Canvas has since replaced.
+    /// </summary>
+    public void ResetFrame()
+    {
+        _mode = CropGestureMode.None;
+        _handle = TransformHandleId.None;
+        StraightenDegrees = 0.0;
+        _frameCanvas = CanvasSize();
+        _rect = _frameCanvas is { } size ? new RectD(0, 0, size.Width, size.Height) : null;
+        _context?.Invalidate?.Invoke();
+    }
+
+    /// <summary>True, after resetting, when the canvas is no longer the size the frame was built for.</summary>
+    private bool ResetIfCanvasMoved()
+    {
+        if (CanvasSize() == _frameCanvas)
+            return false;
+        ResetFrame();
+        return true;
+    }
+
     public void PointerDown(in CanvasPointerEvent e)
     {
         if (e.Button != PointerButton.Left || _context is null)
             return;
+        ResetIfCanvasMoved();
 
         if (_options.StraightenMode)
         {
@@ -329,6 +356,9 @@ public sealed class CropToolController : IToolController, IDisposable
     /// </summary>
     private bool HandleEnter()
     {
+        // A frame from before the canvas changed size describes a region that no longer exists.
+        if (ResetIfCanvasMoved())
+            return true;
         if (_rect is not { } rect || rect.Width <= 0 || rect.Height <= 0)
             return false;
         if (_context?.GetEdit?.Invoke() is not { } edit)
@@ -383,14 +413,9 @@ public sealed class CropToolController : IToolController, IDisposable
     /// read live, never cached, and by now already reports the new, smaller canvas — leaving the old
     /// rect in place would offer a crop sized for a canvas that no longer exists on the very next Enter.
     /// </summary>
-    private void ResetAfterCommit()
-    {
-        StraightenDegrees = 0.0;
-        _rect = CanvasSize() is { } size ? new RectD(0, 0, size.Width, size.Height) : null;
-        // This runs from a posted continuation, so the post-crop recomposite may already have painted a
-        // frame carrying the OLD rect over the new, smaller canvas; nothing would repaint it away.
-        _context?.Invalidate?.Invoke();
-    }
+    // This runs from a posted continuation, so the post-crop recomposite may already have painted a
+    // frame carrying the OLD rect over the new, smaller canvas; nothing would repaint it away.
+    private void ResetAfterCommit() => ResetFrame();
 
     public void PaintOverlay(IDrawingContext dc, CanvasViewState view, double dpiScale)
     {

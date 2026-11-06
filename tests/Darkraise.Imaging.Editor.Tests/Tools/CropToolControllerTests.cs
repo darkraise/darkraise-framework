@@ -845,4 +845,52 @@ public sealed class CropToolControllerTests
         Assert.Equal(straightened, tool.StraightenDegrees);
         Assert.True(options.StraightenMode);
     }
+
+    private static (CropToolController Tool, Func<SizeI, SizeI> Resize, FakeLayerEditPort Edit) ResizableCrop(SizeI start)
+    {
+        var canvas = start;
+        var edit = new FakeLayerEditPort();
+        var tool = new CropToolController(ToolId.Crop, new CropOptionsViewModel());
+        tool.Activate(
+            new ToolContext(
+                () => new CanvasViewState(1.0, new PointD(0, 0)),
+                _ => { },
+                new ToolColorState(),
+                () => null,
+                () => null,
+                GetCanvasSize: () => canvas,
+                GetEdit: () => edit
+            )
+        );
+        return (tool, size => canvas = size, edit);
+    }
+
+    [Fact]
+    public void ResetFrame_FitsTheFrameToTheCanvasAsItIsNow()
+    {
+        var (tool, resize, _) = ResizableCrop(new SizeI(400, 300));
+        tool.PointerDown(At(50, 40));
+        tool.PointerMove(At(150, 140));
+        tool.PointerUp(At(150, 140));
+
+        resize(new SizeI(200, 100));
+        tool.ResetFrame();
+
+        Assert.Equal(new RectD(0, 0, 200, 100), tool.CropRect);
+    }
+
+    [Fact]
+    public void EnterOnACanvasThatChangedSize_ResetsInsteadOfCroppingTheOldRegion()
+    {
+        var (tool, resize, edit) = ResizableCrop(new SizeI(400, 300));
+        tool.PointerDown(At(50, 40));
+        tool.PointerMove(At(150, 140));
+        tool.PointerUp(At(150, 140));
+
+        resize(new SizeI(200, 100));
+        Assert.True(tool.HandleKey(Key(VkReturn)));
+
+        Assert.Empty(edit.Commands);
+        Assert.Equal(new RectD(0, 0, 200, 100), tool.CropRect);
+    }
 }

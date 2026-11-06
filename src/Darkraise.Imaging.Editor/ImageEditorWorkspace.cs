@@ -2048,6 +2048,8 @@ public sealed class ImageEditorWorkspace : IDisposable
             void OnHistoryChangedForMenu(HistorySnapshot snapshot)
             {
                 lastHistorySnapshot = snapshot;
+                if (tools.Active is CropToolController crop)
+                    crop.ResetFrame();
                 RefreshAvailability();
             }
 
