@@ -30,6 +30,22 @@ public class ScmlBakerBonesTests
     }
 
     [Fact]
+    public void ADeepBoneChain_FlattensWithoutRecursingPerAncestor()
+    {
+        const int Depth = 50_000;
+        // Children before parents, so flattening the first bone has to walk every ancestor.
+        var timelines = new List<ScmlBakeKit.Tl> { new("o", [(0, ScmlBakeKit.Obj(1, 0))], Parent: 1) };
+        for (int i = 1; i <= Depth; i++)
+            timelines.Add(new($"b{i}", [(0, ScmlBakeKit.BoneKey(1, 0))], Bone: true, BoneParent: i == Depth ? -1 : i + 1));
+        string xml = ScmlBakeKit.Project(ScmlBakeKit.AnimationXml(0, "deep", 50, [.. timelines], " looping=\"false\""));
+
+        var animation = Assert.Single(ScmlBakeKit.Bake(xml).Anim.Animations);
+
+        // Every bone moves one unit along x in its parent's space, and the object one more.
+        ScmlBakeKit.AssertMatrix(Assert.Single(animation.Frames[0].Elements), 1, 0, 0, 1, Depth + 1, 0);
+    }
+
+    [Fact]
     public void ABonesOnlyAnimation_CompilesToEmptyFramesWithZeroBoxes()
     {
         var animation = Assert.Single(BakeExtra("bones_only").Anim.Animations);
