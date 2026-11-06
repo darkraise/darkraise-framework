@@ -53,7 +53,9 @@ public sealed class ToolManager : IDisposable
         Action<Action>? postToUi = null,
         // The session's, so every workspace's manager follows one selection (spec §3.3). Null gives the
         // manager a selection of its own, which is what a lone manager in a test wants.
-        ToolSelection? selection = null
+        ToolSelection? selection = null,
+        // Where a failed commit of typed text is reported; it must outlast a refusal, so the host gives it a line that stays.
+        Action<string>? reportFailure = null
     )
     {
         _dispatcher = dispatcher;
@@ -123,7 +125,7 @@ public sealed class ToolManager : IDisposable
                     report
                 ),
                 ToolId.Move => new MoveToolController(id, _selection.Options<MoveOptionsViewModel>(id), report),
-                ToolId.Type => new TypeToolController(id, _selection.Options<TextOptionsViewModel>(id), report),
+                ToolId.Type => new TypeToolController(id, _selection.Options<TextOptionsViewModel>(id), report, reportFailure),
                 ToolId.Shapes => new ShapesToolController(id, _selection.Options<ShapeOptionsViewModel>(id), report),
                 ToolId.Gradient => new GradientToolController(id, _selection.Options<GradientOptionsViewModel>(id), report),
                 ToolId.PaintBucket => new PaintBucketToolController(id, _selection.Options<BucketOptionsViewModel>(id), report),

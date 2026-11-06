@@ -110,7 +110,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             // Assigned once the transform, the develop sessions and the tools it reads exist (spec §3.1).
             Func<CommandId, GateAnswer>? holdGate = null;
             var commands = new CommandDispatcher(
-                (id, ex) => host.ReportError($"Couldn't finish {id}: {ex.Message}"),
+                (id, ex) => host.ReportError($"Couldn't finish {CommandLabels.MenuLabel(id)}: {ex.Message}"),
                 id => reportUnavailable?.Invoke(id),
                 id => EditorFeatureMap.IsEnabled(id, features),
                 id => holdGate?.Invoke(id) ?? GateAnswer.Allow
@@ -1114,7 +1114,8 @@ public sealed class ImageEditorWorkspace : IDisposable
                 // above, what it posts (resetting the rect/straighten state) is decided per-commit, inside
                 // the controller, not fixed at construction time.
                 postToUi,
-                selection: session.ToolSelection
+                selection: session.ToolSelection,
+                reportFailure: message => postToUi(() => editorStatus.Message = message)
             );
             tools.Attach();
             undo.Push(tools.Dispose);
@@ -1161,6 +1162,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                     message => postToUi(() => editorStatus.Say(message))
                 )
                 {
+                    ReportFailure = message => postToUi(() => editorStatus.Message = message),
                     AllowQuadChords = features.HasFlag(EditorFeatures.DistortPerspective),
                     GetLengthUnits = () =>
                         new LengthUnits(
@@ -1485,7 +1487,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                     gradient.Authored = edited;
             }
 
-            // The switcher and Develop's two buttons also grey while a session is still opening or baking (register row 16).
+            // The switcher and Develop's two buttons also grey while a session is still opening or baking.
             bool CanInvokeFromSwitch(CommandId id) =>
                 commands.CanExecute(id) && !(developSessions?.IsHandingOver(documents.Active) ?? false);
 

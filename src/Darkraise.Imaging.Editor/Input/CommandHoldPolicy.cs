@@ -59,7 +59,7 @@ public static class CommandHoldPolicy
         CommandId.TemporaryPan,
     ];
 
-    // The three tools Develop's rail shows (register row 16's C, H and Z).
+    // The three tools Develop's rail shows: C, H and Z.
     private static readonly HashSet<CommandId> DevelopRailTools = [CommandId.ToolCrop, CommandId.ToolHand, CommandId.ToolZoom];
 
     // Ctrl+A, C, X and V act on the text being typed.

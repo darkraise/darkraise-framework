@@ -416,7 +416,7 @@ public sealed class DevelopSessionCoordinator(
 
     /// <summary>
     /// True while <paramref name="workspace"/> is in Develop but its session cannot take a press: still opening, or baking.
-    /// The Layers|Develop switcher and Develop's two buttons grey for it (register row 16).
+    /// The Layers|Develop switcher and Develop's two buttons grey for it.
     /// </summary>
     public bool IsHandingOver(EditorDocument? workspace) =>
         workspace is not null

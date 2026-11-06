@@ -967,6 +967,21 @@ public sealed class TypeToolControllerTests
     }
 
     [Fact]
+    public async Task APasteLongerThanTheLimit_IsCut_AndTheStatusLineSaysSo()
+    {
+        var h = New();
+        var transport = new FakeClipboardTransport { Text = new string('q', TypeToolController.MaxPastedCharacters + 5) };
+        Click(h.Tool, 40, 60);
+        h.Tool.HandleChar('a');
+        var handle = h.Port.LastHandle!;
+
+        await h.Tool.RunTextCommandAsync(CommandId.Paste, Clipboard(transport), TestContext.Current.CancellationToken);
+
+        Assert.Equal(1 + TypeToolController.MaxPastedCharacters, handle.Inserted.Length);
+        Assert.Contains(TypeToolController.PasteCut, h.Reports);
+    }
+
+    [Fact]
     public async Task ABusyClipboard_SaysSo_AndCutRemovesNothing()
     {
         var h = New();

@@ -146,7 +146,11 @@ public sealed partial class ClipboardInterop(Func<IntPtr> ownerWindow) : IClipbo
                 throw Refused("GlobalLock");
             try
             {
-                return Marshal.PtrToStringUni(locked);
+                // Another program wrote this block and may have left off the terminator, so never scan past its size.
+                int length = (int)Math.Min(GlobalSize(handle) / sizeof(char), int.MaxValue / sizeof(char));
+                string text = Marshal.PtrToStringUni(locked, length);
+                int end = text.IndexOf('\0');
+                return end < 0 ? text : text[..end];
             }
             finally
             {

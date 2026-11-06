@@ -42,6 +42,9 @@ public sealed class FreeTransformController(
     /// Perspective modes a menu command starts are not affected.</summary>
     public bool AllowQuadChords { get; init; } = true;
 
+    /// <summary>Where a commit that failed is reported, for text that must stay on screen until read; falls back to the refusal sink.</summary>
+    public Action<string>? ReportFailure { get; init; }
+
     /// <summary>The unit the move readout's X and Y are written in; pixels when the host supplies none.</summary>
     public Func<LengthUnits>? GetLengthUnits { get; init; }
 
@@ -584,12 +587,12 @@ public sealed class FreeTransformController(
         {
             var result = await gesture.CommitAsync();
             if (!result.Succeeded)
-                report?.Invoke(result.Failure?.Message ?? "The transform could not be applied.");
+                (ReportFailure ?? report)?.Invoke(result.Failure?.Message ?? "The transform could not be applied.");
             return result.Succeeded;
         }
         catch (Exception ex)
         {
-            report?.Invoke(ex.Message);
+            (ReportFailure ?? report)?.Invoke(ex.Message);
             return false;
         }
         finally
