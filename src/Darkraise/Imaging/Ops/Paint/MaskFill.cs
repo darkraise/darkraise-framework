@@ -24,6 +24,13 @@ internal static class MaskFill
         var bounds = RectI.Intersect(coverage.Bounds, new RectI(offset.X, offset.Y, size.Width, size.Height));
         if (bounds.IsEmpty)
             return null;
+        // A mask imported from a file can be smaller than the canvas; writing only its part would leave the rest of
+        // the selection unfilled with nothing said.
+        if (bounds != coverage.Bounds)
+            throw new InvalidLayerOperationException(
+                LayerOperationError.MaskStateInvalid,
+                "The layer's mask does not cover the whole area to fill."
+            );
 
         var selection = new SelectionReader(coverage, ctx.Revision.CanvasSize);
         var regionReader = region is null ? null : new MaskTileReader(region);
