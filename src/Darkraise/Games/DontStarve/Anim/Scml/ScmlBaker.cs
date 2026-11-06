@@ -32,16 +32,19 @@ public static class ScmlBaker
         var valid = entities.SelectMany(e => e.Animations.Where(IsValid).Select(a => (Entity: e, Animation: a))).ToList();
 
         Refuse(scml, folders, entities, valid);
+        var bones = valid.Select(v => Bones(v.Animation)).ToList();
 
         var files = folders.ToDictionary(f => f.Id, f => (Symbol: SymbolName(f), Files: f.Files.ToDictionary(x => x.Id)));
         var symbols = Symbols(folders, valid);
         var warnings = SharedImageNames(folders);
+        var bounds = new FrameBounds(SymbolBoxes(folders, symbols), warnings);
 
         var anim = new AnimFile();
-        foreach (var (entity, animation) in valid)
+        for (int i = 0; i < valid.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
-            anim.Animations.Add(BakeAnimation(scml, anim.Names, files, entity, animation, ct));
+            var (entity, animation) = valid[i];
+            anim.Animations.Add(BakeAnimation(scml, anim.Names, files, entity, animation, bones[i], bounds, ct));
         }
         return new ScmlBakeResult(anim, symbols, warnings, null);
     }
@@ -157,6 +160,45 @@ public static class ScmlBaker
         return dot >= 0 ? name[..dot] : name;
     }
 
+    private sealed record BoneLine(int Id, int Parent, int[] Times, ScmlBone[] Poses);
+
+    // import_bones (1678-1749): a bone's id and parent come from its ref in the first mainline key.
+    private static List<BoneLine> Bones(ScmlAnimation animation)
+    {
+        var first = animation.Mainline.Count > 0 ? animation.Mainline[0] : null;
+        var bones = new List<BoneLine>();
+        foreach (var timeline in animation.Timelines.Where(t => IsBone(t) && t.Keys.Count > 0))
+        {
+            if (first?.Bones.FirstOrDefault(b => b.Timeline == timeline.Id) is not { } r)
+                throw new ScmlFormatException("Bone '" + (timeline.Name ?? "") + "' doesn't exist on first key frame.");
+            bones.Add(
+                new BoneLine(
+                    r.Id,
+                    r.Parent,
+                    timeline.Keys.Select(k => k.Time).ToArray(),
+                    timeline.Keys.Select(k => k.Bone!).ToArray()
+                )
+            );
+        }
+        return bones;
+    }
+
+    private readonly record struct SymbolFrameBox(int Width, int Height, float X, float Y);
+
+    // export_build (893-935) indexes each symbol's frames by position; a later folder of the same name replaces the list.
+    private static Dictionary<string, SymbolFrameBox[]> SymbolBoxes(List<ScmlFolder> folders, List<ComposeSymbol> symbols)
+    {
+        var boxes = new Dictionary<string, SymbolFrameBox[]>(StringComparer.Ordinal);
+        for (int i = 0; i < folders.Count; i++)
+        {
+            var frames = symbols[i].Frames;
+            boxes[symbols[i].Name] = folders[i]
+                .Files.Select((f, j) => new SymbolFrameBox(f.Width, f.Height, frames[j].X, frames[j].Y))
+                .ToArray();
+        }
+        return boxes;
+    }
+
     private readonly record struct Key(
         int Time,
         float X,
@@ -175,7 +217,10 @@ public static class ScmlBaker
         int Parent
     );
 
-    private sealed record Line(int Index, string Layer, Key[] Keys);
+    private sealed record Line(int Index, string Layer, Key[] Keys)
+    {
+        public int[] Times { get; } = Keys.Select(k => k.Time).ToArray();
+    }
 
     private static Animation BakeAnimation(
         string scml,
@@ -183,6 +228,8 @@ public static class ScmlBaker
         Dictionary<int, (string Symbol, Dictionary<int, ScmlFile> Files)> files,
         ScmlEntity entity,
         ScmlAnimation animation,
+        List<BoneLine> bones,
+        FrameBounds bounds,
         CancellationToken ct
     )
     {
@@ -206,11 +253,13 @@ public static class ScmlBaker
         var forced = Forced(animation);
 
         int frameCount = animation.Length / FrameMs;
-        var drawn = new List<(int Z, AnimElement Element)>(lines.Count);
+        var drawn = new List<(int Z, string Symbol, AnimElement Element)>(lines.Count);
+        var poses = new Pose[bones.Count];
         for (int f = 0; f < frameCount; f++)
         {
             ct.ThrowIfCancellationRequested();
             int t = f * FrameMs;
+            SampleBones(bones, t, animation, poses);
             drawn.Clear();
             foreach (var line in lines)
             {
@@ -218,16 +267,165 @@ public static class ScmlBaker
                     continue;
                 if (!IsAscii(line.Layer))
                     throw NotAscii(scml, "a layer", line.Layer);
-                var (a, b, c, d, tx, ty) = Matrix(s);
-                drawn.Add((s.Z, new AnimElement(names.Add(s.Symbol), s.Frame, names.Add(line.Layer), a, b, c, d, tx, ty, 0f)));
+                var (a, b, c, d, tx, ty) = Matrix(OnBones(s, poses));
+                drawn.Add(
+                    (s.Z, s.Symbol, new AnimElement(names.Add(s.Symbol), s.Frame, names.Add(line.Layer), a, b, c, d, tx, ty, 0f))
+                );
             }
             var frame = new AnimFrame();
+            bounds.Measure(frame, drawn);
             // buildanimation.py sorts by max_z - z_index, stably: z descending, ties in timeline order.
             frame.Elements.AddRange(drawn.OrderByDescending(e => e.Z).Select(e => e.Element));
             AnimFrameBounds.ApplyKleiZ(frame);
             result.Frames.Add(frame);
         }
         return result;
+    }
+
+    private readonly record struct Pose(int Id, int Parent, float X, float Y, float Angle, float ScaleX, float ScaleY);
+
+    // convert_bone_keys_to_frames (2294-2372) and flatten bones (2375-2397). Bones are never cut and the angle is in radians.
+    private static void SampleBones(List<BoneLine> bones, int t, ScmlAnimation animation, Pose[] poses)
+    {
+        for (int i = 0; i < bones.Count; i++)
+        {
+            var bone = bones[i];
+            var (start, end, blend) = Bracket(bone.Times, t, animation);
+            var a = bone.Poses[start];
+            var b = bone.Poses[end];
+            poses[i] = new Pose(
+                bone.Id,
+                bone.Parent,
+                Lerp(a.X, b.X, blend),
+                Lerp(a.Y, b.Y, blend),
+                LerpAngle(a.Angle, b.Angle, blend),
+                Lerp(a.ScaleX, b.ScaleX, blend),
+                Lerp(a.ScaleY, b.ScaleY, blend)
+            );
+        }
+        // 0 = not flattened, 1 = being flattened, 2 = flattened.
+        var state = new byte[poses.Length];
+        for (int i = 0; i < poses.Length; i++)
+            Flatten(poses, i, state);
+    }
+
+    // flatten (1645-1676). Klei recurses forever on a parent cycle; here a bone met again while it is being flattened
+    // counts as a root.
+    private static void Flatten(Pose[] poses, int i, byte[] state)
+    {
+        if (state[i] != 0 || poses[i].Parent == -1)
+            return;
+        state[i] = 1;
+        for (int j = 0; j < poses.Length; j++)
+        {
+            if (poses[j].Id != poses[i].Parent)
+                continue;
+            Flatten(poses, j, state);
+            var b = poses[i];
+            var (x, y, angle, scaleX, scaleY) = InParent(b.X, b.Y, b.Angle, b.ScaleX, b.ScaleY, poses[j]);
+            poses[i] = b with { X = x, Y = y, Angle = angle, ScaleX = scaleX, ScaleY = scaleY };
+            break;
+        }
+        state[i] = 2;
+    }
+
+    // apply bones to frames (2400-2452): every bone with the parent's id moves the element, on the SCML position.
+    private static Key OnBones(Key s, Pose[] poses)
+    {
+        if (s.Parent < 0)
+            return s;
+        foreach (var bone in poses)
+        {
+            if (bone.Id != s.Parent)
+                continue;
+            var (x, y, angle, scaleX, scaleY) = InParent(s.X, s.Y, s.Angle, s.ScaleX, s.ScaleY, bone);
+            s = s with { X = x, Y = y, Angle = angle, ScaleX = scaleX, ScaleY = scaleY };
+        }
+        return s;
+    }
+
+    private static (float X, float Y, float Angle, float ScaleX, float ScaleY) InParent(
+        float x,
+        float y,
+        float angle,
+        float scaleX,
+        float scaleY,
+        Pose parent
+    )
+    {
+        float sx = x * parent.ScaleX,
+            sy = y * parent.ScaleY;
+        float sin = (float)Math.Sin(parent.Angle),
+            cos = (float)Math.Cos(parent.Angle);
+        return (
+            parent.X + sx * cos - sy * sin,
+            parent.Y + sx * sin + sy * cos,
+            angle + parent.Angle,
+            scaleX * parent.ScaleX,
+            scaleY * parent.ScaleY
+        );
+    }
+
+    // extend_bounding_box (977-1036), export_animation_frame (1053-1081) and bounding_box (72-115), defects included:
+    // the box width is ceil(size - centre), not the size.
+    private sealed class FrameBounds(Dictionary<string, SymbolFrameBox[]> symbols, List<string> warnings)
+    {
+        private readonly HashSet<(string Symbol, uint Frame)> warned = [];
+
+        public void Measure(AnimFrame frame, List<(int Z, string Symbol, AnimElement Element)> drawn)
+        {
+            bool first = true;
+            float cx = 0f,
+                cy = 0f,
+                w = 0f,
+                h = 0f;
+            foreach (var (_, symbol, e) in drawn)
+            {
+                if (!symbols.TryGetValue(symbol, out var boxes))
+                    continue;
+                if (e.SymbolFrame >= boxes.Length)
+                {
+                    if (warned.Add((symbol, e.SymbolFrame)))
+                        warnings.Add(
+                            $"Frame {e.SymbolFrame.ToString(CultureInfo.InvariantCulture)} of animation symbol {symbol} is being used by the animation but not defined by the build."
+                        );
+                    continue;
+                }
+                var box = boxes[e.SymbolFrame];
+                float x0 = e.Tx - box.Width / 2f + box.X,
+                    x1 = x0 + e.A * box.Width,
+                    x2 = x0 + e.C * box.Height,
+                    x3 = x0 + e.A * box.Width + e.C * box.Height;
+                float y0 = e.Ty - box.Height / 2f + box.Y,
+                    y1 = y0 + e.B * box.Width,
+                    y2 = y0 + e.D * box.Height,
+                    y3 = y0 + e.B * box.Width + e.D * box.Height;
+                float left = MathF.Min(MathF.Min(x0, x1), MathF.Min(x2, x3)),
+                    right = MathF.Max(MathF.Max(x0, x1), MathF.Max(x2, x3)),
+                    top = MathF.Min(MathF.Min(y0, y1), MathF.Min(y2, y3)),
+                    bottom = MathF.Max(MathF.Max(y0, y1), MathF.Max(y2, y3));
+                if (!first)
+                {
+                    left = MathF.Min(left, cx - w / 2f);
+                    right = MathF.Max(right, cx + w / 2f);
+                    top = MathF.Min(top, cy - h / 2f);
+                    bottom = MathF.Max(bottom, cy + h / 2f);
+                }
+                w = right - left;
+                h = bottom - top;
+                cx = left + w / 2f;
+                cy = top + h / 2f;
+                first = false;
+            }
+            if (first)
+                return;
+            int width = (int)MathF.Ceiling(w - cx),
+                height = (int)MathF.Ceiling(h - cy);
+            frame.X = cx;
+            frame.Y = cy;
+            frame.Width = (int)MathF.Ceiling(1.1f * width);
+            frame.Height = (int)MathF.Ceiling(1.1f * height);
+        }
     }
 
     // import_mainline (1321-1368): the refs of the first mainline key whose time is the largest above 0.
@@ -306,7 +504,7 @@ public static class ScmlBaker
         return (o.PivotX ?? file.PivotX, o.PivotY ?? file.PivotY);
     }
 
-    // convert_timeline_to_frames (633-715); null draws nothing (alpha 0).
+    // convert_timeline_to_frames (633-715); null draws nothing (alpha 0). The sample's Angle is in radians.
     private static Key? Sample(Line line, int t, ScmlAnimation animation, HashSet<(int Timeline, int Key)> forced)
     {
         var keys = line.Keys;
@@ -317,29 +515,7 @@ public static class ScmlBaker
         if (!forced.Contains((line.Index, m - 1)) && keys[m - 1].Time + FrameMs < t && !animation.Looping)
             return null;
 
-        int start = 0,
-            end = 0;
-        for (int i = 0; i < m; i++)
-        {
-            if (keys[i].Time == t)
-            {
-                (start, end) = (i, i);
-                break;
-            }
-            if (keys[i].Time < t)
-                (start, end) = (i, i);
-            else
-            {
-                end = i;
-                break;
-            }
-        }
-        int startTime = keys[start].Time,
-            endTime = keys[end].Time;
-        if (start == m - 1 && animation.Looping && keys[start].Time != t)
-            (end, endTime) = (0, animation.Length);
-
-        float blend = endTime != startTime ? (float)(t - startTime) / (endTime - startTime) : 0f;
+        var (start, end, blend) = Bracket(line.Times, t, animation);
         var a = keys[start];
         var b = keys[end];
         return a with
@@ -355,22 +531,51 @@ public static class ScmlBaker
         };
     }
 
+    // The key scan shared by objects and bones: an equal time stops, times below advance, the first time above ends.
+    private static (int Start, int End, float Blend) Bracket(int[] times, int t, ScmlAnimation animation)
+    {
+        int m = times.Length;
+        int start = 0,
+            end = 0;
+        for (int i = 0; i < m; i++)
+        {
+            if (times[i] == t)
+            {
+                (start, end) = (i, i);
+                break;
+            }
+            if (times[i] < t)
+                (start, end) = (i, i);
+            else
+            {
+                end = i;
+                break;
+            }
+        }
+        int startTime = times[start],
+            endTime = times[end];
+        if (start == m - 1 && animation.Looping && times[start] != t)
+            (end, endTime) = (0, animation.Length);
+
+        float blend = endTime != startTime ? (float)(t - startTime) / (endTime - startTime) : 0f;
+        return (start, end, blend);
+    }
+
     private static float Lerp(float a, float b, float blend) => a + (b - a) * blend;
 
-    // lerp_angle (258-297): the shorter arc; Klei converts the result to radians, which Matrix does here.
+    // lerp_angle (258-297): the shorter arc, in radians.
     private static float LerpAngle(float start, float end, float blend)
     {
         if (MathF.Abs(end - start) > 180f)
             end += end < start ? 360f : -360f;
-        return Lerp(start, end, blend);
+        return Lerp(start, end, blend) * 2f * 3.14159265f / 360f;
     }
 
-    // create_trans_rot_scale_pivot_matrix, convert_timeline_frame_to_element_frame (588-631).
+    // create_trans_rot_scale_pivot_matrix, convert_timeline_frame_to_element_frame (588-631); the angle is in radians.
     private static (float A, float B, float C, float D, float Tx, float Ty) Matrix(Key s)
     {
-        float radians = s.Angle * 2f * 3.14159265f / 360f;
-        float cos = (float)Math.Cos(radians),
-            sin = (float)Math.Sin(radians);
+        float cos = (float)Math.Cos(s.Angle),
+            sin = (float)Math.Sin(s.Angle);
         float p0 = -(s.PivotX * s.Width),
             p1 = s.PivotY * s.Height;
         float a = cos * s.ScaleX,
