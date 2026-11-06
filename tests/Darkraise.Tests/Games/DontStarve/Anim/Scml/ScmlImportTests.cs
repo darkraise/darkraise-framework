@@ -117,6 +117,29 @@ public sealed class ScmlImportTests
     }
 
     [Fact]
+    public void Compile_RefusesImagesPastTheCombinedDecodedCap_NamingTheFile()
+    {
+        // SolidImages decode to 20x10, 20x10, 16x16 and 8x8 RGBA: 2,880 bytes together.
+        ScmlImportResult Run(long cap) =>
+            ScmlImport.Compile(
+                OneAnimation(),
+                "herta.scml",
+                path => SolidImages().TryGetValue(path, out var bytes) ? bytes : null,
+                null,
+                new ScmlImportOptions(MaxDecodedImageBytes: cap),
+                CancellationToken.None
+            );
+
+        Assert.Equal(2, Run(2880).Pages.Count);
+        var ex = Assert.Throws<ScmlFormatException>(() => Run(2879));
+        Assert.Matches(
+            @"^Image '[^']+\.png' in herta\.scml could not be read: the project's images take more than 2,879 bytes decoded\.$",
+            ex.Message
+        );
+        Assert.Equal(512L << 20, new ScmlImportOptions().MaxDecodedImageBytes);
+    }
+
+    [Fact]
     public void Compile_PacksFilesWithOneBaseNameAsOneImageAndWarns()
     {
         var folders = new[]

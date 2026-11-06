@@ -5,7 +5,9 @@ using Darkraise.Games.DontStarve.Formats;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Formats;
 
-public sealed record ScmlImportOptions(bool ComposeOnly = false);
+/// <param name="ComposeOnly">Places images for the build without packing pages (A4).</param>
+/// <param name="MaxDecodedImageBytes">The most RGBA bytes the project's images may decode to together (R9).</param>
+public sealed record ScmlImportOptions(bool ComposeOnly = false, long MaxDecodedImageBytes = 512L << 20);
 
 public sealed record ScmlImportResult(
     AnimFile Anim,
@@ -38,7 +40,7 @@ public static class ScmlImport
 
         var files = project.Folders.SelectMany(f => f.Files).ToList();
         var warnings = new List<string>();
-        var images = ReadImages(files, scmlFileName, readImage, warnings, ct);
+        var images = ReadImages(files, scmlFileName, readImage, warnings, options.MaxDecodedImageBytes, ct);
         // scml.exe writes no animation.xml then (main.cpp:2514), and zipanim.py fails on it with only "Command failed!".
         if (baked.Anim.Animations.Count == 0)
             throw new ScmlFormatException(
@@ -124,11 +126,13 @@ public static class ScmlImport
         string scml,
         Func<string, byte[]?> readImage,
         List<string> warnings,
+        long maxDecodedBytes,
         CancellationToken ct
     )
     {
         var images = new Dictionary<string, PackImage>(StringComparer.Ordinal);
         var sizes = new Dictionary<string, (int Width, int Height)>(StringComparer.Ordinal);
+        long decodedBytes = 0;
         foreach (var file in files)
         {
             ct.ThrowIfCancellationRequested();
@@ -145,6 +149,10 @@ public static class ScmlImport
                 {
                     throw Unreadable(file.Name, scml, ex.Message);
                 }
+                // Each image is bounded by the decoder; thousands of them together are not.
+                decodedBytes += decoded.Rgba.LongLength;
+                if (decodedBytes > maxDecodedBytes)
+                    throw Unreadable(file.Name, scml, $"the project's images take more than {ByteText(maxDecodedBytes)} decoded");
                 sizes[file.Name] = size = (decoded.Width, decoded.Height);
                 images.TryAdd(PackKey(file.Name), new PackImage(PackKey(file.Name), decoded.Width, decoded.Height, decoded.Rgba));
             }
@@ -155,6 +163,11 @@ public static class ScmlImport
         }
         return images;
     }
+
+    private static string ByteText(long bytes) =>
+        bytes % (1L << 20) == 0
+            ? FormattableString.Invariant($"{bytes >> 20:N0} MiB")
+            : FormattableString.Invariant($"{bytes:N0} bytes");
 
     private static ScmlFormatException Unreadable(string path, string scml, string reason) =>
         new($"Image '{path}' in {scml} could not be read: {reason.TrimEnd('.')}.");
