@@ -2,6 +2,7 @@ using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Editor.Develop;
 using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Editor.Testing.Fakes;
+using Darkraise.Imaging.Editor.Tools;
 using Darkraise.Imaging.Primitives;
 using Xunit;
 
@@ -85,7 +86,7 @@ public sealed class DevelopPanelCropTests
     {
         var (m, port) = Open();
         m.CropAspectLocked = true;
-        m.CropAspect = CropAspect.Square;
+        m.CropAspect = AspectPreset.Square;
         var frame = port.CropPosts[^1].Crop.Frame;
         Assert.Equal(frame.Width, frame.Height, 9);
         Assert.Equal(1.0, m.CropRatio);
@@ -96,7 +97,7 @@ public sealed class DevelopPanelCropTests
     {
         var (m, _) = Open();
         m.CropAspectLocked = true;
-        m.CropAspect = CropAspect.ThreeByTwo;
+        m.CropAspect = AspectPreset.ThreeTwo;
         m.SwapCropAspect();
         Assert.Equal(2.0 / 3, m.CropRatio!.Value, 9);
     }
@@ -125,7 +126,7 @@ public sealed class DevelopPanelCropTests
     public void ChoosingAnAspectUnlocked_StillEntersCropMode()
     {
         var (m, _) = Open();
-        m.CropAspect = CropAspect.Square;
+        m.CropAspect = AspectPreset.Square;
         Assert.True(m.CropMode);
     }
 
@@ -145,5 +146,24 @@ public sealed class DevelopPanelCropTests
         m.VignetteFeather = 30;
         Assert.Equal(-100, port.Current.Effects.Vignette.Amount);
         Assert.Equal(30, port.Current.Effects.Vignette.Feather);
+    }
+
+    [Fact]
+    public void Free_HasNoRatio_EvenLocked()
+    {
+        var (m, _) = Open();
+        m.CropAspectLocked = true;
+        m.CropAspect = AspectPreset.Free;
+        Assert.Null(m.CropRatio);
+    }
+
+    [Fact]
+    public void Custom_TakesATypedRatio()
+    {
+        var (m, _) = Open();
+        m.CropAspectLocked = true;
+        m.SetCustomAspect(5, 2);
+        Assert.Equal(AspectPreset.Custom, m.CropAspect);
+        Assert.Equal(2.5, m.CropRatio!.Value, 9);
     }
 }
