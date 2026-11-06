@@ -224,6 +224,24 @@ public sealed class ScmlImportTests
     }
 
     [Fact]
+    public void Compile_ComposeOnlyAcceptsAnImagePastTheAtlasLimit()
+    {
+        var folders = new[] { Folder(0, "x", SFile(0, "x/x-0.png", 117, 2424)) };
+        var project = Project(
+            folders,
+            Entity(0, "ent", Clip(0, "idle", 100, true, [MKey(0, 0, Ref(0, 0, 0))], Line(0, "l", TKey(0, 0, Obj(0, 0)))))
+        );
+        var images = new Dictionary<string, byte[]> { ["x/x-0.png"] = SolidPng(117, 2424, 0, 0, 0, 0) };
+
+        var result = Compile(project, images, composeOnly: true);
+
+        Assert.Empty(result.Pages);
+        var frame = Assert.Single(Assert.Single(result.Build.Symbols).Frames);
+        Assert.Equal((117u, 2424u), ((uint)frame.Width, (uint)frame.Height));
+        Assert.StartsWith("Image 'x/x-0.png' in ", Refusal(() => Compile(project, images)));
+    }
+
+    [Fact]
     public void Compile_RefusesWhatKleiRefuses()
     {
         var project = OneAnimation();

@@ -175,7 +175,7 @@ public static class ScmlImport
             {
                 var placements = KleiAtlasPacker.Place(
                     list.Select(i => (i.Name, i.Width, i.Height)).ToList(),
-                    MaxPageSize,
+                    ComposeLimit(list),
                     false,
                     out var pageSizes
                 );
@@ -195,6 +195,16 @@ public static class ScmlImport
             pages.Add(KleiAtlasPacker.ToKtex(page));
         }
         return (packed, pages);
+    }
+
+    // Compose-only places images only for vertices nobody encodes (A4), and vanilla holds frames past Klei's 2,048 limit.
+    private static int ComposeLimit(List<PackImage> images)
+    {
+        int side = MaxPageSize;
+        int largest = images.Count == 0 ? 0 : images.Max(i => Math.Max(i.Width, i.Height));
+        while (side < largest)
+            side *= 2;
+        return side;
     }
 
     // Compose sizes each frame and places its vertices by the image; Klei uses the <file> width and height for both
