@@ -11,6 +11,10 @@ internal static class ScmlOracle
 {
     private const int DllNotFound = unchecked((int)0xC0000135);
     private static readonly object CopyLock = new();
+
+    // Every run uses the one copy, and scml.exe stages build.xml and animation.xml in a temp folder beside it, so two
+    // runs at once compile each other's files.
+    private static readonly object RunLock = new();
     private static string? _copy;
 
     public static string RequireCompiler()
@@ -65,20 +69,23 @@ internal static class ScmlOracle
             psi.ArgumentList.Add("--ignore-self-date");
         psi.ArgumentList.Add(scmlPath);
         psi.ArgumentList.Add(modDir);
-        using var process = Process.Start(psi)!;
-        var stdout = process.StandardOutput.ReadToEndAsync();
-        var stderr = process.StandardError.ReadToEndAsync();
-        if (!process.WaitForExit(600_000))
+        lock (RunLock)
         {
-            process.Kill(entireProcessTree: true);
-            Assert.Fail("scml.exe did not finish within 600 s");
+            using var process = Process.Start(psi)!;
+            var stdout = process.StandardOutput.ReadToEndAsync();
+            var stderr = process.StandardError.ReadToEndAsync();
+            if (!process.WaitForExit(600_000))
+            {
+                process.Kill(entireProcessTree: true);
+                Assert.Fail("scml.exe did not finish within 600 s");
+            }
+            if (process.ExitCode == DllNotFound)
+                NoOracle("scml.exe cannot start (a runtime DLL is missing)");
+            // scml.exe draws progress bars with carriage returns.
+            string output = (stdout.Result + "\n" + stderr.Result).Replace('\r', '\n');
+            string zip = Path.Combine(modDir, "anim", Path.GetFileNameWithoutExtension(scmlPath) + ".zip");
+            return new ScmlOracleRun(process.ExitCode, output, File.Exists(zip) ? zip : null);
         }
-        if (process.ExitCode == DllNotFound)
-            NoOracle("scml.exe cannot start (a runtime DLL is missing)");
-        // scml.exe draws progress bars with carriage returns.
-        string output = (stdout.Result + "\n" + stderr.Result).Replace('\r', '\n');
-        string zip = Path.Combine(modDir, "anim", Path.GetFileNameWithoutExtension(scmlPath) + ".zip");
-        return new ScmlOracleRun(process.ExitCode, output, File.Exists(zip) ? zip : null);
     }
 
     private static void CopyDirectory(string source, string target)
