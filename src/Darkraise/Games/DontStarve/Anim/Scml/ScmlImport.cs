@@ -56,6 +56,8 @@ public static class ScmlImport
             .ToList();
         var build = BuildFile.Compose(buildName, keyed, images, packed, pageNames);
         UseScmlSizes(build, baked.Symbols, files, images);
+        if (baked.Restore is { Restored: > 0 })
+            build.Name = restore!.BuildName;
         return new ScmlImportResult(baked.Anim, build, pages, warnings, baked.Restore);
     }
 
