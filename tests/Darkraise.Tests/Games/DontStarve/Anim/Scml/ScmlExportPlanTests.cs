@@ -246,6 +246,32 @@ public sealed class ScmlExportPlanTests
         }
     }
 
+    [Theory]
+    [InlineData(65_534u, false)]
+    [InlineData(65_535u, true)]
+    [InlineData(uint.MaxValue, true)]
+    public void Plan_CapsTheFramesNumbersAFolderIsPaddedTo(uint number, bool refused)
+    {
+        var kit = new ScmlExportKit();
+        var arm = kit.Build.Symbols.Single(s => s.NameHash == KleiHash.Of("arm"));
+        arm.Frames.Clear();
+        BuildEditKit.AddFrame(kit.Build, arm, number, 1, 0, 0, 4, 4, 1f);
+
+        if (!refused)
+        {
+            Assert.Equal(
+                (int)number + 1,
+                kit.Plan(Rep("idle", AnimFacing.Down, 40, 1)).Project.Folders.Single(f => f.Name == "arm").Files.Count
+            );
+            return;
+        }
+        var ex = Assert.Throws<ScmlFormatException>(() => kit.Plan(Rep("idle", AnimFacing.Down, 40, 1)));
+        Assert.Equal(
+            FormattableString.Invariant($"Symbol arm has frame number {number:N0}; a Spriter folder holds at most 65,535 files."),
+            ex.Message
+        );
+    }
+
     [Fact]
     public void Plan_RecordHoldsWhatRestoreNeedsAndMatchesTheProject()
     {
