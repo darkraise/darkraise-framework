@@ -126,7 +126,10 @@ public sealed class ImageEditorWorkspace : IDisposable
                 documents,
                 host.DialogHost,
                 host.ReportError,
-                message => postToUi(() => editorStatus.Say(message))
+                message => postToUi(() => editorStatus.Say(message)),
+                deleteCroppedPixels: () =>
+                    EditorFeatureMap.IsEnabled(ToolId.Crop, features)
+                    && session.ToolSelection.Options<CropOptionsViewModel>(ToolId.Crop).DeleteCroppedPixels
             );
             imageCommands.Attach();
             undo.Push(imageCommands.Detach);

@@ -19,12 +19,14 @@ namespace Darkraise.Imaging.Editor;
 /// <param name="dispatcher">The dispatcher the Image commands are registered on.</param>
 /// <param name="documents">The open workspaces; the commands act on the active one.</param>
 /// <param name="dialogHost">Supplies the container a dialog opens in.</param>
+/// <param name="deleteCroppedPixels">The Crop tool's Delete Cropped Pixels, which Image ▸ Crop honours (D140); null keeps the pixels.</param>
 public sealed class ImageCommandRegistrar(
     CommandDispatcher dispatcher,
     IEditorDocuments documents,
     Func<ContainerControl> dialogHost,
     Action<string> reportError,
-    Action<string> report
+    Action<string> report,
+    Func<bool>? deleteCroppedPixels = null
 )
 {
     /// <summary>
@@ -152,15 +154,15 @@ public sealed class ImageCommandRegistrar(
     // to crop to, and cropping to the whole canvas would be a no-op that spends a history entry and
     // reads as a bug.
     //
-    // deletePixelsOutside is false, matching FR-XFRM-01's non-destructive clause ("canvas bounds
-    // change; pixels outside retained"), so a later Reveal All can put back exactly what this took.
+    // deletePixelsOutside follows the Crop tool's Delete Cropped Pixels, off by default, so a later
+    // Reveal All can put back what this took.
     private Task CropToSelectionAsync() =>
         documents.Active is { } workspace && workspace.Surface.Selection.SelectionBounds is { } bounds
             ? workspace.Surface.Edit.ExecuteAsync(
                 new CropCommand(
                     new RectD(bounds.X, bounds.Y, bounds.Width, bounds.Height),
                     straightenDegrees: 0,
-                    deletePixelsOutside: false,
+                    deletePixelsOutside: deleteCroppedPixels?.Invoke() ?? false,
                     ResampleFilter.Bicubic
                 )
             )
