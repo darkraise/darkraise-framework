@@ -1169,14 +1169,18 @@ public static class DevelopPanelView
                 Model = _model.Curves,
                 Width = CurvePlotSize,
                 Height = CurvePlotSize,
+                Underlay = x => _model.ToneCurve.EvaluateParametric(x),
             };
             void OnEdited() => _model.OnCurveEdited();
+            void OnModelChanged(object? sender, PropertyChangedEventArgs e) => control.Invalidate();
             control.Edited += OnEdited;
             control.EditCancelled += OnEdited;
+            _model.PropertyChanged += OnModelChanged;
             _unsubscribe.Add(() =>
             {
                 control.Edited -= OnEdited;
                 control.EditCancelled -= OnEdited;
+                _model.PropertyChanged -= OnModelChanged;
             });
             return control;
         }
