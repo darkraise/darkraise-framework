@@ -214,6 +214,9 @@ public static class CommandHoldPolicy
             {
                 CommandClass.View or CommandClass.File => HoldVerdict.Allow,
                 CommandClass.Develop => RefusedWhen(id != CommandId.EnterDevelop),
+                // They switch the live transform between its affine and quad modes, so refusing them would
+                // leave the Edit ▸ Transform rows unable to do the one thing they exist for.
+                CommandClass.Edit when id is CommandId.Distort or CommandId.Perspective => HoldVerdict.Allow,
                 _ => HoldVerdict.Refuse,
             },
             DocumentHold.Text => cls switch
