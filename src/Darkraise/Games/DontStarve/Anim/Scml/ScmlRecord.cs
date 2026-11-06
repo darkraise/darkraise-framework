@@ -16,6 +16,9 @@ public sealed class ScmlRecord
     public string BuildName { get; set; } = "";
     public string? AnimBinHash { get; set; }
     public string? BuildBinHash { get; set; }
+
+    // Set by the app from the zip's page entries: Plan sees only decoded pages, and a same-size recolour changes nothing but the pages.
+    public string? AtlasHash { get; set; }
     public List<ScmlRecordSymbol> Symbols { get; set; } = [];
     public List<ScmlRecordEntity> Entities { get; set; } = [];
 
