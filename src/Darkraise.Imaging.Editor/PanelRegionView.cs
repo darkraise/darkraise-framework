@@ -329,6 +329,7 @@ public sealed class PanelTabGroup
         Group.Title = _tabs.First(t => t.Id == shown).Title;
         _strip.ActiveIndex = _tabs.IndexOf(_tabs.First(t => t.Id == _active));
         _strip.Visible = _restrictedTo is null && Group.IsOpen;
+        Group.TitleVisible = !_strip.Visible;
         // Title is a plain property on Collapsible, so the header is repainted here.
         Group.Invalidate();
     }
