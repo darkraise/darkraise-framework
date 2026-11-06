@@ -1,11 +1,14 @@
 using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Recovery;
 using Darkraise.Imaging.Testing;
+using Darkraise.Imaging.Tests.Develop;
 using Darkraise.Imaging.Tests.Formats;
 using Darkraise.Imaging.Tiles;
+using Darkraise.Imaging.Transforms.Commands;
 using Xunit;
 using RectI = Darkraise.Imaging.Primitives.RectI;
 
@@ -260,4 +263,79 @@ public sealed class RelaunchTests
         }
         return Path.Combine(sessionDir, docGuid.ToString("N"));
     }
+
+    [Fact]
+    public async Task ARecoveredDevelopedDocument_KeepsItsDevelopSettings()
+    {
+        string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-relaunch-").FullName;
+        var developed = DevelopParameters.Defaults with { Tone = new ToneSettings { ExposureEv = 1.0 } };
+        await using (var a = global::Darkraise.Imaging.Testing.TestEngines.Create(Options(recDir)))
+        {
+            var doc = await a.Documents.CreateAsync(
+                new SizeI(256, 256),
+                72,
+                ColorDepth.Bpc8,
+                ColorProfileId.SRgb,
+                BackgroundFill.White,
+                Ct
+            );
+            await DevelopTestHarness.CommitDevelopOnAsync(doc, developed);
+            await a.Recovery.SnapshotNowAsync(doc.Id, Ct);
+        }
+
+        await using var b = global::Darkraise.Imaging.Testing.TestEngines.Create(Options(recDir));
+        var candidate = Assert.Single(await b.Recovery.ScanAsync(Ct));
+        var recovered = await b.Recovery.RecoverAsync(candidate.Id, ct: Ct);
+
+        Assert.Equal(developed, recovered.CurrentRevision.Develop?.Parameters);
+    }
+
+    [Fact]
+    public async Task ARecoveredDocument_KeepsTheDevelopSectionThisBuildCouldNotRead()
+    {
+        string recDir = Directory.CreateTempSubdirectory("darkraise-imaging-relaunch-").FullName;
+        string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-relaunch-{Guid.NewGuid():N}.dfp");
+        try
+        {
+            await using (var a = global::Darkraise.Imaging.Testing.TestEngines.Create(Options(recDir)))
+            {
+                var created = await a.Documents.CreateAsync(
+                    new SizeI(64, 64),
+                    72,
+                    ColorDepth.Bpc8,
+                    ColorProfileId.SRgb,
+                    BackgroundFill.White,
+                    Ct
+                );
+                await a.Documents.SaveAsync(created, path, ct: Ct);
+                await DevelopTestHarness.SetManifestDevelopAsync(
+                    path,
+                    "{\"parameters\":{\"exposure\":0.25},\"source\":{\"kind\":\"future\",\"path\":null,\"sha256\":null,"
+                        + "\"embeddedSurfaceId\":null},\"baseLayerId\":1,\"schemaVersion\":1}"
+                );
+                var opened = (await a.Documents.OpenAsync(path, ct: Ct)).Document;
+                Assert.Equal("future", opened.UnknownNodes?.PreservedDevelop?.Source.Kind); // presence control
+                Assert.True((await opened.ExecuteAsync(new SetPpiCommand(144), ct: Ct)).Succeeded);
+                await a.Recovery.SnapshotNowAsync(opened.Id, Ct);
+            }
+
+            await using var b = global::Darkraise.Imaging.Testing.TestEngines.Create(Options(recDir));
+            var candidate = Assert.Single(await b.Recovery.ScanAsync(Ct));
+            var recovered = await b.Recovery.RecoverAsync(candidate.Id, ct: Ct);
+
+            Assert.Equal("future", recovered.UnknownNodes?.PreservedDevelop?.Source.Kind);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    private static EngineOptions Options(string recDir) =>
+        new()
+        {
+            WorkerThreads = 2,
+            Gpu = GpuMode.Off,
+            Recovery = new RecoveryOptions { RecoveryDirectory = recDir },
+        };
 }

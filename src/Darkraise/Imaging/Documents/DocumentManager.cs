@@ -182,15 +182,17 @@ public sealed partial class DocumentManager
     // doc 11 §Recovery-on-relaunch flow (Task 20): materializes a Document from a recovery store's
     // loaded revision, exactly the same registration shape as AdoptAsync (doc 10's open path). Forced
     // dirty regardless of the loaded revision's own history-less shape: the state was never actually
-    // saved anywhere, so it must prompt for save exactly like a document edited since its last save. A
-    // recovered document never carries a .dfp unknown-node sidecar — RecoveryStore.Load already discards
-    // one if the source document ever had it (the recovery store does not round-trip it, see doc 11).
-    internal async Task<Document> AdoptRecoveredAsync(DocumentRevision revision)
+    // saved anywhere, so it must prompt for save exactly like a document edited since its last save. The
+    // sidecar the snapshot carried rides along as AdoptAsync's does, so a later save re-emits it.
+    internal async Task<Document> AdoptRecoveredAsync(
+        DocumentRevision revision,
+        Formats.Dfp.DfpUnknownNodeSidecar? unknownNodes = null
+    )
     {
         Document? doc = null;
         try
         {
-            doc = new Document(_runtime, DocumentId.New(), revision, recoveredDirty: true);
+            doc = new Document(_runtime, DocumentId.New(), revision, unknownNodes, recoveredDirty: true);
             _docs[doc.Id] = doc;
             Changed?.Invoke(this, new DocumentLifecycleEventArgs(doc, DocumentLifecycle.Opened));
             return doc;
