@@ -799,4 +799,16 @@ public sealed class CropToolControllerTests
         var sent = Assert.Single(edit.Commands.OfType<CropCommand>());
         Assert.Equal(-10.0, GetCtorArg<double>(sent), precision: 3);
     }
+
+    [Fact]
+    public void SwapOnOriginal_TurnsTheCanvasRatioOnItsSide()
+    {
+        var (tool, options) = NewCrop(canvas: new SizeI(400, 200));
+        options.Preset = AspectPreset.Original;
+
+        options.Portrait = true;
+
+        var frame = tool.CropRect!.Value;
+        Assert.Equal(0.5, frame.Width / frame.Height, 2);
+    }
 }

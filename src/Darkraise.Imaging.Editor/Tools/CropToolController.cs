@@ -431,13 +431,23 @@ public sealed class CropToolController : IToolController, IDisposable
     private double? EffectiveRatio()
     {
         if (_options.Preset == AspectPreset.Original)
-            return CanvasSize() is { Height: > 0 } size ? (double)size.Width / size.Height : null;
+            return CanvasSize() is { Height: > 0 } size ? Oriented((double)size.Width / size.Height) : null;
         return _options.RatioFor(_options.Preset);
     }
 
+    private double Oriented(double ratio) => _options.Portrait ? 1 / ratio : ratio;
+
     private void OnOptionsChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(CropOptionsViewModel.Preset))
+        if (
+            e.PropertyName
+            is not (
+                nameof(CropOptionsViewModel.Preset)
+                or nameof(CropOptionsViewModel.Portrait)
+                or nameof(CropOptionsViewModel.CustomWidth)
+                or nameof(CropOptionsViewModel.CustomHeight)
+            )
+        )
             return;
         Refit();
     }

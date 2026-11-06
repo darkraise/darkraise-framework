@@ -103,6 +103,7 @@ public sealed class CropOptionsViewModel : ToolOptionsViewModel
         CustomHeight = saved.CustomHeight;
         DeleteCroppedPixels = saved.DeleteCroppedPixels;
         StraightenMode = saved.StraightenMode;
+        Portrait = saved.Portrait;
     }
 
     public override void Persist(IEditorSettingsStore prefs) =>
@@ -111,7 +112,7 @@ public sealed class CropOptionsViewModel : ToolOptionsViewModel
             {
                 ToolOptions = s.ToolOptions with
                 {
-                    Crop = new CropOptions(Preset, CustomWidth, CustomHeight, DeleteCroppedPixels, StraightenMode),
+                    Crop = new CropOptions(Preset, CustomWidth, CustomHeight, DeleteCroppedPixels, StraightenMode, Portrait),
                 },
             }
         );
