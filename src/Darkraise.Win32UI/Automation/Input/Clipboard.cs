@@ -517,6 +517,149 @@ public static class Clipboard
         return NativeMethods.RegisterClipboardFormatW(formatName);
     }
 
+    /// <summary>
+    /// Writes <paramref name="text"/> as Unicode text and <paramref name="data"/> under the registered
+    /// <paramref name="format"/> in one clipboard update. Returns true on success. Returns false, leaving the
+    /// clipboard as it was, when <paramref name="format"/> is 0, <paramref name="data"/> is empty, a block cannot be
+    /// prepared or the clipboard stays busy; also returns false when the system refuses a format after the update began.
+    /// </summary>
+    public static bool SetTextAndData(string text, uint format, ReadOnlySpan<byte> data)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (format == 0 || data.IsEmpty)
+        {
+            Debug.WriteLine("Clipboard.SetTextAndData: no format or an empty payload; nothing written.");
+            return false;
+        }
+
+        var hText = NativeMethods.GlobalAlloc(NativeConstants.GHND, (nuint)((text.Length + 1) * 2));
+        if (hText == 0)
+        {
+            Debug.WriteLine("Clipboard.SetTextAndData: GlobalAlloc failed for the text.");
+            return false;
+        }
+
+        var textPtr = NativeMethods.GlobalLock(hText);
+        if (textPtr == 0)
+        {
+            NativeMethods.GlobalFree(hText);
+            Debug.WriteLine("Clipboard.SetTextAndData: GlobalLock failed for the text.");
+            return false;
+        }
+
+        try
+        {
+            Marshal.Copy(text.ToCharArray(), 0, textPtr, text.Length);
+        }
+        finally
+        {
+            NativeMethods.GlobalUnlock(hText);
+        }
+
+        var hData = NativeMethods.GlobalAlloc(NativeConstants.GHND, (nuint)data.Length);
+        if (hData == 0)
+        {
+            NativeMethods.GlobalFree(hText);
+            Debug.WriteLine("Clipboard.SetTextAndData: GlobalAlloc failed for the data.");
+            return false;
+        }
+
+        var dataPtr = NativeMethods.GlobalLock(hData);
+        if (dataPtr == 0)
+        {
+            NativeMethods.GlobalFree(hData);
+            NativeMethods.GlobalFree(hText);
+            Debug.WriteLine("Clipboard.SetTextAndData: GlobalLock failed for the data.");
+            return false;
+        }
+
+        try
+        {
+            Marshal.Copy(data.ToArray(), 0, dataPtr, data.Length);
+        }
+        finally
+        {
+            NativeMethods.GlobalUnlock(hData);
+        }
+
+        if (!TryOpenClipboard())
+        {
+            NativeMethods.GlobalFree(hData);
+            NativeMethods.GlobalFree(hText);
+            Debug.WriteLine("Clipboard.SetTextAndData: OpenClipboard failed (clipboard busy); original contents left untouched.");
+            return false;
+        }
+
+        try
+        {
+            NativeMethods.EmptyClipboard();
+
+            if (NativeMethods.SetClipboardData(NativeConstants.CF_UNICODETEXT, hText) == 0)
+            {
+                NativeMethods.GlobalFree(hText);
+                NativeMethods.GlobalFree(hData);
+                Debug.WriteLine("Clipboard.SetTextAndData: SetClipboardData failed for the text.");
+                return false;
+            }
+
+            // The system owns the accepted text block now, so only the refused data block is freed.
+            if (NativeMethods.SetClipboardData(format, hData) == 0)
+            {
+                NativeMethods.GlobalFree(hData);
+                Debug.WriteLine("Clipboard.SetTextAndData: SetClipboardData failed for the data.");
+                return false;
+            }
+
+            return true;
+        }
+        finally
+        {
+            NativeMethods.CloseClipboard();
+        }
+    }
+
+    /// <summary>
+    /// Returns a copy of the clipboard's bytes in <paramref name="format"/>, or null when the clipboard lacks that
+    /// format, cannot be opened, or holds no readable or a zero-sized block for it.
+    /// </summary>
+    public static byte[]? GetData(uint format)
+    {
+        if (!NativeMethods.IsClipboardFormatAvailable(format))
+            return null;
+
+        if (!TryOpenClipboard())
+            return null;
+        try
+        {
+            var hData = NativeMethods.GetClipboardData(format);
+            if (hData == 0)
+                return null;
+
+            var ptr = NativeMethods.GlobalLock(hData);
+            if (ptr == 0)
+                return null;
+
+            try
+            {
+                var size = (int)NativeMethods.GlobalSize(hData);
+                if (size <= 0)
+                    return null;
+
+                var bytes = new byte[size];
+                Marshal.Copy(ptr, bytes, 0, size);
+                return bytes;
+            }
+            finally
+            {
+                NativeMethods.GlobalUnlock(hData);
+            }
+        }
+        finally
+        {
+            NativeMethods.CloseClipboard();
+        }
+    }
+
     // -------------------------------------------------------------------------
     // Private helpers
     // -------------------------------------------------------------------------
