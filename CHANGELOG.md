@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `ThemeManager.RefreshSystemTheme()`: re-reads the system theme when the mode is `ThemeMode.System`; `Window` calls it
+  on the `ImmersiveColorSet` `WM_SETTINGCHANGE` broadcast, so a window following the system theme switches when Windows
+  switches between light and dark.
 - `NodeGraph.BeginLabelEdit(GraphAnnotation)`: a single-line inline edit of an annotation's caption over its top-left
   corner; committing writes `GraphAnnotation.Text`. `GraphLabelEditedEventArgs.Annotation` carries the edited
   annotation through a new optional trailing constructor argument; `Node` and `Edge` are null for an annotation edit.

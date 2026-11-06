@@ -1,6 +1,8 @@
 namespace Darkraise.Win32UI.Tests;
 
+using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Theming;
 using Xunit;
@@ -150,5 +152,96 @@ public class WindowThemeAxisTests
             (byte)Math.Clamp(a.G * ratio + b.G * inv, 0, 255),
             (byte)Math.Clamp(a.B * ratio + b.B * inv, 0, 255)
         );
+    }
+
+    private static void BroadcastSettingChange(Window window, string? area)
+    {
+        var text = area is null ? IntPtr.Zero : Marshal.StringToHGlobalUni(area);
+        try
+        {
+            window.HandleMessage(NativeConstants.WM_SETTINGCHANGE, IntPtr.Zero, text);
+        }
+        finally
+        {
+            if (text != IntPtr.Zero)
+                Marshal.FreeHGlobal(text);
+        }
+    }
+
+    [Fact]
+    public void ImmersiveColorSet_WhileFollowingTheSystem_AdoptsTheNewSystemThemeOnce()
+    {
+        var mode = ThemeManager.Mode;
+        try
+        {
+            ThemeManager.SystemThemeForTests = AppTheme.Light;
+            ThemeManager.SetMode(ThemeMode.System);
+            Assert.Equal(AppTheme.Light, ThemeManager.Theme);
+            var lightSurface = ThemeManager.Current.Surface1;
+            int raised = 0;
+            void Handler() => raised++;
+            ThemeManager.TokensChanged += Handler;
+            try
+            {
+                ThemeManager.SystemThemeForTests = AppTheme.Dark;
+                var window = new Window();
+
+                BroadcastSettingChange(window, "ImmersiveColorSet");
+
+                Assert.Equal((ThemeMode.System, AppTheme.Dark, 1), (ThemeManager.Mode, ThemeManager.Theme, raised));
+                Assert.NotEqual(lightSurface, ThemeManager.Current.Surface1);
+
+                // A second window receives its own copy of the same broadcast: it finds nothing left to change.
+                BroadcastSettingChange(window, "ImmersiveColorSet");
+                Assert.Equal(1, raised);
+            }
+            finally
+            {
+                ThemeManager.TokensChanged -= Handler;
+            }
+        }
+        finally
+        {
+            ThemeManager.SystemThemeForTests = null;
+            ThemeManager.SetMode(mode);
+            ThemeManager.Initialize();
+        }
+    }
+
+    [Theory]
+    [InlineData("Policy", ThemeMode.System)]
+    [InlineData("intl", ThemeMode.System)]
+    [InlineData(null, ThemeMode.System)]
+    [InlineData("ImmersiveColorSet", ThemeMode.Light)]
+    [InlineData("ImmersiveColorSet", ThemeMode.Dark)]
+    public void SettingChange_ThatIsNotAThemeFlipToFollow_LeavesTheThemeAlone(string? area, ThemeMode chosen)
+    {
+        var mode = ThemeManager.Mode;
+        try
+        {
+            ThemeManager.SystemThemeForTests = AppTheme.Light;
+            ThemeManager.SetMode(chosen);
+            var before = ThemeManager.Theme;
+            ThemeManager.SystemThemeForTests = before == AppTheme.Dark ? AppTheme.Light : AppTheme.Dark;
+            int raised = 0;
+            void Handler() => raised++;
+            ThemeManager.TokensChanged += Handler;
+            try
+            {
+                BroadcastSettingChange(new Window(), area);
+
+                Assert.Equal((before, 0), (ThemeManager.Theme, raised));
+            }
+            finally
+            {
+                ThemeManager.TokensChanged -= Handler;
+            }
+        }
+        finally
+        {
+            ThemeManager.SystemThemeForTests = null;
+            ThemeManager.SetMode(mode);
+            ThemeManager.Initialize();
+        }
     }
 }

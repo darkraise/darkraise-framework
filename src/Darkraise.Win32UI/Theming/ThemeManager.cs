@@ -200,6 +200,30 @@ public static class ThemeManager
     }
 
     /// <summary>
+    /// Re-read the OS Light/Dark preference for the OS theme-change broadcast. Does nothing and
+    /// returns false unless <see cref="Mode"/> is <see cref="ThemeMode.System"/> and the OS theme
+    /// differs from <see cref="Theme"/>; otherwise adopts it, raises <see cref="TokensChanged"/>
+    /// once and returns true.
+    /// </summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public static bool RefreshSystemTheme()
+    {
+        if (Mode != ThemeMode.System)
+            return false;
+        var detected = DetectSystemTheme();
+        if (detected == Theme)
+            return false;
+        Theme = detected;
+        RebuildTokens();
+        TokensChanged?.Invoke();
+        return true;
+    }
+
+    /// <summary>Test seam: when set, stands in for the registry read everywhere
+    /// <see cref="DetectSystemTheme"/> would otherwise query the OS. Always null in production.</summary>
+    internal static AppTheme? SystemThemeForTests { get; set; }
+
+    /// <summary>
     /// Query the OS for the current "Apps use light theme" preference.
     /// Returns <see cref="AppTheme.Light"/> when the registry value is
     /// missing or unreadable so unsupported Windows builds default to a
@@ -208,6 +232,8 @@ public static class ThemeManager
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     public static AppTheme DetectSystemTheme()
     {
+        if (SystemThemeForTests is { } test)
+            return test;
         try
         {
             using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
