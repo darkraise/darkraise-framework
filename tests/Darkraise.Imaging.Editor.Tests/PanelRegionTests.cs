@@ -91,6 +91,21 @@ public sealed class PanelRegionTests
     }
 
     [Fact]
+    public void WithItsTabsShowing_TheLayersGroupDrawsOneHeading()
+    {
+        var region = PanelRegionView.Build();
+        var tabs = region.LayersTabs!;
+
+        Assert.True(tabs.ShowsTabs);
+        Assert.False(region.LayersGroup.TitleVisible);
+
+        region.LayersGroup.IsOpen = false;
+
+        Assert.False(tabs.ShowsTabs);
+        Assert.True(region.LayersGroup.TitleVisible);
+    }
+
+    [Fact]
     public void TheColorGroupHasItsOwnPersistenceKey()
     {
         Assert.NotEqual(PanelRegionView.LayersPanelId, PanelRegionView.ColorPanelId);
