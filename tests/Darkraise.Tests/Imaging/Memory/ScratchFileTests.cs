@@ -89,4 +89,39 @@ public sealed class ScratchFileTests : IDisposable
             Assert.Equal(expected, back);
         }
     }
+
+    [Fact]
+    public void ASpillPastTheLimit_IsRefused_WithoutFreezingSpill()
+    {
+        var mm = new MemoryManager(512L * 1024 * 1024);
+        using var scratch = new ScratchFile(
+            _dir,
+            "session-limit",
+            mm,
+            ImagingProcess.DefaultApplicationName,
+            limitBytes: 128 * 1024
+        );
+        long first = scratch.Spill(new byte[64 * 1024]);
+        scratch.Spill(new byte[64 * 1024]);
+
+        var ex = Assert.Throws<ScratchStorageException>(() => scratch.Spill(new byte[64 * 1024]));
+
+        Assert.Contains("limit", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.False(mm.SpillFrozen);
+        scratch.Free(first);
+        scratch.Spill(new byte[64 * 1024]); // room again once a slot is freed
+        Assert.Equal(128 * 1024, mm.Status.ScratchBytes);
+    }
+
+    [Fact]
+    public void AZeroLimit_MeansNoLimit()
+    {
+        var mm = new MemoryManager(512L * 1024 * 1024);
+        using var scratch = new ScratchFile(_dir, "session-nolimit", mm, ImagingProcess.DefaultApplicationName, limitBytes: 0);
+
+        for (int i = 0; i < 4; i++)
+            scratch.Spill(new byte[64 * 1024]);
+
+        Assert.Equal(4 * 64 * 1024, mm.Status.ScratchBytes);
+    }
 }

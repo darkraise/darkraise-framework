@@ -16,14 +16,19 @@ internal sealed class ScratchFile : IDisposable
     private readonly Lock _gate = new();
     private long _tail;
     private long _scratchBytes;
+    private readonly long _limitBytes;
     private bool _disposed; // written under _gate
+
+    private const string LimitReachedMessage =
+        "The scratch size limit has been reached. Raise it in Preferences, or close pictures you no longer need.";
 
     public string FilePath { get; }
     public long ScratchBytes => Volatile.Read(ref _scratchBytes);
 
-    public ScratchFile(string directory, string sessionId, MemoryManager memory, string applicationName)
+    public ScratchFile(string directory, string sessionId, MemoryManager memory, string applicationName, long limitBytes = 0)
     {
         _memory = memory;
+        _limitBytes = limitBytes;
         Directory.CreateDirectory(directory);
         FilePath = Path.Combine(directory, $"{ApplicationPaths.ScratchFilePrefix(applicationName)}{sessionId}.dat");
         _file = new FileStream(
@@ -43,6 +48,9 @@ internal sealed class ScratchFile : IDisposable
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+            // A reached limit is not a failing drive, so spilling is not frozen: a slot freed later is room again.
+            if (_limitBytes > 0 && Volatile.Read(ref _scratchBytes) + data.Length > _limitBytes)
+                throw new ScratchStorageException(LimitReachedMessage);
             long offset = TakeSlot(data.Length);
             try
             {
