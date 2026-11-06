@@ -20,6 +20,8 @@ public partial class NodeGraph
 
     private GraphEdge? _labelEditEdge;
 
+    private GraphAnnotation? _labelEditAnnotation;
+
     private string? _labelEditPrevious;
 
     /// <summary>
@@ -56,7 +58,7 @@ public partial class NodeGraph
         if (!Options.Interaction.Interactive || !node.LabelEditable || !IsStillInGraph(node))
             return;
 
-        OpenLabelEditor(node, null, node.Label);
+        OpenLabelEditor(node, null, null, node.Label);
     }
 
     public void BeginLabelEdit(GraphEdge edge)
@@ -74,10 +76,23 @@ public partial class NodeGraph
         )
             return;
 
-        OpenLabelEditor(null, edge, edge.Label);
+        OpenLabelEditor(null, edge, null, edge.Label);
     }
 
-    private void OpenLabelEditor(GraphNode? node, GraphEdge? edge, string? current)
+    /// <summary>
+    /// Edits the annotation's caption in a single-line field over its top-left corner. Annotations
+    /// carry no LabelEditable flag: the host decides which ones to offer for editing.
+    /// </summary>
+    public void BeginLabelEdit(GraphAnnotation annotation)
+    {
+        ArgumentNullException.ThrowIfNull(annotation);
+        if (!Options.Interaction.Interactive || !annotation.Visible || !IsStillInGraph(annotation))
+            return;
+
+        OpenLabelEditor(null, null, annotation, annotation.Text);
+    }
+
+    private void OpenLabelEditor(GraphNode? node, GraphEdge? edge, GraphAnnotation? annotation, string? current)
     {
         // One editor at a time: a second double-click commits whatever the first one holds, the
         // way clicking elsewhere would through focus loss.
@@ -89,6 +104,7 @@ public partial class NodeGraph
 
         _labelEditNode = node;
         _labelEditEdge = edge;
+        _labelEditAnnotation = annotation;
         _labelEditPrevious = current;
 
         var editor = new TextBox { Text = current ?? "" };
@@ -133,6 +149,14 @@ public partial class NodeGraph
             editor.X = (int)MathF.Round(anchor.X - EdgeLabelEditorWidth / 2f);
             editor.Y = (int)MathF.Round(anchor.Y - LabelEditorMinHeight / 2f);
         }
+        else if (_labelEditAnnotation is { } annotation)
+        {
+            var topLeft = GraphToScreen(annotation.X, annotation.Y);
+            editor.X = (int)MathF.Round(topLeft.X);
+            editor.Y = (int)MathF.Round(topLeft.Y);
+            editor.Width = Math.Max(LabelEditorMinWidth, (int)MathF.Round(annotation.Width * Viewport.Zoom));
+            editor.Height = LabelEditorMinHeight;
+        }
         else
         {
             return;
@@ -150,6 +174,7 @@ public partial class NodeGraph
         string text = editor.Text;
         var node = _labelEditNode;
         var edge = _labelEditEdge;
+        var annotation = _labelEditAnnotation;
         string? previous = _labelEditPrevious;
         CloseLabelEditor();
 
@@ -160,7 +185,9 @@ public partial class NodeGraph
             node.Label = text;
         else if (edge is not null)
             edge.Label = text;
-        LabelEdited?.Invoke(this, new GraphLabelEditedEventArgs(node, edge, previous, text));
+        else if (annotation is not null)
+            annotation.Text = text;
+        LabelEdited?.Invoke(this, new GraphLabelEditedEventArgs(node, edge, previous, text, annotation));
     }
 
     /// <summary>Close without writing. Safe to call with no editor open.</summary>
@@ -176,6 +203,7 @@ public partial class NodeGraph
         _labelEditor = null;
         _labelEditNode = null;
         _labelEditEdge = null;
+        _labelEditAnnotation = null;
         _labelEditPrevious = null;
         editor.Submitted -= CommitLabelEdit;
         editor.Cancelled -= CancelLabelEdit;
@@ -197,6 +225,8 @@ public partial class NodeGraph
         if (_labelEditNode is { } node && !IsStillInGraph(node))
             CancelLabelEdit();
         else if (_labelEditEdge is { } edge && !IsStillInGraph(edge))
+            CancelLabelEdit();
+        else if (_labelEditAnnotation is { } annotation && !IsStillInGraph(annotation))
             CancelLabelEdit();
     }
 }
