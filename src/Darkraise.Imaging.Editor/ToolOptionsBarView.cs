@@ -1296,49 +1296,36 @@ public static class ToolOptionsBarView
         });
     }
 
-    private static readonly AspectPreset[] PresetOrder =
-    [
-        AspectPreset.Original,
-        AspectPreset.Free,
-        AspectPreset.Square,
-        AspectPreset.FourFive,
-        AspectPreset.SixteenNine,
-        AspectPreset.Custom,
-    ];
-
-    private static string NameOf(AspectPreset preset) =>
-        preset switch
-        {
-            AspectPreset.Original => "Original",
-            AspectPreset.Free => "Free",
-            AspectPreset.Square => "1:1",
-            AspectPreset.FourFive => "4:5",
-            AspectPreset.SixteenNine => "16:9",
-            AspectPreset.Custom => "Custom",
-            _ => preset.ToString(),
-        };
-
     /// <summary>
-    /// The crop tool's aspect preset, its custom ratio and its two mode toggles (doc 12 §Options bar),
-    /// bound the same two ways the brush fields are. The custom width and height stay visible at every
-    /// preset rather than appearing only under Custom: the strip's height is pinned once, so a row that
-    /// comes and goes would leave the band it vacates blank anyway, and a person setting up a custom
-    /// ratio can see the numbers before choosing the preset that uses them.
+    /// The crop tool's aspect preset, its custom ratio, Swap and its two mode toggles (doc 12 §Options bar), bound the
+    /// same two ways the brush fields are. The preset list is <see cref="CropAspects.Order"/>, the one Develop's crop
+    /// shows (D140). The custom width and height show only under Custom: at any other preset they would read as a
+    /// ratio in force.
     /// </summary>
     private static Attachment BuildCropStrip(Inline root, CropOptionsViewModel crop)
     {
         var preset = AddChoice(
             root,
             "Ratio",
-            [.. PresetOrder.Select(NameOf)],
-            Array.IndexOf(PresetOrder, crop.Preset),
-            index => crop.Preset = PresetOrder[index]
+            [.. CropAspects.Order.Select(CropAspects.Label)],
+            CropAspects.Order.IndexOf(crop.Preset),
+            index => crop.Preset = CropAspects.Order[index]
         );
-        // Floored here, unlike the transform strip's extents: CropOptionsViewModel has no clamping setter
-        // to fight, and RatioFor answers null for a zero or negative ratio — which degrades Custom to Free
-        // with nothing on screen saying so.
+        // Floored here: RatioFor answers null for a zero or negative ratio, which degrades Custom to Free.
         var width = AddNumber(root, "W", crop.CustomWidth, v => crop.CustomWidth = v, new ValueFormat("", 2), min: 1);
         var height = AddNumber(root, "H", crop.CustomHeight, v => crop.CustomHeight = v, new ValueFormat("", 2), min: 1);
+        var swap = new Button { Name = "Swap", Text = "Swap" };
+        swap.Click += () => crop.Portrait = !crop.Portrait;
+        root.Add(swap);
+
+        void SyncCustomFields()
+        {
+            bool custom = crop.Preset == AspectPreset.Custom;
+            width.Parent!.Visible = custom;
+            height.Parent!.Visible = custom;
+        }
+        SyncCustomFields();
+
         AddSeparator(root);
         var straighten = AddCheckBox(root, "Straighten", crop.StraightenMode, v => crop.StraightenMode = v);
         // The whole of the owner's non-destructive-by-default ruling's escape hatch: cropping keeps the
@@ -1355,7 +1342,8 @@ public static class ToolOptionsBarView
             switch (e.PropertyName)
             {
                 case nameof(CropOptionsViewModel.Preset):
-                    preset.SelectedIndex = Array.IndexOf(PresetOrder, crop.Preset);
+                    preset.SelectedIndex = CropAspects.Order.IndexOf(crop.Preset);
+                    SyncCustomFields();
                     break;
                 case nameof(CropOptionsViewModel.CustomWidth):
                     width.Value = crop.CustomWidth;
