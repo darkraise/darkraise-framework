@@ -44,7 +44,13 @@ public class ScmlUpdateTests
             [KleiHash.Of("limb")] = "limb",
             [KleiHash.Of("rig")] = "rig",
         };
-        var scene = new AnimExportScene(new MapSource(map), new HashSet<uint>(), new HashSet<uint>(), null, h => known.GetValueOrDefault(h));
+        var scene = new AnimExportScene(
+            new MapSource(map),
+            new HashSet<uint>(),
+            new HashSet<uint>(),
+            null,
+            h => known.GetValueOrDefault(h)
+        );
         var idle = new Animation
         {
             Name = "idle",
@@ -85,9 +91,15 @@ public class ScmlUpdateTests
 
     private static ScmlProject Project(params ScmlFolder[] folders) => new("b5", folders, []);
 
-    private static ScmlExportImage Image(string symbol, uint frame) => new($"{symbol}/{symbol}-{frame}.png", KleiHash.Of(symbol), frame);
+    private static ScmlExportImage Image(string symbol, uint frame) =>
+        new($"{symbol}/{symbol}-{frame}.png", KleiHash.Of(symbol), frame);
 
-    private static ScmlExportPlan Fresh(ScmlProject project, params ScmlExportImage[] images) => Baseline() with { Project = project, Images = images };
+    private static ScmlExportPlan Fresh(ScmlProject project, params ScmlExportImage[] images) =>
+        Baseline() with
+        {
+            Project = project,
+            Images = images,
+        };
 
     private static ScmlProject WithFileName(ScmlProject project, string folder, int fileId, string name) =>
         project with
@@ -95,7 +107,12 @@ public class ScmlUpdateTests
             Folders =
             [
                 .. project.Folders.Select(f =>
-                    f.Name != folder ? f : f with { Files = [.. f.Files.Select(x => x.Id == fileId ? x with { Name = name } : x)] }
+                    f.Name != folder
+                        ? f
+                        : f with
+                        {
+                            Files = [.. f.Files.Select(x => x.Id == fileId ? x with { Name = name } : x)],
+                        }
                 ),
             ],
         };
@@ -323,7 +340,7 @@ public class ScmlUpdateTests
 
         Assert.Equal(["face/face-3.png", "face/face-9.png"], plan.Project.Folders[0].Files.Select(f => f.Name));
         Assert.Equal(["face/face-3.png"], plan.ImagesToWrite.Select(w => w.RelativePath));
-        Assert.Equal(1, c.PixelCalls);
+        Assert.Equal(0, c.PixelCalls);
     }
 
     [Fact]
@@ -336,7 +353,11 @@ public class ScmlUpdateTests
         c.Pixels["face/face-1.png"] = Frame(4, 4, Solid(4, 4, 10, 20, 30));
         var files = new[] { NamedFile(0, "face/face-0.png", 4, 4), NamedFile(1, "face/face-1.png", 4, 4) };
         var old = Project(new ScmlFolder(0, "face", files));
-        var fresh = Fresh(Project(new ScmlFolder(0, "face", files)), Image("face", 0), new ScmlExportImage("face/face-1.png", KleiHash.Of("face"), 0));
+        var fresh = Fresh(
+            Project(new ScmlFolder(0, "face", files)),
+            Image("face", 0),
+            new ScmlExportImage("face/face-1.png", KleiHash.Of("face"), 0)
+        );
 
         var plan = c.Plan(old, fresh);
 
