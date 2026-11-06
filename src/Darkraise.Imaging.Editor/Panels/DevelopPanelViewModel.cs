@@ -5,6 +5,7 @@ using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Develop;
 using Darkraise.Imaging.Editor.Mvvm;
 using Darkraise.Imaging.Editor.Ports;
+using Darkraise.Imaging.Editor.Tools;
 using Darkraise.Imaging.Formats.Dcp;
 using Darkraise.Imaging.Primitives;
 
@@ -738,13 +739,13 @@ public sealed class DevelopPanelViewModel : ObservableObject
         }
     }
 
-    public CropAspect CropAspect
+    public AspectPreset CropAspect
     {
         get => _ui.CropAspect;
         set =>
             AsOneGesture(() =>
             {
-                if (value == CropAspect.Custom)
+                if (value == AspectPreset.Custom)
                     _ui.CustomRatio = _crop.Frame.Width / _crop.Frame.Height;
                 _ui.CropAspect = value;
                 Raise(nameof(CropAspect));
@@ -773,18 +774,15 @@ public sealed class DevelopPanelViewModel : ObservableObject
     {
         get
         {
-            if (!_ui.CropAspectLocked)
+            if (!_ui.CropAspectLocked || _ui.CropAspect == AspectPreset.Free)
                 return null;
-            double landscape = _ui.CropAspect switch
+            double ratio = _ui.CropAspect switch
             {
-                CropAspect.Original => (double)OrientedSize.Width / OrientedSize.Height,
-                CropAspect.Square => 1,
-                CropAspect.FourByFive => 5.0 / 4,
-                CropAspect.ThreeByTwo => 3.0 / 2,
-                CropAspect.SixteenByNine => 16.0 / 9,
-                _ => _ui.CustomRatio,
+                AspectPreset.Original => (double)OrientedSize.Width / OrientedSize.Height,
+                AspectPreset.Custom => _ui.CustomRatio,
+                var preset => CropAspects.FixedRatio(preset) ?? 1,
             };
-            return _ui.CropPortrait ? 1 / landscape : landscape;
+            return _ui.CropPortrait ? 1 / ratio : ratio;
         }
     }
 
@@ -795,6 +793,21 @@ public sealed class DevelopPanelViewModel : ObservableObject
             Raise(nameof(CropRatio));
             FitToRatio();
         });
+
+    /// <summary>Custom's typed proportions, width over height (D140).</summary>
+    public void SetCustomAspect(double width, double height)
+    {
+        if (width <= 0 || height <= 0)
+            return;
+        AsOneGesture(() =>
+        {
+            _ui.CustomRatio = width / height;
+            _ui.CropAspect = AspectPreset.Custom;
+            Raise(nameof(CropAspect));
+            Raise(nameof(CropRatio));
+            FitToRatio();
+        });
+    }
 
     /// <summary>A frame and angle from the crop controller, already kept inside the photograph.</summary>
     public void SetCrop(double angle, RectD frame)

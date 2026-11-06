@@ -183,7 +183,7 @@ public sealed class DevelopCropControllerTests
     {
         var (tool, model, _) = Open();
         model.CropAspectLocked = true;
-        model.CropAspect = CropAspect.Square;
+        model.CropAspect = AspectPreset.Square;
         Assert.Equal(new RectD(240, 250, 120, 120), model.Crop.Frame);
 
         Drag(tool, new PointD(360, 310), new PointD(390, 310));

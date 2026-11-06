@@ -4,6 +4,7 @@ using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Controls;
 using Darkraise.Imaging.Editor.Develop;
 using Darkraise.Imaging.Editor.Dialogs;
+using Darkraise.Imaging.Editor.Tools;
 using Darkraise.Imaging.Formats.Dcp;
 using Darkraise.Mvvm;
 using Darkraise.Win32UI.Controls;
@@ -628,6 +629,7 @@ public static class DevelopPanelView
         private readonly List<(CheckBox Box, Func<DevelopPanelViewModel, bool> Get)> _cropChecks = [];
         private readonly List<(Button Button, DevelopSections Section)> _powerSwitches = [];
         private ComboBox? _aspectCombo;
+        private Inline? _customAspectRow;
 
         /// <summary>The camera-profile combo's ONE backing list -- null at index 0 for "Embedded
         /// matrix", every <see cref="DevelopPanelViewModel.CameraProfiles"/> entry after it -- from
@@ -1222,20 +1224,53 @@ public static class DevelopPanelView
             var controls = new StackPanel { Gap = StackGap.Sm };
             controls.Add(CropCheck("Crop Mode", m => m.CropMode, (m, v) => m.CropMode = v));
             var aspectCombo = new ComboBox { Name = "Aspect", Placeholder = "Aspect" };
-            foreach (var aspect in Enum.GetValues<CropAspect>())
-                aspectCombo.Items.Add(AspectLabel(aspect));
-            aspectCombo.SelectedIndex = (int)_model.CropAspect;
+            foreach (var aspect in CropAspects.Order)
+                aspectCombo.Items.Add(CropAspects.Label(aspect));
+            aspectCombo.SelectedIndex = CropAspects.Order.IndexOf(_model.CropAspect);
 
             void OnAspect(int index)
             {
                 if (!_isRefreshing && index >= 0)
-                    _model.CropAspect = (CropAspect)index;
+                    _model.CropAspect = CropAspects.Order[index];
             }
 
             aspectCombo.SelectionChanged += OnAspect;
             _unsubscribe.Add(() => aspectCombo.SelectionChanged -= OnAspect);
             _aspectCombo = aspectCombo;
             controls.Add(aspectCombo);
+
+            var customWidth = new ValueField(new ValueFormat("", 2))
+            {
+                Name = "Aspect Width",
+                Min = 1,
+                Value = 1,
+            };
+            var customHeight = new ValueField(new ValueFormat("", 2))
+            {
+                Name = "Aspect Height",
+                Min = 1,
+                Value = 1,
+            };
+            void OnCustom(double _)
+            {
+                if (!_isRefreshing)
+                    _model.SetCustomAspect(customWidth.Value, customHeight.Value);
+            }
+            customWidth.ValueChanged += OnCustom;
+            customHeight.ValueChanged += OnCustom;
+            _unsubscribe.Add(() =>
+            {
+                customWidth.ValueChanged -= OnCustom;
+                customHeight.ValueChanged -= OnCustom;
+            });
+            var customRow = new Inline { Name = "Custom Aspect", Gap = StackGap.Xs };
+            customRow.Add(new Label { Text = "W" });
+            customRow.Add(customWidth);
+            customRow.Add(new Label { Text = "H" });
+            customRow.Add(customHeight);
+            customRow.Visible = _model.CropAspect == AspectPreset.Custom;
+            _customAspectRow = customRow;
+            controls.Add(customRow);
             controls.Add(CropCheck("Lock Aspect", m => m.CropAspectLocked, (m, v) => m.CropAspectLocked = v));
             controls.Add(
                 new Button
@@ -1300,17 +1335,6 @@ public static class DevelopPanelView
             return box;
         }
 
-        private static string AspectLabel(CropAspect aspect) =>
-            aspect switch
-            {
-                CropAspect.Original => "Original",
-                CropAspect.Square => "1 × 1",
-                CropAspect.FourByFive => "4 × 5",
-                CropAspect.ThreeByTwo => "3 × 2",
-                CropAspect.SixteenByNine => "16 × 9",
-                _ => "Custom",
-            };
-
         private static string CameraProfileLabel(CameraProfileInfo? profile) => profile?.ProfileName ?? EmbeddedMatrixLabel;
 
         private int IndexOfCameraProfile(CameraProfileInfo? profile)
@@ -1346,7 +1370,9 @@ public static class DevelopPanelView
                 foreach (var (box, get) in _cropChecks)
                     box.IsChecked = get(_model);
                 if (_aspectCombo is { } aspect)
-                    aspect.SelectedIndex = (int)_model.CropAspect;
+                    aspect.SelectedIndex = CropAspects.Order.IndexOf(_model.CropAspect);
+                if (_customAspectRow is { } customAspect)
+                    customAspect.Visible = _model.CropAspect == AspectPreset.Custom;
                 foreach (var (power, section) in _powerSwitches)
                     PaintPower(power, section);
             }
