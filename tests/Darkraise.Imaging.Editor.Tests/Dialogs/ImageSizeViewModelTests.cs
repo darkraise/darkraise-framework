@@ -122,16 +122,45 @@ public sealed class ImageSizeViewModelTests
     }
 
     [Fact]
-    public void UntickingResample_RevertsPixelEditsMadeWhileItWasOn()
+    public void UntickingResample_RevertsPixelEdits_AndKeepsThePrintSizeShown()
     {
         var vm = New(2400, 1800, 300);
         vm.Resample = true;
-        vm.PixelWidth = 1200;
+        vm.PixelWidth = 1200; // 4 inches at 300 PPI
 
         vm.Resample = false;
 
         Assert.Equal(2400, vm.PixelWidth);
         Assert.Equal(1800, vm.PixelHeight);
+        Assert.Equal(4.0, vm.WidthInches, precision: 6);
+        Assert.Equal(600, vm.Ppi, precision: 6);
+        Assert.IsType<SetPpiCommand>(Assert.Single(vm.BuildCommands()));
+    }
+
+    [Fact]
+    public void UntickingResample_AfterAPpiEdit_KeepsThePrintSize_AndChangesNothing()
+    {
+        var vm = New(2400, 1800, 300);
+        vm.Resample = true;
+        vm.Ppi = 150; // 8 inches held, pixels follow to 1200
+
+        vm.Resample = false;
+
+        Assert.Equal(8.0, vm.WidthInches, precision: 6);
+        Assert.Equal(300, vm.Ppi, precision: 6);
+        Assert.Empty(vm.BuildCommands());
+    }
+
+    [Fact]
+    public void UntickingResample_SnapsAPpiThatOnlyRoundTripped_BackToTheOriginal()
+    {
+        var vm = New(1060, 752, 72);
+        vm.Resample = true;
+        vm.Ppi = 100; // 1060 px at 72 is 14.722 in; 14.72 in at 100 rounds to 1472 px
+
+        vm.Resample = false;
+
+        Assert.Equal(72, vm.Ppi);
         Assert.Empty(vm.BuildCommands());
     }
 
