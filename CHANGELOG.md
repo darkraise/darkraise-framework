@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `Clipboard.SetTextAndData(text, format, data)` writes Unicode text and one registered private format in a single
+  clipboard update, returning false and leaving the clipboard as it was when the payload cannot be prepared;
+  `Clipboard.GetData(format)` reads that format's bytes, or null when the format is absent.
 - `CodeDisplay.Select(anchorLine, anchorColumn, caretLine, caretColumn)`: selects a range given as 0-based lines and
   columns, clamped to the text; it drops secondary carets and scrolls the caret into view.
 - `KeyboardHookData.IsInjected`: whether the keyboard hook reported the event as injected (`LLKHF_INJECTED`), such as
