@@ -1,5 +1,6 @@
 namespace Darkraise.Games.DontStarve.Anim.Scml;
 
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -21,6 +22,10 @@ public sealed class ScmlRecord
     public string? AtlasHash { get; set; }
     public List<ScmlRecordSymbol> Symbols { get; set; } = [];
     public List<ScmlRecordEntity> Entities { get; set; } = [];
+
+    /// <summary>Per project image path, the <see cref="PixelHash"/> of the pixels our export or Update last wrote or kept
+    /// there (spec R10's content rule). A record written before the hashes existed reads with none.</summary>
+    public Dictionary<string, string> FrameHashes { get; set; } = new(StringComparer.Ordinal);
 
     public static string FileNameFor(string scmlPath) => Path.GetFileNameWithoutExtension(scmlPath) + ".darkraise.json";
 
@@ -131,6 +136,21 @@ public sealed class ScmlRecord
         }
         byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', lines)));
         return Convert.ToHexStringLower(hash);
+    }
+
+    /// <summary>Lowercase hex SHA-256 of the width and height (little-endian 32-bit) and the straight RGBA pixels a frame is
+    /// written as; a frame with no width or height is written, and hashed, as the transparent 1 × 1 image.</summary>
+    public static string PixelHash(FramePixels frame)
+    {
+        ArgumentNullException.ThrowIfNull(frame);
+        if (frame.Width == 0 || frame.Height == 0)
+            frame = new FramePixels(1, 1, new byte[4]);
+        byte[] straight = BuildAlpha.ToStraight(frame.Premultiplied);
+        var bytes = new byte[8 + straight.Length];
+        BinaryPrimitives.WriteInt32LittleEndian(bytes, frame.Width);
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(4), frame.Height);
+        straight.CopyTo(bytes, 8);
+        return Convert.ToHexStringLower(SHA256.HashData(bytes));
     }
 
     private static string I(int value) => value.ToString(CultureInfo.InvariantCulture);

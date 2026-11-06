@@ -9,7 +9,12 @@ public sealed record ScmlUpdatePlan(
     ScmlRecord Record,
     IReadOnlyList<(string RelativePath, ScmlExportImage Image)> ImagesToWrite,
     int FreshNames
-);
+)
+{
+    /// <summary>The <see cref="ScmlRecord.PixelHash"/> of each kept file's current extraction, by its kept path. The
+    /// caller adds the written images' hashes to <see cref="Record"/> as it encodes them.</summary>
+    public IReadOnlyDictionary<string, string> KeptHashes { get; init; } = new Dictionary<string, string>();
+}
 
 /// <summary>
 /// Decides, per symbol frame, whether Update the SCML keeps the artist's old image or writes the frame's image to a
@@ -24,7 +29,8 @@ public static class ScmlUpdate
         Func<string, byte[]?> readOldImage,
         ScmlExportPlan fresh,
         Func<ScmlExportImage, FramePixels> framePixels,
-        int pixelBound
+        int pixelBound,
+        ScmlRecord? oldRecord = null
     )
     {
         ArgumentNullException.ThrowIfNull(oldProject);
@@ -40,6 +46,7 @@ public static class ScmlUpdate
         // Windows paths: two names that differ only by case are one file.
         var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var decisions = new Dictionary<(int Folder, int File), Decision>();
+        var keptHashes = new Dictionary<string, string>(StringComparer.Ordinal);
         var folders = fresh.Project.Folders;
         for (int f = 0; f < folders.Count; f++)
         {
@@ -54,10 +61,15 @@ public static class ScmlUpdate
                 }
                 ScmlFile? named = null;
                 oldFiles?.TryGetValue(file.Id, out named);
-                string? kept =
-                    named is not null && Keeps(named, file, image, readOldImage, framePixels, pixelBound) ? named.Name : null;
+                string? keptHash = named is null
+                    ? null
+                    : Keeps(named, file, image, readOldImage, framePixels, pixelBound, oldRecord);
+                string? kept = keptHash is null ? null : named!.Name;
                 if (kept is not null)
+                {
                     taken.Add(kept);
+                    keptHashes[kept] = keptHash!;
+                }
                 decisions[(f, i)] = new Decision(image, named is not null, kept);
             }
         }
@@ -92,7 +104,7 @@ public static class ScmlUpdate
         }
 
         var project = fresh.Project with { Folders = newFolders };
-        return new ScmlUpdatePlan(project, fresh.Record.WithProject(project), writes, freshNames);
+        return new ScmlUpdatePlan(project, fresh.Record.WithProject(project), writes, freshNames) { KeptHashes = keptHashes };
     }
 
     private sealed record Decision(ScmlExportImage Image, bool Named, string? Kept);
@@ -113,42 +125,60 @@ public static class ScmlUpdate
         return index;
     }
 
-    // Cheapest first, so framePixels runs only for a frame whose old file has the right size and pivot and exists.
-    private static bool Keeps(
+    // The writer's float formatting round-trips, but Spriter may rewrite a pivot it never touched.
+    private const double PivotTolerance = 1e-5;
+
+    /// <summary>The <see cref="ScmlRecord.PixelHash"/> of the current extraction when the old file is kept, else null.
+    /// With a record entry for the old file the frame is unchanged only when that hash still matches, however close the
+    /// pixels are; without one, the PNG on disk must decode to the extraction within <paramref name="pixelBound"/>.</summary>
+    /// <remarks>Cheapest first, so framePixels runs only for a frame whose old file has the right size and pivot and exists.</remarks>
+    private static string? Keeps(
         ScmlFile old,
         ScmlFile fresh,
         ScmlExportImage image,
         Func<string, byte[]?> readOldImage,
         Func<ScmlExportImage, FramePixels> framePixels,
-        int pixelBound
+        int pixelBound,
+        ScmlRecord? oldRecord
     )
     {
-        if (old.Width != fresh.Width || old.Height != fresh.Height || old.PivotX != fresh.PivotX || old.PivotY != fresh.PivotY)
-            return false;
+        if (
+            old.Width != fresh.Width
+            || old.Height != fresh.Height
+            || Math.Abs((double)old.PivotX - fresh.PivotX) > PivotTolerance
+            || Math.Abs((double)old.PivotY - fresh.PivotY) > PivotTolerance
+        )
+            return null;
         byte[]? bytes = readOldImage(old.Name);
         if (bytes is null)
-            return false;
+            return null;
         var frame = framePixels(image);
+        string hash = ScmlRecord.PixelHash(frame);
+        if (oldRecord?.FrameHashes.TryGetValue(old.Name, out string? recorded) == true)
+            return recorded == hash ? hash : null;
+
+        if (frame.Width == 0 || frame.Height == 0)
+            frame = new FramePixels(1, 1, new byte[4]);
         Rgba8Image decoded;
         try
         {
             decoded = PngImage.DecodeRgba8(bytes);
         }
-        catch (MalformedFileException)
+        catch (Exception ex) when (ex is MalformedFileException or ArgumentException or InvalidDataException)
         {
-            return false;
+            return null;
         }
         if (decoded.Width != frame.Width || decoded.Height != frame.Height || decoded.Rgba.Length != frame.Premultiplied.Length)
-            return false;
+            return null;
         // Premultiplied, because the colour under alpha 0 means nothing.
         byte[] premultiplied = (byte[])decoded.Rgba.Clone();
         KtexPixels.Premultiply(premultiplied);
         for (int i = 0; i < premultiplied.Length; i++)
         {
             if (Math.Abs(premultiplied[i] - frame.Premultiplied[i]) > pixelBound)
-                return false;
+                return null;
         }
-        return true;
+        return hash;
     }
 
     private static string FreePath(string r5Name, HashSet<string> taken, Func<string, byte[]?> readOldImage)

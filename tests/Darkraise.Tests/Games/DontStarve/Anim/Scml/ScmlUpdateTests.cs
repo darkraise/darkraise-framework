@@ -131,7 +131,7 @@ public class ScmlUpdateTests
         public Dictionary<string, FramePixels> Pixels { get; } = [];
         public int PixelCalls;
 
-        public ScmlUpdatePlan Plan(ScmlProject old, ScmlExportPlan fresh, int bound = 0) =>
+        public ScmlUpdatePlan Plan(ScmlProject old, ScmlExportPlan fresh, int bound = 0, ScmlRecord? record = null) =>
             ScmlUpdate.Plan(
                 old,
                 path => Disk.GetValueOrDefault(path),
@@ -141,8 +141,77 @@ public class ScmlUpdateTests
                     PixelCalls++;
                     return Pixels[image.RelativePath];
                 },
-                bound
+                bound,
+                record
             );
+    }
+
+    private static ScmlRecord RecordWith(string path, FramePixels pixels) =>
+        new() { FrameHashes = new Dictionary<string, string> { [path] = ScmlRecord.PixelHash(pixels) } };
+
+    [Fact]
+    public void Plan_WritesAFreshName_WhenTheRecordHashDiffers_EvenWithinTheBound()
+    {
+        var c = new Case();
+        c.Disk["face/artist-art.png"] = PngOf(16, 8, Solid(16, 8, 10, 20, 30));
+        c.Pixels["face/face-3.png"] = Frame(16, 8, Solid(16, 8, 10, 25, 30));
+        var old = Project(new ScmlFolder(0, "face", [NamedFile(3, "face/artist-art.png", 16, 8)]));
+        var fresh = Fresh(Project(new ScmlFolder(0, "face", [NamedFile(3, "face/face-3.png", 16, 8)])), Image("face", 3));
+        var record = RecordWith("face/artist-art.png", Frame(16, 8, Solid(16, 8, 10, 20, 30)));
+
+        var plan = c.Plan(old, fresh, bound: 172, record: record);
+
+        Assert.Equal("face/face-3.png", plan.Project.Folders[0].Files[0].Name);
+        Assert.Equal(1, plan.FreshNames);
+        Assert.Empty(plan.KeptHashes);
+    }
+
+    [Fact]
+    public void Plan_KeepsTheArtistsFile_WhenTheRecordHashMatches_WhateverThePngHolds()
+    {
+        var c = new Case();
+        var pixels = Frame(16, 8, Solid(16, 8, 10, 20, 30));
+        c.Disk["face/artist-art.png"] = PngOf(16, 8, Solid(16, 8, 250, 0, 250));
+        c.Pixels["face/face-3.png"] = pixels;
+        var old = Project(new ScmlFolder(0, "face", [NamedFile(3, "face/artist-art.png", 16, 8)]));
+        var fresh = Fresh(Project(new ScmlFolder(0, "face", [NamedFile(3, "face/face-3.png", 16, 8)])), Image("face", 3));
+
+        var plan = c.Plan(old, fresh, bound: 0, record: RecordWith("face/artist-art.png", pixels));
+
+        Assert.Equal("face/artist-art.png", plan.Project.Folders[0].Files[0].Name);
+        Assert.Empty(plan.ImagesToWrite);
+        Assert.Equal(ScmlRecord.PixelHash(pixels), plan.KeptHashes["face/artist-art.png"]);
+    }
+
+    [Fact]
+    public void Plan_FallsBackToTheBound_WhenTheRecordHasNoEntryForTheFile()
+    {
+        var c = new Case();
+        c.Disk["face/artist-art.png"] = PngOf(16, 8, Solid(16, 8, 10, 20, 30));
+        c.Pixels["face/face-3.png"] = Frame(16, 8, Solid(16, 8, 10, 25, 30));
+        var old = Project(new ScmlFolder(0, "face", [NamedFile(3, "face/artist-art.png", 16, 8)]));
+        var fresh = Fresh(Project(new ScmlFolder(0, "face", [NamedFile(3, "face/face-3.png", 16, 8)])), Image("face", 3));
+        var record = RecordWith("face/other.png", Frame(16, 8, Solid(16, 8, 1, 2, 3)));
+
+        var plan = c.Plan(old, fresh, bound: 5, record: record);
+
+        Assert.Equal("face/artist-art.png", plan.Project.Folders[0].Files[0].Name);
+        Assert.Equal(0, plan.FreshNames);
+        Assert.Equal(ScmlRecord.PixelHash(Frame(16, 8, Solid(16, 8, 10, 25, 30))), plan.KeptHashes["face/artist-art.png"]);
+    }
+
+    [Fact]
+    public void Plan_ComparesPivotsWithinATolerance()
+    {
+        var c = new Case();
+        c.Disk["face/artist-art.png"] = PngOf(16, 8, Solid(16, 8, 10, 20, 30));
+        c.Pixels["face/face-3.png"] = Frame(16, 8, Solid(16, 8, 10, 20, 30));
+        var old = Project(new ScmlFolder(0, "face", [NamedFile(3, "face/artist-art.png", 16, 8, 0.500004f, 0.499996f)]));
+        var fresh = Fresh(Project(new ScmlFolder(0, "face", [NamedFile(3, "face/face-3.png", 16, 8)])), Image("face", 3));
+
+        var plan = c.Plan(old, fresh);
+
+        Assert.Equal("face/artist-art.png", plan.Project.Folders[0].Files[0].Name);
     }
 
     [Theory]
