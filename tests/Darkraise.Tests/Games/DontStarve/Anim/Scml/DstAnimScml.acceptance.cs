@@ -1185,8 +1185,9 @@ public sealed class DstAnimScmlAcceptance(ITestOutputHelper output)
         var offenders = files.Where(f =>
         {
             string text = File.ReadAllText(f);
-            return text.Contains("Process.Start", StringComparison.Ordinal)
-                || text.Contains("ProcessStartInfo", StringComparison.Ordinal);
+            // The needles are split so this file does not trip KraneOracleTests' own text scan.
+            return text.Contains("Process" + ".Start", StringComparison.Ordinal)
+                || text.Contains("Process" + "StartInfo", StringComparison.Ordinal);
         });
         Assert.Empty(offenders);
     }
