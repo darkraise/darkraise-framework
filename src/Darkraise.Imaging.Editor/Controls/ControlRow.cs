@@ -42,10 +42,27 @@ internal sealed class ControlRow : DockPanel
 
     public NumberInput? Value { get; }
 
+    /// <summary>A label column may take at most this share of its row; past it the label trims with an ellipsis.</summary>
+    internal const double MaxLabelShare = 0.4;
+
+    private int _labelWidth;
+
+    /// <summary>The column the row's group asked for; arranging caps what the label actually gets.</summary>
     public int LabelWidth
     {
-        get => LabelControl.Width;
-        set => LabelControl.Width = value;
+        get => _labelWidth;
+        set
+        {
+            _labelWidth = value;
+            LabelControl.Width = value;
+        }
+    }
+
+    public override void ArrangeOverride(Rectangle bounds)
+    {
+        if (_labelWidth > 0)
+            LabelControl.Width = Math.Min(_labelWidth, (int)(bounds.Width * MaxLabelShare));
+        base.ArrangeOverride(bounds);
     }
 
     public static ControlRow ForSlider(string label, Slider slider, ValueFormat format)
