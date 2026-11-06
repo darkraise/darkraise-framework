@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Canvas;
+using Darkraise.Imaging.Editor.Develop;
 using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Transforms;
@@ -54,6 +55,8 @@ public sealed class CropToolController : IToolController, IDisposable
     private PointD _anchor;
     private RectD _gestureStartRect;
     private PointD _straightenCurrent;
+    private double _rotateStartDegrees;
+    private const double StraightenMinScreenPx = 4.0;
 
     public CropToolController(
         ToolId id,
@@ -163,6 +166,7 @@ public sealed class CropToolController : IToolController, IDisposable
             _mode = CropGestureMode.Straighten;
             _anchor = e.Document;
             _straightenCurrent = e.Document;
+            _rotateStartDegrees = StraightenDegrees;
             return;
         }
 
@@ -196,6 +200,17 @@ public sealed class CropToolController : IToolController, IDisposable
             return;
         }
 
+        // Outside a frame someone has set, a drag turns it, as Develop's crop does (D140); a frame that still
+        // covers the canvas has no outside on the canvas, so a press there draws a new one.
+        if (HasGesture)
+        {
+            _mode = CropGestureMode.Rotate;
+            _anchor = e.Document;
+            _gestureStartRect = rect;
+            _rotateStartDegrees = StraightenDegrees;
+            return;
+        }
+
         _drewNew = false;
         _mode = CropGestureMode.DrawNew;
         _anchor = e.Document;
@@ -220,7 +235,18 @@ public sealed class CropToolController : IToolController, IDisposable
                 break;
             case CropGestureMode.Straighten:
                 _straightenCurrent = e.Document;
-                StraightenDegrees = StraightenAngleDegrees(_anchor, _straightenCurrent);
+                // A press that has not travelled is a click, and a click levels nothing (A27).
+                StraightenDegrees =
+                    Distance(_anchor, e.Document) * ViewScale() < StraightenMinScreenPx
+                        ? _rotateStartDegrees
+                        : StraightenAngleDegrees(_anchor, _straightenCurrent);
+                break;
+            case CropGestureMode.Rotate:
+                var centre = new PointD(
+                    _gestureStartRect.X + (_gestureStartRect.Width / 2),
+                    _gestureStartRect.Y + (_gestureStartRect.Height / 2)
+                );
+                StraightenDegrees = CropFrameMath.DragAngle(_rotateStartDegrees, centre, _anchor, e.Document);
                 break;
         }
     }
@@ -463,6 +489,10 @@ public sealed class CropToolController : IToolController, IDisposable
         // repaint the rect that just changed.
         _context?.Invalidate?.Invoke();
     }
+
+    private double ViewScale() => _context?.GetView().Scale is { } scale and > 0 ? scale : 1.0;
+
+    private static double Distance(PointD a, PointD b) => Math.Sqrt(((a.X - b.X) * (a.X - b.X)) + ((a.Y - b.Y) * (a.Y - b.Y)));
 
     private static bool Contains(RectD rect, PointD p) =>
         p.X >= rect.X && p.X <= rect.X + rect.Width && p.Y >= rect.Y && p.Y <= rect.Y + rect.Height;
@@ -724,5 +754,6 @@ public sealed class CropToolController : IToolController, IDisposable
         Move,
         Resize,
         Straighten,
+        Rotate,
     }
 }
