@@ -20,7 +20,7 @@ public sealed class ElementLookupTests : IDisposable
     public void Dispose()
     {
         // Whatever a test asserted, its lookups stop; Dispose is idempotent and belongs on the overlay thread.
-        _ = _overlay
+        var stopped = _overlay
             .Run(() =>
             {
                 foreach (var lookup in _lookups)
@@ -29,6 +29,7 @@ public sealed class ElementLookupTests : IDisposable
             .Wait(Five);
         _hang.Set();
         _overlay.Dispose();
+        Assert.True(stopped, "the lookups did not stop on the overlay thread within 5 s");
     }
 
     ElementLookup Track(ElementLookup lookup)
@@ -498,8 +499,14 @@ public sealed class ElementLookupTests : IDisposable
                     if (point.X == 1)
                     {
                         // Runs inside Cancel, on the cancelling thread; not disposed here, since disposing a
-                        // registration waits for its running callback.
-                        _ = token.Register(() => postedDuringCancel.TrySetResult(completionPosted.Wait(TimeSpan.FromSeconds(2))));
+                        // registration waits for its running callback. It ends when the worker posts its completion, or
+                        // when the test ends and sets _hang, so a lookup stuck behind this callback fails the test
+                        // instead of timing it.
+                        _ = token.Register(() =>
+                            postedDuringCancel.TrySetResult(
+                                WaitHandle.WaitAny([completionPosted.WaitHandle, _hang.WaitHandle]) == 0
+                            )
+                        );
                         started.TrySetResult();
                         while (!token.IsCancellationRequested)
                             Thread.Sleep(1);
@@ -520,7 +527,7 @@ public sealed class ElementLookupTests : IDisposable
         );
         await _overlay.Run(() => lookup.Hover(WindowA, new AutoPoint(1, 0)));
         await started.Task.WaitAsync(Five, Token);
-        await _overlay.Run(() => lookup.Hover(WindowA, new AutoPoint(2, 0)));
+        await _overlay.Run(() => lookup.Hover(WindowA, new AutoPoint(2, 0))).WaitAsync(Five, Token);
         Assert.True(await postedDuringCancel.Task.WaitAsync(Five, Token), "the lookup could not post while Cancel ran");
     }
 

@@ -493,6 +493,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `TriggerManager` autotext resolves each typed key with the keyboard layout of the foreground window's thread,
+  falling back to the hook thread's when there is no foreground window, so an application with its own input language
+  no longer types the wrong character.
 - `TriggerManager` autotext: keys the user presses while an expansion erases and types are held and replayed after it,
   so they no longer land between its Backspaces and the replacement. The hold ends when the expansion does, at the
   first key pressed after one second, or when the trigger manager stops.

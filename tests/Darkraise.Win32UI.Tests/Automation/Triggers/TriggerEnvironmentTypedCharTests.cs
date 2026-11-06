@@ -52,7 +52,12 @@ public sealed class TriggerEnvironmentTypedCharTests : IDisposable
         ResolveIn(Us, key, scanCode, capsLock, down);
 
     char? ResolveIn(string layout, KeyCode key, uint scanCode, bool capsLock = false, params KeyCode[] down) =>
-        TriggerEnvironment.ResolveTypedChar(new KeyboardHookData(key, scanCode, false, false), down.Contains, capsLock, Layout(layout));
+        TriggerEnvironment.ResolveTypedChar(
+            new KeyboardHookData(key, scanCode, false, false),
+            down.Contains,
+            capsLock,
+            Layout(layout)
+        );
 
     [Fact]
     public void Shift_AndCapsLock_EachTypeTheCapital_AndTogetherTheSmallLetter()
@@ -77,10 +82,70 @@ public sealed class TriggerEnvironmentTypedCharTests : IDisposable
     // AltGr arrives as Ctrl+Alt (right Alt with left Ctrl).
     [Fact]
     public void CtrlAndAltTogether_TypeWhatTheLayoutGivesForAltGr() =>
-        Assert.Equal('@', ResolveIn(German, KeyCode.Q, ScanQ, false, KeyCode.Control, KeyCode.LControl, KeyCode.Alt, KeyCode.RAlt));
+        Assert.Equal(
+            '@',
+            ResolveIn(German, KeyCode.Q, ScanQ, false, KeyCode.Control, KeyCode.LControl, KeyCode.Alt, KeyCode.RAlt)
+        );
 
     [Fact]
     public void Backspace_TypesNoCharacter() => Assert.Null(Resolve(KeyCode.Back, ScanBack));
+
+    static readonly nint HookThreadLayout = 0x04090409;
+    static readonly nint ForegroundThreadLayout = 0x04070407;
+    const nint ForegroundWindow = 0x1234;
+    const uint ForegroundThread = 77;
+
+    static nint LayoutOfThread(uint thread) =>
+        thread switch
+        {
+            0 => HookThreadLayout,
+            ForegroundThread => ForegroundThreadLayout,
+            _ => 0,
+        };
+
+    [Fact]
+    public void TheForegroundWindowsThreadsLayout_IsTheOneChosen() =>
+        Assert.Equal(
+            ForegroundThreadLayout,
+            TriggerEnvironment.ForegroundLayout(
+                ForegroundWindow,
+                window => window == ForegroundWindow ? ForegroundThread : 0,
+                LayoutOfThread
+            )
+        );
+
+    [Fact]
+    public void WithoutAForegroundWindow_TheHookThreadsLayoutIsChosen() =>
+        Assert.Equal(
+            HookThreadLayout,
+            TriggerEnvironment.ForegroundLayout(
+                0,
+                _ => throw new InvalidOperationException("there is no window to ask"),
+                LayoutOfThread
+            )
+        );
+
+    [Fact]
+    public void WhenTheForegroundThreadHasNoLayout_TheHookThreadsLayoutIsChosen() =>
+        Assert.Equal(HookThreadLayout, TriggerEnvironment.ForegroundLayout(ForegroundWindow, _ => 99, LayoutOfThread));
+
+    // The operating system's answer, read by hand before and after the call so a focus change in between cannot fail it.
+    [Fact]
+    public void TheCurrentLayout_IsTheForegroundThreadsOrTheHookThreads()
+    {
+        var before = LayoutByHand();
+        var chosen = TriggerEnvironment.CurrentLayout();
+        var after = LayoutByHand();
+
+        Assert.True(chosen != 0 && (chosen == before || chosen == after), $"chose {chosen:X}, expected {before:X} or {after:X}");
+    }
+
+    static nint LayoutByHand()
+    {
+        var window = GetForegroundWindow();
+        var layout = window == 0 ? 0 : GetKeyboardLayout(GetWindowThreadProcessId(window, out _));
+        return layout != 0 ? layout : GetKeyboardLayout(0);
+    }
 
     static nint[] KeyboardLayouts()
     {
@@ -97,4 +162,13 @@ public sealed class TriggerEnvironmentTypedCharTests : IDisposable
 
     [DllImport("user32.dll")]
     static extern int GetKeyboardLayoutList(int count, nint[]? layouts);
+
+    [DllImport("user32.dll")]
+    static extern nint GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    static extern uint GetWindowThreadProcessId(nint window, out uint processId);
+
+    [DllImport("user32.dll")]
+    static extern nint GetKeyboardLayout(uint thread);
 }
