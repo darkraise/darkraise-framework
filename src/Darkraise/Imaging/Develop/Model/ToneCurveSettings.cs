@@ -77,6 +77,9 @@ public sealed record ToneCurveSettings
     public const double MaxSplit = 90;
     public const double MinSplitGap = 5;
 
+    /// <summary>The parametric curve's output at <paramref name="x"/> in [0, 1], before any point curve.</summary>
+    public double EvaluateParametric(double x) => ParametricCurve.Evaluate(this, x);
+
     internal static ToneCurveSettings Default { get; } = new();
 
     public double Highlights { get; init; }
