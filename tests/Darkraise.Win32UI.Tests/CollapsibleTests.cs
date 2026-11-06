@@ -680,4 +680,21 @@ public class CollapsibleTests
 
         Assert.False(pane.IsOpen);
     }
+
+    [Fact]
+    public void AHiddenTitle_PaintsNoText()
+    {
+        var pane = new Collapsible
+        {
+            IsVisualNode = true,
+            Title = "Layers",
+            TitleVisible = false,
+        };
+        var ctx = new RecordingDrawingContext();
+
+        pane.OnPaintContent(ctx, new Rectangle(0, HeaderHeight, 300, 0));
+
+        Assert.Empty(ctx.Texts);
+        Assert.Equal("Layers", pane.Title);
+    }
 }
