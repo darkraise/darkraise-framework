@@ -32,7 +32,9 @@ public class ScmlUpdateOracleTests
         var sizes = ktex.Select(k => ((int Width, int Height)?)(k.Mips[0].Width, k.Mips[0].Height)).ToList();
         float scale = BuildTextureScale.Measure(build, sizes).Scale;
         var pages = ktex.Select(BuildPagePixels.FromKtex).ToList();
-        return build.Symbols.Single().Frames.ToDictionary(f => f.FrameNumber, f => BuildFrameImage.Extract(build, f, pages, scale));
+        return build
+            .Symbols.Single()
+            .Frames.ToDictionary(f => f.FrameNumber, f => BuildFrameImage.Extract(build, f, pages, scale));
     }
 
     private static int MaxChannelDifference(FramePixels a, FramePixels b) =>
@@ -48,7 +50,9 @@ public class ScmlUpdateOracleTests
             {
                 int o = i * 4;
                 int[] c = [frame.Premultiplied[o], frame.Premultiplied[o + 1], frame.Premultiplied[o + 2]];
-                return c[channel] >= 200 && c.Where((_, k) => k != channel).All(v => v <= 55) && frame.Premultiplied[o + 3] >= 250;
+                return c[channel] >= 200
+                    && c.Where((_, k) => k != channel).All(v => v <= 55)
+                    && frame.Premultiplied[o + 3] >= 250;
             });
 
     private static byte[]? ReadIfPresent(string folder, string relative)
@@ -80,7 +84,10 @@ public class ScmlUpdateOracleTests
                 var file = files.Single(f => f.Name == image.RelativePath);
                 string path = Path.Combine(projectDir, image.RelativePath.Replace('/', Path.DirectorySeparatorChar));
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                File.WriteAllBytes(path, ScmlUpdateTests.PngOf(file.Width, file.Height, ScmlUpdateTests.Solid(file.Width, file.Height, 0, 0, 255)));
+                File.WriteAllBytes(
+                    path,
+                    ScmlUpdateTests.PngOf(file.Width, file.Height, ScmlUpdateTests.Solid(file.Width, file.Height, 0, 0, 255))
+                );
             }
 
             var first = ScmlOracle.Compile(compiler, scml, mod, force: true, ignoreSelfDate: false);
@@ -133,7 +140,13 @@ public class ScmlUpdateOracleTests
             string freshRoot = Path.Combine(root, "fresh");
             CopyTree(mod, freshRoot);
 
-            var stale = ScmlOracle.Compile(compiler, Path.Combine(staleRoot, "exported", "rig", "rig.scml"), staleRoot, force: false, ignoreSelfDate: true);
+            var stale = ScmlOracle.Compile(
+                compiler,
+                Path.Combine(staleRoot, "exported", "rig", "rig.scml"),
+                staleRoot,
+                force: false,
+                ignoreSelfDate: true
+            );
             Assert.DoesNotContain("is up to date.", stale.Output);
 
             string freshScml = Path.Combine(freshRoot, "exported", "rig", "rig.scml");
@@ -142,6 +155,9 @@ public class ScmlUpdateOracleTests
             var current = ScmlOracle.Compile(compiler, freshScml, freshRoot, force: false, ignoreSelfDate: true);
             Assert.Contains("is up to date.", current.Output);
             Assert.Equal(zipBefore, File.ReadAllBytes(freshZip));
+            // scml.exe -f skips only its own up-to-date test; export.py rebuilds the zip only when the intermediate zip
+            // is strictly newer than anim/<stem>.zip.
+            File.SetLastWriteTimeUtc(freshZip, File.GetLastWriteTimeUtc(zip).AddSeconds(-10));
 
             var forced = ScmlOracle.Compile(compiler, freshScml, freshRoot, force: true, ignoreSelfDate: true);
             Assert.Equal(0, forced.ExitCode);
