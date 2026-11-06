@@ -89,6 +89,45 @@ public sealed class EngineRuntimeTests
         await runtime.DisposeAsync();
     }
 
+    [Fact]
+    public async Task Create_CarriesTheUndoStepsAndTheScratchLimit()
+    {
+        var scratchDir = Directory.CreateTempSubdirectory("darkraise-imaging-rt-").FullName;
+        try
+        {
+            await using var runtime = global::Darkraise.Imaging.Testing.TestEngines.Create(
+                new EngineOptions
+                {
+                    ScratchDirectory = scratchDir,
+                    WorkerThreads = 1,
+                    Gpu = GpuMode.Off,
+                    UndoSteps = 3,
+                    ScratchLimitBytes = 128 * 1024,
+                }
+            );
+
+            Assert.Equal(3, runtime.UndoSteps);
+            long first = runtime.Scratch.Spill(new byte[64 * 1024]);
+            runtime.Scratch.Spill(new byte[64 * 1024]);
+            Assert.Throws<ScratchStorageException>(() => runtime.Scratch.Spill(new byte[64 * 1024]));
+            runtime.Scratch.Free(first);
+        }
+        finally
+        {
+            TryDeleteScratchDir(scratchDir);
+        }
+    }
+
+    [Fact]
+    public async Task Create_WithNoLimitsGiven_SetsNone()
+    {
+        await using var runtime = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+        );
+
+        Assert.Null(runtime.UndoSteps);
+    }
+
     // Guarded, like every other scratch delete in the suite: a delete that throws from a finally replaces
     // the assertion that actually failed.
     private static void TryDeleteScratchDir(string dir)

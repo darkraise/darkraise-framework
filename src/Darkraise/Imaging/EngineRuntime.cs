@@ -21,6 +21,7 @@ public sealed class EngineRuntime : IAsyncDisposable
     internal WorkerPool Workers { get; }
     internal TileStore Store { get; }
     internal ScratchFile Scratch { get; }
+    internal int? UndoSteps { get; }
     internal Darkraise.Imaging.Gpu.ITileAccelerator? Accelerator { get; }
     public Documents.DocumentManager Documents { get; }
     public RecoveryManager Recovery { get; }
@@ -75,7 +76,7 @@ public sealed class EngineRuntime : IAsyncDisposable
         Diagnostics = new EngineDiagnostics();
         var pool = new TileBufferPool(Memory);
         string scratchDirectory = options.ScratchDirectory ?? Path.GetTempPath();
-        Scratch = new ScratchFile(scratchDirectory, SessionId, Memory, ApplicationName);
+        Scratch = new ScratchFile(scratchDirectory, SessionId, Memory, ApplicationName, options.ScratchLimitBytes ?? 0);
         pool.Scratch = Scratch;
         Store = new TileStore
         {
@@ -86,6 +87,7 @@ public sealed class EngineRuntime : IAsyncDisposable
         };
         Workers = new WorkerPool(options.WorkerThreads ?? Environment.ProcessorCount, ApplicationName);
         TileJobs.ConfigurePool(Workers);
+        UndoSteps = options.UndoSteps;
         Documents = new Documents.DocumentManager(this);
         Recovery = new RecoveryManager(this, options.Recovery);
         Hygiene = new Recovery.StorageHygiene(Recovery.RecoveryRoot, scratchDirectory, options.Recovery, ApplicationName);
