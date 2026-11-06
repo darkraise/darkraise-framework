@@ -1,3 +1,4 @@
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
 using Darkraise.Imaging.Editor.Dialogs;
 using Darkraise.Imaging.Editor.Input;
@@ -122,14 +123,29 @@ public sealed class ImageCommandRegistrar(
     // is the one that needs a value from the person, so it alone opens RotateArbitraryDialog first.
     private Task RotateCanvasAsync(RotationKind kind) =>
         documents.Active is { } workspace
-            ? workspace.Surface.Edit.ExecuteAsync(new RotateCanvasCommand(kind))
+            ? RunAsync(KindToId(kind), workspace, new RotateCanvasCommand(kind))
             : Task.CompletedTask;
 
+    private static CommandId KindToId(RotationKind kind) =>
+        kind switch
+        {
+            RotationKind.Cw90 => CommandId.RotateCanvas90Cw,
+            RotationKind.Ccw90 => CommandId.RotateCanvas90Ccw,
+            RotationKind.Half => CommandId.RotateCanvas180,
+            _ => CommandId.RotateCanvasArbitrary,
+        };
+
     private Task FlipCanvasAsync(FlipAxis axis) =>
-        documents.Active is { } workspace ? workspace.Surface.Edit.ExecuteAsync(new FlipCanvasCommand(axis)) : Task.CompletedTask;
+        documents.Active is { } workspace
+            ? RunAsync(
+                axis == FlipAxis.Horizontal ? CommandId.FlipCanvasHorizontal : CommandId.FlipCanvasVertical,
+                workspace,
+                new FlipCanvasCommand(axis)
+            )
+            : Task.CompletedTask;
 
     private Task RevealAllAsync() =>
-        documents.Active is { } workspace ? workspace.Surface.Edit.ExecuteAsync(new RevealAllCommand()) : Task.CompletedTask;
+        documents.Active is { } workspace ? RunAsync(CommandId.RevealAll, workspace, new RevealAllCommand()) : Task.CompletedTask;
 
     // A cancelled prompt, or a zero-degree angle, issues no command — the same "no empty history
     // entry" rule ImageSizeDialog's own ApplyAsync follows for a no-op edit.
@@ -142,8 +158,7 @@ public sealed class ImageCommandRegistrar(
         if (degrees is not { } value || value == 0)
             return;
 
-        await workspace
-            .Surface.Edit.ExecuteAsync(new RotateCanvasCommand(RotationKind.Arbitrary, value), ct)
+        await RunAsync(CommandId.RotateCanvasArbitrary, workspace, new RotateCanvasCommand(RotationKind.Arbitrary, value), ct)
             .ConfigureAwait(true);
     }
 
@@ -158,7 +173,9 @@ public sealed class ImageCommandRegistrar(
     // Reveal All can put back what this took.
     private Task CropToSelectionAsync() =>
         documents.Active is { } workspace && workspace.Surface.Selection.SelectionBounds is { } bounds
-            ? workspace.Surface.Edit.ExecuteAsync(
+            ? RunAsync(
+                CommandId.Crop,
+                workspace,
                 new CropCommand(
                     new RectD(bounds.X, bounds.Y, bounds.Width, bounds.Height),
                     straightenDegrees: 0,
@@ -167,6 +184,31 @@ public sealed class ImageCommandRegistrar(
                 )
             )
             : Task.CompletedTask;
+
+    // The engine refuses through the result, not by throwing (Document.ExecuteAsync), so a refusal that
+    // is not read here never reaches the person.
+    private async Task RunAsync(
+        CommandId id,
+        Canvas.EditorDocument workspace,
+        DocumentCommand command,
+        CancellationToken ct = default
+    )
+    {
+        var result = await workspace.Surface.Edit.ExecuteAsync(command, ct).ConfigureAwait(true);
+        if (!result.Succeeded)
+            report(RefusalMessage(id, result.Failure));
+    }
+
+    internal static string RefusalMessage(CommandId id, CommandFailure? failure)
+    {
+        string label = CommandLabels.MenuLabel(id);
+        string reason = failure?.Message.Trim().TrimEnd('.') ?? "";
+        if (reason.Length == 0)
+            return $"{label} could not be applied.";
+        if (failure!.Code == nameof(DocumentLimitException))
+            return $"{label} isn't available: the result would be larger than the largest canvas allowed. {reason}.";
+        return $"{label} isn't available: {char.ToLowerInvariant(reason[0])}{reason[1..]}.";
+    }
 
     private async Task ShowCanvasSizeAsync()
     {
