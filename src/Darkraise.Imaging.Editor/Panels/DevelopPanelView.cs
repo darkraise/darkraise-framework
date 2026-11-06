@@ -1030,6 +1030,7 @@ public static class DevelopPanelView
                 Preview = field.Preview,
                 ShowsClippingMap = field.ClippingMap && _showClippingMap is not null,
                 ReadModifiers = _readModifiers ?? (() => CanvasControl.Modifiers.Current),
+                StrongRail = true,
             };
 
             void OnChanged(double value)
