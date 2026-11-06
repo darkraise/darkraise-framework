@@ -1,5 +1,203 @@
 namespace Darkraise.Games.DontStarve.Anim.Scml;
 
-public sealed class ScmlRecord;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
-public sealed record ScmlRestoreSummary(int Restored, int Total);
+/// <summary>
+/// The sidecar our exporter writes beside a Spriter project (spec R4): what Klei's compiler cannot rebuild from the
+/// SCML, keyed by (entity id, animation id), with a fingerprint per animation so an edit in Spriter falls back to R1.
+/// </summary>
+public sealed class ScmlRecord
+{
+    public int Version { get; set; } = 1;
+    public string BuildName { get; set; } = "";
+    public string? AnimBinHash { get; set; }
+    public string? BuildBinHash { get; set; }
+    public List<ScmlRecordSymbol> Symbols { get; set; } = [];
+    public List<ScmlRecordEntity> Entities { get; set; } = [];
+
+    public static string FileNameFor(string scmlPath) => Path.GetFileNameWithoutExtension(scmlPath) + ".darkraise.json";
+
+    /// <summary>The record, or null with "could not be read: {reason}. Restore mode is unavailable." in
+    /// <paramref name="warning"/>; callers put the record's file name in front.</summary>
+    public static ScmlRecord? TryRead(Stream input, out string? warning)
+    {
+        const string Invalid = "it is not a valid record";
+        string? reason;
+        ScmlRecord? record = null;
+        try
+        {
+            record = JsonSerializer.Deserialize(input, ScmlRecordJsonContext.Default.ScmlRecord);
+            reason =
+                record is null ? Invalid
+                : record.Version != 1 ? $"version {record.Version.ToString(CultureInfo.InvariantCulture)} is not supported"
+                : null;
+        }
+        catch (Exception ex) when (ex is JsonException or NotSupportedException)
+        {
+            // Never the exception's message: its first sentence can stop inside a .NET type name.
+            reason = Invalid;
+        }
+        warning = reason is null ? null : $"could not be read: {reason}. Restore mode is unavailable.";
+        return reason is null ? record : null;
+    }
+
+    public void Write(Stream output) => JsonSerializer.Serialize(output, this, ScmlRecordJsonContext.Default.ScmlRecord);
+
+    public ScmlRecordMatch Match(ScmlProject project)
+    {
+        int matched = 0,
+            total = 0;
+        foreach (var entity in project.Entities)
+        {
+            foreach (var animation in entity.Animations)
+            {
+                total++;
+                if (MatchedEntry(project, entity, animation) is not null)
+                    matched++;
+            }
+        }
+        return new ScmlRecordMatch(matched, total);
+    }
+
+    /// <summary>A copy whose every animation entry is re-fingerprinted against <paramref name="project"/>; entries
+    /// the project no longer has are dropped.</summary>
+    public ScmlRecord WithProject(ScmlProject project)
+    {
+        using var buffer = new MemoryStream();
+        Write(buffer);
+        buffer.Position = 0;
+        var copy = JsonSerializer.Deserialize(buffer, ScmlRecordJsonContext.Default.ScmlRecord)!;
+        foreach (var entry in copy.Entities)
+        {
+            var entity = project.Entities.FirstOrDefault(e => e.Id == entry.Id);
+            entry.Animations.RemoveAll(a => entity?.Animations.Any(x => x.Id == a.Id) != true);
+            foreach (var animation in entry.Animations)
+                animation.Fingerprint = Fingerprint(project, entity!, entity!.Animations.First(a => a.Id == animation.Id));
+        }
+        return copy;
+    }
+
+    internal ScmlRecordAnimation? MatchedEntry(ScmlProject project, ScmlEntity entity, ScmlAnimation animation)
+    {
+        var entry = Entities.FirstOrDefault(e => e.Id == entity.Id)?.Animations.FirstOrDefault(a => a.Id == animation.Id);
+        return entry is not null && entry.Fingerprint == Fingerprint(project, entity, animation) ? entry : null;
+    }
+
+    /// <summary>Lowercase hex SHA-256 of everything that decides the animation's frames (spec R4's list).</summary>
+    public static string Fingerprint(ScmlProject project, ScmlEntity entity, ScmlAnimation animation)
+    {
+        var lines = new List<string> { animation.Name, I(animation.Length), animation.Looping ? "true" : "false" };
+        foreach (var key in animation.Mainline)
+        {
+            lines.Add($"mainline {I(key.Id)} {I(key.Time)}");
+            foreach (var b in key.Bones)
+                lines.Add($"bone_ref {I(b.Id)} {I(b.Parent)} {I(b.Timeline)} {I(b.Key)}");
+            foreach (var o in key.Objects)
+                lines.Add($"object_ref {I(o.Id)} {I(o.Parent)} {I(o.Timeline)} {I(o.Key)} {I(o.ZIndex)}");
+        }
+        var referenced = new SortedSet<(int Folder, int File)>();
+        foreach (var timeline in animation.Timelines)
+        {
+            lines.Add($"timeline {I(timeline.Id)} {timeline.ObjectType}");
+            lines.Add(timeline.Name ?? "-");
+            foreach (var key in timeline.Keys)
+            {
+                lines.Add($"key {I(key.Id)} {I(key.Time)}");
+                if (key.Object is { } o)
+                {
+                    lines.Add(
+                        $"object {I(o.Folder)} {I(o.File)} {F(o.X)} {F(o.Y)} {F(o.PivotX)} {F(o.PivotY)} {F(o.Angle)} {F(o.ScaleX)} {F(o.ScaleY)} {F(o.Alpha)}"
+                    );
+                    referenced.Add((o.Folder, o.File));
+                }
+                if (key.Bone is { } b)
+                    lines.Add($"bone {F(b.X)} {F(b.Y)} {F(b.Angle)} {F(b.ScaleX)} {F(b.ScaleY)}");
+            }
+        }
+        foreach (var (folder, file) in referenced)
+        {
+            var f = project.Folders.FirstOrDefault(x => x.Id == folder)?.Files.FirstOrDefault(x => x.Id == file);
+            lines.Add($"file {I(folder)} {I(file)}");
+            lines.Add(f is null ? "missing" : f.Name);
+            if (f is not null)
+                lines.Add($"{I(f.Width)} {I(f.Height)} {F(f.PivotX)} {F(f.PivotY)}");
+        }
+        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', lines)));
+        return Convert.ToHexStringLower(hash);
+    }
+
+    private static string I(int value) => value.ToString(CultureInfo.InvariantCulture);
+
+    private static string F(float? value) => value is { } v ? v.ToString("R", CultureInfo.InvariantCulture) : "-";
+}
+
+public sealed record ScmlRecordMatch(int Matched, int Total);
+
+public sealed record ScmlRestoreSummary(int Restored, int Total)
+{
+    public string Text =>
+        Restored == Total
+            ? $"{Restored.ToString(CultureInfo.InvariantCulture)} of {Total.ToString(CultureInfo.InvariantCulture)} animations restored."
+            : $"{Restored.ToString(CultureInfo.InvariantCulture)} of {Total.ToString(CultureInfo.InvariantCulture)} animations restored; "
+                + $"{(Total - Restored).ToString(CultureInfo.InvariantCulture)} changed in Spriter since the export and compile like Klei's compiler.";
+}
+
+public sealed class ScmlRecordSymbol
+{
+    public uint Hash { get; set; }
+    public string? Name { get; set; }
+    public List<ScmlRecordSymbolFrame> Frames { get; set; } = [];
+}
+
+public sealed class ScmlRecordSymbolFrame
+{
+    public uint Number { get; set; }
+    public uint Duration { get; set; }
+}
+
+public sealed class ScmlRecordEntity
+{
+    public int Id { get; set; }
+    public string? Name { get; set; }
+    public List<ScmlRecordAnimation> Animations { get; set; } = [];
+}
+
+public sealed class ScmlRecordAnimation
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    public byte Facing { get; set; }
+    public uint BankHash { get; set; }
+    public string? BankName { get; set; }
+    public float FrameRate { get; set; }
+    public string Fingerprint { get; set; } = "";
+    public List<ScmlRecordTimeline> Timelines { get; set; } = [];
+    public List<ScmlRecordFrame> Frames { get; set; } = [];
+}
+
+public sealed class ScmlRecordTimeline
+{
+    public int Id { get; set; }
+    public uint LayerHash { get; set; }
+    public string? LayerName { get; set; }
+    public uint SymbolHash { get; set; }
+    public string? SymbolName { get; set; }
+}
+
+public sealed class ScmlRecordFrame
+{
+    public float X { get; set; }
+    public float Y { get; set; }
+    public float Width { get; set; }
+    public float Height { get; set; }
+    public List<uint> Events { get; set; } = [];
+}
+
+// A record edited by hand to hold null where a list or name belongs reads as a wrong shape, not as a later crash.
+[JsonSourceGenerationOptions(WriteIndented = false, RespectNullableAnnotations = true)]
+[JsonSerializable(typeof(ScmlRecord))]
+internal sealed partial class ScmlRecordJsonContext : JsonSerializerContext;

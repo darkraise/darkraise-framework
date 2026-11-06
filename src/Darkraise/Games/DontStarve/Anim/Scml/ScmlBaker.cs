@@ -40,13 +40,27 @@ public static class ScmlBaker
         var bounds = new FrameBounds(SymbolBoxes(folders, symbols), warnings);
 
         var anim = new AnimFile();
+        int restored = 0;
         for (int i = 0; i < valid.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
             var (entity, animation) = valid[i];
-            anim.Animations.Add(BakeAnimation(scml, anim.Names, files, entity, animation, bones[i], bounds, ct));
+            var restoredAnimation = restore is null
+                ? null
+                : ScmlRestore.Bake(restore, project, entity, animation, files, anim.Names);
+            if (restoredAnimation is not null)
+                restored++;
+            anim.Animations.Add(
+                restoredAnimation ?? BakeAnimation(scml, anim.Names, files, entity, animation, bones[i], bounds, ct)
+            );
         }
-        return new ScmlBakeResult(anim, symbols, warnings, null);
+        if (restore is null)
+            return new ScmlBakeResult(anim, symbols, warnings, null);
+
+        var summary = new ScmlRestoreSummary(restored, valid.Count);
+        if (restored < valid.Count)
+            warnings.Add(summary.Text);
+        return new ScmlBakeResult(anim, restored > 0 ? ScmlRestore.Durations(symbols, restore) : symbols, warnings, summary);
     }
 
     // Klei keeps every collection in a std::map keyed by id: id order, first of a duplicate id.
@@ -199,7 +213,7 @@ public static class ScmlBaker
         return boxes;
     }
 
-    private readonly record struct Key(
+    internal readonly record struct Key(
         int Time,
         float X,
         float Y,
@@ -242,13 +256,8 @@ public static class ScmlBaker
             FrameRate = FrameRate,
         };
 
-        var refs = animation.Mainline.SelectMany(k => k.Objects).ToList();
-        var refByKey = new Dictionary<(int Timeline, int Key), ScmlObjectRef>();
-        foreach (var r in refs)
-            refByKey.TryAdd((r.Timeline, r.Key), r);
-        var lines = animation
-            .Timelines.Where(t => !IsBone(t))
-            .Select((t, i) => new Line(i, ScmlLayerNames.Cut(t.Name), Keys(animation, t, refs, refByKey, files)))
+        var lines = ObjectTimelines(animation, files)
+            .Select((t, i) => new Line(i, ScmlLayerNames.Cut(t.Timeline.Name), t.Keys))
             .ToList();
         var forced = Forced(animation);
 
@@ -441,6 +450,19 @@ public static class ScmlBaker
         return max is null ? [] : max.Objects.Select(o => (o.Timeline, o.Key)).ToHashSet();
     }
 
+    /// <summary>Every object timeline of a normalised animation with its keys, parallel to the timeline's keys.</summary>
+    internal static List<(ScmlTimeline Timeline, Key[] Keys)> ObjectTimelines(
+        ScmlAnimation animation,
+        Dictionary<int, (string Symbol, Dictionary<int, ScmlFile> Files)> files
+    )
+    {
+        var refs = animation.Mainline.SelectMany(k => k.Objects).ToList();
+        var refByKey = new Dictionary<(int Timeline, int Key), ScmlObjectRef>();
+        foreach (var r in refs)
+            refByKey.TryAdd((r.Timeline, r.Key), r);
+        return animation.Timelines.Where(t => !IsBone(t)).Select(t => (t, Keys(animation, t, refs, refByKey, files))).ToList();
+    }
+
     // import_mainline_key, import_timeline_maps, import_timelines and the apply_* steps (2119-2231).
     private static Key[] Keys(
         ScmlAnimation animation,
@@ -568,11 +590,13 @@ public static class ScmlBaker
     {
         if (MathF.Abs(end - start) > 180f)
             end += end < start ? 360f : -360f;
-        return Lerp(start, end, blend) * 2f * 3.14159265f / 360f;
+        return Radians(Lerp(start, end, blend));
     }
 
+    internal static float Radians(float degrees) => degrees * 2f * 3.14159265f / 360f;
+
     // create_trans_rot_scale_pivot_matrix, convert_timeline_frame_to_element_frame (588-631); the angle is in radians.
-    private static (float A, float B, float C, float D, float Tx, float Ty) Matrix(Key s)
+    internal static (float A, float B, float C, float D, float Tx, float Ty) Matrix(Key s)
     {
         float cos = (float)Math.Cos(s.Angle),
             sin = (float)Math.Sin(s.Angle);
