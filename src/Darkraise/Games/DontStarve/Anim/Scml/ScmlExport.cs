@@ -31,6 +31,7 @@ public static class ScmlExport
 {
     private const AnimFacing AllFacings = (AnimFacing)255;
     private const float MatrixTolerance = 1e-4f;
+    private const int MaxFolderFiles = 65_535;
     private static readonly char[] Invalid = ['\\', '/', ':', '*', '?', '"', '<', '>', '|'];
 
     public static ScmlExportPlan Plan(
@@ -286,7 +287,14 @@ public static class ScmlExport
             var files = new List<ScmlFile>();
             var images = new List<ScmlExportImage>();
             long max = frames.Count == 0 ? -1 : frames.Max(f => (long)f.FrameNumber);
-            for (long n = 0; n <= max; n++)
+            // Every number up to the largest is padded, and a hostile build.bin can store a frame number up to 2^32 - 1.
+            if (max >= MaxFolderFiles)
+                throw new ScmlFormatException(
+                    FormattableString.Invariant(
+                        $"Symbol {names.Show(hash)} has frame number {max:N0}; a Spriter folder holds at most {MaxFolderFiles:N0} files."
+                    )
+                );
+            for (int n = 0; n <= max; n++)
             {
                 uint number = (uint)n;
                 string path = FormattableString.Invariant($"{dir}/{dir}-{number}.png");
@@ -298,18 +306,18 @@ public static class ScmlExport
                         counts.ZeroSizeFrames++;
                     float pivotX = w == 0 ? 0.5f : (float)(0.5 - frame.X / (double)w);
                     float pivotY = h == 0 ? 0.5f : (float)(0.5 + frame.Y / (double)h);
-                    files.Add(new ScmlFile((int)n, path, w, h, pivotX, pivotY, 0, 0));
+                    files.Add(new ScmlFile(n, path, w, h, pivotX, pivotY, 0, 0));
                     images.Add(new ScmlExportImage(path, hash, number));
                 }
                 else if (Covering(frames, number) is { } covering)
                 {
                     var copy = files[(int)covering.FrameNumber];
-                    files.Add(copy with { Id = (int)n, Name = path });
+                    files.Add(copy with { Id = n, Name = path });
                     images.Add(new ScmlExportImage(path, hash, covering.FrameNumber));
                 }
                 else
                 {
-                    files.Add(new ScmlFile((int)n, path, 1, 1, 0.5f, 0.5f, 0, 0));
+                    files.Add(new ScmlFile(n, path, 1, 1, 0.5f, 0.5f, 0, 0));
                     images.Add(new ScmlExportImage(path, hash, number));
                 }
             }
