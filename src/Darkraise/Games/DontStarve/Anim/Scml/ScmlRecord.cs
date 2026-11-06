@@ -27,6 +27,9 @@ public sealed class ScmlRecord
     /// there (spec R10's content rule). A record written before the hashes existed reads with none.</summary>
     public Dictionary<string, string> FrameHashes { get; set; } = new(StringComparer.Ordinal);
 
+    /// <summary>The most bytes <see cref="TryRead"/> reads: R9's SCML limit.</summary>
+    public const int MaxBytes = 64 << 20;
+
     public static string FileNameFor(string scmlPath) => Path.GetFileNameWithoutExtension(scmlPath) + ".darkraise.json";
 
     /// <summary>The record, or null with "could not be read: {reason}. Restore mode is unavailable." in
@@ -36,9 +39,14 @@ public sealed class ScmlRecord
         const string Invalid = "it is not a valid record";
         string? reason;
         ScmlRecord? record = null;
+        if (ReadBounded(input) is not { } bounded)
+        {
+            warning = $"could not be read: it is larger than {MaxBytes >> 20} MiB. Restore mode is unavailable.";
+            return null;
+        }
         try
         {
-            record = JsonSerializer.Deserialize(input, ScmlRecordJsonContext.Default.ScmlRecord);
+            record = JsonSerializer.Deserialize(bounded, ScmlRecordJsonContext.Default.ScmlRecord);
             reason =
                 record is null ? Invalid
                 : record.Version != 1 ? $"version {record.Version.ToString(CultureInfo.InvariantCulture)} is not supported"
@@ -51,6 +59,22 @@ public sealed class ScmlRecord
         }
         warning = reason is null ? null : $"could not be read: {reason}. Restore mode is unavailable.";
         return reason is null ? record : null;
+    }
+
+    // The whole record, or null once it passes MaxBytes; the declared length of a stream is not trusted.
+    private static MemoryStream? ReadBounded(Stream input)
+    {
+        var buffer = new MemoryStream();
+        var chunk = new byte[81920];
+        int read;
+        while ((read = input.Read(chunk, 0, chunk.Length)) > 0)
+        {
+            if (buffer.Length + read > MaxBytes)
+                return null;
+            buffer.Write(chunk, 0, read);
+        }
+        buffer.Position = 0;
+        return buffer;
     }
 
     public void Write(Stream output) => JsonSerializer.Serialize(output, this, ScmlRecordJsonContext.Default.ScmlRecord);

@@ -47,7 +47,7 @@ public static class ScmlBaker
             var (entity, animation) = valid[i];
             var restoredAnimation = restore is null
                 ? null
-                : ScmlRestore.Bake(restore, project, entity, animation, files, anim.Names);
+                : ScmlRestore.Bake(restore, project, entity, animation, files, anim.Names, warnings);
             if (restoredAnimation is not null)
                 restored++;
             anim.Animations.Add(
