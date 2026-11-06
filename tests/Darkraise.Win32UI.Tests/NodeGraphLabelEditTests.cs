@@ -453,4 +453,143 @@ public class NodeGraphLabelEditTests
         Assert.Null(graph.HoveredNode);
         Assert.Null(graph.HoveredEdge);
     }
+
+    private static (NodeGraph Graph, GraphAnnotation Note) NoteGraph()
+    {
+        var graph = NodeGraphDragModeTests.Canvas();
+        var note = new GraphAnnotation
+        {
+            Id = "note",
+            X = 300f,
+            Y = 200f,
+            Width = 200f,
+            Height = 120f,
+            Text = "Remember",
+        };
+        graph.Annotations.Add(note);
+        return (graph, note);
+    }
+
+    [Fact]
+    public void LabelEditedArgsCarryTheAnnotation()
+    {
+        var note = new GraphAnnotation { Id = "note" };
+        var args = new GraphLabelEditedEventArgs(null, null, "old", "new", note);
+
+        Assert.Same(note, args.Annotation);
+        Assert.Null(args.Node);
+        Assert.Null(args.Edge);
+        Assert.Equal(("old", "new"), (args.Previous, args.Current));
+        Assert.Null(new GraphLabelEditedEventArgs(new GraphNode { Id = "n" }, null, "old", "new").Annotation);
+    }
+
+    [Fact]
+    public void BeginningAnAnnotationEditOpensTheEditorOverItsTopLeftCorner()
+    {
+        var (graph, _) = NoteGraph();
+        var note = graph.Annotations["note"]!;
+
+        graph.BeginLabelEdit(note);
+
+        Assert.True(graph.IsEditingLabel);
+        var editor = graph.LabelEditorForTests!;
+        Assert.Equal("Remember", editor.Text);
+        Assert.Equal((300, 200, 200), (editor.X, editor.Y, editor.Width));
+        Assert.True(editor.Height >= 24);
+        Assert.Contains(editor, graph.OverlayForTests.Children);
+    }
+
+    [Fact]
+    public void EnterCommitsTheAnnotationTextAndRaisesLabelEditedWithTheAnnotation()
+    {
+        var (graph, note) = NoteGraph();
+        GraphLabelEditedEventArgs? raised = null;
+        graph.LabelEdited += (_, e) => raised = e;
+        graph.BeginLabelEdit(note);
+        var editor = graph.LabelEditorForTests!;
+
+        editor.Text = "Changed";
+        editor.RaiseSubmittedForTest();
+
+        Assert.Equal("Changed", note.Text);
+        Assert.False(graph.IsEditingLabel);
+        Assert.DoesNotContain(editor, graph.OverlayForTests.Children);
+        Assert.NotNull(raised);
+        Assert.Same(note, raised.Annotation);
+        Assert.Null(raised.Node);
+        Assert.Null(raised.Edge);
+        Assert.Equal(("Remember", "Changed"), (raised.Previous, raised.Current));
+    }
+
+    [Fact]
+    public void EscapeCancelsAnAnnotationEditWithoutTouchingTheText()
+    {
+        var (graph, note) = NoteGraph();
+        int raised = 0;
+        graph.LabelEdited += (_, _) => raised++;
+        graph.BeginLabelEdit(note);
+        var editor = graph.LabelEditorForTests!;
+        editor.Text = "Changed";
+
+        editor.HandleEscapeKey();
+
+        Assert.Equal("Remember", note.Text);
+        Assert.False(graph.IsEditingLabel);
+        Assert.Equal(0, raised);
+    }
+
+    [Theory]
+    [InlineData("Remember")]
+    [InlineData(null)]
+    public void AnUnchangedAnnotationCommitRaisesNothing(string? text)
+    {
+        var (graph, note) = NoteGraph();
+        note.Text = text;
+        int raised = 0;
+        graph.LabelEdited += (_, _) => raised++;
+        graph.BeginLabelEdit(note);
+
+        graph.LabelEditorForTests!.RaiseSubmittedForTest();
+
+        Assert.Equal(0, raised);
+        Assert.Equal(text, note.Text);
+    }
+
+    [Fact]
+    public void ALockedGraphNeverEditsAnAnnotation()
+    {
+        var (graph, note) = NoteGraph();
+        graph.Options.Interaction.Interactive = false;
+
+        graph.BeginLabelEdit(note);
+
+        Assert.False(graph.IsEditingLabel);
+    }
+
+    [Fact]
+    public void RemovingTheAnnotationMidEditCancelsAndWritesNothing()
+    {
+        var (graph, note) = NoteGraph();
+        int raised = 0;
+        graph.LabelEdited += (_, _) => raised++;
+        graph.BeginLabelEdit(note);
+        graph.LabelEditorForTests!.Text = "Changed";
+
+        graph.Annotations.Remove(note);
+
+        Assert.False(graph.IsEditingLabel);
+        Assert.Equal("Remember", note.Text);
+        Assert.Equal(0, raised);
+    }
+
+    [Fact]
+    public void TheAnnotationEditorFollowsThePan()
+    {
+        var (graph, note) = NoteGraph();
+        graph.BeginLabelEdit(note);
+
+        graph.SetViewport(new GraphViewport(50f, 20f, 1f));
+
+        Assert.Equal((350, 220), (graph.LabelEditorForTests!.X, graph.LabelEditorForTests!.Y));
+    }
 }

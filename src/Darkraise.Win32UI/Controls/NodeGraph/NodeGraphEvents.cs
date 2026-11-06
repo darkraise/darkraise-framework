@@ -176,8 +176,14 @@ public sealed class GraphAnnotationDrawnEventArgs(GraphBounds bounds) : EventArg
     public GraphBounds Bounds { get; } = bounds;
 }
 
-/// <summary>An inline label edit committed a different string. Exactly one of Node / Edge is set.</summary>
-public sealed class GraphLabelEditedEventArgs(GraphNode? node, GraphEdge? edge, string? previous, string? current) : EventArgs
+/// <summary>An inline label edit committed a different string. Exactly one of Node / Edge / Annotation is set.</summary>
+public sealed class GraphLabelEditedEventArgs(
+    GraphNode? node,
+    GraphEdge? edge,
+    string? previous,
+    string? current,
+    GraphAnnotation? annotation = null
+) : EventArgs
 {
     public GraphNode? Node { get; } = node;
 
@@ -186,6 +192,9 @@ public sealed class GraphLabelEditedEventArgs(GraphNode? node, GraphEdge? edge, 
     public string? Previous { get; } = previous;
 
     public string? Current { get; } = current;
+
+    /// <summary>Set only when an annotation's caption was edited; <see cref="Node"/> and <see cref="Edge"/> are then null.</summary>
+    public GraphAnnotation? Annotation { get; } = annotation;
 }
 
 /// <summary>A z-order command changed the ZIndex of the selection. Both lists align with <see cref="Nodes"/>.</summary>

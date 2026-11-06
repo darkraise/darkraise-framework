@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `NodeGraph.BeginLabelEdit(GraphAnnotation)`: a single-line inline edit of an annotation's caption over its top-left
+  corner; committing writes `GraphAnnotation.Text`. `GraphLabelEditedEventArgs.Annotation` carries the edited
+  annotation through a new optional trailing constructor argument; `Node` and `Edge` are null for an annotation edit.
 - `Clipboard.SetTextAndData(text, format, data)` writes Unicode text and one registered private format in a single
   clipboard update, returning false and leaving the clipboard as it was when the payload cannot be prepared;
   `Clipboard.GetData(format)` reads that format's bytes, or null when the format is absent.
