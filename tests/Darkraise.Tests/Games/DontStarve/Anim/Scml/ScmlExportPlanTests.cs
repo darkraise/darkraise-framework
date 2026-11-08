@@ -358,7 +358,9 @@ public sealed class ScmlExportPlanTests
                 Durations: 1,
                 Events: 3,
                 NonKleiRate: 30f,
-                BoundsElements: 0
+                BoundsElements: 0,
+                RateAnimations: 2,
+                Animations: 4
             ),
             plan.Losses
         );
@@ -390,7 +392,7 @@ public sealed class ScmlExportPlanTests
                 "1 animations face directions Klei's compiler cannot name.",
                 "1 frame durations differ from what Klei's compiler writes.",
                 "3 events are not part of SCML.",
-                "This animation runs at 30 fps; Klei's compiler writes 40 fps.",
+                "2 of 4 animations run at 30 fps; Klei's compiler writes 40 fps.",
                 "Compile to anim zip with Restore keeps them.",
             },
             plan.Losses.Lines().ToArray()

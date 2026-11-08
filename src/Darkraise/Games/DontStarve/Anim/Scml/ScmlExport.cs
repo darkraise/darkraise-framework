@@ -129,6 +129,7 @@ public static class ScmlExport
         // main.cpp 2466-2492: the first animation whose name starts with BUILD sets every symbol frame's duration.
         string? buildAnimation = animationNames.FirstOrDefault(n => n.StartsWith("BUILD", StringComparison.Ordinal));
         uint kleiDuration = buildAnimation is not null && buildAnimation != "BUILD_PLAYER" ? 10u : 1u;
+        float? otherRate = exported.Select(v => (float?)v.FrameRate).FirstOrDefault(r => r != 40f);
         var losses = new ScmlLosses(
             counts.Sheared,
             counts.Uncovered,
@@ -145,8 +146,10 @@ public static class ScmlExport
             counts.UnmappedFacings,
             folders.Sum(f => f.Own.Values.Count(x => x.Duration != kleiDuration)),
             exported.Sum(v => v.Frames.Sum(x => x.Events.Count)),
-            exported.Select(v => (float?)v.FrameRate).FirstOrDefault(r => r != 40f),
-            counts.BoundsElements
+            otherRate,
+            counts.BoundsElements,
+            exported.Count(v => v.FrameRate == otherRate),
+            exported.Count
         );
 
         return new ScmlExportPlan(project, record, [.. folders.SelectMany(f => f.Images)], losses) { Scene = scene, Stem = stem };
