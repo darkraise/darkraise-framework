@@ -54,5 +54,13 @@ public sealed class ScmlLossesTests
             },
             (None with { NonKleiRate = 30f }).Lines().ToArray()
         );
+        Assert.Equal(
+            "These animations run at 30 fps; Klei's compiler writes 40 fps.",
+            (None with { NonKleiRate = 30f, RateAnimations = 5, Animations = 5 }).Lines()[0]
+        );
+        Assert.Equal(
+            "2 of 5 animations run at 30 fps; Klei's compiler writes 40 fps.",
+            (None with { NonKleiRate = 30f, RateAnimations = 2, Animations = 5 }).Lines()[0]
+        );
     }
 }

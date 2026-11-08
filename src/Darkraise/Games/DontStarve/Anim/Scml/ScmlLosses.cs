@@ -5,7 +5,7 @@ using System.Globalization;
 /// <summary>
 /// What an SCML export cannot carry (spec R5). The first five kinds are lost for good; the last seven survive a compile
 /// with Restore and are dropped only by Klei's compiler. <paramref name="NonKleiRate"/> is the source rate when it is
-/// not 40, else null.
+/// not 40, else null; <paramref name="RateAnimations"/> of the <paramref name="Animations"/> exported animations run at it.
 /// </summary>
 public sealed record ScmlLosses(
     int Sheared,
@@ -19,7 +19,9 @@ public sealed record ScmlLosses(
     int Durations,
     int Events,
     float? NonKleiRate,
-    int BoundsElements
+    int BoundsElements,
+    int RateAnimations = 1,
+    int Animations = 1
 )
 {
     private const string RestoreKeepsThem = "Compile to anim zip with Restore keeps them.";
@@ -39,7 +41,7 @@ public sealed record ScmlLosses(
         Add(lines, Durations, "{0} frame durations differ from what Klei's compiler writes.");
         Add(lines, Events, "{0} events are not part of SCML.");
         if (NonKleiRate is { } rate)
-            lines.Add($"This animation runs at {Rate(rate)} fps; Klei's compiler writes 40 fps.");
+            lines.Add(RateLine(rate));
         Add(
             lines,
             BoundsElements,
@@ -87,6 +89,15 @@ public sealed record ScmlLosses(
             return null;
         string list = items.Count == 1 ? items[0] : string.Join(", ", items.Take(items.Count - 1)) + " and " + items[^1];
         return $"Klei's autocompiler drops {list} when it next rebuilds; {RestoreKeepsThem}";
+    }
+
+    private string RateLine(float rate)
+    {
+        string subject =
+            Animations <= 1 ? "This animation runs"
+            : RateAnimations >= Animations ? "These animations run"
+            : $"{Count(RateAnimations)} of {Count(Animations)} animations run";
+        return $"{subject} at {Rate(rate)} fps; Klei's compiler writes 40 fps.";
     }
 
     private static void Add(List<string> lines, int n, string template) => Add(lines, n, template, template);
