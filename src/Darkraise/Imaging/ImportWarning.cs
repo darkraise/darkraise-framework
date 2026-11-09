@@ -15,6 +15,7 @@ public enum ImportWarningKind
     DevelopSourceMissing,
     DevelopSourceChanged,
     CameraProfileMissing,
+    SliceDropped,
 }
 
 public sealed record ImportWarning(ImportWarningKind Kind, string Message, string? LayerName = null);

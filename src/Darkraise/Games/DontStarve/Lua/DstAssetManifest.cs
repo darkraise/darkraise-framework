@@ -61,7 +61,9 @@ public sealed record DstManifestRow(
     int Matches
 );
 
-public sealed record DstManifest(IReadOnlyList<DstManifestRow> Rows);
+/// <summary>The manifest rows of a mod. <paramref name="NoDeclarationsRead"/> is true when no Lua file other than the
+/// root <c>modinfo.lua</c> carries an asset fact, so its Unused rows may be files the mod does use.</summary>
+public sealed record DstManifest(IReadOnlyList<DstManifestRow> Rows, bool NoDeclarationsRead = false);
 
 /// <summary>Builds the asset manifest of a mod from what its Lua files declare and the files on disk. Pure: every
 /// outside answer comes from a delegate in the input.</summary>
@@ -70,8 +72,18 @@ public static class DstAssetManifest
     public static DstManifest Build(DstManifestInput input)
     {
         ArgumentNullException.ThrowIfNull(input);
-        return new DstManifest(new Builder(input).Run());
+        return new DstManifest(new Builder(input).Run(), NoDeclarationsRead(input.LuaFiles));
     }
+
+    private static bool NoDeclarationsRead(IReadOnlyList<DstManifestLuaFile> luaFiles) =>
+        luaFiles
+            .Where(lua => !string.Equals(lua.RelativePath, "modinfo.lua", StringComparison.OrdinalIgnoreCase))
+            .All(lua =>
+                lua.Facts.Assets.Count == 0
+                && lua.Facts.AssetTables.Count == 0
+                && lua.Facts.References.Count == 0
+                && !lua.Facts.AssignsAssetsNonLiterally
+            );
 
     private static string Bare(string path) => path.StartsWith('/') ? path[1..] : path;
 
