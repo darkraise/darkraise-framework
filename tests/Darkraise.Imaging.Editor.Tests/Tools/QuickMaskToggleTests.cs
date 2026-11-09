@@ -157,4 +157,79 @@ public sealed class QuickMaskToggleTests
     {
         Assert.Equal(allowed, QuickMaskToggle.Allows(id));
     }
+
+    private sealed class ManualClock : TimeProvider
+    {
+        private long _ticks;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => _ticks;
+
+        public void Advance(int milliseconds) => _ticks += TimeSpan.TicksPerMillisecond * milliseconds;
+    }
+
+    private const int Q = 0x51;
+
+    [Fact]
+    public async Task HoldingQForASecond_TogglesOnce()
+    {
+        var port = new FakeSelectionPort();
+        var clock = new ManualClock();
+        var toggle = new QuickMaskToggle(
+            () => port,
+            () => new QuickMaskSettings(255, 0, 0, 0.5),
+            () => false,
+            _ => { },
+            time: clock
+        );
+
+        await toggle.ChordAsync(Q);
+        Assert.True(port.IsQuickMask);
+        clock.Advance(500);
+        for (int repeat = 0; repeat < 15; repeat++)
+        {
+            await toggle.ChordAsync(Q);
+            clock.Advance(33);
+        }
+
+        Assert.True(port.IsQuickMask);
+    }
+
+    [Fact]
+    public async Task ReleasingQ_LetsTheNextPressToggleAgain()
+    {
+        var port = new FakeSelectionPort();
+        var toggle = new QuickMaskToggle(
+            () => port,
+            () => new QuickMaskSettings(255, 0, 0, 0.5),
+            () => false,
+            _ => { },
+            time: new ManualClock()
+        );
+
+        await toggle.ChordAsync(Q);
+        toggle.ChordReleased(Q);
+        await toggle.ChordAsync(Q);
+
+        Assert.False(port.IsQuickMask);
+    }
+
+    [Fact]
+    public async Task TheMenuRowAndTheRail_AreNeverTakenForARepeat()
+    {
+        var port = new FakeSelectionPort();
+        var toggle = new QuickMaskToggle(
+            () => port,
+            () => new QuickMaskSettings(255, 0, 0, 0.5),
+            () => false,
+            _ => { },
+            time: new ManualClock()
+        );
+
+        await toggle.ChordAsync(Q);
+        await toggle.ToggleAsync();
+
+        Assert.False(port.IsQuickMask);
+    }
 }

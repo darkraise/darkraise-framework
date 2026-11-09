@@ -1,5 +1,7 @@
+using System.Collections.Immutable;
 using System.Collections.Specialized;
 using System.ComponentModel;
+using System.Globalization;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Editor.Canvas;
@@ -7,8 +9,26 @@ using Darkraise.Imaging.Editor.Develop;
 using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Theming;
 
 namespace Darkraise.Imaging.Editor;
+
+/// <summary>What a person chose when asked about Develop edits not yet applied (D133).</summary>
+public enum DevelopLeaveChoice
+{
+    Apply,
+    Discard,
+    Cancel,
+}
+
+/// <summary>What entering Develop does with a bottom layer painted since it was last developed.</summary>
+public enum DevelopEntryChoice
+{
+    DevelopOriginal,
+    StartFromCurrent,
+    Cancel,
+}
 
 /// <summary>
 /// Turns a document's Develop VIEW into a develop SESSION (spec §3.4, §4.3). Entering opens
@@ -132,6 +152,143 @@ public sealed class DevelopSessionCoordinator(
         workspace is not null && _states.TryGetValue(workspace, out var state) && state.Current is not null;
 
     /// <summary>
+    /// Whether <paramref name="document"/>'s session holds parameters or a crop other than the ones it opened with, for any
+    /// open document, active or not (spec §3.2). False outside Develop and while the session is still opening.
+    /// </summary>
+    public bool HasPendingEdits(EditorDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        if (!_states.TryGetValue(document, out var state) || state.Current is not { Port: { } port } session)
+            return false;
+        var (parameters, crop) = PendingPair(document, port);
+        return parameters != session.OpeningParameters || crop != session.OpeningCrop;
+    }
+
+    /// <summary>Raised when <see cref="HasPendingEdits"/> changes for a document, which is when its tab dot moves.</summary>
+    public event Action<EditorDocument>? PendingEditsChanged;
+
+    /// <summary>
+    /// Bakes <paramref name="document"/>'s session as Edit in Editor does for the active one, whether or not it is the
+    /// active one, and returns once the session has been let go. Does nothing when the document is not developing.
+    /// </summary>
+    public async Task CommitAsync(EditorDocument document, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        if (CommitCommand is not { } commit || SessionFor(document) is not { } port || commit.IsCommitting(document))
+            return;
+        bool shown = ReferenceEquals(_shown, document);
+        if (shown)
+        {
+            await SettleCompareCaptureAsync().ConfigureAwait(true);
+            SetCommitting(true);
+        }
+        try
+        {
+            await commit.ExecuteAsync(document, port, ct).ConfigureAwait(true);
+        }
+        finally
+        {
+            if (shown)
+                SetCommitting(false);
+        }
+        if (_states.TryGetValue(document, out var state))
+            await state.Queue.ConfigureAwait(true);
+    }
+
+    /// <summary>Ends <paramref name="document"/>'s session without applying it, and returns once it has been let go.</summary>
+    public async Task DiscardAsync(EditorDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        if (!_states.TryGetValue(document, out var state))
+            return;
+        document.ViewMode = DocumentViewMode.Layers;
+        await state.Queue.ConfigureAwait(true);
+    }
+
+    /// <summary>The question asked before Develop edits not yet applied are left (spec §3.2); the shell asks it too.</summary>
+    public static string LeaveQuestion(string documentTitle) => $"Apply your Develop edits to \"{documentTitle}\"?";
+
+    /// <summary>What Save asks inside Develop while edits are pending (D134).</summary>
+    public const string SaveQuestion = "Apply your Develop edits and save?";
+
+    /// <summary>Asks a Develop question: the message, and whether it is Save's (Apply and Save, or Cancel). The workspace
+    /// opens the dialog; with nothing set the answer is Cancel, which loses nothing.</summary>
+    internal Func<string, bool, CancellationToken, Task<DevelopLeaveChoice>>? Ask { get; set; }
+
+    /// <summary>
+    /// The Layers switch's and Exit Develop's question (D133): true at once with nothing pending; otherwise asks Apply,
+    /// Discard or Cancel, applies on Apply, and answers whether the caller may go on to Layers. The coordinator's own returns
+    /// to Layers, after a bake or a failed open, never ask.
+    /// </summary>
+    public async Task<bool> ConfirmLeaveAsync(EditorDocument document, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        if (!HasPendingEdits(document))
+            return true;
+        var choice = Ask is { } ask
+            ? await ask(LeaveQuestion(document.DisplayTitle), false, ct).ConfigureAwait(true)
+            : DevelopLeaveChoice.Cancel;
+        switch (choice)
+        {
+            case DevelopLeaveChoice.Apply:
+                await CommitAsync(document, ct).ConfigureAwait(true);
+                return document.ViewMode != DocumentViewMode.Develop;
+            case DevelopLeaveChoice.Discard:
+                return true;
+            default:
+                // The switcher moved to Edit when it was pressed; this puts it back on Develop.
+                SessionStateChanged?.Invoke();
+                return false;
+        }
+    }
+
+    /// <summary>
+    /// Save's question inside Develop (D134): true at once with nothing pending; otherwise asks Apply and Save or Cancel,
+    /// and answers true only once the edits have been applied.
+    /// </summary>
+    public async Task<bool> ConfirmSaveAsync(EditorDocument document, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        if (!HasPendingEdits(document))
+            return true;
+        var choice = Ask is { } ask ? await ask(SaveQuestion, true, ct).ConfigureAwait(true) : DevelopLeaveChoice.Cancel;
+        if (choice != DevelopLeaveChoice.Apply)
+            return false;
+        await CommitAsync(document, ct).ConfigureAwait(true);
+        return !HasPendingEdits(document) && document.ViewMode != DocumentViewMode.Develop;
+    }
+
+    /// <summary>
+    /// What <paramref name="document"/>'s session would bake now, or null outside Develop: what Export As and Copy Merged
+    /// from Develop produce (D134). A crop-mode frame is snapped as the commit snaps it.
+    /// </summary>
+    public (DevelopParameters Parameters, DevelopCrop Crop)? DevelopedValue(EditorDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        if (SessionFor(document) is not { } port)
+            return null;
+        var (parameters, crop) = PendingPair(document, port);
+        bool cropMode = ReferenceEquals(_shown, document) && _model is { } model ? model.CropMode : port.CropMode;
+        return (parameters, cropMode ? crop with { Frame = DevelopCrop.SnapInward(crop.Frame) } : crop);
+    }
+
+    /// <summary>Edit in Editor, as the Develop registrar runs it; the workspace sets it once both exist.</summary>
+    internal EditInEditorCommand? CommitCommand { get; set; }
+
+    // The panel's record leads the port's, which is written only after each post has landed.
+    private (DevelopParameters Parameters, DevelopCrop Crop) PendingPair(EditorDocument document, IDocumentDevelopPort port) =>
+        ReferenceEquals(_shown, document) && _model is { } model ? (model.Session, model.Crop) : (port.Current, port.Crop);
+
+    private void UpdatePending(EditorDocument document)
+    {
+        bool pending = HasPendingEdits(document);
+        if (document.HasPendingDevelopEdits == pending)
+            return;
+        document.HasPendingDevelopEdits = pending;
+        PendingEditsChanged?.Invoke(document);
+    }
+
+    /// <summary>
     /// True when the ACTIVE document's develop panel is holding a preset application that can be put
     /// back (decision D49) — what the shell's Undo predicate asks before it asks layer history.
     ///
@@ -145,13 +302,11 @@ public sealed class DevelopSessionCoordinator(
     /// </summary>
     public bool CanRestoreApplied => _model is { CanRestoreApplied: true };
 
-    /// <summary>
-    /// Puts back the parameters from before the last preset application, and reports whether it did
-    /// anything. The Undo command calls this FIRST and reaches layer history only when it answers
-    /// false. One level, not a stack: FR-DEV-04 asks that applying a preset be one undo step, not that
-    /// the session grow a parameter history of its own.
-    /// </summary>
+    /// <summary>Develop's undo on the panel on screen (D137); false with nothing to undo.</summary>
     public bool TryRestoreApplied() => _model?.RestoreApplied() ?? false;
+
+    /// <summary>Develop's redo on the panel on screen; false with nothing to redo.</summary>
+    public bool TryRedoApplied() => _model?.RedoApplied() ?? false;
 
     /// <summary>
     /// True while the document on screen is in Develop, which is when the shell's Undo must not reach the
@@ -178,6 +333,7 @@ public sealed class DevelopSessionCoordinator(
     public void ResetActive() => _model?.Reset();
 
     private DevelopCropController? _cropController;
+    private CanvasViewState? _viewAtCropModeChange;
 
     /// <summary>R and the panel's toggle: crop mode on the session on screen.</summary>
     public void ToggleCropMode()
@@ -189,7 +345,7 @@ public sealed class DevelopSessionCoordinator(
     // Crop mode takes the canvas's input as a modal gesture, the seam Free Transform uses: it runs
     // ahead of the active tool without replacing it, so the rail and the tool are untouched. The canvas
     // refits because it has just changed size (the square in crop mode, the frame outside it).
-    private void OnCropModeSettled()
+    private void OnCropModeSettled(bool resized)
     {
         if (_model is not { } model || _cropController is not { } crop)
             return;
@@ -197,7 +353,18 @@ public sealed class DevelopSessionCoordinator(
             canvas.ActiveGesture = crop;
         else if (ReferenceEquals(canvas.ActiveGesture, crop))
             canvas.ActiveGesture = null;
-        canvas.FitToWindow();
+        // A zoom or pan made while the crop post was in flight is the person's choice and outranks the refit.
+        var before = _viewAtCropModeChange;
+        _viewAtCropModeChange = null;
+        if (!resized)
+            return;
+        if (
+            before is null
+            || canvas.Workspace is not { } workspace
+            || ReferenceEquals(workspace.View, before)
+            || workspace.ViewIsAutoFit
+        )
+            canvas.FitToWindow();
         canvas.InvalidateOverlay();
     }
 
@@ -217,6 +384,44 @@ public sealed class DevelopSessionCoordinator(
     /// <see cref="IsInSession"/> keeps Undo available for the whole session (v0.32, D76).
     /// </summary>
     public event Action? RestoreAvailabilityChanged;
+
+    /// <summary>
+    /// Asked before a session opens on a document whose bottom layer was painted since it was last developed.
+    /// Null opens the session over the original, as before the question existed.
+    /// </summary>
+    public Func<EditorDocument, CancellationToken, Task<DevelopEntryChoice>>? AskBaseLayerChanged { get; set; }
+
+    private Label? _hiddenLayersNotice;
+
+    /// <summary>The line under the histogram, or null with nothing above the base. A group counts once.</summary>
+    internal static string? HiddenLayersNotice(ImmutableArray<LayerRowInfo> rows)
+    {
+        int above = rows.Count(r => r.Depth == 0) - 1;
+        return above switch
+        {
+            <= 0 => null,
+            1 => "Developing the bottom layer. 1 layer above it is hidden in Develop.",
+            _ =>
+                $"Developing the bottom layer. {above.ToString(CultureInfo.InvariantCulture)} layers above it are hidden in Develop.",
+        };
+    }
+
+    /// <summary>
+    /// Raised when a session's engine half arrives or ends, and when a bake starts or finishes: the moments the hold and
+    /// the commands it greys must be read again (spec §3.1).
+    /// </summary>
+    public event Action? SessionStateChanged;
+
+    private bool _committingShown;
+
+    /// <summary>
+    /// True while <paramref name="workspace"/> is in Develop but its session cannot take a press: still opening, or baking.
+    /// The Layers|Develop switcher and Develop's two buttons grey for it.
+    /// </summary>
+    public bool IsHandingOver(EditorDocument? workspace) =>
+        workspace is not null
+        && IsDeveloping(workspace)
+        && (SessionFor(workspace) is null || (ReferenceEquals(workspace, _shown) && _committingShown));
 
     /// <summary>
     /// Tells the panel on screen that the canvas is about to show, or has stopped showing, the "before"
@@ -282,13 +487,16 @@ public sealed class DevelopSessionCoordinator(
     /// </summary>
     public void SetCommitting(bool committing)
     {
-        if (_presets is not { } presets)
-            return;
-        if (committing)
-            presets.HoverLeave();
-        presets.SuppressPreview = committing;
+        _committingShown = committing;
+        if (_presets is { } presets)
+        {
+            if (committing)
+                presets.HoverLeave();
+            presets.SuppressPreview = committing;
+        }
         // No capture may start under a bake; the registrar has already settled one in flight.
         _capture?.Hold(committing);
+        SessionStateChanged?.Invoke();
     }
 
     /// <summary>
@@ -404,6 +612,7 @@ public sealed class DevelopSessionCoordinator(
             layout.ApplyViewMode(region, DocumentViewMode.Layers);
         }
         EndSession(state);
+        UpdatePending(workspace);
     }
 
     private void OnWorkspacePropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -466,6 +675,7 @@ public sealed class DevelopSessionCoordinator(
         }
         if (session is not null)
             EndSession(state, session);
+        UpdatePending(workspace);
     }
 
     private void EndSession(WorkspaceState state)
@@ -483,14 +693,33 @@ public sealed class DevelopSessionCoordinator(
         // already returned.
         session.Cancellation.Cancel();
         _ = RunQueuedAsync(state, () => CloseSessionAsync(session));
+        SessionStateChanged?.Invoke();
     }
 
     private async Task OpenAsync(EditorDocument workspace, WorkspaceState state, DevelopSession session)
     {
+        var choice = DevelopEntryChoice.DevelopOriginal;
+        if (workspace.Surface.BaseLayerChangedSinceDevelop && AskBaseLayerChanged is { } ask)
+        {
+            choice = await ask(workspace, session.Cancellation.Token).ConfigureAwait(true);
+            // The person may have left Develop or closed the picture while the question was up.
+            if (!ReferenceEquals(state.Current, session))
+                return;
+            if (choice == DevelopEntryChoice.Cancel)
+            {
+                // Leave ends the session this entry made, which never reached the engine.
+                workspace.ViewMode = DocumentViewMode.Layers;
+                return;
+            }
+        }
+
         IDocumentDevelopPort port;
         try
         {
-            port = await workspace.Surface.BeginDevelopAsync(session.Cancellation.Token).ConfigureAwait(true);
+            port =
+                choice == DevelopEntryChoice.StartFromCurrent
+                    ? await workspace.Surface.BeginDevelopFromCurrentAsync(session.Cancellation.Token).ConfigureAwait(true)
+                    : await workspace.Surface.BeginDevelopAsync(session.Cancellation.Token).ConfigureAwait(true);
         }
         catch (OperationCanceledException) when (session.Cancellation.IsCancellationRequested)
         {
@@ -506,6 +735,7 @@ public sealed class DevelopSessionCoordinator(
             if (!ReferenceEquals(state.Current, session))
                 return; // nobody is waiting for this any more; the refusal is nobody's news
             state.Current = null;
+            SessionStateChanged?.Invoke();
             // The view mode goes back FIRST: reportError is a modal dialog in the shipped app, and the
             // person dismissing it must not find the window still claiming a Develop view with no panel
             // in it. Writing the mode runs Leave, which is what restores the column.
@@ -529,8 +759,12 @@ public sealed class DevelopSessionCoordinator(
             (reportNotice ?? reportError)(RecapturedNotice);
 
         session.Port = port;
+        session.OpeningParameters = port.Current;
+        session.OpeningCrop = port.Crop;
         if (ReferenceEquals(_shown, workspace))
             ShowPanel(port);
+        UpdatePending(workspace);
+        SessionStateChanged?.Invoke();
     }
 
     private static async Task CloseSessionAsync(DevelopSession session)
@@ -610,19 +844,29 @@ public sealed class DevelopSessionCoordinator(
         // A slider's setter is fire-and-forget on purpose (DevelopPanelViewModel.Post) and never passes
         // through CommandDispatcher's onError, so without this a failed preview reaches nobody -- the
         // same reporter every other unexpected failure in this window uses.
-        var ui =
-            _shown is { } shownWorkspace && _states.TryGetValue(shownWorkspace, out var state)
-                ? state.PanelUi
-                : new DevelopPanelUiState();
-        _model = new DevelopPanelViewModel(port, ex => reportError($"The preview couldn't be updated. {ex.Message}"), ui);
+        var shownState = _shown is { } shownWorkspace && _states.TryGetValue(shownWorkspace, out var state) ? state : null;
+        var ui = shownState?.PanelUi ?? new DevelopPanelUiState();
+        _model = new DevelopPanelViewModel(
+            port,
+            ex => reportError($"The preview couldn't be updated. {ex.Message}"),
+            ui,
+            shownState?.Current?.Undo
+        );
         _model.PropertyChanged += OnModelPropertyChanged;
+        // A first entry's panel picks the default camera profile as it is built; that pick is where the session starts,
+        // not an edit made in it.
+        if (_shown is { } owner && _states.TryGetValue(owner, out var owned) && owned.Current is { OpeningSettled: false } opened)
+        {
+            opened.OpeningSettled = true;
+            opened.OpeningParameters = _model.Session;
+        }
         _cropController = new DevelopCropController(
             _model,
             () => canvas.Workspace?.View ?? new CanvasViewState(1.0, new PointD(0, 0))
         );
         _model.CropModeSettled += OnCropModeSettled;
         if (_model.CropMode)
-            OnCropModeSettled();
+            OnCropModeSettled(true);
         // Raw or Rendered decides whether a preset's white balance may be applied at all (spec §3.8):
         // a camera reading means the session neutralises through camera-matrix gains with tint zero on
         // the Planckian locus, no reading means a Bradford adaptation with tint zero on the daylight
@@ -644,6 +888,17 @@ public sealed class DevelopSessionCoordinator(
         _histogram = new DevelopHistogramView { Info = InfoFor(port) };
         _histogram.ShowAnalysis(canvas.LatestAnalysis);
         region.DevelopHost.Add(_histogram);
+        if (HiddenLayersNotice(_shown?.Surface.Layers.Rows ?? []) is { } notice)
+        {
+            _hiddenLayersNotice = new Label
+            {
+                Text = notice,
+                Wrap = true,
+                FontSizeKind = FontSize.Small,
+                TextColor = ThemeColor.Subtle,
+            };
+            region.DevelopHost.Add(_hiddenLayersNotice);
+        }
         canvas.AnalysisUpdated += OnAnalysisUpdated;
         canvas.RequestAnalysis(this, FrameAnalysisRequest.Histogram);
         _clippingMap = false;
@@ -705,6 +960,11 @@ public sealed class DevelopSessionCoordinator(
             region.DevelopHost.Remove(histogram);
             _histogram = null;
         }
+        if (_hiddenLayersNotice is { } shownNotice)
+        {
+            region.DevelopHost.Remove(shownNotice);
+            _hiddenLayersNotice = null;
+        }
         if (_model is { } model)
         {
             model.PropertyChanged -= OnModelPropertyChanged;
@@ -712,6 +972,7 @@ public sealed class DevelopSessionCoordinator(
         }
         ClearCropGesture();
         _cropController = null;
+        _viewAtCropModeChange = null;
         _model = null;
         _presets = null;
         // A badge left behind after the panel it belongs to has gone would be the same class of lie in
@@ -790,15 +1051,23 @@ public sealed class DevelopSessionCoordinator(
 
     private void OnModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(DevelopPanelViewModel.CanRestoreApplied))
+        if (e.PropertyName is nameof(DevelopPanelViewModel.CanRestoreApplied) or nameof(DevelopPanelViewModel.CanRedoApplied))
             RestoreAvailabilityChanged?.Invoke();
         if (e.PropertyName == nameof(DevelopPanelViewModel.Crop))
             canvas.InvalidateOverlay();
+        // The view from the first of overlapping changes: a zoom between two of them is the person's too.
+        if (e.PropertyName == nameof(DevelopPanelViewModel.CropMode))
+            _viewAtCropModeChange ??= canvas.Workspace?.View;
         // The before picture is the identity composite under the pending crop: a crop moves it, a slider does not.
         if (e.PropertyName is nameof(DevelopPanelViewModel.Crop) or nameof(DevelopPanelViewModel.CropMode))
             _capture?.Invalidate();
-        else if (e.PropertyName != nameof(DevelopPanelViewModel.CanRestoreApplied))
+        else if (
+            e.PropertyName
+            is not (nameof(DevelopPanelViewModel.CanRestoreApplied) or nameof(DevelopPanelViewModel.CanRedoApplied))
+        )
             _capture?.ParametersChanged();
+        if (_shown is { } shown)
+            UpdatePending(shown);
     }
 
     private void SyncActiveWorkspace()
@@ -838,5 +1107,16 @@ public sealed class DevelopSessionCoordinator(
 
         /// <summary>Set by <see cref="ExitAfterCommit"/>: this session must be disposed, never cancelled.</summary>
         public bool Committed { get; set; }
+
+        /// <summary>The parameters the port opened with: what "no pending edits" compares against (spec §3.2).</summary>
+        public DevelopParameters? OpeningParameters { get; set; }
+
+        public DevelopCrop? OpeningCrop { get; set; }
+
+        /// <summary>Whether the first panel built over this session has settled the opening record.</summary>
+        public bool OpeningSettled { get; set; }
+
+        /// <summary>Develop's undo for this visit (D137); it ends with the session.</summary>
+        public DevelopUndoStack Undo { get; } = new();
     }
 }

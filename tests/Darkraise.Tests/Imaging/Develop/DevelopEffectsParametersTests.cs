@@ -12,6 +12,16 @@ public sealed class DevelopEffectsParametersTests
             Effects = new EffectsSettings { Vignette = v },
         };
 
+    private static VignetteSettings Vignette(string field, double value) =>
+        field switch
+        {
+            "amount" => new VignetteSettings { Amount = value },
+            "midpoint" => new VignetteSettings { Midpoint = value },
+            "roundness" => new VignetteSettings { Roundness = value },
+            "feather" => new VignetteSettings { Feather = value },
+            _ => new VignetteSettings { Highlights = value },
+        };
+
     private static string Json(DevelopParameters p) => JsonSerializer.Serialize(p, DevelopJsonContext.Default.DevelopParameters);
 
     [Fact]
@@ -66,16 +76,19 @@ public sealed class DevelopEffectsParametersTests
     [InlineData("feather", 101)]
     [InlineData("highlights", -1)]
     [InlineData("highlights", 101)]
-    public void EveryRange_IsChecked(string field, double value)
-    {
-        var v = field switch
-        {
-            "amount" => new VignetteSettings { Amount = value },
-            "midpoint" => new VignetteSettings { Midpoint = value },
-            "roundness" => new VignetteSettings { Roundness = value },
-            "feather" => new VignetteSettings { Feather = value },
-            _ => new VignetteSettings { Highlights = value },
-        };
-        Assert.Throws<DevelopParameterException>(() => WithVignette(v).Validate());
-    }
+    public void EveryRange_IsChecked(string field, double value) =>
+        Assert.Throws<DevelopParameterException>(() => WithVignette(Vignette(field, value)).Validate());
+
+    [Theory]
+    [InlineData("amount", -100)]
+    [InlineData("amount", 100)]
+    [InlineData("midpoint", 0)]
+    [InlineData("midpoint", 100)]
+    [InlineData("roundness", -100)]
+    [InlineData("roundness", 100)]
+    [InlineData("feather", 0)]
+    [InlineData("feather", 100)]
+    [InlineData("highlights", 0)]
+    [InlineData("highlights", 100)]
+    public void EveryRange_AcceptsBothEnds(string field, double value) => WithVignette(Vignette(field, value)).Validate();
 }

@@ -11,6 +11,7 @@ public sealed class ShortcutManager
     private readonly Func<CommandId, bool>? _isEnabled;
     private readonly CommandDispatcher _dispatcher;
     private readonly Func<bool> _isTextInputFocused;
+    private readonly Func<bool> _ownsRefusedKeys;
     private readonly Func<ShortcutScope> _activeScope;
     private readonly Dictionary<KeyChord, ShortcutBinding> _index = [];
     private readonly List<EffectiveShortcut> _effective = [];
@@ -32,6 +33,11 @@ public sealed class ShortcutManager
     /// <param name="onUnavailable">Told which registered command a chord named while it could not run. Null ignores it.</param>
     /// <param name="isModalOpen">Whether a modal dialog is open, which silences the unavailable notice. Null means never.</param>
     /// <param name="isEnabled">Which commands may hold a chord (<see cref="ShortcutResolver.Resolve"/>). Null means every command.</param>
+    /// <param name="ownsRefusedKeys">
+    /// Whether a refused chord belongs to the focused control, which then hears it instead of the status line.
+    /// Null asks <paramref name="isTextInputFocused"/>. Narrower than that predicate for the canvas: a refused
+    /// Ctrl+Z while the type tool is typing is the editor's to explain, not a text field's to take.
+    /// </param>
     public ShortcutManager(
         CommandDispatcher dispatcher,
         Func<bool> isTextInputFocused,
@@ -39,13 +45,15 @@ public sealed class ShortcutManager
         Func<ShortcutScope>? activeScope = null,
         Action<CommandId>? onUnavailable = null,
         Func<bool>? isModalOpen = null,
-        Func<CommandId, bool>? isEnabled = null
+        Func<CommandId, bool>? isEnabled = null,
+        Func<bool>? ownsRefusedKeys = null
     )
     {
         _dispatcher = dispatcher;
         _onUnavailable = onUnavailable;
         _isModalOpen = isModalOpen ?? (() => false);
         _isTextInputFocused = isTextInputFocused;
+        _ownsRefusedKeys = ownsRefusedKeys ?? isTextInputFocused;
         _activeScope = activeScope ?? (() => ShortcutScope.Canvas);
         _isEnabled = isEnabled;
         Reload(overrides);
@@ -98,6 +106,9 @@ public sealed class ShortcutManager
     /// dropped chord. Only ever incremented on the success path below, so a drop leaves it alone.
     /// </summary>
     public int DispatchCount { get; private set; }
+
+    /// <summary>The chord being dispatched while its command's handler starts, null otherwise: lets a handler tell a key from a menu row.</summary>
+    public KeyChord? Dispatching { get; private set; }
 
     /// <summary>
     /// Stops dispatching every chord until the returned handle is disposed, so a chord can be READ
@@ -163,11 +174,19 @@ public sealed class ShortcutManager
             // Said out loud only when nobody is typing — a disabled Ctrl+C in a text field is the
             // field's to handle, and a message there would be noise — and only for a command this
             // window has wired at all (v0.32, D75). Still false, so the key reaches the focused control.
-            if (_dispatcher.IsRegistered(b.Command) && !_isTextInputFocused() && !_isModalOpen())
+            if (_dispatcher.IsRegistered(b.Command) && !_ownsRefusedKeys() && !_isModalOpen())
                 _onUnavailable?.Invoke(b.Command);
             return false;
         }
-        LastInvocation = _dispatcher.InvokeAsync(b.Command);
+        Dispatching = chord;
+        try
+        {
+            LastInvocation = _dispatcher.InvokeAsync(b.Command);
+        }
+        finally
+        {
+            Dispatching = null;
+        }
         DispatchCount++;
         return true;
     }

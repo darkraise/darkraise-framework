@@ -23,9 +23,14 @@ public sealed class HistoryPanelViewModel : ObservableObject, IDisposable
     private bool _wouldDiscardLaterStates;
     private CommandFailure? _lastFailure;
 
-    public HistoryPanelViewModel(IHistoryFeed feed)
+    private readonly Func<bool>? _mayJump;
+
+    /// <param name="feed">The document's history.</param>
+    /// <param name="mayJump">Asked before a row click, an undo or a redo; false refuses it (spec §3.1). Its owner says why.</param>
+    public HistoryPanelViewModel(IHistoryFeed feed, Func<bool>? mayJump = null)
     {
         _feed = feed;
+        _mayJump = mayJump;
         _feed.Changed += Rebuild;
         Rebuild(feed.Snapshot); // the only read of the O(n) property
     }
@@ -62,12 +67,16 @@ public sealed class HistoryPanelViewModel : ObservableObject, IDisposable
     public bool CanUndo => _feed.CanUndo;
     public bool CanRedo => _feed.CanRedo;
 
-    public Task<bool> UndoAsync(CancellationToken ct = default) => RunAsync(_feed.UndoAsync(ct));
+    public Task<bool> UndoAsync(CancellationToken ct = default) =>
+        Refused ? Task.FromResult(false) : RunAsync(_feed.UndoAsync(ct));
 
-    public Task<bool> RedoAsync(CancellationToken ct = default) => RunAsync(_feed.RedoAsync(ct));
+    public Task<bool> RedoAsync(CancellationToken ct = default) =>
+        Refused ? Task.FromResult(false) : RunAsync(_feed.RedoAsync(ct));
 
     public Task<bool> ActivateAsync(HistoryRowModel row, CancellationToken ct = default) =>
-        RunAsync(row.Id is { } id ? _feed.JumpToAsync(id, ct) : _feed.RevertToBaseAsync(ct));
+        Refused ? Task.FromResult(false) : RunAsync(row.Id is { } id ? _feed.JumpToAsync(id, ct) : _feed.RevertToBaseAsync(ct));
+
+    private bool Refused => _mayJump is not null && !_mayJump();
 
     private async Task<bool> RunAsync(Task<CommandResult> operation)
     {

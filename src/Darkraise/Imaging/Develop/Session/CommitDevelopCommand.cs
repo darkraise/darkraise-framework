@@ -103,7 +103,18 @@ public sealed class CommitDevelopCommand(DevelopSessionValue value) : DocumentCo
         if (Value.Crop is { } crop)
         {
             var (pending, pendingCanvas, _) = crop.Resolve(state, cropMode: false);
-            if (pendingCanvas != canvas || !DevelopCrop.SameMap(pending, state.Geometry, source.Size))
+            bool moves = pendingCanvas != canvas || !DevelopCrop.SameMap(pending, state.Geometry, source.Size);
+            // Leaving crop mode with Enter snaps a frame moved there to whole pixels, so a commit taken from inside
+            // crop mode does the same; a frame nobody moved keeps the edges it was committed with.
+            if (moves && Value.CropMode)
+            {
+                (pending, pendingCanvas, _) = (crop with { Frame = DevelopCrop.SnapInward(crop.Frame) }).Resolve(
+                    state,
+                    cropMode: false
+                );
+                moves = pendingCanvas != canvas || !DevelopCrop.SameMap(pending, state.Geometry, source.Size);
+            }
+            if (moves)
             {
                 ctx.EnsureUnlocked(baseLayer, LayerMutationKind.Position);
                 geometry = pending;
@@ -119,7 +130,7 @@ public sealed class CommitDevelopCommand(DevelopSessionValue value) : DocumentCo
         {
             var d = geometry.ToDocument(source.Size) * state.Geometry.ToDocument(source.Size).Invert();
             (root, channels, selection, guides) = MoveDocument(ctx, d, canvas, state.BaseLayerId);
-            baseLayer = (RasterLayer)FindIn(root, state.BaseLayerId)!;
+            baseLayer = (RasterLayer)TreeOps.Find(root, state.BaseLayerId)!;
         }
 
         // The camera comes from the SAME state the preview provider was installed from, so a commit
@@ -241,17 +252,6 @@ public sealed class CommitDevelopCommand(DevelopSessionValue value) : DocumentCo
             && Math.Abs(d.M21) < 1e-12
             && Math.Abs(d.Tx - dx) < 1e-9
             && Math.Abs(d.Ty - dy) < 1e-9;
-    }
-
-    private static LayerNode? FindIn(LayerNode node, LayerId id)
-    {
-        if (node.Id == id)
-            return node;
-        if (node is GroupLayer group)
-            foreach (var child in group.Children)
-                if (FindIn(child, id) is { } found)
-                    return found;
-        return null;
     }
 
     private static void Develop(

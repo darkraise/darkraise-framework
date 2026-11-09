@@ -361,7 +361,8 @@ public sealed record CropOptions(
     double CustomWidth = 1.0,
     double CustomHeight = 1.0,
     bool DeleteCroppedPixels = false,
-    bool StraightenMode = false
+    bool StraightenMode = false,
+    bool Portrait = false
 );
 
 // Off by default so an existing selection survives an accidental click until the person opts in.

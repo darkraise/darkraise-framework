@@ -178,14 +178,37 @@ public sealed class FakeDevelopPort : IDocumentDevelopPort
     /// square beyond the document limits.</summary>
     public Exception? UpdateCropThrows { get; set; }
 
-    public Task UpdateCropAsync(DevelopCrop crop, bool cropMode)
+    /// <summary>When set, <see cref="UpdateCropAsync"/> does not complete until <see cref="CompleteCropUpdate"/> is
+    /// called, as the real adapter awaits an engine post: crop mode settles only once the canvas has its new
+    /// size, and a test needs the window between the two. Several may be held; they are let go oldest first.</summary>
+    public bool HoldCropUpdates { get; set; }
+
+    /// <summary>True while a held <see cref="UpdateCropAsync"/> is suspended and has not been let go.</summary>
+    public bool CropUpdateIsPending => _cropGates.Count > 0;
+
+    private readonly Queue<TaskCompletionSource> _cropGates = new();
+
+    /// <summary>Lets the oldest held <see cref="UpdateCropAsync"/> finish.</summary>
+    public void CompleteCropUpdate()
+    {
+        if (!_cropGates.TryDequeue(out var gate))
+            throw new InvalidOperationException("no held crop update to complete");
+        gate.SetResult();
+    }
+
+    public async Task UpdateCropAsync(DevelopCrop crop, bool cropMode)
     {
         if (UpdateCropThrows is { } ex)
-            return Task.FromException(ex);
+            throw ex;
+        if (HoldCropUpdates)
+        {
+            var gate = new TaskCompletionSource();
+            _cropGates.Enqueue(gate);
+            await gate.Task.ConfigureAwait(false);
+        }
         CropPosts.Add((crop, cropMode));
         Crop = crop;
         CropMode = cropMode;
-        return Task.CompletedTask;
     }
 
     /// <summary>Every mode <see cref="SetPreviewAsync"/> was given, in order.</summary>

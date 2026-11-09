@@ -153,7 +153,9 @@ public static partial class ExportAsDialog
 
         void SyncEstimate()
         {
-            estimateLabel.Text = vm.EstimatedBytes is { } bytes ? FormatBytes(bytes) : "Size not estimated";
+            estimateLabel.Text = vm.EstimatedBytes is { } bytes
+                ? FormatBytes(bytes)
+                : vm.FixedEstimateText ?? "Size not estimated";
             estimateButton.Visible = vm.EstimateNeedsConfirmation;
         }
 

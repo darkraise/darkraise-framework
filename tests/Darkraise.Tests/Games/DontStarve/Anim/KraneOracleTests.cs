@@ -48,11 +48,13 @@ public class KraneOracleTests
         while (!Directory.Exists(Path.Combine(repo, "src", "Darkraise")))
             repo = Path.GetDirectoryName(repo) ?? throw new InvalidOperationException("repository root not found");
         var scanned = new[] { Path.Combine(repo, "src", "Darkraise", "Games", "DontStarve"), Path.Combine(repo, "src", "Darkraise", "Imaging"), Path.Combine(repo, "tests", "Darkraise.Tests", "Games", "DontStarve") };
-        var offenders = scanned.SelectMany(d => Directory.EnumerateFiles(d, "*.cs", SearchOption.AllDirectories))
-            .Where(f => !f.EndsWith("KraneOracle.cs", StringComparison.Ordinal) && !f.EndsWith("KraneOracleTests.cs", StringComparison.Ordinal))
+        string[] oracles = ["KraneOracle.cs", "KraneOracleTests.cs", "ScmlOracle.cs"];
+        var users = scanned.SelectMany(d => Directory.EnumerateFiles(d, "*.cs", SearchOption.AllDirectories))
             .Where(f => File.ReadAllText(f) is var t && (t.Contains("Process.Start", StringComparison.Ordinal) || t.Contains("ProcessStartInfo", StringComparison.Ordinal)))
             .ToList();
+        var offenders = users.Where(f => !oracles.Contains(Path.GetFileName(f))).ToList();
         Assert.True(offenders.Count == 0, string.Join(Environment.NewLine, offenders));
+        Assert.Contains(users, f => Path.GetFileName(f) == "ScmlOracle.cs");
     }
 
     private static byte[] Opaque(int w, int h) => Enumerable.Range(0, w * h).SelectMany(i => new byte[] { (byte)(i % 251), 80, 160, 255 }).ToArray();

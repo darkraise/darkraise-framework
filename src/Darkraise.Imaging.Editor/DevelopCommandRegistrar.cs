@@ -50,6 +50,11 @@ namespace Darkraise.Imaging.Editor;
 /// holding the session on Before for a moment of its own (spec §6.5), so the backslash toggle and Edit in Editor read
 /// the person's compare mode. Null where nothing captures.
 /// </param>
+/// <param name="confirmLeave">Asked before Exit Develop and the Layers switch leave Develop (D133); false keeps the session. Null never asks.</param>
+/// <param name="prepareEnter">
+/// Run before Image ▸ Develop switches the view: releases whatever else holds the document (a live text edit or
+/// transform) and answers whether the switch may go ahead. Null switches at once.
+/// </param>
 public sealed class DevelopCommandRegistrar(
     CommandDispatcher dispatcher,
     Func<EditorDocument?> getActiveWorkspace,
@@ -60,9 +65,13 @@ public sealed class DevelopCommandRegistrar(
     Action<bool> onCommittingChanged,
     Action resetDevelop,
     Action toggleCrop,
-    Func<Task>? settleCompareCapture = null
+    Func<Task>? settleCompareCapture = null,
+    Func<EditorDocument, CancellationToken, Task<bool>>? confirmLeave = null,
+    Func<EditorDocument, Task<bool>>? prepareEnter = null
 )
 {
+    private bool _askingToLeave;
+
     /// <summary>
     /// Every id this type brings to life. The test that walks it is what turns "we meant to register
     /// these" into "these are registered".
@@ -106,13 +115,39 @@ public sealed class DevelopCommandRegistrar(
             return;
         dispatcher.Register(
             id,
-            () =>
+            async () =>
             {
                 // Silent, not reported: the predicate on the registration is the authority, and
                 // CommandDispatcher.InvokeAsync re-checks it before calling in.
-                if (getActiveWorkspace() is { } workspace)
+                if (getActiveWorkspace() is not { } workspace)
+                    return;
+                if (
+                    mode == DocumentViewMode.Develop
+                    && prepareEnter is not null
+                    && !await prepareEnter(workspace).ConfigureAwait(true)
+                )
+                    return;
+                if (mode == DocumentViewMode.Layers && confirmLeave is not null)
+                {
+                    if (_askingToLeave)
+                        return;
+                    _askingToLeave = true;
+                    bool leave;
+                    try
+                    {
+                        leave = await confirmLeave(workspace, CancellationToken.None).ConfigureAwait(true);
+                    }
+                    finally
+                    {
+                        _askingToLeave = false;
+                    }
+                    if (!leave)
+                        return;
+                }
+                // Both questions await; a tab switch in that time means the document asked about is no
+                // longer the one in front.
+                if (ReferenceEquals(getActiveWorkspace(), workspace))
                     workspace.ViewMode = mode;
-                return Task.CompletedTask;
             },
             HasDocument
         );

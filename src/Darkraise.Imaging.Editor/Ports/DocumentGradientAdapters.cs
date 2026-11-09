@@ -32,6 +32,20 @@ public sealed class DocumentGradientPort(Document document) : IDocumentGradientP
         return new Handle(document.BeginGradient(target, spec, shape, reverse, dither, opacity));
     }
 
+    public IGradientHandle BeginGradient(
+        LayerId target,
+        GradientSpec spec,
+        GradientShape shape,
+        bool reverse,
+        bool dither,
+        float opacity,
+        PaintTargetKind targetKind
+    )
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        return new Handle(document.BeginGradient(target, spec, shape, reverse, dither, opacity, targetKind));
+    }
+
     private sealed class Handle(IGradientSession session) : IGradientHandle
     {
         public Task DragToAsync(PointD startPoint, PointD endPoint, CancellationToken ct = default) =>
