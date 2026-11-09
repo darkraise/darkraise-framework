@@ -96,6 +96,35 @@ public sealed class DfpSliceManifestTests
     }
 
     [Fact]
+    public void FromManifest_DroppedSliceWarning_KeepsAnUntrustedNameShortAndOnOneLine()
+    {
+        var (store, revision) = TestDocs.TwoLayerRgb8(px: 512);
+        try
+        {
+            var collector = new SurfaceCollector();
+            var manifest = new DfpDocumentSerializer().ToManifest(revision, collector);
+            var damaged = manifest with { Slices = [new DfpSliceDto(1, "a\r\nb" + new string('x', 5000), 0, 0, -1, 8)] };
+            var warnings = new List<ImportWarning>();
+            using var resolver = new InMemoryTileResolver(damaged.TileMap, collector, store);
+
+            var rebuilt = new DfpDocumentSerializer().FromManifest(damaged, resolver, warnings.Add, out _);
+            try
+            {
+                string message = Assert.Single(warnings).Message;
+                Assert.Equal($"Slice 1 \"a  b{new string('x', 60)}…\" was dropped: its size is negative.", message);
+            }
+            finally
+            {
+                rebuilt.Release();
+            }
+        }
+        finally
+        {
+            revision.Release();
+        }
+    }
+
+    [Fact]
     public void FromManifest_DropsInvalidSlicesWithOneWarningEach_AndKeepsTheRest()
     {
         var (store, revision) = TestDocs.TwoLayerRgb8(px: 512);
