@@ -40,8 +40,8 @@ internal static class SrgbTransfer
     // most once each per process.
     internal static int BuildCount;
 
-    private static readonly float[] DecodeTable = Build(Srgb.Decode, DecodeSize);
-    private static readonly float[] EncodeTable = Build(Srgb.Encode, EncodeSize);
+    internal static readonly float[] DecodeTable = Build(Srgb.Decode, DecodeSize);
+    internal static readonly float[] EncodeTable = Build(Srgb.Encode, EncodeSize);
 
     // One extra entry so the interpolation below can read t[i + 1] without an end-of-table special
     // case. The extra entry is only half of what keeps that read in range: the `>= 1f` guards in

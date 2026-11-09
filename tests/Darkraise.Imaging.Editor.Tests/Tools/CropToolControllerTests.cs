@@ -378,16 +378,15 @@ public sealed class CropToolControllerTests
     public void DrawingNewWithARatioPastTheCanvasEdge_ShrinksUniformlyKeepingTheRatio()
     {
         var (tool, options) = NewCrop(canvas: new SizeI(400, 300));
-        options.Preset = AspectPreset.Square; // refits the full canvas to (50,0,300,300)
-        // (0,0) is OUTSIDE that refit rect (its left edge is x=50) regardless of HasGesture, so this is
-        // a draw-new: HasGesture is actually already true here post-refit (Important D), which is why
-        // the point must be genuinely outside the rect rather than merely "not yet touched."
-        tool.PointerDown(At(0, 0));
+        // Pressed while the frame still covers the canvas and clear of its handles, so the press draws a new
+        // frame: once Square has refit the frame to (50,0,300,300), a press outside it turns the frame instead.
+        tool.PointerDown(At(20, 20));
+        options.Preset = AspectPreset.Square;
         tool.PointerMove(At(900, 900)); // drag far past both edges
         tool.PointerUp(At(900, 900));
 
         var r = tool.CropRect!.Value;
-        Assert.Equal(new RectD(0, 0, 300, 300), r);
+        Assert.Equal(new RectD(20, 20, 280, 280), r);
         Assert.Equal(1.0, r.Width / r.Height, precision: 6);
     }
 
@@ -798,5 +797,100 @@ public sealed class CropToolControllerTests
 
         var sent = Assert.Single(edit.Commands.OfType<CropCommand>());
         Assert.Equal(-10.0, GetCtorArg<double>(sent), precision: 3);
+    }
+
+    [Fact]
+    public void SwapOnOriginal_TurnsTheCanvasRatioOnItsSide()
+    {
+        var (tool, options) = NewCrop(canvas: new SizeI(400, 200));
+        options.Preset = AspectPreset.Original;
+
+        options.Portrait = true;
+
+        var frame = tool.CropRect!.Value;
+        Assert.Equal(0.5, frame.Width / frame.Height, 2);
+    }
+
+    [Fact]
+    public void DraggingOutsideASmallerFrame_TurnsIt_AndLeavesTheFrameWhereItIs()
+    {
+        var (tool, _) = NewCrop(canvas: new SizeI(400, 300));
+        tool.PointerDown(At(100, 100));
+        tool.PointerMove(At(200, 200));
+        tool.PointerUp(At(200, 200));
+        var frame = tool.CropRect;
+
+        tool.PointerDown(At(300, 150));
+        tool.PointerMove(At(300, 180));
+        tool.PointerUp(At(300, 180));
+
+        Assert.NotEqual(0.0, tool.StraightenDegrees);
+        Assert.Equal(frame, tool.CropRect);
+    }
+
+    [Fact]
+    public void APlainStraightenClick_ChangesNothing()
+    {
+        var (tool, options) = NewCrop(canvas: new SizeI(400, 300));
+        options.StraightenMode = true;
+        tool.PointerDown(At(50, 50));
+        tool.PointerMove(At(250, 85));
+        tool.PointerUp(At(250, 85));
+        double straightened = tool.StraightenDegrees;
+        Assert.NotEqual(0.0, straightened);
+
+        tool.PointerDown(At(120, 120));
+        tool.PointerUp(At(120, 120));
+
+        Assert.Equal(straightened, tool.StraightenDegrees);
+        Assert.True(options.StraightenMode);
+    }
+
+    private static (CropToolController Tool, Func<SizeI, SizeI> Resize, FakeLayerEditPort Edit) ResizableCrop(SizeI start)
+    {
+        var canvas = start;
+        var edit = new FakeLayerEditPort();
+        var tool = new CropToolController(ToolId.Crop, new CropOptionsViewModel());
+        tool.Activate(
+            new ToolContext(
+                () => new CanvasViewState(1.0, new PointD(0, 0)),
+                _ => { },
+                new ToolColorState(),
+                () => null,
+                () => null,
+                GetCanvasSize: () => canvas,
+                GetEdit: () => edit
+            )
+        );
+        return (tool, size => canvas = size, edit);
+    }
+
+    [Fact]
+    public void ResetFrame_FitsTheFrameToTheCanvasAsItIsNow()
+    {
+        var (tool, resize, _) = ResizableCrop(new SizeI(400, 300));
+        tool.PointerDown(At(50, 40));
+        tool.PointerMove(At(150, 140));
+        tool.PointerUp(At(150, 140));
+
+        resize(new SizeI(200, 100));
+        tool.ResetFrame();
+
+        Assert.Equal(new RectD(0, 0, 200, 100), tool.CropRect);
+    }
+
+    [Fact]
+    public void EnterOnACanvasThatChangedSize_ResetsInsteadOfCroppingTheOldRegion()
+    {
+        var (tool, resize, edit) = ResizableCrop(new SizeI(400, 300));
+        tool.PointerDown(At(50, 40));
+        tool.PointerMove(At(150, 140));
+        tool.PointerUp(At(150, 140));
+
+        resize(new SizeI(200, 100));
+        Assert.True(tool.HandleKey(Key(VkReturn)));
+
+        Assert.Empty(edit.Commands);
+        Assert.Equal(new RectD(0, 0, 200, 100), tool.CropRect);
     }
 }

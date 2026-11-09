@@ -1,3 +1,5 @@
+using System.Runtime.Intrinsics;
+
 namespace Darkraise.Imaging.Color;
 
 internal readonly struct Matrix3
@@ -32,6 +34,21 @@ internal readonly struct Matrix3
         ox = _m00 * x + _m01 * y + _m02 * z;
         oy = _m10 * x + _m11 * y + _m12 * z;
         oz = _m20 * x + _m21 * y + _m22 * z;
+    }
+
+    // The scalar Apply's sums in its order, left to right, so each lane is that Apply's result.
+    internal void Apply(
+        Vector256<float> x,
+        Vector256<float> y,
+        Vector256<float> z,
+        out Vector256<float> ox,
+        out Vector256<float> oy,
+        out Vector256<float> oz
+    )
+    {
+        ox = Vector256.Create(_m00) * x + Vector256.Create(_m01) * y + Vector256.Create(_m02) * z;
+        oy = Vector256.Create(_m10) * x + Vector256.Create(_m11) * y + Vector256.Create(_m12) * z;
+        oz = Vector256.Create(_m20) * x + Vector256.Create(_m21) * y + Vector256.Create(_m22) * z;
     }
 
     public Matrix3 Multiply(in Matrix3 b) =>

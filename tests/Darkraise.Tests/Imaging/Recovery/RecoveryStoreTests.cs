@@ -524,4 +524,45 @@ public sealed class RecoveryStoreTests
         byte[] bytes = File.ReadAllBytes(Path.Combine(docDir, "current.json"));
         return JsonSerializer.Deserialize(bytes, RecoveryJsonContext.Default.CurrentPointer)!;
     }
+
+    [Fact]
+    public async Task ASnapshot_CarriesTheDevelopSectionThisBuildCouldNotRead()
+    {
+        var (_, revision) = TestDocs.TwoLayerRgb8(px: 512);
+        string dir = Directory.CreateTempSubdirectory("darkraise-imaging-rec-").FullName;
+        try
+        {
+            using var parameters = JsonDocument.Parse("{\"exposure\":0.25}");
+            var preserved = new DfpDevelopDto(
+                parameters.RootElement.Clone(),
+                new DfpDevelopSourceDto("future", null, null, EmbeddedSurfaceId: null),
+                BaseLayerId: 1,
+                SchemaVersion: 1
+            );
+            var rec = new RecoveryStore(dir, Guid.NewGuid());
+            rec.WriteSnapshot(
+                revision,
+                lastSnapshotted: null,
+                unknownNodes: new DfpUnknownNodeSidecar { PreservedDevelop = preserved }
+            );
+
+            await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
+                new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
+            );
+            var loaded = rec.Load(engine, out _, out var carried);
+            try
+            {
+                Assert.Equal("future", carried.PreservedDevelop?.Source.Kind);
+            }
+            finally
+            {
+                loaded.Release();
+            }
+        }
+        finally
+        {
+            revision.Release();
+            Directory.Delete(dir, recursive: true);
+        }
+    }
 }

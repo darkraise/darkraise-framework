@@ -29,7 +29,7 @@ internal static class DevelopFollow
             || DevelopBaseShape.Of(previous) != recorded
         )
             return null;
-        var moved = Find(newRoot, state.BaseLayerId) as RasterLayer;
+        var moved = TreeOps.Find(newRoot, state.BaseLayerId) as RasterLayer;
         var next = state with
         {
             Geometry = state.Geometry.Then(documentMap, state.Source.Pixels.Size),
@@ -64,21 +64,10 @@ internal static class DevelopFollow
         if (
             before.Develop is not { } state
             || before.FindLayer(state.BaseLayerId) is not RasterLayer old
-            || Find(newRoot, state.BaseLayerId) is not RasterLayer moved
+            || TreeOps.Find(newRoot, state.BaseLayerId) is not RasterLayer moved
             || ReferenceEquals(old, moved)
         )
             return null;
         return After(before, mapOf(old, moved), newRoot);
-    }
-
-    private static LayerNode? Find(LayerNode node, LayerId id)
-    {
-        if (node.Id == id)
-            return node;
-        if (node is GroupLayer group)
-            foreach (var child in group.Children)
-                if (Find(child, id) is { } found)
-                    return found;
-        return null;
     }
 }

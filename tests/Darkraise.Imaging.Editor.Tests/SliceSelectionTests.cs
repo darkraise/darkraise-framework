@@ -98,6 +98,7 @@ public sealed class SliceSelectionTests
     {
         await using var h = new EditorTestHost(features: EditorFeatures.Slices);
         var workspace = h.AddWorkspace();
+        await h.OpenAsync(MinimalHostTests.Fixture());
 
         Assert.True(workspace.TryHandleKey(KeyChord.Parse("K")));
         await workspace.Shortcuts.LastInvocation!;

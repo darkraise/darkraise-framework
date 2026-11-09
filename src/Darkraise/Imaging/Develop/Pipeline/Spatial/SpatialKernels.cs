@@ -185,30 +185,68 @@ internal static class SpatialKernels
         return s;
     }
 
-    internal static void Range3x3(float[] src, int w, int h, float[] lo, float[] hi)
+    internal static void Range3x3(float[] src, int w, int h, float[] lo, float[] hi) =>
+        Range3x3(src, w, h, lo, hi, Vector256.IsHardwareAccelerated);
+
+    // The chunks read the nine taps in the scalar order and compare with the scalar `<` and `>`, so ties
+    // between -0 and +0 keep whichever the scalar loop saw first. Columns whose taps would clamp stay scalar.
+    internal static void Range3x3(float[] src, int w, int h, float[] lo, float[] hi, bool vectorize)
     {
         int mx = w - 1,
             my = h - 1;
         for (int y = 0; y < h; y++)
-        for (int x = 0; x < w; x++)
         {
-            float min = float.MaxValue,
-                max = float.MinValue;
-            for (int dy = -1; dy <= 1; dy++)
+            int x = 0;
+            if (vectorize && w >= Lanes + 2)
             {
-                int row = Clamp(y + dy, my) * w;
-                for (int dx = -1; dx <= 1; dx++)
+                Range3x3At(src, w, mx, my, 0, y, lo, hi);
+                int up = Clamp(y - 1, my) * w,
+                    mid = y * w,
+                    down = Clamp(y + 1, my) * w;
+                for (x = 1; x + Lanes + 1 <= w; x += Lanes)
                 {
-                    float v = src[row + Clamp(x + dx, mx)];
-                    if (v < min)
-                        min = v;
-                    if (v > max)
-                        max = v;
+                    var min = Vector256.Create(float.MaxValue);
+                    var max = Vector256.Create(float.MinValue);
+                    for (int dy = -1; dy <= 1; dy++)
+                    {
+                        int row =
+                            dy < 0 ? up
+                            : dy == 0 ? mid
+                            : down;
+                        for (int dx = -1; dx <= 1; dx++)
+                        {
+                            var v = Load(src, row + x + dx);
+                            min = Vector256.ConditionalSelect(Vector256.LessThan(v, min), v, min);
+                            max = Vector256.ConditionalSelect(Vector256.GreaterThan(v, max), v, max);
+                        }
+                    }
+                    Store(min, lo, mid + x);
+                    Store(max, hi, mid + x);
                 }
             }
-            lo[y * w + x] = min;
-            hi[y * w + x] = max;
+            for (; x < w; x++)
+                Range3x3At(src, w, mx, my, x, y, lo, hi);
         }
+    }
+
+    private static void Range3x3At(float[] src, int w, int mx, int my, int x, int y, float[] lo, float[] hi)
+    {
+        float min = float.MaxValue,
+            max = float.MinValue;
+        for (int dy = -1; dy <= 1; dy++)
+        {
+            int row = Clamp(y + dy, my) * w;
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                float v = src[row + Clamp(x + dx, mx)];
+                if (v < min)
+                    min = v;
+                if (v > max)
+                    max = v;
+            }
+        }
+        lo[y * w + x] = min;
+        hi[y * w + x] = max;
     }
 
     /// <summary>

@@ -497,7 +497,7 @@ public class ToolOptionsBarViewTests
         manager.Select(ToolId.Crop);
 
         var presets = Assert.Single(ToolOptionsBarView.ControlsForTest<ComboBox>(bar));
-        Assert.Equal(["Original", "Free", "1:1", "4:5", "16:9", "Custom"], presets.Items);
+        Assert.Equal(["Original", "Free", "1:1", "4:5", "3:2", "16:9", "Custom"], presets.Items);
         Assert.Equal(
             ["Straighten", "Delete Cropped Pixels"],
             ToolOptionsBarView.ControlsForTest<CheckBox>(bar).Select(b => b.Text)
@@ -540,11 +540,29 @@ public class ToolOptionsBarViewTests
         var crop = (CropOptionsViewModel)manager.Active.Options!;
         var presets = ToolOptionsBarView.ControlsForTest<ComboBox>(bar)[0];
 
-        presets.SelectedIndex = 4;
+        presets.SelectedIndex = 5;
         Assert.Equal(AspectPreset.SixteenNine, crop.Preset);
 
         crop.Preset = AspectPreset.Square;
         Assert.Equal(2, presets.SelectedIndex);
+    }
+
+    [Fact]
+    public void TheCustomFieldsShowOnlyUnderCustom_AndSwapTurnsTheRatio()
+    {
+        var manager = NewAttachedManager();
+        var bar = ToolOptionsBarView.Build(manager);
+        manager.Select(ToolId.Crop);
+        var crop = (CropOptionsViewModel)manager.Active.Options!;
+        var width = ToolOptionsBarView.ControlsForTest<NumberInput>(bar)[0];
+
+        crop.Preset = AspectPreset.Square;
+        Assert.False(width.Parent!.Visible);
+        crop.Preset = AspectPreset.Custom;
+        Assert.True(width.Parent!.Visible);
+
+        Assert.Single(ToolOptionsBarView.ControlsForTest<Button>(bar), b => b.Text == "Swap").PerformClick();
+        Assert.True(crop.Portrait);
     }
 
     [Fact]

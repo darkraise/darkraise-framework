@@ -50,7 +50,7 @@ namespace Darkraise.Imaging.Testing;
 /// <c>TempHygieneTests.LiveEngineScratchFile_SurvivesHoweverStaleItLooks</c> pins that dependency.
 /// </para>
 /// </summary>
-public static partial class TempHygiene
+public static class TempHygiene
 {
     /// <summary>
     /// How old scratch must be before it is assumed abandoned. Generous on purpose: waiting an extra day

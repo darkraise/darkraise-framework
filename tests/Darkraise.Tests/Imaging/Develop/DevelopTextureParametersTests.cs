@@ -79,6 +79,9 @@ public sealed class DevelopTextureParametersTests
     [InlineData("luminanceContrast", 100)]
     [InlineData("colorDetail", 0)]
     [InlineData("colorSmoothness", 100)]
+    [InlineData("luminanceContrast", 0)]
+    [InlineData("colorDetail", 100)]
+    [InlineData("colorSmoothness", 0)]
     public void TheRangeEnds_Validate(string control, double value) => With(control, value).Validate();
 
     [Theory]
@@ -90,6 +93,9 @@ public sealed class DevelopTextureParametersTests
     [InlineData("colorDetail", 101)]
     [InlineData("colorSmoothness", -1)]
     [InlineData("colorSmoothness", double.NaN)]
+    [InlineData("luminanceContrast", 101)]
+    [InlineData("colorDetail", -1)]
+    [InlineData("colorSmoothness", 101)]
     public void AValueOutsideItsRange_FailsValidation(string control, double value) =>
         Assert.Throws<DevelopParameterException>(() => With(control, value).Validate());
 

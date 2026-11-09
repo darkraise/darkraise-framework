@@ -29,4 +29,10 @@ public interface IClipboardTransport
     ReadOnlyMemory<byte> ReadBytes(ClipboardSourceFormat format);
     ImmutableArray<string> ReadPaths();
     void WriteTransaction(ClipboardPayload payload);
+
+    /// <summary>The clipboard's Unicode text, or null when it carries none. Throws <see cref="ClipboardBusyException"/> while another process holds it.</summary>
+    string? ReadText() => null;
+
+    /// <summary>Replaces the clipboard's contents with <paramref name="text"/>. Throws <see cref="ClipboardBusyException"/> while another process holds it.</summary>
+    void WriteText(string text) => throw new NotSupportedException("This clipboard does not carry text.");
 }

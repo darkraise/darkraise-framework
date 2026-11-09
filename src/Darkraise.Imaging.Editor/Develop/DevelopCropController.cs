@@ -104,13 +104,24 @@ public sealed class DevelopCropController(DevelopPanelViewModel model, Func<Canv
         _gesture = Gesture.None;
         if (gesture == Gesture.Straighten)
         {
+            // A click that has not travelled levels nothing, posts nothing and leaves the tool on (A27).
+            double travelled = Math.Sqrt(Math.Pow(e.Document.X - _anchor.X, 2) + Math.Pow(e.Document.Y - _anchor.Y, 2));
+            if (travelled * getView().Scale < 4.0)
+                return;
             double angle = CropFrameMath.LevelAngle(_start.AngleDegrees, _anchor, e.Document);
             model.SetCrop(angle, CropFrameMath.ShrinkToFit(model.OrientedSize, angle, _start.Frame));
             model.Straightening = false;
+            model.EndGesture();
             return;
         }
+        // A click that moved nothing still brings a frame hanging outside the photograph in.
         if (gesture is Gesture.Move or Gesture.Resize)
-            model.SetCrop(model.Crop.AngleDegrees, CropFrameMath.SnapInward(model.Crop.Frame));
+            model.SetCrop(
+                model.Crop.AngleDegrees,
+                CropFrameMath.SnapInward(CropFrameMath.ShrinkToFit(model.OrientedSize, model.Crop.AngleDegrees, model.Crop.Frame))
+            );
+        // The release is the end of one step of Develop's undo (spec §3.4).
+        model.EndGesture();
     }
 
     public string HintFor(KeyModifiers modifiers) => ToolHints.For(Id, modifiers);

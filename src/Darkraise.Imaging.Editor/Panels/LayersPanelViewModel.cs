@@ -518,6 +518,9 @@ public sealed class LayersPanelViewModel : ObservableObject, IDisposable
     /// </summary>
     public void SelectNextAddedLayers() => _selectNextAdded = true;
 
+    /// <summary>Takes back <see cref="SelectNextAddedLayers"/> when the command it was armed for added nothing.</summary>
+    public void ForgetNextAddedLayers() => _selectNextAdded = false;
+
     // A refused command adds no rows, and an armed flag would hand the selection to whatever rows the next
     // unrelated change brings in.
     private CommandResult DisarmUnlessSucceeded(CommandResult result)
@@ -753,7 +756,11 @@ public sealed class LayersPanelViewModel : ObservableObject, IDisposable
         if (dropped > 0 || adopted)
             Raise(nameof(SelectedIds));
         RequestThumbnails();
+        RowsRefreshed?.Invoke(this, EventArgs.Empty);
     }
+
+    /// <summary>Raised after the rows have been reconciled with a new revision, the selection already settled.</summary>
+    public event EventHandler? RowsRefreshed;
 
     /// <summary>
     /// Requests a row's thumbnail (and its mask lane, when it has one) when that row's content

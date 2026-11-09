@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Runtime.Intrinsics;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 
@@ -127,15 +128,18 @@ internal static class SpatialTileRenderer
             gd = g.Data,
             bd = b.Data;
 
+        int count = w - 2 * inset;
+        var a = new float[count];
+        var b0 = new float[count];
+        bool vectorize = Vector256.IsHardwareAccelerated;
+
         if (dehaze is not null)
         {
             bool positive = s.Dehaze > 0;
             for (int j = inset; j < h - inset; j++)
-            for (int i = inset; i < w - inset; i++)
             {
-                int k = j * w + i;
-                dehaze.Sample(level, ox + i, oy + j, out float a, out float b0);
-                DehazeOp.Apply(ref rd[k], ref gd[k], ref bd[k], a, b0, coarse.Haze, positive);
+                dehaze.SampleRow(level, ox + inset, oy + j, count, a, b0, vectorize);
+                DehazeOp.ApplyRow(rd, gd, bd, j * w + inset, count, a, b0, coarse.Haze, positive, vectorize);
             }
             trace?.Invoke("dehaze");
         }
@@ -144,11 +148,11 @@ internal static class SpatialTileRenderer
         {
             float gain = ClarityOp.Gain(s.Clarity);
             for (int j = inset; j < h - inset; j++)
-            for (int i = inset; i < w - inset; i++)
             {
-                int k = j * w + i;
-                clarity.Sample(level, ox + i, oy + j, out float a, out float b0);
-                ClarityOp.Apply(ref rd[k], ref gd[k], ref bd[k], a, b0, gain);
+                clarity.SampleRow(level, ox + inset, oy + j, count, a, b0, vectorize);
+                int row = j * w + inset;
+                for (int i = 0; i < count; i++)
+                    ClarityOp.Apply(ref rd[row + i], ref gd[row + i], ref bd[row + i], a[i], b0[i], gain);
             }
             trace?.Invoke("clarity");
         }
@@ -173,10 +177,41 @@ internal static class SpatialTileRenderer
         float[] rd = r.Data,
             gd = g.Data,
             bd = b.Data;
+        int inCanvas = Math.Clamp(pixels.CeilWidth - region.X, 0, region.Width);
+        float[]? mask = !grey && placement is not null && plan.HasVignette ? new float[inCanvas] : null;
         for (int j = 0; j < region.Height; j++)
         {
             int y = region.Y + j;
-            for (int i = 0; i < region.Width; i++)
+            int row = (j + margin) * w + margin;
+            if (!grey && y < pixels.CeilHeight)
+            {
+                if (mask is not null)
+                    for (int i = 0; i < inCanvas; i++)
+                        mask[i] = plan.VignetteMask(placement!.Value, region.X + i, y);
+                plan.BackRow(rd.AsSpan(row, inCanvas), gd.AsSpan(row, inCanvas), bd.AsSpan(row, inCanvas), mask);
+            }
+            int packed = 0;
+            if (!grey && !pixels.Is16 && y < pixels.CeilHeight)
+            {
+                int limit = Math.Clamp(Math.Min(pixels.CeilWidth, pixels.WholeWidth) - region.X, 0, region.Width);
+                int sourceRow = Math.Min(y, pixels.WholeHeight - 1);
+                while (packed < limit)
+                {
+                    int x = region.X + packed;
+                    int run = Math.Min(limit - packed, LevelPixels.TileRemaining(x));
+                    PixelPack.Bgra8(
+                        rd.AsSpan(row + packed, run),
+                        gd.AsSpan(row + packed, run),
+                        bd.AsSpan(row + packed, run),
+                        pixels.Run(x, sourceRow, run),
+                        dst.Slice(j * dstStride + packed * bpp, run * bpp),
+                        run,
+                        Vector256.IsHardwareAccelerated
+                    );
+                    packed += run;
+                }
+            }
+            for (int i = packed; i < region.Width; i++)
             {
                 int x = region.X + i;
                 var target = dst.Slice(j * dstStride + i * bpp, bpp);
@@ -187,7 +222,7 @@ internal static class SpatialTileRenderer
                     plan.ProcessRow(pixels.Pixel(x, y), target);
                     continue;
                 }
-                int k = (j + margin) * w + i + margin;
+                int k = row + i;
                 float rr = rd[k],
                     gg = gd[k],
                     bb = bd[k];
@@ -199,10 +234,6 @@ internal static class SpatialTileRenderer
                     gg = rr;
                     bb = rr;
                 }
-                else if (placement is { } p && plan.HasVignette)
-                    plan.Back(ref rr, ref gg, ref bb, plan.VignetteMask(p, x, y));
-                else
-                    plan.Back(ref rr, ref gg, ref bb);
                 var alpha = pixels.ClampedPixel(x, y);
                 if (pixels.Is16)
                 {

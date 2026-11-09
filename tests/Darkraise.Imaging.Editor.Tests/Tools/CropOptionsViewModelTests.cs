@@ -59,4 +59,15 @@ public sealed class CropOptionsViewModelTests
 
     [Fact]
     public void StraightenMode_DefaultsToFalse() => Assert.False(new CropOptionsViewModel().StraightenMode);
+
+    [Fact]
+    public void Portrait_LoadsFromTheSavedOptions()
+    {
+        var vm = new CropOptionsViewModel();
+
+        vm.Load(new ToolOptionsSettings { Crop = new CropOptions(AspectPreset.ThreeTwo, Portrait: true) });
+
+        Assert.Equal(AspectPreset.ThreeTwo, vm.Preset);
+        Assert.True(vm.Portrait);
+    }
 }

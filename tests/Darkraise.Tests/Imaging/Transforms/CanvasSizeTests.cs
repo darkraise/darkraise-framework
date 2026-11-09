@@ -685,6 +685,50 @@ public sealed class CanvasSizeTests
         Assert.Equal(((byte)50, (byte)100, (byte)200, (byte)255), stillOldRow);
     }
 
+    // Each row isolates one term of the exposure test: with the other three false, only that term decides whether the fill
+    // runs, so dropping it leaves the layer at its old size and the exposed band empty.
+    [Theory]
+    [InlineData(CanvasAnchor.Right, 64, 64, 128, 64, 128, 64, 10, 10, 100, 10)]
+    [InlineData(CanvasAnchor.Bottom, 64, 64, 64, 128, 64, 128, 10, 10, 10, 100)]
+    [InlineData(CanvasAnchor.TopLeft, 100, 80, 60, 120, 100, 120, 10, 100, 10, 10)]
+    public async Task CanvasSize_ExtensionColor_FillsTheBand_WhenOnlyOneAxisTermExposes(
+        CanvasAnchor anchor,
+        int oldWidth,
+        int oldHeight,
+        int newWidth,
+        int newHeight,
+        int surfaceWidth,
+        int surfaceHeight,
+        int filledX,
+        int filledY,
+        int oldX,
+        int oldY
+    )
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var rt = NewRuntime();
+
+        var bottom = Raster(
+            1,
+            Uniform(rt, new SizeI(oldWidth, oldHeight), ColorDepth.Bpc8, PackBgra8(200, 100, 50, 255)),
+            new PointI(0, 0)
+        );
+        var doc = DocFromRevision(rt, Rev(new SizeI(oldWidth, oldHeight), ColorDepth.Bpc8, bottom));
+
+        var result = await doc.ExecuteAsync(
+            new ResizeCanvasCommand(new SizeI(newWidth, newHeight), anchor, new ColorRgba(9, 8, 7, 255)),
+            null,
+            ct
+        );
+
+        Assert.True(result.Succeeded);
+        var filled = (RasterLayer)doc.CurrentRevision.FindLayer(new LayerId(1))!;
+        Assert.Equal(new PointI(0, 0), filled.Offset);
+        Assert.Equal(new SizeI(surfaceWidth, surfaceHeight), filled.Surface.Size);
+        Assert.Equal(((byte)7, (byte)8, (byte)9, (byte)255), ReadPixel(filled.Surface, filledX, filledY));
+        Assert.Equal(((byte)50, (byte)100, (byte)200, (byte)255), ReadPixel(filled.Surface, oldX, oldY));
+    }
+
     // ---- 16-bit extensionColor fill ------------------------------------------------------------------
 
     [Fact]

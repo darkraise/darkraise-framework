@@ -17,6 +17,12 @@ public sealed class ToolManager : IDisposable
     public IToolController Active { get; private set; }
     public event EventHandler? ActiveChanged;
 
+    /// <summary>Raised when the type tool's text edit starts or ends.</summary>
+    public event EventHandler? TextSessionChanged;
+
+    /// <summary>True while the type tool holds a live text edit.</summary>
+    public bool IsTyping => Active is TypeToolController { LiveSession: not null };
+
     /// <summary>
     /// FR-SEL-04's boolean mode, shared by every selection tool and by the options bar's mode buttons.
     /// Exposed here because the bar is built from <see cref="Active"/> and needs the same instance; it is the session's (<see cref="ToolSelection"/>).
@@ -47,7 +53,9 @@ public sealed class ToolManager : IDisposable
         Action<Action>? postToUi = null,
         // The session's, so every workspace's manager follows one selection (spec §3.3). Null gives the
         // manager a selection of its own, which is what a lone manager in a test wants.
-        ToolSelection? selection = null
+        ToolSelection? selection = null,
+        // Where a failed commit of typed text is reported; it must outlast a refusal, so the host gives it a line that stays.
+        Action<string>? reportFailure = null
     )
     {
         _dispatcher = dispatcher;
@@ -117,7 +125,7 @@ public sealed class ToolManager : IDisposable
                     report
                 ),
                 ToolId.Move => new MoveToolController(id, _selection.Options<MoveOptionsViewModel>(id), report),
-                ToolId.Type => new TypeToolController(id, _selection.Options<TextOptionsViewModel>(id), report),
+                ToolId.Type => new TypeToolController(id, _selection.Options<TextOptionsViewModel>(id), report, reportFailure),
                 ToolId.Shapes => new ShapesToolController(id, _selection.Options<ShapeOptionsViewModel>(id), report),
                 ToolId.Gradient => new GradientToolController(id, _selection.Options<GradientOptionsViewModel>(id), report),
                 ToolId.PaintBucket => new PaintBucketToolController(id, _selection.Options<BucketOptionsViewModel>(id), report),
@@ -129,7 +137,11 @@ public sealed class ToolManager : IDisposable
         Active = _tools[_selection.Selected];
         Active.Activate(_context);
         _selection.SelectedChanged += OnSelectionChanged;
+        if (_tools.TryGetValue(ToolId.Type, out var type) && type is TypeToolController typing)
+            typing.SessionChanged += OnTextSessionChanged;
     }
+
+    private void OnTextSessionChanged() => TextSessionChanged?.Invoke(this, EventArgs.Empty);
 
     private void OnSelectionChanged(object? sender, EventArgs e)
     {
@@ -208,6 +220,8 @@ public sealed class ToolManager : IDisposable
         _disposed = true;
         Detach();
         _selection.SelectedChanged -= OnSelectionChanged;
+        if (_tools.TryGetValue(ToolId.Type, out var type) && type is TypeToolController typing)
+            typing.SessionChanged -= OnTextSessionChanged;
         foreach (var tool in _tools.Values)
             (tool as IDisposable)?.Dispose();
     }

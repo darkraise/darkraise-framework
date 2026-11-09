@@ -1,4 +1,5 @@
 using Darkraise.Imaging.Editor;
+using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Tools;
 using Darkraise.Win32UI.Controls;
 using Xunit;
@@ -83,5 +84,82 @@ public sealed class EditorStatusTests
         IToolController tool = new PlaceholderToolController(ToolId.Brush);
 
         Assert.Equal("", tool.HintFor(KeyModifiers.Shift | KeyModifiers.Alt));
+    }
+
+    private static Task Clock(
+        List<TaskCompletionSource> clocks,
+        List<TimeSpan> durations,
+        TimeSpan duration,
+        CancellationToken ct
+    )
+    {
+        var clock = new TaskCompletionSource();
+        _ = ct.Register(() => clock.TrySetCanceled(ct));
+        clocks.Add(clock);
+        durations.Add(duration);
+        return clock.Task;
+    }
+
+    [Fact]
+    public void A23_AMessage_ReturnsToReadyAfterFourSeconds()
+    {
+        List<TaskCompletionSource> clocks = [];
+        List<TimeSpan> durations = [];
+        var status = new EditorStatus(a => a(), (d, ct) => Clock(clocks, durations, d, ct));
+
+        status.Say("Merge Visible isn't available while transforming.");
+        clocks[^1].SetResult();
+
+        Assert.Equal([TimeSpan.FromMilliseconds(4000)], durations);
+        Assert.Equal(StatusBar.RestingMessage, status.Message);
+    }
+
+    [Fact]
+    public void ALaterMessage_OutlivesTheEarliersClock()
+    {
+        List<TaskCompletionSource> clocks = [];
+        List<TimeSpan> durations = [];
+        var status = new EditorStatus(a => a(), (d, ct) => Clock(clocks, durations, d, ct));
+
+        status.Say("First.");
+        status.Say("Second.");
+
+        Assert.True(clocks[0].Task.IsCanceled);
+        Assert.Equal("Second.", status.Message);
+        clocks[1].SetResult();
+        Assert.Equal(StatusBar.RestingMessage, status.Message);
+    }
+
+    /// <summary>Spec §3.1: an operation's progress text is unaffected by the clock and by the next command.</summary>
+    [Fact]
+    public void A23_ProgressText_StaysUntilReplaced()
+    {
+        List<TaskCompletionSource> clocks = [];
+        List<TimeSpan> durations = [];
+        var status = new EditorStatus(a => a(), (d, ct) => Clock(clocks, durations, d, ct));
+
+        status.Say("Merge Visible isn't available while transforming.");
+        status.Message = "Content-Aware Fill: 40%";
+        status.ClearMessage();
+
+        Assert.True(clocks[0].Task.IsCanceled);
+        Assert.Single(durations);
+        Assert.Equal("Content-Aware Fill: 40%", status.Message);
+    }
+
+    [Fact]
+    public async Task A23_ARefusal_ClearsAtTheNextCommand_AndAtAToolChange()
+    {
+        await using var h = new EditorTestHost();
+        var workspace = h.AddWorkspace();
+
+        await workspace.Commands.InvokeAsync(CommandId.NewLayer);
+        Assert.Equal("New Layer isn't available with no picture open.", workspace.Status.Message);
+        await workspace.Commands.InvokeAsync(CommandId.TogglePanelColor);
+        Assert.Equal(StatusBar.RestingMessage, workspace.Status.Message);
+
+        await workspace.Commands.InvokeAsync(CommandId.NewLayer);
+        workspace.Tools.Select(workspace.Tools.Active.Id == ToolId.Brush ? ToolId.Eraser : ToolId.Brush);
+        Assert.Equal(StatusBar.RestingMessage, workspace.Status.Message);
     }
 }
