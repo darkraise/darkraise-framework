@@ -76,6 +76,8 @@ public partial class DstAssetManifestCorpusTests(ITestOutputHelper output)
         public int Unused => Counts.GetValueOrDefault(DstManifestGroup.Unused);
 
         public List<UnusedHit> Hits { get; } = [];
+
+        public bool NoDeclarationsRead { get; set; }
     }
 
     private sealed class GameFiles
@@ -234,6 +236,7 @@ public partial class DstAssetManifestCorpusTests(ITestOutputHelper output)
                 _ => null
             )
         );
+        result.NoDeclarationsRead = manifest.NoDeclarationsRead;
         foreach (var row in manifest.Rows)
             result.Counts[row.Group] = result.Counts.GetValueOrDefault(row.Group) + 1;
 
@@ -384,5 +387,35 @@ public partial class DstAssetManifestCorpusTests(ITestOutputHelper output)
         output.WriteLine(report.Split("## Per mod")[0]);
         snapshot.AssertUnchanged();
         Assert.True(results.Sum(r => r.LuaFiles) > 0, "no Lua file was read from any mod");
+    }
+
+    [Fact]
+    public void A18_TheThreeObfuscatedWorkshopMods_ReportThatNoDeclarationsWereRead()
+    {
+        string install = DstCorpus.RequireInstall();
+        string? workshop = DstCorpus.Workshop(install);
+        string[] ids = ["3481283806", "3491443180", "3467053285"];
+        var present = ids.Select(id => workshop is null ? null : Path.Combine(workshop, id))
+            .Where(dir => dir is not null && File.Exists(Path.Combine(dir, "modinfo.lua")))
+            .Cast<string>()
+            .ToList();
+        if (present.Count < ids.Length)
+        {
+            string missing =
+                $"no-corpus: workshop mods {string.Join(", ", ids.Where(id => !present.Any(p => Path.GetFileName(p) == id)))} are not installed";
+            if (Environment.GetEnvironmentVariable("DARKRAISE_REQUIRE_CORPUS") == "1")
+                Assert.Fail(missing);
+            Assert.Skip(missing);
+        }
+        var snapshot = DstCorpus.Snapshot(present.ToArray());
+        var game = new GameFiles(install);
+        foreach (string dir in present)
+        {
+            var result = Sweep(new ModRoot(dir, "workshop"), game);
+            output.WriteLine($"{Path.GetFileName(dir)}: unused={result.Unused} noDeclarationsRead={result.NoDeclarationsRead}");
+            Assert.True(result.NoDeclarationsRead, $"{Path.GetFileName(dir)} should report that no declarations were read");
+            Assert.True(result.Unused > 0, $"{Path.GetFileName(dir)} should have Unused rows to put the warning above");
+        }
+        snapshot.AssertUnchanged();
     }
 }

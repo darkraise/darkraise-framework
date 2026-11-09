@@ -105,6 +105,54 @@ public class DstAssetManifestTests
     }
 
     [Theory]
+    [InlineData("modmain.lua", "print(\"nothing declared here\")")]
+    [InlineData("scripts/prefabs/hat.lua", "local x = 1")]
+    public void NoDeclarationsRead_IsTrue_WhenNoLuaFileOutsideModinfoHoldsAnAssetFact(string file, string lua)
+    {
+        var manifest = new Mod().WithFiles("anim/spare.zip").WithLua(file, lua).Build();
+        Assert.True(manifest.NoDeclarationsRead);
+        Assert.Contains(manifest.Rows, r => r.Group == DstManifestGroup.Unused && r.Path == "anim/spare.zip");
+    }
+
+    [Fact]
+    public void NoDeclarationsRead_IsTrue_WhenThereAreNoLuaFilesAtAll()
+    {
+        Assert.True(new Mod().WithFiles("anim/spare.zip").Build().NoDeclarationsRead);
+    }
+
+    [Theory]
+    [InlineData("modinfo.lua")]
+    [InlineData("MODINFO.LUA")]
+    public void TheRootModinfo_IsLeftOutOfTheRule(string modinfo)
+    {
+        var manifest = new Mod()
+            .WithLua(modinfo, "Asset(\"ANIM\", \"anim/a.zip\")")
+            .WithLua("modmain.lua", "local x = 1")
+            .Build();
+        Assert.True(manifest.NoDeclarationsRead);
+    }
+
+    [Fact]
+    public void AModinfoInAFolder_IsNotTheRootModinfo()
+    {
+        var manifest = new Mod().WithLua("scripts/modinfo.lua", "Asset(\"ANIM\", \"anim/a.zip\")").Build();
+        Assert.False(manifest.NoDeclarationsRead);
+    }
+
+    [Theory]
+    [InlineData("Asset(\"ANIM\", \"anim/a.zip\")")]
+    [InlineData("Asset(\"FILE\", GetPath())")]
+    [InlineData("local name = \"x\"\nAsset(\"FILE\", \"sound/\" .. name .. \".fev\")")]
+    [InlineData("AddMinimapAtlas(\"images/map.xml\")")]
+    [InlineData("Assets = {}")]
+    [InlineData("Assets = GetAssets()")]
+    public void NoDeclarationsRead_IsFalse_WhenAFileHoldsADeclarationARegistrationOrAComputedPattern(string lua)
+    {
+        var manifest = new Mod().WithFiles("anim/spare.zip").WithLua("modmain.lua", lua).Build();
+        Assert.False(manifest.NoDeclarationsRead);
+    }
+
+    [Theory]
     [InlineData("SOUND", "sound/gone.fsb")]
     [InlineData("SOUNDPACKAGE", "sound/gone.fev")]
     [InlineData("FILE", "movies/gone.ogv")]
