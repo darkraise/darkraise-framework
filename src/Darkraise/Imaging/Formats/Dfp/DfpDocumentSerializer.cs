@@ -766,10 +766,18 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
                 kept.Add(new Slice(new SliceId(s.Id), s.Name!, new RectI(s.X, s.Y, s.Width, s.Height)));
                 continue;
             }
-            string slice = s.Name is null ? $"Slice {s.Id}" : $"Slice {s.Id} \"{s.Name}\"";
+            string slice = s.Name is null ? $"Slice {s.Id}" : $"Slice {s.Id} \"{ForWarning(s.Name)}\"";
             warn(new ImportWarning(ImportWarningKind.SliceDropped, $"{slice} was dropped: {reason}."));
         }
         return kept.ToImmutable();
+    }
+
+    // The name comes from an untrusted file and the warning goes to a line-based log.
+    private static string ForWarning(string name)
+    {
+        const int MaxLength = 64;
+        string cut = name.Length > MaxLength ? name[..MaxLength] + "…" : name;
+        return string.Concat(cut.Select(c => char.IsControl(c) ? ' ' : c));
     }
 
     // The develop section, read back (doc 15 §3.7). Everything that can go wrong here is a WARNING and
