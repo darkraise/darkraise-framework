@@ -1169,7 +1169,7 @@ public sealed class DstAnimScmlAcceptance(ITestOutputHelper output)
             .ToList();
         string? modder = Environment.GetEnvironmentVariable("DARKRAISE_MODDER_ROOT");
         if (string.IsNullOrEmpty(modder))
-            modder = Path.GetFullPath(Path.Combine(frameworkRoot, "..", "darkraise-modder-scml"));
+            modder = Path.GetFullPath(Path.Combine(frameworkRoot, "..", "darkraise-modder"));
         string modderSrc = Path.Combine(modder, "src", "DarkraiseModder");
         Assert.True(Directory.Exists(modderSrc), $"modder source not found at {modderSrc}; set DARKRAISE_MODDER_ROOT");
         files.AddRange(
