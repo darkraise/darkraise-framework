@@ -33,6 +33,7 @@ internal sealed class GradientSession : PinnedPreviewSession, IGradientSession
     private readonly bool _reverse;
     private readonly bool _dither;
     private readonly float _opacity;
+    private readonly PaintTargetKind _targetKind;
 
     private PointD _start;
     private PointD _end; // no drag yet ⇒ start == end ⇒ zero-length ⇒ a flat fill of the first stop
@@ -44,7 +45,8 @@ internal sealed class GradientSession : PinnedPreviewSession, IGradientSession
         GradientShape shape,
         bool reverse,
         bool dither,
-        float opacity
+        float opacity,
+        PaintTargetKind targetKind
     )
         : base(doc, "gradient")
     {
@@ -54,6 +56,7 @@ internal sealed class GradientSession : PinnedPreviewSession, IGradientSession
         _reverse = reverse;
         _dither = dither;
         _opacity = opacity;
+        _targetKind = targetKind;
     }
 
     public Task DragToAsync(PointD startPoint, PointD endPoint, CancellationToken ct = default)
@@ -104,6 +107,7 @@ internal sealed class GradientSession : PinnedPreviewSession, IGradientSession
                 Reverse = _reverse,
                 Dither = _dither,
             },
-            _opacity
+            _opacity,
+            _targetKind
         );
 }

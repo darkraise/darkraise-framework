@@ -150,4 +150,42 @@ public sealed class AdjustmentSelectionTests
         // And the new selection now drives the panel.
         Assert.Equal(new LayerId(2), properties.Layer);
     }
+
+    [Fact]
+    public async Task AfterUndo_TheEditorShowsTheUndoneValue_AndTheNextEditStartsFromIt()
+    {
+        var (layers, tree) = NewLayers();
+        var (properties, port) = NewProperties();
+        var ct = TestContext.Current.CancellationToken;
+        var undone = new BrightnessContrastParameters(0, 0);
+        tree.Publish([Row(1, AdjustmentKind.BrightnessContrast, new BrightnessContrastParameters(50, 0))]);
+        layers.Select(new LayerId(1), additive: false);
+        await AdjustmentSelectionBinder.SyncAsync(layers, properties, ct);
+
+        tree.Publish([Row(1, AdjustmentKind.BrightnessContrast, undone)]);
+        AdjustmentSelectionBinder.ResyncValues(layers, properties);
+
+        Assert.Equal(undone, properties.Parameters);
+        var contrast = properties.Fields.OfType<SliderField>().Single(f => f.Label == "Contrast");
+        Assert.True(await properties.ScrubFieldAsync(contrast, 25, ct));
+        Assert.Equal(new BrightnessContrastParameters(0, 25), port.LastValue);
+    }
+
+    [Fact]
+    public async Task ADragInProgress_IsNotOverwrittenByARefresh()
+    {
+        var (layers, tree) = NewLayers();
+        var (properties, _) = NewProperties();
+        var ct = TestContext.Current.CancellationToken;
+        tree.Publish([Row(1, AdjustmentKind.BrightnessContrast, new BrightnessContrastParameters(0, 0))]);
+        layers.Select(new LayerId(1), additive: false);
+        await AdjustmentSelectionBinder.SyncAsync(layers, properties, ct);
+        var brightness = properties.Fields.OfType<SliderField>().Single(f => f.Label == "Brightness");
+        Assert.True(await properties.ScrubFieldAsync(brightness, 40, ct));
+
+        tree.Publish([Row(1, AdjustmentKind.BrightnessContrast, new BrightnessContrastParameters(10, 0))]);
+        AdjustmentSelectionBinder.ResyncValues(layers, properties);
+
+        Assert.Equal(new BrightnessContrastParameters(40, 0), properties.Parameters);
+    }
 }

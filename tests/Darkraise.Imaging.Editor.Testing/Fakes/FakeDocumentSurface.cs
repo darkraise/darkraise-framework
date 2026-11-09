@@ -65,6 +65,18 @@ public sealed class FakeDocumentSurface : IDocumentSurface
     public FakeDevelopPort DevelopPort { get; set; } = new FakeDevelopPort();
     public int BeginDevelopCount { get; private set; }
 
+    /// <summary>What <see cref="BaseLayerChangedSinceDevelop"/> answers.</summary>
+    public bool BaseLayerChangedSinceDevelop { get; set; }
+
+    public int BeginDevelopFromCurrentCount { get; private set; }
+
+    /// <summary>Counts the call, then opens the way <see cref="BeginDevelopAsync"/> does.</summary>
+    public Task<IDocumentDevelopPort> BeginDevelopFromCurrentAsync(CancellationToken ct = default)
+    {
+        BeginDevelopFromCurrentCount++;
+        return BeginDevelopAsync(ct);
+    }
+
     /// <summary>When set, <see cref="BeginDevelopAsync"/> fails with this instead of opening a session.</summary>
     public Exception? BeginDevelopThrows { get; set; }
 

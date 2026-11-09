@@ -62,7 +62,8 @@ public sealed class PaintBucketToolController(ToolId id, BucketOptionsViewModel 
             options.SampleAllLayers,
             options.AntiAlias,
             _context.Colors.Foreground,
-            (float)options.Opacity
+            (float)options.Opacity,
+            _context.GetPaintTarget?.Invoke() ?? Ops.Paint.PaintTargetKind.LayerPixels
         );
         LastOperation = ExecuteAsync(edit, command);
     }

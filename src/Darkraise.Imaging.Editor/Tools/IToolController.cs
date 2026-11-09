@@ -180,6 +180,10 @@ public sealed record ToolGroup(ToolId Primary, ImmutableArray<ToolId> Variants, 
 /// Why the active document cannot be edited, or null when it can. Read by a tool that works on a read-only document
 /// but must still refuse its editing gestures. Optional with a null default: null means always editable.
 /// </param>
+/// <param name="ForgetNextAddedLayers">
+/// Disarms <see cref="SelectNextAddedLayers"/> when the commit it was armed for fails, so the rows the next
+/// unrelated change brings in are not selected instead. Optional with a null default, as every member above.
+/// </param>
 public sealed record ToolContext(
     Func<CanvasViewState> GetView,
     Action<CanvasViewState> SetView,
@@ -205,7 +209,8 @@ public sealed record ToolContext(
     Func<ImmutableHashSet<SliceId>>? GetSliceSelection = null,
     Action<ImmutableHashSet<SliceId>>? SetSliceSelection = null,
     Action<SliceId>? RequestSliceRename = null,
-    Func<string?>? GetReadOnlyReason = null
+    Func<string?>? GetReadOnlyReason = null,
+    Action? ForgetNextAddedLayers = null
 );
 
 public interface IToolController

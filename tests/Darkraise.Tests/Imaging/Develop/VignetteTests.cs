@@ -94,8 +94,8 @@ public sealed class VignetteTests
     [Fact]
     public void HighlightsFull_ProtectsWhite()
     {
-        var output = RenderFlat(Vignetted(-100, 100), 255);
-        Assert.Equal(255, output[2]);
+        Assert.Equal(255, RenderFlat(Vignetted(-100, 100), 255)[2]);
+        Assert.True(RenderFlat(Vignetted(-100), 255)[2] < 255, "without Highlights the corner must darken");
     }
 
     [Fact]
@@ -184,7 +184,7 @@ public sealed class VignetteTests
     }
 
     [Fact]
-    public async Task TheVignette_FollowsTheCropFrame()
+    public void TheVignette_FollowsTheCropFrame()
     {
         using var h = DevelopTestHarness.WithPaintedSource(512, 384, (_, _) => ((byte)128, (byte)128, (byte)128));
         // A flat source, so any asymmetry about the crop's centre is the vignette's.

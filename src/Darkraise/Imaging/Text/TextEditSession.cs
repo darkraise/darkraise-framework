@@ -106,6 +106,9 @@ public interface ITextEditSession : IInteractiveSession
     /// </summary>
     bool HasInk { get; }
 
+    /// <summary>The text between the selection's anchor and the caret, or empty with no selection: what Copy and Cut take.</summary>
+    string SelectedText { get; }
+
     /// <summary>
     /// Whether this edit is point text or a wrapping paragraph. Fixed for the life of the
     /// session. A caller that opened the session with a descriptor already knows, but one that
@@ -214,6 +217,18 @@ internal sealed class TextEditSession : PinnedPreviewSession, ITextEditSession
         {
             lock (Gate)
                 return !string.IsNullOrEmpty(_text);
+        }
+    }
+
+    public string SelectedText
+    {
+        get
+        {
+            lock (Gate)
+            {
+                var (start, length) = SelectionRange();
+                return length == 0 ? string.Empty : _text.Substring(start, length);
+            }
         }
     }
 

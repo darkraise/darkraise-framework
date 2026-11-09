@@ -32,7 +32,11 @@ public sealed record ToolOptionsBar(Panel Root, IDisposable Attachment);
 /// only one of them would build a switcher that could not follow the document, or follow a document it
 /// could not switch.</para>
 /// </summary>
-public sealed record DocumentViewSwitch(IEditorDocuments Documents, Action<CommandId> Invoke);
+public sealed record DocumentViewSwitch(
+    IEditorDocuments Documents,
+    Action<CommandId> Invoke,
+    Func<CommandId, bool>? CanInvoke = null
+);
 
 /// <summary>
 /// Projects a <see cref="ToolOptionsViewModel"/> onto a horizontal strip (FR-UI-04), rebuilt from scratch
@@ -143,7 +147,10 @@ public static class ToolOptionsBarView
         private Attachment? _optionsAttachment;
         private Attachment? _modeAttachment;
         private Attachment? _switcherAttachment;
+        private Action? _syncAvailability;
         private EditorDocument? _watched;
+
+        public void SyncAvailability() => _syncAvailability?.Invoke();
 
         public Root(
             ToolManager tools,
@@ -230,6 +237,7 @@ public static class ToolOptionsBarView
             DisposeOptionAttachments();
             _switcherAttachment?.Dispose();
             _switcherAttachment = null;
+            _syncAvailability = null;
             // The trailing control is the caller's and outlives every rebuild: taken out, never disposed.
             foreach (var child in Children.ToArray())
             {
@@ -256,7 +264,7 @@ public static class ToolOptionsBarView
                 var group = new Inline { Name = ViewSwitcherGroupName, Padding = new Padding(Tokens.SpacingLg, 0, 0, 0) };
                 SetDock(group, DockPosition.Right);
                 Add(group);
-                _switcherAttachment = BuildViewSwitcher(group, workspace, viewSwitch.Invoke);
+                _switcherAttachment = BuildViewSwitcher(group, workspace, viewSwitch, out _syncAvailability);
             }
 
             // Second, so it docks left of the switcher, which claimed the right edge first.
@@ -754,7 +762,19 @@ public static class ToolOptionsBarView
     /// initial index is written BEFORE the handler is attached — otherwise merely building the strip
     /// would dispatch a command.</para>
     /// </summary>
-    private static Attachment BuildViewSwitcher(Inline root, EditorDocument workspace, Action<CommandId> invoke)
+    /// <summary>Re-reads whether the switcher and Develop's two buttons may be pressed; the workspace calls it on every availability change.</summary>
+    public static void RefreshAvailability(ToolOptionsBar bar)
+    {
+        ArgumentNullException.ThrowIfNull(bar);
+        (bar.Root as Root)?.SyncAvailability();
+    }
+
+    private static Attachment BuildViewSwitcher(
+        Inline root,
+        EditorDocument workspace,
+        DocumentViewSwitch viewSwitch,
+        out Action syncAvailability
+    )
     {
         var segmented = new SegmentedControl { SizeVariant = FontSize.Sm };
         foreach (var mode in ViewModeOrder)
@@ -763,18 +783,22 @@ public static class ToolOptionsBarView
         segmented.SelectionChanged += index =>
         {
             if (index >= 0 && index < ViewModeOrder.Length)
-                invoke(CommandFor(ViewModeOrder[index]));
+                viewSwitch.Invoke(CommandFor(ViewModeOrder[index]));
         };
 
         // Develop's two actions sit beside the switch (v0.32, D82), where doc 12 puts them, instead of at
         // the foot of a panel that scrolls. Through the dispatcher like the switch itself, so the menu row
         // and the button cannot disagree about when either is allowed.
-        var reset = new Button { Text = DevelopResetText, Command = new RelayCommand(() => invoke(CommandId.ResetDevelop)) };
+        var reset = new Button
+        {
+            Text = DevelopResetText,
+            Command = new RelayCommand(() => viewSwitch.Invoke(CommandId.ResetDevelop)),
+        };
         var commit = new Button
         {
             Text = DevelopCommitText,
             Variant = ButtonVariant.Primary,
-            Command = new RelayCommand(() => invoke(CommandId.CommitDevelop)),
+            Command = new RelayCommand(() => viewSwitch.Invoke(CommandId.CommitDevelop)),
         };
         EditorTooltips.Command(reset, CommandId.ResetDevelop, DevelopResetText);
         EditorTooltips.Command(commit, CommandId.CommitDevelop, DevelopCommitText);
@@ -830,9 +854,26 @@ public static class ToolOptionsBarView
                 return;
             segmented.SelectedIndex = Array.IndexOf(ViewModeOrder, workspace.ViewMode);
             ShowDevelopActions();
+            SyncAvailability();
         }
 
+        // The switch and the two buttons grey with the commands they run. The segment is put back on
+        // the document's own view too, so a leave that was cancelled does not leave it showing Edit.
+        void SyncAvailability()
+        {
+            segmented.SelectedIndex = Array.IndexOf(ViewModeOrder, workspace.ViewMode);
+            if (viewSwitch.CanInvoke is not { } canInvoke)
+                return;
+            segmented.Enabled = canInvoke(
+                workspace.ViewMode == DocumentViewMode.Develop ? CommandId.ExitDevelop : CommandId.EnterDevelop
+            );
+            reset.Enabled = canInvoke(CommandId.ResetDevelop);
+            commit.Enabled = canInvoke(CommandId.CommitDevelop);
+        }
+        syncAvailability = SyncAvailability;
+
         ShowDevelopActions();
+        SyncAvailability();
         workspace.PropertyChanged += OnWorkspaceChanged;
         root.Add(overlay);
         root.Add(compare);
@@ -1255,49 +1296,36 @@ public static class ToolOptionsBarView
         });
     }
 
-    private static readonly AspectPreset[] PresetOrder =
-    [
-        AspectPreset.Original,
-        AspectPreset.Free,
-        AspectPreset.Square,
-        AspectPreset.FourFive,
-        AspectPreset.SixteenNine,
-        AspectPreset.Custom,
-    ];
-
-    private static string NameOf(AspectPreset preset) =>
-        preset switch
-        {
-            AspectPreset.Original => "Original",
-            AspectPreset.Free => "Free",
-            AspectPreset.Square => "1:1",
-            AspectPreset.FourFive => "4:5",
-            AspectPreset.SixteenNine => "16:9",
-            AspectPreset.Custom => "Custom",
-            _ => preset.ToString(),
-        };
-
     /// <summary>
-    /// The crop tool's aspect preset, its custom ratio and its two mode toggles (doc 12 §Options bar),
-    /// bound the same two ways the brush fields are. The custom width and height stay visible at every
-    /// preset rather than appearing only under Custom: the strip's height is pinned once, so a row that
-    /// comes and goes would leave the band it vacates blank anyway, and a person setting up a custom
-    /// ratio can see the numbers before choosing the preset that uses them.
+    /// The crop tool's aspect preset, its custom ratio, Swap and its two mode toggles (doc 12 §Options bar), bound the
+    /// same two ways the brush fields are. The preset list is <see cref="CropAspects.Order"/>, the one Develop's crop
+    /// shows (D140). The custom width and height show only under Custom: at any other preset they would read as a
+    /// ratio in force.
     /// </summary>
     private static Attachment BuildCropStrip(Inline root, CropOptionsViewModel crop)
     {
         var preset = AddChoice(
             root,
             "Ratio",
-            [.. PresetOrder.Select(NameOf)],
-            Array.IndexOf(PresetOrder, crop.Preset),
-            index => crop.Preset = PresetOrder[index]
+            [.. CropAspects.Order.Select(CropAspects.Label)],
+            CropAspects.Order.IndexOf(crop.Preset),
+            index => crop.Preset = CropAspects.Order[index]
         );
-        // Floored here, unlike the transform strip's extents: CropOptionsViewModel has no clamping setter
-        // to fight, and RatioFor answers null for a zero or negative ratio — which degrades Custom to Free
-        // with nothing on screen saying so.
+        // Floored here: RatioFor answers null for a zero or negative ratio, which degrades Custom to Free.
         var width = AddNumber(root, "W", crop.CustomWidth, v => crop.CustomWidth = v, new ValueFormat("", 2), min: 1);
         var height = AddNumber(root, "H", crop.CustomHeight, v => crop.CustomHeight = v, new ValueFormat("", 2), min: 1);
+        var swap = new Button { Name = "Swap", Text = "Swap" };
+        swap.Click += () => crop.Portrait = !crop.Portrait;
+        root.Add(swap);
+
+        void SyncCustomFields()
+        {
+            bool custom = crop.Preset == AspectPreset.Custom;
+            width.Parent!.Visible = custom;
+            height.Parent!.Visible = custom;
+        }
+        SyncCustomFields();
+
         AddSeparator(root);
         var straighten = AddCheckBox(root, "Straighten", crop.StraightenMode, v => crop.StraightenMode = v);
         // The whole of the owner's non-destructive-by-default ruling's escape hatch: cropping keeps the
@@ -1314,7 +1342,8 @@ public static class ToolOptionsBarView
             switch (e.PropertyName)
             {
                 case nameof(CropOptionsViewModel.Preset):
-                    preset.SelectedIndex = Array.IndexOf(PresetOrder, crop.Preset);
+                    preset.SelectedIndex = CropAspects.Order.IndexOf(crop.Preset);
+                    SyncCustomFields();
                     break;
                 case nameof(CropOptionsViewModel.CustomWidth):
                     width.Value = crop.CustomWidth;

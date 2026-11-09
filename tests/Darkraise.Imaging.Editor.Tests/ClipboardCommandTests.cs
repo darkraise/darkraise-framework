@@ -59,6 +59,7 @@ public sealed class ClipboardCommandTests
             port.DecodedSurface = FakeClipboardPort.Surface(4, 4);
 
         var document = new FakeDocumentSurface();
+        ((FakeSelectionPort)document.Selection).HasSelection = true;
         var reported = new List<string>();
         var selected = new List<LayerId>();
         // CommandDispatcher.InvokeAsync SWALLOWS a handler exception when no onError is supplied, so
@@ -543,10 +544,12 @@ public sealed class ClipboardCommandTests
         var transport = new FakeClipboardTransport();
         transport.Offer(ClipboardSourceFormat.Png, 1, 2, 3);
         bool quickMask = true;
+        var surface = new FakeDocumentSurface();
+        ((FakeSelectionPort)surface.Selection).HasSelection = true;
         new ClipboardCommandRegistrar(
             dispatcher,
             new ClipboardService(transport, new FakeClipboardPort(), (_, _) => Task.CompletedTask),
-            () => new FakeDocumentSurface(),
+            () => surface,
             () => new LayerId(7),
             _ => { },
             _ => { },

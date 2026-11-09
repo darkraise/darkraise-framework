@@ -1,7 +1,9 @@
+using System.Reflection;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Dialogs;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Tools;
+using Darkraise.Imaging.Ops.Paint;
 using Darkraise.Imaging.Ops.Paint.Commands;
 using Darkraise.Imaging.Primitives;
 using Xunit;
@@ -68,6 +70,19 @@ public sealed class FillViewModelTests
 
         Assert.IsType<FillSelectionCommand>(command);
         Assert.Equal("Fill", command.DisplayName);
+    }
+
+    [Fact]
+    public void AFillOnTheFocusedMask_BuildsAMaskFill()
+    {
+        var vm = new FillViewModel();
+
+        var command = vm.BuildCommand(new LayerId(3), Colors(), PaintTargetKind.LayerMask);
+
+        var target = typeof(FillSelectionCommand)
+            .GetFields(BindingFlags.NonPublic | BindingFlags.Instance)
+            .Single(f => f.FieldType == typeof(PaintTargetKind));
+        Assert.Equal(PaintTargetKind.LayerMask, target.GetValue(command));
     }
 
     [Fact]

@@ -200,16 +200,7 @@ internal static class CropFrameMath
         return new RectD(f.X + (f.Width - w) / 2, f.Y + (f.Height - h) / 2, w, h);
     }
 
-    /// <summary>Whole-pixel edges, each rounded toward the centre so snapping never pushes a frame
-    /// that was inside the photograph out of it.</summary>
-    internal static RectD SnapInward(RectD f)
-    {
-        double left = Math.Ceiling(f.X - Epsilon),
-            top = Math.Ceiling(f.Y - Epsilon);
-        double right = Math.Max(left + 1, Math.Floor(f.X + f.Width + Epsilon)),
-            bottom = Math.Max(top + 1, Math.Floor(f.Y + f.Height + Epsilon));
-        return new RectD(left, top, right - left, bottom - top);
-    }
+    internal static RectD SnapInward(RectD f) => DevelopCrop.SnapInward(f);
 
     /// <summary>The level tool: a line drawn along something that should be level or plumb turns the
     /// photograph by the negation of its angle, folded to the nearest horizontal or vertical.</summary>

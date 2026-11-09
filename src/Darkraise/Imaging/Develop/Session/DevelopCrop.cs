@@ -31,6 +31,18 @@ public sealed record DevelopCrop(double AngleDegrees, RectD Frame)
         );
     }
 
+    /// <summary>Whole-pixel edges, each rounded toward the centre so snapping never pushes a frame
+    /// that was inside the photograph out of it.</summary>
+    public static RectD SnapInward(RectD f)
+    {
+        const double epsilon = 1e-6;
+        double left = Math.Ceiling(f.X - epsilon),
+            top = Math.Ceiling(f.Y - epsilon);
+        double right = Math.Max(left + 1, Math.Floor(f.X + f.Width + epsilon)),
+            bottom = Math.Max(top + 1, Math.Floor(f.Y + f.Height + epsilon));
+        return new RectD(left, top, right - left, bottom - top);
+    }
+
     /// <summary>
     /// The geometry, canvas and vignette frame this crop publishes: the square in crop mode, the frame
     /// as the canvas otherwise. The orientation is the committed one; Develop never edits it.

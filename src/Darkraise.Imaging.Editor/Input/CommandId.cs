@@ -234,4 +234,19 @@ public enum CommandId
 
     /// <summary>Panels ▸ Slices: shows and hides the Slices panel. No chord.</summary>
     TogglePanelSlices,
+
+    /// <summary>Select ▸ Modify ▸ Feather…, on Shift+F6.</summary>
+    FeatherSelection,
+
+    /// <summary>Select ▸ Modify ▸ Expand….</summary>
+    ExpandSelection,
+
+    /// <summary>Select ▸ Modify ▸ Contract….</summary>
+    ContractSelection,
+
+    /// <summary>Select ▸ Modify ▸ Border….</summary>
+    BorderSelection,
+
+    /// <summary>Select ▸ Modify ▸ Smooth….</summary>
+    SmoothSelection,
 }

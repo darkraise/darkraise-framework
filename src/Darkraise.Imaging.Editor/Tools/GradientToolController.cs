@@ -1,6 +1,7 @@
 ﻿using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Ports;
+using Darkraise.Imaging.Ops.Paint;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
@@ -86,7 +87,8 @@ public sealed class GradientToolController(ToolId id, GradientOptionsViewModel o
             options.Shape,
             options.Reverse,
             options.Dither,
-            (float)options.Opacity
+            (float)options.Opacity,
+            _context.GetPaintTarget?.Invoke() ?? PaintTargetKind.LayerPixels
         );
     }
 

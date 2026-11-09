@@ -535,6 +535,38 @@ public sealed class SpatialTileRendererTests
         }
     }
 
+    // WriteBack packs 8-bit runs on lanes; a flat source leaves sharpening nothing to do, so the row loop's answer
+    // for each source pixel is the oracle for the colour, and the source's own alpha for the alpha, across a
+    // region that is not tile aligned and crosses both tile boundaries.
+    [Fact]
+    public void ARegionOfATranslucentFlatSource_KeepsItsAlpha_AndTheRowLoopsColour()
+    {
+        using var h = DevelopTestHarness.WithPaintedSource(
+            300,
+            300,
+            (_, _) => (40, 120, 200),
+            alpha: (x, y) => (byte)(x * 7 + y * 3)
+        );
+        using var pyramid = h.CreateSourcePyramid();
+        var plan = Plan(Control("sharpen"));
+        var region = new RectI(200, 200, 90, 80);
+        var dst = new byte[region.Width * region.Height * 4];
+
+        SpatialTileRenderer.RenderRegion(plan, pyramid, null, 0, region, dst, region.Width * 4, new PlanePool(), Ct);
+
+        var expected = new byte[4];
+        for (int y = 0; y < region.Height; y++)
+        for (int x = 0; x < region.Width; x++)
+        {
+            byte alpha = (byte)((region.X + x) * 7 + (region.Y + y) * 3);
+            plan.ProcessRow([40, 120, 200, alpha], expected);
+            Assert.True(
+                dst.AsSpan((y * region.Width + x) * 4, 4).SequenceEqual(expected),
+                $"pixel ({region.X + x}, {region.Y + y})"
+            );
+        }
+    }
+
     [Fact]
     public void APartPaddingColumn_ReadsAsItsInnerNeighbour()
     {

@@ -56,7 +56,8 @@ internal sealed class RecoveryStore
     public int WriteSnapshot(
         DocumentRevision revision,
         DocumentRevision? lastSnapshotted,
-        ReadOnlySpan<byte> previewPng = default
+        ReadOnlySpan<byte> previewPng = default,
+        DfpUnknownNodeSidecar? unknownNodes = null
     )
     {
         ArgumentNullException.ThrowIfNull(revision);
@@ -93,7 +94,7 @@ internal sealed class RecoveryStore
                 trustedOldIds,
                 oldEntriesBySurface
             );
-            manifest = new DfpDocumentSerializer().ToManifest(revision, collector);
+            manifest = new DfpDocumentSerializer().ToManifest(revision, collector, unknownNodes);
             fs.Flush(flushToDisk: true);
         }
         if (collector.TileCount == 0)
@@ -148,7 +149,14 @@ internal sealed class RecoveryStore
         AtomicFile.Replace(Path.Combine(_dir, "current.json"), bytes, AtomicWriteChannel.Recovery, _faultScope);
     }
 
-    public DocumentRevision Load(EngineRuntime runtime, out ImmutableArray<ImportWarning> warnings)
+    public DocumentRevision Load(EngineRuntime runtime, out ImmutableArray<ImportWarning> warnings) =>
+        Load(runtime, out warnings, out _);
+
+    public DocumentRevision Load(
+        EngineRuntime runtime,
+        out ImmutableArray<ImportWarning> warnings,
+        out DfpUnknownNodeSidecar unknownNodes
+    )
     {
         ArgumentNullException.ThrowIfNull(runtime);
         var pointer = ReadPointer();
@@ -165,7 +173,7 @@ internal sealed class RecoveryStore
         var warns = new List<ImportWarning>();
         DocumentRevision revision;
         using (var resolver = new RecoveryTileResolver(_dir, manifest, runtime.Store, new DeflateTileCodec()))
-            revision = Rebuild(manifest, resolver, warns.Add, runtime.RawDecoder);
+            revision = Rebuild(manifest, resolver, warns.Add, runtime.RawDecoder, out unknownNodes);
         warnings = warns.Count == 0 ? ImmutableArray<ImportWarning>.Empty : [.. warns];
         _generation = pointer.Generation;
         return revision;
@@ -325,12 +333,13 @@ internal sealed class RecoveryStore
         DfpManifest manifest,
         RecoveryTileResolver resolver,
         Action<ImportWarning> warn,
-        Formats.Raw.IRawDecoder? rawDecoder
+        Formats.Raw.IRawDecoder? rawDecoder,
+        out DfpUnknownNodeSidecar unknownNodes
     )
     {
         try
         {
-            return new DfpDocumentSerializer().FromManifest(manifest, resolver, warn, out _, rawDecoder: rawDecoder);
+            return new DfpDocumentSerializer().FromManifest(manifest, resolver, warn, out unknownNodes, rawDecoder: rawDecoder);
         }
         catch (Exception ex) when (IsManifestDataError(ex))
         {
