@@ -499,10 +499,28 @@ public class Slider : Control
 
     internal void PaintContentForTest(IDrawingContext ctx, Layout.Rectangle contentArea) => OnPaintContent(ctx, contentArea);
 
+    private bool _strongRail;
+
+    /// <summary>
+    /// Paints the rail in <see cref="ThemeTokens.Border"/> instead of the host's hover step, for a dense column where
+    /// the step reads too faint beside the thumb.
+    /// </summary>
+    public bool StrongRail
+    {
+        get => _strongRail;
+        set
+        {
+            if (_strongRail == value)
+                return;
+            _strongRail = value;
+            Invalidate();
+        }
+    }
+
     // The rail is the host's visible step, the same step an overlay hover fill takes. A recessed SurfaceSunken
     // groove vanishes in dark mode: on the Neutral page it is 1.05:1 against Background, and on a Sidebar it is the
     // host's own colour.
-    private Color TrackColor => Tokens.HoverStepFor(HostSurface);
+    private Color TrackColor => _strongRail ? Tokens.Border : Tokens.HoverStepFor(HostSurface);
 
     private void PaintTrackAndThumbHorizontal(IDrawingContext ctx, float ox, float oy, float w, float h)
     {

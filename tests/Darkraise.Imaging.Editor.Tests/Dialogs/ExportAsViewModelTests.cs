@@ -621,4 +621,17 @@ public sealed class ExportAsViewModelTests
         Assert.Equal(new GifOptions(false), call.Settings.Options);
         Assert.Equal(port.EstimateResult, vm.EstimatedBytes);
     }
+
+    [Fact]
+    public void AFixedEstimateText_TurnsEstimatingOff()
+    {
+        var port = new FakeExportPort();
+        using var vm = new ExportAsViewModel(port, 100, fixedEstimateText: "Size estimated after export");
+
+        _ = vm.RequestEstimate();
+        _ = vm.ForceEstimateAsync();
+
+        Assert.Empty(port.Estimates);
+        Assert.Equal("Size estimated after export", vm.FixedEstimateText);
+    }
 }

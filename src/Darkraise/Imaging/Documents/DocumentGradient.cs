@@ -25,9 +25,20 @@ public sealed partial class Document
         bool reverse,
         bool dither,
         float opacity
+    ) => BeginGradient(target, spec, shape, reverse, dither, opacity, PaintTargetKind.LayerPixels);
+
+    /// <summary>The gradient drag over <paramref name="targetKind"/>: the layer's pixels, or its mask in grey (D138).</summary>
+    public IGradientSession BeginGradient(
+        LayerId target,
+        Ops.Paint.GradientSpec spec,
+        GradientShape shape,
+        bool reverse,
+        bool dither,
+        float opacity,
+        PaintTargetKind targetKind
     )
     {
         ArgumentNullException.ThrowIfNull(spec);
-        return new GradientSession(this, target, spec, shape, reverse, dither, opacity);
+        return new GradientSession(this, target, spec, shape, reverse, dither, opacity, targetKind);
     }
 }

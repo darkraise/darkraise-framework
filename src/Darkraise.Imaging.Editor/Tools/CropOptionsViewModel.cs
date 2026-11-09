@@ -16,6 +16,9 @@ public enum AspectPreset
     FourFive,
     SixteenNine,
     Custom,
+
+    // Appended, not inserted: the preset is stored by name, and its position orders nothing.
+    ThreeTwo,
 }
 
 /// <summary>
@@ -65,24 +68,31 @@ public sealed class CropOptionsViewModel : ToolOptionsViewModel
         set => Set(ref _straightenMode, value);
     }
 
+    private bool _portrait;
+
+    /// <summary>Swap: the preset's ratio turned on its side.</summary>
+    public bool Portrait
+    {
+        get => _portrait;
+        set => Set(ref _portrait, value);
+    }
+
     /// <summary>
     /// The fixed width/height ratio for <paramref name="preset"/>, or null when there isn't one.
     /// Original returns null on purpose: this view-model has no idea what document is open, so it
     /// cannot know the document's own ratio. The crop tool controller resolves Original against the
     /// active document instead — do not "fix" this to guess at a ratio here.
     /// </summary>
-    public double? RatioFor(AspectPreset preset) =>
-        preset switch
-        {
-            AspectPreset.Original => null,
-            AspectPreset.Free => null,
-            AspectPreset.Square => 1.0,
-            AspectPreset.FourFive => 4.0 / 5.0,
-            AspectPreset.SixteenNine => 16.0 / 9.0,
-            AspectPreset.Custom when CustomWidth > 0 && CustomHeight > 0 => CustomWidth / CustomHeight,
-            AspectPreset.Custom => null,
-            _ => null,
-        };
+    public double? RatioFor(AspectPreset preset)
+    {
+        double? ratio =
+            preset == AspectPreset.Custom
+                ? CustomWidth > 0 && CustomHeight > 0
+                    ? CustomWidth / CustomHeight
+                    : null
+                : CropAspects.FixedRatio(preset);
+        return ratio is { } r && Portrait ? 1 / r : ratio;
+    }
 
     public override void Load(ToolOptionsSettings settings)
     {
@@ -93,6 +103,7 @@ public sealed class CropOptionsViewModel : ToolOptionsViewModel
         CustomHeight = saved.CustomHeight;
         DeleteCroppedPixels = saved.DeleteCroppedPixels;
         StraightenMode = saved.StraightenMode;
+        Portrait = saved.Portrait;
     }
 
     public override void Persist(IEditorSettingsStore prefs) =>
@@ -101,7 +112,7 @@ public sealed class CropOptionsViewModel : ToolOptionsViewModel
             {
                 ToolOptions = s.ToolOptions with
                 {
-                    Crop = new CropOptions(Preset, CustomWidth, CustomHeight, DeleteCroppedPixels, StraightenMode),
+                    Crop = new CropOptions(Preset, CustomWidth, CustomHeight, DeleteCroppedPixels, StraightenMode, Portrait),
                 },
             }
         );

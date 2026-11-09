@@ -246,6 +246,24 @@ public class Collapsible : Panel, IFrameTickable
 
     public string Title { get; set; } = "";
 
+    private bool _titleVisible = true;
+
+    /// <summary>
+    /// False leaves the header its band, chevron and toggle but draws no title, for a header whose actions already
+    /// name what it holds (a row of tabs). <see cref="Title"/> keeps its value.
+    /// </summary>
+    public bool TitleVisible
+    {
+        get => _titleVisible;
+        set
+        {
+            if (_titleVisible == value)
+                return;
+            _titleVisible = value;
+            Invalidate();
+        }
+    }
+
     /// <summary>
     /// Raised whenever <see cref="IsOpen"/> changes, with the new state. Fires on
     /// the logical state change (when toggled or set), not when the slide
@@ -495,20 +513,23 @@ public class Collapsible : Panel, IFrameTickable
             summaryLeft = PaintSummary(ctx, contentArea, headerY, headerHeight, titleX);
 
         bool caps = _headerStyle == CollapsibleHeaderStyle.Caps;
-        ctx.DrawText(
-            caps ? CapsTitle(Title) : Title,
-            Tokens.FontFamily,
-            caps ? Tokens.FontSizeSmall : Tokens.FontSizeMd,
-            fontStyle: 1,
-            caps ? Tokens.ForegroundMuted : Tokens.Foreground,
-            titleX,
-            headerY,
-            TitleWidth(contentArea, titleX, summaryLeft),
-            headerHeight,
-            hAlign: 0,
-            vAlign: 1,
-            trim: true
-        );
+        if (_titleVisible)
+        {
+            ctx.DrawText(
+                caps ? CapsTitle(Title) : Title,
+                Tokens.FontFamily,
+                caps ? Tokens.FontSizeSmall : Tokens.FontSizeMd,
+                fontStyle: 1,
+                caps ? Tokens.ForegroundMuted : Tokens.Foreground,
+                titleX,
+                headerY,
+                TitleWidth(contentArea, titleX, summaryLeft),
+                headerHeight,
+                hAlign: 0,
+                vAlign: 1,
+                trim: true
+            );
+        }
         float chevronY = headerY + (headerHeight - chevronSize) / 2f;
         IconPainter.Stroke(
             ctx,

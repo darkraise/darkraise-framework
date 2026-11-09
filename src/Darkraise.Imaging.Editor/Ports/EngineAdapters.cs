@@ -195,9 +195,19 @@ public sealed class DocumentSurface : IDocumentSurface, IDisposable
         SlicesChanged?.Invoke();
     }
 
-    public async Task<IDocumentDevelopPort> BeginDevelopAsync(CancellationToken ct = default)
+    public bool BaseLayerChangedSinceDevelop => _document.BaseLayerChangedSinceDevelop;
+
+    public Task<IDocumentDevelopPort> BeginDevelopAsync(CancellationToken ct = default) =>
+        OpenDevelopAsync(fromCurrent: false, ct);
+
+    public Task<IDocumentDevelopPort> BeginDevelopFromCurrentAsync(CancellationToken ct = default) =>
+        OpenDevelopAsync(fromCurrent: true, ct);
+
+    private async Task<IDocumentDevelopPort> OpenDevelopAsync(bool fromCurrent, CancellationToken ct)
     {
-        var session = await _document.BeginDevelopAsync(ct).ConfigureAwait(true);
+        var session = fromCurrent
+            ? await _document.BeginDevelopFromCurrentAsync(ct).ConfigureAwait(true)
+            : await _document.BeginDevelopAsync(ct).ConfigureAwait(true);
         // BeginDevelopAsync has already seeded/published DevelopState onto CurrentRevision by the time
         // it returns (Document.cs: PublishDevelop), so this reads the parameters the session actually
         // opened with — defaults on a first entry, or the last commit's on a re-entry — rather than
@@ -442,7 +452,20 @@ public sealed class DocumentDevelopPort(
         // held during a compare toggle never greys the "before" picture.
         if (CompareMode == DevelopCompareMode.Before)
             return;
-        await PostAsync(ValueOf(_latestParameters)).ConfigureAwait(true);
+        try
+        {
+            await PostAsync(ValueOf(_latestParameters)).ConfigureAwait(true);
+        }
+        catch (InvalidOperationException) when (mode == SharpeningPreview.None)
+        {
+            // Alt released after the document closed: there is no picture left to clear. ObjectDisposedException
+            // derives from this, as in RestorePreviewAsync. A commit cannot be what refused it, because CommitAsync
+            // drops the held mode first and the guard above returns. The catch also takes a develop fault raised
+            // while rendering the cleared picture; that leaves the mask on screen, but the next post of the same
+            // parameters raises the fault again where it is reported. Asking for a preview still faults, because
+            // that is a request the person made and can be told about.
+            return;
+        }
         _posted = true;
     }
 

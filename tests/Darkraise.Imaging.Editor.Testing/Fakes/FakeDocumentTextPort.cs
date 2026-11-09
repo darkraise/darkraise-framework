@@ -131,7 +131,14 @@ public sealed class FakeTextEditHandle : ITextEditHandle
 
     public void SetCaretFromPoint(PointD point, bool extend) => CaretPoints.Add((point, extend));
 
-    public void SelectAll() => SelectAlls++;
+    /// <summary>What <see cref="SelectedText"/> answers; Select All sets it to everything inserted.</summary>
+    public string SelectedText { get; set; } = string.Empty;
+
+    public void SelectAll()
+    {
+        SelectAlls++;
+        SelectedText = Inserted;
+    }
 
     public void SetLayerStyle(TextStyle style) => LayerStyles.Add(style);
 
@@ -139,10 +146,15 @@ public sealed class FakeTextEditHandle : ITextEditHandle
 
     public void SetBoxSize(SizeD size) => BoxSizes.Add(size);
 
+    /// <summary>When set, <see cref="CommitAsync"/> answers a refusal carrying this message.</summary>
+    public string? CommitRefusal { get; set; }
+
     public Task<CommandResult> CommitAsync(CancellationToken ct = default)
     {
         Commits++;
-        return Task.FromResult(CommandResult.Ok());
+        return Task.FromResult(
+            CommitRefusal is { } reason ? CommandResult.Fail(new CommandFailure("refused", reason)) : CommandResult.Ok()
+        );
     }
 
     public void Cancel() => Cancels++;

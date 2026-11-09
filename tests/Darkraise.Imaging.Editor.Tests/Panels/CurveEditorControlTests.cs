@@ -533,4 +533,41 @@ public sealed class CurveEditorControlAxisBarTests
         Assert.Equal([nearRed, nearBlack], output.Select(f => f.Color).ToList());
         Assert.Equal([nearBlack, nearRed], input.Select(f => f.Color).ToList());
     }
+
+    [Fact]
+    public void AnUnderlay_IsPaintedInTheMutedForeground_BeforeThePointCurve()
+    {
+        var control = new CurveEditorControl
+        {
+            Model = new CurvesEditorState(),
+            Width = 200,
+            Height = 200,
+            Underlay = x => x * x,
+        };
+        var ctx = new RecordingDrawingContext();
+
+        control.PaintForTest(ctx, new Rectangle(0, 0, 200, 200));
+
+        int underlay = ctx.Paths.FindIndex(p => !p.Filled && p.Thickness == 1.5f);
+        int curve = ctx.Paths.FindIndex(p => !p.Filled && p.Thickness == 2f);
+        Assert.True(underlay >= 0, "no underlay was painted");
+        Assert.Equal(ThemeManager.Current.ForegroundMuted, ctx.Paths[underlay].Color);
+        Assert.True(underlay < curve, "the underlay was painted over the point curve");
+    }
+
+    [Fact]
+    public void WithNoUnderlay_NoneIsPainted()
+    {
+        var control = new CurveEditorControl
+        {
+            Model = new CurvesEditorState(),
+            Width = 200,
+            Height = 200,
+        };
+        var ctx = new RecordingDrawingContext();
+
+        control.PaintForTest(ctx, new Rectangle(0, 0, 200, 200));
+
+        Assert.DoesNotContain(ctx.Paths, p => !p.Filled && p.Thickness == 1.5f);
+    }
 }

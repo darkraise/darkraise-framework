@@ -115,8 +115,9 @@ public sealed class ImageSizeViewModel : ObservableObject
     }
 
     /// <summary>
-    /// The user's consent to change pixels. Turning it off restores the original pixel dimensions, so
-    /// pixel edits made while it was on cannot survive into a resample-off apply.
+    /// The user's consent to change pixels. Turning it off restores the original pixel dimensions, so pixel edits
+    /// made while it was on cannot survive into a resample-off apply, and moves the PPI so the print size the dialog
+    /// showed is the one it keeps.
     /// </summary>
     public bool Resample
     {
@@ -127,12 +128,24 @@ public sealed class ImageSizeViewModel : ObservableObject
                 return;
             if (!value)
             {
+                double ppi = PpiKeepingShownWidth();
                 _pixelWidth = _originalWidth;
                 _pixelHeight = _originalHeight;
                 _aspect = (double)_originalWidth / _originalHeight;
+                _ppi = ppi;
                 RaiseAll();
             }
         }
+    }
+
+    // A PPI that lands within half a pixel of the original is the original: a resampled PPI edit rounds its pixels,
+    // and keeping the drift would leave a resolution command for an edit that changed nothing.
+    private double PpiKeepingShownWidth()
+    {
+        double shownInches = UnitMath.PixelsToUnit(_pixelWidth, MeasureUnit.Inches, _ppi);
+        if (ToPixels(UnitMath.UnitToPixels(shownInches, MeasureUnit.Inches, _originalPpi)) == _originalWidth)
+            return _originalPpi;
+        return _originalWidth / UnitMath.UnitToPixels(shownInches, MeasureUnit.Inches, 1.0);
     }
 
     public bool ConstrainProportions

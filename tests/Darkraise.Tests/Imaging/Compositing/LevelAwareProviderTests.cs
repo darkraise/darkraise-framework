@@ -15,14 +15,20 @@ public sealed class LevelAwareProviderTests
         public int LevelTileCalls;
         public bool AnswerLevels;
 
-        public bool RenderBaseTile(DocumentRevision revision, TileIndex tile, Span<byte> dst)
+        public bool RenderBaseTile(DocumentRevision revision, TileIndex tile, Span<byte> dst, CancellationToken ct = default)
         {
             BaseTileCalls++;
             dst.Fill(0x11);
             return true;
         }
 
-        public bool TryRenderLevelTile(DocumentRevision revision, int level, TileIndex tile, Span<byte> dst)
+        public bool TryRenderLevelTile(
+            DocumentRevision revision,
+            int level,
+            TileIndex tile,
+            Span<byte> dst,
+            CancellationToken ct = default
+        )
         {
             LevelTileCalls++;
             if (!AnswerLevels)

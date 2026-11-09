@@ -1,3 +1,4 @@
+using System.Runtime.Intrinsics;
 using Darkraise.Imaging.Color;
 
 namespace Darkraise.Imaging.Develop;
@@ -39,6 +40,64 @@ internal static class DehazeOp
         r = Math.Max(0f, r);
         g = Math.Max(0f, g);
         b = Math.Max(0f, b);
+    }
+
+    /// <summary><see cref="Apply"/> for <paramref name="count"/> pixels from <paramref name="start"/>, with
+    /// <c>a[k]</c> and <c>b0[k]</c> belonging to pixel <c>start + k</c>.</summary>
+    internal static void ApplyRow(
+        float[] r,
+        float[] g,
+        float[] b,
+        int start,
+        int count,
+        float[] a,
+        float[] b0,
+        (float R, float G, float B) haze,
+        bool positive,
+        bool vectorize
+    )
+    {
+        int k = 0;
+        if (vectorize)
+        {
+            var wr = Vector256.Create(WorkingLuma.R);
+            var wg = Vector256.Create(WorkingLuma.G);
+            var wb = Vector256.Create(WorkingLuma.B);
+            var zero = Vector256<float>.Zero;
+            var one = Vector256.Create(1f);
+            var floor = Vector256.Create(MinTransmission);
+            var hr = Vector256.Create(haze.R);
+            var hg = Vector256.Create(haze.G);
+            var hb = Vector256.Create(haze.B);
+            for (; k + ColorRows.Lanes <= count; k += ColorRows.Lanes)
+            {
+                int i = start + k;
+                var pr = ColorRows.Load(r, i);
+                var pg = ColorRows.Load(g, i);
+                var pb = ColorRows.Load(b, i);
+                var guide = ColorRows.Encode(wr * pr + wg * pg + wb * pb);
+                var t = ColorRows.Clamp(ColorRows.Load(a, k) * guide + ColorRows.Load(b0, k), zero, one);
+                if (positive)
+                {
+                    var d = one / ColorRows.Max(t, floor);
+                    pr = (pr - hr) * d + hr;
+                    pg = (pg - hg) * d + hg;
+                    pb = (pb - hb) * d + hb;
+                }
+                else
+                {
+                    var inverse = one - t;
+                    pr = pr * t + hr * inverse;
+                    pg = pg * t + hg * inverse;
+                    pb = pb * t + hb * inverse;
+                }
+                ColorRows.Store(ColorRows.Max(zero, pr), r, i);
+                ColorRows.Store(ColorRows.Max(zero, pg), g, i);
+                ColorRows.Store(ColorRows.Max(zero, pb), b, i);
+            }
+        }
+        for (; k < count; k++)
+            Apply(ref r[start + k], ref g[start + k], ref b[start + k], a[k], b0[k], haze, positive);
     }
 }
 

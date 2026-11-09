@@ -165,6 +165,15 @@ public static class EditorMenus
             Bound("Reselect", CommandId.ReselectLast),
             Bound("Inverse", CommandId.InvertSelection),
             separator,
+            Menu(
+                "Modify",
+                Bound("Feather…", CommandId.FeatherSelection),
+                Bound("Expand…", CommandId.ExpandSelection),
+                Bound("Contract…", CommandId.ContractSelection),
+                Bound("Border…", CommandId.BorderSelection),
+                Bound("Smooth…", CommandId.SmoothSelection)
+            ),
+            separator,
             Bound("Edit in Quick Mask Mode", CommandId.ToolQuickMask)
         );
 

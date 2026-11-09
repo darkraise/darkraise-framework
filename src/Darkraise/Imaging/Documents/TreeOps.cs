@@ -27,6 +27,17 @@ public static partial class TreeOps
         return Replace(root, parent.Id, parent.WithChildren(parent.Children.Insert(pos, node)));
     }
 
+    internal static LayerNode? Find(LayerNode node, LayerId id)
+    {
+        if (node.Id == id)
+            return node;
+        if (node is GroupLayer group)
+            foreach (var child in group.Children)
+                if (Find(child, id) is { } found)
+                    return found;
+        return null;
+    }
+
     public static GroupLayer Replace(GroupLayer root, LayerId id, LayerNode replacement) =>
         (GroupLayer)ReplaceNode(root, id, replacement);
 

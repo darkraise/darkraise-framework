@@ -1008,8 +1008,12 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         tool.HandleChar(c);
     }
 
+    /// <summary>Raised for every key that comes up while the canvas has focus, before the canvas handles it.</summary>
+    public event Action<int>? KeyReleased;
+
     internal void HandleKeyUp(int keyCode)
     {
+        KeyReleased?.Invoke(keyCode);
         RefreshHeldModifiers();
         if (keyCode == TabKeyCode)
             _tabHeld = false;
