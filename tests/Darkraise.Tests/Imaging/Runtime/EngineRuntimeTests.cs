@@ -4,6 +4,8 @@ using Xunit;
 
 namespace Darkraise.Imaging.Tests.Runtime;
 
+// A scratch spill here hits the process-wide fault hook that other classes in this collection arm.
+[Collection("VerificationHooks")]
 public sealed class EngineRuntimeTests
 {
     [Fact]
