@@ -50,6 +50,7 @@ public sealed class ScmlRecord
             reason =
                 record is null ? Invalid
                 : record.Version != 1 ? $"version {record.Version.ToString(CultureInfo.InvariantCulture)} is not supported"
+                : HasNullElement(record) ? Invalid
                 : null;
         }
         catch (Exception ex) when (ex is JsonException or NotSupportedException)
@@ -60,6 +61,14 @@ public sealed class ScmlRecord
         warning = reason is null ? null : $"could not be read: {reason}. Restore mode is unavailable.";
         return reason is null ? record : null;
     }
+
+    // RespectNullableAnnotations checks properties only, never the elements of a list or the values of a dictionary.
+    private static bool HasNullElement(ScmlRecord record) =>
+        record.Symbols.Any(s => s is null || s.Frames.Any(f => f is null))
+        || record.Entities.Any(e =>
+            e is null || e.Animations.Any(a => a is null || a.Timelines.Any(t => t is null) || a.Frames.Any(f => f is null))
+        )
+        || record.FrameHashes.Values.Any(v => v is null);
 
     // The whole record, or null once it passes MaxBytes; the declared length of a stream is not trusted.
     private static MemoryStream? ReadBounded(Stream input)

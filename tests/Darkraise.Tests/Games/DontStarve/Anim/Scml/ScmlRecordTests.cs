@@ -259,6 +259,66 @@ public sealed class ScmlRecordTests
         Assert.Equal("could not be read: version 2 is not supported. Restore mode is unavailable.", versionWarning);
     }
 
+    private const string InvalidRecordWarning = "could not be read: it is not a valid record. Restore mode is unavailable.";
+
+    private static ScmlRecord? ReadJson(string json, out string? warning) =>
+        ScmlRecord.TryRead(new MemoryStream(Encoding.UTF8.GetBytes(json)), out warning);
+
+    [Theory]
+    [InlineData("""{"Version":1,"Symbols":[null]}""")]
+    [InlineData("""{"Version":1,"Symbols":[{"Hash":1},null]}""")]
+    [InlineData("""{"Version":1,"Entities":[null]}""")]
+    [InlineData("""{"Version":1,"Symbols":[{"Frames":[null]}]}""")]
+    [InlineData("""{"Version":1,"Entities":[{"Animations":[null]}]}""")]
+    [InlineData("""{"Version":1,"Entities":[{"Animations":[{"Timelines":[null]}]}]}""")]
+    [InlineData("""{"Version":1,"Entities":[{"Animations":[{"Frames":[null]}]}]}""")]
+    [InlineData("""{"Version":1,"FrameHashes":{"a.png":null}}""")]
+    public void TryRead_RejectsANullElementAsAnInvalidRecord(string json)
+    {
+        var read = ReadJson(json, out string? warning);
+
+        Assert.Null(read);
+        Assert.Equal(InvalidRecordWarning, warning);
+    }
+
+    // The serializer already rejects a null where the type forbids one; this pins that, so the walk above stays the
+    // only thing standing between a null element and a caller.
+    [Theory]
+    [InlineData("""{"Version":1,"Symbols":null}""")]
+    [InlineData("""{"Version":1,"Entities":null}""")]
+    [InlineData("""{"Version":1,"FrameHashes":null}""")]
+    [InlineData("""{"Version":1,"Symbols":[{"Frames":null}]}""")]
+    [InlineData("""{"Version":1,"Entities":[{"Animations":null}]}""")]
+    [InlineData("""{"Version":1,"Entities":[{"Animations":[{"Name":null}]}]}""")]
+    [InlineData("""{"Version":1,"Entities":[{"Animations":[{"Fingerprint":null}]}]}""")]
+    [InlineData("""{"Version":1,"Entities":[{"Animations":[{"Timelines":null}]}]}""")]
+    [InlineData("""{"Version":1,"Entities":[{"Animations":[{"Frames":null}]}]}""")]
+    [InlineData("""{"Version":1,"Entities":[{"Animations":[{"Frames":[{"Events":null}]}]}]}""")]
+    public void TryRead_AlreadyRejectsANullWhereTheTypeForbidsOne(string json)
+    {
+        var read = ReadJson(json, out string? warning);
+
+        Assert.Null(read);
+        Assert.Equal(InvalidRecordWarning, warning);
+    }
+
+    [Fact]
+    public void TryRead_KeepsARecordWhoseNullableNamesAreNull()
+    {
+        const string Json = """
+            {"Version":1,
+             "Symbols":[{"Name":null,"Frames":[]}],
+             "Entities":[{"Name":null,"Animations":[{"BankName":null,"Timelines":[{"LayerName":null,"SymbolName":null}]}]}]}
+            """;
+
+        var read = ReadJson(Json, out string? warning);
+
+        Assert.NotNull(read);
+        Assert.Null(warning);
+        Assert.Single(read!.Symbols);
+        Assert.Single(read.Entities[0].Animations[0].Timelines);
+    }
+
     [Fact]
     public void FileNameFor_IsTheStemWithTheRecordExtension()
     {
