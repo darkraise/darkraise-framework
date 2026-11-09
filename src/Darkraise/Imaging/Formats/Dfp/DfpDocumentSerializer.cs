@@ -746,8 +746,13 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
     {
         var kept = ImmutableArray.CreateBuilder<Slice>();
         var keptIds = new HashSet<uint>();
-        foreach (var s in slices ?? [])
+        foreach (DfpSliceDto? s in slices ?? [])
         {
+            if (s is null)
+            {
+                warn(new ImportWarning(ImportWarningKind.SliceDropped, "An empty slice entry was dropped."));
+                continue;
+            }
             string? reason =
                 s.Name is null ? "it has no name"
                 : s.Width < 0 || s.Height < 0 ? "its size is negative"

@@ -108,6 +108,7 @@ public sealed class DfpSliceManifestTests
                 Slices =
                 [
                     new DfpSliceDto(1, "keep", 0, 0, 8, 8),
+                    null!,
                     new DfpSliceDto(2, null!, 0, 0, 8, 8),
                     new DfpSliceDto(3, "negative-width", 0, 0, -1, 8),
                     new DfpSliceDto(4, "negative-height", 0, 0, 8, -1),
@@ -142,6 +143,7 @@ public sealed class DfpSliceManifestTests
                 Assert.Equal(
                     new[]
                     {
+                        "An empty slice entry was dropped.",
                         "Slice 2 was dropped: it has no name.",
                         "Slice 3 \"negative-width\" was dropped: its size is negative.",
                         "Slice 4 \"negative-height\" was dropped: its size is negative.",
