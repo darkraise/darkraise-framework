@@ -94,4 +94,73 @@ public sealed class DfpSliceManifestTests
             revision.Release();
         }
     }
+
+    [Fact]
+    public void FromManifest_DropsInvalidSlicesWithOneWarningEach_AndKeepsTheRest()
+    {
+        var (store, revision) = TestDocs.TwoLayerRgb8(px: 512);
+        try
+        {
+            var collector = new SurfaceCollector();
+            var manifest = new DfpDocumentSerializer().ToManifest(revision, collector);
+            var damaged = manifest with
+            {
+                Slices =
+                [
+                    new DfpSliceDto(1, "keep", 0, 0, 8, 8),
+                    new DfpSliceDto(2, null!, 0, 0, 8, 8),
+                    new DfpSliceDto(3, "negative-width", 0, 0, -1, 8),
+                    new DfpSliceDto(4, "negative-height", 0, 0, 8, -1),
+                    new DfpSliceDto(5, "overflow-x", int.MaxValue - 3, 0, 8, 8),
+                    new DfpSliceDto(6, "overflow-y", 0, int.MaxValue, 8, 1),
+                    new DfpSliceDto(7, "zero", 4, 4, 0, 0),
+                    new DfpSliceDto(1, "repeat", 20, 20, 2, 2),
+                    new DfpSliceDto(8, "fits-exactly", int.MaxValue - 8, 0, 8, 8),
+                    new DfpSliceDto(9, "bad-first", 0, 0, -1, 1),
+                    new DfpSliceDto(9, "good-second", 1, 1, 2, 2),
+                    new DfpSliceDto(10, "outside", -50, -50, 8, 8),
+                ],
+            };
+            var warnings = new List<ImportWarning>();
+            using var resolver = new InMemoryTileResolver(damaged.TileMap, collector, store);
+
+            var rebuilt = new DfpDocumentSerializer().FromManifest(damaged, resolver, warnings.Add, out _);
+            try
+            {
+                Assert.Equal(
+                    new[]
+                    {
+                        new Slice(new SliceId(1), "keep", new RectI(0, 0, 8, 8)),
+                        new Slice(new SliceId(7), "zero", new RectI(4, 4, 0, 0)),
+                        new Slice(new SliceId(8), "fits-exactly", new RectI(int.MaxValue - 8, 0, 8, 8)),
+                        new Slice(new SliceId(9), "good-second", new RectI(1, 1, 2, 2)),
+                        new Slice(new SliceId(10), "outside", new RectI(-50, -50, 8, 8)),
+                    },
+                    rebuilt.Slices.ToArray()
+                );
+                Assert.All(warnings, w => Assert.Equal(ImportWarningKind.SliceDropped, w.Kind));
+                Assert.Equal(
+                    new[]
+                    {
+                        "Slice 2 was dropped: it has no name.",
+                        "Slice 3 \"negative-width\" was dropped: its size is negative.",
+                        "Slice 4 \"negative-height\" was dropped: its size is negative.",
+                        "Slice 5 \"overflow-x\" was dropped: it reaches past the largest coordinate.",
+                        "Slice 6 \"overflow-y\" was dropped: it reaches past the largest coordinate.",
+                        "Slice 1 \"repeat\" was dropped: its id repeats an earlier slice.",
+                        "Slice 9 \"bad-first\" was dropped: its size is negative.",
+                    },
+                    warnings.Select(w => w.Message).ToArray()
+                );
+            }
+            finally
+            {
+                rebuilt.Release();
+            }
+        }
+        finally
+        {
+            revision.Release();
+        }
+    }
 }

@@ -705,9 +705,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
         foreach (var g in manifest.Guides)
             guides.Add(new Guide(new GuideId(g.Id), Enum.Parse<GuideOrientation>(g.Orientation), g.Position));
 
-        var slices = (manifest.Slices ?? [])
-            .Select(s => new Slice(new SliceId(s.Id), s.Name, new RectI(s.X, s.Y, s.Width, s.Height)))
-            .ToImmutableArray();
+        var slices = ReadSlices(manifest.Slices, warn);
 
         var develop = ReadDevelop(
             manifest,
@@ -742,6 +740,31 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
             contentVersion: 0,
             slices: slices
         );
+    }
+
+    private static ImmutableArray<Slice> ReadSlices(DfpSliceDto[]? slices, Action<ImportWarning> warn)
+    {
+        var kept = ImmutableArray.CreateBuilder<Slice>();
+        var keptIds = new HashSet<uint>();
+        foreach (var s in slices ?? [])
+        {
+            string? reason =
+                s.Name is null ? "it has no name"
+                : s.Width < 0 || s.Height < 0 ? "its size is negative"
+                : (long)s.X + s.Width > int.MaxValue || (long)s.Y + s.Height > int.MaxValue
+                    ? "it reaches past the largest coordinate"
+                : keptIds.Contains(s.Id) ? "its id repeats an earlier slice"
+                : null;
+            if (reason is null)
+            {
+                keptIds.Add(s.Id);
+                kept.Add(new Slice(new SliceId(s.Id), s.Name!, new RectI(s.X, s.Y, s.Width, s.Height)));
+                continue;
+            }
+            string slice = s.Name is null ? $"Slice {s.Id}" : $"Slice {s.Id} \"{s.Name}\"";
+            warn(new ImportWarning(ImportWarningKind.SliceDropped, $"{slice} was dropped: {reason}."));
+        }
+        return kept.ToImmutable();
     }
 
     // The develop section, read back (doc 15 §3.7). Everything that can go wrong here is a WARNING and
