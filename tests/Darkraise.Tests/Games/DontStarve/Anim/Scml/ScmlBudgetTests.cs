@@ -4,6 +4,15 @@ using System.Diagnostics;
 using Darkraise.Games.DontStarve.Anim.Scml;
 using Xunit;
 
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class ScmlBudgetCollectionDefinition
+{
+    public const string Name = "ScmlBudget";
+}
+
+// Runs with nothing beside it: inside the parallel suite the import read 7159 ms against a limit measured on an idle
+// machine, which measures the load rather than the code.
+[Collection(ScmlBudgetCollectionDefinition.Name)]
 public sealed class ScmlBudgetTests
 {
     // The limit Step 3 sets: the slower of two measured runs of the import alone, times 1.25.
