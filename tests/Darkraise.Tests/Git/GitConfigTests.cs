@@ -91,6 +91,7 @@ public sealed class GitConfigTests : IDisposable
     [InlineData("0m", false)]
     [InlineData("2G", true)]
     [InlineData("1x", null)]
+    [InlineData("9223372036854775807g", null)]
     public void GetBool_reads_gits_boolean_spellings(string value, bool? expected)
     {
         var snapshot = new GitConfigSnapshot([new GitConfigEntry("core.flag", value, GitConfigScope.Local, null)]);

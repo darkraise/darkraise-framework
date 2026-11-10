@@ -58,10 +58,25 @@ public sealed class GitConfigSnapshot
             || value.Equals("on", StringComparison.OrdinalIgnoreCase)
         )
             return true;
-        var digits = char.ToLowerInvariant(value[^1]) is 'k' or 'm' or 'g' ? value[..^1] : value;
-        return long.TryParse(digits, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number)
-            ? number != 0
-            : null;
+        var factor = char.ToLowerInvariant(value[^1]) switch
+        {
+            'k' => 1L << 10,
+            'm' => 1L << 20,
+            'g' => 1L << 30,
+            _ => 1L,
+        };
+        var digits = factor == 1 ? value : value[..^1];
+        if (!long.TryParse(digits, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number))
+            return null;
+        try
+        {
+            // git rejects a scaled value it cannot represent, so a nonzero product that overflows is not a boolean.
+            return checked(number * factor) != 0;
+        }
+        catch (OverflowException)
+        {
+            return null;
+        }
     }
 
     // Section and name are case-insensitive, the subsection between them is not.
