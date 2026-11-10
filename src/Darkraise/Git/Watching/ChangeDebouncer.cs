@@ -9,7 +9,8 @@ namespace Darkraise.Git.Watching;
 // Two locks: _gate guards the pending state and is held only briefly, so Add never waits for a report;
 // _dispatch is held for a whole report and by Suppress and Dispose, so neither returns while a report is
 // running and no report starts after either has returned. A report handler therefore must not block on a
-// thread that is calling Suppress or Dispose.
+// thread that is calling Suppress or Dispose. The report callback must not throw either, because it runs on a
+// timer thread; RepositoryWatcher.Raise is where handler exceptions are caught.
 internal sealed class ChangeDebouncer : IDisposable
 {
     internal const int MaxDelayFactor = 10;

@@ -50,6 +50,9 @@ public sealed class AskpassProtocolTests
         CredentialPromptKind.Confirmation
     )]
     [InlineData("Allow this?", CredentialPromptKind.Other)]
+    // Not printed by any tool: a URL naming a passphrase, and a lower-case PIN prompt.
+    [InlineData("Password for 'https://h/passphrase': ", CredentialPromptKind.Password)]
+    [InlineData("Enter pin for token: ", CredentialPromptKind.Passphrase)]
     public void Prompts_are_classified(string text, CredentialPromptKind expected)
     {
         Assert.Equal(expected, AskpassProtocol.Classify(text));

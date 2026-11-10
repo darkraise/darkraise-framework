@@ -288,8 +288,29 @@ public sealed class GitUndoTests : IDisposable
             GitUndo.Arguments(Entry(UndoKind.Rebase, "refs/heads/main", sha), detached)
         );
         Assert.Throws<ArgumentException>(() => GitUndo.Arguments(Entry(UndoKind.Reset, "refs/tags/v1", sha), onMain));
+        Assert.Throws<ArgumentException>(() => GitUndo.Arguments(Entry(UndoKind.Reset, "refs/heads/", sha), onMain));
         foreach (var kind in new[] { UndoKind.BranchDelete, UndoKind.Discard, UndoKind.StashDrop })
             Assert.Throws<ArgumentException>(() => GitUndo.Arguments(Entry(kind, "refs/heads/main", sha), onMain));
+    }
+
+    [Fact]
+    public async Task An_unborn_head_is_named_as_having_nothing_to_undo()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        var layout = await LayoutAsync(repository);
+        var entry = new UndoEntry(
+            UndoKind.Checkout,
+            "checkout: x",
+            "HEAD",
+            new string('a', 40),
+            new string('b', 40),
+            DateTimeOffset.UnixEpoch
+        );
+
+        var result = await GitUndo.UndoAsync(_environment.Runner, layout, entry);
+
+        Assert.False(result.Success);
+        Assert.Equal("HEAD is unborn; there is nothing to undo.", result.Run.StandardError);
     }
 
     public void Dispose() => _environment.Dispose();

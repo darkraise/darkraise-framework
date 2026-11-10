@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Darkraise.Git.Layout;
@@ -44,6 +45,7 @@ public sealed class GpgFactAttribute : FactAttribute
 public sealed class GitSigningGpgTests : IDisposable
 {
     private const string Isolated = "GNUPGHOME=\"$HOME/.gnupg\" ";
+    private static readonly TimeSpan AgentExitLimit = TimeSpan.FromSeconds(5);
 
     private readonly GitTestEnvironment _environment = new();
 
@@ -85,11 +87,24 @@ public sealed class GitSigningGpgTests : IDisposable
         try
         {
             GpgAsync(_environment.Root, "gpgconf --kill all").GetAwaiter().GetResult();
+            WaitForAgentToExit();
         }
         catch (InvalidOperationException)
         {
-            // No gpg on this machine, so no agent either.
+            // The command failed, which includes gpg being absent; either way there is no agent left to wait for.
         }
-        _environment.Dispose();
+        finally
+        {
+            _environment.Dispose();
+        }
+    }
+
+    // The agent may still hold its socket when gpgconf --kill returns, and a held socket blocks the delete.
+    private void WaitForAgentToExit()
+    {
+        var socket = Path.Combine(_environment.Home, ".gnupg", "S.gpg-agent");
+        var deadline = Stopwatch.StartNew();
+        while (File.Exists(socket) && deadline.Elapsed < AgentExitLimit)
+            Thread.Sleep(50);
     }
 }

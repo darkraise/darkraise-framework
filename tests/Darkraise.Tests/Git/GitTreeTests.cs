@@ -179,5 +179,22 @@ public sealed class GitTreeTests : IDisposable
         );
     }
 
+    [Fact]
+    public async Task A_folder_name_starting_with_a_colon_is_not_read_as_pathspec_magic()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        var blob = await _environment.GitAsync(repository, "hash-object", "-w", "--stdin", "--path=x");
+        // Without this, git on Windows refuses a colon in a path as a possible NTFS stream name.
+        await _environment.GitAsync(repository, "config", "core.protectNTFS", "false");
+        await _environment.GitAsync(repository, "update-index", "--add", "--cacheinfo", $"100644,{blob},:sub/f.txt");
+        await _environment.GitAsync(repository, "update-index", "--add", "--cacheinfo", $"100644,{blob},sub/g.txt");
+        await _environment.GitAsync(repository, "commit", "-q", "-m", "colon");
+        var layout = await LayoutAsync(repository);
+
+        var entries = await GitTree.ListAsync(_environment.Runner, layout, "HEAD", ":sub");
+
+        Assert.Equal(new[] { ":sub/f.txt" }, entries.Select(entry => entry.Path));
+    }
+
     public void Dispose() => _environment.Dispose();
 }

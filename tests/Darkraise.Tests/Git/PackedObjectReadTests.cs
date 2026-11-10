@@ -79,7 +79,7 @@ public sealed class PackedObjectReadTests : IDisposable
     }
 
     [Fact]
-    public async Task Above_the_sorted_offsets_limit_a_pack_with_a_reverse_index_still_reads_runs()
+    public async Task Above_the_sorted_offsets_limit_the_first_batch_skips_the_reverse_index_and_a_later_batch_uses_it()
     {
         var repository = await ObjectFixtures.CreateEditedFileRepositoryAsync(_environment, "repo", revisions: 40);
         await _environment.GitAsync(
@@ -98,19 +98,56 @@ public sealed class PackedObjectReadTests : IDisposable
         using var many = (await OpenAsync(repository)).OpenSession();
         many.SortedOffsetsLimit = 1;
 
-        var objects = many.TryReadMany(shas);
-
-        for (var i = 0; i < shas.Length; i++)
-        {
-            Assert.True(single.TryRead(shas[i], out var expected));
-            var actual = Assert.IsType<GitObject>(objects[i]);
-            Assert.Equal(expected.Type, actual.Type);
-            Assert.True(expected.Content.Span.SequenceEqual(actual.Content.Span));
-        }
+        var firstBatch = many.TryReadMany(shas);
         var index = Assert.Single(many.Packs).Index;
+
+        Assert.False(index.IsReverseIndexLoaded);
+        Assert.False(many.HasReadRunForTest);
+        AssertSameObjects(firstBatch);
+
+        var secondBatch = many.TryReadMany(shas);
+
+        Assert.True(index.IsReverseIndexLoaded);
         Assert.True(index.HasReverseIndex);
         Assert.False(index.HasSortedOffsetsForTest);
         Assert.True(many.HasReadRunForTest);
+        AssertSameObjects(secondBatch);
+
+        void AssertSameObjects(GitObject?[] objects)
+        {
+            for (var i = 0; i < shas.Length; i++)
+            {
+                Assert.True(single.TryRead(shas[i], out var expected));
+                var actual = Assert.IsType<GitObject>(objects[i]);
+                Assert.Equal(expected.Type, actual.Type);
+                Assert.True(expected.Content.Span.SequenceEqual(actual.Content.Span));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_last_entry_has_no_end_when_the_data_ends_before_it(bool withReverseIndex)
+    {
+        var repository = await ObjectFixtures.CreateEditedFileRepositoryAsync(_environment, "repo", revisions: 4);
+        await _environment.GitAsync(
+            repository,
+            "-c",
+            $"pack.writeReverseIndex={(withReverseIndex ? "true" : "false")}",
+            "repack",
+            "-adfq"
+        );
+        using var session = (await OpenAsync(repository)).OpenSession();
+        var listing = await _environment.GitAsync(repository, "cat-file", "--batch-all-objects", "--batch-check=%(objectname)");
+        session.TryReadMany(listing.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+        var index = Assert.Single(session.Packs).Index;
+        Assert.Equal(withReverseIndex, index.HasReverseIndex);
+        var last = Enumerable.Range(0, index.Count).Max(index.OffsetAt);
+
+        Assert.False(index.TryGetEntryEnd(last, last, out _));
+        Assert.True(index.TryGetEntryEnd(last, last + 1, out var end));
+        Assert.Equal(last + 1, end);
     }
 
     [Fact]

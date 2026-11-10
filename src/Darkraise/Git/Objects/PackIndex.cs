@@ -17,6 +17,7 @@ internal sealed class PackIndex
     private readonly int _largeOffsetCount;
     private long[]? _sortedOffsets;
     private readonly Lazy<PackReverseIndex?> _reverseIndex;
+    private volatile bool _reverseIndexRequested;
 
     private PackIndex(byte[] data, int count, int largeOffsetCount, string? reverseIndexPath)
     {
@@ -35,6 +36,13 @@ internal sealed class PackIndex
 
     // True when git's .rev file for this pack exists and is valid; it is read on first use.
     public bool HasReverseIndex => _reverseIndex.Value is not null;
+
+    internal bool IsReverseIndexLoaded => _reverseIndex.IsValueCreated;
+
+    // An ObjectDatabase shares one index across sessions, so a request from one session's batch serves them all.
+    internal bool ReverseIndexRequested => _reverseIndexRequested;
+
+    internal void RequestReverseIndex() => _reverseIndexRequested = true;
 
     internal bool HasSortedOffsetsForTest => _sortedOffsets is not null;
 
@@ -148,9 +156,9 @@ internal sealed class PackIndex
     }
 
     // The offset after the entry at offset: the next entry's, or dataEnd for the last. False when offset is not an
-    // entry this index lists. With git's .rev file the next entry is a binary search over pack order away; without
-    // one the sorted offsets are built once and published atomically, because an ObjectDatabase shares one index
-    // across sessions.
+    // entry this index lists, or when that end is not past offset. With git's .rev file the next entry is a binary
+    // search over pack order away; without one the sorted offsets are built once and published atomically, because an
+    // ObjectDatabase shares one index across sessions.
     public bool TryGetEntryEnd(long offset, long dataEnd, out long end)
     {
         if (_reverseIndex.Value is { } reverse)
@@ -172,8 +180,7 @@ internal sealed class PackIndex
             end = 0;
             return false;
         }
-        end = position + 1 < sorted.Length ? sorted[position + 1] : dataEnd;
-        return true;
+        return IsEntryEnd(position + 1 < sorted.Length ? sorted[position + 1] : dataEnd, offset, out end);
     }
 
     private bool TryGetEntryEnd(PackReverseIndex reverse, long offset, long dataEnd, out long end)
@@ -185,10 +192,7 @@ internal sealed class PackIndex
             var middle = (low + high) >>> 1;
             var found = OffsetAt(reverse.Position(middle));
             if (found == offset)
-            {
-                end = middle + 1 < Count ? OffsetAt(reverse.Position(middle + 1)) : dataEnd;
-                return true;
-            }
+                return IsEntryEnd(middle + 1 < Count ? OffsetAt(reverse.Position(middle + 1)) : dataEnd, offset, out end);
             if (found < offset)
                 low = middle + 1;
             else
@@ -197,6 +201,12 @@ internal sealed class PackIndex
 
         end = 0;
         return false;
+    }
+
+    private static bool IsEntryEnd(long candidate, long offset, out long end)
+    {
+        end = candidate > offset ? candidate : 0;
+        return candidate > offset;
     }
 
     public ReadOnlySpan<byte> Name(int index) => _data.AsSpan(NamesOffset + index * ObjectId.Length, ObjectId.Length);

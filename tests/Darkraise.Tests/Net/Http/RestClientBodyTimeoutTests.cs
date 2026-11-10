@@ -10,6 +10,10 @@ namespace Darkraise.Tests.Net.Http;
 
 public sealed class RestClientBodyTimeoutTests
 {
+    // On the real clock this bounds only connecting and the response headers, so it is generous; a test
+    // times out a body read by advancing its manual clock past it once the body has started.
+    private static readonly TimeSpan ClientTimeout = TimeSpan.FromSeconds(10);
+
     [Theory]
     [InlineData("Execute", false)]
     [InlineData("Execute", true)]
@@ -96,17 +100,23 @@ public sealed class RestClientBodyTimeoutTests
     public async Task StreamingBody_SynchronousReadObservesDeadline(string operation)
     {
         await using var server = new LocalServer(stallBody: true, "chunked");
-        using var client = new RestClient(new RestClientOptions { Timeout = TimeSpan.FromMilliseconds(250) });
+        var clock = new ManualClock();
+        using var client = new RestClient(new RestClientOptions { Timeout = ClientTimeout }, clock);
+        var firstByteRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var read = Task.Run(async () =>
         {
             await using var response =
                 operation == "OpenResponse" ? await client.OpenResponseAsync(client.Get(server.Url).Build()) : null;
             await using var stream = response?.Content ?? await client.DownloadStreamAsync(client.Get(server.Url).Build());
             Assert.Equal((int)'x', stream.ReadByte());
+            firstByteRead.SetResult();
             Assert.ThrowsAny<OperationCanceledException>(() => stream.ReadByte());
         });
         try
         {
+            await Task.WhenAny(firstByteRead.Task, read).WaitAsync(TimeSpan.FromSeconds(3));
+            if (firstByteRead.Task.IsCompleted)
+                await clock.AdvanceWhenArmedAsync(ClientTimeout);
             await read.WaitAsync(TimeSpan.FromSeconds(3));
         }
         finally
@@ -121,10 +131,11 @@ public sealed class RestClientBodyTimeoutTests
     public async Task StreamingBody_ExplicitDeadlineRunsWhileConsumerIsIdle()
     {
         await using var server = new LocalServer(stallBody: true);
-        using var client = new RestClient(new RestClientOptions { Timeout = TimeSpan.FromSeconds(10) });
+        var clock = new ManualClock();
+        using var client = new RestClient(new RestClientOptions { Timeout = TimeSpan.FromSeconds(10) }, clock);
         var request = client.Get(server.Url).WithTimeout(TimeSpan.FromMilliseconds(250)).Build();
         await using var response = await client.OpenResponseAsync(request).WaitAsync(TimeSpan.FromSeconds(3));
-        await Task.Delay(500);
+        clock.Advance(TimeSpan.FromMilliseconds(250));
         var read = response.Content.ReadAsync(new byte[1], 0, 1);
         try
         {
@@ -216,12 +227,14 @@ public sealed class RestClientBodyTimeoutTests
     public async Task StreamingBody_TimeoutAfterPartialConsumptionDoesNotRetry(string operation)
     {
         await using var server = new LocalServer(stallBody: true, "chunked");
+        var clock = new ManualClock();
         using var client = new RestClient(
             new RestClientOptions
             {
-                Timeout = TimeSpan.FromMilliseconds(250),
+                Timeout = ClientTimeout,
                 Retry = new RetryOptions { MaxRetries = 2, BaseDelay = TimeSpan.Zero },
-            }
+            },
+            clock
         );
         async Task ReadAsync()
         {
@@ -231,7 +244,9 @@ public sealed class RestClientBodyTimeoutTests
             var first = new byte[1];
             Assert.Equal(1, await stream.ReadAsync(first));
             Assert.Equal((byte)'x', first[0]);
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => stream.CopyToAsync(Stream.Null));
+            var rest = stream.CopyToAsync(Stream.Null);
+            await clock.AdvanceWhenArmedAsync(ClientTimeout);
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => rest);
         }
         var read = ReadAsync();
         try
@@ -277,15 +292,17 @@ public sealed class RestClientBodyTimeoutTests
     [InlineData("DownloadStream")]
     public async Task StreamingBody_ExplicitDeadlineIncludesTimeSpentWaitingForHeaders(string operation)
     {
-        await using var server = new LocalServer(stallBody: true, "delayed-headers");
-        using var client = new RestClient(new RestClientOptions { Timeout = TimeSpan.FromSeconds(10) });
-        var elapsed = Stopwatch.StartNew();
+        var clock = new ManualClock();
+        await using var server = new LocalServer(stallBody: true, "delayed-headers", clock);
+        using var client = new RestClient(new RestClientOptions { Timeout = TimeSpan.FromSeconds(10) }, clock);
         var read = ReadResponseAsync(client, client.Get(server.Url).WithTimeout(TimeSpan.FromSeconds(2)).Build(), operation);
         try
         {
-            Assert.IsAssignableFrom<OperationCanceledException>(await read.WaitAsync(TimeSpan.FromSeconds(4)));
-            Assert.True(server.HeadersSent.Task.IsCompletedSuccessfully);
-            Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(2.7), $"The deadline restarted after headers: {elapsed.Elapsed}.");
+            await server.HeadersSent.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            clock.Advance(TimeSpan.FromSeconds(2) - LocalServer.HeaderDelay);
+            var finished = await Task.WhenAny(read, Task.Delay(TimeSpan.FromSeconds(3)));
+            Assert.True(finished == read, "The deadline restarted after headers.");
+            Assert.IsAssignableFrom<OperationCanceledException>(await read);
         }
         finally
         {
@@ -301,21 +318,33 @@ public sealed class RestClientBodyTimeoutTests
     public async Task StreamingBody_DefaultTimeoutAllowsAProgressingBodyToOutliveIt(string operation)
     {
         await using var server = new LocalServer(stallBody: true, "trickle");
-        using var client = new RestClient(new RestClientOptions { Timeout = TimeSpan.FromMilliseconds(400) });
+        var clock = new ManualClock();
+        using var client = new RestClient(new RestClientOptions { Timeout = ClientTimeout }, clock);
+        var started = clock.GetUtcNow();
         async Task<string> ReadAsync()
         {
             var request = client.Get(server.Url).Build();
             await using var response = operation == "OpenResponse" ? await client.OpenResponseAsync(request) : null;
             await using var stream = response?.Content ?? await client.DownloadStreamAsync(request);
-            using var reader = new StreamReader(stream);
-            return await reader.ReadToEndAsync();
+            var body = new StringBuilder();
+            var buffer = new byte[16];
+            while (true)
+            {
+                var pending = stream.ReadAsync(buffer).AsTask();
+                clock.Advance(ClientTimeout * 0.75);
+                server.Trickle.Release();
+                var count = await pending;
+                if (count == 0)
+                    return body.ToString();
+                body.Append(Encoding.ASCII.GetString(buffer, 0, count));
+            }
         }
-        var elapsed = Stopwatch.StartNew();
         var read = ReadAsync();
         try
         {
             Assert.Equal("xxxxxxxx", await read.WaitAsync(TimeSpan.FromSeconds(5)));
-            Assert.True(elapsed.Elapsed > TimeSpan.FromMilliseconds(400), $"The trickled body finished in {elapsed.Elapsed}.");
+            var elapsed = clock.GetUtcNow() - started;
+            Assert.True(elapsed > ClientTimeout, $"The trickled body finished in {elapsed}.");
         }
         finally
         {
@@ -331,7 +360,8 @@ public sealed class RestClientBodyTimeoutTests
     public async Task StreamingBody_DefaultTimeoutDoesNotRunWhileConsumerIsIdle(string operation)
     {
         await using var server = new LocalServer(stallBody: true, "success");
-        using var client = new RestClient(new RestClientOptions { Timeout = TimeSpan.FromMilliseconds(250) });
+        var clock = new ManualClock();
+        using var client = new RestClient(new RestClientOptions { Timeout = ClientTimeout }, clock);
         async Task<string> ReadAsync()
         {
             var request = client.Get(server.Url).Build();
@@ -339,7 +369,7 @@ public sealed class RestClientBodyTimeoutTests
             await using var stream = response?.Content ?? await client.DownloadStreamAsync(request);
             var first = new byte[1];
             Assert.Equal(1, await stream.ReadAsync(first));
-            await Task.Delay(TimeSpan.FromMilliseconds(600));
+            clock.Advance(ClientTimeout * 2);
             using var reader = new StreamReader(stream);
             return (char)first[0] + await reader.ReadToEndAsync();
         }
@@ -382,17 +412,21 @@ public sealed class RestClientBodyTimeoutTests
     public async Task ExecuteAsync_BodyTimeoutRetriesWithoutExposingTheIncompleteBuffer()
     {
         await using var server = new LocalServer(stallBody: true, "buffered-timeout-retry");
+        var clock = new ManualClock();
         using var client = new RestClient(
             new RestClientOptions
             {
                 Timeout = TimeSpan.FromSeconds(10),
                 Retry = new RetryOptions { MaxRetries = 1, BaseDelay = TimeSpan.Zero },
-            }
+            },
+            clock
         );
         var request = client.Get(server.Url).WithTimeout(TimeSpan.FromMilliseconds(250)).Build();
         var read = client.ExecuteAsync(request);
         try
         {
+            await server.HeadersSent.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            clock.Advance(TimeSpan.FromMilliseconds(250));
             var response = await read.WaitAsync(TimeSpan.FromSeconds(3));
             Assert.True(response.IsSuccessful);
             Assert.Equal("complete", response.Content);
@@ -526,8 +560,11 @@ public sealed class RestClientBodyTimeoutTests
         private readonly Task _serve;
         private bool _disposed;
 
-        public LocalServer(bool stallBody, string scenario = "stall")
+        private readonly ManualClock? _clock;
+
+        public LocalServer(bool stallBody, string scenario = "stall", ManualClock? clock = null)
         {
+            _clock = clock;
             _listener.Start();
             Url = $"http://127.0.0.1:{((IPEndPoint)_listener.LocalEndpoint).Port}/";
             _serve = ServeAsync(stallBody, scenario);
@@ -536,6 +573,11 @@ public sealed class RestClientBodyTimeoutTests
         public string Url { get; }
         public int RequestCount { get; private set; }
         public TaskCompletionSource HeadersSent { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public static TimeSpan HeaderDelay { get; } = TimeSpan.FromSeconds(1.2);
+
+        // Each trickled chunk, and then the terminating chunk, waits for one release.
+        public SemaphoreSlim Trickle { get; } = new(0);
 
         private async Task ServeAsync(bool stallBody, string scenario)
         {
@@ -555,7 +597,7 @@ public sealed class RestClientBodyTimeoutTests
                         continue;
                     }
                     if (scenario == "delayed-headers")
-                        await Task.Delay(TimeSpan.FromSeconds(1.2), _stop.Token);
+                        _clock!.Advance(HeaderDelay);
                     var response = scenario switch
                     {
                         "buffered-timeout-retry" when index == 0 =>
@@ -575,11 +617,14 @@ public sealed class RestClientBodyTimeoutTests
                     HeadersSent.TrySetResult();
                     for (var trickled = 0; scenario == "trickle" && trickled < 8; trickled++)
                     {
-                        await Task.Delay(TimeSpan.FromMilliseconds(150), _stop.Token);
+                        await Trickle.WaitAsync(_stop.Token);
                         await stream.WriteAsync(Encoding.ASCII.GetBytes("1\r\nx\r\n"), _stop.Token);
                     }
                     if (scenario == "trickle")
+                    {
+                        await Trickle.WaitAsync(_stop.Token);
                         await stream.WriteAsync(Encoding.ASCII.GetBytes("0\r\n\r\n"), _stop.Token);
+                    }
                     if (scenario == "buffered-timeout-retry" && index == 0)
                     {
                         try
@@ -605,6 +650,91 @@ public sealed class RestClientBodyTimeoutTests
             _listener.Stop();
             await _serve.WaitAsync(TimeSpan.FromSeconds(3));
             _stop.Dispose();
+            Trickle.Dispose();
+        }
+    }
+
+    private sealed class ManualClock : TimeProvider
+    {
+        private readonly object _gate = new();
+        private readonly List<ManualTimer> _timers = [];
+        private DateTimeOffset _now = new(2026, 11, 10, 0, 0, 0, TimeSpan.Zero);
+
+        public override DateTimeOffset GetUtcNow()
+        {
+            lock (_gate)
+                return _now;
+        }
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var timer = new ManualTimer(this, callback, state);
+            timer.Change(dueTime, period);
+            return timer;
+        }
+
+        public void Advance(TimeSpan duration)
+        {
+            ManualTimer[] due;
+            lock (_gate)
+            {
+                _now += duration;
+                due = _timers.Where(timer => timer.DueUtc <= _now).ToArray();
+                foreach (var timer in due)
+                    _timers.Remove(timer);
+            }
+            foreach (var timer in due)
+                timer.Fire();
+        }
+
+        // Waits for a read blocked on another thread to arm its timeout, so advancing cannot race it.
+        public async Task AdvanceWhenArmedAsync(TimeSpan duration)
+        {
+            var waited = Stopwatch.StartNew();
+            while (true)
+            {
+                lock (_gate)
+                {
+                    if (_timers.Count > 0)
+                        break;
+                }
+                if (waited.Elapsed > TimeSpan.FromSeconds(3))
+                    throw new TimeoutException("No timeout was armed.");
+                await Task.Delay(1);
+            }
+            Advance(duration);
+        }
+
+        private sealed class ManualTimer(ManualClock clock, TimerCallback callback, object? state) : ITimer
+        {
+            public DateTimeOffset DueUtc { get; private set; }
+
+            public bool Change(TimeSpan dueTime, TimeSpan period)
+            {
+                lock (clock._gate)
+                {
+                    clock._timers.Remove(this);
+                    if (dueTime == Timeout.InfiniteTimeSpan)
+                        return true;
+                    DueUtc = clock._now + dueTime;
+                    clock._timers.Add(this);
+                }
+                return true;
+            }
+
+            public void Fire() => callback(state);
+
+            public void Dispose()
+            {
+                lock (clock._gate)
+                    clock._timers.Remove(this);
+            }
+
+            public ValueTask DisposeAsync()
+            {
+                Dispose();
+                return ValueTask.CompletedTask;
+            }
         }
     }
 }
