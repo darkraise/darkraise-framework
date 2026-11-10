@@ -124,6 +124,49 @@ public sealed class DfpSliceManifestTests
         }
     }
 
+    private static string DroppedSliceWarning(string name)
+    {
+        var (store, revision) = TestDocs.TwoLayerRgb8(px: 512);
+        try
+        {
+            var collector = new SurfaceCollector();
+            var manifest = new DfpDocumentSerializer().ToManifest(revision, collector);
+            var damaged = manifest with { Slices = [new DfpSliceDto(3, name, 0, 0, -1, 8)] };
+            var warnings = new List<ImportWarning>();
+            using var resolver = new InMemoryTileResolver(damaged.TileMap, collector, store);
+
+            new DfpDocumentSerializer().FromManifest(damaged, resolver, warnings.Add, out _).Release();
+
+            return Assert.Single(warnings).Message;
+        }
+        finally
+        {
+            revision.Release();
+        }
+    }
+
+    [Theory]
+    [InlineData(0x000A)]
+    [InlineData(0x2028)]
+    [InlineData(0x2029)]
+    [InlineData(0x202E)]
+    [InlineData(0x2066)]
+    public void ADroppedSlicesName_LosesCharactersThatBreakALineBasedLog(int codePoint)
+    {
+        string name = "a" + char.ConvertFromUtf32(codePoint) + "b";
+
+        Assert.Equal("Slice 3 \"a b\" was dropped: its size is negative.", DroppedSliceWarning(name));
+    }
+
+    [Fact]
+    public void ADroppedSlicesLongName_IsNotCutBetweenASurrogatePair()
+    {
+        string letters = new('a', 63);
+        string name = letters + char.ConvertFromUtf32(0x1F600) + "b";
+
+        Assert.Equal($"Slice 3 \"{letters}…\" was dropped: its size is negative.", DroppedSliceWarning(name));
+    }
+
     [Fact]
     public void FromManifest_DropsInvalidSlicesWithOneWarningEach_AndKeepsTheRest()
     {
