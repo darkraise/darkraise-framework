@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Text;
 using Darkraise.Git.Layout;
 using Darkraise.Git.Lfs;
 
@@ -67,6 +68,28 @@ public sealed class GitLfsTests : IDisposable
         Assert.True(enabled.Enabled);
         var bare = await LayoutAsync(await _environment.InitRepositoryAsync("bare.git", "--bare"));
         Assert.Empty((await GitLfs.StatusAsync(_environment.Runner, bare)).TrackedPatterns);
+    }
+
+    [Fact]
+    public async Task A_hook_that_only_mentions_git_lfs_in_a_comment_does_not_enable_lfs()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        var layout = await LayoutAsync(repository);
+        await _environment.GitAsync(repository, "config", "filter.lfs.process", "git-lfs filter-process");
+        var hooks = _environment.CreateDirectory("custom hooks");
+        await File.WriteAllTextAsync(Path.Combine(hooks, "pre-push"), "#!/bin/sh\n# git-lfs is not used\nexit 0\n");
+        await _environment.GitAsync(repository, "config", "core.hooksPath", hooks);
+
+        Assert.False((await GitLfs.StatusAsync(_environment.Runner, layout)).Enabled);
+    }
+
+    [Fact]
+    public void A_pointer_whose_size_overflows_a_64_bit_integer_is_not_a_pointer()
+    {
+        var text =
+            "version https://git-lfs.github.com/spec/v1\noid sha256:" + new string('a', 64) + "\nsize 99999999999999999999\n";
+
+        Assert.False(GitLfs.IsPointer(Encoding.ASCII.GetBytes(text)));
     }
 
     [LfsFact]
