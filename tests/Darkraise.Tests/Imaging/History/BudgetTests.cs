@@ -259,6 +259,35 @@ public sealed class BudgetTests
         // Never drops below the floor, even asked to reclaim everything.
         Assert.Equal(10, doc.History.Snapshot.Entries.Length);
     }
+
+    [Fact]
+    public async Task TryRelease_UndoToFloor_RestoresTheLastDroppedEntrysState()
+    {
+        await using var e = global::Darkraise.Imaging.Testing.TestEngines.Create(
+            new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off }
+        );
+        var doc = await e.Documents.CreateAsync(
+            new SizeI(1024, 1024),
+            72,
+            ColorDepth.Bpc8,
+            ColorProfileId.SRgb,
+            BackgroundFill.Transparent,
+            Ct
+        );
+        doc.History.MinUndoDepth = 10;
+
+        for (int i = 0; i < 12; i++)
+            await doc.ExecuteAsync(new FillTileCommand(new TileIndex(0, 0), (byte)(i + 1)), ct: Ct);
+
+        ((IEvictionHandler)doc.History).TryRelease(long.MaxValue); // drops fills 1 and 2
+        Assert.Equal(10, doc.History.Snapshot.Entries.Length);
+
+        while (doc.History.CanUndo)
+            Assert.True((await doc.History.UndoAsync(Ct)).Succeeded);
+
+        Assert.Equal(2, TilePixel0(doc, new TileIndex(0, 0)));
+        Assert.True(doc.History.IsDirty);
+    }
 }
 
 // ScratchFile.Spill reads VerificationHooks' process-global fault state; the "VerificationHooks"
