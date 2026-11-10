@@ -81,6 +81,7 @@ public static partial class ExportAsDialog
         {
             Title = "Export As",
             Dismissible = true,
+            ScrimCloses = () => false,
             ShowCloseButton = true,
             CardWidth = 440,
         };

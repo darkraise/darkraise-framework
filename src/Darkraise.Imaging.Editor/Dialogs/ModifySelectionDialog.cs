@@ -49,6 +49,7 @@ public static class ModifySelectionDialog
         {
             Title = field.Title,
             Dismissible = true,
+            ScrimCloses = () => false,
             ShowCloseButton = true,
         };
         var input = new ValueField(field.Format, fill: true)
