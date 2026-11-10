@@ -132,10 +132,10 @@ public static class GitHistory
     private const ulong FnvOffsetBasis = 14695981039346656037;
     private const ulong FnvPrime = 1099511628211;
 
-    // FNV-1a over the fields the late-fallback check compares, so it keeps 8 bytes per produced commit rather
-    // than the commit. Equal commits always give equal fingerprints; unequal ones collide with probability about
-    // 2^-64. DateTimeOffset equality compares the instant, so only UtcTicks is hashed, and every string is
-    // length-prefixed so field boundaries cannot shift.
+    // An FNV-1a variant over UTF-16 code units of the fields the late-fallback check compares, so it keeps 8
+    // bytes per produced commit rather than the commit. Equal commits always give equal fingerprints; unequal
+    // ones collide with probability about 2^-64. DateTimeOffset equality compares the instant, so only UtcTicks
+    // is hashed, and every string is length-prefixed so field boundaries cannot shift.
     internal static ulong Fingerprint(CommitInfo commit)
     {
         var hash = HashText(FnvOffsetBasis, commit.Sha);
