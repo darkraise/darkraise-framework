@@ -63,6 +63,20 @@ public sealed class AnimCorpusIndexTests : IDisposable
     }
 
     [Fact]
+    public void OpenLooseZip_LetsASaveReplaceTheZipWhileTheScanHoldsIt()
+    {
+        string path = Path.Combine(root, "mod", "anim", "a.zip");
+        Zip(path, ("anim.bin", AnimBinary.Write(AnimBinaryTests.Sample())));
+        byte[] saved = [1, 2, 3];
+        File.WriteAllBytes(path + ".tmp", saved);
+
+        using (AnimCorpusIndex.OpenLooseZip(path))
+            File.Replace(path + ".tmp", path, path + ".bak");
+
+        Assert.Equal(saved, File.ReadAllBytes(path));
+    }
+
+    [Fact]
     public void Scan_RecordsAnOversizeEntryAsThatZipsFailure_AndKeepsScanning()
     {
         var (mod, data) = Corpus();

@@ -87,7 +87,7 @@ public sealed class AnimCorpusIndex
                 zips.Add(known);
             else
             {
-                zips.Add(ReadZip(src, () => File.OpenRead(path)));
+                zips.Add(ReadZip(src, () => OpenLooseZip(path)));
                 Rescanned++;
             }
             progress?.Report(++seen);
@@ -109,6 +109,10 @@ public sealed class AnimCorpusIndex
         BuildLookups();
         return this;
     }
+
+    // A save replaces the zip while a rescan may be reading it; without delete sharing File.Replace is refused.
+    internal static Stream OpenLooseZip(string path) =>
+        new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
 
     private void ReadBundle(
         string bundlePath,
