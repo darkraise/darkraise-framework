@@ -10,7 +10,7 @@ public sealed record GitInvocation(string WorkingDirectory, IReadOnlyList<string
 
     public IProgress<GitProgress>? Progress { get; init; }
 
-    // Ties the run to its command-log entry and its askpass prompts; the runner generates one when null.
+    // Ties the run to its command-log entry and its askpass prompts; the runner generates one when null or empty.
     public string? OperationId { get; init; }
 
     // Sends git's editor requests to the runner's editor bridge. Without it git's editor is `true`, which accepts
