@@ -8,9 +8,11 @@ using Darkraise.Tests.Git.CrossCheck;
 namespace Darkraise.Tests.Git;
 
 // First-screen latency on one large pack, with and without git's .rev reverse index. Open is the first TryRead of
-// the tip (it reads the pack index); batch is TryReadMany of the first screen's 500 commits. Every pass opens a fresh
-// ObjectDatabase, so no pass reuses another's parsed index or sorted offsets. Wall-clock timings mean nothing under
-// the full suite's parallel load, so this runs only on request, like ManagedGraphBenchmarkTests.
+// the tip (it reads the pack index); batch is TryReadMany of the first screen's 500 commits. The ReverseIndex arm
+// times a second batch, against a delta-base cache the first one warmed, so its batch figures are not comparable with
+// the other arms'. Every pass opens a fresh ObjectDatabase, so no pass reuses another's parsed index or sorted
+// offsets. Wall-clock timings mean nothing under the full suite's parallel load, so this runs only on request, like
+// ManagedGraphBenchmarkTests.
 public sealed class PackReverseIndexBenchmarkTests(ITestOutputHelper output) : IDisposable
 {
     private const int BatchCommits = 1_000_000;
