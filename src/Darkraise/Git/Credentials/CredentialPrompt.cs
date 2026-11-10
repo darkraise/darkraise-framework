@@ -58,15 +58,15 @@ internal static class AskpassProtocol
         var trimmed = text.TrimStart();
         if (trimmed.StartsWith("Username", StringComparison.OrdinalIgnoreCase))
             return CredentialPromptKind.Username;
+        // Before the passphrase check: git's password prompt quotes a URL, which may contain "passphrase".
+        if (trimmed.StartsWith("Password", StringComparison.OrdinalIgnoreCase))
+            return CredentialPromptKind.Password;
         if (
             trimmed.Contains("passphrase", StringComparison.OrdinalIgnoreCase)
-            || trimmed.Contains("Enter PIN", StringComparison.Ordinal)
+            || trimmed.Contains("Enter PIN", StringComparison.OrdinalIgnoreCase)
         )
             return CredentialPromptKind.Passphrase;
-        if (
-            trimmed.StartsWith("Password", StringComparison.OrdinalIgnoreCase)
-            || trimmed.Contains("password:", StringComparison.OrdinalIgnoreCase)
-        )
+        if (trimmed.Contains("password:", StringComparison.OrdinalIgnoreCase))
             return CredentialPromptKind.Password;
         if (
             trimmed.Contains("(yes/no", StringComparison.OrdinalIgnoreCase)

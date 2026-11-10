@@ -33,7 +33,7 @@ public sealed class GitRunner(GitExecutable git, GitRunnerOptions? options = nul
                 var result = await process.Completion.ConfigureAwait(false);
                 await copy.ConfigureAwait(false);
                 var bytes = output.ToArray();
-                process.ReportCompleted(Encoding.UTF8.GetString(bytes, 0, Math.Min(bytes.Length, OutputPreviewBytes)));
+                process.ReportCompleted(DecodePreview(bytes.AsSpan(0, Math.Min(bytes.Length, OutputPreviewBytes))));
                 return result with { StandardOutput = bytes };
             }
             catch
@@ -90,7 +90,7 @@ public sealed class GitRunner(GitExecutable git, GitRunnerOptions? options = nul
                     }
                 }
                 var result = await process.Completion.ConfigureAwait(false);
-                process.ReportCompleted(Encoding.UTF8.GetString(preview, 0, previewLength));
+                process.ReportCompleted(DecodePreview(preview.AsSpan(0, previewLength)));
                 return result with { IsTruncated = stopped, StandardOutputBytesRead = bytesRead };
             }
             catch
@@ -111,6 +111,24 @@ public sealed class GitRunner(GitExecutable git, GitRunnerOptions? options = nul
         }
     }
 
+    // The cap can split a character; decoding its leading bytes would end the preview in U+FFFD.
+    private static string DecodePreview(ReadOnlySpan<byte> preview)
+    {
+        var lead = preview.Length - 1;
+        while (lead >= 0 && lead > preview.Length - 4 && (preview[lead] & 0xC0) == 0x80)
+            lead--;
+        if (lead < 0)
+            return Encoding.UTF8.GetString(preview);
+        var length = preview[lead] switch
+        {
+            >= 0xF0 => 4,
+            >= 0xE0 => 3,
+            >= 0xC0 => 2,
+            _ => 1,
+        };
+        return Encoding.UTF8.GetString(preview.Length - lead < length ? preview[..lead] : preview);
+    }
+
     private GitProcess StartCore(GitInvocation invocation, bool reportCompletion, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(invocation);
@@ -123,7 +141,7 @@ public sealed class GitRunner(GitExecutable git, GitRunnerOptions? options = nul
                 "A git timeout must be positive and at most 49.7 days."
             );
 
-        var operationId = invocation.OperationId ?? Guid.NewGuid().ToString("N");
+        var operationId = string.IsNullOrEmpty(invocation.OperationId) ? Guid.NewGuid().ToString("N") : invocation.OperationId;
         var arguments = GitEnvironment.BuildArguments(
             invocation.Arguments,
             invocation.IsRead,
