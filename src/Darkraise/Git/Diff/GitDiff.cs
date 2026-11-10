@@ -190,7 +190,15 @@ public static class GitDiff
         ArgumentNullException.ThrowIfNull(options);
 
         var workTree = layout.WorkTree ?? throw new InvalidOperationException("A bare repository has no untracked files.");
-        var file = new FileInfo(Path.Combine(workTree, path));
+        var root = Path.GetFullPath(workTree);
+        if (!Path.EndsInDirectorySeparator(root))
+            root += Path.DirectorySeparatorChar;
+        // Path.Combine takes an absolute path as is, and ".." can climb out, so a caller's path could name any file.
+        var fullPath = Path.GetFullPath(Path.Combine(root, path));
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (!fullPath.StartsWith(root, comparison))
+            return null;
+        var file = new FileInfo(fullPath);
         if (!file.Exists)
             return null;
         if (file.Length > options.MaxBytes)

@@ -23,6 +23,12 @@ public static class GitLog
         ArgumentNullException.ThrowIfNull(query);
         if (query.Follow && query.Paths.Count != 1)
             throw new ArgumentException("Follow needs exactly one path.", nameof(query));
+        // A blank pathspec matches everything, so it would silently drop the path filter.
+        foreach (var path in query.Paths)
+        {
+            if (string.IsNullOrEmpty(path) || path.Contains('\0'))
+                throw new ArgumentException("Paths must be non-empty and must not contain NUL.", nameof(query));
+        }
 
         if (query.Revisions.Count == 0)
             yield break;
