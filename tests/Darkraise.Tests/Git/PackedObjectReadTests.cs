@@ -142,6 +142,7 @@ public sealed class PackedObjectReadTests : IDisposable
         var listing = await _environment.GitAsync(repository, "cat-file", "--batch-all-objects", "--batch-check=%(objectname)");
         session.TryReadMany(listing.Split('\n', StringSplitOptions.RemoveEmptyEntries));
         var index = Assert.Single(session.Packs).Index;
+        Assert.Equal(withReverseIndex, index.HasReverseIndex);
         var last = Enumerable.Range(0, index.Count).Max(index.OffsetAt);
 
         Assert.False(index.TryGetEntryEnd(last, last, out _));

@@ -99,7 +99,7 @@ public sealed class GitRunObserverTests : IDisposable
 
         var preview = Assert.Single(observer.Completed).StandardOutputPreview;
         Assert.NotNull(preview);
-        Assert.DoesNotContain('�', preview);
+        Assert.DoesNotContain('\uFFFD', preview);
         Assert.Equal(new string('x', GitRunner.OutputPreviewBytes - 1), preview);
     }
 
