@@ -21,6 +21,7 @@ public sealed class EngineRuntime : IAsyncDisposable
     internal WorkerPool Workers { get; }
     internal TileStore Store { get; }
     internal ScratchFile Scratch { get; }
+    internal int? UndoSteps { get; }
     internal Darkraise.Imaging.Gpu.ITileAccelerator? Accelerator { get; }
     public Documents.DocumentManager Documents { get; }
     public RecoveryManager Recovery { get; }
@@ -46,6 +47,12 @@ public sealed class EngineRuntime : IAsyncDisposable
     /// <summary>The system codecs the host supplied (JPEG, TIFF, GIF), or null when it supplied none.</summary>
     public Formats.IImageCodecBackend? SystemCodecs { get; }
 
+    /// <summary>The WebP encoder the host supplied, or null when WebP cannot be exported.</summary>
+    public Formats.WebP.IWebPEncoder? WebPEncoder { get; }
+
+    /// <summary>The host's reason WebP cannot be exported, or null when it gave none.</summary>
+    public string? WebPUnavailableNote { get; }
+
     /// <summary>The text backend the host supplied, or null when it supplied none.</summary>
     public Text.ITextBackend? Text { get; }
 
@@ -66,6 +73,8 @@ public sealed class EngineRuntime : IAsyncDisposable
         RawDecoder = options.RawDecoder;
         CodecPlugins = options.Codecs ?? [];
         SystemCodecs = options.SystemCodecs;
+        WebPEncoder = options.WebPEncoder;
+        WebPUnavailableNote = options.WebPUnavailableNote;
         Text = options.Text;
         Fonts = options.Fonts;
         Formats.CodecRegistry.Validate(CodecPlugins);
@@ -75,7 +84,7 @@ public sealed class EngineRuntime : IAsyncDisposable
         Diagnostics = new EngineDiagnostics();
         var pool = new TileBufferPool(Memory);
         string scratchDirectory = options.ScratchDirectory ?? Path.GetTempPath();
-        Scratch = new ScratchFile(scratchDirectory, SessionId, Memory, ApplicationName);
+        Scratch = new ScratchFile(scratchDirectory, SessionId, Memory, ApplicationName, options.ScratchLimitBytes ?? 0);
         pool.Scratch = Scratch;
         Store = new TileStore
         {
@@ -86,6 +95,7 @@ public sealed class EngineRuntime : IAsyncDisposable
         };
         Workers = new WorkerPool(options.WorkerThreads ?? Environment.ProcessorCount, ApplicationName);
         TileJobs.ConfigurePool(Workers);
+        UndoSteps = options.UndoSteps;
         Documents = new Documents.DocumentManager(this);
         Recovery = new RecoveryManager(this, options.Recovery);
         Hygiene = new Recovery.StorageHygiene(Recovery.RecoveryRoot, scratchDirectory, options.Recovery, ApplicationName);
@@ -162,7 +172,8 @@ public sealed class EngineRuntime : IAsyncDisposable
     }
 
     /// <summary>
-    /// The runtime's export pipeline: PNG through the engine, JPEG and TIFF through <see cref="SystemCodecs"/>.
+    /// The runtime's export pipeline: PNG and GIF through the engine, JPEG and TIFF through
+    /// <see cref="SystemCodecs"/>, WebP through <see cref="WebPEncoder"/>.
     /// </summary>
     public Formats.Export.ExportService Export
     {
@@ -173,7 +184,7 @@ public sealed class EngineRuntime : IAsyncDisposable
             lock (_gate)
             {
                 ObjectDisposedException.ThrowIf(_disposed != 0, this);
-                return _export ??= new Formats.Export.ExportService(SystemCodecs, Color, Text);
+                return _export ??= new Formats.Export.ExportService(SystemCodecs, Color, Text, WebPEncoder, WebPUnavailableNote);
             }
         }
     }

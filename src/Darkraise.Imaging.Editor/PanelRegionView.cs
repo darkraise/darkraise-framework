@@ -55,6 +55,12 @@ public sealed record PanelRegion(
     /// <summary>The Histogram panel's group, first in the column; out of the column without the LayersPanel feature.</summary>
     public Collapsible HistogramGroup { get; init; } = new();
 
+    /// <summary>The Slices panel's host.</summary>
+    public Panel SlicesHost { get; init; } = new();
+
+    /// <summary>The Slices panel's group, above Layers; out of the column without the Slices feature.</summary>
+    public Collapsible SlicesGroup { get; init; } = new();
+
     /// <summary>
     /// True while the column is folded away — into the icon strip, or hidden with the other chrome (spec §5.3). The
     /// pane then stays hidden whatever its groups say, so a view switch cannot bring it back.
@@ -80,6 +86,8 @@ public static class PanelRegionView
     /// <summary>Reserved for the Histogram, Navigator and Info panel (spec §6.2), which joins the column later.</summary>
     public const string HistogramPanelId = "histogram";
 
+    public const string SlicesPanelId = "slices";
+
     /// <summary>
     /// The key the <see cref="DockPane"/>'s own width and open state persist under. Deliberately not one
     /// of the panel ids: the groups share ONE pane, so the pane's state is the region's rather than
@@ -104,6 +112,7 @@ public static class PanelRegionView
     public static PanelRegion Build(EditorFeatures features = EditorFeatures.All)
     {
         var histogramHost = new Panel();
+        var slicesHost = new Panel();
         var developHost = new StackPanel { Gap = StackGap.Md };
         var layersHost = new Panel();
         var historyHost = new Panel();
@@ -164,6 +173,7 @@ public static class PanelRegionView
         // Develop next, under the Histogram: in Develop view, where those two are the only groups above History and
         // Colour, it sits where Layers sits in the editor rather than under the panels it replaces.
         var developGroup = Group(DevelopPanelId, "Develop", developHost, startOpen: true);
+        var slicesGroup = Group(SlicesPanelId, "Slices", slicesHost, startOpen: true);
         var layersGroup = Group(LayersPanelId, "Layers", layersContent, startOpen: true);
         var historyGroup = Group(HistoryPanelId, "History", shareLayersGroup ? null : historyHost, startOpen: true);
         var colorGroup = Group(ColorPanelId, "Color", colorHost, startOpen: true);
@@ -214,6 +224,8 @@ public static class PanelRegionView
             LayersTabs = layersTabs,
             HistogramHost = histogramHost,
             HistogramGroup = histogramGroup,
+            SlicesHost = slicesHost,
+            SlicesGroup = slicesGroup,
         };
         UpdatePaneVisibility(region);
         return region;
@@ -329,6 +341,7 @@ public sealed class PanelTabGroup
         Group.Title = _tabs.First(t => t.Id == shown).Title;
         _strip.ActiveIndex = _tabs.IndexOf(_tabs.First(t => t.Id == _active));
         _strip.Visible = _restrictedTo is null && Group.IsOpen;
+        Group.TitleVisible = !_strip.Visible;
         // Title is a plain property on Collapsible, so the header is repainted here.
         Group.Invalidate();
     }

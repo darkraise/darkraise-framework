@@ -4,5 +4,5 @@ namespace Darkraise.Imaging.Editor.Input;
 public static class Unavailable
 {
     public static string Message(CommandId id, string? reason) =>
-        $"{CommandLabel.For(id)} isn't available {reason ?? "right now"}.";
+        $"{CommandLabels.MenuLabel(id)} isn't available {reason ?? "right now"}.";
 }

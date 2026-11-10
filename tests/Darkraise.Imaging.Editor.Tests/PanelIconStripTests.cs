@@ -28,6 +28,7 @@ public sealed class PanelIconStripTests
             new[]
             {
                 PanelRegionView.HistogramPanelId,
+                PanelRegionView.SlicesPanelId,
                 PanelRegionView.LayersPanelId,
                 PanelRegionView.HistoryPanelId,
                 PanelRegionView.ColorPanelId,
@@ -37,7 +38,7 @@ public sealed class PanelIconStripTests
             strip.Entries.Select(e => e.PanelId)
         );
         var buttons = strip.Root.Children.Cast<Button>().ToList();
-        Assert.Equal(6, buttons.Count);
+        Assert.Equal(7, buttons.Count);
         Assert.All(
             buttons,
             b =>
@@ -46,8 +47,9 @@ public sealed class PanelIconStripTests
                 Assert.Equal(EditorMetrics.IconButton, b.Height);
             }
         );
-        Assert.Equal(IconKind.Palette, buttons[3].Icon);
+        Assert.Equal(IconKind.Palette, buttons[4].Icon);
         Assert.Equal(IconKind.ChartColumn, buttons[0].Icon);
+        Assert.Equal(IconKind.LayoutGrid, buttons[1].Icon);
         Assert.Equal(EditorMetrics.IconStripWidth, strip.Root.Width);
     }
 
@@ -136,7 +138,7 @@ public sealed class PanelIconStripTests
         PanelRegionView.UpdatePaneVisibility(region);
 
         Assert.DoesNotContain(strip.Entries, e => e.PanelId == PanelRegionView.ColorPanelId);
-        Assert.Equal(5, strip.Root.Children.Count);
+        Assert.Equal(6, strip.Root.Children.Count);
         Assert.Null(strip.OpenPanelId);
         Assert.Same(region.ColorGroup, region.ColorHost.Parent);
     }

@@ -115,6 +115,53 @@ public class ClipboardTests
         Assert.False(Clipboard.SetFiles());
     }
 
+    private const string PrivateFormatName = "Darkraise.Tests.ClipboardPrivateData";
+
+    [Fact]
+    public void SetTextAndData_ReturnsTrue_AndRoundTripsTheTextAndThePrivateFormatTogether() =>
+        RoundTrip(() =>
+        {
+            var format = Clipboard.RegisterFormat(PrivateFormatName);
+            var text = "text and data " + Guid.NewGuid();
+            byte[] data = [1, 2, 3, 250, 0, 7, 255];
+
+            Assert.True(Clipboard.SetTextAndData(text, format, data));
+
+            Assert.Equal(text, Clipboard.Text);
+            Assert.True(Clipboard.HasFormat(format));
+            Assert.Equal(data, Clipboard.GetData(format));
+        });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SetTextAndData_WithAnEmptyPayloadOrNoFormat_ReturnsFalse_AndLeavesTheClipboardAsItWas(bool noFormat) =>
+        RoundTrip(() =>
+        {
+            var kept = "kept " + Guid.NewGuid();
+            Clipboard.Text = kept;
+            var format = noFormat ? 0u : Clipboard.RegisterFormat(PrivateFormatName);
+            var data = noFormat ? new byte[] { 1, 2, 3 } : Array.Empty<byte>();
+
+            Assert.False(Clipboard.SetTextAndData("replacement", format, data));
+
+            Assert.Equal(kept, Clipboard.Text);
+        });
+
+    [Fact]
+    public void GetData_ForAFormatTheClipboardLacks_ReturnsNull() =>
+        RoundTrip(() =>
+        {
+            var format = Clipboard.RegisterFormat(PrivateFormatName);
+            Assert.True(Clipboard.SetTextAndData("with data", format, [9]));
+            Assert.NotNull(Clipboard.GetData(format));
+
+            Clipboard.Text = "plain " + Guid.NewGuid();
+
+            Assert.False(Clipboard.HasFormat(format));
+            Assert.Null(Clipboard.GetData(format));
+        });
+
     [Fact]
     public void SetText_UnderTransientContention_RetriesAndSucceeds()
     {

@@ -21,6 +21,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   kill-on-close Job Object. `RepositoryLocator` resolves a `RepositoryLayout` (work tree, git dir, common dir),
   `RefStore` reads refs from disk, `GitLog` streams `--topo-order` commits and `LaneLayoutBuilder` lays out the commit
   graph. Portable: the engine's tests run on Windows, Linux and macOS.
+- `ThemeManager.RefreshSystemTheme()`: re-reads the system theme when the mode is `ThemeMode.System`; `Window` calls it
+  on the `ImmersiveColorSet` `WM_SETTINGCHANGE` broadcast, so a window following the system theme switches when Windows
+  switches between light and dark.
+- `NodeGraph.BeginLabelEdit(GraphAnnotation)`: a single-line inline edit of an annotation's caption over its top-left
+  corner; committing writes `GraphAnnotation.Text`. `GraphLabelEditedEventArgs.Annotation` carries the edited
+  annotation through a new optional trailing constructor argument; `Node` and `Edge` are null for an annotation edit.
+- `Clipboard.SetTextAndData(text, format, data)` writes Unicode text and one registered private format in a single
+  clipboard update, returning false and leaving the clipboard as it was when the payload cannot be prepared;
+  `Clipboard.GetData(format)` reads that format's bytes, or null when the format is absent.
+- `CodeDisplay.Select(anchorLine, anchorColumn, caretLine, caretColumn)`: selects a range given as 0-based lines and
+  columns, clamped to the text; it drops secondary carets and scrolls the caret into view.
 - `KeyboardHookData.IsInjected`: whether the keyboard hook reported the event as injected (`LLKHF_INJECTED`), such as
   the keys an expansion sends itself.
 - `TreeNode.Description`: muted text painted after the label, such as a file's folder. The label keeps its natural
@@ -528,6 +539,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   span in whole code points instead of splitting a surrogate pair.
 - `MergeView` ignores clicks on conflict buttons hidden under the caption row, raises no `CurrentConflictChanged` for
   a new `Document` that leaves no current conflict, and draws nothing for an empty placeholder text.
+- `TriggerManager` autotext resolves each typed key with the keyboard layout of the foreground window's thread,
+  falling back to the hook thread's when there is no foreground window, so an application with its own input language
+  no longer types the wrong character.
 - `TriggerManager` autotext: keys the user presses while an expansion erases and types are held and replayed after it,
   so they no longer land between its Backspaces and the replacement. The hold ends when the expansion does, at the
   first key pressed after one second, or when the trigger manager stops.
@@ -659,6 +673,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   holds a log file open until the process exits.
 - `Image` and `Avatar` draw their picture in offscreen captures (`Window.CaptureClient`, `ControlRasterizer`),
   which refuse retained bitmaps; the picture was missing there.
+- `TriggerManager` installs its keyboard and mouse hooks afresh when the system resumes from sleep (`WM_POWERBROADCAST`
+  with `PBT_APMRESUMEAUTOMATIC` or `PBT_APMRESUMESUSPEND`), so hotkey, autotext and mouse triggers keep firing if
+  Windows dropped a hook while the machine slept.
 
 ### Darkraise.Win32UI — 1.0 polish
 

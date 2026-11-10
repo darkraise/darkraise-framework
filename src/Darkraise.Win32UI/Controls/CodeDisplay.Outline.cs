@@ -28,14 +28,49 @@ public partial class CodeDisplay
     {
         ArgumentNullException.ThrowIfNull(provider);
         _symbolProviders.Add(provider);
-        _symbolsDirty = true;
+        MarkSymbolsDirty();
     }
 
     /// <summary>Remove all document-symbol providers (including the built-in indentation outline).</summary>
     public void ClearDocumentSymbolProviders()
     {
         _symbolProviders.Clear();
+        MarkSymbolsDirty();
+    }
+
+    /// <summary>
+    /// Raised when the outline goes stale: on every <see cref="InvalidateDocumentSymbols"/>, and when an edit, a
+    /// language change or a provider change dirties an outline that has been read since it last went stale. It
+    /// builds nothing; a handler reads <see cref="DocumentSymbols"/> or <see cref="SymbolsAt"/> when it wants
+    /// the new tree.
+    /// </summary>
+    /// <remarks>
+    /// Raised from inside an edit, before the edit has moved the caret, so a handler that rebuilds should defer
+    /// its read. Until something reads the outline again, further edits raise nothing.
+    /// </remarks>
+    public event Action? DocumentSymbolsChanged;
+
+    /// <summary>
+    /// Mark the outline stale so the next read asks the providers again — for a provider whose answer changes
+    /// without an edit, such as a background parse that has just landed. Repaints the breadcrumb bar and raises
+    /// <see cref="DocumentSymbolsChanged"/>; the outline is rebuilt on the next read, not here.
+    /// </summary>
+    public void InvalidateDocumentSymbols()
+    {
         _symbolsDirty = true;
+        if (_showBreadcrumbs)
+            Invalidate();
+        DocumentSymbolsChanged?.Invoke();
+    }
+
+    // Edits arrive per keystroke, and per caret in a multi-caret edit; raising only on the clean-to-stale
+    // transition tells a subscriber once per outline it has read instead of once per character.
+    private void MarkSymbolsDirty()
+    {
+        if (_symbolsDirty)
+            return;
+        _symbolsDirty = true;
+        DocumentSymbolsChanged?.Invoke();
     }
 
     /// <summary>The document outline (symbol tree) from the active provider.</summary>
@@ -61,7 +96,12 @@ public partial class CodeDisplay
         }
     }
 
-    /// <summary>The enclosing scope chain (outermost → innermost) for a line — the breadcrumb path.</summary>
+    /// <summary>
+    /// The enclosing scope chain (outermost → innermost) for a line — the breadcrumb path. At each level the
+    /// symbol with the smallest span holding the line wins (the first of equal spans), because one symbol's span
+    /// may overlap a sibling's: a class that runs to its last out-of-line method also covers a function declared
+    /// between two of those methods, and on that function's lines the function is the scope.
+    /// </summary>
     public IReadOnlyList<DocumentSymbol> SymbolsAt(int line)
     {
         EnsureSymbols();
@@ -71,11 +111,12 @@ public partial class CodeDisplay
         {
             DocumentSymbol? pick = null;
             foreach (var sym in level)
-                if (line >= sym.Line && line <= sym.EndLine)
-                {
+                if (
+                    line >= sym.Line
+                    && line <= sym.EndLine
+                    && (pick is null || sym.EndLine - sym.Line < pick.EndLine - pick.Line)
+                )
                     pick = sym;
-                    break;
-                }
             if (pick is null)
                 break;
             chain.Add(pick);

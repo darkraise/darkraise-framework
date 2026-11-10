@@ -227,7 +227,16 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// </summary>
     public Func<ToolId, bool>? RefusePointerDown { get; set; }
 
+    /// <summary>
+    /// Told the reason when a press is refused because the document is read-only and the driving tool does
+    /// not work on one. The shell shows it on the status line.
+    /// </summary>
+    public Action<string>? ReportRefusal { get; set; }
+
     private bool _pressRefused;
+
+    private string? ReadOnlyRefusalFor(IToolController tool) =>
+        _workspace?.ReadOnlyReason is { } reason && !tool.WorksOnReadOnlyDocument ? reason : null;
 
     /// <summary>Whichever of <see cref="ActiveGesture"/> and <see cref="ActiveTool"/> is driving input.</summary>
     private IToolController? Driver => ActiveGesture ?? ActiveTool;
@@ -238,6 +247,11 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// with no guide layer at all, which is every test that predates one.
     /// </summary>
     public GuideOverlay? Guides { get; set; }
+
+    /// <summary>
+    /// The slice outlines. Null without the Slices feature, which is every canvas that predates one.
+    /// </summary>
+    public SliceOverlay? Slices { get; set; }
 
     /// <summary>
     /// The grid (FR-UI-09), resolved per paint from the view settings rather than pushed on change —
@@ -650,6 +664,8 @@ public sealed partial class CanvasControl : Control, IFrameTickable
             return (null, CursorType.SizeWE);
         if (Driver is not { } tool)
             return (null, CursorType.Arrow);
+        if (ReadOnlyRefusalFor(tool) is not null)
+            return (null, CursorType.No);
         if (tool.CursorFor(CursorModifiers(), CurrentView, DpiScale) is { } described && Built(described) is { } built)
             return (built, tool.SystemCursor);
         return (tool.Cursor, tool.SystemCursor);
@@ -951,6 +967,8 @@ public sealed partial class CanvasControl : Control, IFrameTickable
 
         if (Driver is not { } tool)
             return false;
+        if (ReadOnlyRefusalFor(tool) is not null)
+            return false;
         // The same probe the Tab check reads through HeldModifiers; outside a test it is Modifiers.Current.
         var modifiers = ModifierProbe();
         bool hadOverlay = tool.PaintsOverlay;
@@ -985,13 +1003,17 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// </summary>
     internal void HandleChar(char c)
     {
-        if (char.IsControl(c))
+        if (char.IsControl(c) || Driver is not { } tool || ReadOnlyRefusalFor(tool) is not null)
             return;
-        Driver?.HandleChar(c);
+        tool.HandleChar(c);
     }
+
+    /// <summary>Raised for every key that comes up while the canvas has focus, before the canvas handles it.</summary>
+    public event Action<int>? KeyReleased;
 
     internal void HandleKeyUp(int keyCode)
     {
+        KeyReleased?.Invoke(keyCode);
         RefreshHeldModifiers();
         if (keyCode == TabKeyCode)
             _tabHeld = false;
@@ -1129,9 +1151,17 @@ public sealed partial class CanvasControl : Control, IFrameTickable
             bool hadReadout = tool.Readout is not null;
             if ((outcome.Effect & CanvasInputEffect.ToolPointerDown) != 0)
             {
-                _pressRefused = RefusePointerDown?.Invoke(tool.Id) ?? false;
-                if (!_pressRefused)
-                    tool.PointerDown(outcome.Pointer);
+                if (ReadOnlyRefusalFor(tool) is { } reason)
+                {
+                    _pressRefused = true;
+                    ReportRefusal?.Invoke(reason);
+                }
+                else
+                {
+                    _pressRefused = RefusePointerDown?.Invoke(tool.Id) ?? false;
+                    if (!_pressRefused)
+                        tool.PointerDown(outcome.Pointer);
+                }
             }
             if ((outcome.Effect & CanvasInputEffect.ToolPointerMove) != 0 && !_pressRefused)
             {
@@ -1278,6 +1308,53 @@ public sealed partial class CanvasControl : Control, IFrameTickable
             // else chooses one.
             automaticFit: true
         );
+    }
+
+    /// <summary>
+    /// Fits <paramref name="documentRect"/> in this surface less the fit margin, centred. A chosen view, unlike
+    /// <see cref="FitToWindow"/>'s: a resize afterwards does not refit it.
+    /// </summary>
+    public void ZoomToRect(RectI documentRect)
+    {
+        if (_workspace is null || documentRect.Width <= 0 || documentRect.Height <= 0)
+            return;
+        var viewport = PhysicalSize;
+        if (viewport.Width <= 0 || viewport.Height <= 0)
+            return;
+        ApplyView(ZoomLadder.ViewFor(documentRect, viewport));
+    }
+
+    /// <summary>
+    /// Pans, at the current scale, by the least that brings <paramref name="documentRect"/> into this surface; on an
+    /// axis where the rectangle is larger than the surface it is centred instead. A rectangle already wholly in view
+    /// leaves the view alone. A chosen view, like <see cref="ZoomToRect"/>'s.
+    /// </summary>
+    public void RevealRect(RectI documentRect)
+    {
+        if (_workspace is not { } workspace || documentRect.Width <= 0 || documentRect.Height <= 0)
+            return;
+        var viewport = PhysicalSize;
+        if (viewport.Width <= 0 || viewport.Height <= 0)
+            return;
+        var view = workspace.View;
+        var origin = view.DocumentOrigin;
+        double x = RevealAxis(origin.X, viewport.Width / view.Scale, documentRect.X, documentRect.Width);
+        double y = RevealAxis(origin.Y, viewport.Height / view.Scale, documentRect.Y, documentRect.Height);
+        if (x == origin.X && y == origin.Y)
+            return;
+        ApplyView(new CanvasViewState(view.Scale, new PointD(x, y)));
+    }
+
+    /// <summary>The origin on one axis that shows <c>[start, start + length)</c> within <paramref name="extent"/>.</summary>
+    private static double RevealAxis(double origin, double extent, int start, int length)
+    {
+        if (length > extent)
+            return start + (length / 2.0) - (extent / 2.0);
+        if (start < origin)
+            return start;
+        if (start + length > origin + extent)
+            return start + length - extent;
+        return origin;
     }
 
     /// <summary>Ctrl+1 and Ctrl+0's absolute sibling: an exact scale, about the centre of the surface.</summary>
@@ -1631,10 +1708,11 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         bool pixelGrid = _workspace is not null && options.PixelGrid && CurrentView.Scale > PixelGridAboveScale;
         bool ants = !SuppressDocumentChrome && ExtrasVisible && _ants.HasGeometry;
         bool guides = !SuppressDocumentChrome && _workspace is not null && Guides is { } layer && layer.Visible();
+        bool slices = !SuppressDocumentChrome && _workspace is not null && Slices is { } overlay && overlay.Visible();
         var grid = _workspace is not null ? Grid?.Invoke() : null;
         bool showGrid = grid is { Visible: true };
         string? badge = _workspace is not null ? CompareBadge?.Invoke() : null;
-        if (!pixelGrid && !ants && !guides && !showGrid && badge is null && Driver is null)
+        if (!pixelGrid && !ants && !guides && !slices && !showGrid && badge is null && Driver is null)
             return;
 
         var state = ctx.SaveState();
@@ -1645,10 +1723,13 @@ public sealed partial class CanvasControl : Control, IFrameTickable
             PaintPixelGrid(ctx);
         if (ants)
             PaintAnts(ctx);
-        // Grid under guides under tool chrome, all over the picture: the grid is the background measure,
-        // a guide is one a person placed deliberately, and a brush ring has to stay readable across both.
+        // Grid under slices under guides under tool chrome, all over the picture: the grid is the background
+        // measure, the slice outlines mark regions of the picture, a guide is one a person placed deliberately,
+        // and a brush ring has to stay readable across all three.
         if (showGrid && grid is { } spec)
             PaintGrid(ctx, spec);
+        if (slices)
+            SliceOverlay.Paint(ctx, Slices!.Outlines(CurrentView, DpiScale), Tokens, DpiScale);
         if (guides)
             PaintGuides(ctx);
         Driver?.PaintOverlay(ctx, CurrentView, DpiScale);

@@ -51,6 +51,7 @@ internal static class EditorFeatureMap
             ToolId.PaintBucket => features.HasFlag(EditorFeatures.PaintBucket),
             ToolId.Eyedropper => features.HasFlag(EditorFeatures.Eyedropper),
             ToolId.Shapes => features.HasFlag(EditorFeatures.Shapes),
+            ToolId.Slice => features.HasFlag(EditorFeatures.Slices),
             _ => throw new ArgumentOutOfRangeException(nameof(tool), tool, "This tool has no feature entry."),
         };
 
@@ -122,6 +123,11 @@ internal static class EditorFeatureMap
             or CommandId.Deselect
             or CommandId.ReselectLast
             or CommandId.InvertSelection
+            or CommandId.FeatherSelection
+            or CommandId.ExpandSelection
+            or CommandId.ContractSelection
+            or CommandId.BorderSelection
+            or CommandId.SmoothSelection
             or CommandId.ToggleExtras
             or CommandId.Crop => AnySelection(features),
 
@@ -159,6 +165,9 @@ internal static class EditorFeatureMap
             CommandId.ToggleRulers => features.HasFlag(EditorFeatures.Rulers),
             CommandId.ToggleGuides => features.HasFlag(EditorFeatures.Guides),
             CommandId.ToggleGrid => features.HasFlag(EditorFeatures.Grid),
+            CommandId.ToggleSlices => features.HasFlag(EditorFeatures.Slices),
+            CommandId.ToolSlice => features.HasFlag(EditorFeatures.Slices),
+            CommandId.TogglePanelSlices => features.HasFlag(EditorFeatures.Slices),
 
             CommandId.NewAdjustmentCurves
             or CommandId.NewAdjustmentLevels
@@ -192,6 +201,7 @@ internal static class EditorFeatureMap
             PanelRegionView.DevelopPanelId => features.HasFlag(EditorFeatures.Develop),
             PanelRegionView.LayersPanelId or PanelRegionView.HistogramPanelId => features.HasFlag(EditorFeatures.LayersPanel),
             PanelRegionView.HistoryPanelId => features.HasFlag(EditorFeatures.HistoryPanel),
+            PanelRegionView.SlicesPanelId => features.HasFlag(EditorFeatures.Slices),
             PanelRegionView.ColorPanelId => features.HasFlag(EditorFeatures.ColorPanel),
             PanelRegionView.PropertiesPanelId or PanelRegionView.AdjustmentsPanelId => features.HasFlag(
                 EditorFeatures.AdjustmentLayers

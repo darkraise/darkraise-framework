@@ -51,6 +51,9 @@ public enum ToolId
     Shapes,
     Hand,
     Zoom,
+
+    /// <summary>Draws, selects, moves and resizes the document's slices (named regions).</summary>
+    Slice,
 }
 
 /// <summary>
@@ -157,6 +160,30 @@ public sealed record ToolGroup(ToolId Primary, ImmutableArray<ToolId> Variants, 
 /// The ruler unit and the active document's PPI, which a readout reads lengths in (spec §7.7). Optional with a
 /// null default so every construction that predates readouts keeps compiling and reads in pixels.
 /// </param>
+/// <param name="GetSlices">
+/// The active document's slices, in list order. Optional with a null default: null means no slice port, so the
+/// Slice tool has nothing to hit and selects nothing.
+/// </param>
+/// <param name="GetSliceSelection">
+/// The workspace's selected slices. Optional with a null default: null means no slice port, so the Slice tool
+/// selects nothing and nudges nothing.
+/// </param>
+/// <param name="SetSliceSelection">
+/// Replaces the workspace's slice selection. Optional with a null default: null means no slice port, so a click
+/// with the Slice tool selects nothing.
+/// </param>
+/// <param name="RequestSliceRename">
+/// Asks for a name for a slice the Slice tool just drew. Optional with a null default: null means no slice port,
+/// so a drawn slice keeps its numbered name.
+/// </param>
+/// <param name="GetReadOnlyReason">
+/// Why the active document cannot be edited, or null when it can. Read by a tool that works on a read-only document
+/// but must still refuse its editing gestures. Optional with a null default: null means always editable.
+/// </param>
+/// <param name="ForgetNextAddedLayers">
+/// Disarms <see cref="SelectNextAddedLayers"/> when the commit it was armed for fails, so the rows the next
+/// unrelated change brings in are not selected instead. Optional with a null default, as every member above.
+/// </param>
 public sealed record ToolContext(
     Func<CanvasViewState> GetView,
     Action<CanvasViewState> SetView,
@@ -177,7 +204,13 @@ public sealed record ToolContext(
     Func<SpotHealRequest, Task<bool>>? HealSpot = null,
     Action? SelectNextAddedLayers = null,
     Func<bool>? IsQuickMask = null,
-    Func<LengthUnits>? GetLengthUnits = null
+    Func<LengthUnits>? GetLengthUnits = null,
+    Func<ImmutableArray<Slice>>? GetSlices = null,
+    Func<ImmutableHashSet<SliceId>>? GetSliceSelection = null,
+    Action<ImmutableHashSet<SliceId>>? SetSliceSelection = null,
+    Action<SliceId>? RequestSliceRename = null,
+    Func<string?>? GetReadOnlyReason = null,
+    Action? ForgetNextAddedLayers = null
 );
 
 public interface IToolController
@@ -259,6 +292,9 @@ public interface IToolController
     /// the difference between the tool working and not working at all.</para>
     /// </summary>
     bool ConsumesTypedCharacters => false;
+
+    /// <summary>Whether this tool still takes input on a read-only document; a tool that only views or reads returns true.</summary>
+    bool WorksOnReadOnlyDocument => false;
 
     /// <summary>
     /// Whether <see cref="PaintOverlay"/> can currently put anything on screen. Default false, so

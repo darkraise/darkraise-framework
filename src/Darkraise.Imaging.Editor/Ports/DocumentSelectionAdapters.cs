@@ -27,8 +27,8 @@ public sealed class DocumentSelectionPort(Document document) : IDocumentSelectio
 
     public bool IsQuickMask => _document.CurrentRevision.Selection.QuickMask is not null;
 
-    // Read from the CommandResult rather than through RunAsync: a command's own refusal comes back as a
-    // failed result, never as an exception, so RunAsync's catches would report success.
+    // Quick Mask reports its own wording for a refusal with no message of its own; everything else goes through
+    // RunAsync below.
     public async Task<SelectionResult> EnterQuickMaskAsync(ColorRgba overlayColor, float overlayOpacity) =>
         Report(await _document.ExecuteAsync(new EnterQuickMaskCommand(overlayColor, overlayOpacity)));
 
@@ -94,8 +94,10 @@ public sealed class DocumentSelectionPort(Document document) : IDocumentSelectio
     {
         try
         {
-            await _document.ExecuteAsync(command);
-            return SelectionResult.Ok();
+            var result = await _document.ExecuteAsync(command);
+            return result.Succeeded
+                ? SelectionResult.Ok()
+                : SelectionResult.Refused(result.Failure?.Message ?? "The selection could not be changed.");
         }
         catch (InvalidSelectionOperationException ex)
         {

@@ -398,6 +398,9 @@ public sealed class ToolManagerTests
     {
         var (mgr, _, _) = New();
 
-        Assert.Equal(["V", "M", "L", "W", "C", "B", "E", "G", "J", "S", "T", "U", "I", "H", "Z"], mgr.Rail.Select(g => g.Key));
+        Assert.Equal(
+            ["V", "M", "L", "W", "C", "K", "B", "E", "G", "J", "S", "T", "U", "I", "H", "Z"],
+            mgr.Rail.Select(g => g.Key)
+        );
     }
 }

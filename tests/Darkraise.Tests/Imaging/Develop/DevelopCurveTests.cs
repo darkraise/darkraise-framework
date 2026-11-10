@@ -132,4 +132,16 @@ public sealed class DevelopCurveTests
         };
         p.Validate();
     }
+
+    [Fact]
+    public void EvaluateParametric_IsTheIdentityAtRest_AndBendsWithItsSliders()
+    {
+        var atRest = new ToneCurveSettings();
+        var lifted = new ToneCurveSettings { Shadows = 100 };
+
+        Assert.Equal(0.1, atRest.EvaluateParametric(0.1), 6);
+        Assert.Equal(0.0, lifted.EvaluateParametric(0.0), 6);
+        Assert.Equal(1.0, lifted.EvaluateParametric(1.0), 6);
+        Assert.True(lifted.EvaluateParametric(0.125) > 0.125);
+    }
 }

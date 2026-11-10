@@ -6,13 +6,13 @@ using Darkraise.Win32UI.Theming;
 
 namespace Darkraise.Imaging.Editor.Controls;
 
-/// <summary>Rows that share one label column, so their controls start at one x (v0.32, D72).</summary>
+/// <summary>Rows that share one label column, so their controls start at one x (v0.32, D72). Each row caps the column at 40% of its own width.</summary>
 internal sealed class ControlRowGroup : StackPanel
 {
     private readonly List<ControlRow> _rows = [];
     private readonly int _maxLabelWidth;
 
-    public ControlRowGroup(int maxLabelWidth = 140)
+    public ControlRowGroup(int maxLabelWidth = int.MaxValue)
     {
         _maxLabelWidth = maxLabelWidth;
         Gap = StackGap.Xs;
@@ -30,7 +30,7 @@ internal sealed class ControlRowGroup : StackPanel
 
     public void AlignLabels() => LabelWidth = AlignRows(_rows, _maxLabelWidth);
 
-    public static int AlignRows(IReadOnlyList<ControlRow> rows, int maxLabelWidth = 140)
+    public static int AlignRows(IReadOnlyList<ControlRow> rows, int maxLabelWidth = int.MaxValue)
     {
         ArgumentNullException.ThrowIfNull(rows);
         var tokens = ThemeManager.Current;

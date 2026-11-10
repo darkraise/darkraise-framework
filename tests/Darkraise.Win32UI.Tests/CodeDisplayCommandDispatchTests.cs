@@ -305,6 +305,10 @@ public class CodeDisplayCommandDispatchTests
                 static _ => { },
                 static p => !p.Editor.Code.Contains("zeta   ", StringComparison.Ordinal)
             ),
+            [CodeEditorCommand.GoToDefinition] = (
+                static p => p.Editor.DefinitionMissed += m => p.Events.Add("missed:" + m),
+                static p => p.Events.Contains("missed:No definition found")
+            ),
         };
 
     private const int Right = 0x27,
@@ -317,7 +321,8 @@ public class CodeDisplayCommandDispatchTests
         F3 = 0x72,
         Up = 0x26,
         Down = 0x28,
-        Space = 0x20;
+        Space = 0x20,
+        F12 = 0x7B;
 
     private static void End(Probe p) => p.Editor.HandleKey(End_, ctrl: false, shift: false);
 
@@ -661,5 +666,64 @@ public class CodeDisplayCommandDispatchTests
         var editor = new Probe().Editor;
         Assert.False(editor.HandleKey(F1, ctrl: false, shift: false));
         Assert.False(editor.HandleKey((int)'Q', ctrl: true, shift: false));
+    }
+
+    // ── Go to Definition ──
+
+    [Theory]
+    [InlineData(CodeEditorPreset.Current)]
+    [InlineData(CodeEditorPreset.VisualStudio2022)]
+    public void A36_BothPresetsBindGoToDefinitionToF12(CodeEditorPreset preset) =>
+        Assert.Contains(
+            CodeEditorKeymapPresets.For(preset),
+            b =>
+                b.Command == CodeEditorCommand.GoToDefinition
+                && b.Sequence.First == KeyChord.Parse("F12")
+                && b.Sequence.Second is null
+        );
+
+    /// <summary>Looking a definition up is reading, so F12 works where typing does not: game scripts open
+    /// read-only.</summary>
+    [Fact]
+    public void A36_F12_RunsGoToDefinition_OnAReadOnlyEditorToo()
+    {
+        var editor = new Probe(readOnly: true).Editor;
+        var missed = new List<string>();
+        editor.DefinitionMissed += missed.Add;
+
+        Assert.True(editor.HandleKey(F12, ctrl: false, shift: false));
+        Assert.Equal(["No definition found"], missed);
+    }
+
+    /// <summary>The shipped F12 is exact, unlike the older broad rows: Ctrl, Shift and Alt+F12 stay free.</summary>
+    [Theory]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, true)]
+    public void A36_AModifiedF12_IsNotGoToDefinition(bool ctrl, bool shift, bool alt)
+    {
+        var editor = new Probe().Editor;
+        var missed = new List<string>();
+        editor.DefinitionMissed += missed.Add;
+
+        Assert.False(editor.HandleKey(F12, ctrl, shift, alt));
+        Assert.Empty(missed);
+    }
+
+    [Fact]
+    public void A36_GoToDefinition_CanBeRebound()
+    {
+        var editor = new Probe().Editor;
+        var missed = new List<string>();
+        editor.DefinitionMissed += missed.Add;
+        editor.ApplyBindings(
+            CodeEditorPreset.Current,
+            [new CodeEditorBinding(CodeEditorCommand.GoToDefinition, new KeySequence(KeyChord.Parse("Ctrl+F12")))],
+            new HashSet<CodeEditorCommand> { CodeEditorCommand.GoToDefinition }
+        );
+
+        Assert.False(editor.HandleKey(F12, ctrl: false, shift: false)); // the shipped chord left with the reassignment
+        Assert.True(editor.HandleKey(F12, ctrl: true, shift: false));
+        Assert.Single(missed);
     }
 }

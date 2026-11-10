@@ -1,6 +1,8 @@
 namespace Darkraise.Win32UI.Tests;
 
+using System.Linq;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>
@@ -173,5 +175,93 @@ public class CodeDisplayCaretTests
         Assert.True(cd.HasSelection);
         Assert.Equal(1, cd.CaretLine); // caret moved to the next line, anchor stayed on line 0
         Assert.Contains("\n", cd.SelectedText);
+    }
+
+    private static CodeDisplay Editable(string code = Doc) =>
+        new()
+        {
+            Code = code,
+            Width = 400,
+            Height = 200,
+            ReadOnly = false,
+        };
+
+    [Fact]
+    public void Select_SetsTheRangeAcrossLines()
+    {
+        var cd = Make();
+        cd.Select(0, 5, 2, 5);
+        Assert.True(cd.HasSelection);
+        Assert.Equal((2, 5), (cd.CaretLine, cd.CaretColumn));
+        Assert.Equal("one\n  two\nthird", cd.SelectedText);
+    }
+
+    [Fact]
+    public void Select_BackwardsPutsTheCaretAtTheSecondPosition()
+    {
+        var cd = Make();
+        cd.Select(2, 5, 0, 5);
+        Assert.Equal((0, 5), (cd.CaretLine, cd.CaretColumn));
+        Assert.Equal("one\n  two\nthird", cd.SelectedText);
+    }
+
+    [Fact]
+    public void Select_ClampsEveryPositionToTheText()
+    {
+        var cd = Make();
+        cd.Select(-3, -1, 99, 99);
+        Assert.Equal((2, 15), (cd.CaretLine, cd.CaretColumn));
+        Assert.Equal(Doc, cd.SelectedText);
+    }
+
+    [Fact]
+    public void Select_WithEqualPositionsPlacesTheCaretAndSelectsNothing()
+    {
+        var cd = Make();
+        cd.SelectAll();
+        cd.Select(1, 2, 1, 2);
+        Assert.False(cd.HasSelection);
+        Assert.Equal((1, 2), (cd.CaretLine, cd.CaretColumn));
+    }
+
+    [Fact]
+    public void Select_CollapsesSecondaryCarets()
+    {
+        var cd = Editable();
+        cd.AddCaretBelow();
+        Assert.Equal(2, cd.CaretCount);
+        cd.Select(0, 0, 0, 4);
+        Assert.Equal(1, cd.CaretCount);
+    }
+
+    [Fact]
+    public void Select_RaisesStateChangedOnce()
+    {
+        var cd = Make();
+        int raised = 0;
+        cd.StateChanged += () => raised++;
+        cd.Select(0, 0, 1, 2);
+        Assert.Equal(1, raised);
+    }
+
+    [Fact]
+    public void Select_ScrollsTheCaretIntoView()
+    {
+        string tall = string.Join("\n", Enumerable.Range(0, 200).Select(i => $"line {i}"));
+        var cd = Make(tall);
+        VisualTreeRenderer.Render(cd, new RecordingDrawingContext(), cd.Width, cd.Height);
+        Assert.Equal(0, cd.VerticalScrollOffset);
+        cd.Select(150, 0, 152, 4);
+        VisualTreeRenderer.Render(cd, new RecordingDrawingContext(), cd.Width, cd.Height);
+        Assert.True(cd.VerticalScrollOffset > 0);
+    }
+
+    [Fact]
+    public void Select_MakesTypingReplaceTheRange()
+    {
+        var cd = Editable();
+        cd.Select(0, 0, 0, 4);
+        cd.OnChar('X');
+        Assert.Equal("X one\n  two\nthird line here", cd.Code);
     }
 }

@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
@@ -26,7 +27,7 @@ public sealed partial class DocumentManager
     internal DocumentManager(EngineRuntime runtime)
     {
         _runtime = runtime;
-        Codecs = new Formats.CodecRegistry(runtime.CodecPlugins, runtime.SystemCodecs);
+        Codecs = new Formats.CodecRegistry(runtime.CodecPlugins, runtime.SystemCodecs, runtime.WebPEncoder is not null);
         PlacedSources = new Formats.PlacedSourceLoader(this);
     }
 
@@ -94,12 +95,18 @@ public sealed partial class DocumentManager
     /// its own transient reference and must release it exactly once after this returns — for a clipboard
     /// decode that is ClipboardDecodeResult.Dispose.
     /// </summary>
+    [SuppressMessage(
+        "Design",
+        "CA1068:CancellationToken parameters must come last",
+        Justification = "The optional slices were added after the token, so every positional caller keeps compiling."
+    )]
     public async Task<Document> CreateFromSurfaceAsync(
         TileSurface content,
         double ppi,
         ColorDepth depth,
         ColorProfileId profile,
-        CancellationToken ct = default
+        CancellationToken ct = default,
+        ImmutableArray<Slice>? slices = null
     )
     {
         ArgumentNullException.ThrowIfNull(content);
@@ -140,6 +147,7 @@ public sealed partial class DocumentManager
         Document? doc = null;
         try
         {
+            rev0 = DocumentRevision.ReplaceSlices(rev0, slices);
             doc = new Document(_runtime, DocumentId.New(), rev0);
             _docs[doc.Id] = doc;
             Changed?.Invoke(this, new DocumentLifecycleEventArgs(doc, DocumentLifecycle.Opened));
@@ -182,15 +190,17 @@ public sealed partial class DocumentManager
     // doc 11 §Recovery-on-relaunch flow (Task 20): materializes a Document from a recovery store's
     // loaded revision, exactly the same registration shape as AdoptAsync (doc 10's open path). Forced
     // dirty regardless of the loaded revision's own history-less shape: the state was never actually
-    // saved anywhere, so it must prompt for save exactly like a document edited since its last save. A
-    // recovered document never carries a .dfp unknown-node sidecar — RecoveryStore.Load already discards
-    // one if the source document ever had it (the recovery store does not round-trip it, see doc 11).
-    internal async Task<Document> AdoptRecoveredAsync(DocumentRevision revision)
+    // saved anywhere, so it must prompt for save exactly like a document edited since its last save. The
+    // sidecar the snapshot carried rides along as AdoptAsync's does, so a later save re-emits it.
+    internal async Task<Document> AdoptRecoveredAsync(
+        DocumentRevision revision,
+        Formats.Dfp.DfpUnknownNodeSidecar? unknownNodes = null
+    )
     {
         Document? doc = null;
         try
         {
-            doc = new Document(_runtime, DocumentId.New(), revision, recoveredDirty: true);
+            doc = new Document(_runtime, DocumentId.New(), revision, unknownNodes, recoveredDirty: true);
             _docs[doc.Id] = doc;
             Changed?.Invoke(this, new DocumentLifecycleEventArgs(doc, DocumentLifecycle.Opened));
             return doc;

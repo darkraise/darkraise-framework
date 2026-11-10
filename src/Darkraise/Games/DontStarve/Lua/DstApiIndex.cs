@@ -77,7 +77,7 @@ internal static class DstTypeRef
 public sealed class DstApiIndex
 {
     /// <summary>Bumped with any parser, analyzer or schema change; part of the cache name.</summary>
-    public const int FormatVersion = 1;
+    public const int FormatVersion = 2;
 
     public static DstApiIndex Empty { get; } = new();
 
@@ -104,6 +104,10 @@ public sealed class DstApiIndex
     internal Dictionary<string, DstClassInfo> Classes { get; } = new(StringComparer.Ordinal);
 
     internal Dictionary<string, EntityShape> Prefabs { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Prefab name to the script that registers it ("prefabs/beefalo.lua") and the 0-based line of its
+    /// Prefab("name" call, or of the call that passes the name to a prefab factory.</summary>
+    internal Dictionary<string, (string File, int Line)> PrefabLocations { get; } = new(StringComparer.Ordinal);
 
     /// <summary>"G:name" for globals, "M:path" for a module exporting a function, "M:path#member" for a member of an
     /// exported table.</summary>
@@ -140,6 +144,9 @@ public sealed class DstApiIndex
     internal DstClassInfo? FindClass(string key) => Classes.TryGetValue(key, out var found) ? found : Base?.FindClass(key);
 
     internal EntityShape? FindPrefab(string name) => Prefabs.TryGetValue(name, out var found) ? found : Base?.FindPrefab(name);
+
+    internal (string File, int Line)? FindPrefabLocation(string name) =>
+        PrefabLocations.TryGetValue(name, out var found) ? found : Base?.FindPrefabLocation(name);
 
     internal DstFunctionInfo? FindFunction(string key) =>
         Functions.TryGetValue(key, out var found) ? found : Base?.FindFunction(key);

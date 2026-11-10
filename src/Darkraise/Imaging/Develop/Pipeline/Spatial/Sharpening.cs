@@ -1,3 +1,4 @@
+using System.Runtime.Intrinsics;
 using Darkraise.Imaging.Color;
 
 namespace Darkraise.Imaging.Develop;
@@ -27,7 +28,18 @@ internal static class Sharpening
     internal static int MarginAt(SpatialSettings s, int level) =>
         RunsAt(s, level) ? (int)MathF.Ceiling(3f * SigmaAt(s, level)) + 1 : 0;
 
-    internal static void Apply(FloatPlane r, FloatPlane g, FloatPlane b, SpatialSettings s, int level, PlanePool pool)
+    internal static void Apply(FloatPlane r, FloatPlane g, FloatPlane b, SpatialSettings s, int level, PlanePool pool) =>
+        Apply(r, g, b, s, level, pool, Vector256.IsHardwareAccelerated);
+
+    internal static void Apply(
+        FloatPlane r,
+        FloatPlane g,
+        FloatPlane b,
+        SpatialSettings s,
+        int level,
+        PlanePool pool,
+        bool vectorize
+    )
     {
         if (!RunsAt(s, level))
             return;
@@ -47,7 +59,24 @@ internal static class Sharpening
             lo = loPlane.Data,
             hi = hiPlane.Data;
 
-        for (int i = 0; i < n; i++)
+        int i = 0;
+        if (vectorize)
+        {
+            var wr = Vector256.Create(WorkingLuma.R);
+            var wg = Vector256.Create(WorkingLuma.G);
+            var wb = Vector256.Create(WorkingLuma.B);
+            for (; i + ColorRows.Lanes <= n; i += ColorRows.Lanes)
+            {
+                var er = ColorRows.Encode(ColorRows.Load(rd, i));
+                var eg = ColorRows.Encode(ColorRows.Load(gd, i));
+                var eb = ColorRows.Encode(ColorRows.Load(bd, i));
+                ColorRows.Store(er, rd, i);
+                ColorRows.Store(eg, gd, i);
+                ColorRows.Store(eb, bd, i);
+                ColorRows.Store(wr * er + wg * eg + wb * eb, luma, i);
+            }
+        }
+        for (; i < n; i++)
         {
             float er = SrgbTransfer.Encode(rd[i]),
                 eg = SrgbTransfer.Encode(gd[i]),
@@ -58,42 +87,99 @@ internal static class Sharpening
             luma[i] = WorkingLuma.Of(er, eg, eb);
         }
 
-        SpatialKernels.Gaussian(luma, blur, scratch.Data, w, h, SpatialKernels.GaussianWeights(SigmaAt(s, level)));
-        SpatialKernels.Range3x3(luma, w, h, lo, hi);
+        SpatialKernels.Gaussian(luma, blur, scratch.Data, w, h, SpatialKernels.GaussianWeights(SigmaAt(s, level)), vectorize);
+        SpatialKernels.Range3x3(luma, w, h, lo, hi, vectorize);
 
         float amount = s.SharpenAmount / 100f;
         float detail = s.SharpenDetail / 100f;
         float masking = s.SharpenMasking / 100f;
         float threshold = 0.15f * masking * masking;
         float perPixel = 1f / (1 << level);
-        int mx = w - 1,
-            my = h - 1;
+        int my = h - 1;
 
         for (int y = 0; y < h; y++)
         {
             int row = y * w,
                 up = (y == 0 ? 0 : y - 1) * w,
                 down = (y == my ? my : y + 1) * w;
-            for (int x = 0; x < w; x++)
+            int x = 0;
+            if (vectorize && w >= ColorRows.Lanes + 2)
             {
-                int i = row + x;
-                float v = luma[i];
-                float sharpened = v + amount * (v - blur[i]);
-                float limited = Math.Clamp(sharpened, lo[i], hi[i]);
-                float shaped = limited + (sharpened - limited) * detail;
-                float mask = 1f;
-                if (masking > 0f)
+                ApplyPixels(luma, blur, lo, hi, rd, gd, bd, w, y, my, 0, 1, amount, detail, masking, threshold, perPixel);
+                var vAmount = Vector256.Create(amount);
+                var vDetail = Vector256.Create(detail);
+                var vThreshold = Vector256.Create(threshold);
+                var vPerPixel = Vector256.Create(perPixel);
+                var half = Vector256.Create(0.5f);
+                var one = Vector256.Create(1f);
+                for (x = 1; x + ColorRows.Lanes + 1 <= w; x += ColorRows.Lanes)
                 {
-                    float gx = (blur[row + (x == mx ? mx : x + 1)] - blur[row + (x == 0 ? 0 : x - 1)]) * 0.5f;
-                    float gy = (blur[down + x] - blur[up + x]) * 0.5f;
-                    float gradient = MathF.Sqrt(gx * gx + gy * gy) * perPixel;
-                    mask = 1f - SmoothStep(0f, 0.05f, threshold - gradient);
+                    int k = row + x;
+                    var v = ColorRows.Load(luma, k);
+                    var sharpened = v + vAmount * (v - ColorRows.Load(blur, k));
+                    var limited = ColorRows.Clamp(sharpened, ColorRows.Load(lo, k), ColorRows.Load(hi, k));
+                    var shaped = limited + (sharpened - limited) * vDetail;
+                    var mask = one;
+                    if (masking > 0f)
+                    {
+                        var gx = (ColorRows.Load(blur, k + 1) - ColorRows.Load(blur, k - 1)) * half;
+                        var gy = (ColorRows.Load(blur, down + x) - ColorRows.Load(blur, up + x)) * half;
+                        var gradient = Vector256.Sqrt(gx * gx + gy * gy) * vPerPixel;
+                        mask = one - SmoothStep(vThreshold - gradient);
+                    }
+                    var delta = mask * (shaped - v);
+                    ColorRows.Store(ColorRows.Decode(ColorRows.Load(rd, k) + delta), rd, k);
+                    ColorRows.Store(ColorRows.Decode(ColorRows.Load(gd, k) + delta), gd, k);
+                    ColorRows.Store(ColorRows.Decode(ColorRows.Load(bd, k) + delta), bd, k);
                 }
-                float delta = mask * (shaped - v);
-                rd[i] = SrgbTransfer.Decode(rd[i] + delta);
-                gd[i] = SrgbTransfer.Decode(gd[i] + delta);
-                bd[i] = SrgbTransfer.Decode(bd[i] + delta);
             }
+            ApplyPixels(luma, blur, lo, hi, rd, gd, bd, w, y, my, x, w, amount, detail, masking, threshold, perPixel);
+        }
+    }
+
+    private static void ApplyPixels(
+        float[] luma,
+        float[] blur,
+        float[] lo,
+        float[] hi,
+        float[] rd,
+        float[] gd,
+        float[] bd,
+        int w,
+        int y,
+        int my,
+        int from,
+        int to,
+        float amount,
+        float detail,
+        float masking,
+        float threshold,
+        float perPixel
+    )
+    {
+        int mx = w - 1,
+            row = y * w,
+            up = (y == 0 ? 0 : y - 1) * w,
+            down = (y == my ? my : y + 1) * w;
+        for (int x = from; x < to; x++)
+        {
+            int i = row + x;
+            float v = luma[i];
+            float sharpened = v + amount * (v - blur[i]);
+            float limited = Math.Clamp(sharpened, lo[i], hi[i]);
+            float shaped = limited + (sharpened - limited) * detail;
+            float mask = 1f;
+            if (masking > 0f)
+            {
+                float gx = (blur[row + (x == mx ? mx : x + 1)] - blur[row + (x == 0 ? 0 : x - 1)]) * 0.5f;
+                float gy = (blur[down + x] - blur[up + x]) * 0.5f;
+                float gradient = MathF.Sqrt(gx * gx + gy * gy) * perPixel;
+                mask = 1f - SmoothStep(0f, 0.05f, threshold - gradient);
+            }
+            float delta = mask * (shaped - v);
+            rd[i] = SrgbTransfer.Decode(rd[i] + delta);
+            gd[i] = SrgbTransfer.Decode(gd[i] + delta);
+            bd[i] = SrgbTransfer.Decode(bd[i] + delta);
         }
     }
 
@@ -171,5 +257,15 @@ internal static class Sharpening
     {
         float t = Math.Clamp((x - edge0) / (edge1 - edge0), 0f, 1f);
         return t * t * (3f - 2f * t);
+    }
+
+    private static Vector256<float> SmoothStep(Vector256<float> x)
+    {
+        var t = ColorRows.Clamp(
+            (x - Vector256<float>.Zero) / Vector256.Create(0.05f - 0f),
+            Vector256<float>.Zero,
+            Vector256.Create(1f)
+        );
+        return t * t * (Vector256.Create(3f) - Vector256.Create(2f) * t);
     }
 }

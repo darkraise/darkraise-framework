@@ -179,6 +179,13 @@ public partial class CodeDisplay
     private bool OverHScrollbar(int x, int y) =>
         _hbar && y >= _contentRect.Y + _contentRect.Height - ScrollbarSize && x >= _textX && x < _textX + _viewTextW;
 
+    /// <summary>Answers the Ctrl read of a mouse press when set, so a test decides the modifier instead of
+    /// whoever is at the keyboard.</summary>
+    internal Func<bool>? CtrlDownForTest { get; set; }
+
+    // A Ctrl+press on a word, kept until the release decides whether it was a click on that word.
+    private (int Line, int Start, int End)? _definitionClick;
+
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
         if (button == MouseButton.Right)
@@ -190,6 +197,7 @@ public partial class CodeDisplay
         if (button != MouseButton.Left)
             return;
         EnsureInputLayout();
+        _definitionClick = null;
 
         // The bar paints topmost (RenderFindBar, called last from OnPaintForeground), so it also claims
         // hit-testing first — mirrors "hit-test naturally prefers the deeper child" (decision 1).
@@ -331,6 +339,13 @@ public partial class CodeDisplay
             return;
         }
 
+        // An editor with no definition provider keeps Ctrl+click as the plain click it always was.
+        if (_definitionProviders.Count > 0 && (CtrlDownForTest?.Invoke() ?? InputState.IsKeyDown(0x11)))
+        {
+            BeginDefinitionClick(line, col);
+            return;
+        }
+
         _secondaryCarets.Clear(); // a plain click collapses any multi-cursor state
 
         long now = Environment.TickCount64;
@@ -386,6 +401,34 @@ public partial class CodeDisplay
         _draggingV = false;
         _draggingH = false;
         _boxSelecting = false;
+        EndDefinitionClick(x, y);
+    }
+
+    // Places the caret as a plain click does but starts no drag and takes no capture: the jump runs on the
+    // release, and a jump that opens another tab must not leave this editor holding either.
+    private void BeginDefinitionClick(int line, int col)
+    {
+        _secondaryCarets.Clear();
+        (_anchorLine, _anchorCol) = (line, col);
+        (_caretLine, _caretCol) = (line, col);
+        _hasSelection = false;
+        _wordAnchorStart = _wordAnchorEnd = -1;
+        _desiredCol = VisualColumn(_document.GetLine(_caretLine), _caretCol);
+        _clickCount = 0; // a plain click on this spot right after is a first click, not a double-click
+        var (start, end) = WordRangeAt(line, col);
+        _definitionClick = start < end ? (line, start, end) : null;
+        Invalidate();
+        RaiseStateChanged();
+    }
+
+    private void EndDefinitionClick(int x, int y)
+    {
+        if (_definitionClick is not { } press)
+            return;
+        _definitionClick = null;
+        var (line, col) = PositionFromPoint(x, y);
+        if (line == press.Line && col >= press.Start && col <= press.End)
+            GoToDefinition();
     }
 
     // ── Context menu ──
@@ -568,6 +611,7 @@ public partial class CodeDisplay
     {
         base.OnMouseLeave();
         DismissHover();
+        _definitionClick = null;
         if (_copyHover || _copied || _copyPressed)
         {
             _copyHover = false;

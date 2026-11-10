@@ -2131,4 +2131,23 @@ public class SliderTests
 
         Assert.Equal(plain.Width + 12, padded.Width); // 4 + 4 + 2 * 2
     }
+
+    [Fact]
+    public void AStrongRail_PaintsInTheBorderToken()
+    {
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 100,
+            Value = 50,
+            StrongRail = true,
+            Width = 200,
+            Height = 24,
+        };
+        var ctx = new RecordingDrawingContext();
+
+        slider.PaintContentForTest(ctx, new Rectangle(0, 0, 200, 24));
+
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == ThemeManager.Current.Border);
+    }
 }

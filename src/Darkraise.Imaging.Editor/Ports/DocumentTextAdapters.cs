@@ -89,6 +89,8 @@ public sealed class DocumentTextPort : IDocumentTextPort
 
         public TextStyle Style => _session.Style;
 
+        public string SelectedText => _session.SelectedText;
+
         public event Action<TextEditGeometry>? GeometryChanged;
 
         private void OnGeometry(TextEditGeometry geometry)

@@ -104,7 +104,7 @@ public sealed class DevelopPanelViewModelOwnershipTests
         Assert.Equal(before, vm.Session);
         Assert.Equal(12, vm.Session.Presence.Vibrance);
         Assert.Equal(12, Assert.Single(port.Posts).Presence.Vibrance);
-        Assert.False(vm.CanRestoreApplied);
+        Assert.True(vm.CanRestoreApplied); // the Vibrance step before the preset is still there
     }
 
     // Adopt must post even when the result equals the session's own parameters, because a hover
@@ -137,10 +137,9 @@ public sealed class DevelopPanelViewModelOwnershipTests
         Assert.Empty(port.Posts);
     }
 
-    // One level, not a stack: FR-DEV-04 asks that applying be one undo step, not that the session grow
-    // a parameter history.
+    // D137: Develop's undo is a stack, so each Adopt is its own step.
     [Fact]
-    public void RestoreApplied_IsOneLevelOnly()
+    public void RestoreApplied_StepsBackOneAdoptAtATime()
     {
         var port = new RecordingDevelopPort();
         var vm = new DevelopPanelViewModel(port);
@@ -149,34 +148,39 @@ public sealed class DevelopPanelViewModelOwnershipTests
 
         Assert.True(vm.RestoreApplied());
         Assert.Equal(10, vm.Session.Presence.Vibrance);
+        Assert.True(vm.RestoreApplied());
+        Assert.Equal(0, vm.Session.Presence.Vibrance);
         Assert.False(vm.CanRestoreApplied);
     }
 
-    // v0.32, D76: the slot lives only until the next develop change, so Undo cannot discard later work.
+    // D137 replaces D76's closing slot: a slider move after a preset undoes first, then the preset.
     [Fact]
-    public void ASliderMoveAfterAPresetClosesTheUndoSlot()
+    public void ASliderMoveAfterAPreset_UndoesBeforeThePreset()
     {
         var port = new RecordingDevelopPort();
         var vm = new DevelopPanelViewModel(port) { Vibrance = 12 };
         vm.Adopt(Look(77));
-        Assert.True(vm.CanRestoreApplied);
 
         vm.ExposureEv = 0.5;
 
-        Assert.False(vm.CanRestoreApplied);
-        Assert.False(vm.RestoreApplied());
-        Assert.Equal(0.5, vm.ExposureEv);
+        Assert.True(vm.RestoreApplied());
+        Assert.Equal(0, vm.ExposureEv);
+        Assert.Equal(77, vm.Session.Presence.Vibrance);
+        Assert.True(vm.RestoreApplied());
+        Assert.Equal(12, vm.Session.Presence.Vibrance);
     }
 
     [Fact]
-    public void ResetAfterAPresetClosesTheUndoSlotToo()
+    public void ResetAfterAPreset_IsItsOwnStep()
     {
         var vm = new DevelopPanelViewModel(new RecordingDevelopPort());
         vm.Adopt(Look(77));
 
         vm.Reset();
 
-        Assert.False(vm.CanRestoreApplied);
+        Assert.True(vm.CanRestoreApplied);
+        Assert.True(vm.RestoreApplied());
+        Assert.Equal(Look(77), vm.Session);
     }
 
     [Fact]

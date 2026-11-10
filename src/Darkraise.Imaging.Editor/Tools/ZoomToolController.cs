@@ -17,6 +17,8 @@ public sealed class ZoomToolController : IToolController
 
     public ToolOptionsViewModel? Options => null;
 
+    public bool WorksOnReadOnlyDocument => true;
+
     public int ActivateCount { get; private set; }
     public int DeactivateCount { get; private set; }
     public ToolContext? Context => _context;

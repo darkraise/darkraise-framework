@@ -299,4 +299,39 @@ public sealed class ShortcutManagerTests
         Assert.False(mgr.Process(KeyChord.Parse("Ctrl+S")));
         Assert.Empty(unavailable);
     }
+
+    [Fact]
+    public void WhileTheCanvasTypes_ARefusedChordNoFieldOwns_IsSpoken()
+    {
+        var unavailable = new List<CommandId>();
+        var d = new CommandDispatcher();
+        d.Register(CommandId.Undo, () => Task.CompletedTask, () => false);
+        var mgr = new ShortcutManager(d, () => true, onUnavailable: unavailable.Add, ownsRefusedKeys: () => false);
+
+        Assert.False(mgr.Process(KeyChord.Parse("Ctrl+Z")));
+
+        Assert.Equal([CommandId.Undo], unavailable);
+    }
+
+    [Fact]
+    public void AHandlerSeesTheChordThatStartedIt_AndAMenuRowSeesNone()
+    {
+        var d = new CommandDispatcher();
+        ShortcutManager? mgr = null;
+        var seen = new List<KeyChord?>();
+        d.Register(
+            CommandId.ToolQuickMask,
+            () =>
+            {
+                seen.Add(mgr!.Dispatching);
+                return Task.CompletedTask;
+            }
+        );
+        mgr = new ShortcutManager(d, () => false);
+
+        Assert.True(mgr.Process(KeyChord.Parse("Q")));
+        _ = d.InvokeAsync(CommandId.ToolQuickMask);
+
+        Assert.Equal(new KeyChord?[] { KeyChord.Parse("Q"), null }, seen);
+    }
 }

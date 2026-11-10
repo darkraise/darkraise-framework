@@ -161,6 +161,25 @@ public partial class CodeDisplay
         RaiseStateChanged();
     }
 
+    /// <summary>Select the range from an anchor to a caret, as 0-based lines and columns clamped to the text.
+    /// Equal positions place the caret and select nothing. Secondary carets are dropped, the caret is
+    /// scrolled into view and StateChanged is raised once.</summary>
+    public void Select(int anchorLine, int anchorColumn, int caretLine, int caretColumn)
+    {
+        int last = _document.LineCount - 1;
+        _anchorLine = Math.Clamp(anchorLine, 0, last);
+        _anchorCol = Math.Clamp(anchorColumn, 0, _document.GetLine(_anchorLine).Length);
+        _caretLine = Math.Clamp(caretLine, 0, last);
+        _caretCol = Math.Clamp(caretColumn, 0, _document.GetLine(_caretLine).Length);
+        _hasSelection = _caretLine != _anchorLine || _caretCol != _anchorCol;
+        _secondaryCarets.Clear();
+        _coalesceBroken = true;
+        _desiredCol = VisualColumn(_document.GetLine(_caretLine), _caretCol);
+        EnsureCaretVisible();
+        Invalidate();
+        RaiseStateChanged();
+    }
+
     private string ExtractSelection()
     {
         var (sL, sC, eL, eC) = OrderedSelection();
@@ -179,8 +198,17 @@ public partial class CodeDisplay
 
     // ── Capture ──
 
+    private bool _holdsMouseCapture;
+
+    /// <summary>Whether this editor has taken mouse capture and not yet released it (test hook).</summary>
+    internal bool HoldsMouseCaptureForTest => _holdsMouseCapture;
+
+    /// <summary>Whether a press has started a text or column selection drag (test hook).</summary>
+    internal bool SelectionDragActiveForTest => _selecting || _boxSelecting;
+
     private void BeginMouseCapture()
     {
+        _holdsMouseCapture = true;
         if (IsVisualNode)
             (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.Capture(this);
         else
@@ -189,6 +217,7 @@ public partial class CodeDisplay
 
     private void EndMouseCapture()
     {
+        _holdsMouseCapture = false;
         if (IsVisualNode)
             (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.ReleaseCapture();
         else

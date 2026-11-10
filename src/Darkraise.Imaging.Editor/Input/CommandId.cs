@@ -225,4 +225,28 @@ public enum CommandId
 
     /// <summary>Window ▸ Histogram (spec §6.2): shows and hides the Histogram, Navigator and Info panel. No chord.</summary>
     TogglePanelHistogram,
+
+    /// <summary>View ▸ Slices: shows and hides the slice outlines. No chord.</summary>
+    ToggleSlices,
+
+    /// <summary>K: selects the Slice tool.</summary>
+    ToolSlice,
+
+    /// <summary>Panels ▸ Slices: shows and hides the Slices panel. No chord.</summary>
+    TogglePanelSlices,
+
+    /// <summary>Select ▸ Modify ▸ Feather…, on Shift+F6.</summary>
+    FeatherSelection,
+
+    /// <summary>Select ▸ Modify ▸ Expand….</summary>
+    ExpandSelection,
+
+    /// <summary>Select ▸ Modify ▸ Contract….</summary>
+    ContractSelection,
+
+    /// <summary>Select ▸ Modify ▸ Border….</summary>
+    BorderSelection,
+
+    /// <summary>Select ▸ Modify ▸ Smooth….</summary>
+    SmoothSelection,
 }

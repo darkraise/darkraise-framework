@@ -321,7 +321,8 @@ internal static class CanvasOrtho
             channels: channels,
             selection: selection,
             canvasSize: newCanvas,
-            develop: Develop.DevelopFollow.After(rev, OrthoTransform.CanvasContentMatrix(op, oldCanvas), root)
+            develop: Develop.DevelopFollow.After(rev, OrthoTransform.CanvasContentMatrix(op, oldCanvas), root),
+            slices: SliceTransforms.Ortho(op, rev.Slices, oldCanvas)
         );
     }
 
@@ -795,6 +796,13 @@ internal static class ArbitraryRotate
                     "Guides were removed because an arbitrary rotation does not keep them axis-aligned."
                 )
             );
+        if (rev.Slices.Length > 0)
+            ctx.AddWarning(
+                new OperationWarning(
+                    "SlicesDroppedOnRotate",
+                    "Slices were removed because an arbitrary rotation does not keep them axis-aligned."
+                )
+            );
 
         ctx.MarkWholeCanvas();
         ctx.MarkDirty(destBounds);
@@ -805,7 +813,8 @@ internal static class ArbitraryRotate
             channels: channels,
             selection: selection,
             canvasSize: newCanvas,
-            develop: Develop.DevelopFollow.After(rev, docToNew, root)
+            develop: Develop.DevelopFollow.After(rev, docToNew, root),
+            slices: ImmutableArray<Slice>.Empty
         );
     }
 

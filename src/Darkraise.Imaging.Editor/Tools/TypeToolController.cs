@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using Darkraise.Imaging.Editor.Canvas;
+using Darkraise.Imaging.Editor.Input;
 using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Text;
@@ -40,14 +41,27 @@ public sealed class TypeToolController : IToolController, IDisposable
 {
     private readonly ToolId _id;
     private readonly TextOptionsViewModel _options;
-    private readonly Action<string>? _report;
 
-    public TypeToolController(ToolId id, TextOptionsViewModel options, Action<string>? report = null)
+    /// <summary>The most text one paste puts into a text layer; another program can put any amount on the clipboard.</summary>
+    public const int MaxPastedCharacters = 1_000_000;
+
+    public const string PasteCut = "The pasted text was too long, so only the first million characters were kept.";
+
+    private readonly Action<string>? _report;
+    private readonly Action<string>? _reportFailure;
+
+    public TypeToolController(
+        ToolId id,
+        TextOptionsViewModel options,
+        Action<string>? report = null,
+        Action<string>? reportFailure = null
+    )
     {
         ArgumentNullException.ThrowIfNull(options);
         _id = id;
         _options = options;
         _report = report;
+        _reportFailure = reportFailure ?? report;
         // Subscribed for the controller's whole life, not per session: the strip is live whenever
         // this tool is selected, and a change made with nothing open writes the defaults the NEXT
         // session will open with (spec §2.4).
@@ -128,6 +142,9 @@ public sealed class TypeToolController : IToolController, IDisposable
     /// <summary>The live session, or null. Exposed so the overlay and the tests can see one exists.</summary>
     public ITextEditHandle? LiveSession => _session;
 
+    /// <summary>Raised when a text edit starts and when it ends, committed or cancelled.</summary>
+    public event Action? SessionChanged;
+
     /// <summary>
     /// The most recent caret, selection and layout geometry the engine published, or null before the
     /// first layout pass. In DOCUMENT space, which is what the overlay needs.
@@ -168,7 +185,7 @@ public sealed class TypeToolController : IToolController, IDisposable
     /// </summary>
     public void Deactivate()
     {
-        Settle(commitIfInked: true);
+        _ = Settle(commitIfInked: true);
         _context = null;
     }
 
@@ -179,7 +196,7 @@ public sealed class TypeToolController : IToolController, IDisposable
     /// </summary>
     public void AbandonGesture()
     {
-        Settle(commitIfInked: false);
+        _ = Settle(commitIfInked: false);
         _context = null;
     }
 
@@ -235,7 +252,7 @@ public sealed class TypeToolController : IToolController, IDisposable
         // Clicking away from the text commits it rather than discarding it, then opens a new session
         // where the click landed. Photoshop's behaviour, and the only one that does not silently throw
         // away what was typed.
-        Settle(commitIfInked: true);
+        _ = Settle(commitIfInked: true);
 
         if (_context?.GetText?.Invoke() is not { } text)
             return;
@@ -266,10 +283,10 @@ public sealed class TypeToolController : IToolController, IDisposable
         switch (chord.KeyCode)
         {
             case VirtualKey.Escape:
-                Settle(commitIfInked: false);
+                _ = Settle(commitIfInked: false);
                 return true;
             case VirtualKey.Return when chord.Ctrl:
-                Settle(commitIfInked: true);
+                _ = Settle(commitIfInked: true);
                 return true;
             // A plain Enter is a line break. Ctrl+Enter is FR-TXT-01's commit gesture precisely so this
             // one can stay what a person typing a paragraph expects it to be. It arrives here rather
@@ -400,7 +417,7 @@ public sealed class TypeToolController : IToolController, IDisposable
             return;
         }
 
-        Settle(commitIfInked: true);
+        _ = Settle(commitIfInked: true);
 
         if (_context?.GetText?.Invoke() is not { } text)
             return;
@@ -444,44 +461,126 @@ public sealed class TypeToolController : IToolController, IDisposable
         }
 
         handle.GeometryChanged += OnGeometryChanged;
+        SessionChanged?.Invoke();
     }
 
     /// <summary>Whether the live session was begun on empty canvas, making a new text layer.</summary>
     private bool _sessionAddsLayer;
 
     /// <summary>
+    /// Ctrl+Enter's commit, on request: commits what has ink and cancels an empty session, and completes with
+    /// whether the document took it. False when the engine refused the commit, whose reason has been reported.
+    /// True at once when nothing is live.
+    /// </summary>
+    public Task<bool> CommitLiveAsync() => Settle(commitIfInked: true);
+
+    /// <summary>
+    /// Select All, Cut, Copy and Paste on the text being typed (D136), which the workspace hands here instead of
+    /// running them on the picture. Does nothing with no live session.
+    /// </summary>
+    public async Task RunTextCommandAsync(CommandId id, ClipboardService clipboard, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(clipboard);
+        if (_session is not { } session)
+            return;
+        switch (id)
+        {
+            case CommandId.SelectAll:
+                session.SelectAll();
+                break;
+            case CommandId.Copy:
+                if (
+                    session.SelectedText is { Length: > 0 } copied
+                    && !await clipboard.CopyTextAsync(copied, ct).ConfigureAwait(true)
+                )
+                    _report?.Invoke(ClipboardCommandRegistrar.ClipboardBusy);
+                break;
+            case CommandId.Cut:
+                if (session.SelectedText is not { Length: > 0 } cut)
+                    break;
+                if (!await clipboard.CopyTextAsync(cut, ct).ConfigureAwait(true))
+                {
+                    _report?.Invoke(ClipboardCommandRegistrar.ClipboardBusy);
+                    break;
+                }
+                // The copy awaited; a session settled in that time has nothing left to cut from.
+                if (ReferenceEquals(_session, session))
+                    session.DeleteBackward();
+                break;
+            case CommandId.Paste:
+                if (
+                    await clipboard.TryReadTextAsync(ct).ConfigureAwait(true) is { Length: > 0 } pasted
+                    && ReferenceEquals(_session, session)
+                )
+                {
+                    if (pasted.Length > MaxPastedCharacters)
+                    {
+                        pasted = pasted[..MaxPastedCharacters];
+                        _report?.Invoke(PasteCut);
+                    }
+                    session.InsertText(pasted.ReplaceLineEndings("\n"));
+                }
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(
+                    nameof(id),
+                    id,
+                    "Only Select All, Cut, Copy and Paste act on the text being typed."
+                );
+        }
+        _blink.Restart();
+        _context?.Invalidate?.Invoke();
+    }
+
+    /// <summary>
     /// Ends the live session, if there is one, and leaves nothing subscribed. <c>commitIfInked</c> is the whole
     /// difference between the two settle paths: false always cancels, true commits what would be visible and
     /// cancels what would not.
     /// </summary>
-    private void Settle(bool commitIfInked)
+    private Task<bool> Settle(bool commitIfInked)
     {
         if (_session is not { } session)
-            return;
+            return Task.FromResult(true);
         _session = null;
         _geometry = null;
         session.GeometryChanged -= OnGeometryChanged;
+        SessionChanged?.Invoke();
 
         if (commitIfInked && session.HasInk)
         {
+            Action? forget = null;
             // A new text layer is selected once it arrives (v0.32, B7); an edit of an existing one
             // leaves the selection where it was.
             if (_sessionAddsLayer)
+            {
                 _context?.SelectNextAddedLayers?.Invoke();
-            _pendingCommit = CommitAsync(session);
-            return;
+                forget = _context?.ForgetNextAddedLayers;
+            }
+            var commit = CommitAsync(session, forget);
+            _pendingCommit = commit;
+            return commit;
         }
         session.Cancel();
         session.Dispose();
+        return Task.FromResult(true);
     }
 
-    private async Task CommitAsync(ITextEditHandle session)
+    private async Task<bool> CommitAsync(ITextEditHandle session, Action? forget)
     {
         try
         {
             var result = await session.CommitAsync().ConfigureAwait(true);
-            if (result.Failure is { } failure)
-                _report?.Invoke(failure.Message);
+            if (result.Failure is not { } failure)
+                return true;
+            forget?.Invoke();
+            _reportFailure?.Invoke(failure.Message);
+            return false;
+        }
+        catch (Exception ex)
+        {
+            forget?.Invoke();
+            _reportFailure?.Invoke(ex.Message);
+            return false;
         }
         finally
         {

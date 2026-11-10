@@ -11,4 +11,5 @@ namespace Darkraise.Imaging.Formats.Export;
     UseStringEnumConverter = true
 )]
 [JsonSerializable(typeof(ExportPresetFile))]
+[JsonSerializable(typeof(GifOptions))]
 internal sealed partial class ExportJsonContext : JsonSerializerContext { }

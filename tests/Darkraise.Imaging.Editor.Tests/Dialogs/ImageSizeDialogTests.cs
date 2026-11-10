@@ -35,6 +35,32 @@ public sealed class ImageSizeDialogTests
     }
 
     [Fact]
+    public async Task ApplyAsync_BracketsTwoCommandsInOneHistoryGroup()
+    {
+        var vm = New(2400, 1800, 300);
+        vm.Resample = true;
+        vm.Ppi = 150;
+        var edit = new FakeLayerEditPort();
+
+        await ImageSizeDialog.ApplyAsync(vm, edit, report: _ => { }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(["group:Image Size", "cmd:ResizeImageCommand", "cmd:SetPpiCommand", "endgroup"], edit.Log);
+    }
+
+    [Fact]
+    public async Task ApplyAsync_WithOneCommand_OpensNoGroup()
+    {
+        var vm = New(2400, 1800, 300);
+        vm.Resample = false;
+        vm.Ppi = 150;
+        var edit = new FakeLayerEditPort();
+
+        await ImageSizeDialog.ApplyAsync(vm, edit, report: _ => { }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(["cmd:SetPpiCommand"], edit.Log);
+    }
+
+    [Fact]
     public async Task ApplyAsync_WithNoChange_ExecutesNothing()
     {
         var edit = new FakeLayerEditPort();
@@ -243,7 +269,12 @@ public sealed class ImageSizeDialogTests
             throw new InvalidOperationException("boom");
         }
 
-        public IDisposable BeginHistoryGroup(string displayName) => throw new NotSupportedException();
+        public IDisposable BeginHistoryGroup(string displayName) => new NoGroup();
+
+        private sealed class NoGroup : IDisposable
+        {
+            public void Dispose() { }
+        }
     }
 
     private static (ModalDialog Dialog, ContainerControl Content, ImageSizeViewModel Vm) OpenOver(

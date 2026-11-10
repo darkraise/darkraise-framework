@@ -36,6 +36,26 @@ public sealed partial class Document : IDisposable
     // content-aware fill reads this to refuse rather than be overwritten.
     internal bool IsInteractiveSessionLive => Volatile.Read(ref _interactiveActive) == 1;
 
+    public const string ReadOnlyFailureCode = "read-only";
+
+    private string? _readOnlyReason;
+
+    /// <summary>
+    /// Non-null makes the document read-only: commands fail with <see cref="ReadOnlyFailureCode"/> and this
+    /// reason, and gestures cannot begin. Set by the host, before or after load. Undo and redo stay allowed.
+    /// </summary>
+    public string? ReadOnlyReason
+    {
+        get => Volatile.Read(ref _readOnlyReason);
+        set => Volatile.Write(ref _readOnlyReason, value);
+    }
+
+    private void ThrowIfReadOnly()
+    {
+        if (ReadOnlyReason is { } reason)
+            throw new DocumentReadOnlyException(reason);
+    }
+
     // Serialises the failed-commit revival, which runs with NO write gate held, against CloseAsync,
     // which runs inside it. NOT the write gate itself: CloseAsync disposes that gate while still
     // holding it, and SemaphoreSlim drops pending async waiters on Dispose rather than faulting them —
@@ -107,6 +127,8 @@ public sealed partial class Document : IDisposable
         Id = id;
         _revisions = new RevisionChain(revision0, HighestUnknownNodeId(unknownNodes));
         History = new HistoryLog(this, recoveredDirty); // pins revision0 as the index -1 anchor
+        if (runtime.UndoSteps is { } steps)
+            History.Capacity = steps;
         UnknownNodes = unknownNodes;
         SourceFingerprint = sourceFingerprint;
     }
@@ -251,14 +273,18 @@ public sealed partial class Document : IDisposable
         return outline;
     }
 
-    public IInteractiveSession BeginInteractive(InteractiveDescriptor descriptor, IInteractiveHandler handler) =>
-        new InteractiveSession(this, descriptor, handler);
+    public IInteractiveSession BeginInteractive(InteractiveDescriptor descriptor, IInteractiveHandler handler)
+    {
+        ThrowIfReadOnly();
+        return new InteractiveSession(this, descriptor, handler);
+    }
 
     // FR-TOOL-01/02: a brush/pencil/eraser stroke over the dab mailbox. Target and lock validation run
     // here, before the session pins the baseline, so a locked or non-raster target throws with no
     // mutation (doc 05 §Error handling).
     public IInteractiveSession BeginBrushStroke(Ops.Paint.BrushStrokeDescriptor descriptor)
     {
+        ThrowIfReadOnly();
         ArgumentNullException.ThrowIfNull(descriptor);
         // A stroke's pixels are not visible through the develop composite, and a clone stroke's source
         // compositor renders the layer tree rather than the develop pipeline.
@@ -295,6 +321,7 @@ public sealed partial class Document : IDisposable
 
     public InteractiveSession<TValue> BeginInteractive<TValue>(IInteractiveDescriptor<TValue> descriptor)
     {
+        ThrowIfReadOnly();
         ArgumentNullException.ThrowIfNull(descriptor);
         // One gesture at a time: a second scrub would overwrite the single-slot baseline pin and leak
         // or free it. The single-UI-thread contract makes this CAS the guard rather than a full lock.
@@ -336,6 +363,23 @@ public sealed partial class Document : IDisposable
     public bool LastDevelopEntryRecaptured { get; private set; }
 
     /// <summary>
+    /// Whether the bottom layer holds pixels Develop did not put there: neither the capture it develops from nor
+    /// what its last commit wrote — the test a commit applies before it replaces them, asked before a session opens
+    /// so the person can choose. False for a document that has never been developed.
+    /// </summary>
+    public bool BaseLayerChangedSinceDevelop
+    {
+        get
+        {
+            var revision = _revisions.Current;
+            if (revision.Develop is not { } state || revision.FindLayer(state.BaseLayerId) is not RasterLayer baseLayer)
+                return false;
+            var pixels = baseLayer.Surface;
+            return !ReferenceEquals(pixels, state.Source.Pixels) && !ReferenceEquals(pixels, state.CommittedPixels);
+        }
+    }
+
+    /// <summary>
     /// Enters Develop (spec §3.4): the document composites from its develop pipeline instead of its
     /// layer tree until the returned session commits, cancels, or is disposed. The first entry captures
     /// the bottom-most layer's pixels as the pristine <see cref="EmbeddedSource"/> and seeds
@@ -345,7 +389,18 @@ public sealed partial class Document : IDisposable
     /// <exception cref="DevelopSourceUnavailableException">
     /// The bottom layer is not a raster layer, so there are no pristine pixels to develop from.
     /// </exception>
-    public async Task<InteractiveSession<DevelopSessionValue>> BeginDevelopAsync(CancellationToken ct = default)
+    public Task<InteractiveSession<DevelopSessionValue>> BeginDevelopAsync(CancellationToken ct = default) =>
+        BeginDevelopCoreAsync(fromCurrent: false, ct);
+
+    /// <summary>
+    /// Enters Develop from the bottom layer as it is now: a fresh capture with default settings, the earlier
+    /// settings and any raw link dropped, the outcome a reshaped layer gets — chosen here by the person, so
+    /// <see cref="LastDevelopEntryRecaptured"/> stays false.
+    /// </summary>
+    public Task<InteractiveSession<DevelopSessionValue>> BeginDevelopFromCurrentAsync(CancellationToken ct = default) =>
+        BeginDevelopCoreAsync(fromCurrent: true, ct);
+
+    private async Task<InteractiveSession<DevelopSessionValue>> BeginDevelopCoreAsync(bool fromCurrent, CancellationToken ct)
     {
         // The same write gate every other writer takes, taken the same way. The seed below PUBLISHES,
         // and an unguarded publish races a command's own Publish and CloseAsync's drain — whose comment
@@ -360,13 +415,13 @@ public sealed partial class Document : IDisposable
         {
             var revision = _revisions.Current;
             var state = revision.Develop;
-            bool recapture = state is not null && NeedsRecapture(revision, state);
+            bool recapture = state is not null && (fromCurrent || NeedsRecapture(revision, state));
             if (state is null || recapture)
             {
                 state = BuildDevelopState(revision);
                 PublishDevelop(revision, state);
             }
-            LastDevelopEntryRecaptured = recapture;
+            LastDevelopEntryRecaptured = recapture && !fromCurrent;
             var source = state.Source;
             var sourceSize = source.Pixels.Size;
             if (sourceSize.Width <= 0 || sourceSize.Height <= 0)
@@ -505,6 +560,112 @@ public sealed partial class Document : IDisposable
         CancellationToken ct = default
     ) => ExecuteCoreAsync(command, forcedKind, null, ct);
 
+    /// <summary>
+    /// Bakes <paramref name="parameters"/> and <paramref name="crop"/> into a revision that is never published: the
+    /// revision Edit in Editor would publish for the same value, for an export or a copy taken from inside Develop. The
+    /// document, its history, and a live Develop session's baseline and preview are left exactly as they were. The caller
+    /// owns the result and disposes it once the pixels are read. The crop is resolved with crop mode off.
+    /// </summary>
+    /// <exception cref="OperationCanceledException"><paramref name="ct"/> was cancelled.</exception>
+    /// <exception cref="DevelopSourceUnavailableException">The document has never entered Develop.</exception>
+    public async Task<DetachedRevision> RenderDevelopedAsync(
+        DevelopParameters parameters,
+        DevelopCrop? crop,
+        CancellationToken ct = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+        var command = new CommitDevelopCommand(new DevelopSessionValue(parameters, crop));
+        await _writeGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            // Inside a session the current revision is the preview, whose develop state and canvas are the preview's
+            // own; a commit replays its command against the pinned baseline, so the bake reads that baseline too.
+            var source =
+                IsDevelopComposite && _interactiveBaseline is { } baseline && baseline.TryRetain() ? baseline : _revisions.Pin();
+            var tcs = new TaskCompletionSource<DocumentRevision>(TaskCreationOptions.RunContinuationsAsynchronously);
+            try
+            {
+                // No token on the enqueue: WorkerPool skips a cancelled entry without running it, and this job is the
+                // only thing that releases the source pin and completes the task.
+                _runtime.Workers.Enqueue(
+                    EngineJob.FromAction(JobLane.Refine, _ => BakeDetached(command, source, tcs, ct)),
+                    CancellationToken.None
+                );
+            }
+            catch
+            {
+                source.Release();
+                throw;
+            }
+            return new DetachedRevision(await tcs.Task.ConfigureAwait(false));
+        }
+        finally
+        {
+            _writeGate.Release();
+        }
+    }
+
+    private void BakeDetached(
+        DocumentCommand command,
+        DocumentRevision source,
+        TaskCompletionSource<DocumentRevision> tcs,
+        CancellationToken ct
+    )
+    {
+        CommandContext? ctx = null;
+        DocumentRevision? kept = null;
+        Exception? failure = null;
+        try
+        {
+            ct.ThrowIfCancellationRequested();
+            ctx = new CommandContext(
+                source,
+                _revisions,
+                _runtime.Store,
+                _runtime.Diagnostics,
+                _runtime.Color,
+                _runtime.Text,
+                null,
+                ct
+            );
+            var next = command.Apply(ctx);
+            // A command answering its own input holds no reference of its own to hand over; take one.
+            if (ReferenceEquals(next, source) && !next.TryRetain())
+                throw new InvalidOperationException("the develop source was released during the bake");
+            kept = next;
+        }
+        catch (Exception ex)
+        {
+            failure = ex;
+        }
+        finally
+        {
+            try
+            {
+                // ExecuteCoreAsync's cleanup with nothing published: every created revision but the kept one goes, and
+                // FinalizeDeltas leaves the kept revision the sole owner of the tiles the bake wrote.
+                if (ctx is not null)
+                {
+                    foreach (var rev in ctx.CreatedRevisions)
+                        if (!ReferenceEquals(rev, kept))
+                            rev.Release();
+                    ctx.FinalizeDeltas();
+                }
+                source.Release();
+            }
+            finally
+            {
+                if (failure is OperationCanceledException)
+                    tcs.TrySetCanceled(ct);
+                else if (failure is not null)
+                    tcs.TrySetException(failure);
+                else
+                    tcs.TrySetResult(kept!);
+            }
+        }
+    }
+
     private async Task<CommandResult> ExecuteCoreAsync(
         DocumentCommand command,
         HistoryEntryKind? forcedKind,
@@ -512,6 +673,8 @@ public sealed partial class Document : IDisposable
         CancellationToken ct
     )
     {
+        if (ReadOnlyReason is { } reason)
+            return CommandResult.Fail(new CommandFailure(ReadOnlyFailureCode, reason));
         await _writeGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
@@ -791,6 +954,9 @@ public sealed partial class Document : IDisposable
     /// </summary>
     internal Task PreviewInteractiveAsync(DocumentCommand command, DocumentRevision baseline, CancellationToken ct)
     {
+        // Dropped rather than thrown: sessions call this on a pool thread and swallow its failures.
+        if (ReadOnlyReason is not null)
+            return Task.CompletedTask;
         return RunOnWriterLaneAsync(
             () =>
             {

@@ -219,4 +219,14 @@ public class LuaParserTests
         var local = Assert.IsType<LocalStatement>(Assert.Single(LuaParser.Parse("local h = 1", 40, 8).Body.Statements));
         Assert.Equal((40, 8), (local.Line, local.Column));
     }
+
+    [Fact]
+    public void Chunk_CarriesTheUnfinishedLongBracket_ThroughTheColumnZeroReparse()
+    {
+        // The unclosed function sends the parse through its second, column-0 pass.
+        var chunk = LuaParser.Parse("function f()\n  --[[ open\nend");
+        Assert.Equal((1, 2, true), chunk.UnfinishedLongBracket);
+        Assert.Equal((0, 4, false), LuaParser.Parse("s = [[ open").UnfinishedLongBracket);
+        Assert.Null(LuaParser.Parse("x = 1 --[[ closed ]]").UnfinishedLongBracket);
+    }
 }

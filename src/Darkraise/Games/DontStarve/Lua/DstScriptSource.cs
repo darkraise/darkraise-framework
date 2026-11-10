@@ -30,14 +30,20 @@ public sealed class DstScriptSource
     /// <see cref="MaxScriptBytes"/>, during the last <see cref="ReadAll"/>.</summary>
     public int SkippedEntries { get; private set; }
 
+    /// <summary>Where an install keeps its scripts zip, whether or not it exists.</summary>
+    public static string ZipPath(string installRoot) => System.IO.Path.Combine(installRoot, "data", "databundles", "scripts.zip");
+
+    /// <summary>Where an install keeps its unpacked scripts, whether or not they exist.</summary>
+    public static string FolderPath(string installRoot) => System.IO.Path.Combine(installRoot, "data", "scripts");
+
     public static DstScriptSource? Find(string installRoot)
     {
         if (string.IsNullOrWhiteSpace(installRoot))
             return null;
-        string zip = System.IO.Path.Combine(installRoot, "data", "databundles", "scripts.zip");
+        string zip = ZipPath(installRoot);
         if (File.Exists(zip))
             return new DstScriptSource(zip, true);
-        string folder = System.IO.Path.Combine(installRoot, "data", "scripts");
+        string folder = FolderPath(installRoot);
         return Directory.Exists(folder) ? new DstScriptSource(folder, false) : null;
     }
 

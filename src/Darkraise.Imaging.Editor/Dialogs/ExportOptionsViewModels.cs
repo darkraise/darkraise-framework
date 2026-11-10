@@ -72,8 +72,8 @@ public sealed class TiffOptionsViewModel : ObservableObject, IExportOptionsPane
     public FormatOptions ToFormatOptions() => new TiffOptions(Compression, Depth);
 }
 
-// The option record exists so presets and this dialog round-trip a WebP choice; ExportService.Encode throws
-// CodecUnavailableException for it until Stage 7 (Formats/Export/ExportService.cs:149-151).
+// ExportService encodes WebP only through the host's EngineOptions.WebPEncoder; without one the WebP row is
+// listed unsupported and an export throws CodecUnavailableException.
 public sealed class WebPOptionsViewModel : ObservableObject, IExportOptionsPane
 {
     private bool _lossless;
@@ -94,6 +94,19 @@ public sealed class WebPOptionsViewModel : ObservableObject, IExportOptionsPane
     public FormatOptions ToFormatOptions() => new WebPOptions(Lossless, Quality);
 }
 
+public sealed class GifOptionsViewModel : ObservableObject, IExportOptionsPane
+{
+    private bool _dither;
+
+    public bool Dither
+    {
+        get => _dither;
+        set => Set(ref _dither, value);
+    }
+
+    public FormatOptions ToFormatOptions() => new GifOptions(Dither);
+}
+
 public sealed record ExportFormatOption(
     FileFormat Format,
     string Label,
@@ -104,11 +117,31 @@ public sealed record ExportFormatOption(
 
 public static class ExportFormats
 {
-    public static ImmutableArray<ExportFormatOption> All { get; } =
+    private static readonly (FileFormat Format, string Label, string Extension)[] Rows =
     [
-        new(FileFormat.Jpeg, "JPEG", ".jpg", true, null),
-        new(FileFormat.Png, "PNG", ".png", true, null),
-        new(FileFormat.Tiff, "TIFF", ".tif", true, null),
-        new(FileFormat.WebP, "WebP", ".webp", false, "WebP export is not implemented until Stage 7."),
+        (FileFormat.Jpeg, "JPEG", ".jpg"),
+        (FileFormat.Png, "PNG", ".png"),
+        (FileFormat.Tiff, "TIFF", ".tif"),
+        (FileFormat.Gif, "GIF", ".gif"),
+        (FileFormat.WebP, "WebP", ".webp"),
     ];
+
+    // Every row is always listed; one the registry cannot encode (including a WebP row the registry lacks
+    // because no WebP plug-in is registered) is offered disabled with the note naming what it needs.
+    public static ImmutableArray<ExportFormatOption> For(CodecRegistry registry, string? webPUnavailableNote = null)
+    {
+        ArgumentNullException.ThrowIfNull(registry);
+        return
+        [
+            .. Rows.Select(row =>
+            {
+                bool supported = registry.All.Any(d => d.Format == row.Format && d.CanEncode);
+                string? note =
+                    supported ? null
+                    : row.Format == FileFormat.WebP ? webPUnavailableNote ?? ExportService.NoWebPEncoderNote
+                    : $"{row.Label} export needs a system codec backend (EngineOptions.SystemCodecs).";
+                return new ExportFormatOption(row.Format, row.Label, row.Extension, supported, note);
+            }),
+        ];
+    }
 }

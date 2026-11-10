@@ -5,7 +5,9 @@ using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Diagnostics;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Formats.Gif;
 using Darkraise.Imaging.Formats.Png;
+using Darkraise.Imaging.Formats.WebP;
 using Darkraise.Imaging.Memory;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Text;
@@ -21,16 +23,28 @@ namespace Darkraise.Imaging.Formats.Export;
 // editing continues on the document).
 public sealed class ExportService
 {
+    public const string NoWebPEncoderNote = "WebP export needs a WebP encoder (EngineOptions.WebPEncoder).";
+
     private readonly IImageCodecBackend? _systemCodecs;
     private readonly ColorEngine _color;
     private readonly ITextBackend? _text;
+    private readonly IWebPEncoder? _webP;
+    private readonly string? _webPUnavailableNote;
 
-    internal ExportService(IImageCodecBackend? systemCodecs, ColorEngine color, ITextBackend? text)
+    internal ExportService(
+        IImageCodecBackend? systemCodecs,
+        ColorEngine color,
+        ITextBackend? text,
+        IWebPEncoder? webP = null,
+        string? webPUnavailableNote = null
+    )
     {
         ArgumentNullException.ThrowIfNull(color);
         _systemCodecs = systemCodecs;
         _color = color;
         _text = text;
+        _webP = webP;
+        _webPUnavailableNote = webPUnavailableNote;
     }
 
     // Keyed on the DocumentRevision's own reference identity, not RevisionId: every document's initial
@@ -179,7 +193,8 @@ public sealed class ExportService
             JpegOptions j => EncodeJpeg(j, pixels, size, srcWide, pixelCount, blocks, s.Metadata, stored),
             PngOptions p => EncodePng(p, pixels, size, srcWide, pixelCount),
             TiffOptions t => EncodeTiff(t, pixels, size, srcWide, pixelCount, blocks, s.Metadata, stored),
-            WebPOptions => throw new CodecUnavailableException("WebP export is not implemented until Stage 7."),
+            WebPOptions w => EncodeWebP(w, pixels, size, srcWide, pixelCount),
+            GifOptions g => EncodeGif(g, pixels, size, srcWide, pixelCount),
             _ => throw new CodecUnavailableException($"{s.Format} export is not implemented in this stage."),
         };
 
@@ -261,6 +276,26 @@ public sealed class ExportService
                 t.Compression,
                 new MetadataCarry(metadata, policy, stored)
             );
+    }
+
+    private byte[] EncodeWebP(WebPOptions w, byte[] pixels, SizeI size, bool srcWide, int pixelCount)
+    {
+        if (_webP is null)
+            throw new CodecUnavailableException(_webPUnavailableNote ?? NoWebPEncoderNote);
+        byte[] eightBit = ConvertDepth(pixels, pixelCount, srcWide, dstWide: false);
+        return _webP.Encode(eightBit, size, w.Lossless, w.Quality);
+    }
+
+    private static byte[] EncodeGif(GifOptions g, byte[] pixels, SizeI size, bool srcWide, int pixelCount)
+    {
+        byte[] eightBit = ConvertDepth(pixels, pixelCount, srcWide, dstWide: false);
+        using var output = new MemoryStream();
+        using (var writer = new GifAnimationWriter(output, size, GifLoop.Once, g.Dither))
+        {
+            writer.AddFrame(eightBit, 0);
+            writer.Finish();
+        }
+        return output.ToArray();
     }
 
     private IImageCodecBackend RequireSystem(FileFormat format) =>

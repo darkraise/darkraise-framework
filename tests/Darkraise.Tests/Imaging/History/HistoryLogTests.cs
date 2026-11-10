@@ -279,20 +279,78 @@ public sealed class HistoryLogTests
         Assert.NotEqual(surfaceLocalEdit, lastDirty);
     }
 
+    // A trimmed entry's post-state is what the oldest surviving entry undoes to, so its anchor becomes
+    // the floor (held exactly once) and the floor it replaces is released exactly once.
     [Fact]
-    public async Task CapacityTrim_DropsOldestEntry_ReleasesItsAnchor()
+    public async Task CapacityTrim_PromotesOldestAnchorToFloor_ReleasesThePreviousFloor()
+    {
+        await using var e = NewEngine();
+        var doc = await DocAsync(e);
+        doc.History.Capacity = 2;
+
+        var opened = doc.CurrentRevision;
+        await doc.ExecuteAsync(new FillTileCommand(new TileIndex(0, 0), 0x11), ct: Ct);
+        var first = doc.CurrentRevision;
+        await doc.ExecuteAsync(new FillTileCommand(new TileIndex(1, 0), 0x22), ct: Ct);
+        var second = doc.CurrentRevision;
+        await doc.ExecuteAsync(new FillTileCommand(new TileIndex(2, 0), 0x33), ct: Ct);
+
+        Assert.Equal(2, doc.History.Snapshot.Entries.Length);
+        Assert.Equal(0, opened.RefCount);
+        Assert.Equal(1, first.RefCount);
+
+        await doc.ExecuteAsync(new FillTileCommand(new TileIndex(3, 0), 0x44), ct: Ct);
+
+        Assert.Equal(0, first.RefCount);
+        Assert.Equal(1, second.RefCount);
+    }
+
+    [Fact]
+    public async Task CapacityTrim_UndoToFloor_RestoresTheTrimmedEntrysState()
     {
         await using var e = NewEngine();
         var doc = await DocAsync(e);
         doc.History.Capacity = 2;
 
         await doc.ExecuteAsync(new FillTileCommand(new TileIndex(0, 0), 0x11), ct: Ct);
-        var oldest = doc.CurrentRevision; // the anchor of entry 1
         await doc.ExecuteAsync(new FillTileCommand(new TileIndex(1, 0), 0x22), ct: Ct);
-        await doc.ExecuteAsync(new FillTileCommand(new TileIndex(2, 0), 0x33), ct: Ct);
+        await doc.ExecuteAsync(new FillTileCommand(new TileIndex(2, 0), 0x33), ct: Ct); // trims the first fill
 
-        Assert.Equal(2, doc.History.Snapshot.Entries.Length);
-        Assert.Equal(0, oldest.RefCount); // its anchor was released exactly once → freed
+        Assert.True((await doc.History.UndoAsync(Ct)).Succeeded);
+        RectI lastDirty = default;
+        doc.Changed += (_, args) => lastDirty = args.DirtyRegion;
+        Assert.True((await doc.History.UndoAsync(Ct)).Succeeded);
+
+        Assert.False(doc.History.CanUndo);
+        Assert.Equal(0x11, TilePixel0(doc, new TileIndex(0, 0))); // the trimmed step survives
+        Assert.True(TryTileUniform(doc, new TileIndex(1, 0), out var b) && b == 0);
+        Assert.True(TryTileUniform(doc, new TileIndex(2, 0), out var c) && c == 0);
+        Assert.Equal(new RectI(256, 0, 256, 256), lastDirty); // only the undone entry's region changed
+        Assert.True(doc.History.IsDirty); // never saved, and no longer the as-opened state
+
+        Assert.True((await doc.History.RedoAsync(Ct)).Succeeded);
+        Assert.True((await doc.History.RedoAsync(Ct)).Succeeded);
+        Assert.Equal(0x11, TilePixel0(doc, new TileIndex(0, 0)));
+        Assert.Equal(0x22, TilePixel0(doc, new TileIndex(1, 0)));
+        Assert.Equal(0x33, TilePixel0(doc, new TileIndex(2, 0)));
+    }
+
+    [Fact]
+    public async Task CapacityTrim_ThenClose_ReturnsPoolToBaseline()
+    {
+        await using var e = NewEngine();
+        var pool = e.Store.Pool;
+        var doc = await DocAsync(e);
+        doc.History.Capacity = 2;
+
+        for (int i = 0; i < 5; i++)
+            await doc.ExecuteAsync(new FillTileCommand(new TileIndex(i % 4, 0), (byte)(i + 1)), ct: Ct);
+        await doc.History.UndoAsync(Ct);
+        await doc.History.UndoAsync(Ct);
+        Assert.True(pool.ResidentBytes > 0);
+
+        await e.Documents.CloseAsync(doc.Id);
+        Assert.Equal(0, pool.ResidentBytes);
     }
 
     [Fact]

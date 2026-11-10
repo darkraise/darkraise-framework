@@ -12,8 +12,15 @@ namespace Darkraise.Imaging.Editor;
 /// select-what-you-just-made follow-through. The Adjustments panel invokes the same command ids, so there
 /// is one registration point and no second copy of this logic to drift from it.
 /// </summary>
-public sealed class AdjustmentCoordinator(ILayerEditPort edit, Func<LayerId?> selectedLayer, Action<LayerId> select)
+public sealed class AdjustmentCoordinator(
+    ILayerEditPort edit,
+    Func<LayerId?> selectedLayer,
+    Action<LayerId> select,
+    Action<string>? report = null
+)
 {
+    internal const string CreateFailed = "The adjustment layer could not be added.";
+
     public static CommandId CommandFor(AdjustmentKind kind) =>
         kind switch
         {
@@ -58,7 +65,10 @@ public sealed class AdjustmentCoordinator(ILayerEditPort edit, Func<LayerId?> se
 
         var result = await edit.ExecuteAsync(command, ct).ConfigureAwait(true);
         if (!result.Succeeded)
+        {
+            report?.Invoke(result.Failure?.Message ?? CreateFailed);
             return;
+        }
 
         // Creating an adjustment and being able to adjust it is one gesture, not two: the Properties
         // panel follows the selection, so selecting the new layer is what opens its editor.

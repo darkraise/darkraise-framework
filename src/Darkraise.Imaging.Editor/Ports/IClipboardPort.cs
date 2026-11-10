@@ -1,3 +1,4 @@
+using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Clipboard;
 
@@ -15,4 +16,13 @@ public interface IClipboardPort
     /// resolves the document and reads CurrentRevision so the port names only a DocumentId.
     /// </summary>
     Task<ClipboardPayload> EncodeAsync(DocumentId documentId, ClipboardScope scope, LayerId? activeLayer, CancellationToken ct);
+
+    /// <summary>What Develop shows for the document, encoded as Copy Merged would encode it after Edit in Editor (D134). The
+    /// default refuses, so a port with no engine behind it keeps compiling.</summary>
+    Task<ClipboardPayload> EncodeDevelopedAsync(
+        DocumentId documentId,
+        DevelopParameters parameters,
+        DevelopCrop? crop,
+        CancellationToken ct
+    ) => throw new NotSupportedException("This document cannot be copied from Develop.");
 }

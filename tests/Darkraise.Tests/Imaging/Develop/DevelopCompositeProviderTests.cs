@@ -578,9 +578,9 @@ public sealed class DevelopCompositeProviderTests
     }
 
     /// <summary>Two compiled plans rather than an identity and one: with Presence moved, Tone off still compiles a real
-    /// plan, so the cache has to swap between two non-identity plans on each switch.</summary>
+    /// plan, so the switch off compiles one and the switch back on finds the first still cached.</summary>
     [Fact]
-    public void SwitchingASectionOffAndOn_BetweenTwoCompiledPlans_SwapsThePlanEachTime()
+    public void SwitchingASectionOffAndOn_BetweenTwoCompiledPlans_KeepsBothPlans()
     {
         using var h = DevelopTestHarness.WithSolidSource(512, 512, 0x40, 0x80, 0xC0);
         var on = DevelopParameters.Defaults with
@@ -603,7 +603,7 @@ public sealed class DevelopCompositeProviderTests
 
         Assert.NotEqual(first, switchedOff);
         Assert.Equal(first, backOn);
-        Assert.Equal(compiles + 2, h.Provider.CompileCount);
+        Assert.Equal(compiles + 1, h.Provider.CompileCount);
         Assert.Equal(Render(DevelopParameters.Defaults with { Presence = on.Presence }), switchedOff);
     }
 

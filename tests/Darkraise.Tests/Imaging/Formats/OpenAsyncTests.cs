@@ -237,8 +237,8 @@ public sealed class OpenAsyncTests
         var codecs = new CodecRegistry();
 
         var gif = Single(codecs, FileFormat.Gif);
-        Assert.False(gif.CanDecode); // GIF comes only from a system codec backend, and this registry has none
-        Assert.False(gif.CanEncode);
+        Assert.False(gif.CanDecode); // GIF decodes only through a system codec backend, and this registry has none
+        Assert.True(gif.CanEncode); // the engine writes GIF itself
         Assert.Contains(".gif", gif.Extensions);
 
         var png = Single(codecs, FileFormat.Png);
@@ -259,7 +259,7 @@ public sealed class OpenAsyncTests
 
         var psd = Single(codecs, FileFormat.Psd);
         Assert.True(psd.CanDecode);
-        Assert.False(psd.CanEncode); // there is no PSD writer anywhere in this build
+        Assert.False(psd.CanEncode); // PsdWriter exists but is not wired to the registry
         Assert.Equal(CodecSource.BuiltIn, psd.Source);
         Assert.Contains(".psd", psd.Extensions);
 

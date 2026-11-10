@@ -27,6 +27,7 @@ public sealed class FakeDocumentSurface : IDocumentSurface
     public SizeI CanvasSize { get; set; } = new(4, 4);
     public double Ppi { get; set; } = 72;
     public ImmutableArray<Guide> Guides { get; set; } = [];
+    public ImmutableArray<Slice> Slices { get; set; } = [];
     public ColorDepth Depth { get; set; } = ColorDepth.Bpc8;
     public ColorProfileId Profile { get; set; } = ColorProfileId.SRgb;
     public bool IsDirty { get; set; }
@@ -63,6 +64,18 @@ public sealed class FakeDocumentSurface : IDocumentSurface
     /// </summary>
     public FakeDevelopPort DevelopPort { get; set; } = new FakeDevelopPort();
     public int BeginDevelopCount { get; private set; }
+
+    /// <summary>What <see cref="BaseLayerChangedSinceDevelop"/> answers.</summary>
+    public bool BaseLayerChangedSinceDevelop { get; set; }
+
+    public int BeginDevelopFromCurrentCount { get; private set; }
+
+    /// <summary>Counts the call, then opens the way <see cref="BeginDevelopAsync"/> does.</summary>
+    public Task<IDocumentDevelopPort> BeginDevelopFromCurrentAsync(CancellationToken ct = default)
+    {
+        BeginDevelopFromCurrentCount++;
+        return BeginDevelopAsync(ct);
+    }
 
     /// <summary>When set, <see cref="BeginDevelopAsync"/> fails with this instead of opening a session.</summary>
     public Exception? BeginDevelopThrows { get; set; }
@@ -107,6 +120,10 @@ public sealed class FakeDocumentSurface : IDocumentSurface
         IsDirty = dirty;
         DirtyChanged?.Invoke();
     }
+
+    public event Action? SlicesChanged;
+
+    public void RaiseSlicesChanged() => SlicesChanged?.Invoke();
 
     public Task<IDocumentDevelopPort> BeginDevelopAsync(CancellationToken ct = default)
     {
@@ -247,7 +264,12 @@ public sealed class FakeDocumentOpenPort : IDocumentOpenPort
     public IProgress<OperationProgress>? LastProgress { get; private set; }
     public CancellationToken LastToken { get; private set; }
 
-    public Task<OpenedDocument> OpenAsync(string path, IProgress<OperationProgress>? progress, CancellationToken ct)
+    public Task<OpenedDocument> OpenAsync(
+        string path,
+        IProgress<OperationProgress>? progress,
+        CancellationToken ct,
+        ImmutableArray<Slice>? slices = null
+    )
     {
         OpenCount++;
         LastPath = path;

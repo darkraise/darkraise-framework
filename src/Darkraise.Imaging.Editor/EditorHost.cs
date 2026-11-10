@@ -21,6 +21,9 @@ public sealed record EditorHost
     /// <summary>An operation that succeeded with something to say about it (doc 00's warnings-not-errors).</summary>
     public required Action<string> ReportWarning { get; init; }
 
+    /// <summary>A line for the host's diagnostics log, such as every refused command (spec §3.1). Null writes nothing.</summary>
+    public Action<string>? Log { get; init; }
+
     /// <summary>
     /// Export As's save picker, given the suggested file name and the chosen format's filter. Null cancels.
     /// </summary>

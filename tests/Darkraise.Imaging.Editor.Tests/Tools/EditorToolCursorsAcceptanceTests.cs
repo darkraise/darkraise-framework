@@ -74,7 +74,13 @@ public sealed class EditorToolCursorsAcceptanceTests
             ToolId.PolygonLasso => Icon(IconKind.Spline, 5, 19, badge),
             ToolId.Wand => Icon(IconKind.Wand, 15, 9, badge),
             ToolId.Crop => Icon(IconKind.Crop, 6, 6),
-            ToolId.Brush or ToolId.Pencil or ToolId.Eraser or ToolId.SpotHeal or ToolId.Gradient or ToolId.Shapes => Cross(),
+            ToolId.Brush
+            or ToolId.Pencil
+            or ToolId.Eraser
+            or ToolId.SpotHeal
+            or ToolId.Gradient
+            or ToolId.Shapes
+            or ToolId.Slice => Cross(),
             ToolId.Clone or ToolId.HealingBrush => alt ? Icon(IconKind.Crosshair, 12, 12) : Cross(),
             ToolId.PaintBucket => Icon(IconKind.PaintBucket, 20, 22),
             ToolId.Eyedropper => Icon(IconKind.Pipette, 2, 22),

@@ -37,13 +37,14 @@ internal sealed class EditorTestHost : IAsyncDisposable
             FocusedControl = () => Focused,
             IsModalOpen = () => ModalOpen,
             Post = action => action(),
+            Log = Logs.Add,
         };
         Session = ImageEditorSession.Create(
             Engine,
             host,
             new EditorSessionOptions
             {
-                Clipboard = new ClipboardService(ClipboardTransport, new FakeClipboardPort()),
+                Clipboard = new ClipboardService(ClipboardTransport, ClipboardPort),
                 DevelopPresets = features.HasFlag(EditorFeatures.Develop)
                     ? new DevelopPresetStore(Path.Combine(_dir.FullName, "Presets", "Develop"))
                     : null,
@@ -63,9 +64,13 @@ internal sealed class EditorTestHost : IAsyncDisposable
 
     public FakeClipboardTransport ClipboardTransport { get; } = new();
 
+    public FakeClipboardPort ClipboardPort { get; } = new();
+
     public List<string> Errors { get; } = [];
 
     public List<string> Warnings { get; } = [];
+
+    public List<string> Logs { get; } = [];
 
     /// <summary>What the host reports as focused; a test sets a TextBox here to type.</summary>
     public Control? Focused { get; set; }

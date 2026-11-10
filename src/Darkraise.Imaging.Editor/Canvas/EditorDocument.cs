@@ -41,9 +41,12 @@ public sealed class EditorDocument : ObservableObject, IAsyncDisposable
     private string? _filePath;
     private bool _isActive;
     private bool _isDirty;
+    private bool _surfaceDirty;
+    private bool _hasPendingDevelopEdits;
     private DocumentViewMode _viewMode = DocumentViewMode.Layers;
     private DevelopCompareView _compareView = DevelopCompareView.Single;
     private bool _clippingOverlay;
+    private string? _readOnlyReason;
     private bool _disposed;
 
     public EditorDocument(
@@ -61,7 +64,9 @@ public sealed class EditorDocument : ObservableObject, IAsyncDisposable
         _filePath = filePath;
         Source = source;
         _post = post ?? MessageLoop.BeginInvoke;
-        _isDirty = surface.IsDirty;
+        _surfaceDirty = surface.IsDirty;
+        _isDirty = _surfaceDirty;
+        _readOnlyReason = surface.ReadOnlyReason;
         surface.DirtyChanged += OnSurfaceDirtyChanged;
     }
 
@@ -162,6 +167,20 @@ public sealed class EditorDocument : ObservableObject, IAsyncDisposable
     }
 
     /// <summary>
+    /// Set by Develop's coordinator while this document's session holds parameters or a crop other than the ones it opened
+    /// with (spec §3.2). It counts toward <see cref="IsDirty"/>, so the tab, the close prompt and the quit prompt see it.
+    /// </summary>
+    public bool HasPendingDevelopEdits
+    {
+        get => _hasPendingDevelopEdits;
+        set
+        {
+            if (Set(ref _hasPendingDevelopEdits, value))
+                IsDirty = _surfaceDirty || value;
+        }
+    }
+
+    /// <summary>
     /// Per document, never per shell (spec §1.4): two tabs may sit in different views, and a tab
     /// switch restores each document's own. ModeHost is doc 16's app-global Library|Editor seam and
     /// is deliberately not reused here.
@@ -190,6 +209,23 @@ public sealed class EditorDocument : ObservableObject, IAsyncDisposable
     {
         get => _clippingOverlay;
         set => Set(ref _clippingOverlay, value);
+    }
+
+    /// <summary>
+    /// Why this document cannot be edited, shown on the status line when a tool is refused, or null when it
+    /// can. The one place a host changes it: the setter passes it on to the engine document.
+    /// </summary>
+    public string? ReadOnlyReason
+    {
+        get => _readOnlyReason;
+        set
+        {
+            if (_readOnlyReason == value)
+                return;
+            _readOnlyReason = value;
+            Surface.ReadOnlyReason = value;
+            Raise();
+        }
     }
 
     /// <summary>
@@ -237,7 +273,12 @@ public sealed class EditorDocument : ObservableObject, IAsyncDisposable
         _frames?.Suspend();
     }
 
-    private void OnSurfaceDirtyChanged() => _post(() => IsDirty = Surface.IsDirty);
+    private void OnSurfaceDirtyChanged() =>
+        _post(() =>
+        {
+            _surfaceDirty = Surface.IsDirty;
+            IsDirty = _surfaceDirty || _hasPendingDevelopEdits;
+        });
 
     public async ValueTask DisposeAsync()
     {

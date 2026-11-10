@@ -1765,6 +1765,10 @@ public partial class Window : ContainerControl
             // processes it first is the one whose Refresh() detects the flip and raises
             // MotionSettings.Changed, which every subscribed window (including this one) reacts to.
             MotionSettings.Refresh();
+            var area = lParam == IntPtr.Zero ? null : Marshal.PtrToStringUni(lParam);
+            // Only this area signals the apps-theme flip; every other broadcast must not cost a registry read.
+            if (string.Equals(area, "ImmersiveColorSet", StringComparison.Ordinal))
+                ThemeManager.RefreshSystemTheme();
             return base.HandleMessage(msg, wParam, lParam);
         }
 

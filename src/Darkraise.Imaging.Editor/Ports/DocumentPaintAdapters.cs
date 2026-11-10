@@ -60,6 +60,10 @@ public sealed class DocumentPaintPort(Document document) : IDocumentPaintPort
         {
             return StrokeStart.Refused(ex.Message);
         }
+        catch (DocumentReadOnlyException ex)
+        {
+            return StrokeStart.Refused(ex.Reason);
+        }
     }
 
     public ColorRgba? SampleColor(PointD documentPoint)

@@ -54,6 +54,48 @@ public class DstHoverSignatureTests
         return new DstCompletionEngine(Game).Signature(At(line, column + callee.Length + 1), line, column + callee.Length);
     }
 
+    private const string LongBrackets = """
+        local function boost(inst)
+            --[[ disabled:
+            inst.components.health:SetMaxHealth(150)
+            ]] inst.components.health:DoDelta(5)
+            local note = [[
+            inst.components.health:SetMaxHealth(1)
+            ]]
+            inst.components.health:SetMaxHealth(2)
+        end
+        """;
+
+    private static readonly string[] LongLines = LuaAnalyzer.SplitLines(LongBrackets);
+    private static readonly LuaFileAnalysis LongAnalysis = LuaAnalyzer.Analyze(LongBrackets, "prefabs/boost");
+
+    private static DstEditorRequest LongAt(int line, int column, Func<int, int>? above = null) =>
+        new()
+        {
+            LineCount = LongLines.Length,
+            GetLine = i => LongLines[i],
+            Line = line,
+            Column = column,
+            Analysis = LongAnalysis,
+            OpenLongBracketLevelAbove = above,
+        };
+
+    // The hover one character into `word` on the line holding `text`.
+    private static DstHoverResult? LongHover(string text, string word, Func<int, int>? above = null)
+    {
+        int line = Array.FindIndex(LongLines, l => l.Contains(text, StringComparison.Ordinal));
+        int column = LongLines[line].IndexOf(word, StringComparison.Ordinal) + 1;
+        return new DstCompletionEngine(Game).Hover(LongAt(line, column, above));
+    }
+
+    // The hint for the '(' just after `callee` on the line holding `text`.
+    private static DstSignatureResult? LongSignature(string text, string callee)
+    {
+        int line = Array.FindIndex(LongLines, l => l.Contains(text, StringComparison.Ordinal));
+        int call = LongLines[line].IndexOf(callee, StringComparison.Ordinal) + callee.Length;
+        return new DstCompletionEngine(Game).Signature(LongAt(line, call + 1), line, call);
+    }
+
     [Fact]
     public void Hover_ComponentMethod_ShowsSignatureSourceAndDoc()
     {
@@ -101,5 +143,94 @@ public class DstHoverSignatureTests
         Assert.Equal(new[] { "inst", "amount" }, Signature("boost(inst, 2", "boost")!.Parameters);
         Assert.Equal(new[] { "formatstring", "..." }, Signature("string.format(", "string.format")!.Parameters);
         Assert.Null(Signature("MakePlayerCharacter(\"esc", "MakePlayerCharacter"));
+    }
+
+    [Fact]
+    public void OpenLongBracketLevelAbove_WhenGiven_ReplacesLexingTheLinesAbove()
+    {
+        string[] commented = ["--[[ open", "inst"];
+        string[] plain = ["x = 1", "inst"];
+        var asked = new List<int>();
+        DstEditorRequest Request(string[] lines, Func<int, int>? above) =>
+            new()
+            {
+                LineCount = lines.Length,
+                GetLine = i => lines[i],
+                Line = 1,
+                Column = 4,
+                OpenLongBracketLevelAbove = above,
+            };
+
+        Assert.True(DstCompletionEngine.IsWordlessContext(Request(commented, null)));
+        Assert.False(
+            DstCompletionEngine.IsWordlessContext(
+                Request(
+                    commented,
+                    line =>
+                    {
+                        asked.Add(line);
+                        return -1;
+                    }
+                )
+            )
+        );
+        Assert.Equal(new[] { 1 }, asked);
+        Assert.True(DstCompletionEngine.IsWordlessContext(Request(plain, _ => 0)));
+    }
+
+    [Fact]
+    public void AtLine_KeepsTheHostsLongBracketState_AndTakesAColumn()
+    {
+        Func<int, int> above = _ => -1;
+        var request = new DstEditorRequest
+        {
+            LineCount = 3,
+            GetLine = _ => "",
+            Line = 0,
+            Column = 2,
+            OpenLongBracketLevelAbove = above,
+        };
+        var moved = request.AtLine(2, 5);
+        Assert.Equal((2, 5), (moved.Line, moved.Column));
+        Assert.Same(above, moved.OpenLongBracketLevelAbove);
+        Assert.Equal(0, request.AtLine(1).Column);
+    }
+
+    [Fact]
+    public void A1_NoHover_InsideALongCommentOrLongStringOpenedAbove()
+    {
+        Assert.Null(LongHover("SetMaxHealth(150)", "SetMaxHealth"));
+        Assert.Null(LongHover("SetMaxHealth(1)", "SetMaxHealth"));
+    }
+
+    [Fact]
+    public void A2_NoParameterHint_InsideALongCommentOpenedAbove() =>
+        Assert.Null(LongSignature("SetMaxHealth(150)", "SetMaxHealth"));
+
+    [Fact]
+    public void A3_HoverAndHint_WorkOnCodeAfterTheCloser()
+    {
+        Assert.Equal(
+            "Health:DoDelta(amount, overtime, cause, ignore_invincible, afflicter, ignore_absorb)",
+            LongHover("DoDelta(5)", "DoDelta")!.Title
+        );
+        Assert.Equal(
+            "DoDelta(amount, overtime, cause, ignore_invincible, afflicter, ignore_absorb)",
+            LongSignature("DoDelta(5)", "DoDelta")!.Label
+        );
+    }
+
+    [Fact]
+    public void A4_HoverAndHint_OutsideLongBrackets_AreUnchanged()
+    {
+        Assert.Equal("Health:SetMaxHealth(amount)", LongHover("SetMaxHealth(2)", "SetMaxHealth")!.Title);
+        Assert.Equal("SetMaxHealth(amount)", LongSignature("SetMaxHealth(2)", "SetMaxHealth")!.Label);
+    }
+
+    [Fact]
+    public void A40_Hover_UsesTheHostsLongBracketState_WhenGiven()
+    {
+        Assert.Null(LongHover("SetMaxHealth(2)", "SetMaxHealth", above: _ => 0));
+        Assert.Equal("Health:SetMaxHealth(amount)", LongHover("SetMaxHealth(150)", "SetMaxHealth", above: _ => -1)!.Title);
     }
 }

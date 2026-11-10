@@ -73,17 +73,15 @@ public static class ColorHelper
         return 0.2126 * r + 0.7152 * g + 0.0722 * b;
     }
 
-    // Above this background luminance, white barely clears the 2:1 floor yet still reads as
-    // washed-out near-white text (Amber-500 at 0.442 scores only 2.04:1). Deny white here and
-    // fall through to the max-contrast pick so such bright fills take dark text instead.
-    private const double LightForegroundLuminanceCeiling = 0.42;
+    // WCAG 1.4.3 AA for normal text.
+    private const double LightForegroundMinRatio = 4.5;
 
     /// <summary>
     /// Auto-compute foreground for readability on the given background: white whenever it
-    /// clears WCAG's 2:1 floor AND the background isn't so luminous that white reads as washed
-    /// out, otherwise whichever candidate contrasts more. Pure ratio maximization is
-    /// deliberately avoided — at mid luminance (Blue/Red/Violet 500) dark text edges out white
-    /// numerically while every design convention uses white.
+    /// clears WCAG's 4.5:1 AA floor, otherwise whichever candidate contrasts more. This reverses
+    /// the 2026-07-03 "web-template look wins" 2:1 floor: mid-luminance fills (Blue-500 in the dark
+    /// theme, 3.64:1 with white) now take dark text, by the owner's 2026-11-04 ruling on OP-3 of
+    /// the DST animation authoring proof.
     /// </summary>
     public static Color GetContrastForeground(Color background)
     {
@@ -91,7 +89,7 @@ public static class ColorHelper
         var light = new Color(250, 250, 250);
         var backgroundLuminance = GetLuminance(background);
         var lightRatio = GetContrastRatio(backgroundLuminance, GetLuminance(light));
-        if (lightRatio >= 2.0 && backgroundLuminance < LightForegroundLuminanceCeiling)
+        if (lightRatio >= LightForegroundMinRatio)
             return light;
         var darkRatio = GetContrastRatio(backgroundLuminance, GetLuminance(dark));
         return darkRatio >= lightRatio ? dark : light;

@@ -157,7 +157,8 @@ public sealed class CommandContext
         DocumentSelection? selection = null,
         double? ppi = null,
         SizeI? canvasSize = null,
-        Develop.DevelopState? develop = null
+        Develop.DevelopState? develop = null,
+        ImmutableArray<Slice>? slices = null
     )
     {
         var rev = new DocumentRevision(
@@ -173,7 +174,8 @@ public sealed class CommandContext
             Revision.Metadata,
             selection ?? Revision.Selection,
             develop ?? Revision.Develop,
-            (long)NextContentVersion()
+            (long)NextContentVersion(),
+            slices: slices ?? Revision.Slices
         );
         _created.Add(rev);
         return rev;

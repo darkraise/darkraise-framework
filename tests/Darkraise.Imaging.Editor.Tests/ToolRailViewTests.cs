@@ -259,7 +259,7 @@ public class ToolRailViewTests
     {
         var rail = ToolRailView.Build(NewManager());
 
-        Assert.Equal("V|MLW|C|BEG|JS|TU|IHZ", Sequence(rail));
+        Assert.Equal("V|MLW|CK|BEG|JS|TU|IHZ", Sequence(rail));
         Assert.Equal(6, rail.Separators.Count);
     }
 
@@ -729,7 +729,7 @@ public class ToolRailViewTests
         Assert.False(rail.Foot!.Visible);
 
         rail.SetDevelopView(false);
-        Assert.Equal("V|MLW|C|BEG|JS|TU|IHZ", Sequence(rail));
+        Assert.Equal("V|MLW|CK|BEG|JS|TU|IHZ", Sequence(rail));
         Assert.True(rail.Foot.Visible);
     }
 

@@ -335,6 +335,9 @@ public class ButtonGroupFusedSegmentTests
         // derived from the left neighbour's on-color would be painted onto a fill it was never
         // contrast-matched against — near-white over dark-theme Warning amber, which is the very
         // invisible-seam defect this feature exists to fix.
+        // Light theme: with the 4.5:1 rule every dark-theme solid fill takes dark text, so only the
+        // light theme gives the two variants different on-colors (Teal-600 dark, Warning white).
+        ThemeManager.Initialize(AppTheme.Light);
         var tokens = ThemeManager.Current;
         Assert.NotEqual(tokens.Primary.Foreground, tokens.Warning.Foreground); // else this pins nothing
 

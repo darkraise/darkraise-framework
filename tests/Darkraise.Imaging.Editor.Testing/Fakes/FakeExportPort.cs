@@ -1,5 +1,8 @@
+using System.Collections.Immutable;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Editor.Dialogs;
 using Darkraise.Imaging.Editor.Ports;
+using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Primitives;
 
@@ -14,6 +17,18 @@ public sealed class FakeExportPort : IExportPort
 
     public List<EstimateCall> Estimates { get; } = [];
     public List<(string Path, ExportSettings Settings)> Exports { get; } = [];
+
+    /// <summary>The rows the dialog offers: JPEG, PNG, TIFF and GIF live, WebP with the framework's default unsupported note.</summary>
+    public static ImmutableArray<ExportFormatOption> DefaultFormats { get; } =
+    [
+        new(FileFormat.Jpeg, "JPEG", ".jpg", true, null),
+        new(FileFormat.Png, "PNG", ".png", true, null),
+        new(FileFormat.Tiff, "TIFF", ".tif", true, null),
+        new(FileFormat.Gif, "GIF", ".gif", true, null),
+        new(FileFormat.WebP, "WebP", ".webp", false, "WebP export needs a WebP encoder (EngineOptions.WebPEncoder)."),
+    ];
+
+    public ImmutableArray<ExportFormatOption> Formats { get; set; } = DefaultFormats;
     public IProgress<OperationProgress>? LastProgress { get; private set; }
     public long EstimateResult { get; set; } = 123_456;
     public bool AutoCompleteEstimates { get; set; } = true;

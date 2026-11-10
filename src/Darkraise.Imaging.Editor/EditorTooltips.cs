@@ -81,6 +81,7 @@ internal static class EditorTooltips
             ToolId.Shapes => "Draws rectangles, ellipses and other shapes.",
             ToolId.Hand => "Pans the view. Hold Space to pan with any tool.",
             ToolId.Zoom => "Zooms in where you click; Alt zooms out.",
+            ToolId.Slice => "Draws and edits regions: drag to draw, click to select, drag a handle to resize.",
             _ => tool.ToString(),
         };
 

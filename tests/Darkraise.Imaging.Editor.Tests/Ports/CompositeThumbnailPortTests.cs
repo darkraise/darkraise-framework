@@ -97,12 +97,19 @@ public sealed class CompositeThumbnailPortTests
         public SizeI CanvasSize => throw new NotSupportedException();
         public double Ppi => throw new NotSupportedException();
         public ImmutableArray<Guide> Guides => throw new NotSupportedException();
+        public ImmutableArray<Slice> Slices => throw new NotSupportedException();
         public ColorDepth Depth => throw new NotSupportedException();
         public ColorProfileId Profile => throw new NotSupportedException();
         public bool IsDirty => throw new NotSupportedException();
         public string? SourceFingerprint => throw new NotSupportedException();
 
         public event Action? DirtyChanged
+        {
+            add { }
+            remove { }
+        }
+
+        public event Action? SlicesChanged
         {
             add { }
             remove { }

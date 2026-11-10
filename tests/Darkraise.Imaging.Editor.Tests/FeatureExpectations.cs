@@ -10,7 +10,7 @@ namespace Darkraise.Imaging.Editor.Tests;
 /// </summary>
 internal static class FeatureExpectations
 {
-    /// <summary>The thirty-three flags in bit order: a flag's own bit is its index here.</summary>
+    /// <summary>The thirty-four flags in bit order: a flag's own bit is its index here.</summary>
     public static readonly EditorFeatures[] Flags =
     [
         EditorFeatures.LayersPanel,
@@ -46,6 +46,7 @@ internal static class FeatureExpectations
         EditorFeatures.AdjustmentLayers,
         EditorFeatures.Develop,
         EditorFeatures.Preferences,
+        EditorFeatures.Slices,
     ];
 
     public static readonly ToolId[] BaselineTools = [ToolId.Move, ToolId.Crop, ToolId.Hand, ToolId.Zoom];
@@ -144,6 +145,7 @@ internal static class FeatureExpectations
             EditorFeatures.HealingBrush => [ToolId.HealingBrush],
             EditorFeatures.Text => [ToolId.Type],
             EditorFeatures.Shapes => [ToolId.Shapes],
+            EditorFeatures.Slices => [ToolId.Slice],
             _ => [],
         };
 
@@ -202,6 +204,7 @@ internal static class FeatureExpectations
             EditorFeatures.Rulers => [CommandId.ToggleRulers],
             EditorFeatures.Guides => [CommandId.ToggleGuides],
             EditorFeatures.Grid => [CommandId.ToggleGrid],
+            EditorFeatures.Slices => [CommandId.ToggleSlices, CommandId.ToolSlice, CommandId.TogglePanelSlices],
             EditorFeatures.AdjustmentLayers =>
             [
                 CommandId.NewAdjustmentCurves,
@@ -241,6 +244,7 @@ internal static class FeatureExpectations
             EditorFeatures.ColorPanel => [PanelRegionView.ColorPanelId],
             EditorFeatures.AdjustmentLayers => [PanelRegionView.PropertiesPanelId, PanelRegionView.AdjustmentsPanelId],
             EditorFeatures.Develop => [PanelRegionView.DevelopPanelId],
+            EditorFeatures.Slices => [PanelRegionView.SlicesPanelId],
             _ => [],
         };
 
@@ -284,6 +288,11 @@ internal static class FeatureExpectations
             { CommandId.Deselect, EditorFeatures.Lasso, noSelection },
             { CommandId.ReselectLast, EditorFeatures.Marquee, noSelection },
             { CommandId.InvertSelection, EditorFeatures.QuickMask, noSelection },
+            { CommandId.FeatherSelection, EditorFeatures.Marquee, noSelection },
+            { CommandId.ExpandSelection, EditorFeatures.Lasso, noSelection },
+            { CommandId.ContractSelection, EditorFeatures.MagicWand, noSelection },
+            { CommandId.BorderSelection, EditorFeatures.QuickMask, noSelection },
+            { CommandId.SmoothSelection, EditorFeatures.Marquee, noSelection },
             { CommandId.ToggleExtras, EditorFeatures.Marquee, noSelection },
             { CommandId.Crop, EditorFeatures.Lasso, noSelection },
             { CommandId.AddLayerMaskFromSelection, EditorFeatures.LayerMasks | EditorFeatures.Marquee, noSelection },

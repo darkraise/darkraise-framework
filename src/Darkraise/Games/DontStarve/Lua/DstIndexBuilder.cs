@@ -72,6 +72,7 @@ public static class DstIndexBuilder
         private readonly Dictionary<string, FunctionValue> _functions = new(StringComparer.Ordinal);
         private readonly Dictionary<string, List<EntityEvent>> _prefabEvents = new(StringComparer.Ordinal);
         private readonly Dictionary<string, EntityShape> _prefabShapes = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, (string File, int Line)> _prefabLocations = new(StringComparer.Ordinal);
         private readonly EntityExpander _expander;
         private List<EntityEvent>? _playerEvents;
 
@@ -104,6 +105,8 @@ public static class DstIndexBuilder
             }
             foreach (var (name, shape) in _prefabShapes)
                 index.Prefabs.TryAdd(name, shape);
+            foreach (var (name, location) in _prefabLocations)
+                index.PrefabLocations[name] = location;
             if (_playerEvents is not null)
                 index.Player = _expander.Expand(_playerEvents);
             foreach (var (key, function) in _functions)
@@ -155,19 +158,23 @@ public static class DstIndexBuilder
         {
             foreach (var analysis in _analyses)
             {
+                string file = analysis.ModulePath + ".lua";
                 foreach (var function in AllFunctions(analysis))
                 {
                     foreach (var registration in function.Prefabs)
                     {
                         if (registration.Name is { } name)
+                        {
                             _prefabEvents.TryAdd(name, ReturnedEvents(registration.Constructor));
+                            _prefabLocations.TryAdd(name, (file, registration.Line));
+                        }
                     }
                 }
             }
             foreach (var analysis in _analyses)
             {
                 foreach (var site in analysis.CallSites)
-                    RegisterFactoryCall(site);
+                    RegisterFactoryCall(site, analysis.ModulePath + ".lua");
             }
             if (
                 _functions.TryGetValue(PlayerFactory, out var factory)
@@ -176,14 +183,18 @@ public static class DstIndexBuilder
                 _playerEvents = ReturnedEvents(player.Constructor);
         }
 
-        private void RegisterFactoryCall(CallSite site)
+        // A prefab a factory registers under a name its caller passes is located at that caller's call.
+        private void RegisterFactoryCall(CallSite site, string file)
         {
             if (_functions.TryGetValue(site.CalleeKey, out var factory))
             {
                 foreach (var registration in factory.Prefabs)
                 {
                     if (registration.Name is null && NameAt(site, registration.NameParameter) is { } name)
+                    {
                         _prefabEvents.TryAdd(name, ReturnedEvents(registration.Constructor));
+                        _prefabLocations.TryAdd(name, (file, site.Line));
+                    }
                 }
                 return;
             }
@@ -192,7 +203,10 @@ public static class DstIndexBuilder
             foreach (var template in info.Prefabs)
             {
                 if (NameAt(site, template.NameParameter) is { } name)
+                {
                     _prefabShapes.TryAdd(name, template.Shape);
+                    _prefabLocations.TryAdd(name, (file, site.Line));
+                }
             }
         }
 

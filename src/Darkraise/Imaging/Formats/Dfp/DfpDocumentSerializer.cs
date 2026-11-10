@@ -89,6 +89,12 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
         foreach (var g in revision.Guides)
             guides.Add(new DfpGuideDto(g.Id.Value, g.Orientation.ToString(), g.Position));
 
+        DfpSliceDto[]? slices = revision.Slices.IsEmpty
+            ? null
+            : revision
+                .Slices.Select(s => new DfpSliceDto(s.Id.Value, s.Name, s.Bounds.X, s.Bounds.Y, s.Bounds.Width, s.Bounds.Height))
+                .ToArray();
+
         var canvas = new DfpCanvas(
             revision.CanvasSize.Width,
             revision.CanvasSize.Height,
@@ -114,6 +120,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
             Root = root,
             AlphaChannels = alpha.ToImmutable(),
             Guides = guides.ToImmutable(),
+            Slices = slices,
             Metadata = null,
             Develop = develop,
             Surfaces = surfaceDtos.ToImmutable(),
@@ -698,6 +705,8 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
         foreach (var g in manifest.Guides)
             guides.Add(new Guide(new GuideId(g.Id), Enum.Parse<GuideOrientation>(g.Orientation), g.Position));
 
+        var slices = ReadSlices(manifest.Slices, warn);
+
         var develop = ReadDevelop(
             manifest,
             canvas,
@@ -728,8 +737,47 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
             metadata ?? DocumentMetadata.Empty,
             DocumentSelection.Empty,
             develop,
-            contentVersion: 0
+            contentVersion: 0,
+            slices: slices
         );
+    }
+
+    private static ImmutableArray<Slice> ReadSlices(DfpSliceDto[]? slices, Action<ImportWarning> warn)
+    {
+        var kept = ImmutableArray.CreateBuilder<Slice>();
+        var keptIds = new HashSet<uint>();
+        foreach (DfpSliceDto? s in slices ?? [])
+        {
+            if (s is null)
+            {
+                warn(new ImportWarning(ImportWarningKind.SliceDropped, "An empty slice entry was dropped."));
+                continue;
+            }
+            string? reason =
+                s.Name is null ? "it has no name"
+                : s.Width < 0 || s.Height < 0 ? "its size is negative"
+                : (long)s.X + s.Width > int.MaxValue || (long)s.Y + s.Height > int.MaxValue
+                    ? "it reaches past the largest coordinate"
+                : keptIds.Contains(s.Id) ? "its id repeats an earlier slice"
+                : null;
+            if (reason is null)
+            {
+                keptIds.Add(s.Id);
+                kept.Add(new Slice(new SliceId(s.Id), s.Name!, new RectI(s.X, s.Y, s.Width, s.Height)));
+                continue;
+            }
+            string slice = s.Name is null ? $"Slice {s.Id}" : $"Slice {s.Id} \"{ForWarning(s.Name)}\"";
+            warn(new ImportWarning(ImportWarningKind.SliceDropped, $"{slice} was dropped: {reason}."));
+        }
+        return kept.ToImmutable();
+    }
+
+    // The name comes from an untrusted file and the warning goes to a line-based log.
+    private static string ForWarning(string name)
+    {
+        const int MaxLength = 64;
+        string cut = name.Length > MaxLength ? name[..MaxLength] + "…" : name;
+        return string.Concat(cut.Select(c => char.IsControl(c) ? ' ' : c));
     }
 
     // The develop section, read back (doc 15 §3.7). Everything that can go wrong here is a WARNING and
@@ -972,7 +1020,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
                 )
                 : null;
         if (
-            FindNode(root, baseLayerId) is not RasterLayer baseLayer
+            TreeOps.Find(root, baseLayerId) is not RasterLayer baseLayer
             || !geometry.IsIdentity
             || baseLayer.Surface.Size != source.Size
             || baseLayer.Surface.Format != source.Format
@@ -1109,7 +1157,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
     // which lands on warn: over-warning is the safe direction across a file boundary.
     private static TileSurface? VerifyCommittedPixels(GroupLayer root, LayerId baseLayerId, string? committedSha256)
     {
-        if (string.IsNullOrEmpty(committedSha256) || FindNode(root, baseLayerId) is not RasterLayer baseLayer)
+        if (string.IsNullOrEmpty(committedSha256) || TreeOps.Find(root, baseLayerId) is not RasterLayer baseLayer)
             return null;
         return string.Equals(DevelopPixelDigest.OfSurface(baseLayer.Surface), committedSha256, StringComparison.OrdinalIgnoreCase)
             ? baseLayer.Surface
@@ -1130,17 +1178,6 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
             if (entry.SurfaceId == surfaceId)
                 return true;
         return false;
-    }
-
-    private static LayerNode? FindNode(LayerNode node, LayerId id)
-    {
-        if (node.Id == id)
-            return node;
-        if (node is GroupLayer group)
-            foreach (var child in group.Children)
-                if (FindNode(child, id) is { } found)
-                    return found;
-        return null;
     }
 
     private static LayerNode? Rebuild(

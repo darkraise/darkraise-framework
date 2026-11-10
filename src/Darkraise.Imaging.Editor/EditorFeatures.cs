@@ -3,7 +3,7 @@ namespace Darkraise.Imaging.Editor;
 /// <summary>
 /// What an editor session offers beyond its baseline (the canvas, the Move, Crop, Hand and Zoom tools, undo, the
 /// clipboard, the Image menu's size, rotate and flip commands, zoom and export): one flag per tool, panel and
-/// capability, with group names as unions. A flag is on when every one of its bits is set
+/// capability (slice outlines among them), with group names as unions. A flag is on when every one of its bits is set
 /// (<c>features.HasFlag(flag)</c>), so a flag that depends on another carries that flag's bit.
 /// </summary>
 [Flags]
@@ -59,6 +59,9 @@ public enum EditorFeatures : long
     Develop = 1L << 31,
     Preferences = 1L << 32,
 
+    // Slices
+    Slices = 1L << 33,
+
     // Shorthand unions
     Layers = LayersPanel | LayerMasks | LayerGroups | LayerMerging | LayerClipping | LayerTransform,
     Painting = Brush | Pencil | Eraser | PaintBucket | Gradient | Eyedropper | Fill | ColorPanel,
@@ -78,5 +81,6 @@ public enum EditorFeatures : long
         | GuidesAndGrid
         | AdjustmentLayers
         | Develop
-        | Preferences,
+        | Preferences
+        | Slices,
 }
