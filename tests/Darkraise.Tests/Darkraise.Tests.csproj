@@ -31,5 +31,6 @@
   <ItemGroup>
     <EmbeddedResource Include="Games/SpaceRanger/Quests/Fixtures/*.qmm" LogicalName="Darkraise.Tests.Quests.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Games/SpaceRanger/Quests/Fixtures/*.qm" LogicalName="Darkraise.Tests.Quests.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Games/DontStarve/Anim/Fixtures/*.json" LogicalName="Darkraise.Tests.DstAnim.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

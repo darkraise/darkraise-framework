@@ -165,6 +165,15 @@ public static class EditorMenus
             Bound("Reselect", CommandId.ReselectLast),
             Bound("Inverse", CommandId.InvertSelection),
             separator,
+            Menu(
+                "Modify",
+                Bound("Feather…", CommandId.FeatherSelection),
+                Bound("Expand…", CommandId.ExpandSelection),
+                Bound("Contract…", CommandId.ContractSelection),
+                Bound("Border…", CommandId.BorderSelection),
+                Bound("Smooth…", CommandId.SmoothSelection)
+            ),
+            separator,
             Bound("Edit in Quick Mask Mode", CommandId.ToolQuickMask)
         );
 
@@ -178,7 +187,8 @@ public static class EditorMenus
             Bound("Extras", CommandId.ToggleExtras),
             Bound("Rulers", CommandId.ToggleRulers),
             Bound("Guides", CommandId.ToggleGuides),
-            Bound("Grid", CommandId.ToggleGrid)
+            Bound("Grid", CommandId.ToggleGrid),
+            Bound("Slices", CommandId.ToggleSlices)
         );
 
         // D-MA11: the panel show/hide rows, a group of their own so each host places them where it keeps
@@ -186,6 +196,7 @@ public static class EditorMenus
         var panels = Menu(
             PanelsMenuText,
             Bound("Histogram", CommandId.TogglePanelHistogram),
+            Bound("Slices", CommandId.TogglePanelSlices),
             Bound("Layers", CommandId.TogglePanelLayers),
             Bound("History", CommandId.TogglePanelHistory),
             Bound("Color", CommandId.TogglePanelColor),

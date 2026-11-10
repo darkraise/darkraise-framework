@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Security.Cryptography;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
@@ -10,7 +11,9 @@ namespace Darkraise.Imaging.Formats
 {
     // ConvertToWorkingProfile is honoured from Stage 7, when the decoder surfaces embedded ICC bytes and
     // doc 03's ResolveImportColor runs. The M1 slice assumes/keeps sRGB, so both settings behave identically.
-    public sealed record OpenOptions(bool ConvertToWorkingProfile = true);
+    // Slices, when given, replaces whatever slices the file stored before the document is published, so the
+    // document opens clean with no history entry for them; null keeps what the file holds.
+    public sealed record OpenOptions(bool ConvertToWorkingProfile = true, ImmutableArray<Slice>? Slices = null);
 
     // What the one hardened decode step hands back: the decoded pixels, the delta carrying their fresh
     // tile references (the caller owns it and must never discard it), and the source's frame count.
@@ -43,15 +46,17 @@ namespace Darkraise.Imaging.Documents
         )
         {
             ArgumentNullException.ThrowIfNull(path);
-            _ = options; // Stage-7 seam (see OpenOptions): the M1 colour slice keeps sRGB either way.
+            // ConvertToWorkingProfile is still a Stage-7 seam (see OpenOptions): the M1 colour slice keeps sRGB
+            // either way, so only Slices is read here.
+            var slices = options?.Slices;
 
             var probe = await ProbeForDecodeAsync(path, progress, ct).ConfigureAwait(false);
             if (probe.Format == FileFormat.Dfp)
-                return await OpenDfpAsync(path, progress, ct).ConfigureAwait(false);
+                return await ReadDfpAsync(path, slices, progress, ct).ConfigureAwait(false);
             if (probe.Format == FileFormat.Psd)
-                return await OpenPsdTieredAsync(path, probe, progress, ct).ConfigureAwait(false);
+                return await OpenPsdTieredAsync(path, probe, progress, ct, slices).ConfigureAwait(false);
 
-            return await OpenThroughDecodeAsync(path, probe, [], progress, ct).ConfigureAwait(false);
+            return await OpenThroughDecodeAsync(path, probe, [], progress, ct, slices).ConfigureAwait(false);
         }
 
         // The single-surface open: a probed path in, a one-raster document out. Every format except
@@ -63,7 +68,8 @@ namespace Darkraise.Imaging.Documents
             ProbeResult probe,
             ImmutableArray<ImportWarning> extraWarnings,
             IProgress<OperationProgress>? progress,
-            CancellationToken ct
+            CancellationToken ct,
+            ImmutableArray<Slice>? slices = null
         )
         {
             var (decoded, delta, frameCount, metadataBlocks, blocks) = await DecodeToSurfaceAsync(path, probe, progress, ct)
@@ -95,6 +101,7 @@ namespace Darkraise.Imaging.Documents
             Document? doc = null;
             try
             {
+                rev0 = DocumentRevision.ReplaceSlices(rev0, slices);
                 doc = new Document(_runtime, DocumentId.New(), rev0);
                 _docs[doc.Id] = doc;
                 Changed?.Invoke(this, new DocumentLifecycleEventArgs(doc, DocumentLifecycle.Opened));
@@ -310,10 +317,17 @@ namespace Darkraise.Imaging.Documents
         // layer tree, so the reader reconstructs the revision itself and this only supplies the stream.
         // The reconstruction is synchronous CPU work (it seeks the zip central directory and inflates
         // tiles), so it runs on the thread pool rather than blocking the caller.
-        public async Task<OpenResult> OpenDfpAsync(
+        public Task<OpenResult> OpenDfpAsync(
             string path,
             IProgress<OperationProgress>? progress = null,
             CancellationToken ct = default
+        ) => ReadDfpAsync(path, slices: null, progress, ct);
+
+        private async Task<OpenResult> ReadDfpAsync(
+            string path,
+            ImmutableArray<Slice>? slices,
+            IProgress<OperationProgress>? progress,
+            CancellationToken ct
         )
         {
             ArgumentNullException.ThrowIfNull(path);
@@ -325,7 +339,7 @@ namespace Darkraise.Imaging.Documents
                 bufferSize: 64 * 1024,
                 useAsync: false
             );
-            return await Task.Run(() => new Formats.Dfp.DfpReader().ReadAsync(stream, _runtime, progress, ct), ct)
+            return await Task.Run(() => new Formats.Dfp.DfpReader().ReadAsync(stream, _runtime, progress, ct, slices), ct)
                 .ConfigureAwait(false);
         }
 
@@ -395,7 +409,8 @@ namespace Darkraise.Imaging.Documents
             string path,
             ProbeResult probe,
             IProgress<OperationProgress>? progress,
-            CancellationToken ct
+            CancellationToken ct,
+            ImmutableArray<Slice>? slices = null
         )
         {
             byte[] bytes = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
@@ -451,12 +466,13 @@ namespace Darkraise.Imaging.Documents
                             ),
                         ],
                         progress,
-                        ct
+                        ct,
+                        slices
                     )
                     .ConfigureAwait(false);
             }
 
-            var doc = await AdoptAsync(revision, null).ConfigureAwait(false);
+            var doc = await AdoptAsync(revision, null, slices: slices).ConfigureAwait(false);
             progress?.Report(new OperationProgress(1.0, "Done"));
             return new OpenResult { Document = doc, Warnings = [.. warnings] };
         }
@@ -495,12 +511,14 @@ namespace Darkraise.Imaging.Documents
         internal async Task<Document> AdoptAsync(
             DocumentRevision revision,
             Formats.Dfp.DfpUnknownNodeSidecar? unknownNodes,
-            string? sourceFingerprint = null
+            string? sourceFingerprint = null,
+            ImmutableArray<Slice>? slices = null
         )
         {
             Document? doc = null;
             try
             {
+                revision = DocumentRevision.ReplaceSlices(revision, slices);
                 doc = new Document(_runtime, DocumentId.New(), revision, unknownNodes, sourceFingerprint: sourceFingerprint);
                 _docs[doc.Id] = doc;
                 Changed?.Invoke(this, new DocumentLifecycleEventArgs(doc, DocumentLifecycle.Opened));

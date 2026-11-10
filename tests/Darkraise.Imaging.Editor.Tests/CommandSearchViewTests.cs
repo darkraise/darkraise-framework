@@ -60,6 +60,7 @@ public sealed class CommandSearchViewTests
     {
         await using var h = new EditorTestHost();
         var workspace = Docked(h);
+        await h.OpenAsync(MinimalHostTests.Fixture());
         Open(workspace);
 
         workspace.CommandSearch.Query = "fit on";
@@ -79,6 +80,7 @@ public sealed class CommandSearchViewTests
     {
         await using var h = new EditorTestHost();
         var workspace = Docked(h);
+        await h.OpenAsync(MinimalHostTests.Fixture());
         Open(workspace);
         workspace.CommandSearch.Query = "zoom";
         var search = workspace.CommandSearch;
@@ -171,6 +173,7 @@ public sealed class CommandSearchViewTests
     {
         await using var h = new EditorTestHost();
         var workspace = Docked(h);
+        await h.OpenAsync(MinimalHostTests.Fixture());
         Open(workspace);
         workspace.CommandSearch.Query = "zoom";
         var search = workspace.CommandSearch;
@@ -208,6 +211,7 @@ public sealed class CommandSearchViewTests
     {
         await using var h = new EditorTestHost();
         var workspace = Docked(h);
+        await h.OpenAsync(MinimalHostTests.Fixture());
         Open(workspace);
         workspace.CommandSearch.Query = "fit on";
         workspace.TryHandleKey(KeyChord.Parse("Enter"));
@@ -224,6 +228,7 @@ public sealed class CommandSearchViewTests
     {
         await using var h = new EditorTestHost();
         var workspace = Docked(h);
+        await h.OpenAsync(MinimalHostTests.Fixture());
         Open(workspace);
 
         workspace.CommandSearch.Query = "curves";
@@ -276,7 +281,9 @@ public sealed class CommandSearchViewTests
                 CommandTitles = id => id == CommandId.Save ? "Save" : null,
             }
         );
-        using var workspace = new ImageEditorWorkspace(session, new FakeEditorDocuments());
+        var documents = new FakeEditorDocuments();
+        await h.OpenAsync(MinimalHostTests.Fixture(), documents);
+        using var workspace = new ImageEditorWorkspace(session, documents);
         h.Window.Add(workspace.CreateView());
         workspace.Commands.Register(CommandId.Save, () => Task.CompletedTask);
         workspace.Commands.Register(CommandId.Open, () => Task.CompletedTask);
@@ -398,6 +405,7 @@ public sealed class CommandSearchViewTests
     {
         await using var h = new EditorTestHost();
         var workspace = Docked(h);
+        await h.OpenAsync(MinimalHostTests.Fixture());
         Open(workspace);
         workspace.CommandSearch.Query = "fit on";
 
@@ -412,6 +420,7 @@ public sealed class CommandSearchViewTests
     {
         await using var h = new EditorTestHost();
         var workspace = Docked(h);
+        await h.OpenAsync(MinimalHostTests.Fixture());
         Open(workspace);
         workspace.CommandSearch.Query = "zoom";
 

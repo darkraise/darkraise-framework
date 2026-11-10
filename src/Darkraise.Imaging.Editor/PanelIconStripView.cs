@@ -175,6 +175,7 @@ public sealed class PanelIconStrip : IDisposable
             PanelRegionView.PropertiesPanelId => IconKind.SlidersHorizontal,
             PanelRegionView.AdjustmentsPanelId => IconKind.Contrast,
             PanelRegionView.HistogramPanelId => IconKind.ChartColumn,
+            PanelRegionView.SlicesPanelId => IconKind.LayoutGrid,
             _ => IconKind.PanelRight,
         };
 
@@ -202,6 +203,7 @@ public sealed class PanelIconStrip : IDisposable
     private string? PanelIdOf(Collapsible group) =>
         ReferenceEquals(group, _region.HistogramGroup) ? PanelRegionView.HistogramPanelId
         : ReferenceEquals(group, _region.DevelopGroup) ? PanelRegionView.DevelopPanelId
+        : ReferenceEquals(group, _region.SlicesGroup) ? PanelRegionView.SlicesPanelId
         : ReferenceEquals(group, _region.LayersGroup) ? PanelRegionView.LayersPanelId
         : ReferenceEquals(group, _region.HistoryGroup) ? PanelRegionView.HistoryPanelId
         : ReferenceEquals(group, _region.ColorGroup) ? PanelRegionView.ColorPanelId

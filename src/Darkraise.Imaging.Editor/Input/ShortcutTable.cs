@@ -22,28 +22,32 @@ public readonly record struct EffectiveShortcut(ShortcutBinding Binding, bool Is
 public static class ShortcutTable
 {
     private const ShortcutScope Tool = ShortcutScope.Canvas | ShortcutScope.TextEditSuppressed;
+    private const ShortcutScope ToolInDevelop = Tool | ShortcutScope.Develop;
 
     private static ShortcutBinding K(string c, CommandId id, ShortcutScope s, string? dev = null) =>
         new(KeyChord.Parse(c), id, s, dev);
 
     public static ImmutableArray<ShortcutBinding> Defaults { get; } =
     [
-        K("V", CommandId.ToolMove, Tool),
-        K("M", CommandId.ToolMarquee, Tool),
-        K("L", CommandId.ToolLasso, Tool),
-        K("W", CommandId.ToolWand, Tool),
-        K("C", CommandId.ToolCrop, Tool),
-        K("B", CommandId.ToolBrush, Tool),
-        K("E", CommandId.ToolEraser, Tool),
-        K("S", CommandId.ToolClone, Tool),
-        K("J", CommandId.ToolSpotHeal, Tool),
-        K("T", CommandId.ToolType, Tool),
-        K("G", CommandId.ToolBucketGradient, Tool),
-        K("I", CommandId.ToolEyedropper, Tool),
-        K("U", CommandId.ToolShapes, Tool),
-        K("Q", CommandId.ToolQuickMask, Tool),
-        K("H", CommandId.ToolHand, Tool),
-        K("Z", CommandId.ToolZoom, Tool),
+        // Tool chords reach the hold rule in Develop, which runs the three tools Develop's rail shows and refuses the rest
+        // out loud (spec §3.1); a scope drop there would refuse them in silence.
+        K("V", CommandId.ToolMove, ToolInDevelop),
+        K("M", CommandId.ToolMarquee, ToolInDevelop),
+        K("L", CommandId.ToolLasso, ToolInDevelop),
+        K("W", CommandId.ToolWand, ToolInDevelop),
+        K("C", CommandId.ToolCrop, ToolInDevelop),
+        K("B", CommandId.ToolBrush, ToolInDevelop),
+        K("E", CommandId.ToolEraser, ToolInDevelop),
+        K("S", CommandId.ToolClone, ToolInDevelop),
+        K("J", CommandId.ToolSpotHeal, ToolInDevelop),
+        K("T", CommandId.ToolType, ToolInDevelop),
+        K("G", CommandId.ToolBucketGradient, ToolInDevelop),
+        K("I", CommandId.ToolEyedropper, ToolInDevelop),
+        K("U", CommandId.ToolShapes, ToolInDevelop),
+        K("Q", CommandId.ToolQuickMask, ToolInDevelop),
+        K("H", CommandId.ToolHand, ToolInDevelop),
+        K("Z", CommandId.ToolZoom, ToolInDevelop),
+        K("K", CommandId.ToolSlice, ToolInDevelop),
         K("X", CommandId.SwapColors, Tool),
         K("D", CommandId.ResetColors, Tool),
         K("[", CommandId.BrushSmaller, Tool),
@@ -72,6 +76,7 @@ public static class ShortcutTable
         K("Ctrl+A", CommandId.SelectAll, ShortcutScope.Global),
         K("Ctrl+Shift+D", CommandId.ReselectLast, ShortcutScope.Global),
         K("Ctrl+Shift+I", CommandId.InvertSelection, ShortcutScope.Global),
+        K("Shift+F6", CommandId.FeatherSelection, ShortcutScope.Global),
         K("Ctrl+T", CommandId.FreeTransform, ShortcutScope.Canvas),
         K("\\", CommandId.ToggleDevelopCompare, ShortcutScope.Develop),
         K("R", CommandId.ToggleDevelopCrop, ShortcutScope.Develop),

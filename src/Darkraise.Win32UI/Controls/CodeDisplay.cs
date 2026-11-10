@@ -435,7 +435,7 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
             _tokensDirty = true;
             _bracketCacheValid = false; // token kinds drive bracket skip in strings/comments
             _bracketDepthsDirty = true;
-            _symbolsDirty = true; // language-aware symbol providers may produce different outlines
+            MarkSymbolsDirty(); // language-aware symbol providers may produce different outlines
             Invalidate();
         }
     }
@@ -968,7 +968,7 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
         _bracketDepthsDirty = true;
         _visibleDirty = true;
         _diffDirty = true;
-        _symbolsDirty = true;
+        MarkSymbolsDirty();
         _inlayDirty = true; // inlay hints / code lens are document-derived — recompute on the next paint
         _codeLensDirty = true;
         AdjustBookmarks(change);

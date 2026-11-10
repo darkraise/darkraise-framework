@@ -53,4 +53,21 @@ public static class AdjustmentSelectionBinder
         else
             properties.Clear();
     }
+
+    /// <summary>
+    /// Re-reads the open adjustment's values from the layer rows, without releasing a scrub: run after every refresh
+    /// of the rows, which is how an undo or a redo reaches the panel.
+    /// </summary>
+    public static void ResyncValues(LayersPanelViewModel layers, PropertiesPanelViewModel properties)
+    {
+        ArgumentNullException.ThrowIfNull(layers);
+        ArgumentNullException.ThrowIfNull(properties);
+        if (properties.Layer is not { } id)
+            return;
+        if (
+            layers.Rows.FirstOrDefault(r => r.Id == id) is
+            { Info: { IsAdjustment: true, Adjustment: { } kind, Parameters: { } parameters } }
+        )
+            properties.Resync(id, kind, parameters);
+    }
 }

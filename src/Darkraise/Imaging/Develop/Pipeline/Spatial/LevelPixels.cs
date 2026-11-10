@@ -49,7 +49,14 @@ internal sealed class LevelPixels : IDisposable
     internal int CeilWidth { get; }
     internal int CeilHeight { get; }
 
-    internal ReadOnlySpan<byte> Pixel(int x, int y)
+    internal ReadOnlySpan<byte> Pixel(int x, int y) => Run(x, y, 1);
+
+    /// <summary>How many pixels from column <paramref name="x"/> to the end of its tile.</summary>
+    internal static int TileRemaining(int x) => S - x % S;
+
+    /// <summary><paramref name="count"/> pixels along row <paramref name="y"/> from <paramref name="x"/>, which
+    /// must not cross the end of the tile (<see cref="TileRemaining"/>).</summary>
+    internal ReadOnlySpan<byte> Run(int x, int y, int count)
     {
         var index = new TileIndex(x / S, y / S);
         if (index != _lastIndex || _last is null)
@@ -62,7 +69,7 @@ internal sealed class LevelPixels : IDisposable
             _last = lease;
             _lastIndex = index;
         }
-        return _last.Pixels.Slice(((y % S) * S + (x % S)) * BytesPerPixel, BytesPerPixel);
+        return _last.Pixels.Slice(((y % S) * S + (x % S)) * BytesPerPixel, count * BytesPerPixel);
     }
 
     internal ReadOnlySpan<byte> ClampedPixel(int x, int y) =>
@@ -80,15 +87,10 @@ internal sealed class LevelPixels : IDisposable
         for (int j = 0; j < h; j++)
         {
             _ct.ThrowIfCancellationRequested();
+            int row = j * w;
             for (int i = 0; i < w; i++)
-            {
-                Unpack(ClampedPixel(x0 + i, y0 + j), Is16, out float pr, out float pg, out float pb);
-                plan.Front(ref pr, ref pg, ref pb);
-                int k = j * w + i;
-                rd[k] = pr;
-                gd[k] = pg;
-                bd[k] = pb;
-            }
+                Unpack(ClampedPixel(x0 + i, y0 + j), Is16, out rd[row + i], out gd[row + i], out bd[row + i]);
+            plan.FrontRow(rd.AsSpan(row, w), gd.AsSpan(row, w), bd.AsSpan(row, w));
         }
     }
 

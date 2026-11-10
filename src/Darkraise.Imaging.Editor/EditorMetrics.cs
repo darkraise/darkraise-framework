@@ -91,6 +91,9 @@ public static class EditorMetrics
     public const int LayerRowSmall = 24;
     public const int LayerRowMedium = 30;
     public const int LayerRowLarge = 48;
+
+    /// <summary>The Slices list's fixed height, so a long list scrolls inside the panel instead of growing it.</summary>
+    public const int SlicesListHeight = 192;
     public const int ThumbSmallW = 20;
     public const int ThumbSmallH = 15;
     public const int ThumbMediumW = 28;
@@ -159,6 +162,9 @@ public static class EditorMetrics
     public const int BadgeMargin = 12;
 
     public const int BadgeRadius = 4;
+
+    /// <summary>The side of a selected slice's resize handle on the canvas.</summary>
+    public const int SliceHandle = 7;
 
     // ── Colours that contrast with the picture, not the theme ──
 

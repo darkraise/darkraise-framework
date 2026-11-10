@@ -29,6 +29,11 @@ public interface IDocumentSurface
     /// </summary>
     ImmutableArray<Guide> Guides { get; }
 
+    /// <summary>
+    /// The current revision's slices, read per use like <see cref="Guides"/>; a mirror would go stale on undo.
+    /// </summary>
+    ImmutableArray<Slice> Slices { get; }
+
     /// <summary>The current revision's bit depth, for the status bar's document summary (D43).</summary>
     ColorDepth Depth { get; }
 
@@ -46,10 +51,27 @@ public interface IDocumentSurface
     string? SourceFingerprint { get; }
 
     /// <summary>
+    /// The engine document's read-only reason; non-null makes it read-only. Hosts set it through
+    /// <see cref="Canvas.EditorDocument.ReadOnlyReason"/>. The default body keeps a surface with no engine
+    /// document behind it always writable.
+    /// </summary>
+    string? ReadOnlyReason
+    {
+        get => null;
+        set { }
+    }
+
+    /// <summary>
     /// Raised on an ENGINE thread whenever the history log moves (History/HistoryLog.cs:146).
     /// Subscribers must marshal to the UI thread before touching a control or a view-model.
     /// </summary>
     event Action? DirtyChanged;
+
+    /// <summary>
+    /// Raised on an ENGINE thread when the current revision's slices differ from the last raised, including
+    /// through undo and redo. Subscribers marshal to the UI thread.
+    /// </summary>
+    event Action? SlicesChanged;
 
     /// <summary>
     /// The document's layer tree, already flattened into rows a panel can render. This and the two
@@ -166,6 +188,15 @@ public interface IDocumentSurface
     /// listed here.
     /// </summary>
     Task<IDocumentDevelopPort> BeginDevelopAsync(CancellationToken ct = default);
+
+    /// <summary>Whether the bottom layer was painted since Develop last captured or committed it. False by default.</summary>
+    bool BaseLayerChangedSinceDevelop => false;
+
+    /// <summary>
+    /// Opens a develop session that starts again from the bottom layer as it is now, with default settings and no
+    /// raw link. Defaults to an ordinary open.
+    /// </summary>
+    Task<IDocumentDevelopPort> BeginDevelopFromCurrentAsync(CancellationToken ct = default) => BeginDevelopAsync(ct);
 
     IFrameSource CreateFrameSource(in ViewportSpec spec);
 

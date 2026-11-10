@@ -6,9 +6,9 @@ using System.Text;
 using Darkraise.Games.DontStarve.Lua;
 
 /// <summary>
-/// Parses every .lua in the configured install's scripts.zip and fails on any file with an ErrorStatement. Runs only
-/// when DARKRAISE_DST_INSTALL names a Don't Starve Together install; the report also goes to
-/// %TEMP%\dst-corpus-sweep.txt, because a passing run prints nothing.
+/// Runs the syntax check on every .lua in the configured install's scripts.zip and fails on any file it reports (an
+/// ErrorStatement or an unfinished long bracket). Runs only when DARKRAISE_DST_INSTALL names a Don't Starve Together
+/// install; the report also goes to %TEMP%\dst-corpus-sweep.txt, because a passing run prints nothing.
 /// </summary>
 public class DstCorpusSweepTests(ITestOutputHelper output)
 {
@@ -19,7 +19,7 @@ public class DstCorpusSweepTests(ITestOutputHelper output)
     };
 
     [Fact]
-    public void EveryCorpusFileParsesWithoutAnErrorStatement()
+    public void A15_EveryCorpusFile_PassesTheSyntaxCheck()
     {
         if (Environment.GetEnvironmentVariable("DARKRAISE_DST_INSTALL") is not { Length: > 0 } install)
             return;
@@ -31,14 +31,14 @@ public class DstCorpusSweepTests(ITestOutputHelper output)
         foreach (var file in source.ReadAll())
         {
             files++;
-            var chunk = LuaParser.Parse(file.Text);
-            if (chunk.Errors.Count > 0 && !NotLua51.ContainsKey(file.ModulePath))
+            var problems = LuaSyntaxCheck.Check(LuaParsedText.Parse(file.Text));
+            if (problems.Count > 0 && !NotLua51.ContainsKey(file.ModulePath))
             {
-                var first = chunk.Errors[0];
+                var first = problems[0];
                 failing.Add(
                     string.Create(
                         CultureInfo.InvariantCulture,
-                        $"{file.ModulePath}.lua:{first.Line + 1}:{first.Column + 1}: {first.Message}"
+                        $"{file.ModulePath}.lua:{first.Line + 1}:{first.StartColumn + 1}: {first.Message}"
                     )
                 );
             }

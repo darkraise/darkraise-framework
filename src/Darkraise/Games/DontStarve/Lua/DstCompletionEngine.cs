@@ -198,6 +198,8 @@ public sealed partial class DstCompletionEngine
     {
         if (request.Line == 0)
             return -1;
+        if (request.OpenLongBracketLevelAbove is { } cached)
+            return cached(request.Line);
         var text = new StringBuilder();
         for (int line = 0; line < request.Line; line++)
             text.Append(request.GetLine(line)).Append('\n');

@@ -1,0 +1,231 @@
+using Darkraise.Imaging;
+using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Formats;
+using Darkraise.Imaging.Formats.Export;
+using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Testing;
+using Xunit;
+
+namespace Darkraise.Imaging.Tests.Formats;
+
+public sealed class ExportServiceGifWebPTests
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private static ExportSettings Settings(FileFormat format, FormatOptions options) =>
+        new(format, options, Resize: null, MetadataPolicy.StripAll, ExportColorMode.KeepWorkingProfile);
+
+    private static string TempPath(string extension) =>
+        Path.Combine(Path.GetTempPath(), $"darkraise-export-{Guid.NewGuid():N}{extension}");
+
+    private static EngineRuntime Engine(EngineExtras? holder = null) =>
+        TestEngines.Create(
+            new EngineOptions
+            {
+                WorkerThreads = 2,
+                Gpu = GpuMode.Off,
+                WebPEncoder = holder?.Encoder,
+                WebPUnavailableNote = holder?.Note,
+            }
+        );
+
+    private sealed record EngineExtras(Darkraise.Imaging.Formats.WebP.IWebPEncoder? Encoder, string? Note);
+
+    private static async Task<string> ExportAsync(
+        EngineRuntime engine,
+        BackgroundFill fill,
+        SizeI size,
+        ExportSettings settings,
+        string extension
+    )
+    {
+        var document = await engine.Documents.CreateAsync(size, 72.0, ColorDepth.Bpc8, ColorProfileId.SRgb, fill, Ct);
+        using var pin = document.PinForComposite();
+        string path = TempPath(extension);
+        await engine.Export.ExportAsync(pin.Revision, path, settings, null, Ct);
+        return path;
+    }
+
+    [Fact]
+    public async Task Gif_OfAnOpaqueDocument_IsAOneFrameStillOfTheCanvasSize()
+    {
+        await using var engine = Engine();
+        string path = await ExportAsync(
+            engine,
+            BackgroundFill.White,
+            new SizeI(8, 6),
+            Settings(FileFormat.Gif, new GifOptions(Dither: false)),
+            ".gif"
+        );
+        try
+        {
+            var image = GifTestReader.Read(File.ReadAllBytes(path));
+
+            Assert.Equal(new SizeI(8, 6), image.Size);
+            Assert.Null(image.LoopCount);
+            var frame = Assert.Single(image.Frames);
+            Assert.Equal(0, frame.DelayCs);
+            Assert.All(frame.BgraStraight.Chunk(4), p => Assert.Equal(new byte[] { 255, 255, 255, 255 }, p));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task Gif_OfATransparentDocument_WritesTransparentPixels()
+    {
+        await using var engine = Engine();
+        string path = await ExportAsync(
+            engine,
+            BackgroundFill.Transparent,
+            new SizeI(5, 5),
+            Settings(FileFormat.Gif, new GifOptions(true)),
+            ".gif"
+        );
+        try
+        {
+            var frame = Assert.Single(GifTestReader.Read(File.ReadAllBytes(path)).Frames);
+
+            Assert.All(frame.BgraStraight.Chunk(4), p => Assert.Equal(new byte[] { 0, 0, 0, 0 }, p));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task Gif_SizeEstimate_EqualsTheFileLength()
+    {
+        await using var engine = Engine();
+        var document = await engine.Documents.CreateAsync(
+            new SizeI(16, 16),
+            72.0,
+            ColorDepth.Bpc8,
+            ColorProfileId.SRgb,
+            BackgroundFill.White,
+            Ct
+        );
+        using var pin = document.PinForComposite();
+        var settings = Settings(FileFormat.Gif, new GifOptions(false));
+        string path = TempPath(".gif");
+        try
+        {
+            long estimate = await engine.Export.EstimateSizeAsync(pin.Revision, settings, Ct);
+            await engine.Export.ExportAsync(pin.Revision, path, settings, null, Ct);
+
+            Assert.Equal(new FileInfo(path).Length, estimate);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task WebP_HandsStraightBgraAndTheOptionsToTheEncoder_AndWritesItsBytes()
+    {
+        var encoder = new FixtureWebPEncoder();
+        await using var engine = Engine(new EngineExtras(encoder, null));
+        string path = await ExportAsync(
+            engine,
+            BackgroundFill.White,
+            new SizeI(8, 6),
+            Settings(FileFormat.WebP, new WebPOptions(Lossless: false, Quality: 73)),
+            ".webp"
+        );
+        try
+        {
+            Assert.Equal([(new SizeI(8, 6), false, 73)], encoder.Calls.ToArray());
+            byte[] file = File.ReadAllBytes(path);
+            Assert.Equal(Enumerable.Repeat((byte)255, 8 * 6 * 4).ToArray(), FixtureWebPEncoder.PixelsOf(file));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task WebP_WithoutAnEncoder_IsRefusedWithTheDefaultNote()
+    {
+        await using var engine = Engine();
+        var document = await engine.Documents.CreateAsync(
+            new SizeI(4, 4),
+            72.0,
+            ColorDepth.Bpc8,
+            ColorProfileId.SRgb,
+            BackgroundFill.White,
+            Ct
+        );
+        using var pin = document.PinForComposite();
+        string path = TempPath(".webp");
+
+        var ex = await Assert.ThrowsAsync<CodecUnavailableException>(() =>
+            engine.Export.ExportAsync(pin.Revision, path, Settings(FileFormat.WebP, new WebPOptions(true, 90)), null, Ct)
+        );
+
+        Assert.Equal("WebP export needs a WebP encoder (EngineOptions.WebPEncoder).", ex.Message);
+        Assert.Equal(ExportService.NoWebPEncoderNote, ex.Message);
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
+    public async Task WebP_WithoutAnEncoder_IsRefusedWithTheHostsNoteWhenItGaveOne()
+    {
+        await using var engine = Engine(new EngineExtras(null, "WebP needs libwebp.dll, which did not load: gone."));
+        var document = await engine.Documents.CreateAsync(
+            new SizeI(4, 4),
+            72.0,
+            ColorDepth.Bpc8,
+            ColorProfileId.SRgb,
+            BackgroundFill.White,
+            Ct
+        );
+        using var pin = document.PinForComposite();
+
+        var ex = await Assert.ThrowsAsync<CodecUnavailableException>(() =>
+            engine.Export.ExportAsync(
+                pin.Revision,
+                TempPath(".webp"),
+                Settings(FileFormat.WebP, new WebPOptions(true, 90)),
+                null,
+                Ct
+            )
+        );
+
+        Assert.Equal("WebP needs libwebp.dll, which did not load: gone.", ex.Message);
+    }
+
+    [Fact]
+    public async Task TheRegistrysWebPRow_EncodesOnlyWhenTheEngineHasAnEncoder_WhateverThePluginAdvertises()
+    {
+        await using var with = TestEngines.Create(
+            new EngineOptions
+            {
+                WorkerThreads = 2,
+                Gpu = GpuMode.Off,
+                Codecs = [new FixtureCodecPlugin()],
+                WebPEncoder = new FixtureWebPEncoder(),
+            }
+        );
+        await using var without = TestEngines.Create(
+            new EngineOptions
+            {
+                WorkerThreads = 2,
+                Gpu = GpuMode.Off,
+                Codecs = [new FixtureCodecPlugin()],
+            }
+        );
+
+        var withRow = with.Documents.Codecs.All.Single(d => d.Format == FileFormat.WebP);
+        var withoutRow = without.Documents.Codecs.All.Single(d => d.Format == FileFormat.WebP);
+
+        Assert.True(withRow.CanDecode && withRow.CanEncode);
+        Assert.True(withoutRow.CanDecode);
+        Assert.False(withoutRow.CanEncode); // FixtureCodecPlugin.AdvertisesEncode is true; the registry ignores it for WebP
+    }
+}

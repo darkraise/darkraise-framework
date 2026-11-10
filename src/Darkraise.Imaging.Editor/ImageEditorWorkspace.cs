@@ -1,4 +1,5 @@
-﻿using System.ComponentModel;
+﻿using System.Collections.Immutable;
+using System.ComponentModel;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
@@ -51,8 +52,15 @@ public sealed class ImageEditorWorkspace : IDisposable
 {
     private readonly Func<EditorDocument?> _activeDocument;
     private readonly Func<LayersPanelViewModel?> _layersModel;
+    private readonly Func<LayerId?> _targetLayer;
+    private readonly Func<PropertiesPanelViewModel?> _propertiesModel;
     private readonly Action<EditorDocument?> _showActiveDocument;
     private readonly Action _refreshAvailability;
+    private readonly Func<EditorDocument?, DocumentHold> _hold;
+
+    private const string OutsideDevelopReason = "outside Develop";
+    private const string NothingToUndoInDevelop = "Nothing to undo in Develop.";
+    private const string NothingToRedoInDevelop = "Nothing to redo in Develop.";
     private readonly Func<CommandId, bool> _isChecked;
     private readonly Func<CommandId, string?> _commandLabel;
     private readonly Func<bool> _isTextInputActive;
@@ -65,6 +73,7 @@ public sealed class ImageEditorWorkspace : IDisposable
     private readonly DevelopCommandRegistrar? _developCommands;
     private readonly DevelopSessionCoordinator? _developSessions;
     private readonly ContextBar _contextBar;
+    private readonly SliceSelectionState _sliceSelection = new();
     private ContainerControl? _view;
     private OperationProgressStatusCell? _statusProgress;
     private EditorScreenMode _screenMode;
@@ -90,7 +99,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             bool showDevelop = features.HasFlag(EditorFeatures.Develop);
 
             var canvas = new CanvasControl(postToUi);
-            var editorStatus = new EditorStatus();
+            var editorStatus = new EditorStatus(postToUi);
 
             // Assigned below, once the reasons it reports exist; until then a refusal says nothing (v0.32, D75).
             Action<CommandId>? reportUnavailable = null;
@@ -101,11 +110,16 @@ public sealed class ImageEditorWorkspace : IDisposable
             // handler can predict are still reported by that handler, on the status bar; this is the
             // backstop for the ones it cannot, and it uses the same Error dialog as every other unexpected
             // failure in the host's window.
+            // Assigned once the transform, the develop sessions and the tools it reads exist (spec §3.1).
+            Func<CommandId, GateAnswer>? holdGate = null;
             var commands = new CommandDispatcher(
-                (id, ex) => host.ReportError($"Couldn't finish {id}: {ex.Message}"),
+                (id, ex) => host.ReportError($"Couldn't finish {CommandLabels.MenuLabel(id)}: {ex.Message}"),
                 id => reportUnavailable?.Invoke(id),
-                id => EditorFeatureMap.IsEnabled(id, features)
+                id => EditorFeatureMap.IsEnabled(id, features),
+                id => holdGate?.Invoke(id) ?? GateAnswer.Allow
             );
+            // A refusal or a warning gives way to the next command (spec §3.1).
+            commands.Invoking += _ => editorStatus.ClearMessage();
 
             // The Image menu's commands and the two colour commands are this workspace's (spec §3.3, D-MA9):
             // they act on this workspace's active document, and two workspaces register the same ids on two
@@ -115,7 +129,10 @@ public sealed class ImageEditorWorkspace : IDisposable
                 documents,
                 host.DialogHost,
                 host.ReportError,
-                message => postToUi(() => editorStatus.Message = message)
+                message => postToUi(() => editorStatus.Say(message)),
+                deleteCroppedPixels: () =>
+                    EditorFeatureMap.IsEnabled(ToolId.Crop, features)
+                    && session.ToolSelection.Options<CropOptionsViewModel>(ToolId.Crop).DeleteCroppedPixels
             );
             imageCommands.Attach();
             undo.Push(imageCommands.Detach);
@@ -194,31 +211,20 @@ public sealed class ImageEditorWorkspace : IDisposable
             // do not have; extracted as named locals instead of four inline lambdas so that sharing does not
             // mean repeating the same four-line predicate at every call site.
             //
-            // Undo — and so Ctrl+Alt+Z with it — asks the develop coordinator FIRST (decision D49). Redo does
-            // not and must not: a preset application is one undo step, and there is no redo of it to offer.
+            // Undo — and so Ctrl+Alt+Z with it — asks the develop coordinator FIRST (decision D49).
+            // Inside Develop both ask Develop's own stack first and never reach the editor's history (D137).
             bool CanUndo() =>
-                developSessions is { CanRestoreApplied: true }
-                || developSessions?.IsInSession == true
-                || (documents.Active?.Surface is IDocumentSurface s && s.History.CanUndo);
-            bool CanRedo() => documents.Active?.Surface is IDocumentSurface s && s.History.CanRedo;
+                developSessions?.IsInSession == true || (documents.Active?.Surface is IDocumentSurface s && s.History.CanUndo);
+            bool CanRedo() =>
+                developSessions?.IsInSession == true || (documents.Active?.Surface is IDocumentSurface s && s.History.CanRedo);
 
             async Task UndoAsync()
             {
-                // A preset applied inside a develop session is one undo step of its own, and it is the most
-                // recent thing the person did — so it goes back before anything in the layer log does. Only
-                // outside Develop, with nothing to restore, does this fall through to layer history, which is
-                // the behaviour every other context keeps and the reason TryRestoreApplied reports a bool
-                // rather than swallowing the keystroke.
-                if (developSessions is { } develop)
+                if (developSessions is { IsInSession: true } develop)
                 {
-                    if (develop.TryRestoreApplied())
-                        return;
-                    if (develop.IsInSession)
-                    {
-                        // v0.32, D76 amending D49: Undo inside Develop never reaches the editor's history.
-                        sayStatus?.Invoke("Nothing to undo in Develop");
-                        return;
-                    }
+                    if (!develop.TryRestoreApplied())
+                        sayStatus?.Invoke(NothingToUndoInDevelop);
+                    return;
                 }
                 if (documents.Active?.Surface is IDocumentSurface surface)
                     await surface.History.UndoAsync(CancellationToken.None);
@@ -226,6 +232,12 @@ public sealed class ImageEditorWorkspace : IDisposable
 
             async Task RedoAsync()
             {
+                if (developSessions is { IsInSession: true } develop)
+                {
+                    if (!develop.TryRedoApplied())
+                        sayStatus?.Invoke(NothingToRedoInDevelop);
+                    return;
+                }
                 if (documents.Active?.Surface is IDocumentSurface surface)
                     await surface.History.RedoAsync(CancellationToken.None);
             }
@@ -268,14 +280,29 @@ public sealed class ImageEditorWorkspace : IDisposable
 
             // Raised wherever a command's availability, a menu label or a checkmark may have moved; the host
             // re-reads them through the dispatcher, CommandLabel and IsChecked.
+            // The Layers|Develop switcher's own refresh, assigned once the options bar exists.
+            Action? refreshViewSwitch = null;
+
             void RefreshAvailability()
             {
                 AvailabilityChanged?.Invoke(this, EventArgs.Empty);
                 quickMaskToggle?.NotifyChanged();
                 refreshPanelSummaries?.Invoke();
+                refreshViewSwitch?.Invoke();
+            }
+
+            // Every hold edge spec §3.1 lists ends here, so the menu, the switcher and the host read the hold again together.
+            void RaiseHoldChanged()
+            {
+                RefreshAvailability();
+                HoldChanged?.Invoke();
             }
 
             bool HasLayerSelection() => layersModel is { } m && m.SelectedIds.Count > 0;
+
+            bool IsSelectedLayerHidden() =>
+                layersModel is { SelectedIds: [var only] } m
+                && m.Rows.FirstOrDefault(r => r.Id == only) is { Info.IsVisible: false };
 
             // Ungroup names ONE group rather than acting on a set, so it is offered only where the
             // selection is exactly one row and that row is a group.
@@ -398,7 +425,8 @@ public sealed class ImageEditorWorkspace : IDisposable
                     new ActiveDocumentEditPort(() => documents.Active?.Surface.Edit),
                     () =>
                         layersModel?.SelectedIds is [var onlySelectedForAdjustment] ? onlySelectedForAdjustment : (LayerId?)null,
-                    id => layersModel?.Select(id, additive: false)
+                    id => layersModel?.Select(id, additive: false),
+                    message => postToUi(() => editorStatus.Say(message))
                 );
                 adjustmentCoordinator.Register(commands);
             }
@@ -425,7 +453,8 @@ public sealed class ImageEditorWorkspace : IDisposable
 
             // Doc 04 / spec §4: AddLayerMaskCommand(FromSelection) refuses with no active selection, and this
             // is disabled in that state too, so the refusal is a backstop rather than the primary answer.
-            bool CanAddMaskFromSelection() => CanAddMask() && (documents.Active?.Surface.Selection.HasSelection ?? false);
+            bool CanAddMaskFromSelection() =>
+                CanAddMask() && documents.Active?.Surface.Selection is { HasSelection: true, IsQuickMask: false };
 
             bool HasSelectedMask() => FirstSelectedMaskRow() is { HasMask: true };
 
@@ -588,6 +617,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             [
                 PanelRegionView.HistogramPanelId,
                 PanelRegionView.DevelopPanelId,
+                PanelRegionView.SlicesPanelId,
                 PanelRegionView.LayersPanelId,
                 PanelRegionView.HistoryPanelId,
                 PanelRegionView.ColorPanelId,
@@ -761,6 +791,14 @@ public sealed class ImageEditorWorkspace : IDisposable
                 }
             );
             commands.Register(
+                CommandId.TogglePanelSlices,
+                () =>
+                {
+                    TogglePanel(panels.SlicesGroup);
+                    return Task.CompletedTask;
+                }
+            );
+            commands.Register(
                 CommandId.TogglePanelLayers,
                 () =>
                 {
@@ -834,6 +872,12 @@ public sealed class ImageEditorWorkspace : IDisposable
                     panelLayout.SetWidth(PanelRegionView.RegionId, panels.Pane.Extent);
             }
 
+            void OnSlicesGroupOpenChanged(bool open)
+            {
+                panelLayout.SetCollapsed(PanelRegionView.SlicesPanelId, !open);
+                RefreshAvailability();
+            }
+
             void OnPaneOpenChanged(bool open)
             {
                 SamplePaneWidth();
@@ -893,6 +937,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             panels.PropertiesGroup.OpenChanged += OnPropertiesGroupOpenChanged;
             panels.AdjustmentsGroup.OpenChanged += OnAdjustmentsGroupOpenChanged;
             panels.HistogramGroup.OpenChanged += OnHistogramGroupOpenChanged;
+            panels.SlicesGroup.OpenChanged += OnSlicesGroupOpenChanged;
             // Every chrome change ends in UpdatePaneVisibility, which raises ColumnChanged.
             panels.ColumnChanged += SyncHistogramShowing;
             iconStrip.OpenPanelChanged += SyncHistogramShowing;
@@ -917,6 +962,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 panels.PropertiesGroup.OpenChanged -= OnPropertiesGroupOpenChanged;
                 panels.AdjustmentsGroup.OpenChanged -= OnAdjustmentsGroupOpenChanged;
                 panels.HistogramGroup.OpenChanged -= OnHistogramGroupOpenChanged;
+                panels.SlicesGroup.OpenChanged -= OnSlicesGroupOpenChanged;
                 panels.ColumnChanged -= SyncHistogramShowing;
                 iconStrip.OpenPanelChanged -= SyncHistogramShowing;
                 if (panels.LayersTabs is { } tabsToDetach)
@@ -948,9 +994,17 @@ public sealed class ImageEditorWorkspace : IDisposable
                     return;
                 if (layersModel?.SelectedIds is not [var target])
                     return;
+                if (IsSelectedLayerHidden())
+                {
+                    editorStatus.Say(TargetRefusals.LayerHidden);
+                    return;
+                }
+                var fillTarget = layersModel?.ActivePaintTarget ?? PaintTargetKind.LayerPixels;
 
                 bool allowContentAware =
-                    features.HasFlag(EditorFeatures.ContentAwareFill) && !(developSessions?.IsDeveloping(workspace) ?? false);
+                    features.HasFlag(EditorFeatures.ContentAwareFill)
+                    && !(developSessions?.IsDeveloping(workspace) ?? false)
+                    && fillTarget == PaintTargetKind.LayerPixels;
                 var choice = await FillDialog
                     .AskAsync(host.DialogHost(), allowContentAware, lastSampleAllLayers, ct)
                     .ConfigureAwait(true);
@@ -965,10 +1019,10 @@ public sealed class ImageEditorWorkspace : IDisposable
                 }
 
                 var result = await workspace
-                    .Surface.Edit.ExecuteAsync(choice.BuildCommand(target, toolColors), ct)
+                    .Surface.Edit.ExecuteAsync(choice.BuildCommand(target, toolColors, fillTarget), ct)
                     .ConfigureAwait(true);
                 if (!result.Succeeded)
-                    editorStatus.Message = result.Failure?.Message ?? "The fill could not be applied.";
+                    editorStatus.Say(result.Failure?.Message ?? "The fill could not be applied.");
             }
 
             commands.Register(
@@ -1019,6 +1073,9 @@ public sealed class ImageEditorWorkspace : IDisposable
             // to capture (measured by GuiVerify's ui-thread-context check), and the headless suite runs this
             // builder with neither loop nor context at all. Posting is correct in all three worlds, the same
             // marshalling the per-document panel builds elsewhere in this method go through.
+            //
+            // ActiveLayerId reads TargetLayer too, so the target it reports cannot drift from the tools' own.
+            LayerId? TargetLayer() => layersModel?.SelectedIds is [var only] ? only : null;
             var tools = new ToolManager(
                 commands,
                 new ToolContext(
@@ -1026,7 +1083,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                     canvas.ApplyView,
                     toolColors,
                     () => documents.Active?.Surface.Paint,
-                    () => layersModel?.SelectedIds is [var only] ? only : (LayerId?)null,
+                    TargetLayer,
                     () => documents.Active?.Surface.Selection,
                     () => documents.Active?.Surface.Transform,
                     () => documents.Active?.Surface.Text,
@@ -1066,9 +1123,17 @@ public sealed class ImageEditorWorkspace : IDisposable
                         new LengthUnits(
                             host.Settings.Current.View.RulerUnits,
                             documents.Active?.Surface.Ppi ?? LengthUnits.DefaultPpi
-                        )
+                        ),
+                    GetSlices: () => documents.Active?.Surface.Slices ?? [],
+                    GetSliceSelection: () => _sliceSelection.Selected,
+                    // Posted like the report sink below: after a draw both run on the command's thread-pool
+                    // continuation, and the selection state and its subscribers are UI-thread only.
+                    SetSliceSelection: ids => postToUi(() => _sliceSelection.Set(ids)),
+                    RequestSliceRename: id => postToUi(() => BeginSliceRename?.Invoke(id)),
+                    GetReadOnlyReason: () => documents.Active?.ReadOnlyReason,
+                    ForgetNextAddedLayers: () => layersModel?.ForgetNextAddedLayers()
                 ),
-                message => postToUi(() => editorStatus.Message = message),
+                message => postToUi(() => editorStatus.Say(message)),
                 // FR-UI-17's recent colours, completed here. The settle point is a COMMITTED stroke, which
                 // is what v0.5's findings named for this version, and it is posted for the same reason the
                 // report sink above is: the commit continuation runs on a thread-pool thread, and touching
@@ -1079,10 +1144,14 @@ public sealed class ImageEditorWorkspace : IDisposable
                 // above, what it posts (resetting the rect/straighten state) is decided per-commit, inside
                 // the controller, not fixed at construction time.
                 postToUi,
-                selection: session.ToolSelection
+                selection: session.ToolSelection,
+                reportFailure: message => postToUi(() => editorStatus.Message = message)
             );
             tools.Attach();
             undo.Push(tools.Dispose);
+
+            // Assigned once the shortcut manager exists below; Q's handler asks it whether a key started it.
+            ShortcutManager? chordSource = null;
 
             // FR-SEL-08's Q (v0.34 D95): a mode of the active document rather than a rail tool, so the shell, not
             // ToolManager, owns its chord and its menu row.
@@ -1092,11 +1161,17 @@ public sealed class ImageEditorWorkspace : IDisposable
                     () => documents.Active?.Surface.Selection,
                     () => host.Settings.Current.ToolOptions.QuickMask,
                     () => tools.AnyStrokeInFlight,
-                    message => postToUi(() => editorStatus.Message = message),
+                    message => postToUi(() => editorStatus.Say(message)),
                     () => developSessions?.IsDeveloping(documents.Active) != true && !(liveTransform?.IsActive ?? false)
                 );
                 quickMaskToggle = quickMask;
-                commands.Register(CommandId.ToolQuickMask, quickMask.ToggleAsync, () => quickMask.CanToggle);
+                commands.Register(
+                    CommandId.ToolQuickMask,
+                    () => chordSource?.Dispatching is { } chord ? quickMask.ChordAsync(chord.KeyCode) : quickMask.ToggleAsync(),
+                    () => quickMask.CanToggle
+                );
+                canvas.KeyReleased += quickMask.ChordReleased;
+                undo.Push(() => canvas.KeyReleased -= quickMask.ChordReleased);
             }
 
             // The six ids below were bound in ShortcutTable and MenuBarBuilder from the moment the shell
@@ -1114,9 +1189,10 @@ public sealed class ImageEditorWorkspace : IDisposable
                     () => documents.Active?.Surface.Transform,
                     () => layersModel?.SelectedIds is [var onlyLayer] ? onlyLayer : (LayerId?)null,
                     () => documents.Active?.Surface.Selection,
-                    message => postToUi(() => editorStatus.Message = message)
+                    message => postToUi(() => editorStatus.Say(message))
                 )
                 {
+                    ReportFailure = message => postToUi(() => editorStatus.Message = message),
                     AllowQuadChords = features.HasFlag(EditorFeatures.DistortPerspective),
                     GetLengthUnits = () =>
                         new LengthUnits(
@@ -1136,7 +1212,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                     canvas.ActiveGesture = null;
                     canvas.Invalidate();
                     canvas.RefreshCursor();
-                    RefreshAvailability();
+                    RaiseHoldChanged();
                 };
 
             void BeginTransform(TransformStartMode mode)
@@ -1149,29 +1225,77 @@ public sealed class ImageEditorWorkspace : IDisposable
                 freeTransform.Begin(mode);
                 canvas.ActiveGesture = freeTransform.IsActive ? freeTransform : null;
                 canvas.Invalidate();
-                RefreshAvailability();
+                RaiseHoldChanged();
             }
 
-            // v0.32, D75: a command that cannot run says why, on the status line, from one place. The reason
-            // comes from the few states that disable most commands; anything else reads "right now".
-            // Develop's own commands are never unavailable BECAUSE of Develop, so they skip that reason.
+            // Read when asked, from the states that hold a document, so it cannot drift from them (spec §3.1).
+            DocumentHold HoldOf(EditorDocument? document)
+            {
+                if (document is null)
+                    return DocumentHold.NoDocument;
+                if (developSessions?.IsDeveloping(document) == true)
+                    return DocumentHold.Develop;
+                if (!ReferenceEquals(document, documents.Active))
+                    return DocumentHold.None;
+                if (freeTransform is { IsActive: true })
+                    return DocumentHold.Transform;
+                return tools.IsTyping ? DocumentHold.Text : DocumentHold.None;
+            }
+
+            // The one gate every command passes (spec §3.1). Later rules extend it here, in place.
+            GateAnswer GateFor(CommandId id)
+            {
+                // While text is being typed, Select All, Cut, Copy and Paste act on that text, and Save commits it
+                // before saving.
+                if (tools.Active is TypeToolController { LiveSession: not null } typing)
+                {
+                    if (id is CommandId.SelectAll or CommandId.Copy or CommandId.Cut or CommandId.Paste)
+                        return GateAnswer.RedirectTo(() => typing.RunTextCommandAsync(id, session.Clipboard));
+                    if (id == CommandId.Save)
+                        return GateAnswer.RedirectTo(async () =>
+                        {
+                            if (documents.Active is { } active && await TryReleaseHoldAsync(active).ConfigureAwait(true))
+                                await commands.InvokeAsync(CommandId.Save).ConfigureAwait(true);
+                        });
+                }
+                var hold = HoldOf(documents.Active);
+                // C in Develop is Develop's own crop, what the Crop slot on Develop's rail runs.
+                if (hold == DocumentHold.Develop && id == CommandId.ToolCrop)
+                    return GateAnswer.RedirectTo(() => commands.InvokeAsync(CommandId.ToggleDevelopCrop));
+                return CommandHoldPolicy.Verdict(id, hold) == HoldVerdict.Allow
+                    ? GateAnswer.Allow
+                    : GateAnswer.Refuse(CommandHoldPolicy.HoldReason(hold) ?? OutsideDevelopReason);
+            }
+            holdGate = GateFor;
+
+            // The command's own reason, after the gate's (spec §3.1's order); the hold reasons are the gate's.
             string? ReasonUnavailable(CommandId id) =>
-                freeTransform is { IsActive: true } ? "while transforming"
-                : documents.Active is not { } active ? "with no picture open"
-                : developSessions?.IsDeveloping(active) == true && !IsDevelopCommand(id) ? "in Develop"
+                (id is CommandId.Crop or CommandId.AddLayerMaskFromSelection)
+                && documents.Active is { Surface.Selection.IsQuickMask: true }
+                    ? "while Quick Mask is on"
+                : id == CommandId.Cut && documents.Active is { Surface.Selection.HasSelection: false } ? "with nothing selected"
                 : layersModel is { SelectedIds.Count: 0 } ? "with no layer selected"
                 : null;
-            static bool IsDevelopCommand(CommandId id) =>
-                id
-                    is CommandId.EnterDevelop
-                        or CommandId.ExitDevelop
-                        or CommandId.CommitDevelop
-                        or CommandId.ResetDevelop
-                        or CommandId.ToggleDevelopCompare
-                        or CommandId.ToggleDevelopCrop
-                        or CommandId.ToggleClippingOverlay;
-            reportUnavailable = id => postToUi(() => editorStatus.Message = Unavailable.Message(id, ReasonUnavailable(id)));
-            sayStatus = message => editorStatus.Message = message;
+
+            reportUnavailable = id =>
+            {
+                string reason = commands.ReasonFor(id) ?? ReasonUnavailable(id) ?? "right now";
+                host.Log?.Invoke($"refused {id} hold={HoldOf(documents.Active)} reason={reason}");
+                postToUi(() => editorStatus.Say(Unavailable.Message(id, reason)));
+            };
+            sayStatus = message => editorStatus.Say(message);
+
+            // The History panel's clicks, undo and redo read the same hold (spec §3.1).
+            bool MayJumpInHistory()
+            {
+                var hold = HoldOf(documents.Active);
+                if (hold == DocumentHold.None)
+                    return true;
+                string reason = CommandHoldPolicy.HoldReason(hold) ?? "right now";
+                host.Log?.Invoke($"refused History hold={hold} reason={reason}");
+                editorStatus.Say($"History isn't available {reason}.");
+                return false;
+            }
 
             // A zoom made mid-transform changes how many document pixels the handles' 8 px grab radius
             // covers; read once at Begin, it went stale (v0.32, B21).
@@ -1180,7 +1304,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             var selectionCommands = new SelectionCommandRegistrar(
                 commands,
                 () => documents.Active?.Surface.Selection,
-                message => postToUi(() => editorStatus.Message = message),
+                message => postToUi(() => editorStatus.Say(message)),
                 () => canvas.ExtrasVisible = !canvas.ExtrasVisible,
                 () => BeginTransform(TransformStartMode.Free),
                 () => BeginTransform(TransformStartMode.Distort),
@@ -1190,6 +1314,14 @@ public sealed class ImageEditorWorkspace : IDisposable
             );
             selectionCommands.Attach();
             undo.Push(selectionCommands.Detach);
+            var modifyCommands = new SelectionModifyCommands(
+                commands,
+                () => documents.Active?.Surface,
+                host.DialogHost,
+                message => postToUi(() => editorStatus.Say(message))
+            );
+            modifyCommands.Attach();
+            undo.Push(modifyCommands.Detach);
 
             // Edit ▸ Cut/Copy/Copy Merged/Paste and Ctrl+X/C/Shift+C/V, dead in every version until now
             // for the same reason the four above were. Attached here, beside them, because they are the same
@@ -1211,7 +1343,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 () => documents.Active?.Surface,
                 () => layersModel?.SelectedIds is [var onlyLayer] ? onlyLayer : (LayerId?)null,
                 id => postToUi(() => layersModel?.Select(id, additive: false)),
-                message => postToUi(() => editorStatus.Message = message),
+                message => postToUi(() => editorStatus.Say(message)),
                 // FR-INT-01's files clause. Raster layers, not placed ones, per D27 — see PasteFilesCommand's
                 // own remarks for the list of everyday operations a PlacedLayer is still refused by.
                 new PasteFilesCommand(
@@ -1220,7 +1352,9 @@ public sealed class ImageEditorWorkspace : IDisposable
                     needsDevelopMessage: showDevelop ? null : DevelopHiddenRawMessage
                 ),
                 () => freeTransform?.IsActive ?? false,
-                isQuickMask: () => quickMaskToggle?.IsOn ?? false
+                isQuickMask: () => quickMaskToggle?.IsOn ?? false,
+                developedValue: () => documents.Active is { } active ? developSessions?.DevelopedValue(active) : null,
+                operations: operations
             );
             clipboardCommands.Attach();
             undo.Push(clipboardCommands.Detach);
@@ -1247,9 +1381,17 @@ public sealed class ImageEditorWorkspace : IDisposable
                 // The menu's third feeder, beside the active-document switch and the history log below: a preset
                 // applied or put back changes Undo's answer without either of those firing.
                 coordinator.RestoreAvailabilityChanged += RefreshAvailability;
+                coordinator.SessionStateChanged += RaiseHoldChanged;
+                coordinator.PendingEditsChanged += _ => RaiseHoldChanged();
                 // Assigns the field forward-declared beside the undo registration, which reads it to put a
                 // preset application back before it reaches layer history (decision D49).
                 developSessions = coordinator;
+                coordinator.AskBaseLayerChanged = (document, ct) =>
+                    DevelopEntryDialog.AskAsync(host.DialogHost(), document.DisplayTitle, ct);
+
+                var editInEditor = new EditInEditorCommand(coordinator.ExitAfterCommit, host.ReportWarning, operations);
+                coordinator.CommitCommand = editInEditor;
+                coordinator.Ask = (message, saving, ct) => DevelopLeaveDialog.AskAsync(host.DialogHost(), message, saving, ct);
 
                 // Image ▸ Develop, the tool options bar's Layers|Develop switcher (spec §1.4), backslash's
                 // before/after (spec §2.2) and Edit in Editor (spec §4.5). Attached with the other
@@ -1264,7 +1406,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                     // coordinator for the ACTIVE document's open session, so the registrar can no longer be
                     // constructed until there is a coordinator to ask.
                     coordinator.SessionFor,
-                    new EditInEditorCommand(coordinator.ExitAfterCommit, host.ReportWarning, operations),
+                    editInEditor,
                     canvas.InvalidateOverlay,
                     // Both reach the preset browser the coordinator privately owns (ruling R21 keeps it private:
                     // one poster, or the next slider nudge silently reverts the preset). Delegates, like the two
@@ -1273,7 +1415,14 @@ public sealed class ImageEditorWorkspace : IDisposable
                     coordinator.SetCommitting,
                     coordinator.ResetActive,
                     coordinator.ToggleCropMode,
-                    settleCompareCapture: coordinator.SettleCompareCaptureAsync
+                    settleCompareCapture: coordinator.SettleCompareCaptureAsync,
+                    confirmLeave: coordinator.ConfirmLeaveAsync,
+                    prepareEnter: async document =>
+                        await TryReleaseHoldAsync(document).ConfigureAwait(true)
+                        && (
+                            quickMaskToggle is not { IsOn: true } quickMaskOn
+                            || await quickMaskOn.TurnOffAsync().ConfigureAwait(true)
+                        )
                 );
                 developCommands.Attach();
                 undo.Push(developCommands.Detach);
@@ -1287,13 +1436,28 @@ public sealed class ImageEditorWorkspace : IDisposable
             canvas.ActiveTool = tools.Active;
             canvas.RefreshCursor();
 
+            canvas.ReportRefusal = message => editorStatus.Message = message;
+
             // v0.34 D96: in Quick Mask only the tools that paint the mask or move the view take a press. The
-            // others are refused here, once, rather than in every controller.
+            // others are refused here, once, rather than in every controller, and so are D138's: a hidden layer
+            // and a focused mask refuse here too.
             canvas.RefusePointerDown = id =>
             {
-                if (!(quickMaskToggle?.IsOn ?? false) || QuickMaskToggle.Allows(id))
+                bool quickMask = quickMaskToggle?.IsOn ?? false;
+                if (quickMask && !QuickMaskToggle.Allows(id))
+                {
+                    editorStatus.Say(QuickMaskToggle.OtherToolRefused);
+                    return true;
+                }
+                // Quick Mask paints the selection, and a live transform owns its own presses.
+                if (quickMask || canvas.ActiveGesture is not null)
                     return false;
-                editorStatus.Message = QuickMaskToggle.OtherToolRefused;
+                if (
+                    TargetRefusals.For(id, layersModel?.ActivePaintTarget ?? PaintTargetKind.LayerPixels, IsSelectedLayerHidden())
+                    is not { } reason
+                )
+                    return false;
+                editorStatus.Say(reason);
                 return true;
             };
 
@@ -1316,6 +1480,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             void OnActiveToolChanged(object? sender, EventArgs e)
             {
                 canvas.ActiveTool = tools.Active;
+                editorStatus.ClearMessage();
                 // Unconditional, and deliberately redundant with every controller's own Deactivate
                 // repaint: six stale-overlay defects reached this codebase, and two of them were a
                 // controller forgetting exactly that call — the chord that switches tools is consumed by
@@ -1329,6 +1494,10 @@ public sealed class ImageEditorWorkspace : IDisposable
             tools.ActiveChanged += OnActiveToolChanged;
             var activeToolAttachment = new Attachment(() => tools.ActiveChanged -= OnActiveToolChanged);
             undo.Push(activeToolAttachment.Dispose);
+            void OnTextSessionChanged(object? sender, EventArgs e) => RaiseHoldChanged();
+            tools.TextSessionChanged += OnTextSessionChanged;
+            var textSessionAttachment = new Attachment(() => tools.TextSessionChanged -= OnTextSessionChanged);
+            undo.Push(textSessionAttachment.Dispose);
             canvas.SelectionModes = tools.SelectionModes;
             undo.Push(() => canvas.SelectionModes = null);
             undo.Push(() => canvas.ActiveTool = null);
@@ -1350,6 +1519,10 @@ public sealed class ImageEditorWorkspace : IDisposable
                     gradient.Authored = edited;
             }
 
+            // The switcher and Develop's two buttons also grey while a session is still opening or baking.
+            bool CanInvokeFromSwitch(CommandId id) =>
+                commands.CanExecute(id) && !(developSessions?.IsHandingOver(documents.Active) ?? false);
+
             var toolOptions = ToolOptionsBarView.Build(
                 tools,
                 freeTransform,
@@ -1358,11 +1531,12 @@ public sealed class ImageEditorWorkspace : IDisposable
                 gradient => _ = ShowGradientEditorAsync(gradient),
                 // Spec §1.4's Layers|Develop switcher. It runs the same two ids Image ▸ Develop binds
                 // rather than writing ViewMode itself, so the segment and the menu row cannot drift.
-                showDevelop ? new DocumentViewSwitch(documents, id => _ = commands.InvokeAsync(id)) : null,
+                showDevelop ? new DocumentViewSwitch(documents, id => _ = commands.InvokeAsync(id), CanInvokeFromSwitch) : null,
                 // Spec §5.4's layout button. It reads Layouts only when clicked, after construction has finished.
                 LayoutMenuView.BuildStripItem(this)
             );
             undo.Push(toolOptions.Attachment.Dispose);
+            refreshViewSwitch = () => ToolOptionsBarView.RefreshAvailability(toolOptions);
             // The parts a field commits from. The status bar's zoom field registers below, once it exists.
             var toolOptionsFocus = CanvasFocus.Register(toolOptions.Root, canvas.TakeFocus);
             var paneFocus = CanvasFocus.Register(panels.Pane, canvas.TakeFocus);
@@ -1585,6 +1759,19 @@ public sealed class ImageEditorWorkspace : IDisposable
                 };
             canvas.Guides = guides;
 
+            // The slice outlines are pure projection too. A slice edit changes no pixel, so nothing repaints the
+            // canvas but the SlicesChanged subscription in ShowActiveDocument and the settings listener below.
+            canvas.Slices = !features.HasFlag(EditorFeatures.Slices)
+                ? null
+                : new SliceOverlay
+                {
+                    Source = () => canvas.Workspace?.Surface.Slices ?? [],
+                    Selection = () => _sliceSelection.Selected,
+                    CanvasSize = () => canvas.Workspace?.Surface.CanvasSize ?? default,
+                    Visible = () => host.Settings.Current.View.SlicesVisible,
+                    Invalidate = canvas.Invalidate,
+                };
+
             // The grid reads the same persisted settings the Preferences dialog writes, pulled per paint,
             // so the menu row, the chord and the dialog cannot disagree about what is on or how coarse it is.
             if (features.HasFlag(EditorFeatures.Grid))
@@ -1671,6 +1858,16 @@ public sealed class ImageEditorWorkspace : IDisposable
                     return Task.CompletedTask;
                 }
             );
+            // Registered whatever the flag: the dispatcher drops a command its flag disables.
+            commands.Register(
+                CommandId.ToggleSlices,
+                () =>
+                {
+                    host.Settings.Update(s => s with { View = s.View with { SlicesVisible = !s.View.SlicesVisible } });
+                    canvas.Invalidate();
+                    return Task.CompletedTask;
+                }
+            );
 
             // Spec §7.1: the canvas paints its surround, checkerboard and pixel grid from the persisted view settings,
             // read per paint like the grid; OnEditorSettingsChanged below repaints it on any change to them.
@@ -1748,8 +1945,10 @@ public sealed class ImageEditorWorkspace : IDisposable
                 () => developSessions?.IsDeveloping(documents.Active) == true ? ShortcutScope.Develop : ShortcutScope.Canvas,
                 id => reportUnavailable?.Invoke(id),
                 host.IsModalOpen,
-                id => EditorFeatureMap.IsEnabled(id, features)
+                id => EditorFeatureMap.IsEnabled(id, features),
+                () => TextInputFocus.ConsumesTypedCharacters(host.FocusedControl())
             );
+            chordSource = shortcuts;
 
             // A rebind takes effect NOW rather than at the next launch. The editor reports a conflict by
             // naming the command that currently holds a chord, and a warning about a map that is not the one
@@ -1825,6 +2024,9 @@ public sealed class ImageEditorWorkspace : IDisposable
             IDisposable? historyViewAttachment = null;
             PropertiesPanelViewModel? propertiesModel = null;
             IDisposable? propertiesViewAttachment = null;
+            SurfaceSliceFeed? slicesFeed = null;
+            SlicesPanelViewModel? slicesModel = null;
+            SlicesPanelAttachment? slicesViewAttachment = null;
 
             // The ordering guard for the two deferred panel builds below. Both are posted, so a synchronous
             // disposal of LayersPanelAttachment/HistoryPanelAttachment can run BEFORE the closure it is meant
@@ -1838,6 +2040,7 @@ public sealed class ImageEditorWorkspace : IDisposable
             bool layersDetached = false;
             bool historyDetached = false;
             bool propertiesDetached = false;
+            bool slicesDetached = false;
 
             // The menu's second feeder. Undo and Redo are the only rows whose enabled state can change
             // WITHOUT the active document changing. The history log is one of the two things that change
@@ -1859,6 +2062,13 @@ public sealed class ImageEditorWorkspace : IDisposable
                 RefreshAvailability();
                 if (layersModel is { } layers && propertiesModel is { } props)
                     _ = SyncPropertiesAndRelayout(layers, props);
+            }
+
+            // Every history move arrives as a refresh of the rows, so the open adjustment's values follow an undo.
+            void OnLayerRowsRefreshed(object? sender, EventArgs e)
+            {
+                if (layersModel is { } layers && propertiesModel is { } props)
+                    AdjustmentSelectionBinder.ResyncValues(layers, props);
             }
 
             // Why this exists: PropertiesPanelView.Attachment's constructor gives `_formHost` its first,
@@ -1899,12 +2109,29 @@ public sealed class ImageEditorWorkspace : IDisposable
             void OnHistoryChangedForMenu(HistorySnapshot snapshot)
             {
                 lastHistorySnapshot = snapshot;
+                if (tools.Active is CropToolController crop)
+                    crop.ResetFrame();
                 RefreshAvailability();
             }
 
             // The layer tree the summaries count, followed across document switches like the history above.
             ILayerTreeSource? summaryLayers = null;
             void OnLayersChangedForSummary() => refreshPanelSummaries?.Invoke();
+
+            // The slices the overlay draws, followed across document switches like the history above. The event may
+            // fire off the UI thread, and the canvas is UI state.
+            IDocumentSurface? sliceSurface = null;
+            void OnSlicesChangedForCanvas() =>
+                postToUi(() =>
+                {
+                    _sliceSelection.Prune(sliceSurface?.Slices ?? []);
+                    canvas.Invalidate();
+                });
+            _sliceSelection.Changed += () =>
+            {
+                SliceSelectionChanged?.Invoke(this, EventArgs.Empty);
+                postToUi(canvas.Invalidate);
+            };
 
             // One set for both footers: the Layers and Properties buttons run the same gated layer commands.
             var layerActions = new LayerActions(
@@ -1976,7 +2203,10 @@ public sealed class ImageEditorWorkspace : IDisposable
                 postToUi(() =>
                 {
                     if (layersModel is not null)
+                    {
                         layersModel.PropertyChanged -= OnLayerSelectionChanged;
+                        layersModel.RowsRefreshed -= OnLayerRowsRefreshed;
+                    }
                     layersViewAttachment?.Dispose();
                     layersModel?.Dispose();
                     layersViewAttachment = null;
@@ -1990,6 +2220,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                             scrub: incoming.Surface.LayerScrub
                         );
                         layersModel.PropertyChanged += OnLayerSelectionChanged;
+                        layersModel.RowsRefreshed += OnLayerRowsRefreshed;
                         layersModel.ThumbnailMaxSize = LayersPanelViewModel.ThumbnailMaxSizeFor(
                             host.Settings.Current.LayerThumbnailSize
                         );
@@ -2028,8 +2259,34 @@ public sealed class ImageEditorWorkspace : IDisposable
                     historyModel = null;
                     if (incoming is not null && !historyDetached && features.HasFlag(EditorFeatures.HistoryPanel))
                     {
-                        historyModel = new HistoryPanelViewModel(incoming.Surface.History);
+                        historyModel = new HistoryPanelViewModel(incoming.Surface.History, MayJumpInHistory);
                         historyViewAttachment = HistoryPanelView.Attach(panels.HistoryHost, historyModel);
+                    }
+
+                    // The Slices panel follows the same lifecycle. Its feed posts, because the surface raises its
+                    // slice changes on an engine thread and the panel is controls.
+                    DetachSlicesPanel();
+                    if (
+                        incoming is not null
+                        && !slicesDetached
+                        && EditorFeatureMap.IsPanelEnabled(PanelRegionView.SlicesPanelId, features)
+                    )
+                    {
+                        slicesFeed = new SurfaceSliceFeed(incoming.Surface, postToUi);
+                        slicesModel = new SlicesPanelViewModel(
+                            slicesFeed,
+                            _sliceSelection,
+                            incoming.Surface.Edit,
+                            message => postToUi(() => editorStatus.Message = message)
+                        );
+                        slicesViewAttachment = SlicesPanelView.Attach(
+                            panels.SlicesHost,
+                            slicesModel,
+                            SlicesPanel,
+                            ZoomToSlice,
+                            RevealSlice
+                        );
+                        BeginSliceRename = slicesViewAttachment.BeginRename;
                     }
                 });
 
@@ -2136,7 +2393,14 @@ public sealed class ImageEditorWorkspace : IDisposable
                 summaryLayers = incoming?.Surface.Layers;
                 if (summaryLayers is not null)
                     summaryLayers.Changed += OnLayersChangedForSummary;
+                if (sliceSurface is not null)
+                    sliceSurface.SlicesChanged -= OnSlicesChangedForCanvas;
+                sliceSurface = canvas.Slices is null ? null : incoming?.Surface;
+                if (sliceSurface is not null)
+                    sliceSurface.SlicesChanged += OnSlicesChangedForCanvas;
+                _sliceSelection.Clear();
                 RefreshAvailability();
+                RaiseHoldChanged();
             }
 
             var menuHistoryAttachment = new Attachment(() =>
@@ -2145,6 +2409,13 @@ public sealed class ImageEditorWorkspace : IDisposable
                     menuHistory.Changed -= OnHistoryChangedForMenu;
             });
             undo.Push(menuHistoryAttachment.Dispose);
+            var sliceAttachment = new Attachment(() =>
+            {
+                if (sliceSurface is not null)
+                    sliceSurface.SlicesChanged -= OnSlicesChangedForCanvas;
+                sliceSurface = null;
+            });
+            undo.Push(sliceAttachment.Dispose);
 
             // A swatch and the hex while the Color group is collapsed. Display-only: a press on it is the
             // header's, so the group still opens from anywhere in its header. Outlined like every swatch
@@ -2213,7 +2484,10 @@ public sealed class ImageEditorWorkspace : IDisposable
             {
                 layersDetached = true;
                 if (layersModel is not null)
+                {
                     layersModel.PropertyChanged -= OnLayerSelectionChanged;
+                    layersModel.RowsRefreshed -= OnLayerRowsRefreshed;
+                }
                 layersViewAttachment?.Dispose();
                 layersModel?.Dispose();
                 layersViewAttachment = null;
@@ -2266,6 +2540,25 @@ public sealed class ImageEditorWorkspace : IDisposable
             });
             undo.Push(historyPanelAttachment.Dispose);
 
+            void DetachSlicesPanel()
+            {
+                BeginSliceRename = null;
+                slicesViewAttachment?.Dispose();
+                slicesModel?.Dispose();
+                slicesFeed?.Dispose();
+                slicesViewAttachment = null;
+                slicesModel = null;
+                slicesFeed = null;
+            }
+
+            // Mirrors historyPanelAttachment immediately above, for the Slices panel's view, view-model and feed.
+            var slicesPanelAttachment = new Attachment(() =>
+            {
+                slicesDetached = true;
+                DetachSlicesPanel();
+            });
+            undo.Push(slicesPanelAttachment.Dispose);
+
             // Mirrors historyPanelAttachment immediately above, for propertiesViewAttachment/propertiesModel.
             // PropertiesPanelViewModel holds no external subscription of its own (unlike LayersPanelViewModel/
             // HistoryPanelViewModel), so there is nothing beyond the view attachment to dispose here.
@@ -2291,7 +2584,10 @@ public sealed class ImageEditorWorkspace : IDisposable
                     CommandId.TogglePanelProperties => IsPanelEnabledAndShowing(id, panels.PropertiesGroup),
                     CommandId.TogglePanelAdjustments => IsPanelEnabledAndShowing(id, panels.AdjustmentsGroup),
                     CommandId.TogglePanelHistogram => IsPanelEnabledAndShowing(id, panels.HistogramGroup),
+                    CommandId.TogglePanelSlices => IsPanelEnabledAndShowing(id, panels.SlicesGroup),
                     CommandId.ToolQuickMask => quickMaskToggle?.IsOn ?? false,
+                    CommandId.ToggleSlices => EditorFeatureMap.IsEnabled(id, features)
+                        && host.Settings.Current.View.SlicesVisible,
                     _ => false,
                 };
 
@@ -2333,11 +2629,14 @@ public sealed class ImageEditorWorkspace : IDisposable
             _inpaints = inpaints;
             _activeDocument = () => shown;
             _layersModel = () => layersModel;
+            _targetLayer = TargetLayer;
+            _propertiesModel = () => propertiesModel;
             _showActiveDocument = ShowActiveDocument;
             _refreshAvailability = RefreshAvailability;
             _isChecked = IsChecked;
             _commandLabel = CommandLabel;
             _isTextInputActive = isTextInputFocused;
+            _hold = HoldOf;
 
             // Spec §7.5: the session's long operations, drawn in the overlay layer above the canvas. Off when the
             // host draws its own.
@@ -2510,11 +2809,13 @@ public sealed class ImageEditorWorkspace : IDisposable
                 settingsAttachment.Dispose();
                 editorFocusAttachment.Dispose();
                 menuHistoryAttachment.Dispose();
+                sliceAttachment.Dispose();
                 summaryAttachment.Dispose();
                 zoomFeedAttachment.Dispose();
                 zoomCapsuleAttachment.Dispose();
                 hintFeedAttachment.Dispose();
                 statusLine.Attachment.Dispose();
+                editorStatus.Dispose();
                 layersPanelAttachment.Dispose();
                 layerThumbnailSettingAttachment.Dispose();
                 historyPanelAttachment.Dispose();
@@ -2523,6 +2824,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                 adjustmentsPanelAttachment.Dispose();
                 histogramPanelAttachment.Dispose();
                 activeToolAttachment.Dispose();
+                textSessionAttachment.Dispose();
                 canvas.SelectionModes = null;
                 canvas.ActiveTool = null;
                 progressAttachment.Dispose();
@@ -2759,6 +3061,9 @@ public sealed class ImageEditorWorkspace : IDisposable
     /// </summary>
     public StatusLine StatusLine { get; }
 
+    /// <summary>What the Export dialog reads in place of a size estimate inside Develop (D134).</summary>
+    public const string SizeEstimatedAfterExport = "Size estimated after export";
+
     /// <summary>
     /// File ▸ Export As… over this workspace's active document. Builds a fresh ExportAsViewModel at the moment
     /// the command runs, never at construction — the active document can (and normally does) change between
@@ -2776,8 +3081,13 @@ public sealed class ImageEditorWorkspace : IDisposable
         var surface = workspace.Surface;
         long canvasPixels = surface.CanvasSize.Width * (long)surface.CanvasSize.Height;
         var exportDefaults = host.Settings.Current.ExportDefaults;
+        // Inside Develop the export writes what Develop shows, baked when it runs, so there is nothing to estimate before (D134).
+        var developed = _developSessions?.DevelopedValue(workspace);
+        IExportPort export = developed is { } value
+            ? new DevelopedExportPort(surface.Export, value.Parameters, value.Crop, Session.Operations, host.ReportError)
+            : surface.Export;
         var vm = new ExportAsViewModel(
-            surface.Export,
+            export,
             canvasPixels,
             initialColorMode: exportDefaults.ColorMode,
             initialMetadata: exportDefaults.Metadata,
@@ -2786,7 +3096,8 @@ public sealed class ImageEditorWorkspace : IDisposable
             // Export As is never opened, and Load()/Save() both go through the one export-presets.json
             // path the application name gives its default constructor argument, which is what makes a
             // saved preset survive an app restart.
-            presetStore: new ExportPresetStore()
+            presetStore: new ExportPresetStore(),
+            fixedEstimateText: developed is null ? null : SizeEstimatedAfterExport
         );
 
         // The document's own base name, not ExportAsDialog's placeholder "export" (its own
@@ -2849,8 +3160,54 @@ public sealed class ImageEditorWorkspace : IDisposable
         set => _showActiveDocument(value);
     }
 
+    /// <summary>
+    /// The selected slices of the active document: view state, so setting it writes no history. Setting it replaces
+    /// the selection and nothing else; ids the document does not hold are dropped at its next slice change. Cleared
+    /// when the active document changes.
+    /// </summary>
+    public ImmutableHashSet<SliceId> SliceSelection
+    {
+        get => _sliceSelection.Selected;
+        set => _sliceSelection.Set(value);
+    }
+
+    /// <summary>Raised when <see cref="SliceSelection"/> changes, from the canvas, the panel or a setter.</summary>
+    public event EventHandler? SliceSelectionChanged;
+
+    /// <summary>Starts renaming a slice; the Slice tool calls it after a draw. Null until the Slices panel binds it.</summary>
+    internal Action<SliceId>? BeginSliceRename { get; set; }
+
+    /// <summary>
+    /// The Slices panel's actions and text seams. Always present: actions a host adds before a document opens, or with
+    /// the Slices feature off, are kept, and the seams read as an unbound panel until a panel is attached.
+    /// </summary>
+    public SlicesPanelActions SlicesPanel { get; } = new();
+
+    /// <summary>Fits the canvas on <paramref name="id"/>'s bounds in the active document; an unknown id does nothing.</summary>
+    public void ZoomToSlice(SliceId id)
+    {
+        if (ActiveDocument?.Surface.Slices.FirstOrDefault(s => s.Id == id) is { } slice)
+            Canvas.ZoomToRect(slice.Bounds);
+    }
+
+    /// <summary>Pans the canvas, at its zoom, to bring <paramref name="id"/>'s bounds into view; an unknown id does nothing.</summary>
+    public void RevealSlice(SliceId id)
+    {
+        if (ActiveDocument?.Surface.Slices.FirstOrDefault(s => s.Id == id) is { } slice)
+            Canvas.RevealRect(slice.Bounds);
+    }
+
+    /// <summary>
+    /// The Layers panel's target layer, the one the tools read through <c>ToolContext.GetTargetLayer</c>: the one
+    /// selected layer, else null (no document, no selection, or several layers selected).
+    /// </summary>
+    public LayerId? ActiveLayerId => _targetLayer();
+
     /// <summary>The active document's layers view-model, which exists with or without the Layers panel.</summary>
     internal LayersPanelViewModel? LayersModelForTest => _layersModel();
+
+    /// <summary>The active document's Properties view-model, which exists while adjustment layers are on.</summary>
+    internal PropertiesPanelViewModel? PropertiesModelForTest => _propertiesModel();
 
     /// <summary>The context bar this workspace floats under a selection (spec §7.6).</summary>
     internal ContextBar ContextBarForTest => _contextBar;
@@ -2861,6 +3218,16 @@ public sealed class ImageEditorWorkspace : IDisposable
     /// <see cref="IsChecked"/>.
     /// </summary>
     public event EventHandler? AvailabilityChanged;
+
+    /// <summary>What holds <paramref name="document"/> now (spec §3.1), read from Develop's sessions, the live transform and
+    /// the type tool, never stored.</summary>
+    public DocumentHold Hold(EditorDocument? document) => _hold(document);
+
+    /// <summary>
+    /// Raised on every edge of a hold: a Develop session opening, closing or baking, a transform starting or ending, a text
+    /// edit starting or ending, and the active document changing.
+    /// </summary>
+    public event Action? HoldChanged;
 
     /// <summary>Raises <see cref="AvailabilityChanged"/> and refreshes the rail's Quick Mask button.</summary>
     public void RefreshAvailability() => _refreshAvailability();
@@ -2888,6 +3255,26 @@ public sealed class ImageEditorWorkspace : IDisposable
 
     /// <summary>Cancels a live Free Transform, restoring the committed revision.</summary>
     public void EndLiveTransform() => _freeTransform?.Deactivate();
+
+    /// <summary>
+    /// What a host awaits before it leaves <paramref name="document"/> — a tab switch, a close, a quit, an open —
+    /// and what Image ▸ Develop runs first (spec §3.3): a live text edit or Free Transform on that document is
+    /// committed while it is still the one on screen. False, with the reason on the status line, when the commit
+    /// fails; true at once when nothing holds it. Develop is not released here.
+    /// </summary>
+    public async Task<bool> TryReleaseHoldAsync(EditorDocument document, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ct.ThrowIfCancellationRequested();
+        // Only the document on screen can hold a gesture: a switch abandons the outgoing one's.
+        if (!ReferenceEquals(document, ActiveDocument))
+            return true;
+        if (_freeTransform is { IsActive: true } transform)
+            return await transform.CommitLiveAsync().ConfigureAwait(true);
+        if (Tools.Active is TypeToolController { LiveSession: not null } type)
+            return await type.CommitLiveAsync().ConfigureAwait(true);
+        return true;
+    }
 
     /// <summary>
     /// What a host awaits before closing a document: a running content-aware fill or spot heal releases its

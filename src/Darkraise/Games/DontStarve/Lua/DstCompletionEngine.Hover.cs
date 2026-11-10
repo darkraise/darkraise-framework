@@ -16,15 +16,15 @@ public sealed partial class DstCompletionEngine
         ArgumentNullException.ThrowIfNull(request);
         if ((uint)request.Line >= (uint)request.LineCount)
             return null;
-        string line = request.GetLine(request.Line);
-        int column = Math.Clamp(request.Column, 0, line.Length);
+        string raw = request.GetLine(request.Line);
+        int column = Math.Clamp(request.Column, 0, raw.Length);
         int end = column;
-        while (end < line.Length && LuaLexer.IsNameChar(line[end]))
+        while (end < raw.Length && LuaLexer.IsNameChar(raw[end]))
             end++;
         int start = column;
-        while (start > 0 && LuaLexer.IsNameChar(line[start - 1]))
+        while (start > 0 && LuaLexer.IsNameChar(raw[start - 1]))
             start--;
-        if (end <= start)
+        if (end <= start || CodeLine(request, raw) is not { } line)
             return null;
         var context = LuaCaretContext.At(line[..end], end);
         if (context is null || context.Kind == CaretContextKind.String)
@@ -41,7 +41,9 @@ public sealed partial class DstCompletionEngine
         ArgumentNullException.ThrowIfNull(request);
         if ((uint)callLine >= (uint)request.LineCount)
             return null;
-        string line = request.GetLine(callLine);
+        string raw = request.GetLine(callLine);
+        if (CodeLine(request.AtLine(callLine, callColumn), raw) is not { } line)
+            return null;
         int end = Math.Clamp(callColumn, 0, line.Length);
         while (end > 0 && line[end - 1] is ' ' or '\t')
             end--;

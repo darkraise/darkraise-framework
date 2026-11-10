@@ -98,7 +98,13 @@ public sealed class FeatureGatingTests
     }
 
     public static TheoryData<EditorFeatures> PanelFlags() =>
-        [EditorFeatures.LayersPanel, EditorFeatures.HistoryPanel, EditorFeatures.ColorPanel, EditorFeatures.AdjustmentLayers];
+        [
+            EditorFeatures.LayersPanel,
+            EditorFeatures.HistoryPanel,
+            EditorFeatures.ColorPanel,
+            EditorFeatures.AdjustmentLayers,
+            EditorFeatures.Slices,
+        ];
 
     private static (Collapsible Group, Panel Host) PanelOf(PanelRegion region, string panelId) =>
         panelId switch
@@ -109,6 +115,7 @@ public sealed class FeatureGatingTests
             PanelRegionView.PropertiesPanelId => (region.PropertiesGroup, region.PropertiesHost),
             PanelRegionView.AdjustmentsPanelId => (region.AdjustmentsGroup, region.AdjustmentsHost),
             PanelRegionView.HistogramPanelId => (region.HistogramGroup, region.HistogramHost),
+            PanelRegionView.SlicesPanelId => (region.SlicesGroup, region.SlicesHost),
             _ => throw new ArgumentOutOfRangeException(nameof(panelId), panelId, "Not a panel this theory covers."),
         };
 

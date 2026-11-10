@@ -75,7 +75,7 @@ public sealed class DevelopPanelViewTests
     }
 
     [Fact]
-    public void TheSixSectionsAreCaptioned()
+    public void EverySectionIsCaptioned()
     {
         var host = new Panel();
         var model = new DevelopPanelViewModel(new FakeDevelopPort());
@@ -83,7 +83,7 @@ public sealed class DevelopPanelViewTests
 
         // Each caption is a collapsible section's title since v0.32 (§3.3); SectionForTest throws on a
         // missing one.
-        foreach (var caption in new[] { "White Balance", "Tone", "Presence", "Tone Curve", "HSL", "Detail" })
+        foreach (var caption in new[] { "White Balance", "Tone", "Presence", "Tone Curve", "HSL", "Detail", "Crop", "Effects" })
             Assert.Equal(caption, DevelopPanelView.SectionForTest(host, caption).Title);
     }
 
@@ -852,5 +852,48 @@ public sealed class DevelopPanelViewTests
         {
             Darkraise.Win32UI.Theming.ThemeManager.SetTheme(Darkraise.Win32UI.Theming.AppTheme.Dark);
         }
+    }
+
+    /// <summary>D137: a typed value or an arrow key is a whole gesture, so it is one undo step at once.</summary>
+    [Fact]
+    public void ANudgedSlider_IsOneStepOfDevelopsUndo()
+    {
+        var host = new Panel();
+        var model = new DevelopPanelViewModel(new FakeDevelopPort());
+        using var attachment = DevelopPanelView.Attach(host, model, NoPresets(model), NoCollapse, NoCollapseStore);
+
+        DevelopPanelView.SliderForTest(host, "Contrast").Value = 20;
+        Assert.True(model.CanRestoreApplied);
+        DevelopPanelView.SliderForTest(host, "Contrast").Value = 30;
+
+        Assert.True(model.RestoreApplied());
+        Assert.Equal(20, model.Contrast);
+    }
+
+    [Fact]
+    public void EveryDevelopRowSlider_PaintsAStrongRail()
+    {
+        var (host, _, _, view) = Attached();
+        using var attachment = view;
+
+        var sliders = DevelopPanelView.SlidersForTest(host).ToList();
+
+        Assert.NotEmpty(sliders);
+        Assert.All(sliders, s => Assert.True(s.StrongRail, $"'{s.Name}' paints the faint rail"));
+    }
+
+    [Fact]
+    public void TheParametricCurve_IsDrawnUnderThePointCurve_AndFollowsItsSliders()
+    {
+        var (host, model, _, view) = Attached();
+        using var attachment = view;
+        var curve = DevelopPanelView.CurveEditorForTest(host);
+
+        Assert.NotNull(curve.Underlay);
+        Assert.Equal(0.1, curve.Underlay!(0.1), 6);
+
+        model.CurveShadows = 100;
+
+        Assert.NotEqual(0.1, curve.Underlay(0.1), 6);
     }
 }

@@ -34,7 +34,7 @@ internal sealed class TriggerEnvironment
     public Func<IReadOnlyList<AutoRect>> Monitors { get; init; } = () => [.. ScreenInfo.All.Select(screen => screen.Rect)];
 
     public Func<KeyboardHookData, char?> TypedChar { get; init; } =
-        data => ResolveTypedChar(data, Keyboard.IsPressed, CapsLockOn(), NativeMethods.GetKeyboardLayout(0));
+        data => ResolveTypedChar(data, Keyboard.IsPressed, CapsLockOn(), CurrentLayout());
 
     public Action<int> Erase { get; init; } =
         count =>
@@ -105,6 +105,21 @@ internal sealed class TriggerEnvironment
         }
         // Backspace, Tab, Enter and Escape give control characters; the hook handles them as keys.
         return result == 1 && !char.IsControl(chars[0]) ? chars[0] : null;
+    }
+
+    internal static nint CurrentLayout() =>
+        ForegroundLayout(
+            NativeMethods.GetForegroundWindow(),
+            window => NativeMethods.GetWindowThreadProcessId(window, out _),
+            thread => NativeMethods.GetKeyboardLayout(thread)
+        );
+
+    // The hook thread never receives keyboard input, so its layout is not the one the user types with: it only stands
+    // in when there is no foreground window or its thread reports no layout.
+    internal static nint ForegroundLayout(nint foreground, Func<nint, uint> threadOf, Func<uint, nint> layoutOf)
+    {
+        var layout = foreground == 0 ? 0 : layoutOf(threadOf(foreground));
+        return layout != 0 ? layout : layoutOf(0);
     }
 
     // GetAsyncKeyState, which the modifiers come from, has no toggle bit. GetKeyState's follows the desktop's CapsLock

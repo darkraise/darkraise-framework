@@ -11,9 +11,9 @@ namespace Darkraise.Imaging;
 // The hybrid undo log (doc 11 §Undo log, D13): a linear list of entries plus a cursor. Each entry
 // anchors its post-state DocumentRevision (O(1) undo/redo is anchor republication through the
 // document's single-writer queue) and carries the raster edit's TileDeltaBundle (the D13 pre-images,
-// captured free by COW; the accounting + dirty-region unit). The initial revision is anchored at index
-// -1. All mutations run on the document queue; readers (Snapshot/CanUndo/CanRedo) take _gate so a
-// concurrent read never tears.
+// captured free by COW; the accounting + dirty-region unit). Index -1 is the floor: the initial revision
+// until the oldest entry is dropped, then that entry's post-state. All mutations run on the document
+// queue; readers (Snapshot/CanUndo/CanRedo) take _gate so a concurrent read never tears.
 //
 // doc 11 §Budget participation & the ≥200-step guarantee: the log registers with the MemoryManager as
 // participant "undo" at tier UndoLog and implements IEvictionHandler. Under pressure it first spills
@@ -52,9 +52,15 @@ public sealed class HistoryLog : IHistoryRecorder, IEvictionHandler
 
     private readonly Document _doc;
     private readonly Lock _gate = new();
-    private readonly DocumentRevision _baseAnchor; // index -1: the initial state
+
+    // Index -1: the state the oldest entry undoes to. It starts as the initial revision; when the oldest
+    // entry is dropped, that entry's anchor replaces it, so undo never skips back over dropped steps.
+    // _floorId is the dropped entry's id (null while the floor is still the initial state), which lets
+    // the saved marker be compared at the floor the same way as at an entry.
+    private DocumentRevision _floorAnchor;
+    private HistoryEntryId? _floorId;
     private readonly List<HistoryEntry> _entries = new();
-    private int _cursor = -1; // -1 = base state
+    private int _cursor = -1; // -1 = the floor
     private ulong _nextId = 1;
     private bool _disposed;
 
@@ -83,8 +89,10 @@ public sealed class HistoryLog : IHistoryRecorder, IEvictionHandler
     // separate queue hop is introduced for the scope's open/close bookkeeping itself.
     private HistoryGroupScope? _openGroup;
 
-    // doc 11 §Saved marker. Null means "saved at base state" (fresh/never-saved) OR "the saved entry
-    // left the log" — both read the same way through IsDirty, which is the point: no separate flag.
+    // doc 11 §Saved marker: the id of the state that matches the file, null for the initial state
+    // (fresh/never-saved). It is never cleared when its entry leaves the log: ids are not reused, so a
+    // marker that names neither a live entry nor the floor equals no position and the document reads
+    // dirty everywhere, while a marker whose entry became the floor still reads clean there.
     private HistoryEntryId? _savedEntryId;
 
     // doc 11 §Recovery-on-relaunch flow (Task 20): a document materialized from a recovery store was
@@ -126,20 +134,15 @@ public sealed class HistoryLog : IHistoryRecorder, IEvictionHandler
         }
     }
 
-    // cursor ≠ saved marker. Base state (_cursor == -1) with no MarkSaved call compares null == null,
-    // i.e. NOT dirty — a fresh document reads as saved until its first edit (controller amendment 4).
+    // cursor ≠ saved marker. The initial state (_cursor == -1, nothing dropped) with no MarkSaved call
+    // compares null == null, i.e. NOT dirty — a fresh document reads as saved until its first edit
+    // (controller amendment 4).
     public bool IsDirty
     {
         get
         {
             lock (_gate)
-            {
-                if (_recoveredDirty)
-                    return true;
-                HistoryEntryId? current = _cursor < 0 ? null : _entries[_cursor].Id;
-                HistoryEntryId? saved = _savedEntryId is { } id && ContainsEntryUnlocked(id) ? id : null;
-                return current != saved;
-            }
+                return _recoveredDirty || CurrentStateIdUnlocked != _savedEntryId;
         }
     }
 
@@ -154,8 +157,8 @@ public sealed class HistoryLog : IHistoryRecorder, IEvictionHandler
         // Pin the initial revision as the -1 anchor via the sanctioned protocol (TryRetain, never an
         // unconditional Retain). Fresh from construction it carries only the publishing reference, so
         // this cannot observe zero.
-        _baseAnchor = doc.Revisions.Current;
-        if (!_baseAnchor.TryRetain())
+        _floorAnchor = doc.Revisions.Current;
+        if (!_floorAnchor.TryRetain())
             throw new InvalidOperationException("initial revision already released");
         _registration = _memory.Register("undo", this, EvictionTier.UndoLog);
         _recoveredDirty = recoveredDirty;
@@ -165,6 +168,8 @@ public sealed class HistoryLog : IHistoryRecorder, IEvictionHandler
     // at the cursor" is not yet the group's final shape (see DoUndo/DoRedo's more specific rejection).
     private bool CanUndoUnlocked => _cursor >= 0 && _openGroup is null;
     private bool CanRedoUnlocked => _cursor < _entries.Count - 1 && _openGroup is null;
+
+    private HistoryEntryId? CurrentStateIdUnlocked => _cursor < 0 ? _floorId : _entries[_cursor].Id;
 
     private bool ContainsEntryUnlocked(HistoryEntryId id)
     {
@@ -257,8 +262,8 @@ public sealed class HistoryLog : IHistoryRecorder, IEvictionHandler
             // Trimming was deferred (see TrimToCapacityUnlocked) for every Record() while this scope
             // was open, so catch up now that the group's own range is settled. Skip when the cursor sits
             // below the list tail from a pre-existing redo tail — trimming there would violate
-            // DropEntryUnlocked's "index 0 is never the published entry" assumption (scope abandoned or
-            // group coalesced below tail).
+            // TrimToCapacityUnlocked's "index 0 is never the published entry" assumption (scope abandoned
+            // or group coalesced below tail).
             if (_cursor == _entries.Count - 1)
                 TrimToCapacityUnlocked();
             PublishUndoBytes();
@@ -322,7 +327,7 @@ public sealed class HistoryLog : IHistoryRecorder, IEvictionHandler
     {
         lock (_gate)
         {
-            _savedEntryId = _cursor < 0 ? null : _entries[_cursor].Id;
+            _savedEntryId = CurrentStateIdUnlocked;
             _recoveredDirty = false; // a recovered document's forced-dirty state resolves on its first save
         }
         RaiseChanged();
@@ -333,7 +338,8 @@ public sealed class HistoryLog : IHistoryRecorder, IEvictionHandler
     // whose post-state was actually serialized, located by REFERENCE identity of that pinned revision —
     // never by the live cursor, which concurrent edits advance while the write is in flight. Keying off
     // the cursor would mark a later entry as saved and read the edits committed during the write as clean
-    // (data loss). A fresh, unedited save matches the base anchor (marker null = saved at base state).
+    // (data loss). A save of the floor state matches the floor anchor (marker = the floor's id, which is
+    // null while the floor is still the initial state).
     // If nothing matches — the pinned revision was trimmed out of the log mid-save, or it is a volatile
     // preview that never entered history — the marker is left untouched so the document stays dirty: a
     // spurious re-save prompt is safe, a silent-clean is not. The entry-list scan is race-free from a
@@ -344,9 +350,9 @@ public sealed class HistoryLog : IHistoryRecorder, IEvictionHandler
         bool marked = false;
         lock (_gate)
         {
-            if (ReferenceEquals(saved, _baseAnchor))
+            if (ReferenceEquals(saved, _floorAnchor))
             {
-                _savedEntryId = null;
+                _savedEntryId = _floorId;
                 marked = true;
             }
             else
@@ -382,7 +388,7 @@ public sealed class HistoryLog : IHistoryRecorder, IEvictionHandler
                 return CommandResult.Fail(new CommandFailure("NoUndo", "Nothing to undo."));
             dirty = _entries[_cursor].RepublishDirtyRegion; // the entry being undone
             _cursor--;
-            anchor = _cursor < 0 ? _baseAnchor : _entries[_cursor].Anchor;
+            anchor = _cursor < 0 ? _floorAnchor : _entries[_cursor].Anchor;
             PublishUndoBytes(); // cursor move does not change the charged total, but stays reported
         }
         _doc.RepublishAnchor(anchor, dirty);
@@ -446,7 +452,7 @@ public sealed class HistoryLog : IHistoryRecorder, IEvictionHandler
                     dirty = RectI.Union(dirty, _entries[i].RepublishDirtyRegion);
 
             _cursor = target;
-            anchor = _cursor < 0 ? _baseAnchor : _entries[_cursor].Anchor;
+            anchor = _cursor < 0 ? _floorAnchor : _entries[_cursor].Anchor;
             PublishUndoBytes(); // cursor move does not change the charged total, but stays reported
         }
         _doc.RepublishAnchor(anchor, dirty);
@@ -478,6 +484,20 @@ public sealed class HistoryLog : IHistoryRecorder, IEvictionHandler
         Uncharge(e); // drop its byte charge before releasing (spilled ⇒ scratch, else ⇒ resident)
         e.Anchor.Release(); // release the anchor pin exactly once
         e.Deltas.Dispose(); // dispose the bundle → disposes its TileDeltaSets → frees the pre-images
+    }
+
+    // Drops index 0 and makes its post-state the floor. The entry's anchor is handed over, not released
+    // (it is already retained, so no new TryRetain), and the floor it replaces is released exactly once.
+    // Callers shift the cursor.
+    private void DropOldestToFloorUnlocked()
+    {
+        var e = _entries[0];
+        _entries.RemoveAt(0);
+        Uncharge(e);
+        _floorAnchor.Release();
+        _floorAnchor = e.Anchor;
+        _floorId = e.Id;
+        e.Deltas.Dispose();
     }
 
     // doc 11 §Budget participation. A new entry starts fully resident; every entry that leaves the log
@@ -557,7 +577,7 @@ public sealed class HistoryLog : IHistoryRecorder, IEvictionHandler
         {
             var entry = _entries[0];
             long reclaimed = entry.Spilled ? 0 : entry.CostBytes; // spilled bytes are on disk, not RAM
-            DropEntryUnlocked(0);
+            DropOldestToFloorUnlocked();
             _cursor--;
             _diagnostics.AddUndoEntriesDropped(1);
             freed += reclaimed;
@@ -579,7 +599,7 @@ public sealed class HistoryLog : IHistoryRecorder, IEvictionHandler
         // shifting the cursor down keeps it aligned.
         while (_entries.Count > cap)
         {
-            DropEntryUnlocked(0);
+            DropOldestToFloorUnlocked();
             _cursor--;
         }
     }
@@ -625,7 +645,7 @@ public sealed class HistoryLog : IHistoryRecorder, IEvictionHandler
             _residentBytes = 0;
             _spilledBytes = 0;
             PublishUndoBytes();
-            _baseAnchor.Release();
+            _floorAnchor.Release();
         }
     }
 }

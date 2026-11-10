@@ -16,12 +16,25 @@ namespace Darkraise.Imaging.Ops.Paint.Commands;
 /// <see cref="RasterFill"/>: the history panel shows <see cref="DisplayName"/>, and a person who used
 /// the bucket should read "Paint Bucket" rather than a generic "Fill Region".</para>
 /// </summary>
-public sealed class FillSelectionCommand(LayerId targetLayer, ColorRgba color, float opacity) : DocumentCommand
+public sealed class FillSelectionCommand(
+    LayerId targetLayer,
+    ColorRgba color,
+    float opacity,
+    PaintTargetKind target = PaintTargetKind.LayerPixels
+) : DocumentCommand
 {
     public override string DisplayName => "Fill";
 
     protected internal override DocumentRevision Apply(CommandContext ctx)
     {
+        if (target == PaintTargetKind.LayerMask)
+        {
+            var (node, mask) = MaskFill.RequireMask(ctx, targetLayer);
+            return MaskFill.Apply(ctx, mask, null, opacity, new SolidFillSource(color)) is { } maskFilled
+                ? MaskFill.Commit(ctx, node, mask, maskFilled)
+                : ctx.Revision;
+        }
+
         // Mirrors ClearSelectionCommand's guard so the two halves of the Edit menu refuse identically:
         // a layer that is missing, or that holds no pixels of its own, has nothing to fill.
         if (ctx.Revision.FindLayer(targetLayer) is not RasterLayer layer)
@@ -59,7 +72,8 @@ public sealed class BucketFillCommand(
     bool sampleAllLayers,
     bool antiAlias,
     ColorRgba color,
-    float opacity
+    float opacity,
+    PaintTargetKind target = PaintTargetKind.LayerPixels
 ) : DocumentCommand
 {
     public override string DisplayName => "Paint Bucket";
@@ -72,6 +86,32 @@ public sealed class BucketFillCommand(
                 SelectionErrorReason.SeedOutsideCanvas,
                 $"Bucket seed ({seed.X}, {seed.Y}) lies outside the canvas."
             );
+
+        // The conversion RegionGrow deliberately leaves to its caller: a 0..255 tolerance compared
+        // against a 16-bit document would grow a region 257 times too tight, which reads as a tool
+        // that simply does not work on 16-bit pictures rather than as a tolerance being ignored.
+        bool is16 = ctx.Revision.Format.Depth == PixelDepth.Unorm16;
+        int toleranceNative = is16 ? tolerance * 257 : tolerance;
+
+        if (target == PaintTargetKind.LayerMask)
+        {
+            var (maskNode, mask) = MaskFill.RequireMask(ctx, targetLayer);
+            using var maskSource = new MaskWandSource(mask, is16);
+            var grown = RegionGrow.Grow(
+                maskSource,
+                seed,
+                maskSource.Sample(seed.X, seed.Y),
+                toleranceNative,
+                contiguous,
+                antiAlias,
+                canvas,
+                ctx
+            );
+            return MaskFill.Apply(ctx, mask, grown, opacity, new SolidFillSource(color)) is { } maskFilled
+                ? MaskFill.Commit(ctx, maskNode, mask, maskFilled)
+                : ctx.Revision;
+        }
+
         if (ctx.Revision.FindLayer(targetLayer) is not RasterLayer layer)
             throw new InvalidLayerOperationException(
                 LayerOperationError.RasterizeUnsupported,
@@ -82,12 +122,6 @@ public sealed class BucketFillCommand(
         using IWandSource source = sampleAllLayers
             ? new CompositeWandSource(ctx.Revision, ctx.Store, ctx.Text, ctx.Cancellation)
             : new LayerWandSource(ctx.RequireLayer(targetLayer));
-
-        // The conversion RegionGrow deliberately leaves to its caller: a 0..255 tolerance compared
-        // against a 16-bit document would grow a region 257 times too tight, which reads as a tool
-        // that simply does not work on 16-bit pictures rather than as a tolerance being ignored.
-        bool is16 = ctx.Revision.Format.Depth == PixelDepth.Unorm16;
-        int toleranceNative = is16 ? tolerance * 257 : tolerance;
 
         var region = RegionGrow.Grow(
             source,
@@ -122,22 +156,35 @@ public sealed class BucketFillCommand(
 /// dither flag, and — because both are called <c>GradientSpec</c> — a <c>using</c> that resolved to it
 /// would compile and silently drop both.</para>
 /// </summary>
-public sealed class GradientFillCommand(LayerId targetLayer, GradientSpec spec, GradientPlacement placement, float opacity)
-    : DocumentCommand
+public sealed class GradientFillCommand(
+    LayerId targetLayer,
+    GradientSpec spec,
+    GradientPlacement placement,
+    float opacity,
+    PaintTargetKind target = PaintTargetKind.LayerPixels
+) : DocumentCommand
 {
     public override string DisplayName => "Gradient";
 
     protected internal override DocumentRevision Apply(CommandContext ctx)
     {
+        var canvas = ctx.Revision.CanvasSize;
+        var sampler = new GradientSampler(spec, placement, new RectD(0, 0, canvas.Width, canvas.Height));
+
+        if (target == PaintTargetKind.LayerMask)
+        {
+            var (maskNode, mask) = MaskFill.RequireMask(ctx, targetLayer);
+            return MaskFill.Apply(ctx, mask, null, opacity, sampler) is { } maskFilled
+                ? MaskFill.Commit(ctx, maskNode, mask, maskFilled)
+                : ctx.Revision;
+        }
+
         if (ctx.Revision.FindLayer(targetLayer) is not RasterLayer layer)
             throw new InvalidLayerOperationException(
                 LayerOperationError.RasterizeUnsupported,
                 "Filling requires a raster target layer."
             );
         ctx.EnsureUnlocked(layer, LayerMutationKind.Pixels);
-
-        var canvas = ctx.Revision.CanvasSize;
-        var sampler = new GradientSampler(spec, placement, new RectD(0, 0, canvas.Width, canvas.Height));
 
         // The dither flag travels with the PLACEMENT (its own remarks: so every re-render of a stored
         // gradient reproduces the same banding decision), and RasterFill is where it is spent — once,

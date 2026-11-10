@@ -81,4 +81,7 @@ internal sealed class LuaLexResult(List<LuaToken> tokens, List<LuaComment> comme
 
     /// <summary>The level of the long comment or long string the text ends inside, or -1 when it ends outside one.</summary>
     public int OpenLongBracketLevel { get; } = openLongBracketLevel;
+
+    /// <summary>Where the long comment or long string the text ends inside opened (its "--" or its "["), or null.</summary>
+    internal (int Line, int Column, bool IsComment)? UnfinishedLongBracket { get; init; }
 }

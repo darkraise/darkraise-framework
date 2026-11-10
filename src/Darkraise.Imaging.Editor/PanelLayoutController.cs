@@ -127,6 +127,7 @@ public sealed class PanelLayoutController
         region.DevelopGroup.Visible = develop && IsVisible(PanelRegionView.DevelopPanelId);
         // The Develop panel carries its own histogram (spec §6.5); the column's would show the same picture twice.
         region.HistogramGroup.Visible = !develop && IsVisible(PanelRegionView.HistogramPanelId);
+        region.SlicesGroup.Visible = !develop && IsVisible(PanelRegionView.SlicesPanelId);
 
         bool layersShown = !develop && IsVisible(PanelRegionView.LayersPanelId);
         bool historyShown = IsVisible(PanelRegionView.HistoryPanelId);
@@ -157,6 +158,7 @@ public sealed class PanelLayoutController
         {
             PanelRegionView.HistogramPanelId => region.HistogramGroup,
             PanelRegionView.DevelopPanelId => region.DevelopGroup,
+            PanelRegionView.SlicesPanelId => region.SlicesGroup,
             PanelRegionView.LayersPanelId => region.LayersGroup,
             PanelRegionView.HistoryPanelId => region.LayersTabs is null ? region.HistoryGroup : region.LayersGroup,
             PanelRegionView.ColorPanelId => region.ColorGroup,

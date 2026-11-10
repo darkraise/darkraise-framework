@@ -14,6 +14,7 @@ public sealed class BaselineSessionTests
     {
         await using var h = new EditorTestHost(features: EditorFeatures.None);
         var workspace = h.AddWorkspace();
+        await h.OpenAsync(MinimalHostTests.Fixture());
 
         Assert.Equal(FeatureExpectations.BaselineTools, workspace.Tools.Rail.SelectMany(g => g.Variants));
         Assert.Equal(4, workspace.Rail.Slots.Count);

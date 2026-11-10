@@ -74,11 +74,11 @@ public sealed class PanelRegionTests
     }
 
     [Fact]
-    public void TheRegionHasSixGroups_HistorySharingTheLayersGroup()
+    public void TheRegionHasSevenGroups_HistorySharingTheLayersGroup()
     {
         var region = PanelRegionView.Build();
 
-        Assert.Equal(6, region.Groups.Children.Count);
+        Assert.Equal(7, region.Groups.Children.Count);
         Assert.NotNull(region.HistogramHost);
         Assert.NotNull(region.ColorHost);
         Assert.NotNull(region.ColorGroup);
@@ -91,6 +91,21 @@ public sealed class PanelRegionTests
     }
 
     [Fact]
+    public void WithItsTabsShowing_TheLayersGroupDrawsOneHeading()
+    {
+        var region = PanelRegionView.Build();
+        var tabs = region.LayersTabs!;
+
+        Assert.True(tabs.ShowsTabs);
+        Assert.False(region.LayersGroup.TitleVisible);
+
+        region.LayersGroup.IsOpen = false;
+
+        Assert.False(tabs.ShowsTabs);
+        Assert.True(region.LayersGroup.TitleVisible);
+    }
+
+    [Fact]
     public void TheColorGroupHasItsOwnPersistenceKey()
     {
         Assert.NotEqual(PanelRegionView.LayersPanelId, PanelRegionView.ColorPanelId);
@@ -99,24 +114,25 @@ public sealed class PanelRegionTests
     }
 
     [Fact]
-    public void BuildsSixGroupsInDisplayOrder()
+    public void BuildsSevenGroupsInDisplayOrder()
     {
         var region = PanelRegionView.Build();
 
-        Assert.Equal(6, region.Groups.Children.Count);
+        Assert.Equal(7, region.Groups.Children.Count);
         Assert.Same(region.HistogramGroup, region.Groups.Children[0]);
         Assert.Same(region.DevelopGroup, region.Groups.Children[1]);
-        Assert.Same(region.LayersGroup, region.Groups.Children[2]);
-        Assert.Same(region.ColorGroup, region.Groups.Children[3]);
-        Assert.Same(region.PropertiesGroup, region.Groups.Children[4]);
-        Assert.Same(region.AdjustmentsGroup, region.Groups.Children[5]);
+        Assert.Same(region.SlicesGroup, region.Groups.Children[2]);
+        Assert.Same(region.LayersGroup, region.Groups.Children[3]);
+        Assert.Same(region.ColorGroup, region.Groups.Children[4]);
+        Assert.Same(region.PropertiesGroup, region.Groups.Children[5]);
+        Assert.Same(region.AdjustmentsGroup, region.Groups.Children[6]);
 
         // Reference identity alone cannot see a reordered AddPane: the groups are READ BACK by index,
         // so swapping two AddPane calls swaps which Collapsible each property names and every Same()
         // above still holds. The titles are what the accordion actually built, so they are what pins
         // both the order on screen and each property being bound to the group it is named after.
         Assert.Equal(
-            ["Histogram", "Develop", "Layers", "Color", "Properties", "Adjustments"],
+            ["Histogram", "Develop", "Slices", "Layers", "Color", "Properties", "Adjustments"],
             region.Groups.Children.Cast<Collapsible>().Select(g => g.Title)
         );
     }
@@ -173,11 +189,12 @@ public sealed class PanelRegionTests
     {
         var region = PanelRegionView.Build(EditorFeatures.All & ~EditorFeatures.Develop);
 
-        Assert.Equal(5, region.Groups.Children.Count);
+        Assert.Equal(6, region.Groups.Children.Count);
         Assert.DoesNotContain(region.Groups.Children, c => ReferenceEquals(c, region.DevelopGroup));
         Assert.Same(region.HistogramGroup, region.Groups.Children[0]);
-        Assert.Same(region.LayersGroup, region.Groups.Children[1]);
-        Assert.Same(region.AdjustmentsGroup, region.Groups.Children[4]);
+        Assert.Same(region.SlicesGroup, region.Groups.Children[1]);
+        Assert.Same(region.LayersGroup, region.Groups.Children[2]);
+        Assert.Same(region.AdjustmentsGroup, region.Groups.Children[5]);
         Assert.False(region.DevelopGroup.Visible);
         Assert.Same(region.DevelopHost, region.DevelopGroup.Content);
     }
@@ -187,9 +204,10 @@ public sealed class PanelRegionTests
     {
         var region = PanelRegionView.Build();
 
-        Assert.Equal(6, region.Groups.Children.Count);
+        Assert.Equal(7, region.Groups.Children.Count);
         Assert.Same(region.DevelopGroup, region.Groups.Children[1]);
-        Assert.Same(region.LayersGroup, region.Groups.Children[2]);
+        Assert.Same(region.SlicesGroup, region.Groups.Children[2]);
+        Assert.Same(region.LayersGroup, region.Groups.Children[3]);
     }
 
     [Fact]
@@ -277,6 +295,7 @@ public sealed class PanelRegionTests
     [
         PanelRegionView.HistogramPanelId,
         PanelRegionView.DevelopPanelId,
+        PanelRegionView.SlicesPanelId,
         PanelRegionView.LayersPanelId,
         PanelRegionView.HistoryPanelId,
         PanelRegionView.ColorPanelId,
@@ -304,10 +323,10 @@ public sealed class PanelRegionTests
 
         new PanelLayoutController(store, EveryPanel).Arrange(region);
 
-        // Histogram and Develop lead the default order ahead of Layers, the first id the saved order holds, so they
-        // are prepended; Properties is not, so it is appended.
+        // Histogram, Develop and Slices lead the default order ahead of Layers, the first id the saved order holds, so
+        // they are prepended; Properties is not, so it is appended.
         Assert.Equal(
-            ["Histogram", "Develop", "Color", "Adjustments", "Layers", "Properties"],
+            ["Histogram", "Develop", "Slices", "Color", "Adjustments", "Layers", "Properties"],
             region.Groups.Children.Cast<Collapsible>().Select(g => g.Title)
         );
     }
@@ -431,6 +450,24 @@ public sealed class PanelRegionTests
     }
 
     [Fact]
+    public void InTheDevelopView_TheSlicesGroupStepsAside_AndComesBack()
+    {
+        var region = PanelRegionView.Build();
+        var layout = new PanelLayoutController(
+            new InMemoryEditorSettingsStore(),
+            [PanelRegionView.SlicesPanelId, PanelRegionView.LayersPanelId]
+        );
+
+        layout.ApplyViewMode(region, DocumentViewMode.Develop);
+        Assert.False(region.SlicesGroup.Visible);
+
+        layout.ApplyViewMode(region, DocumentViewMode.Layers);
+        Assert.True(region.SlicesGroup.Visible);
+        Assert.Same(region.SlicesHost, region.SlicesGroup.Content);
+        Assert.Equal("Slices", region.SlicesGroup.Title);
+    }
+
+    [Fact]
     public void ACollapsedHistogramIsRestored_AndHidingItIsHonoured()
     {
         var settings = new InMemoryEditorSettingsStore();
@@ -490,6 +527,7 @@ public sealed class PanelRegionTests
                 PanelRegionView.LayersPanelId,
                 PanelRegionView.HistoryPanelId,
                 PanelRegionView.PropertiesPanelId,
+                PanelRegionView.SlicesPanelId,
                 PanelRegionView.AdjustmentsPanelId,
             ],
             layout.Order
@@ -540,7 +578,7 @@ public sealed class PanelRegionTests
         );
 
         Assert.Null(region.LayersTabs);
-        Assert.Equal(["Develop", "Color", "History"], region.Groups.Children.Cast<Collapsible>().Select(g => g.Title));
+        Assert.Equal(["Develop", "Slices", "Color", "History"], region.Groups.Children.Cast<Collapsible>().Select(g => g.Title));
         Assert.False(region.HistoryGroup.IsOpen);
         Assert.True(region.ColorGroup.IsOpen);
     }
@@ -554,7 +592,7 @@ public sealed class PanelRegionTests
 
         Assert.DoesNotContain(region.HistogramGroup, region.Groups.Children);
         Assert.DoesNotContain(region.LayersGroup, region.Groups.Children);
-        Assert.Equal(["Develop", "History", "Color"], region.Groups.Children.Cast<Collapsible>().Select(g => g.Title));
+        Assert.Equal(["Develop", "Slices", "History", "Color"], region.Groups.Children.Cast<Collapsible>().Select(g => g.Title));
     }
 
     [Fact]
@@ -578,7 +616,12 @@ public sealed class PanelRegionTests
         var layout = new PanelLayoutController(store, [.. EveryPanel.Where(id => EditorFeatureMap.IsPanelEnabled(id, features))]);
 
         Assert.Equal<string>(
-            [PanelRegionView.DevelopPanelId, PanelRegionView.ColorPanelId, PanelRegionView.HistoryPanelId],
+            [
+                PanelRegionView.DevelopPanelId,
+                PanelRegionView.SlicesPanelId,
+                PanelRegionView.ColorPanelId,
+                PanelRegionView.HistoryPanelId,
+            ],
             layout.Order
         );
     }

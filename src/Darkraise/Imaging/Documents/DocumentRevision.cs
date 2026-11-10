@@ -26,7 +26,8 @@ public sealed class DocumentRevision
         DocumentSelection selection,
         DevelopState? develop,
         long contentVersion,
-        Transforms.TransformPreview? transformPreview = null
+        Transforms.TransformPreview? transformPreview = null,
+        ImmutableArray<Slice> slices = default
     )
     {
         Id = id;
@@ -38,6 +39,7 @@ public sealed class DocumentRevision
         Root = root;
         AlphaChannels = channels;
         Guides = guides;
+        Slices = slices.IsDefault ? [] : slices;
         Metadata = metadata;
         Selection = selection;
         Develop = develop;
@@ -74,6 +76,7 @@ public sealed class DocumentRevision
     public GroupLayer Root { get; }
     public ImmutableArray<AlphaChannel> AlphaChannels { get; }
     public ImmutableArray<Guide> Guides { get; }
+    public ImmutableArray<Slice> Slices { get; }
     public DocumentMetadata Metadata { get; }
     public DocumentSelection Selection { get; } // doc 04 (Stage 4)
     public DevelopState? Develop { get; } // doc 15 (Stage 8)
@@ -88,21 +91,7 @@ public sealed class DocumentRevision
 
     internal int RefCount => Volatile.Read(ref _refCount);
 
-    public LayerNode? FindLayer(LayerId id) => Find(Root, id);
-
-    private static LayerNode? Find(LayerNode node, LayerId id)
-    {
-        if (node.Id == id)
-            return node;
-        if (node is GroupLayer g)
-            foreach (var c in g.Children)
-            {
-                var r = Find(c, id);
-                if (r is not null)
-                    return r;
-            }
-        return null;
-    }
+    public LayerNode? FindLayer(LayerId id) => TreeOps.Find(Root, id);
 
     public LayerPath? PathOf(LayerId id)
     {
@@ -181,8 +170,45 @@ public sealed class DocumentRevision
             Metadata,
             Selection,
             develop,
-            ContentVersion
+            ContentVersion,
+            slices: Slices
         );
+
+    /// <summary>
+    /// This revision with other slices, every other node shared by reference, in the manner of
+    /// <see cref="WithDevelop"/>: the constructor pins the shared surfaces again, so the caller releases the
+    /// revision it no longer keeps.
+    /// </summary>
+    public DocumentRevision WithSlices(ImmutableArray<Slice> slices) =>
+        new(
+            Id,
+            CanvasSize,
+            Ppi,
+            Depth,
+            ColorType,
+            Profile,
+            Root,
+            AlphaChannels,
+            Guides,
+            Metadata,
+            Selection,
+            Develop,
+            ContentVersion,
+            slices: slices
+        );
+
+    /// <summary>
+    /// <paramref name="owned"/> unchanged for null; otherwise its copy with <paramref name="slices"/>, after
+    /// releasing <paramref name="owned"/>, so the caller owns exactly one revision either way.
+    /// </summary>
+    internal static DocumentRevision ReplaceSlices(DocumentRevision owned, ImmutableArray<Slice>? slices)
+    {
+        if (slices is not { } replacement)
+            return owned;
+        var next = owned.WithSlices(replacement);
+        owned.Release();
+        return next;
+    }
 
     internal DocumentRevision WithTransformPreview(Transforms.TransformPreview preview, RevisionId id, long contentVersion) =>
         new(
@@ -199,7 +225,8 @@ public sealed class DocumentRevision
             Selection,
             Develop,
             contentVersion,
-            preview
+            preview,
+            Slices
         );
 
     internal static DocumentRevision CreateInitial(

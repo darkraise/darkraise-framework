@@ -29,6 +29,7 @@ public static class CodeEditorKeymapPresets
     [
         Bind(CodeEditorCommand.ShowSignatureHelp, "Ctrl+Shift+Space"),
         Bind(CodeEditorCommand.ShowGoToSymbol, "Ctrl+Shift+O"),
+        Bind(CodeEditorCommand.GoToDefinition, "F12"),
         Bind(CodeEditorCommand.NextDiagnostic, "F8"),
         Bind(CodeEditorCommand.PreviousDiagnostic, "Shift+F8"),
         Bind(CodeEditorCommand.NextChange, "Alt+F5"),
@@ -113,6 +114,7 @@ public static class CodeEditorKeymapPresets
         Bind(CodeEditorCommand.TriggerCompletion, "Ctrl+J"),
         Bind(CodeEditorCommand.ShowSignatureHelp, "Ctrl+Shift+Space"),
         Bind(CodeEditorCommand.ShowCodeActions, "Ctrl+."),
+        Bind(CodeEditorCommand.GoToDefinition, "F12"),
         Bind(CodeEditorCommand.BeginRename, "Ctrl+R", "Ctrl+R"),
         Bind(CodeEditorCommand.CommentSelection, "Ctrl+K", "Ctrl+C"),
         Bind(CodeEditorCommand.UncommentSelection, "Ctrl+K", "Ctrl+U"),

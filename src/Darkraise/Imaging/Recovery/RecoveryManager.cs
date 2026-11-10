@@ -251,8 +251,8 @@ public sealed class RecoveryManager : IDisposable
         // warnings has no carrier on this API's shape (doc 11's RecoverAsync returns a bare Document);
         // Load's own defensive parsing already turned any corrupt content into a thrown
         // MalformedFileException before reaching here, so what remains is non-fatal, droppable detail.
-        var revision = store.Load(_runtime, out _);
-        var doc = await _runtime.Documents.AdoptRecoveredAsync(revision).ConfigureAwait(false);
+        var revision = store.Load(_runtime, out _, out var unknownNodes);
+        var doc = await _runtime.Documents.AdoptRecoveredAsync(revision, unknownNodes).ConfigureAwait(false);
         progress?.Report(new OperationProgress(1.0, "Done"));
         return doc;
     }
@@ -331,7 +331,7 @@ public sealed class RecoveryManager : IDisposable
             {
                 _lastSnapshotted.TryGetValue(id, out var last);
                 byte[] preview = RenderPreview(pinned);
-                store.WriteSnapshot(pinned, last, preview);
+                store.WriteSnapshot(pinned, last, preview, doc.UnknownNodes);
 
                 // Success: retain an EXTRA reference for the next tick's identity check, then release
                 // the one it is replacing. Both steps must happen — leaking `last` pins its tiles

@@ -108,4 +108,27 @@ public class DstIndexBuilderTests
         cancel.Cancel();
         Assert.ThrowsAny<OperationCanceledException>(() => DstIndexBuilder.Build([], cancellationToken: cancel.Token));
     }
+
+    private static int LineOf(string text, string needle) =>
+        Array.FindIndex(LuaAnalyzer.SplitLines(text), l => l.Contains(needle, StringComparison.Ordinal));
+
+    [Fact]
+    public void PrefabLocations_PointAtThePrefabCall_OrTheFactoryCallThatNamesIt()
+    {
+        Assert.Equal(
+            ("prefabs/beefalo.lua", LineOf(DstMiniCorpus.Beefalo, "return Prefab(\"beefalo\"")),
+            Game.FindPrefabLocation("beefalo")
+        );
+        Assert.Equal(
+            ("prefabs/wilson.lua", LineOf(DstMiniCorpus.Wilson, "return MakePlayerCharacter(")),
+            Game.FindPrefabLocation("wilson")
+        );
+        var mod = DstIndexBuilder.Build(DstMiniCorpus.ModFiles, Game);
+        Assert.Equal(
+            ("prefabs/esctemplate.lua", LineOf(DstMiniCorpus.ModCharacter, "return MakePlayerCharacter(")),
+            mod.FindPrefabLocation("esctemplate")
+        );
+        Assert.Equal(Game.FindPrefabLocation("spear"), mod.FindPrefabLocation("spear"));
+        Assert.Null(mod.FindPrefabLocation("nosuchprefab"));
+    }
 }

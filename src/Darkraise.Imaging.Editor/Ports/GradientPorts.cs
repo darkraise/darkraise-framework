@@ -43,4 +43,18 @@ public interface IDocumentGradientPort
         bool dither,
         float opacity
     );
+
+    /// <summary>The drag over the layer's mask instead of its pixels (D138). Only the pixels by default.</summary>
+    IGradientHandle BeginGradient(
+        LayerId target,
+        GradientSpec spec,
+        GradientShape shape,
+        bool reverse,
+        bool dither,
+        float opacity,
+        PaintTargetKind targetKind
+    ) =>
+        targetKind == PaintTargetKind.LayerPixels
+            ? BeginGradient(target, spec, shape, reverse, dither, opacity)
+            : throw new NotSupportedException("This document cannot draw a gradient on a mask.");
 }
