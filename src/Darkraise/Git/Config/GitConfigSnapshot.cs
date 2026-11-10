@@ -58,7 +58,8 @@ public sealed class GitConfigSnapshot
             || value.Equals("on", StringComparison.OrdinalIgnoreCase)
         )
             return true;
-        return long.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number)
+        var digits = char.ToLowerInvariant(value[^1]) is 'k' or 'm' or 'g' ? value[..^1] : value;
+        return long.TryParse(digits, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number)
             ? number != 0
             : null;
     }
