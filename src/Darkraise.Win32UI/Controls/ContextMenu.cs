@@ -9,6 +9,13 @@ public class ContextMenu : IDisposable
     public List<MenuItem> Items { get; } = [];
 
     /// <summary>
+    /// Raised once each time an open menu closes, for any reason: a chosen item, Esc, a click elsewhere,
+    /// the application losing the foreground, or <see cref="Close"/>. A chosen item's command runs after
+    /// this event, because the menu dismisses before it executes.
+    /// </summary>
+    public event Action? Closed;
+
+    /// <summary>
     /// Render this menu to premultiplied BGRA (4 bytes/pixel, row-major from the top) at the size it
     /// would open at, WITHOUT showing it. Null when the menu is empty or the host has no Direct2D.
     /// <para>For documentation and verification captures. Showing a real popup to photograph it would
@@ -139,8 +146,11 @@ public class ContextMenu : IDisposable
 
     public void Close()
     {
-        _popup?.CloseAll();
+        var popup = _popup;
         _popup = null;
+        popup?.CloseAll();
+        if (popup is not null)
+            Closed?.Invoke();
     }
 
     /// <summary>Closes the menu and releases its popup.</summary>
