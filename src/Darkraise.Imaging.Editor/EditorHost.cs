@@ -38,7 +38,7 @@ public sealed record EditorHost
     /// <summary>The control with keyboard focus, which decides whether a bare-letter chord is typing.</summary>
     public required Func<Control?> FocusedControl { get; init; }
 
-    /// <summary>Whether a modal dialog is open, so a refused chord pressed over one says nothing (D75).</summary>
+    /// <summary>Whether a modal dialog is open, which switches off every chord, including a refused chord's notice (D75).</summary>
     public required Func<bool> IsModalOpen { get; init; }
 
     /// <summary>The UI-thread marshaller.</summary>
@@ -63,7 +63,7 @@ public sealed record EditorHost
             DialogHost = () => window,
             PerformLayout = window.PerformLayout,
             FocusedControl = () => window.FocusedControl,
-            IsModalOpen = () => window.Children.OfType<ModalDialog>().Any(d => d.IsOpen),
+            IsModalOpen = () => window.HasModalOverlay,
             Post = MessageLoop.BeginInvoke,
         };
     }

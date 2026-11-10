@@ -31,7 +31,7 @@ public sealed class ShortcutManager
     /// Whether a text control is consuming typed characters, so chords marked text-suppressed stand down.
     /// </param>
     /// <param name="onUnavailable">Told which registered command a chord named while it could not run. Null ignores it.</param>
-    /// <param name="isModalOpen">Whether a modal dialog is open, which silences the unavailable notice. Null means never.</param>
+    /// <param name="isModalOpen">Whether a modal dialog is open, which stops every chord, the unavailable notice included. Null means never.</param>
     /// <param name="isEnabled">Which commands may hold a chord (<see cref="ShortcutResolver.Resolve"/>). Null means every command.</param>
     /// <param name="ownsRefusedKeys">
     /// Whether a refused chord belongs to the focused control, which then hears it instead of the status line.
@@ -116,16 +116,12 @@ public sealed class ShortcutManager
     /// the key they want to rebind to.
     ///
     /// <para>
-    /// <b>Nothing else suppresses a Global chord.</b> <see cref="Process"/> has no modal guard, and the
-    /// only suppression it carries needs <see cref="ShortcutScope.TextEditSuppressed"/>, which the tool
-    /// scope has and <see cref="ShortcutScope.Global"/> does not. So without this, pressing Ctrl+Z into
-    /// a capture field would undo the user's document while they were rebinding Undo.
-    /// </para>
-    ///
-    /// <para>
-    /// Scoped to the CAPTURE and not to the dialog, deliberately: a blanket "no shortcuts while a modal
-    /// is open" would change behaviour for every dialog that already ships, and this version has no
-    /// evidence about what that would break.
+    /// <b>A modal query is not enough on its own.</b> <see cref="Process"/> refuses every chord while the
+    /// host's modal query says a modal is open, but that query is optional, and the only other suppression
+    /// needs <see cref="ShortcutScope.TextEditSuppressed"/>, which the tool scope has and
+    /// <see cref="ShortcutScope.Global"/> does not. So on a manager with no modal query, or a capture field
+    /// hosted outside a modal, pressing Ctrl+Z into the field would undo the user's document while they
+    /// were rebinding Undo.
     /// </para>
     ///
     /// <para>
@@ -160,6 +156,8 @@ public sealed class ShortcutManager
             return false;
         if (!_index.TryGetValue(chord, out var b))
             return false;
+        if (_isModalOpen())
+            return false;
         if ((b.Scope & ShortcutScope.TextEditSuppressed) != 0 && _isTextInputFocused())
             return false;
         // Global fires anywhere. Everything else fires only in the scope it names -- which until v0.19
@@ -174,7 +172,7 @@ public sealed class ShortcutManager
             // Said out loud only when nobody is typing — a disabled Ctrl+C in a text field is the
             // field's to handle, and a message there would be noise — and only for a command this
             // window has wired at all (v0.32, D75). Still false, so the key reaches the focused control.
-            if (_dispatcher.IsRegistered(b.Command) && !_ownsRefusedKeys() && !_isModalOpen())
+            if (_dispatcher.IsRegistered(b.Command) && !_ownsRefusedKeys())
                 _onUnavailable?.Invoke(b.Command);
             return false;
         }
