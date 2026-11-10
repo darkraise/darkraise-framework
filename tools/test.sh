@@ -19,7 +19,8 @@
 # namespace. The imaging corpus tests (Category=Corpus) read Git LFS fixtures and fail on a checkout without them:
 # --exclude-trait Category=Corpus leaves them out.
 # A suite in which the filter matched nothing prints "<suite>: no match", never "passed".
-# Exit: 0 when a suite ran a test and every suite that ran passed, 1 otherwise (none ran a test included), 2 for bad arguments.
+# Exit: 0 when a suite ran a test and every suite that ran passed, 1 otherwise (none ran a test included),
+# 2 for bad arguments.
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
@@ -38,7 +39,7 @@ while [ $# -gt 0 ]; do
     --junit) needs_value "$@"; JUNIT_DIR="$2"; shift 2 ;;
     --no-build) NOBUILD=1; shift ;;
     --raw) RAW=1; shift ;;
-    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,23p' "$0"; exit 0 ;;
     -*) bad_arguments "unknown option '$1'" ;;
     *) [ -z "$TEXT" ] || bad_arguments "one filter text at most: '$TEXT' and '$1'"; TEXT="$1"; shift ;;
   esac
