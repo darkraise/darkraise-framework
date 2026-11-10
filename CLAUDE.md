@@ -442,8 +442,8 @@ if (ObjectStoreSupport.Check(open.Layout) == ObjectStoreUnsupportedReason.None)
 // obj is null: the session is disposed, so read the object with git instead
 ```
 
-`GitHistory.ReadAsync` reads history without git (refs, commit-graph, multi-pack-index, objects) and yields exactly
-what `git log --topo-order` would; it falls back to `GitLog` by itself when `GitHistory.Resolve` says `Git` or the
+`GitHistory.ReadAsync` reads history without `git log` (refs, commit-graph, multi-pack-index, objects) and reads its
+settings with one `git config` call; it yields exactly what `git log --topo-order` would; it falls back to `GitLog` by itself when `GitHistory.Resolve` says `Git` or the
 walk cannot finish, and `LogSource.Git` forces git. `tests/Darkraise.Tests/Git/CrossCheck/` holds the harness that
 enforces the equality; set `DARKRAISE_GIT_CROSSCHECK_REPOS` to `;`-separated repository paths to check real ones.
 
@@ -483,7 +483,8 @@ A host that edits git's to-do lists and messages runs an `EditorServer` with its
 `EditorClient.Run(args)` from `Main` when `EditorClient.IsHelperInvocation()` — checked before
 `AskpassClient.IsHelperInvocation()`, since git starts the editor as `<exe> --darkraise-editor <file>` with the
 askpass variables inherited. Only a `GitInvocation` with `UseEditor` reaches the bridge; every other write keeps git's
-`true` editor. `GitInteractiveRebase.StartAsync`/`ContinueAsync` opt in; `RebaseTodo` parses and formats the to-do list. `GitConflicts` lists unmerged paths, builds a `ConflictDocument` from `git merge-file --diff3`, and
+`true` editor. `GitInteractiveRebase.StartAsync`/`ContinueAsync`/`SkipAsync` opt in; `RebaseTodo` parses and formats the
+to-do list. `GitConflicts` lists unmerged paths, builds a `ConflictDocument` from `git merge-file --diff3`, and
 resolves by content or side; `GitBisect` wraps `git bisect`; `GitUndo` lists reflog steps and undoes them with
 `reset --keep`, `switch` or `branch --force`, refusing when the ref has moved since the step (`UndoEntry.ResultSha`).
 
