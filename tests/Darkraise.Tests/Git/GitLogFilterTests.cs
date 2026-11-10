@@ -159,5 +159,15 @@ public sealed class GitLogFilterTests : IDisposable
         Assert.False(query.FirstParent);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("a\0b")]
+    public async Task A_blank_or_NUL_path_is_refused_rather_than_dropping_the_filter(string path)
+    {
+        var layout = await LayoutAsync(await BuildHistoryAsync());
+
+        await Assert.ThrowsAsync<ArgumentException>(() => ReadAllAsync(layout, new LogQuery(["HEAD"]) { Paths = [path] }));
+    }
+
     public void Dispose() => _environment.Dispose();
 }

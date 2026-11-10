@@ -116,5 +116,41 @@ public sealed class GitBlameTests : IDisposable
         Assert.Equal("café", Assert.Single(lines).Text);
     }
 
+    [Fact]
+    public async Task A_revision_that_looks_like_an_option_is_refused()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "f.txt", "a\nb\nc\n", "first");
+        var layout = await LayoutAsync(repository);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => GitBlame.ReadAsync(_environment.Runner, layout, "f.txt", "-L1,1"));
+    }
+
+    [Theory]
+    [InlineData("+9999", 0)]
+    [InlineData("-9999", 0)]
+    [InlineData("+0700", 420)]
+    public void An_out_of_range_author_zone_reads_as_no_offset(string zone, int expectedMinutes)
+    {
+        var lines = BlamePorcelainParser.Parse(Encoding.UTF8.GetBytes(Porcelain("1791122016", zone)), 1252);
+
+        Assert.Equal(TimeSpan.FromMinutes(expectedMinutes), Assert.Single(lines).Author.When.Offset);
+    }
+
+    [Theory]
+    [InlineData("99999999999999")]
+    [InlineData("999999999999999999999999")]
+    public void An_unusable_author_time_is_invalid_data(string time)
+    {
+        Assert.Throws<InvalidDataException>(() =>
+            BlamePorcelainParser.Parse(Encoding.UTF8.GetBytes(Porcelain(time, "+0000")), 1252)
+        );
+    }
+
+    private static string Porcelain(string time, string zone) =>
+        $"{new string('a', 40)} 1 1 1\nauthor A\nauthor-mail <a@example.com>\nauthor-time {time}\nauthor-tz {zone}\n"
+        + "committer A\ncommitter-mail <a@example.com>\ncommitter-time 1791122016\ncommitter-tz +0000\n"
+        + "summary s\nfilename f.txt\n\tx\n";
+
     public void Dispose() => _environment.Dispose();
 }

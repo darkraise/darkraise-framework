@@ -252,5 +252,18 @@ public sealed class GitWorkTreeDiffTests : IDisposable
         Assert.Equal(new[] { "l1", "l2", "l2 changed" }, Texts(diff));
     }
 
+    [Fact]
+    public async Task An_untracked_read_stays_inside_the_work_tree()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "a.txt", "a\n", "first");
+        var layout = await LayoutAsync(repository);
+        var outside = Path.Combine(_environment.Root, "outside.txt");
+        await File.WriteAllTextAsync(outside, "secret\n");
+
+        Assert.Null(await GitDiff.ReadUntrackedAsync(_environment.Runner, layout, "../outside.txt", Defaults));
+        Assert.Null(await GitDiff.ReadUntrackedAsync(_environment.Runner, layout, outside, Defaults));
+    }
+
     public void Dispose() => _environment.Dispose();
 }
