@@ -1,0 +1,188 @@
+using System.Collections.Concurrent;
+using Darkraise.Win32UI.Automation.Elements;
+using Darkraise.Win32UI.Automation.Types;
+
+namespace Darkraise.Win32UI.Tests.Automation;
+
+public sealed class ElementSessionTests
+{
+    sealed class ScriptBackend : IElementBackend
+    {
+        public ConcurrentQueue<AutoPoint> Points { get; } = new();
+        public ManualResetEventSlim? Hang { get; set; }
+        public Exception? Failure { get; set; }
+        public IReadOnlyList<ElementInfo> Children { get; set; } = [];
+        public IReadOnlyList<ElementInfo> Branch { get; set; } = [];
+        public IReadOnlyList<ElementInfo> Found { get; set; } = [];
+        public ElementInfo? Described { get; set; }
+        public int LastLimit { get; private set; }
+        public ConcurrentBag<int> Threads { get; } = new();
+
+        void Enter()
+        {
+            Threads.Add(Environment.CurrentManagedThreadId);
+            if (Failure is not null)
+                throw Failure;
+        }
+
+        public ElementInfo? At(AutoPoint point, ElementHandle handle)
+        {
+            Points.Enqueue(point);
+            Hang?.Wait();
+            Enter();
+            return point.X < 0
+                ? null
+                : new ElementInfo(handle, "button", $"at{point.X}", "1", AutoRect.FromXYWH(point.X, 0, 5, 5), 7);
+        }
+
+        public IReadOnlyList<ElementInfo> ChildrenOf(ElementHandle handle)
+        {
+            Enter();
+            return Children;
+        }
+
+        public IReadOnlyList<ElementInfo> BranchTo(ElementHandle handle)
+        {
+            Enter();
+            return Branch;
+        }
+
+        public ElementInfo? Describe(ElementHandle handle)
+        {
+            Enter();
+            return Described;
+        }
+
+        public IReadOnlyList<ElementInfo> FindAll(nint window, ElementFindQuery query, int limit)
+        {
+            Enter();
+            LastLimit = limit;
+            return Found;
+        }
+
+        public void ReleaseAll() { }
+    }
+
+    static ElementInfo Named(string name) => new(default, "button", name, "1", AutoRect.FromXYWH(0, 0, 1, 1), 7);
+
+    [Fact]
+    public async Task ListCalls_ReturnTheBackendsAnswer_OnTheThreadThatOwnsTheElements()
+    {
+        var backend = new ScriptBackend
+        {
+            Children = [Named("child")],
+            Branch = [Named("branch")],
+            Found = [Named("found")],
+            Described = Named("one"),
+        };
+        using var session = new ElementSession(backend, TimeSpan.FromSeconds(5));
+        var handle = (await session.LookupAtAsync(new AutoPoint(1, 0))).Element!.Handle;
+
+        Assert.Equal("child", (await session.ChildrenOfAsync(handle))![0].Name);
+        Assert.Equal("branch", (await session.BranchToAsync(handle))![0].Name);
+        Assert.Equal("one", (await session.DescribeAsync(handle))!.Name);
+        Assert.Equal("found", (await session.FindAllAsync(7, new ElementFindQuery("button", null, false, null), 3))![0].Name);
+
+        Assert.Equal(3, backend.LastLimit);
+        Assert.Single(backend.Threads.Distinct());
+        Assert.DoesNotContain(Environment.CurrentManagedThreadId, backend.Threads);
+    }
+
+    [Fact]
+    public async Task ABackendFailure_AnswersNoneOrNull_AndTheSessionKeepsWorking()
+    {
+        var backend = new ScriptBackend();
+        using var session = new ElementSession(backend, TimeSpan.FromSeconds(5));
+        var handle = (await session.LookupAtAsync(new AutoPoint(1, 0))).Element!.Handle;
+
+        backend.Failure = new InvalidOperationException("gone");
+        Assert.Equal(ElementLookupStatus.None, (await session.LookupAtAsync(new AutoPoint(2, 0))).Status);
+        Assert.Null(await session.ChildrenOfAsync(handle));
+
+        backend.Failure = null;
+        Assert.Equal(ElementLookupStatus.Found, (await session.LookupAtAsync(new AutoPoint(3, 0))).Status);
+        Assert.Equal(0, session.Abandons);
+    }
+
+    // A surface that closes mid-lookup must not leave its awaiter hanging, and a hung owner must not block Dispose.
+    [Fact]
+    public async Task Dispose_AnswersWhatIsOutstanding_AndMayBeCalledTwice()
+    {
+        using var release = new ManualResetEventSlim();
+        var session = new ElementSession(new ScriptBackend { Hang = release }, TimeSpan.FromSeconds(30));
+        var running = session.LookupAtAsync(new AutoPoint(1, 0));
+
+        session.Dispose();
+        session.Dispose();
+        var result = await running.WaitAsync(TimeSpan.FromSeconds(5));
+        var later = await session.LookupAtAsync(new AutoPoint(2, 0)).WaitAsync(TimeSpan.FromSeconds(5));
+        release.Set();
+
+        Assert.Equal(ElementLookupStatus.TimedOut, result.Status);
+        Assert.Equal(ElementLookupStatus.TimedOut, later.Status);
+        Assert.Equal(0, session.Abandons);
+    }
+
+    [Fact]
+    public async Task ConcurrentLookups_EachCompleteOnce_InOrder()
+    {
+        var backend = new ScriptBackend();
+        using var session = new ElementSession(backend, TimeSpan.FromSeconds(5));
+
+        var tasks = Enumerable.Range(0, 50).Select(i => session.LookupAtAsync(new AutoPoint(i, 0))).ToArray();
+        var results = await Task.WhenAll(tasks);
+
+        Assert.Equal(Enumerable.Range(0, 50), backend.Points.Select(point => point.X));
+        Assert.Equal(Enumerable.Range(0, 50).Select(i => $"at{i}"), results.Select(result => result.Element!.Name));
+    }
+
+    [Fact]
+    public async Task NoElementAtPoint_ReportsNone()
+    {
+        using var session = new ElementSession(new ScriptBackend(), TimeSpan.FromSeconds(5));
+
+        var result = await session.LookupAtAsync(new AutoPoint(-1, 0));
+
+        Assert.Equal(ElementLookupStatus.None, result.Status);
+        Assert.Null(result.Element);
+    }
+
+    [Fact]
+    public async Task AHang_TimesOutRunningAndQueued_ReplacesTheThread_AndInvalidatesHandles()
+    {
+        using var release = new ManualResetEventSlim();
+        var backend = new ScriptBackend();
+        using var session = new ElementSession(backend, TimeSpan.FromMilliseconds(100));
+        var before = await session.LookupAtAsync(new AutoPoint(1, 0));
+        var replaced = 0;
+        session.Replaced += () => Interlocked.Increment(ref replaced);
+
+        backend.Hang = release;
+        var running = session.LookupAtAsync(new AutoPoint(2, 0));
+        var queued = session.LookupAtAsync(new AutoPoint(3, 0));
+        var results = await Task.WhenAll(running, queued);
+        backend.Hang = null;
+        release.Set();
+
+        Assert.All(results, result => Assert.Equal(ElementLookupStatus.TimedOut, result.Status));
+        Assert.Equal(1, session.Abandons);
+        Assert.Equal(1, replaced);
+        Assert.Null(await session.ChildrenOfAsync(before.Element!.Handle));
+        Assert.Equal(ElementLookupStatus.Found, (await session.LookupAtAsync(new AutoPoint(4, 0))).Status);
+    }
+
+    [Fact]
+    public async Task PerCallLimit_OverridesTheDefault()
+    {
+        using var release = new ManualResetEventSlim();
+        var backend = new ScriptBackend { Hang = release };
+        using var session = new ElementSession(backend, TimeSpan.FromSeconds(30));
+
+        var result = await session
+            .LookupAtAsync(new AutoPoint(1, 0), TimeSpan.FromMilliseconds(50))
+            .WaitAsync(TimeSpan.FromSeconds(5));
+        release.Set();
+
+        Assert.Equal(ElementLookupStatus.TimedOut, result.Status);
+    }
+}

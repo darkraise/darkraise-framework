@@ -13,7 +13,7 @@ internal static class ElementDescent
     // Some MSAA servers report an ancestor among an element's children; the cap ends such a cycle.
     const int MaxSteps = 64;
 
-    sealed record Child(UIElement Element, ElementRole Role, string? Name, string? Path, bool Hidden);
+    internal sealed record Child(UIElement Element, ElementRole Role, string? Name, string? Path, bool Hidden);
 
     /// <summary>The element under <paramref name="point"/> in <paramref name="window"/>'s client tree; null without a client object.</summary>
     internal static PickedElement? At(nint window, AutoPoint point, CancellationToken cancellationToken)
@@ -26,7 +26,34 @@ internal static class ElementDescent
     /// <summary>The element under <paramref name="point"/> below <paramref name="root"/>, which this call owns and disposes.</summary>
     internal static PickedElement? From(UIElement root, nint window, AutoPoint point, CancellationToken cancellationToken)
     {
+        if (Descend(root, point, cancellationToken) is not { } found)
+            return null;
+        using (found.Element)
+            return new PickedElement(
+                new WindowHandle(window),
+                ElementRoleNames.Name(found.Role)!,
+                found.Name ?? "",
+                found.Path!,
+                found.Element.Rect
+            );
+    }
+
+    /// <summary>
+    /// The live element under <paramref name="point"/>, its <see cref="UIElement.Path"/> set, which the caller owns;
+    /// null without a client object or a nameable role.
+    /// </summary>
+    internal static Child? Take(nint window, AutoPoint point, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var root = UIElement.FromWindow(new WindowHandle(window));
+        return root is null ? null : Descend(root, point, cancellationToken);
+    }
+
+    // Takes ownership of root; every element but the one returned is disposed.
+    static Child? Descend(UIElement root, AutoPoint point, CancellationToken cancellationToken)
+    {
         var current = root;
+        var handedOver = false;
         try
         {
             if (!current.TryReadIdentity(out var role, out var name, out _, cancellationToken))
@@ -46,14 +73,16 @@ internal static class ElementDescent
                 current.Dispose();
                 (current, role, name, path) = (only.Element, only.Role, only.Name, only.Path!);
             }
-            var roleName = ElementRoleNames.Name(role);
-            return roleName is null
-                ? null
-                : new PickedElement(new WindowHandle(window), roleName, name ?? "", path, current.Rect);
+            if (ElementRoleNames.Name(role) is null)
+                return null;
+            current.Path = path;
+            handedOver = true;
+            return new Child(current, role, name, path, Hidden: false);
         }
         finally
         {
-            current.Dispose();
+            if (!handedOver)
+                current.Dispose();
         }
     }
 
@@ -133,7 +162,7 @@ internal static class ElementDescent
 
     // The children whose identity reads, each with its path. A child whose identity does not read is disposed and
     // takes no occurrence number; a hidden one takes one, as UIElementFinder numbers them.
-    static List<Child> ReadChildren(UIElement parent, string parentPath, CancellationToken cancellationToken)
+    internal static List<Child> ReadChildren(UIElement parent, string parentPath, CancellationToken cancellationToken)
     {
         var elements = parent.ReadChildren(cancellationToken);
         var children = new List<Child>(elements.Length);
@@ -153,9 +182,8 @@ internal static class ElementDescent
                 var occurrence = occurrences.TryGetValue(key, out var seen) ? seen + 1 : 1;
                 occurrences[key] = occurrence;
                 var hidden = (state & (ElementState.Invisible | ElementState.Offscreen)) != 0;
-                children.Add(
-                    new Child(element, role, name, ElementPath.Append(parentPath, role, name ?? "", occurrence), hidden)
-                );
+                element.Path = ElementPath.Append(parentPath, role, name ?? "", occurrence);
+                children.Add(new Child(element, role, name, element.Path, hidden));
             }
             return children;
         }
