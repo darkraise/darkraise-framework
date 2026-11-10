@@ -53,6 +53,7 @@ public static partial class ImageSizeDialog
         {
             Title = "Image Size",
             Dismissible = true,
+            ScrimCloses = () => false,
             ShowCloseButton = true,
             CardWidth = 480,
         };

@@ -402,11 +402,42 @@ public partial class ContainerControl : Control
 
         if (Layout is not null)
         {
-            Layout.Arrange(_children, bounds, Padding);
+            Layout.Arrange(InFlowChildren, bounds, Padding);
+            ArrangeOverlays(bounds);
         }
         else
         {
             foreach (var child in _children)
+                ArrangeFill(child, bounds);
+        }
+    }
+
+    /// <summary>
+    /// The children a <see cref="Layout"/> places. A window-level overlay covers its whole host, so a
+    /// layout manager must neither give it a slot nor let it take space from its siblings.
+    /// </summary>
+    private protected IReadOnlyList<Control> InFlowChildren
+    {
+        get
+        {
+            List<Control>? inFlow = null;
+            for (int i = 0; i < _children.Count; i++)
+            {
+                if (_children[i].IsTopmostOverlay)
+                    inFlow ??= _children.GetRange(0, i);
+                else
+                    inFlow?.Add(_children[i]);
+            }
+
+            return inFlow ?? _children;
+        }
+    }
+
+    private protected void ArrangeOverlays(Rectangle bounds)
+    {
+        foreach (var child in _children)
+        {
+            if (child.IsTopmostOverlay && child.Visible)
                 ArrangeFill(child, bounds);
         }
     }
@@ -496,7 +527,7 @@ public partial class ContainerControl : Control
 
         // Delegate to layout manager if available
         if (Layout is not null)
-            return Layout.Measure(_children, available, Padding);
+            return Layout.Measure(InFlowChildren, available, Padding);
 
         // No layout — measure as the union of all children
         int maxW = 0,
