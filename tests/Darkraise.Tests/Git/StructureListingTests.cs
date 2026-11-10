@@ -183,5 +183,39 @@ public sealed class StructureListingTests : IDisposable
         Assert.Equal(("main", false), (worktrees[1].Branch, worktrees[1].IsBare));
     }
 
+    [Fact]
+    public async Task A_gitlink_with_no_gitmodules_entry_does_not_fail_the_listing()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "a.txt", "a", "first");
+        var head = await _environment.GitAsync(repository, "rev-parse", "HEAD");
+        await _environment.GitAsync(repository, "update-index", "--add", "--cacheinfo", $"160000,{head},declared");
+        await _environment.GitAsync(repository, "update-index", "--add", "--cacheinfo", $"160000,{head},stray");
+        await _environment.CommitFileAsync(
+            repository,
+            ".gitmodules",
+            "[submodule \"x\"]\n\tpath = declared\n\turl = u\n",
+            "modules"
+        );
+        var layout = await LayoutAsync(repository);
+
+        var submodules = await GitListing.SubmodulesAsync(_environment.Runner, layout);
+
+        Assert.Equal(new[] { "declared" }, submodules.Select(submodule => submodule.Path));
+    }
+
+    [Fact]
+    public void A_status_fragment_from_a_path_holding_a_newline_is_skipped()
+    {
+        var sha = new string('a', 40);
+        var output = $" {sha} declared (heads/main)\ntail of a path\n";
+
+        var submodules = GitListing.ParseSubmoduleStatus(output, Declared("declared"));
+
+        Assert.Equal(new[] { "declared" }, submodules.Select(submodule => submodule.Path));
+    }
+
+    private static IReadOnlyList<(string Name, string Path, string? Url)> Declared(string path) => [("x", path, "u")];
+
     public void Dispose() => _environment.Dispose();
 }
