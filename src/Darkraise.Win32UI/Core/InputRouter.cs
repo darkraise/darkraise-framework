@@ -924,6 +924,12 @@ internal sealed partial class InputRouter
     /// </summary>
     internal Control? TopFocusScopeOwner => _focusScopes.Count > 0 ? _focusScopes[^1].Scope : null;
 
+    /// <summary>
+    /// True while any pushed focus scope is a window-level overlay. A popover opened from inside a dialog sits
+    /// above the dialog's scope, so the whole stack is read rather than its top.
+    /// </summary>
+    internal bool HasModalOverlay => _focusScopes.Exists(e => e.Scope.IsTopmostOverlay);
+
     private static bool IsWithinScope(Control control, Control scope)
     {
         for (Control? c = control; c is not null; c = c.Parent)
@@ -1054,6 +1060,9 @@ internal sealed partial class InputRouter
             ExitMenuBar();
             return true;
         }
+
+        if (HasModalOverlay)
+            return true;
 
         EnterMenuBar(menu);
         return true;

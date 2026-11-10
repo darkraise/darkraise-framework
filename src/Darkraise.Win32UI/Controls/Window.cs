@@ -455,6 +455,9 @@ public partial class Window : ContainerControl
     /// <summary>True while the focused control records keys (a listening HotkeyInput).</summary>
     internal bool FocusedControlYieldsKeys => _inputRouter?.FocusedControl?.YieldsPreviewChords == true;
 
+    /// <summary>True while a modal overlay (a dialog, drawer or sheet) holds this window's focus scope.</summary>
+    public bool HasModalOverlay => _inputRouter?.HasModalOverlay == true;
+
     /// <summary>
     /// The WM_KEYDOWN preview step: app zoom and the preview hooks, skipped while the focused control
     /// yields. True means the key was claimed and must be swallowed.
