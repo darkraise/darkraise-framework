@@ -327,6 +327,14 @@ public sealed class GitInteractiveRebaseTests : IDisposable
         Assert.Contains(new RebaseTodoItem(RebaseAction.UpdateRef, null, null, "refs/heads/stack"), items);
     }
 
+    [Theory]
+    [InlineData("ab cd")]
+    [InlineData("ab\tcd")]
+    public void A_commit_operand_holding_whitespace_is_refused(string sha)
+    {
+        Assert.Throws<ArgumentException>(() => RebaseTodo.Format([new RebaseTodoItem(RebaseAction.Pick, sha, "subject", null)]));
+    }
+
     [Fact]
     public async Task Without_an_editor_bridge_the_rebase_is_refused()
     {
