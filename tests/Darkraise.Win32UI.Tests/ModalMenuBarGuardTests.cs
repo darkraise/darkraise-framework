@@ -130,6 +130,42 @@ public class ModalMenuBarGuardTests
     }
 
     [Fact]
+    public void ADialogFadingOut_LetsPointerInputReachTheShell()
+    {
+        var (window, _, _) = Wire();
+        window.SetFrameSchedulerForTest(new FrameScheduler(window));
+        var host = new Panel { IsVisualNode = true, OwnerWindow = window };
+        var dialog = new ModalDialog { Dismissible = true };
+        host.Add(dialog);
+        dialog.IsOpen = true;
+        host.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        ((IFrameTickable)dialog).OnFrameTick(10_000);
+        Assert.Same(dialog, HitTestEngine.HitTest(host, 400, 300));
+
+        dialog.IsOpen = false;
+
+        Assert.True(window.HasModalOverlay);
+        Assert.NotSame(dialog, HitTestEngine.HitTest(host, 400, 300));
+    }
+
+    [Fact]
+    public void ClosingTheLastDialog_ReturnsFocusToTheControlBehindIt()
+    {
+        var (window, _, router) = Wire();
+        var behind = new FocusProbe { IsVisualNode = true, OwnerWindow = window };
+        window.Add(behind);
+        behind.ArrangeOverride(new Rectangle(0, 40, 100, 30));
+        router.SetFocus(behind);
+        Assert.Same(behind, router.FocusedControl);
+        var (dialog, body) = Open(window);
+        Assert.Same(body, router.FocusedControl);
+
+        dialog.IsOpen = false;
+
+        Assert.Same(behind, router.FocusedControl);
+    }
+
+    [Fact]
     public void AWindowWithNoRouter_ReportsNoModalOverlay()
     {
         Assert.False(new Window().HasModalOverlay);
