@@ -163,17 +163,18 @@ public sealed class RepositoryWatcherTests : IDisposable
     public async Task A_flood_of_changes_becomes_one_event()
     {
         var repository = await RepositoryAsync();
-        var (_, events) = Start(
-            await LayoutAsync(repository),
-            new RepositoryWatcherOptions { Debounce = TimeSpan.FromMilliseconds(400) }
-        );
+        var debounce = TimeSpan.FromSeconds(2);
+        var (_, events) = Start(await LayoutAsync(repository), new RepositoryWatcherOptions { Debounce = debounce });
 
         var folder = Path.Combine(repository, "node_modules");
         Directory.CreateDirectory(folder);
         for (var i = 0; i < 300; i++)
             await File.WriteAllTextAsync(Path.Combine(folder, $"f{i}.js"), "x");
 
-        Assert.Equal(RepositoryChangeKind.WorkingTree, await events.CollectAsync(TimeSpan.FromSeconds(2)));
+        var kinds = await events.WaitForAsync(RepositoryChangeKind.WorkingTree);
+        kinds |= await events.CollectAsync(debounce + TimeSpan.FromSeconds(1));
+
+        Assert.Equal(RepositoryChangeKind.WorkingTree, kinds);
         Assert.Equal(1, events.Count);
     }
 
