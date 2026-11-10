@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Darkraise.Win32UI.Automation.Capture;
 using Darkraise.Win32UI.Automation.Types;
 using Darkraise.Win32UI.Automation.Windows;
@@ -14,6 +15,7 @@ public sealed class ElementSession : IElementSession
 {
     static readonly ElementLookupResult NoElement = new(ElementLookupStatus.None, null);
     static readonly ElementLookupResult TimedOutLookup = new(ElementLookupStatus.TimedOut, null);
+    static readonly TimeSpan MaxLimit = TimeSpan.FromMilliseconds(uint.MaxValue - 1.0);
     static long s_lastId;
 
     readonly object _gate = new();
@@ -29,7 +31,7 @@ public sealed class ElementSession : IElementSession
     internal ElementSession(IElementBackend backend, TimeSpan defaultLimit)
     {
         _backend = backend;
-        _defaultLimit = defaultLimit;
+        _defaultLimit = CheckedLimit(defaultLimit);
         _worker = StartWorker(generation: 1);
     }
 
@@ -98,7 +100,7 @@ public sealed class ElementSession : IElementSession
 
     Task<T> Submit<T>(Func<long, T> work, T failed, T timedOut, TimeSpan? limit)
     {
-        var request = new Request<T>(work, failed, timedOut, limit ?? _defaultLimit);
+        var request = new Request<T>(work, failed, timedOut, limit is { } given ? CheckedLimit(given) : _defaultLimit);
         lock (_gate)
         {
             if (_disposed)
@@ -108,6 +110,10 @@ public sealed class ElementSession : IElementSession
         }
         return request.Task;
     }
+
+    // Refused here because the watchdog's Timer would throw it on the owning thread, where nothing can catch it.
+    static TimeSpan CheckedLimit(TimeSpan limit, [CallerArgumentExpression(nameof(limit))] string? name = null) =>
+        limit >= TimeSpan.Zero && limit <= MaxLimit ? limit : throw new ArgumentOutOfRangeException(name, limit, "Out of range.");
 
     static long NextId() => Interlocked.Increment(ref s_lastId);
 

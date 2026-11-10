@@ -171,6 +171,22 @@ public sealed class ElementSessionTests
         Assert.Equal(ElementLookupStatus.Found, (await session.LookupAtAsync(new AutoPoint(4, 0))).Status);
     }
 
+    // The watchdog timer's constructor runs on the owning thread, where this exception would end the process.
+    [Theory]
+    [InlineData(-5.0)]
+    [InlineData(5_000_000_000.0)]
+    public void ALimitTheWatchdogCannotHold_IsRefusedToTheCaller(double milliseconds)
+    {
+        var limit = TimeSpan.FromMilliseconds(milliseconds);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ElementSession(new ScriptBackend(), limit));
+        using var session = new ElementSession(new ScriptBackend(), TimeSpan.FromSeconds(5));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+        {
+            _ = session.LookupAtAsync(new AutoPoint(1, 0), limit);
+        });
+    }
+
     [Fact]
     public async Task PerCallLimit_OverridesTheDefault()
     {

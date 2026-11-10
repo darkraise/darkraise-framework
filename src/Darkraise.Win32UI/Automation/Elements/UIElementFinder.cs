@@ -123,7 +123,9 @@ public sealed class UIElementFinder
         return FindAllFrom(root, cancellationToken);
     }
 
-    /// <summary>Finds at most <paramref name="limit"/> matching elements, in tree order, ending the walk at the last one.</summary>
+    /// <summary>
+    /// Finds at most <paramref name="limit"/> matching elements, in tree order, ending the walk at the last one.
+    /// </summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="limit"/> is less than 1.</exception>
     public UIElement[] FindAll(int limit, CancellationToken cancellationToken = default)
     {
