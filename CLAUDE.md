@@ -443,9 +443,10 @@ if (ObjectStoreSupport.Check(open.Layout) == ObjectStoreUnsupportedReason.None)
 ```
 
 `GitHistory.ReadAsync` reads history without `git log` (refs, commit-graph, multi-pack-index, objects) and reads its
-settings with one `git config` call; it yields exactly what `git log --topo-order` would; it falls back to `GitLog` by itself when `GitHistory.Resolve` says `Git` or the
-walk cannot finish, and `LogSource.Git` forces git. `tests/Darkraise.Tests/Git/CrossCheck/` holds the harness that
-enforces the equality; set `DARKRAISE_GIT_CROSSCHECK_REPOS` to `;`-separated repository paths to check real ones.
+settings with one `git config` call; it yields exactly what `git log --topo-order` would; it falls back to `GitLog` by
+itself when `GitHistory.Resolve` says `Git` or the walk cannot finish, and `LogSource.Git` forces git.
+`tests/Darkraise.Tests/Git/CrossCheck/` holds the harness that enforces the equality; set
+`DARKRAISE_GIT_CROSSCHECK_REPOS` to `;`-separated repository paths to check real ones.
 
 Namespaces: `Darkraise.Git.Execution`, `.Layout`, `.Refs`, `.Log`, `.Graph`, `.Objects`, `.Watching`, `.Diff`, `.Blame`, `.Trees`, `.Listing`, `.State`, `.Scanning`, `.Status`, `.Staging`, `.Commits`, `.Remotes`, `.Credentials`, `.Errors`, `.Writing`, `.Branching`, `.Stash`, `.Reflog`, `.Editing`, `.Rebase`, `.Conflicts`, `.Bisect`, `.Undo`, `.Worktrees`, `.Submodules`, `.Lfs`, `.Signing`, `.Flow`, `.Cleaning`, `.Archiving`, `.Patches`, `.Config`, `.Maintenance`. Reads set `GIT_OPTIONAL_LOCKS=0`;
 pass `IsRead = false` on a `GitInvocation` that writes. Tests use `GitRunnerOptions.Isolation` so they never read the
