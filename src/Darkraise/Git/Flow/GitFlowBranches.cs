@@ -4,6 +4,7 @@ using Darkraise.Git.Errors;
 using Darkraise.Git.Execution;
 using Darkraise.Git.Layout;
 using Darkraise.Git.Listing;
+using Darkraise.Git.State;
 using Darkraise.Git.Status;
 
 namespace Darkraise.Git.Flow;
@@ -51,9 +52,9 @@ public static partial class GitFlow
     // and leaves develop checked out. tagMessage is the annotated tag's message (the tag name when null) and is
     // ignored for features. A step already done is skipped, so after a conflict the host resolves and commits the
     // merge, then calls FinishAsync again. Refused while the work tree has tracked changes or a conflict. Refused before
-    // any change when a target, or the branch unless keepBranch, is checked out in another worktree. Branches are
-    // named to git as refs/heads/<name>: a tag of the same name (a version tag prefix equal to the release prefix
-    // makes one) would win over the short name.
+    // any change when a target, or the branch unless keepBranch, is checked out in another worktree or is being
+    // rebased or bisected there. Branches are named to git as refs/heads/<name>: a tag of the same name (a version
+    // tag prefix equal to the release prefix makes one) would win over the short name.
     public static async Task<GitOperationResult> FinishAsync(
         GitRunner runner,
         RepositoryLayout layout,
@@ -215,7 +216,8 @@ public static partial class GitFlow
             .ToArray();
     }
 
-    // The first of branches that a worktree other than this one has checked out, with that worktree's path.
+    // The first of branches that a worktree other than this one has checked out, or is rebasing or bisecting from,
+    // with that worktree's path.
     private static async Task<(string Branch, string Path)?> CheckedOutElsewhereAsync(
         GitRunner runner,
         RepositoryLayout layout,
@@ -226,15 +228,34 @@ public static partial class GitFlow
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var current = Path.TrimEndingDirectorySeparator(Path.GetFullPath(layout.CommandDirectory));
         var worktrees = await GitListing.WorktreesAsync(runner, layout, cancellationToken).ConfigureAwait(false);
+        var others = new List<(WorktreeInfo Worktree, string? OperationBranch)>();
+        foreach (var worktree in worktrees)
+        {
+            if (!string.Equals(worktree.Path, current, comparison))
+                others.Add(
+                    (worktree, await OperationBranchAsync(runner, worktree.Path, cancellationToken).ConfigureAwait(false))
+                );
+        }
         foreach (var branch in branches)
         {
-            foreach (var worktree in worktrees)
+            foreach (var (worktree, operationBranch) in others)
             {
-                if (worktree.Branch == branch && !string.Equals(worktree.Path, current, comparison))
+                if (worktree.Branch == branch || operationBranch == branch)
                     return (branch, worktree.Path);
             }
         }
         return null;
+    }
+
+    // A rebase or a bisect detaches the worktree's HEAD, yet git still refuses to check out or delete the branch it
+    // started from. Null when the worktree cannot be opened, as when its directory is gone.
+    private static async Task<string?> OperationBranchAsync(GitRunner runner, string path, CancellationToken cancellationToken)
+    {
+        var open = await RepositoryLocator.OpenAsync(runner, path, cancellationToken).ConfigureAwait(false);
+        if (!open.Success)
+            return null;
+        var operation = OperationStateReader.Read(open.Layout);
+        return operation.Kind is OperationKind.Rebase or OperationKind.Bisect ? operation.HeadName : null;
     }
 
     private static async Task<bool> IsAncestorAsync(
