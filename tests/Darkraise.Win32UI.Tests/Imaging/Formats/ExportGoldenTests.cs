@@ -16,8 +16,9 @@ namespace Darkraise.Imaging.Tests.Formats;
 
 // Pins the bytes every export format writes for three fixed documents, so a change meant to leave Encode
 // alone (modder-adoption spec §3.2) is caught by a hash rather than by eye. WIC's encoders ship with
-// Windows, so the hashes are recorded per Windows build: on another build the fact skips rather than
-// fails, and DARKRAISE_IMAGING_EXPORT_GOLDENS=record rewrites Formats/ExportGoldens.json in the source tree.
+// Windows, so a difference on another Windows build skips unless DARKRAISE_REQUIRE_CORPUS=1 makes it fail;
+// matching hashes pass on any build, so a Windows update that leaves WIC alone keeps the check on.
+// DARKRAISE_IMAGING_EXPORT_GOLDENS=record rewrites Formats/ExportGoldens.json in the source tree.
 public sealed class ExportGoldenTests
 {
     private const string RecordVariable = "DARKRAISE_IMAGING_EXPORT_GOLDENS";
@@ -108,20 +109,38 @@ public sealed class ExportGoldenTests
         string recorded = Path.Combine(AppContext.BaseDirectory, "Imaging", "Formats", FileName);
         Assert.True(File.Exists(recorded), $"{FileName} is missing from the test output: run once with {RecordVariable}=record");
         var (recordedBuild, expected) = ReadGoldens(recorded);
-        Assert.SkipWhen(
-            recordedBuild != build,
-            $"the export goldens were recorded on Windows {recordedBuild}; this machine runs {build}"
-        );
-
         var mismatches = new List<string>();
         foreach (var (name, hash) in hashes)
         {
             if (!expected.TryGetValue(name, out var want) || want != hash)
                 mismatches.Add($"{name}: recorded {want ?? "nothing"}, got {hash}");
         }
-        Assert.Empty(mismatches);
-        Assert.Equal(expected.Count, hashes.Count);
+        foreach (string name in expected.Keys.Where(n => !hashes.ContainsKey(n)))
+            mismatches.Add($"{name}: recorded {expected[name]}, no longer written");
+
+        string origin = $"the export goldens were recorded on Windows {recordedBuild}; this machine runs {build}";
+        bool required = Environment.GetEnvironmentVariable("DARKRAISE_REQUIRE_CORPUS") == "1";
+        Assert.SkipWhen(ShouldSkip(recordedBuild, build, mismatches.Count > 0, required), origin);
+        Assert.True(mismatches.Count == 0, $"{origin}\n{string.Join('\n', mismatches)}");
     }
+
+    [Theory]
+    [InlineData("same", "same", false, false, false)]
+    [InlineData("same", "same", true, false, false)]
+    [InlineData("old", "new", false, false, false)]
+    [InlineData("old", "new", false, true, false)]
+    [InlineData("old", "new", true, true, false)]
+    [InlineData("old", "new", true, false, true)]
+    public void ADifferenceSkipsOnlyOnAnotherBuildWhenTheCheckIsNotRequired(
+        string recordedBuild,
+        string build,
+        bool hashesDiffer,
+        bool required,
+        bool skips
+    ) => Assert.Equal(skips, ShouldSkip(recordedBuild, build, hashesDiffer, required));
+
+    private static bool ShouldSkip(string recordedBuild, string build, bool hashesDiffer, bool required) =>
+        hashesDiffer && !required && recordedBuild != build;
 
     private static async Task<SortedDictionary<string, string>> HashAllAsync(CancellationToken ct)
     {
