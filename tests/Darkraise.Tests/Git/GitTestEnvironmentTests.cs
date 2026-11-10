@@ -71,4 +71,40 @@ public sealed class GitTestEnvironmentTests
 
         Assert.False(Directory.Exists(environment.Root));
     }
+
+    [Fact]
+    public void Clearing_attributes_clears_existing_files_and_skips_one_that_has_gone()
+    {
+        using var environment = new GitTestEnvironment();
+        var kept = Path.Combine(environment.Root, "kept.txt");
+        File.WriteAllText(kept, "x");
+        File.SetAttributes(kept, FileAttributes.ReadOnly);
+        var missing = Path.Combine(environment.Root, "gone", "gone.sock");
+
+        GitTestEnvironment.ClearAttributes([missing, kept]);
+
+        Assert.Equal(FileAttributes.Normal, File.GetAttributes(kept));
+    }
+
+    [Fact]
+    public void Deleting_a_directory_retries_until_a_held_file_is_released()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows refuses to delete a file that is open.");
+        using var environment = new GitTestEnvironment();
+        var directory = Path.Combine(environment.Root, "held");
+        Directory.CreateDirectory(directory);
+        var held = new FileStream(Path.Combine(directory, "held.txt"), FileMode.Create, FileAccess.Write, FileShare.None);
+        // A dedicated thread, so a starved thread pool under the full suite cannot outlast the retries.
+        var releaser = new Thread(() =>
+        {
+            Thread.Sleep(150);
+            held.Dispose();
+        });
+        releaser.Start();
+
+        GitTestEnvironment.DeleteDirectory(directory);
+        releaser.Join();
+
+        Assert.False(Directory.Exists(directory));
+    }
 }
