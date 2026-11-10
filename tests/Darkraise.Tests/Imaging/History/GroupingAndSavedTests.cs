@@ -466,6 +466,75 @@ public sealed class GroupingAndSavedTests
         Assert.Null(doc.History.SavedEntryId);
     }
 
+    // The file on disk holds the saved entry's state. Once that entry is truncated away, no history
+    // position equals the file any more, the as-opened state included.
+    [Fact]
+    public async Task IsDirty_SavedEntryTruncated_StaysDirtyAtTheAsOpenedState()
+    {
+        await using var e = NewEngine();
+        var doc = await DocAsync(e);
+        await doc.ExecuteAsync(new FillTileCommand(new TileIndex(0, 0), 1), ct: Ct);
+        doc.History.MarkSaved();
+
+        await doc.History.UndoAsync(Ct);
+        await doc.ExecuteAsync(new FillTileCommand(new TileIndex(1, 0), 2), ct: Ct); // truncates the saved entry
+        await doc.History.UndoAsync(Ct);
+
+        Assert.False(doc.History.CanUndo);
+        Assert.True(doc.History.IsDirty);
+        Assert.Null(doc.History.SavedEntryId);
+    }
+
+    [Fact]
+    public async Task IsDirty_SavedEntryTrimmedIntoFloor_ReadsCleanThere_UntilTheFloorMovesOn()
+    {
+        await using var e = NewEngine();
+        var doc = await DocAsync(e);
+        doc.History.Capacity = 2;
+        await doc.ExecuteAsync(new FillTileCommand(new TileIndex(0, 0), 1), ct: Ct);
+        doc.History.MarkSaved();
+        await doc.ExecuteAsync(new FillTileCommand(new TileIndex(1, 0), 2), ct: Ct);
+        await doc.ExecuteAsync(new FillTileCommand(new TileIndex(0, 1), 3), ct: Ct); // trims the saved entry
+
+        await doc.History.UndoAsync(Ct);
+        await doc.History.UndoAsync(Ct);
+        Assert.False(doc.History.CanUndo);
+        Assert.False(doc.History.IsDirty); // the floor is exactly the saved state
+
+        await doc.History.RedoAsync(Ct);
+        await doc.History.RedoAsync(Ct);
+        await doc.ExecuteAsync(new FillTileCommand(new TileIndex(1, 1), 4), ct: Ct); // the floor moves past it
+        await doc.History.UndoAsync(Ct);
+        await doc.History.UndoAsync(Ct);
+        Assert.False(doc.History.CanUndo);
+        Assert.True(doc.History.IsDirty);
+    }
+
+    [Fact]
+    public async Task MarkSaved_AtATrimmedFloor_ReadsCleanThere_ForBothOverloads()
+    {
+        await using var e = NewEngine();
+        var doc = await DocAsync(e);
+        doc.History.Capacity = 2;
+        for (int i = 0; i < 3; i++)
+            await doc.ExecuteAsync(new FillTileCommand(new TileIndex(i % 2, i / 2), (byte)(i + 1)), ct: Ct);
+        await doc.History.UndoAsync(Ct);
+        await doc.History.UndoAsync(Ct);
+        var floor = doc.CurrentRevision;
+        Assert.True(doc.History.IsDirty);
+
+        doc.History.MarkSaved();
+        Assert.False(doc.History.IsDirty);
+        await doc.History.RedoAsync(Ct);
+        Assert.True(doc.History.IsDirty);
+
+        doc.History.MarkSaved(); // marker moves to the entry
+        doc.History.MarkSaved(floor); // a background save that serialized the floor revision
+        Assert.True(doc.History.IsDirty);
+        await doc.History.UndoAsync(Ct);
+        Assert.False(doc.History.IsDirty);
+    }
+
     [Fact]
     public async Task MarkSaved_RaisesChanged()
     {
