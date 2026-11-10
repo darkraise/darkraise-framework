@@ -93,18 +93,19 @@ public sealed class GitTestEnvironmentTests
         using var environment = new GitTestEnvironment();
         var directory = Path.Combine(environment.Root, "held");
         Directory.CreateDirectory(directory);
-        var held = new FileStream(Path.Combine(directory, "held.txt"), FileMode.Create, FileAccess.Write, FileShare.None);
-        // A dedicated thread, so a starved thread pool under the full suite cannot outlast the retries.
-        var releaser = new Thread(() =>
-        {
-            Thread.Sleep(150);
-            held.Dispose();
-        });
-        releaser.Start();
+        using var held = new FileStream(Path.Combine(directory, "held.txt"), FileMode.Create, FileAccess.Write, FileShare.None);
+        var failedAttempts = 0;
 
-        GitTestEnvironment.DeleteDirectory(directory);
-        releaser.Join();
+        GitTestEnvironment.DeleteDirectory(
+            directory,
+            afterFailedAttempt: () =>
+            {
+                failedAttempts++;
+                held.Dispose();
+            }
+        );
 
+        Assert.True(failedAttempts >= 1, "The first attempt deleted a directory holding an open file.");
         Assert.False(Directory.Exists(directory));
     }
 }

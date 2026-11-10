@@ -88,7 +88,9 @@ internal sealed class GitTestEnvironment : IDisposable
 
     public void Dispose() => DeleteDirectory(Root);
 
-    internal static void DeleteDirectory(string path)
+    internal static void DeleteDirectory(string path) => DeleteDirectory(path, afterFailedAttempt: null);
+
+    internal static void DeleteDirectory(string path, Action? afterFailedAttempt)
     {
         const int attempts = 5;
         for (var attempt = 1; Directory.Exists(path); attempt++)
@@ -103,6 +105,7 @@ internal sealed class GitTestEnvironment : IDisposable
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < attempts)
             {
                 // A gpg-agent or a scanner may still hold a file or a socket for a moment after its test ends.
+                afterFailedAttempt?.Invoke();
                 Thread.Sleep(100);
             }
         }
