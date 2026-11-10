@@ -88,14 +88,38 @@ internal sealed class GitTestEnvironment : IDisposable
 
     public void Dispose() => DeleteDirectory(Root);
 
-    internal static void DeleteDirectory(string path)
-    {
-        if (!Directory.Exists(path))
-            return;
+    internal static void DeleteDirectory(string path) => DeleteDirectory(path, afterFailedAttempt: null);
 
-        // git writes object files read-only, and Directory.Delete refuses read-only files.
-        foreach (var file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
-            File.SetAttributes(file, FileAttributes.Normal);
-        Directory.Delete(path, recursive: true);
+    internal static void DeleteDirectory(string path, Action? afterFailedAttempt)
+    {
+        const int attempts = 5;
+        for (var attempt = 1; Directory.Exists(path); attempt++)
+        {
+            try
+            {
+                // git writes object files read-only, and Directory.Delete refuses read-only files.
+                ClearAttributes(Directory.GetFiles(path, "*", SearchOption.AllDirectories));
+                Directory.Delete(path, recursive: true);
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < attempts)
+            {
+                // A gpg-agent or a scanner may still hold a file or a socket for a moment after its test ends.
+                afterFailedAttempt?.Invoke();
+                Thread.Sleep(100);
+            }
+        }
+    }
+
+    internal static void ClearAttributes(IEnumerable<string> files)
+    {
+        foreach (var file in files)
+        {
+            try
+            {
+                File.SetAttributes(file, FileAttributes.Normal);
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { }
+        }
     }
 }

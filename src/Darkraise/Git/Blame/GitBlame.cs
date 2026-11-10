@@ -24,6 +24,9 @@ public static class GitBlame
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(path);
         ArgumentNullException.ThrowIfNull(revision);
+        // blame takes options after the revision too, so "-L1,1" would be read as a line range, not a revision.
+        if (revision.StartsWith('-'))
+            throw new ArgumentException("A revision must not start with '-'.", nameof(revision));
 
         var result = await runner
             .RunAsync(
@@ -111,7 +114,7 @@ internal static class BlamePorcelainParser
                     current.Email = value.Trim('<', '>');
                     break;
                 case "author-time":
-                    current.Time = long.Parse(value, NumberStyles.None, CultureInfo.InvariantCulture);
+                    current.Time = ParseTime(value);
                     break;
                 case "author-tz":
                     current.Offset = ParseOffset(value);
@@ -128,11 +131,7 @@ internal static class BlamePorcelainParser
         {
             var (lineNumber, sha, start, length) = pending[i];
             var fields = commits[sha];
-            var author = new GitSignature(
-                fields.Author,
-                fields.Email,
-                DateTimeOffset.FromUnixTimeSeconds(fields.Time).ToOffset(fields.Offset)
-            );
+            var author = new GitSignature(fields.Author, fields.Email, AuthorDate(fields));
             lines[i] = new BlameLine(lineNumber, sha, author, fields.Summary, encoding.GetString(output.Slice(start, length)));
         }
         return lines;
@@ -152,6 +151,32 @@ internal static class BlamePorcelainParser
         return true;
     }
 
+    private static long ParseTime(string value)
+    {
+        try
+        {
+            return long.Parse(value, NumberStyles.None, CultureInfo.InvariantCulture);
+        }
+        catch (OverflowException exception)
+        {
+            throw new InvalidDataException($"Unusable blame author time: {value}", exception);
+        }
+    }
+
+    // The time and the zone arrive on separate lines, so the date is only checked once both are known.
+    private static DateTimeOffset AuthorDate(CommitFields fields)
+    {
+        try
+        {
+            return DateTimeOffset.FromUnixTimeSeconds(fields.Time).ToOffset(fields.Offset);
+        }
+        catch (ArgumentOutOfRangeException exception)
+        {
+            throw new InvalidDataException($"Unusable blame author time: {fields.Time}", exception);
+        }
+    }
+
+    // DateTimeOffset holds offsets up to 14 hours either way; a zone beyond that reads as no offset, like a malformed one.
     private static TimeSpan ParseOffset(string value)
     {
         if (value.Length != 5 || (value[0] != '+' && value[0] != '-'))
@@ -159,6 +184,8 @@ internal static class BlamePorcelainParser
         var hours = int.Parse(value.AsSpan(1, 2), NumberStyles.None, CultureInfo.InvariantCulture);
         var minutes = int.Parse(value.AsSpan(3, 2), NumberStyles.None, CultureInfo.InvariantCulture);
         var offset = new TimeSpan(hours, minutes, 0);
+        if (offset > TimeSpan.FromHours(14))
+            return TimeSpan.Zero;
         return value[0] == '-' ? -offset : offset;
     }
 }

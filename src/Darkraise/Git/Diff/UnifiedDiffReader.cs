@@ -301,8 +301,12 @@ internal sealed class UnifiedDiffReader
                 }
             }
 
-            file.LineCount++;
-            file.CheckLimits(options);
+            // The marker only describes the line before it, so it is not counted as a line of its own.
+            if (kind != DiffLineKind.NoNewlineMarker)
+            {
+                file.LineCount++;
+                file.CheckLimits(options);
+            }
             if (!file.IsTruncated)
                 Lines.Add(new RawLine(kind, oldLine, newLine, file.Keep(text), text.Length));
             return true;

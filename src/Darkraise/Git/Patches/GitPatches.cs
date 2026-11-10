@@ -38,7 +38,7 @@ public static class GitPatches
 
         // With one revision format-patch means "everything since it", hence --max-count; --no-walk=unsorted writes
         // the revisions in the reverse of the order they were read, hence the reversed input.
-        var commits = shas.Distinct(StringComparer.Ordinal).ToArray();
+        var commits = shas.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         var input = new StringBuilder();
         for (var i = commits.Length - 1; i >= 0; i--)
             input.Append(commits[i]).Append('\n');

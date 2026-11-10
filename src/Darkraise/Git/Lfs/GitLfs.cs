@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Unicode;
 
@@ -46,7 +47,7 @@ public static partial class GitLfs
             }
             else if (key == "size")
             {
-                if (!value.All(char.IsAsciiDigit))
+                if (!long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out _))
                     return false;
                 hasSize = true;
             }
@@ -73,7 +74,16 @@ public static partial class GitLfs
     }
 
     internal static bool IsLfsHook(string hook) =>
-        hook.Contains("git lfs", StringComparison.Ordinal) || hook.Contains("git-lfs", StringComparison.Ordinal);
+        hook.Split('\n')
+            .Select(line => line.Trim())
+            .Any(line =>
+                line.Length > 0
+                && line[0] != '#'
+                && (
+                    line.Contains("git lfs pre-push", StringComparison.Ordinal)
+                    || line.Contains("git-lfs pre-push", StringComparison.Ordinal)
+                )
+            );
 
     internal static bool IsLfsVersion(string output) => output.StartsWith("git-lfs/", StringComparison.Ordinal);
 

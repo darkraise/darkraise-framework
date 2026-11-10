@@ -96,6 +96,21 @@ public sealed class ObjectDirectoriesTests : IDisposable
     }
 
     [Fact]
+    public async Task Alternates_differing_only_in_case_both_resolve_on_a_case_sensitive_volume()
+    {
+        if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS())
+            Assert.Skip("This volume does not tell paths apart by case.");
+        var main = await _environment.InitRepositoryAsync("main");
+        var lower = _environment.CreateDirectory("store/objects");
+        var upper = _environment.CreateDirectory("STORE/objects");
+        await File.WriteAllTextAsync(Path.Combine(main, ".git", "objects", "info", "alternates"), $"{lower}\n{upper}\n");
+
+        var directories = ObjectDirectories.Resolve(Path.Combine(main, ".git", "objects"));
+
+        Assert.Equal(3, directories.Count);
+    }
+
+    [Fact]
     public async Task Comments_blank_lines_missing_stores_and_quoted_paths_follow_git()
     {
         var main = await _environment.InitRepositoryAsync("main.git", "--bare");

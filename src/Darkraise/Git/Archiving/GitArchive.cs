@@ -67,7 +67,7 @@ public static class GitArchive
                 {
                     File.Delete(temporary);
                 }
-                catch (IOException)
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 {
                     // Still held by something else; the result already says what went wrong.
                 }

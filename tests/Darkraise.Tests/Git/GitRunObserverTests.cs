@@ -84,6 +84,26 @@ public sealed class GitRunObserverTests : IDisposable
     }
 
     [Fact]
+    public async Task The_preview_does_not_end_inside_a_multi_byte_character()
+    {
+        var observer = new RecordingObserver();
+        var repository = await _environment.InitRepositoryAsync("repo");
+        var content = new string('x', GitRunner.OutputPreviewBytes - 1) + "é tail";
+        var file = Path.Combine(repository, "f.txt");
+        await File.WriteAllTextAsync(file, content, new UTF8Encoding(false));
+        var write = await Runner(observer)
+            .RunAsync(new GitInvocation(repository, ["hash-object", "-w", "f.txt"]) { IsRead = false });
+        observer.Completed.Clear();
+
+        await Runner(observer).RunAsync(new GitInvocation(repository, ["cat-file", "blob", write.OutputText.Trim()]));
+
+        var preview = Assert.Single(observer.Completed).StandardOutputPreview;
+        Assert.NotNull(preview);
+        Assert.DoesNotContain('\uFFFD', preview);
+        Assert.Equal(new string('x', GitRunner.OutputPreviewBytes - 1), preview);
+    }
+
+    [Fact]
     public async Task A_failing_run_reports_its_exit_code_and_full_error()
     {
         var repository = await RepositoryAsync();

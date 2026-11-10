@@ -118,5 +118,17 @@ public sealed class BranchListingTests : IDisposable
         );
     }
 
+    [Fact]
+    public void A_worktree_path_holding_a_newline_does_not_split_the_record()
+    {
+        const string Sha = "0123456789012345678901234567890123456789";
+        var output = $"refs/heads/main\0{Sha}\0*\0\0\0C:/work\ntree\0\0\n" + $"refs/heads/topic\0{Sha}\0 \0\0\0\0\0\n";
+
+        var branches = GitListing.ParseBranches(output);
+
+        Assert.Equal(new[] { "main", "topic" }, branches.Select(branch => branch.Name));
+        Assert.EndsWith("work\ntree", branches[0].WorktreePath);
+    }
+
     public void Dispose() => _environment.Dispose();
 }

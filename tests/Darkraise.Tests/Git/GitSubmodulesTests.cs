@@ -48,7 +48,7 @@ public sealed class GitSubmodulesTests : IDisposable
         return result.Layout;
     }
 
-    private static string FileUrl(string path) => "file:///" + path.Replace('\\', '/');
+    private static string FileUrl(string path) => new Uri(path).AbsoluteUri;
 
     // super records lib at libs/lib through a file:// URL (so clones report progress), and lib records inner at
     // nested; clone is a fresh clone of super with no submodule initialized.

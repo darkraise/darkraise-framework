@@ -6,6 +6,7 @@
 #   tools/test.sh                                  core, then win32ui
 #   tools/test.sh --project all                    core, win32ui, editor (or a comma list of them)
 #   tools/test.sh --project win32ui NodeGraph      only tests whose fully qualified name contains NodeGraph
+#   tools/test.sh 'GitOperationIdTests|GitRunObserverTests'   alternatives split on |, each may start with FullyQualifiedName~
 #   tools/test.sh --exclude-trait Category=Timing  leave out the tests carrying that trait (repeatable)
 #   tools/test.sh --project editor --shard Darkraise.Imaging.Editor.Tests.Panels   one namespace (exact; repeatable)
 #   tools/test.sh -c Release --no-build            one configuration for every selected suite; skip the build
@@ -17,7 +18,9 @@
 # core and win32ui run whole, in Debug, so Debug-only facts keep running; editor runs in Release, one process per
 # namespace. The imaging corpus tests (Category=Corpus) read Git LFS fixtures and fail on a checkout without them:
 # --exclude-trait Category=Corpus leaves them out.
-# Exit: 0 when every selected suite passed, 1 otherwise, 2 for bad arguments.
+# A suite in which the filter matched nothing prints "<suite>: no match", never "passed".
+# Exit: 0 when a suite ran a test and every suite that ran passed, 1 otherwise (none ran a test included),
+# 2 for bad arguments.
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
@@ -36,7 +39,7 @@ while [ $# -gt 0 ]; do
     --junit) needs_value "$@"; JUNIT_DIR="$2"; shift 2 ;;
     --no-build) NOBUILD=1; shift ;;
     --raw) RAW=1; shift ;;
-    -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,23p' "$0"; exit 0 ;;
     -*) bad_arguments "unknown option '$1'" ;;
     *) [ -z "$TEXT" ] || bad_arguments "one filter text at most: '$TEXT' and '$1'"; TEXT="$1"; shift ;;
   esac
@@ -66,7 +69,16 @@ done
 escape_filter() { printf '%s' "$1" | sed -E 's/[\\()&|=!~]/\\&/g'; }
 SIMPLE=(); EXPRESSION=""
 if [ -n "$TEXT" ]; then
-  EXPRESSION="FullyQualifiedName~$(escape_filter "$TEXT")"
+  # Not read -a: it drops a trailing empty field, and "A|" must be refused.
+  rest=$TEXT; ALTS=()
+  while :; do
+    alt=${rest%%|*}; alt=${alt#FullyQualifiedName~}
+    [ -n "$alt" ] || bad_arguments "an empty alternative in the filter text '$TEXT'"
+    ALTS+=("FullyQualifiedName~$(escape_filter "$alt")")
+    case "$rest" in *"|"*) rest=${rest#*|} ;; *) break ;; esac
+  done
+  EXPRESSION=$(IFS='|'; printf '%s' "${ALTS[*]}")
+  [ ${#ALTS[@]} -gt 1 ] && EXPRESSION="($EXPRESSION)"
   for trait in ${EXCLUDES[@]+"${EXCLUDES[@]}"}; do
     EXPRESSION+="&$(escape_filter "${trait%%=*}")!=$(escape_filter "${trait#*=}")"
   done
@@ -136,7 +148,7 @@ run_process() {
 
 # A suite that ran no test: fine when filter text was given (it matched nothing here), a failure otherwise.
 no_tests() {
-  if [ -n "$TEXT" ]; then echo "$1: the filter matched nothing in this suite"; return 0; fi
+  if [ -n "$TEXT" ]; then echo "$1: no match"; return 0; fi
   echo "$1: no tests ran"; return 1
 }
 
@@ -144,7 +156,7 @@ run_whole() {
   local suite=$1 exe=$2
   build_filter "" "" || return 1
   run_process "$suite" "$suite.trx" "$exe" ${FILTER_ARGS[@]+"${FILTER_ARGS[@]}"}
-  case $? in 0) return 0 ;; 8) no_tests "$suite" ;; *) return 1 ;; esac
+  case $? in 0) return 0 ;; 8) NO_MATCH=1; no_tests "$suite" ;; *) return 1 ;; esac
 }
 
 run_sharded() {
@@ -156,7 +168,7 @@ run_sharded() {
   printf '%s\n' "$listing" >>"$LOG"
   listed=$(printf '%s\n' "$listing" | sed -nE 's/^Test discovery summary: found ([0-9]+) test.*/\1/p' | tail -1)
   if [ -z "$listed" ]; then echo "$suite: the listing reports no test count (see the log)"; return 1; fi
-  if [ "$listed" -eq 0 ]; then no_tests "$suite"; return; fi
+  if [ "$listed" -eq 0 ]; then NO_MATCH=1; no_tests "$suite"; return; fi
 
   # A listed test reads "<namespace>.<class>.<method>", then its arguments when it is a theory row.
   while IFS=$'\t' read -r ns class; do
@@ -191,6 +203,7 @@ run_sharded() {
     fi
   done
   echo "$suite: $sum tests in ${#selected[@]} shards"
+  [ "$sum" -eq 0 ] && NO_MATCH=1
   return $rc
 }
 
@@ -210,7 +223,7 @@ START=$(date +%s)
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
-OVERALL=0
+OVERALL=0; ANY_RAN=""
 [ -n "$TRX_DIR" ] && { mkdir -p "$TRX_DIR"; TRX_DIR=$(winpath "$(cd "$TRX_DIR" && pwd)"); }
 [ -n "$JUNIT_DIR" ] && { mkdir -p "$JUNIT_DIR"; JUNIT_DIR=$(winpath "$(cd "$JUNIT_DIR" && pwd)"); }
 
@@ -218,6 +231,7 @@ for suite in "${SUITES[@]}"; do
   suite_info "$suite"
   config=${CONFIG:-$SUITE_CONFIG}
   exe="$ROOT/tests/$SUITE_ASM/bin/$config/$SUITE_TFM/$SUITE_ASM.exe"
+  NO_MATCH=0
   LOG="$RUN_DIR/test-$suite-$(date +%Y%m%d-%H%M%S).log"
   echo "=== $suite: $SUITE_ASM ($config, $SUITE_MODE, timeout ${TIMEOUT}s per process, log: $(winpath "$LOG"))"
 
@@ -231,8 +245,10 @@ for suite in "${SUITES[@]}"; do
   if [ ! -x "$exe" ]; then echo "$suite: test executable not found: $(winpath "$exe")"; OVERALL=1; continue; fi
 
   if [ "$SUITE_MODE" = sharded ]; then run_sharded "$suite" "$exe"; else run_whole "$suite" "$exe"; fi
-  if [ $? -eq 0 ]; then echo "$suite: passed"; else echo "$suite: FAILED"; OVERALL=1; fi
+  if [ $? -ne 0 ]; then echo "$suite: FAILED"; OVERALL=1
+  elif [ "$NO_MATCH" -eq 0 ]; then echo "$suite: passed"; ANY_RAN=1; fi
 done
+if [ $OVERALL -eq 0 ] && [ -z "$ANY_RAN" ]; then echo "no test matched in any suite"; OVERALL=1; fi
 
 echo "exit $OVERALL"
 exit $OVERALL

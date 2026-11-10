@@ -91,17 +91,28 @@ public sealed partial class CrawlClientTests
             .Add("https://isach.info/robots.txt", 200, "text/plain", "User-agent: *\nAllow: /\nCrawl-delay: 0.1")
             .Add("https://isach.info/search/story_result.php?search=first", 200, "text/html", "<html>first</html>")
             .Add("https://isach.info/search/story_result.php?search=second", 200, "text/html", "<html>second</html>");
-        var client = new CrawlClient(transport, TimeProvider.System);
+        var clock = new ManualClock();
+        var client = new CrawlClient(transport, clock);
         var policy = Policy();
+        using var safety = new CancellationTokenSource(TimeSpan.FromSeconds(30));
 
-        await client.FetchAsync(SearchRequest("first"), policy);
-        var elapsed = Stopwatch.StartNew();
-        await client.FetchAsync(SearchRequest("second"), policy);
+        // The first fetch waits the robots delay too, after reading robots.txt, so it needs the clock moved.
+        await AdvanceUntilAsync(client.FetchAsync(SearchRequest("first"), policy, safety.Token));
+        var second = client.FetchAsync(SearchRequest("second"), policy, safety.Token);
+        clock.Advance(TimeSpan.FromMilliseconds(50));
 
-        Assert.True(
-            elapsed.Elapsed >= TimeSpan.FromMilliseconds(85),
-            $"The second request was delayed only {elapsed.Elapsed.TotalMilliseconds:N0} ms."
-        );
+        Assert.False(second.IsCompleted, "The second request ran before the robots delay had passed.");
+        await AdvanceUntilAsync(second);
+
+        async Task AdvanceUntilAsync(Task fetch)
+        {
+            while (!fetch.IsCompleted && !safety.IsCancellationRequested)
+            {
+                clock.Advance(TimeSpan.FromMilliseconds(1));
+                await Task.Delay(1);
+            }
+            await fetch;
+        }
     }
 
     [Fact]

@@ -307,9 +307,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   click or Enter. The Win32UI Demo shows it under LogView.
 - `NodeGraph.ConnectionDropped`: a drag-to-connect from a source handle released on empty canvas (past the drag
   threshold, over no visible node) reports the source node, its handle and the drop point in graph space.
-
-### Changed
-
 - `Darkraise.Win32UI` automation: `TemplateCache.Get` decodes a template outside the cache's lock, so a call for one
   file no longer waits while another file decodes; callers asking for the same version of one file still share one
   decode. An image whose decode was under way when `TemplateCache.Clear` ran is returned to its callers but not cached.

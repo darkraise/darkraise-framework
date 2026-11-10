@@ -165,6 +165,10 @@ public sealed class GitErrorClassifierTests
                 "fatal: 'C:/work/nope.git' does not appear to be a git repository\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.\n",
                 GitErrorKind.Unknown
             },
+            // Not from the probes: OpenSSH's own password-failure texts, and a remote message that only shares wording.
+            { "push", 128, "", "user@host: Permission denied (password).", GitErrorKind.AuthenticationFailed },
+            { "push", 128, "", "Permission denied, please try again.", GitErrorKind.AuthenticationFailed },
+            { "push", 1, "", "remote: Service busy, please try again later", GitErrorKind.Unknown },
         };
 
     [Theory]

@@ -8,13 +8,16 @@ internal static class ObjectDirectories
     // git ignores an alternates file read deeper than this (probe: six nested levels resolve, a seventh does not).
     internal const int MaxAlternateDepth = 5;
 
+    private static StringComparer PathComparer =>
+        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
     public static IReadOnlyList<string> Resolve(string objectsDirectory)
     {
         ArgumentNullException.ThrowIfNull(objectsDirectory);
 
         var primary = Normalize(objectsDirectory);
         var directories = new List<string> { primary };
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { primary };
+        var seen = new HashSet<string>(PathComparer) { primary };
         Visit(primary, depth: 0, directories, seen);
         return directories;
     }

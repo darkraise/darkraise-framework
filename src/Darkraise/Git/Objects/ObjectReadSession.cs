@@ -11,6 +11,8 @@ public sealed class ObjectReadSession : IDisposable
 
     // Without a .rev file, the first entry end sorts every offset of the pack (8 bytes each, kept for the database's
     // life). Above this many objects that costs the first screen more than run reads save, so each object is read alone.
+    // Reading the .rev file costs the first screen too, so a first batch over the limit reads each object alone whether
+    // or not one exists, and only later batches load it.
     internal const int DefaultSortedOffsetsLimit = 1_000_000;
 
     internal int SortedOffsetsLimit { get; set; } = DefaultSortedOffsetsLimit;
@@ -110,6 +112,7 @@ public sealed class ObjectReadSession : IDisposable
         var located = new List<Located>(shas.Count);
         var unlocated = new List<int>();
         var ordinals = new Dictionary<PackFile, int>();
+        HashSet<PackFile>? declined = null;
         for (var i = 0; i < shas.Count; i++)
         {
             ids[i] = ObjectId.Parse(shas[i]);
@@ -120,14 +123,20 @@ public sealed class ObjectReadSession : IDisposable
             }
             ordinals.TryAdd(pack, ordinals.Count);
             // An offset the pack's own index does not list cannot be bounded, so it is read alone (End -1), and so is
-            // every object of a pack too large to sort without a .rev file.
+            // every object of a pack too large to sort: in the first batch over it whether or not a .rev file exists,
+            // and in later batches when none does.
             var index = pack.Index;
-            var end =
-                (index.HasReverseIndex || index.Count <= SortedOffsetsLimit)
-                && index.TryGetEntryEnd(offset, pack.DataEnd, out var entryEnd)
-                    ? entryEnd
-                    : -1;
+            var requested = index.ReverseIndexRequested;
+            var bounded = index.Count <= SortedOffsetsLimit || (requested && index.HasReverseIndex);
+            if (!bounded && !requested)
+                (declined ??= []).Add(pack);
+            var end = bounded && index.TryGetEntryEnd(offset, pack.DataEnd, out var entryEnd) ? entryEnd : -1;
             located.Add(new Located(i, pack, offset, end));
+        }
+        if (declined is not null)
+        {
+            foreach (var pack in declined)
+                pack.Index.RequestReverseIndex();
         }
         located.Sort((x, y) => x.Pack == y.Pack ? x.Offset.CompareTo(y.Offset) : ordinals[x.Pack].CompareTo(ordinals[y.Pack]));
 
@@ -221,14 +230,29 @@ public sealed class ObjectReadSession : IDisposable
         return (type, data);
     }
 
-    private (GitObjectType Type, byte[] Data) ReadReferenceBase(PackFile pack, byte[] baseId)
+    private (GitObjectType Type, byte[] Data) ReadReferenceBase(PackFile pack, byte[] baseId) =>
+        TryLocateReferenceBase(pack, baseId, out var basePack, out var baseOffset, out var loose)
+            ? ReadPacked(basePack, baseOffset, isBase: true)
+            : (loose.Type, loose.Content.ToArray());
+
+    // False when no pack holds the base, which is then read loose; a base found in neither is missing.
+    private bool TryLocateReferenceBase(
+        PackFile pack,
+        byte[] baseId,
+        [NotNullWhen(true)] out PackFile? basePack,
+        out long baseOffset,
+        [NotNullWhen(false)] out GitObject? loose
+    )
     {
-        if (TryLocate(baseId, out var basePack, out var baseOffset))
-            return ReadPacked(basePack, baseOffset, isBase: true);
-        var loose =
+        if (TryLocate(baseId, out basePack, out baseOffset))
+        {
+            loose = null;
+            return true;
+        }
+        loose =
             ReadLoose(baseId)
             ?? throw new InvalidDataException($"Delta base {ObjectId.ToHex(baseId)} for '{pack.PackPath}' is missing.");
-        return (loose.Type, loose.Content.ToArray());
+        return false;
     }
 
     private GitObject Verified(byte[] id, GitObjectType type, byte[] data)
@@ -326,13 +350,8 @@ public sealed class ObjectReadSession : IDisposable
             {
                 currentOffset = header.BaseOffset;
             }
-            else if (!TryLocate(header.BaseId, out currentPack, out currentOffset))
+            else if (!TryLocateReferenceBase(pack, header.BaseId!, out currentPack, out currentOffset, out var loose))
             {
-                var loose =
-                    ReadLoose(header.BaseId!)
-                    ?? throw new InvalidDataException(
-                        $"Delta base {ObjectId.ToHex(header.BaseId)} for '{pack.PackPath}' is missing."
-                    );
                 type = loose.Type;
                 data = loose.Content.ToArray();
                 break;
