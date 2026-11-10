@@ -15,13 +15,19 @@ public sealed class RestClient : IRestClient
     private readonly HttpClient _httpClient;
     private readonly JsonContentSerializer _serializer;
     private readonly RetryPolicy? _retryPolicy;
+    private readonly TimeProvider _timeProvider;
     private bool _disposed;
 
     public RestClientOptions Options { get; }
     public MiddlewarePipeline Middleware { get; } = new();
 
     public RestClient(RestClientOptions? options = null)
+        : this(options, TimeProvider.System) { }
+
+    // Drives the request deadline and the per-read body timeout; HttpClient.Timeout stays on the real clock.
+    internal RestClient(RestClientOptions? options, TimeProvider timeProvider)
     {
+        _timeProvider = timeProvider;
         Options = options ?? new RestClientOptions();
 
         var handler = new HttpClientHandler();
@@ -199,7 +205,10 @@ public sealed class RestClient : IRestClient
                 deadline.CancelAfter(Timeout.InfiniteTimeSpan);
                 readTimeout = _httpClient.Timeout;
             }
-            var response = new RestStreamResponse(httpResponse, new DeadlineReadStream(content, deadline, readTimeout));
+            var response = new RestStreamResponse(
+                httpResponse,
+                new DeadlineReadStream(content, deadline, readTimeout, _timeProvider)
+            );
             httpResponse = null;
             deadline = null;
             return response;
@@ -259,7 +268,7 @@ public sealed class RestClient : IRestClient
             && (timeout == Timeout.InfiniteTimeSpan || requested < timeout)
         )
             timeout = requested;
-        var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var deadline = LinkedDeadlineSource.Create(_timeProvider, cancellationToken);
         deadline.CancelAfter(timeout);
         return deadline;
     }
