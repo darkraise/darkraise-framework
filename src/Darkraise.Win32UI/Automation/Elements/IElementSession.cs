@@ -2,7 +2,7 @@ using Darkraise.Win32UI.Automation.Types;
 
 namespace Darkraise.Win32UI.Automation.Elements;
 
-/// <summary>Names one element a session holds; meaningless to other sessions and after the session's thread is replaced.</summary>
+/// <summary>Names one element a session holds; meaningless to other sessions and after its thread is replaced.</summary>
 public readonly record struct ElementHandle(long Id, long Generation);
 
 public enum ElementLookupStatus
