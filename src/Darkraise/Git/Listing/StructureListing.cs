@@ -1,5 +1,7 @@
+using System.Text;
 using Darkraise.Git.Execution;
 using Darkraise.Git.Layout;
+using Darkraise.Git.Staging;
 
 namespace Darkraise.Git.Listing;
 
@@ -56,8 +58,41 @@ public static partial class GitListing
         if (declared.Count == 0)
             return [];
 
-        var status = await ReadTextAsync(runner, layout, ["submodule", "status"], cancellationToken).ConfigureAwait(false);
-        return ParseSubmoduleStatus(status, declared);
+        // A gitlink with no .gitmodules entry makes "submodule status" fail, so only declared gitlinks are passed on.
+        var declaredPaths = declared.Select(module => module.Path).ToHashSet(StringComparer.Ordinal);
+        var gitlinks = new List<string>();
+        foreach (var pathspec in GitStaging.InlinePathspecs([.. declaredPaths]))
+        {
+            var staged = await ReadTextAsync(runner, layout, ["ls-files", "-z", "--stage", .. pathspec], cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var path in ParseGitlinkPaths(staged))
+            {
+                if (declaredPaths.Contains(path) && !gitlinks.Contains(path))
+                    gitlinks.Add(path);
+            }
+        }
+        if (gitlinks.Count == 0)
+            return [];
+
+        var status = new StringBuilder();
+        foreach (var pathspec in GitStaging.InlinePathspecs(gitlinks))
+        {
+            status.Append(
+                await ReadTextAsync(runner, layout, ["submodule", "status", .. pathspec], cancellationToken).ConfigureAwait(false)
+            );
+        }
+        return ParseSubmoduleStatus(status.ToString(), declared);
+    }
+
+    // "ls-files -z --stage" prints "<mode> <object> <stage>\t<path>\0"; mode 160000 marks a gitlink.
+    private static IEnumerable<string> ParseGitlinkPaths(string output)
+    {
+        foreach (var entry in output.Split('\0', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var tab = entry.IndexOf('\t');
+            if (tab > 0 && entry.StartsWith("160000 ", StringComparison.Ordinal))
+                yield return entry[(tab + 1)..];
+        }
     }
 
     public static async Task<IReadOnlyList<WorktreeInfo>> WorktreesAsync(
@@ -83,7 +118,7 @@ public static partial class GitListing
         var order = new List<string>();
         foreach (var entry in output.Split('\0', StringSplitOptions.RemoveEmptyEntries))
         {
-            var newline = entry.IndexOf('\n', StringComparison.Ordinal);
+            var newline = entry.IndexOf('\n');
             var key = newline < 0 ? entry : entry[..newline];
             var value = newline < 0 ? "" : entry[(newline + 1)..];
             var dot = key.LastIndexOf('.');
@@ -113,18 +148,21 @@ public static partial class GitListing
         var submodules = new List<SubmoduleInfo>();
         foreach (var line in output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
         {
-            var space = line.IndexOf(' ', 1);
-            if (line.Length < 2 || space < 0)
-                throw new FormatException($"Unexpected submodule status line: {line}");
-            var state = line[0] switch
+            var space = line.Length < 2 ? -1 : line.IndexOf(' ', 1);
+            SubmoduleState? state = line[0] switch
             {
                 ' ' => SubmoduleState.Current,
                 '-' => SubmoduleState.NotInitialized,
                 '+' => SubmoduleState.Modified,
                 'U' => SubmoduleState.Conflicted,
-                _ => throw new FormatException($"Unexpected submodule status line: {line}"),
+                _ => null,
             };
+            // Any other line is the tail of a path that held a newline.
+            if (state is null || space is not (41 or 65))
+                continue;
             var sha = line[1..space];
+            if (!sha.All(char.IsAsciiHexDigit))
+                continue;
             var rest = line[(space + 1)..];
 
             (string Name, string Path, string? Url)? match = null;
@@ -137,7 +175,7 @@ public static partial class GitListing
                     match = candidate;
             }
             if (match is { } found)
-                submodules.Add(new SubmoduleInfo(found.Path, found.Name, found.Url, sha, state));
+                submodules.Add(new SubmoduleInfo(found.Path, found.Name, found.Url, sha, state.Value));
         }
         return submodules;
     }
@@ -158,7 +196,7 @@ public static partial class GitListing
                 continue;
             }
 
-            var space = field.IndexOf(' ', StringComparison.Ordinal);
+            var space = field.IndexOf(' ');
             var key = space < 0 ? field : field[..space];
             var value = space < 0 ? "" : field[(space + 1)..];
             if (key == "worktree")
