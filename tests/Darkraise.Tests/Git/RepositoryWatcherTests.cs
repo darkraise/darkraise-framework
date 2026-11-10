@@ -450,6 +450,62 @@ public sealed class RepositoryWatcherTests : IDisposable
         using var accepted = new RepositoryWatcher(layout, new RepositoryWatcherOptions { Debounce = largest });
     }
 
+    [Fact]
+    public async Task A_second_concurrent_dispose_waits_for_a_running_report()
+    {
+        var repository = await RepositoryAsync();
+        var watcher = new RepositoryWatcher(await LayoutAsync(repository), Fast);
+        _watchers.Add(watcher);
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        watcher.Changed += (_, _) =>
+        {
+            entered.Set();
+            release.Wait(TimeSpan.FromSeconds(10));
+        };
+        watcher.Start();
+        watcher.NotifyForTest(Path.Combine(repository, "a.txt"));
+        Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
+
+        var first = Task.Run(watcher.Dispose);
+        await Task.Delay(50);
+        var second = Task.Run(watcher.Dispose);
+        await Task.Delay(200);
+
+        Assert.False(second.IsCompleted, "The second Dispose returned while a report was still running.");
+        release.Set();
+        await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public async Task A_root_that_cannot_be_recreated_is_covered_by_polling()
+    {
+        var repository = await RepositoryAsync();
+        var (watcher, events) = Start(
+            await LayoutAsync(repository),
+            new RepositoryWatcherOptions
+            {
+                Debounce = TimeSpan.FromMilliseconds(50),
+                PollingInterval = TimeSpan.FromMilliseconds(100),
+            }
+        );
+        var root = watcher.Roots[0];
+        watcher.FailRestartForTest(new IOException("no more watches"));
+
+        watcher.TerminalErrorForTest(root);
+        await events.WaitForAsync(RepositoryChangeKind.Full);
+        await _environment.GitAsync(repository, "branch", "polled");
+        var afterRefChange = await events.WaitForAsync(RepositoryChangeKind.Refs, TimeSpan.FromSeconds(10));
+
+        Assert.True(afterRefChange.HasFlag(RepositoryChangeKind.Refs), afterRefChange.ToString());
+
+        GitTestEnvironment.DeleteDirectory(repository);
+        // Reading is what counts events, so anything already reported has to be drained before the quiet period.
+        await events.CollectAsync(TimeSpan.FromSeconds(1));
+
+        Assert.Equal(RepositoryChangeKind.None, await events.CollectAsync(TimeSpan.FromMilliseconds(500)));
+    }
+
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
         var clock = Stopwatch.StartNew();

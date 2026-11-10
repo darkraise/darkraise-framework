@@ -216,9 +216,15 @@ internal static class RepositoryChangeClassifier
             relative = "";
             return true;
         }
-        if (path.Length > root.Length && path[root.Length] == '\\' && path.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+        // A drive or filesystem root keeps its separator through Normalize, so none follows it in the path.
+        var rootEndsInSeparator = root.EndsWith('\\');
+        if (
+            path.Length > root.Length
+            && (rootEndsInSeparator || path[root.Length] == '\\')
+            && path.StartsWith(root, StringComparison.OrdinalIgnoreCase)
+        )
         {
-            relative = path[(root.Length + 1)..].Replace('\\', '/');
+            relative = path[(rootEndsInSeparator ? root.Length : root.Length + 1)..].Replace('\\', '/');
             return true;
         }
         relative = "";

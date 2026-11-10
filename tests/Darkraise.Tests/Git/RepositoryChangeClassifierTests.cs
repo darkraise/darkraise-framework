@@ -218,4 +218,12 @@ public sealed class RepositoryChangeClassifierTests
             RepositoryChangeClassifier.Classify(Normal, @"C:\repo\.git\refs\sourced\backups\1")
         );
     }
+
+    [Fact]
+    public void A_repository_at_the_drive_root_classifies_its_work_tree()
+    {
+        var root = new RepositoryLayout(@"C:\", @"C:\.git", @"C:\.git", false, false, false, ObjectFormat.Sha1, RefStorage.Files);
+
+        Assert.Equal(RepositoryChangeKind.WorkingTree, RepositoryChangeClassifier.Classify(root, @"C:\a.txt"));
+    }
 }
