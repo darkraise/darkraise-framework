@@ -135,17 +135,36 @@ public class ModalMenuBarGuardTests
         var (window, _, _) = Wire();
         window.SetFrameSchedulerForTest(new FrameScheduler(window));
         var host = new Panel { IsVisualNode = true, OwnerWindow = window };
+        var shell = new FocusProbe { IsVisualNode = true };
+        host.Add(shell);
         var dialog = new ModalDialog { Dismissible = true };
         host.Add(dialog);
         dialog.IsOpen = true;
         host.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        shell.ArrangeOverride(new Rectangle(0, 0, 800, 600));
         ((IFrameTickable)dialog).OnFrameTick(10_000);
         Assert.Same(dialog, HitTestEngine.HitTest(host, 400, 300));
 
         dialog.IsOpen = false;
 
         Assert.True(window.HasModalOverlay);
-        Assert.NotSame(dialog, HitTestEngine.HitTest(host, 400, 300));
+        Assert.Same(shell, HitTestEngine.HitTest(host, 400, 300));
+    }
+
+    [Fact]
+    public void ADrawerDisposedWhileOpen_ReleasesTheModalQuery()
+    {
+        var (window, _, router) = Wire();
+        var drawer = new Drawer { OwnerWindow = window, IsVisualNode = true };
+        drawer.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        drawer.IsOpen = true;
+        Assert.True(window.HasModalOverlay);
+
+        window.Add(drawer);
+        window.Remove(drawer);
+        Assert.False(window.HasModalOverlay);
+        TapAlt(router);
+        Assert.True(router.IsMenuBarActive);
     }
 
     [Fact]
