@@ -390,6 +390,11 @@ public sealed class GitFlowTests : IDisposable
         );
 
         Assert.False(finished.Success);
+        Assert.StartsWith("The worktree at '", finished.Run.StandardError);
+        Assert.EndsWith(
+            "' is in the middle of a rebase of the branch 'develop'; finish or abort that rebase first.",
+            finished.Run.StandardError
+        );
         Assert.Equal(mainBefore, await GitAsync(repository, "rev-parse", "main"));
         Assert.Equal("", await GitAsync(repository, "tag", "-l", "v1.1"));
     }
@@ -418,6 +423,11 @@ public sealed class GitFlowTests : IDisposable
         );
 
         Assert.False(finished.Success);
+        Assert.StartsWith("The worktree at '", finished.Run.StandardError);
+        Assert.EndsWith(
+            "' is in the middle of a bisect started from the branch 'develop'; finish or abort that bisect first.",
+            finished.Run.StandardError
+        );
         Assert.Equal(mainBefore, await GitAsync(repository, "rev-parse", "main"));
     }
 

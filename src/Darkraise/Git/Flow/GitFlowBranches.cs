@@ -106,7 +106,15 @@ public static partial class GitFlow
         if (await CheckedOutElsewhereAsync(runner, layout, needed, cancellationToken).ConfigureAwait(false) is { } elsewhere)
         {
             return Refusal(
-                $"The branch '{elsewhere.Branch}' is checked out in the worktree at '{elsewhere.Path}'; switch that worktree to another branch first."
+                elsewhere.Operation switch
+                {
+                    OperationKind.Rebase =>
+                        $"The worktree at '{elsewhere.Path}' is in the middle of a rebase of the branch '{elsewhere.Branch}'; finish or abort that rebase first.",
+                    OperationKind.Bisect =>
+                        $"The worktree at '{elsewhere.Path}' is in the middle of a bisect started from the branch '{elsewhere.Branch}'; finish or abort that bisect first.",
+                    _ =>
+                        $"The branch '{elsewhere.Branch}' is checked out in the worktree at '{elsewhere.Path}'; switch that worktree to another branch first.",
+                }
             );
         }
         GitOperationResult? last = null;
@@ -217,8 +225,8 @@ public static partial class GitFlow
     }
 
     // The first of branches that a worktree other than this one has checked out, or is rebasing or bisecting from,
-    // with that worktree's path.
-    private static async Task<(string Branch, string Path)?> CheckedOutElsewhereAsync(
+    // with that worktree's path and the operation (None when the branch is simply checked out).
+    private static async Task<(string Branch, string Path, OperationKind Operation)?> CheckedOutElsewhereAsync(
         GitRunner runner,
         RepositoryLayout layout,
         IReadOnlyList<string> branches,
@@ -228,20 +236,20 @@ public static partial class GitFlow
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var current = Path.TrimEndingDirectorySeparator(Path.GetFullPath(layout.CommandDirectory));
         var worktrees = await GitListing.WorktreesAsync(runner, layout, cancellationToken).ConfigureAwait(false);
-        var others = new List<(WorktreeInfo Worktree, string? OperationBranch)>();
+        var others = new List<(WorktreeInfo Worktree, (OperationKind Kind, string Branch)? Operation)>();
         foreach (var worktree in worktrees)
         {
             if (!string.Equals(worktree.Path, current, comparison))
-                others.Add(
-                    (worktree, await OperationBranchAsync(runner, worktree.Path, cancellationToken).ConfigureAwait(false))
-                );
+                others.Add((worktree, await OperationAsync(runner, worktree.Path, cancellationToken).ConfigureAwait(false)));
         }
         foreach (var branch in branches)
         {
-            foreach (var (worktree, operationBranch) in others)
+            foreach (var (worktree, operation) in others)
             {
-                if (worktree.Branch == branch || operationBranch == branch)
-                    return (branch, worktree.Path);
+                if (worktree.Branch == branch)
+                    return (branch, worktree.Path, OperationKind.None);
+                if (operation?.Branch == branch)
+                    return (branch, worktree.Path, operation.Value.Kind);
             }
         }
         return null;
@@ -249,13 +257,19 @@ public static partial class GitFlow
 
     // A rebase or a bisect detaches the worktree's HEAD, yet git still refuses to check out or delete the branch it
     // started from. Null when the worktree cannot be opened, as when its directory is gone.
-    private static async Task<string?> OperationBranchAsync(GitRunner runner, string path, CancellationToken cancellationToken)
+    private static async Task<(OperationKind Kind, string Branch)?> OperationAsync(
+        GitRunner runner,
+        string path,
+        CancellationToken cancellationToken
+    )
     {
         var open = await RepositoryLocator.OpenAsync(runner, path, cancellationToken).ConfigureAwait(false);
         if (!open.Success)
             return null;
         var operation = OperationStateReader.Read(open.Layout);
-        return operation.Kind is OperationKind.Rebase or OperationKind.Bisect ? operation.HeadName : null;
+        return operation is { Kind: OperationKind.Rebase or OperationKind.Bisect, HeadName: { } headName }
+            ? (operation.Kind, headName)
+            : null;
     }
 
     private static async Task<bool> IsAncestorAsync(
