@@ -1,3 +1,4 @@
+using Darkraise.Git.Execution;
 using Darkraise.Git.Layout;
 using Darkraise.Git.Undo;
 
@@ -198,6 +199,44 @@ public sealed class GitUndoReadTests : IDisposable
             {
                 (UndoKind.Rebase, "refs/heads/topic", topic, rebased, "rebase (finish): returning to refs/heads/topic"),
                 (UndoKind.Reset, "HEAD", main2, main1, "reset: moving to HEAD~1"),
+                (UndoKind.Checkout, "HEAD", "topic", baseSha, "checkout: moving from topic to main"),
+                (UndoKind.Checkout, "HEAD", "main", baseSha, "checkout: moving from main to topic"),
+            },
+            Shape(entries)
+        );
+    }
+
+    internal static async Task<(string Repository, string BaseSha, string TopicWork, string Amended)> StoppedRebaseAsync(
+        GitTestEnvironment environment
+    )
+    {
+        var repository = await environment.InitRepositoryAsync("repo");
+        var baseSha = await environment.CommitFileAsync(repository, "f.txt", "base\n", "base");
+        await environment.GitAsync(repository, "checkout", "-q", "-b", "topic");
+        var topicWork = await environment.CommitFileAsync(repository, "f.txt", "topic\n", "topic work");
+        await environment.GitAsync(repository, "checkout", "-q", "main");
+        await environment.CommitFileAsync(repository, "f.txt", "main\n", "main work");
+        await environment.GitAsync(repository, "checkout", "-q", "topic");
+        await environment.GitAsync(repository, "commit", "-q", "--amend", "-m", "topic amended");
+        var amended = await environment.GitAsync(repository, "rev-parse", "HEAD");
+        var stopped = await environment.Runner.RunAsync(new GitInvocation(repository, ["rebase", "main"]) { IsRead = false });
+        Assert.NotEqual(0, stopped.ExitCode);
+        return (repository, baseSha, topicWork, amended);
+    }
+
+    [Fact]
+    public async Task An_aborted_rebase_is_not_listed_and_gives_its_branch_to_the_steps_before_it()
+    {
+        var (repository, baseSha, topicWork, amended) = await StoppedRebaseAsync(_environment);
+        await _environment.GitAsync(repository, "rebase", "--abort");
+
+        var entries = await GitUndo.ReadAsync(_environment.Runner, await LayoutAsync(repository));
+
+        Assert.Equal(
+            new[]
+            {
+                (UndoKind.Amend, "refs/heads/topic", topicWork, amended, "commit (amend): topic amended"),
+                (UndoKind.Checkout, "HEAD", "main", topicWork, "checkout: moving from main to topic"),
                 (UndoKind.Checkout, "HEAD", "topic", baseSha, "checkout: moving from topic to main"),
                 (UndoKind.Checkout, "HEAD", "main", baseSha, "checkout: moving from main to topic"),
             },
