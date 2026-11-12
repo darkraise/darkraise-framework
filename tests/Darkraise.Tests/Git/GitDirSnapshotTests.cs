@@ -180,8 +180,6 @@ public sealed class GitDirSnapshotTests : IDisposable
         Assert.True(ownHead.HasFlag(RepositoryChangeKind.Head), ownHead.ToString());
     }
 
-    public void Dispose() => _environment.Dispose();
-
     [Fact]
     public async Task A_lock_file_among_the_refs_does_not_move_the_fingerprint()
     {
@@ -255,4 +253,6 @@ public sealed class GitDirSnapshotTests : IDisposable
 
         Assert.Equal(RepositoryChangeKind.Head, unlocked.Compare(locked));
     }
+
+    public void Dispose() => _environment.Dispose();
 }

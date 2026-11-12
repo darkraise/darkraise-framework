@@ -88,12 +88,12 @@ internal sealed class GitTestEnvironment : IDisposable
     }
 
     // A junction needs no Developer Mode on Windows, unlike a directory symbolic link.
-    internal static bool TryCreateDirectoryLink(string link, string target, out string error)
+    internal static bool TryCreateDirectoryLink(string link, string target, out string error, bool symbolic = false)
     {
         link = Path.GetFullPath(link);
         target = Path.GetFullPath(target);
         error = "";
-        if (!OperatingSystem.IsWindows())
+        if (symbolic || !OperatingSystem.IsWindows())
         {
             try
             {

@@ -135,8 +135,6 @@ public sealed class TagListingTests : IDisposable
         Assert.True(stashes[0].When > DateTimeOffset.Now.AddMinutes(-10));
     }
 
-    public void Dispose() => _environment.Dispose();
-
     [Fact]
     public async Task An_annotated_tag_of_a_tree_or_a_blob_reports_that_object_as_its_target()
     {
@@ -155,4 +153,6 @@ public sealed class TagListingTests : IDisposable
         Assert.Equal((tree, "tag of a tree"), (tags[1].CommitSha, tags[1].Message));
         Assert.All(tags, tag => Assert.NotEqual(tag.CommitSha, tag.Sha));
     }
+
+    public void Dispose() => _environment.Dispose();
 }

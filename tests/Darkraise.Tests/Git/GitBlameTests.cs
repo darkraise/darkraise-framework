@@ -154,8 +154,6 @@ public sealed class GitBlameTests : IDisposable
         + "committer A\ncommitter-mail <a@example.com>\ncommitter-time 1791122016\ncommitter-tz +0000\n"
         + "summary s\nfilename f.txt\n\tx\n";
 
-    public void Dispose() => _environment.Dispose();
-
     [Fact]
     public async Task A_committed_empty_file_has_no_blame_lines()
     {
@@ -190,4 +188,6 @@ public sealed class GitBlameTests : IDisposable
             }
         );
     }
+
+    public void Dispose() => _environment.Dispose();
 }

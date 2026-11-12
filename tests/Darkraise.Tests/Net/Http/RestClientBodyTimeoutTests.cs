@@ -715,6 +715,8 @@ public sealed class RestClientBodyTimeoutTests
             {
                 lock (clock._gate)
                 {
+                    if (_disposed)
+                        return false;
                     clock._timers.Remove(this);
                     if (dueTime == Timeout.InfiniteTimeSpan)
                         return true;

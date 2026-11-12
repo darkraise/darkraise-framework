@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using Darkraise.Git.Layout;
 using Darkraise.Git.Signing;
@@ -121,13 +122,11 @@ public sealed class GitSigningGpgTests : IDisposable
         {
             _environment.Dispose();
         }
-        catch (Exception disposal) when (timeout is not null)
+        finally
         {
-            throw new AggregateException(timeout, disposal);
+            if (timeout is not null)
+                ExceptionDispatchInfo.Capture(timeout).Throw();
         }
-
-        if (timeout is not null)
-            throw timeout;
     }
 
     // The agent may still hold its socket when gpgconf --kill returns, and a held socket blocks the delete.

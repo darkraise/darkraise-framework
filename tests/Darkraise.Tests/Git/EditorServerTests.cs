@@ -187,7 +187,7 @@ public sealed class EditorServerTests : IDisposable
         server.Start();
         var stopwatch = Stopwatch.StartNew();
 
-        var exitCode = await EditAsync(server.PipeName, File("COMMIT_EDITMSG", "subject\n"));
+        var exitCode = await EditAsync(server.PipeName, File("COMMIT_EDITMSG", "subject\n")).WaitAsync(TimeSpan.FromSeconds(10));
         var elapsed = stopwatch.Elapsed;
         // Bounded, so a server still waiting on the abandoned edit fails the test instead of hanging it.
         await server.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));

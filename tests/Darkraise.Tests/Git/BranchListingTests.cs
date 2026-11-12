@@ -137,8 +137,6 @@ public sealed class BranchListingTests : IDisposable
         Assert.Throws<FormatException>(() => GitListing.ParseBranches("refs/heads/main\0" + new string('0', 40) + "\0"));
     }
 
-    public void Dispose() => _environment.Dispose();
-
     [Fact]
     public void A_remote_listed_with_only_one_direction_has_a_null_url_for_the_other()
     {
@@ -148,4 +146,6 @@ public sealed class BranchListingTests : IDisposable
         Assert.Equal(new[] { new RemoteInfo("origin", "https://x", null) }, fetchOnly);
         Assert.Equal(new[] { new RemoteInfo("backup", null, "https://y") }, pushOnly);
     }
+
+    public void Dispose() => _environment.Dispose();
 }

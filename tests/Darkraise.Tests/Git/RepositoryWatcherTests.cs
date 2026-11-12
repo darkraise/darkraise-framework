@@ -525,13 +525,6 @@ public sealed class RepositoryWatcherTests : IDisposable
             await Task.Delay(20);
     }
 
-    public void Dispose()
-    {
-        foreach (var watcher in _watchers)
-            watcher.Dispose();
-        _environment.Dispose();
-    }
-
     private static void RaiseError(FileSystemWatcher source, Exception error)
     {
         var onError =
@@ -612,5 +605,12 @@ public sealed class RepositoryWatcherTests : IDisposable
         await Task.Delay(400);
         for (var round = 0; round < Rounds; round++)
             Assert.Equal(afterDispose[round], Volatile.Read(ref counts[round]));
+    }
+
+    public void Dispose()
+    {
+        foreach (var watcher in _watchers)
+            watcher.Dispose();
+        _environment.Dispose();
     }
 }
