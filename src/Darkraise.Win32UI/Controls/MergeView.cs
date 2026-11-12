@@ -121,16 +121,31 @@ public sealed partial class MergeView : Control
 
     internal int ScrollOffset => _offset;
 
-    private int RowsHeight => Math.Max(0, Height - _rowHeight);
+    // Pointer coordinates are relative to the control's outer edge; painting gets the content box inside the border and
+    // Padding, and hit testing, the viewport and the scrollbar use the same box.
+    private Rectangle Content => LocalContentBox();
 
-    private bool Overflowing => _resolution is not null && ContentHeight > Height;
+    private int RowsHeight => Math.Max(0, Content.Height - _rowHeight);
 
-    private int RowWidth => Width - (Overflowing ? ScrollbarPainter.StripWidth : 0);
+    private bool Overflowing => _resolution is not null && ContentHeight > Content.Height;
 
-    private Rectangle Track =>
-        Overflowing
-            ? new Rectangle(Width - ScrollbarPainter.StripWidth, _rowHeight, ScrollbarPainter.StripWidth, RowsHeight)
-            : default;
+    private int RowWidth => Content.Width - (Overflowing ? ScrollbarPainter.StripWidth : 0);
+
+    private Rectangle Track
+    {
+        get
+        {
+            if (!Overflowing)
+                return default;
+            var content = Content;
+            return new Rectangle(
+                content.Right - ScrollbarPainter.StripWidth,
+                content.Y + _rowHeight,
+                ScrollbarPainter.StripWidth,
+                RowsHeight
+            );
+        }
+    }
 
     // Resolves one conflict region (Document.Regions index) with one side, both, or the base; Custom comes only
     // through SetCustom.
@@ -200,7 +215,7 @@ public sealed partial class MergeView : Control
             var colors = _palette?.Invoke() ?? DefaultColors(tokens);
             var width = RowWidth;
             PaintCaptions(ctx, tokens, colors, contentArea.X, contentArea.Y, width, fontSize);
-            _offset = MergeLayout.ClampOffset(_offset, ContentHeight, Height);
+            _offset = MergeLayout.ClampOffset(_offset, ContentHeight, Content.Height);
             var top = contentArea.Y + _rowHeight;
             var rowsState = ctx.SaveState();
             ctx.SetClip(contentArea.X, top, width, RowsHeight);
@@ -221,7 +236,7 @@ public sealed partial class MergeView : Control
         ctx.RestoreState(state);
     }
 
-    internal void PaintForTest(IDrawingContext ctx) => OnPaintContent(ctx, new Rectangle(0, 0, Width, Height));
+    internal void PaintForTest(IDrawingContext ctx) => OnPaintContent(ctx, LocalContentBox());
 
     private MergeResolution Resolution => _resolution ?? throw new InvalidOperationException("The view has no document.");
 
@@ -435,7 +450,7 @@ public sealed partial class MergeView : Control
     private void Rebuild()
     {
         _rows = MergeLayout.Build(_resolution);
-        _offset = MergeLayout.ClampOffset(_offset, ContentHeight, Height);
+        _offset = MergeLayout.ClampOffset(_offset, ContentHeight, Content.Height);
         RequestHostLayout();
         Invalidate();
     }
@@ -449,6 +464,6 @@ public sealed partial class MergeView : Control
         var rowTop = row * _rowHeight;
         if (rowTop >= _offset && rowTop + _rowHeight <= _offset + RowsHeight)
             return;
-        _offset = MergeLayout.ClampOffset(rowTop, ContentHeight, Height);
+        _offset = MergeLayout.ClampOffset(rowTop, ContentHeight, Content.Height);
     }
 }
