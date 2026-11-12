@@ -184,8 +184,6 @@ public sealed class GitBranchCommandTests : IDisposable
         Assert.Equal(head, tip);
     }
 
-    public void Dispose() => _environment.Dispose();
-
     [Theory]
     [InlineData(
         "Deleted branch merged (was 0123456789abcdef0123456789abcdef01234567).\n",
@@ -203,4 +201,6 @@ public sealed class GitBranchCommandTests : IDisposable
     [InlineData("", null)]
     public void The_deleted_tip_is_read_from_gits_report(string output, string? expected) =>
         Assert.Equal(expected, GitBranching.DeletedTip(output));
+
+    public void Dispose() => _environment.Dispose();
 }

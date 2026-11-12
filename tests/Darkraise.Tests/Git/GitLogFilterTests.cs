@@ -169,8 +169,6 @@ public sealed class GitLogFilterTests : IDisposable
         await Assert.ThrowsAsync<ArgumentException>(() => ReadAllAsync(layout, new LogQuery(["HEAD"]) { Paths = [path] }));
     }
 
-    public void Dispose() => _environment.Dispose();
-
     [Fact]
     public async Task First_parent_with_paths_keeps_only_first_parent_commits_that_touch_them()
     {
@@ -206,4 +204,6 @@ public sealed class GitLogFilterTests : IDisposable
 
         Assert.Equal(new[] { "five: rename a", "three: edit a" }, Subjects(commits));
     }
+
+    public void Dispose() => _environment.Dispose();
 }

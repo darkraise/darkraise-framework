@@ -274,6 +274,7 @@ public sealed class GitWorkTreeDiffTests : IDisposable
     [InlineData("git dir stream")]
     [InlineData("git dir short name")]
     [InlineData("directory link")]
+    [InlineData("directory symbolic link")]
     public async Task An_untracked_read_refuses_a_path_that_leaves_the_work_tree(string shape)
     {
         var repository = await _environment.InitRepositoryAsync("repo");
@@ -286,6 +287,13 @@ public sealed class GitWorkTreeDiffTests : IDisposable
             Assert.SkipUnless(
                 GitTestEnvironment.TryCreateDirectoryLink(Path.Combine(repository, "linked"), outside, out _),
                 "A directory link cannot be created here."
+            );
+        }
+        if (shape == "directory symbolic link")
+        {
+            Assert.SkipUnless(
+                GitTestEnvironment.TryCreateDirectoryLink(Path.Combine(repository, "linked"), outside, out _, symbolic: true),
+                "A directory symbolic link cannot be created here."
             );
         }
         if (shape == "nested git dir")

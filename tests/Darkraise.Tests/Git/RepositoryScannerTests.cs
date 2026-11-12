@@ -88,14 +88,6 @@ public sealed class RepositoryScannerTests : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ScanAsync(scan, cancellationToken: cancellation.Token));
     }
 
-    public void Dispose()
-    {
-        var hidden = Path.Combine(_environment.Root, "scan", "attribute-hidden");
-        if (Directory.Exists(hidden))
-            File.SetAttributes(hidden, FileAttributes.Directory);
-        _environment.Dispose();
-    }
-
     [Fact]
     public async Task A_junction_or_symbolic_link_to_a_repository_is_not_followed()
     {
@@ -105,6 +97,22 @@ public sealed class RepositoryScannerTests : IDisposable
         var link = Path.Combine(scan, "linked");
         if (!GitTestEnvironment.TryCreateDirectoryLink(link, target, out var error))
             Assert.Skip($"A directory link cannot be created here: {error}");
+        Assert.True(File.Exists(Path.Combine(link, ".git", "HEAD")), "The link does not lead to the repository.");
+
+        var found = await ScanAsync(scan);
+
+        Assert.Equal(new[] { Path.Combine(scan, "real") }, found);
+    }
+
+    [Fact]
+    public async Task A_directory_symbolic_link_to_a_repository_is_not_followed()
+    {
+        var scan = _environment.CreateDirectory("scan-symlinks");
+        await _environment.InitRepositoryAsync("scan-symlinks/real");
+        var target = await _environment.InitRepositoryAsync("outside-symlink/target");
+        var link = Path.Combine(scan, "linked");
+        if (!GitTestEnvironment.TryCreateDirectoryLink(link, target, out var error, symbolic: true))
+            Assert.Skip($"A directory symbolic link cannot be created here: {error}");
         Assert.True(File.Exists(Path.Combine(link, ".git", "HEAD")), "The link does not lead to the repository.");
 
         var found = await ScanAsync(scan);
@@ -143,5 +151,13 @@ public sealed class RepositoryScannerTests : IDisposable
         cancellation.Cancel();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await results.MoveNextAsync());
+    }
+
+    public void Dispose()
+    {
+        var hidden = Path.Combine(_environment.Root, "scan", "attribute-hidden");
+        if (Directory.Exists(hidden))
+            File.SetAttributes(hidden, FileAttributes.Directory);
+        _environment.Dispose();
     }
 }

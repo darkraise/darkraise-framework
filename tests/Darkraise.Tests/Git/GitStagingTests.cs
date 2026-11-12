@@ -362,11 +362,11 @@ public sealed class GitStagingTests : IDisposable
         var file = Path.Combine(repository, "a.txt");
         var contentBefore = await File.ReadAllTextAsync(file);
         var stagesBefore = await _environment.GitAsync(repository, "ls-files", "--unmerged");
+        Assert.Equal(3, stagesBefore.Split('\n').Length);
+        Assert.Contains("<<<<<<<", contentBefore);
 
         var result = await GitStaging.DiscardAsync(_environment.Runner, layout, ["a.txt"], includeUntracked: true);
 
-        Assert.Equal(3, stagesBefore.Split('\n').Length);
-        Assert.Contains("<<<<<<<", contentBefore);
         Assert.True(result.Success, result.Run.StandardError);
         Assert.Empty(result.Run.Arguments);
         Assert.Equal(contentBefore, await File.ReadAllTextAsync(file));

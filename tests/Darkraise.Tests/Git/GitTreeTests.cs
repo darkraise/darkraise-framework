@@ -196,8 +196,6 @@ public sealed class GitTreeTests : IDisposable
         Assert.Equal(new[] { ":sub/f.txt" }, entries.Select(entry => entry.Path));
     }
 
-    public void Dispose() => _environment.Dispose();
-
     [Fact]
     public async Task A_file_path_lists_nothing_because_only_a_directory_has_entries()
     {
@@ -217,4 +215,6 @@ public sealed class GitTreeTests : IDisposable
 
         Assert.Equal("22"u8.ToArray(), content);
     }
+
+    public void Dispose() => _environment.Dispose();
 }
