@@ -249,4 +249,18 @@ public sealed class MergeViewInputTests
 
         Assert.Equal(before, view.CurrentConflict);
     }
+
+    [Fact]
+    public void A_right_button_release_does_not_end_a_left_scrollbar_drag()
+    {
+        var view = Arranged(Long(), height: 200);
+        view.KeyDownForTest(VkHome);
+
+        view.MouseDownForTest(MouseButton.Left, 593, 150);
+        var pressed = view.ScrollOffset;
+        view.MouseUpForTest(MouseButton.Right, 593, 150);
+        view.MouseMoveForTest(593, 170);
+
+        Assert.True(view.ScrollOffset > pressed);
+    }
 }

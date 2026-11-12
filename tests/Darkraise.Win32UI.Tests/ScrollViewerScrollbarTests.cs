@@ -203,4 +203,18 @@ public class ScrollViewerScrollbarTests
         Assert.True(viewer.ScrollY > 0, $"offset should advance, was {viewer.ScrollY}");
         Assert.Equal(-viewer.ScrollY, child.Y); // child follows the offset, not frozen at 0
     }
+
+    [Fact]
+    public void RightButtonRelease_DoesNotEndALeftThumbDrag()
+    {
+        using var clock = new ScrollbarFadeClock();
+        var viewer = CreateVerticalOverflowViewer(out _);
+
+        // The thumb spans Y [14, 44) at offset 0 (see DragOnThumb_ScrollsContent).
+        viewer.OnMouseDown(MouseButton.Left, ViewW - 5, 20);
+        viewer.OnMouseUp(MouseButton.Right, ViewW - 5, 20);
+        viewer.OnMouseMove(ViewW - 5, 70);
+
+        Assert.InRange(viewer.ScrollY, 1, viewer.MaxScrollY);
+    }
 }

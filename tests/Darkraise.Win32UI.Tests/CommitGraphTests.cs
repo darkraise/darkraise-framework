@@ -382,4 +382,18 @@ public sealed class CommitGraphTests
 
         Assert.Contains(recorder.Rectangles, r => r.Y == 22f && r.H == 22f && r.Color == ThemeManager.Current.SubtleHoverFill);
     }
+
+    [Fact]
+    public void A_right_button_release_does_not_end_a_left_scrollbar_drag()
+    {
+        // 100 rows overflow the 220 px graph, so the right 14 px are the track; a press below the thumb jumps and drags.
+        var graph = Arranged(100);
+
+        graph.MouseDownForTest(MouseButton.Left, 793, 150);
+        var pressed = graph.ScrollOffset;
+        graph.MouseUpForTest(MouseButton.Right, 793, 150);
+        graph.OnMouseMove(793, 170);
+
+        Assert.True(graph.ScrollOffset > pressed);
+    }
 }
