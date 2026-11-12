@@ -130,5 +130,12 @@ public sealed class BranchListingTests : IDisposable
         Assert.EndsWith("work\ntree", branches[0].WorktreePath);
     }
 
+    [Fact]
+    public void Empty_branch_output_lists_nothing_and_a_short_record_is_a_format_error()
+    {
+        Assert.Empty(GitListing.ParseBranches(""));
+        Assert.Throws<FormatException>(() => GitListing.ParseBranches("refs/heads/main\0" + new string('0', 40) + "\0"));
+    }
+
     public void Dispose() => _environment.Dispose();
 }

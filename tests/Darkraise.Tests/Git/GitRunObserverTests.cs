@@ -205,5 +205,23 @@ public sealed class GitRunObserverTests : IDisposable
         Assert.NotEmpty(completed.StandardError);
     }
 
+    [Fact]
+    public async Task A_streamed_run_preview_does_not_end_inside_a_multi_byte_character()
+    {
+        var observer = new RecordingObserver();
+        var repository = await _environment.InitRepositoryAsync("repo");
+        var content = new string('x', GitRunner.OutputPreviewBytes - 1) + "é tail";
+        await File.WriteAllTextAsync(Path.Combine(repository, "f.txt"), content, new UTF8Encoding(false));
+        var write = await Runner(observer)
+            .RunAsync(new GitInvocation(repository, ["hash-object", "-w", "f.txt"]) { IsRead = false });
+        observer.Completed.Clear();
+
+        var result = await Runner(observer)
+            .RunStreamingAsync(new GitInvocation(repository, ["cat-file", "blob", write.OutputText.Trim()]), _ => true);
+
+        Assert.True(result.Success);
+        Assert.Equal(new string('x', GitRunner.OutputPreviewBytes - 1), Assert.Single(observer.Completed).StandardOutputPreview);
+    }
+
     public void Dispose() => _environment.Dispose();
 }
