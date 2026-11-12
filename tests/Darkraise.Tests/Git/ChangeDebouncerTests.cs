@@ -317,11 +317,9 @@ public sealed class ChangeDebouncerTests
 
     private static void AwaitFull(Recorder recorder)
     {
-        RepositoryChangeKind kinds;
-        do
-        {
-            kinds = recorder.Next();
-        } while (!kinds.HasFlag(RepositoryChangeKind.Full));
+        var elapsed = Stopwatch.StartNew();
+        while (!recorder.Next().HasFlag(RepositoryChangeKind.Full))
+            Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(5), "no Full report after a write");
     }
 
     [Theory]
