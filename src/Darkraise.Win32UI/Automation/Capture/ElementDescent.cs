@@ -161,8 +161,15 @@ internal static class ElementDescent
     }
 
     // The children whose identity reads, each with its path. A child whose identity does not read is disposed and
-    // takes no occurrence number; a hidden one takes one, as UIElementFinder numbers them.
-    internal static List<Child> ReadChildren(UIElement parent, string parentPath, CancellationToken cancellationToken)
+    // takes no occurrence number; a hidden one takes one, as UIElementFinder numbers them. Without readState no child
+    // is hidden and a state that does not read drops nothing, so numbering can differ from UIElementFinder's only for
+    // a child whose state alone fails to read.
+    internal static List<Child> ReadChildren(
+        UIElement parent,
+        string parentPath,
+        CancellationToken cancellationToken,
+        bool readState = true
+    )
     {
         var elements = parent.ReadChildren(cancellationToken);
         var children = new List<Child>(elements.Length);
@@ -173,7 +180,11 @@ internal static class ElementDescent
             for (; next < elements.Length; next++)
             {
                 var element = elements[next];
-                if (!element.TryReadIdentity(out var role, out var name, out var state, cancellationToken))
+                var state = ElementState.None;
+                var read = readState
+                    ? element.TryReadIdentity(out var role, out var name, out state, cancellationToken)
+                    : element.TryReadRoleAndName(out role, out name, cancellationToken);
+                if (!read)
                 {
                     element.Dispose();
                     continue;

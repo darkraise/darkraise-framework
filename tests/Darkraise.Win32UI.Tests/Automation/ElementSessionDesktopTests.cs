@@ -41,7 +41,9 @@ public sealed class ElementSessionDesktopTests : IDisposable
         Assert.Equal(found.Handle, branch[^1].Handle);
         Assert.Contains(children, element => element.Path == HiddenSaveWindow);
         Assert.Contains(children, element => element.Path == SecondSaveWindow);
+        Assert.All(children, element => Assert.Equal(default, element.Rect));
         Assert.Equal(SecondSave, described.Path);
+        Assert.Equal(found.Rect, described.Rect);
         Assert.Equal(found.Rect, Assert.Single(byPath).Rect);
     }
 }
