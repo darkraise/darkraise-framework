@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using Darkraise.Win32UI.Automation.Capture;
 using Darkraise.Win32UI.Automation.Types;
 using Darkraise.Win32UI.Automation.Windows;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Darkraise.Win32UI.Tests.Automation.Capture;
 
@@ -46,7 +47,8 @@ public sealed class ElementLookupTests : IDisposable
     ElementLookup Lookup(
         Func<nint, AutoPoint, CancellationToken, PickedElement?> lookup,
         TimeSpan? budget = null,
-        TimeSpan? pickTimeout = null
+        TimeSpan? pickTimeout = null,
+        TimeProvider? time = null
     ) =>
         Track(
             new(
@@ -54,7 +56,8 @@ public sealed class ElementLookupTests : IDisposable
                 _overlay.Post,
                 window => $"'Window {window}' (FakeClass)",
                 budget ?? TimeSpan.FromSeconds(10),
-                pickTimeout
+                pickTimeout,
+                time
             )
         );
 
@@ -265,6 +268,10 @@ public sealed class ElementLookupTests : IDisposable
     {
         var asked = new ConcurrentQueue<nint>();
         var found = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var budget = TimeSpan.FromMilliseconds(50);
+        // A real clock lets each replacement worker hang past the budget on its own, so the count would move on
+        // between the test's polls; on this clock a worker is judged hung only when the test advances it.
+        var clock = new FakeTimeProvider();
         var lookup = Lookup(
             (window, point, _) =>
             {
@@ -273,7 +280,8 @@ public sealed class ElementLookupTests : IDisposable
                     _hang.Wait(CancellationToken.None);
                 return Element(window, point);
             },
-            budget: TimeSpan.FromMilliseconds(50)
+            budget: budget,
+            time: clock
         );
         lookup.Found += element => found.TrySetResult(element?.Name);
         await _overlay.Run(() => lookup.Hover(WindowA, new AutoPoint(0, 0)));
@@ -281,14 +289,16 @@ public sealed class ElementLookupTests : IDisposable
         for (var i = 1; i <= ElementLookup.MaxAbandonedWorkers; i++)
         {
             var abandoned = i;
+            // Queued behind the hung lookup, so abandoning that worker hands this request to the next one.
             await _overlay.Run(() => lookup.Hover(WindowA, new AutoPoint(abandoned, 0)));
+            clock.Advance(budget);
             await WaitOnOverlay(() => lookup.AbandonedWorkers == abandoned);
             if (abandoned < ElementLookup.MaxAbandonedWorkers)
                 await WaitOnOverlay(() => asked.Count == abandoned + 1);
         }
-        await Task.Delay(100, Token);
         await _overlay.Run(() => lookup.Hover(WindowB, new AutoPoint(5, 0)));
         Assert.Equal("at 5", await found.Task.WaitAsync(Five, Token));
+        Assert.Equal(ElementLookup.MaxAbandonedWorkers, asked.Count(window => window == WindowA));
         await _overlay.Run(lookup.Dispose);
     }
 
