@@ -1657,7 +1657,7 @@ internal sealed class FileBrowserView : ContainerControl
 
     internal bool PendingMoveForTest => _pendingMovePaths is not null;
 
-    /// <summary>Test-only substitute for the blocking Yes/No <see cref="ThemedDialogs.Confirm"/>
+    /// <summary>Test-only substitute for the blocking Yes/No <see cref="ThemedDialogs.Confirm(string, string?)"/>
     /// DeleteSelection would otherwise show, so its call/skip decision is verifiable without a real
     /// native dialog. Null (the default) leaves production behaviour unchanged.</summary>
     internal Func<string, string, bool>? ConfirmOverrideForTest { get; set; }
