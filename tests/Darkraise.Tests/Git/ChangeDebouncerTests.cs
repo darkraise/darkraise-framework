@@ -300,6 +300,7 @@ public sealed class ChangeDebouncerTests
     }
 
     [Fact]
+    [Trait("Category", "Timing")]
     public void A_stream_that_keeps_arriving_inside_the_interval_is_reported_only_once_it_is_quiet()
     {
         using var recorder = new Recorder(TimeSpan.FromMilliseconds(400));

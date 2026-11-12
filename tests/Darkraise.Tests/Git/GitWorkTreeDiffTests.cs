@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text;
 using Darkraise.Git.Diff;
 using Darkraise.Git.Execution;
@@ -285,7 +284,7 @@ public sealed class GitWorkTreeDiffTests : IDisposable
         if (shape == "directory link")
         {
             Assert.SkipUnless(
-                TryCreateDirectoryLink(Path.Combine(repository, "linked"), outside),
+                GitTestEnvironment.TryCreateDirectoryLink(Path.Combine(repository, "linked"), outside, out _),
                 "A directory link cannot be created here."
             );
         }
@@ -334,30 +333,6 @@ public sealed class GitWorkTreeDiffTests : IDisposable
 
         var texts = diff?.Hunks.SelectMany(hunk => hunk.Lines).Select(line => line.Text) ?? [];
         Assert.DoesNotContain("secret", texts);
-    }
-
-    // A junction needs no Developer Mode on Windows, unlike a directory symbolic link.
-    private static bool TryCreateDirectoryLink(string link, string target)
-    {
-        try
-        {
-            Directory.CreateSymbolicLink(link, target);
-            return true;
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
-        if (!OperatingSystem.IsWindows())
-            return false;
-        using var process = Process.Start(
-            new ProcessStartInfo("cmd.exe", ["/c", "mklink", "/J", link, target])
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            }
-        )!;
-        process.WaitForExit();
-        return process.ExitCode == 0;
     }
 
     public void Dispose() => _environment.Dispose();
