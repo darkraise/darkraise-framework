@@ -47,9 +47,14 @@ internal static unsafe class WindowsProcessLauncher
             || !startInfo.RedirectStandardOutput
             || !startInfo.RedirectStandardError
             || startInfo.Arguments.Length > 0
+            || !string.IsNullOrEmpty(startInfo.UserName)
+            || !string.IsNullOrEmpty(startInfo.Domain)
+            || startInfo.Password is not null
+            || startInfo.PasswordInClearText is not null
+            || startInfo.LoadUserProfile
         )
             throw new ArgumentException(
-                "The launcher redirects every standard stream, takes ArgumentList only and never uses the shell.",
+                "The launcher redirects every standard stream, takes ArgumentList only, never uses the shell and always runs as the current user.",
                 nameof(startInfo)
             );
 
