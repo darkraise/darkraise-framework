@@ -12,7 +12,8 @@ namespace Darkraise.Win32UI.Generators;
 /// <summary>
 /// DRUI020 — flags hardcoded theme literals (colors, font-family strings, radii, padding/gap,
 /// font weights, font sizes, durations) written directly into <c>Controls/**</c> or
-/// <c>Builder/**</c> source instead of resolving from <c>ThemeTokens</c> or a documented §3.6
+/// <c>Builder/**</c> source (a consumer project opted in with <c>DarkraiseThemeLiteralAnalysis</c> is
+/// analyzed whole, not only those folders) instead of resolving from <c>ThemeTokens</c> or a documented §3.6
 /// named rule. Formalizes the pattern families frozen by
 /// <c>Darkraise.Win32UI.Tests.LiteralBaselineTests</c> (the Task 8.1 ratchet stopgap) as a
 /// superset: every regex pattern that test pins has an equivalent rule here — including Pattern 5's
@@ -33,7 +34,9 @@ namespace Darkraise.Win32UI.Generators;
 /// <para>
 /// Scope is gated twice: on the compilation's assembly name (<see cref="TargetAssemblyName"/>) and
 /// on the file path (<see cref="IsInScope"/>). Both are required — see
-/// <see cref="TargetAssemblyName"/> for why the path check alone is not containment.
+/// <see cref="TargetAssemblyName"/> for why the path check alone is not containment. A consumer
+/// project opted in with <c>DarkraiseThemeLiteralAnalysis</c> (<see cref="OptInProperty"/>) skips both
+/// gates: every source file of that project is analyzed.
 /// </para>
 /// </remarks>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]

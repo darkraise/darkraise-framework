@@ -63,7 +63,7 @@ internal static class CommitGraphDemos
         );
     }
 
-    // Two feature branches and a hotfix merged back into main, then twenty linear commits so the list scrolls.
+    // A feature branch and a hotfix merged back into main, then twenty linear commits so the list scrolls.
     private static SampleCommit[] Commits()
     {
         var commits = new List<SampleCommit>
@@ -129,7 +129,7 @@ internal static class CommitGraphDemos
             .Select(
                 (commit, i) =>
                 {
-                    var sha = string.Concat(Enumerable.Repeat(commit.Sha.PadLeft(4, '0'), 10));
+                    var sha = string.Concat(Enumerable.Repeat(unchecked((uint)(i + 1) * 0x9E3779B1u).ToString("x8"), 5));
                     return new CommitGraphRow(
                         sha,
                         sha[..8],
