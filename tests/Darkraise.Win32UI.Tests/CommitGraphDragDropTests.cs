@@ -380,4 +380,16 @@ public class CommitGraphDragDropTests : IDisposable
         DragSession.Cancel();
         GC.SuppressFinalize(this);
     }
+
+    [Fact]
+    public void Padding_moves_the_chip_hit_test_with_the_painted_chips()
+    {
+        var graph = Arranged(5);
+        graph.Padding = new Padding(10);
+
+        var chip = PaintChips(graph)[0];
+
+        Assert.Equal((1, 0), graph.RefBadgeAt(chip.X + chip.W / 2f, chip.Y + chip.H / 2f));
+        Assert.Equal((-1, -1), graph.RefBadgeAt(chip.X + chip.W / 2f, chip.Y + chip.H / 2f - 10f));
+    }
 }

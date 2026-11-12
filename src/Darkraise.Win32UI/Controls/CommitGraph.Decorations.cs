@@ -190,6 +190,14 @@ public sealed partial class CommitGraph
         _badgeTooltip.IsOpen = true;
     }
 
+    private void CloseBadgeTooltipIfBadgeGone()
+    {
+        if (_badgeTooltipRow < 0)
+            return;
+        if (!_trailingBadges.TryGetValue(_badgeTooltipRow, out var bounds) || string.IsNullOrEmpty(bounds.ToolTip))
+            CloseBadgeTooltip();
+    }
+
     private void CloseBadgeTooltip()
     {
         _badgeTooltipRow = -1;
