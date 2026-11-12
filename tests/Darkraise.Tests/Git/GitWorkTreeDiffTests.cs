@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using Darkraise.Git.Diff;
 using Darkraise.Git.Execution;
@@ -263,6 +264,83 @@ public sealed class GitWorkTreeDiffTests : IDisposable
 
         Assert.Null(await GitDiff.ReadUntrackedAsync(_environment.Runner, layout, "../outside.txt", Defaults));
         Assert.Null(await GitDiff.ReadUntrackedAsync(_environment.Runner, layout, outside, Defaults));
+    }
+
+    [Theory]
+    [InlineData("parent")]
+    [InlineData("absolute")]
+    [InlineData("git dir")]
+    [InlineData("directory link")]
+    public async Task An_untracked_read_refuses_a_path_that_leaves_the_work_tree(string shape)
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "a.txt", "a\n", "first");
+        var layout = await LayoutAsync(repository);
+        var outside = _environment.CreateDirectory("outside");
+        await File.WriteAllTextAsync(Path.Combine(outside, "secret.txt"), "secret\n");
+        if (shape == "directory link")
+        {
+            Assert.SkipUnless(
+                TryCreateDirectoryLink(Path.Combine(repository, "linked"), outside),
+                "A directory link cannot be created here."
+            );
+        }
+        var path = shape switch
+        {
+            "parent" => "../outside/secret.txt",
+            "absolute" => Path.Combine(outside, "secret.txt"),
+            "git dir" => ".git/config",
+            _ => "linked/secret.txt",
+        };
+
+        Assert.Null(await GitDiff.ReadUntrackedAsync(_environment.Runner, layout, path, Defaults));
+    }
+
+    [Fact]
+    public async Task An_untracked_file_link_never_shows_the_file_it_points_to()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "a.txt", "a\n", "first");
+        var layout = await LayoutAsync(repository);
+        var secret = Path.Combine(_environment.CreateDirectory("outside"), "secret.txt");
+        await File.WriteAllTextAsync(secret, "secret\n");
+        try
+        {
+            File.CreateSymbolicLink(Path.Combine(repository, "link.txt"), secret);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Assert.Skip("Symbolic links cannot be created here.");
+        }
+
+        var diff = await GitDiff.ReadUntrackedAsync(_environment.Runner, layout, "link.txt", Defaults);
+
+        var texts = diff?.Hunks.SelectMany(hunk => hunk.Lines).Select(line => line.Text) ?? [];
+        Assert.DoesNotContain("secret", texts);
+    }
+
+    // A junction needs no Developer Mode on Windows, unlike a directory symbolic link.
+    private static bool TryCreateDirectoryLink(string link, string target)
+    {
+        try
+        {
+            Directory.CreateSymbolicLink(link, target);
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+        if (!OperatingSystem.IsWindows())
+            return false;
+        using var process = Process.Start(
+            new ProcessStartInfo("cmd.exe", ["/c", "mklink", "/J", link, target])
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            }
+        )!;
+        process.WaitForExit();
+        return process.ExitCode == 0;
     }
 
     public void Dispose() => _environment.Dispose();

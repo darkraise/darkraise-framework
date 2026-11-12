@@ -29,6 +29,17 @@ public static class GitLog
             if (string.IsNullOrEmpty(path) || path.Contains('\0'))
                 throw new ArgumentException("Paths must be non-empty and must not contain NUL.", nameof(query));
         }
+        // Revisions go before "--", so git would take any other option there, such as --output=<file>.
+        foreach (var revision in query.Revisions)
+        {
+            if (revision.StartsWith('-') && !IsRefSelection(revision))
+            {
+                throw new ArgumentException(
+                    "A revision must not start with '-' unless it is --all, --branches, --tags, --remotes or --glob=<pattern>.",
+                    nameof(query)
+                );
+            }
+        }
 
         if (query.Revisions.Count == 0)
             yield break;
@@ -55,6 +66,10 @@ public static class GitLog
                 throw new GitCommandException(result);
         }
     }
+
+    private static bool IsRefSelection(string revision) =>
+        revision is "--all" or "--branches" or "--tags" or "--remotes"
+        || revision.StartsWith("--glob=", StringComparison.Ordinal);
 
     // Patterns are git basic regular expressions, matched case-insensitively; both together must match.
     // --no-follow and --basic-regexp keep log.follow and grep.patternType in the user's config from changing that.
