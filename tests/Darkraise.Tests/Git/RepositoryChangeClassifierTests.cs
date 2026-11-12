@@ -239,4 +239,32 @@ public sealed class RepositoryChangeClassifierTests
 
         Assert.Equal(expected, RepositoryChangeClassifier.Classify(root, path));
     }
+
+    [Fact]
+    public void Watch_roots_keep_the_separators_of_the_layout_they_were_built_from()
+    {
+        var ordinary = new RepositoryLayout(
+            "/home/u/repo",
+            "/home/u/repo/.git",
+            "/home/u/repo/.git",
+            IsBare: false,
+            IsLinkedWorktree: false,
+            IsSubmodule: false,
+            ObjectFormat.Sha1,
+            RefStorage.Files
+        );
+        var linked = new RepositoryLayout(
+            "/home/u/wt",
+            "/home/u/repo/.git/worktrees/wt",
+            "/home/u/repo/.git",
+            IsBare: false,
+            IsLinkedWorktree: true,
+            IsSubmodule: false,
+            ObjectFormat.Sha1,
+            RefStorage.Files
+        );
+
+        Assert.Equal(new[] { "/home/u/repo" }, RepositoryChangeClassifier.WatchRoots(ordinary));
+        Assert.Equal(new[] { "/home/u/wt", "/home/u/repo/.git" }, RepositoryChangeClassifier.WatchRoots(linked));
+    }
 }
