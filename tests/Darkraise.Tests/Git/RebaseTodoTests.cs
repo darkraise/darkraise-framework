@@ -182,6 +182,43 @@ public sealed class RebaseTodoTests
     }
 
     [Fact]
+    public void Every_one_letter_command_reads_as_its_full_command()
+    {
+        const string text =
+            "r 1111111 # reword it\n"
+            + "e 2222222 # edit it\n"
+            + "s 3333333 # squash it\n"
+            + "d 4444444 # drop it\n"
+            + "x make test\n"
+            + "b\n"
+            + "l onto\n"
+            + "t onto # base\n"
+            + "m -C 5555555 side # Merge side\n"
+            + "m feature # Merge feature\n"
+            + "u refs/heads/side\n";
+
+        var items = RebaseTodo.Parse(text);
+
+        Assert.Equal(
+            new[]
+            {
+                Item(RebaseAction.Reword, "1111111", "reword it"),
+                Item(RebaseAction.Edit, "2222222", "edit it"),
+                Item(RebaseAction.Squash, "3333333", "squash it"),
+                Item(RebaseAction.Drop, "4444444", "drop it"),
+                Item(RebaseAction.Exec, argument: "make test"),
+                Item(RebaseAction.Break),
+                Item(RebaseAction.Label, argument: "onto"),
+                Item(RebaseAction.Reset, subject: "base", argument: "onto"),
+                Item(RebaseAction.Merge, "5555555", "Merge side", "-C side"),
+                Item(RebaseAction.Merge, null, "Merge feature", "feature"),
+                Item(RebaseAction.UpdateRef, argument: "refs/heads/side"),
+            },
+            items
+        );
+    }
+
+    [Fact]
     public void Every_command_and_operand_form_round_trips()
     {
         const string text =
