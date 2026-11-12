@@ -46,4 +46,18 @@ public sealed class ElementSessionDesktopTests : IDisposable
         Assert.Equal(found.Rect, described.Rect);
         Assert.Equal(found.Rect, Assert.Single(byPath).Rect);
     }
+
+    [Fact]
+    public async Task EachElement_SaysWhetherItHasChildren()
+    {
+        using var session = new ElementSession();
+
+        var button = Assert.Single((await session.FindAllAsync(_window.Handle, new ElementFindQuery(null, null, false, SecondSave), 1))!);
+        var branch = (await session.BranchToAsync(button.Handle))!;
+        var children = (await session.ChildrenOfAsync(branch[0].Handle))!;
+
+        Assert.False(button.HasChildren);
+        Assert.Equal([true, true, false], branch.Select(element => element.HasChildren));
+        Assert.True(children.Single(element => element.Path == SecondSaveWindow).HasChildren);
+    }
 }
