@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Security;
 using System.Text;
@@ -298,7 +299,7 @@ public sealed class WindowsProcessLauncherTests : IDisposable
                     {
                         child.Kill(entireProcessTree: true);
                     }
-                    catch (InvalidOperationException) { }
+                    catch (Exception exception) when (exception is InvalidOperationException or Win32Exception) { }
                     child.Dispose();
                 }
             }
