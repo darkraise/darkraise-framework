@@ -264,6 +264,23 @@ public sealed class UnifiedDiffParserTests
     }
 
     [Fact]
+    public void A_type_change_whose_halves_fit_the_byte_limit_alone_but_not_together_is_truncated()
+    {
+        var text = TypeChange(5, 5);
+        var secondStart = text.IndexOf("diff --git", 1, StringComparison.Ordinal);
+        var firstBytes = Encoding.UTF8.GetByteCount(text[..secondStart]);
+        var secondBytes = Encoding.UTF8.GetByteCount(text[secondStart..]);
+
+        var tooSmall = Assert.Single(Parse(text, new DiffOptions { MaxBytes = Math.Max(firstBytes, secondBytes) }));
+        var fits = Assert.Single(Parse(text, new DiffOptions { MaxBytes = firstBytes + secondBytes }));
+
+        Assert.Equal((ChangeKind.TypeChanged, true), (tooSmall.Kind, tooSmall.IsTruncated));
+        Assert.Empty(tooSmall.Hunks);
+        Assert.False(fits.IsTruncated);
+        Assert.Equal(2, fits.Hunks.Count);
+    }
+
+    [Fact]
     public void A_submodule_gitlink_is_an_ordinary_one_line_section()
     {
         var files = Parse(
@@ -350,6 +367,31 @@ public sealed class UnifiedDiffParserTests
         Assert.Equal((ChangeKind.TypeChanged, false), (pieces[0].Kind, pieces[0].IsTruncated));
         Assert.True(pieces[1].IsTruncated);
         Assert.Equal(new[] { Deleted(1, "a"), NoNewline(), Added(1, "b"), NoNewline() }, pieces[3].Hunks[0].Lines);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(7)]
+    [InlineData(64)]
+    public void Multi_byte_text_and_crlf_lines_survive_being_read_in_pieces(int pieceSize)
+    {
+        var output = Encoding.UTF8.GetBytes(
+            "diff --git a/tài.txt b/tài.txt\nindex 1111111..2222222 100644\n--- a/tài.txt\n+++ b/tài.txt\n"
+                + "@@ -1,2 +1,2 @@ chào\n tiếng Việt\r\n-cũ ✓\r\n+mới ✓\r\n"
+        );
+        var options = new DiffOptions();
+        var reader = new UnifiedDiffReader(options, stopAtLimit: false, 1252);
+
+        for (var start = 0; start < output.Length; start += pieceSize)
+            Assert.True(reader.Write(output.AsSpan(start, Math.Min(pieceSize, output.Length - start))));
+        var pieces = reader.Complete();
+
+        Assert.Equal(UnifiedDiffParser.Parse(output, options, 1252).Select(Describe), pieces.Select(Describe));
+        var file = Assert.Single(pieces);
+        Assert.Equal("tài.txt", file.NewPath);
+        var hunk = Assert.Single(file.Hunks);
+        Assert.Equal("@@ -1,2 +1,2 @@ chào", hunk.Header);
+        Assert.Equal(new[] { Context(1, 1, "tiếng Việt\r"), Deleted(2, "cũ ✓\r"), Added(2, "mới ✓\r") }, hunk.Lines);
     }
 
     [Fact]
