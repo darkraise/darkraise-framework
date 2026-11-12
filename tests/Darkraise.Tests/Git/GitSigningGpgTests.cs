@@ -117,16 +117,23 @@ public sealed class GitSigningGpgTests : IDisposable
         {
             timeout = exception;
         }
+        catch
+        {
+            _environment.Dispose();
+            throw;
+        }
 
         try
         {
             _environment.Dispose();
         }
-        finally
+        catch (Exception exception) when (timeout is not null)
         {
-            if (timeout is not null)
-                ExceptionDispatchInfo.Capture(timeout).Throw();
+            throw new AggregateException(timeout, exception);
         }
+
+        if (timeout is not null)
+            ExceptionDispatchInfo.Capture(timeout).Throw();
     }
 
     // The agent may still hold its socket when gpgconf --kill returns, and a held socket blocks the delete.
