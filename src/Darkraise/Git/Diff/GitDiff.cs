@@ -198,7 +198,7 @@ public static class GitDiff
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         if (!fullPath.StartsWith(root, comparison))
             return null;
-        if (!StaysInWorkTree(root, fullPath, comparison))
+        if (!StaysInWorkTree(root, fullPath))
             return null;
         var file = new FileInfo(fullPath);
         if (!file.Exists)
@@ -239,12 +239,22 @@ public static class GitDiff
     // The repository's own files are not untracked content, and a linked directory below the work tree can lead
     // anywhere. The work tree itself and its ancestors may be links, so only the directories under it are checked; a
     // link as the file itself is left to git, which shows its target path rather than the file it points to.
-    private static bool StaysInWorkTree(string root, string fullPath, StringComparison comparison)
+    // A nested repository's .git is refused too, and in any letter case since macOS and Windows volumes usually ignore
+    // case. On Windows Path.GetFullPath has already expanded an 8.3 short name such as GIT~1 and trimmed trailing dots,
+    // but ".git::$INDEX_ALLOCATION" still opens the directory, so no segment may name an NTFS stream.
+    private static bool StaysInWorkTree(string root, string fullPath)
     {
         var segments = fullPath[root.Length..]
             .Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
-        if (segments.Length == 0 || string.Equals(segments[0], ".git", comparison))
+        if (segments.Length == 0)
             return false;
+        foreach (var segment in segments)
+        {
+            if (string.Equals(segment, ".git", StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (OperatingSystem.IsWindows() && segment.Contains(':'))
+                return false;
+        }
         var directory = root;
         for (var i = 0; i < segments.Length - 1; i++)
         {

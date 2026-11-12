@@ -270,6 +270,10 @@ public sealed class GitWorkTreeDiffTests : IDisposable
     [InlineData("parent")]
     [InlineData("absolute")]
     [InlineData("git dir")]
+    [InlineData("nested git dir")]
+    [InlineData("upper-case git dir")]
+    [InlineData("git dir stream")]
+    [InlineData("git dir short name")]
     [InlineData("directory link")]
     public async Task An_untracked_read_refuses_a_path_that_leaves_the_work_tree(string shape)
     {
@@ -285,11 +289,24 @@ public sealed class GitWorkTreeDiffTests : IDisposable
                 "A directory link cannot be created here."
             );
         }
+        if (shape == "nested git dir")
+            await _environment.InitRepositoryAsync("repo/sub");
+        if (shape == "git dir short name")
+        {
+            Assert.SkipUnless(
+                File.Exists(Path.Combine(repository, "GIT~1", "config")),
+                "This volume generates no 8.3 short names."
+            );
+        }
         var path = shape switch
         {
             "parent" => "../outside/secret.txt",
             "absolute" => Path.Combine(outside, "secret.txt"),
             "git dir" => ".git/config",
+            "nested git dir" => "sub/.git/config",
+            "upper-case git dir" => ".GIT/config",
+            "git dir stream" => ".git::$INDEX_ALLOCATION/config",
+            "git dir short name" => "GIT~1/config",
             _ => "linked/secret.txt",
         };
 
