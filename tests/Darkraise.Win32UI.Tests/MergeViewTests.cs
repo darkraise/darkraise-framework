@@ -209,4 +209,29 @@ public sealed class MergeViewTests
 
         Assert.Equal(1, raised);
     }
+
+    [Fact]
+    public void Clearing_the_document_reports_the_current_conflict_change()
+    {
+        var view = Arranged(Sample());
+        var raised = 0;
+        view.CurrentConflictChanged += (_, _) => raised++;
+
+        view.Document = null;
+
+        Assert.Equal(1, raised);
+        Assert.Equal(-1, view.CurrentConflict);
+    }
+
+    [Fact]
+    public void An_empty_empty_text_paints_no_text()
+    {
+        var view = Arranged(null);
+        view.EmptyText = "";
+        var (context, recorder) = CommitGraphRecorder.Create();
+
+        view.PaintForTest(context);
+
+        Assert.Empty(recorder.Texts);
+    }
 }
