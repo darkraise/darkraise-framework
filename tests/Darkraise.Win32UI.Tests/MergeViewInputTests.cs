@@ -251,6 +251,35 @@ public sealed class MergeViewInputTests
     }
 
     [Fact]
+    public void With_padding_a_press_in_the_right_band_selects_nothing()
+    {
+        var view = Arranged(Sample());
+        view.Padding = new Padding(10);
+        var before = view.CurrentConflict;
+        Assert.NotEqual(1, before);
+
+        // Row 6, a row of conflict 1, is painted at y 150-170; the content box ends at x 590, so x 595 is in the right Padding band.
+        view.MouseDownForTest(MouseButton.Left, 595, 160);
+
+        Assert.Equal(before, view.CurrentConflict);
+    }
+
+    [Fact]
+    public void With_padding_a_press_in_the_bottom_band_selects_nothing()
+    {
+        var view = Padded(Long());
+        view.MouseWheelForTest(-120 * 18);
+        var before = view.CurrentConflict;
+
+        // Scrolled to 1080, the rows' viewport ends at y 190 and the next row is conflict 1's header; y 195 is in the bottom Padding band.
+        view.MouseDownForTest(MouseButton.Left, 100, 195);
+
+        Assert.Equal(1080, view.ScrollOffset);
+        Assert.Equal(0, before);
+        Assert.Equal(before, view.CurrentConflict);
+    }
+
+    [Fact]
     public void A_right_button_release_does_not_end_a_left_scrollbar_drag()
     {
         var view = Arranged(Long(), height: 200);

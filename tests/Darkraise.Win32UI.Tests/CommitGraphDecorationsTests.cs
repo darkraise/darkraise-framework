@@ -273,13 +273,18 @@ public sealed class CommitGraphDecorationsTests
         Assert.Null(graph.BadgeTooltipForTest);
     }
 
-    [Fact]
-    public void A_repaint_that_removes_the_hovered_badge_closes_its_tool_tip()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_repaint_that_removes_the_hovered_badge_or_its_tool_tip_text_closes_the_tool_tip(bool keepBadge)
     {
         var graph = Arranged();
         graph.HwndFreeTooltipForTest = true;
         var badged = true;
-        graph.Badge = _ => badged ? new CommitGraphBadge("Verified", Green, "Good signature") : null;
+        graph.Badge = _ =>
+            badged ? new CommitGraphBadge("Verified", Green, "Good signature")
+            : keepBadge ? new CommitGraphBadge("Verified", Green, null)
+            : null;
         graph.PaintForTest(new RecordingDrawingContext());
         graph.MouseMoveForTest((int)(SubjectRight - BadgeWidth("Verified") / 2f), 11);
         var tip = graph.BadgeTooltipForTest!;
