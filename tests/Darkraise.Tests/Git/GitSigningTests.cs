@@ -194,5 +194,19 @@ public sealed class GitSigningTests : IDisposable
         await Assert.ThrowsAsync<ArgumentException>(() => GitSigning.ReadAsync(_environment.Runner, layout, [sha[..40]]));
     }
 
+    [Fact]
+    public void A_status_field_longer_than_one_letter_is_malformed_output()
+    {
+        Assert.Throws<FormatException>(() => GitSigning.Parse("abc\0GG\0\0\0"));
+    }
+
+    [Fact]
+    public async Task A_null_id_is_refused_before_git_runs()
+    {
+        var layout = await LayoutAsync(await _environment.InitRepositoryAsync("repo"));
+
+        await Assert.ThrowsAsync<ArgumentException>(() => GitSigning.ReadAsync(_environment.Runner, layout, [null!]));
+    }
+
     public void Dispose() => _environment.Dispose();
 }

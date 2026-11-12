@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 using Darkraise.Git.Execution;
@@ -173,10 +174,12 @@ public sealed class GitRunnerTests : IDisposable
         public int Contained;
         public int Terminated;
         public int Disposed;
+        public Action? OnContain;
 
         public IGitProcessScope Contain(Process process)
         {
             Interlocked.Increment(ref Contained);
+            OnContain?.Invoke();
             return new Scope(this);
         }
 
@@ -265,6 +268,44 @@ public sealed class GitRunnerTests : IDisposable
         Assert.True(result.Success, result.StandardError);
         Assert.StartsWith("git version", text);
         Assert.Empty(result.StandardOutput);
+    }
+
+    private sealed class CompletionObserver : IGitRunObserver
+    {
+        public ConcurrentQueue<GitRunCompleted> Completed { get; } = new();
+
+        public void OnStarted(GitRunStarted run) { }
+
+        public void OnCompleted(GitRunCompleted run) => Completed.Enqueue(run);
+    }
+
+    [Fact]
+    public async Task A_token_cancelled_while_the_process_is_contained_still_completes_and_reports_cancelled()
+    {
+        var repository = await NewRepositoryAsync();
+        using var cancellation = new CancellationTokenSource();
+        var containment = new RecordingContainment { OnContain = cancellation.Cancel };
+        var observer = new CompletionObserver();
+        var runner = new GitRunner(
+            _runner.Git,
+            new GitRunnerOptions
+            {
+                Isolation = _runner.Options.Isolation,
+                Containment = containment,
+                Observer = observer,
+            }
+        );
+
+        await using (var process = runner.Start(SlowAlias(repository), cancellation.Token))
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => process.Completion.WaitAsync(TimeSpan.FromSeconds(10)));
+        }
+
+        var completed = Assert.Single(observer.Completed);
+        Assert.True(completed.Cancelled);
+        Assert.Null(completed.ExitCode);
+        Assert.True(containment.Terminated >= 1);
+        Assert.Equal(1, containment.Disposed);
     }
 
     public void Dispose()

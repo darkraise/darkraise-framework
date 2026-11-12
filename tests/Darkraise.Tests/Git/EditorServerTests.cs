@@ -378,5 +378,51 @@ public sealed class EditorServerTests : IDisposable
         Assert.False(EditorClient.IsHelperInvocation());
     }
 
+    [Fact]
+    public async Task A_timed_out_or_shut_down_edit_is_not_traced()
+    {
+        var timedOutId = "op-timeout-" + Guid.NewGuid().ToString("N");
+        var shutDownId = "op-shutdown-" + Guid.NewGuid().ToString("N");
+        var message = File("COMMIT_EDITMSG", "subject\n");
+        var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var listener = new RecordingTraceListener();
+        Trace.Listeners.Add(listener);
+        try
+        {
+            // Ignores its token and never completes, so only the server's own timeout can answer the helper.
+            await using var timingOut = new EditorServer(new ScriptedEditor((_, _) => new TaskCompletionSource<bool>().Task))
+            {
+                EditTimeout = TimeSpan.FromMilliseconds(300),
+            };
+            await using var shuttingDown = Server(
+                new ScriptedEditor(
+                    async (_, token) =>
+                    {
+                        waiting.TrySetResult();
+                        await Task.Delay(Timeout.Infinite, token);
+                        return true;
+                    }
+                )
+            );
+            timingOut.Start();
+            shuttingDown.Start();
+
+            Assert.Equal(1, await EditAsync(timingOut.PipeName, message, timedOutId));
+            var pending = EditAsync(shuttingDown.PipeName, message, shutDownId);
+            await waiting.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await shuttingDown.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal(1, await pending.WaitAsync(TimeSpan.FromSeconds(10)));
+        }
+        finally
+        {
+            Trace.Listeners.Remove(listener);
+        }
+
+        Assert.DoesNotContain(
+            listener.Messages,
+            line => line.Contains(timedOutId, StringComparison.Ordinal) || line.Contains(shutDownId, StringComparison.Ordinal)
+        );
+    }
+
     public void Dispose() => GitTestEnvironment.DeleteDirectory(_root);
 }

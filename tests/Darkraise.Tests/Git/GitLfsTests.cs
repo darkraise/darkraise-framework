@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text;
+using Darkraise.Git.Execution;
 using Darkraise.Git.Layout;
 using Darkraise.Git.Lfs;
 
@@ -166,6 +167,31 @@ public sealed class GitLfsTests : IDisposable
         Assert.True(pulled.Success, pulled.Run.StandardError);
         Assert.Equal("hello lfs\n", await File.ReadAllTextAsync(file));
         Assert.Equal("", await _environment.GitAsync(clone, "status", "--porcelain"));
+    }
+
+    [Fact]
+    public async Task A_config_git_cannot_read_fails_the_lfs_status()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        var layout = await LayoutAsync(repository);
+        await File.WriteAllTextAsync(Path.Combine(repository, ".git", "config"), "[unterminated\n");
+
+        await Assert.ThrowsAsync<GitCommandException>(() => GitLfs.StatusAsync(_environment.Runner, layout));
+    }
+
+    [Fact]
+    public async Task An_empty_track_or_untrack_pattern_is_refused_before_git_runs()
+    {
+        var layout = await LayoutAsync(await _environment.InitRepositoryAsync("repo"));
+
+        Assert.Throws<ArgumentException>(() =>
+        {
+            _ = GitLfs.TrackAsync(_environment.Runner, layout, "");
+        });
+        Assert.Throws<ArgumentException>(() =>
+        {
+            _ = GitLfs.UntrackAsync(_environment.Runner, layout, "");
+        });
     }
 
     public void Dispose() => _environment.Dispose();

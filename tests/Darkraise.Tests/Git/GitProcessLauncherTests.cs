@@ -23,7 +23,7 @@ public sealed class GitProcessLauncherTests : IDisposable
 
     // Starts git with Process.Start, as a host launcher would start it inside its containment, and records which path
     // the runner took.
-    private sealed class FakeLauncher(bool launches) : IGitProcessContainment, IGitProcessLauncher
+    private sealed class FakeLauncher(bool launches) : IGitProcessContainment, IGitProcessLauncher, IDisposable
     {
         public int Launched;
         public int Contained;
@@ -31,12 +31,24 @@ public sealed class GitProcessLauncherTests : IDisposable
         public bool ScopeDisposeThrows;
         public bool OutputDisposed;
 
+        public bool RecordStreams;
+        public CountingStream? Input;
+        public CountingStream? Output;
+        public CountingStream? Error;
+
         public GitLaunchedProcess? Launch(ProcessStartInfo startInfo)
         {
             if (!launches)
                 return null;
             Interlocked.Increment(ref Launched);
             var process = Process.Start(startInfo) ?? throw new InvalidOperationException("git did not start.");
+            if (RecordStreams)
+            {
+                Input = new CountingStream(process.StandardInput.BaseStream);
+                Output = new CountingStream(process.StandardOutput.BaseStream);
+                Error = new CountingStream(process.StandardError.BaseStream);
+                return new GitLaunchedProcess(process, new Scope(this), Input, Output, Error);
+            }
             return new GitLaunchedProcess(
                 process,
                 new Scope(this),
@@ -44,6 +56,13 @@ public sealed class GitProcessLauncherTests : IDisposable
                 new TrackingStream(process.StandardOutput.BaseStream, () => OutputDisposed = true),
                 process.StandardError.BaseStream
             );
+        }
+
+        public void Dispose()
+        {
+            Input?.Dispose();
+            Output?.Dispose();
+            Error?.Dispose();
         }
 
         public IGitProcessScope Contain(Process process)
@@ -63,6 +82,86 @@ public sealed class GitProcessLauncherTests : IDisposable
                     throw new InvalidOperationException("the scope could not be released");
             }
         }
+    }
+
+    private sealed class CountingStream(Stream inner) : Stream
+    {
+        private long _bytesRead;
+        private long _bytesWritten;
+
+        public long BytesRead => Interlocked.Read(ref _bytesRead);
+
+        public long BytesWritten => Interlocked.Read(ref _bytesWritten);
+
+        public override bool CanRead => inner.CanRead;
+        public override bool CanSeek => false;
+        public override bool CanWrite => inner.CanWrite;
+        public override long Length => throw new NotSupportedException();
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush() => inner.Flush();
+
+        public override Task FlushAsync(CancellationToken cancellationToken) => inner.FlushAsync(cancellationToken);
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            var read = inner.Read(buffer, offset, count);
+            Interlocked.Add(ref _bytesRead, read);
+            return read;
+        }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            var read = await inner.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+            Interlocked.Add(ref _bytesRead, read);
+            return read;
+        }
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            inner.Write(buffer, offset, count);
+            Interlocked.Add(ref _bytesWritten, count);
+        }
+
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await inner.WriteAsync(buffer, cancellationToken).ConfigureAwait(false);
+            Interlocked.Add(ref _bytesWritten, buffer.Length);
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                inner.Dispose();
+            base.Dispose(disposing);
+        }
+    }
+
+    [Fact]
+    public async Task A_launched_run_moves_its_input_output_and_errors_through_the_launchers_streams()
+    {
+        using var launcher = new FakeLauncher(launches: true) { RecordStreams = true };
+        var invocation = new GitInvocation(_root, ["-c", "alias.both=!cat; echo warn >&2", "both"])
+        {
+            StandardInput = Encoding.UTF8.GetBytes("hello\n"),
+        };
+
+        var result = await Runner(launcher).RunAsync(invocation);
+
+        Assert.True(result.Success, result.StandardError);
+        Assert.Equal("hello\n", result.OutputText);
+        Assert.Contains("warn", result.StandardError, StringComparison.Ordinal);
+        Assert.Equal(6, launcher.Input!.BytesWritten);
+        Assert.Equal(6, launcher.Output!.BytesRead);
+        Assert.Equal(Encoding.UTF8.GetByteCount(result.StandardError), launcher.Error!.BytesRead);
     }
 
     private sealed class TrackingStream(Stream inner, Action onDispose) : Stream
