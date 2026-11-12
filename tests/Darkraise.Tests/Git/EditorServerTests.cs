@@ -407,11 +407,12 @@ public sealed class EditorServerTests : IDisposable
             timingOut.Start();
             shuttingDown.Start();
 
-            Assert.Equal(1, await EditAsync(timingOut.PipeName, message, timedOutId));
+            Assert.Equal(1, await EditAsync(timingOut.PipeName, message, timedOutId).WaitAsync(TimeSpan.FromSeconds(10)));
             var pending = EditAsync(shuttingDown.PipeName, message, shutDownId);
             await waiting.Task.WaitAsync(TimeSpan.FromSeconds(10));
             await shuttingDown.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
             Assert.Equal(1, await pending.WaitAsync(TimeSpan.FromSeconds(10)));
+            await timingOut.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
         }
         finally
         {

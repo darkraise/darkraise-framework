@@ -161,7 +161,7 @@ public sealed class GitCleanTests : IDisposable
 
         var batches = GitStaging.InlinePathspecs(paths).ToList();
 
-        Assert.Equal(2, batches.Count);
+        Assert.Equal((paths.Count + PathspecArguments.InlineLimit - 1) / PathspecArguments.InlineLimit, batches.Count);
         Assert.All(
             batches,
             batch =>

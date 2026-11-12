@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Darkraise.Git.Scanning;
 
 namespace Darkraise.Tests.Git;
@@ -97,36 +96,6 @@ public sealed class RepositoryScannerTests : IDisposable
         _environment.Dispose();
     }
 
-    private static void CreateDirectoryLink(string link, string target)
-    {
-        if (!OperatingSystem.IsWindows())
-        {
-            Directory.CreateSymbolicLink(link, target);
-            return;
-        }
-
-        var start = new ProcessStartInfo("cmd.exe")
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-        foreach (var argument in new[] { "/c", "mklink", "/J", Path.GetFullPath(link), Path.GetFullPath(target) })
-            start.ArgumentList.Add(argument);
-        using var process = Process.Start(start) ?? throw new IOException("cmd.exe did not start.");
-        var output = process.StandardOutput.ReadToEndAsync();
-        var error = process.StandardError.ReadToEndAsync();
-        if (!process.WaitForExit(10_000))
-        {
-            process.Kill(entireProcessTree: true);
-            throw new IOException("mklink did not finish.");
-        }
-        Task.WaitAll(output, error);
-        if (process.ExitCode != 0)
-            throw new IOException($"mklink failed: {error.Result}");
-    }
-
     [Fact]
     public async Task A_junction_or_symbolic_link_to_a_repository_is_not_followed()
     {
@@ -134,14 +103,8 @@ public sealed class RepositoryScannerTests : IDisposable
         await _environment.InitRepositoryAsync("scan-links/real");
         var target = await _environment.InitRepositoryAsync("outside/target");
         var link = Path.Combine(scan, "linked");
-        try
-        {
-            CreateDirectoryLink(link, target);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            Assert.Skip($"A directory link cannot be created here: {exception.Message}");
-        }
+        if (!GitTestEnvironment.TryCreateDirectoryLink(link, target, out var error))
+            Assert.Skip($"A directory link cannot be created here: {error}");
         Assert.True(File.Exists(Path.Combine(link, ".git", "HEAD")), "The link does not lead to the repository.");
 
         var found = await ScanAsync(scan);
