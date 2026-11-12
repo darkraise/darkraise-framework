@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace Darkraise.Git.Config;
 
 public enum GitConfigScope
@@ -58,26 +56,63 @@ public sealed class GitConfigSnapshot
             || value.Equals("on", StringComparison.OrdinalIgnoreCase)
         )
             return true;
-        var factor = char.ToLowerInvariant(value[^1]) switch
-        {
-            'k' => 1L << 10,
-            'm' => 1L << 20,
-            'g' => 1L << 30,
-            _ => 1L,
-        };
-        var digits = factor == 1 ? value : value[..^1];
-        if (!long.TryParse(digits, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number))
-            return null;
-        try
-        {
-            // git rejects a scaled value it cannot represent, so a nonzero product that overflows is not a boolean.
-            return checked(number * factor) != 0;
-        }
-        catch (OverflowException)
-        {
-            return null;
-        }
+        return ParseNumericBool(value);
     }
+
+    // git reads a number as strtoimax with base 0 does, then an optional k/m/g unit; a numeric boolean must fit a
+    // 32-bit int after scaling. strtoimax skips leading C whitespace, which a quoted value can keep.
+    private static bool? ParseNumericBool(string value)
+    {
+        var rest = value.AsSpan().TrimStart(" \t\n\v\f\r");
+        var negative = rest.Length > 0 && rest[0] == '-';
+        if (rest.Length > 0 && rest[0] is '+' or '-')
+            rest = rest[1..];
+
+        var radix = 10;
+        if (rest.Length > 1 && rest[0] == '0' && rest[1] is 'x' or 'X')
+        {
+            radix = 16;
+            rest = rest[2..];
+        }
+        else if (rest.Length > 0 && rest[0] == '0')
+            radix = 8;
+
+        long magnitude = 0;
+        var digitCount = 0;
+        while (digitCount < rest.Length && DigitValue(rest[digitCount]) is var digit && digit >= 0 && digit < radix)
+        {
+            magnitude = magnitude * radix + digit;
+            if (magnitude > uint.MaxValue)
+                return null;
+            digitCount++;
+        }
+        if (digitCount == 0)
+            return null;
+
+        var unit = rest[digitCount..];
+        var factor = unit switch
+        {
+            [] => 1L,
+            ['k' or 'K'] => 1L << 10,
+            ['m' or 'M'] => 1L << 20,
+            ['g' or 'G'] => 1L << 30,
+            _ => 0L,
+        };
+        if (factor == 0)
+            return null;
+
+        var scaled = negative ? -magnitude * factor : magnitude * factor;
+        return scaled is >= int.MinValue and <= int.MaxValue ? scaled != 0 : null;
+    }
+
+    private static int DigitValue(char character) =>
+        character switch
+        {
+            >= '0' and <= '9' => character - '0',
+            >= 'a' and <= 'f' => character - 'a' + 10,
+            >= 'A' and <= 'F' => character - 'A' + 10,
+            _ => -1,
+        };
 
     // Section and name are case-insensitive, the subsection between them is not.
     internal static string NormalizeKey(string key)

@@ -129,6 +129,8 @@ public sealed class GitBlameTests : IDisposable
     [Theory]
     [InlineData("+9999", 0)]
     [InlineData("-9999", 0)]
+    [InlineData("+0099", 0)]
+    [InlineData("-0160", 0)]
     [InlineData("+0700", 420)]
     public void An_out_of_range_author_zone_reads_as_no_offset(string zone, int expectedMinutes)
     {
@@ -153,4 +155,39 @@ public sealed class GitBlameTests : IDisposable
         + "summary s\nfilename f.txt\n\tx\n";
 
     public void Dispose() => _environment.Dispose();
+
+    [Fact]
+    public async Task A_committed_empty_file_has_no_blame_lines()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "empty.txt", "", "add an empty file");
+        var layout = await LayoutAsync(repository);
+
+        var lines = await GitBlame.ReadAsync(_environment.Runner, layout, "empty.txt");
+
+        Assert.Empty(lines);
+    }
+
+    [Fact]
+    public void A_sha256_header_that_repeats_a_commit_gives_each_line_its_number_and_commit()
+    {
+        var sha = new string('a', 64);
+        var output =
+            $"{sha} 1 1 2\nauthor A\nauthor-mail <a@example.com>\nauthor-time 1791122016\nauthor-tz +0000\n"
+            + "committer A\ncommitter-mail <a@example.com>\ncommitter-time 1791122016\ncommitter-tz +0000\n"
+            + $"summary s\nfilename f.txt\n\tone\n{sha} 2 2\n\ttwo\n";
+
+        var lines = BlamePorcelainParser.Parse(Encoding.UTF8.GetBytes(output), 1252);
+
+        Assert.Equal(new[] { 1, 2 }, lines.Select(line => line.LineNumber));
+        Assert.Equal(new[] { "one", "two" }, lines.Select(line => line.Text));
+        Assert.All(
+            lines,
+            line =>
+            {
+                Assert.Equal(sha, line.Sha);
+                Assert.Equal("s", line.Summary);
+            }
+        );
+    }
 }

@@ -258,5 +258,15 @@ public sealed class PackIndexTests : IDisposable
         Assert.True(pack.Index.HasSortedOffsetsForTest);
     }
 
+    [Fact]
+    public async Task Parsing_index_bytes_with_a_path_ignores_the_reverse_index_beside_it()
+    {
+        var indexPath = await RepackedIndexAsync(reverseIndex: true);
+        var bytes = await File.ReadAllBytesAsync(indexPath);
+
+        Assert.True(PackIndex.Read(indexPath).HasReverseIndex);
+        Assert.False(PackIndex.Parse(bytes, indexPath).HasReverseIndex);
+    }
+
     public void Dispose() => _environment.Dispose();
 }

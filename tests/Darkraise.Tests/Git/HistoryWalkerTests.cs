@@ -84,7 +84,9 @@ public sealed class HistoryWalkerTests : IDisposable
         Assert.NotNull(graph);
         using var session = database.OpenSession();
 
-        Assert.Throws<ArgumentException>(() => HistoryWalker.Walk(session, graph, [head], [head], default));
+        var error = Assert.Throws<ArgumentException>(() => HistoryWalker.Walk(session, graph, [head], [head], default));
+
+        Assert.Equal("graph", error.ParamName);
     }
 
     [Fact]
@@ -109,6 +111,31 @@ public sealed class HistoryWalkerTests : IDisposable
         Assert.Throws<InvalidDataException>(() => ShallowFile.Read(layout));
         await File.WriteAllTextAsync(shallow, "");
         Assert.Empty(ShallowFile.Read(layout)!);
+    }
+
+    [Fact]
+    public async Task A_batch_mixing_nodes_with_and_without_parsed_commits_yields_every_commit_in_order()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        var subjects = Enumerable.Range(1, 6).Select(i => $"commit {i}").ToArray();
+        var head = "";
+        foreach (var subject in subjects)
+            head = await _environment.CommitFileAsync(repository, "a.txt", subject, subject);
+        var database = ObjectDatabase.Open(await CatFileOracle.LayoutAsync(_environment, repository));
+        List<HistoryNode> walked;
+        using (var session = database.OpenSession())
+            walked = HistoryWalker.Walk(session, null, null, [head], default);
+        Assert.All(walked, node => Assert.NotNull(node.Info));
+        var mixed = walked.Select((node, i) => i % 2 == 0 ? node : new HistoryNode(node.Sha, node.Parents, node.Date)).ToArray();
+        Assert.Equal(3, mixed.Count(node => node.Info is null));
+        var history = new ManagedHistory(database, mixed, Mailmap.Parse(""));
+
+        var commits = new List<CommitInfo>();
+        await foreach (var commit in history.ReadAsync(default))
+            commits.Add(commit);
+
+        Assert.Equal(walked.Select(node => node.Sha), commits.Select(commit => commit.Sha));
+        Assert.Equal(subjects.Reverse(), commits.Select(commit => commit.Subject));
     }
 
     public void Dispose() => _environment.Dispose();

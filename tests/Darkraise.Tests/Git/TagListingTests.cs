@@ -136,4 +136,23 @@ public sealed class TagListingTests : IDisposable
     }
 
     public void Dispose() => _environment.Dispose();
+
+    [Fact]
+    public async Task An_annotated_tag_of_a_tree_or_a_blob_reports_that_object_as_its_target()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "a.txt", "a", "first");
+        var tree = await _environment.GitAsync(repository, "rev-parse", "HEAD^{tree}");
+        var blob = await _environment.GitAsync(repository, "rev-parse", "HEAD:a.txt");
+        await _environment.GitAsync(repository, "tag", "-a", "tree-tag", tree, "-m", "tag of a tree");
+        await _environment.GitAsync(repository, "tag", "-a", "blob-tag", blob, "-m", "tag of a blob");
+        var layout = await LayoutAsync(repository);
+
+        var tags = await GitListing.TagsAsync(_environment.Runner, layout);
+
+        Assert.Equal(new[] { "blob-tag", "tree-tag" }, tags.Select(tag => tag.Name));
+        Assert.Equal((blob, "tag of a blob"), (tags[0].CommitSha, tags[0].Message));
+        Assert.Equal((tree, "tag of a tree"), (tags[1].CommitSha, tags[1].Message));
+        Assert.All(tags, tag => Assert.NotEqual(tag.CommitSha, tag.Sha));
+    }
 }

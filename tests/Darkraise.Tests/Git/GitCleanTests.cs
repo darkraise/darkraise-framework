@@ -1,5 +1,7 @@
 using Darkraise.Git.Cleaning;
+using Darkraise.Git.Execution;
 using Darkraise.Git.Layout;
+using Darkraise.Git.Staging;
 
 namespace Darkraise.Tests.Git;
 
@@ -133,6 +135,42 @@ public sealed class GitCleanTests : IDisposable
         );
 
         Assert.Equal(new[] { "a.txt", "tab\there.txt", "dir/" }, paths);
+    }
+
+    [Fact]
+    public async Task A_path_with_glob_characters_cleans_only_that_file()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "t.txt", "tracked\n", "tracked");
+        await File.WriteAllTextAsync(Path.Combine(repository, "a.txt"), "plain");
+        await File.WriteAllTextAsync(Path.Combine(repository, "[a].txt"), "bracketed");
+        var open = await RepositoryLocator.OpenAsync(_environment.Runner, repository);
+        Assert.True(open.Success, open.Message);
+
+        var cleaned = await GitClean.CleanAsync(_environment.Runner, open.Layout, ["[a].txt"]);
+
+        Assert.True(cleaned.Success, cleaned.Run.StandardError);
+        Assert.False(File.Exists(Path.Combine(repository, "[a].txt")));
+        Assert.True(File.Exists(Path.Combine(repository, "a.txt")));
+    }
+
+    [Fact]
+    public void A_long_path_list_is_split_into_batches_within_the_inline_limit()
+    {
+        var paths = Enumerable.Range(0, 150).Select(i => $"file {i:000}.txt").ToList();
+
+        var batches = GitStaging.InlinePathspecs(paths).ToList();
+
+        Assert.Equal((paths.Count + PathspecArguments.InlineLimit - 1) / PathspecArguments.InlineLimit, batches.Count);
+        Assert.All(
+            batches,
+            batch =>
+            {
+                Assert.Equal("--", batch[0]);
+                Assert.InRange(batch.Count - 1, 1, PathspecArguments.InlineLimit);
+            }
+        );
+        Assert.Equal(paths.Select(path => ":(literal)" + path), batches.SelectMany(batch => batch.Skip(1)));
     }
 
     public void Dispose() => _environment.Dispose();

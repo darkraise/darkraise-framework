@@ -95,4 +95,53 @@ public sealed class RepositoryScannerTests : IDisposable
             File.SetAttributes(hidden, FileAttributes.Directory);
         _environment.Dispose();
     }
+
+    [Fact]
+    public async Task A_junction_or_symbolic_link_to_a_repository_is_not_followed()
+    {
+        var scan = _environment.CreateDirectory("scan-links");
+        await _environment.InitRepositoryAsync("scan-links/real");
+        var target = await _environment.InitRepositoryAsync("outside/target");
+        var link = Path.Combine(scan, "linked");
+        if (!GitTestEnvironment.TryCreateDirectoryLink(link, target, out var error))
+            Assert.Skip($"A directory link cannot be created here: {error}");
+        Assert.True(File.Exists(Path.Combine(link, ".git", "HEAD")), "The link does not lead to the repository.");
+
+        var found = await ScanAsync(scan);
+
+        Assert.Equal(new[] { Path.Combine(scan, "real") }, found);
+    }
+
+    [Fact]
+    public async Task A_folder_with_the_system_attribute_is_skipped()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows has a system attribute for folders.");
+        var scan = _environment.CreateDirectory("scan-system");
+        await _environment.InitRepositoryAsync("scan-system/visible");
+        var system = await _environment.InitRepositoryAsync("scan-system/system-folder");
+        File.SetAttributes(system, FileAttributes.Directory | FileAttributes.System);
+        try
+        {
+            var found = await ScanAsync(scan);
+
+            Assert.Equal(new[] { Path.Combine(scan, "visible") }, found);
+        }
+        finally
+        {
+            File.SetAttributes(system, FileAttributes.Directory);
+        }
+    }
+
+    [Fact]
+    public async Task Cancelling_after_the_first_result_stops_the_scan()
+    {
+        var scan = await BuildTreeAsync();
+        using var cancellation = new CancellationTokenSource();
+        await using var results = RepositoryScanner.ScanAsync(scan, 4, cancellation.Token).GetAsyncEnumerator(cancellation.Token);
+
+        Assert.True(await results.MoveNextAsync());
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await results.MoveNextAsync());
+    }
 }

@@ -293,6 +293,56 @@ public sealed class GitUndoTests : IDisposable
             Assert.Throws<ArgumentException>(() => GitUndo.Arguments(Entry(kind, "refs/heads/main", sha), onMain));
     }
 
+    [Theory]
+    [InlineData(40, 'a', true)]
+    [InlineData(64, 'b', true)]
+    [InlineData(40, 'A', false)]
+    [InlineData(64, 'F', false)]
+    [InlineData(41, 'a', false)]
+    [InlineData(63, 'a', false)]
+    public void A_checkout_target_detaches_only_when_it_is_a_lowercase_object_id(int length, char digit, bool detaches)
+    {
+        var target = new string(digit, length);
+        var head = new HeadState(new string('c', 40), "main", IsDetached: false);
+        var entry = new UndoEntry(UndoKind.Checkout, "message", "HEAD", target, new string('c', 40), DateTimeOffset.UnixEpoch);
+
+        Assert.Equal(
+            new[] { "switch", detaches ? "--detach" : "--no-guess", "--end-of-options", target },
+            GitUndo.Arguments(entry, head)
+        );
+    }
+
+    [Fact]
+    public async Task A_rebase_stopped_on_a_conflict_lists_the_steps_before_it_and_every_undo_is_refused()
+    {
+        var (repository, baseSha, topicWork, amended) = await GitUndoReadTests.StoppedRebaseAsync(_environment);
+        var layout = await LayoutAsync(repository);
+        var head = await ShaAsync(repository);
+
+        var entries = await GitUndo.ReadAsync(_environment.Runner, layout);
+
+        Assert.DoesNotContain(entries, entry => entry.Kind == UndoKind.Rebase);
+        Assert.Equal(
+            new[]
+            {
+                (UndoKind.Amend, topicWork, amended),
+                (UndoKind.Checkout, "main", topicWork),
+                (UndoKind.Checkout, "topic", baseSha),
+                (UndoKind.Checkout, "main", baseSha),
+            },
+            entries.Select(entry => (entry.Kind, entry.RestoreTarget, entry.ResultSha))
+        );
+        foreach (var entry in entries)
+        {
+            var result = await GitUndo.UndoAsync(_environment.Runner, layout, entry);
+
+            Assert.False(result.Success);
+            Assert.Empty(result.Run.Arguments);
+            Assert.Equal("A rebase is in progress; finish or abort it before undoing.", result.Run.StandardError);
+        }
+        Assert.Equal(head, await ShaAsync(repository));
+    }
+
     [Fact]
     public async Task An_unborn_head_is_named_as_having_nothing_to_undo()
     {

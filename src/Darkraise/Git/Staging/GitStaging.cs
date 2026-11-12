@@ -107,7 +107,14 @@ public static class GitStaging
         GitOperationResult? last = null;
         if (tracked.Count > 0)
         {
-            last = await RunWithPathsAsync(runner, layout, ["restore", "--worktree"], tracked, cancellationToken)
+            // Under a user's submodule.recurse=true, restore would also revert the files inside a submodule path.
+            last = await RunWithPathsAsync(
+                    runner,
+                    layout,
+                    ["restore", "--worktree", "--no-recurse-submodules"],
+                    tracked,
+                    cancellationToken
+                )
                 .ConfigureAwait(false);
             if (!last.Success)
                 return last;
