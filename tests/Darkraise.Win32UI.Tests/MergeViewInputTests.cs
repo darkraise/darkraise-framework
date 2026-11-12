@@ -1,5 +1,7 @@
+using Darkraise.Git.Conflicts;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 using static Darkraise.Win32UI.Tests.MergeResolutionTests;
 using static Darkraise.Win32UI.Tests.MergeViewTests;
@@ -162,5 +164,89 @@ public sealed class MergeViewInputTests
         Assert.True(pressed > 0);
         Assert.True(dragged > pressed);
         Assert.Equal(dragged, view.ScrollOffset);
+    }
+
+    // Padding 10 on a 600 x 200 view: the content box is 580 x 180 at (10, 10), so the caption row spans y 10-30, the
+    // rows start at y 30, the rows' viewport is 160 tall and the track is x 576-590.
+    private static MergeView Padded(ConflictDocument document)
+    {
+        var view = Arranged(document, height: 200);
+        view.Padding = new Padding(10);
+        view.KeyDownForTest(VkHome);
+        return view;
+    }
+
+    [Fact]
+    public void Padding_shrinks_the_scrollable_viewport()
+    {
+        var view = Padded(Long());
+
+        view.KeyDownForTest(VkEnd);
+
+        // 65 rows of 20 px (the caption row included) in a 180 px content box.
+        Assert.Equal(1300 - 180, view.ScrollOffset);
+    }
+
+    [Fact]
+    public void Padding_moves_the_scrollbar_track_with_the_content()
+    {
+        var inside = Padded(Long());
+        var beside = Padded(Long());
+
+        inside.MouseDownForTest(MouseButton.Left, 583, 150);
+        inside.MouseUpForTest(MouseButton.Left, 583, 150);
+        beside.MouseDownForTest(MouseButton.Left, 595, 150);
+        beside.MouseUpForTest(MouseButton.Left, 595, 150);
+
+        Assert.True(inside.ScrollOffset > 0);
+        Assert.Equal(0, beside.ScrollOffset);
+    }
+
+    [Fact]
+    public void Padding_moves_row_clicks_onto_the_painted_rows()
+    {
+        var view = Arranged(Sample());
+        view.Padding = new Padding(10);
+
+        // Row 6, a row of conflict 1, is painted at y 150-170; measured from the outer edge, y 165 would be row 7 ("e").
+        view.MouseDownForTest(MouseButton.Left, 100, 165);
+
+        Assert.Equal(1, view.CurrentConflict);
+    }
+
+    [Fact]
+    public void With_padding_a_button_under_the_caption_row_does_not_resolve_its_conflict()
+    {
+        var view = Arranged(Long(), height: 200);
+        view.Padding = new Padding(10);
+        view.MouseWheelForTest(-16);
+        var (context, recorder) = CommitGraphRecorder.Create();
+        view.PaintForTest(context);
+        var button = recorder.Calls.First(call =>
+            call.Method == nameof(IDrawingContext.DrawText) && (string)call.Arguments[0]! == "Ours + theirs"
+        );
+        var x = (int)(float)button.Arguments[5]! + 2;
+
+        // The padded caption row spans y 10-30; the header's buttons sit just below it, around y 24-40.
+        view.MouseDownForTest(MouseButton.Left, x, 26);
+        var underCaption = view.Choices[1];
+        view.MouseDownForTest(MouseButton.Left, x, 33);
+
+        Assert.Null(underCaption);
+        Assert.Equal(ConflictChoice.OursThenTheirs, view.Choices[1]);
+    }
+
+    [Fact]
+    public void With_padding_a_press_beside_the_rows_selects_nothing()
+    {
+        var view = Arranged(Sample());
+        view.Padding = new Padding(10);
+        var before = view.CurrentConflict;
+        Assert.NotEqual(1, before);
+
+        // Row 6, a row of conflict 1, is painted at y 150-170; x 5 is in the left Padding band.
+        view.MouseDownForTest(MouseButton.Left, 5, 160);
+
+        Assert.Equal(before, view.CurrentConflict);
     }
 }
