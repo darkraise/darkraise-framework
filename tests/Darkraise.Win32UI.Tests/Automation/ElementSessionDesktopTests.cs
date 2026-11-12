@@ -52,7 +52,8 @@ public sealed class ElementSessionDesktopTests : IDisposable
     {
         using var session = new ElementSession();
 
-        var button = Assert.Single((await session.FindAllAsync(_window.Handle, new ElementFindQuery(null, null, false, SecondSave), 1))!);
+        var query = new ElementFindQuery(null, null, false, SecondSave);
+        var button = Assert.Single((await session.FindAllAsync(_window.Handle, query, 1))!);
         var branch = (await session.BranchToAsync(button.Handle))!;
         var children = (await session.ChildrenOfAsync(branch[0].Handle))!;
 
