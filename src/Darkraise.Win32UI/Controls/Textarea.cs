@@ -377,7 +377,7 @@ public class Textarea : TextBox, IScrollable
         int first = (int)NativeMethods.SendMessage(edit, NativeConstants.EM_GETFIRSTVISIBLELINE, IntPtr.Zero, IntPtr.Zero);
         int lineCount = LineCount;
 
-        // Selection — the caret rides the moving end (selEnd before normalisation).
+        // Selection — the caret rides the moving end.
         int selStart = 0,
             selEnd = 0;
         bool hasSel = false;
@@ -392,8 +392,8 @@ public class Textarea : TextBox, IScrollable
                 selStart = s;
                 selEnd = e;
             }
-            caretChar = selEnd;
             hasSel = selStart != selEnd;
+            caretChar = hasSel ? MovingSelectionEnd(edit, selStart, selEnd) : selEnd;
         }
         int lo = Math.Min(selStart, selEnd);
         int hi = Math.Max(selStart, selEnd);
@@ -463,6 +463,17 @@ public class Textarea : TextBox, IScrollable
         float extra = hi > lineEnd ? fontSize * 0.4f : 0f;
 
         ctx.FillRectangle(tx + xs, ly, xe - xs + extra, lineH, Tokens.SelectionFill);
+    }
+
+    // EM_GETSEL reports the selection sorted, so only the native caret shows which end moved, and the EDIT has
+    // one only while it holds keyboard focus. Without it the higher end stands in.
+    private static int MovingSelectionEnd(IntPtr edit, int selStart, int selEnd)
+    {
+        if (NativeMethods.GetFocus() != edit || !NativeMethods.GetCaretPos(out var pt))
+            return selEnd;
+        var point = (IntPtr)(((pt.Y & 0xFFFF) << 16) | (pt.X & 0xFFFF));
+        int ch = (int)NativeMethods.SendMessage(edit, NativeConstants.EM_CHARFROMPOS, IntPtr.Zero, point) & 0xFFFF;
+        return ch == selStart || ch == selEnd ? ch : selEnd;
     }
 
     private RectangleF? CaretRect(

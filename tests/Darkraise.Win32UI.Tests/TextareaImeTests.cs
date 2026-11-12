@@ -169,6 +169,40 @@ public sealed class TextareaImeTests
         }
     }
 
+    [Fact]
+    public void A_backward_selection_records_the_caret_at_its_moving_end()
+    {
+        var parent = IntPtr.Zero;
+        var edit = IntPtr.Zero;
+        Textarea? textarea = null;
+        try
+        {
+            parent = CreateParent();
+            Assert.NotEqual(IntPtr.Zero, parent);
+            edit = CreateEdit(parent);
+            Assert.NotEqual(IntPtr.Zero, edit);
+            textarea = Attach(edit);
+            SetFocus(edit);
+            Assert.SkipUnless(
+                GetFocus() == edit,
+                "A message-only EDIT cannot take focus here, so a backward selection's moving end is unreachable headlessly."
+            );
+            // Anchor after "alp", caret moved back to the start of the line.
+            SendMessageW(edit, EmSetSel, 3, 0);
+
+            var ctx = Paint(textarea);
+
+            var alpha = Line(ctx, "alpha");
+            var caret = Assert.IsType<RectangleF>(textarea.ImeCaretForTest);
+            Assert.Equal(alpha.X, caret.X, 0.01);
+        }
+        finally
+        {
+            textarea?.AttachEditForTest(IntPtr.Zero);
+            DestroyAndAssert(parent, edit);
+        }
+    }
+
     private readonly record struct SizeF(float Width, float Height);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -193,4 +227,10 @@ public sealed class TextareaImeTests
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool DestroyWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SetFocus(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetFocus();
 }
