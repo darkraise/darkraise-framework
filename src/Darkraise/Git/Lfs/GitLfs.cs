@@ -73,17 +73,29 @@ public static partial class GitLfs
         return patterns;
     }
 
+    private static readonly string[] CommandSeparators = [";", "&&", "||", "|", "{", "}"];
+
     internal static bool IsLfsHook(string hook) =>
         hook.Split('\n')
-            .Select(line => line.Trim())
-            .Any(line =>
-                line.Length > 0
-                && line[0] != '#'
-                && (
-                    line.Contains("git lfs pre-push", StringComparison.Ordinal)
-                    || line.Contains("git-lfs pre-push", StringComparison.Ordinal)
-                )
-            );
+            .Select(StripComment)
+            .SelectMany(line => line.Split(CommandSeparators, StringSplitOptions.None))
+            .Select(command => command.Trim())
+            .Select(command => command.StartsWith("exec ", StringComparison.Ordinal) ? command[5..].TrimStart() : command)
+            .Any(command => IsPrePushCommand(command, "git lfs pre-push") || IsPrePushCommand(command, "git-lfs pre-push"));
+
+    private static string StripComment(string line)
+    {
+        for (var i = 0; i < line.Length; i++)
+        {
+            if (line[i] == '#' && (i == 0 || char.IsWhiteSpace(line[i - 1])))
+                return line[..i];
+        }
+        return line;
+    }
+
+    private static bool IsPrePushCommand(string command, string prefix) =>
+        command.StartsWith(prefix, StringComparison.Ordinal)
+        && (command.Length == prefix.Length || char.IsWhiteSpace(command[prefix.Length]));
 
     internal static bool IsLfsVersion(string output) => output.StartsWith("git-lfs/", StringComparison.Ordinal);
 
