@@ -565,6 +565,8 @@ public sealed partial class CommitGraph : Control
     protected internal override void OnMouseUp(MouseButton button, int x, int y)
     {
         base.OnMouseUp(button, x, y);
+        if (button != MouseButton.Left)
+            return;
         _pressRow = -1;
         if (!_scrollbar.IsDragging)
             return;

@@ -62,6 +62,8 @@ public sealed partial class MergeView
     protected internal override void OnMouseUp(MouseButton button, int x, int y)
     {
         base.OnMouseUp(button, x, y);
+        if (button != MouseButton.Left)
+            return;
         if (!_scrollbar.IsDragging)
             return;
         _scrollbar.EndDrag();
