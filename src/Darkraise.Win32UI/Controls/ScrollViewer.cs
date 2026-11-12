@@ -394,6 +394,30 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
         ScrollChanged?.Invoke();
     }
 
+    /// <summary>
+    /// Scrolls vertically the least distance that shows all of <paramref name="descendant"/>, or its top when it is
+    /// taller than the view. Does nothing for a control that is not inside this viewer.
+    /// </summary>
+    public void ScrollIntoView(Control descendant)
+    {
+        int top = 0;
+        Control? current = descendant;
+        while (current is not null && current.Parent != this)
+        {
+            top += current.Y;
+            current = current.Parent;
+        }
+        if (current is null)
+            return;
+        // The direct child sits at -offset, so adding the offset back gives the descendant's place in the content.
+        top += current.Y + _vScroller.Offset;
+        int bottom = top + descendant.Height;
+        if (top < ScrollY)
+            ScrollTo(top);
+        else if (bottom > ScrollY + Height)
+            ScrollTo(Math.Min(top, bottom - Height));
+    }
+
     /// <summary>Apply a painter-produced vertical drag offset, keeping the smooth-scroll
     /// lerp state in sync so the next wheel doesn't jump.</summary>
     private bool ApplyVerticalDragScroll(int offset)
