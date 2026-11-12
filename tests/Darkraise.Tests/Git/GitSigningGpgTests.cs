@@ -106,5 +106,7 @@ public sealed class GitSigningGpgTests : IDisposable
         var deadline = Stopwatch.StartNew();
         while (File.Exists(socket) && deadline.Elapsed < AgentExitLimit)
             Thread.Sleep(50);
+        if (File.Exists(socket))
+            throw new TimeoutException($"The gpg agent socket {socket} still existed after {AgentExitLimit}.");
     }
 }

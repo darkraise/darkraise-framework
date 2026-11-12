@@ -426,9 +426,9 @@ throws for a file or directory that is missing, locked or access-denied: `TryRea
 `false`, and `Check` treats it as absent too, except that an unreadable `packed-refs` or `refs/replace` reports
 `ReplaceRefs`. A session is not thread-safe: use one session per batch. `TryRead` returns the whole object in one array,
 so a valid object costs at least its full size in memory (a corrupt declared size allocates nothing large): read blobs
-you expect to be huge with `git cat-file` instead. After an `InvalidDataException` fall back to the CLI for the whole session,
-not for that object alone, because one bad pack makes every later `TryRead` throw, loose objects included. Dispose
-the session first:
+you expect to be huge with `git cat-file` instead. After an `InvalidDataException` fall back to the CLI for the whole
+session, not for that object alone, because one bad pack makes every later `TryRead` throw, loose objects included.
+Dispose the session first:
 
 ```csharp
 GitObject? obj = null;

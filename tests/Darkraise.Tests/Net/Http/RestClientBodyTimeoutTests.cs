@@ -707,6 +707,8 @@ public sealed class RestClientBodyTimeoutTests
 
         private sealed class ManualTimer(ManualClock clock, TimerCallback callback, object? state) : ITimer
         {
+            private bool _disposed;
+
             public DateTimeOffset DueUtc { get; private set; }
 
             public bool Change(TimeSpan dueTime, TimeSpan period)
@@ -722,12 +724,23 @@ public sealed class RestClientBodyTimeoutTests
                 return true;
             }
 
-            public void Fire() => callback(state);
+            public void Fire()
+            {
+                lock (clock._gate)
+                {
+                    if (_disposed)
+                        return;
+                }
+                callback(state);
+            }
 
             public void Dispose()
             {
                 lock (clock._gate)
+                {
+                    _disposed = true;
                     clock._timers.Remove(this);
+                }
             }
 
             public ValueTask DisposeAsync()
