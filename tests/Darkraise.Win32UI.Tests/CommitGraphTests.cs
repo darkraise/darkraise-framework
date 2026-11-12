@@ -353,9 +353,9 @@ public sealed class CommitGraphTests
         graph.MouseWheelForTest(120 * 100);
         var scrolledAway = graph.ScrollOffset;
 
+        Assert.Equal(0, scrolledAway);
         Assert.True(graph.KeyDownForTest(VkEnd));
 
-        Assert.Equal(0, scrolledAway);
         Assert.Equal(1980, graph.ScrollOffset);
     }
 
@@ -395,5 +395,47 @@ public sealed class CommitGraphTests
         graph.OnMouseMove(793, 170);
 
         Assert.True(graph.ScrollOffset > pressed);
+    }
+
+    [Fact]
+    public void A_second_arrange_keeps_the_scroll_position()
+    {
+        var graph = Arranged(100);
+        graph.ScrollToIndex(50);
+        var scrolled = graph.ScrollOffset;
+
+        graph.ArrangeOverride(new Rectangle(0, 0, 800, 220));
+
+        Assert.Equal(902, scrolled);
+        Assert.Equal(scrolled, graph.ScrollOffset);
+    }
+
+    [Fact]
+    public void Leaving_the_graph_clears_the_hover()
+    {
+        var graph = Arranged(100);
+        graph.OnMouseMove(100, 30);
+        var (hoveredContext, hovered) = CommitGraphRecorder.Create();
+        graph.PaintForTest(hoveredContext);
+
+        graph.MouseLeaveForTest();
+        var (context, recorder) = CommitGraphRecorder.Create();
+        graph.PaintForTest(context);
+
+        Assert.Contains(hovered.Rectangles, r => r.Color == ThemeManager.Current.SubtleHoverFill);
+        Assert.DoesNotContain(recorder.Rectangles, r => r.Color == ThemeManager.Current.SubtleHoverFill);
+    }
+
+    [Fact]
+    public void A_new_row_height_paints_rows_at_that_height()
+    {
+        var graph = Arranged(5);
+        graph.RowHeight = 30f;
+        graph.SelectedIndex = 1;
+        var (context, recorder) = CommitGraphRecorder.Create();
+
+        graph.PaintForTest(context);
+
+        Assert.Contains(recorder.Rectangles, r => r.Y == 30f && r.H == 30f && r.Color == ThemeManager.Current.SelectionFill);
     }
 }

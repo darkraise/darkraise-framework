@@ -272,4 +272,39 @@ public sealed class CommitGraphDecorationsTests
 
         Assert.Null(graph.BadgeTooltipForTest);
     }
+
+    [Fact]
+    public void A_repaint_that_removes_the_hovered_badge_closes_its_tool_tip()
+    {
+        var graph = Arranged();
+        graph.HwndFreeTooltipForTest = true;
+        var badged = true;
+        graph.Badge = _ => badged ? new CommitGraphBadge("Verified", Green, "Good signature") : null;
+        graph.PaintForTest(new RecordingDrawingContext());
+        graph.MouseMoveForTest((int)(SubjectRight - BadgeWidth("Verified") / 2f), 11);
+        var tip = graph.BadgeTooltipForTest!;
+        var openBefore = tip.IsOpen;
+
+        badged = false;
+        graph.InvalidateDecorations();
+        graph.PaintForTest(new RecordingDrawingContext());
+
+        Assert.True(openBefore);
+        Assert.False(tip.IsOpen);
+    }
+
+    [Fact]
+    public void Padding_moves_the_trailing_badge_hit_test_with_the_painted_badge()
+    {
+        var graph = new CommitGraph { Rows = Enumerable.Range(0, 3).Select(Row).ToArray(), Padding = new Padding(10) };
+        graph.ArrangeOverride(new Rectangle(0, 0, 800, 220));
+        graph.Badge = _ => new CommitGraphBadge("Verified", Green, "Good signature");
+        var ctx = new RecordingDrawingContext();
+        graph.PaintForTest(ctx);
+        var badge = ctx.Rects.Where(rect => rect.Op == "FillRoundedRectWithBorder").OrderBy(rect => rect.Y).First();
+        var (x, y) = (badge.X + badge.W / 2f, badge.Y + badge.H / 2f);
+
+        Assert.Equal(0, graph.TrailingBadgeRowAt(0, x, y));
+        Assert.Equal(-1, graph.TrailingBadgeRowAt(0, x, y - 10f));
+    }
 }

@@ -222,6 +222,7 @@ public sealed partial class CommitGraph : Control
         if (IsFocusVisible)
             ctx.DrawRectangle(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height, tokens.BorderFocus, 1f);
         ctx.RestoreState(state);
+        CloseBadgeTooltipIfBadgeGone();
     }
 
     private void PaintRow(

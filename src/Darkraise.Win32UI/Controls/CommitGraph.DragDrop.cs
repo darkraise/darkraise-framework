@@ -43,8 +43,9 @@ public sealed partial class CommitGraph
     public event EventHandler<CommitGraphDragEventArgs>? DragStarted;
 
     /// <summary>
-    /// The row under (<paramref name="x"/>, <paramref name="y"/>) in the graph's own coordinates, or -1 outside the
-    /// graph, over its scrollbar or below the last row.
+    /// The row under (<paramref name="x"/>, <paramref name="y"/>) relative to the control's outer edge, or -1 outside
+    /// its content box (the border and <see cref="Control.Padding"/> band included), over its scrollbar or below the
+    /// last row.
     /// </summary>
     public int RowIndexAt(float x, float y)
     {
