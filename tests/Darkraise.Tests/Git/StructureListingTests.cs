@@ -216,6 +216,20 @@ public sealed class StructureListingTests : IDisposable
     }
 
     [Fact]
+    public void Fragments_after_an_unmatched_status_line_are_skipped_with_it()
+    {
+        var undeclared = new string('a', 40);
+        var current = new string('c', 40);
+        var output = $"+{undeclared} undeclared\nfrag one\nfrag two\n {current} other\n";
+
+        var submodules = GitListing.ParseSubmoduleStatus(output, Declared("other"));
+
+        var only = Assert.Single(submodules);
+        Assert.Equal("other", only.Path);
+        Assert.Equal(SubmoduleState.Current, only.State);
+    }
+
+    [Fact]
     public void A_declared_path_holding_a_newline_is_matched_across_its_status_lines()
     {
         var modified = new string('b', 40);

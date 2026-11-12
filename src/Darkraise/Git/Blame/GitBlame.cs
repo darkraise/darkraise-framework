@@ -176,7 +176,8 @@ internal static class BlamePorcelainParser
         }
     }
 
-    // DateTimeOffset holds offsets up to 14 hours either way; a zone beyond that reads as no offset, like a malformed one.
+    // DateTimeOffset holds offsets up to 14 hours either way; a zone with minutes above 59, or beyond 14 hours, reads as
+    // no offset, like a malformed one.
     private static TimeSpan ParseOffset(string value)
     {
         if (value.Length != 5 || (value[0] != '+' && value[0] != '-'))
