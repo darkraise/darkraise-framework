@@ -386,6 +386,10 @@ public sealed class ElementSession : IElementSession
                 element.Path ?? "",
                 readRect ? element.Rect : default,
                 window
-            );
+            )
+            {
+                // Free for a simple element, which has none; one call into the target for a full object.
+                HasChildren = element.ChildCount > 0,
+            };
     }
 }

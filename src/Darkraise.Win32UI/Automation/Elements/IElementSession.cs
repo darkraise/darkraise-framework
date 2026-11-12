@@ -12,7 +12,11 @@ public enum ElementLookupStatus
     TimedOut,
 }
 
-public sealed record ElementInfo(ElementHandle Handle, string Role, string Name, string Path, AutoRect Rect, nint Window);
+public sealed record ElementInfo(ElementHandle Handle, string Role, string Name, string Path, AutoRect Rect, nint Window)
+{
+    /// <summary>False when the element is known to have no children, so a tree need not offer to expand it.</summary>
+    public bool HasChildren { get; init; } = true;
+}
 
 public sealed record ElementLookupResult(ElementLookupStatus Status, ElementInfo? Element);
 
