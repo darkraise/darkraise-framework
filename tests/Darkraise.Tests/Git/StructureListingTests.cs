@@ -215,6 +215,26 @@ public sealed class StructureListingTests : IDisposable
         Assert.Equal(new[] { "declared" }, submodules.Select(submodule => submodule.Path));
     }
 
+    [Fact]
+    public void A_declared_path_holding_a_newline_is_matched_across_its_status_lines()
+    {
+        var modified = new string('b', 40);
+        var current = new string('c', 40);
+        var output = $"+{modified} sub\nline (heads/main)\n {current} other\n";
+        IReadOnlyList<(string Name, string Path, string? Url)> declared = [("n", "sub\nline", "u"), ("o", "other", null)];
+
+        var submodules = GitListing.ParseSubmoduleStatus(output, declared);
+
+        Assert.Equal(
+            new[]
+            {
+                new SubmoduleInfo("sub\nline", "n", "u", modified, SubmoduleState.Modified),
+                new SubmoduleInfo("other", "o", null, current, SubmoduleState.Current),
+            },
+            submodules
+        );
+    }
+
     private static IReadOnlyList<(string Name, string Path, string? Url)> Declared(string path) => [("x", path, "u")];
 
     public void Dispose() => _environment.Dispose();
