@@ -53,8 +53,9 @@ public sealed class GitSigningGpgTests : IDisposable
     private Task<string> GpgAsync(string repository, string command) =>
         _environment.GitAsync(repository, "-c", "alias.darkraise-gpg=!" + Isolated + command, "darkraise-gpg");
 
-    [GpgFact]
-    public async Task A_gpg_signature_reports_a_non_ascii_user_id_intact()
+    private const string UserId = "Nguyễn Văn Bình <binh@darkraise.invalid>";
+
+    private async Task<(string Repository, RepositoryLayout Layout, string Sha, string Fingerprint)> CreateSignedCommitAsync()
     {
         // gpg 2.4 turns on keyboxd for a new home unless common.conf already exists, and keyboxd does not start
         // under the test home on Windows; an empty common.conf keeps the plain keyring file.
@@ -64,10 +65,9 @@ public sealed class GitSigningGpgTests : IDisposable
         var wrapper = Path.Combine(_environment.Home, "gpg-isolated");
         GitTestEnvironment.WriteExecutableScript(wrapper, "#!/bin/sh\n" + Isolated + "exec gpg \"$@\"\n");
         var repository = await _environment.InitRepositoryAsync("repo");
-        const string userId = "Nguyễn Văn Bình <binh@darkraise.invalid>";
         await GpgAsync(
             repository,
-            $"gpg --batch --pinentry-mode loopback --passphrase '' --quick-generate-key '{userId}' ed25519 sign never"
+            $"gpg --batch --pinentry-mode loopback --passphrase '' --quick-generate-key '{UserId}' ed25519 sign never"
         );
         var listing = await GpgAsync(repository, "gpg --batch --with-colons --list-secret-keys");
         var fingerprint = listing.Split('\n').First(line => line.StartsWith("fpr:", StringComparison.Ordinal)).Split(':')[9];
@@ -76,14 +76,33 @@ public sealed class GitSigningGpgTests : IDisposable
         var sha = await _environment.CommitFileAsync(repository, "a.txt", "a\n", "signed", "-S");
         var open = await RepositoryLocator.OpenAsync(_environment.Runner, repository);
         Assert.True(open.Success, open.Message);
+        return (repository, open.Layout, sha, fingerprint);
+    }
 
-        var signature = (await GitSigning.ReadAsync(_environment.Runner, open.Layout, [sha]))[sha];
+    [GpgFact]
+    public async Task A_gpg_signature_reports_a_non_ascii_user_id_intact()
+    {
+        var (_, layout, sha, fingerprint) = await CreateSignedCommitAsync();
 
-        Assert.Equal(new CommitSignature(sha, SignatureStatus.Good, userId, fingerprint[^16..]), signature);
+        var signature = (await GitSigning.ReadAsync(_environment.Runner, layout, [sha]))[sha];
+
+        Assert.Equal(new CommitSignature(sha, SignatureStatus.Good, UserId, fingerprint[^16..]), signature);
+    }
+
+    [GpgFact]
+    public async Task A_signature_whose_key_is_gone_cannot_be_checked()
+    {
+        var (repository, layout, sha, fingerprint) = await CreateSignedCommitAsync();
+        Assert.Equal(SignatureStatus.Good, (await GitSigning.ReadAsync(_environment.Runner, layout, [sha]))[sha].Status);
+
+        await GpgAsync(repository, $"gpg --batch --yes --delete-secret-and-public-key {fingerprint}");
+
+        Assert.Equal(SignatureStatus.CannotCheck, (await GitSigning.ReadAsync(_environment.Runner, layout, [sha]))[sha].Status);
     }
 
     public void Dispose()
     {
+        TimeoutException? timeout = null;
         try
         {
             GpgAsync(_environment.Root, "gpgconf --kill all").GetAwaiter().GetResult();
@@ -93,10 +112,22 @@ public sealed class GitSigningGpgTests : IDisposable
         {
             // The command failed, which includes gpg being absent; either way there is no agent left to wait for.
         }
-        finally
+        catch (TimeoutException exception)
+        {
+            timeout = exception;
+        }
+
+        try
         {
             _environment.Dispose();
         }
+        catch (Exception disposal) when (timeout is not null)
+        {
+            throw new AggregateException(timeout, disposal);
+        }
+
+        if (timeout is not null)
+            throw timeout;
     }
 
     // The agent may still hold its socket when gpgconf --kill returns, and a held socket blocks the delete.
@@ -106,5 +137,7 @@ public sealed class GitSigningGpgTests : IDisposable
         var deadline = Stopwatch.StartNew();
         while (File.Exists(socket) && deadline.Elapsed < AgentExitLimit)
             Thread.Sleep(50);
+        if (File.Exists(socket))
+            throw new TimeoutException($"The gpg agent socket {socket} still existed after {AgentExitLimit}.");
     }
 }

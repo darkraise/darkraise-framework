@@ -6,7 +6,8 @@
 #   tools/test.sh                                  core, then win32ui
 #   tools/test.sh --project all                    core, win32ui, editor (or a comma list of them)
 #   tools/test.sh --project win32ui NodeGraph      only tests whose fully qualified name contains NodeGraph
-#   tools/test.sh 'GitOperationIdTests|GitRunObserverTests'   alternatives split on |, each may start with FullyQualifiedName~
+#   tools/test.sh 'GitOperationIdTests|GitRunObserverTests'   alternatives split on |,
+#                                                             each may start with FullyQualifiedName~
 #   tools/test.sh --exclude-trait Category=Timing  leave out the tests carrying that trait (repeatable)
 #   tools/test.sh --project editor --shard Darkraise.Imaging.Editor.Tests.Panels   one namespace (exact; repeatable)
 #   tools/test.sh -c Release --no-build            one configuration for every selected suite; skip the build

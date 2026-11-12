@@ -170,4 +170,40 @@ public sealed class GitLogFilterTests : IDisposable
     }
 
     public void Dispose() => _environment.Dispose();
+
+    [Fact]
+    public async Task First_parent_with_paths_keeps_only_first_parent_commits_that_touch_them()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "a.txt", "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n", "one: add a");
+        await _environment.GitAsync(repository, "branch", "feature");
+        await _environment.CommitFileAsync(repository, "a.txt", "main\n2\n3\n4\n5\n6\n7\n8\n9\n10\n", "two: edit a on main");
+        await _environment.GitAsync(repository, "checkout", "-q", "feature");
+        await _environment.CommitFileAsync(
+            repository,
+            "a.txt",
+            "1\n2\n3\n4\n5\n6\n7\n8\n9\nfeature\n",
+            "three: edit a on feature"
+        );
+        await _environment.GitAsync(repository, "checkout", "-q", "main");
+        await _environment.GitAsync(repository, "merge", "-q", "--no-ff", "-m", "four: merge feature", "feature");
+        await _environment.CommitFileAsync(repository, "b.txt", "b\n", "five: add b");
+        var layout = await LayoutAsync(repository);
+
+        var firstParent = await ReadAllAsync(layout, new LogQuery(["HEAD"]) { Paths = ["a.txt"], FirstParent = true });
+        var everyParent = await ReadAllAsync(layout, new LogQuery(["HEAD"]) { Paths = ["a.txt"] });
+
+        Assert.Equal(new[] { "four: merge feature", "two: edit a on main", "one: add a" }, Subjects(firstParent));
+        Assert.Contains("three: edit a on feature", Subjects(everyParent));
+    }
+
+    [Fact]
+    public async Task Follow_with_max_count_returns_the_newest_commits_across_the_rename()
+    {
+        var layout = await LayoutAsync(await BuildHistoryAsync());
+
+        var commits = await ReadAllAsync(layout, new LogQuery(["HEAD"], MaxCount: 2) { Paths = ["renamed.txt"], Follow = true });
+
+        Assert.Equal(new[] { "five: rename a", "three: edit a" }, Subjects(commits));
+    }
 }

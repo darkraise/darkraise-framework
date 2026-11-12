@@ -226,4 +226,45 @@ public sealed class RepositoryChangeClassifierTests
 
         Assert.Equal(RepositoryChangeKind.WorkingTree, RepositoryChangeClassifier.Classify(root, @"C:\a.txt"));
     }
+
+    [Theory]
+    [InlineData(@"C:\dir\b.txt", RepositoryChangeKind.WorkingTree)]
+    [InlineData(@"C:\.git\HEAD", RepositoryChangeKind.Head)]
+    [InlineData(@"C:\.git\index", RepositoryChangeKind.Index)]
+    [InlineData(@"C:\.git\refs\heads\main", RepositoryChangeKind.Refs)]
+    [InlineData(@"C:\.git\objects\ab\cdef", RepositoryChangeKind.Objects)]
+    public void A_repository_at_the_drive_root_classifies_paths_beneath_it(string path, RepositoryChangeKind expected)
+    {
+        var root = new RepositoryLayout(@"C:\", @"C:\.git", @"C:\.git", false, false, false, ObjectFormat.Sha1, RefStorage.Files);
+
+        Assert.Equal(expected, RepositoryChangeClassifier.Classify(root, path));
+    }
+
+    [Fact]
+    public void Watch_roots_keep_the_separators_of_the_layout_they_were_built_from()
+    {
+        var ordinary = new RepositoryLayout(
+            "/home/u/repo",
+            "/home/u/repo/.git",
+            "/home/u/repo/.git",
+            IsBare: false,
+            IsLinkedWorktree: false,
+            IsSubmodule: false,
+            ObjectFormat.Sha1,
+            RefStorage.Files
+        );
+        var linked = new RepositoryLayout(
+            "/home/u/wt",
+            "/home/u/repo/.git/worktrees/wt",
+            "/home/u/repo/.git",
+            IsBare: false,
+            IsLinkedWorktree: true,
+            IsSubmodule: false,
+            ObjectFormat.Sha1,
+            RefStorage.Files
+        );
+
+        Assert.Equal(new[] { "/home/u/repo" }, RepositoryChangeClassifier.WatchRoots(ordinary));
+        Assert.Equal(new[] { "/home/u/wt", "/home/u/repo/.git" }, RepositoryChangeClassifier.WatchRoots(linked));
+    }
 }

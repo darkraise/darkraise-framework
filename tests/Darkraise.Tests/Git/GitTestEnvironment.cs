@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using Darkraise.Git.Execution;
 
@@ -84,6 +85,58 @@ internal sealed class GitTestEnvironment : IDisposable
         File.WriteAllText(path, content.Replace("\r\n", "\n", StringComparison.Ordinal), new UTF8Encoding(false));
         if (!OperatingSystem.IsWindows())
             File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    }
+
+    // A junction needs no Developer Mode on Windows, unlike a directory symbolic link.
+    internal static bool TryCreateDirectoryLink(string link, string target, out string error)
+    {
+        link = Path.GetFullPath(link);
+        target = Path.GetFullPath(target);
+        error = "";
+        if (!OperatingSystem.IsWindows())
+        {
+            try
+            {
+                Directory.CreateSymbolicLink(link, target);
+                return true;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                error = exception.Message;
+                return false;
+            }
+        }
+
+        var start = new ProcessStartInfo("cmd.exe")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        foreach (var argument in new[] { "/c", "mklink", "/J", link, target })
+            start.ArgumentList.Add(argument);
+        using var process = Process.Start(start);
+        if (process is null)
+        {
+            error = "cmd.exe did not start.";
+            return false;
+        }
+        var output = process.StandardOutput.ReadToEndAsync();
+        var errorOutput = process.StandardError.ReadToEndAsync();
+        if (!process.WaitForExit(10_000))
+        {
+            process.Kill(entireProcessTree: true);
+            error = "mklink did not finish.";
+            return false;
+        }
+        Task.WaitAll(output, errorOutput);
+        if (process.ExitCode != 0)
+        {
+            error = $"mklink failed: {errorOutput.Result}";
+            return false;
+        }
+        return true;
     }
 
     public void Dispose() => DeleteDirectory(Root);
