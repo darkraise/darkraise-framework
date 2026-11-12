@@ -6,7 +6,8 @@
 #   tools/test.sh                                  core, then win32ui
 #   tools/test.sh --project all                    core, win32ui, editor (or a comma list of them)
 #   tools/test.sh --project win32ui NodeGraph      only tests whose fully qualified name contains NodeGraph
-#   tools/test.sh 'GitOperationIdTests|GitRunObserverTests'   alternatives split on |, each may start with FullyQualifiedName~
+#   tools/test.sh 'GitOperationIdTests|GitRunObserverTests'   alternatives split on |,
+#                                                             each may start with FullyQualifiedName~
 #   tools/test.sh --exclude-trait Category=Timing  leave out the tests carrying that trait (repeatable)
 #   tools/test.sh --project editor --shard Darkraise.Imaging.Editor.Tests.Panels   one namespace (exact; repeatable)
 #   tools/test.sh -c Release --no-build            one configuration for every selected suite; skip the build
@@ -39,7 +40,7 @@ while [ $# -gt 0 ]; do
     --junit) needs_value "$@"; JUNIT_DIR="$2"; shift 2 ;;
     --no-build) NOBUILD=1; shift ;;
     --raw) RAW=1; shift ;;
-    -h|--help) sed -n '2,23p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
     -*) bad_arguments "unknown option '$1'" ;;
     *) [ -z "$TEXT" ] || bad_arguments "one filter text at most: '$TEXT' and '$1'"; TEXT="$1"; shift ;;
   esac
