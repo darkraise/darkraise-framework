@@ -56,6 +56,10 @@ public static class ThemedDialogs
         DialogModalHost.Run(BuildConfirm(message, title, confirmText, cancelText), DialogModalHost.ActiveOwnerWindow())
             == DialogResult.OK;
 
+    /// <summary>Shows a caller-built dialog as a blocking modal over the active window, as the built-in dialogs are
+    /// shown, and returns its result once it closes.</summary>
+    public static DialogResult ShowModal(WindowDialog dialog) => DialogModalHost.Run(dialog, DialogModalHost.ActiveOwnerWindow());
+
     internal static WindowDialog BuildConfirm(string message, string? title, string confirmText, string cancelText) =>
         new()
         {
