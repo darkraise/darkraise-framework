@@ -197,5 +197,57 @@ public sealed class PackFileTests : IDisposable
         Assert.Throws<InvalidDataException>(() => pack.ReadHeader(new FileInfo(packPath).Length - 20));
     }
 
+    [Fact]
+    public async Task A_positioned_read_outside_the_entry_area_is_invalid_data()
+    {
+        var (indexPath, _) = await CopyPackAsync("repo");
+        using var pack = PackFile.TryOpen(indexPath)!;
+        var buffer = new byte[16];
+
+        Assert.Throws<InvalidDataException>(() => pack.ReadExactlyAt(0, buffer));
+        Assert.Throws<InvalidDataException>(() => pack.ReadExactlyAt(11, buffer));
+        Assert.Throws<InvalidDataException>(() => pack.ReadExactlyAt(pack.DataEnd - 8, buffer));
+        Assert.Throws<InvalidDataException>(() => pack.ReadExactlyAt(pack.DataEnd, new byte[1]));
+        pack.ReadExactlyAt(12, buffer);
+        pack.ReadExactlyAt(pack.DataEnd - buffer.Length, buffer);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_delta_header_cut_short_is_invalid_data_at_every_length(bool referenceDelta)
+    {
+        var repository = await ObjectFixtures.CreateEditedFileRepositoryAsync(_environment, "repo", revisions: 30);
+        await _environment.GitAsync(
+            repository,
+            "-c",
+            $"repack.useDeltaBaseOffset={(referenceDelta ? "false" : "true")}",
+            "repack",
+            "-adfq",
+            "--depth=50",
+            "--window=250"
+        );
+        var kind = referenceDelta ? PackEntryKind.ReferenceDelta : PackEntryKind.OffsetDelta;
+        using var pack = PackFile.TryOpen(Assert.Single(ObjectFixtures.IndexPaths(repository)))!;
+        var offset = Enumerable
+            .Range(0, pack.Index.Count)
+            .Select(pack.Index.OffsetAt)
+            .Order()
+            .First(candidate => pack.ReadHeader(candidate).Kind == kind);
+        var header = pack.ReadHeader(offset);
+        var bytes = new byte[header.DataOffset - offset];
+        pack.ReadExactlyAt(offset, bytes);
+
+        var parsed = pack.ParseHeader(bytes, offset);
+        Assert.Equal(header with { BaseId = null }, parsed with { BaseId = null });
+        Assert.Equal(header.BaseId, parsed.BaseId);
+        for (var length = 0; length < bytes.Length; length++)
+        {
+            var cut = bytes[..length];
+            var failure = Assert.Throws<InvalidDataException>(() => pack.ParseHeader(cut, offset));
+            Assert.Contains("truncated", failure.Message, StringComparison.Ordinal);
+        }
+    }
+
     public void Dispose() => _environment.Dispose();
 }

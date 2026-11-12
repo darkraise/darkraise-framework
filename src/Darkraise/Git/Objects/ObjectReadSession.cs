@@ -94,6 +94,8 @@ public sealed class ObjectReadSession : IDisposable
 
     internal bool HasReadRunForTest => _run is not null;
 
+    internal int ReadRunCountForTest { get; private set; }
+
     private readonly record struct Located(int Index, PackFile Pack, long Offset, long End);
 
     // Reads the objects in pack order rather than the order given, so neighbouring entries share one read, and
@@ -186,6 +188,7 @@ public sealed class ObjectReadSession : IDisposable
 
     private void ReadRun(List<Located> located, int first, int last, byte[][] ids, GitObject?[] results)
     {
+        ReadRunCountForTest++;
         var pack = located[first].Pack;
         var start = located[first].Offset;
         var length = (int)(located[last].End - start);
