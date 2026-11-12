@@ -70,7 +70,7 @@ public static class AnimFrameBounds
     /// frame without <paramref name="symbols"/> keeps its box. A partly resolved frame keeps its stored box unless
     /// <paramref name="keepStoredWhenUnresolved"/> is false, when the resolved union replaces it.
     /// </summary>
-    internal static int Refresh(AnimFrame frame, IAnimSymbolSource? symbols, bool keepStoredWhenUnresolved)
+    public static int Refresh(AnimFrame frame, IAnimSymbolSource? symbols, bool keepStoredWhenUnresolved)
     {
         if (frame.Elements.Count == 0)
         {
