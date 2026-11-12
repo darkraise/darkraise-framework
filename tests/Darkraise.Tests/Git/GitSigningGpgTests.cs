@@ -84,6 +84,7 @@ public sealed class GitSigningGpgTests : IDisposable
 
     public void Dispose()
     {
+        TimeoutException? timeout = null;
         try
         {
             GpgAsync(_environment.Root, "gpgconf --kill all").GetAwaiter().GetResult();
@@ -93,10 +94,22 @@ public sealed class GitSigningGpgTests : IDisposable
         {
             // The command failed, which includes gpg being absent; either way there is no agent left to wait for.
         }
-        finally
+        catch (TimeoutException exception)
+        {
+            timeout = exception;
+        }
+
+        try
         {
             _environment.Dispose();
         }
+        catch (Exception disposal) when (timeout is not null)
+        {
+            throw new AggregateException(timeout, disposal);
+        }
+
+        if (timeout is not null)
+            throw timeout;
     }
 
     // The agent may still hold its socket when gpgconf --kill returns, and a held socket blocks the delete.
