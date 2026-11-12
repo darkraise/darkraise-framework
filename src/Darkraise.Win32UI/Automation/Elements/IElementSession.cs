@@ -24,6 +24,9 @@ public interface IElementSession : IDisposable
 {
     Task<ElementLookupResult> LookupAtAsync(AutoPoint point, TimeSpan? limit = null);
 
+    /// <summary>
+    /// The element's children; each one's <see cref="ElementInfo.Rect"/> is empty until <see cref="DescribeAsync"/> reads it.
+    /// </summary>
     Task<IReadOnlyList<ElementInfo>?> ChildrenOfAsync(ElementHandle handle);
 
     Task<IReadOnlyList<ElementInfo>?> BranchToAsync(ElementHandle handle);

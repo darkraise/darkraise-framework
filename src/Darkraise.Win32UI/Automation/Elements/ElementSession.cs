@@ -285,12 +285,13 @@ public sealed class ElementSession : IElementSession
             if (!Elements.TryGetValue(handle.Id, out var parent) || parent.Element.Path is not { } path)
                 return [];
             var answer = new List<ElementInfo>();
-            foreach (var child in ElementDescent.ReadChildren(parent.Element, path, CancellationToken.None))
+            // Each per-child read is a call into the target, so a 2,000-child list skips the state and the rectangle.
+            foreach (var child in ElementDescent.ReadChildren(parent.Element, path, CancellationToken.None, readState: false))
             {
                 if (child.Path is null)
                     child.Element.Dispose();
                 else
-                    answer.Add(Keep(child.Element, child.Role, child.Name, parent.Window, NextId()));
+                    answer.Add(Keep(child.Element, child.Role, child.Name, parent.Window, NextId(), readRect: false));
             }
             return answer;
         }
@@ -371,19 +372,19 @@ public sealed class ElementSession : IElementSession
             return match;
         }
 
-        static ElementInfo Keep(UIElement element, ElementRole role, string? name, nint window, long id)
+        static ElementInfo Keep(UIElement element, ElementRole role, string? name, nint window, long id, bool readRect = true)
         {
             Elements[id] = new Held(element, window);
-            return Info(element, role, name, window, id);
+            return Info(element, role, name, window, id, readRect);
         }
 
-        static ElementInfo Info(UIElement element, ElementRole role, string? name, nint window, long id) =>
+        static ElementInfo Info(UIElement element, ElementRole role, string? name, nint window, long id, bool readRect = true) =>
             new(
                 new ElementHandle(id, 0),
                 ElementRoleNames.Name(role) ?? "",
                 name ?? "",
                 element.Path ?? "",
-                element.Rect,
+                readRect ? element.Rect : default,
                 window
             );
     }
