@@ -623,4 +623,13 @@ public sealed class DiffViewTests
         view.PaintForTest(context);
         return recorder.Texts;
     }
+
+    [Fact]
+    public void An_empty_empty_text_paints_no_visible_text()
+    {
+        var view = Arranged(null);
+        view.EmptyText = "";
+
+        Assert.All(Painted(view), text => Assert.Equal("", text));
+    }
 }
