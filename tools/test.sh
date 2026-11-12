@@ -17,7 +17,8 @@
 #
 # core and win32ui run whole, in Debug, so Debug-only facts keep running; editor runs in Release, one process per
 # namespace. The imaging corpus tests (Category=Corpus) read Git LFS fixtures and fail on a checkout without them:
-# --exclude-trait Category=Corpus leaves them out.
+# --exclude-trait Category=Corpus leaves them out. win32ui and editor share the desktop, so a run waits for any other
+# worktree's run of them to finish (a machine-wide lock, held until this run exits).
 # A suite in which the filter matched nothing prints "<suite>: no match", never "passed".
 # Exit: 0 when a suite ran a test and every suite that ran passed, 1 otherwise (none ran a test included),
 # 2 for bad arguments.
@@ -39,7 +40,7 @@ while [ $# -gt 0 ]; do
     --junit) needs_value "$@"; JUNIT_DIR="$2"; shift 2 ;;
     --no-build) NOBUILD=1; shift ;;
     --raw) RAW=1; shift ;;
-    -h|--help) sed -n '2,23p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
     -*) bad_arguments "unknown option '$1'" ;;
     *) [ -z "$TEXT" ] || bad_arguments "one filter text at most: '$TEXT' and '$1'"; TEXT="$1"; shift ;;
   esac
@@ -217,6 +218,8 @@ done
 cleanup() {
   trap - EXIT
   kill_spawned_since "^($IMAGES)\\.exe\$" "$START"
+  # Only after the leftover kill: a run that takes the lock earlier would have its fresh test host killed here.
+  release_desktop_lock
   build_server_shutdown
 }
 START=$(date +%s)
@@ -243,6 +246,7 @@ for suite in "${SUITES[@]}"; do
     fi
   fi
   if [ ! -x "$exe" ]; then echo "$suite: test executable not found: $(winpath "$exe")"; OVERALL=1; continue; fi
+  if [ "$suite" != core ] && ! acquire_desktop_lock; then echo "$suite: FAILED"; OVERALL=1; continue; fi
 
   if [ "$SUITE_MODE" = sharded ]; then run_sharded "$suite" "$exe"; else run_whole "$suite" "$exe"; fi
   if [ $? -ne 0 ]; then echo "$suite: FAILED"; OVERALL=1

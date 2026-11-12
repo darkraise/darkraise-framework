@@ -34,9 +34,25 @@ public sealed class PickerDesktopTests : IAsyncDisposable
     {
         AutomationSettings.Mouse = new MouseOptions { MoveSpeed = 0 };
         CaptureOverlay.ExcludedProcessForTest = 0;
-        CaptureOverlay.ShownForTest = (window, keyboard) => _shown.TrySetResult((window, keyboard));
+        CaptureOverlay.ShownForTest = (window, keyboard) =>
+        {
+            Mark($"overlay 0x{window:X} shown");
+            _shown.TrySetResult((window, keyboard));
+        };
         WaitUntilOnScreen();
+        Mark($"test window 0x{_window.Handle:X} on screen");
     }
+
+    readonly System.Collections.Concurrent.ConcurrentQueue<string> _timeline = new();
+
+    void Mark(string step) => _timeline.Enqueue($"{step} tick={Environment.TickCount64}");
+
+    void AssertNoButtonMessage() =>
+        Assert.True(
+            _window.ButtonMessages == 0,
+            $"{_window.ButtonMessages} button messages reached the test window: {_window.ButtonLog}. "
+                + $"Timeline: {string.Join("; ", _timeline)}; asserted tick={Environment.TickCount64}"
+        );
 
     // A new window reaches the screen a frame or more after it is created; a pixel read before then is the window
     // behind it, while the overlay's later snapshot holds the test window.
@@ -102,13 +118,17 @@ public sealed class PickerDesktopTests : IAsyncDisposable
 
     async Task<bool> Shown() => (await _shown.Task.WaitAsync(Ten, Token)).Keyboard;
 
-    static void Click(AutoPoint point, CancellationToken token) =>
+    void Click(AutoPoint point, CancellationToken token)
+    {
+        Mark($"click at ({point.X},{point.Y}) sending");
         PerMonitorV2.Run(() =>
         {
             Mouse.Move(point, token);
             Mouse.LeftDown();
             Mouse.LeftUp();
         });
+        Mark("click sent");
+    }
 
     static void Drag(AutoPoint from, AutoPoint to, CancellationToken token)
     {
@@ -131,12 +151,13 @@ public sealed class PickerDesktopTests : IAsyncDisposable
         await Shown();
         Click(Background(), Token);
         var picked = await pick.WaitAsync(Ten, Token);
+        Mark("pick returned");
         Assert.NotNull(picked);
         Assert.Equal(_window.Handle, picked.Window.Handle);
         Assert.Equal(MsaaTestWindow.Title, picked.Name);
         Assert.Equal(PerMonitorV2.Run(() => CaptureNative.ExtendedFrameBounds(_window.Handle)), picked.Rect);
         await Task.Delay(300, Token);
-        Assert.Equal(0, _window.ButtonMessages);
+        AssertNoButtonMessage();
     }
 
     [Fact]
@@ -153,7 +174,7 @@ public sealed class PickerDesktopTests : IAsyncDisposable
         );
         Assert.Equal(Rect(_window.SecondSaveButton), picked.Rect);
         Assert.False(_window.WaitForClick(SecondSaveButtonId, TimeSpan.FromMilliseconds(300)));
-        Assert.Equal(0, _window.ButtonMessages);
+        AssertNoButtonMessage();
     }
 
     [Fact]
@@ -171,7 +192,7 @@ public sealed class PickerDesktopTests : IAsyncDisposable
         Assert.Equal(0xFFu, picked.Argb >> 24);
         Assert.Equal(new WindowHandle(_window.Handle), picked.Window);
         await Task.Delay(300, Token);
-        Assert.Equal(0, _window.ButtonMessages);
+        AssertNoButtonMessage();
     }
 
     [Fact]
@@ -192,7 +213,7 @@ public sealed class PickerDesktopTests : IAsyncDisposable
         Assert.Equal(selection, picked.Rect);
         Assert.Equal(expected.Pixels.Select(pixel => pixel & 0xFFFFFF), picked.Image.Pixels.Select(pixel => pixel & 0xFFFFFF));
         await Task.Delay(300, Token);
-        Assert.Equal(0, _window.ButtonMessages);
+        AssertNoButtonMessage();
     }
 
     [Fact]
@@ -213,7 +234,7 @@ public sealed class PickerDesktopTests : IAsyncDisposable
         var picked = await pick.WaitAsync(Ten, Token);
         Assert.Equal(new AutoRect(from.X, from.Y, to.X + 1, to.Y + 1), picked?.Rect);
         await Task.Delay(300, Token);
-        Assert.Equal(0, _window.ButtonMessages);
+        AssertNoButtonMessage();
     }
 
     [Fact]
@@ -241,7 +262,7 @@ public sealed class PickerDesktopTests : IAsyncDisposable
         });
         Assert.Null(await pick.WaitAsync(Ten, Token));
         await Task.Delay(300, Token);
-        Assert.Equal(0, _window.ButtonMessages);
+        AssertNoButtonMessage();
     }
 
     [Fact]
@@ -271,6 +292,6 @@ public sealed class PickerDesktopTests : IAsyncDisposable
         var timeout = await Assert.ThrowsAsync<TimeoutException>(() => pick.WaitAsync(Ten, Token));
         Assert.StartsWith($"'{MsaaTestWindow.Title}' (", timeout.Message);
         Assert.EndsWith(") did not respond within 2 s.", timeout.Message);
-        Assert.Equal(0, _window.ButtonMessages);
+        AssertNoButtonMessage();
     }
 }

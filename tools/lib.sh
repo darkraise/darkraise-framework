@@ -39,6 +39,51 @@ kill_spawned_since() {
       ForEach-Object { Write-Host \"killing leftover \$(\$_.Name) \$(\$_.ProcessId)\"; Stop-Process -Id \$_.ProcessId -Force -ErrorAction SilentlyContinue }"
 }
 
+# The win32ui and editor suites drive the one desktop's real mouse, clipboard and topmost band, so two runs at once
+# break each other's tests whichever worktree they come from. They take turns through a lock directory (mkdir is
+# atomic) that names its holder by Windows process id and start time: a holder that died without releasing is seen
+# to be gone instead of blocking every later run, and a reused process id does not pass for it.
+DESKTOP_LOCK="$(cygpath -u "${LOCALAPPDATA:-$TEMP}" 2>/dev/null || printf '%s' "${LOCALAPPDATA:-$TEMP}")/darkraise/desktop-tests.lock"
+DESKTOP_LOCK_HELD=""
+
+process_identity() {
+  pwsh -NoProfile -Command "\$p = Get-Process -Id $1 -ErrorAction SilentlyContinue; if (\$p) { '$1 ' + \$p.StartTime.ToFileTimeUtc() }"
+}
+
+# $1: seconds to wait for another run's lock before giving up (default 3600).
+acquire_desktop_lock() {
+  [ -n "$DESKTOP_LOCK_HELD" ] && return 0
+  local limit=${1:-3600} me owner told="" deadline
+  deadline=$(($(date +%s) + limit))
+  me=$(process_identity "$(cat /proc/$$/winpid)")
+  [ -n "$me" ] || { echo "desktop test lock: cannot read this run's process identity"; return 1; }
+  mkdir -p "$(dirname "$DESKTOP_LOCK")"
+  until mkdir "$DESKTOP_LOCK" 2>/dev/null; do
+    owner=$(cat "$DESKTOP_LOCK/owner" 2>/dev/null)
+    if [ -n "$owner" ] && [ "$(process_identity "${owner%% *}")" != "$owner" ]; then
+      echo "desktop test lock: its holder (process ${owner%% *}) is gone; taking it over"
+      rm -rf "$DESKTOP_LOCK"; continue
+    fi
+    # A holder writes its name right after mkdir; a nameless lock a minute old lost its holder in between.
+    if [ -z "$owner" ] && [ $(($(date +%s) - $(stat -c %Y "$DESKTOP_LOCK" 2>/dev/null || date +%s))) -gt 60 ]; then
+      rm -rf "$DESKTOP_LOCK"; continue
+    fi
+    if [ "$(date +%s)" -ge "$deadline" ]; then
+      echo "desktop test lock: still held by process ${owner%% *} after ${limit}s (lock: $(winpath "$DESKTOP_LOCK"))"
+      return 1
+    fi
+    [ -n "$told" ] || { echo "waiting for the desktop test run in process ${owner%% *} to finish"; told=1; }
+    sleep 5
+  done
+  echo "$me" >"$DESKTOP_LOCK/owner"
+  DESKTOP_LOCK_HELD=1
+}
+
+release_desktop_lock() {
+  [ -n "$DESKTOP_LOCK_HELD" ] && rm -rf "$DESKTOP_LOCK"
+  DESKTOP_LOCK_HELD=""
+}
+
 build_server_shutdown() {
   [ -n "$LINKED_WORKTREE" ] && return 0
   dotnet build-server shutdown >/dev/null 2>&1 || true
