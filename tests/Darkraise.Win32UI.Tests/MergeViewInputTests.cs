@@ -280,6 +280,20 @@ public sealed class MergeViewInputTests
     }
 
     [Fact]
+    public void An_unbounded_measure_with_padding_leaves_room_for_every_row()
+    {
+        var view = Arranged(Long());
+        view.Padding = new Padding(10);
+
+        var desired = view.MeasureOverride(new Size(600, int.MaxValue));
+        view.ArrangeOverride(new Rectangle(0, 0, 600, desired.Height));
+        view.KeyDownForTest(VkEnd);
+
+        Assert.True(desired.Height >= view.ContentHeight + 20);
+        Assert.Equal(0, view.ScrollOffset);
+    }
+
+    [Fact]
     public void A_right_button_release_does_not_end_a_left_scrollbar_drag()
     {
         var view = Arranged(Long(), height: 200);

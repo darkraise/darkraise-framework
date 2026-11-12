@@ -182,7 +182,7 @@ public sealed partial class MergeView : Control
                 : 600,
             HasExplicitHeight ? AuthoredHeight
                 : available.Height < int.MaxValue / 2 ? available.Height
-                : ContentHeight
+                : InflateByBoxInsets(new Size(0, ContentHeight)).Height
         );
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
