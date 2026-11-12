@@ -328,4 +328,16 @@ public class TextareaTests
         Assert.Equal(ta.LocalContentBox().Right, track.Right);
         Assert.Equal(ScrollbarPainter.StripWidth, track.Width);
     }
+
+    [Theory]
+    [InlineData(5, 5, 9, 5)]
+    [InlineData(9, 5, 9, 9)]
+    [InlineData(7, 5, 9, 9)]
+    [InlineData(4464, 100, 70000, 70000)]
+    [InlineData(4464, 4464, 70000, 70000)]
+    [InlineData(4464, 70000, 80000, 70000)]
+    public void The_moving_selection_end_is_matched_by_its_low_sixteen_bits(int charLow16, int selStart, int selEnd, int expected)
+    {
+        Assert.Equal(expected, Textarea.PickMovingEnd(charLow16, selStart, selEnd));
+    }
 }

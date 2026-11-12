@@ -473,8 +473,13 @@ public class Textarea : TextBox, IScrollable
             return selEnd;
         var point = (IntPtr)(((pt.Y & 0xFFFF) << 16) | (pt.X & 0xFFFF));
         int ch = (int)NativeMethods.SendMessage(edit, NativeConstants.EM_CHARFROMPOS, IntPtr.Zero, point) & 0xFFFF;
-        return ch == selStart || ch == selEnd ? ch : selEnd;
+        return PickMovingEnd(ch, selStart, selEnd);
     }
+
+    // EM_CHARFROMPOS carries the character index in the low 16 bits only, so an index is compared by its low 16 bits
+    // and only a match with the lower end alone settles it; a collision with both ends falls back to the higher one.
+    internal static int PickMovingEnd(int charLow16, int selStart, int selEnd) =>
+        charLow16 == (selStart & 0xFFFF) && charLow16 != (selEnd & 0xFFFF) ? selStart : selEnd;
 
     private RectangleF? CaretRect(
         IDrawingContext ctx,
