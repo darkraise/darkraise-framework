@@ -60,12 +60,12 @@ public sealed class GitConfigSnapshot
     }
 
     // git reads a number as strtoimax with base 0 does, then an optional k/m/g unit; a numeric boolean must fit a
-    // 32-bit int after scaling.
+    // 32-bit int after scaling. strtoimax skips leading C whitespace, which a quoted value can keep.
     private static bool? ParseNumericBool(string value)
     {
-        var rest = value.AsSpan();
-        var negative = rest[0] == '-';
-        if (rest[0] is '+' or '-')
+        var rest = value.AsSpan().TrimStart(" \t\n\v\f\r");
+        var negative = rest.Length > 0 && rest[0] == '-';
+        if (rest.Length > 0 && rest[0] is '+' or '-')
             rest = rest[1..];
 
         var radix = 10;
