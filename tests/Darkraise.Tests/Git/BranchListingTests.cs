@@ -138,4 +138,14 @@ public sealed class BranchListingTests : IDisposable
     }
 
     public void Dispose() => _environment.Dispose();
+
+    [Fact]
+    public void A_remote_listed_with_only_one_direction_has_a_null_url_for_the_other()
+    {
+        var fetchOnly = GitListing.ParseRemotes("origin\thttps://x (fetch)\n");
+        var pushOnly = GitListing.ParseRemotes("backup\thttps://y (push)\n");
+
+        Assert.Equal(new[] { new RemoteInfo("origin", "https://x", null) }, fetchOnly);
+        Assert.Equal(new[] { new RemoteInfo("backup", null, "https://y") }, pushOnly);
+    }
 }

@@ -197,4 +197,24 @@ public sealed class GitTreeTests : IDisposable
     }
 
     public void Dispose() => _environment.Dispose();
+
+    [Fact]
+    public async Task A_file_path_lists_nothing_because_only_a_directory_has_entries()
+    {
+        var layout = await LayoutAsync(await BuildTreeAsync());
+
+        var entries = await GitTree.ListAsync(_environment.Runner, layout, "HEAD", "a.txt");
+
+        Assert.Empty(entries);
+    }
+
+    [Fact]
+    public async Task A_nested_blob_is_read_by_its_full_path()
+    {
+        var layout = await LayoutAsync(await BuildTreeAsync());
+
+        var content = await GitTree.ReadBlobAsync(_environment.Runner, layout, "HEAD", "dir a/inner/two.txt");
+
+        Assert.Equal("22"u8.ToArray(), content);
+    }
 }
