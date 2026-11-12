@@ -231,5 +231,55 @@ public sealed class GitSubmodulesTests : IDisposable
         Assert.Contains("Synchronizing submodule url for 'libs/lib/nested'", synced.Run.OutputText);
     }
 
+    [Fact]
+    public async Task Add_reports_clone_progress()
+    {
+        var library = await _environment.InitRepositoryAsync("lib");
+        await _environment.CommitFileAsync(library, "lib.txt", "lib\n", "lib");
+        var super = await _environment.InitRepositoryAsync("super");
+        await _environment.CommitFileAsync(super, "app.txt", "app\n", "app");
+        var progress = new RecordingProgress();
+
+        var added = await GitSubmodules.AddAsync(
+            _environment.Runner,
+            await LayoutAsync(super),
+            FileUrl(library),
+            "libs/lib",
+            progress
+        );
+
+        Assert.True(added.Success, added.Run.StandardError);
+        Assert.Contains(progress.Items, item => item.Phase == "Receiving objects");
+    }
+
+    [Fact]
+    public async Task Paths_with_glob_characters_name_only_that_submodule()
+    {
+        var library = await _environment.InitRepositoryAsync("lib");
+        await _environment.CommitFileAsync(library, "lib.txt", "lib\n", "lib");
+        var super = await _environment.InitRepositoryAsync("super");
+        await _environment.CommitFileAsync(super, "app.txt", "app\n", "app");
+        // Literal pathspecs only for this setup: they keep "[a]" from also reading as the glob that matches "a".
+        await _environment.GitAsync(super, "--literal-pathspecs", "submodule", "add", "-q", "--", library, "[a]");
+        await _environment.GitAsync(super, "--literal-pathspecs", "submodule", "add", "-q", "--", library, "a");
+        await _environment.GitAsync(super, "commit", "-q", "-m", "submodules");
+        var clone = Path.Combine(_environment.Root, "clone");
+        await _environment.GitAsync(_environment.Root, "clone", "-q", super, clone);
+        var layout = await LayoutAsync(clone);
+        var bracketed = Path.Combine(clone, "[a]", "lib.txt");
+        var plain = Path.Combine(clone, "a", "lib.txt");
+
+        var updated = await GitSubmodules.UpdateAsync(_environment.Runner, layout, ["[a]"], true, false);
+
+        Assert.True(updated.Success, updated.Run.StandardError);
+        Assert.True(File.Exists(bracketed));
+        Assert.False(File.Exists(plain));
+        Assert.True((await GitSubmodules.UpdateAsync(_environment.Runner, layout, ["a"], true, false)).Success);
+        var removed = await GitSubmodules.DeinitAsync(_environment.Runner, layout, "[a]", force: true);
+        Assert.True(removed.Success, removed.Run.StandardError);
+        Assert.False(File.Exists(bracketed));
+        Assert.True(File.Exists(plain));
+    }
+
     public void Dispose() => _environment.Dispose();
 }
