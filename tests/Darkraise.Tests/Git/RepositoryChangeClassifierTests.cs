@@ -226,4 +226,18 @@ public sealed class RepositoryChangeClassifierTests
 
         Assert.Equal(RepositoryChangeKind.WorkingTree, RepositoryChangeClassifier.Classify(root, @"C:\a.txt"));
     }
+
+    [Theory]
+    [InlineData(@"C:\dir\b.txt", RepositoryChangeKind.WorkingTree)]
+    [InlineData(@"C:\.git\HEAD", RepositoryChangeKind.Head)]
+    [InlineData(@"C:\.git\index", RepositoryChangeKind.Index)]
+    [InlineData(@"C:\.git\refs\heads\main", RepositoryChangeKind.Refs)]
+    [InlineData(@"C:\.git\objects\ab\cdef", RepositoryChangeKind.Objects)]
+    public void A_repository_at_the_drive_root_classifies_paths_beneath_it(string path, RepositoryChangeKind expected)
+    {
+        var root = new RepositoryLayout(@"C:\", @"C:\.git", @"C:\.git", false, false, false, ObjectFormat.Sha1, RefStorage.Files);
+
+        Assert.Equal(expected, RepositoryChangeClassifier.Classify(root, path));
+    }
+
 }

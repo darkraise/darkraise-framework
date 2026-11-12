@@ -179,5 +179,22 @@ public sealed class ObjectDirectoriesTests : IDisposable
         Assert.False(ObjectDirectories.TryUnquote(quoted, out _));
     }
 
+    [Fact]
+    public async Task Alternates_differing_only_in_case_resolve_once_on_a_case_insensitive_volume()
+    {
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS())
+            Assert.Skip("This volume tells paths apart by case.");
+        var main = await _environment.InitRepositoryAsync("main");
+        var store = _environment.CreateDirectory("store/objects");
+        await File.WriteAllTextAsync(
+            Path.Combine(main, ".git", "objects", "info", "alternates"),
+            $"{store}\n{store.ToUpperInvariant()}\n"
+        );
+
+        var directories = ObjectDirectories.Resolve(Path.Combine(main, ".git", "objects"));
+
+        Assert.Equal(2, directories.Count);
+    }
+
     public void Dispose() => _environment.Dispose();
 }
