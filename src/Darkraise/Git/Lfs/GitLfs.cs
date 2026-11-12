@@ -79,9 +79,56 @@ public static partial class GitLfs
         hook.Split('\n')
             .Select(StripComment)
             .SelectMany(line => line.Split(CommandSeparators, StringSplitOptions.None))
-            .Select(command => command.Trim())
-            .Select(command => command.StartsWith("exec ", StringComparison.Ordinal) ? command[5..].TrimStart() : command)
-            .Any(command => IsPrePushCommand(command, "git lfs pre-push") || IsPrePushCommand(command, "git-lfs pre-push"));
+            .Select(StripCommandPrefixes)
+            .Any(IsLfsPrePush);
+
+    // Words that may stand before the command itself: a shell keyword ("then git lfs pre-push"), exec, or an
+    // environment assignment such as GIT_TRACE=1.
+    private static string StripCommandPrefixes(string command)
+    {
+        var rest = command.Trim();
+        while (true)
+        {
+            var word = rest[..WordLength(rest)];
+            if (word is not ("then" or "do" or "else" or "!" or "time" or "exec") && !IsAssignment(word))
+                return rest;
+            rest = rest[word.Length..].TrimStart();
+        }
+    }
+
+    private static int WordLength(string text)
+    {
+        var length = 0;
+        while (length < text.Length && !char.IsWhiteSpace(text[length]))
+            length++;
+        return length;
+    }
+
+    private static bool IsAssignment(string word)
+    {
+        var equals = word.IndexOf('=');
+        if (equals <= 0 || char.IsAsciiDigit(word[0]))
+            return false;
+        foreach (var character in word.AsSpan(0, equals))
+        {
+            if (!(char.IsAsciiLetterOrDigit(character) || character == '_'))
+                return false;
+        }
+        return true;
+    }
+
+    // The program may be named by a path such as /usr/bin/git.
+    private static bool IsLfsPrePush(string command)
+    {
+        var program = command[..WordLength(command)];
+        var arguments = command[program.Length..];
+        return program[(program.LastIndexOf('/') + 1)..] switch
+        {
+            "git" => IsPrePushCommand(arguments, " lfs pre-push"),
+            "git-lfs" => IsPrePushCommand(arguments, " pre-push"),
+            _ => false,
+        };
+    }
 
     private static string StripComment(string line)
     {

@@ -96,6 +96,15 @@ public sealed class GitLfsTests : IDisposable
     [InlineData("#!/bin/sh\necho \"run git lfs pre-push before pushing\"\n", false)]
     [InlineData("#!/bin/sh\nexit 0 # git lfs pre-push is not used here\n", false)]
     [InlineData("#!/bin/sh\n  # git-lfs pre-push\n", false)]
+    [InlineData("#!/bin/sh\nif command -v git-lfs >/dev/null; then git lfs pre-push \"$@\"; fi\n", true)]
+    [InlineData("#!/bin/sh\nfor i in 1; do git lfs pre-push \"$@\"; done\n", true)]
+    [InlineData("#!/bin/sh\nif false; then exit 0; else git-lfs pre-push \"$@\"; fi\n", true)]
+    [InlineData("#!/bin/sh\n! git lfs pre-push \"$@\" && exit 1\n", true)]
+    [InlineData("#!/bin/sh\ntime git lfs pre-push \"$@\"\n", true)]
+    [InlineData("#!/bin/sh\nGIT_TRACE=1 git lfs pre-push \"$@\"\n", true)]
+    [InlineData("#!/bin/sh\n/usr/bin/git lfs pre-push \"$@\"\n", true)]
+    [InlineData("#!/bin/sh\n/usr/local/bin/git-lfs pre-push \"$@\"\n", true)]
+    [InlineData("#!/bin/sh\ngit lfs pre-pushed\n", false)]
     public void A_hook_counts_only_when_a_command_runs_the_lfs_pre_push(string hook, bool expected)
     {
         Assert.Equal(expected, GitLfs.IsLfsHook(hook));
