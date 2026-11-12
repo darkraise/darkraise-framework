@@ -33,4 +33,13 @@ public sealed class GitQuotedPathTests
         Assert.Equal("a\tb", GitQuotedPath.Read("\"a\\tb\""u8));
         Assert.Equal("tài liệu/ghi chú.md", GitQuotedPath.Read(Encoding.UTF8.GetBytes("tài liệu/ghi chú.md")));
     }
+
+    [Theory]
+    [InlineData("\"unterminated")]
+    [InlineData("\"bad \\q escape\"")]
+    [InlineData("\"short \\30\"")]
+    public void Read_returns_a_malformed_quoted_path_as_it_is(string text)
+    {
+        Assert.Equal(text, GitQuotedPath.Read(Encoding.UTF8.GetBytes(text)));
+    }
 }
