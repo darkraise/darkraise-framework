@@ -129,6 +129,8 @@ public sealed class GitBlameTests : IDisposable
     [Theory]
     [InlineData("+9999", 0)]
     [InlineData("-9999", 0)]
+    [InlineData("+0099", 0)]
+    [InlineData("-0160", 0)]
     [InlineData("+0700", 420)]
     public void An_out_of_range_author_zone_reads_as_no_offset(string zone, int expectedMinutes)
     {

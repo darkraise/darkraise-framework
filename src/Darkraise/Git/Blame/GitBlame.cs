@@ -183,6 +183,8 @@ internal static class BlamePorcelainParser
             return TimeSpan.Zero;
         var hours = int.Parse(value.AsSpan(1, 2), NumberStyles.None, CultureInfo.InvariantCulture);
         var minutes = int.Parse(value.AsSpan(3, 2), NumberStyles.None, CultureInfo.InvariantCulture);
+        if (minutes > 59)
+            return TimeSpan.Zero;
         var offset = new TimeSpan(hours, minutes, 0);
         if (offset > TimeSpan.FromHours(14))
             return TimeSpan.Zero;
