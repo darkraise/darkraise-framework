@@ -239,5 +239,4 @@ public sealed class RepositoryChangeClassifierTests
 
         Assert.Equal(expected, RepositoryChangeClassifier.Classify(root, path));
     }
-
 }
