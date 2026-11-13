@@ -80,17 +80,20 @@ public static partial class GitLfs
     private readonly record struct Word(string Text, int FirstQuoted);
 
     // Splits a line into commands of words the way sh does: quotes group text and are removed, and ; && || | & { }
-    // end a command and # starts a comment only outside them. A lone & ends a command unless it follows > or <, as in
-    // 2>&1. A hook that echoes "x; git lfs pre-push" runs no such command.
+    // end a command and # starts a comment only outside them. A lone & ends a command unless it follows an unquoted,
+    // unescaped > or <, as in 2>&1. A hook that echoes "x; git lfs pre-push" runs no such command.
     private static IEnumerable<List<Word>> ReadCommands(string line)
     {
         var words = new List<Word>();
         var word = new StringBuilder();
         var inWord = false;
         var firstQuoted = -1;
+        var afterRedirect = false;
         for (var i = 0; i < line.Length; i++)
         {
             var character = line[i];
+            var followsRedirect = afterRedirect;
+            afterRedirect = false;
             if (character == '\'')
             {
                 inWord = true;
@@ -125,7 +128,7 @@ public static partial class GitLfs
             {
                 break;
             }
-            else if (char.IsWhiteSpace(character) || IsCommandEnd(line, i))
+            else if (char.IsWhiteSpace(character) || IsCommandEnd(line, i, followsRedirect))
             {
                 if (inWord)
                 {
@@ -148,6 +151,7 @@ public static partial class GitLfs
             else
             {
                 inWord = true;
+                afterRedirect = character is '>' or '<';
                 word.Append(character);
             }
         }
@@ -157,12 +161,10 @@ public static partial class GitLfs
             yield return words;
     }
 
-    private static bool IsCommandEnd(string line, int index) =>
+    // followsRedirect is true only for a > or < that sh reads as a redirection: unquoted and not escaped.
+    private static bool IsCommandEnd(string line, int index, bool followsRedirect) =>
         line[index] is ';' or '|' or '{' or '}'
-        || (
-            line[index] == '&'
-            && ((index + 1 < line.Length && line[index + 1] == '&') || index == 0 || line[index - 1] is not ('>' or '<'))
-        );
+        || (line[index] == '&' && ((index + 1 < line.Length && line[index + 1] == '&') || !followsRedirect));
 
     // Words that may stand before the command itself: a shell keyword ("then git lfs pre-push"), exec, or an
     // environment assignment such as GIT_TRACE=1. A quoted keyword or a quoted assignment is an ordinary word;
