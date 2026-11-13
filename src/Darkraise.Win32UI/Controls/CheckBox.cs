@@ -250,16 +250,17 @@ public class CheckBox : Control, IFrameTickable
 
         var ring = _hasError ? FocusRing.ForColorSet(Tokens, Tokens.Destructive) : FocusRing.Default(Tokens);
         float s = IndicatorSize;
-        VisualTreeRenderer.PaintFocusRingAt(
-            ctx,
-            contentArea.X,
-            contentArea.Y + (contentArea.Height - s) / 2f,
-            s,
-            s,
-            new CornerRadius(Tokens.RadiusSm),
-            ring,
-            ring.Width
-        );
+        float x = contentArea.X;
+        float y = contentArea.Y + (contentArea.Height - s) / 2f;
+        // A filled box's Primary fill is the BorderFocus colour, so the flush stroke would vanish into it and leave
+        // only the faint halo. The ring takes the glyph's on-colour instead (as StatusBarItem rings its accent band),
+        // one pixel inside the edge so the fill frames it on both sides; drawn after the halo so it is not tinted.
+        bool filled = !_hasError && !_isBusy && (_isChecked || _isIndeterminate);
+        if (filled)
+            ring = ring with { InnerColor = null };
+        VisualTreeRenderer.PaintFocusRingAt(ctx, x, y, s, s, new CornerRadius(Tokens.RadiusSm), ring, ring.Width);
+        if (filled)
+            ctx.DrawRoundedRect(x + 1, y + 1, s - 2, s - 2, Math.Max(0, Tokens.RadiusSm - 1), Tokens.Primary.Foreground, 1f);
     }
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
