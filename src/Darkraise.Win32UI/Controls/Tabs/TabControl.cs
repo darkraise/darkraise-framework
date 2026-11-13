@@ -1279,6 +1279,11 @@ public partial class TabControl : ContainerControl, IScrollable
             Invalidate();
         }
 
+        // The strip's own keys answer to its focus (navigation.md), or Left/Right on a page's checkbox would switch
+        // tabs and a manual strip would swallow the Enter a form waits for; the Ctrl chords work from the whole page.
+        if (!IsFocused && TabKeyboardController.IsHeaderKey(keyCode))
+            return false;
+
         return _keyboard.HandleKeyDown(keyCode, ctrl, shift);
     }
 
