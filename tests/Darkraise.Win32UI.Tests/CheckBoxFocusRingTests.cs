@@ -52,6 +52,45 @@ public class CheckBoxFocusRingTests
         Assert.True(halo.X + halo.W < box.X + cb.IndicatorSize + cb.IndicatorGap);
     }
 
+    // On a checked box the BorderFocus stroke is the colour of the Primary fill under it, so only the 25% halo showed
+    // focus: 1.33:1 (light) and 1.53:1 (dark) against the background. The ring takes the on-colour of the glyph, one
+    // pixel inside the box edge, so the fill frames it on both sides and the frame meets the background.
+    [Theory]
+    [InlineData(AppTheme.Light, false)]
+    [InlineData(AppTheme.Light, true)]
+    [InlineData(AppTheme.Dark, false)]
+    [InlineData(AppTheme.Dark, true)]
+    public void FocusVisible_OnAFilledBox_RingsInTheOnColor_ClearingThreeToOne(AppTheme mode, bool indeterminate)
+    {
+        ThemeManager.Initialize(mode);
+        var t = ThemeManager.Current;
+        var cb = new CheckBox { Text = "Ignore case" };
+        if (indeterminate)
+            cb.IsIndeterminate = true;
+        else
+            cb.IsChecked = true;
+        cb.IsFocusVisible = true;
+        var rects = Render(cb);
+
+        var fill = Assert.Single(rects, r => r.Op == "FillRoundedRect" && r.W == cb.IndicatorSize);
+        var haloColor = t.Primary.Base.WithAlpha((byte)(255 * ThemeTokens.FocusHaloAlpha));
+        var halo = Assert.Single(rects, r => r.Color.Equals(haloColor));
+        Assert.Equal((fill.X - 2, fill.Y - 2, fill.W + 4, fill.H + 4), (halo.X, halo.Y, halo.W, halo.H));
+        var ring = Assert.Single(rects, r => r.Op == "DrawRoundedRect" && !r.Color.Equals(haloColor));
+        Assert.Equal((fill.X + 1, fill.Y + 1, fill.W - 2, fill.H - 2), (ring.X, ring.Y, ring.W, ring.H));
+        Assert.True(ring.Sequence > halo.Sequence, "the halo would tint the ring");
+
+        AssertContrastAtLeast(ring.Color, fill.Color, $"{mode} ring vs fill");
+        AssertContrastAtLeast(fill.Color, t.SurfaceBase, $"{mode} the fill framing the ring vs SurfaceBase");
+        AssertContrastAtLeast(fill.Color, t.SurfaceRaised, $"{mode} the fill framing the ring vs SurfaceRaised");
+    }
+
+    private static void AssertContrastAtLeast(Color a, Color b, string what)
+    {
+        double ratio = ColorHelper.GetContrastRatio(ColorHelper.GetLuminance(a), ColorHelper.GetLuminance(b));
+        Assert.True(ratio >= 3.0, $"{what}: {ratio:F2}:1 < 3:1");
+    }
+
     [Fact]
     public void FocusVisible_WhileBusy_RingsTheSpinnersFootprint()
     {
