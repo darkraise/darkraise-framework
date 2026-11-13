@@ -178,6 +178,7 @@ public sealed class WindowsProcessLauncherTests : IDisposable
     public void A_start_info_naming_another_account_is_refused(string field)
     {
         var info = Info("--version");
+        using var password = new SecureString();
         switch (field)
         {
             case "UserName":
@@ -187,7 +188,6 @@ public sealed class WindowsProcessLauncherTests : IDisposable
                 info.Domain = "WORKGROUP";
                 break;
             case "Password":
-                var password = new SecureString();
                 password.AppendChar('x');
                 info.Password = password;
                 break;
