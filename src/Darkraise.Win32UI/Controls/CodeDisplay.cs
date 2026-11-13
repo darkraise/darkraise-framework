@@ -135,6 +135,7 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     private bool _hbar;
     private int _maxScrollX;
     private int _maxScrollY;
+    private (int Width, int Height) _layoutSize;
 
     // Selection (raw line/column).
     private int _anchorLine,
@@ -881,6 +882,7 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     private void UpdateLayout(Rectangle content)
     {
         _contentRect = content;
+        _layoutSize = (Width, Height);
         _gutterW = GutterWidth();
         _textX = content.X + _gutterW + TextLeftPad;
         int breadcrumbBar = _showBreadcrumbs ? BreadcrumbHeight : 0; // reserve a strip at the top for breadcrumbs
