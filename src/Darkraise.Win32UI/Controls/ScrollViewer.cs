@@ -129,6 +129,13 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
         // stop that also swallowed arrow/Home/End keys that should have bubbled.
     }
 
+    /// <summary>
+    /// Whether the viewport takes a tab stop of its own while it has overflow to scroll (default true). Turn it off
+    /// when every part of the content is reached by tabbing to a control inside it, since keyboard focus scrolls its
+    /// control into view; the extra stop would only ring the whole viewport.
+    /// </summary>
+    public bool TabStopWhenScrollable { get; set; } = true;
+
     private const int VkLeft = 0x25;
     private const int VkUp = 0x26;
     private const int VkRight = 0x27;
@@ -714,7 +721,9 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
         // Re-derive on every layout pass (not just construction) so growing/shrinking
         // content after the fact — e.g. a Sidebar section expanding — flips the tab stop
         // on or off instead of freezing whatever was true when the control was built.
-        Focusable = (VerticalScrollEnabled && _contentHeight > viewH) || (HorizontalScrollEnabled && _contentWidth > viewW);
+        Focusable =
+            TabStopWhenScrollable
+            && ((VerticalScrollEnabled && _contentHeight > viewH) || (HorizontalScrollEnabled && _contentWidth > viewW));
 
         ArrangeChildren(viewW, viewH);
 
