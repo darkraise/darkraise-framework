@@ -16,6 +16,12 @@ public class ContextMenu : IDisposable
     public event Action? Closed;
 
     /// <summary>
+    /// Whether the menu fades out as it closes (default <c>true</c>). Turn it off for a menu whose commands capture the
+    /// screen: the fade outlives the close, so a capture a command takes as it starts would still hold the menu.
+    /// </summary>
+    public bool FadesOut { get; set; } = true;
+
+    /// <summary>
     /// Render this menu to premultiplied BGRA (4 bytes/pixel, row-major from the top) at the size it
     /// would open at, WITHOUT showing it. Null when the menu is empty or the host has no Direct2D.
     /// <para>For documentation and verification captures. Showing a real popup to photograph it would
@@ -55,6 +61,7 @@ public class ContextMenu : IDisposable
             OwnerHandle = parentHwnd,
             OwnerWindow = trigger?.OwnerWindow ?? trigger?.FindOwnerWindow(),
             Trigger = trigger,
+            FadesOut = FadesOut,
         };
         _popup.Show(screenX, screenY);
     }
@@ -85,6 +92,7 @@ public class ContextMenu : IDisposable
             OwnerHandle = host,
             OwnerWindow = control.OwnerWindow ?? control.FindOwnerWindow(),
             Trigger = control,
+            FadesOut = FadesOut,
         };
         _popup.HighlightFirstEnabled();
         // A control with no HWND host (unit tests only) has nowhere on screen to place the popup;
