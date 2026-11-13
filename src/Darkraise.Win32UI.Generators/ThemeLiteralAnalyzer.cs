@@ -14,19 +14,17 @@ namespace Darkraise.Win32UI.Generators;
 /// font weights, font sizes, durations) written directly into <c>Controls/**</c> or
 /// <c>Builder/**</c> source instead of resolving from <c>ThemeTokens</c> or a documented §3.6
 /// named rule. A consumer project that opts in with <c>DarkraiseThemeLiteralAnalysis</c> is analyzed whole,
-/// not only those folders. Formalizes the pattern families frozen by
-/// <c>Darkraise.Win32UI.Tests.LiteralBaselineTests</c> (the Task 8.1 ratchet stopgap) as a
-/// superset: every regex pattern that test pins has an equivalent rule here — including Pattern 5's
-/// arrow-bodied <c>=&gt; 10f</c> shape, covered by
+/// not only those folders. Formalizes, as a superset, the pattern families the retired text-based
+/// <c>LiteralBaselineTests</c> ratchet pinned: every regex pattern it pinned has an equivalent rule
+/// here — including Pattern 5's arrow-bodied <c>=&gt; 10f</c> shape, covered by
 /// <see cref="AnalyzeArrowExpressionClause"/> — plus additional structural-type and
-/// parameter-name coverage the text-based ratchet couldn't express. That ratchet retires once this
-/// analyzer is enforced, so the superset relation is a contract, not a nicety.
+/// parameter-name coverage the text-based ratchet couldn't express.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Wired at <see cref="DiagnosticSeverity.Warning"/> (design-polish roadmap Task 8.2a) so the
-/// analyzer can land without breaking the 0-error build; Task 8.2b fixes/exempts the flagged
-/// sites and flips severity to error. A site is suppressed only by resolving the value from a
+/// The descriptor's default severity is <see cref="DiagnosticSeverity.Warning"/>, so a consumer that
+/// opts in is not broken by default; this repository's <c>.editorconfig</c> raises DRUI020 to error,
+/// so a new hardcoded literal fails the build. A site is suppressed only by resolving the value from a
 /// <c>Tokens.*</c> member (naturally excluded — the walker only inspects literal expressions, and
 /// member-access reads never match) or by an explicit <see cref="Theming.ThemeExemptAttribute"/>
 /// (member-level scope; see that type's remarks for the statement-level fallback).
@@ -66,7 +64,7 @@ public sealed class ThemeLiteralAnalyzer : DiagnosticAnalyzer
     /// also reference this analyzer project (pre-existing, for their <c>.draml</c> views), so this
     /// analyzer genuinely runs against their compilations too — the path gate alone would let a
     /// <c>Controls/</c> or <c>Builder/</c> subfolder added to either of them start emitting DRUI020
-    /// and break the build once Task 8.2b flips severity to error. Anchoring on the assembly name
+    /// and break the build, since <c>.editorconfig</c> raises DRUI020 to error. Anchoring on the assembly name
     /// makes the intended scope explicit rather than incidental.
     /// </summary>
     private const string TargetAssemblyName = "Darkraise.Win32UI";
@@ -342,7 +340,7 @@ public sealed class ThemeLiteralAnalyzer : DiagnosticAnalyzer
     // ── Rule: arrow-expression-bodied member whose body is a bare numeric literal
     // (`protected override float EnterSlideDistance => 10f;`), classified by the enclosing member's
     // own name — the same shape LiteralBaselineTests Pattern 5 pins as `=>\s*10f`. Without this,
-    // DRUI020 would not be the superset of the Task 8.1 ratchet it replaces. ────────────────────────
+    // DRUI020 would not be a superset of the retired `LiteralBaselineTests` ratchet. ──────────────────
     private static void AnalyzeArrowExpressionClause(SyntaxNodeAnalysisContext ctx)
     {
         var arrow = (ArrowExpressionClauseSyntax)ctx.Node;
@@ -352,7 +350,7 @@ public sealed class ThemeLiteralAnalyzer : DiagnosticAnalyzer
     /// <summary>
     /// Shared body for the two "bare literal, classified by the name of the member it lives in"
     /// rules (switch arm + arrow body). Reports under the canonical bucket vocabulary rather than
-    /// the raw matched hint word, so the 8.3-8.5 sweeps read one consistent set of sub-kinds.
+    /// the raw matched hint word, so every diagnostic uses one consistent set of sub-kinds.
     /// </summary>
     private static void AnalyzeLiteralByEnclosingMember(SyntaxNodeAnalysisContext ctx, SyntaxNode node, ExpressionSyntax value)
     {
@@ -404,10 +402,10 @@ public sealed class ThemeLiteralAnalyzer : DiagnosticAnalyzer
     // ── Shared naming classifier: parameter/property/field names that read as a radius, padding,
     // gap, spacing, font-weight, font-size, or duration position. Deliberately does NOT match bare
     // "size"/"width"/"height" — those are general dimensions, not the narrow font-size family the
-    // Task 8.1 ratchet already scoped (see LiteralBaselineTests' FontSizePattern comment). Plain
+    // retired `LiteralBaselineTests` ratchet scoped. Plain
     // substring containment (no word-boundary check), matching the ratchet's own regex philosophy:
-    // over-firing on a rare coincidental substring is an acceptable false-positive at WARN
-    // severity, whereas under-firing would silently miss a real site. ─────────────────────────────
+    // over-firing on a rare coincidental substring is an acceptable false positive, silenced with
+    // `[ThemeExempt]`, whereas under-firing would silently miss a real site. ──────────────────────
     private static string? ClassifyName(string name)
     {
         var n = name.ToLowerInvariant();
