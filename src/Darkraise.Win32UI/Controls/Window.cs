@@ -768,6 +768,11 @@ public partial class Window : ContainerControl
                     DpiUtil.ToPhysical(Height, sizeScale),
                     NativeConstants.SWP_NOMOVE | NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE
                 );
+
+            // The system cascades a window it places without regard to the growth above, which can then run past the
+            // work area's edges; a position the caller chose is the caller's to keep.
+            if (X == 0 && Y == 0)
+                KeepInsideWorkArea();
         }
 
         FrameScheduler = new FrameScheduler(this);
@@ -831,6 +836,38 @@ public partial class Window : ContainerControl
         FillChildren();
         RegisterShown();
         RegisterLive();
+    }
+
+    /// <summary>
+    /// <paramref name="window"/> shrunk to fit <paramref name="workArea"/>, then moved the least distance that puts
+    /// it inside, both in physical screen pixels. An empty work area (a failed lookup) changes nothing.
+    /// </summary>
+    internal static RECT FitInsideWorkArea(RECT window, RECT workArea)
+    {
+        if (workArea.Width <= 0 || workArea.Height <= 0)
+            return window;
+        int width = Math.Min(window.Width, workArea.Width);
+        int height = Math.Min(window.Height, workArea.Height);
+        int left = Math.Clamp(window.Left, workArea.Left, workArea.Right - width);
+        int top = Math.Clamp(window.Top, workArea.Top, workArea.Bottom - height);
+        return new RECT(left, top, left + width, top + height);
+    }
+
+    private void KeepInsideWorkArea()
+    {
+        if (!NativeMethods.GetWindowRect(Handle, out var current))
+            return;
+        var fitted = FitInsideWorkArea(current, ScreenArea.GetWorkArea(Handle));
+        if (!fitted.Equals(current))
+            NativeMethods.SetWindowPos(
+                Handle,
+                IntPtr.Zero,
+                fitted.Left,
+                fitted.Top,
+                fitted.Width,
+                fitted.Height,
+                NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE
+            );
     }
 
     /// <summary>Repaints so a frozen reduced-motion indicator gets a paint pass to re-arm on.</summary>
