@@ -199,6 +199,8 @@ public sealed class TextareaImeTests
                 GetFocus() == edit,
                 "A message-only EDIT cannot take focus here, so a backward selection's moving end is unreachable headlessly."
             );
+            // A never-shown EDIT keeps its native caret at 0,0, so this passes because the moving end is index 0; the live
+            // GetCaretPos path at any other moving end cannot be reached headlessly.
             // Anchor after "alp", caret moved back to the start of the line.
             SendMessageW(edit, EmSetSel, 3, 0);
 
@@ -216,7 +218,7 @@ public sealed class TextareaImeTests
     }
 
     [Fact]
-    public void A_focused_forward_selection_records_the_caret_at_its_higher_end()
+    public void A_forward_selection_records_the_caret_at_its_higher_end()
     {
         var parent = IntPtr.Zero;
         var edit = IntPtr.Zero;
@@ -229,6 +231,7 @@ public sealed class TextareaImeTests
             Assert.NotEqual(IntPtr.Zero, edit);
             textarea = Attach(edit);
             SendMessageW(edit, EmSetSel, 0, 3);
+            // The EDIT is never focused: its native caret would sit at 0,0, so the seam supplies the caret point.
             textarea.CaretPointForTest = CaretAt(edit, 3);
 
             var ctx = Paint(textarea);
@@ -294,6 +297,46 @@ public sealed class TextareaImeTests
             // Anchor just inside the third row, caret moved back to the start of the second row.
             SendMessageW(edit, EmSetSel, anchor, wrap);
             textarea.CaretPointForTest = CaretAt(edit, wrap);
+
+            var ctx = Paint(textarea);
+
+            var secondRow = ctx.Texts[1];
+            var caret = Assert.IsType<RectangleF>(textarea.ImeCaretForTest);
+            Assert.Equal(secondRow.Y, caret.Y, 0.01);
+            Assert.Equal(secondRow.X, caret.X, 0.01);
+        }
+        finally
+        {
+            textarea?.AttachEditForTest(IntPtr.Zero);
+            DestroyAndAssert(parent, edit);
+        }
+    }
+
+    [Fact]
+    public void A_backward_selection_ending_at_the_end_of_the_row_before_a_soft_wrap_records_the_wrapped_index()
+    {
+        var parent = IntPtr.Zero;
+        var edit = IntPtr.Zero;
+        Textarea? textarea = null;
+        try
+        {
+            parent = CreateParent();
+            Assert.NotEqual(IntPtr.Zero, parent);
+            edit = CreateTallEdit(parent, string.Join(" ", Enumerable.Repeat("wrapword", 40)));
+            Assert.NotEqual(IntPtr.Zero, edit);
+            textarea = Attach(edit);
+            var wrap = (int)SendMessageW(edit, EmLineIndex, 1, 0);
+            var anchor = (int)SendMessageW(edit, EmLineIndex, 2, 0) + 1;
+            Assert.True(wrap > 0 && anchor > wrap + 1, $"the text must wrap at least twice (wrap {wrap}, anchor {anchor})");
+            // Anchor just inside the third row, caret moved back with End to the end of the first row: the wrap index
+            // drawn just past the row's trailing space instead of at the start of the next row.
+            SendMessageW(edit, EmSetSel, anchor, wrap);
+            var trailingSpace = CaretAt(edit, wrap - 1);
+            var spaceWidth = CaretAt(edit, wrap + 9).X - CaretAt(edit, wrap + 8).X;
+            Assert.True(spaceWidth > 0, $"a space must have a width (got {spaceWidth})");
+            var rowEnd = new Darkraise.Win32UI.Core.POINT(trailingSpace.X + spaceWidth, trailingSpace.Y);
+            Assert.NotEqual(CaretAt(edit, wrap), rowEnd);
+            textarea.CaretPointForTest = rowEnd;
 
             var ctx = Paint(textarea);
 

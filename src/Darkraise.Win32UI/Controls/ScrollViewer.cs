@@ -370,7 +370,7 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
 
     internal bool IsScrollAnimatingForTest => _vScroller.IsAnimating || _hScroller.IsAnimating;
 
-    internal Control ScrollbarOverlayForTest(bool horizontal) => new ScrollbarOverlay(this, horizontal);
+    internal Control CreateScrollbarOverlayForTest(bool horizontal) => new ScrollbarOverlay(this, horizontal);
 
     /// <summary>Total height of the scrolled content in pixels.</summary>
     public int ContentHeight => _contentHeight;
