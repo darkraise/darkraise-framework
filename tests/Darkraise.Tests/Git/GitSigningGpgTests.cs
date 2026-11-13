@@ -101,39 +101,47 @@ public sealed class GitSigningGpgTests : IDisposable
         Assert.Equal(SignatureStatus.CannotCheck, (await GitSigning.ReadAsync(_environment.Runner, layout, [sha]))[sha].Status);
     }
 
-    public void Dispose()
+    public void Dispose() =>
+        CleanUp(
+            () =>
+            {
+                GpgAsync(_environment.Root, "gpgconf --kill all").GetAwaiter().GetResult();
+                WaitForAgentToExit();
+            },
+            _environment.Dispose
+        );
+
+    internal static void CleanUp(Action stopAgent, Action disposeEnvironment)
     {
-        TimeoutException? timeout = null;
+        Exception? stopFailure = null;
         try
         {
-            GpgAsync(_environment.Root, "gpgconf --kill all").GetAwaiter().GetResult();
-            WaitForAgentToExit();
+            stopAgent();
         }
         catch (InvalidOperationException)
         {
             // The command failed, which includes gpg being absent; either way there is no agent left to wait for.
         }
-        catch (TimeoutException exception)
+        catch (Exception exception)
         {
-            timeout = exception;
-        }
-        catch
-        {
-            _environment.Dispose();
-            throw;
+            stopFailure = exception;
         }
 
+        Exception? disposeFailure = null;
         try
         {
-            _environment.Dispose();
+            disposeEnvironment();
         }
-        catch (Exception exception) when (timeout is not null)
+        catch (Exception exception)
         {
-            throw new AggregateException(timeout, exception);
+            disposeFailure = exception;
         }
 
-        if (timeout is not null)
-            ExceptionDispatchInfo.Capture(timeout).Throw();
+        if (stopFailure is not null && disposeFailure is not null)
+            throw new AggregateException(stopFailure, disposeFailure);
+        var kept = stopFailure ?? disposeFailure;
+        if (kept is not null)
+            ExceptionDispatchInfo.Capture(kept).Throw();
     }
 
     // The agent may still hold its socket when gpgconf --kill returns, and a held socket blocks the delete.
@@ -145,5 +153,55 @@ public sealed class GitSigningGpgTests : IDisposable
             Thread.Sleep(50);
         if (File.Exists(socket))
             throw new TimeoutException($"The gpg agent socket {socket} still existed after {AgentExitLimit}.");
+    }
+}
+
+public sealed class GitSigningGpgCleanUpTests
+{
+    [Fact]
+    public void A_failed_stop_command_still_disposes_the_environment_and_throws_nothing()
+    {
+        var disposed = false;
+
+        GitSigningGpgTests.CleanUp(() => throw new InvalidOperationException("gpgconf failed"), () => disposed = true);
+
+        Assert.True(disposed);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_stop_failure_is_rethrown_after_disposing(bool timedOut)
+    {
+        Exception stop = timedOut ? new TimeoutException("agent") : new IOException("gpgconf");
+        var disposed = false;
+
+        var thrown = Assert.ThrowsAny<Exception>(() => GitSigningGpgTests.CleanUp(() => throw stop, () => disposed = true));
+
+        Assert.Same(stop, thrown);
+        Assert.True(disposed);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_stop_failure_and_a_dispose_failure_are_both_kept(bool timedOut)
+    {
+        Exception stop = timedOut ? new TimeoutException("agent") : new IOException("gpgconf");
+        var dispose = new IOException("delete");
+
+        var thrown = Assert.Throws<AggregateException>(() => GitSigningGpgTests.CleanUp(() => throw stop, () => throw dispose));
+
+        Assert.Equal(new Exception[] { stop, dispose }, thrown.InnerExceptions);
+    }
+
+    [Fact]
+    public void A_dispose_failure_alone_propagates()
+    {
+        var dispose = new IOException("delete");
+
+        var thrown = Assert.Throws<IOException>(() => GitSigningGpgTests.CleanUp(() => { }, () => throw dispose));
+
+        Assert.Same(dispose, thrown);
     }
 }

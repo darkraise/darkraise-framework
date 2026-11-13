@@ -586,13 +586,16 @@ public sealed class RepositoryWatcherTests : IDisposable
                 {
                     break;
                 }
-                SpinWait.SpinUntil(
-                    () =>
-                    {
-                        var current = watcher.WatchersForTest;
-                        return current.Count == 0 || !ReferenceEquals(current[0], failed);
-                    },
-                    TimeSpan.FromSeconds(5)
+                Assert.True(
+                    SpinWait.SpinUntil(
+                        () =>
+                        {
+                            var current = watcher.WatchersForTest;
+                            return current.Count == 0 || !ReferenceEquals(current[0], failed);
+                        },
+                        TimeSpan.FromSeconds(5)
+                    ),
+                    $"round {index}: the failed watcher was neither restarted nor removed within 5 s"
                 );
             }
 
