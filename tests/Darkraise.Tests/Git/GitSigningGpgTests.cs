@@ -118,7 +118,7 @@ public sealed class GitSigningGpgTests : IDisposable
         {
             stopAgent();
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException exception) when (exception is not ObjectDisposedException)
         {
             // The command failed, which includes gpg being absent; either way there is no agent left to wait for.
         }
@@ -177,6 +177,20 @@ public sealed class GitSigningGpgCleanUpTests
         var disposed = false;
 
         var thrown = Assert.ThrowsAny<Exception>(() => GitSigningGpgTests.CleanUp(() => throw stop, () => disposed = true));
+
+        Assert.Same(stop, thrown);
+        Assert.True(disposed);
+    }
+
+    [Fact]
+    public void A_disposed_object_in_the_stop_step_is_rethrown_after_disposing()
+    {
+        var stop = new ObjectDisposedException("environment");
+        var disposed = false;
+
+        var thrown = Assert.Throws<ObjectDisposedException>(() =>
+            GitSigningGpgTests.CleanUp(() => throw stop, () => disposed = true)
+        );
 
         Assert.Same(stop, thrown);
         Assert.True(disposed);
