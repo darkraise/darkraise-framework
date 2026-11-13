@@ -2,6 +2,7 @@ namespace Darkraise.Win32UI.Tests;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.Scrolling;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -214,6 +215,24 @@ public class ScrollViewerScrollbarTests
         viewer.OnMouseDown(MouseButton.Left, ViewW - 5, 20);
         viewer.OnMouseUp(MouseButton.Right, ViewW - 5, 20);
         viewer.OnMouseMove(ViewW - 5, 70);
+
+        Assert.InRange(viewer.ScrollY, 1, viewer.MaxScrollY);
+    }
+
+    [Fact]
+    public void RightButtonRelease_DoesNotEndALeftThumbDragOnTheNativeOverlay()
+    {
+        using var clock = new ScrollbarFadeClock();
+        var viewer = CreateVerticalOverflowViewer(out _);
+        var overlay = viewer.ScrollbarOverlayForTest(horizontal: false);
+        overlay.Width = ScrollbarPainter.StripWidth;
+        overlay.Height = ViewH;
+
+        // The overlay's track is its own 150 px height over the same 600 px content, so the thumb spans Y [14, 44)
+        // as in DragOnThumb_ScrollsContent.
+        overlay.OnMouseDown(MouseButton.Left, 5, 20);
+        overlay.OnMouseUp(MouseButton.Right, 5, 20);
+        overlay.HandleMessage(NativeConstants.WM_MOUSEMOVE, IntPtr.Zero, (IntPtr)((70 << 16) | 5));
 
         Assert.InRange(viewer.ScrollY, 1, viewer.MaxScrollY);
     }
