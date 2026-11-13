@@ -107,6 +107,7 @@ public partial class TabControl : ContainerControl, IScrollable
             }
 
             int previousIndex = _activeTabIndex;
+            var handOff = CaptureFocusHandOff();
             _activeTabIndex = value;
             _keyboard.SyncFocusToActive();
             SwapActiveContent(previousIndex);
@@ -133,6 +134,7 @@ public partial class TabControl : ContainerControl, IScrollable
 
             _layoutDirty = true;
             ActiveTabChanged?.Invoke(_activeTabIndex);
+            HandFocusToActivePage(handOff);
             Invalidate();
         }
     }
@@ -433,6 +435,9 @@ public partial class TabControl : ContainerControl, IScrollable
 
     private void OnItemRemoved(TabItem tab, int index)
     {
+        // Before the factory page below is detached, which already drops the focus inside it.
+        var handOff = CaptureFocusHandOff();
+
         // The tab is going, so its factory page goes with it whether or not it is the one on
         // screen. DisposeTree, not Dispose: Dispose is flat, so disposing a composite page directly
         // strands every descendant's native handle and scheduler registration.
@@ -484,6 +489,7 @@ public partial class TabControl : ContainerControl, IScrollable
         {
             SwapActiveContent(previousActive); // real previous index → correct slide direction
             ActiveTabChanged?.Invoke(_activeTabIndex);
+            HandFocusToActivePage(handOff);
         }
 
         TabRemoved?.Invoke(tab);
@@ -1284,30 +1290,36 @@ public partial class TabControl : ContainerControl, IScrollable
         if (!IsFocused && TabKeyboardController.IsHeaderKey(keyCode))
             return false;
 
-        var router = IsFocused ? null : (OwnerWindow ?? FindOwnerWindow())?.InputRouter;
-        var page = _activeContent;
-        bool focusInPage = page is not null && IsWithin(router?.FocusedControl, page);
+        return _keyboard.HandleKeyDown(keyCode, ctrl, shift);
+    }
 
-        bool handled = _keyboard.HandleKeyDown(keyCode, ctrl, shift);
+    private readonly record struct FocusHandOff(InputRouter Router, Control Page, bool Visible);
 
-        if (focusInPage && !ReferenceEquals(_activeContent, page))
-            FollowFocusIntoActivePage(router!, page!);
-        return handled;
+    /// <summary>The focus a change of the active tab is about to take away: focus inside the active page.</summary>
+    private FocusHandOff? CaptureFocusHandOff()
+    {
+        if (_activeContent is not { } page || (OwnerWindow ?? FindOwnerWindow())?.InputRouter is not { } router)
+            return null;
+        return router.FocusedControl is { } focused && IsWithin(focused, page)
+            ? new FocusHandOff(router, page, focused.IsFocusVisible)
+            : null;
     }
 
     /// <summary>
-    /// A chord pressed inside a page took that page away. Detaching it releases focus to nothing (a fade first leaves
-    /// focus on the hidden page), so no ring shows and the next chord has no control to bubble from. Focus follows
-    /// into the new page, or onto the strip when that page has nothing to focus (§10: focus is never lost). Focus a
-    /// handler already placed elsewhere is left alone.
+    /// The active tab changed and took the page holding focus away. Detaching it releases focus to nothing (a fade
+    /// first leaves focus on the hidden page), so no ring shows, the next chord has no control to bubble from and Tab
+    /// restarts at the window's first stop. Focus follows into the new page, or onto the strip when that page has
+    /// nothing to focus (§10: focus is never lost). Focus a handler already placed elsewhere is left alone.
     /// </summary>
-    private void FollowFocusIntoActivePage(InputRouter router, Control previousPage)
+    private void HandFocusToActivePage(FocusHandOff? handOff)
     {
-        if (router.FocusedControl is not null && !IsWithin(router.FocusedControl, previousPage))
+        if (handOff is not { } h || ReferenceEquals(_activeContent, h.Page))
+            return;
+        if (h.Router.FocusedControl is { } now && !IsWithin(now, h.Page))
             return;
 
         var target = _activeContent is { } content ? FocusManager.GetNextFocusable(content, null) : null;
-        router.SetFocus(target ?? this, focusVisible: true);
+        h.Router.SetFocus(target ?? this, focusVisible: h.Visible || h.Router.LastInputWasKeyboard);
     }
 
     private static bool IsWithin(Control? control, Control ancestor)
