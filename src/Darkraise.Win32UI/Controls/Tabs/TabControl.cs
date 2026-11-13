@@ -917,6 +917,7 @@ public partial class TabControl : ContainerControl, IScrollable
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
         base.OnMouseDown(button, x, y);
+        _stripFocusIsFallback = false;
 
         if (button == MouseButton.Right)
         {
@@ -1287,22 +1288,34 @@ public partial class TabControl : ContainerControl, IScrollable
 
         // The strip's own keys answer to its focus (navigation.md), or Left/Right on a page's checkbox would switch
         // tabs and a manual strip would swallow the Enter a form waits for; the Ctrl chords work from the whole page.
-        if (!IsFocused && TabKeyboardController.IsHeaderKey(keyCode))
-            return false;
+        if (TabKeyboardController.IsHeaderKey(keyCode))
+        {
+            if (!IsFocused)
+                return false;
+            _stripFocusIsFallback = false;
+        }
 
         return _keyboard.HandleKeyDown(keyCode, ctrl, shift);
     }
 
-    private readonly record struct FocusHandOff(InputRouter Router, Control Page, bool Visible);
+    /// <summary>
+    /// Focus sits on the strip only because the page it followed into had nothing to focus: it stands in for the page,
+    /// so the next page change takes it on into the new page. Cleared once the strip loses focus or the user acts on
+    /// the strip itself (its own keys, a click), which makes the strip their choice.
+    /// </summary>
+    private bool _stripFocusIsFallback;
+
+    /// <summary><paramref name="Holder"/> is the page focus was in, or this strip when focus fell back to it.</summary>
+    private readonly record struct FocusHandOff(InputRouter Router, Control Holder, bool Visible);
 
     /// <summary>The focus a change of the active tab is about to take away: focus inside the active page.</summary>
     private FocusHandOff? CaptureFocusHandOff()
     {
-        if (_activeContent is not { } page || (OwnerWindow ?? FindOwnerWindow())?.InputRouter is not { } router)
+        if ((OwnerWindow ?? FindOwnerWindow())?.InputRouter is not { FocusedControl: { } focused } router)
             return null;
-        return router.FocusedControl is { } focused && IsWithin(focused, page)
-            ? new FocusHandOff(router, page, focused.IsFocusVisible)
-            : null;
+        if (_stripFocusIsFallback && ReferenceEquals(focused, this))
+            return new FocusHandOff(router, this, focused.IsFocusVisible);
+        return _activeContent is { } page && IsWithin(focused, page) ? new FocusHandOff(router, page, focused.IsFocusVisible) : null;
     }
 
     /// <summary>
@@ -1313,13 +1326,21 @@ public partial class TabControl : ContainerControl, IScrollable
     /// </summary>
     private void HandFocusToActivePage(FocusHandOff? handOff)
     {
-        if (handOff is not { } h || ReferenceEquals(_activeContent, h.Page))
+        if (handOff is not { } h || ReferenceEquals(_activeContent, h.Holder))
             return;
-        if (h.Router.FocusedControl is { } now && !IsWithin(now, h.Page))
+        bool fromStrip = ReferenceEquals(h.Holder, this);
+        if (h.Router.FocusedControl is { } now && (fromStrip ? !ReferenceEquals(now, this) : !IsWithin(now, h.Holder)))
             return;
 
         var target = _activeContent is { } content ? FocusManager.GetNextFocusable(content, null) : null;
         h.Router.SetFocus(target ?? this, focusVisible: h.Visible || h.Router.LastInputWasKeyboard);
+        _stripFocusIsFallback = target is null;
+    }
+
+    protected internal override void OnLostFocus()
+    {
+        _stripFocusIsFallback = false;
+        base.OnLostFocus();
     }
 
     private static bool IsWithin(Control? control, Control ancestor)
