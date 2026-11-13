@@ -224,7 +224,7 @@ public class ScrollViewerScrollbarTests
     {
         using var clock = new ScrollbarFadeClock();
         var viewer = CreateVerticalOverflowViewer(out _);
-        var overlay = viewer.ScrollbarOverlayForTest(horizontal: false);
+        var overlay = viewer.CreateScrollbarOverlayForTest(horizontal: false);
         overlay.Width = ScrollbarPainter.StripWidth;
         overlay.Height = ViewH;
 
