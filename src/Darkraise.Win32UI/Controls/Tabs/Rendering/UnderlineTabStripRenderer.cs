@@ -21,6 +21,10 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
             PaintLeft(ctx, rc);
     }
 
+    // The accent as text can sit under 4.5:1 on a light surface (Orange is 3.35:1), so the label is walked to the floor.
+    private static Color ActiveLabel(in TabStripRenderContext rc) =>
+        ColorHelper.EnsureContrast(rc.Tokens.Primary.Base, rc.Tokens.FillOf(rc.HostSurface) ?? rc.Tokens.SurfaceBase, 4.5);
+
     private void PaintTop(IDrawingContext ctx, in TabStripRenderContext rc)
     {
         float sepY = rc.StripBounds.Y + rc.StripBounds.Height;
@@ -55,7 +59,7 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
             if (tab.HeaderTemplate is null)
             {
                 var textColor = tab.IsEnabled
-                    ? (isActive ? rc.Tokens.Primary.Base : rc.Tokens.ForegroundMuted)
+                    ? (isActive ? ActiveLabel(rc) : rc.Tokens.ForegroundMuted)
                     : rc.Tokens.ForegroundSubtle;
                 var weight = isActive ? rc.Tokens.FontWeightBold : rc.Tokens.FontWeightNormal;
 

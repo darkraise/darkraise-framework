@@ -250,6 +250,24 @@ public class TabRendererTests
         );
     }
 
+    [Theory]
+    [InlineData(AppTheme.Light, AccentPreset.Orange)]
+    [InlineData(AppTheme.Light, AccentPreset.Blue)]
+    [InlineData(AppTheme.Dark, AccentPreset.Orange)]
+    [InlineData(AppTheme.Dark, AccentPreset.Blue)]
+    public void Underline_ActiveLabel_ClearsTextContrastOnThePage(AppTheme theme, AccentPreset accent)
+    {
+        ThemeManager.Initialize(theme, accent, SurfacePalette.Neutral);
+        var tabs = new[] { new TabItem("Animation"), new TabItem("Element") };
+        var ctx = new RecordingDrawingContext();
+        new UnderlineTabStripRenderer().PaintStrip(ctx, MakeRc(tabs, TwoBounds(), activeIndex: 0, hoverIndex: -1));
+
+        var label = ctx.Texts.Single(t => t.Text == "Animation");
+        var page = ThemeManager.Current.SurfaceBase;
+        double ratio = ColorHelper.GetContrastRatio(ColorHelper.GetLuminance(label.Color), ColorHelper.GetLuminance(page));
+        Assert.True(ratio >= 4.5, $"the active label is {ratio:0.00}:1 on the page in {theme} {accent}");
+    }
+
     private static TabStripRenderContext MakeRc(
         TabItem[] tabs,
         Rectangle[] bounds,
