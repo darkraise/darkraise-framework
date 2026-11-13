@@ -593,34 +593,44 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
     // line unit is Tokens.Cell — a separate concern from the wheel's own LineScrollAmount (48),
     // which is untouched here (CL-23 scrollbar work / Phase 8 territory).
 
-    protected internal override bool OnKeyDown(int keyCode)
+    // A key a focused control in the content leaves unhandled bubbles here too; scrolling on it would answer a key
+    // the viewport was never given and could carry that control out of view while it keeps focus.
+    protected internal override bool OnKeyDown(int keyCode) =>
+        (HasFocusWithinContent() ? null : ScrollByKey(keyCode)) ?? base.OnKeyDown(keyCode);
+
+    /// <summary>
+    /// Scrolls for one of the viewport's keys: null when <paramref name="keyCode"/> is no scrolling key on an enabled
+    /// axis, otherwise whether the viewport moved. A control measured to its content, which leaves its paging to this
+    /// viewport (<see cref="TreeView.MeasureToContent"/>), hands the key over here directly.
+    /// </summary>
+    internal bool? ScrollByKey(int keyCode)
     {
         int line = Tokens.Cell;
 
         // Each branch returns whatever ScrollByKeyboard reports, not an unconditional true —
         // a scroll key that couldn't actually move anything (already at an extent, or nothing
         // to scroll) must bubble to an ancestor that might use it instead of being swallowed.
-        switch (keyCode)
+        return keyCode switch
         {
-            case VkDown when VerticalScrollEnabled:
-                return ScrollByKeyboard(_vScroller, horizontal: false, -line);
-            case VkUp when VerticalScrollEnabled:
-                return ScrollByKeyboard(_vScroller, horizontal: false, line);
-            case VkPageDown when VerticalScrollEnabled:
-                return ScrollByKeyboard(_vScroller, horizontal: false, -Math.Max(0, Height - line));
-            case VkPageUp when VerticalScrollEnabled:
-                return ScrollByKeyboard(_vScroller, horizontal: false, Math.Max(0, Height - line));
-            case VkHome when VerticalScrollEnabled:
-                return ScrollByKeyboard(_vScroller, horizontal: false, ExtentJump);
-            case VkEnd when VerticalScrollEnabled:
-                return ScrollByKeyboard(_vScroller, horizontal: false, -ExtentJump);
-            case VkRight when HorizontalScrollEnabled:
-                return ScrollByKeyboard(_hScroller, horizontal: true, -line);
-            case VkLeft when HorizontalScrollEnabled:
-                return ScrollByKeyboard(_hScroller, horizontal: true, line);
-        }
+            VkDown when VerticalScrollEnabled => ScrollByKeyboard(_vScroller, horizontal: false, -line),
+            VkUp when VerticalScrollEnabled => ScrollByKeyboard(_vScroller, horizontal: false, line),
+            VkPageDown when VerticalScrollEnabled => ScrollByKeyboard(_vScroller, horizontal: false, -Math.Max(0, Height - line)),
+            VkPageUp when VerticalScrollEnabled => ScrollByKeyboard(_vScroller, horizontal: false, Math.Max(0, Height - line)),
+            VkHome when VerticalScrollEnabled => ScrollByKeyboard(_vScroller, horizontal: false, ExtentJump),
+            VkEnd when VerticalScrollEnabled => ScrollByKeyboard(_vScroller, horizontal: false, -ExtentJump),
+            VkRight when HorizontalScrollEnabled => ScrollByKeyboard(_hScroller, horizontal: true, -line),
+            VkLeft when HorizontalScrollEnabled => ScrollByKeyboard(_hScroller, horizontal: true, line),
+            _ => null,
+        };
+    }
 
-        return base.OnKeyDown(keyCode);
+    private bool HasFocusWithinContent()
+    {
+        var focused = (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.FocusedControl;
+        for (var ancestor = focused?.Parent; ancestor is not null; ancestor = ancestor.Parent)
+            if (ReferenceEquals(ancestor, this))
+                return true;
+        return false;
     }
 
     private bool ScrollByKeyboard(SmoothScroller scroller, bool horizontal, int wheelPixels)
