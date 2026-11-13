@@ -76,19 +76,26 @@ public static partial class GitLfs
     internal static bool IsLfsHook(string hook) =>
         hook.Split('\n').SelectMany(ReadCommands).Select(StripCommandPrefixes).Any(IsLfsPrePush);
 
-    // Splits a line into commands of words the way sh does: quotes group text and are removed, and ; && || | { }
-    // end a command and # starts a comment only outside them. A hook that echoes "x; git lfs pre-push" runs no such command.
-    private static IEnumerable<List<string>> ReadCommands(string line)
+    // FirstQuoted is the index in Text of the first character that came from quotes or a backslash escape, or -1.
+    private readonly record struct Word(string Text, int FirstQuoted);
+
+    // Splits a line into commands of words the way sh does: quotes group text and are removed, and ; && || | & { }
+    // end a command and # starts a comment only outside them. A lone & ends a command unless it follows > or <, as in
+    // 2>&1. A hook that echoes "x; git lfs pre-push" runs no such command.
+    private static IEnumerable<List<Word>> ReadCommands(string line)
     {
-        var words = new List<string>();
+        var words = new List<Word>();
         var word = new StringBuilder();
         var inWord = false;
+        var firstQuoted = -1;
         for (var i = 0; i < line.Length; i++)
         {
             var character = line[i];
             if (character == '\'')
             {
                 inWord = true;
+                if (firstQuoted < 0)
+                    firstQuoted = word.Length;
                 var close = line.IndexOf('\'', i + 1);
                 var end = close < 0 ? line.Length : close;
                 word.Append(line, i + 1, end - i - 1);
@@ -97,6 +104,8 @@ public static partial class GitLfs
             else if (character == '"')
             {
                 inWord = true;
+                if (firstQuoted < 0)
+                    firstQuoted = word.Length;
                 for (i++; i < line.Length && line[i] != '"'; i++)
                 {
                     if (line[i] == '\\' && i + 1 < line.Length && line[i + 1] is '"' or '\\' or '$' or '`')
@@ -107,6 +116,8 @@ public static partial class GitLfs
             else if (character == '\\')
             {
                 inWord = true;
+                if (firstQuoted < 0)
+                    firstQuoted = word.Length;
                 if (i + 1 < line.Length)
                     word.Append(line[++i]);
             }
@@ -118,9 +129,10 @@ public static partial class GitLfs
             {
                 if (inWord)
                 {
-                    words.Add(word.ToString());
+                    words.Add(new Word(word.ToString(), firstQuoted));
                     word.Clear();
                     inWord = false;
+                    firstQuoted = -1;
                 }
                 if (!char.IsWhiteSpace(character))
                 {
@@ -140,25 +152,36 @@ public static partial class GitLfs
             }
         }
         if (inWord)
-            words.Add(word.ToString());
+            words.Add(new Word(word.ToString(), firstQuoted));
         if (words.Count > 0)
             yield return words;
     }
 
     private static bool IsCommandEnd(string line, int index) =>
-        line[index] is ';' or '|' or '{' or '}' || (line[index] == '&' && index + 1 < line.Length && line[index + 1] == '&');
+        line[index] is ';' or '|' or '{' or '}'
+        || (
+            line[index] == '&'
+            && ((index + 1 < line.Length && line[index + 1] == '&') || index == 0 || line[index - 1] is not ('>' or '<'))
+        );
 
     // Words that may stand before the command itself: a shell keyword ("then git lfs pre-push"), exec, or an
-    // environment assignment such as GIT_TRACE=1.
-    private static List<string> StripCommandPrefixes(List<string> command)
+    // environment assignment such as GIT_TRACE=1. A quoted keyword or a quoted assignment is an ordinary word;
+    // exec is a prefix either way.
+    private static List<Word> StripCommandPrefixes(List<Word> command)
     {
         var skip = 0;
-        while (
-            skip < command.Count
-            && (command[skip] is "then" or "do" or "else" or "!" or "time" or "exec" || IsAssignment(command[skip]))
-        )
+        while (skip < command.Count && IsPrefix(command[skip]))
             skip++;
         return command.GetRange(skip, command.Count - skip);
+    }
+
+    private static bool IsPrefix(Word word)
+    {
+        if (word.Text == "exec")
+            return true;
+        if (word.Text is "then" or "do" or "else" or "!" or "time")
+            return word.FirstQuoted < 0;
+        return IsAssignment(word.Text) && (word.FirstQuoted < 0 || word.Text.IndexOf('=') < word.FirstQuoted);
     }
 
     private static bool IsAssignment(string word)
@@ -175,10 +198,11 @@ public static partial class GitLfs
     }
 
     // The program may be named by a path such as /usr/bin/git.
-    private static bool IsLfsPrePush(List<string> command)
+    private static bool IsLfsPrePush(List<Word> words)
     {
-        if (command.Count == 0)
+        if (words.Count == 0)
             return false;
+        var command = words.ConvertAll(word => word.Text);
         var program = command[0];
         return program[(program.LastIndexOf('/') + 1)..] switch
         {

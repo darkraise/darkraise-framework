@@ -113,6 +113,12 @@ public sealed class GitLfsTests : IDisposable
     [InlineData("#!/bin/sh\n\\git lfs pre-push \"$@\"\n", true)]
     [InlineData("#!/bin/sh\necho 'x; git lfs pre-push; y'\n", false)]
     [InlineData("#!/bin/sh\necho \"a\\\"; git lfs pre-push\"\n", false)]
+    [InlineData("#!/bin/sh\n\"then\" git lfs pre-push \"$@\"\n", false)]
+    [InlineData("#!/bin/sh\n'GIT_TRACE=1' git lfs pre-push \"$@\"\n", false)]
+    [InlineData("#!/bin/sh\nGIT_TRACE=\"1\" git lfs pre-push \"$@\"\n", true)]
+    [InlineData("#!/bin/sh\n\"exec\" git lfs pre-push \"$@\"\n", true)]
+    [InlineData("#!/bin/sh\nsleep 1 & git lfs pre-push \"$@\"\n", true)]
+    [InlineData("#!/bin/sh\necho >&git lfs pre-push\n", false)]
     public void A_hook_counts_only_when_a_command_runs_the_lfs_pre_push(string hook, bool expected)
     {
         Assert.Equal(expected, GitLfs.IsLfsHook(hook));
