@@ -239,8 +239,7 @@ public class TextBox : Control, IFrameTickable
             }
             else if (vk == VkTab)
             {
-                bool shift = InputState.IsKeyDown(VkShift);
-                if (owner.TabMovesFocus(shift) && owner.HandleTabForward(InputState.IsKeyDown(VkControl), shift))
+                if (owner.HandleTabKeyDown(InputState.IsKeyDown(VkControl), InputState.IsKeyDown(VkShift)))
                     return IntPtr.Zero;
             }
             else if (IsInterceptableVk(vk) && owner.KeyInterceptor is { } intercept && intercept(vk))
@@ -717,6 +716,19 @@ public class TextBox : Control, IFrameTickable
     /// </summary>
     internal bool HandleTabForward(bool ctrl, bool shift) =>
         (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.HandleTabKey(ctrl, shift) == true;
+
+    /// <summary>
+    /// The VK_TAB key-down branch of <see cref="EditSubclassProc"/>, extracted so it runs without a live EDIT. True means
+    /// the key was handled and the EDIT does not see it. Ctrl+Tab and Ctrl+Shift+Tab bubble from this field as they do
+    /// from any visual control, so an enclosing TabControl cycles its pages; <see cref="Control.WantsTabKey"/> claims
+    /// plain Tab only, as in the router. A chord nothing claims stays with the EDIT.
+    /// </summary>
+    internal bool HandleTabKeyDown(bool ctrl, bool shift)
+    {
+        if (!ctrl)
+            return TabMovesFocus(shift) && HandleTabForward(ctrl: false, shift);
+        return HandleTabForward(ctrl: true, shift) || InputRouter.BubbleKeyDown(this, VkTab);
+    }
 
     /// <summary>Raised when the field gains focus (lets a wrapper show a focus-within ring).</summary>
     public event Action? FocusGained;
