@@ -1284,7 +1284,38 @@ public partial class TabControl : ContainerControl, IScrollable
         if (!IsFocused && TabKeyboardController.IsHeaderKey(keyCode))
             return false;
 
-        return _keyboard.HandleKeyDown(keyCode, ctrl, shift);
+        var router = IsFocused ? null : (OwnerWindow ?? FindOwnerWindow())?.InputRouter;
+        var page = _activeContent;
+        bool focusInPage = page is not null && IsWithin(router?.FocusedControl, page);
+
+        bool handled = _keyboard.HandleKeyDown(keyCode, ctrl, shift);
+
+        if (focusInPage && !ReferenceEquals(_activeContent, page))
+            FollowFocusIntoActivePage(router!, page!);
+        return handled;
+    }
+
+    /// <summary>
+    /// A chord pressed inside a page took that page away. Detaching it releases focus to nothing (a fade first leaves
+    /// focus on the hidden page), so no ring shows and the next chord has no control to bubble from. Focus follows
+    /// into the new page, or onto the strip when that page has nothing to focus (§10: focus is never lost). Focus a
+    /// handler already placed elsewhere is left alone.
+    /// </summary>
+    private void FollowFocusIntoActivePage(InputRouter router, Control previousPage)
+    {
+        if (router.FocusedControl is not null && !IsWithin(router.FocusedControl, previousPage))
+            return;
+
+        var target = _activeContent is { } content ? FocusManager.GetNextFocusable(content, null) : null;
+        router.SetFocus(target ?? this, focusVisible: true);
+    }
+
+    private static bool IsWithin(Control? control, Control ancestor)
+    {
+        for (var c = control; c is not null; c = c.Parent)
+            if (ReferenceEquals(c, ancestor))
+                return true;
+        return false;
     }
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
