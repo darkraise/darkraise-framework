@@ -136,6 +136,17 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
     /// </summary>
     public bool TabStopWhenScrollable { get; set; } = true;
 
+    /// <summary>
+    /// The height of each line when the content is a column of equal lines, or 0 (the default) when it is not. While
+    /// set, a vertical wheel notch scrolls the system's wheel-scroll lines (<c>SPI_GETWHEELSCROLLLINES</c>, or the
+    /// lines that fit the viewport when that setting is a screen) and every wheel scroll comes to rest on a line
+    /// boundary, as a native list or edit does. At 0 a notch scrolls 48 pixels.
+    /// </summary>
+    public int WheelLineHeight { get; set; }
+
+    /// <summary>Test seam: stands in for the system's wheel-scroll lines. Always null in production.</summary>
+    internal static Func<int>? WheelScrollLinesForTests;
+
     private const int VkLeft = 0x25;
     private const int VkUp = 0x26;
     private const int VkRight = 0x27;
@@ -230,6 +241,14 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
         bool moved;
         if (horizontal && HorizontalScrollEnabled)
             moved = _hScroller.ScrollByPixels((int)scrollAmount, Math.Max(0, _contentWidth - Width));
+        else if (!horizontal && VerticalScrollEnabled && WheelLineHeight > 0)
+        {
+            int maxScroll = Math.Max(0, _contentHeight - Height);
+            int lines = TakeWheelLines(delta, Height);
+            if (lines == 0)
+                return HasRoomToward(delta, maxScroll);
+            moved = _vScroller.ScrollByLines(lines, WheelLineHeight, maxScroll);
+        }
         else if (!horizontal && VerticalScrollEnabled)
             moved = _vScroller.ScrollByPixels((int)scrollAmount, Math.Max(0, _contentHeight - Height));
         else
@@ -254,7 +273,12 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
     {
         double scrollAmount = (double)delta / NativeConstants.WHEEL_DELTA * WheelLinesPerDetent * LineScrollAmount;
         var (_, viewH) = LogicalClientSize();
-        if (_vScroller.ScrollByPixels((int)scrollAmount, Math.Max(0, _contentHeight - viewH)))
+        int maxScroll = Math.Max(0, _contentHeight - viewH);
+        bool moved =
+            WheelLineHeight > 0
+                ? _vScroller.ScrollByLines(TakeWheelLines(delta, viewH), WheelLineHeight, maxScroll)
+                : _vScroller.ScrollByPixels((int)scrollAmount, maxScroll);
+        if (moved)
         {
             (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
             PaintScrollbarOverlay();
@@ -273,6 +297,37 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
             RefreshHoverAfterScroll();
         }
         return IntPtr.Zero;
+    }
+
+    // Wheel delta not yet worth a whole line, carried to the next event so a fine-grained wheel or touchpad (deltas
+    // well under 120) still scrolls, at the same rate as a notched one.
+    private double _wheelRemainder;
+
+    // Whole lines (positive toward the top) that this delta and the carried remainder make under WheelLineHeight.
+    private int TakeWheelLines(int delta, int viewportHeight)
+    {
+        int perNotch = WheelScrollLinesForTests?.Invoke() ?? SystemWheelScrollLines();
+        if (perNotch == NativeConstants.WHEEL_PAGESCROLL)
+            perNotch = Math.Max(1, viewportHeight / WheelLineHeight);
+        if (perNotch <= 0)
+            return 0;
+
+        if (Math.Sign(delta) != Math.Sign(_wheelRemainder))
+            _wheelRemainder = 0;
+        _wheelRemainder += delta;
+        int lines = (int)(_wheelRemainder * perNotch / NativeConstants.WHEEL_DELTA);
+        _wheelRemainder -= (double)lines * NativeConstants.WHEEL_DELTA / perNotch;
+        return lines;
+    }
+
+    private bool HasRoomToward(int delta, int maxScroll) =>
+        delta > 0 ? _vScroller.Target > 0 : _vScroller.Target < maxScroll;
+
+    private static int SystemWheelScrollLines()
+    {
+        int lines = 3;
+        NativeMethods.SystemParametersInfo(NativeConstants.SPI_GETWHEELSCROLLLINES, 0, ref lines, 0);
+        return lines;
     }
 
     // HWND-mode wheel (this ScrollViewer owns an HWND, so WM_MOUSEWHEEL reaches its own HandleMessage):
