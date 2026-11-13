@@ -375,12 +375,6 @@ public class CommitGraphDragDropTests : IDisposable
         Assert.Equal(0, started);
     }
 
-    public void Dispose()
-    {
-        DragSession.Cancel();
-        GC.SuppressFinalize(this);
-    }
-
     [Fact]
     public void Padding_moves_the_chip_hit_test_with_the_painted_chips()
     {
@@ -391,5 +385,11 @@ public class CommitGraphDragDropTests : IDisposable
 
         Assert.Equal((1, 0), graph.RefBadgeAt(chip.X + chip.W / 2f, chip.Y + chip.H / 2f));
         Assert.Equal((-1, -1), graph.RefBadgeAt(chip.X + chip.W / 2f, chip.Y + chip.H / 2f - 10f));
+    }
+
+    public void Dispose()
+    {
+        DragSession.Cancel();
+        GC.SuppressFinalize(this);
     }
 }
