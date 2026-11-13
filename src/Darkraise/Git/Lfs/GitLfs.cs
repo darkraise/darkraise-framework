@@ -81,7 +81,8 @@ public static partial class GitLfs
 
     // Splits a line into commands of words the way sh does: quotes group text and are removed, and ; && || | & { }
     // end a command and # starts a comment only outside them. A lone & ends a command unless it follows an unquoted,
-    // unescaped > or <, as in 2>&1. A hook that echoes "x; git lfs pre-push" runs no such command.
+    // unescaped > or <, as in 2>&1. A | right after such a > is the >| clobber redirection, not a pipe. A hook that
+    // echoes "x; git lfs pre-push" runs no such command.
     private static IEnumerable<List<Word>> ReadCommands(string line)
     {
         var words = new List<Word>();
@@ -163,12 +164,14 @@ public static partial class GitLfs
 
     // followsRedirect is true only for a > or < that sh reads as a redirection: unquoted and not escaped.
     private static bool IsCommandEnd(string line, int index, bool followsRedirect) =>
-        line[index] is ';' or '|' or '{' or '}'
+        line[index] is ';' or '{' or '}'
+        || (line[index] == '|' && !(followsRedirect && index > 0 && line[index - 1] == '>'))
         || (line[index] == '&' && ((index + 1 < line.Length && line[index + 1] == '&') || !followsRedirect));
 
     // Words that may stand before the command itself: a shell keyword ("then git lfs pre-push"), exec, or an
     // environment assignment such as GIT_TRACE=1. A quoted keyword or a quoted assignment is an ordinary word;
-    // exec is a prefix either way.
+    // exec and time are prefixes either way: sh runs a quoted time as the time program, which runs the rest as its
+    // command.
     private static List<Word> StripCommandPrefixes(List<Word> command)
     {
         var skip = 0;
@@ -179,9 +182,9 @@ public static partial class GitLfs
 
     private static bool IsPrefix(Word word)
     {
-        if (word.Text == "exec")
+        if (word.Text is "exec" or "time")
             return true;
-        if (word.Text is "then" or "do" or "else" or "!" or "time")
+        if (word.Text is "then" or "do" or "else" or "!")
             return word.FirstQuoted < 0;
         return IsAssignment(word.Text) && (word.FirstQuoted < 0 || word.Text.IndexOf('=') < word.FirstQuoted);
     }
