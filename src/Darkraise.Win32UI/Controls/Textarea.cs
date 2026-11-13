@@ -196,6 +196,9 @@ public class Textarea : TextBox, IScrollable
 
     internal float LineHeightOverrideForTest { get; set; }
 
+    // A never-shown EDIT keeps its native caret at 0,0 whatever the selection, so a headless test supplies the point.
+    internal POINT? CaretPointForTest { get; set; }
+
     internal void SetTextForTest(string s) => Text = s;
 
     internal bool EffectiveResizeEnabledForTest => Resize == TextareaResize.Vertical && !AutoGrow;
@@ -467,9 +470,12 @@ public class Textarea : TextBox, IScrollable
 
     // EM_GETSEL reports the selection sorted, so only the native caret shows which end moved, and the EDIT has
     // one only while it holds keyboard focus. Without it the higher end stands in.
-    private static int MovingSelectionEnd(IntPtr edit, int selStart, int selEnd)
+    private int MovingSelectionEnd(IntPtr edit, int selStart, int selEnd)
     {
-        if (NativeMethods.GetFocus() != edit || !NativeMethods.GetCaretPos(out var pt))
+        POINT pt;
+        if (CaretPointForTest is { } testPoint)
+            pt = testPoint;
+        else if (NativeMethods.GetFocus() != edit || !NativeMethods.GetCaretPos(out pt))
             return selEnd;
         var point = (IntPtr)(((pt.Y & 0xFFFF) << 16) | (pt.X & 0xFFFF));
         int ch = (int)NativeMethods.SendMessage(edit, NativeConstants.EM_CHARFROMPOS, IntPtr.Zero, point) & 0xFFFF;
