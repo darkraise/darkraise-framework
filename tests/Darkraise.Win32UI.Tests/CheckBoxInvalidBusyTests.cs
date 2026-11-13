@@ -50,17 +50,29 @@ public class CheckBoxInvalidBusyTests
         Assert.True(ColorEq(rect.BorderColor, t.Destructive.Base));
     }
 
+    // The ring rings the indicator only (selection.md Focus-visible row), so it is painted around the box rather than
+    // carried by the control's BoxStyle, which would ring the label too.
     [Fact]
-    public void HasError_KeyboardHalo_RingsDestructive()
+    public void HasError_KeyboardHalo_RingsTheIndicatorDestructive()
     {
         var t = ThemeManager.Current;
-        var cb = new CheckBox { HasError = true };
+        var cb = new CheckBox { Text = "Accept", HasError = true };
         cb.IsFocusVisible = true;
+        var host = new Panel();
+        host.Add(cb);
+        host.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(host);
+        host.ArrangeOverride(new Rectangle(0, 0, 200, 60));
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(host, ctx, 200, 60);
 
-        var ring = cb.CurrentBoxStyle.FocusRing;
-        Assert.NotNull(ring);
-        Assert.Equal(t.Destructive.Base.WithAlpha((byte)(255 * ThemeTokens.FocusHaloAlpha)), ring!.Value.Color);
-        Assert.Equal(t.Destructive.Base, ring.Value.InnerColor);
+        Assert.Null(cb.CurrentBoxStyle.FocusRing);
+        var box = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRectWithBorder");
+        var inner = Assert.Single(ctx.Rects, r => r.Op == "DrawRoundedRect" && ColorEq(r.Color, t.Destructive.Base));
+        Assert.Equal((box.X, box.Y, box.W, box.H), (inner.X, inner.Y, inner.W, inner.H));
+        var haloColor = t.Destructive.Base.WithAlpha((byte)(255 * ThemeTokens.FocusHaloAlpha));
+        var halo = Assert.Single(ctx.Rects, r => ColorEq(r.Color, haloColor));
+        Assert.Equal((box.X - 2, box.Y - 2, box.W + 4, box.H + 4), (halo.X, halo.Y, halo.W, halo.H));
     }
 
     [Fact]

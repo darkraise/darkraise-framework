@@ -236,15 +236,31 @@ public class CheckBox : Control, IFrameTickable
 
     protected internal override bool IsReadOnlyVisual => _isReadOnly;
 
-    protected override BoxStyle ComputeBoxStyle() =>
-        new BoxStyle
-        {
-            FocusRing = IsFocusVisible
-                ? _hasError
-                    ? FocusRing.ForColorSet(Tokens, Tokens.Destructive)
-                    : FocusRing.Default(Tokens)
-                : null,
-        };
+    protected override BoxStyle ComputeBoxStyle() => new BoxStyle();
+
+    // selection.md CheckBox: "1px BorderFocus + 3px accent halo at 25% alpha around the indicator only, not the
+    // label" — so the ring is painted here around the indicator instead of through BoxStyle.FocusRing, which would
+    // wrap the whole labeled box. OnPaintForeground runs after the child clip is released, so the outside halo isn't
+    // clipped.
+    protected internal override void OnPaintForeground(IDrawingContext ctx, Layout.Rectangle contentArea)
+    {
+        base.OnPaintForeground(ctx, contentArea);
+        if (!IsFocusVisible)
+            return;
+
+        var ring = _hasError ? FocusRing.ForColorSet(Tokens, Tokens.Destructive) : FocusRing.Default(Tokens);
+        float s = IndicatorSize;
+        VisualTreeRenderer.PaintFocusRingAt(
+            ctx,
+            contentArea.X,
+            contentArea.Y + (contentArea.Height - s) / 2f,
+            s,
+            s,
+            new CornerRadius(Tokens.RadiusSm),
+            ring,
+            ring.Width
+        );
+    }
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
