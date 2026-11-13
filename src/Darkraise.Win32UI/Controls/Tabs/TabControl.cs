@@ -1271,7 +1271,9 @@ public partial class TabControl : ContainerControl, IScrollable
             return true;
         }
 
-        if (!IsFocusVisible)
+        // Keys a focused page control leaves unhandled bubble here too, and a ring lit for one of those is never
+        // cleared: this control never had the focus to lose.
+        if (IsFocused && !IsFocusVisible)
         {
             IsFocusVisible = true;
             Invalidate();
