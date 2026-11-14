@@ -1,5 +1,8 @@
+using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.ExceptionServices;
 using Xunit.Sdk;
+using Xunit.v3;
 
 namespace Darkraise.Imaging.Editor.Tests;
 
@@ -10,12 +13,17 @@ namespace Darkraise.Imaging.Editor.Tests;
 public sealed class EditorUiContext : SynchronizationContext
 {
     private readonly object _gate = new();
-    private readonly Queue<(SendOrPostCallback Callback, object? State)> _queue = new();
+    private readonly Queue<WorkItem> _queue = new();
+    private readonly List<Exception> _faults = [];
     private int _threadId;
+    private int _droppedPosts;
     private bool _bodyDone;
+    private bool _working;
     private bool _closed;
 
     public bool IsOnUiThread => Environment.CurrentManagedThreadId == Volatile.Read(ref _threadId);
+
+    public int DroppedPosts => Volatile.Read(ref _droppedPosts);
 
     public void PostOrRun(Action action)
     {
@@ -37,10 +45,11 @@ public sealed class EditorUiContext : SynchronizationContext
         {
             if (_closed)
             {
+                _droppedPosts++;
                 return;
             }
 
-            _queue.Enqueue((d, state));
+            _queue.Enqueue(new WorkItem(d, state, null));
             Monitor.Pulse(_gate);
         }
     }
@@ -56,15 +65,16 @@ public sealed class EditorUiContext : SynchronizationContext
 
         using var done = new ManualResetEventSlim();
         ExceptionDispatchInfo? error = null;
+        var abandoned = false;
         lock (_gate)
         {
             if (_closed)
             {
-                throw new InvalidOperationException("The editor UI thread has exited; nothing can be sent to it.");
+                throw Closed();
             }
 
             _queue.Enqueue(
-                (
+                new WorkItem(
                     _ =>
                     {
                         try
@@ -80,19 +90,37 @@ public sealed class EditorUiContext : SynchronizationContext
                             done.Set();
                         }
                     },
-                    null
+                    null,
+                    () =>
+                    {
+                        abandoned = true;
+                        done.Set();
+                    }
                 )
             );
             Monitor.Pulse(_gate);
         }
 
         done.Wait();
+        if (abandoned)
+        {
+            throw Closed();
+        }
+
         error?.Throw();
     }
 
     public override SynchronizationContext CreateCopy() => this;
 
     internal void Attach() => Volatile.Write(ref _threadId, Environment.CurrentManagedThreadId);
+
+    internal void SetWorking(bool working)
+    {
+        lock (_gate)
+        {
+            _working = working;
+        }
+    }
 
     internal void MarkBodyDone()
     {
@@ -103,56 +131,120 @@ public sealed class EditorUiContext : SynchronizationContext
         }
     }
 
-    internal void Close()
+    internal Exception[] Faults()
     {
         lock (_gate)
         {
-            _closed = true;
+            return [.. _faults];
         }
     }
 
-    /// <summary>Runs posted callbacks in order until the body has completed and the queue is empty.</summary>
-    internal void Pump()
+    /// <summary>
+    /// Runs posted callbacks in order, recording what they throw, until the body has completed and the queue is empty
+    /// (true) or the watchdog closed the context (false).
+    /// </summary>
+    internal bool Pump()
     {
         while (true)
         {
-            (SendOrPostCallback Callback, object? State) item;
+            WorkItem item;
             lock (_gate)
             {
-                while (_queue.Count == 0 && !_bodyDone)
+                while (_queue.Count == 0 && !_bodyDone && !_closed)
                 {
                     Monitor.Wait(_gate);
+                }
+
+                if (_closed)
+                {
+                    return false;
                 }
 
                 if (_queue.Count == 0)
                 {
                     _closed = true;
-                    return;
+                    return true;
                 }
 
                 item = _queue.Dequeue();
+                _working = true;
             }
 
-            item.Callback(item.State);
+            try
+            {
+                item.Callback(item.State);
+            }
+            catch (Exception ex)
+            {
+                lock (_gate)
+                {
+                    _faults.Add(ex);
+                }
+            }
+            finally
+            {
+                SetWorking(false);
+            }
         }
     }
+
+    /// <summary>
+    /// Closes the context for the watchdog unless the thread already finished: returns what the thread was doing and
+    /// the faults recorded so far, and releases every queued <see cref="Send"/> waiter.
+    /// </summary>
+    internal (string State, Exception[] Faults)? TryTimeOut()
+    {
+        WorkItem[] abandoned;
+        (string State, Exception[] Faults) result;
+        lock (_gate)
+        {
+            if (_closed)
+            {
+                return null;
+            }
+
+            _closed = true;
+            var state =
+                !_working ? "idle"
+                : _bodyDone ? "draining"
+                : "inside a callback";
+            result = (state, [.. _faults]);
+            abandoned = [.. _queue];
+            _queue.Clear();
+            _droppedPosts += abandoned.Length;
+            Monitor.Pulse(_gate);
+        }
+
+        foreach (var item in abandoned)
+        {
+            item.Abandon?.Invoke();
+        }
+
+        return result;
+    }
+
+    private static InvalidOperationException Closed() =>
+        new("The editor UI thread has exited or timed out; nothing can be sent to it.");
+
+    private readonly record struct WorkItem(SendOrPostCallback Callback, object? State, Action? Abandon);
 }
 
 /// <summary>
 /// One test's UI thread: a background thread that runs the test body under an <see cref="EditorUiContext"/> and
-/// pumps that context until the body and everything it posted have finished.
+/// pumps that context until the body and everything it posted have finished, or its watchdog fires.
 /// </summary>
 public sealed class EditorUiThread
 {
     public static readonly TimeSpan DefaultWatchdog = TimeSpan.FromSeconds(120);
 
     private readonly string _name;
+    private readonly TimeSpan _watchdog;
 
     public EditorUiThread(string name, TimeSpan watchdog)
     {
         ArgumentNullException.ThrowIfNull(name);
-        _ = watchdog;
         _name = name;
+        _watchdog = watchdog;
     }
 
     public EditorUiContext Context { get; } = new();
@@ -172,7 +264,13 @@ public sealed class EditorUiThread
         Context.Attach();
         SynchronizationContext.SetSynchronizationContext(Context);
 
+        using var watchdog = Debugger.IsAttached
+            ? null
+            : new Timer(_ => OnWatchdog(run), null, _watchdog, Timeout.InfiniteTimeSpan);
+
+        Context.SetWorking(true);
         var bodyTask = StartBody(body, executionContext);
+        Context.SetWorking(false);
         bodyTask.ContinueWith(
             _ => Context.MarkBodyDone(),
             CancellationToken.None,
@@ -180,26 +278,45 @@ public sealed class EditorUiThread
             TaskScheduler.Default
         );
 
-        try
+        if (!Context.Pump())
         {
-            Context.Pump();
-        }
-        catch (Exception ex)
-        {
-            Context.Close();
-            run.TrySetException(ex);
             return;
         }
 
+        Exception? bodyError = null;
         try
         {
             bodyTask.GetAwaiter().GetResult();
-            run.TrySetResult();
         }
         catch (Exception ex)
         {
-            run.TrySetException(ex);
+            bodyError = ex;
         }
+
+        var faults = Context.Faults();
+        if (faults.Length > 0)
+        {
+            run.TrySetException(new AggregateException(bodyError is null ? faults : [bodyError, .. faults]));
+        }
+        else if (bodyError is not null)
+        {
+            run.TrySetException(bodyError);
+        }
+        else
+        {
+            run.TrySetResult();
+        }
+    }
+
+    private void OnWatchdog(TaskCompletionSource run)
+    {
+        if (Context.TryTimeOut() is not { } timedOut)
+        {
+            return;
+        }
+
+        var timeout = new EditorUiTimeoutException(_name, timedOut.State, _watchdog);
+        run.TrySetException(timedOut.Faults.Length == 0 ? timeout : new AggregateException([timeout, .. timedOut.Faults]));
     }
 
     private static Task StartBody(Func<object?> body, ExecutionContext? executionContext)
@@ -226,3 +343,16 @@ public sealed class EditorUiThread
         }
     }
 }
+
+/// <summary>An editor test's UI thread outlived its watchdog; xUnit reports it as a timeout.</summary>
+public sealed class EditorUiTimeoutException(string threadName, string state, TimeSpan limit)
+    : TimeoutException(
+        string.Format(
+            CultureInfo.InvariantCulture,
+            "The test '{0}' did not finish within {1} seconds; its UI thread was {2}.",
+            threadName,
+            limit.TotalSeconds,
+            state
+        )
+    ),
+        ITestTimeoutException;
