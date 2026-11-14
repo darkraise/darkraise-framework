@@ -4,20 +4,21 @@
 #
 #   tools/capture.sh Card                        one page by label (case-insensitive) or index
 #   tools/capture.sh Card "Node graph" 12        several pages
-#   tools/capture.sh --mode light --preset glass Card
+#   tools/capture.sh --mode light --preset flat --density compact Card
 #   tools/capture.sh --all                       every page (slow)
 #   tools/capture.sh --no-build Card             demo was built already
 #   tools/capture.sh --state dialog-ImageSize "Image Editor: Surfaces"   some states of a page with states
 #   tools/capture.sh --showcase                  every Win32UI Showcase window, dark and light (no pages, no --mode)
-# Options: --preset default|glass|scifi[,..]  --mode dark|light[,..]  --surface <SurfacePalette>  --radius <Radius>  --out DIR  --settle <ms>  --state <s>[,..]  --size <w>x<h>
+# Options: --preset default|flat[,..]  --density compact|comfortable|spacious[,..]  --mode dark|light[,..]  --surface <SurfacePalette>  --radius <Radius>  --out DIR  --settle <ms>  --state <s>[,..]  --size <w>x<h>
 # Two runs of the same pages write identical PNGs: both harnesses pin the animation clock and park the pointer.
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-PRESETS="default"; MODES="dark"; RADIUS=""; OUT=""; NOBUILD=""; PAGES=(); ALL=""; SETTLE=""; STATES=""; SIZE=""; SURFACE=""; SHOWCASE=""
+PRESETS="default"; DENSITY=""; MODES="dark"; RADIUS=""; OUT=""; NOBUILD=""; PAGES=(); ALL=""; SETTLE=""; STATES=""; SIZE=""; SURFACE=""; SHOWCASE=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --preset) PRESETS="$2"; shift 2 ;;
+    --density) DENSITY="$2"; shift 2 ;;
     --mode) MODES="$2"; shift 2 ;;
     --radius) RADIUS="$2"; shift 2 ;;
     --out) OUT="$2"; shift 2 ;;
@@ -54,7 +55,7 @@ START=$(date +%s)
 # From a trap, so an interrupted capture also leaves no demo running.
 trap 'kill_spawned_since "$IMAGE" "$START"' EXIT
 trap 'exit 130' INT TERM
-DRUI_CAPTURE_DIR="$(winpath "$OUT")" DRUI_CAPTURE_PRESETS="$PRESETS" DRUI_CAPTURE_MODES="$MODES" \
+DRUI_CAPTURE_DIR="$(winpath "$OUT")" DRUI_CAPTURE_PRESETS="$PRESETS" DRUI_CAPTURE_DENSITY="$DENSITY" DRUI_CAPTURE_MODES="$MODES" \
 DRUI_CAPTURE_PAGES="$PAGE_CSV" DRUI_RADIUS="$RADIUS" DRUI_CAPTURE_SETTLE_MS="$SETTLE" \
 DRUI_CAPTURE_STATES="$STATES" DRUI_WINDOW_SIZE="$SIZE" DRUI_CAPTURE_SURFACE="$SURFACE" \
   timeout 300 dotnet run --project "$PROJ" --no-build >"$RUN_DIR/capture-run.log" 2>&1
@@ -79,9 +80,9 @@ if [ -n "$SHOWCASE" ]; then
     printf '%s\\%s\n' "$WOUT" "$file"
   done <"$MANIFEST"
 else
-  while IFS=$'\t' read -r preset mode idx label file _; do
+  while IFS=$'\t' read -r preset density mode idx label file _; do
     case "$file" in ERROR:*) continue ;; esac
-    printf '  %s/%s  #%s  %s\n' "$preset" "$mode" "$idx" "$label"
+    printf '  %s/%s/%s  #%s  %s\n' "$preset" "$density" "$mode" "$idx" "$label"
     printf '%s\\%s\n' "$WOUT" "$file"
   done <"$MANIFEST"
 fi
