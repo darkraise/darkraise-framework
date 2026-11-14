@@ -83,6 +83,14 @@ public class Button : Control, IFrameTickable
     /// </summary>
     public bool FullWidth { get; set; }
 
+    /// <summary>
+    /// A caption wider than the button ends with an ellipsis inside it instead of running past both edges.
+    /// Defaults to false.
+    /// </summary>
+    public bool TrimText { get; set; }
+
+    internal void PaintContentForTest(IDrawingContext ctx, Layout.Rectangle contentArea) => OnPaintContent(ctx, contentArea);
+
     /// <inheritdoc />
     protected internal override bool StretchesCrossAxis => FullWidth;
 
@@ -412,6 +420,12 @@ public class Button : Control, IFrameTickable
                 _measuredFor = (Text, fontSize, family);
             }
             (tw, th) = _textSize;
+            if (TrimText)
+            {
+                float room =
+                    contentArea.Width - (IconPosition != IconPlacement.Above && hasIcon ? IconSize + Tokens.SpacingSm : 0f);
+                tw = MathF.Min(tw, MathF.Max(0f, room));
+            }
         }
 
         float iconX,
@@ -467,7 +481,8 @@ public class Button : Control, IFrameTickable
                 tw + 1,
                 th + 1,
                 hAlign: 0,
-                vAlign: 0
+                vAlign: 0,
+                trim: TrimText
             );
         }
     }
