@@ -64,7 +64,10 @@ public class Highlight : Control
 
     private Color? _matchColor;
 
-    /// <summary>The matched runs' text colour; null keeps the accent (<c>Primary.Base</c>).</summary>
+    /// <summary>
+    /// The matched runs' text colour; null keeps the accent (<c>Primary.Base</c>). A fixed colour: set it again when the
+    /// theme changes.
+    /// </summary>
     public Color? MatchColor
     {
         get => _matchColor;
@@ -77,7 +80,9 @@ public class Highlight : Control
 
     private Color? _matchFill;
 
-    /// <summary>The pill behind each matched run; null keeps <c>HighlightFill</c>.</summary>
+    /// <summary>
+    /// The pill behind each matched run; null keeps <c>HighlightFill</c>. A fixed colour, like <see cref="MatchColor"/>.
+    /// </summary>
     public Color? MatchFill
     {
         get => _matchFill;
