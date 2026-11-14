@@ -71,7 +71,8 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
                     closeHoverFill: closeHovered ? rc.Tokens.OnColorHoverOverlay : (Color?)null,
                     badgeFill: accent,
                     badgeText: rc.Tokens.Primary.Foreground,
-                    fontWeight: weight
+                    fontWeight: weight,
+                    showClose: rc.ShowsClose(i)
                 );
             }
 
@@ -153,7 +154,8 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
                     closeHoverFill: closeHovered ? rc.Tokens.OnColorHoverOverlay : (Color?)null,
                     badgeFill: accent,
                     badgeText: rc.Tokens.Primary.Foreground,
-                    fontWeight: weight
+                    fontWeight: weight,
+                    showClose: rc.ShowsClose(i)
                 );
             }
 

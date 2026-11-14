@@ -33,6 +33,7 @@ public partial class TabControl : ContainerControl, IScrollable
         [TabVariant.Elevated] = new ElevatedTabStripRenderer(),
         [TabVariant.Underline] = new UnderlineTabStripRenderer(),
         [TabVariant.Segmented] = new SegmentedTabStripRenderer(),
+        [TabVariant.Flat] = new FlatTabStripRenderer(),
     };
 
     private int _hoverIndex = -1;
@@ -281,6 +282,21 @@ public partial class TabControl : ContainerControl, IScrollable
                 return;
             _overflowMode = value;
             InvalidateStripLayout();
+        }
+    }
+
+    private CloseGlyphVisibility _closeGlyph;
+
+    /// <summary>Which closable tabs show their close glyph; <see cref="CloseGlyphVisibility.Always"/> by default.</summary>
+    public CloseGlyphVisibility CloseGlyph
+    {
+        get => _closeGlyph;
+        set
+        {
+            if (_closeGlyph == value)
+                return;
+            _closeGlyph = value;
+            Invalidate();
         }
     }
 
@@ -1479,6 +1495,7 @@ public partial class TabControl : ContainerControl, IScrollable
             HasKeyboardFocus = IsFocusVisible,
             Tokens = Tokens,
             HostSurface = HostSurface,
+            CloseGlyph = CloseGlyph,
         };
 
         var clipState = ctx.SaveState();
