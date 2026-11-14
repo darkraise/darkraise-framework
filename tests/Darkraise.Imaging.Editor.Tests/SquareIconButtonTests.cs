@@ -13,7 +13,7 @@ public sealed class SquareIconButtonTests
 {
     public static TheoryData<string> Dialogs => DialogFixtures.All;
 
-    [Fact]
+    [EditorFact]
     public async Task EveryIconOnlyButtonInTheWorkspaceIsSquare()
     {
         await using var h = new EditorTestHost();
@@ -40,7 +40,7 @@ public sealed class SquareIconButtonTests
         }
     }
 
-    [Theory]
+    [EditorTheory]
     [MemberData(nameof(Dialogs))]
     public void EveryIconOnlyButtonInADialogIsSquare(string name)
     {
@@ -50,7 +50,7 @@ public sealed class SquareIconButtonTests
         AssertSquare(name, dialog);
     }
 
-    [Fact]
+    [EditorFact]
     public void TheRuleReportsANonSquareIconButton()
     {
         var host = new Panel();
@@ -67,7 +67,7 @@ public sealed class SquareIconButtonTests
         Assert.Single(NonSquare(host));
     }
 
-    [Fact]
+    [EditorFact]
     public void TheRuleReportsANonSquareIconToggleAndCustomIconButton_AndSkipsLabelledOnes()
     {
         var host = new Panel();
@@ -116,7 +116,7 @@ public sealed class SquareIconButtonTests
         Assert.Equal(new Control[] { toggle, custom }, NonSquare(host).ToArray());
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheScanReachesAHiddenTab_AndThePopoversBuiltOnOpen()
     {
         await using var h = new EditorTestHost();

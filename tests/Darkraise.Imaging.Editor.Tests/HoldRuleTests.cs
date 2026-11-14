@@ -37,7 +37,7 @@ public sealed class HoldRuleTests
         await workspace.DevelopSessions.DrainForTest();
     }
 
-    [Fact]
+    [EditorFact]
     public async Task A2_ALiveTransform_RefusesEditSessionAndOutputCommands_SayingWhileTransforming()
     {
         await using var h = new EditorTestHost();
@@ -68,7 +68,7 @@ public sealed class HoldRuleTests
         Assert.Contains("refused MergeVisible hold=Transform reason=while transforming", h.Logs);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task A3_InDevelop_EditCommandsRefuse_SayingInDevelop()
     {
         await using var h = new EditorTestHost();
@@ -93,7 +93,7 @@ public sealed class HoldRuleTests
         Assert.Contains("refused NewLayer hold=Develop reason=in Develop", h.Logs);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task A1_WithNoPictureOpen_TheAdjustmentRowsGreyAndSaySo()
     {
         await using var h = new EditorTestHost();
@@ -107,7 +107,7 @@ public sealed class HoldRuleTests
         Assert.EndsWith("isn't available with no picture open.", workspace.Status.Message);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task HoldChanged_IsRaisedWhenATransformStartsAndEnds()
     {
         await using var h = new EditorTestHost();
@@ -123,7 +123,7 @@ public sealed class HoldRuleTests
         Assert.True(raised >= 2, "the transform's end raised no hold edge");
     }
 
-    [Fact]
+    [EditorFact]
     public async Task A4_InDevelop_OtherToolChordsRefuse_SayingInDevelop_AndLeaveTheToolAlone()
     {
         await using var h = new EditorTestHost();
@@ -139,7 +139,7 @@ public sealed class HoldRuleTests
         Assert.Contains(h.Logs, line => line.StartsWith("refused ToolBrush hold=Develop", StringComparison.Ordinal));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task InDevelop_CHAndZ_RunTheToolsDevelopsRailShows()
     {
         await using var h = new EditorTestHost();
@@ -158,7 +158,7 @@ public sealed class HoldRuleTests
         Assert.Equal(ToolId.Hand, workspace.Tools.Active.Id);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AHistoryClickTheHoldRefuses_DoesNotJump()
     {
         var feed = new FakeHistoryFeed();
@@ -170,7 +170,7 @@ public sealed class HoldRuleTests
         Assert.Empty(feed.Calls);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AFailedAdjustmentCreate_IsReported()
     {
         var reports = new List<string>();
@@ -181,7 +181,7 @@ public sealed class HoldRuleTests
         Assert.Equal(["This layer is locked."], reports);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheSwitcherAndDevelopsButtons_GreyWhileTheSessionIsOpening()
     {
         await using var h = new EditorTestHost();

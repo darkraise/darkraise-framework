@@ -22,7 +22,7 @@ public sealed class SliceSelectionTests
 
     private static Slice S(uint id) => new(Id(id), "s" + id, new RectI(0, 0, 2, 2));
 
-    [Fact]
+    [EditorFact]
     public void SettingTheSameIdsRaisesNothing()
     {
         var state = new SliceSelectionState();
@@ -37,7 +37,7 @@ public sealed class SliceSelectionTests
         Assert.Equal(2, raised);
     }
 
-    [Fact]
+    [EditorFact]
     public void PruneDropsTheIdsADocumentNoLongerHas()
     {
         var state = new SliceSelectionState();
@@ -48,7 +48,7 @@ public sealed class SliceSelectionTests
         Assert.False(state.Prune([S(2)]));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheWorkspaceExposesTheSelection_RaisesItsEvent_AndTheOverlayShowsIt()
     {
         await using var h = new EditorTestHost(features: EditorFeatures.Slices);
@@ -65,7 +65,7 @@ public sealed class SliceSelectionTests
         Assert.Equal(1, raised);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task UndoingAnAddDropsTheNewSliceFromTheSelection()
     {
         await using var h = new EditorTestHost(features: EditorFeatures.Slices);
@@ -79,7 +79,7 @@ public sealed class SliceSelectionTests
         Assert.Empty(workspace.SliceSelection);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task SwitchingDocumentsClearsTheSelection()
     {
         await using var h = new EditorTestHost(features: EditorFeatures.Slices);
@@ -93,7 +93,7 @@ public sealed class SliceSelectionTests
         Assert.Empty(workspace.SliceSelection);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheKKeySelectsTheSliceTool()
     {
         await using var h = new EditorTestHost(features: EditorFeatures.Slices);
@@ -106,7 +106,7 @@ public sealed class SliceSelectionTests
         Assert.Equal(ToolId.Slice, workspace.Tools.Active.Id);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ADrawWiredThroughTheWorkspaceAddsTheSliceSelectsItAndRequestsTheRename()
     {
         await using var h = new EditorTestHost(features: EditorFeatures.Slices);
@@ -130,7 +130,7 @@ public sealed class SliceSelectionTests
         Assert.Equal(slice.Id, Assert.Single(renames));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ADrawsSelectionAndRenameRequestWaitForTheUiThreadPost()
     {
         var posted = new ConcurrentQueue<Action>();

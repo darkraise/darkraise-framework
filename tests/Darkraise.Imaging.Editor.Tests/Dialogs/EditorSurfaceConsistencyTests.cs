@@ -28,7 +28,7 @@ public sealed partial class EditorSurfaceConsistencyTests
         typeof(AngleSlider),
     ];
 
-    [Theory]
+    [EditorTheory]
     [MemberData(nameof(Dialogs))]
     public void EveryNumberIsASteppedValueFieldAndNoInputSetsItsOwnWidth(string name)
     {
@@ -93,7 +93,7 @@ public sealed partial class EditorSurfaceConsistencyTests
     [GeneratedRegex(@"\((?:%|px|pt|ppi|°|degrees?|rrggbb|in|cm)\)", RegexOptions.IgnoreCase)]
     private static partial Regex BracketedUnit();
 
-    [Theory]
+    [EditorTheory]
     [MemberData(nameof(Dialogs))]
     public void NoDialogStringSaysColourOrBracketsAUnit(string name)
     {
@@ -103,7 +103,7 @@ public sealed partial class EditorSurfaceConsistencyTests
         AssertStrings(name, dialog);
     }
 
-    [Fact]
+    [EditorFact]
     public void NoStripStringSaysColourOrBracketsAUnit()
     {
         var manager = new ToolManager(new CommandDispatcher(), ToolContextTests.EmptyContext());
@@ -117,7 +117,7 @@ public sealed partial class EditorSurfaceConsistencyTests
         }
     }
 
-    [Fact]
+    [EditorFact]
     public async Task NoPanelStringSaysColourOrBracketsAUnit()
     {
         await using var host = new EditorTestHost();
@@ -127,7 +127,7 @@ public sealed partial class EditorSurfaceConsistencyTests
         Assert.True(seen > 0, "the panels: no visible string was found to check");
     }
 
-    [Fact]
+    [EditorFact]
     public void TheSurroundColorDialog_SaysColorAndBracketsNoUnit()
     {
         using var window = new Window();

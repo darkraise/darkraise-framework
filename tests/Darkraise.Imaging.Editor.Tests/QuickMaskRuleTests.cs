@@ -30,7 +30,7 @@ public sealed class QuickMaskRuleTests
         return (workspace, document, selection);
     }
 
-    [Theory]
+    [EditorTheory]
     [InlineData(CommandId.Crop)]
     [InlineData(CommandId.AddLayerMaskFromSelection)]
     public async Task InQuickMask_TheCommandIsRefused_AndSaysWhy(CommandId id)
@@ -46,7 +46,7 @@ public sealed class QuickMaskRuleTests
         Assert.True(workspace.Commands.CanExecute(id));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task EnteringDevelop_TurnsQuickMaskOff_AndKeepsItsSelection()
     {
         await using var h = new EditorTestHost();

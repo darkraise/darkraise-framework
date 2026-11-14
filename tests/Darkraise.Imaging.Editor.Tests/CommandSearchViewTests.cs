@@ -25,7 +25,7 @@ public sealed class CommandSearchViewTests
 
     private static void Open(ImageEditorWorkspace workspace) => Assert.True(workspace.TryHandleKey(KeyChord.Parse("Ctrl+F")));
 
-    [Fact]
+    [EditorFact]
     public async Task CtrlFOpensTheSearch_AtTheTopCentreOfTheCanvas()
     {
         await using var h = new EditorTestHost();
@@ -45,7 +45,7 @@ public sealed class CommandSearchViewTests
         Assert.Equal("", search.Query);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task WithTheCanvasHostInNoWindow_TheSearchGreys()
     {
         await using var h = new EditorTestHost();
@@ -55,7 +55,7 @@ public sealed class CommandSearchViewTests
         Assert.False(workspace.Commands.CanExecute(CommandId.CommandSearch));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TypingRanksTheResults_AndEnterRunsTheFirst()
     {
         await using var h = new EditorTestHost();
@@ -75,7 +75,7 @@ public sealed class CommandSearchViewTests
         Assert.Equal(nameof(CommandId.ZoomFit), h.Settings.Current.RecentCommands[0]);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ArrowsTypedIntoTheField_MoveTheSelection_AndLeaveCaretKeysToIt()
     {
         await using var h = new EditorTestHost();
@@ -97,7 +97,7 @@ public sealed class CommandSearchViewTests
         Assert.False(field.KeyInterceptor(vkLeft));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheField_OpensWithASearchGlyphBeforeIt()
     {
         await using var h = new EditorTestHost();
@@ -114,7 +114,7 @@ public sealed class CommandSearchViewTests
         Assert.True(order.IndexOf(glyph) < order.IndexOf(field));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheFooter_NamesTheKeysTheSearchAnswers()
     {
         await using var h = new EditorTestHost();
@@ -140,7 +140,7 @@ public sealed class CommandSearchViewTests
         return new CommandSearchRow(new CommandSearchResult(entry, CommandSearchGroup.Commands, 0, [])) { IsSelected = selected };
     }
 
-    [Fact]
+    [EditorFact]
     public void TheSelectedRow_IsFilledWithTheAccent()
     {
         var ctx = new RecordingDrawingContext();
@@ -153,7 +153,7 @@ public sealed class CommandSearchViewTests
         Assert.InRange(fill.Color.A, 1, 254);
     }
 
-    [Fact]
+    [EditorFact]
     public void ARowWithAPath_ShowsItBelowItsTitle_AndStandsTaller()
     {
         var ctx = new RecordingDrawingContext();
@@ -168,7 +168,7 @@ public sealed class CommandSearchViewTests
         Assert.True(row.Measure(new Size(500, 200)).Height > RowFor(null, selected: false).Measure(new Size(500, 200)).Height);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ArrowsMoveTheSelection_AndEscapeCloses()
     {
         await using var h = new EditorTestHost();
@@ -192,7 +192,7 @@ public sealed class CommandSearchViewTests
         Assert.Empty(h.Settings.Current.RecentCommands);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task RunningAToolSelectsIt()
     {
         await using var h = new EditorTestHost();
@@ -206,7 +206,7 @@ public sealed class CommandSearchViewTests
         Assert.Equal("tool:" + ToolId.MarqueeEllipse, h.Settings.Current.RecentCommands[0]);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheLastRunEntriesComeFirst_AndAnEmptyQueryListsThem()
     {
         await using var h = new EditorTestHost();
@@ -223,7 +223,7 @@ public sealed class CommandSearchViewTests
         Assert.Equal(CommandSearchGroup.Recent, only.Group);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AdjustmentPresetsAreListed_InTheirOwnGroup()
     {
         await using var h = new EditorTestHost();
@@ -239,7 +239,7 @@ public sealed class CommandSearchViewTests
         Assert.Equal(CommandSearchGroup.Adjustments, workspace.CommandSearch.Results[0].Group);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ADisabledFeature_LeavesItsToolsAndCommandsOut()
     {
         await using var h = new EditorTestHost(features: EditorFeatures.None);
@@ -256,7 +256,7 @@ public sealed class CommandSearchViewTests
         Assert.Contains(workspace.CommandSearch.Results, r => r.Entry.Key == "tool:" + ToolId.Hand);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AHostsCommandAppears_WhenTheHostTitlesIt()
     {
         await using var h = new EditorTestHost();
@@ -298,7 +298,7 @@ public sealed class CommandSearchViewTests
         Assert.DoesNotContain(workspace.CommandSearch.Results, r => r.Entry.Key == nameof(CommandId.Open));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task DisposingTheWorkspace_TakesTheSearchOutOfTheOverlay()
     {
         await using var h = new EditorTestHost();
@@ -310,7 +310,7 @@ public sealed class CommandSearchViewTests
         Assert.DoesNotContain(root, workspace.CanvasHost.Overlay.Children);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task DisposingTheWorkspaceWhileOpen_ClosesTheCard_AndTheKeysNoLongerReachIt()
     {
         await using var h = new EditorTestHost();
@@ -329,7 +329,7 @@ public sealed class CommandSearchViewTests
         Assert.DoesNotContain(search.Root, workspace.CanvasHost.Overlay.Children);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task DisposingTheWorkspace_DisposesTheCard_WithItsField()
     {
         await using var h = new EditorTestHost();
@@ -343,7 +343,7 @@ public sealed class CommandSearchViewTests
         Assert.True(Reflected.FieldOf(search).IsDisposed);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task DisposingTheWorkspaceWhileOpen_HandsTheCanvasNoFocus()
     {
         await using var h = new EditorTestHost();
@@ -359,7 +359,7 @@ public sealed class CommandSearchViewTests
         Assert.False(canvas.IsFocused);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AnOpenCard_StaysCentred_WhenTheCanvasResizes()
     {
         await using var h = new EditorTestHost();
@@ -374,7 +374,7 @@ public sealed class CommandSearchViewTests
         Assert.Equal((canvas.Width - search.Root.Width) / 2, (int)at.Left!.Value);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheFieldLosingTheKeyboardToTheCanvas_ClosesTheCard()
     {
         await using var h = new EditorTestHost();
@@ -388,7 +388,7 @@ public sealed class CommandSearchViewTests
         Assert.Empty(h.Settings.Current.RecentCommands);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task EscapeInTheField_ClosesTheCard()
     {
         await using var h = new EditorTestHost();
@@ -400,7 +400,7 @@ public sealed class CommandSearchViewTests
         Assert.False(workspace.CommandSearch.IsOpen);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task EnterInTheField_RunsTheSelectionAndClosesTheCard()
     {
         await using var h = new EditorTestHost();
@@ -415,7 +415,7 @@ public sealed class CommandSearchViewTests
         Assert.Equal(nameof(CommandId.ZoomFit), h.Settings.Current.RecentCommands[0]);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ClickingARow_RunsThatEntry()
     {
         await using var h = new EditorTestHost();
@@ -472,7 +472,7 @@ public sealed class CommandSearchViewTests
         }
     }
 
-    [Fact]
+    [EditorFact]
     public void EveryWayOfClosingTheCard_HandsTheKeyboardBackOnce()
     {
         foreach (
@@ -499,7 +499,7 @@ public sealed class CommandSearchViewTests
         }
     }
 
-    [Fact]
+    [EditorFact]
     public void DisposingTheOpenCard_HandsTheKeyboardNowhere()
     {
         var fixture = new Fixture("Item");
@@ -512,7 +512,7 @@ public sealed class CommandSearchViewTests
         Assert.True(fixture.View.Root.IsDisposed);
     }
 
-    [Fact]
+    [EditorFact]
     public void ARunThatFails_IsReported_WithTheCardClosedAndTheKeyRemembered()
     {
         foreach (
@@ -536,7 +536,7 @@ public sealed class CommandSearchViewTests
         }
     }
 
-    [Fact]
+    [EditorFact]
     public void SubmittingAClosedCard_RunsNothing()
     {
         var f = new Fixture("Item One");
@@ -548,7 +548,7 @@ public sealed class CommandSearchViewTests
         Assert.Equal(["Item One"], f.Ran);
     }
 
-    [Fact]
+    [EditorFact]
     public void ClosingAClosedCard_DoesNotTakeTheKeyboard()
     {
         var f = new Fixture("Item One");
@@ -561,7 +561,7 @@ public sealed class CommandSearchViewTests
         Assert.Equal(1, f.Returned);
     }
 
-    [Fact]
+    [EditorFact]
     public void RunningAnEntry_ClosesFirst_ThenRemembersItsKey_ThenRunsIt()
     {
         var f = new Fixture("Item One", "Item Two");
@@ -575,7 +575,7 @@ public sealed class CommandSearchViewTests
         Assert.Equal(["Item Two"], f.Ran);
     }
 
-    [Fact]
+    [EditorFact]
     public void AClosedCard_AnswersNoKey_AndACtrlOrAltKeyIsLeftToTheShortcuts()
     {
         var f = new Fixture("Item One", "Item Two");
@@ -590,7 +590,7 @@ public sealed class CommandSearchViewTests
         Assert.True(f.View.IsOpen);
     }
 
-    [Fact]
+    [EditorFact]
     public void AnEmptyResultList_RunsNothing_AndStaysOpen()
     {
         var f = new Fixture("Item One");

@@ -13,7 +13,7 @@ public sealed class DevelopCropSettleTests
     // Large enough that the fit lands well below 200%, so a refit and a kept zoom cannot agree by accident.
     private static FakeDocumentSurface NewSurface() => new() { CanvasSize = new SizeI(1600, 1200) };
 
-    [Fact]
+    [EditorFact]
     public async Task AZoomMadeWhileCropModeSettles_SurvivesTheSettle()
     {
         await using var h = new EditorTestHost();
@@ -34,7 +34,7 @@ public sealed class DevelopCropSettleTests
         Assert.False(document.ViewIsAutoFit);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AZoomMadeBetweenTwoOverlappingSettles_SurvivesTheLast()
     {
         await using var h = new EditorTestHost();
@@ -56,7 +56,7 @@ public sealed class DevelopCropSettleTests
         Assert.False(document.ViewIsAutoFit);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AZoomMadeBetweenTwoOverlappingChanges_SurvivesTheSettle()
     {
         await using var h = new EditorTestHost();
@@ -77,7 +77,7 @@ public sealed class DevelopCropSettleTests
         Assert.False(document.ViewIsAutoFit);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AfterARefusedCropMode_TheNextOneStillRefits()
     {
         await using var h = new EditorTestHost();
@@ -98,7 +98,7 @@ public sealed class DevelopCropSettleTests
         Assert.True(document.ViewIsAutoFit);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AZoomMadeWhileCropModeOffSettles_SurvivesTheSettle()
     {
         await using var h = new EditorTestHost();
@@ -119,7 +119,7 @@ public sealed class DevelopCropSettleTests
         Assert.False(document.ViewIsAutoFit);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AWindowRefitWhileCropModeSettles_IsRefittedToTheNewCanvas()
     {
         await using var h = new EditorTestHost();
@@ -139,7 +139,7 @@ public sealed class DevelopCropSettleTests
         Assert.True(document.ViewIsAutoFit);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task WithNoZoomDuringTheSettle_CropModeRefits()
     {
         await using var h = new EditorTestHost();

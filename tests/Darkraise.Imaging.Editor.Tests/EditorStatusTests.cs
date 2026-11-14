@@ -8,7 +8,7 @@ namespace Darkraise.Imaging.Editor.Tests;
 
 public sealed class EditorStatusTests
 {
-    [Fact]
+    [EditorFact]
     public void EveryWriteRaisesItsProperty_EvenWhenTheValueIsUnchanged()
     {
         var status = new EditorStatus();
@@ -31,7 +31,7 @@ public sealed class EditorStatusTests
         );
     }
 
-    [Fact]
+    [EditorFact]
     public void ANullMessageReadsAsEmpty()
     {
         var status = new EditorStatus { Message = "Saved" };
@@ -41,7 +41,7 @@ public sealed class EditorStatusTests
         Assert.Equal("", status.Message);
     }
 
-    [Fact]
+    [EditorFact]
     public void HintAndModifiersRaiseOnEveryWrite_EvenWhenUnchanged()
     {
         var status = new EditorStatus();
@@ -65,7 +65,7 @@ public sealed class EditorStatusTests
         Assert.Equal(KeyModifiers.Shift, status.Modifiers);
     }
 
-    [Fact]
+    [EditorFact]
     public void ANewStatusHasNoHintAndNoKeys_AndANullHintReadsAsEmpty()
     {
         var status = new EditorStatus();
@@ -78,7 +78,7 @@ public sealed class EditorStatusTests
         Assert.Equal("", status.Hint);
     }
 
-    [Fact]
+    [EditorFact]
     public void AToolWithNothingToSayHasAnEmptyHint()
     {
         IToolController tool = new PlaceholderToolController(ToolId.Brush);
@@ -100,7 +100,7 @@ public sealed class EditorStatusTests
         return clock.Task;
     }
 
-    [Fact]
+    [EditorFact]
     public void A23_AMessage_ReturnsToReadyAfterFourSeconds()
     {
         List<TaskCompletionSource> clocks = [];
@@ -114,7 +114,7 @@ public sealed class EditorStatusTests
         Assert.Equal(StatusBar.RestingMessage, status.Message);
     }
 
-    [Fact]
+    [EditorFact]
     public void ALaterMessage_OutlivesTheEarliersClock()
     {
         List<TaskCompletionSource> clocks = [];
@@ -131,7 +131,7 @@ public sealed class EditorStatusTests
     }
 
     /// <summary>Spec §3.1: an operation's progress text is unaffected by the clock and by the next command.</summary>
-    [Fact]
+    [EditorFact]
     public void A23_ProgressText_StaysUntilReplaced()
     {
         List<TaskCompletionSource> clocks = [];
@@ -147,7 +147,7 @@ public sealed class EditorStatusTests
         Assert.Equal("Content-Aware Fill: 40%", status.Message);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task A23_ARefusal_ClearsAtTheNextCommand_AndAtAToolChange()
     {
         await using var h = new EditorTestHost();

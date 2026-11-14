@@ -42,7 +42,7 @@ public sealed class PanelSummariesTests
     private static HistoryEntryInfo Entry(ulong id, string name) =>
         new(new HistoryEntryId(id), name, HistoryEntryKind.Raster, DateTime.UnixEpoch, 0, false);
 
-    [Fact]
+    [EditorFact]
     public void Layers_CountsTheRows_AndNamesTheActiveOne()
     {
         ImmutableArray<LayerRowInfo> two = [Row(1, "Sky"), Row(2, "Background")];
@@ -54,7 +54,7 @@ public sealed class PanelSummariesTests
         Assert.Equal("No layers", PanelSummaries.Layers([], null));
     }
 
-    [Fact]
+    [EditorFact]
     public void History_NamesTheCurrentStep_OrTheOpenRowAtTheStart()
     {
         var log = new HistorySnapshot([Entry(1, "Brush"), Entry(2, "Move")], 0, 0, 0);
@@ -64,13 +64,13 @@ public sealed class PanelSummariesTests
         Assert.Equal("", PanelSummaries.History(null));
     }
 
-    [Fact]
+    [EditorFact]
     public void Color_IsLowercaseHexWithoutAlpha()
     {
         Assert.Equal("#ab01ff", PanelSummaries.Color(new ColorRgba(0xAB, 0x01, 0xFF, 0x40)));
     }
 
-    [Fact]
+    [EditorFact]
     public void Properties_NamesTheActiveLayerAndItsKind()
     {
         ImmutableArray<LayerRowInfo> rows =
@@ -88,7 +88,7 @@ public sealed class PanelSummariesTests
         Assert.Equal("", PanelSummaries.Properties(rows, null));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task EachGroupSaysWhatItHolds_AndFollowsTheChanges()
     {
         await using var h = new EditorTestHost();
@@ -121,7 +121,7 @@ public sealed class PanelSummariesTests
         Assert.Equal(PanelSummaries.History(document.Surface.History.Snapshot), panels.LayersGroup.HeaderSummary);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheLayersSummaryFollowsTheLayerTree_WithoutASelectionChange()
     {
         await using var h = new EditorTestHost();
@@ -136,7 +136,7 @@ public sealed class PanelSummariesTests
         Assert.Equal("2 layers", workspace.Panels.LayersGroup.HeaderSummary);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheHistorySummaryFollowsTheLog()
     {
         await using var h = new EditorTestHost();
@@ -152,7 +152,7 @@ public sealed class PanelSummariesTests
         Assert.Equal("Move", workspace.Panels.LayersGroup.HeaderSummary);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheLayersAndPropertiesSummariesFollowTheSelection()
     {
         await using var h = new EditorTestHost();
@@ -168,7 +168,7 @@ public sealed class PanelSummariesTests
         Assert.Equal("Background · pixel layer", workspace.Panels.PropertiesGroup.HeaderSummary);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheColorSwatch_IsOutlined_SoABlackForegroundShowsOnADarkHeader()
     {
         await using var h = new EditorTestHost();

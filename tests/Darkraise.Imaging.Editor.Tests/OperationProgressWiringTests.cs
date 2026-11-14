@@ -9,7 +9,7 @@ namespace Darkraise.Imaging.Editor.Tests;
 /// <summary>Spec §7.5 and §9: the canvas overlay draws the session's running operation unless the host opts out.</summary>
 public sealed class OperationProgressWiringTests
 {
-    [Fact]
+    [EditorFact]
     public void DrawOperationProgress_DefaultsToTrue()
     {
         var options = new EditorSessionOptions
@@ -20,7 +20,7 @@ public sealed class OperationProgressWiringTests
         Assert.True(options.DrawOperationProgress);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheSession_CarriesTheOption()
     {
         await using var h = new EditorTestHost();
@@ -28,7 +28,7 @@ public sealed class OperationProgressWiringTests
         Assert.True(h.Session.DrawOperationProgress);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheCanvasOverlay_HoldsTheProgressPiece_AndShowsARunningOperation()
     {
         await using var h = new EditorTestHost();
@@ -43,7 +43,7 @@ public sealed class OperationProgressWiringTests
         Assert.Equal("Export", piece.NameText);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task DisposingTheWorkspace_TakesThePieceOut()
     {
         await using var h = new EditorTestHost();
@@ -55,7 +55,7 @@ public sealed class OperationProgressWiringTests
         Assert.Empty(overlay.Children.OfType<OperationProgressOverlay>());
     }
 
-    [Fact]
+    [EditorFact]
     public async Task DisposingTheWorkspace_ReleasesThePiecesSubscriptionToTheTracker()
     {
         await using var h = new EditorTestHost();
@@ -83,7 +83,7 @@ public sealed class OperationProgressWiringTests
             .Count(d => d.Target is OperationProgressSource)
         ?? 0;
 
-    [Fact]
+    [EditorFact]
     public async Task AWorkspaceWhoseConstructorThrows_LeavesNothingFollowingTheTracker()
     {
         await using var h = new EditorTestHost();
@@ -100,7 +100,7 @@ public sealed class OperationProgressWiringTests
         Assert.Equal(0, TrackerFollowers(h.Session.Operations));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task WhenTheHostDrawsItsOwnProgress_TheOverlayHoldsNoPiece_AndNothingFollowsTheTracker()
     {
         await using var h = new EditorTestHost(drawOperationProgress: false);
