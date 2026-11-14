@@ -623,7 +623,6 @@ public sealed class AdjustmentsPanelViewTests
         var workspace = h.AddWorkspace();
         var document = await h.OpenAsync(MinimalHostTests.Fixture());
         var host = workspace.Panels.AdjustmentsHost;
-        var before = document.Surface.Layers.Rows.Length;
 
         AdjustmentsPanelView.TileForTest(host, AdjustmentKind.Exposure).RightClickForTest();
         var tiles = AdjustmentsPanelView.PresetTilesForTest(host);
@@ -633,9 +632,15 @@ public sealed class AdjustmentsPanelViewTests
 
         var preset = AdjustmentDefaults.PresetsFor(AdjustmentKind.Exposure)[1];
         tiles[1].ClickForTest();
-        for (int i = 0; i < 500 && document.Surface.Layers.Rows.Length == before; i++)
-            await Task.Delay(10, ct);
+        // With no UI synchronization context the create's continuation, which selects the new layer and so
+        // rebuilds the Properties form, runs on an engine worker. Awaiting the apply rather than polling the
+        // controls keeps this thread off them until that rebuild is done, teardown included.
+        await workspace.AdjustmentPresetApplyForTest.WaitAsync(TimeSpan.FromSeconds(5), ct);
 
+        Assert.Equal(
+            AdjustmentFormSpec.Fields(AdjustmentKind.Exposure).OfType<SliderField>().Count(),
+            PropertiesPanelView.RowsForTest(workspace.Panels.PropertiesHost).Count
+        );
         var created = document.Surface.Layers.Rows.Single(r => r.Adjustment == AdjustmentKind.Exposure);
         Assert.Equal(preset.Parameters, created.Parameters);
         Assert.False(AdjustmentsPanelView.PresetRowVisibleForTest(host));
