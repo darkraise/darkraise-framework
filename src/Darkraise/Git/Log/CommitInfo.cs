@@ -9,7 +9,8 @@ public sealed record CommitInfo(
     IReadOnlyList<string> Parents,
     GitSignature Author,
     GitSignature Committer,
-    string Subject
+    string Subject,
+    bool HasBody = false
 );
 
 public sealed record LogQuery(IReadOnlyList<string> Revisions, int? MaxCount = null)

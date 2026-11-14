@@ -120,6 +120,25 @@ public static class CommitObjectParser
         return subject.ToString();
     }
 
+    // git's %b is non-blank: past leading blank lines and the subject paragraph, any line has a non-space character.
+    internal static bool HasBody(string message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+
+        var position = 0;
+        while (NextLine(message, position, out var length, out var trimmed) && trimmed == 0)
+            position += length;
+        while (NextLine(message, position, out var length, out var trimmed) && trimmed > 0)
+            position += length;
+        while (NextLine(message, position, out var length, out var trimmed))
+        {
+            if (trimmed > 0)
+                return true;
+            position += length;
+        }
+        return false;
+    }
+
     internal static CommitHeader ParseHeader(string sha, ReadOnlySpan<byte> content)
     {
         if (content.Length <= TreeLineLength || !content.StartsWith("tree "u8) || content[TreeLineLength - 1] != (byte)'\n')

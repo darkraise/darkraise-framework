@@ -8,8 +8,9 @@ namespace Darkraise.Git.Log;
 
 public static class GitLog
 {
-    // One field per line; %s never contains a newline, so the subject is always the ninth line.
-    internal const string Format = "%H%n%P%n%aN%n%aE%n%aI%n%cN%n%cE%n%cI%n%s";
+    // One field per line; %s never contains a newline, so the subject is always the ninth line and the body (%b,
+    // which may span lines) is everything after it.
+    internal const string Format = "%H%n%P%n%aN%n%aE%n%aI%n%cN%n%cE%n%cI%n%s%n%b";
 
     public static async IAsyncEnumerable<CommitInfo> ReadAsync(
         GitRunner runner,
@@ -95,8 +96,8 @@ internal static class CommitParser
     internal static CommitInfo Parse(byte[] record)
     {
         var text = Encoding.UTF8.GetString(record).TrimStart('\n');
-        var fields = text.Split('\n', 9);
-        if (fields.Length < 9)
+        var fields = text.Split('\n', 10);
+        if (fields.Length < 10)
             throw new FormatException($"Unexpected git log record: {text}");
 
         var parents = fields[1].Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -105,7 +106,8 @@ internal static class CommitParser
             parents,
             new GitSignature(fields[2], fields[3], ParseDate(fields[4])),
             new GitSignature(fields[5], fields[6], ParseDate(fields[7])),
-            fields[8].TrimEnd('\n')
+            fields[8],
+            !string.IsNullOrWhiteSpace(fields[9])
         );
     }
 

@@ -51,7 +51,7 @@ public sealed class TopologyCrossCheckTests : IDisposable
 
         var records = await CrossCheckHarness.AssertManagedMatchesGitAsync(_environment, repository);
 
-        Assert.Contains(records, record => record.EndsWith("\nonly on the LOCK branch", StringComparison.Ordinal));
+        Assert.Contains(records, record => record.EndsWith("\nonly on the LOCK branch\nno body", StringComparison.Ordinal));
     }
 
     [Fact]
