@@ -16,7 +16,7 @@ public sealed class CanvasControlTests
     private const int LogicalWidth = 800;
     private const int LogicalHeight = 600;
 
-    [Fact]
+    [EditorFact]
     public async Task AttachingAWorkspace_RequestsAViewportAtTheControlsPhysicalSize()
     {
         var surface = new FakeDocumentSurface { CanvasSize = new SizeI(4000, 3000) };
@@ -30,7 +30,7 @@ public sealed class CanvasControlTests
         Assert.Equal(new SizeI(LogicalWidth, LogicalHeight), surface.LastSpec!.Value.OutputPixels);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task Resizing_RespecsTheExistingFrameSource_WithoutCreatingASecondOne()
     {
         var surface = new FakeDocumentSurface();
@@ -54,7 +54,7 @@ public sealed class CanvasControlTests
         Assert.Equal(1, surface.CreateFrameSourceCount);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ContentLost_RequestsAFullFrame()
     {
         var surface = new FakeDocumentSurface();
@@ -71,7 +71,7 @@ public sealed class CanvasControlTests
         Assert.Equal(1, frames.FullFrameCount);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task FitToWindow_FitsExactlyLessTheMargin_AndCentres()
     {
         var document = new SizeI(4000, 1000);
@@ -91,7 +91,7 @@ public sealed class CanvasControlTests
         Assert.Equal(ZoomLadder.CenteredOrigin(document, viewport, expected), workspace.View.DocumentOrigin);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task DetachingTheWorkspace_DisposesThePump_AndStopsApplyingFrames()
     {
         var posted = new Queue<Action>();
@@ -117,7 +117,7 @@ public sealed class CanvasControlTests
         Assert.Equal(0, detached.DisposeCount);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ZoomTo_SetsTheScale_AndRespecsTheViewport()
     {
         var surface = new FakeDocumentSurface { CanvasSize = new SizeI(4000, 3000) };
@@ -135,7 +135,7 @@ public sealed class CanvasControlTests
         Assert.Equal(specsBefore + 1, frames.UpdateCount);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ZoomTo_AnchorsAtTheCentreOfTheSurface()
     {
         var surface = new FakeDocumentSurface { CanvasSize = new SizeI(4000, 3000) };
@@ -156,7 +156,7 @@ public sealed class CanvasControlTests
         Assert.Equal(documentAtCentreBefore.Y, documentAtCentreAfter.Y, 6);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ZoomStep_MovesOneLadderRungPerCall()
     {
         var surface = new FakeDocumentSurface { CanvasSize = new SizeI(4000, 3000) };
@@ -172,7 +172,7 @@ public sealed class CanvasControlTests
         Assert.Equal(1.0, workspace.View.Scale, 6);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ZoomTo_WithNoWorkspace_DoesNothing()
     {
         using var canvas = NewCanvas();
@@ -183,7 +183,7 @@ public sealed class CanvasControlTests
         canvas.ZoomStep(1);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ApplyView_ThatActuallyReSpecs_RaisesViewChanged()
     {
         var surface = new FakeDocumentSurface { CanvasSize = new SizeI(4000, 3000) };
@@ -200,7 +200,7 @@ public sealed class CanvasControlTests
         Assert.Equal(1, raised);
     }
 
-    [Fact]
+    [EditorFact]
     public void ApplyView_ThatDeclinesToSpec_DoesNotRaiseViewChanged()
     {
         using var canvas = NewCanvas(); // no workspace: ApplyView's own guard returns before re-speccing
@@ -212,7 +212,7 @@ public sealed class CanvasControlTests
         Assert.Equal(0, raised);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ApplyView_AtAZeroAreaSurface_DoesNotSpec()
     {
         var surface = new FakeDocumentSurface { CanvasSize = new SizeI(4000, 3000) };
@@ -227,7 +227,7 @@ public sealed class CanvasControlTests
         Assert.Null(surface.Frames);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task PendingPanOffset_BeforeAnyFrameLands_IsZero()
     {
         var surface = new FakeDocumentSurface();
@@ -240,7 +240,7 @@ public sealed class CanvasControlTests
         Assert.Equal(new PointD(0, 0), canvas.PendingPanOffset);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task PendingPanOffset_AfterPanningPastALandedFrame_IsTheScreenDelta()
     {
         var posted = new Queue<Action>();
@@ -260,7 +260,7 @@ public sealed class CanvasControlTests
         Assert.Equal(20.0, canvas.PendingPanOffset.Y, 9);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task PendingPanOffset_AfterAZoom_IsZero()
     {
         var posted = new Queue<Action>();
@@ -279,7 +279,7 @@ public sealed class CanvasControlTests
         Assert.Equal(new PointD(0, 0), canvas.PendingPanOffset);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task PendingPanOffset_ReturnsToZero_WhenTheNextFrameLands()
     {
         var posted = new Queue<Action>();
@@ -301,7 +301,7 @@ public sealed class CanvasControlTests
         Assert.Equal(new PointD(0, 0), canvas.PendingPanOffset);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ReattachingAWorkspaceWhoseSourceAlreadyExists_StillHearsItsFrames()
     {
         var surface = new FakeDocumentSurface();
@@ -334,7 +334,7 @@ public sealed class CanvasControlTests
         Assert.All(published, payload => Assert.Equal(1, payload.DisposeCount));
     }
 
-    [Fact]
+    [EditorFact]
     public void UploadRegion_ClipsDirtCoalescedFromALargerSupersededFrame_ToThisFramesExtent()
     {
         // The pump unions the dirt of every payload it displaces. On open, a full-viewport frame at the
@@ -351,7 +351,7 @@ public sealed class CanvasControlTests
         Assert.Equal(new RectI(0, 0, 423, 301), region);
     }
 
-    [Fact]
+    [EditorFact]
     public void UploadRegion_KeepsDirtThatLiesInsideTheFrame()
     {
         var region = CanvasControl.UploadRegion(
@@ -364,7 +364,7 @@ public sealed class CanvasControlTests
         Assert.Equal(new RectI(10, 20, 30, 40), region);
     }
 
-    [Fact]
+    [EditorFact]
     public void UploadRegion_RefusesAFrameWiderThanTheBitmap()
     {
         var region = CanvasControl.UploadRegion(
@@ -377,7 +377,7 @@ public sealed class CanvasControlTests
         Assert.Null(region);
     }
 
-    [Fact]
+    [EditorFact]
     public void UploadRegion_RefusesAFrameTallerThanTheBitmap()
     {
         var region = CanvasControl.UploadRegion(
@@ -390,7 +390,7 @@ public sealed class CanvasControlTests
         Assert.Null(region);
     }
 
-    [Fact]
+    [EditorFact]
     public void UploadRegion_RefusesDirtEntirelyOutsideTheFrame()
     {
         var region = CanvasControl.UploadRegion(
@@ -403,7 +403,7 @@ public sealed class CanvasControlTests
         Assert.Null(region);
     }
 
-    [Fact]
+    [EditorFact]
     public void Tab_TogglesThePanels_OnlyWhileSomethingListens()
     {
         using var canvas = NewCanvas();
@@ -442,7 +442,7 @@ public sealed class CanvasControlTests
         return (window, shift => (bool)handleTab.Invoke(router, [false, shift])!, () => (Control?)focused.GetValue(router));
     }
 
-    [Fact]
+    [EditorFact]
     public void TheRouter_HandsPlainTabToTheCanvas_AndShiftTabToTraversal()
     {
         using var canvas = NewCanvas();
@@ -464,7 +464,7 @@ public sealed class CanvasControlTests
         Assert.Same(other, focused());
     }
 
-    [Fact]
+    [EditorFact]
     public void HoldingTab_TogglesThePanelsOnce_UntilItIsReleased()
     {
         using var canvas = NewCanvas();
@@ -481,7 +481,7 @@ public sealed class CanvasControlTests
         Assert.Equal(2, toggles);
     }
 
-    [Fact]
+    [EditorFact]
     public void FocusLeavingWithTabHeld_DoesNotEatTheNextPress()
     {
         using var canvas = NewCanvas();
@@ -496,7 +496,7 @@ public sealed class CanvasControlTests
         Assert.Equal(2, toggles);
     }
 
-    [Theory]
+    [EditorTheory]
     [InlineData(KeyModifiers.Ctrl)]
     [InlineData(KeyModifiers.Alt)]
     [InlineData(KeyModifiers.Shift)]
@@ -511,7 +511,7 @@ public sealed class CanvasControlTests
         Assert.Equal(0, toggles);
     }
 
-    [Fact]
+    [EditorFact]
     public void Tab_StaysWithAToolThatIsTakingText()
     {
         using var canvas = NewCanvas();
@@ -526,7 +526,7 @@ public sealed class CanvasControlTests
         Assert.Equal([CanvasControl.TabKeyCode], tool.Keys.Select(k => k.KeyCode));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task InTheWorkspace_TabOnTheCanvas_HidesAndRestoresThePanels()
     {
         await using var h = new EditorTestHost();
@@ -542,7 +542,7 @@ public sealed class CanvasControlTests
         Assert.True(workspace.Panels.Pane.Visible);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task InTheWorkspace_TabIsNotAShortcut()
     {
         await using var h = new EditorTestHost();

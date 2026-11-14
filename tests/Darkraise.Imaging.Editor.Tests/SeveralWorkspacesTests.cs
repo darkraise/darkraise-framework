@@ -32,7 +32,7 @@ public sealed class SeveralWorkspacesTests
         Assert.True(condition());
     }
 
-    [Fact]
+    [EditorFact]
     public async Task EachWorkspacesCommands_ActOnItsOwnDocument()
     {
         await using var h = new EditorTestHost();
@@ -53,7 +53,7 @@ public sealed class SeveralWorkspacesTests
         Assert.Equal(layersB, docB.Surface.Layers.Rows.Length);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task EachWorkspacesUndo_AndAvailability_FollowItsOwnHistory()
     {
         await using var h = new EditorTestHost();
@@ -74,7 +74,7 @@ public sealed class SeveralWorkspacesTests
         Assert.False(docB.Surface.History.CanRedo);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task EachWorkspacesRefusals_ReachOnlyItsOwnStatus()
     {
         await using var h = new EditorTestHost();
@@ -88,7 +88,7 @@ public sealed class SeveralWorkspacesTests
         Assert.Equal("", b.Status.Message);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task EnteringDevelopInOneWorkspace_LeavesTheOtherInLayers()
     {
         await using var h = new EditorTestHost();
@@ -104,7 +104,7 @@ public sealed class SeveralWorkspacesTests
         Assert.False(a.TryHandleKey(KeyChord.Parse("B")));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AToolSelectedInOneWorkspace_IsSelectedInEvery()
     {
         await using var h = new EditorTestHost();
@@ -120,7 +120,7 @@ public sealed class SeveralWorkspacesTests
         Assert.Same(b.Tools.Active, b.Canvas.ActiveTool);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AToolOptionChangedInOneWorkspace_IsKeptByAWorkspaceBuiltLater()
     {
         await using var h = new EditorTestHost();
@@ -134,7 +134,7 @@ public sealed class SeveralWorkspacesTests
         Assert.Equal(77, brush.Size);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task DisposingOneWorkspace_LeavesTheOthersWorking()
     {
         await using var h = new EditorTestHost();

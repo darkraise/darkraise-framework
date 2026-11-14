@@ -146,7 +146,7 @@ public sealed class EditorToolCursorsAcceptanceTests
 
     public static TheoryData<ToolId> EveryToolButType => new(Enum.GetValues<ToolId>().Where(id => id is not ToolId.Type));
 
-    [Theory]
+    [EditorTheory]
     [MemberData(nameof(EveryToolButType))]
     public void A1_every_tool_returns_its_table_cursor_for_every_chord(ToolId id)
     {
@@ -159,7 +159,7 @@ public sealed class EditorToolCursorsAcceptanceTests
             Assert.Equal(Expected(id, held), manager.Active.CursorFor(held, View, 1.0));
     }
 
-    [Fact]
+    [EditorFact]
     public void A1_the_type_tool_keeps_the_stock_i_beam()
     {
         using var manager = NewManager();
@@ -181,7 +181,7 @@ public sealed class EditorToolCursorsAcceptanceTests
             SelectionCombineMode.Intersect
         );
 
-    [Theory]
+    [EditorTheory]
     [MemberData(nameof(StripModes))]
     public void A2_a_selection_tools_badge_is_the_resolved_combine_mode_and_agrees_with_the_hint(SelectionCombineMode strip)
     {
@@ -224,7 +224,7 @@ public sealed class EditorToolCursorsAcceptanceTests
 
     // ---- A3 (neg) ------------------------------------------------------------------------------------------
 
-    [Fact]
+    [EditorFact]
     public void A3_shift_pressed_during_a_replace_marquee_drag_shows_no_badge()
     {
         var tool = new MarqueeToolController(ToolId.MarqueeRect, false, new SelectionModeState());
@@ -235,7 +235,7 @@ public sealed class EditorToolCursorsAcceptanceTests
             Assert.Equal(Cross(), tool.CursorFor(held, View, 1.0));
     }
 
-    [Fact]
+    [EditorFact]
     public void A3_a_badge_latched_at_press_survives_the_key_being_released()
     {
         var tool = new MarqueeToolController(ToolId.MarqueeRect, false, new SelectionModeState());
@@ -262,7 +262,7 @@ public sealed class EditorToolCursorsAcceptanceTests
         return tool;
     }
 
-    [Fact]
+    [EditorFact]
     public void A3_alt_released_during_a_move_duplicate_drag_keeps_the_copy_badge()
     {
         var tool = ActiveMove();
@@ -273,7 +273,7 @@ public sealed class EditorToolCursorsAcceptanceTests
             Assert.Equal(copy, tool.CursorFor(held, View, 1.0));
     }
 
-    [Fact]
+    [EditorFact]
     public void A3_alt_pressed_during_a_plain_move_drag_shows_no_badge()
     {
         var tool = ActiveMove();
@@ -283,7 +283,7 @@ public sealed class EditorToolCursorsAcceptanceTests
             Assert.Equal(Icon(IconKind.MousePointer2, 4, 4.7f), tool.CursorFor(held, View, 1.0));
     }
 
-    [Fact]
+    [EditorFact]
     public void A3_on_the_canvas_a_shift_press_mid_drag_neither_rebuilds_nor_reapplies_the_cursor()
     {
         var held = KeyModifiers.None;
@@ -331,7 +331,7 @@ public sealed class EditorToolCursorsAcceptanceTests
         return dc.Calls.OfType<RecordingDrawingContext.Ellipse>().Count();
     }
 
-    [Theory]
+    [EditorTheory]
     [MemberData(nameof(BrushLikeTools))]
     public void A4_a_painting_tool_shows_outline_plus_cross_unclamped_and_only_its_glyph_clamped(ToolId id)
     {
@@ -348,7 +348,7 @@ public sealed class EditorToolCursorsAcceptanceTests
         Assert.Equal(0, OutlinesDrawn(tool, Far, 1.0));
     }
 
-    [Theory]
+    [EditorTheory]
     [MemberData(nameof(BrushLikeTools))]
     public void A4_the_clamp_boundary_is_a_three_dip_radius_after_dividing_by_dpi(ToolId id)
     {
@@ -367,7 +367,7 @@ public sealed class EditorToolCursorsAcceptanceTests
         Assert.Equal(Cross(), tool.CursorFor(KeyModifiers.None, View, 3.0));
     }
 
-    [Fact]
+    [EditorFact]
     public void A4_spot_heal_decides_on_its_heal_radius_not_its_brush_radius()
     {
         using var manager = NewManager();
@@ -395,7 +395,7 @@ public sealed class EditorToolCursorsAcceptanceTests
 
     // ---- A6 ------------------------------------------------------------------------------------------------
 
-    [Theory]
+    [EditorTheory]
     [InlineData(true)]
     [InlineData(false)]
     public void A6_a_shift_press_with_the_pointer_still_shows_the_add_badge_and_applies_it(bool canvasHasFocus)
@@ -426,7 +426,7 @@ public sealed class EditorToolCursorsAcceptanceTests
 
     // ---- A7 (the canvas half; the window half is in the Win32UI acceptance file) ----------------------------
 
-    [Fact]
+    [EditorFact]
     public void A7_an_alt_press_swaps_zoom_in_for_zoom_out_with_no_pointer_move_and_the_release_swaps_back()
     {
         var held = KeyModifiers.None;
@@ -456,7 +456,7 @@ public sealed class EditorToolCursorsAcceptanceTests
 
     // ---- A8 ------------------------------------------------------------------------------------------------
 
-    [Fact]
+    [EditorFact]
     public async Task A8_the_bracket_keys_re_resolve_the_cursor_without_a_pointer_move()
     {
         var dispatcher = new CommandDispatcher();
@@ -481,7 +481,7 @@ public sealed class EditorToolCursorsAcceptanceTests
         Assert.Equal(applied + 2, rig.Applied.Count);
     }
 
-    [Fact]
+    [EditorFact]
     public void A8_changing_the_selection_strip_mode_re_resolves_the_cursor_without_a_pointer_move()
     {
         using var rig = new Rig();
@@ -526,7 +526,7 @@ public sealed class EditorToolCursorsAcceptanceTests
         public void PaintOverlay(IDrawingContext dc, CanvasViewState view, double dpiScale) { }
     }
 
-    [Fact]
+    [EditorFact]
     public void A9_a_tool_that_describes_no_cursor_shows_its_own_custom_cursor_and_stock_type()
     {
         using var rig = new Rig();
@@ -541,7 +541,7 @@ public sealed class EditorToolCursorsAcceptanceTests
         Assert.Empty(rig.Built);
     }
 
-    [Fact]
+    [EditorFact]
     public void A9_a_tool_with_neither_description_nor_custom_cursor_shows_its_stock_cursor()
     {
         using var rig = new Rig();
@@ -554,7 +554,7 @@ public sealed class EditorToolCursorsAcceptanceTests
         Assert.Empty(rig.Built);
     }
 
-    [Fact]
+    [EditorFact]
     public void A9_the_type_tool_and_a_canvas_with_no_tool_keep_todays_cursors()
     {
         using var rig = new Rig();
@@ -574,7 +574,7 @@ public sealed class EditorToolCursorsAcceptanceTests
 
     // ---- A10 (neg) -----------------------------------------------------------------------------------------
 
-    [Fact]
+    [EditorFact]
     public void A10_repeated_pointer_moves_with_an_unchanged_description_build_nothing_and_apply_nothing()
     {
         var held = KeyModifiers.None;
@@ -602,7 +602,7 @@ public sealed class EditorToolCursorsAcceptanceTests
         Assert.Equal(2, rig.Applied.Count);
     }
 
-    [Fact]
+    [EditorFact]
     public void A10_repeated_refreshes_with_an_unchanged_description_build_nothing_and_apply_nothing()
     {
         using var rig = new Rig();
@@ -617,7 +617,7 @@ public sealed class EditorToolCursorsAcceptanceTests
         Assert.Single(rig.Applied);
     }
 
-    [Fact]
+    [EditorFact]
     public void A10_the_cache_returns_the_same_instance_for_the_same_key_and_another_for_another_key()
     {
         var cache = new ToolCursorCache((_, _) => Tiny());
@@ -634,7 +634,7 @@ public sealed class EditorToolCursorsAcceptanceTests
         Assert.Equal(3, cache.BuildCountForTest);
     }
 
-    [Fact]
+    [EditorFact]
     public void A10_the_real_cache_builds_a_cursor_once_per_key()
     {
         var cache = new ToolCursorCache();
@@ -650,7 +650,7 @@ public sealed class EditorToolCursorsAcceptanceTests
 
     // ---- A12 -----------------------------------------------------------------------------------------------
 
-    [Fact]
+    [EditorFact]
     public void A12_space_held_pans_with_the_open_hand_glyph_from_the_cache()
     {
         bool space = false;
@@ -672,7 +672,7 @@ public sealed class EditorToolCursorsAcceptanceTests
         Assert.Same(rig.Cache.Get(Icon(IconKind.Wand, 15, 9), CustomCursor.SystemSize(1.0)), rig.Canvas.CustomCursor);
     }
 
-    [Fact]
+    [EditorFact]
     public void A12_a_middle_button_pan_shows_the_grabbing_hand_glyph_from_the_cache()
     {
         using var rig = new Rig();
@@ -691,7 +691,7 @@ public sealed class EditorToolCursorsAcceptanceTests
         Assert.Same(rig.Cache.Get(Icon(IconKind.Wand, 15, 9), CustomCursor.SystemSize(1.0)), rig.Canvas.CustomCursor);
     }
 
-    [Fact]
+    [EditorFact]
     public void A12_the_hand_tool_grabs_while_dragging()
     {
         var hand = new HandToolController();
@@ -705,7 +705,7 @@ public sealed class EditorToolCursorsAcceptanceTests
 
     // ---- the shipped composition (workspace), for A6 and A8 ---------------------------------------------------
 
-    [Fact]
+    [EditorFact]
     public async Task A6_in_a_workspace_a_shift_press_over_the_canvas_swaps_to_the_add_badge()
     {
         await using var h = new EditorTestHost();
@@ -727,7 +727,7 @@ public sealed class EditorToolCursorsAcceptanceTests
         Assert.Same(ToolCursorCache.Shared.Get(Cross(IconKind.Plus), size), workspace.Canvas.CustomCursor);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task A8_in_a_workspace_the_strip_mode_re_badges_the_cursor_without_a_pointer_move()
     {
         await using var h = new EditorTestHost();

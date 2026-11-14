@@ -9,7 +9,7 @@ namespace Darkraise.Imaging.Editor.Tests;
 /// <summary>Spec §7.4's O: the clipping overlay on and off, in the Develop view only, and never while typing.</summary>
 public sealed class ClippingOverlayCommandTests
 {
-    [Fact]
+    [EditorFact]
     public async Task O_TogglesTheActiveDocumentsOverlay_InDevelop()
     {
         await using var h = new EditorTestHost();
@@ -24,7 +24,7 @@ public sealed class ClippingOverlayCommandTests
         Assert.False(document.ClippingOverlay);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task O_IsNoChordInTheLayersView()
     {
         await using var h = new EditorTestHost();
@@ -36,7 +36,7 @@ public sealed class ClippingOverlayCommandTests
         Assert.False(document.ClippingOverlay);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AnOTypedIntoATextField_StaysText()
     {
         await using var h = new EditorTestHost();
@@ -50,7 +50,7 @@ public sealed class ClippingOverlayCommandTests
         Assert.False(document.ClippingOverlay);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheOverlayFlag_IsPerDocument_OffByDefault_AndNotifies()
     {
         await using var document = new EditorDocument(new FakeDocumentSurface(), "photo.png", post: a => a());
@@ -64,7 +64,7 @@ public sealed class ClippingOverlayCommandTests
         Assert.Equal([nameof(EditorDocument.ClippingOverlay)], raised);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task O_TogglesOnlyTheActiveDocumentsOverlay()
     {
         await using var h = new EditorTestHost();
@@ -84,7 +84,7 @@ public sealed class ClippingOverlayCommandTests
         Assert.True(first.ClippingOverlay);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task O_StaysLive_WhileACommitBakes()
     {
         await using var h = new EditorTestHost();

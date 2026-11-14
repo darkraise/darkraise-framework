@@ -13,7 +13,7 @@ namespace Darkraise.Imaging.Editor.Tests;
 
 public sealed class ImageEditorWorkspaceTests
 {
-    [Fact]
+    [EditorFact]
     public async Task KeepPresentedFrameCopy_IsTheCanvasCopy_AndNoCopyExistsBeforeAFrameIsShown()
     {
         await using var h = new EditorTestHost();
@@ -26,7 +26,7 @@ public sealed class ImageEditorWorkspaceTests
         Assert.False(workspace.HasPresentedFrameCopy);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ASessionHoldsSeveralWorkspaces_EachWithItsOwnDispatcherAndStatus()
     {
         await using var h = new EditorTestHost();
@@ -51,7 +51,7 @@ public sealed class ImageEditorWorkspaceTests
         }
     }
 
-    [Fact]
+    [EditorFact]
     public async Task DisposingAWorkspace_ReleasesItsImageAndColorCommands()
     {
         await using var h = new EditorTestHost();
@@ -66,7 +66,7 @@ public sealed class ImageEditorWorkspaceTests
             Assert.False(workspace.Commands.IsRegistered(id), $"{id} is still held after Dispose");
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AWorkspacesUnavailableCommand_SaysWhyOnItsOwnStatus()
     {
         await using var h = new EditorTestHost();
@@ -86,7 +86,7 @@ public sealed class ImageEditorWorkspaceTests
         }
     }
 
-    [Fact]
+    [EditorFact]
     public async Task CreateViewComposesThePartsInDockOrder_Once()
     {
         await using var h = new EditorTestHost();
@@ -109,7 +109,7 @@ public sealed class ImageEditorWorkspaceTests
         Assert.Same(view, workspace.CreateView());
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AWorkspaceOverItsOwnRegistry_ShowsAndActsOnThatRegistrysDocument()
     {
         await using var h = new EditorTestHost();
@@ -132,7 +132,7 @@ public sealed class ImageEditorWorkspaceTests
         Assert.False(elsewhere.Surface.Selection.HasSelection);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheWorkspaceCarriesItsCommandsAndExportAs()
     {
         await using var h = new EditorTestHost();
@@ -144,7 +144,7 @@ public sealed class ImageEditorWorkspaceTests
         Assert.Empty(h.Errors);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheStatusFollowsTheHeldKeysAndTheDrivingTool()
     {
         await using var h = new EditorTestHost();
@@ -163,7 +163,7 @@ public sealed class ImageEditorWorkspaceTests
         Assert.True(StatusLineView.ChipsForTest(workspace.StatusLine).Single(c => c.Key == KeyModifiers.Alt).IsHeld);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ADisposedWorkspace_NoLongerFeedsOrFollowsTheStatus()
     {
         await using var h = new EditorTestHost();
@@ -183,7 +183,7 @@ public sealed class ImageEditorWorkspaceTests
         Assert.Equal("Click to zoom in. Alt zooms out.", StatusLineView.HintForTest(line).Text);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ADisposedWorkspace_NoLongerWritesTheSharedGroupsTab()
     {
         await using var h = new EditorTestHost();
@@ -200,7 +200,7 @@ public sealed class ImageEditorWorkspaceTests
         Assert.Same(settled, h.Settings.Current);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task CreateViewDocksEachPartWhereItBelongs()
     {
         await using var h = new EditorTestHost();
@@ -218,7 +218,7 @@ public sealed class ImageEditorWorkspaceTests
         Assert.Equal(DockPosition.Fill, dock.GetDockPosition(workspace.CanvasHost));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheCanvasHost_HoldsTheSameCanvas_AndAZoomCapsuleThatShowsWithADocument()
     {
         await using var h = new EditorTestHost();
@@ -234,7 +234,7 @@ public sealed class ImageEditorWorkspaceTests
         Assert.Equal(ZoomCapsule.Format(workspace.Status.ZoomPercent), capsule.PercentTextForTest);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheZoomCapsule_HidesWhenTheLastDocumentGoes()
     {
         await using var h = new EditorTestHost();
@@ -249,7 +249,7 @@ public sealed class ImageEditorWorkspaceTests
         Assert.False(capsule.Visible);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ADisposedWorkspacesZoomCapsule_NoLongerFollowsTheStatus()
     {
         await using var h = new EditorTestHost();
@@ -265,7 +265,7 @@ public sealed class ImageEditorWorkspaceTests
         Assert.Equal("250%", capsule.PercentTextForTest);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheCapsulesButtons_ZoomTheCanvas_AndItsPercentageFollows()
     {
         await using var h = new EditorTestHost();
@@ -285,7 +285,7 @@ public sealed class ImageEditorWorkspaceTests
         Assert.Equal("100%", capsule.PercentTextForTest);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheCapsulesZoomOutAndFit_ZoomTheCanvas_AndFitReturnsToTheOpeningFit()
     {
         await using var h = new EditorTestHost();
@@ -309,7 +309,7 @@ public sealed class ImageEditorWorkspaceTests
         Assert.Equal(ZoomCapsule.Format(fitted), capsule.PercentTextForTest);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheRulers_MeasureFromTheCanvasInsideItsHost()
     {
         await using var h = new EditorTestHost();
@@ -328,7 +328,7 @@ public sealed class ImageEditorWorkspaceTests
         Assert.Equal(workspace.RulerTop.Height, left.Y, 6);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheRulers_FollowACanvasInsetWithinItsHost()
     {
         await using var h = new EditorTestHost();
@@ -349,7 +349,7 @@ public sealed class ImageEditorWorkspaceTests
         Assert.Equal(workspace.RulerTop.Height + 21.0, left.Y, 6);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task F_CyclesStandard_PanelsAsIcons_CanvasOnly()
     {
         await using var h = new EditorTestHost();
@@ -386,7 +386,7 @@ public sealed class ImageEditorWorkspaceTests
         Assert.Equal([EditorScreenMode.PanelsAsIcons, EditorScreenMode.CanvasOnly, EditorScreenMode.Standard], seen);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task F_IsQuietWhileTextIsTyped()
     {
         await using var h = new EditorTestHost();
@@ -397,7 +397,7 @@ public sealed class ImageEditorWorkspaceTests
         Assert.Equal(EditorScreenMode.Standard, workspace.ScreenMode);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task EnteringDevelopFromCanvasOnly_BringsTheChromeBack()
     {
         await using var h = new EditorTestHost();
@@ -415,7 +415,7 @@ public sealed class ImageEditorWorkspaceTests
         Assert.True(workspace.Panels.Pane.Visible);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TogglePanels_HidesThePanelsInEitherMode_AndBringsThemBack()
     {
         await using var h = new EditorTestHost();
@@ -438,7 +438,7 @@ public sealed class ImageEditorWorkspaceTests
         Assert.False(workspace.Panels.Pane.Visible);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task InIconMode_AColumnRefreshDoesNotBringThePaneBack()
     {
         await using var h = new EditorTestHost();
@@ -451,7 +451,7 @@ public sealed class ImageEditorWorkspaceTests
         Assert.True(workspace.IconStrip.Root.Visible);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AnOpenFlyout_GivesItsPanelBack_WhenThePanelsHideOrIconModeEnds()
     {
         await using var h = new EditorTestHost();
@@ -479,7 +479,7 @@ public sealed class ImageEditorWorkspaceTests
         Assert.Equal([true, false, true, false], opens);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task WithNoFeatures_TheScreenModeCommandsRun_AndNoEmptyStripShows()
     {
         await using var h = new EditorTestHost(features: EditorFeatures.None);
@@ -494,7 +494,7 @@ public sealed class ImageEditorWorkspaceTests
         Assert.False(workspace.Panels.Pane.Visible);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task DisposingAWorkspaceTwiceIsHarmless()
     {
         await using var h = new EditorTestHost();
@@ -517,7 +517,7 @@ public sealed class ImageEditorWorkspaceTests
             ?.GetInvocationList()
             .Length ?? 0;
 
-    [Fact]
+    [EditorFact]
     public async Task DisposingAWorkspace_ReleasesItsBrushPicker()
     {
         await using var h = new EditorTestHost();
@@ -529,7 +529,7 @@ public sealed class ImageEditorWorkspaceTests
         Assert.Equal(0, BrushPickerListeners(workspace.Canvas));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ADisposedWorkspace_IsHeldByNothingTheSessionOrHostOwns()
     {
         await using var h = new EditorTestHost();
@@ -540,7 +540,7 @@ public sealed class ImageEditorWorkspaceTests
         Assert.False(built.IsAlive);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AWorkspaceWhoseConstructorThrows_IsHeldByNothingTheSessionOrHostOwns()
     {
         await using var h = new EditorTestHost();

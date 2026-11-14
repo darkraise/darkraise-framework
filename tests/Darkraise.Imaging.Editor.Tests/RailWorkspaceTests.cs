@@ -10,7 +10,7 @@ namespace Darkraise.Imaging.Editor.Tests;
 /// <summary>The rail's foot and its Develop view, wired through a real workspace (spec §5.1).</summary>
 public sealed class RailWorkspaceTests
 {
-    [Fact]
+    [EditorFact]
     public async Task TheRail_FollowsTheActiveDocumentIntoDevelopAndBack()
     {
         await using var h = new EditorTestHost();
@@ -35,7 +35,7 @@ public sealed class RailWorkspaceTests
         Assert.True(workspace.Rail.Foot.Visible);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheSwapButton_SwapsTheSessionsColours()
     {
         await using var h = new EditorTestHost();
@@ -49,7 +49,7 @@ public sealed class RailWorkspaceTests
         Assert.Equal(new ColorRgba(200, 30, 40, 255), h.Session.ToolColors.Background);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AChip_OpensTheColorPanelOnItsWell()
     {
         await using var h = new EditorTestHost();
@@ -65,7 +65,7 @@ public sealed class RailWorkspaceTests
         Assert.True(workspace.Panels.ColorGroup.IsOpen);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task WithoutTheColorPanel_TheChipsShowButOpenNothing()
     {
         await using var h = new EditorTestHost(features: EditorFeatures.Brush);
@@ -77,7 +77,7 @@ public sealed class RailWorkspaceTests
         Assert.Equal(ColorWell.Foreground, h.Session.ColorModel.ActiveWell);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task WithNoPaintingAndNoQuickMask_TheRailHasNoFoot()
     {
         await using var h = new EditorTestHost(features: EditorFeatures.None);

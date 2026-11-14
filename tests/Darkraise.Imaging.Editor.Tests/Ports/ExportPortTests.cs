@@ -15,7 +15,7 @@ namespace Darkraise.Imaging.Editor.Tests.Ports;
 // A host reaches a document's flattened pixels through its surface (modder-adoption spec §3.2).
 public sealed class ExportPortTests
 {
-    [Fact]
+    [EditorFact]
     public async Task FlattenToRgba8Async_ReturnsThePixelsAnExportWrites()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -63,7 +63,7 @@ public sealed class ExportPortTests
         Assert.Empty(h.Errors);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AnAlreadyCancelledToken_IsHonoured()
     {
         await using var h = new EditorTestHost();
@@ -77,7 +77,7 @@ public sealed class ExportPortTests
         Assert.False(document.Surface.IsDirty);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheFakePort_HandsOutWhatItWasGiven_AndCounts()
     {
         var port = new FakeExportPort { Flattened = new FlattenedImage(new SizeI(2, 1), new byte[8]) };
@@ -109,7 +109,7 @@ public sealed class ExportPortTests
         return adapter.Formats;
     }
 
-    [Fact]
+    [EditorFact]
     public async Task Formats_FollowTheEnginesCodecsEncoderAndNote()
     {
         const string note = "WebP needs libwebp.dll, which did not load: gone.";

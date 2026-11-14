@@ -42,7 +42,7 @@ public sealed class ReleaseHoldTests
         return ((FakeDocumentTextPort)surface.Text).LastHandle!;
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ATextEditIsCommitted_BeforeItsDocumentIsLeft()
     {
         await using var h = new EditorTestHost();
@@ -55,7 +55,7 @@ public sealed class ReleaseHoldTests
         Assert.Null(((TypeToolController)workspace.Tools.Active).LiveSession);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AFailedTextCommit_RefusesTheLeave_AndTheStatusLineSaysWhy()
     {
         await using var h = new EditorTestHost();
@@ -68,7 +68,7 @@ public sealed class ReleaseHoldTests
         Assert.Equal("The text could not be committed.", workspace.Status.Message);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AFailedTextCommit_StaysOnTheStatusLine_WhenTheNextCommandClearsRefusals()
     {
         await using var h = new EditorTestHost();
@@ -82,7 +82,7 @@ public sealed class ReleaseHoldTests
         Assert.Equal("The text could not be committed.", workspace.Status.Message);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AFailedTransformCommit_StaysOnTheStatusLine_WhenTheNextCommandClearsRefusals()
     {
         await using var h = new EditorTestHost();
@@ -96,7 +96,7 @@ public sealed class ReleaseHoldTests
         Assert.Equal("The layer is locked.", workspace.Status.Message);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ALiveFreeTransformIsApplied_BeforeItsDocumentIsLeft()
     {
         await using var h = new EditorTestHost();
@@ -110,7 +110,7 @@ public sealed class ReleaseHoldTests
         Assert.Equal(1, Assert.Single(((FakeTransformPort)surface.Transform).Handles).Commits);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ADocumentThatIsNotOnScreen_HoldsNothingToRelease()
     {
         await using var h = new EditorTestHost();
@@ -123,7 +123,7 @@ public sealed class ReleaseHoldTests
         Assert.Equal(0, handle.Commits);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task EnteringDevelopWhileTyping_CommitsTheTextFirst()
     {
         await using var h = new EditorTestHost();
@@ -137,7 +137,7 @@ public sealed class ReleaseHoldTests
         Assert.Equal(DocumentViewMode.Develop, document.ViewMode);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task EnteringDevelop_WhenTheTextWillNotCommit_StaysInLayers()
     {
         await using var h = new EditorTestHost();

@@ -42,7 +42,7 @@ public sealed class DevelopEntryQuestionTests
         return (workspace, document, surface);
     }
 
-    [Theory]
+    [EditorTheory]
     [InlineData(DevelopEntryChoice.Cancel, DocumentViewMode.Layers, 0, 0)]
     [InlineData(DevelopEntryChoice.DevelopOriginal, DocumentViewMode.Develop, 1, 0)]
     [InlineData(DevelopEntryChoice.StartFromCurrent, DocumentViewMode.Develop, 1, 1)]
@@ -72,7 +72,7 @@ public sealed class DevelopEntryQuestionTests
         Assert.Equal(fromCurrent, surface.BeginDevelopFromCurrentCount);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AnUnpaintedBaseLayer_OpensWithoutAsking()
     {
         await using var h = new EditorTestHost();
@@ -91,7 +91,7 @@ public sealed class DevelopEntryQuestionTests
         Assert.Equal(1, surface.BeginDevelopCount);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task WithTwoLayersAboveTheBase_ThePanelSaysTheyAreHidden()
     {
         await using var h = new EditorTestHost();
@@ -104,7 +104,7 @@ public sealed class DevelopEntryQuestionTests
         Assert.Equal("Developing the bottom layer. 2 layers above it are hidden in Develop.", notice.Text);
     }
 
-    [Theory]
+    [EditorTheory]
     [InlineData(1, null)]
     [InlineData(2, "Developing the bottom layer. 1 layer above it is hidden in Develop.")]
     [InlineData(4, "Developing the bottom layer. 3 layers above it are hidden in Develop.")]
@@ -114,7 +114,7 @@ public sealed class DevelopEntryQuestionTests
         Assert.Equal(expected, DevelopSessionCoordinator.HiddenLayersNotice(rows));
     }
 
-    [Fact]
+    [EditorFact]
     public void TheQuestion_NamesThePictureAndBothOutcomes_WithCancelFirst()
     {
         Assert.Equal(DevelopEntryChoice.Cancel, DevelopEntryDialog.Order[0].Choice);

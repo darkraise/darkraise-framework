@@ -10,7 +10,7 @@ namespace Darkraise.Imaging.Editor.Tests;
 
 public sealed class ImageEditorSessionTests
 {
-    [Fact]
+    [EditorFact]
     public async Task AFaultingCommandIsReportedThroughTheHost()
     {
         await using var h = new EditorTestHost();
@@ -22,7 +22,7 @@ public sealed class ImageEditorSessionTests
         Assert.Equal(["Couldn't finish Exit: boom"], h.Errors);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task DisposingTheSessionDisposesTheWorkspacesStillOpen()
     {
         await using var h = new EditorTestHost();
@@ -37,7 +37,7 @@ public sealed class ImageEditorSessionTests
         Assert.False(b.Commands.IsRegistered(CommandId.ImageSize));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task DisposingReleasesTheColorWiring()
     {
         await using var h = new EditorTestHost();
@@ -58,7 +58,7 @@ public sealed class ImageEditorSessionTests
         Assert.Equal(blue, h.Session.ToolColors.Foreground);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheSessionLoadsEveryToolOptionWhenItIsCreated()
     {
         await using var h = new EditorTestHost(settings =>
@@ -69,7 +69,7 @@ public sealed class ImageEditorSessionTests
         Assert.Equal(37, brush.Size);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task DisposingTheSessionPersistsEveryToolOption()
     {
         await using var h = new EditorTestHost();
@@ -81,7 +81,7 @@ public sealed class ImageEditorSessionTests
         Assert.Equal(61, h.Settings.Current.ToolOptions.Brush.Size);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task BuildingAWorkspace_NeitherReloadsNorReplacesTheSessionsOptions()
     {
         await using var h = new EditorTestHost();
@@ -111,7 +111,7 @@ public sealed class ImageEditorSessionTests
 
     private static ClipboardService FakeClipboard() => new(new FakeClipboardTransport(), new FakeClipboardPort());
 
-    [Fact]
+    [EditorFact]
     public async Task TheDevelopFlag_WithoutAPresetStore_IsRefused()
     {
         await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
@@ -129,7 +129,7 @@ public sealed class ImageEditorSessionTests
         Assert.Contains("DevelopPresets", ex.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task FeaturesAreNoneByDefault_AndNeedNoPresetStore()
     {
         await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
@@ -145,7 +145,7 @@ public sealed class ImageEditorSessionTests
         Assert.Throws<InvalidOperationException>(() => session.DevelopPresets);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AFeatureBitOutsideAll_IsRefused()
     {
         await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
@@ -163,7 +163,7 @@ public sealed class ImageEditorSessionTests
         Assert.Contains("Features", ex.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheSessionAndItsWorkspacesExposeTheFeatures()
     {
         await using var h = new EditorTestHost(features: EditorFeatures.Brush | EditorFeatures.LayersPanel);

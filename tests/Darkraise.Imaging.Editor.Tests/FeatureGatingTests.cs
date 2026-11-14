@@ -14,7 +14,7 @@ public sealed class FeatureGatingTests
 
     private static ToolId[] RailTools(ImageEditorWorkspace workspace) => [.. workspace.Tools.Rail.SelectMany(g => g.Variants)];
 
-    [Theory]
+    [EditorTheory]
     [MemberData(nameof(EveryFlag))]
     public async Task AFlagBuildsItsToolsAndCommands_AndItsAbsenceLeavesThemOut(EditorFeatures flag)
     {
@@ -37,7 +37,7 @@ public sealed class FeatureGatingTests
             Assert.False(without.Commands.IsRegistered(command), $"{command} is registered without {flag}");
     }
 
-    [Theory]
+    [EditorTheory]
     [MemberData(nameof(SharedPieces))]
     public async Task ASharedCommand_IsRegisteredWithTheLeastThatEnablesIt_AndNotWithEverythingElse(
         CommandId command,
@@ -52,7 +52,7 @@ public sealed class FeatureGatingTests
         Assert.False(disabled.AddWorkspace().Commands.IsRegistered(command), $"{command} is registered with {off}");
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AHostsOwnCommand_BindsUnlessItsFlagIsOff()
     {
         await using var baseline = new EditorTestHost(features: EditorFeatures.None);
@@ -70,7 +70,7 @@ public sealed class FeatureGatingTests
         Assert.True(workspace.Commands.IsRegistered(CommandId.Preferences));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task WithNoFeatures_TheOptionalPartsAreAbsent_AndTheirAccessorsAreSafe()
     {
         await using var h = new EditorTestHost(features: EditorFeatures.None);
@@ -87,7 +87,7 @@ public sealed class FeatureGatingTests
         Assert.Empty(h.Errors);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task WithQuickMask_TheToggleAndItsRailButtonExist()
     {
         await using var h = new EditorTestHost(features: EditorFeatures.QuickMask);
@@ -119,7 +119,7 @@ public sealed class FeatureGatingTests
             _ => throw new ArgumentOutOfRangeException(nameof(panelId), panelId, "Not a panel this theory covers."),
         };
 
-    [Theory]
+    [EditorTheory]
     [MemberData(nameof(PanelFlags))]
     public async Task APanelIsBuiltOnlyWithItsFlag(EditorFeatures flag)
     {
@@ -149,7 +149,7 @@ public sealed class FeatureGatingTests
         }
     }
 
-    [Fact]
+    [EditorFact]
     public async Task WithNoPanelFlag_TheColumnIsHidden_AndTheColorHandleIsInert()
     {
         await using var h = new EditorTestHost(features: EditorFeatures.Brush);

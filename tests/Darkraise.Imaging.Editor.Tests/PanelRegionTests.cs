@@ -13,7 +13,7 @@ namespace Darkraise.Imaging.Editor.Tests;
 
 public sealed class PanelRegionTests
 {
-    [Fact]
+    [EditorFact]
     public void TheRegionDocksRightWithTwoGroups()
     {
         var region = PanelRegionView.Build();
@@ -24,7 +24,7 @@ public sealed class PanelRegionTests
         Assert.NotNull(region.HistoryHost);
     }
 
-    [Fact]
+    [EditorFact]
     public void TheRegionMeasuresANonZeroWidth()
     {
         // v0.3 shipped a tab strip that measured zero height, so tabs never appeared
@@ -59,7 +59,7 @@ public sealed class PanelRegionTests
         );
     }
 
-    [Fact]
+    [EditorFact]
     public void ClosingThePaneRaisesOpenChanged()
     {
         // OpenChanged is DockPane's only public event and is what panel-visibility
@@ -73,7 +73,7 @@ public sealed class PanelRegionTests
         Assert.Equal([false], seen);
     }
 
-    [Fact]
+    [EditorFact]
     public void TheRegionHasSevenGroups_HistorySharingTheLayersGroup()
     {
         var region = PanelRegionView.Build();
@@ -90,7 +90,7 @@ public sealed class PanelRegionTests
         Assert.NotNull(region.DevelopGroup);
     }
 
-    [Fact]
+    [EditorFact]
     public void WithItsTabsShowing_TheLayersGroupDrawsOneHeading()
     {
         var region = PanelRegionView.Build();
@@ -105,7 +105,7 @@ public sealed class PanelRegionTests
         Assert.True(region.LayersGroup.TitleVisible);
     }
 
-    [Fact]
+    [EditorFact]
     public void TheColorGroupHasItsOwnPersistenceKey()
     {
         Assert.NotEqual(PanelRegionView.LayersPanelId, PanelRegionView.ColorPanelId);
@@ -113,7 +113,7 @@ public sealed class PanelRegionTests
         Assert.NotEqual(PanelRegionView.RegionId, PanelRegionView.ColorPanelId);
     }
 
-    [Fact]
+    [EditorFact]
     public void BuildsSevenGroupsInDisplayOrder()
     {
         var region = PanelRegionView.Build();
@@ -141,7 +141,7 @@ public sealed class PanelRegionTests
     /// Panel ids are persistence keys. A duplicate would make two panels share one collapsed state, so
     /// closing one would close the other on the next launch.
     /// </summary>
-    [Fact]
+    [EditorFact]
     public void EveryPanelIdIsDistinctAndNoneIsTheRegionId()
     {
         string[] ids =
@@ -164,7 +164,7 @@ public sealed class PanelRegionTests
     /// something switches to Develop. Visible rather than IsOpen is the discriminator on purpose - see
     /// PanelLayoutController.ApplyViewMode for why.
     /// </summary>
-    [Fact]
+    [EditorFact]
     public void TheDevelopGroupIsOffScreenUntilTheDevelopViewAsksForIt()
     {
         var region = PanelRegionView.Build();
@@ -175,7 +175,7 @@ public sealed class PanelRegionTests
         Assert.True(region.ColorGroup.Visible);
     }
 
-    [Fact]
+    [EditorFact]
     public void PropertiesStartsOpenAndAdjustmentsStartsClosed()
     {
         var region = PanelRegionView.Build();
@@ -184,7 +184,7 @@ public sealed class PanelRegionTests
         Assert.False(region.AdjustmentsGroup.IsOpen);
     }
 
-    [Fact]
+    [EditorFact]
     public void WithoutDevelop_TheRegionHoldsNoDevelopGroup()
     {
         var region = PanelRegionView.Build(EditorFeatures.All & ~EditorFeatures.Develop);
@@ -199,7 +199,7 @@ public sealed class PanelRegionTests
         Assert.Same(region.DevelopHost, region.DevelopGroup.Content);
     }
 
-    [Fact]
+    [EditorFact]
     public void WithDevelop_TheDevelopGroupFollowsTheHistogram()
     {
         var region = PanelRegionView.Build();
@@ -210,7 +210,7 @@ public sealed class PanelRegionTests
         Assert.Same(region.LayersGroup, region.Groups.Children[3]);
     }
 
-    [Fact]
+    [EditorFact]
     public void WithNoFeatures_TheColumnIsEmptyAndThePaneIsHidden()
     {
         var region = PanelRegionView.Build(EditorFeatures.None);
@@ -223,7 +223,7 @@ public sealed class PanelRegionTests
         Assert.False(region.AdjustmentsGroup.IsOpen);
     }
 
-    [Fact]
+    [EditorFact]
     public void OnlyEnabledPanelsJoinTheColumn_InDisplayOrder()
     {
         var region = PanelRegionView.Build(EditorFeatures.HistoryPanel | EditorFeatures.LayersPanel);
@@ -236,7 +236,7 @@ public sealed class PanelRegionTests
         Assert.True(region.Pane.Visible);
     }
 
-    [Fact]
+    [EditorFact]
     public void WithDevelopAlone_TheColumnShowsOnlyInTheDevelopView()
     {
         var region = PanelRegionView.Build(EditorFeatures.Develop);
@@ -252,7 +252,7 @@ public sealed class PanelRegionTests
         Assert.False(region.Pane.Visible);
     }
 
-    [Fact]
+    [EditorFact]
     public void InTheDevelopView_HistoryAndColorStay_AndThePaneStaysVisible()
     {
         var region = PanelRegionView.Build(EditorFeatures.HistoryPanel | EditorFeatures.ColorPanel | EditorFeatures.LayersPanel);
@@ -276,7 +276,7 @@ public sealed class PanelRegionTests
         Assert.True(region.LayersTabs.ShowsTabs);
     }
 
-    [Fact]
+    [EditorFact]
     public void InTheDevelopView_LayersWithoutHistoryLeavesTheColumn()
     {
         var region = PanelRegionView.Build(EditorFeatures.LayersPanel | EditorFeatures.ColorPanel);
@@ -310,7 +310,7 @@ public sealed class PanelRegionTests
         return store;
     }
 
-    [Fact]
+    [EditorFact]
     public void Arrange_PutsTheGroupsInTheSavedOrder_LeadingPanelsFirst_OthersAfter()
     {
         var region = PanelRegionView.Build();
@@ -331,7 +331,7 @@ public sealed class PanelRegionTests
         );
     }
 
-    [Fact]
+    [EditorFact]
     public void Arrange_RestoresCollapsedGroups_AndTheSavedTab()
     {
         var region = PanelRegionView.Build();
@@ -350,7 +350,7 @@ public sealed class PanelRegionTests
         Assert.Equal(PanelRegionView.HistoryPanelId, region.LayersTabs!.ShownTab);
     }
 
-    [Fact]
+    [EditorFact]
     public void Arrange_FallsBackToTheFirstTab_ForASavedTabThatNoLongerExists()
     {
         var region = PanelRegionView.Build();
@@ -361,7 +361,7 @@ public sealed class PanelRegionTests
         Assert.Equal(PanelRegionView.LayersPanelId, region.LayersTabs!.ShownTab);
     }
 
-    [Fact]
+    [EditorFact]
     public void Arrange_HidesAPanelSavedInvisible_AndTheSharedGroupKeepsTheOtherTab()
     {
         var region = PanelRegionView.Build();
@@ -381,7 +381,7 @@ public sealed class PanelRegionTests
         Assert.True(region.Pane.Visible);
     }
 
-    [Fact]
+    [EditorFact]
     public void Arrange_ReadsTheSavedOrderAgain_SoALaterWriteTakesEffect()
     {
         var region = PanelRegionView.Build();
@@ -404,7 +404,7 @@ public sealed class PanelRegionTests
         Assert.Same(region.PropertiesGroup, region.Groups.Children[1]);
     }
 
-    [Fact]
+    [EditorFact]
     public void TheHistogramGroupLeadsTheColumn_AroundItsHost()
     {
         var region = PanelRegionView.Build();
@@ -416,7 +416,7 @@ public sealed class PanelRegionTests
         Assert.True(region.HistogramGroup.IsOpen);
     }
 
-    [Fact]
+    [EditorFact]
     public void WithoutTheLayersPanelFeature_TheHistogramGroupStaysOutOfTheColumn()
     {
         var region = PanelRegionView.Build(EditorFeatures.All & ~EditorFeatures.LayersPanel);
@@ -424,7 +424,7 @@ public sealed class PanelRegionTests
         Assert.DoesNotContain(region.HistogramGroup, region.Groups.Children);
     }
 
-    [Fact]
+    [EditorFact]
     public void TheHistogramPanelFollowsTheLayersPanelFeature()
     {
         Assert.True(EditorFeatureMap.IsPanelEnabled(PanelRegionView.HistogramPanelId, EditorFeatures.LayersPanel));
@@ -433,7 +433,7 @@ public sealed class PanelRegionTests
         );
     }
 
-    [Fact]
+    [EditorFact]
     public void InTheDevelopView_TheHistogramGroupStepsAside_AndComesBack()
     {
         var region = PanelRegionView.Build();
@@ -449,7 +449,7 @@ public sealed class PanelRegionTests
         Assert.True(region.HistogramGroup.Visible);
     }
 
-    [Fact]
+    [EditorFact]
     public void InTheDevelopView_TheSlicesGroupStepsAside_AndComesBack()
     {
         var region = PanelRegionView.Build();
@@ -467,7 +467,7 @@ public sealed class PanelRegionTests
         Assert.Equal("Slices", region.SlicesGroup.Title);
     }
 
-    [Fact]
+    [EditorFact]
     public void ACollapsedHistogramIsRestored_AndHidingItIsHonoured()
     {
         var settings = new InMemoryEditorSettingsStore();
@@ -499,7 +499,7 @@ public sealed class PanelRegionTests
         Assert.False(region.HistogramGroup.Visible);
     }
 
-    [Fact]
+    [EditorFact]
     public void ASavedOrderWithoutTheLeadingPanel_GainsItAtTheHead_AndOtherMissingPanelsAppend()
     {
         // Saved before the Histogram shipped: Adjustments is missing too, but it does not lead the default order.
@@ -534,7 +534,7 @@ public sealed class PanelRegionTests
         );
     }
 
-    [Fact]
+    [EditorFact]
     public void ALeadingPanelTheSavedOrderHolds_StaysWhereThePersonPutIt()
     {
         var store = StoreWith(l =>
@@ -552,7 +552,7 @@ public sealed class PanelRegionTests
         );
     }
 
-    [Fact]
+    [EditorFact]
     public void AnEmptySavedOrder_IsTheDefaultOrder()
     {
         var layout = new PanelLayoutController(new InMemoryEditorSettingsStore(), EveryPanel);
@@ -560,7 +560,7 @@ public sealed class PanelRegionTests
         Assert.Equal<string>(EveryPanel, layout.Order);
     }
 
-    [Fact]
+    [EditorFact]
     public void Arrange_OnAColumnWithoutLayers_OrdersItsGroups_AndCollapsesHistoryByItsOwnKey()
     {
         var features = EditorFeatures.All & ~EditorFeatures.LayersPanel;
@@ -583,7 +583,7 @@ public sealed class PanelRegionTests
         Assert.True(region.ColorGroup.IsOpen);
     }
 
-    [Fact]
+    [EditorFact]
     public void Arrange_KeepsOutTheGroupsAFeatureLeftOutOfTheColumn_EvenUnderTheFullOrder()
     {
         var region = PanelRegionView.Build(EditorFeatures.All & ~EditorFeatures.LayersPanel);
@@ -595,7 +595,7 @@ public sealed class PanelRegionTests
         Assert.Equal(["Develop", "Slices", "History", "Color"], region.Groups.Children.Cast<Collapsible>().Select(g => g.Title));
     }
 
-    [Fact]
+    [EditorFact]
     public void AFeatureFilteredDefaultOrder_DropsSavedPanelsItLacks_AndLeadsWithItsOwnFirstPanel()
     {
         var features = EditorFeatures.All & ~EditorFeatures.LayersPanel;
@@ -626,7 +626,7 @@ public sealed class PanelRegionTests
         );
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ChoosingATab_IsRemembered()
     {
         await using var h = new EditorTestHost();
@@ -637,7 +637,7 @@ public sealed class PanelRegionTests
         Assert.Equal(PanelRegionView.HistoryPanelId, h.Settings.Current.PanelLayout.ActiveTabs[PanelRegionView.LayersPanelId]);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AWorkspaceOpensOnTheSavedTab()
     {
         await using var h = new EditorTestHost(store =>
@@ -660,7 +660,7 @@ public sealed class PanelRegionTests
         Assert.Equal(PanelRegionView.HistoryPanelId, workspace.Panels.LayersTabs!.ShownTab);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheHistoryRow_ShowsTheHistoryTab_AndTheLayersRowStopsBeingChecked()
     {
         await using var h = new EditorTestHost();
@@ -680,7 +680,7 @@ public sealed class PanelRegionTests
         Assert.False(workspace.IsChecked(CommandId.TogglePanelHistory));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task InDevelop_TheLayersRowIsRefused_AndTheChosenTabIsKept()
     {
         await using var h = new EditorTestHost();
@@ -701,7 +701,7 @@ public sealed class PanelRegionTests
         Assert.True(workspace.Commands.CanExecute(CommandId.TogglePanelHistory));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task WithHistorySavedHidden_TheHistoryRowIsRefused()
     {
         await using var h = new EditorTestHost(store =>
@@ -727,7 +727,7 @@ public sealed class PanelRegionTests
         Assert.True(workspace.Commands.CanExecute(CommandId.TogglePanelLayers));
     }
 
-    [Fact]
+    [EditorFact]
     public void LayersAndHistory_ShareOneGroupKeyedByLayers_WithTwoTabs()
     {
         var region = PanelRegionView.Build();
@@ -746,7 +746,7 @@ public sealed class PanelRegionTests
         Assert.Same(tabs.StripForTest, region.LayersGroup.HeaderActions);
     }
 
-    [Fact]
+    [EditorFact]
     public void SelectingTheHistoryTab_ShowsHistory_AndSaysSo()
     {
         var region = PanelRegionView.Build();
@@ -763,7 +763,7 @@ public sealed class PanelRegionTests
         Assert.Equal(1, tabs.StripForTest.ActiveIndex);
     }
 
-    [Fact]
+    [EditorFact]
     public void PressingTheOtherTab_SelectsIt_AndPressingTheActiveOneChangesNothing()
     {
         var region = PanelRegionView.Build();
@@ -778,7 +778,7 @@ public sealed class PanelRegionTests
         Assert.Equal(PanelRegionView.HistoryPanelId, tabs.ActiveTab);
     }
 
-    [Fact]
+    [EditorFact]
     public void EachTab_OwnsItsCaptionAndTheGapAfterIt()
     {
         var strip = PanelRegionView.Build().LayersTabs!.StripForTest;
@@ -793,7 +793,7 @@ public sealed class PanelRegionTests
         Assert.Equal(-1, strip.TabAt(history.X + history.W + gap));
     }
 
-    [Fact]
+    [EditorFact]
     public void ALeftPressOnACaption_SelectsItsTab_AndARightPressDoesNot()
     {
         var tabs = PanelRegionView.Build().LayersTabs!;
@@ -836,7 +836,7 @@ public sealed class PanelRegionTests
             )!
             .Invoke(strip, [button, x, 12]);
 
-    [Fact]
+    [EditorFact]
     public void TheTabStrip_MeasuresToItsTabs_LeavingTheRestOfTheHeaderToTheHeader()
     {
         var strip = PanelRegionView.Build().LayersTabs!.StripForTest;
@@ -848,7 +848,7 @@ public sealed class PanelRegionTests
         Assert.Equal(0, strip.TabAt(0));
     }
 
-    [Fact]
+    [EditorFact]
     public void ACollapsedGroup_HidesItsTabs_AndKeepsTheShownTabsTitle()
     {
         var region = PanelRegionView.Build();
@@ -865,7 +865,7 @@ public sealed class PanelRegionTests
         Assert.True(tabs.ShowsTabs);
     }
 
-    [Fact]
+    [EditorFact]
     public void Restricting_ShowsOnlyThatTabWithoutTabs_AndLiftingItRestoresTheChoice()
     {
         var region = PanelRegionView.Build();
@@ -886,7 +886,7 @@ public sealed class PanelRegionTests
         Assert.True(region.LayersHost.Visible);
     }
 
-    [Fact]
+    [EditorFact]
     public void AnUnknownTabIsRefused()
     {
         var tabs = PanelRegionView.Build().LayersTabs!;
@@ -895,7 +895,7 @@ public sealed class PanelRegionTests
         Assert.Throws<ArgumentOutOfRangeException>(() => tabs.Restrict("nope"));
     }
 
-    [Fact]
+    [EditorFact]
     public void WithoutHistory_LayersStandsAlone_WithNoTabs()
     {
         var region = PanelRegionView.Build(EditorFeatures.All & ~EditorFeatures.HistoryPanel);
@@ -906,7 +906,7 @@ public sealed class PanelRegionTests
         Assert.Contains(region.Groups.Children, c => ReferenceEquals(c, region.LayersGroup));
     }
 
-    [Fact]
+    [EditorFact]
     public void WithoutLayers_HistoryIsItsOwnGroup()
     {
         var region = PanelRegionView.Build(EditorFeatures.All & ~EditorFeatures.LayersPanel);
@@ -917,7 +917,7 @@ public sealed class PanelRegionTests
         Assert.DoesNotContain(region.Groups.Children, c => ReferenceEquals(c, region.LayersGroup));
     }
 
-    [Fact]
+    [EditorFact]
     public void EveryGroupWearsTheSmallCapitalsHeader()
     {
         var region = PanelRegionView.Build();
@@ -935,7 +935,7 @@ public sealed class PanelRegionTests
         Assert.All(all, g => Assert.Equal(CollapsibleHeaderSize.Default, g.HeaderSize));
     }
 
-    [Fact]
+    [EditorFact]
     public void ActiveTabs_StartsEmpty_AndANullFromAFileIsEmpty()
     {
         Assert.Empty(new PanelLayoutSettings().ActiveTabs);
