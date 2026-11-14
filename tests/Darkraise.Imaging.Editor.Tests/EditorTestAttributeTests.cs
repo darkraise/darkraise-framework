@@ -241,5 +241,87 @@ public sealed class EditorTestAttributeTests
         Assert.Same(outer, inner);
     }
 
+    [Fact]
+    public async Task ATimeout_IsRejectedAtDiscovery_ByBothAttributes()
+    {
+        var fact = await new EditorFactDiscoverer().Discover(
+            new DiscoveryOptions(),
+            MethodNamed(nameof(ASynchronousFact_RunsOnAUiThread)),
+            new EditorFactAttribute { Timeout = 100 }
+        );
+        var theory = await new EditorTheoryDiscoverer().Discover(
+            new DiscoveryOptions(),
+            MethodNamed(nameof(InlineRows_RunOnAUiThread)),
+            new EditorTheoryAttribute { Timeout = 100 }
+        );
+
+        Assert.StartsWith(
+            "[EditorFact] tests may not set Timeout",
+            Assert.IsType<ExecutionErrorTestCase>(Assert.Single(fact)).ErrorMessage
+        );
+        Assert.StartsWith(
+            "[EditorTheory] tests may not set Timeout",
+            Assert.IsType<ExecutionErrorTestCase>(Assert.Single(theory)).ErrorMessage
+        );
+    }
+
+    [Fact]
+    public async Task AFactWithoutATimeout_IsDiscoveredAsAnEditorTestCase()
+    {
+        var fact = await new EditorFactDiscoverer().Discover(
+            new DiscoveryOptions(),
+            MethodNamed(nameof(ASynchronousFact_RunsOnAUiThread)),
+            new EditorFactAttribute()
+        );
+
+        Assert.IsType<EditorTestCase>(Assert.Single(fact));
+    }
+
+    [Theory]
+    [InlineData(nameof(InlineRows_RunOnAUiThread), new[] { 1, 2 })]
+    [InlineData(nameof(SerializableMemberRows_RunOnAUiThread), new[] { 3, 4 })]
+    [InlineData(nameof(ClassDataRows_RunOnAUiThread), new[] { 7, 8 })]
+    public async Task EverySerializableRow_IsDiscoveredAsItsOwnEditorTestCase(string method, int[] rows)
+    {
+        var cases = await new EditorTheoryDiscoverer().Discover(
+            new DiscoveryOptions(),
+            MethodNamed(method),
+            new EditorTheoryAttribute()
+        );
+
+        Assert.All(cases, testCase => Assert.IsType<EditorTestCase>(testCase));
+        Assert.Equal(rows, cases.Select(testCase => (int)((XunitTestCase)testCase).TestMethodArguments[0]!).Order());
+    }
+
+    [Fact]
+    public async Task NonSerializableRows_AreDiscoveredAsOneDelayEnumeratedEditorCase()
+    {
+        var cases = await new EditorTheoryDiscoverer().Discover(
+            new DiscoveryOptions(),
+            MethodNamed(nameof(NonSerializableMemberRows_RunOnAUiThread)),
+            new EditorTheoryAttribute()
+        );
+
+        Assert.IsType<EditorDelayEnumeratedTestCase>(Assert.Single(cases));
+    }
+
+    private static XunitTestMethod MethodNamed(string name)
+    {
+        var current = Assert.IsAssignableFrom<IXunitTestMethod>(TestContext.Current.TestMethod);
+        return new XunitTestMethod(current.TestClass, typeof(EditorTestAttributeTests).GetMethod(name)!, []);
+    }
+
+    private sealed class DiscoveryOptions : ITestFrameworkDiscoveryOptions
+    {
+        // Without pre-enumeration the discoverer returns one delay-enumerated case instead of a case per row.
+        private readonly Dictionary<string, object?> _values = new() { [TestOptionsNames.Discovery.PreEnumerateTheories] = true };
+
+        public TValue? GetValue<TValue>(string name) => _values.TryGetValue(name, out var value) ? (TValue?)value : default;
+
+        public void SetValue<TValue>(string name, TValue value) => _values[name] = value;
+
+        public string ToJson() => "{}";
+    }
+
     private static readonly string[] OurTestCases = ["EditorTestCase", "EditorDelayEnumeratedTestCase"];
 }
