@@ -234,7 +234,8 @@ public static class TabGlyphLayout
         Color badgeFill,
         Color badgeText,
         int fontWeight,
-        Color? closeHoverFill = null
+        Color? closeHoverFill = null,
+        bool showClose = true
     )
     {
         int badgeTextWidth = 0;
@@ -300,7 +301,8 @@ public static class TabGlyphLayout
             }
         }
 
-        if (parts.HasClose)
+        // A hidden glyph keeps its slot and hit area, so the label does not shift when hover shows it.
+        if (parts.HasClose && showClose)
             PaintCloseGlyph(ctx, parts.CloseRect, closeColor, tokens, closeHoverFill);
     }
 }

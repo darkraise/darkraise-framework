@@ -71,7 +71,8 @@ public sealed class SegmentedTabStripRenderer : ITabStripRenderer
                     closeHoverFill: closeHovered ? rc.Tokens.OnColorHoverOverlay : (Color?)null,
                     badgeFill: rc.Tokens.Primary.Base,
                     badgeText: rc.Tokens.Primary.Foreground,
-                    fontWeight: weight
+                    fontWeight: weight,
+                    showClose: rc.ShowsClose(i)
                 );
             }
 

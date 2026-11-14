@@ -21,4 +21,16 @@ public readonly struct TabStripRenderContext
     /// <summary>The owning TabControl's resolved host surface, for host-relative state steps
     /// (§3.1/§6). Defaults to <see cref="SurfaceLevel.None"/> — the page rung.</summary>
     public SurfaceLevel HostSurface { get; init; }
+
+    /// <summary>Which closable tabs show their close glyph. Defaults to <see cref="CloseGlyphVisibility.Always"/>.</summary>
+    public CloseGlyphVisibility CloseGlyph { get; init; }
+
+    /// <summary>Whether the tab at <paramref name="index"/> shows its close glyph under <see cref="CloseGlyph"/>.</summary>
+    public bool ShowsClose(int index) =>
+        CloseGlyph switch
+        {
+            CloseGlyphVisibility.ActiveOrHovered => index == ActiveIndex || index == HoverIndex,
+            CloseGlyphVisibility.Hovered => index == HoverIndex,
+            _ => true,
+        };
 }
