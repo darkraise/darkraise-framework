@@ -465,7 +465,8 @@ internal sealed class ManagedHistory(ObjectDatabase database, IReadOnlyList<Hist
             node.Parents,
             parsed.Author,
             parsed.Committer,
-            CommitObjectParser.ExtractSubject(parsed.Message)
+            CommitObjectParser.ExtractSubject(parsed.Message),
+            CommitObjectParser.HasBody(parsed.Message)
         );
     }
 }
