@@ -171,16 +171,7 @@ public abstract class DarkraiseApplication : IDisposable
         }
         else
         {
-            ThemeManager.Initialize(
-                config.Theme,
-                config.Accent,
-                config.Surface,
-                config.Radius,
-                config.BackgroundStyle,
-                windowBorderIntensity: config.WindowBorderIntensity,
-                accentTitleBar: config.AccentTitleBar,
-                density: config.Density
-            );
+            ThemeBootstrap.InitializeFromConfiguration(config);
         }
 
         // Before the root view exists, so every window is created at the start level.
