@@ -1012,27 +1012,34 @@ internal static class FeedbackDemos
             )
         );
 
+        // The match colours are fixed values, so the page sets them again whenever the theme changes.
+        var marked = new Highlight
+        {
+            Text = "invoice 2024-001",
+            Query = "2024",
+            Width = 520,
+        };
+        void Mark()
+        {
+            marked.MatchColor = ThemeManager.Current.Foreground;
+            marked.MatchFill = ThemeManager.Current.Warning.Base.WithAlpha(102);
+        }
+        Mark();
+        ThemeManager.TokensChanged += Mark;
         stack.Add(
             Section(
                 "Match colours",
                 """
-                new Highlight
+                var marked = new Highlight { Text = "invoice 2024-001", Query = "2024", Width = 520 };
+                void Mark()
                 {
-                    Text = "invoice 2024-001",
-                    Query = "2024",
-                    MatchColor = ThemeManager.Current.Foreground,
-                    MatchFill = ThemeManager.Current.Warning.Base.WithAlpha(90),
-                    Width = 520,
+                    marked.MatchColor = ThemeManager.Current.Foreground;
+                    marked.MatchFill = ThemeManager.Current.Warning.Base.WithAlpha(102);
                 }
+                Mark();
+                ThemeManager.TokensChanged += Mark;
                 """,
-                new Highlight
-                {
-                    Text = "invoice 2024-001",
-                    Query = "2024",
-                    MatchColor = ThemeManager.Current.Foreground,
-                    MatchFill = ThemeManager.Current.Warning.Base.WithAlpha(90),
-                    Width = 520,
-                }
+                marked
             )
         );
 
