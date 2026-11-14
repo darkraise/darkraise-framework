@@ -29,6 +29,7 @@ public sealed partial class CommitGraph : Control
     private float _shaColumnWidth = 74f;
     private float _dateColumnWidth = 120f;
     private bool _measureColumns;
+    private ChipFill _chipFill;
     private Func<int, Color>? _laneColor;
 
     public CommitGraph()
@@ -132,6 +133,36 @@ public sealed partial class CommitGraph : Control
             _measureColumns = value;
             Invalidate();
         }
+    }
+
+    public ChipFill ChipFill
+    {
+        get => _chipFill;
+        set
+        {
+            if (_chipFill == value)
+                return;
+            _chipFill = value;
+            Invalidate();
+        }
+    }
+
+    // The solid chip's fill, blended from the lane colour onto the list background (stronger for the checked-out
+    // ref, weaker for remote refs, tags and stashes), and the readable text colour over it.
+    public static (Color Fill, Color Text) SolidChipColors(Color lane, RefBadgeKind kind, ThemeTokens tokens)
+    {
+        var ratio = kind switch
+        {
+            RefBadgeKind.CurrentBranch or RefBadgeKind.Head => 0.55f,
+            RefBadgeKind.LocalBranch or RefBadgeKind.Worktree => 0.35f,
+            _ => 0.22f,
+        };
+        var fill = Color.Lerp(tokens.SurfaceBase, lane, ratio);
+        var fillLuminance = ColorHelper.GetLuminance(fill);
+        var foreground = ColorHelper.GetContrastRatio(ColorHelper.GetLuminance(tokens.Foreground), fillLuminance);
+        var background = ColorHelper.GetContrastRatio(ColorHelper.GetLuminance(tokens.Background), fillLuminance);
+        var text = foreground >= background ? tokens.Foreground : tokens.Background;
+        return (fill, ColorHelper.EnsureContrast(text, fill, 4.5));
     }
 
     // Maps a GraphRow or RefBadge color to a paint color; null uses the theme's chart palette. Author-avatar colors are
@@ -404,24 +435,34 @@ public sealed partial class CommitGraph : Control
         var badge = placement.Badge;
         var color = ColorFor(badge.Color);
         var y = top + (RowHeight - BadgeHeight) / 2f;
-        var fill = badge.Kind switch
+        var textColor = tokens.Foreground;
+        if (_chipFill == ChipFill.Solid)
         {
-            RefBadgeKind.CurrentBranch or RefBadgeKind.Head => color.WithAlpha(56),
-            RefBadgeKind.LocalBranch or RefBadgeKind.Worktree => color.WithAlpha(28),
-            _ => Color.Transparent,
-        };
-        ctx.FillRoundedRectWithBorder(placement.X, y, placement.Width, BadgeHeight, BadgeRadius, fill, color, 1f);
+            var (solidFill, solidText) = SolidChipColors(color, badge.Kind, tokens);
+            ctx.FillRoundedRect(placement.X, y, placement.Width, BadgeHeight, BadgeRadius, solidFill);
+            textColor = solidText;
+        }
+        else
+        {
+            var fill = badge.Kind switch
+            {
+                RefBadgeKind.CurrentBranch or RefBadgeKind.Head => color.WithAlpha(56),
+                RefBadgeKind.LocalBranch or RefBadgeKind.Worktree => color.WithAlpha(28),
+                _ => Color.Transparent,
+            };
+            ctx.FillRoundedRectWithBorder(placement.X, y, placement.Width, BadgeHeight, BadgeRadius, fill, color, 1f);
+        }
 
         var x = placement.X + BadgePadding;
         if (IconFor(badge.Kind) is { } icon)
         {
-            ListBoxItemContext.DrawIcon(ctx, icon, x, y + (BadgeHeight - BadgeIconSize) / 2f, BadgeIconSize, tokens.Foreground);
+            ListBoxItemContext.DrawIcon(ctx, icon, x, y + (BadgeHeight - BadgeIconSize) / 2f, BadgeIconSize, textColor);
             x += BadgeIconSize + BadgeIconGap;
         }
         ThemeRenderer.DrawText(
             ctx,
             badge.Text,
-            tokens.Foreground,
+            textColor,
             x,
             y,
             placement.X + placement.Width - x,
@@ -478,22 +519,35 @@ public sealed partial class CommitGraph : Control
             x += prefixWidth;
         }
 
-        if (right - x > 0f)
-        {
-            ThemeRenderer.DrawText(
-                ctx,
-                row.Subject[prefixLength..],
-                tokens.Foreground,
-                x,
-                top,
-                right - x,
-                RowHeight,
-                fontSize,
-                weight,
-                vAlign: 1,
-                trim: true
-            );
-        }
+        if (right - x <= 0f)
+            return;
+
+        var rest = row.Subject[prefixLength..];
+        if (row.HasBody)
+            PaintHasBodyIcon(ctx, tokens, x + ThemeRenderer.MeasureText(ctx, rest, fontSize, weight).Width, right, top, fontSize);
+
+        ThemeRenderer.DrawText(
+            ctx,
+            rest,
+            tokens.Foreground,
+            x,
+            top,
+            right - x,
+            RowHeight,
+            fontSize,
+            weight,
+            vAlign: 1,
+            trim: true
+        );
+    }
+
+    // Only a subject drawn whole shows the icon: a trimmed one already says there is more.
+    private void PaintHasBodyIcon(IDrawingContext ctx, ThemeTokens tokens, float subjectEnd, float right, float top, float size)
+    {
+        var x = subjectEnd + TextGap;
+        if (x + size > right)
+            return;
+        ListBoxItemContext.DrawIcon(ctx, IconKind.CornerDownLeft, x, top + (RowHeight - size) / 2f, size, tokens.ForegroundMuted);
     }
 
     private void PaintAuthor(
