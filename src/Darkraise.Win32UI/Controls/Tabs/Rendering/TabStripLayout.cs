@@ -73,7 +73,7 @@ public static class TabStripLayout
                     minTabWidth,
                     singleRowHeight > 0 ? singleRowHeight : stripBounds.Height
                 )
-                : LayoutFill(tabs, stripBounds, isVertical),
+                : LayoutFill(tabs, stripBounds, isVertical, minTabWidth, overflow),
             TabSizing.AutoWithMinMax => isVertical
                 // Min/MaxTabWidth are WIDTH constraints; for a vertical (Left) strip the along-axis is
                 // height, so clamping to them would force every tab to MinTabWidth tall. Stack at the
@@ -271,10 +271,36 @@ public static class TabStripLayout
         };
     }
 
-    private static TabStripLayoutResult LayoutFill(IReadOnlyList<TabItem> tabs, Rectangle stripBounds, bool isVertical)
+    private static TabStripLayoutResult LayoutFill(
+        IReadOnlyList<TabItem> tabs,
+        Rectangle stripBounds,
+        bool isVertical,
+        int minTabWidth = 0,
+        TabOverflowMode overflow = TabOverflowMode.Scroll
+    )
     {
         var bounds = new Rectangle[tabs.Count];
         int available = isVertical ? stripBounds.Height : stripBounds.Width;
+
+        // Under a menu overflow a shared row stops shrinking at the minimum width: the tabs past the strip
+        // overflow into the menu instead of every tab narrowing past legibility. MinTabWidth is a width, so
+        // only a horizontal strip takes it; Scroll keeps today's unbounded shrink.
+        if (!isVertical && overflow == TabOverflowMode.Menu && minTabWidth > 0 && available / tabs.Count < minTabWidth)
+        {
+            for (int i = 0; i < tabs.Count; i++)
+                bounds[i] = new Rectangle(stripBounds.X + i * minTabWidth, stripBounds.Y, minTabWidth, stripBounds.Height);
+            int total = tabs.Count * minTabWidth;
+            return new TabStripLayoutResult
+            {
+                TabBounds = bounds,
+                TotalContentWidth = total,
+                OverflowAmount = total - available,
+                FirstVisibleIndex = 0,
+                LastVisibleIndex = tabs.Count - 1,
+                StripHeight = stripBounds.Height,
+            };
+        }
+
         int baseExtent = available / tabs.Count;
         int remainder = available % tabs.Count;
 

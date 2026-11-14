@@ -283,6 +283,25 @@ public partial class TabControl : ContainerControl, IScrollable
             InvalidateStripLayout();
         }
     }
+
+    private bool _compactHeader;
+
+    /// <summary>
+    /// When true, the strip floors its height at the label line plus 2 px above and below instead of the
+    /// renderer's padded header, so a <see cref="TabHeight"/> below that header (a cell-high row) wins.
+    /// </summary>
+    public bool CompactHeader
+    {
+        get => _compactHeader;
+        set
+        {
+            if (_compactHeader == value)
+                return;
+            _compactHeader = value;
+            InvalidateStripLayout();
+        }
+    }
+
     public bool CanAddTabs { get; set; } = true;
     public bool CanRemoveTabs { get; set; } = true;
     public bool CanReorderTabs { get; set; } = true;
@@ -1315,7 +1334,9 @@ public partial class TabControl : ContainerControl, IScrollable
             return null;
         if (_stripFocusIsFallback && ReferenceEquals(focused, this))
             return new FocusHandOff(router, this, focused.IsFocusVisible);
-        return _activeContent is { } page && IsWithin(focused, page) ? new FocusHandOff(router, page, focused.IsFocusVisible) : null;
+        return _activeContent is { } page && IsWithin(focused, page)
+            ? new FocusHandOff(router, page, focused.IsFocusVisible)
+            : null;
     }
 
     /// <summary>
@@ -1375,7 +1396,12 @@ public partial class TabControl : ContainerControl, IScrollable
             // header needs so a small height can never clip the label text.
             int floorHeight = 0;
             for (int i = 0; i < _tabs.Count; i++)
-                floorHeight = Math.Max(floorHeight, renderer.MeasureHeader(_tabs[i], ctx, in _measureMc).Height);
+                floorHeight = Math.Max(
+                    floorHeight,
+                    CompactHeader
+                        ? CompactHeaderFloor(_tabs[i], ctx)
+                        : renderer.MeasureHeader(_tabs[i], ctx, in _measureMc).Height
+                );
             int topHeight = Math.Max(TabHeight > 0 ? TabHeight : Tokens.Cell, floorHeight);
             stripBounds = GetStripBounds(contentArea, topHeight);
 
@@ -1671,6 +1697,19 @@ public partial class TabControl : ContainerControl, IScrollable
     internal bool GetTransitionIsCompleteForTests() => _transition.IsComplete;
 
     internal float GetTransitionProgressForTests() => _transition.Progress;
+
+    // Measured bold (and italic for a preview tab), as the renderers measure it, so the selected label fits too.
+    private static int CompactHeaderFloor(TabItem tab, IDrawingContext ctx)
+    {
+        var (_, textHeight) = ThemeRenderer.MeasureText(
+            ctx,
+            tab.Header,
+            Tokens.FontSizeMd,
+            Tokens.FontWeightBold,
+            italic: tab.IsPreview
+        );
+        return (int)MathF.Ceiling(textHeight) + 4;
+    }
 
     internal int GetStripHeightForTests() => _currentStripHeight;
 

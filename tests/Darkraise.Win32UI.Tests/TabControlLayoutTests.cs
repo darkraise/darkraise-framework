@@ -2,6 +2,7 @@ namespace Darkraise.Win32UI.Tests;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.Tabs;
+using Darkraise.Win32UI.Controls.Tabs.Rendering;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -145,5 +146,112 @@ public class TabControlLayoutTests
 
         tc.OnMouseUp(MouseButton.Left, 900, 250);
         Assert.Equal(["Beta", "Gamma", "Alpha"], tc.Tabs.Select(t => t.Header));
+    }
+
+    [Theory]
+    [InlineData(false, 32)]
+    [InlineData(true, 28)]
+    public void CompactHeader_lets_the_strip_follow_TabHeight_below_the_floor(bool compact, int expected)
+    {
+        ThemeManager.Initialize(AppTheme.Dark, AccentPreset.Blue, SurfacePalette.Neutral, density: Density.Compact);
+        try
+        {
+            var tc = new TabControl
+            {
+                Width = 400,
+                Height = 200,
+                TabHeight = ThemeManager.Current.Cell,
+                CompactHeader = compact,
+            };
+            tc.IsVisualNode = true;
+            tc.AddTab(new TabItem("Alpha", new ArrangeRecorder()));
+
+            tc.PaintContentForTest(new RecordingDrawingContext(), new Rectangle(0, 0, 400, 200));
+
+            Assert.Equal(expected, tc.GetStripHeightForTests());
+        }
+        finally
+        {
+            ThemeManager.Initialize(AppTheme.Dark, AccentPreset.Blue, SurfacePalette.Neutral);
+        }
+    }
+
+    [Fact]
+    public void CompactHeader_still_keeps_the_label_whole()
+    {
+        var tc = new TabControl
+        {
+            Width = 400,
+            Height = 200,
+            TabHeight = 8,
+            CompactHeader = true,
+        };
+        tc.IsVisualNode = true;
+        tc.AddTab(new TabItem("Alpha", new ArrangeRecorder()));
+
+        tc.PaintContentForTest(new RecordingDrawingContext(), new Rectangle(0, 0, 400, 200));
+
+        // RecordingDrawingContext measures a line as tall as its font size; the compact floor adds 2 px each side.
+        Assert.Equal((int)MathF.Ceiling(ThemeManager.Current.FontSizeMd) + 4, tc.GetStripHeightForTests());
+    }
+
+    private static TabStripLayoutResult Fill(int count, TabOverflowMode overflow) =>
+        TabStripLayout.ComputeBounds(
+            Enumerable.Range(0, count).Select(i => new TabItem($"Tab {i}")).ToList(),
+            TabSizing.Fill,
+            overflow,
+            new Rectangle(0, 0, 400, 28),
+            scrollOffset: 0,
+            TabPosition.Top,
+            _ => 100,
+            TabVariant.Elevated,
+            fixedWidth: 160,
+            minTabWidth: 80,
+            maxTabWidth: 240,
+            dragState: null
+        );
+
+    [Fact]
+    public void Fill_with_menu_overflow_stops_at_the_minimum_width_and_overflows()
+    {
+        var layout = Fill(10, TabOverflowMode.Menu);
+
+        Assert.All(layout.TabBounds, bounds => Assert.Equal(80, bounds.Width));
+        Assert.Equal(10 * 80 - 400, layout.OverflowAmount);
+    }
+
+    [Theory]
+    [InlineData(4, TabOverflowMode.Menu, 100)]
+    [InlineData(10, TabOverflowMode.Scroll, 40)]
+    public void Fill_shares_the_row_above_the_minimum_and_keeps_shrinking_under_scroll(
+        int count,
+        TabOverflowMode overflow,
+        int width
+    )
+    {
+        var layout = Fill(count, overflow);
+
+        Assert.All(layout.TabBounds, bounds => Assert.Equal(width, bounds.Width));
+        Assert.Equal(0, layout.OverflowAmount);
+    }
+
+    [Fact]
+    public void Fill_with_menu_overflow_shows_no_tab_narrower_than_the_minimum()
+    {
+        var tc = new TabControl
+        {
+            Width = 400,
+            Height = 200,
+            Sizing = TabSizing.Fill,
+            OverflowMode = TabOverflowMode.Menu,
+            MinTabWidth = 80,
+        };
+        tc.IsVisualNode = true;
+        for (var i = 0; i < 10; i++)
+            tc.AddTab(new TabItem($"Tab {i}", new ArrangeRecorder()));
+
+        tc.PaintContentForTest(new RecordingDrawingContext(), new Rectangle(0, 0, 400, 200));
+
+        Assert.All(tc.TabBoundsForTest.Where(b => b.Width > 0), b => Assert.True(b.Width >= 80, $"{b.Width} px"));
     }
 }
