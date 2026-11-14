@@ -26,11 +26,25 @@ public abstract class ViewBase<TViewModel> : IView
         Root = BuildView(vm);
     }
 
-    void IView.OnCleanup() => OnCleanup();
+    private bool _cleanedUp;
+
+    void IView.OnCleanup() => Cleanup();
 
     /// <summary>
-    /// Called when the view's Root control is disposed (e.g., on page navigation).
-    /// Override to unsubscribe from static events, release resources, etc.
+    /// Releases the view: runs <see cref="OnCleanup"/> the first time only, so a navigation host and a host that
+    /// composes views by hand can both call it.
     /// </summary>
-    internal virtual void OnCleanup() { }
+    public void Cleanup()
+    {
+        if (_cleanedUp)
+            return;
+        _cleanedUp = true;
+        OnCleanup();
+    }
+
+    /// <summary>
+    /// Called once when the view is dropped (page navigation, or a host's <see cref="Cleanup"/>).
+    /// Override to unsubscribe from view-model and static events, release resources, etc.
+    /// </summary>
+    protected internal virtual void OnCleanup() { }
 }

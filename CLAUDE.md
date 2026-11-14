@@ -51,6 +51,7 @@ branch or cut a branch there, because that changes what the other projects see.
 
 - **Tests never create a real popup or window HWND.** Use the `*ForTest` seams (`MarkOpenForTest`, `HwndFreeOpenForTest`, `AttachSubmenuForTest`, drive handlers directly). A live HWND on an xUnit worker thread has no message pump: it leaks a ghost window per test and has crashed the machine.
 - **Exception (owner-approved 2026-10-05): Automation window tests.** `tests/Darkraise.Win32UI.Tests/Automation/Windows/PumpedTestWindow.cs` creates hidden, never-activated raw `CreateWindowExW` windows that its own message-pumping thread creates, destroys and joins in `Dispose`. Only test classes in the non-parallel collection `"AutomationWindows"` may use it; no other test creates an HWND.
+- **Exception (owner-approved 2026-10-21): `TextareaImeTests`.** It creates a message-only parent window and an `EDIT` child inside each test method and destroys both in `finally` (asserting `DestroyWindow` succeeded), in a non-parallel collection; no other test creates an HWND.
 - Theme tests need `[Collection("ThemeManager")]`; `ThemeManager.Initialize` does not fire `TokensChanged`.
 - **Trust the test run, not the build summary.** The printed error list can omit CS1061-class errors, and MSBuild double-emits every diagnostic (raw counts are 2x). `tools/build.sh` deduplicates and never filters.
 - Kill a running demo before rebuilding it: it locks the output DLL, the copy fails silently and the stale binary keeps running.
@@ -96,7 +97,7 @@ branch or cut a branch there, because that changes what the other projects see.
   - **D** — Dependency Inversion: modules depend on abstractions (`IEmailClient`, `IJobStorage`, `IBoundedContext`). Concrete implementations live in separate projects and are wired at composition root.
 
 ### Error Handling & Results
-- **Result types over exceptions** — `ActionResult<T>` (class, `Success()`/`Failed()`), `OperationResult<T>` (record, `Ok()`/`Fail()`), `RestResponse<T>`, `GitResult`, `SendResult`. Exceptions only for disposal, invalid config, or truly unrecoverable conditions.
+- **Result types over exceptions** — `ActionResult<T>` (class, `Success()`/`Failed()`), `OperationResult<T>` (record, `Ok()`/`Fail()`), `RestResponse<T>`, `GitRunResult`, `SendResult`. Exceptions only for disposal, invalid config, or truly unrecoverable conditions.
 - **Init-only result properties** — Result types use `{ get; init; }` and collection expressions for defaults: `IReadOnlyList<string> Output { get; init; } = [];`
 
 ### API Design
@@ -106,7 +107,7 @@ branch or cut a branch there, because that changes what the other projects see.
 
 ### Interface & Type Design
 - **Generic constraints** — `where T : class` on DI methods, `where TEntity : class` on repository
-- **Records for data transfer** — `OperationResult`, `GitProgressReporter`, `Reporter`. Classes for mutable results (`ActionResult`, `SendResult`)
+- **Records for data transfer** — `OperationResult`, `GitProgress`, `Reporter`. Classes for mutable results (`ActionResult`, `SendResult`)
 - **Nullable reference types** — `<Nullable>enable</Nullable>` in all projects. Guard with `ArgumentNullException.ThrowIfNull()`
 
 ### Async Conventions
@@ -153,7 +154,7 @@ Modular .NET 10 framework. Zero third-party dependencies in core library, which 
 - **RateLimitation/** - `RateLimiter`, `ITrackingClient`, `ITrackingCache`, `ITrackingDataProvider`. Notion API provider included.
 - **Net/** - Proxy rotation (`IProxyProvider`, `ProxyService`, built-in providers). Route tracing (`RouteTracer`). Ping watching (`PingWatcher`). DNS (`DnsHelper`). **Http/**: REST client (`IRestClient`, `RestClient`, `RestRequestBuilder` with fluent API), Auth (`Bearer/Basic/ApiKey`), Middleware, Retry (`RetryPolicy`, `BackoffStrategy`).
 - **Telegram/** - Bot API client (zero deps, uses `IRestClient`): `ITelegramBotClient`, `TelegramBotClient`. Models, Keyboards (`InlineKeyboardBuilder`), Polling (`UpdatePoller`), Commands (`CommandDispatcher`, `ICommandHandler`). DI: `AddTelegramBot()`.
-- **Git/** - `GitRepository`, `GitCommand`/`GitCommandExtensions`, `GitWorkingDirectory` (scan/clone).
+- **Git/** - Engine: `GitRunner`/`GitProcess` (`Execution`), `RepositoryLocator`/`RepositoryLayout` (`Layout`), `RefStore` (`Refs`), `GitLog`/`GitCommitDetails` (`Log`), `LaneLayoutBuilder` (`Graph`); `GitConfigFile` reads a local config file. Host containment: `Darkraise.Win32UI.Git.WindowsJobContainment`.
 - **Settings/** - `SettingsStore` (one sectioned `settings.json`, AOT-safe), `IApplicationSettings<T>`. DI: `AddSettings()`, `AddSettingsSection<T>()`. `ApplicationSettings<T>` / `AddApplicationSettings<T>()` are obsolete.
 - **Jobs/** - Background job system: `IJob`, `IJobClient` (`EnqueueAsync`/`ScheduleAsync`/`AddRecurringAsync`/`ContinueWithAsync`), `IJobServer`, `IJobMonitor`. Cron: `CronExpression`. Storage: `IJobStorage`, `FileJobStorage`. Builder: `AddJobs()`.
 - **Games/SpaceRanger/** - Mod management (scan, compare, export), DAT file encryption/decryption. DI: `AddSpaceRanger()`.
@@ -177,6 +178,7 @@ Pure Win32/Direct2D desktop UI framework — zero WPF/WinForms dependencies, Nat
 - **Binding/** - `BindingEngine`, `Binding`, `CollectionBinding`, `BindingExtensions`
 - **Dialogs/** - `DialogService`, `MessageDialog`
 - **Core/** - `MessageLoop`, `NativeWindow`, `WindowClass`, `InputRouter`, `HitTestEngine`, `FocusManager`, P/Invoke: every Win32 import of the assembly, Automation's included, in `NativeMethods.<Dll>.cs` (one entry point, one declaration; `InteropDeclarationTests` guards it), `NativeConstants`, `NativeStructs`
+- **Input/** - `DragSession` (a drag from one control to another inside a window), `IDropTarget`, `DragData`, `DragEffects`; opting a control in: `docs/win32ui/extending-controls.md` section 6
 - **Forms/** - Form-model infrastructure (`FormModel`) for structured form data
 - **Registration/** - `Win32UIRegistration.AddWin32UI()`
 - **Generators** (`Darkraise.Win32UI.Generators`) - Source generator project: `DruiGenerator` (`IIncrementalGenerator`) compiles `.drui` XML markup into Win32UI control trees (schema in `DruiSchema.xsd`)
@@ -406,12 +408,103 @@ settings.Save();
 ### Git Utilities
 
 ```csharp
-using var repo = GitRepository.Open("/path/to/repo");
-await repo.Command.FetchAsync("origin", prune: true);
-await repo.Command.CommitAsync("My commit message");
-var workDir = new GitWorkingDirectory("/projects");
-var repos = await workDir.ScanAsync(maxDepth: 3);
+var git = await GitExecutable.ResolveAsync() ?? throw new InvalidOperationException("Git not found");
+var runner = new GitRunner(git);                       // argv, fixed environment, tree kill by parent id; on Windows pass Containment = new WindowsJobContainment()
+var open = await RepositoryLocator.OpenAsync(runner, @"D:\repo");
+if (!open.Success) return;                             // open.Error: NotFound, NotARepository, DubiousOwnership
+var refs = await RefStore.ReadAsync(runner, open.Layout);
+var lanes = new LaneLayoutBuilder();
+await foreach (var commit in GitHistory.ReadAsync(runner, open.Layout, LogQuery.AllRefs(refs)))
+{
+    var row = lanes.Add(commit.Sha, commit.Parents);   // lane, color and edges for one graph row
+}
 ```
+
+Managed object reads start no git process. Fall back to the CLI when the check is not `None`, when `TryRead`
+returns false, or when it throws `InvalidDataException` (corrupt or unsupported data). Neither `Check` nor `TryRead`
+throws for a file or directory that is missing, locked or access-denied: `TryRead` treats it as absent and returns
+`false`, and `Check` treats it as absent too, except that an unreadable `packed-refs` or `refs/replace` reports
+`ReplaceRefs`. A session is not thread-safe: use one session per batch. `TryRead` returns the whole object in one array,
+so a valid object costs at least its full size in memory (a corrupt declared size allocates nothing large): read blobs
+you expect to be huge with `git cat-file` instead. After an `InvalidDataException` fall back to the CLI for the whole session,
+not for that object alone, because one bad pack makes every later `TryRead` throw, loose objects included. Dispose
+the session first:
+
+```csharp
+GitObject? obj = null;
+if (ObjectStoreSupport.Check(open.Layout) == ObjectStoreUnsupportedReason.None)
+{
+    var objects = ObjectDatabase.Open(open.Layout);    // resolves alternates once
+    using var session = objects.OpenSession();         // holds pack handles: dispose before any write or gc
+    try { if (!session.TryRead(sha, out obj)) obj = null; }
+    catch (InvalidDataException) { obj = null; }
+}
+// obj is null: the session is disposed, so read the object with git instead
+```
+
+`GitHistory.ReadAsync` reads history without git (refs, commit-graph, multi-pack-index, objects) and yields exactly
+what `git log --topo-order` would; it falls back to `GitLog` by itself when `GitHistory.Resolve` says `Git` or the
+walk cannot finish, and `LogSource.Git` forces git. `tests/Darkraise.Tests/Git/CrossCheck/` holds the harness that
+enforces the equality; set `DARKRAISE_GIT_CROSSCHECK_REPOS` to `;`-separated repository paths to check real ones.
+
+Namespaces: `Darkraise.Git.Execution`, `.Layout`, `.Refs`, `.Log`, `.Graph`, `.Objects`, `.Watching`, `.Diff`, `.Blame`, `.Trees`, `.Listing`, `.State`, `.Scanning`, `.Status`, `.Staging`, `.Commits`, `.Remotes`, `.Credentials`, `.Errors`, `.Writing`, `.Branching`, `.Stash`, `.Reflog`, `.Editing`, `.Rebase`, `.Conflicts`, `.Bisect`, `.Undo`, `.Worktrees`, `.Submodules`, `.Lfs`, `.Signing`, `.Flow`, `.Cleaning`, `.Archiving`, `.Patches`, `.Config`, `.Maintenance`. Reads set `GIT_OPTIONAL_LOCKS=0`;
+pass `IsRead = false` on a `GitInvocation` that writes. Tests use `GitRunnerOptions.Isolation` so they never read the
+owner's git config.
+
+Browsing readers are static classes over the same runner and layout: `GitDiff` + `UnifiedDiffParser`
+(`FileDiff`/`DiffHunk`/`DiffLine`, truncated at `DiffOptions.MaxLines`/`MaxBytes`), `GitBlame`, `GitTree`,
+`GitListing` (branches, remotes, tags, stashes, submodules, worktrees), `OperationStateReader` (files only) and
+`RepositoryScanner`. `RepositoryWatcher` raises debounced `RepositoryChangeKind` flags on a thread-pool thread;
+wrap the host's own writes in `SuppressDuringWrite()` to get one `Full` change afterwards. The `CommitGraph`,
+`DiffView` and `MergeView` controls live in `Darkraise.Win32UI.Controls`; `DiffView` paints one `FileDiff` and
+reports selected lines as `DiffLineRef`s for `PartialPatchBuilder`, and `MergeView` resolves one
+`ConflictDocument` into the text `GitConflicts.ResolveAsync` writes.
+
+Writes return `GitOperationResult` (`Run` plus a `GitErrorKind` from `GitErrorClassifier`): `GitStaging` (paths,
+`ApplyPatchAsync` with a `PartialPatchBuilder` patch for hunks and lines, `CreateSnapshotAsync` for discard
+backups), `GitCommits` (message through `-F -`), `GitRemoteOperations` (fetch, pull `--ff-only` by default, push,
+with `IProgress<GitProgress>`). `GitStatus` reads porcelain v2; `GitDiff.ReadWorkTreeAsync`/`ReadUntrackedAsync`
+read local changes. Pass long path lists through `PathspecArguments`. Run a host's writes through
+`GitWriteQueue.For(layout)`, and take `RepositoryWatcher.SuppressDuringWrite()` inside the queued turn, not around
+the wait for it. `GitOperationControl.AbortAsync` ends the operation `OperationStateReader` reports. A host that
+wants in-app credential prompts runs an `AskpassServer`, sets `GitRunnerOptions.AskpassExecutable` to its own exe
+and `AskpassPipeName` to the server's pipe, and returns `AskpassClient.Run(args)` from `Main` when
+`AskpassClient.IsHelperInvocation()`; `GitRunnerOptions.Observer` sees every run for a command log.
+
+Branching writes return `GitOperationResult` too: `GitBranching` (checkout, branches, tags, merge, rebase,
+cherry-pick, revert, reset, and `ContinueAsync`/`SkipAsync`/`AbortAsync` for the operation `OperationStateReader`
+reports) and `GitStash`; `DeleteBranchAsync` and `GitStash.DropAsync` also return the commit they removed, so the
+host can offer to restore it. `GitReflog.ReadAsync` lists entries newest first with both values (from the log file;
+through `reflog show` for reftable, where `PreviousSha` is the next older retained entry's `Sha` and zeros mean the
+oldest retained entry, which can differ from git's stored old value after an expiry or a delete).
+
+A host that edits git's to-do lists and messages runs an `EditorServer` with its `IGitEditor`, sets
+`GitRunnerOptions.EditorExecutable` to its own exe and `EditorPipeName` to the server's pipe, and returns
+`EditorClient.Run(args)` from `Main` when `EditorClient.IsHelperInvocation()` — checked before
+`AskpassClient.IsHelperInvocation()`, since git starts the editor as `<exe> --darkraise-editor <file>` with the
+askpass variables inherited. Only a `GitInvocation` with `UseEditor` reaches the bridge; every other write keeps git's
+`true` editor. `GitInteractiveRebase.StartAsync`/`ContinueAsync` opt in; `RebaseTodo` parses and formats the to-do list. `GitConflicts` lists unmerged paths, builds a `ConflictDocument` from `git merge-file --diff3`, and
+resolves by content or side; `GitBisect` wraps `git bisect`; `GitUndo` lists reflog steps and undoes them with
+`reset --keep`, `switch` or `branch --force`, refusing when the ref has moved since the step (`UndoEntry.ResultSha`).
+
+Repository structure: `GitWorktrees` adds, locks, unlocks, prunes and removes linked worktrees (a locked one is
+never removed, even with force; `HasUnreachableHeadAsync` warns before a remove or prune orphans detached work); `GitSubmodules` adds (allowing the file transport only for the URL the user typed),
+updates, deinits, syncs and re-points submodules; `GitLfs` reports whether git-lfs is installed and set up, reads LFS
+pointers and tracked patterns, and wraps `git lfs install/track/untrack/fetch/pull`; `GitSigning` maps `%G?` to
+`SignatureStatus`; `GitFlow` implements git-flow's feature/release/hotfix model with plain git commands and resumes a
+finish stopped by a conflict; `GitClean` previews and removes exactly the chosen entries (untracked, or ignored
+ones when asked; the host backs them up first); `GitArchive` writes zip/tar/tar.gz/tgz; `GitPatches` writes `format-patch` files and applies patches
+with `git apply` (`--check`, `--3way`). Tests that need git-lfs or gpg use `[LfsFact]`/`[GpgFact]` and skip without
+them.
+
+Configuration and maintenance: `GitConfig.ReadAsync` returns the effective configuration (`config --list -z
+--show-origin --show-scope`; git evaluates includes) as a `GitConfigSnapshot` (`Get` returns the last value, `GetAll`
+every value, `GetBool` git's boolean spellings); a host keeps one `GitConfigCache` per repository and calls `Invalidate`
+on the watcher's `Config` change. `GitConfigFile` reads the local file only; its `Get`/`GetAll`/`GetBool` follow git's
+own syntax (comments, quoting, repeated keys). `GitCommitGraph` checks for a commit-graph, writes one
+(`--reachable --changed-paths`) and turns on `fetch.writeCommitGraph`. `GitInvocation.Timeout` kills a run's process
+tree and surfaces as `TimeoutException`; `GitInvocation.StandardInputStream` streams stdin (never together with
+`StandardInput`).
 
 ### Proxy Service
 
@@ -502,8 +595,8 @@ DarkraiseTheme.ResetPrimaryColor();
 ## Namespace Conventions
 
 Namespaces follow folder structure. Root: `Darkraise`. Key sub-namespaces:
-`DependencyInjection`, `DataProvider` (`.Repository`, `.Interceptor`), `Entities` (`.Tracking`), `Extensions`, `Helpers`, `Logging`, `Business` (`.Cqrs`, `.Actions`, `.Audit`), `Configurations`, `Settings`, `Modules`, `Mvvm` (`.Attributes`), `Dialogs`, `Mailing`, `Translation`, `Text` (`.Ini`, `.Structured`, `.Epub`, `.Html`+sub), `Git`, `Net` (`.Http`+sub, `.Routing`, `.Watching`, `.ProxyProviders`), `Telegram` (+sub), `Jobs` (`.Cron`, `.Storage`, `.Server`, `.Client`), `RateLimitation`, `Games.SpaceRanger` (+sub).
+`DependencyInjection`, `DataProvider` (`.Repository`, `.Interceptor`), `Entities` (`.Tracking`), `Extensions`, `Helpers`, `Logging`, `Business` (`.Cqrs`, `.Actions`, `.Audit`), `Configurations`, `Settings`, `Modules`, `Mvvm` (`.Attributes`), `Dialogs`, `Mailing`, `Translation`, `Text` (`.Ini`, `.Structured`, `.Epub`, `.Html`+sub), `Git` (`.Execution`, `.Layout`, `.Refs`, `.Log`, `.Graph`, `.Objects`, `.Watching`, `.Diff`, `.Blame`, `.Trees`, `.Listing`, `.State`, `.Scanning`, `.Status`, `.Staging`, `.Commits`, `.Remotes`, `.Credentials`, `.Errors`, `.Writing`, `.Branching`, `.Stash`, `.Reflog`, `.Editing`, `.Rebase`, `.Conflicts`, `.Bisect`, `.Undo`, `.Worktrees`, `.Submodules`, `.Lfs`, `.Signing`, `.Flow`, `.Cleaning`, `.Archiving`, `.Patches`, `.Config`, `.Maintenance`), `Net` (`.Http`+sub, `.Routing`, `.Watching`, `.ProxyProviders`), `Telegram` (+sub), `Jobs` (`.Cron`, `.Storage`, `.Server`, `.Client`), `RateLimitation`, `Games.SpaceRanger` (+sub).
 
 WpfEx root namespace: `Darkraise.WpfEx`. Key sub-namespaces: `Theming`, `Mvvm`, `Dialogs` (`.ViewModels`, `.Views`) (types exported to root namespace via file-scoped `namespace Darkraise.WpfEx`).
 
-Win32UI root namespace: `Darkraise.Win32UI`. Key sub-namespaces: `Application`, `Controls`, `Builder`, `Layout`, `Graphics` (`.Direct2D`), `Theming`, `Mvvm`, `Binding`, `Dialogs`, `Core`, `Registration`, `Automation` (+sub), `AutomationApp` (+sub), `Diagnostics`.
+Win32UI root namespace: `Darkraise.Win32UI`. Key sub-namespaces: `Application`, `Controls`, `Builder`, `Layout`, `Graphics` (`.Direct2D`), `Theming`, `Mvvm`, `Binding`, `Dialogs`, `Core`, `Input`, `Registration`, `Automation` (+sub), `AutomationApp` (+sub), `Diagnostics`.

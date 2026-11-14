@@ -354,8 +354,18 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
         AssertNoEdgeCutsAFanSpoke(graph, result, "world");
     }
 
-    [Fact]
-    public void LargeHintedPackingHasLogarithmicBalancedRowWork()
+    private sealed record HintedPacks(
+        OrganicIslandPackingOutcome Small,
+        OrganicIslandPackingOutcome Medium,
+        OrganicIslandPackingOutcome Large,
+        OrganicIslandPackingOutcome Repeated,
+        OrganicIslandPackingOutcome PartitionedSmall,
+        OrganicIslandPackingOutcome PartitionedMedium,
+        TimeSpan Elapsed
+    );
+
+    // Shared so the work-count test and its wall-clock budget pay for the six packs once.
+    private static readonly Lazy<HintedPacks> SixHintedPacks = new(() =>
     {
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var small = OrganicIslandPacker.PackDetailed(VariedItems(1_024), [], Gap, Gap, 1.25f);
@@ -365,12 +375,18 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
         var partitionedSmall = OrganicIslandPacker.PackDetailed(VariedItems(1_024), LayeredPrecedence(1_024), Gap, Gap, 1.25f);
         var partitionedMedium = OrganicIslandPacker.PackDetailed(VariedItems(2_048), LayeredPrecedence(2_048), Gap, Gap, 1.25f);
         watch.Stop();
+        return new(small, medium, large, repeated, partitionedSmall, partitionedMedium, watch.Elapsed);
+    });
+
+    [Fact]
+    public void LargeHintedPackingHasLogarithmicBalancedRowWork()
+    {
+        var (small, medium, large, repeated, partitionedSmall, partitionedMedium, _) = SixHintedPacks.Value;
         output.WriteLine(
-            "balanced-row comparisons: 1024={0}, 2048={1}, 4096={2}; six hinted packs={3}",
+            "balanced-row comparisons: 1024={0}, 2048={1}, 4096={2}",
             small.Diagnostics.RowComparisons,
             medium.Diagnostics.RowComparisons,
-            large.Diagnostics.RowComparisons,
-            watch.Elapsed
+            large.Diagnostics.RowComparisons
         );
         output.WriteLine(
             "bounded partition probes: 1024={0}, 2048={1}; candidates={2}/{3}",
@@ -403,7 +419,15 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
         Assert.InRange(medium.Diagnostics.RowComparisons / (double)small.Diagnostics.RowComparisons, 1.5d, 2.7d);
         Assert.InRange(large.Diagnostics.RowComparisons / (double)medium.Diagnostics.RowComparisons, 1.5d, 2.7d);
         Assert.Equal(large.Translations.OrderBy(pair => pair.Key), repeated.Translations.OrderBy(pair => pair.Key));
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(8), $"hinted packing took {watch.Elapsed}");
+    }
+
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void LargeHintedPackingStaysWithinBudget()
+    {
+        var elapsed = SixHintedPacks.Value.Elapsed;
+        output.WriteLine("six hinted packs={0}", elapsed);
+        Assert.True(elapsed < TimeSpan.FromSeconds(8), $"hinted packing took {elapsed}");
     }
 
     [Fact]

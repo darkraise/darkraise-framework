@@ -74,6 +74,64 @@ internal static partial class NativeMethods
         ref STARTUPINFOW lpStartupInfo,
         out PROCESS_INFORMATION lpProcessInformation
     );
+
+    internal const uint CREATE_SUSPENDED = 0x00000004;
+    internal const uint CREATE_UNICODE_ENVIRONMENT = 0x00000400;
+    internal const uint EXTENDED_STARTUPINFO_PRESENT = 0x00080000;
+    internal const uint STARTF_USESTDHANDLES = 0x00000100;
+    internal const uint HANDLE_FLAG_INHERIT = 0x00000001;
+    internal const nint PROC_THREAD_ATTRIBUTE_HANDLE_LIST = 0x00020002;
+    internal const nint PROC_THREAD_ATTRIBUTE_JOB_LIST = 0x0002000D;
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool CreateProcessW(
+        string? lpApplicationName,
+        char[] lpCommandLine,
+        nint lpProcessAttributes,
+        nint lpThreadAttributes,
+        [MarshalAs(UnmanagedType.Bool)] bool bInheritHandles,
+        uint dwCreationFlags,
+        nint lpEnvironment,
+        string? lpCurrentDirectory,
+        ref STARTUPINFOEXW lpStartupInfo,
+        out PROCESS_INFORMATION lpProcessInformation
+    );
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool CreatePipe(out nint hReadPipe, out nint hWritePipe, nint lpPipeAttributes, uint nSize);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool SetHandleInformation(nint hObject, uint dwMask, uint dwFlags);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool InitializeProcThreadAttributeList(
+        nint lpAttributeList,
+        int dwAttributeCount,
+        int dwFlags,
+        ref nuint lpSize
+    );
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool UpdateProcThreadAttribute(
+        nint lpAttributeList,
+        uint dwFlags,
+        nint attribute,
+        nint lpValue,
+        nuint cbSize,
+        nint lpPreviousValue,
+        nint lpReturnSize
+    );
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    internal static extern void DeleteProcThreadAttributeList(nint lpAttributeList);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    internal static extern uint ResumeThread(nint hThread);
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -133,6 +191,13 @@ internal struct STARTUPINFOW
     public nint StdInput;
     public nint StdOutput;
     public nint StdError;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct STARTUPINFOEXW
+{
+    public STARTUPINFOW StartupInfo;
+    public nint AttributeList;
 }
 
 [StructLayout(LayoutKind.Sequential)]

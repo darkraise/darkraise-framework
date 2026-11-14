@@ -7,6 +7,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `ViewBase.Cleanup()`: releases a view, running `OnCleanup` the first time only, so a host that composes views by
+  hand and a `NavigationHost` can both call it. `ViewBase.OnCleanup` is now `protected internal`, so a view in
+  another assembly overrides it (`protected override`) to unsubscribe from its view model.
+- `IGitProcessLauncher` and `GitLaunchedProcess` (`Darkraise.Git.Execution`): a containment that can start git
+  already inside it hands the runner the process and its three redirected streams, and the runner then never calls
+  `Contain`. `WindowsJobContainment` implements it: git starts suspended inside its Job Object
+  (`PROC_THREAD_ATTRIBUTE_JOB_LIST`) and inherits only its own pipe ends, so nothing git starts can run outside the
+  job. Without .NET's process-start lock it falls back to starting and then assigning.
+- `Darkraise.Git` engine (namespaces `Darkraise.Git.Execution`, `.Layout`, `.Refs`, `.Log`, `.Graph`): `GitRunner`
+  runs git with an argument list, a fixed environment, raw stdout and a process-tree kill on cancel; a host adds
+  containment through `GitRunnerOptions.Containment`, and `Darkraise.Win32UI.Git.WindowsJobContainment` supplies a
+  kill-on-close Job Object. `RepositoryLocator` resolves a `RepositoryLayout` (work tree, git dir, common dir),
+  `RefStore` reads refs from disk, `GitLog` streams `--topo-order` commits and `LaneLayoutBuilder` lays out the commit
+  graph. Portable: the engine's tests run on Windows, Linux and macOS.
 - `ThemeManager.RefreshSystemTheme()`: re-reads the system theme when the mode is `ThemeMode.System`; `Window` calls it
   on the `ImmersiveColorSet` `WM_SETTINGCHANGE` broadcast, so a window following the system theme switches when Windows
   switches between light and dark.
@@ -227,6 +241,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- `Control.ReleaseMouseCapture()` ends the armed press without a mouse-up or a click, as a real window already did
+  through `WM_CAPTURECHANGED`; a second mouse button no longer replaces the first button's press; `DiffView` keeps
+  the first hunk actions (Stage before Discard) when the header is too narrow for all of them.
+- `CommitGraph` hands its `LaneColor` hook author-avatar colors over the whole non-negative `int` range (previously
+  0-7; the value modulo 8 is unchanged), so a hook wraps the value by its own palette: a hook that indexes a palette
+  directly must wrap the value first. Without a hook the default avatar colors may change, because the theme fallback
+  wraps by the chart palette length (5). `MergeView` no longer raises
+  `CurrentConflictChanged` when a new `Document` leaves the current conflict at -1, as it already was. An
+  unconstrained `DiffView` measure now includes the border and `Padding`.
 - Win32UI layout honours child margins everywhere: `DockLayout`, `GridLayout` and `CanvasLayout` now offer a child the
   space minus its `Margin`, reserve the margin, and arrange the child inside it, as `StackLayout`, `FlowLayout`,
   `ToolBarLayout` and `UniformGridLayout` already did, and a container with no layout manager, which already reserved
@@ -495,6 +518,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- **Breaking:** the string-based git wrapper: `GitCommand`, `GitCommandExtensions`, `GitArguments`, `GitRepository`,
+  `GitResult`, `GitProgressReporter`, `GitHelper` and `GitWorkingDirectory` (use the `Darkraise.Git` engine above).
+  `GitConfigFile` stays.
 - `Darkraise` no longer contains `Darkraise.Automation` or `Darkraise.AutomationApp`; both continue in
   `Darkraise.Win32UI` under `Darkraise.Win32UI.*` (see Changed).
 - `Darkraise.Win32UI.Automation.Os.TrayIcon` (1.x `Darkraise.Automation.Os.TrayIcon`): use
@@ -502,6 +528,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `CommitGraph` hit-testing, hover and the scrollbar now work inside `Padding` and a border instead of an outer box;
+  a row cut by the bottom edge is painted, and the End key reveals the last row again after it was scrolled away.
+- `TreeView` no longer starts a drag on a later hover when the press that armed it lost its capture or handed it to a
+  popup.
+- A window torn down while a drag held an app zoom change no longer applies that change, and a window shown again
+  forgets it.
+- `DiffView` starts no line selection from a press on its border or `Padding`, ignores scroll keys while it shows a
+  placeholder, drops hunk-button targets placed at the old height when `RowHeight` changes, and highlights a changed
+  span in whole code points instead of splitting a surrogate pair.
+- `MergeView` ignores clicks on conflict buttons hidden under the caption row, raises no `CurrentConflictChanged` for
+  a new `Document` that leaves no current conflict, and draws nothing for an empty placeholder text.
 - `TriggerManager` autotext resolves each typed key with the keyboard layout of the foreground window's thread,
   falling back to the hook thread's when there is no foreground window, so an application with its own input language
   no longer types the wrong character.
@@ -604,7 +641,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `SimpleTextFormatter` writes timestamps culture-invariant, so log lines no longer change with the user's
   locale.
 - Telegram numeric parameters, proxy ports, SMTP headers and hex strings are formatted culture-invariant, and
-  `StringExtensions` separator lookups, `UrlHelper` and `GitRepository` prefix checks compare ordinally.
+  `StringExtensions` separator lookups and `UrlHelper` prefix checks compare ordinally.
 - `ProxyService` and the Notion rate-limit provider forward their cancellation token to pings and Notion API
   calls. The Notion tracking provider skips a page with a null title or text instead of throwing
   `NullReferenceException`, and `RouteTracer` treats a null address as not the destination.

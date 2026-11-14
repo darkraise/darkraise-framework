@@ -2,6 +2,7 @@ namespace Darkraise.Win32UI.Tests;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 
 /// <summary>
@@ -17,6 +18,31 @@ public class WindowZoomDeferralTests
         var window = new Window();
         window.SetScalesForTest(monitorScale: 1f, zoom: 1f);
         return window;
+    }
+
+    [Fact]
+    public void A_press_inside_a_held_gesture_sync_keeps_the_hold()
+    {
+        // DragSession holds the sync around OnDrop, which can pump a nested loop that delivers a whole click.
+        var window = ScaledWindow();
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+        var control = new Panel { Width = 100, Height = 100 };
+        window.Add(control);
+        control.IsVisualNode = true;
+        control.ArrangeOverride(new Rectangle(0, 0, 100, 100));
+
+        router.Capture(control);
+        window.RequestZoom(1.44f);
+        var prior = router.HoldGestureSync();
+        router.ReleaseCapture();
+        router.HandleMouseDown(MouseButton.Left, 10, 10);
+        router.HandleMouseUp(MouseButton.Left, 10, 10);
+        var insideTheHold = window.AppliedZoom;
+        router.ReleaseGestureSync(prior);
+
+        Assert.Equal(1f, insideTheHold);
+        Assert.Equal(1.44f, window.AppliedZoom);
     }
 
     [Fact]
@@ -187,6 +213,88 @@ public class WindowZoomDeferralTests
         router.HandleMouseDown(MouseButton.Left, 10, 10);
         Assert.True(router.GestureInProgress);
         return (window, router);
+    }
+
+    [Fact]
+    public void A_change_held_by_a_drag_never_applies_once_the_window_is_destroyed()
+    {
+        var window = ScaledWindow();
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+        router.Capture(new Panel());
+        window.RequestZoom(1.44f);
+
+        window.HandleMessageForTest(NativeConstants.WM_DESTROY, IntPtr.Zero, IntPtr.Zero);
+
+        Assert.Equal(1f, window.AppliedZoom);
+    }
+
+    [Fact]
+    public void A_change_held_before_the_window_closed_is_not_applied_after_it_is_shown_again()
+    {
+        var window = ScaledWindow();
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+        var control = new Panel();
+        router.Capture(control);
+        window.RequestZoom(1.44f);
+        window.HandleMessageForTest(NativeConstants.WM_DESTROY, IntPtr.Zero, IntPtr.Zero);
+        Assert.True(window.ZoomGateForTest.HasPending);
+
+        window.SimulateHandleCreatedForTest();
+        router.Capture(control);
+        router.ReleaseCapture();
+
+        Assert.False(window.ZoomGateForTest.HasPending);
+        Assert.Equal(1f, window.AppliedZoom);
+    }
+
+    [Fact]
+    public void A_zoom_change_is_applied_again_once_the_window_is_shown_after_a_close()
+    {
+        var window = ScaledWindow();
+        window.HandleMessageForTest(NativeConstants.WM_DESTROY, IntPtr.Zero, IntPtr.Zero);
+        window.RequestZoom(1.44f);
+        Assert.Equal(1f, window.AppliedZoom);
+
+        window.SimulateHandleCreatedForTest();
+        window.RequestZoom(1.44f);
+
+        Assert.Equal(1.44f, window.AppliedZoom);
+    }
+
+    [Fact]
+    public void A_throw_while_releasing_the_press_does_not_hold_later_zoom_changes()
+    {
+        var window = ScaledWindow();
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+        var probe = new RestyleProbe
+        {
+            Width = 100,
+            Height = 100,
+            UsesBoxModel = true,
+        };
+        window.Add(probe);
+        probe.IsVisualNode = true;
+        probe.ArrangeOverride(new Rectangle(0, 0, 100, 100));
+        router.HandleMouseDown(MouseButton.Left, 10, 10);
+        window.RequestZoom(1.44f);
+
+        probe.ThrowOnRestyle = true;
+        Assert.Throws<InvalidOperationException>(() => router.HandleMouseUp(MouseButton.Left, 10, 10));
+        probe.ThrowOnRestyle = false;
+        router.HandleMouseUp(MouseButton.Left, 10, 10);
+
+        Assert.Equal(1.44f, window.AppliedZoom);
+    }
+
+    private sealed class RestyleProbe : Control
+    {
+        internal bool ThrowOnRestyle { get; set; }
+
+        protected override BoxStyle ComputeBoxStyle() =>
+            ThrowOnRestyle ? throw new InvalidOperationException("restyle") : BoxStyle.Default;
     }
 
     private sealed class CaptureLossProbe : Control

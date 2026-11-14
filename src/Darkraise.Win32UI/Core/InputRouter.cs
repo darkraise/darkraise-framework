@@ -49,6 +49,8 @@ internal sealed partial class InputRouter
     private bool _lastInputWasKeyboard;
 
     private const int VkEscape = 0x1B;
+    private const int VkShift = 0x10;
+    private const int VkControl = 0x11;
 
     public InputRouter(Window window)
     {
@@ -100,9 +102,14 @@ internal sealed partial class InputRouter
         SyncGestureState();
     }
 
+    /// <summary>
+    /// Release the capture. The armed press ends with it, without a mouse-up or a click: on a real window the native
+    /// release sends WM_CAPTURECHANGED, which ends the press in <see cref="HandleCaptureLost"/> anyway.
+    /// </summary>
     public void ReleaseCapture()
     {
         _capturedControl = null;
+        DisarmPress();
         NativeMethods.ReleaseCapture();
         SyncGestureState();
     }
@@ -115,26 +122,65 @@ internal sealed partial class InputRouter
     /// </summary>
     internal void HandleCaptureLost()
     {
+        CancelPointerSessionKeepingCapture();
         var lost = _capturedControl;
         _capturedControl = null;
-        _pressCaptureHeld = false;
+        DisarmPress();
         lost?.OnMouseCaptureLost();
         SyncGestureState();
     }
 
     /// <summary>
     /// The capture went to a popup this window raised, so the press that took it will never see its
-    /// mouse-up here. The arming itself stands — the next press un-presses it — but it no longer
-    /// holds the window against a re-layout.
+    /// mouse-up here: the press ends without a click, and a pointer session ends without a drop and
+    /// without taking the capture back from the popup. A control holding an explicit capture stays
+    /// pressed — a handoff does not take that capture from it (see <see cref="Window.NotifyCaptureChanged"/>).
     /// </summary>
     internal void NotifyCaptureHandedOff()
     {
-        _pressCaptureHeld = false;
+        CancelPointerSessionKeepingCapture();
+
+        if (_pressedControl is not null && _pressedControl == _capturedControl)
+            _pressCaptureHeld = false;
+        else
+            DisarmPress();
         SyncGestureState();
+    }
+
+    // The OS capture is already gone (lost, or handed to a popup): the session ends without releasing a capture that
+    // now belongs to someone else.
+    private void CancelPointerSessionKeepingCapture()
+    {
+        if (_pointerSession is not { } session)
+            return;
+        _keepCaptureOnSessionEnd = true;
+        try
+        {
+            session.Cancel();
+        }
+        finally
+        {
+            _keepCaptureOnSessionEnd = false;
+        }
+    }
+
+    // Ends the armed press the way a mouse-up does, without the up or the click: its release will never reach this window.
+    private void DisarmPress()
+    {
+        if (_pressedControl is not null)
+        {
+            _pressedControl.IsPressed = false;
+            _pressedControl = null;
+        }
+        _pressCaptureHeld = false;
+        _pressedButton = null;
     }
 
     /// <summary>True when <paramref name="control"/> currently owns the mouse capture.</summary>
     internal bool IsCapturedBy(Control control) => _capturedControl == control;
+
+    /// <summary>True while <paramref name="control"/> is the armed press and this window still holds that press's capture.</summary>
+    internal bool IsPressHeldBy(Control control) => _pressedControl == control && _pressCaptureHeld;
 
     /// <summary>
     /// P0.5 seam: whether <paramref name="scope"/> is currently on the focus-scope stack.
@@ -164,11 +210,86 @@ internal sealed partial class InputRouter
     /// there instead, which is why a new press un-presses the stale one), and a gesture keyed on the
     /// arming alone would then never end.</para>
     /// </summary>
-    internal bool GestureInProgress => _capturedControl is not null || (_pressedControl is not null && _pressCaptureHeld);
+    internal bool GestureInProgress =>
+        _pointerSession is not null || _capturedControl is not null || (_pressedControl is not null && _pressCaptureHeld);
 
     private bool _gestureNotified;
 
+    // The gesture that owns the pointer (a cross-control drag), or null. See IPointerSession.
+    private IPointerSession? _pointerSession;
+
+    internal bool IsPointerSessionActive => _pointerSession is not null;
+
+    // How many times ending a pointer session released the OS capture.
+    internal int SessionCaptureReleasesForTest { get; private set; }
+
+    /// <summary>
+    /// Hand the pointer to <paramref name="session"/> until <see cref="EndPointerSession"/>. The press that started
+    /// the gesture is disarmed, so its control sees no mouse-up or click for it, and a control holding the capture
+    /// loses it and hears <see cref="Control.OnMouseCaptureLost"/> (as in <see cref="HandleCaptureLost"/>) before the
+    /// session takes the OS capture, so a release it makes there cannot drop the session's. The window keeps the OS
+    /// capture, so moves outside it still arrive.
+    /// </summary>
+    internal void BeginPointerSession(IPointerSession session)
+    {
+        if (_pointerSession is not null)
+            throw new InvalidOperationException("A pointer session is already active.");
+        _pointerSessionButton = _pressedButton;
+        DisarmPress();
+        var lost = _capturedControl;
+        _capturedControl = null;
+        lost?.OnMouseCaptureLost();
+        _pointerSession = session;
+        NativeMethods.SetCapture(_window.Handle);
+        PushOverlay(session);
+        SyncGestureState();
+    }
+
+    /// <summary>Give the pointer back. A no-op unless <paramref name="session"/> is the active one.</summary>
+    internal void EndPointerSession(IPointerSession session)
+    {
+        if (!ReferenceEquals(_pointerSession, session))
+            return;
+        _pointerSession = null;
+        _pointerSessionButton = null;
+        PopOverlay(session);
+        if (!_keepCaptureOnSessionEnd)
+        {
+            NativeMethods.ReleaseCapture();
+            SessionCaptureReleasesForTest++;
+        }
+        SyncGestureState();
+        RefreshHoverAtCursor();
+    }
+
+    /// <summary>
+    /// Hold back the gesture-end notification — and with it a deferred zoom change — until
+    /// <see cref="ReleaseGestureSync"/>, so a callback running after a gesture's end sees the layout the gesture had.
+    /// </summary>
+    /// <returns>The hold as it stood on entry, to hand back to <see cref="ReleaseGestureSync"/>.</returns>
+    internal bool HoldGestureSync()
+    {
+        bool prior = _syncDeferred;
+        _syncDeferred = true;
+        return prior;
+    }
+
+    internal void ReleaseGestureSync(bool prior)
+    {
+        _syncDeferred = prior;
+        SyncGestureState();
+    }
+
     private bool _pressCaptureHeld;
+
+    // The button whose press armed _pressedControl, and the one that armed the pointer session's gesture: only its
+    // release ends the session. Null when nothing armed the session (a session begun without a press).
+    private MouseButton? _pressedButton;
+    private MouseButton? _pointerSessionButton;
+
+    // Set while a lost or handed-off capture cancels the pointer session: the capture is gone or belongs to the popup,
+    // and releasing it here would take it back.
+    private bool _keepCaptureOnSessionEnd;
 
     // Set for the length of HandleMouseUp: releasing the press capture there sends a synchronous
     // WM_CAPTURECHANGED, and letting that sync the gesture state would end the gesture — and apply a
@@ -197,13 +318,21 @@ internal sealed partial class InputRouter
 
     public void HandleMouseMove(int windowX, int windowY)
     {
+        if (_pointerSession is { } session)
+        {
+            session.PointerMoved(windowX, windowY);
+            return;
+        }
+
         var hit = HitTestEngine.HitTest(_window, windowX, windowY);
         var target = _capturedControl ?? hit;
 
         // Press follows hover — except under explicit capture, where the control owns the
-        // whole drag: a resize grip must stay pressed while the cursor runs ahead of it.
+        // whole drag: a resize grip must stay pressed while the cursor runs ahead of it. Hover alone
+        // re-presses only while this window still holds the press's capture; a press whose capture is
+        // gone has no button down behind it.
         if (_pressedControl is not null)
-            _pressedControl.IsPressed = _capturedControl == _pressedControl || hit == _pressedControl;
+            _pressedControl.IsPressed = _capturedControl == _pressedControl || (_pressCaptureHeld && hit == _pressedControl);
 
         // Handle hover enter/leave
         if (target != _hoveredControl)
@@ -288,6 +417,14 @@ internal sealed partial class InputRouter
     {
         DisarmAlt();
         _lastInputWasKeyboard = false;
+
+        // A second button pressed during a pointer session cancels it, and the press goes nowhere.
+        if (_pointerSession is { } session)
+        {
+            session.Cancel();
+            return;
+        }
+
         var target = _capturedControl ?? HitTestEngine.HitTest(_window, windowX, windowY);
         if (target is null)
             return;
@@ -301,7 +438,9 @@ internal sealed partial class InputRouter
         // but must not arm the press flash, grab capture, or steal keyboard focus: no click fires for
         // it (HandleMouseUp gates OnClick to Left), so those would be a visible side-effect on any
         // focusable control the pointer happens to be over.
-        bool armsPress = button != MouseButton.Middle;
+        // A second button pressed while another button's press still holds the capture joins that press rather than
+        // replacing it: only the arming button's release ends it.
+        bool armsPress = button != MouseButton.Middle && !(_pressedControl is not null && _pressCaptureHeld);
 
         if (armsPress)
         {
@@ -311,6 +450,7 @@ internal sealed partial class InputRouter
                 _pressedControl.IsPressed = false;
 
             _pressedControl = target;
+            _pressedButton = button;
             target.IsPressed = true;
 
             // Capture so the matching mouse-up reaches this window even when released outside it;
@@ -346,25 +486,44 @@ internal sealed partial class InputRouter
 
     public void HandleMouseUp(MouseButton button, int windowX, int windowY)
     {
+        if (_pointerSession is { } session)
+        {
+            if (_pointerSessionButton is { } armingButton && armingButton != button)
+                return;
+            session.PointerReleased(windowX, windowY);
+            return;
+        }
+
         var hit = HitTestEngine.HitTest(_window, windowX, windowY);
         var armed = _pressedControl;
         var target = _capturedControl ?? armed;
-        _syncDeferred = true;
-
-        // Release the implicit press capture before routing the up, so a handler that opens a
-        // capture-holding popup (menu, popover) isn't immediately un-captured by us.
-        if (armed is not null && _capturedControl is null)
-            NativeMethods.ReleaseCapture();
-
-        if (armed is not null)
+        // Not the button that armed the press: the press and its capture stay until that button comes up.
+        if (armed is not null && _pressedButton != button)
         {
-            armed.IsPressed = false;
-            _pressedControl = null;
-            _pressCaptureHeld = false;
+            var receiver = _capturedControl ?? armed;
+            var (otherX, otherY) = ToLocal(receiver, windowX, windowY);
+            receiver.DispatchMouseUp(button, otherX, otherY, landedOutside: hit != receiver);
+            return;
         }
+        // A hold taken by HoldGestureSync stays: a nested loop inside it (a drop handler's dialog) delivers whole clicks.
+        var priorDeferred = _syncDeferred;
+        _syncDeferred = true;
 
         try
         {
+            // Release the implicit press capture before routing the up, so a handler that opens a
+            // capture-holding popup (menu, popover) isn't immediately un-captured by us.
+            if (armed is not null && _capturedControl is null)
+                NativeMethods.ReleaseCapture();
+
+            if (armed is not null)
+            {
+                armed.IsPressed = false;
+                _pressedControl = null;
+                _pressCaptureHeld = false;
+                _pressedButton = null;
+            }
+
             if (target is null)
                 return;
 
@@ -378,7 +537,7 @@ internal sealed partial class InputRouter
         {
             // After the gesture's own handlers, never before: a deferred zoom change applies here,
             // and it must not re-lay the tree out while the drag is still finishing.
-            _syncDeferred = false;
+            _syncDeferred = priorDeferred;
             SyncGestureState();
         }
     }
@@ -448,6 +607,13 @@ internal sealed partial class InputRouter
     public bool HandleKeyDown(int keyCode)
     {
         _lastInputWasKeyboard = true;
+
+        // Ctrl and Shift change what a pointer session would do, and belong to it while it runs.
+        if (_pointerSession is { } session && keyCode is VkControl or VkShift)
+        {
+            session.ModifiersChanged();
+            return true;
+        }
 
         // A recording control (a listening HotkeyInput) records Escape, Tab, Enter and the Apps key
         // instead of letting them dismiss overlays, move focus or open a context menu.
@@ -761,6 +927,12 @@ internal sealed partial class InputRouter
     /// </summary>
     internal Control? TopFocusScopeOwner => _focusScopes.Count > 0 ? _focusScopes[^1].Scope : null;
 
+    /// <summary>
+    /// True while any pushed focus scope is a window-level overlay. A popover opened from inside a dialog sits
+    /// above the dialog's scope, so the whole stack is read rather than its top.
+    /// </summary>
+    internal bool HasModalOverlay => _focusScopes.Exists(e => e.Scope.IsTopmostOverlay);
+
     private static bool IsWithinScope(Control control, Control scope)
     {
         for (Control? c = control; c is not null; c = c.Parent)
@@ -793,6 +965,12 @@ internal sealed partial class InputRouter
 
     public void HandleKeyUp(int keyCode)
     {
+        if (_pointerSession is { } session && keyCode is VkControl or VkShift)
+        {
+            session.ModifiersChanged();
+            return;
+        }
+
         FocusedControl?.OnKeyUp(keyCode);
     }
 
@@ -825,6 +1003,13 @@ internal sealed partial class InputRouter
     /// </summary>
     internal bool HandleSystemKeyDown(int keyCode, bool isRepeat, bool ctrlHeld)
     {
+        // Alt during a pointer session is a modifier for it; it must not also arm the menu bar.
+        if (_pointerSession is { } session && keyCode == VirtualKeys.Alt)
+        {
+            session.ModifiersChanged();
+            return true;
+        }
+
         if (keyCode != VirtualKeys.Alt)
             DisarmAlt();
 
@@ -842,6 +1027,12 @@ internal sealed partial class InputRouter
     /// <summary>An Alt release toggles menubar focus only when its own press armed and nothing came between.</summary>
     internal bool HandleSystemKeyUp(int keyCode)
     {
+        if (_pointerSession is { } session && keyCode == VirtualKeys.Alt)
+        {
+            session.ModifiersChanged();
+            return true;
+        }
+
         if (keyCode != VirtualKeys.Alt || !_altArmed)
             return false;
         _altArmed = false;
@@ -872,6 +1063,9 @@ internal sealed partial class InputRouter
             ExitMenuBar();
             return true;
         }
+
+        if (HasModalOverlay)
+            return true;
 
         EnterMenuBar(menu);
         return true;

@@ -1,0 +1,73 @@
+using System.Collections.Concurrent;
+using Darkraise.Git.Layout;
+
+namespace Darkraise.Git.Writing;
+
+// One queue per common dir: worktrees of one repository share refs, packs and config, so their writes run one at
+// a time even though each has its own index.lock (spec 6.2). Operations start in the order they were queued.
+// Not reentrant: an operation that queues another on the same repository and awaits it never finishes.
+public sealed class GitWriteQueue
+{
+    // Windows paths ignore case; elsewhere two spellings of a path can be two repositories.
+    private static readonly ConcurrentDictionary<string, GitWriteQueue> Queues = new(
+        OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal
+    );
+
+    // Each caller takes a turn task and waits for the turn queued before it; the turn tasks only ever complete
+    // successfully. A SemaphoreSlim would do the same, but the strict analysis level rejects a class that owns one
+    // without being disposable, and a process-lifetime shared queue must not be.
+    private readonly object _sync = new();
+    private Task _tail = Task.CompletedTask;
+
+    private GitWriteQueue() { }
+
+    public static GitWriteQueue For(RepositoryLayout layout)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        var key = Path.TrimEndingDirectorySeparator(Path.GetFullPath(layout.CommonDir));
+        return Queues.GetOrAdd(key, static _ => new GitWriteQueue());
+    }
+
+    // A token cancelled while the operation waits removes it from the queue without running it; once running,
+    // the operation receives the token and the next one starts when it finishes, whatever its outcome.
+    public async Task<T> RunAsync<T>(Func<CancellationToken, Task<T>> operation, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var turn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task previous;
+        lock (_sync)
+        {
+            previous = _tail;
+            _tail = turn.Task;
+        }
+
+        try
+        {
+            await previous.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            // The caller leaves without the slot: its own turn still ends only when the one before it does, or the
+            // operation queued after it could start while the running one has not finished.
+            _ = previous.ContinueWith(
+                static (_, state) => ((TaskCompletionSource)state!).TrySetResult(),
+                turn,
+                CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default
+            );
+            throw;
+        }
+
+        try
+        {
+            return await operation(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            turn.SetResult();
+        }
+    }
+}

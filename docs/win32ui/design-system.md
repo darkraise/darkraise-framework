@@ -111,7 +111,7 @@ near-black on mid and bright bases such as dark-theme blue or amber. The **subtl
 |---------------|-----------------------------|-----------|------------|---------------|
 | `Primary`     | Interactive, selected, current (default preset: Raise Teal) | `#14B8A6` | `#0D9488` | `#0A0A0A` both themes |
 | `Destructive` | Irreversible / dangerous    | `#F0564A` | `#DC2626`  | `#0A0A0A` dark / `#FAFAFA` light |
-| `Warning`     | Caution, at-risk            | `#F5A623` | `#B45309`  | `#0A0A0A` dark / `#FAFAFA` light |
+| `Warning`     | Caution, at-risk            | `#F5A623` | `#A44C08`  | `#0A0A0A` dark / `#FAFAFA` light |
 | `Success`     | Completed, valid            | `#3FB950` | `#15803D`  | `#0A0A0A` dark / `#FAFAFA` light |
 | `Info`        | Neutral information         | `#4C9AFF` | `#2563EB`  | `#0A0A0A` dark / `#FAFAFA` light |
 
@@ -386,7 +386,10 @@ size, radius, weight, and duration it paints resolves from a token or a §3.6 ru
 the `DRUI020` analyzer (in `Darkraise.Win32UI.Generators`, scoped to `Controls/**` + `Builder/**`), which flags
 integer-literal colours, string font-families, and numeric literals in radius / padding / gap / weight / size /
 duration positions, with a `[ThemeExempt("reason")]` escape hatch for the legitimate exceptions (1px hairline, 0.5px
-snap, focus geometry, gradient / premultiply math, transparent endpoints).
+snap, focus geometry, gradient / premultiply math, transparent endpoints). A consumer project opts in to the same
+analysis of its own code by setting `DarkraiseThemeLiteralAnalysis=true` and importing
+`src/Darkraise.Win32UI.Generators/Darkraise.ThemeLiteralAnalysis.props`; every file of that project is then analyzed,
+at warning severity unless its own `.editorconfig` raises `DRUI020`.
 
 ## 13. Layout & render contract
 

@@ -155,9 +155,31 @@ public class SurfaceLadderInvariantTests
         ThemeManager.Initialize(AppTheme.Light);
         var t = ThemeManager.Current;
         Assert.Equal(Hex(0xDC, 0x26, 0x26), t.Destructive.Base);
-        Assert.Equal(Hex(0xB4, 0x53, 0x09), t.Warning.Base);
+        Assert.Equal(Hex(0xA4, 0x4C, 0x08), t.Warning.Base);
         Assert.Equal(Hex(0x15, 0x80, 0x3D), t.Success.Base);
         Assert.Equal(Hex(0x25, 0x63, 0xEB), t.Info.Base);
+    }
+
+    [Theory]
+    [MemberData(nameof(AllPalettes))]
+    public void WarningText_Light_ReadsOnEverySurfaceItIsDrawnOn(SurfacePalette palette)
+    {
+        ThemeManager.Initialize(AppTheme.Light, surface: palette);
+        var t = ThemeManager.Current;
+        double warning = ColorHelper.GetLuminance(t.Warning.Base);
+        foreach (
+            var (name, surface) in new[]
+            {
+                ("surface1", t.Surface1),
+                ("sidebar", t.SurfaceSidebar),
+                ("base", t.SurfaceBase),
+                ("header", t.SurfaceHeader),
+            }
+        )
+        {
+            double ratio = ColorHelper.GetContrastRatio(warning, ColorHelper.GetLuminance(surface));
+            Assert.True(ratio >= 4.5, $"{palette}: Warning on {name} is {ratio:0.00}:1");
+        }
     }
 
     private static void AssertBordersDistinct(AppTheme mode, SurfacePalette palette)

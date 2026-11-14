@@ -1,0 +1,275 @@
+using Darkraise.Git.Graph;
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Controls.Scrolling;
+using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Graphics.Direct2D;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+namespace Darkraise.Win32UI.Tests;
+
+// Painted headlessly through RecordingDrawingContext; avatars get a real retained bitmap from a standalone offscreen
+// target, as AvatarTests do. No window is created.
+[Collection("ThemeManager")]
+public sealed class CommitGraphDecorationsTests
+{
+    // 800 px wide with the default columns and no scrollbar: the subject column ends at
+    // 800 - 10 - 120 - 74 - 130 - 10 = 456, and the author column starts at 466.
+    private const float SubjectRight = 456f;
+    private const float AuthorX = 466f;
+    private static readonly Color Green = new(46, 160, 67);
+
+    public CommitGraphDecorationsTests() => ThemeManager.Initialize();
+
+    private static CommitGraphRow Row(int index) =>
+        new(
+            $"{index:x40}",
+            $"{index:x8}",
+            $"plain subject {index}",
+            "Ada Lovelace",
+            new DateTimeOffset(2026, 10, 4, 20, 53, 0, TimeSpan.FromHours(7)),
+            new GraphRow(0, 0, [], 1),
+            [],
+            IsHead: false
+        );
+
+    private static CommitGraph Arranged(int count = 3)
+    {
+        var graph = new CommitGraph { Rows = Enumerable.Range(0, count).Select(Row).ToArray() };
+        graph.ArrangeOverride(new Rectangle(0, 0, 800, 220));
+        return graph;
+    }
+
+    private static float BadgeWidth(string text) => 12f + text.Length * ThemeManager.Current.FontSizeSmall * 0.6f;
+
+    private static byte[] SolidPng(int width, int height)
+    {
+        var rgb = new byte[width * height * 3];
+        Array.Fill(rgb, (byte)128);
+        return PngEncoder.EncodeRgb(rgb, width, height);
+    }
+
+    [Fact]
+    public void A_trailing_badge_ends_the_subject_column_and_the_subject_stops_before_it()
+    {
+        var graph = Arranged();
+        graph.Badge = row => row.Sha == Row(0).Sha ? new CommitGraphBadge("Verified", Green, "Good signature") : null;
+        var ctx = new RecordingDrawingContext();
+
+        graph.PaintForTest(ctx);
+
+        var badge = Assert.Single(ctx.Rects, rect => rect.Op == "FillRoundedRectWithBorder" && rect.BorderColor == Green);
+        var width = BadgeWidth("Verified");
+        Assert.Equal(SubjectRight - width, badge.X, 0.01);
+        Assert.Equal(width, badge.W, 0.01);
+        Assert.Equal(3f, badge.Y, 0.01);
+        Assert.Equal(16f, badge.H, 0.01);
+        Assert.Contains(ctx.Texts, text => text.Text == "Verified");
+        var subject = Assert.Single(ctx.Texts, text => text.Text == "plain subject 0");
+        Assert.True(subject.X + subject.W <= badge.X - 4f + 0.01f, $"subject ends at {subject.X + subject.W}");
+    }
+
+    [Fact]
+    public void A_badge_that_does_not_fit_the_subject_column_is_not_painted()
+    {
+        var graph = Arranged();
+        graph.AuthorColumnWidth = 500f;
+        graph.Badge = _ => new CommitGraphBadge("Good signature from Ada", Green, null);
+        var ctx = new RecordingDrawingContext();
+
+        graph.PaintForTest(ctx);
+
+        Assert.DoesNotContain(ctx.Rects, rect => rect.BorderColor == Green);
+        Assert.DoesNotContain(ctx.Texts, text => text.Text == "Good signature from Ada");
+        Assert.Contains(ctx.Texts, text => text.Text == "plain subject 0");
+    }
+
+    [Fact]
+    public void Without_an_avatar_the_authors_initial_is_painted()
+    {
+        var graph = Arranged();
+        graph.AvatarSource = _ => null;
+        var ctx = new RecordingDrawingContext();
+
+        graph.PaintForTest(ctx);
+
+        Assert.Equal(3, ctx.Texts.Count(text => text.Text == "A"));
+        Assert.Empty(ctx.Images);
+    }
+
+    [Fact]
+    public void An_avatar_replaces_the_initial_cover_fit_and_clipped_to_the_square()
+    {
+        using var manager = new D2DRenderTargetManager(IntPtr.Zero);
+        using var scope = D2DOffscreenHarness.CreateStandaloneRenderTarget(16);
+        var ctx = new RecordingDrawingContext
+        {
+            RetainedBitmapFactory = (w, h) => manager.CreateRetainedBitmap(scope.RenderTarget, w, h),
+        };
+        using var avatar = ImageSource.FromBytes(SolidPng(16, 8))!;
+        var graph = Arranged();
+        graph.AvatarSource = row => row.Sha == Row(0).Sha ? avatar : null;
+
+        graph.PaintForTest(ctx);
+
+        var image = Assert.Single(ctx.Images);
+        Assert.Equal(AuthorX, image.DestX, 0.01);
+        Assert.Equal(4f, image.DestY, 0.01);
+        Assert.Equal(14f, image.DestW, 0.01);
+        Assert.Equal(14f, image.DestH, 0.01);
+        Assert.Equal(4f, image.SrcX, 0.01);
+        Assert.Equal(8f, image.SrcW, 0.01);
+        var clip = Assert.Single(ctx.RoundedClips);
+        Assert.Equal(AuthorX, clip.X, 0.01);
+        Assert.Equal(14f, clip.W, 0.01);
+        Assert.Equal(2f, clip.Radius, 0.01);
+        Assert.Equal(2, ctx.Texts.Count(text => text.Text == "A"));
+        Assert.Equal(0, ctx.ClipDepth);
+    }
+
+    [Fact]
+    public void An_avatar_that_cannot_be_drawn_falls_back_to_the_initial_with_the_clip_released()
+    {
+        using var avatar = ImageSource.FromBytes(SolidPng(16, 16))!;
+        var graph = Arranged();
+        graph.AvatarSource = _ => avatar;
+        var ctx = new RecordingDrawingContext();
+
+        graph.PaintForTest(ctx);
+
+        Assert.Empty(ctx.Images);
+        Assert.Equal(3, ctx.Texts.Count(text => text.Text == "A"));
+        Assert.Equal(3, ctx.RoundedClips.Count);
+        Assert.Equal(0, ctx.ClipDepth);
+    }
+
+    [Fact]
+    public void The_hooks_are_asked_again_on_the_paint_after_InvalidateDecorations()
+    {
+        var graph = Arranged();
+        var text = "Unsigned";
+        var asked = 0;
+        graph.Badge = _ =>
+        {
+            asked++;
+            return new CommitGraphBadge(text, Green, null);
+        };
+        graph.PaintForTest(new RecordingDrawingContext());
+
+        text = "Verified";
+        graph.InvalidateDecorations();
+        var ctx = new RecordingDrawingContext();
+        graph.PaintForTest(ctx);
+
+        Assert.Equal(6, asked);
+        Assert.Equal(3, ctx.Texts.Count(recorded => recorded.Text == "Verified"));
+        Assert.DoesNotContain(ctx.Texts, recorded => recorded.Text == "Unsigned");
+    }
+
+    [Fact]
+    public void Hovering_a_badge_opens_its_tool_tip_and_leaving_the_badge_closes_it()
+    {
+        var graph = Arranged();
+        graph.HwndFreeTooltipForTest = true;
+        graph.Badge = row => row.Sha == Row(1).Sha ? new CommitGraphBadge("Verified", Green, "Good signature") : null;
+        graph.PaintForTest(new RecordingDrawingContext());
+        var width = BadgeWidth("Verified");
+        var overBadge = (int)(SubjectRight - width / 2f);
+
+        graph.MouseMoveForTest(overBadge, 33);
+
+        var tip = graph.BadgeTooltipForTest;
+        Assert.NotNull(tip);
+        Assert.True(tip.IsOpen);
+        Assert.Equal("Good signature", tip.Text);
+        Assert.Same(graph, tip.Target);
+        Assert.Equal(new Rectangle((int)(SubjectRight - width), 25, (int)MathF.Ceiling(width), 16), tip.AnchorRect);
+
+        graph.MouseMoveForTest(100, 33);
+
+        Assert.False(tip.IsOpen);
+        Assert.Null(tip.Target);
+    }
+
+    [Fact]
+    public void Leaving_the_graph_or_replacing_its_rows_closes_an_open_tool_tip()
+    {
+        var graph = Arranged();
+        graph.HwndFreeTooltipForTest = true;
+        graph.Badge = _ => new CommitGraphBadge("Verified", Green, "Good signature");
+        graph.PaintForTest(new RecordingDrawingContext());
+        var overBadge = (int)(SubjectRight - BadgeWidth("Verified") / 2f);
+
+        graph.MouseMoveForTest(overBadge, 11);
+        var tip = graph.BadgeTooltipForTest!;
+        Assert.True(tip.IsOpen);
+        graph.MouseLeaveForTest();
+        Assert.False(tip.IsOpen);
+
+        graph.MouseMoveForTest(overBadge, 11);
+        Assert.True(tip.IsOpen);
+        graph.Rows = [Row(5)];
+        Assert.False(tip.IsOpen);
+    }
+
+    [Fact]
+    public void Replaced_rows_hit_no_badge_from_the_old_rows_before_the_next_paint()
+    {
+        var graph = Arranged();
+        graph.HwndFreeTooltipForTest = true;
+        graph.Badge = _ => new CommitGraphBadge("Verified", Green, "Good signature");
+        graph.PaintForTest(new RecordingDrawingContext());
+
+        graph.Rows = [Row(5)];
+        graph.MouseMoveForTest((int)(SubjectRight - BadgeWidth("Verified") / 2f), 11);
+
+        Assert.Null(graph.BadgeTooltipForTest);
+    }
+
+    [Fact]
+    public void Hooks_that_throw_paint_the_initial_and_no_badge()
+    {
+        var graph = Arranged();
+        graph.AvatarSource = _ => throw new InvalidOperationException("avatar cache failed");
+        graph.Badge = _ => throw new InvalidOperationException("signature lookup failed");
+        var ctx = new RecordingDrawingContext();
+
+        graph.PaintForTest(ctx);
+
+        Assert.Equal(3, ctx.Texts.Count(text => text.Text == "A"));
+        Assert.Empty(ctx.Images);
+        Assert.DoesNotContain(ctx.Rects, rect => rect.Op == "FillRoundedRectWithBorder");
+        Assert.Contains(ctx.Texts, text => text.Text == "plain subject 0");
+    }
+
+    [Fact]
+    public void Scrolling_closes_an_open_tool_tip()
+    {
+        var graph = Arranged(50);
+        graph.HwndFreeTooltipForTest = true;
+        graph.Badge = _ => new CommitGraphBadge("Verified", Green, "Good signature");
+        graph.PaintForTest(new RecordingDrawingContext());
+        // 50 rows overflow, so a scrollbar takes its strip and the subject column ends that much further left.
+        var overBadge = (int)(SubjectRight - ScrollbarPainter.StripWidth - BadgeWidth("Verified") / 2f);
+        graph.MouseMoveForTest(overBadge, 11);
+        var tip = graph.BadgeTooltipForTest!;
+        Assert.True(tip.IsOpen);
+
+        Assert.True(graph.MouseWheelForTest(-120));
+
+        Assert.False(tip.IsOpen);
+    }
+
+    [Fact]
+    public void A_badge_without_a_tool_tip_opens_nothing()
+    {
+        var graph = Arranged();
+        graph.HwndFreeTooltipForTest = true;
+        graph.Badge = _ => new CommitGraphBadge("Verified", Green, null);
+        graph.PaintForTest(new RecordingDrawingContext());
+
+        graph.MouseMoveForTest((int)(SubjectRight - BadgeWidth("Verified") / 2f), 11);
+
+        Assert.Null(graph.BadgeTooltipForTest);
+    }
+}

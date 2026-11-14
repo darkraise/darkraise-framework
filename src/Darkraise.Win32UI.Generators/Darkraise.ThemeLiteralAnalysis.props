@@ -1,0 +1,25 @@
+<Project>
+  <!--
+    DRUI020 (hardcoded theme literal) for a consumer project. In the consumer's project file:
+
+      <PropertyGroup>
+        <DarkraiseThemeLiteralAnalysis>true</DarkraiseThemeLiteralAnalysis>
+      </PropertyGroup>
+      <Import Project="$(DarkraisePath)/src/Darkraise.Win32UI.Generators/Darkraise.ThemeLiteralAnalysis.props" />
+
+    Every source file of the opted-in project is then analyzed, at warning severity unless the consumer's own
+    .editorconfig raises it (dotnet_diagnostic.DRUI020.severity = error). [ThemeExempt("reason")] exempts a member or
+    type, as in Darkraise.Win32UI. Without the property the import adds nothing but the property's visibility.
+    The referenced project also carries DruiGenerator, which generates nothing without .drui/.draml additional files.
+  -->
+  <ItemGroup>
+    <CompilerVisibleProperty Include="DarkraiseThemeLiteralAnalysis" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(DarkraiseThemeLiteralAnalysis)' == 'true'">
+    <ProjectReference
+      Include="$(MSBuildThisFileDirectory)Darkraise.Win32UI.Generators.csproj"
+      OutputItemType="Analyzer"
+      ReferenceOutputAssembly="false"
+    />
+  </ItemGroup>
+</Project>
