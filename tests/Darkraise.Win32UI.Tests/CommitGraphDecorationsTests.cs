@@ -372,4 +372,85 @@ public sealed class CommitGraphDecorationsTests
             return subject.X + subject.W;
         }
     }
+
+    [Theory]
+    [InlineData(AppTheme.Dark)]
+    [InlineData(AppTheme.Light)]
+    public void Solid_chips_blend_their_lane_colour_and_keep_their_text_readable(AppTheme theme)
+    {
+        ThemeManager.Initialize(theme);
+        var t = ThemeManager.Current;
+        (RefBadgeKind Kind, float Ratio)[] kinds =
+        [
+            (RefBadgeKind.CurrentBranch, 0.55f),
+            (RefBadgeKind.Head, 0.55f),
+            (RefBadgeKind.LocalBranch, 0.35f),
+            (RefBadgeKind.Worktree, 0.35f),
+            (RefBadgeKind.RemoteBranch, 0.22f),
+            (RefBadgeKind.Tag, 0.22f),
+            (RefBadgeKind.Stash, 0.22f),
+        ];
+        Assert.Equal(ChipFill.Tinted, new CommitGraph().ChipFill);
+
+        for (var lane = 0; lane < t.ChartColors.Length; lane++)
+            foreach (var (kind, ratio) in kinds)
+            {
+                var graph = new CommitGraph
+                {
+                    Rows = [Row(0) with { Refs = [new RefBadge("ref", kind, lane)] }],
+                    ChipFill = ChipFill.Solid,
+                };
+                graph.ArrangeOverride(new Rectangle(0, 0, 800, 220));
+                var ctx = new RecordingDrawingContext();
+
+                graph.PaintForTest(ctx);
+
+                var fill = Color.Lerp(t.SurfaceBase, t.ChartColors[lane], ratio);
+                var chip = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == fill);
+                Assert.Equal(255, chip.Color.A);
+                var text = Assert.Single(ctx.Texts, x => x.Text == "ref");
+                Assert.Equal(CommitGraph.SolidChipColors(t.ChartColors[lane], kind, t), (fill, text.Color));
+                var contrast = ColorHelper.GetContrastRatio(ColorHelper.GetLuminance(text.Color), ColorHelper.GetLuminance(fill));
+                Assert.True(contrast >= 4.5, $"{kind} on lane {lane}: {contrast:F2}");
+            }
+    }
+
+    public static TheoryData<bool, string, bool> HasBodyCases =>
+        new()
+        {
+            { true, "short subject", true },
+            { false, "short subject", false },
+            { true, new string('x', 200), false },
+        };
+
+    [Theory]
+    [MemberData(nameof(HasBodyCases))]
+    public void The_has_body_icon_follows_a_whole_subject(bool hasBody, string subject, bool shown)
+    {
+        var graph = new CommitGraph { Rows = [Row(0) with { Subject = subject, HasBody = hasBody }] };
+        graph.ArrangeOverride(new Rectangle(0, 0, 800, 220));
+        var ctx = new RecordingDrawingContext();
+
+        graph.PaintForTest(ctx);
+
+        var muted = ThemeManager.Current.ForegroundMuted;
+        Assert.Equal(shown ? 1 : 0, ctx.Rects.Count(r => r.Op == "StrokePath" && r.Color == muted));
+    }
+
+    [Fact]
+    public void An_icon_badge_paints_its_icon_without_text_or_frame()
+    {
+        var graph = Arranged();
+        graph.Badge = row =>
+            row.Sha == Row(0).Sha ? new CommitGraphBadge("Verified", Green, "Good signature", IconKind.ShieldCheck) : null;
+        var ctx = new RecordingDrawingContext();
+
+        graph.PaintForTest(ctx);
+
+        Assert.DoesNotContain(ctx.Texts, x => x.Text == "Verified");
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRoundedRectWithBorder" && r.BorderColor == Green);
+        Assert.Single(ctx.Rects, r => r.Op == "StrokePath" && r.Color == Green);
+        var subject = Assert.Single(ctx.Texts, x => x.Text == "plain subject 0");
+        Assert.True(subject.X + subject.W <= SubjectRight - 14f, "the subject stops before the icon");
+    }
 }

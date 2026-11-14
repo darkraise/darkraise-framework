@@ -42,6 +42,8 @@ internal static class CommitGraphGeometry
 
     public static float AvatarSizeFor(float rowHeight) => rowHeight - 8f;
 
+    public static float TrailingIconSizeFor(float rowHeight) => rowHeight - 8f;
+
     public static float LaneX(int lane, float laneWidth) => LanePadding + laneWidth * lane + laneWidth / 2f;
 
     public static float GraphWidth(GraphRow row, float laneWidth) => LanePadding * 2f + laneWidth * Math.Max(row.LaneCount, 1);
