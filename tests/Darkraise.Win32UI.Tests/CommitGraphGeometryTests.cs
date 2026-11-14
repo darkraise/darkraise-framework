@@ -93,6 +93,9 @@ public sealed class CommitGraphGeometryTests
             all
         );
         Assert.Equal(2, clipped.Count);
+        // A reserve keeps the subject's first characters: the chips stop 30 px earlier, before origin/main.
+        Assert.Single(CommitGraphGeometry.LayoutBadges(badges, 40f, 200f, badge => badge.Text.Length * 6f, reserve: 30f));
+        Assert.Equal(0f, new CommitGraph().MinSubjectEms);
         Assert.Equal(190f, CommitGraphGeometry.SubjectLeft(clipped, 40f));
         Assert.Equal(40f, CommitGraphGeometry.SubjectLeft([], 40f));
     }

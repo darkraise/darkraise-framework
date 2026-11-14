@@ -101,12 +101,14 @@ internal static class CommitGraphGeometry
     public static float BadgeWidth(RefBadge badge, float textWidth) =>
         BadgePadding * 2f + textWidth + (HasIcon(badge.Kind) ? BadgeIconSize + BadgeIconGap : 0f);
 
-    // Badges are laid out left to right and stop at the first one that does not fit whole.
+    // Badges are laid out left to right and stop at the first one that does not fit whole, leaving `reserve` pixels
+    // before `right` free for the subject.
     public static IReadOnlyList<BadgePlacement> LayoutBadges(
         IReadOnlyList<RefBadge> badges,
         float left,
         float right,
-        Func<RefBadge, float> measureText
+        Func<RefBadge, float> measureText,
+        float reserve = 0f
     )
     {
         var placements = new List<BadgePlacement>(badges.Count);
@@ -114,7 +116,7 @@ internal static class CommitGraphGeometry
         foreach (var badge in badges)
         {
             var width = BadgeWidth(badge, measureText(badge));
-            if (x + width > right)
+            if (x + width > right - reserve)
                 break;
             placements.Add(new BadgePlacement(badge, x, width));
             x += width + BadgeGap;

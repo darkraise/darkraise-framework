@@ -30,6 +30,7 @@ public sealed partial class CommitGraph : Control
     private float _dateColumnWidth = 120f;
     private bool _measureColumns;
     private ChipFill _chipFill;
+    private float _minSubjectEms;
     private Func<int, Color>? _laneColor;
 
     public CommitGraph()
@@ -131,6 +132,22 @@ public sealed partial class CommitGraph : Control
             if (_measureColumns == value)
                 return;
             _measureColumns = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// How much of the subject, in ems of the row's font, the ref badges always leave free: a commit with many refs
+    /// still shows its subject's first characters. Defaults to 0, where the badges may take the whole subject space.
+    /// </summary>
+    public float MinSubjectEms
+    {
+        get => _minSubjectEms;
+        set
+        {
+            if (_minSubjectEms == value)
+                return;
+            _minSubjectEms = value;
             Invalidate();
         }
     }
@@ -335,7 +352,8 @@ public sealed partial class CommitGraph : Control
             row.Refs,
             textLeft,
             subjectRight,
-            badge => ThemeRenderer.MeasureText(ctx, badge.Text, fontSize, BadgeWeight(tokens, badge)).Width
+            badge => ThemeRenderer.MeasureText(ctx, badge.Text, fontSize, BadgeWeight(tokens, badge)).Width,
+            _minSubjectEms * fontSize
         );
         foreach (var placement in placements)
             PaintBadge(ctx, tokens, placement, top, fontSize);
