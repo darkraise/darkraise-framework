@@ -229,6 +229,32 @@ public class TabControlLayoutTests
         Assert.Equal(6 * 80, layout.OverflowAmount);
     }
 
+    [Theory]
+    [InlineData(TabVariant.Flat)]
+    [InlineData(TabVariant.Underline)]
+    [InlineData(TabVariant.Elevated)]
+    public void A_strip_whose_active_tab_overflowed_still_paints(TabVariant variant)
+    {
+        var tc = new TabControl
+        {
+            Width = 400,
+            Height = 200,
+            Variant = variant,
+            Sizing = TabSizing.Fill,
+            OverflowMode = TabOverflowMode.Menu,
+            MinTabWidth = 80,
+        };
+        tc.IsVisualNode = true;
+        for (var i = 0; i < 10; i++)
+            tc.AddTab(new TabItem($"Tab {i}", new ArrangeRecorder()));
+        tc.ActiveTabIndex = 7;
+        var ctx = new RecordingDrawingContext();
+
+        tc.PaintContentForTest(ctx, new Rectangle(0, 0, 400, 200));
+
+        Assert.Contains(ctx.Texts, text => text.Text == "Tab 7");
+    }
+
     [Fact]
     public void Fill_with_menu_overflow_shows_an_overflowed_active_tab_in_the_last_slot()
     {
