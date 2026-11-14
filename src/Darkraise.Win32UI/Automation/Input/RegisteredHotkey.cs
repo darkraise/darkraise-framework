@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Darkraise.Win32UI.Core;
 using Marshal = global::System.Runtime.InteropServices.Marshal;
 
@@ -15,6 +16,10 @@ public sealed class RegisteredHotkey : IDisposable
 {
     static int _nextId;
 
+    // The window class is registered once per process, so its procedure must serve every hotkey and outlive each one.
+    static readonly NativeMethods.WndProc _classWndProc = ClassWndProc;
+    static readonly ConcurrentDictionary<nint, RegisteredHotkey> _byWindow = new();
+
     readonly int _id;
     readonly Action _callback;
     Thread? _thread;
@@ -27,6 +32,10 @@ public sealed class RegisteredHotkey : IDisposable
         _id = id;
         _callback = callback;
     }
+
+    internal int Id => _id;
+
+    internal nint WindowHandle => _hwnd;
 
     /// <summary>
     /// Registers a global hotkey. The <paramref name="callback"/> is invoked on a
@@ -67,9 +76,8 @@ public sealed class RegisteredHotkey : IDisposable
             return;
 
         const string className = "Darkraise.RegisteredHotkey";
-        var wndProc = new NativeMethods.WndProc(WndProc);
 
-        var wc = new WNDCLASS { LpfnWndProc = wndProc, LpszClassName = className };
+        var wc = new WNDCLASS { LpfnWndProc = _classWndProc, LpszClassName = className };
 
         // Ignore failure — class may already be registered in this process.
         NativeMethods.RegisterClassW(ref wc);
@@ -97,12 +105,14 @@ public sealed class RegisteredHotkey : IDisposable
         }
 
         _hwnd = hwnd;
+        _byWindow[hwnd] = this;
 
         if (!NativeMethods.RegisterHotKey(hwnd, _id, s.Modifiers, s.Key))
         {
             // DestroyWindow records its own last error, so RegisterHotKey's is read before it runs.
             var error = Marshal.GetLastWin32Error();
             NativeMethods.DestroyWindow(hwnd);
+            _byWindow.TryRemove(hwnd, out _);
             s.Exception = new InvalidOperationException(
                 $"RegisterHotKey failed: 0x{error:X8}. " + "The combination may already be in use by another process."
             );
@@ -111,8 +121,6 @@ public sealed class RegisteredHotkey : IDisposable
         }
 
         _running = true;
-        // Keep the WndProc delegate alive for the entire duration of the message loop.
-        GC.KeepAlive(wndProc);
         s.Ready.Set();
 
         while (_running && NativeMethods.GetMessage(out var msg, hwnd, 0, 0) > 0)
@@ -123,15 +131,16 @@ public sealed class RegisteredHotkey : IDisposable
 
         NativeMethods.UnregisterHotKey(hwnd, _id);
         NativeMethods.DestroyWindow(hwnd);
+        _byWindow.TryRemove(hwnd, out _);
     }
 
-    nint WndProc(nint hWnd, uint msg, nint wParam, nint lParam)
+    static nint ClassWndProc(nint hWnd, uint msg, nint wParam, nint lParam)
     {
-        if (msg == NativeConstants.WM_HOTKEY && (int)wParam == _id)
+        if (msg == NativeConstants.WM_HOTKEY && _byWindow.TryGetValue(hWnd, out var hotkey) && (int)wParam == hotkey._id)
         {
             try
             {
-                _callback();
+                hotkey._callback();
             }
             catch
             { /* silently absorb — keep the message loop alive */

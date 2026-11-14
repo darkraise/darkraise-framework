@@ -771,6 +771,14 @@ public class WindowDialog : Window, IFrameTickable
     private Window? _ownerWindow;
     private Action? _prevOwnerHandler;
 
+    /// <summary>
+    /// Whether showing over an owner disables (and so dims) the owner until this dialog closes (default
+    /// <c>true</c>). <c>false</c> leaves the owner usable, for a tool window that works beside it.
+    /// </summary>
+    public bool IsModal { get; set; } = true;
+
+    internal bool DisablesOwner(bool ownerExists) => IsModal && ownerExists;
+
     public void Show(Window owner)
     {
         ArgumentNullException.ThrowIfNull(owner);
@@ -838,7 +846,7 @@ public class WindowDialog : Window, IFrameTickable
         // native Windows behavior. Stacking a dialog on a dialog disables that dialog
         // in turn. The owner is re-enabled + reactivated on close (RestoreOwner). This
         // is input-only modality (no nested message loop), so the caller is not blocked.
-        if (OwnerHandle != IntPtr.Zero && NativeMethods.IsWindow(OwnerHandle))
+        if (DisablesOwner(OwnerHandle != IntPtr.Zero && NativeMethods.IsWindow(OwnerHandle)))
         {
             NativeMethods.EnableWindow(OwnerHandle, false);
             _ownerDisabled = true;

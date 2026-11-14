@@ -481,6 +481,19 @@ public sealed class UIElement : IDisposable
         var stateValue = default(ComVariant);
         if (!TryReadInt(_acc.get_accState(Self, ref stateValue), stateValue, out var stateBits))
             return false;
+        if (!TryReadRoleAndName(out role, out name, cancellationToken))
+            return false;
+        state = (ElementState)(uint)stateBits;
+        return true;
+    }
+
+    /// <summary><see cref="TryReadIdentity"/> without the state: one call fewer into the target per element.</summary>
+    internal bool TryReadRoleAndName(out ElementRole role, out string? name, CancellationToken cancellationToken)
+    {
+        role = ElementRole.None;
+        name = null;
+        if (_disposed)
+            return false;
         cancellationToken.ThrowIfCancellationRequested();
         var roleValue = default(ComVariant);
         if (!TryReadInt(_acc.get_accRole(Self, ref roleValue), roleValue, out var roleNumber))
@@ -489,7 +502,6 @@ public sealed class UIElement : IDisposable
         var hr = _acc.get_accName(Self, out var text);
         if (hr < 0 && hr != DISP_E_MEMBERNOTFOUND && hr != E_NOTIMPL)
             return false;
-        state = (ElementState)(uint)stateBits;
         role = (ElementRole)roleNumber;
         name = hr >= 0 ? text : null;
         return true;

@@ -180,6 +180,25 @@ public class HotkeyInputTests : IDisposable
     }
 
     [Fact]
+    public void EveryCommitRaisesRecorded_EvenWhenTheValueIsUnchanged()
+    {
+        var recorded = new List<KeySequence>();
+        int changed = 0;
+        var input = Make();
+        input.Recorded += recorded.Add;
+        input.ValueChanged += () => changed++;
+
+        input.StartRecording();
+        Press(input, Ctrl, KeyS);
+        input.StartRecording();
+        Press(input, Ctrl, KeyS);
+        input.Value = null;
+
+        Assert.Equal([CtrlS, CtrlS], recorded);
+        Assert.Equal(2, changed);
+    }
+
+    [Fact]
     public void ModifiersAloneCancelAndKeepTheOldValue()
     {
         var input = Make();
