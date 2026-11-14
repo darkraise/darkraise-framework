@@ -42,7 +42,8 @@ public static class TabStripLayout
         int minTabWidth,
         int maxTabWidth,
         TabDragState? dragState,
-        int singleRowHeight = 0
+        int singleRowHeight = 0,
+        int activeIndex = -1
     )
     {
         if (tabs.Count == 0)
@@ -73,7 +74,7 @@ public static class TabStripLayout
                     minTabWidth,
                     singleRowHeight > 0 ? singleRowHeight : stripBounds.Height
                 )
-                : LayoutFill(tabs, stripBounds, isVertical, minTabWidth, overflow),
+                : LayoutFill(tabs, stripBounds, isVertical, minTabWidth, overflow, activeIndex),
             TabSizing.AutoWithMinMax => isVertical
                 // Min/MaxTabWidth are WIDTH constraints; for a vertical (Left) strip the along-axis is
                 // height, so clamping to them would force every tab to MinTabWidth tall. Stack at the
@@ -276,7 +277,8 @@ public static class TabStripLayout
         Rectangle stripBounds,
         bool isVertical,
         int minTabWidth = 0,
-        TabOverflowMode overflow = TabOverflowMode.Scroll
+        TabOverflowMode overflow = TabOverflowMode.Scroll,
+        int activeIndex = -1
     )
     {
         var bounds = new Rectangle[tabs.Count];
@@ -292,20 +294,33 @@ public static class TabStripLayout
             // under the chevron. Fill never scrolls, so the overflowed tabs never slide back into view.
             int room = Math.Max(0, available - Input.TabOverflowController.ChevronSize);
             int shown = Math.Max(1, room / minTabWidth);
+            // An active tab past the shown ones takes the last slot, so the row always shows which tab is active;
+            // the tab it displaces joins the overflow.
+            bool activeOverflows = activeIndex >= shown && activeIndex < tabs.Count;
             int x = stripBounds.X;
-            for (int i = 0; i < shown; i++)
+            int slot = 0;
+            int past = 0;
+            for (int i = 0; i < tabs.Count; i++)
             {
-                int width = room / shown + (i < room % shown ? 1 : 0);
-                bounds[i] = new Rectangle(x, stripBounds.Y, width, stripBounds.Height);
-                x += width;
+                bool inRow = activeOverflows ? i < shown - 1 || i == activeIndex : i < shown;
+                if (inRow)
+                {
+                    int width = room / shown + (slot < room % shown ? 1 : 0);
+                    bounds[i] = new Rectangle(x, stripBounds.Y, width, stripBounds.Height);
+                    x += width;
+                    slot++;
+                }
+                else
+                {
+                    bounds[i] = new Rectangle(
+                        stripBounds.X + available + past * minTabWidth,
+                        stripBounds.Y,
+                        minTabWidth,
+                        stripBounds.Height
+                    );
+                    past++;
+                }
             }
-            for (int i = shown; i < tabs.Count; i++)
-                bounds[i] = new Rectangle(
-                    stripBounds.X + available + (i - shown) * minTabWidth,
-                    stripBounds.Y,
-                    minTabWidth,
-                    stripBounds.Height
-                );
             int total = available + (tabs.Count - shown) * minTabWidth;
             return new TabStripLayoutResult
             {

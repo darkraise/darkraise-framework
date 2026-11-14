@@ -196,7 +196,7 @@ public class TabControlLayoutTests
         Assert.Equal((int)MathF.Ceiling(ThemeManager.Current.FontSizeMd) + 4, tc.GetStripHeightForTests());
     }
 
-    private static TabStripLayoutResult Fill(int count, TabOverflowMode overflow) =>
+    private static TabStripLayoutResult Fill(int count, TabOverflowMode overflow, int activeIndex = -1) =>
         TabStripLayout.ComputeBounds(
             Enumerable.Range(0, count).Select(i => new TabItem($"Tab {i}")).ToList(),
             TabSizing.Fill,
@@ -209,7 +209,8 @@ public class TabControlLayoutTests
             fixedWidth: 160,
             minTabWidth: 80,
             maxTabWidth: 240,
-            dragState: null
+            dragState: null,
+            activeIndex: activeIndex
         );
 
     [Fact]
@@ -226,6 +227,19 @@ public class TabControlLayoutTests
         Assert.All(layout.TabBounds.Skip(4), bounds => Assert.Equal(80, bounds.Width));
         Assert.Equal([4, 5, 6, 7, 8, 9], TabOverflowController.GetHiddenTabIndices(layout.TabBounds, 0, 400));
         Assert.Equal(6 * 80, layout.OverflowAmount);
+    }
+
+    [Fact]
+    public void Fill_with_menu_overflow_shows_an_overflowed_active_tab_in_the_last_slot()
+    {
+        var layout = Fill(10, TabOverflowMode.Menu, activeIndex: 7);
+
+        // Tabs 0-2 keep their slots, the active tab takes the fourth, and tab 3 joins the overflow.
+        Assert.Equal([0, 94, 188], layout.TabBounds.Take(3).Select(bounds => bounds.X));
+        Assert.Equal(282, layout.TabBounds[7].X);
+        Assert.Equal(94, layout.TabBounds[7].Width);
+        Assert.Equal([3, 4, 5, 6, 8, 9], TabOverflowController.GetHiddenTabIndices(layout.TabBounds, 0, 400));
+        Assert.Equal(Fill(10, TabOverflowMode.Menu).TabBounds, Fill(10, TabOverflowMode.Menu, activeIndex: 2).TabBounds);
     }
 
     [Theory]

@@ -1433,7 +1433,8 @@ public partial class TabControl : ContainerControl, IScrollable
                 fixedWidth: FixedTabWidth,
                 minTabWidth: MinTabWidth,
                 maxTabWidth: MaxTabWidth,
-                dragState: _drag.BuildDragState(_lastLayout.TabBounds)
+                dragState: _drag.BuildDragState(_lastLayout.TabBounds),
+                activeIndex: _activeTabIndex
             );
 
             // Some layouts (Segmented multi-row wrap) need more vertical space than the default strip
@@ -1456,7 +1457,8 @@ public partial class TabControl : ContainerControl, IScrollable
                     minTabWidth: MinTabWidth,
                     maxTabWidth: MaxTabWidth,
                     dragState: _drag.BuildDragState(_lastLayout.TabBounds),
-                    singleRowHeight: originalRowHeight
+                    singleRowHeight: originalRowHeight,
+                    activeIndex: _activeTabIndex
                 );
             }
 
