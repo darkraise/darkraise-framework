@@ -101,21 +101,23 @@ public sealed class EditorStatusTests
     }
 
     [EditorFact]
-    public void A23_AMessage_ReturnsToReadyAfterFourSeconds()
+    public async Task A23_AMessage_ReturnsToReadyAfterFourSeconds()
     {
         List<TaskCompletionSource> clocks = [];
         List<TimeSpan> durations = [];
         var status = new EditorStatus(a => a(), (d, ct) => Clock(clocks, durations, d, ct));
 
         status.Say("Merge Visible isn't available while transforming.");
-        clocks[^1].SetResult();
+        // Completed off the UI thread, the held gate lets its awaiter finish inline, so whatever it updates or posts
+        // to this test's UI thread is done or queued before the test resumes.
+        await Task.Run(clocks[^1].SetResult, TestContext.Current.CancellationToken);
 
         Assert.Equal([TimeSpan.FromMilliseconds(4000)], durations);
         Assert.Equal(StatusBar.RestingMessage, status.Message);
     }
 
     [EditorFact]
-    public void ALaterMessage_OutlivesTheEarliersClock()
+    public async Task ALaterMessage_OutlivesTheEarliersClock()
     {
         List<TaskCompletionSource> clocks = [];
         List<TimeSpan> durations = [];
@@ -126,7 +128,7 @@ public sealed class EditorStatusTests
 
         Assert.True(clocks[0].Task.IsCanceled);
         Assert.Equal("Second.", status.Message);
-        clocks[1].SetResult();
+        await Task.Run(clocks[1].SetResult, TestContext.Current.CancellationToken);
         Assert.Equal(StatusBar.RestingMessage, status.Message);
     }
 

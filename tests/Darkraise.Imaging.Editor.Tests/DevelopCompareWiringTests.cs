@@ -128,7 +128,9 @@ public sealed class DevelopCompareWiringTests
         Assert.True(port.CompareIsPending);
         Assert.Equal(0, port.CommitCount);
 
-        port.CompleteCompare();
+        // Completed off the UI thread, the held gate lets its awaiter finish inline, so whatever it updates or posts
+        // to this test's UI thread is done or queued before the test resumes.
+        await Task.Run(port.CompleteCompare, TestContext.Current.CancellationToken);
 
         Assert.Equal(1, port.CommitCount);
         Assert.Equal(DevelopCompareMode.Off, port.CompareMode);
