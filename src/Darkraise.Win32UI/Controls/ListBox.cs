@@ -192,6 +192,12 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
     public bool UseListRowHeight { get; set; }
 
     /// <summary>
+    /// Rows drawn without an <see cref="ItemTemplate"/> or hosted control end a text too long for the row with an
+    /// ellipsis instead of cutting it at the row's edge. Defaults to false.
+    /// </summary>
+    public bool TrimItemText { get; set; }
+
+    /// <summary>
     /// Custom item renderer. When set, replaces the default text rendering.
     /// The ListBox still draws the selection/hover background.
     /// </summary>
@@ -582,7 +588,8 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
                     Tokens.FontSizeMd,
                     Tokens.FontWeightNormal,
                     hAlign: 0,
-                    vAlign: 1
+                    vAlign: 1,
+                    trim: TrimItemText
                 );
             }
         }
