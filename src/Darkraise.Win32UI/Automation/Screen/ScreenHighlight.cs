@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Automation.Capture;
 using Darkraise.Win32UI.Automation.Types;
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Graphics;
 
 namespace Darkraise.Win32UI.Automation.Screen;
 
@@ -9,31 +10,40 @@ namespace Darkraise.Win32UI.Automation.Screen;
 public static unsafe class ScreenHighlight
 {
     const int BorderLogicalPixels = 3;
+    const int GlowLogicalPixels = 3;
+
+    // A fifth of the frame colour: a soft ring, as a 3px box-shadow spread at 20% alpha draws it.
+    const byte GlowAlpha = 51;
     const string ClassName = "DarkraiseScreenHighlight";
     const uint WM_APP_SHOW = NativeConstants.WM_APP + 1;
     const uint WM_APP_HIDE = NativeConstants.WM_APP + 2;
     const nint HideTimer = 1;
 
-    // COLORREF values, 0x00BBGGRR.
-    const uint AccentColor = 0x00D47800;
-    const uint SeeThroughColor = 0x00FF00FF;
+    static readonly Color AccentColor = new(0x00, 0x78, 0xD4);
 
     static readonly object s_gate = new();
     static nint s_window;
     static AutoRect s_rect;
     static TimeSpan s_duration;
-
-    // Touched only on the window's thread.
-    static int s_border;
+    static Color s_color;
+    static bool s_glow;
 
     /// <summary>Frames <paramref name="rect"/> for <paramref name="duration"/>, replacing any frame on screen.</summary>
-    public static void Show(AutoRect rect, TimeSpan duration)
+    public static void Show(AutoRect rect, TimeSpan duration) => Show(rect, duration, AccentColor);
+
+    /// <summary>
+    /// Frames <paramref name="rect"/> in <paramref name="color"/> for <paramref name="duration"/>, replacing any frame
+    /// on screen; <paramref name="glow"/> adds a translucent ring of the same colour outside the frame.
+    /// </summary>
+    public static void Show(AutoRect rect, TimeSpan duration, Color color, bool glow = false)
     {
         lock (s_gate)
         {
             EnsureWindow();
             s_rect = rect;
             s_duration = duration;
+            s_color = color;
+            s_glow = glow;
             _ = NativeMethods.PostMessage(s_window, WM_APP_SHOW, 0, 0);
         }
     }
@@ -48,13 +58,50 @@ public static unsafe class ScreenHighlight
         }
     }
 
-    internal static AutoRect FrameRect(AutoRect rect, double scale)
+    internal static AutoRect FrameRect(AutoRect rect, double scale, bool glow = false)
     {
-        var border = Border(scale);
-        return AutoRect.FromXYWH(rect.Left - border, rect.Top - border, rect.Width + 2 * border, rect.Height + 2 * border);
+        var reach = Border(scale) + Glow(scale, glow);
+        return AutoRect.FromXYWH(rect.Left - reach, rect.Top - reach, rect.Width + 2 * reach, rect.Height + 2 * reach);
     }
 
     static int Border(double scale) => (int)Math.Round(BorderLogicalPixels * scale);
+
+    static int Glow(double scale, bool glow) => glow ? (int)Math.Round(GlowLogicalPixels * scale) : 0;
+
+    /// <summary>
+    /// The frame window's premultiplied BGRA pixels, row by row: the glow ring outermost, then the opaque border, and
+    /// nothing over the framed rectangle so it stays visible and clicks pass through to it.
+    /// </summary>
+    internal static uint[] FramePixels(int width, int height, int border, int glow, Color color)
+    {
+        var pixels = new uint[width * height];
+        var solid = Premultiplied(color, 255);
+        var soft = Premultiplied(color, GlowAlpha);
+        var ring = glow + border;
+        for (var y = 0; y < height; y++)
+        {
+            var row = pixels.AsSpan(y * width, width);
+            var fromEdge = Math.Min(y, height - 1 - y);
+            for (var x = 0; x < width; x++)
+            {
+                var depth = Math.Min(fromEdge, Math.Min(x, width - 1 - x));
+                if (depth >= ring)
+                {
+                    // The rest of this row up to the right-hand ring is inside the frame.
+                    x = width - 1 - ring;
+                    continue;
+                }
+                row[x] = depth < glow ? soft : solid;
+            }
+        }
+        return pixels;
+    }
+
+    static uint Premultiplied(Color color, byte alpha) =>
+        (uint)alpha << 24
+        | (uint)(color.R * alpha / 255) << 16
+        | (uint)(color.G * alpha / 255) << 8
+        | (uint)(color.B * alpha / 255);
 
     // Under s_gate, which the new thread does not take, so waiting for it here cannot deadlock.
     static void EnsureWindow()
@@ -102,8 +149,6 @@ public static unsafe class ScreenHighlight
             instance,
             0
         );
-        if (window != 0)
-            _ = NativeMethods.SetLayeredWindowAttributes(window, SeeThroughColor, 0, NativeConstants.LWA_COLORKEY);
         s_window = window;
         ready.Set();
         if (window == 0)
@@ -128,9 +173,6 @@ public static unsafe class ScreenHighlight
                 _ = NativeMethods.KillTimer(window, HideTimer);
                 _ = NativeMethods.ShowWindow(window, NativeConstants.SW_HIDE);
                 return 0;
-            case NativeConstants.WM_PAINT:
-                Paint(window);
-                return 0;
             default:
                 return NativeMethods.DefWindowProcW(window, message, wParam, lParam);
         }
@@ -140,14 +182,18 @@ public static unsafe class ScreenHighlight
     {
         AutoRect rect;
         TimeSpan duration;
+        Color color;
+        bool glow;
         lock (s_gate)
         {
             rect = s_rect;
             duration = s_duration;
+            color = s_color;
+            glow = s_glow;
         }
         var scale = ScreenInfo.Of(rect.Center).ScaleFactor;
-        var frame = FrameRect(rect, scale);
-        s_border = Border(scale);
+        var frame = FrameRect(rect, scale, glow);
+        var pixels = FramePixels(frame.Width, frame.Height, Border(scale), Glow(scale, glow), color);
         _ = NativeMethods.SetWindowPos(
             window,
             NativeConstants.HWND_TOPMOST,
@@ -157,27 +203,56 @@ public static unsafe class ScreenHighlight
             frame.Height,
             NativeConstants.SWP_NOACTIVATE | NativeConstants.SWP_SHOWWINDOW
         );
-        _ = NativeMethods.InvalidateRect(window, 0, false);
+        Present(window, frame, pixels);
         _ = NativeMethods.SetTimer(window, HideTimer, (uint)Math.Clamp(duration.TotalMilliseconds, 1, int.MaxValue), (nint)0);
     }
 
-    static void Paint(nint window)
+    // Per-pixel alpha, so the glow blends over whatever lies beneath the frame.
+    static void Present(nint window, AutoRect frame, uint[] pixels)
     {
-        var dc = NativeMethods.BeginPaint(window, out var paint);
-        _ = NativeMethods.GetClientRect(window, out var client);
-        var seeThrough = NativeMethods.CreateSolidBrush(SeeThroughColor);
-        var accent = NativeMethods.CreateSolidBrush(AccentColor);
-        _ = NativeMethods.FillRect(dc, in client, accent);
-        var inside = new RECT
+        var screenDc = NativeMethods.GetDC(0);
+        var memoryDc = NativeMethods.CreateCompatibleDC(screenDc);
+        var info = new BITMAPINFO
         {
-            Left = s_border,
-            Top = s_border,
-            Right = client.Right - s_border,
-            Bottom = client.Bottom - s_border,
+            BmiHeader = new BITMAPINFOHEADER
+            {
+                biSize = (uint)sizeof(BITMAPINFOHEADER),
+                biWidth = frame.Width,
+                biHeight = -frame.Height,
+                biPlanes = 1,
+                biBitCount = 32,
+                biCompression = NativeConstants.BI_RGB,
+            },
         };
-        _ = NativeMethods.FillRect(dc, in inside, seeThrough);
-        _ = NativeMethods.DeleteObject(accent);
-        _ = NativeMethods.DeleteObject(seeThrough);
-        _ = NativeMethods.EndPaint(window, in paint);
+        var bitmap = NativeMethods.CreateDIBSection(screenDc, ref info, NativeConstants.DIB_RGB_COLORS, out var bits, 0, 0);
+        if (bitmap != 0 && bits != 0)
+        {
+            pixels.AsSpan().CopyTo(new Span<uint>((void*)bits, pixels.Length));
+            var previous = NativeMethods.SelectObject(memoryDc, bitmap);
+            var source = new POINT(0, 0);
+            var destination = new POINT(frame.Left, frame.Top);
+            var size = new SIZE(frame.Width, frame.Height);
+            var blend = new BLENDFUNCTION
+            {
+                BlendOp = NativeMethods.AC_SRC_OVER,
+                SourceConstantAlpha = 255,
+                AlphaFormat = NativeMethods.AC_SRC_ALPHA,
+            };
+            _ = NativeMethods.UpdateLayeredWindow(
+                window,
+                screenDc,
+                ref destination,
+                ref size,
+                memoryDc,
+                ref source,
+                0,
+                ref blend,
+                NativeMethods.ULW_ALPHA
+            );
+            _ = NativeMethods.SelectObject(memoryDc, previous);
+            _ = NativeMethods.DeleteObject(bitmap);
+        }
+        _ = NativeMethods.DeleteDC(memoryDc);
+        _ = NativeMethods.ReleaseDC(0, screenDc);
     }
 }
