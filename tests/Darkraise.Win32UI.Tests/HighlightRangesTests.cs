@@ -3,6 +3,7 @@ namespace Darkraise.Win32UI.Tests;
 using System.Linq;
 using Darkraise.Text.Matching;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -114,6 +115,26 @@ public class HighlightRangesTests
 
         Assert.Equal(runs, ctx.Texts.Select(t => t.Text));
         Assert.Equal(pills, Pills(ctx));
+    }
+
+    [Fact]
+    public void MatchColours_ReplaceTheAccentRunAndItsPill()
+    {
+        var ink = new Color(0x10, 0x20, 0x30);
+        var fill = new Color(0xFF, 0xE5, 0x8A);
+        var highlight = new Highlight
+        {
+            Text = "abcdef",
+            Ranges = [new MatchSpan(1, 2)],
+            MatchColor = ink,
+            MatchFill = fill,
+        };
+
+        var ctx = Paint(highlight);
+
+        Assert.Equal(["bc"], ctx.Texts.Where(t => t.Color == ink).Select(t => t.Text));
+        Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == fill);
+        Assert.Equal(0, Pills(ctx));
     }
 
     [Fact]
