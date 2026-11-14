@@ -62,6 +62,32 @@ public class Highlight : Control
         }
     }
 
+    private Color? _matchColor;
+
+    /// <summary>The matched runs' text colour; null keeps the accent (<c>Primary.Base</c>).</summary>
+    public Color? MatchColor
+    {
+        get => _matchColor;
+        set
+        {
+            _matchColor = value;
+            Invalidate();
+        }
+    }
+
+    private Color? _matchFill;
+
+    /// <summary>The pill behind each matched run; null keeps <c>HighlightFill</c>.</summary>
+    public Color? MatchFill
+    {
+        get => _matchFill;
+        set
+        {
+            _matchFill = value;
+            Invalidate();
+        }
+    }
+
     protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
@@ -70,7 +96,16 @@ public class Highlight : Control
             return;
 
         IReadOnlyList<MatchSpan> spans = Ranges ?? QuerySpans();
-        HighlightPainter.Paint(ctx, Text, spans, contentArea, Tokens.Foreground, Tokens.Primary.Base, Tokens.FontSizeMd);
+        HighlightPainter.Paint(
+            ctx,
+            Text,
+            spans,
+            contentArea,
+            Tokens.Foreground,
+            MatchColor ?? Tokens.Primary.Base,
+            Tokens.FontSizeMd,
+            MatchFill
+        );
     }
 
     private IReadOnlyList<MatchSpan> QuerySpans()

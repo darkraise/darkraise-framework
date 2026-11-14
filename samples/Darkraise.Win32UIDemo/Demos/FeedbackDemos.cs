@@ -1012,6 +1012,30 @@ internal static class FeedbackDemos
             )
         );
 
+        stack.Add(
+            Section(
+                "Match colours",
+                """
+                new Highlight
+                {
+                    Text = "invoice 2024-001",
+                    Query = "2024",
+                    MatchColor = ThemeManager.Current.Foreground,
+                    MatchFill = ThemeManager.Current.Warning.Base.WithAlpha(90),
+                    Width = 520,
+                }
+                """,
+                new Highlight
+                {
+                    Text = "invoice 2024-001",
+                    Query = "2024",
+                    MatchColor = ThemeManager.Current.Foreground,
+                    MatchFill = ThemeManager.Current.Warning.Base.WithAlpha(90),
+                    Width = 520,
+                }
+            )
+        );
+
         var results = new LPC.StackPanel { Gap = LPC.StackGap.Xs };
         string[] rows = ["darkraise-framework", "darkraise-web-template", "darkraise-automation-helper"];
         foreach (var row in rows)
