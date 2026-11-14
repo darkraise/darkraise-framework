@@ -5,6 +5,7 @@ using System.Globalization;
 using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Graphics.Direct2D;
 using Darkraise.Win32UI.Layout;
 
 /// <summary>
@@ -240,7 +241,7 @@ public class Textarea : TextBox, IScrollable
                 return LineHeightOverrideForTest;
             if (_lineHeight <= 0)
             {
-                float h = ThemeRenderer.MeasureText("Mg", Tokens.FontSizeMd).Height;
+                float h = ThemeRenderer.MeasureText("Mg", TextFontFamily, Tokens.FontSizeMd).Height;
                 _lineHeight = h > 0 ? h : Tokens.FontSizeMd * 1.4f;
             }
             return _lineHeight;
@@ -326,6 +327,13 @@ public class Textarea : TextBox, IScrollable
         RequestHostLayout();
     }
 
+    private protected override void OnTextFontChanged()
+    {
+        base.OnTextFontChanged();
+        _lineHeight = 0;
+        RequestHostLayout();
+    }
+
     internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
     {
         var result = base.HandleMessage(msg, wParam, lParam);
@@ -368,7 +376,7 @@ public class Textarea : TextBox, IScrollable
         if (edit == IntPtr.Zero)
         {
             // Pre-handle fallback: wrap the raw value so something sensible shows before the EDIT exists.
-            ctx.DrawText(Text, Tokens.FontFamily, fontSize, 0, Tokens.Foreground, tx, ty, tw, th, 0, 0, wordWrap: true);
+            ctx.DrawText(Text, TextFontFamily, fontSize, 0, Tokens.Foreground, tx, ty, tw, th, 0, 0, wordWrap: true);
             PaintCounter(ctx, contentArea);
             PaintResizeGrip(ctx, contentArea);
             return;
@@ -414,9 +422,9 @@ public class Textarea : TextBox, IScrollable
             // Selection fill is a translucent rectangle drawn BEHIND the text in one pass — never
             // redraw a recolored substring on top (that double-draws the glyphs and ghosts).
             if (hasSel)
-                PaintLineSelection(ctx, line, lineStart, lineLen, lo, hi, tx, ly, lineH, fontSize);
+                PaintLineSelection(ctx, line, lineStart, lineLen, lo, hi, tx, ly, lineH, fontSize, TextFontFamily);
 
-            ctx.DrawText(line, Tokens.FontFamily, fontSize, 0, Tokens.Foreground, tx, ly, tw, lineH, 0, 0);
+            ctx.DrawText(line, TextFontFamily, fontSize, 0, Tokens.Foreground, tx, ly, tw, lineH, 0, 0);
         }
 
         // Caret.
@@ -442,9 +450,11 @@ public class Textarea : TextBox, IScrollable
         float tx,
         float ly,
         float lineH,
-        float fontSize
+        float fontSize,
+        string? fontFamily = null
     )
     {
+        fontFamily ??= Tokens.FontFamily;
         int lineEnd = lineStart + lineLen;
         if (hi <= lineStart || lo > lineEnd)
             return;
@@ -452,8 +462,8 @@ public class Textarea : TextBox, IScrollable
         int s = Math.Clamp(lo - lineStart, 0, line.Length);
         int e = Math.Clamp(hi - lineStart, 0, line.Length);
 
-        float xs = s > 0 ? ctx.MeasureText(line[..s], Tokens.FontFamily, fontSize, 0).Width : 0;
-        float xe = e > 0 ? ctx.MeasureText(line[..e], Tokens.FontFamily, fontSize, 0).Width : 0;
+        float xs = s > 0 ? ctx.MeasureText(line[..s], fontFamily, fontSize, 0).Width : 0;
+        float xe = e > 0 ? ctx.MeasureText(line[..e], fontFamily, fontSize, 0).Width : 0;
         // When the selection continues past this display line, extend the highlight a touch to show
         // the wrap/newline is included.
         float extra = hi > lineEnd ? fontSize * 0.4f : 0f;
@@ -484,7 +494,7 @@ public class Textarea : TextBox, IScrollable
         int lineLen = (int)NativeMethods.SendMessage(edit, NativeConstants.EM_LINELENGTH, (IntPtr)lineStart, IntPtr.Zero);
         string line = GetEditLine(caretLine, lineLen);
         int col = Math.Clamp(caretChar - lineStart, 0, line.Length);
-        float cx = tx + (col > 0 ? ctx.MeasureText(line[..col], Tokens.FontFamily, fontSize, 0).Width : 0);
+        float cx = tx + (col > 0 ? ctx.MeasureText(line[..col], TextFontFamily, fontSize, 0).Width : 0);
         ctx.FillRectangle(cx, cy, 1.5f, lineH, Tokens.Foreground);
     }
 
@@ -576,7 +586,8 @@ public class Textarea : TextBox, IScrollable
         string line = GetEditLine(row, lineLen);
 
         float clickX = x - tx;
-        int col = clickX <= 0 ? 0 : ThemeRenderer.HitTestPoint(line, clickX, 0f, Tokens.FontSizeMd);
+        int col =
+            clickX <= 0 ? 0 : DWriteTextMeasurer.Instance.HitTestPoint(line, TextFontFamily, Tokens.FontSizeMd, 0, clickX, 0f);
         col = Math.Clamp(col, 0, line.Length);
         return lineStart + col;
     }
