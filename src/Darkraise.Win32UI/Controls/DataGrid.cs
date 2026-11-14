@@ -1752,7 +1752,8 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             }
 
             // Ctrl+Tab is no grid key (data.md); it bubbles on, so an enclosing TabControl cycles.
-            case 0x09 when !ctrl: // VK_TAB — advance to next/prev editable cell (Shift reverses)
+            // VK_TAB — advance to next/prev editable cell (Shift reverses)
+            case 0x09 when !ctrl && HasAnyEditableColumn():
                 TabToNextEditable(forward: !shift);
                 return true;
         }
