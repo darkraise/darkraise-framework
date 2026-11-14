@@ -455,6 +455,9 @@ public partial class Window : ContainerControl
     /// <summary>True while the focused control records keys (a listening HotkeyInput).</summary>
     internal bool FocusedControlYieldsKeys => _inputRouter?.FocusedControl?.YieldsPreviewChords == true;
 
+    /// <summary>True while a modal overlay (a dialog, drawer or sheet) holds this window's focus scope.</summary>
+    public bool HasModalOverlay => _inputRouter?.HasModalOverlay == true;
+
     /// <summary>
     /// The WM_KEYDOWN preview step: app zoom and the preview hooks, skipped while the focused control
     /// yields. True means the key was claimed and must be swallowed.
@@ -737,6 +740,9 @@ public partial class Window : ContainerControl
     /// </summary>
     protected override void OnHandleCreated()
     {
+        // Show() after a close creates a new handle: the window is live again.
+        _zoomGate.IsClosed = false;
+        _zoomGate.DiscardPending();
         _closeApproved = false;
         OwnerWindow = this;
         PropagateRetainedMode();
@@ -1308,6 +1314,10 @@ public partial class Window : ContainerControl
     /// </summary>
     private void TeardownWindowResources()
     {
+        // WM_DESTROY ends a running drag after this, and the end of a drag applies a held zoom to a window with no
+        // render target left.
+        _zoomGate.IsClosed = true;
+
         // Before FrameScheduler for no ordering reason of its own, but for the same reason: both need
         // the HWND to still be valid, and this method runs before DestroyHandle.
         RevokeFileDropCore();
@@ -1376,21 +1386,25 @@ public partial class Window : ContainerControl
         // ApplyWindowTheme; this paints at the client edge, which the non-client frame
         // insets from the true window edge, so it reads as an inner accent. Never
         // painted when maximized.
-        if (_chrome.BorderThickness <= 0 || IsMaximized)
-            return;
-        var color = _chrome.ResolveBorderColor(Tokens);
-        if (_chrome.CornerRadius.HasRounding)
-            ctx.DrawRoundedRect(
-                0.5f,
-                0.5f,
-                contentArea.Width - 1f,
-                contentArea.Height - 1f,
-                _chrome.CornerRadius,
-                color,
-                _chrome.BorderThickness
-            );
-        else
-            ctx.DrawRectangle(0.5f, 0.5f, contentArea.Width - 1f, contentArea.Height - 1f, color, _chrome.BorderThickness);
+        if (_chrome.BorderThickness > 0 && !IsMaximized)
+        {
+            var color = _chrome.ResolveBorderColor(Tokens);
+            if (_chrome.CornerRadius.HasRounding)
+                ctx.DrawRoundedRect(
+                    0.5f,
+                    0.5f,
+                    contentArea.Width - 1f,
+                    contentArea.Height - 1f,
+                    _chrome.CornerRadius,
+                    color,
+                    _chrome.BorderThickness
+                );
+            else
+                ctx.DrawRectangle(0.5f, 0.5f, contentArea.Width - 1f, contentArea.Height - 1f, color, _chrome.BorderThickness);
+        }
+
+        // Last, so a drag's caption sits above every child, the disabled scrim and the border.
+        Input.DragSession.PaintAdorner(this, ctx, contentArea);
     }
 
     internal override IntPtr HandleMessage(uint msg, nint wParam, IntPtr lParam)
@@ -1708,6 +1722,8 @@ public partial class Window : ContainerControl
             // by WM_DESTROY the window is already going and nothing can call it back.
             UnsubscribeFromAmbientChanges();
             TeardownWindowResources();
+            // A drag still running would otherwise outlive its window and refuse every later drag on this thread.
+            InputRouter?.HandleCaptureLost();
             // A MenuPopup is an unowned WS_POPUP, so the OS does not destroy it with this window, and a popup's leave
             // animation runs on a WM_TIMER that never fires once the last window's WM_DESTROY has ended the loop.
             _inputRouter?.CloseOverlaysNow();
@@ -2059,6 +2075,12 @@ public partial class Window : ContainerControl
             return MapCursorId(hoveredCursor);
         return null;
     }
+
+    /// <summary>
+    /// Show <paramref name="cursor"/> now. A cross-control drag holds the capture, and Windows sends no
+    /// WM_SETCURSOR to a capturing window, so the drag session sets its cursor on every move.
+    /// </summary>
+    internal void ApplyDragCursor(CursorType cursor) => SetCursorHandle(StockCursorHandle(MapCursorId(cursor)));
 
     /// <summary>
     /// The Win32 cursor id for a <see cref="CursorType"/>. Every host that sets the system cursor

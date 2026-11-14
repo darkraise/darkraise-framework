@@ -17,7 +17,10 @@ internal sealed class ZoomChangeGate
     /// <summary>The OS is running its modal move/size loop for this window.</summary>
     internal bool IsInSizeMove { get; set; }
 
-    internal bool Blocked => IsGesturing || IsInSizeMove;
+    /// <summary>The window is being torn down: a held change is never applied.</summary>
+    internal bool IsClosed { get; set; }
+
+    internal bool Blocked => IsClosed || IsGesturing || IsInSizeMove;
 
     internal bool HasPending { get; private set; }
 
@@ -28,6 +31,10 @@ internal sealed class ZoomChangeGate
         _pending = factor;
         HasPending = true;
     }
+
+    /// <summary>Forget a waiting factor without applying it. A window that is torn down and shown again
+    /// adopts the current app zoom from scratch, so a factor held from before the close is stale.</summary>
+    internal void DiscardPending() => HasPending = false;
 
     /// <summary>Hand over the waiting factor when nothing blocks it, and forget it.</summary>
     internal bool TryTake(out float factor)

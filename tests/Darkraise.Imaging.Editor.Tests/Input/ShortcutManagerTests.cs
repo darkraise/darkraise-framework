@@ -300,6 +300,28 @@ public sealed class ShortcutManagerTests
         Assert.Empty(unavailable);
     }
 
+    [Theory]
+    [InlineData("Ctrl+S")]
+    [InlineData("B")]
+    public void WhileAModalIsOpen_AChordDispatchesNothing_AndWorksOnceItCloses(string chord)
+    {
+        int ran = 0;
+        var d = new CommandDispatcher();
+        d.Register(CommandId.Save, () => { ran++; return Task.CompletedTask; });
+        d.Register(CommandId.ToolBrush, () => { ran++; return Task.CompletedTask; });
+        bool modal = true;
+        var mgr = new ShortcutManager(d, () => false, isModalOpen: () => modal);
+
+        Assert.False(mgr.Process(KeyChord.Parse(chord)));
+        Assert.Equal(0, ran);
+        Assert.Equal(0, mgr.DispatchCount);
+
+        modal = false;
+
+        Assert.True(mgr.Process(KeyChord.Parse(chord)));
+        Assert.Equal(1, ran);
+    }
+
     [Fact]
     public void WhileTheCanvasTypes_ARefusedChordNoFieldOwns_IsSpoken()
     {

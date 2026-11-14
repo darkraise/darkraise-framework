@@ -75,7 +75,11 @@ public partial class TreeView
     /// Paints where the pending drop lands, in the foreground pass. The default is a 2 px accent line between rows,
     /// or a 2 px outline round a row being dropped into.
     /// </summary>
-    protected virtual void PaintDropIndicator(IDrawingContext ctx, Rectangle contentArea) => DrawDropIndicator(ctx, contentArea);
+    protected virtual void PaintDropIndicator(IDrawingContext ctx, Rectangle contentArea)
+    {
+        if (_dropTarget is not null)
+            DrawDropIndicator(ctx, contentArea, _dropTarget, _dropPos);
+    }
 
     /// <summary>Arm a potential drag from a node press; the drag begins once the pointer passes the threshold.</summary>
     private void ArmDrag(TreeNode node, int x, int y)
@@ -94,6 +98,14 @@ public partial class TreeView
 
         if (!_dragging)
         {
+            // A press whose capture was lost or handed to a popup never sees its mouse-up, and must not start a drag on
+            // a later hover.
+            if ((OwnerWindow ?? FindOwnerWindow())?.InputRouter is { } router && !router.IsPressHeldBy(this))
+            {
+                _dragArmed = false;
+                _dragPressNode = null;
+                return false;
+            }
             if (!SystemDragThreshold.Exceeds(x - _dragStartX, y - _dragStartY))
                 return true; // armed but still within the click slop
             BeginDrag();
@@ -236,9 +248,9 @@ public partial class TreeView
             ScrollToY(_scroller.Offset + LineScrollAmount);
     }
 
-    private void DrawDropIndicator(IDrawingContext ctx, Rectangle contentArea)
+    private void DrawDropIndicator(IDrawingContext ctx, Rectangle contentArea, TreeNode target, TreeDropPosition position)
     {
-        if (_dropTarget is null || RowBounds(_dropTarget, contentArea) is not { } row)
+        if (RowBounds(target, contentArea) is not { } row)
             return;
 
         int top = row.Y;
@@ -254,13 +266,13 @@ public partial class TreeView
             contentArea.Height,
             new CornerRadius(InnerClipRadius)
         );
-        if (_dropPos == TreeDropPosition.Into)
+        if (position == TreeDropPosition.Into)
         {
             ctx.DrawRoundedRect(contentArea.X, top, w, itemHeight, SelectionRadius, color, 2f);
         }
         else
         {
-            int lineY = _dropPos == TreeDropPosition.Before ? top : top + itemHeight;
+            int lineY = position == TreeDropPosition.Before ? top : top + itemHeight;
             ctx.DrawLine(contentArea.X, lineY, contentArea.X + w, lineY, color, 2f);
         }
         ctx.RestoreState(state);

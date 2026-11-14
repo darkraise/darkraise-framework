@@ -22,7 +22,7 @@ public class NavigationHostTests
 
         public void Dispose() => _root.Dispose();
 
-        internal override void OnCleanup() => Cleanups++;
+        protected internal override void OnCleanup() => Cleanups++;
     }
 
     // A screen whose root has a theme-dependent background, so a stale cached BoxStyle

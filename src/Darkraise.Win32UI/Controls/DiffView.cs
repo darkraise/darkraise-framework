@@ -1,0 +1,836 @@
+using Darkraise.Git.Diff;
+using Darkraise.Git.Staging;
+using Darkraise.Win32UI.Controls.Scrolling;
+using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+namespace Darkraise.Win32UI.Controls;
+
+// Line backgrounds, intra-line highlights and hunk header fill. Null Palette means theme-token defaults.
+public sealed record DiffViewColors(Color AddedLine, Color DeletedLine, Color AddedWord, Color DeletedWord, Color HunkHeader)
+{
+    // The tint over selected lines; null uses the theme's selection fill.
+    public Color? Selection { get; init; }
+}
+
+// A row-virtualized diff of one file: unified or side by side, with hunk headers, line numbers, added/deleted
+// backgrounds, intra-line highlights, hunk action buttons and, when allowed, line selection for partial staging.
+public sealed class DiffView : Control
+{
+    private const int VkPrior = 0x21;
+    private const int VkNext = 0x22;
+    private const int VkEnd = 0x23;
+    private const int VkHome = 0x24;
+    private const int VkUp = 0x26;
+    private const int VkDown = 0x28;
+    private const int VkEscape = 0x1B;
+    private const int VkShift = 0x10;
+    private const float ButtonHeight = 16f;
+    private const float SelectionBarWidth = 3f;
+    private const int HorizontalStep = 48;
+
+    private readonly ScrollbarPainter _scrollbar = new();
+    private readonly List<(int Hunk, DiffHunkAction Action, float X, float Y, float Width)> _buttons = [];
+    private FileDiff? _diff;
+    private DiffViewMode _mode;
+    private DiffLayoutResult _layout = new([], 3, 0);
+    private bool _showHunkActions;
+    private IReadOnlyList<DiffHunkAction> _hunkActions = [];
+    private string? _emptyText;
+    private Func<DiffViewColors>? _palette;
+    private int _rowHeight = 20;
+    private int _offset;
+    private int _horizontal;
+    private float _charWidth = 7f;
+    private DiffLayoutResult? _measuredLayout;
+    private float _measuredFontSize;
+    private float _measuredWidth;
+    private (float X, float Y, float Width, float Height)? _showAnyway;
+    private readonly DiffSelection _selection = new();
+    private bool _allowLineSelection;
+    private bool _selecting;
+    private Func<bool> _shiftDown = IsShiftKeyDown;
+
+    public DiffView()
+    {
+        Focusable = true;
+    }
+
+    public event EventHandler<DiffHunkActionEventArgs>? HunkActionRequested;
+
+    public event EventHandler? ShowFullDiffRequested;
+
+    // Raised when SelectedLines changes, by the mouse, ClearSelection or a new Diff.
+    public event EventHandler? SelectionChanged;
+
+    // Replacing the diff scrolls back to the top and clears the selection.
+    public FileDiff? Diff
+    {
+        get => _diff;
+        set
+        {
+            _diff = value;
+            _offset = 0;
+            _horizontal = 0;
+            EndSelecting();
+            var cleared = _selection.Clear();
+            Rebuild();
+            if (cleared)
+                OnSelectionChanged();
+        }
+    }
+
+    // The selection is kept as line references, so it survives the switch; only the range anchor resets.
+    public DiffViewMode Mode
+    {
+        get => _mode;
+        set
+        {
+            if (_mode == value)
+                return;
+            _mode = value;
+            _selection.ResetAnchor();
+            Rebuild();
+        }
+    }
+
+    // Click, shift-click and drag select added and deleted lines. Turning it off clears the selection; hosts turn
+    // it off for diffs that only apply as a whole file.
+    public bool AllowLineSelection
+    {
+        get => _allowLineSelection;
+        set
+        {
+            _allowLineSelection = value;
+            if (!value)
+            {
+                EndSelecting();
+                ClearSelection();
+            }
+            Invalidate();
+        }
+    }
+
+    public IReadOnlySet<DiffLineRef> SelectedLines => _selection.Lines.ToHashSet();
+
+    public void ClearSelection()
+    {
+        if (_selection.Clear())
+            OnSelectionChanged();
+    }
+
+    public bool ShowHunkActions
+    {
+        get => _showHunkActions;
+        set
+        {
+            _showHunkActions = value;
+            _buttons.Clear();
+            Invalidate();
+        }
+    }
+
+    // Which buttons a hunk header shows when ShowHunkActions is on, right-aligned in list order.
+    public IReadOnlyList<DiffHunkAction> HunkActions
+    {
+        get => _hunkActions;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            _hunkActions = value;
+            _buttons.Clear();
+            Invalidate();
+        }
+    }
+
+    // Shown when Diff is null.
+    public string? EmptyText
+    {
+        get => _emptyText;
+        set
+        {
+            _emptyText = value;
+            Invalidate();
+        }
+    }
+
+    // Read on every paint, so a palette derived from the theme follows theme changes.
+    public Func<DiffViewColors>? Palette
+    {
+        get => _palette;
+        set
+        {
+            _palette = value;
+            Invalidate();
+        }
+    }
+
+    public int RowHeight
+    {
+        get => _rowHeight;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
+            _rowHeight = value;
+            // The button and Show-anyway targets were placed at the old row height; the next paint places them again.
+            _buttons.Clear();
+            _showAnyway = null;
+            RequestHostLayout();
+            Invalidate();
+        }
+    }
+
+    // The height that shows every row (or the placeholder) without scrolling; hosts size inline diffs from it.
+    public int ContentHeight =>
+        DiffLayout.PlaceholderFor(_diff) == DiffPlaceholder.None ? _layout.Rows.Count * _rowHeight : _rowHeight * 4;
+
+    internal IReadOnlyList<DiffRow> Rows => _layout.Rows;
+
+    internal int ScrollOffset => _offset;
+
+    internal int HorizontalOffset => _horizontal;
+
+    // Tests stand in for the keyboard: modifiers are not passed to mouse hooks (Win32UI digest 5.5).
+    internal Func<bool> ShiftDown
+    {
+        get => _shiftDown;
+        set => _shiftDown = value;
+    }
+
+    // The renderer's content box (border and padding inset) in control coordinates: the one rectangle that painting,
+    // hit testing and the scrollbar share, since mouse coordinates are relative to the control's outer edge.
+    private Rectangle ContentBounds
+    {
+        get
+        {
+            var border = CurrentBoxStyle.EffectiveBorderThickness;
+            var left = (int)MathF.Ceiling(border.Left);
+            var top = (int)MathF.Ceiling(border.Top);
+            var right = (int)MathF.Ceiling(border.Right);
+            var bottom = (int)MathF.Ceiling(border.Bottom);
+            return new Rectangle(
+                left + Padding.Left,
+                top + Padding.Top,
+                Math.Max(0, Width - left - right - Padding.Horizontal),
+                Math.Max(0, Height - top - bottom - Padding.Vertical)
+            );
+        }
+    }
+
+    private int ViewportHeight => ContentBounds.Height;
+
+    private bool Overflowing => DiffLayout.PlaceholderFor(_diff) == DiffPlaceholder.None && ContentHeight > ViewportHeight;
+
+    private int RowWidth => ContentBounds.Width - (Overflowing ? ScrollbarPainter.StripWidth : 0);
+
+    private Rectangle Track
+    {
+        get
+        {
+            var content = ContentBounds;
+            return Overflowing
+                ? new Rectangle(
+                    content.X + content.Width - ScrollbarPainter.StripWidth,
+                    content.Y,
+                    ScrollbarPainter.StripWidth,
+                    content.Height
+                )
+                : default;
+        }
+    }
+
+    public override Size MeasureOverride(Size available) =>
+        new(
+            HasExplicitWidth ? AuthoredWidth
+                : available.Width < int.MaxValue / 2 ? available.Width
+                : 600,
+            HasExplicitHeight ? AuthoredHeight
+                : available.Height < int.MaxValue / 2 ? available.Height
+                : InflateByBoxInsets(new Size(0, ContentHeight)).Height
+        );
+
+    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
+    {
+        var tokens = Tokens;
+        var state = ctx.SaveState();
+        ctx.SetClip(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height);
+        ctx.FillRectangle(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height, tokens.SurfaceBase);
+        _buttons.Clear();
+        _showAnyway = null;
+
+        var fontSize = tokens.FontSizeSmall;
+        _charWidth = ctx.MeasureText("0000000000", ThemeTokens.FontFamilyMono, fontSize, 0).Width / 10f;
+        var placeholder = DiffLayout.PlaceholderFor(_diff);
+        if (placeholder != DiffPlaceholder.None)
+        {
+            PaintPlaceholder(ctx, tokens, contentArea, placeholder);
+        }
+        else
+        {
+            _offset = DiffLayout.ClampOffset(_offset, ContentHeight, ViewportHeight);
+            MeasureWidestLine(ctx, fontSize);
+            _horizontal = Math.Clamp(_horizontal, 0, MaxHorizontalOffset());
+            var colors = _palette?.Invoke() ?? DefaultColors(tokens);
+            var columns = DiffLayout.Columns(_layout.NumberDigits, _charWidth, RowWidth);
+            var (first, last) = DiffLayout.VisibleRows(_offset, ViewportHeight, _rowHeight, _layout.Rows.Count);
+            for (var i = first; i <= last; i++)
+            {
+                var top = contentArea.Y + i * _rowHeight - _offset;
+                PaintRow(ctx, tokens, colors, columns, _layout.Rows[i], contentArea.X, top, fontSize);
+            }
+            if (_mode == DiffViewMode.SideBySide)
+            {
+                var x = contentArea.X + columns.Half;
+                ctx.DrawLine(x, contentArea.Y, x, contentArea.Y + contentArea.Height, tokens.BorderSubtle, 1f);
+            }
+            if (Overflowing)
+            {
+                _scrollbar.Paint(ctx, Track, _offset, ContentHeight, ViewportHeight, tokens);
+                if (_scrollbar.IsAnimating)
+                    Invalidate();
+            }
+        }
+
+        if (IsFocusVisible)
+            ctx.DrawRectangle(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height, tokens.BorderFocus, 1f);
+        ctx.RestoreState(state);
+    }
+
+    private static DiffViewColors DefaultColors(ThemeTokens tokens) =>
+        new(
+            ThemeTokens.SelectionFillFor(tokens.Success),
+            ThemeTokens.SelectionFillFor(tokens.Destructive),
+            tokens.Success.Base.WithAlpha(80),
+            tokens.Destructive.Base.WithAlpha(80),
+            ThemeTokens.SelectionFillFor(tokens.Info)
+        );
+
+    private void PaintRow(
+        IDrawingContext ctx,
+        ThemeTokens tokens,
+        DiffViewColors colors,
+        DiffColumns columns,
+        DiffRow row,
+        float left,
+        float top,
+        float fontSize
+    )
+    {
+        var width = RowWidth;
+        if (row.Kind == DiffRowKind.HunkHeader)
+        {
+            ctx.FillRectangle(left, top, width, _rowHeight, colors.HunkHeader);
+            ctx.DrawText(
+                row.Header,
+                ThemeTokens.FontFamilyMono,
+                fontSize,
+                0,
+                tokens.ForegroundMuted,
+                left + DiffLayout.TextPadding,
+                top,
+                width,
+                _rowHeight,
+                hAlign: 0,
+                vAlign: 1
+            );
+            if (_showHunkActions && _hunkActions.Count > 0)
+                PaintButtons(ctx, tokens, row.HunkIndex, left, left + width, top, fontSize);
+            return;
+        }
+
+        if (row.Kind == DiffRowKind.Line)
+        {
+            var cell = row.Left!;
+            PaintBackground(ctx, colors, cell, left, top, width);
+            PaintSelection(ctx, tokens, colors, row.HunkIndex, cell, left, top, width);
+            PaintNumber(ctx, tokens, cell.OldNumber, left, top, columns.Gutter, fontSize);
+            PaintNumber(ctx, tokens, cell.NewNumber, left + columns.Gutter, top, columns.Gutter, fontSize);
+            PaintText(ctx, tokens, colors, cell, left + columns.Gutter * 2f, left + width, top, fontSize);
+            return;
+        }
+
+        PaintSide(ctx, tokens, colors, columns, row, row.Left, isLeft: true, left, left + columns.Half, top, fontSize);
+        PaintSide(ctx, tokens, colors, columns, row, row.Right, isLeft: false, left + columns.Half, left + width, top, fontSize);
+    }
+
+    private void PaintSide(
+        IDrawingContext ctx,
+        ThemeTokens tokens,
+        DiffViewColors colors,
+        DiffColumns columns,
+        DiffRow row,
+        DiffCell? cell,
+        bool isLeft,
+        float left,
+        float right,
+        float top,
+        float fontSize
+    )
+    {
+        if (cell is null)
+        {
+            ctx.FillRectangle(left, top, right - left, _rowHeight, tokens.SurfaceSunken);
+            return;
+        }
+        PaintBackground(ctx, colors, cell, left, top, right - left);
+        PaintSelection(ctx, tokens, colors, row.HunkIndex, cell, left, top, right - left);
+        PaintNumber(ctx, tokens, isLeft ? cell.OldNumber : cell.NewNumber, left, top, columns.Gutter, fontSize);
+        PaintText(ctx, tokens, colors, cell, left + columns.Gutter, right, top, fontSize);
+    }
+
+    private void PaintBackground(IDrawingContext ctx, DiffViewColors colors, DiffCell cell, float left, float top, float width)
+    {
+        if (cell.Kind == DiffLineKind.Added)
+            ctx.FillRectangle(left, top, width, _rowHeight, colors.AddedLine);
+        else if (cell.Kind == DiffLineKind.Deleted)
+            ctx.FillRectangle(left, top, width, _rowHeight, colors.DeletedLine);
+    }
+
+    // A selected line keeps its added/deleted color under a tint, with a bar at its left edge.
+    private void PaintSelection(
+        IDrawingContext ctx,
+        ThemeTokens tokens,
+        DiffViewColors colors,
+        int hunk,
+        DiffCell cell,
+        float left,
+        float top,
+        float width
+    )
+    {
+        if (
+            cell.Kind is not (DiffLineKind.Added or DiffLineKind.Deleted)
+            || !_selection.Contains(new DiffLineRef(hunk, cell.Line))
+        )
+            return;
+        ctx.FillRectangle(left, top, width, _rowHeight, colors.Selection ?? tokens.SelectionFill);
+        ctx.FillRectangle(left, top, SelectionBarWidth, _rowHeight, tokens.Primary.Base);
+    }
+
+    private void PaintNumber(
+        IDrawingContext ctx,
+        ThemeTokens tokens,
+        int? number,
+        float left,
+        float top,
+        float gutter,
+        float fontSize
+    )
+    {
+        if (number is null)
+            return;
+        ctx.DrawText(
+            DiffLayout.Number(number),
+            ThemeTokens.FontFamilyMono,
+            fontSize,
+            0,
+            tokens.ForegroundSubtle,
+            left,
+            top,
+            gutter - DiffLayout.NumberPadding,
+            _rowHeight,
+            hAlign: 2,
+            vAlign: 1
+        );
+    }
+
+    // The marker column stays put; the text scrolls horizontally inside its own clip.
+    private void PaintText(
+        IDrawingContext ctx,
+        ThemeTokens tokens,
+        DiffViewColors colors,
+        DiffCell cell,
+        float markerLeft,
+        float right,
+        float top,
+        float fontSize
+    )
+    {
+        var marker = DiffLayout.Marker(cell.Kind);
+        if (marker.Length > 0)
+        {
+            var markerColor = cell.Kind == DiffLineKind.Added ? tokens.Success.Base : tokens.Destructive.Base;
+            ctx.DrawText(
+                marker,
+                ThemeTokens.FontFamilyMono,
+                fontSize,
+                0,
+                markerColor,
+                markerLeft,
+                top,
+                DiffLayout.MarkerWidth,
+                _rowHeight,
+                hAlign: 1,
+                vAlign: 1
+            );
+        }
+
+        var textLeft = markerLeft + DiffLayout.MarkerWidth + DiffLayout.TextPadding;
+        if (right <= textLeft)
+            return;
+        var state = ctx.SaveState();
+        ctx.SetClip(textLeft, top, right - textLeft, _rowHeight);
+        var x = textLeft - _horizontal;
+        if (!cell.Highlight.IsEmpty)
+        {
+            var word = cell.Kind == DiffLineKind.Added ? colors.AddedWord : colors.DeletedWord;
+            var span = cell.Highlight;
+            var start = TextWidth(ctx, cell.Text[..span.Start], fontSize);
+            var length = TextWidth(ctx, cell.Text.Substring(span.Start, span.Length), fontSize);
+            ctx.FillRectangle(x + start, top, length, _rowHeight, word);
+        }
+        var color = cell.Kind == DiffLineKind.NoNewlineMarker ? tokens.ForegroundMuted : tokens.Foreground;
+        ctx.DrawText(
+            cell.Text,
+            ThemeTokens.FontFamilyMono,
+            fontSize,
+            0,
+            color,
+            x,
+            top,
+            right - x,
+            _rowHeight,
+            hAlign: 0,
+            vAlign: 1
+        );
+        ctx.RestoreState(state);
+    }
+
+    private void PaintButtons(
+        IDrawingContext ctx,
+        ThemeTokens tokens,
+        int hunk,
+        float left,
+        float right,
+        float top,
+        float fontSize
+    )
+    {
+        var y = top + (_rowHeight - ButtonHeight) / 2f;
+        float Measure(string text) => ctx.MeasureText(text, tokens.FontFamily, fontSize, 0).Width;
+        var selected = DiffLayout.LabelLines(_hunkActions, right, left, Measure, _selection.CountInHunk(hunk));
+        foreach (var (action, x, width) in DiffLayout.ActionButtons(_hunkActions, right, Measure, selected, left))
+        {
+            var border = action == DiffHunkAction.Discard ? tokens.Destructive.Base : tokens.Border;
+#pragma warning disable DRUI020 // hunk-button corner radius is button-shape geometry at the fixed 16 px button height
+            ctx.FillRoundedRectWithBorder(x, y, width, ButtonHeight, 3f, tokens.SurfaceRaised, border, 1f);
+#pragma warning restore DRUI020
+            ctx.DrawText(
+                DiffLayout.ActionText(action, selected),
+                tokens.FontFamily,
+                fontSize,
+                0,
+                tokens.Foreground,
+                x,
+                y,
+                width,
+                ButtonHeight,
+                hAlign: 1,
+                vAlign: 1
+            );
+            _buttons.Add((hunk, action, x, y, width));
+        }
+    }
+
+    private void PaintPlaceholder(IDrawingContext ctx, ThemeTokens tokens, Rectangle area, DiffPlaceholder placeholder)
+    {
+        var fontSize = tokens.FontSizeSmall;
+        var message = placeholder switch
+        {
+            DiffPlaceholder.Empty => _emptyText ?? "",
+            DiffPlaceholder.Binary => "Binary file not shown.",
+            DiffPlaceholder.Truncated => "This diff is too large to show.",
+            _ => DiffLayout.NoContentText(_diff!),
+        };
+        var top = area.Y + _rowHeight;
+        ctx.DrawText(
+            message,
+            tokens.FontFamily,
+            fontSize,
+            0,
+            tokens.ForegroundMuted,
+            area.X,
+            top,
+            area.Width,
+            _rowHeight,
+            hAlign: 1,
+            vAlign: 1
+        );
+        if (placeholder != DiffPlaceholder.Truncated)
+            return;
+
+        const string label = "Show anyway";
+        var width = ctx.MeasureText(label, tokens.FontFamily, fontSize, 0).Width + DiffLayout.ActionPadding * 2f;
+        var x = area.X + (area.Width - width) / 2f;
+        var y = top + _rowHeight + 4f;
+#pragma warning disable DRUI020 // Show-anyway button corner radius is button-shape geometry at the fixed 20 px button height
+        ctx.FillRoundedRectWithBorder(x, y, width, ButtonHeight + 4f, 3f, tokens.SurfaceRaised, tokens.Border, 1f);
+#pragma warning restore DRUI020
+        ctx.DrawText(
+            label,
+            tokens.FontFamily,
+            fontSize,
+            0,
+            tokens.Foreground,
+            x,
+            y,
+            width,
+            ButtonHeight + 4f,
+            hAlign: 1,
+            vAlign: 1
+        );
+        _showAnyway = (x, y, width, ButtonHeight + 4f);
+    }
+
+    protected internal override void OnMouseDown(MouseButton button, int x, int y)
+    {
+        base.OnMouseDown(button, x, y);
+        if (button != MouseButton.Left)
+            return;
+        if (_showAnyway is { } show && Inside(x, y, show.X, show.Y, show.Width, show.Height))
+        {
+            ShowFullDiffRequested?.Invoke(this, EventArgs.Empty);
+            return;
+        }
+        foreach (var (hunk, action, bx, by, width) in _buttons)
+        {
+            if (Inside(x, y, bx, by, width, ButtonHeight))
+            {
+                HunkActionRequested?.Invoke(this, new DiffHunkActionEventArgs(hunk, action));
+                return;
+            }
+        }
+        if (_scrollbar.BeginDrag(Track, x, y, _offset, ContentHeight, ViewportHeight) is int offset)
+        {
+            ScrollTo(offset);
+            if (_scrollbar.IsDragging)
+                CaptureMouse();
+            return;
+        }
+        var content = ContentBounds;
+        if (_allowLineSelection && Inside(x, y, content.X, content.Y, content.Width, content.Height))
+            BeginSelecting(y - content.Y);
+    }
+
+    protected internal override void OnMouseMove(int x, int y)
+    {
+        base.OnMouseMove(x, y);
+        if (_selecting)
+        {
+            DragSelection(y - ContentBounds.Y);
+            return;
+        }
+        if (_scrollbar.IsDragging)
+        {
+            ScrollTo(_scrollbar.DragTo(Track, x, y, ContentHeight, ViewportHeight));
+            return;
+        }
+        if (Overflowing ? _scrollbar.UpdateHover(Track, x, y) : _scrollbar.ClearHover())
+            Invalidate();
+    }
+
+    protected internal override void OnMouseUp(MouseButton button, int x, int y)
+    {
+        base.OnMouseUp(button, x, y);
+        if (_selecting)
+        {
+            _selecting = false;
+            ReleaseMouseCapture();
+            return;
+        }
+        if (!_scrollbar.IsDragging)
+            return;
+        _scrollbar.EndDrag();
+        ReleaseMouseCapture();
+        Invalidate();
+    }
+
+    protected internal override void OnMouseCaptureLost()
+    {
+        base.OnMouseCaptureLost();
+        _selecting = false;
+        if (!_scrollbar.IsDragging)
+            return;
+        _scrollbar.EndDrag();
+        Invalidate();
+    }
+
+    protected internal override void OnMouseLeave()
+    {
+        base.OnMouseLeave();
+        if (_scrollbar.ClearHover())
+            Invalidate();
+    }
+
+    // The wheel scrolls three rows a notch; a horizontal wheel or Shift+wheel scrolls the text sideways.
+    protected internal override bool OnMouseWheel(in MouseWheelInput e)
+    {
+        if (e.Horizontal || (e.Modifiers & KeyModifiers.Shift) != 0)
+        {
+            var step = (int)MathF.Round(e.Delta / 120f * HorizontalStep);
+            return ScrollHorizontally(e.Horizontal ? _horizontal + step : _horizontal - step);
+        }
+        if (!Overflowing)
+            return false;
+        return ScrollTo(_offset - (int)MathF.Round(e.Delta / 120f * 3f * _rowHeight));
+    }
+
+    protected internal override bool OnKeyDown(int keyCode)
+    {
+        if (keyCode == VkEscape && _selection.Lines.Count > 0)
+        {
+            ClearSelection();
+            return true;
+        }
+        // A placeholder has nothing to scroll.
+        if (DiffLayout.PlaceholderFor(_diff) != DiffPlaceholder.None)
+            return base.OnKeyDown(keyCode);
+        var page = Math.Max(_rowHeight, ViewportHeight - _rowHeight);
+        int? target = keyCode switch
+        {
+            VkUp => _offset - _rowHeight,
+            VkDown => _offset + _rowHeight,
+            VkPrior => _offset - page,
+            VkNext => _offset + page,
+            VkHome => 0,
+            VkEnd => int.MaxValue / 2,
+            _ => null,
+        };
+        if (target is not { } offset)
+            return base.OnKeyDown(keyCode);
+        ScrollTo(offset);
+        return true;
+    }
+
+    protected internal override void OnGotFocus()
+    {
+        base.OnGotFocus();
+        Invalidate();
+    }
+
+    protected internal override void OnLostFocus()
+    {
+        base.OnLostFocus();
+        Invalidate();
+    }
+
+    internal void PaintForTest(IDrawingContext ctx) => OnPaintContent(ctx, ContentBounds);
+
+    internal void MouseDownForTest(MouseButton button, int x, int y) => OnMouseDown(button, x, y);
+
+    internal void MouseMoveForTest(int x, int y) => OnMouseMove(x, y);
+
+    internal void MouseUpForTest(MouseButton button, int x, int y) => OnMouseUp(button, x, y);
+
+    internal bool MouseWheelForTest(int delta, bool horizontal = false, KeyModifiers modifiers = KeyModifiers.None) =>
+        OnMouseWheel(new MouseWheelInput(delta, horizontal, modifiers, 0, 0));
+
+    internal bool KeyDownForTest(int keyCode) => OnKeyDown(keyCode);
+
+    private void Rebuild()
+    {
+        _layout =
+            _diff is not null && DiffLayout.PlaceholderFor(_diff) == DiffPlaceholder.None
+                ? DiffLayout.Build(_diff, _mode)
+                : new DiffLayoutResult([], 3, 0);
+        _offset = DiffLayout.ClampOffset(_offset, ContentHeight, ViewportHeight);
+        _buttons.Clear();
+        _showAnyway = null;
+        RequestHostLayout();
+        Invalidate();
+    }
+
+    private bool ScrollTo(int offset)
+    {
+        var clamped = DiffLayout.ClampOffset(offset, ContentHeight, ViewportHeight);
+        if (clamped == _offset)
+            return false;
+        _offset = clamped;
+        Invalidate();
+        return true;
+    }
+
+    // The widest line decides how far the text can scroll; side by side, each half has its own text column.
+    private int MaxHorizontalOffset()
+    {
+        var columns = DiffLayout.Columns(_layout.NumberDigits, _charWidth, RowWidth);
+        var textStart = columns.Gutter * (_mode == DiffViewMode.Unified ? 2f : 1f) + columns.Marker + DiffLayout.TextPadding;
+        var visible = (_mode == DiffViewMode.Unified ? RowWidth : columns.Half) - textStart;
+        var extent = ReferenceEquals(_measuredLayout, _layout) ? _measuredWidth : _layout.MaxTextLength * _charWidth;
+        return Math.Max(0, (int)MathF.Ceiling(extent - visible));
+    }
+
+    // Wide glyphs make a line longer than its character count says, so the scroll range comes from the measured
+    // width of the widest line, once per layout and font size.
+    private void MeasureWidestLine(IDrawingContext ctx, float fontSize)
+    {
+        if (ReferenceEquals(_measuredLayout, _layout) && _measuredFontSize == fontSize)
+            return;
+        _measuredLayout = _layout;
+        _measuredFontSize = fontSize;
+        _measuredWidth = TextWidth(ctx, _layout.WidestText, fontSize);
+    }
+
+    private static float TextWidth(IDrawingContext ctx, string text, float fontSize) =>
+        text.Length == 0 ? 0f : ctx.MeasureText(text, ThemeTokens.FontFamilyMono, fontSize, 0).Width;
+
+    private bool ScrollHorizontally(int offset)
+    {
+        var clamped = Math.Clamp(offset, 0, MaxHorizontalOffset());
+        if (clamped == _horizontal)
+            return false;
+        _horizontal = clamped;
+        Invalidate();
+        return true;
+    }
+
+    private static bool Inside(int x, int y, float left, float top, float width, float height) =>
+        x >= left && x < left + width && y >= top && y < top + height;
+
+    private void BeginSelecting(int y)
+    {
+        var row = DiffLayout.RowAt(y, _offset, _rowHeight, _layout.Rows.Count);
+        if (row < 0)
+            return;
+        var changed = _shiftDown() ? _selection.Extend(_layout.Rows, row) : _selection.Click(_layout.Rows, row);
+        _selecting = true;
+        CaptureMouse();
+        if (changed)
+            OnSelectionChanged();
+    }
+
+    // Dragging past the top or bottom edge scrolls a row at a time and keeps extending.
+    private void DragSelection(int y)
+    {
+        if (!_allowLineSelection)
+            return;
+        if (y < 0)
+            ScrollTo(_offset - _rowHeight);
+        else if (y >= ViewportHeight)
+            ScrollTo(_offset + _rowHeight);
+        var inside = Math.Clamp(y, 0, Math.Max(0, ViewportHeight - 1));
+        var row = DiffLayout.RowAt(inside, _offset, _rowHeight, _layout.Rows.Count);
+        if (row < 0)
+            row = _layout.Rows.Count - 1;
+        if (_selection.Extend(_layout.Rows, row))
+            OnSelectionChanged();
+    }
+
+    private void EndSelecting()
+    {
+        if (!_selecting)
+            return;
+        _selecting = false;
+        ReleaseMouseCapture();
+    }
+
+    private void OnSelectionChanged()
+    {
+        Invalidate();
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private static bool IsShiftKeyDown() => InputState.IsKeyDown(VkShift);
+}

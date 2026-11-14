@@ -1276,6 +1276,9 @@ public partial class CodeDisplay
         // Skip until a real layout exists; the first paint computes the viewport and re-checks.
         if (_lineHeight <= 0 || _charWidth <= 0 || _viewTextW <= 0 || _viewTextH <= 0)
             return;
+        // Layout runs on paint, so a resize since the last one leaves the view size stale until the next paint.
+        if (_layoutSize != (Width, Height))
+            UpdateLayout(LocalContentBox());
 
         int top = LineColToRow(_caretLine, _caretCol) * _lineHeight;
         if (top < _scrollY)
