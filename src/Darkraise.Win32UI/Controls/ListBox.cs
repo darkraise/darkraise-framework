@@ -175,12 +175,21 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
     /// </summary>
     public bool ActivateOnClick { get; set; }
 
-    /// <summary>Custom item height. 0 = use theme default (ControlHeight).</summary>
+    /// <summary>
+    /// Custom item height. 0 = use the theme default: <see cref="ThemeTokens.ListRowHeight"/> when
+    /// <see cref="UseListRowHeight"/> is set, else <see cref="ThemeTokens.ControlHeight"/>.
+    /// </summary>
     public int ItemHeight
     {
-        get => _itemHeight > 0 ? _itemHeight : Tokens.ControlHeight;
+        get =>
+            _itemHeight > 0 ? _itemHeight
+            : UseListRowHeight ? Tokens.ListRowHeight
+            : Tokens.ControlHeight;
         set => _itemHeight = value;
     }
+
+    /// <summary>Rows without an explicit <see cref="ItemHeight"/> follow the theme's list row height. Defaults to false.</summary>
+    public bool UseListRowHeight { get; set; }
 
     /// <summary>
     /// Custom item renderer. When set, replaces the default text rendering.

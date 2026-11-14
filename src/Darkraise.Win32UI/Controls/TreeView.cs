@@ -179,8 +179,19 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
 
     public int NodeHeight { get; set; }
 
-    /// <summary>The pixel height of one row: the explicit <see cref="NodeHeight"/>, else the theme control height.</summary>
-    private int ItemHeight => NodeHeight > 0 ? NodeHeight : Tokens.ControlHeight;
+    /// <summary>Rows without an explicit <see cref="NodeHeight"/> follow the theme's list row height. Defaults to false.</summary>
+    public bool UseListRowHeight { get; set; }
+
+    /// <summary>
+    /// The pixel height of one row: the explicit <see cref="NodeHeight"/>, else the theme's list row height when
+    /// <see cref="UseListRowHeight"/> is set, else the theme control height.
+    /// </summary>
+    private int ItemHeight =>
+        NodeHeight > 0 ? NodeHeight
+        : UseListRowHeight ? Tokens.ListRowHeight
+        : Tokens.ControlHeight;
+
+    internal int RowHeightForTest => ItemHeight;
 
     /// <summary>Draw vertical 1px guides at each ancestor depth, with the selected branch highlighted.</summary>
     public bool ShowIndentGuides { get; set; } = true;
