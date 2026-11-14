@@ -2,6 +2,7 @@ namespace Darkraise.Win32UI.Tests;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.Tabs;
+using Darkraise.Win32UI.Controls.Tabs.Input;
 using Darkraise.Win32UI.Controls.Tabs.Rendering;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -216,8 +217,15 @@ public class TabControlLayoutTests
     {
         var layout = Fill(10, TabOverflowMode.Menu);
 
-        Assert.All(layout.TabBounds, bounds => Assert.Equal(80, bounds.Width));
-        Assert.Equal(10 * 80 - 400, layout.OverflowAmount);
+        // The menu chevron paints over the strip's last 24 px: four tabs share the 376 px left of it, the
+        // other six start past the strip at the minimum width.
+        Assert.Equal([0, 94, 188, 282], layout.TabBounds.Take(4).Select(bounds => bounds.X));
+        Assert.All(layout.TabBounds.Take(4), bounds => Assert.Equal(94, bounds.Width));
+        Assert.Equal(400 - TabOverflowController.ChevronSize, layout.TabBounds[3].X + layout.TabBounds[3].Width);
+        Assert.Equal([400, 480, 560, 640, 720, 800], layout.TabBounds.Skip(4).Select(bounds => bounds.X));
+        Assert.All(layout.TabBounds.Skip(4), bounds => Assert.Equal(80, bounds.Width));
+        Assert.Equal([4, 5, 6, 7, 8, 9], TabOverflowController.GetHiddenTabIndices(layout.TabBounds, 0, 400));
+        Assert.Equal(6 * 80, layout.OverflowAmount);
     }
 
     [Theory]
