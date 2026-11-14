@@ -600,6 +600,9 @@ internal sealed partial class InputRouter
         _pointerWithin = entering;
     }
 
+    /// <summary>Whether the latest input was a key rather than a click: focus the app moves on its behalf shows its ring (§6).</summary>
+    internal bool LastInputWasKeyboard => _lastInputWasKeyboard;
+
     /// <summary>Returns <c>true</c> if some control in the focus chain consumed the key.</summary>
     public bool HandleKeyDown(int keyCode)
     {
@@ -1070,6 +1073,8 @@ internal sealed partial class InputRouter
 
     private Menu? _menuBarActive;
     private Control? _menuBarRestore;
+    // Menu mode a click entered rather than Alt/F10; true only while _menuBarActive is set.
+    private bool _menuBarByClick;
 
     private void EnterMenuBar(Menu menu)
     {
@@ -1079,19 +1084,57 @@ internal sealed partial class InputRouter
         SetFocus(menu, focusVisible: true);
     }
 
+    /// <summary>
+    /// A click is opening a dropdown of <paramref name="menu"/>. The click focuses the bar, so arrows can hop between
+    /// its titles, but only for as long as menu mode lasts: the control focused before the click is restored when the
+    /// menu is left, as after Alt/F10 (navigation.md MenuBar). A bar already in menu mode or already focused keeps
+    /// its state.
+    /// </summary>
+    internal void EnterMenuBarByClick(Menu menu)
+    {
+        if (_menuBarActive is not null || FocusedControl == menu)
+            return;
+        _menuBarActive = menu;
+        _menuBarRestore = FocusedControl;
+        _menuBarByClick = true;
+    }
+
+    /// <summary>
+    /// Focus left a bar a click put in menu mode (Tab or a click after Esc returned it the ring): menu mode ends where
+    /// focus went, so a later Alt enters the bar afresh instead of restoring a stale control.
+    /// </summary>
+    internal void LeaveMenuBarByClick(Menu menu)
+    {
+        if (!_menuBarByClick || _menuBarActive != menu)
+            return;
+        _menuBarActive = null;
+        _menuBarRestore = null;
+        _menuBarByClick = false;
+    }
+
+    /// <summary>A click on the menubar ran a command without opening a menu: focus stays where it was.</summary>
+    internal void KeepFocusOnClick()
+    {
+        if (_dispatchingMouseDown)
+            _focusRedirectedDuringMouseDown = true;
+    }
+
     /// <summary>Leave menubar keyboard focus and restore the control focused before entry. Invoked by the
     /// Alt/F10 toggle (<see cref="ToggleMenuBar"/>), by <see cref="Menu.OnKeyDown"/> on Esc while no
-    /// dropdown is open, and by the menu when a dropdown is dismissed any way other than Esc.</summary>
+    /// dropdown is open, and by the menu when a dropdown is dismissed any way other than Esc. Focus a
+    /// click took into the bar comes back with its ring only when a key ended menu mode (§6).</summary>
     internal void ExitMenuBar()
     {
         var menu = _menuBarActive;
+        bool byClick = _menuBarByClick;
         _menuBarActive = null;
+        _menuBarByClick = false;
         menu?.EndKeyboardFocus();
         var restore = _menuBarRestore;
         _menuBarRestore = null;
         SetFocus(
             restore is { Visible: true, Focusable: true } && restore.OwnerWindow == _window ? restore : null,
-            focusVisible: true
+            focusVisible: !byClick || _lastInputWasKeyboard
         );
     }
 
@@ -1177,6 +1220,11 @@ internal sealed partial class InputRouter
             control.IsFocused = true;
             control.IsFocusVisible = focusVisible;
             control.OnGotFocus();
+            // Keyboard focus may land on a control scrolled out of view; a click can only land on one in view.
+            if (focusVisible)
+                for (var ancestor = control.Parent; ancestor is not null; ancestor = ancestor.Parent)
+                    if (ancestor is ScrollViewer viewer)
+                        viewer.ScrollIntoView(control);
         }
     }
 

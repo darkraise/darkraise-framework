@@ -635,7 +635,23 @@ public partial class NodeGraph : ContainerControl
         && y + height >= -ViewportCullOverscan
         && y <= Height + ViewportCullOverscan;
 
-    protected override BoxStyle ComputeBoxStyle() => new() { Background = Tokens.SurfaceSunken, ClipChildren = true };
+    protected override BoxStyle ComputeBoxStyle() =>
+        new()
+        {
+            Background = Tokens.SurfaceSunken,
+            ClipChildren = true,
+            FocusRing = IsFocusVisible ? InsetFocusRing(Tokens) : null,
+        };
+
+    /// <summary>
+    /// The §6 ring drawn inside the canvas's edge: a canvas fills its pane, which clips anything outside it. The halo
+    /// abuts the 1px ring from within, offset by -InnerWidth as the outward recipe's offset abuts it from without.
+    /// </summary>
+    private static FocusRing InsetFocusRing(ThemeTokens tokens)
+    {
+        var ring = FocusRing.Default(tokens);
+        return new FocusRing(ring.Color, ring.Width, -ring.InnerWidth, ring.InnerColor, ring.InnerWidth);
+    }
 
     private bool _fitViewApplied;
 

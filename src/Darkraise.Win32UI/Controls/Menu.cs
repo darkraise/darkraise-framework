@@ -339,10 +339,20 @@ public class Menu : Control
         _keyboardIndex = -1;
         Invalidate();
 
+        var router = (OwnerWindow ?? FindOwnerWindow())?.InputRouter;
         if (_openPopup is not null && _openIndex == index)
+        {
             CloseDropdown();
+            // The dropdown's own dismissal path finds it already closed, so menu mode ends here.
+            if (router is { IsMenuBarActive: true })
+                router.ExitMenuBar();
+            return;
+        }
+        if (Items[index].Children.Count == 0)
+            router?.KeepFocusOnClick();
         else
-            OpenDropdown(index);
+            router?.EnterMenuBarByClick(this);
+        OpenDropdown(index);
     }
 
     private void OpenDropdown(int index, bool highlightFirst = false)
@@ -617,6 +627,7 @@ public class Menu : Control
     protected internal override void OnLostFocus()
     {
         base.OnLostFocus();
+        (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.LeaveMenuBarByClick(this);
         if (_keyboardIndex >= 0)
         {
             _keyboardIndex = -1;

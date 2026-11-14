@@ -50,6 +50,26 @@ public static class ThemedDialogs
     public static bool Confirm(string message, string? title = null) =>
         MessageDialog.IsYes(ShowMessage(ThemedMessage.Confirm, message, title));
 
+    /// <summary>A confirmation whose buttons name the action, such as Replace and Cancel. Returns true when the user
+    /// chooses <paramref name="confirmText"/>; Esc and the title-bar close answer false.</summary>
+    public static bool Confirm(string message, string? title, string confirmText, string cancelText = "Cancel") =>
+        DialogModalHost.Run(BuildConfirm(message, title, confirmText, cancelText), DialogModalHost.ActiveOwnerWindow())
+            == DialogResult.OK;
+
+    /// <summary>Shows a caller-built dialog as a blocking modal over the active window, as the built-in dialogs are
+    /// shown, and returns its result once it closes.</summary>
+    public static DialogResult ShowModal(WindowDialog dialog) => DialogModalHost.Run(dialog, DialogModalHost.ActiveOwnerWindow());
+
+    internal static WindowDialog BuildConfirm(string message, string? title, string confirmText, string cancelText) =>
+        new()
+        {
+            Title = title ?? "Confirm",
+            Message = message,
+            Buttons = DialogButtons.OKCancel,
+            ConfirmText = confirmText,
+            CancelText = cancelText,
+        };
+
     /// <summary>Prompt for a single line of text. Returns null if cancelled.</summary>
     public static string? Prompt(string message, string? title = null, string? defaultValue = null) =>
         InputDialog.Show(message, title ?? "Input", defaultValue);

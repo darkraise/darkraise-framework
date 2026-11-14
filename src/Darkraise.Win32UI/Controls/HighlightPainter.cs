@@ -21,7 +21,8 @@ internal static class HighlightPainter
         Rectangle area,
         Color textColor,
         Color matchColor,
-        float fontSize
+        float fontSize,
+        Color? matchFill = null
     )
     {
         if (string.IsNullOrEmpty(text))
@@ -49,7 +50,14 @@ internal static class HighlightPainter
                     float midY = area.Y + (area.Height - matchH) / 2f;
                     var tokens = ThemeManager.Current;
                     float pillRight = MathF.Min(right, x + matchW + 2);
-                    ctx.FillRoundedRect(x - 2, midY, pillRight - (x - 2), matchH, tokens.RadiusSm, tokens.HighlightFill);
+                    ctx.FillRoundedRect(
+                        x - 2,
+                        midY,
+                        pillRight - (x - 2),
+                        matchH,
+                        tokens.RadiusSm,
+                        matchFill ?? tokens.HighlightFill
+                    );
                 }
                 DrawRun(ctx, match, matchColor, x, area, fontSize);
                 x += matchW;
