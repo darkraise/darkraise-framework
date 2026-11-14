@@ -198,6 +198,25 @@ internal static class NavigationDemos
             )
         );
 
+        stack.Add(
+            Section(
+                "Flat strip: fill with a minimum, overflow menu, close glyph on the active or hovered tab",
+                """
+                var tabs = new TabControl
+                {
+                    Variant = TabVariant.Flat,
+                    Sizing = TabSizing.Fill,
+                    OverflowMode = TabOverflowMode.Menu,
+                    MinTabWidth = 96,
+                    CompactHeader = true,
+                    TabHeight = ThemeManager.Current.Cell,
+                    CloseGlyph = CloseGlyphVisibility.ActiveOrHovered,
+                };
+                """,
+                MakeFlatTabs()
+            )
+        );
+
         var contextTabs = MakePosVar(TabPosition.Top, TabVariant.Elevated);
         contextTabs.TabContextMenu = tab =>
         {
@@ -475,6 +494,49 @@ internal static class NavigationDemos
         tabs.AddTab(new TabItem("Overview", new Label { Text = "Overview content" }));
         tabs.AddTab(new TabItem("Details", new Label { Text = "Details content" }));
         tabs.AddTab(new TabItem("Activity", new Label { Text = "Activity content" }));
+        return tabs;
+    }
+
+    private static TabControl MakeFlatTabs()
+    {
+        var tabs = new TabControl
+        {
+            Width = 520,
+            Height = 120,
+            Variant = TabVariant.Flat,
+            Sizing = TabSizing.Fill,
+            OverflowMode = TabOverflowMode.Menu,
+            MinTabWidth = 96,
+            CompactHeader = true,
+            TabHeight = ThemeManager.Current.Cell,
+            CloseGlyph = CloseGlyphVisibility.ActiveOrHovered,
+        };
+        string[] names =
+        [
+            "darkraise",
+            "sourced",
+            "letta",
+            "n8n",
+            "notes",
+            "dotfiles",
+            "website",
+            "infra",
+            "mobile",
+            "tools",
+            "docs",
+            "sandbox",
+        ];
+        foreach (var name in names)
+        {
+            tabs.AddTab(
+                new TabItem
+                {
+                    Header = name,
+                    IsClosable = true,
+                    Content = new Label { Text = $"The {name} repository." },
+                }
+            );
+        }
         return tabs;
     }
 

@@ -228,4 +228,15 @@ public class AvatarTests
         Assert.Same(source, avatar.Source);
         Assert.Equal(Avatar.AvatarSize.Lg, avatar.Size);
     }
+
+    [Fact]
+    public void Shape_defaults_to_a_circle_and_square_uses_the_small_radius()
+    {
+        var circle = new Avatar { Initials = "AB" };
+        var square = new Avatar { Initials = "AB", Shape = AvatarShape.Square };
+
+        Assert.Equal(AvatarShape.Circle, circle.Shape);
+        Assert.Equal(new CornerRadius(ThemeTokens.RadiusPill), circle.CornerForTest);
+        Assert.Equal(new CornerRadius(ThemeManager.Current.RadiusSm), square.CornerForTest);
+    }
 }
