@@ -171,12 +171,17 @@ public static partial class GitLfs
     // Words that may stand before the command itself: a shell keyword ("then git lfs pre-push"), exec, or an
     // environment assignment such as GIT_TRACE=1. A quoted keyword or a quoted assignment is an ordinary word;
     // exec and time are prefixes either way: sh runs a quoted time as the time program, which runs the rest as its
-    // command.
+    // command. Options right after time (time -p) belong to time, not to the command it runs.
     private static List<Word> StripCommandPrefixes(List<Word> command)
     {
         var skip = 0;
         while (skip < command.Count && IsPrefix(command[skip]))
+        {
+            var afterTime = command[skip].Text == "time";
             skip++;
+            while (afterTime && skip < command.Count && command[skip].Text.StartsWith('-'))
+                skip++;
+        }
         return command.GetRange(skip, command.Count - skip);
     }
 
