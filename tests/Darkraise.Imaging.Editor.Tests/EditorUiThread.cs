@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Reflection;
 using System.Runtime.ExceptionServices;
 using Xunit.Sdk;
 using Xunit.v3;
@@ -211,7 +212,7 @@ public sealed class EditorUiContext : SynchronizationContext
             result = (state, [.. _faults]);
             abandoned = [.. _queue];
             _queue.Clear();
-            _droppedPosts += abandoned.Length;
+            _droppedPosts += abandoned.Count(item => item.Abandon is null);
             Monitor.Pulse(_gate);
         }
 
@@ -243,6 +244,7 @@ public sealed class EditorUiThread
     public EditorUiThread(string name, TimeSpan watchdog)
     {
         ArgumentNullException.ThrowIfNull(name);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(watchdog, TimeSpan.Zero);
         _name = name;
         _watchdog = watchdog;
     }
@@ -290,7 +292,8 @@ public sealed class EditorUiThread
         }
         catch (Exception ex)
         {
-            bodyError = ex;
+            // xUnit invokes a synchronous test method through reflection, which wraps what the method throws.
+            bodyError = ex is TargetInvocationException { InnerException: { } inner } ? inner : ex;
         }
 
         var faults = Context.Faults();

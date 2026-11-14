@@ -142,6 +142,57 @@ public sealed class EditorUiThreadTests
     }
 
     [Fact]
+    public async Task AReflectedBodysException_IsUnwrapped_AndReportedBeforeTheCallbacks()
+    {
+        var callback = new InvalidOperationException("callback");
+        var ui = new EditorUiThread("reflected", EditorUiThread.DefaultWatchdog);
+        var run = ui.RunAsync(() =>
+        {
+            ui.Context.Post(_ => throw callback, null);
+            return typeof(EditorUiThreadTests)
+                .GetMethod(
+                    nameof(ThrowFromABody),
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static
+                )!
+                .Invoke(null, null);
+        });
+
+        var aggregate = await Assert.ThrowsAsync<AggregateException>(() => run);
+        Assert.Equal(2, aggregate.InnerExceptions.Count);
+        Assert.Equal("reflected body", Assert.IsType<ArgumentException>(aggregate.InnerExceptions[0]).Message);
+        Assert.Same(callback, aggregate.InnerExceptions[1]);
+    }
+
+    private static object? ThrowFromABody() => throw new ArgumentException("reflected body");
+
+    [Fact]
+    public void ANonPositiveWatchdog_IsRejected()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new EditorUiThread("zero", TimeSpan.Zero));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new EditorUiThread("negative", TimeSpan.FromMilliseconds(-5)));
+    }
+
+    [Fact]
+    public async Task TheWatchdog_ReleasesASendQueuedBehindABlockedThread_WithoutCountingItAsADroppedPost()
+    {
+        var release = new ManualResetEventSlim();
+        var ui = new EditorUiThread("send-blocked", Short);
+        Task<Exception?>? sender = null;
+        var run = ui.RunAsync(() =>
+        {
+            sender = Task.Run(() => Record.Exception(() => ui.Context.Send(_ => { }, null)));
+            release.Wait(TimeSpan.FromSeconds(10));
+            return null;
+        });
+
+        await Assert.ThrowsAsync<EditorUiTimeoutException>(() => run);
+        var error = await sender!.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        release.Set();
+        Assert.IsType<InvalidOperationException>(error);
+        Assert.Equal(0, ui.Context.DroppedPosts);
+    }
+
+    [Fact]
     public void TheTimeout_IsReportedToXunitAsATimeout() =>
         Assert.IsAssignableFrom<ITestTimeoutException>(new EditorUiTimeoutException("x", "idle", TimeSpan.FromSeconds(1)));
 }
