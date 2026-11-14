@@ -23,11 +23,12 @@ public sealed partial class CommitGraph : Control
     private int _pendingReveal = -1;
     private bool _arranged;
     private (int X, int Y)? _pointer;
-    private float _rowHeight = 22f;
+    private float? _rowHeight;
     private float _laneWidth = 14f;
     private float _authorColumnWidth = 130f;
     private float _shaColumnWidth = 74f;
     private float _dateColumnWidth = 120f;
+    private bool _measureColumns;
     private Func<int, Color>? _laneColor;
 
     public CommitGraph()
@@ -81,10 +82,18 @@ public sealed partial class CommitGraph : Control
         }
     }
 
+    // Follows the theme's ListRowHeight until a value is set.
     public float RowHeight
     {
-        get => _rowHeight;
-        set => SetMetric(ref _rowHeight, value);
+        get => _rowHeight ?? Tokens.ListRowHeight;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
+            if (_rowHeight == value)
+                return;
+            _rowHeight = value;
+            Invalidate();
+        }
     }
 
     public float LaneWidth
@@ -111,6 +120,20 @@ public sealed partial class CommitGraph : Control
         set => SetMetric(ref _dateColumnWidth, value);
     }
 
+    // Widens the author, SHA and date columns to fixed sample texts in the current font, never below the set
+    // widths. Samples rather than each row's own text, so the columns do not move while scrolling.
+    public bool MeasureColumns
+    {
+        get => _measureColumns;
+        set
+        {
+            if (_measureColumns == value)
+                return;
+            _measureColumns = value;
+            Invalidate();
+        }
+    }
+
     // Maps a GraphRow or RefBadge color to a paint color; null uses the theme's chart palette. Author-avatar colors are
     // non-negative and unbounded (up to int.MaxValue), so a hook wraps them by its own palette.
     public Func<int, Color>? LaneColor
@@ -129,9 +152,13 @@ public sealed partial class CommitGraph : Control
     // Padding, and hit testing, the viewport and the scrollbar use the same box.
     private Rectangle Content => LocalContentBox();
 
+    private float BadgeHeight => BadgeHeightFor(RowHeight);
+
+    private float AvatarSize => AvatarSizeFor(RowHeight);
+
     private int ViewportHeight => Content.Height;
 
-    private int ContentHeight => CommitGraphGeometry.ContentHeight(_rows.Count, _rowHeight);
+    private int ContentHeight => CommitGraphGeometry.ContentHeight(_rows.Count, RowHeight);
 
     private bool Overflowing => ContentHeight > ViewportHeight;
 
@@ -174,7 +201,7 @@ public sealed partial class CommitGraph : Control
             return;
         }
         _pendingReveal = -1;
-        ScrollTo(RevealOffset(index, _offset, ViewportHeight, _rowHeight));
+        ScrollTo(RevealOffset(index, _offset, ViewportHeight, RowHeight));
     }
 
     public override void ArrangeOverride(Rectangle bounds)
@@ -206,10 +233,11 @@ public sealed partial class CommitGraph : Control
 
         _offset = ClampOffset(_offset, ContentHeight, ViewportHeight);
         var rowWidth = contentArea.Width - (Overflowing ? ScrollbarPainter.StripWidth : 0);
-        var columns = Columns(rowWidth, _authorColumnWidth, _shaColumnWidth, _dateColumnWidth);
-        var (first, last) = VisibleRows(_offset, ViewportHeight, _rowHeight, _rows.Count);
+        var (authorWidth, shaWidth, dateWidth) = ColumnWidths(ctx, tokens);
+        var columns = Columns(rowWidth, authorWidth, shaWidth, dateWidth);
+        var (first, last) = VisibleRows(_offset, ViewportHeight, RowHeight, _rows.Count);
         for (var i = first; i <= last; i++)
-            PaintRow(ctx, tokens, i, contentArea.X, contentArea.Y + i * _rowHeight - _offset, rowWidth, columns);
+            PaintRow(ctx, tokens, i, contentArea.X, contentArea.Y + i * RowHeight - _offset, rowWidth, columns);
         PaintDropHighlight(ctx, contentArea.X, contentArea.Y, rowWidth, first, last);
 
         if (Overflowing)
@@ -225,6 +253,19 @@ public sealed partial class CommitGraph : Control
         CloseBadgeTooltipIfBadgeGone();
     }
 
+    private (float Author, float Sha, float Date) ColumnWidths(IDrawingContext ctx, ThemeTokens tokens)
+    {
+        if (!_measureColumns)
+            return (_authorColumnWidth, _shaColumnWidth, _dateColumnWidth);
+        var size = tokens.FontSizeSmall;
+        var author =
+            AvatarSize + AvatarTextGap + ThemeRenderer.MeasureText(ctx, "Margaret Hamilton", size, tokens.FontWeightNormal).Width;
+        var sha = ctx.MeasureText("00000000", ThemeTokens.FontFamilyMono, size, 0).Width;
+        var sampleDate = FormatDate(new DateTimeOffset(2026, 12, 28, 23, 58, 0, TimeSpan.Zero), TimeZoneInfo.Utc);
+        var date = ThemeRenderer.MeasureText(ctx, sampleDate, size, tokens.FontWeightNormal).Width;
+        return (MathF.Max(_authorColumnWidth, author), MathF.Max(_shaColumnWidth, sha), MathF.Max(_dateColumnWidth, date));
+    }
+
     private void PaintRow(
         IDrawingContext ctx,
         ThemeTokens tokens,
@@ -238,11 +279,11 @@ public sealed partial class CommitGraph : Control
         var row = _rows[index];
         var background = tokens.SurfaceBase;
         if (index == _selected)
-            ctx.FillRectangle(left, top, width, _rowHeight, tokens.SelectionFill);
+            ctx.FillRectangle(left, top, width, RowHeight, tokens.SelectionFill);
         else if (index == _hovered)
-            ctx.FillRectangle(left, top, width, _rowHeight, tokens.SubtleHoverFill);
+            ctx.FillRectangle(left, top, width, RowHeight, tokens.SubtleHoverFill);
 
-        foreach (var segment in Segments(row.Graph, top, _rowHeight, _laneWidth))
+        foreach (var segment in Segments(row.Graph, top, RowHeight, _laneWidth))
             PaintSegment(ctx, segment, left);
         PaintDot(ctx, tokens, row, left, top, background, index);
 
@@ -272,7 +313,7 @@ public sealed partial class CommitGraph : Control
         PaintSubject(ctx, tokens, row, SubjectLeft(placements, textLeft), subjectRight, top, fontSize);
 
         if (left + columns.AuthorX >= textLeft)
-            PaintAuthor(ctx, tokens, row, left + columns.AuthorX, top, fontSize);
+            PaintAuthor(ctx, tokens, row, left + columns.AuthorX, columns.ShaX - columns.AuthorX, top, fontSize);
         if (left + columns.ShaX >= textLeft)
         {
             ctx.DrawText(
@@ -283,8 +324,8 @@ public sealed partial class CommitGraph : Control
                 tokens.ForegroundMuted,
                 left + columns.ShaX,
                 top,
-                _shaColumnWidth,
-                _rowHeight,
+                columns.DateX - columns.ShaX,
+                RowHeight,
                 hAlign: 0,
                 vAlign: 1,
                 trim: true
@@ -298,8 +339,8 @@ public sealed partial class CommitGraph : Control
                 tokens.ForegroundMuted,
                 left + columns.DateX,
                 top,
-                _dateColumnWidth,
-                _rowHeight,
+                columns.DateRight - columns.DateX,
+                RowHeight,
                 fontSize,
                 tokens.FontWeightNormal,
                 hAlign: 2,
@@ -340,7 +381,7 @@ public sealed partial class CommitGraph : Control
     {
         var color = ColorFor(row.Graph.Color);
         var x = left + LaneX(row.Graph.Lane, _laneWidth) - DotRadius;
-        var y = top + _rowHeight / 2f - DotRadius;
+        var y = top + RowHeight / 2f - DotRadius;
         var size = DotRadius * 2f;
         if (!IsMerge(row.Graph))
         {
@@ -362,7 +403,7 @@ public sealed partial class CommitGraph : Control
     {
         var badge = placement.Badge;
         var color = ColorFor(badge.Color);
-        var y = top + (_rowHeight - BadgeHeight) / 2f;
+        var y = top + (RowHeight - BadgeHeight) / 2f;
         var fill = badge.Kind switch
         {
             RefBadgeKind.CurrentBranch or RefBadgeKind.Head => color.WithAlpha(56),
@@ -428,7 +469,7 @@ public sealed partial class CommitGraph : Control
                 x,
                 top,
                 Math.Min(prefixWidth + 1f, right - x),
-                _rowHeight,
+                RowHeight,
                 fontSize,
                 tokens.FontWeightBold,
                 vAlign: 1,
@@ -446,7 +487,7 @@ public sealed partial class CommitGraph : Control
                 x,
                 top,
                 right - x,
-                _rowHeight,
+                RowHeight,
                 fontSize,
                 weight,
                 vAlign: 1,
@@ -455,10 +496,18 @@ public sealed partial class CommitGraph : Control
         }
     }
 
-    private void PaintAuthor(IDrawingContext ctx, ThemeTokens tokens, CommitGraphRow row, float x, float top, float fontSize)
+    private void PaintAuthor(
+        IDrawingContext ctx,
+        ThemeTokens tokens,
+        CommitGraphRow row,
+        float x,
+        float width,
+        float top,
+        float fontSize
+    )
     {
         var author = row.Author;
-        var y = top + (_rowHeight - AvatarSize) / 2f;
+        var y = top + (RowHeight - AvatarSize) / 2f;
         if (!PaintAvatar(ctx, row, x, y))
         {
             ctx.FillRoundedRect(x, y, AvatarSize, AvatarSize, AvatarRadius, ColorFor(AuthorColor(author)));
@@ -476,15 +525,15 @@ public sealed partial class CommitGraph : Control
                 vAlign: 1
             );
         }
-        var nameX = x + AvatarSize + 6f;
+        var nameX = x + AvatarSize + AvatarTextGap;
         ThemeRenderer.DrawText(
             ctx,
             author,
             tokens.Foreground,
             nameX,
             top,
-            Math.Max(0f, x + _authorColumnWidth - nameX - ColumnGap),
-            _rowHeight,
+            Math.Max(0f, x + width - nameX - ColumnGap),
+            RowHeight,
             fontSize,
             tokens.FontWeightNormal,
             vAlign: 1,
@@ -602,7 +651,7 @@ public sealed partial class CommitGraph : Control
     {
         if (e.Horizontal || !Overflowing)
             return false;
-        return ScrollTo(_offset - (int)MathF.Round(e.Delta / 120f * 3f * _rowHeight));
+        return ScrollTo(_offset - (int)MathF.Round(e.Delta / 120f * 3f * RowHeight));
     }
 
     protected internal override bool OnKeyDown(int keyCode)
@@ -619,7 +668,7 @@ public sealed partial class CommitGraph : Control
             return true;
         }
 
-        var target = NavigationTarget(keyCode, _selected, _rows.Count, PageRows(ViewportHeight, _rowHeight));
+        var target = NavigationTarget(keyCode, _selected, _rows.Count, PageRows(ViewportHeight, RowHeight));
         if (target == int.MinValue)
             return base.OnKeyDown(keyCode);
         // Setting the selection it already has reveals nothing, and the row may have been scrolled out of view.
@@ -665,7 +714,7 @@ public sealed partial class CommitGraph : Control
         var content = Content;
         if (x < content.X || x >= content.Right || y < content.Y || y >= content.Bottom)
             return -1;
-        return RowAt(y - content.Y, _offset, _rowHeight, _rows.Count);
+        return RowAt(y - content.Y, _offset, RowHeight, _rows.Count);
     }
 
     private bool ScrollTo(int offset)

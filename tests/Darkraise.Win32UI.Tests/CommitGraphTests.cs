@@ -438,4 +438,26 @@ public sealed class CommitGraphTests
 
         Assert.Contains(recorder.Rectangles, r => r.Y == 30f && r.H == 30f && r.Color == ThemeManager.Current.SelectionFill);
     }
+
+    [Fact]
+    public void RowHeight_follows_ListRowHeight_until_it_is_set()
+    {
+        ThemeManager.Initialize(preset: ThemePreset.Flat, density: Density.Compact);
+        try
+        {
+            var graph = new CommitGraph { Rows = Enumerable.Range(0, 3).Select(Row).ToArray() };
+            Assert.Equal(25f, graph.RowHeight);
+
+            ThemeManager.SetDensity(Density.Comfortable);
+            Assert.Equal(29f, graph.RowHeight);
+
+            graph.RowHeight = 30f;
+            ThemeManager.SetDensity(Density.Compact);
+            Assert.Equal(30f, graph.RowHeight);
+        }
+        finally
+        {
+            ThemeManager.Initialize();
+        }
+    }
 }

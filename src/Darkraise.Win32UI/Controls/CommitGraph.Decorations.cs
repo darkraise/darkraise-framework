@@ -117,7 +117,7 @@ public sealed partial class CommitGraph
         if (x < textLeft)
             return right;
 
-        var y = top + (_rowHeight - BadgeHeight) / 2f;
+        var y = top + (RowHeight - BadgeHeight) / 2f;
         ctx.FillRoundedRectWithBorder(x, y, width, BadgeHeight, BadgeRadius, badge.Color.WithAlpha(28), badge.Color, 1f);
         ThemeRenderer.DrawText(
             ctx,
@@ -157,7 +157,7 @@ public sealed partial class CommitGraph
         if (row < 0 || !_trailingBadges.TryGetValue(row, out var bounds) || string.IsNullOrEmpty(bounds.ToolTip))
             return -1;
         var content = Content;
-        var top = content.Y + row * _rowHeight - _offset + (_rowHeight - BadgeHeight) / 2f;
+        var top = content.Y + row * RowHeight - _offset + (RowHeight - BadgeHeight) / 2f;
         var left = content.X + bounds.X;
         var inside = y >= top && y < top + BadgeHeight && x >= left && x < left + bounds.Width;
         return inside ? row : -1;
@@ -182,7 +182,7 @@ public sealed partial class CommitGraph
         var content = Content;
         _badgeTooltip.AnchorRect = new Rectangle(
             (int)(content.X + bounds.X),
-            (int)(content.Y + target * _rowHeight - _offset + (_rowHeight - BadgeHeight) / 2f),
+            (int)(content.Y + target * RowHeight - _offset + (RowHeight - BadgeHeight) / 2f),
             (int)MathF.Ceiling(bounds.Width),
             (int)BadgeHeight
         );

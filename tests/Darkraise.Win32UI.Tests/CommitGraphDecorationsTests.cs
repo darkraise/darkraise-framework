@@ -312,4 +312,64 @@ public sealed class CommitGraphDecorationsTests
         Assert.Equal(0, graph.TrailingBadgeRowAt(0, x, y));
         Assert.Equal(-1, graph.TrailingBadgeRowAt(0, x, y - 10f));
     }
+
+    [Fact]
+    public void Rows_badges_and_avatars_scale_with_ListRowHeight()
+    {
+        ThemeManager.Initialize(preset: ThemePreset.Flat, density: Density.Compact);
+        try
+        {
+            var rows = Enumerable.Range(0, 3).Select(Row).ToArray();
+            rows[1] = rows[1] with { Refs = [new RefBadge("main", RefBadgeKind.LocalBranch, 0)] };
+            var graph = new CommitGraph { Rows = rows, SelectedIndex = 1 };
+            graph.ArrangeOverride(new Rectangle(0, 0, 800, 220));
+            var ctx = new RecordingDrawingContext();
+
+            graph.PaintForTest(ctx);
+
+            var t = ThemeManager.Current;
+            Assert.Contains(ctx.Rects, r => r.Op == "FillRectangle" && r.Y == 25f && r.H == 25f && r.Color == t.SelectionFill);
+            var badge = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRectWithBorder" && r.Y >= 25f && r.Y < 50f);
+            Assert.Equal(19f, badge.H, 0.01);
+            Assert.Equal(28f, badge.Y, 0.01);
+            var avatar = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Y >= 25f && r.Y < 50f);
+            Assert.Equal(17f, avatar.W, 0.01);
+            Assert.Equal(17f, avatar.H, 0.01);
+        }
+        finally
+        {
+            ThemeManager.Initialize();
+        }
+    }
+
+    [Fact]
+    public void MeasureColumns_widens_the_columns_to_their_text()
+    {
+        ThemeManager.Initialize(preset: ThemePreset.Flat, density: Density.Compact);
+        try
+        {
+            // RecordingDrawingContext measures 0.6 em per character; the columns paint at FontSizeSmall (13 px).
+            var em = ThemeManager.Current.FontSizeSmall * 0.6f;
+            float author = MathF.Max(130f, 17f + 6f + "Margaret Hamilton".Length * em);
+            float sha = MathF.Max(74f, 8 * em);
+            float date = MathF.Max(120f, "28 Dec 2026 23:58".Length * em);
+
+            Assert.Equal(800f - 10f - date - sha - author - 10f, SubjectEnd(measure: true), 0.5);
+            Assert.Equal(800f - 10f - 120f - 74f - 130f - 10f, SubjectEnd(measure: false), 0.5);
+        }
+        finally
+        {
+            ThemeManager.Initialize();
+        }
+
+        static float SubjectEnd(bool measure)
+        {
+            var graph = new CommitGraph { Rows = [Row(0)], MeasureColumns = measure };
+            graph.ArrangeOverride(new Rectangle(0, 0, 800, 220));
+            var ctx = new RecordingDrawingContext();
+            graph.PaintForTest(ctx);
+            var subject = Assert.Single(ctx.Texts, text => text.Text == "plain subject 0");
+            return subject.X + subject.W;
+        }
+    }
 }
