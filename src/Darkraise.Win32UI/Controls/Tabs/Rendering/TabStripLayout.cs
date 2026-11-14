@@ -287,9 +287,26 @@ public static class TabStripLayout
         // only a horizontal strip takes it; Scroll keeps today's unbounded shrink.
         if (!isVertical && overflow == TabOverflowMode.Menu && minTabWidth > 0 && available / tabs.Count < minTabWidth)
         {
-            for (int i = 0; i < tabs.Count; i++)
-                bounds[i] = new Rectangle(stripBounds.X + i * minTabWidth, stripBounds.Y, minTabWidth, stripBounds.Height);
-            int total = tabs.Count * minTabWidth;
+            // The menu chevron paints over the strip's trailing edge instead of taking layout space, so the tabs
+            // that show share the room left of it and the rest start past the strip, where none of them is drawn
+            // under the chevron. Fill never scrolls, so the overflowed tabs never slide back into view.
+            int room = Math.Max(0, available - Input.TabOverflowController.ChevronSize);
+            int shown = Math.Max(1, room / minTabWidth);
+            int x = stripBounds.X;
+            for (int i = 0; i < shown; i++)
+            {
+                int width = room / shown + (i < room % shown ? 1 : 0);
+                bounds[i] = new Rectangle(x, stripBounds.Y, width, stripBounds.Height);
+                x += width;
+            }
+            for (int i = shown; i < tabs.Count; i++)
+                bounds[i] = new Rectangle(
+                    stripBounds.X + available + (i - shown) * minTabWidth,
+                    stripBounds.Y,
+                    minTabWidth,
+                    stripBounds.Height
+                );
+            int total = available + (tabs.Count - shown) * minTabWidth;
             return new TabStripLayoutResult
             {
                 TabBounds = bounds,
