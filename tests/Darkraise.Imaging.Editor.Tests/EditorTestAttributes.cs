@@ -212,7 +212,8 @@ internal static class EditorTestCases
             )
         );
 
-    // Mirrors XunitRunnerHelper.RunXunitTestCase, whose test-case runner cannot be replaced.
+    // Mirrors xUnit 4.0.2's XunitRunnerHelper.RunXunitTestCase, whose test-case runner cannot be replaced;
+    // recheck it against the new source on every xUnit upgrade.
     public static async ValueTask<RunSummary> Run(
         IXunitTestCase testCase,
         ExplicitOption explicitOption,
