@@ -4,17 +4,20 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 
 /// <summary>
-/// Tolerant string converter for persisted <see cref="ThemePreset"/> values. Default is the only
-/// preset; removed legacy names ("Fluent", "Glass", "SciFi") and any unrecognised value degrade to it,
-/// so an upgraded app never fails to load a saved theme over a preset that no longer exists.
+/// Tolerant string converter for persisted <see cref="ThemePreset"/> values. "Flat" (any case) loads
+/// <see cref="ThemePreset.Flat"/>; removed legacy names ("Fluent", "Glass", "SciFi") and any unrecognised
+/// value degrade to <see cref="ThemePreset.Default"/>, so an upgraded app never fails to load a saved theme
+/// over a preset that no longer exists.
 /// Reflection-free (NativeAOT-safe).
 /// </summary>
 public sealed class ThemePresetJsonConverter : JsonConverter<ThemePreset>
 {
     public override ThemePreset Read(ref Utf8JsonReader reader, System.Type typeToConvert, JsonSerializerOptions options)
     {
-        _ = reader.GetString(); // consume the token; every value maps to the only preset
-        return ThemePreset.Default;
+        var saved = reader.GetString();
+        return string.Equals(saved, nameof(ThemePreset.Flat), StringComparison.OrdinalIgnoreCase)
+            ? ThemePreset.Flat
+            : ThemePreset.Default;
     }
 
     public override void Write(Utf8JsonWriter writer, ThemePreset value, JsonSerializerOptions options) =>

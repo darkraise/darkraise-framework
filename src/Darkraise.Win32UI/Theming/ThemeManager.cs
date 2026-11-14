@@ -24,7 +24,7 @@ public static class ThemeManager
     public static AccentPreset Accent { get; private set; }
     public static SurfacePalette Surface { get; private set; }
 
-    /// <summary>Active visual preset (currently only Default).</summary>
+    /// <summary>Active visual preset (Default or Flat).</summary>
     public static ThemePreset Preset { get; private set; } = ThemePreset.Default;
 
     /// <summary>Active UI density — scales spacing, control heights, paddings and font sizes.</summary>
@@ -498,6 +498,7 @@ public static class ThemeManager
             ControlHeight = metrics.Cell,
             ControlHeightSm = metrics.CellSm,
             ControlHeightLg = metrics.CellLg,
+            ListRowHeight = 22,
         };
 
         if (def.PostProcess is { } postProcess)

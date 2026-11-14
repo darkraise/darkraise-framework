@@ -304,4 +304,8 @@ public record ThemeTokens
     public int ControlHeight { get; init; }
     public int ControlHeightSm { get; init; }
     public int ControlHeightLg { get; init; }
+
+    /// <summary>Height of one row in a dense list (a commit list, a file list): 22 under Default at every
+    /// density, the cell less three under Flat.</summary>
+    public int ListRowHeight { get; init; }
 }
