@@ -1035,6 +1035,9 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     {
         _document.Changed -= OnDocumentChanged;
         CancelAsyncCompletion();
+        CancelAsyncHover();
+        CancelAsyncSignature();
+        CancelAsyncDefinition();
         CancelPendingPrefix(); // also the arbiter subscription an armed prefix holds
         // Make BlinkTick a no-op for any callback already queued (via BeginInvoke) before disposal: its
         // gate checks _caretBlink first, so clearing it here is reliable even though IsFocused may not be
