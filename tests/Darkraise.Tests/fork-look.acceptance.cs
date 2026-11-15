@@ -97,6 +97,13 @@ public sealed class ForkLookAcceptanceTests : IDisposable
         return null;
     }
 
+    // The range is pinned because sourced/main moves and is shared by later plans and by the base master, so a
+    // ref-relative diff would fail on their test edits. PlanTip is the plan's last framework commit before this file's
+    // pin; a framework commit added after it means re-taking PlanTip from the new tip's parent in a commit that touches
+    // nothing else under tests/.
+    private const string PlanBase = "0e669524c275c8921b84ef074b7e742493854555";
+    private const string PlanTip = "0a417d749120d3af5e620b91504dea4caf654a1b";
+
     private static (int ExitCode, string Output) RunGit(string root, params string[] arguments)
     {
         var info = new ProcessStartInfo("git")
@@ -118,10 +125,14 @@ public sealed class ForkLookAcceptanceTests : IDisposable
     public void A3_existing_tests_lose_assertions_only_in_the_preset_tests_and_the_git_log_format_tests()
     {
         var root = RepositoryRoot();
-        if (root is null || RunGit(root, "rev-parse", "--verify", "--quiet", "sourced/main").ExitCode != 0)
+        if (
+            root is null
+            || RunGit(root, "rev-parse", "--verify", "--quiet", PlanBase + "^{commit}").ExitCode != 0
+            || RunGit(root, "rev-parse", "--verify", "--quiet", PlanTip + "^{commit}").ExitCode != 0
+        )
             return;
 
-        var (code, diff) = RunGit(root, "diff", "-U0", "--diff-filter=M", "sourced/main", "HEAD", "--", "tests");
+        var (code, diff) = RunGit(root, "diff", "-U0", "--diff-filter=M", PlanBase, PlanTip, "--", "tests");
 
         Assert.Equal(0, code);
         string? file = null;
