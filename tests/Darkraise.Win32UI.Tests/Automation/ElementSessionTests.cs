@@ -12,11 +12,17 @@ public sealed class ElementSessionTests
         public ManualResetEventSlim? Hang { get; set; }
         public Exception? Failure { get; set; }
         public IReadOnlyList<ElementInfo> Children { get; set; } = [];
-        public IReadOnlyList<ElementInfo> Branch { get; set; } = [];
+        public IReadOnlyList<ElementInfo>? Branch { get; set; } = [];
         public IReadOnlyList<ElementInfo> Found { get; set; } = [];
         public ElementInfo? Described { get; set; }
         public int LastLimit { get; private set; }
         public ConcurrentBag<int> Threads { get; } = new();
+        public int ChildCount { get; set; }
+
+        // Touched only on the session's owning thread; read by the test after an awaited call.
+        public HashSet<long> Held { get; } = [];
+        public List<long> Released { get; } = [];
+        long _lastChildId = 1_000_000;
 
         void Enter()
         {
@@ -38,10 +44,19 @@ public sealed class ElementSessionTests
         public IReadOnlyList<ElementInfo> ChildrenOf(ElementHandle handle)
         {
             Enter();
-            return Children;
+            if (ChildCount == 0)
+                return Children;
+            var children = new List<ElementInfo>(ChildCount);
+            for (var i = 0; i < ChildCount; i++)
+            {
+                var id = ++_lastChildId;
+                Held.Add(id);
+                children.Add(Named($"child{i}") with { Handle = new ElementHandle(id, 0) });
+            }
+            return children;
         }
 
-        public IReadOnlyList<ElementInfo> BranchTo(ElementHandle handle)
+        public IReadOnlyList<ElementInfo>? BranchTo(ElementHandle handle)
         {
             Enter();
             return Branch;
@@ -58,6 +73,12 @@ public sealed class ElementSessionTests
             Enter();
             LastLimit = limit;
             return Found;
+        }
+
+        public void Release(long id)
+        {
+            Released.Add(id);
+            Held.Remove(id);
         }
 
         public void ReleaseAll() { }
@@ -200,5 +221,62 @@ public sealed class ElementSessionTests
         release.Set();
 
         Assert.Equal(ElementLookupStatus.TimedOut, result.Status);
+    }
+
+    [Fact]
+    public async Task ReplacedSubscriberThatThrows_DoesNotStopLaterSubscribers()
+    {
+        using var release = new ManualResetEventSlim();
+        var backend = new ScriptBackend { Hang = release };
+        using var session = new ElementSession(backend, TimeSpan.FromMilliseconds(100));
+        var later = new TaskCompletionSource();
+        session.Replaced += () => throw new InvalidOperationException("boom");
+        session.Replaced += () => later.TrySetResult();
+
+        var result = await session.LookupAtAsync(new AutoPoint(1, 1)).WaitAsync(TimeSpan.FromSeconds(5));
+        await later.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        release.Set();
+
+        Assert.Equal(ElementLookupStatus.TimedOut, result.Status);
+        Assert.Equal(1, session.Abandons);
+    }
+
+    [Fact]
+    public async Task ABranchTheBackendReportsGone_AnswersNull()
+    {
+        var backend = new ScriptBackend { Branch = null };
+        using var session = new ElementSession(backend, TimeSpan.FromSeconds(5));
+        var found = (await session.LookupAtAsync(new AutoPoint(1, 1))).Element!;
+
+        Assert.Null(await session.BranchToAsync(found.Handle));
+    }
+
+    [Fact]
+    public async Task ReExpanding_DoesNotGrowHeldChildren()
+    {
+        var backend = new ScriptBackend { ChildCount = 2000 };
+        using var session = new ElementSession(backend, TimeSpan.FromSeconds(5));
+        var root = (await session.LookupAtAsync(new AutoPoint(1, 1))).Element!;
+
+        for (var i = 0; i < 3; i++)
+            Assert.Equal(2000, (await session.ChildrenOfAsync(root.Handle))!.Count);
+
+        Assert.True(backend.Held.Count <= 2000, $"held {backend.Held.Count}");
+        Assert.Equal(4000, backend.Released.Count);
+    }
+
+    [Fact]
+    public async Task ReExpanding_ReleasesWhatWasExpandedUnderTheOldChildren()
+    {
+        var backend = new ScriptBackend { ChildCount = 3 };
+        using var session = new ElementSession(backend, TimeSpan.FromSeconds(5));
+        var root = (await session.LookupAtAsync(new AutoPoint(1, 1))).Element!;
+
+        var child = (await session.ChildrenOfAsync(root.Handle))![0];
+        var grandchildren = (await session.ChildrenOfAsync(child.Handle))!;
+        _ = await session.ChildrenOfAsync(root.Handle);
+
+        Assert.All(grandchildren, grandchild => Assert.Contains(grandchild.Handle.Id, backend.Released));
+        Assert.Equal(3, backend.Held.Count);
     }
 }

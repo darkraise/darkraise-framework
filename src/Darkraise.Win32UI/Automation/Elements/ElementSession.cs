@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Darkraise.Win32UI.Automation.Capture;
 using Darkraise.Win32UI.Automation.Types;
@@ -41,26 +42,51 @@ public sealed class ElementSession : IElementSession
 
     public Task<ElementLookupResult> LookupAtAsync(AutoPoint point, TimeSpan? limit = null) =>
         Submit(
-            generation =>
+            worker =>
             {
-                var element = _backend.At(point, new ElementHandle(NextId(), generation));
+                var element = _backend.At(point, new ElementHandle(NextId(), worker.Generation));
                 return element is null
                     ? NoElement
-                    : new ElementLookupResult(ElementLookupStatus.Found, Stamp(element, generation));
+                    : new ElementLookupResult(ElementLookupStatus.Found, Stamp(element, worker.Generation));
             },
             failed: NoElement,
             timedOut: TimedOutLookup,
             limit
         );
 
-    public Task<IReadOnlyList<ElementInfo>?> ChildrenOfAsync(ElementHandle handle) => SubmitList(handle, _backend.ChildrenOf);
+    public Task<IReadOnlyList<ElementInfo>?> ChildrenOfAsync(ElementHandle handle) =>
+        Submit<IReadOnlyList<ElementInfo>?>(
+            worker =>
+            {
+                if (handle.Generation != worker.Generation)
+                    return null;
+                ReleaseExpansion(worker, handle.Id);
+                var children = Stamp(_backend.ChildrenOf(handle), worker.Generation);
+                worker.Expansions[handle.Id] = [.. children.Select(child => child.Handle.Id)];
+                return children;
+            },
+            failed: null,
+            timedOut: null,
+            limit: null
+        );
 
-    public Task<IReadOnlyList<ElementInfo>?> BranchToAsync(ElementHandle handle) => SubmitList(handle, _backend.BranchTo);
+    public Task<IReadOnlyList<ElementInfo>?> BranchToAsync(ElementHandle handle) =>
+        Submit<IReadOnlyList<ElementInfo>?>(
+            worker =>
+                handle.Generation == worker.Generation && _backend.BranchTo(handle) is { } branch
+                    ? Stamp(branch, worker.Generation)
+                    : null,
+            failed: null,
+            timedOut: null,
+            limit: null
+        );
 
     public Task<ElementInfo?> DescribeAsync(ElementHandle handle) =>
         Submit(
-            generation =>
-                handle.Generation == generation && _backend.Describe(handle) is { } element ? Stamp(element, generation) : null,
+            worker =>
+                handle.Generation == worker.Generation && _backend.Describe(handle) is { } element
+                    ? Stamp(element, worker.Generation)
+                    : null,
             failed: null,
             timedOut: null,
             limit: null
@@ -68,7 +94,7 @@ public sealed class ElementSession : IElementSession
 
     public Task<IReadOnlyList<ElementInfo>?> FindAllAsync(nint window, ElementFindQuery query, int limit) =>
         Submit<IReadOnlyList<ElementInfo>?>(
-            generation => Stamp(_backend.FindAll(window, query, limit), generation),
+            worker => Stamp(_backend.FindAll(window, query, limit), worker.Generation),
             failed: null,
             timedOut: null,
             limit: null
@@ -90,15 +116,20 @@ public sealed class ElementSession : IElementSession
             request.Expire();
     }
 
-    Task<IReadOnlyList<ElementInfo>?> SubmitList(ElementHandle handle, Func<ElementHandle, IReadOnlyList<ElementInfo>> read) =>
-        Submit<IReadOnlyList<ElementInfo>?>(
-            generation => handle.Generation == generation ? Stamp(read(handle), generation) : null,
-            failed: null,
-            timedOut: null,
-            limit: null
-        );
+    // On the owning thread. A re-expanded node's rows are rebuilt, so the children from its last expansion, and what was
+    // expanded under them, are released instead of held for the session's life.
+    void ReleaseExpansion(Worker worker, long parent)
+    {
+        if (!worker.Expansions.Remove(parent, out var children))
+            return;
+        foreach (var child in children)
+        {
+            ReleaseExpansion(worker, child);
+            _backend.Release(child);
+        }
+    }
 
-    Task<T> Submit<T>(Func<long, T> work, T failed, T timedOut, TimeSpan? limit)
+    Task<T> Submit<T>(Func<Worker, T> work, T failed, T timedOut, TimeSpan? limit)
     {
         var request = new Request<T>(work, failed, timedOut, limit is { } given ? CheckedLimit(given) : _defaultLimit);
         lock (_gate)
@@ -140,7 +171,7 @@ public sealed class ElementSession : IElementSession
         CaptureNative.UsePerMonitorV2();
         while (Next(worker) is { } request)
         {
-            request.Run(worker.Generation);
+            request.Run(worker);
             lock (_gate)
             {
                 // The watchdog or Dispose got there first and has answered this request.
@@ -188,14 +219,26 @@ public sealed class ElementSession : IElementSession
             _worker = StartWorker(worker.Generation + 1);
         }
         // Requests last: a caller resumed by its request must already see the new generation and count.
-        try
+        RaiseReplaced();
+        foreach (var outstanding in expired)
+            outstanding.Expire();
+    }
+
+    // On a thread-pool thread, where an escaping exception would end the process.
+    void RaiseReplaced()
+    {
+        if (Replaced is not { } replaced)
+            return;
+        foreach (var subscriber in replaced.GetInvocationList())
         {
-            Replaced?.Invoke();
-        }
-        finally
-        {
-            foreach (var outstanding in expired)
-                outstanding.Expire();
+            try
+            {
+                ((Action)subscriber)();
+            }
+            catch (Exception exception)
+            {
+                Debug.WriteLine($"ElementSession.Replaced: a subscriber threw: {exception}");
+            }
         }
     }
 
@@ -220,6 +263,9 @@ public sealed class ElementSession : IElementSession
         public System.Threading.Timer? Watchdog { get; set; }
         public bool Abandoned { get; set; }
 
+        // Parent handle id to the child ids its last expansion holds; touched only on the owning thread.
+        public Dictionary<long, long[]> Expansions { get; } = [];
+
         public void StopWatchdog()
         {
             Watchdog?.Dispose();
@@ -231,25 +277,25 @@ public sealed class ElementSession : IElementSession
     {
         public TimeSpan Limit { get; } = limit;
 
-        public abstract void Run(long generation);
+        public abstract void Run(Worker worker);
 
         public abstract void Finish();
 
         public abstract void Expire();
     }
 
-    sealed class Request<T>(Func<long, T> work, T failed, T timedOut, TimeSpan limit) : Request(limit)
+    sealed class Request<T>(Func<Worker, T> work, T failed, T timedOut, TimeSpan limit) : Request(limit)
     {
         readonly TaskCompletionSource<T> _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
         T _result = failed;
 
         public Task<T> Task => _completion.Task;
 
-        public override void Run(long generation)
+        public override void Run(Worker worker)
         {
             try
             {
-                _result = work(generation);
+                _result = work(worker);
             }
             catch (Exception)
             {
@@ -296,14 +342,15 @@ public sealed class ElementSession : IElementSession
             return answer;
         }
 
-        public IReadOnlyList<ElementInfo> BranchTo(ElementHandle handle)
+        public IReadOnlyList<ElementInfo>? BranchTo(ElementHandle handle)
         {
             if (!Elements.TryGetValue(handle.Id, out var own))
                 return [];
+            if (!own.Element.TryReadIdentity(out var role, out var name, out _, CancellationToken.None))
+                return null;
             var answer = new List<ElementInfo>();
             if (!string.IsNullOrEmpty(own.Element.Path) && ElementPath.Parse(own.Element.Path) is { } segments)
                 AddAncestors(answer, segments, own.Window);
-            own.Element.TryReadIdentity(out var role, out var name, out _, CancellationToken.None);
             answer.Add(Info(own.Element, role, name, own.Window, handle.Id));
             return answer;
         }
@@ -328,6 +375,12 @@ public sealed class ElementSession : IElementSession
             if (query.Path is { } path)
                 finder.WithPath(path);
             return [.. finder.FindAll(limit).Select(element => Keep(element, element.Role, element.Name, window, NextId()))];
+        }
+
+        public void Release(long id)
+        {
+            if (Elements.Remove(id, out var held))
+                held.Element.Dispose();
         }
 
         public void ReleaseAll()
