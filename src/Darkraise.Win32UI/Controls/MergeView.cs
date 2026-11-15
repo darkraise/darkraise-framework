@@ -240,7 +240,7 @@ public sealed partial class MergeView : Control
 
     private MergeResolution Resolution => _resolution ?? throw new InvalidOperationException("The view has no document.");
 
-    private static MergeViewColors DefaultColors(ThemeTokens tokens) =>
+    internal static MergeViewColors DefaultColors(ThemeTokens tokens) =>
         new(
             ThemeTokens.SelectionFillFor(tokens.Info),
             tokens.SurfaceSunken,
