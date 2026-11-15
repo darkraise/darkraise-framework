@@ -28,6 +28,16 @@ public enum DialogStartPosition
     CenterScreen,
 }
 
+/// <summary>Which windows a modal <see cref="WindowDialog"/> disables while it is open.</summary>
+public enum DialogModalScope
+{
+    /// <summary>Only the owner.</summary>
+    Owner,
+
+    /// <summary>Every enabled window of the application, so tool windows beside the owner wait too.</summary>
+    Application,
+}
+
 /// <summary>
 /// A modal, themed top-level dialog window. Unlike the in-tree
 /// <see cref="ModalDialog"/> overlay, it is a real owned window. While open it
@@ -765,11 +775,12 @@ public class WindowDialog : Window, IFrameTickable
     private bool _ownerDisabled;
 
     // The owner as a live Window (when shown via the Window overload), so the blocked-owner-click
-    // attention hook can be wired onto it; null when shown by bare HWND. _prevOwnerHandler preserves
-    // any handler already on the owner so restore is exact (stacked dialogs disable distinct owners,
-    // but this keeps it correct even if an owner is reused).
+    // attention hook can be wired onto it; null when shown by bare HWND.
     private Window? _ownerWindow;
-    private Action? _prevOwnerHandler;
+
+    // The windows this dialog disabled, each with the BlockedInteractionHandler it replaced, so restore
+    // re-enables exactly these and puts each handler back. Empty on the bare-HWND owner path.
+    private readonly List<(Window Window, Action? Previous)> _disabledWindows = [];
 
     /// <summary>
     /// Whether showing over an owner disables (and so dims) the owner until this dialog closes (default
@@ -778,6 +789,28 @@ public class WindowDialog : Window, IFrameTickable
     public bool IsModal { get; set; } = true;
 
     internal bool DisablesOwner(bool ownerExists) => IsModal && ownerExists;
+
+    /// <summary>Which windows a modal disables while open (default <see cref="DialogModalScope.Owner"/>).</summary>
+    public DialogModalScope ModalScope { get; set; } = DialogModalScope.Owner;
+
+    /// <summary>
+    /// The windows a modal shown over <paramref name="owner"/> disables: under <see cref="DialogModalScope.Owner"/>
+    /// the owner whenever there is one, enabled or not; under <see cref="DialogModalScope.Application"/> every
+    /// enabled live window except <paramref name="self"/>, so a stacked modal leaves alone what the one below
+    /// already disabled.
+    /// </summary>
+    internal static IReadOnlyList<Window> ModalTargets(
+        IReadOnlyList<Window> live,
+        Window self,
+        Window? owner,
+        DialogModalScope scope,
+        Func<Window, bool> isEnabled
+    ) =>
+        scope == DialogModalScope.Owner
+            ? owner is null
+                ? []
+                : [owner]
+            : [.. live.Where(w => !ReferenceEquals(w, self) && isEnabled(w))];
 
     public void Show(Window owner)
     {
@@ -846,18 +879,36 @@ public class WindowDialog : Window, IFrameTickable
         // native Windows behavior. Stacking a dialog on a dialog disables that dialog
         // in turn. The owner is re-enabled + reactivated on close (RestoreOwner). This
         // is input-only modality (no nested message loop), so the caller is not blocked.
-        if (DisablesOwner(OwnerHandle != IntPtr.Zero && NativeMethods.IsWindow(OwnerHandle)))
+        bool ownerExists = OwnerHandle != IntPtr.Zero && NativeMethods.IsWindow(OwnerHandle);
+        if (_ownerWindow is null && ModalScope == DialogModalScope.Owner)
         {
-            NativeMethods.EnableWindow(OwnerHandle, false);
-            _ownerDisabled = true;
-
-            // Arm the blocked-owner-click cue: while the owner is disabled, a click on it surfaces as a
-            // WM_NCACTIVATE the owner forwards here, flashing this dialog for attention.
-            if (_ownerWindow is not null)
+            // Shown over a bare HWND with no Window object: disable that handle alone.
+            if (DisablesOwner(ownerExists))
             {
-                _prevOwnerHandler = _ownerWindow.BlockedInteractionHandler;
-                _ownerWindow.BlockedInteractionHandler = FlashAttention;
+                NativeMethods.EnableWindow(OwnerHandle, false);
+                _ownerDisabled = true;
             }
+        }
+        else if (IsModal)
+        {
+            var targets = ModalTargets(
+                Window.LiveWindows,
+                this,
+                ownerExists ? _ownerWindow : null,
+                ModalScope,
+                w => w.Handle != IntPtr.Zero && NativeMethods.IsWindowEnabled(w.Handle)
+            );
+            foreach (var target in targets)
+            {
+                if (target.Handle == IntPtr.Zero || !NativeMethods.IsWindow(target.Handle))
+                    continue;
+                NativeMethods.EnableWindow(target.Handle, false);
+                // Arm the blocked-window cue: while disabled, a click on the window surfaces as a
+                // WM_NCACTIVATE it forwards here, flashing this dialog for attention.
+                _disabledWindows.Add((target, target.BlockedInteractionHandler));
+                target.BlockedInteractionHandler = FlashAttention;
+            }
+            _ownerDisabled = _disabledWindows.Count > 0;
         }
     }
 
@@ -868,16 +919,19 @@ public class WindowDialog : Window, IFrameTickable
         if (!_ownerDisabled)
             return;
         _ownerDisabled = false;
-        // Disarm the blocked-owner cue BEFORE re-enabling + reactivating, so the WM_NCACTIVATE the
+        // Disarm the blocked-window cue BEFORE re-enabling + reactivating, so the WM_NCACTIVATE the
         // owner receives when SetForegroundWindow reactivates it does not fire a stale flash.
-        if (_ownerWindow is not null)
-        {
-            _ownerWindow.BlockedInteractionHandler = _prevOwnerHandler;
-            _prevOwnerHandler = null;
-        }
+        foreach (var (window, previous) in _disabledWindows)
+            window.BlockedInteractionHandler = previous;
+        bool handleOnly = _disabledWindows.Count == 0;
+        foreach (var (window, _) in _disabledWindows)
+            if (window.Handle != IntPtr.Zero && NativeMethods.IsWindow(window.Handle))
+                NativeMethods.EnableWindow(window.Handle, true);
+        _disabledWindows.Clear();
         if (OwnerHandle != IntPtr.Zero && NativeMethods.IsWindow(OwnerHandle))
         {
-            NativeMethods.EnableWindow(OwnerHandle, true);
+            if (handleOnly)
+                NativeMethods.EnableWindow(OwnerHandle, true);
             NativeMethods.SetForegroundWindow(OwnerHandle);
         }
     }
