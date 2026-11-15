@@ -23,6 +23,9 @@ public partial class CodeDisplay
 {
     // ── Input ──
 
+    /// <summary>Raised with the line when a <see cref="GutterMarkers"/> marker is clicked.</summary>
+    public event Action<int>? GutterMarkerClicked;
+
     private void EnsureInputLayout()
     {
         EnsureMetrics();
@@ -241,6 +244,12 @@ public partial class CodeDisplay
                 Math.Max(0, VisibleRowCount() - 1)
             );
             int gutterLine = RowToLine(gutterRow);
+            // A tick marker takes the press before the peek and fold checks: it neither folds nor moves the caret.
+            if (button == MouseButton.Left && GutterMarkerRect(gutterLine) is { } marker && Contains(marker, x, y))
+            {
+                GutterMarkerClicked?.Invoke(gutterLine);
+                return;
+            }
             // Click the change bar (left edge) to peek the original text of that change.
             if (
                 _baseline is not null
