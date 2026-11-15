@@ -899,6 +899,9 @@ public partial class Window : ContainerControl
     {
         ThemeManager.TokensChanged -= ApplyWindowTheme;
         MotionSettings.Changed -= OnMotionSettingsChanged;
+        // Taken by CreateHandle and dropped by DestroyHandle, which a window destroyed by its owner's
+        // cascade (WM_DESTROY without WM_CLOSE) never reaches.
+        ThemeManager.TokensChanged -= OnThemeChanged;
     }
 
     /// <summary>
