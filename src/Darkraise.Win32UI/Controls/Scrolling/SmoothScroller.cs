@@ -29,6 +29,10 @@ internal sealed class SmoothScroller
     /// <summary>Test seam — overrides the monotonic clock driving the ease.</summary>
     internal static Func<long>? ClockForTests;
 
+    /// <summary>Called after the target or the anchor moves (a snap, a nudge, a re-clamp) and on each frame tick of an
+    /// ease, so a host can tell when the painted offset may have changed.</summary>
+    public Action? Moved { get; set; }
+
     private static long Now => ClockForTests?.Invoke() ?? Environment.TickCount64;
 
     // Raw eased value sampled from the clock (un-snapped).
@@ -122,6 +126,7 @@ internal sealed class SmoothScroller
         _startTick = Now;
         _target = newTarget;
         _animating = true;
+        Moved?.Invoke();
         return true;
     }
 
@@ -143,6 +148,7 @@ internal sealed class SmoothScroller
             _start = _target;
             _animating = false;
         }
+        Moved?.Invoke();
         return _animating;
     }
 
@@ -152,6 +158,7 @@ internal sealed class SmoothScroller
         _start = offset;
         _target = offset;
         _animating = false;
+        Moved?.Invoke();
     }
 
     /// <summary>Re-clamp into range; call when content shrinks. No-op while in range.</summary>
@@ -168,5 +175,6 @@ internal sealed class SmoothScroller
         _target = Math.Clamp(_target, 0, max);
         if (Math.Abs(_target - clampedCur) < SettleThreshold)
             _animating = false;
+        Moved?.Invoke();
     }
 }
