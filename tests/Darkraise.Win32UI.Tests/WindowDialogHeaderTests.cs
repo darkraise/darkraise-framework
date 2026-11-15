@@ -106,6 +106,7 @@ public class WindowDialogHeaderTests
     {
         var dialog = Body();
         dialog.IsVisualNode = true;
+        dialog.ContentRoot.IsVisualNode = true;
         ContainerControl.PropagateVisualMode(dialog.ContentRoot);
         var size = dialog.MeasureDialog();
         dialog.ContentRoot.ArrangeOverride(new Darkraise.Win32UI.Layout.Rectangle(0, 0, size.Width, size.Height));
