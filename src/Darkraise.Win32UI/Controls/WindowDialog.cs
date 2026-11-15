@@ -31,6 +31,19 @@ public enum DialogStartPosition
     Manual,
 }
 
+/// <summary>Where a <see cref="WindowDialog"/> shows its title.</summary>
+public enum DialogHeaderStyle
+{
+    /// <summary>In the caption bar, with the title icon.</summary>
+    Caption,
+
+    /// <summary>In a header row at the top of the body: the header image, then the title over the subtitle.</summary>
+    Body,
+
+    /// <summary>Nowhere visible; the title still names the window to the taskbar and assistive tools.</summary>
+    None,
+}
+
 /// <summary>Which windows a modal <see cref="WindowDialog"/> disables while it is open.</summary>
 public enum DialogModalScope
 {
@@ -100,11 +113,15 @@ public class WindowDialog : Window, IFrameTickable
     )]
     private Padding RootPadding() => new(0, _contentPadding.Top, 0, 0);
 
+    [ThemeExempt("structural zero — _root's own top padding already supplies the gap below the title bar, as for the body host")]
+    private Padding HeaderRowPadding() => new(_contentPadding.Left, 0, _contentPadding.Right, Tokens.SpacingMd);
+
     [ThemeExempt(
         "structural zero — the body host never carries its own top inset; _root's own padding already supplies "
             + "the gap below the title bar, so stacking a second one here would double it"
     )]
-    private Padding BodyHostPadding() => new(_contentPadding.Left, 0, _contentPadding.Right, _contentPadding.Bottom);
+    private Padding BodyHostPadding() =>
+        new(_contentPadding.Left + HeaderIndent, 0, _contentPadding.Right, _contentPadding.Bottom);
 
     // DockLayout body so the Content FILLS the dialog (and reflows on resize) rather than being
     // pinned to its natural/explicit size by a StackLayout. Padding sits on the container, so the
@@ -142,6 +159,60 @@ public class WindowDialog : Window, IFrameTickable
     }
 
     // ── Content (Title is the inherited Window.Title) ──
+    private DialogHeaderStyle _headerStyle = DialogHeaderStyle.Caption;
+
+    /// <summary>Where the title is shown (default <see cref="DialogHeaderStyle.Caption"/>).</summary>
+    public DialogHeaderStyle HeaderStyle
+    {
+        get => _headerStyle;
+        set
+        {
+            _headerStyle = value;
+            BuildContent();
+        }
+    }
+
+    private string? _subtitle;
+
+    /// <summary>One muted line under the title in a <see cref="DialogHeaderStyle.Body"/> header.</summary>
+    public string? Subtitle
+    {
+        get => _subtitle;
+        set
+        {
+            _subtitle = value;
+            BuildContent();
+        }
+    }
+
+    private AppIcon? _headerImage;
+
+    /// <summary>The image left of the title in a <see cref="DialogHeaderStyle.Body"/> header; it replaces the
+    /// message body's variant glyph.</summary>
+    public AppIcon? HeaderImage
+    {
+        get => _headerImage;
+        set
+        {
+            _headerImage = value;
+            BuildContent();
+        }
+    }
+
+    private Panel? _headerRow;
+
+    internal WindowTitleBar BarForTest => _bar;
+
+    internal Panel? HeaderRowForTest => _headerRow;
+
+    private bool HasHeaderImage => HeaderStyle == DialogHeaderStyle.Body && HeaderImage is not null;
+
+    // The header image's square size and the gap after it; the body is indented by both so content lines up
+    // with the title.
+    private static int HeaderImageSize => Tokens.Cell + 20;
+
+    private int HeaderIndent => HasHeaderImage ? HeaderImageSize + Tokens.SpacingMd : 0;
+
     private IconKind? _titleIcon;
     public IconKind? TitleIcon
     {
@@ -399,7 +470,8 @@ public class WindowDialog : Window, IFrameTickable
         // the band/body host below so the footer hairline can bleed to the dialog's own edge.
         _root.Padding = RootPadding();
 
-        _bar.Title = Title;
+        // Body and None keep Title (the taskbar and assistive tools read it) but draw none in the caption.
+        _bar.Title = HeaderStyle == DialogHeaderStyle.Caption ? Title : "";
         _bar.ShowClose = Dismissible;
 
         // DockLayout: the footer band docked Bottom (added first so it claims the bottom strip), then
@@ -436,6 +508,12 @@ public class WindowDialog : Window, IFrameTickable
             dock.SetDockPosition(band, DockPosition.Bottom);
             _root.Add(band);
         }
+        _headerRow = HeaderStyle == DialogHeaderStyle.Body ? BuildHeaderRow() : null;
+        if (_headerRow is not null)
+        {
+            dock.SetDockPosition(_headerRow, DockPosition.Top);
+            _root.Add(_headerRow);
+        }
         var body = BuildBody();
         var bodyHost = new Panel { Padding = BodyHostPadding(), Layout = new DockLayout() };
         ((DockLayout)bodyHost.Layout!).SetDockPosition(body, DockPosition.Fill);
@@ -445,17 +523,51 @@ public class WindowDialog : Window, IFrameTickable
         _root.Add(bodyHost);
 
         var ti = TitleIcon ?? IconForVariant(Variant);
-        _bar.Icon = ti is { } tik
-            ? new Icon
-            {
-                Kind = tik,
-                IconSize = 18,
-                Width = 18,
-                Height = 18,
-            }
-            : null;
+        _bar.Icon =
+            HeaderStyle == DialogHeaderStyle.Caption && ti is { } tik
+                ? new Icon
+                {
+                    Kind = tik,
+                    IconSize = 18,
+                    Width = 18,
+                    Height = 18,
+                }
+                : null;
 
         ApplyVariant();
+    }
+
+    // The header image, then the title over the subtitle, inset like the body below it.
+    private Panel BuildHeaderRow()
+    {
+        var row = new Panel { Padding = HeaderRowPadding(), Layout = new StackLayout(Orientation.Horizontal, Tokens.SpacingMd) };
+        if (HasHeaderImage)
+        {
+            var image = HeaderImage!.CreateControl(HeaderImageSize);
+            image.Width = HeaderImageSize;
+            image.Height = HeaderImageSize;
+            row.Add(image);
+        }
+        var text = new Panel { Layout = new StackLayout(Orientation.Vertical, Tokens.SpacingXs) };
+        text.Add(
+            new Label
+            {
+                Text = Title,
+                FontSizeKind = FontSize.Title,
+                FontWeight = Tokens.FontWeightBold,
+            }
+        );
+        if (!string.IsNullOrEmpty(Subtitle))
+            text.Add(
+                new Label
+                {
+                    Text = Subtitle,
+                    TextColor = ThemeColor.Muted,
+                    Wrap = true,
+                }
+            );
+        row.Add(text);
+        return row;
     }
 
     private Control BuildBody()
@@ -481,7 +593,7 @@ public class WindowDialog : Window, IFrameTickable
         var dock = (DockLayout)row.Layout!;
         var label = new Label { Text = Message, Wrap = true };
 
-        if (IconForVariant(Variant) is { } k)
+        if (!HasHeaderImage && IconForVariant(Variant) is { } k)
         {
             _bodyIcon = new Icon
             {
