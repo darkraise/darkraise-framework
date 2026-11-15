@@ -1124,6 +1124,9 @@ public abstract partial class Control : IDisposable
         _nativeWindow.DestroyHandle();
     }
 
+    /// <summary>Takes the subscription <see cref="CreateHandleCore"/> takes, without a handle.</summary>
+    internal void SubscribeHandleThemeForTest() => ThemeManager.TokensChanged += OnThemeChanged;
+
     protected virtual void OnHandleCreated() { }
 
     protected virtual void OnHandleDestroyed() { }
