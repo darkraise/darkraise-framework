@@ -107,10 +107,14 @@ internal sealed class MergeRegionTracker
         {
             var (rs, rc) = _lines[c];
             int re = rs + rc;
+            // An insertion at a region's edge belongs to it when the change as reported overlapped it: rewriting
+            // [b1] as [b1, b2, b3] narrows to an insertion after b1, and Enter at the end of a region's last line
+            // narrows to an insertion after it.
+            bool reportedOverlap = rc > 0 && rs < start + oldCount && start < re;
             bool touches =
                 old > 0 ? rs < s + old && s < re || rc == 0 && rs >= s && rs <= s + old
                 : rc == 0 ? rs == s
-                : rs < s && s < re;
+                : rs < s && s < re || (s == re || s == rs) && reportedOverlap;
             if (touches)
             {
                 int newStart = Math.Min(rs, s);
