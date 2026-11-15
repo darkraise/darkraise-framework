@@ -274,4 +274,24 @@ public class FileSystemHelperTests : IDisposable
         Assert.NotEqual(path, result);
         Assert.Contains("existing (1).txt", result);
     }
+
+    // -----------------------------------------------------------------------
+    // MoveToRecycleBin
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void MoveToRecycleBin_LeavesNoFileAtThePath()
+    {
+        var path = Path.Combine(_testDir, "recycled-" + Guid.NewGuid().ToString("N")[..8] + ".txt");
+        File.WriteAllText(path, "recycle me");
+        FileSystemHelper.MoveToRecycleBin(path);
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
+    public void MoveToRecycleBin_MissingFile_Throws()
+    {
+        var path = Path.Combine(_testDir, "missing.txt");
+        Assert.Throws<FileNotFoundException>(() => FileSystemHelper.MoveToRecycleBin(path));
+    }
 }
