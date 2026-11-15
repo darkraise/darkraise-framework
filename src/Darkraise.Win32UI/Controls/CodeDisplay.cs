@@ -352,6 +352,8 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
         _fontSize = Tokens.FontSizeBody;
         _fontWeight = Tokens.FontWeightNormal;
         _document.Changed += OnDocumentChanged;
+        _vScroller.Moved = OnScrollerMoved;
+        _hScroller.Moved = OnScrollerMoved;
         ClipboardSet = text => CodeClipboard.SetText(text, ClipboardOwnerHandle());
     }
 
@@ -370,7 +372,64 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
 
     /// <summary>The vertical scroll offset in pixels, as painted, for a host that keeps a document's view across a
     /// refresh.</summary>
-    public int VerticalScrollOffset => _vScroller.Offset;
+    public int VerticalScrollOffset
+    {
+        get => _vScroller.Offset;
+        set
+        {
+            EnsureInputLayout();
+            int clamped = Math.Clamp(value, 0, _maxScrollY);
+            if (clamped == _vScroller.Offset && !_vScroller.IsAnimating)
+                return;
+            _vScroller.SnapTo(clamped);
+            Invalidate();
+        }
+    }
+
+    /// <summary>The horizontal scroll offset in pixels, as painted; setting it clamps to the scrollable width.</summary>
+    public int HorizontalScrollOffset
+    {
+        get => _hScroller.Offset;
+        set
+        {
+            EnsureInputLayout();
+            int clamped = Math.Clamp(value, 0, _maxScrollX);
+            if (clamped == _hScroller.Offset && !_hScroller.IsAnimating)
+                return;
+            _hScroller.SnapTo(clamped);
+            Invalidate();
+        }
+    }
+
+    /// <summary>Raised when either scroll offset changes — a setter, the wheel, keys, a scrollbar drag, the caret
+    /// pulling the view along — once per change, and on each frame of an eased scroll.</summary>
+    public event Action? ScrollChanged;
+
+    /// <summary>A background colour per document line, painted behind the text (not the gutter); null leaves a line
+    /// untinted. The current-line band and the selection paint over it.</summary>
+    public Func<int, Color?>? LineBackground
+    {
+        get => _lineBackground;
+        set
+        {
+            _lineBackground = value;
+            Invalidate();
+        }
+    }
+
+    private Func<int, Color?>? _lineBackground;
+
+    // Offsets and targets as last reported; the scrollers call back on every move, an unchanged pair is not news.
+    private (int V, int H, double VTarget, double HTarget) _reportedScroll;
+
+    private void OnScrollerMoved()
+    {
+        var now = (_vScroller.Offset, _hScroller.Offset, _vScroller.Target, _hScroller.Target);
+        if (now == _reportedScroll)
+            return;
+        _reportedScroll = now;
+        ScrollChanged?.Invoke();
+    }
 
     /// <summary>
     /// Replace the whole text as one undoable edit, for a host refreshing a document from disk. Unlike setting

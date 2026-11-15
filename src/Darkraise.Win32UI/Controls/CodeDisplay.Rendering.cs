@@ -65,6 +65,12 @@ public partial class CodeDisplay
             if (bracketColors)
                 EnsureBracketDepths();
 
+            // Host line tints go first, so the current-line band and the selection paint over them.
+            if (_lineBackground is { } lineBackground)
+                for (int row = firstRow; row <= lastRow; row++)
+                    if (!IsLensRow(row) && lineBackground(RowToLine(row)) is { } tint)
+                        ctx.FillRectangle(_textX, _textTop - _scrollY + row * _lineHeight, _viewTextW, _lineHeight, tint);
+
             if (
                 HighlightCurrentLine
                 && IsFocused
