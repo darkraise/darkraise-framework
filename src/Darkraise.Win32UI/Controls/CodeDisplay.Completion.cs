@@ -331,8 +331,12 @@ public partial class CodeDisplay
     /// <summary>Every synchronous completion provider, the built-in ones included (test hook).</summary>
     internal int SyncProviderCountForTest => _completionProviders.Count;
 
-    /// <summary>Every asynchronous provider attached (test hook).</summary>
-    internal int AsyncProviderCountForTest => _asyncCompletionProviders.Count;
+    /// <summary>Every asynchronous provider attached, of all four kinds (test hook).</summary>
+    internal int AsyncProviderCountForTest =>
+        _asyncCompletionProviders.Count
+        + _asyncHoverProviders.Count
+        + _asyncSignatureProviders.Count
+        + _asyncDefinitionProviders.Count;
 
     /// <summary>
     /// Types one character as <see cref="TypeText"/> does (test hook). From then on, arrived results wait for
@@ -346,6 +350,23 @@ public partial class CodeDisplay
 
     /// <summary>Applies the results that have arrived, as the UI thread would (test hook).</summary>
     internal void PumpForTest() => DrainAsyncArrivals();
+
+    /// <summary>Puts a single caret at (line, column) as a click does (test hook); arrivals then wait for
+    /// <see cref="PumpForTest"/>.</summary>
+    internal void SetCaretForTest(int line, int column)
+    {
+        _pumpArrivalsByHand = true;
+        EnsureInputLayout();
+        _secondaryCarets.Clear();
+        MoveCaret(line, column, extend: false);
+    }
+
+    /// <summary>Puts the caret at (line, column) and types one character there (test hook).</summary>
+    internal void TypeAtForTest(int line, int column, char c)
+    {
+        SetCaretForTest(line, column);
+        TypeText(c.ToString());
+    }
 
     private void StartAsyncCompletion(int start)
     {
@@ -366,19 +387,22 @@ public partial class CodeDisplay
             {
                 continue; // a provider that fails shows nothing
             }
-            pending.ContinueWith(
-                done =>
-                {
-                    _asyncArrivals.Enqueue(() => OnAsyncCompletionArrived(request, done));
-                    if (!_pumpArrivalsByHand)
-                        MessageLoop.BeginInvoke(DrainAsyncArrivals);
-                },
-                CancellationToken.None,
-                TaskContinuationOptions.ExecuteSynchronously,
-                TaskScheduler.Default
-            );
+            PostArrival(pending, done => OnAsyncCompletionArrived(request, done));
         }
     }
+
+    private void PostArrival<T>(Task<T> pending, Action<Task<T>> arrived) =>
+        pending.ContinueWith(
+            done =>
+            {
+                _asyncArrivals.Enqueue(() => arrived(done));
+                if (!_pumpArrivalsByHand)
+                    MessageLoop.BeginInvoke(DrainAsyncArrivals);
+            },
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default
+        );
 
     private static bool IsOneLineChangeOn(int line, TextChange change) =>
         change.StartLine == line && change.OldLineCount == 1 && change.NewLineCount == 1;
@@ -561,6 +585,92 @@ public partial class CodeDisplay
     /// <summary>Remove all hover providers.</summary>
     public void ClearHoverProviders() => _hoverProviders.Clear();
 
+    private readonly List<IAsyncHoverProvider> _asyncHoverProviders = [];
+    private AsyncHoverRequest? _asyncHover;
+
+    private sealed class AsyncHoverRequest(int line, int start, int end, long version)
+    {
+        public CancellationTokenSource Cancel { get; } = new();
+        public int Line { get; } = line;
+        public int Start { get; } = start;
+        public int End { get; } = end;
+        public long Version { get; } = version;
+    }
+
+    /// <summary>
+    /// Register a provider whose hover content arrives later. It is asked only when no synchronous provider answered,
+    /// and its answer is shown if the pointer is still on the same word of the same document version.
+    /// </summary>
+    public void AddAsyncHoverProvider(IAsyncHoverProvider provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        _asyncHoverProviders.Add(provider);
+    }
+
+    private bool HasHoverSources => _hoverProviders.Count > 0 || _asyncHoverProviders.Count > 0 || _diagnostics.Count > 0;
+
+    private void StartAsyncHover(HoverContext context, int line, int start, int end)
+    {
+        if (_asyncHoverProviders.Count == 0)
+            return;
+        _hoverWordLine = line; // pending, so a pointer resting in the word keeps the request alive
+        _hoverWordStart = start;
+        _hoverWordEnd = end;
+        var request = _asyncHover = new AsyncHoverRequest(line, start, end, DocumentVersion);
+        foreach (var provider in _asyncHoverProviders)
+        {
+            Task<HoverInfo?> pending;
+            try
+            {
+                pending = provider.GetHoverAsync(context, request.Cancel.Token);
+            }
+            catch (Exception)
+            {
+                continue;
+            }
+            PostArrival(pending, done => OnAsyncHoverArrived(request, done));
+        }
+    }
+
+    private void CancelAsyncHover()
+    {
+        if (_asyncHover is not { } request)
+            return;
+        _asyncHover = null;
+        request.Cancel.Cancel();
+    }
+
+    private void OnAsyncHoverArrived(AsyncHoverRequest request, Task<HoverInfo?> done)
+    {
+        if (
+            !ReferenceEquals(request, _asyncHover)
+            || request.Cancel.IsCancellationRequested
+            || !done.IsCompletedSuccessfully
+            || done.Result is not { } info
+        )
+            return;
+        CancelAsyncHover(); // the first non-null answer wins
+        bool sameWord =
+            DocumentVersion == request.Version
+            && _hoverWordLine == request.Line
+            && _hoverWordStart == request.Start
+            && _hoverWordEnd == request.End;
+        if (sameWord && !_completionActive)
+            ShowHoverInfo(info, request.Line, request.Start, request.End, request.Start);
+    }
+
+    /// <summary>Shows the hover for the word at (line, column) as a finished pointer dwell does (test hook); arrivals
+    /// then wait for <see cref="PumpForTest"/>.</summary>
+    internal void HoverAtForTest(int line, int column)
+    {
+        _pumpArrivalsByHand = true;
+        EnsureInputLayout();
+        ShowHoverAt(line, column);
+    }
+
+    /// <summary>The shown hover's info, or null when none is shown (test hook).</summary>
+    internal HoverInfo? VisibleHoverForTest => _hoverActive ? _hoverInfo : null;
+
     private void UpdateHoverTarget(int x, int y)
     {
         if (InlayHintAt(x, y) is { Tooltip: not null } hint)
@@ -650,7 +760,7 @@ public partial class CodeDisplay
             return;
         }
         if (
-            (_hoverProviders.Count == 0 && _diagnostics.Count == 0)
+            !HasHoverSources
             || _completionActive
             || _hoverWordLine < 0
             || _hoverWordLine >= _document.LineCount
@@ -662,32 +772,39 @@ public partial class CodeDisplay
 
     private void ShowHoverAt(int line, int col)
     {
-        if ((_hoverProviders.Count == 0 && _diagnostics.Count == 0) || (uint)line >= (uint)_document.LineCount)
+        if (!HasHoverSources || (uint)line >= (uint)_document.LineCount)
             return;
         var (start, end) = WordRangeAt(line, col);
         // A diagnostic under the pointer takes precedence; otherwise query hover providers for the word.
         HoverInfo? info = DiagnosticHover(line, col);
+        HoverContext? context = null;
         if (info is null && end > start)
         {
             string s = _document.GetLine(line);
-            info = QueryHover(
-                new HoverContext
-                {
-                    Line = line,
-                    Column = col,
-                    Word = s[start..end],
-                    LineText = s,
-                    Language = _language,
-                    LineCount = _document.LineCount,
-                    GetLine = _document.GetLine,
-                }
-            );
+            context = new HoverContext
+            {
+                Line = line,
+                Column = col,
+                Word = s[start..end],
+                LineText = s,
+                Language = _language,
+                LineCount = _document.LineCount,
+                GetLine = _document.GetLine,
+            };
+            info = QueryHover(context);
         }
         if (info is null)
         {
             DismissHover();
+            if (context is not null)
+                StartAsyncHover(context, line, start, end);
             return;
         }
+        ShowHoverInfo(info, line, start, end, col);
+    }
+
+    private void ShowHoverInfo(HoverInfo info, int line, int start, int end, int col)
+    {
         _hoverActive = true;
         _hoverInfo = info;
         _hoverWordLine = line;
@@ -731,6 +848,7 @@ public partial class CodeDisplay
     private void DismissHover()
     {
         StopHoverTimer();
+        CancelAsyncHover();
         bool was = _hoverActive;
         _hoverActive = false;
         _hoverWordLine = _hoverWordStart = _hoverWordEnd = -1; // pending-word dedup resets now, unconditionally
@@ -960,9 +1078,80 @@ public partial class CodeDisplay
         };
     }
 
+    private readonly List<IAsyncSignatureHelpProvider> _asyncSignatureProviders = [];
+    private AsyncSignatureRequest? _asyncSignature;
+
+    // The argument list one request asked about: the call's name and opening parenthesis.
+    private sealed class AsyncSignatureRequest(string function, int parenLine, int parenCol)
+    {
+        public CancellationTokenSource Cancel { get; } = new();
+        public string Function { get; } = function;
+        public int ParenLine { get; } = parenLine;
+        public int ParenCol { get; } = parenCol;
+    }
+
+    /// <summary>
+    /// Register a provider whose signature help arrives later. It is asked only when no synchronous provider answered,
+    /// and its answer is shown while the caret is still inside the same argument list.
+    /// </summary>
+    public void AddAsyncSignatureHelpProvider(IAsyncSignatureHelpProvider provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        _asyncSignatureProviders.Add(provider);
+    }
+
+    private void StartAsyncSignature(SignatureHelpContext context)
+    {
+        CancelAsyncSignature();
+        var request = _asyncSignature = new AsyncSignatureRequest(context.FunctionName, context.CallLine, context.CallColumn);
+        foreach (var provider in _asyncSignatureProviders)
+        {
+            Task<SignatureHelp?> pending;
+            try
+            {
+                pending = provider.GetSignatureHelpAsync(context, request.Cancel.Token);
+            }
+            catch (Exception)
+            {
+                continue;
+            }
+            PostArrival(pending, done => OnAsyncSignatureArrived(request, done));
+        }
+    }
+
+    private void CancelAsyncSignature()
+    {
+        if (_asyncSignature is not { } request)
+            return;
+        _asyncSignature = null;
+        request.Cancel.Cancel();
+    }
+
+    private void OnAsyncSignatureArrived(AsyncSignatureRequest request, Task<SignatureHelp?> done)
+    {
+        if (
+            !ReferenceEquals(request, _asyncSignature)
+            || request.Cancel.IsCancellationRequested
+            || !done.IsCompletedSuccessfully
+            || done.Result is not { } help
+        )
+            return;
+        CancelAsyncSignature(); // the first non-null answer wins
+        if (
+            TryGetCallContext(out var func, out var activeParam, out var parenLine, out var parenCol)
+            && parenLine == request.ParenLine
+            && parenCol == request.ParenCol
+            && func == request.Function
+        )
+            ShowSignature(help, activeParam, parenLine, parenCol);
+    }
+
+    /// <summary>The shown signature, or null when none is shown (test hook).</summary>
+    internal SignatureHelp? VisibleSignatureForTest => _signatureActive ? _signatureHelp : null;
+
     private void UpdateSignatureHelp(bool trigger)
     {
-        if (_signatureProviders.Count == 0)
+        if (_signatureProviders.Count == 0 && _asyncSignatureProviders.Count == 0)
         {
             DismissSignature(); // providers were cleared — drop any shown signature
             return;
@@ -996,9 +1185,32 @@ public partial class CodeDisplay
         }
         if (help is null)
         {
-            DismissSignature();
+            if (_asyncSignatureProviders.Count == 0)
+            {
+                DismissSignature();
+                return;
+            }
+            // An arrived signature stays up while the caret moves inside its own call; the count is ours to update.
+            bool sameCall = _signatureActive && _signatureLine == parenLine && _signatureCol == parenCol;
+            if (sameCall)
+            {
+                _signatureActiveParam = activeParam;
+                Invalidate();
+            }
+            else
+            {
+                DismissSignature();
+            }
+            if (trigger || !sameCall)
+                StartAsyncSignature(ctx);
             return;
         }
+        CancelAsyncSignature();
+        ShowSignature(help, activeParam, parenLine, parenCol);
+    }
+
+    private void ShowSignature(SignatureHelp help, int activeParam, int parenLine, int parenCol)
+    {
         _signatureActive = true;
         _signatureHelp = help;
         _signatureActiveParam = activeParam;
@@ -1011,6 +1223,7 @@ public partial class CodeDisplay
 
     private void DismissSignature()
     {
+        CancelAsyncSignature();
         if (!_signatureActive)
             return;
         _signatureActive = false;
