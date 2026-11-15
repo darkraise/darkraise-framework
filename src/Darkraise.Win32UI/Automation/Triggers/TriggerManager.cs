@@ -281,6 +281,10 @@ public sealed class TriggerManager : IDisposable
         {
             while (Volatile.Read(ref _running) == 1)
             {
+                // Windows does not always raise EVENT_SYSTEM_FOREGROUND, which would leave a scope following the window
+                // before. Checked before the pump, so a key whose hook message woke the loop meets the new scope.
+                if (_winEventHook is not null && _environment.Foreground() is var foreground && foreground != _foreground)
+                    OnForegroundChanged(foreground);
                 if (!PumpMessages())
                     break;
 
