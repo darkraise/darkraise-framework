@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Darkraise.Git.Layout;
 using Darkraise.Git.Log;
 using Darkraise.Git.Refs;
@@ -82,5 +83,59 @@ public sealed class ForkLookAcceptanceTests : IDisposable
         var read = await ReadAsync(GitLog.ReadAsync(_environment.Runner, layout, query));
 
         Assert.Equal(expected, read);
+    }
+
+    // ── A3 ──────────────────────────────────────────────────────────────────
+
+    private static string? RepositoryRoot()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            if (Directory.Exists(Path.Combine(dir.FullName, ".git")) || File.Exists(Path.Combine(dir.FullName, ".git")))
+                return dir.FullName;
+        }
+        return null;
+    }
+
+    private static (int ExitCode, string Output) RunGit(string root, params string[] arguments)
+    {
+        var info = new ProcessStartInfo("git")
+        {
+            WorkingDirectory = root,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        foreach (var argument in arguments)
+            info.ArgumentList.Add(argument);
+        using var process = Process.Start(info)!;
+        var output = process.StandardOutput.ReadToEnd();
+        process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        return (process.ExitCode, output);
+    }
+
+    [Fact]
+    public void A3_existing_tests_lose_assertions_only_in_the_preset_tests_and_the_git_log_format_tests()
+    {
+        var root = RepositoryRoot();
+        if (root is null || RunGit(root, "rev-parse", "--verify", "--quiet", "sourced/main").ExitCode != 0)
+            return;
+
+        var (code, diff) = RunGit(root, "diff", "-U0", "--diff-filter=M", "sourced/main", "HEAD", "--", "tests");
+
+        Assert.Equal(0, code);
+        string? file = null;
+        var offenders = new SortedSet<string>();
+        foreach (var line in diff.Split('\n'))
+        {
+            if (line.StartsWith("+++ b/", StringComparison.Ordinal))
+                file = line[6..];
+            else if (line.StartsWith('-') && !line.StartsWith("---", StringComparison.Ordinal) && file is not null)
+                offenders.Add(file);
+        }
+
+        var allowed = new[] { "PresetTests.cs", "CrossCheckHarness.cs", "TopologyCrossCheckTests.cs" };
+        var unexpected = offenders.Where(f => !allowed.Any(a => f.EndsWith("/" + a, StringComparison.Ordinal))).ToArray();
+        Assert.True(unexpected.Length == 0, "existing tests edited: " + string.Join(", ", unexpected));
     }
 }
