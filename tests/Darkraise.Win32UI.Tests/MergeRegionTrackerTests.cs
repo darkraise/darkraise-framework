@@ -172,4 +172,30 @@ public class MergeRegionTrackerTests
 
         Assert.Equal(ConflictChoice.Theirs, t.Tracker.Choices[0]);
     }
+
+    [Fact]
+    public void AddingTheOtherSide_GrowsTheRegionOverBothSides()
+    {
+        var t = Track();
+        Tick(t, 0, ConflictChoice.Ours);
+
+        Tick(t, 0, ConflictChoice.OursThenTheirs);
+
+        Assert.Equal((1, 3), t.Tracker.ConflictLines[0]);
+        Assert.Equal((5, 1), t.Tracker.ConflictLines[1]);
+        Assert.Equal(ConflictChoice.OursThenTheirs, t.Tracker.Choices[0]);
+    }
+
+    [Fact]
+    public void EnterAtTheEndOfARegion_KeepsTheNewLineInside()
+    {
+        var t = Track();
+        Tick(t, 0, ConflictChoice.Ours);
+        MoveTo(t.Result, 1);
+
+        t.Result.HandleKey(0x0D, false, false);
+
+        Assert.Equal((1, 2), t.Tracker.ConflictLines[0]);
+        Assert.Equal(ConflictChoice.Custom, t.Tracker.Choices[0]);
+    }
 }
