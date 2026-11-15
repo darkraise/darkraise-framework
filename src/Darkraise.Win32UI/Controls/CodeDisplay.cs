@@ -1019,7 +1019,12 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
         // path (Code/SetText, _editing == false) notifies from here.
         if (!_editing)
             RaiseStateChanged();
+        TextChanged?.Invoke(change);
     }
+
+    /// <summary>Raised after each change to the document — typing, paste, each edit of a multi-caret group, undo,
+    /// redo, <see cref="ReplaceLines"/> — and as a reset when <see cref="Code"/> is set.</summary>
+    public event Action<TextChange>? TextChanged;
 
     protected internal override void OnResize()
     {
