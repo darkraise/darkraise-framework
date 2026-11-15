@@ -474,4 +474,35 @@ public sealed class CommitGraphDecorationsTests
         var subject = Assert.Single(ctx.Texts, x => x.Text == "plain subject 0");
         Assert.True(subject.X + subject.W <= SubjectRight - 14f, "the subject stops before the icon");
     }
+
+    [Fact]
+    public void An_icon_badge_answers_the_pointer_over_its_icon_only()
+    {
+        var graph = Arranged();
+        graph.Badge = row =>
+            row.Sha == Row(0).Sha ? new CommitGraphBadge("Verified", Green, "Good signature", IconKind.ShieldCheck) : null;
+        graph.PaintForTest(new RecordingDrawingContext());
+        var size = CommitGraphGeometry.TrailingIconSizeFor(graph.RowHeight);
+        var middle = graph.RowHeight / 2f;
+
+        Assert.Equal(0, graph.TrailingBadgeRowAt(0, SubjectRight - size / 2f, middle));
+        Assert.Equal(-1, graph.TrailingBadgeRowAt(0, SubjectRight - size - 2f, middle));
+    }
+
+    [Fact]
+    public void MinSubjectEms_keeps_that_much_subject_beside_a_row_of_wide_refs()
+    {
+        var refs = Enumerable
+            .Range(0, 8)
+            .Select(i => new RefBadge($"feature/a-rather-long-branch-{i}", RefBadgeKind.LocalBranch, 0))
+            .ToArray();
+        var graph = new CommitGraph { Rows = [Row(0) with { Refs = refs }], MinSubjectEms = 6 };
+        graph.ArrangeOverride(new Rectangle(0, 0, 800, 220));
+        var ctx = new RecordingDrawingContext();
+
+        graph.PaintForTest(ctx);
+
+        var subject = Assert.Single(ctx.Texts, x => x.Text == "plain subject 0");
+        Assert.True(subject.W >= 6 * subject.FontSize, $"{subject.W} px of subject");
+    }
 }

@@ -144,8 +144,6 @@ public class Avatar : Control
     private CornerRadius Corner =>
         _shape == AvatarShape.Square ? new CornerRadius(Tokens.RadiusSm) : new CornerRadius(ThemeTokens.RadiusPill);
 
-    internal CornerRadius CornerForTest => Corner;
-
     /// <summary>
     /// Escape hatch for a caller-supplied background, overriding both the neutral default and
     /// <see cref="UseIdentityColor"/>. Unset by default — the disc is neutral (<see cref="ThemeTokens.Surface3"/>).

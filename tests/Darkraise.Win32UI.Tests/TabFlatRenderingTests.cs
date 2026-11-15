@@ -16,7 +16,13 @@ public sealed class TabFlatRenderingTests
     private static TabItem[] Tabs() =>
         [new("Alpha") { IsClosable = true }, new("Beta") { IsClosable = true }, new("Gamma") { IsClosable = true }];
 
-    private static RecordingDrawingContext Paint(int active, int hover, CloseGlyphVisibility glyph, TabItem[]? tabs = null)
+    private static RecordingDrawingContext Paint(
+        int active,
+        int hover,
+        CloseGlyphVisibility glyph,
+        TabItem[]? tabs = null,
+        int focus = -1
+    )
     {
         var ctx = new RecordingDrawingContext();
         new FlatTabStripRenderer().PaintStrip(
@@ -29,7 +35,8 @@ public sealed class TabFlatRenderingTests
                 TabBounds = Bounds,
                 ActiveIndex = active,
                 HoverIndex = hover,
-                FocusIndex = -1,
+                FocusIndex = focus,
+                HasKeyboardFocus = focus >= 0,
                 PressedCloseIndex = -1,
                 CloseHoverIndex = -1,
                 Tokens = ThemeManager.Current,
@@ -45,6 +52,27 @@ public sealed class TabFlatRenderingTests
         float left = tab.X + tab.Width - TabGlyphLayout.CloseRightMargin - TabGlyphLayout.CloseSize;
         float right = tab.X + tab.Width - TabGlyphLayout.CloseRightMargin;
         return ctx.Rects.Any(r => r.X >= left - 0.5f && r.X + r.W <= right + 0.5f && r.W <= TabGlyphLayout.CloseSize);
+    }
+
+    [Fact]
+    public void Keyboard_focus_rings_the_focused_tab_only()
+    {
+        var ctx = Paint(active: 0, hover: -1, CloseGlyphVisibility.Always, focus: 1);
+
+        var rings = ctx.Rects.Where(r => r.Op == "DrawRectangle").ToArray();
+        Assert.NotEmpty(rings);
+        Assert.All(rings, r => Assert.True(r.X >= 140 && r.X + r.W <= 310, $"ring at {r.X}..{r.X + r.W}"));
+        Assert.DoesNotContain(Paint(active: 0, hover: -1, CloseGlyphVisibility.Always).Rects, r => r.Op == "DrawRectangle");
+    }
+
+    [Fact]
+    public void A_disabled_tab_paints_its_label_in_the_subtle_foreground()
+    {
+        TabItem[] tabs = [new("Alpha"), new("Beta"), new("Gamma") { IsEnabled = false }];
+
+        var ctx = Paint(active: 0, hover: -1, CloseGlyphVisibility.Always, tabs);
+
+        Assert.Equal(ThemeManager.Current.ForegroundSubtle, Assert.Single(ctx.Texts, x => x.Text == "Gamma").Color);
     }
 
     [Fact]

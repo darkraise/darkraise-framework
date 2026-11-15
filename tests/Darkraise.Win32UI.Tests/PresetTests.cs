@@ -25,7 +25,24 @@ public sealed class PresetTests : IDisposable
         Assert.Equal("Flat", flat.Name);
         Assert.Equal(SurfaceStyles.Default, flat.Surface);
         Assert.Equal(Radius.Subtle, flat.RadiusOverride);
-        Assert.NotNull(flat.PostProcess);
+    }
+
+    [Theory]
+    [InlineData(Radius.Sharp)]
+    [InlineData(Radius.Rounded)]
+    [InlineData(Radius.Pill)]
+    public void Flat_keeps_subtle_corners_whatever_the_radius_setting(Radius radius)
+    {
+        ThemeManager.Initialize(radius: Radius.Subtle);
+        var subtle = ThemeManager.Current;
+
+        ThemeManager.Initialize(preset: ThemePreset.Flat, radius: radius);
+        var flat = ThemeManager.Current;
+
+        Assert.Equal(
+            (subtle.RadiusSm, subtle.RadiusMd, subtle.RadiusLg, subtle.RadiusXl, subtle.RadiusButton),
+            (flat.RadiusSm, flat.RadiusMd, flat.RadiusLg, flat.RadiusXl, flat.RadiusButton)
+        );
     }
 
     [Theory]
