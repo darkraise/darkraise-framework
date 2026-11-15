@@ -43,7 +43,8 @@ public static class TabStripLayout
         int maxTabWidth,
         TabDragState? dragState,
         int singleRowHeight = 0,
-        int activeIndex = -1
+        int activeIndex = -1,
+        bool fillStopsAtMinimum = false
     )
     {
         if (tabs.Count == 0)
@@ -74,7 +75,7 @@ public static class TabStripLayout
                     minTabWidth,
                     singleRowHeight > 0 ? singleRowHeight : stripBounds.Height
                 )
-                : LayoutFill(tabs, stripBounds, isVertical, minTabWidth, overflow, activeIndex),
+                : LayoutFill(tabs, stripBounds, isVertical, fillStopsAtMinimum ? minTabWidth : 0, overflow, activeIndex),
             TabSizing.AutoWithMinMax => isVertical
                 // Min/MaxTabWidth are WIDTH constraints; for a vertical (Left) strip the along-axis is
                 // height, so clamping to them would force every tab to MinTabWidth tall. Stack at the
@@ -284,9 +285,9 @@ public static class TabStripLayout
         var bounds = new Rectangle[tabs.Count];
         int available = isVertical ? stripBounds.Height : stripBounds.Width;
 
-        // Under a menu overflow a shared row stops shrinking at the minimum width: the tabs past the strip
-        // overflow into the menu instead of every tab narrowing past legibility. MinTabWidth is a width, so
-        // only a horizontal strip takes it; Scroll keeps today's unbounded shrink.
+        // Opted in (a minimum above 0) under a menu overflow, a shared row stops shrinking at the minimum width:
+        // the tabs past the strip overflow into the menu instead of every tab narrowing past legibility.
+        // MinTabWidth is a width, so only a horizontal strip takes it; Scroll keeps the unbounded shrink.
         if (!isVertical && overflow == TabOverflowMode.Menu && minTabWidth > 0 && available / tabs.Count < minTabWidth)
         {
             // The menu chevron paints over the strip's trailing edge instead of taking layout space, so the tabs

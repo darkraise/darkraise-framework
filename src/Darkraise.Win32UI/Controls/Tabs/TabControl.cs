@@ -318,6 +318,25 @@ public partial class TabControl : ContainerControl, IScrollable
         }
     }
 
+    private bool _fillStopsAtMinimum;
+
+    /// <summary>
+    /// When true, a <see cref="TabSizing.Fill"/> strip with <see cref="TabOverflowMode.Menu"/> stops shrinking at
+    /// <see cref="MinTabWidth"/> and sends the tabs that no longer fit to the overflow menu. Off by default, where
+    /// Fill tabs share the row however narrow they get.
+    /// </summary>
+    public bool FillStopsAtMinimum
+    {
+        get => _fillStopsAtMinimum;
+        set
+        {
+            if (_fillStopsAtMinimum == value)
+                return;
+            _fillStopsAtMinimum = value;
+            InvalidateStripLayout();
+        }
+    }
+
     public bool CanAddTabs { get; set; } = true;
     public bool CanRemoveTabs { get; set; } = true;
     public bool CanReorderTabs { get; set; } = true;
@@ -1434,7 +1453,8 @@ public partial class TabControl : ContainerControl, IScrollable
                 minTabWidth: MinTabWidth,
                 maxTabWidth: MaxTabWidth,
                 dragState: _drag.BuildDragState(_lastLayout.TabBounds),
-                activeIndex: _activeTabIndex
+                activeIndex: _activeTabIndex,
+                fillStopsAtMinimum: FillStopsAtMinimum
             );
 
             // Some layouts (Segmented multi-row wrap) need more vertical space than the default strip
@@ -1458,7 +1478,8 @@ public partial class TabControl : ContainerControl, IScrollable
                     maxTabWidth: MaxTabWidth,
                     dragState: _drag.BuildDragState(_lastLayout.TabBounds),
                     singleRowHeight: originalRowHeight,
-                    activeIndex: _activeTabIndex
+                    activeIndex: _activeTabIndex,
+                    fillStopsAtMinimum: FillStopsAtMinimum
                 );
             }
 
