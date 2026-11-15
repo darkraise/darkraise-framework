@@ -257,6 +257,32 @@ public class WindowDialog : Window, IFrameTickable
         }
     }
 
+    private Control? _footerStatus;
+
+    /// <summary>
+    /// A status line in the footer band, left of the buttons (see <see cref="StatusLine"/>); it gets the width the
+    /// buttons leave. Changing it swaps the control in place, so a status that follows typing never rebuilds the
+    /// body or moves focus. Default null.
+    /// </summary>
+    public Control? FooterStatus
+    {
+        get => _footerStatus;
+        set
+        {
+            if (ReferenceEquals(_footerStatus, value))
+                return;
+            var old = _footerStatus;
+            _footerStatus = value;
+            SwapFooterStatus(old);
+        }
+    }
+
+    // The footer band's left slot holding FooterStatus, the gap between it and the buttons, and the button row it
+    // sits beside; all null while there is no status.
+    private Panel? _statusSlot;
+    private Panel? _statusGap;
+    private Control? _footerRow;
+
     private bool _showFooterDivider = true;
 
     /// <summary>
@@ -461,6 +487,8 @@ public class WindowDialog : Window, IFrameTickable
             oldBodyHost.Detach(keepContent);
         if (_contentScroll is { } oldScroll && Content is { } scrolled && oldScroll.Children.Contains(scrolled))
             oldScroll.Detach(scrolled);
+        if (_statusSlot is { } oldSlot && FooterStatus is { } keepStatus && oldSlot.Children.Contains(keepStatus))
+            oldSlot.Detach(keepStatus);
 
         // Detach (NOT Remove) so a caller-supplied Content/Footer is never disposed on rebuild.
         foreach (var child in _root.Children.ToArray())
@@ -484,27 +512,12 @@ public class WindowDialog : Window, IFrameTickable
             _defaultButton = _cancelButton = null;
         var footer = Footer ?? BuildPresetFooter();
         _footerBand = null;
-        if (footer is not null)
+        _statusSlot = null;
+        _statusGap = null;
+        _footerRow = footer;
+        if (footer is not null || FooterStatus is not null)
         {
-            // Panel consumes BorderThickness before Padding (Panel.BorderLayoutInset), so the hairline's
-            // own 1px would otherwise stack on top of the 12px padding and push the button row to 13px
-            // below the band's top edge against 12px above the bottom. Fold the hairline's width out of
-            // the top padding so the arranged gap stays a true 12/12 with the divider either on or off.
-            int hairline = ShowFooterDivider ? 1 : 0;
-            var band = new Panel
-            {
-                Padding = new Padding(_contentPadding.Left, FooterBandAir - hairline, _contentPadding.Right, FooterBandAir),
-                Layout = new DockLayout(),
-            };
-            if (ShowFooterDivider)
-            {
-                band.BorderThickness = new BorderThickness(0, hairline, 0, 0);
-                band.BorderColor = Tokens.Border;
-            }
-            ((DockLayout)band.Layout!).SetDockPosition(footer, DockPosition.Fill);
-            band.Add(footer);
-            _footerBand = band;
-
+            var band = BuildFooterBand();
             dock.SetDockPosition(band, DockPosition.Bottom);
             _root.Add(band);
         }
@@ -535,6 +548,98 @@ public class WindowDialog : Window, IFrameTickable
                 : null;
 
         ApplyVariant();
+    }
+
+    // The band under the body: the hairline, the button row (_footerRow) and, with a FooterStatus, its slot.
+    private Panel BuildFooterBand()
+    {
+        // Panel consumes BorderThickness before Padding (Panel.BorderLayoutInset), so the hairline's
+        // own 1px would otherwise stack on top of the 12px padding and push the button row to 13px
+        // below the band's top edge against 12px above the bottom. Fold the hairline's width out of
+        // the top padding so the arranged gap stays a true 12/12 with the divider either on or off.
+        int hairline = ShowFooterDivider ? 1 : 0;
+        var band = new Panel
+        {
+            Padding = new Padding(_contentPadding.Left, FooterBandAir - hairline, _contentPadding.Right, FooterBandAir),
+            Layout = new DockLayout(),
+        };
+        if (ShowFooterDivider)
+        {
+            band.BorderThickness = new BorderThickness(0, hairline, 0, 0);
+            band.BorderColor = Tokens.Border;
+        }
+        if (_footerRow is not null)
+        {
+            ((DockLayout)band.Layout!).SetDockPosition(_footerRow, DockPosition.Fill);
+            band.Add(_footerRow);
+        }
+        _footerBand = band;
+        if (FooterStatus is not null)
+            AttachStatusSlot();
+        return band;
+    }
+
+    // The button row moves to the right edge at its natural width and the status fills what it leaves.
+    private void AttachStatusSlot()
+    {
+        var band = _footerBand!;
+        var bandDock = (DockLayout)band.Layout!;
+        if (_footerRow is not null)
+        {
+            bandDock.SetDockPosition(_footerRow, DockPosition.Right);
+            _statusGap = new Panel { Width = Tokens.SpacingMd };
+            bandDock.SetDockPosition(_statusGap, DockPosition.Right);
+            band.Add(_statusGap);
+        }
+        var slot = new Panel { Layout = new DockLayout() };
+        ((DockLayout)slot.Layout!).SetDockPosition(FooterStatus!, DockPosition.Fill);
+        slot.Add(FooterStatus!);
+        bandDock.SetDockPosition(slot, DockPosition.Fill);
+        band.Add(slot);
+        _statusSlot = slot;
+    }
+
+    // In place, never through BuildContent: the status follows typing, and a rebuild would re-parent the body and
+    // take focus from the field.
+    private void SwapFooterStatus(Control? old)
+    {
+        if (_statusSlot is { } slot && old is not null && slot.Children.Contains(old))
+            slot.Detach(old);
+
+        if (FooterStatus is null)
+        {
+            if (_footerBand is { } band && _statusSlot is not null)
+            {
+                band.Detach(_statusSlot);
+                if (_statusGap is not null)
+                    band.Detach(_statusGap);
+                _statusSlot = null;
+                _statusGap = null;
+                if (_footerRow is not null)
+                    ((DockLayout)band.Layout!).SetDockPosition(_footerRow, DockPosition.Fill);
+                else
+                {
+                    _root.Detach(band);
+                    _footerBand = null;
+                }
+            }
+        }
+        else if (_statusSlot is not null)
+        {
+            ((DockLayout)_statusSlot.Layout!).SetDockPosition(FooterStatus, DockPosition.Fill);
+            _statusSlot.Add(FooterStatus);
+        }
+        else if (_footerBand is null)
+        {
+            var band = BuildFooterBand();
+            ((DockLayout)_root.Layout!).SetDockPosition(band, DockPosition.Bottom);
+            // First, so the bottom dock claims its strip before the header row and the body.
+            _root.Insert(0, band);
+        }
+        else
+            AttachStatusSlot();
+
+        RequestHostLayout();
     }
 
     // The header image, then the title over the subtitle, inset like the body below it.
