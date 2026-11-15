@@ -306,8 +306,12 @@ public sealed partial class CommitGraph : Control
         if (!_measureColumns)
             return (_authorColumnWidth, _shaColumnWidth, _dateColumnWidth);
         var size = tokens.FontSizeSmall;
+        // PaintAuthor keeps ColumnGap clear before the SHA column, so the sample needs it on top of its text.
         var author =
-            AvatarSize + AvatarTextGap + ThemeRenderer.MeasureText(ctx, "Margaret Hamilton", size, tokens.FontWeightNormal).Width;
+            AvatarSize
+            + AvatarTextGap
+            + ThemeRenderer.MeasureText(ctx, "Margaret Hamilton", size, tokens.FontWeightNormal).Width
+            + ColumnGap;
         var sha = ctx.MeasureText("00000000", ThemeTokens.FontFamilyMono, size, 0).Width;
         var sampleDate = FormatDate(new DateTimeOffset(2026, 12, 28, 23, 58, 0, TimeSpan.Zero), TimeZoneInfo.Utc);
         var date = ThemeRenderer.MeasureText(ctx, sampleDate, size, tokens.FontWeightNormal).Width;

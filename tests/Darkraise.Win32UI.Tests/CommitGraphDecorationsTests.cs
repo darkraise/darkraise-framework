@@ -350,7 +350,7 @@ public sealed class CommitGraphDecorationsTests
         {
             // RecordingDrawingContext measures 0.6 em per character; the columns paint at FontSizeSmall (13 px).
             var em = ThemeManager.Current.FontSizeSmall * 0.6f;
-            float author = MathF.Max(130f, 17f + 6f + "Margaret Hamilton".Length * em);
+            float author = MathF.Max(130f, 17f + 6f + "Margaret Hamilton".Length * em + 10f);
             float sha = MathF.Max(74f, 8 * em);
             float date = MathF.Max(120f, "28 Dec 2026 23:58".Length * em);
 
@@ -370,6 +370,27 @@ public sealed class CommitGraphDecorationsTests
             graph.PaintForTest(ctx);
             var subject = Assert.Single(ctx.Texts, text => text.Text == "plain subject 0");
             return subject.X + subject.W;
+        }
+    }
+
+    [Fact]
+    public void MeasureColumns_paints_an_author_as_long_as_the_sample_untrimmed()
+    {
+        ThemeManager.Initialize(preset: ThemePreset.Flat, density: Density.Compact);
+        try
+        {
+            var graph = new CommitGraph { Rows = [Row(0) with { Author = "Margaret Hamilton" }], MeasureColumns = true };
+            graph.ArrangeOverride(new Rectangle(0, 0, 800, 220));
+            var ctx = new RecordingDrawingContext();
+
+            graph.PaintForTest(ctx);
+
+            var name = Assert.Single(ctx.Texts, text => text.Text == "Margaret Hamilton");
+            Assert.True(name.W >= name.Text.Length * name.FontSize * 0.6f, $"{name.W} px for the name");
+        }
+        finally
+        {
+            ThemeManager.Initialize();
         }
     }
 
