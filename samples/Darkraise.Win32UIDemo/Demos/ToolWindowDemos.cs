@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using Darkraise.Dialogs;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 using static Darkraise.Win32UIDemo.ComponentDemos;
 using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
@@ -41,6 +42,44 @@ internal static partial class ToolWindowDemos
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool IsWindowEnabled(IntPtr hWnd);
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WindowRect
+    {
+        public int Left,
+            Top,
+            Right,
+            Bottom;
+    }
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetWindowRect(IntPtr hWnd, out WindowRect rect);
+
+    private static WindowDialog? _lastTool;
+
+    // A tool window at its working size; a second one cascades 32 px from the one before it.
+    private static WindowDialog OpenToolWindow(Window owner, string message)
+    {
+        var tool = new WindowDialog
+        {
+            IsModal = false,
+            Resizable = true,
+            Title = "Tool",
+            Message = message,
+            Buttons = null,
+            InitialSize = new Size(1020, 720),
+            MinimumSize = new Size(640, 400),
+        };
+        if (_lastTool is { Handle: var previous } last && previous != IntPtr.Zero && GetWindowRect(previous, out var rect))
+        {
+            tool.StartPosition = DialogStartPosition.Manual;
+            tool.ManualPosition = ((int)(rect.Left / last.DpiScale) + 32, (int)(rect.Top / last.DpiScale) + 32);
+        }
+        tool.Show(owner);
+        _lastTool = tool;
+        return tool;
+    }
+
     private static Task Hop()
     {
         var done = new TaskCompletionSource();
@@ -67,8 +106,15 @@ internal static partial class ToolWindowDemos
             run.Click += () => _ = RunAsync();
             var applicationModal = new Button { Text = "Modal over the main window (application scope)" };
             applicationModal.Click += () => _ = ShowApplicationModalAsync();
-            var buttons = new LPC.Inline();
+            var open = new Button { Text = "Open tool window" };
+            open.Click += () =>
+            {
+                if (Window.MainWindow is { } main)
+                    OpenToolWindow(main, "A tool window beside the main window. Open another to cascade it.");
+            };
+            var buttons = new LPC.WrapPanel { HSpacing = 8, VSpacing = 8 };
             buttons.Add(run);
+            buttons.Add(open);
             buttons.Add(applicationModal);
             Add(buttons);
             Add(_result);
@@ -80,15 +126,7 @@ internal static partial class ToolWindowDemos
         {
             if (Window.MainWindow is not { } main)
                 return;
-            var tool = new WindowDialog
-            {
-                IsModal = false,
-                Resizable = true,
-                Title = "Tool",
-                Message = "A tool window beside the main window. It cannot be used while the modal is open.",
-                Buttons = null,
-            };
-            tool.Show(main);
+            OpenToolWindow(main, "A tool window beside the main window. It cannot be used while the modal is open.");
             await new WindowDialog
             {
                 Title = "Application modal",
@@ -142,17 +180,22 @@ internal static partial class ToolWindowDemos
             await Drain();
 
             bool toolClosed = false;
-            var tool = new WindowDialog
-            {
-                IsModal = false,
-                Resizable = true,
-                Title = "Tool",
-                Message = "A tool window owned by the intermediate owner.",
-                Buttons = null,
-            };
+            _lastTool = null;
+            var tool = OpenToolWindow(owner, "A tool window owned by the intermediate owner.");
             tool.Closed += _ => toolClosed = true;
-            tool.Show(owner);
             await Drain();
+            if (GetWindowRect(tool.Handle, out var opened))
+                modality.Add(
+                    $"tool window opened at {(int)Math.Round((opened.Right - opened.Left) / tool.DpiScale)}"
+                        + $"x{(int)Math.Round((opened.Bottom - opened.Top) / tool.DpiScale)}"
+                );
+            var second = OpenToolWindow(owner, "A second tool window, cascaded from the first.");
+            await Drain();
+            if (GetWindowRect(second.Handle, out var cascaded))
+                modality.Add(
+                    $"second tool window cascaded by {(int)Math.Round((cascaded.Left - opened.Left) / tool.DpiScale)},"
+                        + $"{(int)Math.Round((cascaded.Top - opened.Top) / tool.DpiScale)}"
+                );
 
             await ShowAndCloseModal(tool, "Modal over the tool window");
             modality.Add($"after the tool's modal: demo {EnabledText(main)}, tool {EnabledText(tool)}");

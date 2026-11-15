@@ -26,6 +26,9 @@ public enum DialogStartPosition
 {
     CenterOwner,
     CenterScreen,
+
+    /// <summary>At <see cref="WindowDialog.ManualPosition"/>, kept inside the work area; without one, as <see cref="CenterOwner"/>.</summary>
+    Manual,
 }
 
 /// <summary>Which windows a modal <see cref="WindowDialog"/> disables while it is open.</summary>
@@ -329,6 +332,34 @@ public class WindowDialog : Window, IFrameTickable
     public DialogStartPosition StartPosition { get; set; } = DialogStartPosition.CenterOwner;
     public DialogResult Result { get; private set; } = DialogResult.None;
 
+    /// <summary>Logical size a <see cref="Resizable"/> dialog opens at instead of its measured size, clamped
+    /// to the work area. Ignored when not resizable. Default null.</summary>
+    public Size? InitialSize { get; set; }
+
+    /// <summary>Logical minimum a <see cref="Resizable"/> dialog can be resized to, instead of its measured
+    /// size. Default null.</summary>
+    public Size? MinimumSize { get; set; }
+
+    /// <summary>Logical screen position used under <see cref="DialogStartPosition.Manual"/>.</summary>
+    public (int X, int Y)? ManualPosition { get; set; }
+
+    private double? _maxHeightFraction;
+
+    /// <summary>The share of the work area's height the dialog may grow to; taller content scrolls. Default
+    /// null: the whole work area.</summary>
+    public double? MaxHeightFraction
+    {
+        get => _maxHeightFraction;
+        set
+        {
+            _maxHeightFraction = value;
+            BuildContent();
+        }
+    }
+
+    // A custom Content wrapped so it scrolls once the dialog reaches its MaxHeightFraction cap.
+    private ScrollViewer? _contentScroll;
+
     /// <summary>Body + footer host. Exposed for headless layout/footer tests.</summary>
     internal Panel ContentRoot => _root;
 
@@ -357,6 +388,8 @@ public class WindowDialog : Window, IFrameTickable
             oldBand.Detach(keepFooter);
         if (_bodyHost is { } oldBodyHost && Content is { } keepContent && oldBodyHost.Children.Contains(keepContent))
             oldBodyHost.Detach(keepContent);
+        if (_contentScroll is { } oldScroll && Content is { } scrolled && oldScroll.Children.Contains(scrolled))
+            oldScroll.Detach(scrolled);
 
         // Detach (NOT Remove) so a caller-supplied Content/Footer is never disposed on rebuild.
         foreach (var child in _root.Children.ToArray())
@@ -430,8 +463,16 @@ public class WindowDialog : Window, IFrameTickable
         _bodyIcon = null;
         _bodyScroll = null;
         _messageContent = null;
+        _contentScroll = null;
         if (Content is not null)
-            return Content; // padding comes from the body host; Content fills the padded region
+        {
+            if (MaxHeightFraction is null || Content is ScrollViewer)
+                return Content; // padding comes from the body host; Content fills the padded region
+            var contentScroll = new ScrollViewer();
+            contentScroll.Add(Content);
+            _contentScroll = contentScroll;
+            return contentScroll;
+        }
 
         // DockLayout body: the semantic glyph docks Left at its natural width; the message Label FILLS the
         // remaining BOUNDED width so it wraps. (The old horizontal StackLayout offered the label
@@ -646,6 +687,16 @@ public class WindowDialog : Window, IFrameTickable
             );
             return new Size(inner.Width + pad.Horizontal, Math.Min(inner.Height, MaxBodyHeight) + pad.Vertical);
         }
+        // A wrapped custom Content is measured at its natural height too; MeasureDialog's work-area clamp,
+        // not MaxBodyHeight, is what caps it.
+        if (child == _bodyHost && _contentScroll is not null && Content is not null)
+        {
+            var pad = _bodyHost!.Padding;
+            var inner = Content.Measure(
+                new Size(Math.Max(available.Width - pad.Horizontal, 0), Math.Max(available.Height - pad.Vertical, 0))
+            );
+            return new Size(inner.Width + pad.Horizontal, inner.Height + pad.Vertical);
+        }
         return child.Measure(available);
     }
 
@@ -716,13 +767,81 @@ public class WindowDialog : Window, IFrameTickable
         // the MINIMUM ShowCore pins under Resizable, and a minimum larger than the screen is one the
         // user can never resize back down to. The monitor asked is the one LayoutDpi resolves against
         // — the owner's — because an owned window opens there rather than on the primary.
-        var workArea = WorkAreaForTest;
-        if (workArea is null)
+        var workArea = WorkArea();
+        if (MaxHeightFraction is { } fraction)
+            workArea = new Size(workArea.Width, (int)(workArea.Height * fraction));
+        return ClampToWorkArea(new Size(width, height), workArea, LayoutUiScale);
+    }
+
+    private Size WorkArea()
+    {
+        if (WorkAreaForTest is { } test)
+            return test;
+        var work = ScreenArea.GetWorkArea(Handle != IntPtr.Zero ? Handle : OwnerHandle);
+        return new Size(work.Width, work.Height);
+    }
+
+    // What ShowCore applies: the measured size as its own minimum, or, when resizable, InitialSize (clamped to
+    // the work area) over MinimumSize.
+    private (Size Size, Size Minimum) InitialMetrics()
+    {
+        var measured = MeasureDialog();
+        if (!Resizable)
+            return (measured, measured);
+        var size = InitialSize is { } initial ? ClampToWorkArea(initial, WorkArea(), LayoutUiScale) : measured;
+        return (size, MinimumSize ?? measured);
+    }
+
+    internal (Size Size, Size Minimum) InitialMetricsForTest() => InitialMetrics();
+
+    /// <summary>The floor a resizable dialog keeps across a zoom change.</summary>
+    internal Size ZoomMinimum(Size measured) => MinimumSize ?? measured;
+
+    /// <summary>
+    /// The physical top-left for a window of <paramref name="physical"/> size placed at the logical point
+    /// <paramref name="logical"/>, moved so it lies wholly inside <paramref name="workArea"/>; the left and top
+    /// edges win when the window is larger than the work area.
+    /// </summary>
+    internal static (int X, int Y) ManualPlacement((int X, int Y) logical, float uiScale, RECT workArea, Size physical)
+    {
+        int x = (int)Math.Round(logical.X * (double)uiScale);
+        int y = (int)Math.Round(logical.Y * (double)uiScale);
+        x = Math.Max(workArea.Left, Math.Min(x, workArea.Right - physical.Width));
+        y = Math.Max(workArea.Top, Math.Min(y, workArea.Bottom - physical.Height));
+        return (x, y);
+    }
+
+    /// <summary>Re-measures the dialog after its content changed and resizes it about its centre, up to the
+    /// <see cref="MaxHeightFraction"/> cap.</summary>
+    public void ResizeToContent()
+    {
+        var size = MeasureDialog();
+        if (Handle == IntPtr.Zero)
         {
-            var work = ScreenArea.GetWorkArea(Handle != IntPtr.Zero ? Handle : OwnerHandle);
-            workArea = new Size(work.Width, work.Height);
+            Width = size.Width;
+            Height = size.Height;
+            return;
         }
-        return ClampToWorkArea(new Size(width, height), workArea.Value, LayoutUiScale);
+        ResizeAboutCentre(size);
+    }
+
+    private void ResizeAboutCentre(Size logical)
+    {
+        if (!NativeMethods.GetWindowRect(Handle, out var current))
+            return;
+        var physical = new Size(DpiUtil.ToPhysical(logical.Width, DpiScale), DpiUtil.ToPhysical(logical.Height, DpiScale));
+        var (x, y, w, h) = CentredResize(current, physical);
+        // SetWindowPos, never the X/Y/Width/Height setters: those are logical and BoundsScale would
+        // scale them a second time on the way out.
+        NativeMethods.SetWindowPos(
+            Handle,
+            IntPtr.Zero,
+            x,
+            y,
+            w,
+            h,
+            NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE
+        );
     }
 
     /// <summary>
@@ -854,17 +973,17 @@ public class WindowDialog : Window, IFrameTickable
     private void ShowCore()
     {
         BuildContent();
-        var size = MeasureDialog();
+        var (size, minimum) = InitialMetrics();
         Width = size.Width;
         Height = size.Height;
         if (Resizable)
         {
-            // Resizable, with the minimum pinned to the measured (default) size, and a maximize box.
+            // Resizable, with the minimum pinned to MinimumSize or the measured (default) size, and a maximize box.
             CanResize = true;
             CanMaximize = true;
             _bar.ShowMaximize = true; // the title bar hides max by default; reveal it when resizable
-            MinWidth = size.Width;
-            MinHeight = size.Height;
+            MinWidth = minimum.Width;
+            MinHeight = minimum.Height;
         }
         Show(); // base Window.Show() — creates the owned HWND, FrameScheduler, D2D, input router
         PlaceInitialFocus(); // before any onShown callback, so a consumer's own focus call wins
@@ -961,26 +1080,13 @@ public class WindowDialog : Window, IFrameTickable
         {
             // Keep the bounds the user chose; only the floor moves. These two setters request a
             // layout and never touch the window, so the dialog stays where it was put.
-            MinWidth = size.Width;
-            MinHeight = size.Height;
+            var minimum = ZoomMinimum(size);
+            MinWidth = minimum.Width;
+            MinHeight = minimum.Height;
             return;
         }
 
-        if (!NativeMethods.GetWindowRect(Handle, out var current))
-            return;
-        var physical = new Size(DpiUtil.ToPhysical(size.Width, DpiScale), DpiUtil.ToPhysical(size.Height, DpiScale));
-        var (x, y, w, h) = CentredResize(current, physical);
-        // SetWindowPos, never the X/Y/Width/Height setters: those are logical and BoundsScale would
-        // scale them a second time on the way out.
-        NativeMethods.SetWindowPos(
-            Handle,
-            IntPtr.Zero,
-            x,
-            y,
-            w,
-            h,
-            NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE
-        );
+        ResizeAboutCentre(size);
     }
 
     private void PositionOnOwner()
@@ -998,8 +1104,12 @@ public class WindowDialog : Window, IFrameTickable
         }
         int cx,
             cy;
-        if (
-            StartPosition == DialogStartPosition.CenterOwner
+        if (StartPosition == DialogStartPosition.Manual && ManualPosition is { } logical)
+        {
+            (cx, cy) = ManualPlacement(logical, DpiScale, ScreenArea.GetWorkArea(Handle), new Size(w, h));
+        }
+        else if (
+            (StartPosition == DialogStartPosition.CenterOwner || StartPosition == DialogStartPosition.Manual)
             && OwnerHandle != IntPtr.Zero
             && NativeMethods.IsWindow(OwnerHandle)
             && NativeMethods.GetWindowRect(OwnerHandle, out var o)
