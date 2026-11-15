@@ -65,9 +65,37 @@ internal static partial class ToolWindowDemos
             Gap = LPC.StackGap.Md;
             var run = new Button { Text = "Run lifetime check", Variant = ButtonVariant.Primary };
             run.Click += () => _ = RunAsync();
-            Add(run);
+            var applicationModal = new Button { Text = "Modal over the main window (application scope)" };
+            applicationModal.Click += () => _ = ShowApplicationModalAsync();
+            var buttons = new LPC.Inline();
+            buttons.Add(run);
+            buttons.Add(applicationModal);
+            Add(buttons);
             Add(_result);
             Add(_modality);
+        }
+
+        // Opens a tool window beside the main window, then a modal that disables both until it closes.
+        private static async Task ShowApplicationModalAsync()
+        {
+            if (Window.MainWindow is not { } main)
+                return;
+            var tool = new WindowDialog
+            {
+                IsModal = false,
+                Resizable = true,
+                Title = "Tool",
+                Message = "A tool window beside the main window. It cannot be used while the modal is open.",
+                Buttons = null,
+            };
+            tool.Show(main);
+            await new WindowDialog
+            {
+                Title = "Application modal",
+                Message = "The main window and the tool window both wait until this closes.",
+                Buttons = DialogButtons.OK,
+                ModalScope = DialogModalScope.Application,
+            }.ShowAsync(main);
         }
 
         public IReadOnlyList<string> States { get; } = ["lifetime"];
@@ -132,6 +160,14 @@ internal static partial class ToolWindowDemos
             await ShowAndCloseModal(main, "Modal over the demo window");
             modality.Add($"after the demo's modal: demo {EnabledText(main)}, tool {EnabledText(tool)}");
 
+            await ShowAndCloseModal(
+                main,
+                "Application modal",
+                DialogModalScope.Application,
+                () => modality.Add($"during an application modal: demo {EnabledText(main)}, tool {EnabledText(tool)}")
+            );
+            modality.Add($"after it: demo {EnabledText(main)}, tool {EnabledText(tool)}");
+
             ThemeManager.SetMode(mode == ThemeMode.Dark ? ThemeMode.Light : ThemeMode.Dark);
             await Drain();
             ThemeManager.SetMode(mode);
@@ -166,16 +202,23 @@ internal static partial class ToolWindowDemos
             _modality.Text = string.Join("; ", modality);
         }
 
-        private static async Task ShowAndCloseModal(Window over, string title)
+        private static async Task ShowAndCloseModal(
+            Window over,
+            string title,
+            DialogModalScope scope = DialogModalScope.Owner,
+            Action? whileOpen = null
+        )
         {
             var modal = new WindowDialog
             {
                 Title = title,
                 Message = "Closed by code.",
                 Buttons = DialogButtons.OK,
+                ModalScope = scope,
             };
             var shown = modal.ShowAsync(over);
             await Drain();
+            whileOpen?.Invoke();
             modal.Close(DialogResult.OK);
             await shown;
             await Drain();
