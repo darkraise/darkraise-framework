@@ -490,12 +490,10 @@ public sealed class CommitGraphDecorationsTests
     }
 
     [Fact]
-    public void MinSubjectEms_keeps_that_much_subject_beside_a_row_of_wide_refs()
+    public void MinSubjectEms_keeps_that_much_subject_beside_a_row_full_of_refs()
     {
-        var refs = Enumerable
-            .Range(0, 8)
-            .Select(i => new RefBadge($"feature/a-rather-long-branch-{i}", RefBadgeKind.LocalBranch, 0))
-            .ToArray();
+        // Short chips pack the column tightly, so without the reserve less than one chip of room is left.
+        var refs = Enumerable.Range(0, 30).Select(i => new RefBadge($"r{i:00}", RefBadgeKind.LocalBranch, 0)).ToArray();
         var graph = new CommitGraph { Rows = [Row(0) with { Refs = refs }], MinSubjectEms = 6 };
         graph.ArrangeOverride(new Rectangle(0, 0, 800, 220));
         var ctx = new RecordingDrawingContext();
