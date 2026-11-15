@@ -21,6 +21,14 @@ using Darkraise.Win32UI.Graphics.Direct2D;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
+/// <summary>A tick marker in a <see cref="CodeDisplay"/> gutter (<see cref="CodeDisplay.GutterMarkers"/>).</summary>
+public enum GutterMarker
+{
+    None,
+    Unticked,
+    Ticked,
+}
+
 public partial class CodeDisplay
 {
     // The 3px bookmark marker bar and its pill-cap radius: 1.5 = half the bar's own width — the
@@ -193,7 +201,11 @@ public partial class CodeDisplay
                     int dy = y + (_lineHeight - dia) / 2;
                     ctx.FillEllipse(contentArea.X + 5, dy, dia, dia, SeverityColor(lineSev));
                 }
-                if (IsFoldable(line))
+                if (GutterMarkerRect(line) is { } marker)
+                {
+                    PaintGutterMarker(ctx, marker, _gutterMarkers!(line));
+                }
+                else if (IsFoldable(line))
                 {
                     const int chev = 14;
                     float fx = contentArea.X + _gutterW - GutterRightPad + (GutterRightPad - chev) / 2f;
@@ -414,6 +426,55 @@ public partial class CodeDisplay
     }
 
     private Func<int, ThemeColor?>? _lineColor;
+
+    /// <summary>Optional tick marker per document line, drawn in the fold-chevron slot of the line's first row in
+    /// place of its chevron. Clicking one raises <see cref="GutterMarkerClicked"/>. Shown only with line numbers.</summary>
+    public Func<int, GutterMarker>? GutterMarkers
+    {
+        get => _gutterMarkers;
+        set
+        {
+            _gutterMarkers = value;
+            Invalidate();
+        }
+    }
+
+    private Func<int, GutterMarker>? _gutterMarkers;
+
+    // The fold chevron's size, which a marker shares so the gutter keeps its width.
+    private const int GutterMarkerSize = 14;
+
+    // The marker's square in local coordinates, or null when the line shows none or its first row is off screen.
+    internal Rectangle? GutterMarkerRect(int line)
+    {
+        if (_gutterMarkers is null || !_showLineNumbers)
+            return null;
+        EnsureInputLayout();
+        if (_gutterW <= 0 || line < 0 || line >= _document.LineCount || _gutterMarkers(line) == GutterMarker.None)
+            return null;
+        int row = LineToRow(line);
+        if (RowToLine(row) != line || IsLensRow(row))
+            return null;
+        int y = _textTop - _scrollY + row * _lineHeight;
+        if (y + _lineHeight <= _textTop || y >= _textTop + _viewTextH)
+            return null;
+        int x = _contentRect.X + _gutterW - GutterRightPad + (GutterRightPad - GutterMarkerSize) / 2;
+        return new Rectangle(x, y + (_lineHeight - GutterMarkerSize) / 2, GutterMarkerSize, GutterMarkerSize);
+    }
+
+    private static void PaintGutterMarker(IDrawingContext ctx, Rectangle rect, GutterMarker marker)
+    {
+        float radius = Tokens.RadiusSm;
+        if (marker == GutterMarker.Ticked)
+        {
+            ctx.FillRoundedRect(rect.X, rect.Y, rect.Width, rect.Height, radius, Tokens.Primary.Base);
+            IconPainter.Stroke(ctx, IconKind.Check, rect.X, rect.Y, rect.Width, Tokens.Primary.Foreground);
+        }
+        else
+        {
+            ctx.DrawRoundedRect(rect.X, rect.Y, rect.Width, rect.Height, radius, Tokens.Border);
+        }
+    }
 
     /// <summary>Optional foreground per document line: a non-null result replaces the syntax colour of that
     /// line's tokens. Selection, diagnostics, find matches, bracket colours and the gutter are not affected.</summary>
