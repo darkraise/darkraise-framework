@@ -196,7 +196,12 @@ public class TabControlLayoutTests
         Assert.Equal((int)MathF.Ceiling(ThemeManager.Current.FontSizeMd) + 4, tc.GetStripHeightForTests());
     }
 
-    private static TabStripLayoutResult Fill(int count, TabOverflowMode overflow, int activeIndex = -1) =>
+    private static TabStripLayoutResult Fill(
+        int count,
+        TabOverflowMode overflow,
+        int activeIndex = -1,
+        bool stopsAtMinimum = true
+    ) =>
         TabStripLayout.ComputeBounds(
             Enumerable.Range(0, count).Select(i => new TabItem($"Tab {i}")).ToList(),
             TabSizing.Fill,
@@ -210,8 +215,19 @@ public class TabControlLayoutTests
             minTabWidth: 80,
             maxTabWidth: 240,
             dragState: null,
-            activeIndex: activeIndex
+            activeIndex: activeIndex,
+            fillStopsAtMinimum: stopsAtMinimum
         );
+
+    [Fact]
+    public void Fill_with_menu_overflow_keeps_shrinking_without_the_minimum_opt_in()
+    {
+        var layout = Fill(10, TabOverflowMode.Menu, stopsAtMinimum: false);
+
+        Assert.All(layout.TabBounds, bounds => Assert.Equal(40, bounds.Width));
+        Assert.Equal(0, layout.OverflowAmount);
+        Assert.False(new TabControl().FillStopsAtMinimum);
+    }
 
     [Fact]
     public void Fill_with_menu_overflow_stops_at_the_minimum_width_and_overflows()
@@ -242,6 +258,7 @@ public class TabControlLayoutTests
             Variant = variant,
             Sizing = TabSizing.Fill,
             OverflowMode = TabOverflowMode.Menu,
+            FillStopsAtMinimum = true,
             MinTabWidth = 80,
         };
         tc.IsVisualNode = true;
@@ -292,6 +309,7 @@ public class TabControlLayoutTests
             Height = 200,
             Sizing = TabSizing.Fill,
             OverflowMode = TabOverflowMode.Menu,
+            FillStopsAtMinimum = true,
             MinTabWidth = 80,
         };
         tc.IsVisualNode = true;

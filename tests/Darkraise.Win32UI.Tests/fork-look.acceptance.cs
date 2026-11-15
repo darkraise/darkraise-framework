@@ -627,6 +627,7 @@ public sealed class ForkLookAcceptanceTests : IDisposable
             {
                 t.MinTabWidth = 80;
                 t.OverflowMode = TabOverflowMode.Menu;
+                t.FillStopsAtMinimum = true;
             }
         );
 
