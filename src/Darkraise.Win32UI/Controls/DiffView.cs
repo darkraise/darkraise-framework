@@ -74,6 +74,7 @@ public sealed class DiffView : Control
             _diff = value;
             _offset = 0;
             _horizontal = 0;
+            _currentChange = -1;
             EndSelecting();
             var cleared = _selection.Clear();
             Rebuild();
@@ -743,6 +744,60 @@ public sealed class DiffView : Control
         RequestHostLayout();
         Invalidate();
     }
+
+    private int _currentChange = -1;
+    private DiffLayoutResult? _changesLayout;
+    private List<int> _changeStarts = [];
+
+    /// <summary>Whether <see cref="GoToNextChange"/> has a change to move to.</summary>
+    public bool CanGoToNextChange => _currentChange < ChangeStarts().Count - 1;
+
+    /// <summary>Whether <see cref="GoToPreviousChange"/> has a change to move to.</summary>
+    public bool CanGoToPreviousChange => _currentChange > 0 && ChangeStarts().Count > 0;
+
+    /// <summary>Scrolls the next run of added or deleted lines to the top, one row of context above it.</summary>
+    public void GoToNextChange()
+    {
+        if (CanGoToNextChange)
+            GoToChange(_currentChange + 1);
+    }
+
+    /// <summary>Scrolls the previous run of added or deleted lines to the top, one row of context above it.</summary>
+    public void GoToPreviousChange()
+    {
+        if (CanGoToPreviousChange)
+            GoToChange(_currentChange - 1);
+    }
+
+    private void GoToChange(int index)
+    {
+        _currentChange = index;
+        ScrollTo(Math.Max(0, ChangeStarts()[index] - 1) * _rowHeight);
+    }
+
+    // A change is a maximal run of added or deleted rows inside one hunk; the list holds each run's first row and is
+    // rebuilt whenever the layout is (a new diff, a mode switch).
+    private List<int> ChangeStarts()
+    {
+        if (ReferenceEquals(_changesLayout, _layout))
+            return _changeStarts;
+        _changesLayout = _layout;
+        _changeStarts = [];
+        var rows = _layout.Rows;
+        for (int i = 0; i < rows.Count; i++)
+            if (IsChange(rows[i]) && (i == 0 || !IsChange(rows[i - 1]) || rows[i - 1].HunkIndex != rows[i].HunkIndex))
+                _changeStarts.Add(i);
+        if (_currentChange >= _changeStarts.Count)
+            _currentChange = _changeStarts.Count - 1;
+        return _changeStarts;
+    }
+
+    private static bool IsChange(DiffRow row) =>
+        row.Kind != DiffRowKind.HunkHeader
+        && (
+            row.Left?.Kind is DiffLineKind.Added or DiffLineKind.Deleted
+            || row.Right?.Kind is DiffLineKind.Added or DiffLineKind.Deleted
+        );
 
     private bool ScrollTo(int offset)
     {
