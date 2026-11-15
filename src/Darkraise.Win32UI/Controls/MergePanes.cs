@@ -15,9 +15,9 @@ public sealed partial class MergePanes : ContainerControl
 {
     private const string ReplacePrompt = "Replace your edits to this conflict?";
 
-    private readonly CodeDisplay _theirs = new() { ReadOnly = true };
-    private readonly CodeDisplay _ours = new() { ReadOnly = true };
-    private readonly CodeDisplay _result = new() { ReadOnly = false };
+    private readonly MergePane _theirs;
+    private readonly MergePane _ours;
+    private readonly MergePane _result;
     private readonly CheckBox _theirsTick = new();
     private readonly CheckBox _oursTick = new();
     private readonly Label _theirsCaption = new() { Text = "Theirs", Wrap = false };
@@ -46,8 +46,14 @@ public sealed partial class MergePanes : ContainerControl
 
     public MergePanes()
     {
+        _theirs = new MergePane(this) { ReadOnly = true };
+        _ours = new MergePane(this) { ReadOnly = true };
+        _result = new MergePane(this) { ReadOnly = false };
         var dock = new DockLayout();
         Layout = dock;
+        var counter = BuildCounterRow();
+        dock.SetDockPosition(counter, DockPosition.Top);
+        Add(counter);
         var sides = new Resizable
         {
             Left = Column(_theirsTick, _theirsCaption, _theirsDetail, _theirs),
@@ -70,6 +76,9 @@ public sealed partial class MergePanes : ContainerControl
         _theirs.GutterMarkerClicked += line => TickFromGutter(_theirsLines, line, theirs: true);
         _ours.GutterMarkerClicked += line => TickFromGutter(_oursLines, line, theirs: false);
         _result.TextChanged += OnResultChanged;
+        _theirs.ScrollChanged += () => SyncScroll(_theirs);
+        _ours.ScrollChanged += () => SyncScroll(_ours);
+        _result.ScrollChanged += () => SyncScroll(_result);
         _theirsTick.CheckedChanged += _ => OnHeaderTick(theirs: true);
         _oursTick.CheckedChanged += _ => OnHeaderTick(theirs: false);
     }
@@ -117,6 +126,7 @@ public sealed partial class MergePanes : ContainerControl
             _loadedText = ResultText;
             CurrentConflict = ConflictCount > 0 ? 0 : -1;
             RefreshTicks();
+            UpdateCounter();
             Invalidate();
         }
     }
@@ -160,6 +170,8 @@ public sealed partial class MergePanes : ContainerControl
             if (clamped == _currentConflict)
                 return;
             _currentConflict = clamped;
+            ScrollToCurrentConflict();
+            UpdateCounter();
             CurrentConflictChanged?.Invoke(this, EventArgs.Empty);
         }
     }
@@ -361,6 +373,7 @@ public sealed partial class MergePanes : ContainerControl
         RefreshTicks();
         _theirs.Invalidate();
         _ours.Invalidate();
+        UpdateCounter();
         ChoicesChanged?.Invoke(this, EventArgs.Empty);
     }
 
