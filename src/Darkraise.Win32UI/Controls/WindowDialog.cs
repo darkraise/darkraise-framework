@@ -54,6 +54,16 @@ public enum DialogModalScope
     Application,
 }
 
+/// <summary>The order of a <see cref="WindowDialog"/>'s preset footer buttons.</summary>
+public enum DialogButtonOrder
+{
+    /// <summary>The safe exit first and the primary affirmative last.</summary>
+    Default,
+
+    /// <summary>The outlined affirmative first, then No, then Cancel.</summary>
+    CancelLast,
+}
+
 /// <summary>
 /// A modal, themed top-level dialog window. Unlike the in-tree
 /// <see cref="ModalDialog"/> overlay, it is a real owned window. While open it
@@ -350,6 +360,34 @@ public class WindowDialog : Window, IFrameTickable
         {
             _cancelText = value;
             BuildContent();
+        }
+    }
+
+    private DialogButtonOrder _buttonOrder;
+
+    /// <summary>The order of the preset footer buttons. Initial focus stays on the safe exit in either order.</summary>
+    public DialogButtonOrder ButtonOrder
+    {
+        get => _buttonOrder;
+        set
+        {
+            _buttonOrder = value;
+            BuildContent();
+        }
+    }
+
+    private bool _defaultButtonEnabled = true;
+
+    /// <summary>Whether the preset's affirmative button can be used. While false it is disabled and Enter does
+    /// nothing; Escape still cancels. Changing it does not rebuild the dialog.</summary>
+    public bool DefaultButtonEnabled
+    {
+        get => _defaultButtonEnabled;
+        set
+        {
+            _defaultButtonEnabled = value;
+            if (_defaultButton is not null)
+                _defaultButton.Enabled = value;
         }
     }
 
@@ -742,6 +780,22 @@ public class WindowDialog : Window, IFrameTickable
 
         // Justify.End right-aligns the buttons within the full-width footer row.
         var row = new Panel { Layout = new StackLayout(Orientation.Horizontal, ButtonSpacing) { Justify = StackJustify.End } };
+        if (ButtonOrder == DialogButtonOrder.CancelLast)
+        {
+            bool yesNo = preset is DialogButtons.YesNo or DialogButtons.YesNoCancel;
+            row.Add(
+                MakeButton(
+                    ConfirmText ?? (yesNo ? "Yes" : "OK"),
+                    yesNo ? DialogResult.Yes : DialogResult.OK,
+                    ButtonVariant.Outline
+                )
+            );
+            if (yesNo)
+                row.Add(MakeButton("No", DialogResult.No, ButtonVariant.Secondary));
+            if (preset is DialogButtons.OKCancel or DialogButtons.YesNoCancel)
+                row.Add(MakeButton(CancelText ?? "Cancel", DialogResult.Cancel, ButtonVariant.Secondary));
+            return row;
+        }
         switch (preset)
         {
             case DialogButtons.OK:
@@ -797,6 +851,7 @@ public class WindowDialog : Window, IFrameTickable
         {
             _defaultButton = button; // the Enter-default carries the busy spinner (modals.md Busy row)
             button.IsBusy = _isBusy; // content rebuilds must not drop an in-flight busy state
+            button.Enabled = _defaultButtonEnabled;
         }
         if (result == DialogResult.Cancel)
             _cancelButton = button;
@@ -1438,7 +1493,7 @@ public class WindowDialog : Window, IFrameTickable
                 defaultButton.OnClick();
                 return true;
             }
-            return DefaultResult != DialogResult.None && RequestClose(DefaultResult);
+            return DefaultResult != DialogResult.None && DefaultButtonEnabled && RequestClose(DefaultResult);
         }
 
         if (keyCode == VirtualKeys.Escape && Dismissible)
