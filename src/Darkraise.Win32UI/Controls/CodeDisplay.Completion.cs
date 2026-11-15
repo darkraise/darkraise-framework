@@ -66,6 +66,11 @@ public partial class CodeDisplay
     {
         if (ReadOnly)
             return;
+        if (IsWordChar(c) && _asyncRequest is { Arrived: true, Incomplete: true } partial && StillInWord(partial))
+        {
+            TriggerCompletion();
+            return;
+        }
         if (c is '"' or '\'')
         {
             if (QuoteOpensCompletion(c))
@@ -129,11 +134,12 @@ public partial class CodeDisplay
         EnsureInputLayout();
         _secondaryCarets.Clear(); // single-caret feature
         int start = WordStartBefore(_caretLine, _caretCol);
+        StartAsyncCompletion(start);
         string prefix = _document.GetLine(_caretLine)[start.._caretCol];
         var items = GatherCompletions(prefix);
         if (items.Count == 0)
         {
-            DismissCompletion();
+            CloseCompletionList();
             return;
         }
         _completionActive = true;
@@ -163,8 +169,14 @@ public partial class CodeDisplay
             ApplyEdit(line, start, _caretLine, _caretCol, item.Insert, EditKind.Other);
     }
 
-    /// <summary>Dismiss the completion list.</summary>
+    /// <summary>Dismiss the completion list, and drop the items any asynchronous provider is still computing.</summary>
     public void DismissCompletion()
+    {
+        CancelAsyncCompletion();
+        CloseCompletionList();
+    }
+
+    private void CloseCompletionList()
     {
         if (!_completionActive)
             return;
@@ -263,6 +275,14 @@ public partial class CodeDisplay
             if (byInsert.Count >= CompletionMaxItems * 2)
                 break; // enough gathered — stop querying further providers
         }
+        if (_asyncRequest is { Arrived: true } arrived && arrived.Line == _caretLine)
+        {
+            foreach (var item in arrived.Items)
+            {
+                if (item.Label.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    byInsert.TryAdd(item.Insert, item);
+            }
+        }
         var list = new List<CompletionItem>(byInsert.Values);
         list.Sort(
             static (a, b) =>
@@ -274,6 +294,147 @@ public partial class CodeDisplay
         if (list.Count > CompletionMaxItems)
             list.RemoveRange(CompletionMaxItems, list.Count - CompletionMaxItems);
         return list;
+    }
+
+    // ── Asynchronous completion ──
+
+    private readonly List<IAsyncCompletionProvider> _asyncCompletionProviders = [];
+    // Arrivals wait here for the UI thread: a provider's task completes on any thread.
+    private readonly System.Collections.Concurrent.ConcurrentQueue<Action> _asyncArrivals = new();
+    private volatile bool _pumpArrivalsByHand;
+    private AsyncCompletionRequest? _asyncRequest;
+
+    // The word one trigger asked about. Its items count only while the caret stays in that word and every edit since
+    // was on its line: the line's text before the word and the line count must not have changed.
+    private sealed class AsyncCompletionRequest(int line, int startCol, string before, int lineCount)
+    {
+        public CancellationTokenSource Cancel { get; } = new();
+        public int Line { get; } = line;
+        public int StartCol { get; } = startCol;
+        public string Before { get; } = before;
+        public int LineCount { get; } = lineCount;
+        public List<CompletionItem> Items { get; } = [];
+        public bool Incomplete { get; set; }
+        public bool Arrived { get; set; }
+    }
+
+    /// <summary>
+    /// Register a provider whose candidates arrive later. Each trigger asks it once, without waiting, and its items join
+    /// the list after the synchronous providers' when they arrive.
+    /// </summary>
+    public void AddAsyncCompletionProvider(IAsyncCompletionProvider provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        _asyncCompletionProviders.Add(provider);
+    }
+
+    /// <summary>Every synchronous completion provider, the built-in ones included (test hook).</summary>
+    internal int SyncProviderCountForTest => _completionProviders.Count;
+
+    /// <summary>Every asynchronous provider attached (test hook).</summary>
+    internal int AsyncProviderCountForTest => _asyncCompletionProviders.Count;
+
+    /// <summary>
+    /// Types one character as <see cref="TypeText"/> does (test hook). From then on, arrived results wait for
+    /// <see cref="PumpForTest"/> instead of the message loop.
+    /// </summary>
+    internal void TypeForTest(char c)
+    {
+        _pumpArrivalsByHand = true;
+        TypeText(c.ToString());
+    }
+
+    /// <summary>Applies the results that have arrived, as the UI thread would (test hook).</summary>
+    internal void PumpForTest() => DrainAsyncArrivals();
+
+    private void StartAsyncCompletion(int start)
+    {
+        CancelAsyncCompletion();
+        if (_asyncCompletionProviders.Count == 0)
+            return;
+        string line = _document.GetLine(_caretLine);
+        var request = _asyncRequest = new AsyncCompletionRequest(_caretLine, start, line[..start], _document.LineCount);
+        var context = CompletionContextFor(line[start.._caretCol]);
+        foreach (var provider in _asyncCompletionProviders)
+        {
+            Task<AsyncCompletionResult> pending;
+            try
+            {
+                pending = provider.GetCompletionsAsync(context, request.Cancel.Token);
+            }
+            catch (Exception)
+            {
+                continue; // a provider that fails shows nothing
+            }
+            pending.ContinueWith(
+                done =>
+                {
+                    _asyncArrivals.Enqueue(() => OnAsyncCompletionArrived(request, done));
+                    if (!_pumpArrivalsByHand)
+                        MessageLoop.BeginInvoke(DrainAsyncArrivals);
+                },
+                CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default
+            );
+        }
+    }
+
+    private static bool IsOneLineChangeOn(int line, TextChange change) =>
+        change.StartLine == line && change.OldLineCount == 1 && change.NewLineCount == 1;
+
+    private void CancelAsyncCompletion()
+    {
+        if (_asyncRequest is not { } request)
+            return;
+        _asyncRequest = null;
+        request.Cancel.Cancel();
+    }
+
+    private void DrainAsyncArrivals()
+    {
+        while (_asyncArrivals.TryDequeue(out var arrival))
+            arrival();
+    }
+
+    private bool StillInWord(AsyncCompletionRequest request)
+    {
+        if (_caretLine != request.Line || _document.LineCount != request.LineCount)
+            return false;
+        string line = _document.GetLine(request.Line);
+        return line.Length >= request.StartCol
+            && string.CompareOrdinal(line, 0, request.Before, 0, request.StartCol) == 0
+            && WordStartBefore(_caretLine, _caretCol) == request.StartCol;
+    }
+
+    private void OnAsyncCompletionArrived(AsyncCompletionRequest request, Task<AsyncCompletionResult> done)
+    {
+        if (!ReferenceEquals(request, _asyncRequest) || request.Cancel.IsCancellationRequested || !done.IsCompletedSuccessfully)
+            return;
+        if (!StillInWord(request))
+        {
+            CancelAsyncCompletion();
+            return;
+        }
+        request.Items.AddRange(done.Result.Items);
+        request.Incomplete |= done.Result.Incomplete;
+        request.Arrived = true;
+        var items = GatherCompletions(_document.GetLine(request.Line)[request.StartCol.._caretCol]);
+        if (items.Count == 0)
+            return;
+        if (!_completionActive)
+        {
+            _completionActive = true;
+            _completionLine = request.Line;
+            _completionStartCol = request.StartCol;
+            _completionIndex = 0;
+            OpenPopupMotion(_completionMotion);
+            RaiseStateChanged();
+        }
+        _completionItems = items;
+        if (_completionIndex >= items.Count)
+            _completionIndex = 0;
+        Invalidate();
     }
 
     /// <summary>The current completion candidate labels (test hook).</summary>

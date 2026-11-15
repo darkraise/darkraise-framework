@@ -21,6 +21,12 @@ using Darkraise.Win32UI.Theming;
 
 public partial class CodeDisplay
 {
+    /// <summary>
+    /// Counts the document's changes: every edit, undo, redo or replacement adds one, so a result computed for one
+    /// version can tell it is stale.
+    /// </summary>
+    public long DocumentVersion { get; private set; }
+
     // ── Editing core (every mutation flows through ApplyEdit so undo/redo stays consistent) ──
 
     private enum EditKind
