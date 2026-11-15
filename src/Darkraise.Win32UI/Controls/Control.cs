@@ -478,7 +478,9 @@ public abstract partial class Control : IDisposable
     /// Used to pre-fill the back buffer so labels are "transparent" and rounded
     /// controls don't show black corners.
     /// </summary>
-    internal Color GetInheritedBackground() => Parent?.GetPaintedBackground() ?? GetPaintedBackground();
+    // With no parent the walk ends at the theme's background: asking this control's own GetPaintedBackground would
+    // never end for a container that defers to its parent.
+    internal Color GetInheritedBackground() => Parent?.GetPaintedBackground() ?? ThemeManager.Current.Background;
 
     // ── Host-surface resolution (design-system.md §3.1) ──
 
