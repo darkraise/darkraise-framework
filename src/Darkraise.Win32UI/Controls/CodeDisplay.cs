@@ -963,6 +963,10 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
 
     private void OnDocumentChanged(TextChange change)
     {
+        DocumentVersion++;
+        // An edit off the word's line moves what the asynchronous providers were asked about.
+        if (_asyncRequest is { } asked && (!_editing || change.IsReset || !IsOneLineChangeOn(asked.Line, change)))
+            CancelAsyncCompletion();
         DismissHover(); // any edit can move/remove the hovered word — drop a stale or pending hover
         DismissPeek();
         DismissSymbolPicker();
@@ -1030,6 +1034,7 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     protected override void OnDisposing()
     {
         _document.Changed -= OnDocumentChanged;
+        CancelAsyncCompletion();
         CancelPendingPrefix(); // also the arbiter subscription an armed prefix holds
         // Make BlinkTick a no-op for any callback already queued (via BeginInvoke) before disposal: its
         // gate checks _caretBlink first, so clearing it here is reliable even though IsFocused may not be
