@@ -42,6 +42,28 @@ public class ContextMenuClosedTests
     }
 
     [Fact]
+    public void ChoosingAnItem_RaisesClosedOnce()
+    {
+        var menu = OpenMenu();
+
+        menu.PopupForTest!.ActivateIndexForTest(0);
+
+        Assert.Equal(1, _closed);
+        Assert.Null(menu.PopupForTest);
+    }
+
+    [Fact]
+    public void Escape_RaisesClosedOnce()
+    {
+        var menu = OpenMenu();
+
+        menu.PopupForTest!.DismissForEscapeForTest();
+
+        Assert.Equal(1, _closed);
+        Assert.Null(menu.PopupForTest);
+    }
+
+    [Fact]
     public void AMenuNeverOpened_RaisesNothing()
     {
         var menu = new ContextMenu();
