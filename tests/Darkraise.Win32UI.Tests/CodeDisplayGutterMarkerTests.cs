@@ -92,4 +92,19 @@ public class CodeDisplayGutterMarkerTests
 
         Assert.Empty(clicked);
     }
+
+    [Fact]
+    public void ClickingAMarkedLinesGutterBesideItsMarker_RaisesNothing()
+    {
+        var display = Display("a\nb\nc", line => line == 1 ? GutterMarker.Ticked : GutterMarker.None);
+        var clicked = new List<int>();
+        display.GutterMarkerClicked += clicked.Add;
+        var rect = display.GutterMarkerRect(1)!.Value;
+
+        display.OnMouseDown(MouseButton.Left, rect.X - 4, rect.Y + rect.Height / 2);
+        display.OnMouseUp(MouseButton.Left, rect.X - 4, rect.Y + rect.Height / 2);
+
+        Assert.True(rect.X - 4 > 0);
+        Assert.Empty(clicked);
+    }
 }

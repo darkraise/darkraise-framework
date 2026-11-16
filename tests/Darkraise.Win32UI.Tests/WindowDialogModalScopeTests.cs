@@ -42,6 +42,7 @@ public class WindowDialogModalScopeTests
         Assert.Equal([main, tool], targets);
     }
 
+    // A second application modal targets only what the first left enabled, so its close restores only that.
     [Fact]
     public void StackedApplicationModals_EachRestoresOnlyWhatItDisabled()
     {
@@ -49,26 +50,17 @@ public class WindowDialogModalScopeTests
         var tool = new WindowDialog();
         var first = new WindowDialog();
         var second = new WindowDialog();
-        var enabled = new HashSet<Window> { main, tool, first, second };
 
-        var byFirst = WindowDialog.ModalTargets([main, tool, first], first, main, DialogModalScope.Application, enabled.Contains);
-        foreach (var w in byFirst)
-            enabled.Remove(w);
+        var byFirst = WindowDialog.ModalTargets([main, tool, first], first, main, DialogModalScope.Application, _ => true);
         var bySecond = WindowDialog.ModalTargets(
             [main, tool, first, second],
             second,
             first,
             DialogModalScope.Application,
-            enabled.Contains
+            w => !byFirst.Contains(w)
         );
-        foreach (var w in bySecond)
-            enabled.Remove(w);
-        foreach (var w in bySecond)
-            enabled.Add(w);
 
+        Assert.Equal([main, tool], byFirst);
         Assert.Equal([first], bySecond);
-        Assert.DoesNotContain(main, enabled);
-        Assert.DoesNotContain(tool, enabled);
-        Assert.Contains(first, enabled);
     }
 }

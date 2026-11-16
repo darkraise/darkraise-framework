@@ -80,6 +80,32 @@ public class FormGridTests
     }
 
     [Fact]
+    public void AFieldTallerThanOneLine_KeepsItsLabelOnTheFirstLine()
+    {
+        var grid = new FormGrid();
+        var single = grid.AddRow("Subject", new TextBox());
+        var tall = grid.AddRow("Message", new Textarea { Height = ThemeManager.Current.ControlHeight * 4 });
+        LayOut(grid, 600, 400);
+
+        Assert.Equal(LabelAlign.Center, single.LabelAlign);
+        Assert.Equal(LabelAlign.Start, tall.LabelAlign);
+    }
+
+    [Fact]
+    public void ARequiredRow_MeasuresItsLabelWithTheMarker()
+    {
+        var plain = new FormGrid();
+        var optional = plain.AddRow("Remote", new TextBox());
+        var marked = new FormGrid();
+        var required = marked.AddRow("Remote", new TextBox());
+        required.Required = true;
+        LayOut(plain, 600, 400);
+        LayOut(marked, 600, 400);
+
+        Assert.True(required.LabelWidth > optional.LabelWidth, $"{required.LabelWidth} vs {optional.LabelWidth}");
+    }
+
+    [Fact]
     public void Headings_AndDividers_AreAddedInOrder()
     {
         var grid = new FormGrid();
