@@ -41,6 +41,18 @@ internal static class ScreenArea
     }
 
     /// <summary>
+    /// The work area of the monitor nearest the physical screen point (<paramref name="x"/>, <paramref name="y"/>),
+    /// so a window placed at a saved position is kept on the monitor that position is on.
+    /// </summary>
+    public static RECT GetWorkAreaAt(int x, int y)
+    {
+        var monitor = NativeMethods.MonitorFromPoint(new POINT(x, y), NativeConstants.MONITOR_DEFAULTTONEAREST);
+        var info = new MONITORINFO { cbSize = (uint)Marshal.SizeOf<MONITORINFO>() };
+        bool ok = monitor != IntPtr.Zero && NativeMethods.GetMonitorInfo(monitor, ref info);
+        return Resolve(ok, info);
+    }
+
+    /// <summary>
     /// Pure resolution step, split out from <see cref="GetWorkArea()"/> so it is unit-testable without
     /// a real monitor: <paramref name="info"/>'s work area when the lookup succeeded, otherwise the
     /// full-screen fallback.

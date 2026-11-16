@@ -1079,10 +1079,24 @@ public class WindowDialog : Window, IFrameTickable
     /// <paramref name="logical"/>, moved so it lies wholly inside <paramref name="workArea"/>; the left and top
     /// edges win when the window is larger than the work area.
     /// </summary>
-    internal static (int X, int Y) ManualPlacement((int X, int Y) logical, float uiScale, RECT workArea, Size physical)
+    internal static (int X, int Y) ManualPlacement((int X, int Y) logical, float uiScale, RECT workArea, Size physical) =>
+        ManualPlacement(logical, uiScale, (_, _) => workArea, physical);
+
+    /// <summary>
+    /// As above, inside the work area <paramref name="workAreaAt"/> gives for the placed window's centre (physical
+    /// screen pixels): the monitor the position lands on, not the one the window first opened on, so a position
+    /// saved on another monitor stays there.
+    /// </summary>
+    internal static (int X, int Y) ManualPlacement(
+        (int X, int Y) logical,
+        float uiScale,
+        Func<int, int, RECT> workAreaAt,
+        Size physical
+    )
     {
         int x = (int)Math.Round(logical.X * (double)uiScale);
         int y = (int)Math.Round(logical.Y * (double)uiScale);
+        var workArea = workAreaAt(x + physical.Width / 2, y + physical.Height / 2);
         x = Math.Max(workArea.Left, Math.Min(x, workArea.Right - physical.Width));
         y = Math.Max(workArea.Top, Math.Min(y, workArea.Bottom - physical.Height));
         return (x, y);
@@ -1383,7 +1397,7 @@ public class WindowDialog : Window, IFrameTickable
             cy;
         if (StartPosition == DialogStartPosition.Manual && ManualPosition is { } logical)
         {
-            (cx, cy) = ManualPlacement(logical, DpiScale, ScreenArea.GetWorkArea(Handle), new Size(w, h));
+            (cx, cy) = ManualPlacement(logical, DpiScale, ScreenArea.GetWorkAreaAt, new Size(w, h));
         }
         else if (
             (StartPosition == DialogStartPosition.CenterOwner || StartPosition == DialogStartPosition.Manual)
