@@ -86,6 +86,26 @@ public class WindowDialogSizingTests
     }
 
     [Fact]
+    public void ManualPlacement_KeepsAPositionOnTheMonitorItLandsOn()
+    {
+        var left = Area(2560, 1400);
+        var right = new RECT
+        {
+            Left = 2560,
+            Top = 0,
+            Right = 5120,
+            Bottom = 1400,
+        };
+        RECT At(int x, int y) => x >= right.Left ? right : left;
+
+        var onRight = WindowDialog.ManualPlacement((3000, 100), 1f, At, new Size(1000, 1000));
+        var pastRight = WindowDialog.ManualPlacement((4800, 100), 1f, At, new Size(1000, 1000));
+
+        Assert.Equal((3000, 100), onRight);
+        Assert.Equal((4120, 100), pastRight);
+    }
+
+    [Fact]
     public void ManualPlacement_ScalesLogicalToPhysical()
     {
         Assert.Equal((150, 150), WindowDialog.ManualPlacement((100, 100), 1.5f, Area(2560, 1400), new Size(100, 100)));
