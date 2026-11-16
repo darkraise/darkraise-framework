@@ -83,15 +83,22 @@ public sealed partial class MergePanes : ContainerControl
         _oursTick.CheckedChanged += _ => OnHeaderTick(theirs: false);
     }
 
+    // The header docks rather than stacks: a stack offers its labels unbounded width, so a long branch or subject
+    // would run past the column; docked, the caption and then the detail trim to what the tick leaves.
     private static Panel Column(CheckBox tick, Label caption, Label detail, CodeDisplay pane)
     {
-        var header = new Panel
-        {
-            Layout = new StackLayout(Orientation.Horizontal, Tokens.SpacingSm) { Align = StackAlign.Center },
-        };
+        var headerDock = new DockLayout();
+        var header = new Panel { Layout = headerDock };
+        caption.Padding = Padding.Zero with { Left = Tokens.SpacingSm };
+        caption.VAlign = 1;
+        detail.Padding = Padding.Zero with { Left = Tokens.SpacingSm };
+        detail.VAlign = 1;
         header.Add(tick);
         header.Add(caption);
         header.Add(detail);
+        headerDock.SetDockPosition(tick, DockPosition.Left);
+        headerDock.SetDockPosition(caption, DockPosition.Left);
+        headerDock.SetDockPosition(detail, DockPosition.Fill);
         var column = new Panel { Layout = new DockLayout() };
         var dock = (DockLayout)column.Layout!;
         dock.SetDockPosition(header, DockPosition.Top);

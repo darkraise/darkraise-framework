@@ -680,18 +680,23 @@ public class WindowDialog : Window, IFrameTickable
         RequestHostLayout();
     }
 
-    // The header image, then the title over the subtitle, inset like the body below it.
+    // The header image, then the title over the subtitle, inset like the body below it. The text fills a dock rather
+    // than a horizontal stack, which would offer it unbounded width and leave a long subtitle one clipped line.
     private Panel BuildHeaderRow()
     {
-        var row = new Panel { Padding = HeaderRowPadding(), Layout = new StackLayout(Orientation.Horizontal, Tokens.SpacingMd) };
+        var dock = new DockLayout();
+        var row = new Panel { Padding = HeaderRowPadding(), Layout = dock };
+        var text = new Panel { Layout = new StackLayout(Orientation.Vertical, Tokens.SpacingXs) };
         if (HasHeaderImage)
         {
             var image = HeaderImage!.CreateControl(HeaderImageSize);
             image.Width = HeaderImageSize;
             image.Height = HeaderImageSize;
+            dock.SetDockPosition(image, DockPosition.Left);
             row.Add(image);
+            text.Padding = Padding.Zero with { Left = Tokens.SpacingMd };
         }
-        var text = new Panel { Layout = new StackLayout(Orientation.Vertical, Tokens.SpacingXs) };
+        dock.SetDockPosition(text, DockPosition.Fill);
         text.Add(
             new Label
             {
