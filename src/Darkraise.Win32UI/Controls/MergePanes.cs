@@ -43,6 +43,7 @@ public sealed partial class MergePanes : ContainerControl
     private string _loadedText = "";
     private int _currentConflict = -1;
     private bool _refreshingTicks;
+    private bool _settingDocument;
 
     public MergePanes()
     {
@@ -117,17 +118,25 @@ public sealed partial class MergePanes : ContainerControl
             _tracker = value is null ? null : new MergeRegionTracker(value);
             _theirsLines = [];
             _oursLines = [];
-            if (value is null)
+            _settingDocument = true;
+            try
             {
-                _theirs.Code = "";
-                _ours.Code = "";
-                _result.Code = "";
+                if (value is null)
+                {
+                    _theirs.Code = "";
+                    _ours.Code = "";
+                    _result.Code = "";
+                }
+                else
+                {
+                    _theirs.Code = SideText(value, theirs: true, out _theirsLines);
+                    _ours.Code = SideText(value, theirs: false, out _oursLines);
+                    _result.Code = _tracker!.Text;
+                }
             }
-            else
+            finally
             {
-                _theirs.Code = SideText(value, theirs: true, out _theirsLines);
-                _ours.Code = SideText(value, theirs: false, out _oursLines);
-                _result.Code = _tracker!.Text;
+                _settingDocument = false;
             }
             _reported = [.. Choices];
             _loadedText = ResultText;
@@ -165,6 +174,11 @@ public sealed partial class MergePanes : ContainerControl
     public int UnresolvedCount => Choices.Count(choice => choice is null);
 
     public event EventHandler? ChoicesChanged;
+
+    /// <summary>Raised after the result's text changes, by typing anywhere in it or by a choice; not when
+    /// <see cref="Document"/> is set. Text typed outside every conflict changes no choice, so this is the one
+    /// notification of it.</summary>
+    public event EventHandler? ResultChanged;
 
     public event EventHandler? CurrentConflictChanged;
 
@@ -370,6 +384,8 @@ public sealed partial class MergePanes : ContainerControl
         var lines = _result.Code.Split('\n');
         _tracker.Apply(change, line => line < lines.Length ? lines[line] : "");
         ReportChoices();
+        if (!_settingDocument)
+            ResultChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private void ReportChoices()

@@ -211,6 +211,26 @@ public class MergePanesTests
     }
 
     [Fact]
+    public void ResultChanged_RaisesForTypingOutsideEveryConflict_AndForAChoice_ButNotForADocument()
+    {
+        var panes = Panes();
+        var raised = 0;
+        panes.ResultChanged += (_, _) => raised++;
+
+        panes.Document = Sample();
+        var afterDocument = raised;
+        panes.ResultPane.ReplaceLines(0, 1, ["A"]);
+        var afterTyping = raised;
+        ConflictChoice?[] choicesAfterTyping = [.. panes.Choices];
+        panes.Choose(0, ConflictChoice.Ours);
+
+        Assert.Equal(0, afterDocument);
+        Assert.Equal(1, afterTyping);
+        Assert.Equal([null, null], choicesAfterTyping);
+        Assert.True(raised > afterTyping);
+    }
+
+    [Fact]
     public void HasEdits_FollowsTheResultText_ThroughUndo()
     {
         var panes = Panes();
