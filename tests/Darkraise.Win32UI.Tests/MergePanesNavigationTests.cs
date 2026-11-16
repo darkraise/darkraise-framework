@@ -95,6 +95,19 @@ public class MergePanesNavigationTests
     }
 
     [Fact]
+    public void ScrollingOnePane_PartWayIntoARow_KeepsTheOthersInStep()
+    {
+        var panes = MergePanesTests.Panes(Long());
+        var row = panes.ResultPane.DebugRowHeight();
+
+        panes.TheirsPane.VerticalScrollOffset = 50 * row + row / 3;
+
+        Assert.Equal(row / 3, panes.OursPane.VerticalScrollOffset % row);
+        Assert.Equal(row / 3, panes.ResultPane.VerticalScrollOffset % row);
+        Assert.Equal(50, TopLine(panes.OursPane));
+    }
+
+    [Fact]
     public void AltDownAndAltUp_MoveBetweenConflicts_InEveryPane()
     {
         var panes = MergePanesTests.Panes();

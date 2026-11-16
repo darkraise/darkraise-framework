@@ -204,8 +204,8 @@ public sealed partial class MergePanes
         }
     }
 
-    private static void ScrollTo(CodeDisplay pane, int line) =>
-        pane.VerticalScrollOffset = Math.Max(0, line) * Math.Max(1, pane.DebugRowHeight());
+    private static void ScrollTo(CodeDisplay pane, int line, int within = 0) =>
+        pane.VerticalScrollOffset = Math.Max(0, line) * Math.Max(1, pane.DebugRowHeight()) + within;
 
     // Keeps the other panes on the same region as the one that scrolled, at the same offset into it where it fits.
     private void SyncScroll(CodeDisplay source)
@@ -214,6 +214,8 @@ public sealed partial class MergePanes
             return;
         int row = Math.Max(1, source.DebugRowHeight());
         int top = source.VerticalScrollOffset / row;
+        // The part of a row the source is scrolled past its top line, carried over so every pane stays in step.
+        int within = source.VerticalScrollOffset % row;
         var from = RegionLines(source);
         int index = from.FindLastIndex(r => r.Start <= top && (r.Count > 0 || r.Start < top));
         if (index < 0)
@@ -227,7 +229,7 @@ public sealed partial class MergePanes
                 if (ReferenceEquals(pane, source))
                     continue;
                 var target = RegionLines(pane)[index];
-                ScrollTo(pane, target.Start + Math.Min(offset, Math.Max(0, target.Count - 1)));
+                ScrollTo(pane, target.Start + Math.Min(offset, Math.Max(0, target.Count - 1)), within);
             }
         }
         finally
