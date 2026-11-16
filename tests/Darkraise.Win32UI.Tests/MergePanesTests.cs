@@ -257,4 +257,33 @@ public class MergePanesTests
         Assert.Contains("main", texts);
         Assert.DoesNotContain("Ours", texts);
     }
+
+    [Fact]
+    public void LongSideHeaders_StayInsideTheirOwnColumn()
+    {
+        var panes = Panes();
+        panes.TheirsCaption = "other";
+        panes.TheirsDetail = "b67665c Change the shared lines, the logo and drop gone.txt on other, then some more words";
+        panes.OursCaption = "feature/a-very-long-branch-name-that-keeps-going-to-show-trimming-xxxxxxxxxxxxxx";
+        panes.OursDetail = "76ac96a Change the shared lines, the logo and gone.txt on the long branch";
+        panes.Measure(new Size(1000, 700));
+        panes.ArrangeOverride(new Rectangle(0, 0, 1000, 700));
+        foreach (var container in Descendants(panes).OfType<ContainerControl>().ToList())
+            container.PerformLayout();
+
+        var labels = Descendants(panes).OfType<Label>().Where(l => l.Visible && l.Text.Length > 20).ToList();
+        Assert.Equal(3, labels.Count);
+        Assert.All(
+            labels,
+            label =>
+            {
+                var pane = Absolute(label).X < Absolute(panes.OursPane).X ? panes.TheirsPane : panes.OursPane;
+                var right = Absolute(label).X + label.Width;
+                Assert.True(
+                    right <= Absolute(pane).X + pane.Width,
+                    $"'{label.Text}' ends at {right}, its pane at {Absolute(pane).X + pane.Width}"
+                );
+            }
+        );
+    }
 }

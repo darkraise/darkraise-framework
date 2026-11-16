@@ -115,6 +115,28 @@ public class WindowDialogHeaderTests
         Assert.Equal(AbsoluteX(title), AbsoluteX(dialog.Content!));
     }
 
+    [Fact]
+    public void Body_WrapsALongSubtitleInsideTheDialog()
+    {
+        var dialog = Body("Stop the merge and put the branch back as it was before it started, keeping nothing of it?");
+        dialog.Size = DialogSize.Small;
+        dialog.Content = null;
+        dialog.Message = "";
+        dialog.IsVisualNode = true;
+        dialog.ContentRoot.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(dialog.ContentRoot);
+        var size = dialog.MeasureDialog();
+        dialog.ContentRoot.ArrangeOverride(new Darkraise.Win32UI.Layout.Rectangle(0, 0, size.Width, size.Height));
+        var labels = Descendants(dialog.HeaderRowForTest!).OfType<Label>().ToList();
+        var subtitle = labels[1];
+
+        Assert.True(
+            AbsoluteX(subtitle) + subtitle.Width <= size.Width,
+            $"subtitle ends at {AbsoluteX(subtitle) + subtitle.Width} of {size.Width}"
+        );
+        Assert.True(subtitle.Height > labels[0].Height, "a subtitle wider than the dialog wraps onto a second line");
+    }
+
     private static int AbsoluteX(Control control)
     {
         var x = 0;
