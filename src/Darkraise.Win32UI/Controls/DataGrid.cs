@@ -19,6 +19,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
     private int _selectedIndex = -1;
     private int _hoveredRow = -1;
     private int _hoverCol = -1;
+    private Tooltip? _cellTooltip;
     private int _headerHoverCol = -1;
     private int _headerPressCol = -1; // default-text header cell held down on the sort press (D-6)
     private int _headerFocusCol = -1; // keyboard focus parked in the header row via Ctrl+Up (D-7)
@@ -1170,6 +1171,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                 Invalidate();
             }
 
+            SyncCellTooltip(-1, -1);
             if (repaint)
                 Invalidate();
             return;
@@ -1222,9 +1224,12 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         bool interactive =
             (newCol >= 0 && newCol < Columns.Count && Columns[newCol].CustomClick is not null) || cellHostHover is not null;
 
-        bool changed = newHovered != _hoveredRow || newCol != _hoverCol || _headerHoverCol != -1;
+        bool cellChanged = newHovered != _hoveredRow || newCol != _hoverCol;
+        bool changed = cellChanged || _headerHoverCol != -1;
         _hoveredRow = newHovered;
         _hoverCol = newCol;
+        if (cellChanged)
+            SyncCellTooltip(newHovered, newCol);
         _headerHoverCol = -1; // moved out of the header band
         _hoverX = x;
         _hoverY = y;
@@ -1235,9 +1240,36 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             Invalidate();
     }
 
+    /// <summary>
+    /// Points the one shared tooltip at the hovered cell's <see cref="DataGridColumn.TooltipGetter"/> text.
+    /// Only the text changes between cells: re-assigning <see cref="Popover.Target"/> detaches and
+    /// re-attaches, which cancels the hover and closes the tip (the rule <c>SegmentedControl</c> follows).
+    /// </summary>
+    private void SyncCellTooltip(int row, int col)
+    {
+        string? text =
+            row >= 0 && col >= 0 && col < Columns.Count && Columns[col].TooltipGetter is { } getter && EditItem(row) is { } item
+                ? getter(item)
+                : null;
+        if (string.IsNullOrEmpty(text))
+        {
+            if (_cellTooltip is not null)
+                _cellTooltip.Target = null;
+            return;
+        }
+
+        _cellTooltip ??= new Tooltip();
+        _cellTooltip.Text = text;
+        if (!ReferenceEquals(_cellTooltip.Target, this))
+            _cellTooltip.Target = this;
+    }
+
+    internal Tooltip? CellTooltipForTest => _cellTooltip;
+
     protected internal override void OnMouseLeave()
     {
         base.OnMouseLeave();
+        SyncCellTooltip(-1, -1);
 
         if (_scrollbar.ClearHover())
             Invalidate();
