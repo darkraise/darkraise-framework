@@ -53,8 +53,11 @@ public class Banner : Panel
         get => _variant;
         set
         {
+            if (_variant == value)
+                return;
             _variant = value;
             InvalidateBoxStyle();
+            RequestHostLayout(); // a fixed glyph widens the group the action is placed after
         }
     }
 
@@ -72,6 +75,7 @@ public class Banner : Panel
                 return;
             _rounded = value;
             InvalidateBoxStyle();
+            RequestHostLayout(); // the border inset moves the bounds the action is placed within
         }
     }
 
@@ -86,6 +90,7 @@ public class Banner : Panel
                 return;
             _text = value;
             Invalidate();
+            RequestHostLayout(); // the action is placed after the text
         }
     }
 
@@ -99,6 +104,7 @@ public class Banner : Panel
                 return;
             _icon = value;
             Invalidate();
+            RequestHostLayout(); // the glyph is part of the group the action is placed after
         }
     }
 

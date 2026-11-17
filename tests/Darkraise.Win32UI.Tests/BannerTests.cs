@@ -299,6 +299,47 @@ public class BannerTests
         Assert.Contains(action, banner.Children);
     }
 
+    private sealed class CountingHost : Panel
+    {
+        public int Layouts;
+
+        public override void PerformLayout()
+        {
+            Layouts++;
+            base.PerformLayout();
+        }
+    }
+
+    // PerformLayout places the action from the text width, the leading glyph and the border, so a change to any of
+    // them after the first layout has to run it again or the action stays where the old text put it.
+    [Fact]
+    public void ChangingWhatThePlacementReads_RequestsHostLayout_SameValueDoesNot()
+    {
+        var host = new CountingHost();
+        var banner = new Banner
+        {
+            Text = "Update ready",
+            Action = new Panel { Width = 80, Height = 24 },
+        };
+        host.Add(banner);
+        (string Name, System.Action Change, System.Action Same)[] cases =
+        [
+            ("Text", () => banner.Text = "Merging branch 'other' into 'main'.", () => banner.Text = "Update ready"),
+            ("Icon", () => banner.Icon = IconKind.GitMerge, () => banner.Icon = null),
+            ("Variant", () => banner.Variant = SemanticVariant.Warning, () => banner.Variant = SemanticVariant.Default),
+            ("Rounded", () => banner.Rounded = Banner.BannerRounded.None, () => banner.Rounded = Banner.BannerRounded.Lg),
+        ];
+
+        foreach (var (name, change, same) in cases)
+        {
+            int baseline = host.Layouts;
+            same();
+            Assert.True(host.Layouts == baseline, $"{name}: an unchanged value must not relayout");
+            change();
+            Assert.True(host.Layouts == baseline + 1, $"{name}: a changed value must relayout");
+        }
+    }
+
     [Fact]
     public void Action_Reassign_ReplacesTheChild()
     {
