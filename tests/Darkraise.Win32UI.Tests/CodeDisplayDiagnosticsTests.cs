@@ -85,6 +85,33 @@ public class CodeDisplayDiagnosticsTests
     }
 
     [Fact]
+    public void Diagnostic_WithoutHeader_ShowsItsCodeBoldInProse_AndCarriesItsSeverity()
+    {
+        var cd = Editor("oops here");
+        cd.DiagnosticHoverHeader = false;
+        cd.SetDiagnostics([
+            new()
+            {
+                Line = 0,
+                StartColumn = 0,
+                EndColumn = 4,
+                Severity = DiagnosticSeverity.Error,
+                Message = "The name 'oops' does not exist",
+                Code = "CS0103",
+                Source = "C#",
+            },
+            D(0, 5, 9, DiagnosticSeverity.Warning, "no code"),
+        ]);
+
+        var info = cd.DebugHoverAt(0, 1)!;
+        Assert.Null(info.Title);
+        Assert.Equal("**CS0103** The name 'oops' does not exist", info.Content);
+        Assert.True(info.ProseContent);
+        Assert.Equal(DiagnosticSeverity.Error, info.Severity);
+        Assert.Equal("no code", cd.DebugHoverAt(0, 6)!.Content);
+    }
+
+    [Fact]
     public void NextDiagnostic_NavigatesAndWraps()
     {
         var cd = Editor("a\nb\nc\nd\ne");
