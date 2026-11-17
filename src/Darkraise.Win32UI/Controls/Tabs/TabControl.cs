@@ -899,7 +899,10 @@ public partial class TabControl : ContainerControl, IScrollable
         _tooltip ??= new Tooltip();
         _tooltip.Text = text;
         if (!ReferenceEquals(_tooltip.Target, this))
+        {
             _tooltip.Target = this;
+            _tooltip.BeginHover(); // attached under the pointer: its MouseEntered has already passed
+        }
     }
 
     protected internal override void OnMouseLeave()
