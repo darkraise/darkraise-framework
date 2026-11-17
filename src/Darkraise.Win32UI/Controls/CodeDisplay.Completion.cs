@@ -885,10 +885,11 @@ public partial class CodeDisplay
         var title = string.IsNullOrEmpty(info.Title) ? null : info.Title;
         var rows = new List<List<(string Text, bool Bold, float Width)>>();
         float maxW = title is null ? 1 : title.Length * _charWidth;
+        float Measure(string text, bool bold) =>
+            prose ? ctx.MeasureText(text, bodyFont, _fontSize, bold ? 1 : 0).Width : text.Length * _charWidth;
         foreach (var ln in info.Content.Split('\n'))
         {
             var runs = new List<(string Text, bool Bold, float Width)>();
-            float rowW = 0;
             if (prose)
             {
                 var parts = ln.Split("**");
@@ -897,20 +898,20 @@ public partial class CodeDisplay
                     if (parts[i].Length == 0)
                         continue;
                     bool bold = i % 2 == 1;
-                    float w = ctx.MeasureText(parts[i], bodyFont, _fontSize, bold ? 1 : 0).Width;
-                    runs.Add((parts[i], bold, w));
-                    rowW += w;
+                    runs.Add((parts[i], bold, Measure(parts[i], bold)));
                 }
             }
             else
             {
-                rowW = ln.Length * _charWidth;
-                runs.Add((ln, false, rowW));
+                runs.Add((ln, false, ln.Length * _charWidth));
             }
-            rows.Add(runs);
-            maxW = Math.Max(maxW, rowW);
+            foreach (var row in WrapHoverRow(runs, HoverMaxWidth - 16, Measure))
+            {
+                rows.Add(row);
+                maxW = Math.Max(maxW, row.Sum(run => run.Width));
+            }
         }
-        int boxW = Math.Clamp((int)Math.Ceiling(maxW) + 16, (int)(_charWidth * 8), 480);
+        int boxW = Math.Clamp((int)Math.Ceiling(maxW) + 16, (int)(_charWidth * 8), HoverMaxWidth);
         int boxH = (rows.Count + (title is null ? 0 : 1)) * _lineHeight + 8;
 
         int wy = LineYCol(_hoverAnchorLine, _hoverAnchorStart);
@@ -949,6 +950,47 @@ public partial class CodeDisplay
             ty += _lineHeight;
         }
         ctx.RestoreState(motionState);
+    }
+
+    private const int HoverMaxWidth = 480;
+
+    // Breaks a hover row at spaces so no line is wider than limit; a single word wider than that keeps its own line.
+    private static List<List<(string Text, bool Bold, float Width)>> WrapHoverRow(
+        List<(string Text, bool Bold, float Width)> runs,
+        float limit,
+        Func<string, bool, float> measure
+    )
+    {
+        var lines = new List<List<(string Text, bool Bold, float Width)>> { new() };
+        float width = 0;
+        if (runs.Sum(run => run.Width) <= limit)
+        {
+            lines[0].AddRange(runs);
+            return lines;
+        }
+        foreach (var (text, bold, _) in runs)
+        {
+            var words = text.Split(' ');
+            for (int i = 0; i < words.Length; i++)
+            {
+                var piece = i < words.Length - 1 ? words[i] + " " : words[i];
+                if (piece.Length == 0)
+                    continue;
+                float w = measure(piece, bold);
+                if (width + measure(piece.TrimEnd(), bold) > limit && lines[^1].Count > 0)
+                {
+                    lines.Add([]);
+                    width = 0;
+                }
+                var line = lines[^1];
+                if (line.Count > 0 && line[^1].Bold == bold)
+                    line[^1] = (line[^1].Text + piece, bold, line[^1].Width + w);
+                else
+                    line.Add((piece, bold, w));
+                width += w;
+            }
+        }
+        return lines;
     }
 
     /// <summary>The hover info for the word at (line, col), bypassing the dwell timer (test hook).</summary>
