@@ -46,6 +46,8 @@ public class LogView : Control, IScrollable, IFrameTickable
 
     private int _selectedIndex = -1;
     private int _hoveredIndex = -1;
+    private Tooltip? _lineTooltip;
+    private float _textWidth;
     private bool _followTail = true;
     private bool _suppressClick;
     private bool _pendingHoverRefresh;
@@ -112,6 +114,7 @@ public class LogView : Control, IScrollable, IFrameTickable
         _count = 0;
         _selectedIndex = -1;
         _hoveredIndex = -1;
+        SyncLineTooltip(-1);
         _followTail = true;
         _scroller.SnapTo(0);
         Invalidate();
@@ -237,6 +240,7 @@ public class LogView : Control, IScrollable, IFrameTickable
         var reserve = overflowing ? ScrollbarPainter.StripWidth : 0;
         var rowWidth = Math.Max(0, contentArea.Width - reserve);
         var textWidth = Math.Max(0, rowWidth - padding * 2);
+        _textWidth = textWidth;
 
         var state = ctx.SaveState();
         ctx.SetClip(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height);
@@ -418,8 +422,38 @@ public class LogView : Control, IScrollable, IFrameTickable
         if (index == _hoveredIndex)
             return;
         _hoveredIndex = index;
+        SyncLineTooltip(index);
         Invalidate();
     }
+
+    /// <summary>
+    /// A line trimmed to the row's width shows its whole text as a tooltip while hovered; one that fits shows none.
+    /// Only the text changes between lines, as DataGrid's cell tooltip does: re-targeting would cancel the dwell.
+    /// </summary>
+    private void SyncLineTooltip(int index)
+    {
+        string? text = index >= 0 && index < _count ? LineAt(index).Text : null;
+        if (
+            text is null
+            || _textWidth <= 0
+            || ThemeRenderer.MeasureText(text, ThemeTokens.FontFamilyMono, Tokens.FontSizeSm).Width <= _textWidth
+        )
+        {
+            if (_lineTooltip is not null)
+                _lineTooltip.Target = null;
+            return;
+        }
+
+        _lineTooltip ??= new Tooltip();
+        _lineTooltip.Text = text;
+        if (!ReferenceEquals(_lineTooltip.Target, this))
+        {
+            _lineTooltip.Target = this;
+            _lineTooltip.BeginHover(); // attached under the pointer: its MouseEntered has already passed
+        }
+    }
+
+    internal Tooltip? LineTooltipForTest => _lineTooltip;
 
     // ── Keyboard ──
 
