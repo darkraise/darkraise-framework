@@ -398,7 +398,7 @@ public class Button : Control, IFrameTickable
         if (!hasText && !hasIcon)
             return;
 
-        var (_, _, fontSize) = SizeMetrics();
+        var (_, padX, fontSize) = SizeMetrics();
         // Bold by intent, not a >= 600 threshold check — must stay equal to the weight
         // DrawText below actually renders (measure and draw share one style flag), or the
         // cached MeasureText width above undershoots and the glyph tail clips.
@@ -422,8 +422,12 @@ public class Button : Control, IFrameTickable
             (tw, th) = _textSize;
             if (TrimText)
             {
+                // The padding lives only in the measured width, so a button narrower than its label
+                // keeps it here, or the trimmed label would run from edge to edge.
                 float room =
-                    contentArea.Width - (IconPosition != IconPlacement.Above && hasIcon ? IconSize + Tokens.SpacingSm : 0f);
+                    contentArea.Width
+                    - (padX * 2)
+                    - (IconPosition != IconPlacement.Above && hasIcon ? IconSize + Tokens.SpacingSm : 0f);
                 tw = MathF.Min(tw, MathF.Max(0f, room));
             }
         }
