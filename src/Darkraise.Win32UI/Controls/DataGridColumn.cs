@@ -21,6 +21,12 @@ public class DataGridColumn
     public Func<object, string>? ValueGetter { get; set; }
 
     /// <summary>
+    /// The text shown while the pointer rests on a cell of this column, such as the full value of a cell
+    /// too narrow for it; null or empty shows none. Read each time a cell comes under the pointer.
+    /// </summary>
+    public Func<object, string?>? TooltipGetter { get; set; }
+
+    /// <summary>
     /// Optional typed sort key. When set, sorting compares this value (via
     /// <see cref="IComparable"/>) instead of the rendered <see cref="ValueGetter"/> text,
     /// so numeric and date columns order numerically/chronologically rather than lexically.
