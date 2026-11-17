@@ -170,6 +170,27 @@ public class LogViewTests
     }
 
     [Fact]
+    public void HoveringATrimmedLine_ShowsItsWholeTextAsATooltip_AndAShortLineShowsNone()
+    {
+        var view = Make(0);
+        var whole = "Run 1 of 'flow' failed at flow/n2: " + new string('x', 300) + " (line 2)";
+        view.Append(new LogViewLine(LogViewLevel.Error, "short", 0));
+        view.Append(new LogViewLine(LogViewLevel.Error, whole, 1));
+        Render(view);
+
+        view.OnMouseMove(10, RowH / 2);
+        Assert.Null(view.LineTooltipForTest?.Target);
+
+        view.OnMouseMove(10, RowH + RowH / 2);
+        Assert.Equal(whole, view.LineTooltipForTest!.Text);
+        Assert.Same(view, view.LineTooltipForTest.Target);
+        Assert.True(view.LineTooltipForTest.IsHoverPendingForTest || view.LineTooltipForTest.IsOpen);
+
+        view.OnMouseLeave();
+        Assert.Null(view.LineTooltipForTest.Target);
+    }
+
+    [Fact]
     public void ClickingALine_ActivatesItWithItsTag()
     {
         var view = Make(3);
