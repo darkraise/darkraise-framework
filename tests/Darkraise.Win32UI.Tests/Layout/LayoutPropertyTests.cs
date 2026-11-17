@@ -276,6 +276,7 @@ public class LayoutPropertyTests(ITestOutputHelper output)
     {
         var ex = Record.Exception(() => AssertOrganicWithinBudget(slowdown: 3.0));
         Assert.NotNull(ex);
+        Assert.Contains("of CPU time", ex.Message);
     }
 
     private void AssertOrganicWithinBudget(double slowdown)
