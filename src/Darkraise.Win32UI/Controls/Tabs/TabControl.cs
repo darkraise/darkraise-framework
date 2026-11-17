@@ -37,6 +37,7 @@ public partial class TabControl : ContainerControl, IScrollable
 
     private int _hoverIndex = -1;
     private int _pressedCloseIndex = -1;
+    private Tooltip? _tooltip;
 
     // Double-click pairing for TabDoubleClicked. Same window TreeView uses, for the same reason:
     // neither control is its own HWND, so neither receives WM_LBUTTONDBLCLK.
@@ -865,6 +866,7 @@ public partial class TabControl : ContainerControl, IScrollable
         if (hit != _hoverIndex)
         {
             _hoverIndex = hit;
+            SyncTooltip();
             Invalidate();
         }
 
@@ -877,6 +879,27 @@ public partial class TabControl : ContainerControl, IScrollable
 
         bool overTab = hit >= 0 && _tabs[hit].IsEnabled;
         Cursor = overTab || closeHit >= 0 || chevronZone != ChevronZone.None ? CursorType.Hand : CursorType.Arrow;
+    }
+
+    /// <summary>
+    /// Points the one shared tooltip at the hovered tab's <see cref="TabItem.Tooltip"/>. Only the
+    /// text changes between tabs: re-assigning <see cref="Popover.Target"/> detaches and re-attaches,
+    /// which cancels the hover and closes the tip (the rule <c>SegmentedControl</c> follows).
+    /// </summary>
+    private void SyncTooltip()
+    {
+        string? text = _hoverIndex >= 0 && _hoverIndex < _tabs.Count ? _tabs[_hoverIndex].Tooltip : null;
+        if (string.IsNullOrEmpty(text))
+        {
+            if (_tooltip is not null)
+                _tooltip.Target = null;
+            return;
+        }
+
+        _tooltip ??= new Tooltip();
+        _tooltip.Text = text;
+        if (!ReferenceEquals(_tooltip.Target, this))
+            _tooltip.Target = this;
     }
 
     protected internal override void OnMouseLeave()
@@ -892,6 +915,7 @@ public partial class TabControl : ContainerControl, IScrollable
             _hoverIndex = -1;
             Invalidate();
         }
+        SyncTooltip();
         if (_pressedCloseIndex != -1)
         {
             _pressedCloseIndex = -1;
@@ -1725,6 +1749,8 @@ public partial class TabControl : ContainerControl, IScrollable
     internal IReadOnlyList<Rectangle> TabBoundsForTest => _lastLayout.TabBounds;
 
     internal void OnMouseMoveForTest(int x, int y) => OnMouseMove(x, y);
+
+    internal Tooltip? TooltipForTest => _tooltip;
 
     internal void OnMouseUpForTest(MouseButton button, int x, int y) => OnMouseUp(button, x, y);
 }
