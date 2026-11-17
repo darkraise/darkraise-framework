@@ -183,6 +183,7 @@ public class LogViewTests
 
         view.OnMouseMove(10, RowH + RowH / 2);
         Assert.Equal(whole, view.LineTooltipForTest!.Text);
+        Assert.InRange(view.LineTooltipForTest.MaxWidth, 240, 640);
         Assert.Same(view, view.LineTooltipForTest.Target);
         Assert.True(view.LineTooltipForTest.IsHoverPendingForTest || view.LineTooltipForTest.IsOpen);
 
