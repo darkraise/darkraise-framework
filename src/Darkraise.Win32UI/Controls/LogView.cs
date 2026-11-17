@@ -444,7 +444,7 @@ public class LogView : Control, IScrollable, IFrameTickable
             return;
         }
 
-        _lineTooltip ??= new Tooltip();
+        _lineTooltip ??= new Tooltip { MaxWidth = 560 };
         _lineTooltip.Text = text;
         if (!ReferenceEquals(_lineTooltip.Target, this))
         {
