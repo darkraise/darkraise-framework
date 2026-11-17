@@ -237,7 +237,7 @@ public sealed class ElementSession : IElementSession
             }
             catch (Exception exception)
             {
-                Debug.WriteLine($"ElementSession.Replaced: a subscriber threw: {exception}");
+                Trace.WriteLine($"ElementSession.Replaced: a subscriber threw: {exception}");
             }
         }
     }
