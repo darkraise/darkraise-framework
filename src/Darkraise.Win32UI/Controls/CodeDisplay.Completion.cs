@@ -817,11 +817,25 @@ public partial class CodeDisplay
         Invalidate();
     }
 
+    /// <summary>
+    /// Whether a diagnostic's hover card opens with a severity header such as <c>Error (csc)</c> (default).
+    /// When false the card shows only the message, its <see cref="Diagnostic.Code"/> bold before it, in a
+    /// border of the severity's colour.
+    /// </summary>
+    public bool DiagnosticHoverHeader { get; set; } = true;
+
     private HoverInfo? DiagnosticHover(int line, int col)
     {
         var d = DiagnosticAt(line, col);
         if (d is null)
             return null;
+        if (!DiagnosticHoverHeader)
+            return new HoverInfo
+            {
+                Content = string.IsNullOrEmpty(d.Code) ? d.Message : $"**{d.Code}** {d.Message}",
+                ProseContent = true,
+                Severity = d.Severity,
+            };
         string title = d.Severity switch
         {
             DiagnosticSeverity.Error => "Error",
@@ -864,17 +878,40 @@ public partial class CodeDisplay
     {
         if (_hoverInfo is null)
             return;
-        var rows = new List<(string Text, bool Strong)>();
-        if (!string.IsNullOrEmpty(_hoverInfo.Title))
-            rows.Add((_hoverInfo.Title!, true));
-        foreach (var ln in _hoverInfo.Content.Split('\n'))
-            rows.Add((ln, false));
-
-        int maxLen = 1;
-        foreach (var (t, _) in rows)
-            maxLen = Math.Max(maxLen, t.Length);
-        int boxW = Math.Clamp((int)(maxLen * _charWidth) + 16, (int)(_charWidth * 8), 480);
-        int boxH = rows.Count * _lineHeight + 8;
+        var info = _hoverInfo;
+        bool prose = info.ProseContent;
+        string bodyFont = prose ? Tokens.FontFamily : FontFamily;
+        var bodyColor = info.Severity is null ? Tokens.ForegroundMuted : Tokens.Foreground;
+        var title = string.IsNullOrEmpty(info.Title) ? null : info.Title;
+        var rows = new List<List<(string Text, bool Bold, float Width)>>();
+        float maxW = title is null ? 1 : title.Length * _charWidth;
+        foreach (var ln in info.Content.Split('\n'))
+        {
+            var runs = new List<(string Text, bool Bold, float Width)>();
+            float rowW = 0;
+            if (prose)
+            {
+                var parts = ln.Split("**");
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    if (parts[i].Length == 0)
+                        continue;
+                    bool bold = i % 2 == 1;
+                    float w = ctx.MeasureText(parts[i], bodyFont, _fontSize, bold ? 1 : 0).Width;
+                    runs.Add((parts[i], bold, w));
+                    rowW += w;
+                }
+            }
+            else
+            {
+                rowW = ln.Length * _charWidth;
+                runs.Add((ln, false, rowW));
+            }
+            rows.Add(runs);
+            maxW = Math.Max(maxW, rowW);
+        }
+        int boxW = Math.Clamp((int)Math.Ceiling(maxW) + 16, (int)(_charWidth * 8), 480);
+        int boxH = (rows.Count + (title is null ? 0 : 1)) * _lineHeight + 8;
 
         int wy = LineYCol(_hoverAnchorLine, _hoverAnchorStart);
         int px = (int)HoverAnchorX();
@@ -885,23 +922,30 @@ public partial class CodeDisplay
 
         uint motionState = ctx.SaveState();
         ApplyPopupMotion(ctx, _hoverMotion, px, py);
-        PaintPopupChrome(ctx, px, py, boxW, boxH, Tokens.RadiusMd);
-        int ty = py + 4;
-        foreach (var (t, strong) in rows)
+        var border = info.Severity switch
         {
-            ctx.DrawText(
-                t,
-                FontFamily,
-                _fontSize,
-                0,
-                strong ? Tokens.Foreground : Tokens.ForegroundMuted,
-                px + 8,
-                ty,
-                boxW - 16,
-                _lineHeight,
-                0,
-                1
-            );
+            DiagnosticSeverity.Error => Tokens.Destructive.Base,
+            DiagnosticSeverity.Warning => Tokens.Warning.Base,
+            _ => Tokens.Border,
+        };
+        PaintPopupChrome(ctx, px, py, boxW, boxH, Tokens.RadiusMd, border);
+        int ty = py + 4;
+        if (title is not null)
+        {
+            ctx.DrawText(title, FontFamily, _fontSize, 0, Tokens.Foreground, px + 8, ty, boxW - 16, _lineHeight, 0, 1);
+            ty += _lineHeight;
+        }
+        foreach (var runs in rows)
+        {
+            float x = px + 8;
+            foreach (var (t, bold, w) in runs)
+            {
+                float room = px + boxW - 8 - x;
+                if (room <= 0)
+                    break;
+                ctx.DrawText(t, bodyFont, _fontSize, bold ? 1 : 0, bodyColor, x, ty, room, _lineHeight, 0, 1);
+                x += w;
+            }
             ty += _lineHeight;
         }
         ctx.RestoreState(motionState);

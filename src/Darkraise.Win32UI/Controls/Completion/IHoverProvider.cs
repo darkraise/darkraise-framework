@@ -2,6 +2,7 @@ namespace Darkraise.Win32UI.Controls.Completion;
 
 using System;
 using Darkraise.Win32UI.Controls.CodeHighlighting;
+using Darkraise.Win32UI.Controls.Diagnostics;
 
 /// <summary>The token under the pointer, handed to an <see cref="IHoverProvider"/>.</summary>
 public sealed class HoverContext
@@ -31,6 +32,18 @@ public sealed class HoverInfo
 
     /// <summary>The tooltip body text (may contain newlines).</summary>
     public required string Content { get; init; }
+
+    /// <summary>
+    /// Draws <see cref="Content"/> in the UI font rather than the code font, each <c>**…**</c> span bold,
+    /// for prose such as a symbol's documentation. The title stays in the code font.
+    /// </summary>
+    public bool ProseContent { get; init; }
+
+    /// <summary>
+    /// Set for a diagnostic's card: its border takes the severity's colour (error destructive, warning
+    /// warning) and its body is drawn in the foreground colour rather than muted.
+    /// </summary>
+    public DiagnosticSeverity? Severity { get; init; }
 }
 
 /// <summary>
