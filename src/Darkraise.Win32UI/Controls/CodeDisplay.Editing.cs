@@ -336,6 +336,7 @@ public partial class CodeDisplay
     {
         if (_snippetActive)
             EndSnippetSession(); // the snippet's live stop positions don't survive an undo
+        DismissCompletion(); // the list was for text the undo stack is about to change
         if (_undo.Count == 0)
             return;
         var r = _undo[^1];
@@ -377,6 +378,7 @@ public partial class CodeDisplay
     {
         if (_snippetActive)
             EndSnippetSession();
+        DismissCompletion(); // the list was for text the undo stack is about to change
         if (_redo.Count == 0)
             return;
         var r = _redo[^1];
