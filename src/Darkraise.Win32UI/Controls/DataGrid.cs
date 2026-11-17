@@ -1261,7 +1261,10 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         _cellTooltip ??= new Tooltip();
         _cellTooltip.Text = text;
         if (!ReferenceEquals(_cellTooltip.Target, this))
+        {
             _cellTooltip.Target = this;
+            _cellTooltip.BeginHover(); // attached under the pointer: its MouseEntered has already passed
+        }
     }
 
     internal Tooltip? CellTooltipForTest => _cellTooltip;

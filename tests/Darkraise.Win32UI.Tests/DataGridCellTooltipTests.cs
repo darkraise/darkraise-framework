@@ -40,6 +40,7 @@ public class DataGridCellTooltipTests
         grid.RouteMouseMoveForTest(20, RowY(grid, 0));
         Assert.Equal("full a", grid.CellTooltipForTest?.Text);
         Assert.Same(grid, grid.CellTooltipForTest!.Target);
+        Assert.True(grid.CellTooltipForTest.IsHoverPendingForTest || grid.CellTooltipForTest.IsOpen, "the pointer is already in the grid, so the dwell must start now");
 
         grid.RouteMouseMoveForTest(20, RowY(grid, 1));
         Assert.Equal("full b", grid.CellTooltipForTest.Text);

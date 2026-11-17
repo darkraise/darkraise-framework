@@ -36,6 +36,7 @@ public class TabControlTooltipTests
         HoverTab(tabs, 0);
         Assert.Equal("The first tab", tabs.TooltipForTest?.Text);
         Assert.Same(tabs, tabs.TooltipForTest!.Target);
+        Assert.True(tabs.TooltipForTest.IsHoverPendingForTest || tabs.TooltipForTest.IsOpen, "the pointer is already in the strip, so the dwell must start now");
 
         HoverTab(tabs, 1);
         Assert.Null(tabs.TooltipForTest.Target);
