@@ -330,6 +330,23 @@ internal static class ButtonsDemos
 
         stack.Add(
             Section(
+                "Trimmed caption",
+                """
+                // A button narrower than its caption trims it with an ellipsis inside its padding.
+                new Button { Text = "Commit 12 files to feature/long-branch", Width = 140, TrimText = true, Size = ButtonSize.Sm, Variant = ButtonVariant.Primary }
+                new Button { Text = "Commit 12 files to feature/long-branch", Width = 160, TrimText = true, Variant = ButtonVariant.Secondary }
+                new Button { Text = "Commit 12 files to feature/long-branch", Width = 180, TrimText = true, Size = ButtonSize.Lg, Variant = ButtonVariant.Outline }
+                """,
+                WrapRow(
+                    TrimmedButton(140, ButtonSize.Sm, ButtonVariant.Primary),
+                    TrimmedButton(160, ButtonSize.Md, ButtonVariant.Secondary),
+                    TrimmedButton(180, ButtonSize.Lg, ButtonVariant.Outline)
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
                 "In context",
                 """
                 var card = new Card { Width = 360 };
@@ -356,6 +373,16 @@ internal static class ButtonsDemos
 
         return stack;
     }
+
+    private static Button TrimmedButton(int width, ButtonSize size, ButtonVariant variant) =>
+        new()
+        {
+            Text = "Commit 12 files to feature/long-branch",
+            Width = width,
+            TrimText = true,
+            Size = size,
+            Variant = variant,
+        };
 
     private static Control SizesRows()
     {
