@@ -207,7 +207,10 @@ public static partial class FileSystemHelper
         return Directory.GetDirectories(directory, searchPattern, option);
     }
 
-    /// <summary>Moves a file or directory to the Recycle Bin, without asking and without showing progress.</summary>
+    /// <summary>
+    /// Moves a file or directory to the Recycle Bin without showing progress. It asks only when the Recycle Bin cannot take
+    /// the item (a network share, a disabled or full bin), which would otherwise delete it for good.
+    /// </summary>
     /// <exception cref="FileNotFoundException">Nothing exists at <paramref name="path"/>.</exception>
     /// <exception cref="IOException">The shell could not move it, or the move was aborted.</exception>
     public static unsafe void MoveToRecycleBin(string path)
@@ -223,7 +226,7 @@ public static partial class FileSystemHelper
             {
                 wFunc = FoDelete,
                 pFrom = pFrom,
-                fFlags = FofAllowUndo | FofNoConfirmation | FofSilent | FofNoErrorUi,
+                fFlags = FofAllowUndo | FofNoConfirmation | FofSilent | FofNoErrorUi | FofWantNukeWarning,
             };
             var result = SHFileOperationW(&op);
             if (result != 0)
@@ -238,6 +241,7 @@ public static partial class FileSystemHelper
     const ushort FofNoConfirmation = 0x10;
     const ushort FofAllowUndo = 0x40;
     const ushort FofNoErrorUi = 0x400;
+    const ushort FofWantNukeWarning = 0x4000;
 
     unsafe struct ShFileOpStruct
     {
