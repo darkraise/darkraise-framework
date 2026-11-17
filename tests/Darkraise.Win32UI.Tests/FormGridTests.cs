@@ -58,6 +58,19 @@ public class FormGridTests
     }
 
     [Fact]
+    public void InAHorizontalParent_TheCapUsesTheGridsOwnWidth_AndTheFieldKeepsTheRest()
+    {
+        var row = new Panel { Layout = new StackLayout(Orientation.Horizontal) };
+        var grid = new FormGrid { Width = 500 };
+        var field = grid.AddRow(new string('x', 200), new TextBox());
+        row.Add(grid);
+        LayOut(row, 900, 200);
+
+        Assert.True(field.LabelWidth <= 500 * FormGrid.LabelColumnCap, $"label width {field.LabelWidth}");
+        Assert.True(field.Input!.Width >= 500 - 500 * FormGrid.LabelColumnCap - 1, $"field width {field.Input.Width}");
+    }
+
+    [Fact]
     public void SpanRows_StartAtTheFieldColumn()
     {
         var grid = new FormGrid();

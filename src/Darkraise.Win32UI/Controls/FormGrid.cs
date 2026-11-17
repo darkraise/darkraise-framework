@@ -61,6 +61,14 @@ public class FormGrid : Panel
 
     public override Size MeasureOverride(Size available)
     {
+        // A horizontal parent offers an unbounded width; the grid's own Width or MaxWidth is then the width it will get.
+        int bound = available.Width;
+        if (HasExplicitWidth)
+            bound = Math.Min(bound, AuthoredWidth);
+        if (MaxWidth > 0)
+            bound = Math.Min(bound, MaxWidth);
+        available = new Size(bound, available.Height);
+
         var tokens = Tokens;
         int widest = 0;
         var natural = new int[_rows.Count];

@@ -304,16 +304,9 @@ internal static class ForkViewsDemos
 
     // ── FormGrid ───────────────────────────────────────────────────────────
 
-    // A grid measured at its own width: a FormGrid sizes its label column from the width its parent offers.
-    private sealed class SizedGrid : FormGrid
-    {
-        public override Size MeasureOverride(Size available) =>
-            base.MeasureOverride(new Size(Math.Min(available.Width, Width), available.Height));
-    }
-
     private static Control SampleGrid(int width)
     {
-        var grid = new SizedGrid { Width = width };
+        var grid = new FormGrid { Width = width };
         grid.AddHeading("Remote");
         grid.AddRow("Name", new TextBox { Text = "origin" });
         grid.AddRow("URL", new TextBox { Text = "https://example.com/shop.git" });
