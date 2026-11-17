@@ -6,15 +6,16 @@
 #   tools/capture.sh Card "Node graph" 12        several pages
 #   tools/capture.sh --mode light --preset flat --density compact Card
 #   tools/capture.sh --all                       every page (slow)
+#   tools/capture.sh --all --timeout 1800        a longer limit than 300 s per preset x density x mode
 #   tools/capture.sh --no-build Card             demo was built already
 #   tools/capture.sh --state dialog-ImageSize "Image Editor: Surfaces"   some states of a page with states
 #   tools/capture.sh --showcase                  every Win32UI Showcase window, dark and light (no pages, no --mode)
-# Options: --preset default|flat[,..]  --density compact|comfortable|spacious[,..]  --mode dark|light[,..]  --surface <SurfacePalette>  --radius <Radius>  --out DIR  --settle <ms>  --state <s>[,..]  --size <w>x<h>
+# Options: --preset default|flat[,..]  --density compact|comfortable|spacious[,..]  --mode dark|light[,..]  --surface <SurfacePalette>  --radius <Radius>  --out DIR  --settle <ms>  --state <s>[,..]  --size <w>x<h>  --timeout <s>
 # Two runs of the same pages write identical PNGs: both harnesses pin the animation clock and park the pointer.
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-PRESETS="default"; DENSITY=""; MODES="dark"; RADIUS=""; OUT=""; NOBUILD=""; PAGES=(); ALL=""; SETTLE=""; STATES=""; SIZE=""; SURFACE=""; SHOWCASE=""
+PRESETS="default"; DENSITY=""; MODES="dark"; RADIUS=""; OUT=""; NOBUILD=""; PAGES=(); ALL=""; SETTLE=""; STATES=""; SIZE=""; SURFACE=""; SHOWCASE=""; TIMEOUT=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --preset) PRESETS="$2"; shift 2 ;;
@@ -26,10 +27,11 @@ while [ $# -gt 0 ]; do
     --state) STATES="$2"; shift 2 ;;
     --size) SIZE="$2"; shift 2 ;;
     --surface) SURFACE="$2"; shift 2 ;;
+    --timeout) TIMEOUT="$2"; shift 2 ;;
     --showcase) SHOWCASE=1; shift ;;
     --no-build) NOBUILD=1; shift ;;
     --all) ALL=1; shift ;;
-    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
     *) PAGES+=("$1"); shift ;;
   esac
 done
@@ -51,6 +53,9 @@ fi
 
 PAGE_CSV=""
 if [ ${#PAGES[@]} -gt 0 ]; then PAGE_CSV=$(IFS=,; printf '%s' "${PAGES[*]}"); fi
+# Each preset x density x mode pass walks every page again, so the default limit grows with them.
+count() { local IFS=,; set -- $1; echo $(($# > 0 ? $# : 1)); }
+[ -z "$TIMEOUT" ] && TIMEOUT=$((300 * $(count "$PRESETS") * $(count "$DENSITY") * $(count "$MODES")))
 START=$(date +%s)
 # From a trap, so an interrupted capture also leaves no demo running.
 trap 'kill_spawned_since "$IMAGE" "$START"' EXIT
@@ -58,8 +63,9 @@ trap 'exit 130' INT TERM
 DRUI_CAPTURE_DIR="$(winpath "$OUT")" DRUI_CAPTURE_PRESETS="$PRESETS" DRUI_CAPTURE_DENSITY="$DENSITY" DRUI_CAPTURE_MODES="$MODES" \
 DRUI_CAPTURE_PAGES="$PAGE_CSV" DRUI_RADIUS="$RADIUS" DRUI_CAPTURE_SETTLE_MS="$SETTLE" \
 DRUI_CAPTURE_STATES="$STATES" DRUI_WINDOW_SIZE="$SIZE" DRUI_CAPTURE_SURFACE="$SURFACE" \
-  timeout 300 dotnet run --project "$PROJ" --no-build >"$RUN_DIR/capture-run.log" 2>&1
+  timeout "$TIMEOUT" dotnet run --project "$PROJ" --no-build >"$RUN_DIR/capture-run.log" 2>&1
 RC=$?
+[ "$RC" -eq 124 ] && echo "the capture ran past ${TIMEOUT} s and was stopped; what it wrote is listed below (pass --timeout for more)"
 
 MANIFEST="$OUT/manifest.tsv"
 if [ ! -f "$MANIFEST" ]; then
