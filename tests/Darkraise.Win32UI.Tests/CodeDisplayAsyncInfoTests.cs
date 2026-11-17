@@ -4,6 +4,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Controls.CodeHighlighting;
 using Darkraise.Win32UI.Controls.Completion;
 using Darkraise.Win32UI.Controls.Navigation;
 using Darkraise.Win32UI.Theming;
@@ -57,6 +58,25 @@ public class CodeDisplayAsyncInfoTests
         tcs.SetResult(new HoverInfo { Content = "string?" });
         d.PumpForTest();
         Assert.Null(d.VisibleHoverForTest);
+    }
+
+    [Fact]
+    public void Hover_PointerOverAWord_AsksAnAsyncOnlyProvider()
+    {
+        var d = new CodeDisplay
+        {
+            Code = "vars.FileName = 1;",
+            Language = CodeLanguage.CSharp,
+            Width = 600,
+            Height = 400,
+            ReadOnly = false,
+        };
+        d.AddAsyncHoverProvider(new LambdaHover(_ => Task.FromResult<HoverInfo?>(new HoverInfo { Content = "string?" })));
+        var (x, y) = d.PointAtForTest(line: 0, col: 7);
+        d.OnMouseMove(x, y);
+        d.DebugHoverTick();
+        d.PumpForTest();
+        Assert.Equal("string?", d.VisibleHoverForTest?.Content);
     }
 
     [Fact]

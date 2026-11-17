@@ -110,7 +110,7 @@ public partial class CodeDisplay
 
         // Hover tooltips: arm a dwell timer over the word under the pointer (only in the text area).
         if (
-            (_hoverProviders.Count > 0 || _diagnostics.Count > 0 || _inlayProviders.Count > 0)
+            (HasHoverSources || _inlayProviders.Count > 0)
             && !_completionActive
             && x >= _textX
             && x < _textX + _viewTextW
