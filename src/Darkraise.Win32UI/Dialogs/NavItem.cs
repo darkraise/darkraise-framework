@@ -13,8 +13,8 @@ using Darkraise.Win32UI.Theming;
 internal sealed class NavItem : Control
 {
     private readonly IconKind _icon;
-    private readonly string _label;
-    private readonly double? _usedFraction; // null = no capacity bar (Quick-access shortcut)
+    private string _label;
+    private double? _usedFraction; // null = no capacity bar (Quick-access shortcut)
 
     public NavItem(IconKind icon, string label, double? usedFraction = null)
     {
@@ -24,6 +24,17 @@ internal sealed class NavItem : Control
         UsesBoxModel = true;
         Cursor = CursorType.Hand;
         Focusable = true;
+    }
+
+    public string Label => _label;
+
+    /// <summary>Replaces the label and capacity bar; a bar changes the row's height.</summary>
+    public void Update(string label, double? usedFraction)
+    {
+        _label = label;
+        _usedFraction = usedFraction;
+        RequestHostLayout();
+        Invalidate();
     }
 
     private bool _isSelected;
