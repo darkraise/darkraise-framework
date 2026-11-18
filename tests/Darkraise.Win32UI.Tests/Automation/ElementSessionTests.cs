@@ -280,6 +280,22 @@ public sealed class ElementSessionTests
         Assert.Equal(3, backend.Held.Count);
     }
 
+    // Register row 63: a zero limit has expired before the lookup can start, so the session answers TimedOut without
+    // running it and without abandoning its thread. Racing a 0 ms watchdog against the lookup made v0.4b a60 flaky.
+    [Fact]
+    public async Task AZeroLimitRequest_TimesOutWithoutRunning_AndKeepsTheThread()
+    {
+        var backend = new ScriptBackend();
+        using var session = new ElementSession(backend, TimeSpan.FromSeconds(5));
+
+        for (var i = 0; i < 50; i++)
+            Assert.Equal(ElementLookupStatus.TimedOut, (await session.LookupAtAsync(new AutoPoint(1, 1), TimeSpan.Zero)).Status);
+
+        Assert.Empty(backend.Points);
+        Assert.Equal(0, session.Abandons);
+        Assert.Equal(ElementLookupStatus.Found, (await session.LookupAtAsync(new AutoPoint(2, 2))).Status);
+    }
+
     static ElementInfo WithId(string name, long id) => Named(name) with { Handle = new ElementHandle(id, 0) };
 
     [Fact]
