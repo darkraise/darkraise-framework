@@ -204,6 +204,13 @@ public sealed class ElementSession : IElementSession
         CaptureNative.UsePerMonitorV2();
         while (Next(worker) is { } request)
         {
+            // The limit runs from the moment the worker takes the request, so a zero one has expired already: it is
+            // answered without the call, and without racing a 0 ms watchdog that would abandon the thread.
+            if (request.Limit == TimeSpan.Zero)
+            {
+                request.Expire();
+                continue;
+            }
             request.Run(worker);
             lock (_gate)
             {
@@ -228,6 +235,8 @@ public sealed class ElementSession : IElementSession
             if (_disposed || worker.Abandoned)
                 return null;
             var request = worker.Queue.Dequeue();
+            if (request.Limit == TimeSpan.Zero)
+                return request;
             worker.Running = request;
             worker.Watchdog = new System.Threading.Timer(
                 _ => Trip(worker, request),
