@@ -75,11 +75,13 @@ public class ScrollViewerBubbledKeysTests
     {
         using var clock = new SmoothScrollerClock();
         var rig = Wire();
-        // Scrolled off both origins first, so a key in either direction would have room to move.
-        rig.Viewer.OnKeyDown(VkRight);
-        clock.Advance(2_000);
+        // Scrolled off both origins, so a key in either direction would have room to move. The horizontal scroll comes
+        // after the focus move, which brings the control (at x 0) into view on both axes, and goes straight to
+        // ScrollByKey because OnKeyDown now refuses it while the control holds focus.
         Control focused = onButton ? rig.Button : rig.Check;
         rig.Router.SetFocus(focused, focusVisible: true);
+        clock.Advance(2_000);
+        rig.Viewer.ScrollByKey(VkRight);
         clock.Advance(2_000);
         int scrollX = rig.Viewer.ScrollX;
         int scrollY = rig.Viewer.ScrollY;
