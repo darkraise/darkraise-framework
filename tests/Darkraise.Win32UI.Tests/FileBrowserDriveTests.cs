@@ -109,4 +109,40 @@ public class FileBrowserDriveTests
 
         Assert.Equal(rows, view.NavRowsForTest());
     }
+
+    [Fact]
+    public void ThisPcListing_NeverProbesADriveOnTheUiThread_AndListsItAsChecking()
+    {
+        using var gate = new ManualResetEventSlim();
+        var probe = new FakeDriveProbe(["C:", "Z:"], name => name == "Z:" && !gate.Wait(60_000) ? null : new DriveFacts(true, name, 1, 1));
+        var view = FileBrowserView.CreateForTest(probe, new Posted().Post);
+        try
+        {
+            var before = probe.CallsOnThread(Environment.CurrentManagedThreadId);
+            view.SeedForTest(currentDir: null, selectedIndex: -1, typedName: "");
+            Assert.Equal(before, probe.CallsOnThread(Environment.CurrentManagedThreadId));
+            Assert.Contains(view.EntriesForTest, entry => entry.IsDrive && entry.Name == "Z: — Checking…");
+        }
+        finally
+        {
+            gate.Set();
+        }
+    }
+
+    [Fact]
+    public void FolderModeWithNoQuickAccess_OpensOnThisPc_WithoutProbingOnTheUiThread()
+    {
+        using var gate = new ManualResetEventSlim();
+        var probe = new FakeDriveProbe(["C:"], _ => gate.Wait(60_000) ? new DriveFacts(true, "OS", 1, 1) : null);
+        try
+        {
+            var view = FileBrowserView.CreateForTest(probe, new Posted().Post, FileBrowserMode.Folder, quickAccess: []);
+            Assert.Null(view.CurrentDirForTest);
+            Assert.Equal(0, probe.CallsOnThread(Environment.CurrentManagedThreadId));
+        }
+        finally
+        {
+            gate.Set();
+        }
+    }
 }
