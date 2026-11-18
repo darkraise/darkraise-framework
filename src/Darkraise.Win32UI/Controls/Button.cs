@@ -360,8 +360,29 @@ public class Button : Control, IFrameTickable
         {
             ButtonVariant.Destructive => FocusRing.ForColorSet(Tokens, Tokens.Destructive),
             ButtonVariant.Warning => FocusRing.ForColorSet(Tokens, Tokens.Warning),
+            _ when RingsOnPrimaryFill => FocusRing.Default(Tokens) with { InnerColor = null },
             _ => FocusRing.Default(Tokens),
         };
+
+    // The Primary fill is the BorderFocus colour, so the flush ring would vanish into it and leave only the faint halo.
+    private bool RingsOnPrimaryFill => Variant == ButtonVariant.Primary && CustomColors is null;
+
+    // selection.md: on a Primary fill the ring takes the label's on-colour one pixel inside the edge, framed by the fill
+    // on both sides, as the checked CheckBox does; the halo still comes from BoxStyle.FocusRing.
+    protected internal override void OnPaintForeground(IDrawingContext ctx, Layout.Rectangle contentArea)
+    {
+        base.OnPaintForeground(ctx, contentArea);
+        if (!IsFocusVisible || !RingsOnPrimaryFill)
+            return;
+        var r = GroupRadius();
+        var inner = new CornerRadius(
+            Math.Max(0, r.TopLeft - 1),
+            Math.Max(0, r.TopRight - 1),
+            Math.Max(0, r.BottomRight - 1),
+            Math.Max(0, r.BottomLeft - 1)
+        );
+        ctx.DrawRoundedRect(1, 1, Width - 2, Height - 2, inner, Tokens.Primary.Foreground, 1f);
+    }
 
     [ThemeExempt(
         "the zeros square a grouped button's shared inner corners (First/Last round their outer caps only) — "
