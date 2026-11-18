@@ -133,6 +133,13 @@ public class Tooltip : Popover
         CancelHover();
     }
 
+    /// <summary>
+    /// Starts the dwell as the pointer entering the target would. For a control that attaches its one
+    /// shared tooltip while the pointer is already inside it (a tab or a cell under the pointer), whose
+    /// <see cref="Control.MouseEntered"/> fired before the tooltip was listening.
+    /// </summary>
+    internal void BeginHover() => OnTargetEntered();
+
     private void OnTargetEntered()
     {
         if (_closeGracePending)

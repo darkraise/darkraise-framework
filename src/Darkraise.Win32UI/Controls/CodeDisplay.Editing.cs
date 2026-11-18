@@ -21,6 +21,12 @@ using Darkraise.Win32UI.Theming;
 
 public partial class CodeDisplay
 {
+    /// <summary>
+    /// Counts the document's changes: every edit, undo, redo or replacement adds one, so a result computed for one
+    /// version can tell it is stale.
+    /// </summary>
+    public long DocumentVersion { get; private set; }
+
     // ── Editing core (every mutation flows through ApplyEdit so undo/redo stays consistent) ──
 
     private enum EditKind
@@ -399,6 +405,7 @@ public partial class CodeDisplay
     {
         if (_snippetActive)
             EndSnippetSession(); // the snippet's live stop positions don't survive an undo
+        DismissCompletion(); // the list was for text the undo stack is about to change
         if (_undo.Count == 0)
             return;
         var r = _undo[^1];
@@ -440,6 +447,7 @@ public partial class CodeDisplay
     {
         if (_snippetActive)
             EndSnippetSession();
+        DismissCompletion(); // the list was for text the undo stack is about to change
         if (_redo.Count == 0)
             return;
         var r = _redo[^1];

@@ -89,6 +89,54 @@ public class CodeDisplayPopupChromeTests
         AssertPopupChrome(ctx, ThemeManager.Current.RadiusMd, "hover");
     }
 
+    private sealed class FixedHoverProvider(HoverInfo info) : IHoverProvider
+    {
+        public HoverInfo? GetHover(HoverContext c) => info;
+    }
+
+    [Fact]
+    public void Hover_ProseContent_DrawsTheUiFont_WithBoldSpans_AndNoMarkers()
+    {
+        var cd = Editor("foo bar");
+        cd.AddHoverProvider(
+            new FixedHoverProvider(
+                new HoverInfo { Title = "string? FlowVars.FileName", Content = "Flow variable **fileName** (text).", ProseContent = true }
+            )
+        );
+        cd.DebugShowHover(0, 1);
+        var ctx = Render(cd);
+        var tokens = ThemeManager.Current;
+
+        var title = Assert.Single(ctx.Texts, t => t.Text == "string? FlowVars.FileName");
+        Assert.Equal(cd.FontFamily, title.FontFamily);
+        var name = Assert.Single(ctx.Texts, t => t.Text == "fileName");
+        Assert.Equal(1, name.FontStyle & 1);
+        Assert.Equal(tokens.FontFamily, name.FontFamily);
+        var before = Assert.Single(ctx.Texts, t => t.Text == "Flow variable ");
+        Assert.Equal(0, before.FontStyle & 1);
+        Assert.Equal(tokens.ForegroundMuted, before.Color);
+        Assert.True(name.X > before.X);
+        Assert.DoesNotContain(ctx.Texts, t => t.Text.Contains("**"));
+    }
+
+    [Fact]
+    public void Hover_WithAnErrorSeverity_DrawsADestructiveBorder_AndForegroundText()
+    {
+        var cd = Editor("foo bar");
+        cd.AddHoverProvider(
+            new FixedHoverProvider(
+                new HoverInfo { Content = "**CS0103** bad", ProseContent = true, Severity = DiagnosticSeverity.Error }
+            )
+        );
+        cd.DebugShowHover(0, 1);
+        var ctx = Render(cd);
+        var tokens = ThemeManager.Current;
+
+        var chrome = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRectWithBorder" && r.Color == tokens.SurfaceOverlay);
+        Assert.Equal(tokens.Destructive.Base, chrome.BorderColor);
+        Assert.Equal(tokens.Foreground, Assert.Single(ctx.Texts, t => t.Text == " bad").Color);
+    }
+
     // ── Signature help: RadiusMd ──
 
     private sealed class SubstringSigProvider : ISignatureHelpProvider

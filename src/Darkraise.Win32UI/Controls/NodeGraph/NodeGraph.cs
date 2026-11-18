@@ -55,6 +55,18 @@ public partial class NodeGraph : ContainerControl
     }
 
     /// <summary>
+    /// Re-derive a node's footprint from its content. Content reached through <see cref="ContentFor"/>
+    /// can change what it measures to in place (a badge appears, a title grows), which nothing here
+    /// can see; without this an auto-sized node keeps the box it was first measured at and clips it.
+    /// </summary>
+    public void RemeasureNode(GraphNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        if (HostFor(node) is not null)
+            OnNodeMetricsChanged(node);
+    }
+
+    /// <summary>
     /// Register a template that builds the content control for nodes of the given type. Content is
     /// arranged to fill the node's box: a consumer template measures and lays itself out exactly as
     /// it does today, and the graph-wide node padding never reaches it, because an inset it never
