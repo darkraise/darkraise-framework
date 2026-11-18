@@ -105,7 +105,10 @@ public class SegmentedControl : Control
         _tooltip ??= new Tooltip();
         _tooltip.Text = text;
         if (!ReferenceEquals(_tooltip.Target, this))
+        {
             _tooltip.Target = this;
+            _tooltip.BeginHover(); // attached under the pointer: its MouseEntered has already passed
+        }
     }
 
     internal Tooltip? TooltipForTest => _tooltip;
