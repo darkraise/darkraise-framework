@@ -25,6 +25,8 @@ public sealed class FlatTabStripRenderer : ITabStripRenderer
 
         for (int i = 0; i < rc.Tabs.Count; i++)
         {
+            if (!rc.IsDrawn(i))
+                continue;
             var tab = rc.Tabs[i];
             var b = rc.TabBounds[i];
             if (b.Width <= 0)
@@ -44,20 +46,23 @@ public sealed class FlatTabStripRenderer : ITabStripRenderer
             if (tab.HeaderTemplate is null)
             {
                 var textColor = tab.IsEnabled ? (isActive ? tokens.Foreground : tokens.ForegroundMuted) : tokens.ForegroundSubtle;
-                TabGlyphLayout.PaintHeaderContent(
-                    ctx,
-                    tab,
-                    b,
-                    horizontalPad,
-                    tokens: tokens,
-                    textColor: textColor,
-                    iconColor: textColor,
-                    closeColor: closeColor,
-                    badgeFill: tokens.Primary.Base,
-                    badgeText: tokens.Primary.Foreground,
-                    fontWeight: isActive ? tokens.FontWeightBold : tokens.FontWeightNormal,
-                    closeHoverFill: closeHoverFill,
-                    showClose: showClose
+                rc.RecordTrimmed(
+                    i,
+                    TabGlyphLayout.PaintHeaderContent(
+                        ctx,
+                        tab,
+                        b,
+                        horizontalPad,
+                        tokens: tokens,
+                        textColor: textColor,
+                        iconColor: textColor,
+                        closeColor: closeColor,
+                        badgeFill: tokens.Primary.Base,
+                        badgeText: tokens.Primary.Foreground,
+                        fontWeight: isActive ? tokens.FontWeightBold : tokens.FontWeightNormal,
+                        closeHoverFill: closeHoverFill,
+                        showClose: showClose
+                    )
                 );
             }
             else if (tab.IsClosable && showClose)

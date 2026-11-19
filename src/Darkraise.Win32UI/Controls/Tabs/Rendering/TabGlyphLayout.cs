@@ -220,9 +220,10 @@ public static class TabGlyphLayout
     /// <summary>
     /// Paint the full header content (icon + text + badge + close) for a tab, honouring layout
     /// produced by <see cref="Compute"/>. Skipped automatically when <c>HeaderTemplate</c> is set —
-    /// caller remains responsible for checking that.
+    /// caller remains responsible for checking that. Returns whether the label was cut to fit
+    /// (<see cref="TabControl.FitHeader"/>).
     /// </summary>
-    public static void PaintHeaderContent(
+    public static bool PaintHeaderContent(
         IDrawingContext ctx,
         TabItem item,
         Rectangle tabBounds,
@@ -252,9 +253,14 @@ public static class TabGlyphLayout
 
         bool anyAccessory = parts.HasIcon || parts.HasBadge || parts.HasClose;
         int textHAlign = anyAccessory ? 0 : 1;
+        var (label, trimmed) = TabControl.FitHeader(
+            item,
+            parts.TextRect.Width,
+            text => ThemeRenderer.MeasureText(ctx, text, tokens.FontSizeMd, fontWeight, italic: item.IsPreview).Width
+        );
         ThemeRenderer.DrawText(
             ctx,
-            item.Header,
+            label,
             textColor,
             parts.TextRect.X,
             parts.TextRect.Y,
@@ -304,5 +310,6 @@ public static class TabGlyphLayout
         // A hidden glyph keeps its slot and hit area, so the label does not shift when hover shows it.
         if (parts.HasClose && showClose)
             PaintCloseGlyph(ctx, parts.CloseRect, closeColor, tokens, closeHoverFill);
+        return trimmed;
     }
 }

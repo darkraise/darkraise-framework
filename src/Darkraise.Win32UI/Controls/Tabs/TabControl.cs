@@ -10,6 +10,7 @@ using Darkraise.Win32UI.Controls.Tabs.Rendering;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Text;
 using Darkraise.Win32UI.Theming;
 
 public partial class TabControl : ContainerControl, IScrollable
@@ -62,6 +63,12 @@ public partial class TabControl : ContainerControl, IScrollable
     private TabMeasureContext _measureMc;
     private bool _measureIsVertical;
     private readonly Func<int, int> _measureTabExtent;
+    private readonly Func<int, int> _measureTabFloor;
+    private bool[] _trimmed = [];
+
+    /// <summary>A closable tab's label never shows fewer characters than this, so its close button cannot crowd
+    /// it down to an ellipsis.</summary>
+    internal const int ClosableHeaderKeep = 8;
 
     public TabControl()
     {
@@ -75,6 +82,40 @@ public partial class TabControl : ContainerControl, IScrollable
         _keyboard = new TabKeyboardController(this);
         _drag = new TabDragController(enabled: true);
         _measureTabExtent = MeasureTabExtent;
+        _measureTabFloor = MeasureTabFloor;
+    }
+
+    // The tab's width with its label cut to the closable floor: the full width less the label, plus the floor text.
+    private int MeasureTabFloor(int index)
+    {
+        var tab = _tabs[index];
+        if (!tab.IsClosable || tab.HeaderTemplate is not null || tab.Header.Length <= ClosableHeaderKeep)
+            return 0;
+        float Width(string text) =>
+            ThemeRenderer.MeasureText(_measureCtx!, text, Tokens.FontSizeMd, Tokens.FontWeightBold, italic: tab.IsPreview).Width;
+        int label = (int)MathF.Ceiling(Width(tab.Header));
+        int floor = (int)MathF.Ceiling(Width(tab.Header[..ClosableHeaderKeep] + "…"));
+        return MeasureTabExtent(index) - label + floor;
+    }
+
+    /// <summary>
+    /// The label a tab shows in <paramref name="room"/>: whole when it fits, else cut at its end with "…", never
+    /// below <see cref="ClosableHeaderKeep"/> characters for a closable tab. Widths come from <paramref name="measure"/>.
+    /// </summary>
+    internal static (string Text, bool Trimmed) FitHeader(TabItem tab, float room, Func<string, float> measure)
+    {
+        var text = TextFit.CutEnd(tab.Header, room, measure, keep: tab.IsClosable ? ClosableHeaderKeep : 0);
+        return (text, text != tab.Header);
+    }
+
+    /// <summary>Whether the tab at <paramref name="index"/> showed its label cut at the last paint.</summary>
+    public bool IsHeaderTrimmed(int index) => index >= 0 && index < _trimmed.Length && _trimmed[index];
+
+    internal void SetTrimmedForTest(int index, bool trimmed)
+    {
+        if (_trimmed.Length != _tabs.Count)
+            Array.Resize(ref _trimmed, _tabs.Count);
+        _trimmed[index] = trimmed;
     }
 
     private int MeasureTabExtent(int index)
@@ -942,7 +983,10 @@ public partial class TabControl : ContainerControl, IScrollable
     /// </summary>
     private void SyncTooltip()
     {
-        string? text = _hoverIndex >= 0 && _hoverIndex < _tabs.Count ? _tabs[_hoverIndex].Tooltip : null;
+        var tab = _hoverIndex >= 0 && _hoverIndex < _tabs.Count ? _tabs[_hoverIndex] : null;
+        string? text = tab?.Tooltip;
+        if (string.IsNullOrEmpty(text) && tab is not null && IsHeaderTrimmed(_hoverIndex))
+            text = tab.Header;
         if (string.IsNullOrEmpty(text))
         {
             if (_tooltip is not null)
@@ -1024,8 +1068,7 @@ public partial class TabControl : ContainerControl, IScrollable
             if (chevronZone == ChevronZone.Back || chevronZone == ChevronZone.Forward)
             {
                 _overflow.PressedZone = chevronZone;
-                int delta = chevronZone == ChevronZone.Back ? +120 : -120;
-                _overflow.HandleWheel(delta);
+                _overflow.StepByTab(chevronZone == ChevronZone.Forward, _lastLayout.TabBounds, Position == TabPosition.Left);
                 _layoutDirty = true;
                 Invalidate();
                 return;
@@ -1228,11 +1271,15 @@ public partial class TabControl : ContainerControl, IScrollable
         }
     }
 
+    private bool IsTabDrawn(int index) => index >= _lastLayout.FirstVisibleIndex && index <= _lastLayout.LastVisibleIndex;
+
     private int HitTestTab(int x, int y)
     {
         int n = Math.Min(_lastLayout.TabBounds.Count, _tabs.Count);
         for (int i = 0; i < n; i++)
         {
+            if (!IsTabDrawn(i))
+                continue;
             var b = _lastLayout.TabBounds[i];
             if (x >= b.X && x < b.X + b.Width && y >= b.Y && y < b.Y + b.Height)
                 return i;
@@ -1247,7 +1294,7 @@ public partial class TabControl : ContainerControl, IScrollable
             if (i >= _tabs.Count)
                 break;
             var tab = _tabs[i];
-            if (!tab.IsClosable)
+            if (!tab.IsClosable || !IsTabDrawn(i))
                 continue;
 
             var padding = GetActiveRenderer().GetHeaderPadding(Position);
@@ -1331,7 +1378,7 @@ public partial class TabControl : ContainerControl, IScrollable
             return false;
 
         int previousOffset = _overflow.ScrollOffset;
-        _overflow.HandleWheel(delta);
+        _overflow.StepByTab(scrollingForward, _lastLayout.TabBounds, Position == TabPosition.Left);
         if (_overflow.ScrollOffset != previousOffset)
         {
             _layoutDirty = true;
@@ -1481,7 +1528,8 @@ public partial class TabControl : ContainerControl, IScrollable
                 maxTabWidth: MaxTabWidth,
                 dragState: _drag.BuildDragState(_lastLayout.TabBounds),
                 activeIndex: _activeTabIndex,
-                fillStopsAtMinimum: FillStopsAtMinimum
+                fillStopsAtMinimum: FillStopsAtMinimum,
+                minExtent: _measureTabFloor
             );
 
             // Some layouts (Segmented multi-row wrap) need more vertical space than the default strip
@@ -1506,7 +1554,8 @@ public partial class TabControl : ContainerControl, IScrollable
                     dragState: _drag.BuildDragState(_lastLayout.TabBounds),
                     singleRowHeight: originalRowHeight,
                     activeIndex: _activeTabIndex,
-                    fillStopsAtMinimum: FillStopsAtMinimum
+                    fillStopsAtMinimum: FillStopsAtMinimum,
+                    minExtent: _measureTabFloor
                 );
             }
 
@@ -1531,6 +1580,11 @@ public partial class TabControl : ContainerControl, IScrollable
 
         LayoutHeaderControls();
 
+        if (_trimmed.Length != _tabs.Count)
+            _trimmed = new bool[_tabs.Count];
+        else
+            Array.Clear(_trimmed);
+
         var renderCtx = new TabStripRenderContext
         {
             Position = Position,
@@ -1546,6 +1600,8 @@ public partial class TabControl : ContainerControl, IScrollable
             Tokens = Tokens,
             HostSurface = HostSurface,
             CloseGlyph = CloseGlyph,
+            VisibleRange = (_lastLayout.FirstVisibleIndex, _lastLayout.LastVisibleIndex),
+            TrimmedHeaders = _trimmed,
         };
 
         var clipState = ctx.SaveState();

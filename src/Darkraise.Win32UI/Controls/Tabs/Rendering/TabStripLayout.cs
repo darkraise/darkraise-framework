@@ -44,7 +44,8 @@ public static class TabStripLayout
         TabDragState? dragState,
         int singleRowHeight = 0,
         int activeIndex = -1,
-        bool fillStopsAtMinimum = false
+        bool fillStopsAtMinimum = false,
+        Func<int, int>? minExtent = null
     )
     {
         if (tabs.Count == 0)
@@ -81,14 +82,49 @@ public static class TabStripLayout
                 // height, so clamping to them would force every tab to MinTabWidth tall. Stack at the
                 // natural measured height instead.
                 ? LayoutAuto(tabs, stripBounds, scrollOffset, measureWidth, isVertical)
-                : LayoutAutoWithMinMax(tabs, stripBounds, scrollOffset, measureWidth, minTabWidth, maxTabWidth, isVertical),
+                : LayoutAutoWithMinMax(
+                    tabs,
+                    stripBounds,
+                    scrollOffset,
+                    measureWidth,
+                    minTabWidth,
+                    maxTabWidth,
+                    isVertical,
+                    minExtent
+                ),
             _ => throw new ArgumentOutOfRangeException(nameof(sizing)),
         };
 
         if (dragState.HasValue)
             result = ApplyDragShift(result, dragState.Value, stripBounds, isVertical);
+        else if (overflow == TabOverflowMode.Scroll)
+            result = WholeTabsOnly(result, stripBounds, isVertical);
 
         return result;
+    }
+
+    // A scrolled strip draws only the tabs that fit whole: a tab cut at either edge reads as a different, shorter
+    // label. When no tab fits whole (one tab wider than the strip), the range stays as laid out and the clip cuts it.
+    private static TabStripLayoutResult WholeTabsOnly(TabStripLayoutResult layout, Rectangle stripBounds, bool isVertical)
+    {
+        if (layout.OverflowAmount <= 0)
+            return layout;
+        int start = isVertical ? stripBounds.Y : stripBounds.X;
+        int end = start + (isVertical ? stripBounds.Height : stripBounds.Width);
+        int first = -1;
+        int last = -1;
+        for (int i = 0; i < layout.TabBounds.Count; i++)
+        {
+            var b = layout.TabBounds[i];
+            int tabStart = isVertical ? b.Y : b.X;
+            int tabEnd = tabStart + (isVertical ? b.Height : b.Width);
+            if (tabStart < start || tabEnd > end)
+                continue;
+            if (first < 0)
+                first = i;
+            last = i;
+        }
+        return first < 0 ? layout : layout with { FirstVisibleIndex = first, LastVisibleIndex = last };
     }
 
     // DropTargetIndex is the dragged tab's index AFTER the move. The tabs it passes close the gap it
@@ -207,7 +243,8 @@ public static class TabStripLayout
         Func<int, int> measureWidth,
         int minTabWidth,
         int maxTabWidth,
-        bool isVertical
+        bool isVertical,
+        Func<int, int>? minExtent
     )
     {
         // MinTabWidth/MaxTabWidth are ungated public setters; normalise so Math.Clamp can't throw
@@ -216,10 +253,12 @@ public static class TabStripLayout
         maxTabWidth = Math.Max(minTabWidth, maxTabWidth);
 
         var widths = new int[tabs.Count];
+        var floors = new int[tabs.Count];
         int total = 0;
         for (int i = 0; i < tabs.Count; i++)
         {
-            int w = Math.Clamp(measureWidth(i), minTabWidth, maxTabWidth);
+            floors[i] = Math.Max(minTabWidth, minExtent?.Invoke(i) ?? 0);
+            int w = Math.Max(Math.Clamp(measureWidth(i), minTabWidth, maxTabWidth), floors[i]);
             widths[i] = w;
             total += w;
         }
@@ -231,7 +270,7 @@ public static class TabStripLayout
             {
                 int shrinkable = 0;
                 for (int i = 0; i < widths.Length; i++)
-                    if (widths[i] > minTabWidth)
+                    if (widths[i] > floors[i])
                         shrinkable++;
 
                 if (shrinkable == 0)
@@ -241,9 +280,9 @@ public static class TabStripLayout
                 int perTab = Math.Max(1, excess / shrinkable);
                 for (int i = 0; i < widths.Length && total > available; i++)
                 {
-                    if (widths[i] <= minTabWidth)
+                    if (widths[i] <= floors[i])
                         continue;
-                    int reduction = Math.Min(perTab, widths[i] - minTabWidth);
+                    int reduction = Math.Min(perTab, widths[i] - floors[i]);
                     widths[i] -= reduction;
                     total -= reduction;
                 }

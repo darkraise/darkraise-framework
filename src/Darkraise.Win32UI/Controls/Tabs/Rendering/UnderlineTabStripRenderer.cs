@@ -31,6 +31,8 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
 
         for (int i = 0; i < rc.Tabs.Count; i++)
         {
+            if (!rc.IsDrawn(i))
+                continue;
             var tab = rc.Tabs[i];
             var b = rc.TabBounds[i];
             bool isActive = i == rc.ActiveIndex;
@@ -59,20 +61,23 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
                     : rc.Tokens.ForegroundSubtle;
                 var weight = isActive ? rc.Tokens.FontWeightBold : rc.Tokens.FontWeightNormal;
 
-                TabGlyphLayout.PaintHeaderContent(
-                    ctx,
-                    tab,
-                    b,
-                    horizontalPad,
-                    tokens: rc.Tokens,
-                    textColor: textColor,
-                    iconColor: textColor,
-                    closeColor: closeHovered ? rc.Tokens.Foreground : rc.Tokens.ForegroundMuted,
-                    closeHoverFill: closeHovered ? rc.Tokens.OnColorHoverOverlay : (Color?)null,
-                    badgeFill: accent,
-                    badgeText: rc.Tokens.Primary.Foreground,
-                    fontWeight: weight,
-                    showClose: rc.ShowsClose(i)
+                rc.RecordTrimmed(
+                    i,
+                    TabGlyphLayout.PaintHeaderContent(
+                        ctx,
+                        tab,
+                        b,
+                        horizontalPad,
+                        tokens: rc.Tokens,
+                        textColor: textColor,
+                        iconColor: textColor,
+                        closeColor: closeHovered ? rc.Tokens.Foreground : rc.Tokens.ForegroundMuted,
+                        closeHoverFill: closeHovered ? rc.Tokens.OnColorHoverOverlay : (Color?)null,
+                        badgeFill: accent,
+                        badgeText: rc.Tokens.Primary.Foreground,
+                        fontWeight: weight,
+                        showClose: rc.ShowsClose(i)
+                    )
                 );
             }
 
@@ -94,6 +99,8 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
 
         for (int i = 0; i < rc.Tabs.Count; i++)
         {
+            if (!rc.IsDrawn(i))
+                continue;
             var tab = rc.Tabs[i];
             var b = rc.TabBounds[i];
             bool isActive = i == rc.ActiveIndex;
@@ -142,20 +149,23 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
                     : rc.Tokens.ForegroundSubtle;
                 var weight = isActive ? rc.Tokens.FontWeightBold : rc.Tokens.FontWeightNormal;
 
-                TabGlyphLayout.PaintHeaderContent(
-                    ctx,
-                    tab,
-                    b,
-                    horizontalPad,
-                    tokens: rc.Tokens,
-                    textColor: textColor,
-                    iconColor: textColor,
-                    closeColor: closeHovered ? rc.Tokens.Foreground : rc.Tokens.ForegroundMuted,
-                    closeHoverFill: closeHovered ? rc.Tokens.OnColorHoverOverlay : (Color?)null,
-                    badgeFill: accent,
-                    badgeText: rc.Tokens.Primary.Foreground,
-                    fontWeight: weight,
-                    showClose: rc.ShowsClose(i)
+                rc.RecordTrimmed(
+                    i,
+                    TabGlyphLayout.PaintHeaderContent(
+                        ctx,
+                        tab,
+                        b,
+                        horizontalPad,
+                        tokens: rc.Tokens,
+                        textColor: textColor,
+                        iconColor: textColor,
+                        closeColor: closeHovered ? rc.Tokens.Foreground : rc.Tokens.ForegroundMuted,
+                        closeHoverFill: closeHovered ? rc.Tokens.OnColorHoverOverlay : (Color?)null,
+                        badgeFill: accent,
+                        badgeText: rc.Tokens.Primary.Foreground,
+                        fontWeight: weight,
+                        showClose: rc.ShowsClose(i)
+                    )
                 );
             }
 
