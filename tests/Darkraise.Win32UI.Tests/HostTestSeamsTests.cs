@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Tests;
 
+using System.Collections.Concurrent;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
@@ -158,5 +159,83 @@ public class HostTestSeamsTests
 
         Assert.Equal(31, tree.ItemHeight);
         Assert.Equal(tree.RowHeightForTest, tree.ItemHeight);
+    }
+
+    // Other test classes construct controls on other threads while these run, so each test records into its own
+    // queue and asserts only about its own instances, never about the total.
+    private static bool Seen(ConcurrentQueue<(Control Control, int Thread)> seen, Control control, int thread) =>
+        seen.Any(entry => ReferenceEquals(entry.Control, control) && entry.Thread == thread);
+
+    private static Action<Control> RecordInto(ConcurrentQueue<(Control Control, int Thread)> seen) =>
+        control => seen.Enqueue((control, Environment.CurrentManagedThreadId));
+
+    private sealed class ProbeLabel : Label
+    {
+        public ProbeLabel(ConcurrentQueue<(Control Control, int Thread)> seen) =>
+            SeenBeforeOwnConstructor = Seen(seen, this, Environment.CurrentManagedThreadId);
+
+        public bool SeenBeforeOwnConstructor { get; }
+    }
+
+    [Fact]
+    public void ConstructedForHostTest_SeesEachControlOnItsThreadBeforeTheDerivedConstructorRuns()
+    {
+        var seen = new ConcurrentQueue<(Control Control, int Thread)>();
+        var record = RecordInto(seen);
+        Control.ConstructedForHostTest += record;
+        try
+        {
+            var probe = new ProbeLabel(seen);
+            var panel = new Panel();
+
+            Assert.True(probe.SeenBeforeOwnConstructor);
+            Assert.True(Seen(seen, panel, Environment.CurrentManagedThreadId));
+            Assert.Single(seen, entry => ReferenceEquals(entry.Control, probe));
+        }
+        finally
+        {
+            Control.ConstructedForHostTest -= record;
+        }
+    }
+
+    [Fact]
+    public void ConstructedForHostTest_StopsReportingToAnUnsubscribedHandlerOnly()
+    {
+        var kept = new ConcurrentQueue<(Control Control, int Thread)>();
+        var dropped = new ConcurrentQueue<(Control Control, int Thread)>();
+        var keep = RecordInto(kept);
+        var drop = RecordInto(dropped);
+        Control.ConstructedForHostTest += keep;
+        Control.ConstructedForHostTest += drop;
+        Control.ConstructedForHostTest -= drop;
+        try
+        {
+            var label = new Label();
+
+            Assert.Contains(kept, entry => ReferenceEquals(entry.Control, label));
+            Assert.DoesNotContain(dropped, entry => ReferenceEquals(entry.Control, label));
+        }
+        finally
+        {
+            Control.ConstructedForHostTest -= keep;
+        }
+    }
+
+    [Fact]
+    public async Task ConstructedForHostTest_ReportsAControlBuiltInsideTaskRunOnTheThreadThatBuiltIt()
+    {
+        var seen = new ConcurrentQueue<(Control Control, int Thread)>();
+        var record = RecordInto(seen);
+        Control.ConstructedForHostTest += record;
+        try
+        {
+            var (label, thread) = await Task.Run(() => (new Label(), Environment.CurrentManagedThreadId));
+
+            Assert.True(Seen(seen, label, thread));
+        }
+        finally
+        {
+            Control.ConstructedForHostTest -= record;
+        }
     }
 }

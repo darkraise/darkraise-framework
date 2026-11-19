@@ -22,9 +22,18 @@ public abstract partial class Control : IDisposable
     private bool _visible = true;
     private bool _enabled = true;
 
+    /// <summary>
+    /// Test hook for hosts in other assemblies: raised once per control at the end of <see cref="Control"/>'s own
+    /// constructor, synchronously on the constructing thread, with the control being constructed. A derived
+    /// constructor has not run yet, so a handler should read only the instance's identity and type. A handler's
+    /// exception propagates out of the constructor.
+    /// </summary>
+    public static event Action<Control>? ConstructedForHostTest;
+
     protected Control()
     {
         _nativeWindow = new ControlWindow(this);
+        ConstructedForHostTest?.Invoke(this);
     }
 
     // ── Identity ──
