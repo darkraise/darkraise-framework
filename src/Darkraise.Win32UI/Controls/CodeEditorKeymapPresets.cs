@@ -28,6 +28,7 @@ public static class CodeEditorKeymapPresets
     public static IReadOnlyList<CodeEditorBinding> Current { get; } =
     [
         Bind(CodeEditorCommand.ShowSignatureHelp, "Ctrl+Shift+Space"),
+        Bind(CodeEditorCommand.ShowHoverAtCaret, "Ctrl+K", "Ctrl+I"),
         Bind(CodeEditorCommand.ShowGoToSymbol, "Ctrl+Shift+O"),
         Bind(CodeEditorCommand.GoToDefinition, "F12"),
         Bind(CodeEditorCommand.NextDiagnostic, "F8"),
@@ -118,6 +119,7 @@ public static class CodeEditorKeymapPresets
         Bind(CodeEditorCommand.BeginRename, "Ctrl+R", "Ctrl+R"),
         Bind(CodeEditorCommand.CommentSelection, "Ctrl+K", "Ctrl+C"),
         Bind(CodeEditorCommand.UncommentSelection, "Ctrl+K", "Ctrl+U"),
+        Bind(CodeEditorCommand.ShowHoverAtCaret, "Ctrl+K", "Ctrl+I"),
         Bind(CodeEditorCommand.ToggleLineComment, "Ctrl+/"),
         Bind(CodeEditorCommand.ToggleWordWrap, "Ctrl+E", "Ctrl+W"),
         Bind(CodeEditorCommand.ToggleBookmark, "Ctrl+K", "Ctrl+K"),

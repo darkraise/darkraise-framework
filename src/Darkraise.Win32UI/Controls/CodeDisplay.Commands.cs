@@ -56,6 +56,7 @@ public partial class CodeDisplay
     private static readonly Dictionary<CodeEditorCommand, CommandEntry> Commands = new()
     {
         [CodeEditorCommand.ShowSignatureHelp] = new(Always, static e => e.ShowSignatureHelp()),
+        [CodeEditorCommand.ShowHoverAtCaret] = new(Always, static e => e.ShowHoverAtCaret()),
         [CodeEditorCommand.ShowGoToSymbol] = new(Always, static e => e.RequestGoToSymbol()),
         [CodeEditorCommand.GoToDefinition] = new(Always, static e => e.GoToDefinition()),
         [CodeEditorCommand.NextDiagnostic] = new(Always, static e => e.NextDiagnostic()),

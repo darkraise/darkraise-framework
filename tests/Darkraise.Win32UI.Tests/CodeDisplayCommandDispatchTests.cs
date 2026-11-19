@@ -103,6 +103,14 @@ public class CodeDisplayCommandDispatchTests
                 },
                 static p => p.Editor.DebugSignatureActive
             ),
+            [CodeEditorCommand.ShowHoverAtCaret] = (
+                static p =>
+                {
+                    p.Editor.SetDiagnostics([Problem(0)]);
+                    p.Editor.SetCaretForTest(0, 1);
+                },
+                static p => p.Editor.DebugHoverActive
+            ),
             [CodeEditorCommand.ShowGoToSymbol] = (Symbols, static p => p.Editor.DebugSymbolPickerActive),
             [CodeEditorCommand.NextDiagnostic] = (Diagnose, static p => p.Editor.CaretLine == 2),
             [CodeEditorCommand.PreviousDiagnostic] = (Diagnose, static p => p.Editor.CaretLine == 2),
