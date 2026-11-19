@@ -171,7 +171,27 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
     // Transparent — inherits parent background (see GetPaintedBackground above); §6 focus ring
     // on the viewport itself (containers.md:597 — "The ScrollViewer itself takes keyboard focus
     // as one stop; §6 ring on the viewport").
-    protected override BoxStyle ComputeBoxStyle() => new() { FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null };
+    protected override BoxStyle ComputeBoxStyle() =>
+        new() { FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) with { Inset = _focusRingInset } : null };
+
+    private int _focusRingInset;
+
+    /// <summary>
+    /// How far in from the viewport's bounds its focus ring is drawn, in DIPs (default 0). Content that stands in from
+    /// the viewer's sides so a focused child's halo is not clipped sets this to the same reach, so the viewer's own
+    /// ring lands on the content's edge rather than a few pixels outside it.
+    /// </summary>
+    public int FocusRingInset
+    {
+        get => _focusRingInset;
+        set
+        {
+            if (_focusRingInset == value)
+                return;
+            _focusRingInset = value;
+            InvalidateBoxStyle();
+        }
+    }
 
     protected internal override void OnGotFocus()
     {
@@ -320,8 +340,7 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
         return lines;
     }
 
-    private bool HasRoomToward(int delta, int maxScroll) =>
-        delta > 0 ? _vScroller.Target > 0 : _vScroller.Target < maxScroll;
+    private bool HasRoomToward(int delta, int maxScroll) => delta > 0 ? _vScroller.Target > 0 : _vScroller.Target < maxScroll;
 
     private static int SystemWheelScrollLines()
     {
