@@ -118,4 +118,45 @@ public class HostTestSeamsTests
 
         Assert.Equal([1], activated);
     }
+
+    [Fact]
+    public void TypeTextForHostTest_SetsTheTextAndRaisesTextChangedOnceWithIt()
+    {
+        var box = new TextBox();
+        var raised = new List<string>();
+        box.TextChanged += raised.Add;
+
+        box.TypeTextForHostTest("abc");
+
+        Assert.Equal("abc", box.Text);
+        Assert.Equal(["abc"], raised);
+    }
+
+    [Fact]
+    public void CommitLeftFractionForHostTest_SetsTheSplitAndReportsItOnceAsADragDoes()
+    {
+        var resizable = new Resizable
+        {
+            Orientation = Orientation.Horizontal,
+            Left = new Panel(),
+            Right = new Panel(),
+        };
+        var commits = new List<float>();
+        resizable.LeftFractionCommitted += commits.Add;
+
+        resizable.CommitLeftFractionForHostTest(0.3f);
+
+        Assert.Equal(0.3f, resizable.LeftFraction, 3);
+        Assert.Equal(30f, resizable.SizeForTest(0), 1);
+        Assert.Equal(resizable.LeftFraction, Assert.Single(commits));
+    }
+
+    [Fact]
+    public void ItemHeight_IsPublicAndReadsTheRowHeightTheTreeLaysRowsOutAt()
+    {
+        var tree = new TreeView { NodeHeight = 31 };
+
+        Assert.Equal(31, tree.ItemHeight);
+        Assert.Equal(tree.RowHeightForTest, tree.ItemHeight);
+    }
 }

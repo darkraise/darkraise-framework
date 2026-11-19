@@ -426,6 +426,13 @@ public partial class TextBox : Control, IFrameTickable
         Invalidate();
     }
 
+    /// <summary>
+    /// Test hook for hosts in other assemblies: stands in for typing <paramref name="text"/> into the native EDIT,
+    /// which needs a window. Sets <see cref="Text"/> and raises <see cref="TextChanged"/> once, as
+    /// <see cref="SimulateTypedTextForTest"/> does.
+    /// </summary>
+    public void TypeTextForHostTest(string text) => SimulateTypedTextForTest(text);
+
     /// <summary>Test seam: when set, the handle-less <see cref="Text"/> setter fires
     /// <see cref="TextChanged"/> as a materialized native EDIT would (WM_SETTEXT -> EN_CHANGE), letting a
     /// test exercise the live-EDIT echo path that the setter is otherwise silent about HWND-free.</summary>
