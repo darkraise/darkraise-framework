@@ -111,6 +111,27 @@ public class TabStripOverflowTests
     }
 
     [Fact]
+    public void AMenuStrip_KeepsItsActiveTabInView_FromATabsStart_WhenItNarrows()
+    {
+        var strip = MenuStrip(9);
+        strip.ActiveTabIndex = 8;
+        strip.PaintContentForTest(new RecordingDrawingContext(), new Rectangle(0, 0, 1200, 200));
+        strip.Width = 700;
+        strip.PerformLayout();
+        var ctx = new RecordingDrawingContext();
+
+        strip.PaintContentForTest(ctx, new Rectangle(0, 0, 700, 200));
+
+        // 676 px left of the chevron hold four 160 px tabs; the first starts at the strip's edge, with no blank lead.
+        Assert.Equal(
+            ["Tab 5", "Tab 6", "Tab 7", "Tab 8"],
+            ctx.Texts.Select(text => text.Text).Where(text => text.StartsWith("Tab ", StringComparison.Ordinal))
+        );
+        var first = ctx.Texts.First(text => text.Text == "Tab 5");
+        Assert.InRange(first.X, 0, 60);
+    }
+
+    [Fact]
     public void AClosableTabsLabel_KeepsEightCharacters()
     {
         var tab = new TabItem("Quarterly invoice export") { IsClosable = true };
