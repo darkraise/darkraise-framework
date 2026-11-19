@@ -58,7 +58,7 @@ Sizes (icon stays 16px at every size per §8):
 | Rest | `Primary` / on-color | `SurfaceRaised` + `Border` | transparent | `Destructive` / on-color | transparent + 1px `Primary`-tinted border / `Foreground` |
 | Hover | `Primary.Hover` | `Surface2` + `BorderHover` | `Surface1` (one visible step above host; `Surface3` on `SurfaceOverlay` hosts per §3.1) | `Destructive.Hover` | `Surface3` wash; border saturates toward `Primary.Base` |
 | Pressed | `Primary.Pressed` | `Surface3` + `BorderHover` | `Surface2` (`Surface3`+1 on overlay hosts) | `Destructive.Pressed` | `BorderHover` fill |
-| Focus-visible | ring + halo per §6 on top of the current fill state (all variants) | | | | |
+| Focus-visible | ring + halo per §6 on top of the current fill state (all variants); a Primary, Destructive or Warning fill, which is its own ring colour, takes a 1 px ring in its on-colour one pixel inside the edge (selection.md) | | | | |
 | Disabled | fill + label at 45% opacity; borders drop to `BorderSubtle`; no hover/press; default cursor | | | | |
 | Invalid | N/A — buttons are never invalid; validation belongs to the input that failed | | | | |
 | Busy | width locks to the pre-loading measurement, content swaps to a centered 16px `Spinner` tinted the label color; clicks/Enter/Space ignored; focus preserved (§6) | | | | |
