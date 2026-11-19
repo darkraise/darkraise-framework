@@ -283,6 +283,23 @@ public class WindowDialogTests
     }
 
     [Fact]
+    public void RevealedContent_GrowsTheMeasure_AndFitToContentIsSafeBeforeShow()
+    {
+        var message = new Label { Text = "Use a name without these characters.", Visible = false };
+        var body = new Panel { Layout = new StackLayout(Orientation.Vertical, 8) };
+        body.Add(new Label { Text = "Name" });
+        body.Add(new TextBox());
+        body.Add(message);
+        var d = new WindowDialog { Title = "Rename", Content = body, Buttons = DialogButtons.OKCancel };
+        var before = d.MeasureDialog().Height;
+
+        message.Visible = true;
+        d.FitToContent();
+
+        Assert.True(d.MeasureDialog().Height > before, $"before={before}, after={d.MeasureDialog().Height}");
+    }
+
+    [Fact]
     public void MeasuredHeight_IsAtLeastMinimum()
     {
         var d = new WindowDialog

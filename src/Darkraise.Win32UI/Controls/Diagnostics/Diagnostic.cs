@@ -29,4 +29,7 @@ public sealed class Diagnostic
 
     /// <summary>Optional origin (e.g. "csc", "eslint") shown alongside the message.</summary>
     public string? Source { get; init; }
+
+    /// <summary>Optional identifier such as <c>CS0103</c>; a hover without a header shows it bold before the message.</summary>
+    public string? Code { get; init; }
 }

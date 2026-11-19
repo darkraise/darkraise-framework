@@ -48,6 +48,23 @@ public class CodeDisplayCompletionTests
     }
 
     [Fact]
+    public void UndoAndRedo_CloseAnOpenList()
+    {
+        var cd = AtLineEnd("foobar\n", 1);
+        cd.TypeForTest('f');
+        cd.TypeForTest('o');
+        cd.TriggerCompletion();
+        Assert.True(cd.IsCompletionActive);
+        cd.Undo();
+        Assert.False(cd.IsCompletionActive);
+
+        cd.TriggerCompletion();
+        Assert.True(cd.IsCompletionActive);
+        cd.Redo();
+        Assert.False(cd.IsCompletionActive);
+    }
+
+    [Fact]
     public void Trigger_NoMatch_NotActive()
     {
         var cd = AtLineEnd("xyz\nab", 1); // nothing longer than "ab" starts with "ab"

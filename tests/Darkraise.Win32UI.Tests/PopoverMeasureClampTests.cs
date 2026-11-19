@@ -28,6 +28,19 @@ public class PopoverMeasureClampTests
     }
 
     [Fact]
+    public void TextWithAMaxWidth_WrapsWithinIt_AndGrowsTaller()
+    {
+        var text = "Run 1 of 'flow' failed at flow/n2: " + string.Join(" ", Enumerable.Repeat("word", 80)) + " (line 2)";
+        var (oneLineW, oneLineH) = new Popover { Text = text }.MeasurePopupContentForTest();
+
+        var (w, h) = new Popover { Text = text, MaxWidth = 480 }.MeasurePopupContentForTest();
+
+        Assert.True(oneLineW > 480, $"one line {oneLineW}");
+        Assert.InRange(w, 60, 480);
+        Assert.True(h > oneLineH * 2, $"wrapped {h}, one line {oneLineH}");
+    }
+
+    [Fact]
     public void MaxHeight_ClampsPopupHeightToMax()
     {
         var pop = new Popover { Content = new FixedContent(80, 1000), MaxHeight = 250 };

@@ -61,4 +61,16 @@ public sealed class ElementSessionDesktopTests : IDisposable
         Assert.Equal([true, true, false], branch.Select(element => element.HasChildren));
         Assert.True(children.Single(element => element.Path == SecondSaveWindow).HasChildren);
     }
+
+    [Fact]
+    public async Task BranchTo_AnElementWhoseWindowIsGone_AnswersNull()
+    {
+        using var session = new ElementSession();
+        var query = new ElementFindQuery(null, null, false, SecondSave);
+        var button = Assert.Single((await session.FindAllAsync(_window.Handle, query, 1))!);
+
+        _window.Dispose();
+
+        Assert.Null(await session.BranchToAsync(button.Handle));
+    }
 }

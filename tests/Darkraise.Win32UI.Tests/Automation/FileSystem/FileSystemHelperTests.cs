@@ -274,4 +274,46 @@ public class FileSystemHelperTests : IDisposable
         Assert.NotEqual(path, result);
         Assert.Contains("existing (1).txt", result);
     }
+
+    // -----------------------------------------------------------------------
+    // MoveToRecycleBin
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void MoveToRecycleBin_PutsTheFileInTheRecycleBin()
+    {
+        var path = Path.Combine(_testDir, "recycled-" + Guid.NewGuid().ToString("N")[..8] + ".txt");
+        File.WriteAllText(path, "recycle me");
+        var root = Path.GetPathRoot(path)!;
+        var before = RecycleBinItems(root);
+
+        FileSystemHelper.MoveToRecycleBin(path);
+
+        Assert.False(File.Exists(path));
+        Assert.True(RecycleBinItems(root) > before, "The file was deleted, not recycled.");
+    }
+
+    static long RecycleBinItems(string root)
+    {
+        var info = new ShQueryRbInfo { cbSize = System.Runtime.InteropServices.Marshal.SizeOf<ShQueryRbInfo>() };
+        Assert.Equal(0, SHQueryRecycleBinW(root, ref info));
+        return info.i64NumItems;
+    }
+
+    struct ShQueryRbInfo
+    {
+        public int cbSize;
+        public long i64Size;
+        public long i64NumItems;
+    }
+
+    [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern int SHQueryRecycleBinW(string pszRootPath, ref ShQueryRbInfo pSHQueryRBInfo);
+
+    [Fact]
+    public void MoveToRecycleBin_MissingFile_Throws()
+    {
+        var path = Path.Combine(_testDir, "missing.txt");
+        Assert.Throws<FileNotFoundException>(() => FileSystemHelper.MoveToRecycleBin(path));
+    }
 }

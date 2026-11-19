@@ -79,4 +79,21 @@ public class NodeGraphContentAccessTests
 
         Assert.Null(graph.ContentFor(orphan));
     }
+
+    [Fact]
+    public void RemeasureNode_GrowsAnAutoSizedNodeToContentThatGrewInPlace()
+    {
+        var graph = Canvas();
+        var label = new Label { Text = "a" };
+        graph.RegisterNodeType("card", _ => label);
+        var node = new GraphNode { Id = "1", Type = "card" };
+        graph.Nodes.Add(node);
+        var before = node.MeasuredWidth;
+
+        label.Text = "a much longer text than the first";
+        Assert.Equal(before, node.MeasuredWidth);
+
+        graph.RemeasureNode(node);
+        Assert.True(node.MeasuredWidth > before, $"{node.MeasuredWidth} after, {before} before");
+    }
 }

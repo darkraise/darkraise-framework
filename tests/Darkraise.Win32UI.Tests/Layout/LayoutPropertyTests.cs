@@ -267,7 +267,19 @@ public class LayoutPropertyTests(ITestOutputHelper output)
 
     [Fact]
     [Trait("Category", "Timing")]
-    public void OrganicOnAScriptShapedGraphStaysWithinBudget()
+    public void OrganicOnAScriptShapedGraphStaysWithinBudget() => AssertOrganicWithinBudget(slowdown: 1.0);
+
+    // The gate must still bite: three times the layout's own CPU time is past it on any machine this suite runs on.
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void OrganicBudgetGate_FailsUnderInjectedSlowdown()
+    {
+        var ex = Record.Exception(() => AssertOrganicWithinBudget(slowdown: 3.0));
+        Assert.NotNull(ex);
+        Assert.Contains("of CPU time", ex.Message);
+    }
+
+    private void AssertOrganicWithinBudget(double slowdown)
     {
         // 60 copies of one known-applied constrained component: 1,260 cards, 1,500 local edges.
         var component = LayoutTestGraphs.Clustered(1, 1, 21, 25, 3);
@@ -278,20 +290,23 @@ public class LayoutPropertyTests(ITestOutputHelper output)
         Assert.Equal(180, clustered.OrderConstraints.Count);
         var style = new ComponentLayout { Inner = new OrganicLayout() };
         style.Compute(clustered); // warm-up: JIT
-        long best = long.MaxValue;
+        double best = double.MaxValue;
+        long bestWall = long.MaxValue;
         LayoutResult result = null!;
         var measured = new List<LayoutResult>();
         for (int run = 0; run < 3; run++)
         {
+            var cpu = ThreadCpuTime();
             var clock = Stopwatch.StartNew();
             result = style.Compute(clustered);
             clock.Stop();
-            best = Math.Min(best, clock.ElapsedMilliseconds);
+            best = Math.Min(best, (ThreadCpuTime() - cpu).TotalMilliseconds * slowdown);
+            bestWall = Math.Min(bestWall, clock.ElapsedMilliseconds);
             measured.Add(result);
         }
 
         output.WriteLine(
-            $"organic, 60 × 21 nodes: best of 3 = {best} ms, crossings={result.Metrics.Crossings}, occlusions={result.Metrics.Occlusions}, repaired={result.Metrics.Repaired}"
+            $"organic, 60 × 21 nodes: best of 3 = {best:F0} ms CPU ({bestWall} ms wall), crossings={result.Metrics.Crossings}, occlusions={result.Metrics.Occlusions}, repaired={result.Metrics.Repaired}"
         );
         Assert.All(measured, current => Assert.True(current.Applied, current.Refusal));
         Assert.All(
@@ -310,8 +325,10 @@ public class LayoutPropertyTests(ITestOutputHelper output)
                 Assert.Equal(measured[0].Metrics, current.Metrics);
             }
         );
-        // Spec §11 budgets 300 ms in Debug; the gate trips at three times that.
-        Assert.True(best < 900, $"took {best} ms");
+        // Spec §11 budgets 300 ms in Debug; the gate trips at three times that. It reads the test thread's CPU time,
+        // not wall-clock: other processes contending for the CPU stretched wall-clock to 1-3 s while the layout's own
+        // CPU time stayed near 550 ms (docs/dforge/notes/automator-v0.5-layout-budget.md in the Automator repository).
+        Assert.True(best < 900, $"took {best:F0} ms of CPU time");
 
         // One 1,250-node component is what the force path was never meant for; logged only.
         var single = LayoutTestGraphs.Random(42, 1250, 1500, 300, 0, span: 12);
@@ -320,6 +337,20 @@ public class LayoutPropertyTests(ITestOutputHelper output)
         stressClock.Stop();
         output.WriteLine($"organic, one 1,250-node component: {stressClock.ElapsedMilliseconds} ms, applied={stress.Applied}");
     }
+
+    // The layout runs on the calling thread only, so this thread's kernel and user time is the layout's cost.
+    private static TimeSpan ThreadCpuTime()
+    {
+        if (!GetThreadTimes(GetCurrentThread(), out _, out _, out var kernel, out var user))
+            throw new InvalidOperationException("GetThreadTimes failed.");
+        return TimeSpan.FromTicks(kernel + user);
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetThreadTimes(nint thread, out long creation, out long exit, out long kernel, out long user);
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern nint GetCurrentThread();
 
     private static LayoutGraph CloneDisconnected(LayoutGraph component, int copies)
     {

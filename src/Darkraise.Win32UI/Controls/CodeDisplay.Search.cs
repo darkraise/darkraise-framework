@@ -615,9 +615,11 @@ public partial class CodeDisplay
         string unit = IndentWithSpaces ? new string(' ', _tabSize) : "\t";
 
         var sb = new StringBuilder();
+        bool changed = false;
         for (int i = sL; i <= lastLine; i++)
         {
             string line = _document.GetLine(i);
+            string before = line;
             if (indent)
             {
                 if (line.Length > 0 || sL == lastLine)
@@ -627,11 +629,15 @@ public partial class CodeDisplay
             {
                 line = Outdent(line);
             }
+            changed |= line != before;
             sb.Append(line);
             if (i < lastLine)
                 sb.Append('\n');
         }
 
+        // Outdenting unindented lines changes nothing, so it records no edit, no version and no undo step.
+        if (!changed)
+            return;
         _coalesceBroken = true;
         ApplyEdit(sL, 0, lastLine, _document.GetLine(lastLine).Length, sb.ToString(), EditKind.Other);
 
