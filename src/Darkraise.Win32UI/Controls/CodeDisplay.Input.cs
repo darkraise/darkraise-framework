@@ -743,7 +743,7 @@ public partial class CodeDisplay
             RenameTypeChar(c); // type into the rename box, not the document
             return;
         }
-        if (ReadOnly)
+        if (RefuseEdit())
             return;
         // Typing at an active snippet stop is mirrored across its linked placeholders; if the caret has left
         // the stop, end the session and type normally.
@@ -790,7 +790,7 @@ public partial class CodeDisplay
                 RenameTypeChar(unit);
             return;
         }
-        if (ReadOnly)
+        if (RefuseEdit())
             return;
         if (_snippetActive && !HasMultipleCarets)
             EndSnippetSession();
@@ -956,6 +956,9 @@ public partial class CodeDisplay
         // and selection, which are the editor's behaviour rather than its commands.
         if (TryHandleKeymap(new KeyChord(keyCode, ctrl, shift, alt)))
             return true;
+
+        if (keyCode is 0x08 or 0x2E or 0x0D)
+            RefuseEdit();
 
         switch (keyCode)
         {
