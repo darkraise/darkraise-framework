@@ -151,7 +151,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
 
     /// <summary>
     /// The width the columns need at least: fixed widths and every <see cref="DataGridColumn.MinHeaderChars"/>
-    /// floor, with <see cref="DataGridColumn.Flex"/> columns at their floors. Wider than the grid, it is the width
+    /// and <see cref="DataGridColumn.MinWidth"/> floor, with <see cref="DataGridColumn.Flex"/> columns at their floors. Wider than the grid, it is the width
     /// <see cref="MeasureOverride"/> asks for, so a horizontal <c>ScrollViewer</c> host can scroll the grid sideways.
     /// </summary>
     public int ColumnsExtent
@@ -160,7 +160,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         {
             int total = 0;
             for (int i = 0; i < Columns.Count; i++)
-                total += Columns[i].Flex > 0 ? HeaderFloor(Columns[i]) : Math.Max(Columns[i].Width, HeaderFloor(Columns[i]));
+                total += Columns[i].Flex > 0 ? ColumnFloor(Columns[i]) : Math.Max(Columns[i].Width, ColumnFloor(Columns[i]));
             return total;
         }
     }
@@ -1049,6 +1049,8 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
 
     // ── Column width calculation ──
 
+    internal int[] ColumnWidthsForTest(int totalWidth) => CalculateColumnWidths(totalWidth);
+
     private int[] CalculateColumnWidths(int totalWidth)
     {
         if (Columns.Count == 0)
@@ -1057,7 +1059,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         var widths = new int[Columns.Count];
         var floors = new int[Columns.Count];
         for (int i = 0; i < Columns.Count; i++)
-            floors[i] = HeaderFloor(Columns[i]);
+            floors[i] = ColumnFloor(Columns[i]);
 
         // A flex column whose share falls below its header floor is held at the floor and the others share what is
         // left, repeated until no share falls below its floor.
@@ -1113,7 +1115,10 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         return widths;
     }
 
-    // The width that shows MinHeaderChars of the header plus "…", the cell padding and the sort glyph's slot.
+    // The wider of a flex column's MinWidth and the width that shows MinHeaderChars of the header plus "…", the cell
+    // padding and the sort glyph's slot.
+    private int ColumnFloor(DataGridColumn column) => Math.Max(column.Flex > 0 ? column.MinWidth : 0, HeaderFloor(column));
+
     private int HeaderFloor(DataGridColumn column)
     {
         if (column.MinHeaderChars <= 0 || column.Header.Length == 0 || column.IsSelectionColumn)

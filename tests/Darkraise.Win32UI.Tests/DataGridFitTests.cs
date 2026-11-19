@@ -58,6 +58,21 @@ public class DataGridFitTests
     }
 
     [Fact]
+    public void AFlexColumnsMinWidth_FloorsItsWidth_AndCountsInTheExtent()
+    {
+        var grid = TriggersLike(228);
+        foreach (var column in grid.Columns)
+        {
+            column.Flex = 1;
+            column.MinWidth = 90;
+        }
+
+        Assert.Equal(7 * 90, grid.ColumnsExtent);
+        Assert.All(grid.ColumnWidthsForTest(228), width => Assert.True(width >= 90, $"{width} px"));
+        Assert.Equal(1000, grid.ColumnWidthsForTest(1000).Sum());
+    }
+
+    [Fact]
     public void ATrimmedHeader_ShowsTheWholeHeaderAsItsTooltip()
     {
         var grid = TriggersLike(228);
