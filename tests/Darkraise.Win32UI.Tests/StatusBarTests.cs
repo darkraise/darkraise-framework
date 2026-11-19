@@ -255,6 +255,21 @@ public class StatusBarTests
     }
 
     [Fact]
+    public void ALongMessage_StaysInsideItsZone_ClearOfTheCells()
+    {
+        var bar = new StatusBar { Message = new string('x', 300) };
+        bar.AddCell(StatusBar.TextCell("Agent ready"));
+        bar.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(bar);
+
+        bar.ArrangeOverride(new Rectangle(0, 0, 400, ThemeManager.Current.CellSm));
+
+        var messageZone = (ContainerControl)bar.Children[1];
+        var message = messageZone.Children.Single();
+        Assert.True(message.X + message.Width <= messageZone.Width, $"{message.X}+{message.Width} of {messageZone.Width}");
+    }
+
+    [Fact]
     public void ZoneSeparation_FollowsADensitySwitch()
     {
         try
