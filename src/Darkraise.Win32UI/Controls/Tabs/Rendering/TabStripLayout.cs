@@ -98,19 +98,28 @@ public static class TabStripLayout
         if (dragState.HasValue)
             result = ApplyDragShift(result, dragState.Value, stripBounds, isVertical);
         else if (overflow == TabOverflowMode.Scroll)
-            result = WholeTabsOnly(result, stripBounds, isVertical);
+            result = WholeTabsOnly(result, stripBounds, isVertical, trailingReserve: 0);
+        // Fill lays out its own menu row, clear of the chevron and with the active tab out of order.
+        else if (overflow == TabOverflowMode.Menu && sizing != TabSizing.Fill)
+            result = WholeTabsOnly(result, stripBounds, isVertical, Input.TabOverflowController.ChevronSize);
 
         return result;
     }
 
     // A scrolled strip draws only the tabs that fit whole: a tab cut at either edge reads as a different, shorter
     // label. When no tab fits whole (one tab wider than the strip), the range stays as laid out and the clip cuts it.
-    private static TabStripLayoutResult WholeTabsOnly(TabStripLayoutResult layout, Rectangle stripBounds, bool isVertical)
+    // A menu strip's chevron paints over its trailing edge, so a tab under it is cut too.
+    private static TabStripLayoutResult WholeTabsOnly(
+        TabStripLayoutResult layout,
+        Rectangle stripBounds,
+        bool isVertical,
+        int trailingReserve
+    )
     {
         if (layout.OverflowAmount <= 0)
             return layout;
         int start = isVertical ? stripBounds.Y : stripBounds.X;
-        int end = start + (isVertical ? stripBounds.Height : stripBounds.Width);
+        int end = start + (isVertical ? stripBounds.Height : stripBounds.Width) - trailingReserve;
         int first = -1;
         int last = -1;
         for (int i = 0; i < layout.TabBounds.Count; i++)
