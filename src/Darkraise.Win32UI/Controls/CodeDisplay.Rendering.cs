@@ -1014,13 +1014,13 @@ public partial class CodeDisplay
     /// all seven visually identical apart from size/radius. The six intelligence popups (not the rename
     /// box, which stays instant) wrap this call in <see cref="ApplyPopupMotion"/> for the §7 Pop fade/scale.
     /// </summary>
-    private static void PaintPopupChrome(IDrawingContext ctx, float x, float y, float w, float h, float radius)
+    private static void PaintPopupChrome(IDrawingContext ctx, float x, float y, float w, float h, float radius, Color? border = null)
     {
         var shadows = Tokens.Raise2.Span;
         for (int i = shadows.Length - 1; i >= 0; i--)
             if (!shadows[i].Inset)
                 ctx.DrawBoxShadow(x, y, w, h, radius, shadows[i]);
-        ctx.FillRoundedRectWithBorder(x, y, w, h, radius, Tokens.SurfaceOverlay, Tokens.Border, 1f);
+        ctx.FillRoundedRectWithBorder(x, y, w, h, radius, Tokens.SurfaceOverlay, border ?? Tokens.Border, 1f);
     }
 
     /// <summary>

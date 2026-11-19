@@ -3,6 +3,7 @@
 using System.Linq;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.CodeHighlighting;
+using Darkraise.Win32UI.Controls.Diagnostics;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Theming;
 
@@ -474,5 +475,32 @@ public class CodeDisplayChromeRenderingTests
 
         // A named syntax scheme colours the code, never the selection band behind it.
         Assert.Contains(ctx.Rects, r => r.Op == "FillRectangle" && r.Color == tokens.TextSelectionFill);
+    }
+
+    [Fact]
+    public void DiagnosticHover_WrapsALongMessage_InsteadOfClippingIt()
+    {
+        var words = Enumerable.Range(0, 40).Select(i => "word" + i).ToArray();
+        var cd = Editor("abc");
+        cd.SetDiagnostics(
+            [
+                new Diagnostic
+                {
+                    Line = 0,
+                    StartColumn = 0,
+                    EndColumn = 3,
+                    Severity = DiagnosticSeverity.Error,
+                    Message = string.Join(' ', words),
+                },
+            ]
+        );
+        cd.DebugShowHover(0, 1);
+
+        var rows = Render(cd).Texts.Where(t => t.Text.Contains("word")).ToList();
+
+        Assert.True(rows.Select(t => t.Y).Distinct().Count() > 1, "The message was drawn on one line.");
+        Assert.All(rows, row => Assert.True(row.W <= 480, $"A row is {row.W} wide."));
+        var drawn = string.Join(' ', rows.OrderBy(t => t.Y).ThenBy(t => t.X).Select(t => t.Text.Trim()));
+        Assert.Equal(string.Join(' ', words), drawn);
     }
 }

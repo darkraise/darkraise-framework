@@ -1360,7 +1360,14 @@ public class WindowDialog : Window, IFrameTickable
     /// but the re-measure still matters: the work-area clamp bites at high zoom, and wrapped text can
     /// change the height.
     /// </summary>
-    private protected override void ResizeForZoom()
+    private protected override void ResizeForZoom() => FitToContent();
+
+    /// <summary>
+    /// Re-sizes a shown dialog to its content, about its centre, as a zoom change does: call it after
+    /// revealing or hiding part of <see cref="Content"/>, such as a validation message, which the window
+    /// otherwise leaves overflowing onto the footer. A resizable dialog only raises its minimum size.
+    /// </summary>
+    public void FitToContent()
     {
         if (Handle == IntPtr.Zero)
             return;

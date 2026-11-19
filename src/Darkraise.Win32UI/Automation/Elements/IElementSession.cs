@@ -52,11 +52,15 @@ internal interface IElementBackend
 
     IReadOnlyList<ElementInfo> ChildrenOf(ElementHandle handle);
 
-    IReadOnlyList<ElementInfo> BranchTo(ElementHandle handle);
+    /// <summary>Null when the handle's own element can no longer be read: it is gone.</summary>
+    IReadOnlyList<ElementInfo>? BranchTo(ElementHandle handle);
 
     ElementInfo? Describe(ElementHandle handle);
 
     IReadOnlyList<ElementInfo> FindAll(nint window, ElementFindQuery query, int limit);
+
+    /// <summary>Releases the element held for <paramref name="id"/>, if any.</summary>
+    void Release(long id);
 
     void ReleaseAll();
 }
