@@ -100,7 +100,12 @@ public class CodeDisplayPopupChromeTests
         var cd = Editor("foo bar");
         cd.AddHoverProvider(
             new FixedHoverProvider(
-                new HoverInfo { Title = "string? FlowVars.FileName", Content = "Flow variable **fileName** (text).", ProseContent = true }
+                new HoverInfo
+                {
+                    Title = "string? FlowVars.FileName",
+                    Content = "Flow variable **fileName** (text).",
+                    ProseContent = true,
+                }
             )
         );
         cd.DebugShowHover(0, 1);
@@ -125,7 +130,12 @@ public class CodeDisplayPopupChromeTests
         var cd = Editor("foo bar");
         cd.AddHoverProvider(
             new FixedHoverProvider(
-                new HoverInfo { Content = "**CS0103** bad", ProseContent = true, Severity = DiagnosticSeverity.Error }
+                new HoverInfo
+                {
+                    Content = "**CS0103** bad",
+                    ProseContent = true,
+                    Severity = DiagnosticSeverity.Error,
+                }
             )
         );
         cd.DebugShowHover(0, 1);
@@ -165,6 +175,23 @@ public class CodeDisplayPopupChromeTests
         Assert.True(cd.DebugSignatureActive);
         var ctx = Render(cd);
         AssertPopupChrome(ctx, ThemeManager.Current.RadiusMd, "signature help");
+    }
+
+    // Register row 62 (v0.5 row 42): the active parameter is bold as well as in the keyword colour; bit 1 of
+    // DrawText's fontStyle is bold (Direct2DDrawingContext reads (fontStyle & 1) != 0).
+    [Fact]
+    public void Signature_DrawsTheActiveParameterBold()
+    {
+        var cd = Editor("Substring");
+        cd.AddSignatureHelpProvider(new SubstringSigProvider());
+        cd.HandleKey(End, false, false);
+        cd.OnChar('(');
+        Assert.True(cd.DebugSignatureActive);
+        var ctx = Render(cd);
+        var active = Assert.Single(ctx.Texts, text => text.Text == "int start");
+        Assert.NotEqual(0, active.FontStyle & 1);
+        var label = Assert.Single(ctx.Texts, text => text.Text == "Substring(int start, int length)");
+        Assert.Equal(0, label.FontStyle & 1);
     }
 
     // ── Code-action menu: code.md is silent on this popup's radius -> RadiusMd ──
