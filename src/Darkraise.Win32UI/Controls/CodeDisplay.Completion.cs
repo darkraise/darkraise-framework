@@ -1407,15 +1407,19 @@ public partial class CodeDisplay
         if (aLen > 0)
         {
             float ax = px + 8 + aStart * _charWidth;
+            string active = label.Substring(aStart, aLen);
+            float regularW = aLen * _charWidth;
+            // Bold glyphs can be wider than the regular run under them; widen the box rather than clip the last one.
+            float boldW = Math.Max(regularW, ctx.MeasureText(active, FontFamily, _fontSize, 1).Width);
             ctx.DrawText(
-                label.Substring(aStart, aLen),
+                active,
                 FontFamily,
                 _fontSize,
-                0,
+                1,
                 Palette.Keyword,
                 ax,
                 py + 4,
-                (int)(aLen * _charWidth) + 2,
+                (int)Math.Ceiling(boldW) + 2,
                 _lineHeight,
                 0,
                 1
