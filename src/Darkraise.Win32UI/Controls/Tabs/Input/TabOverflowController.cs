@@ -73,8 +73,13 @@ internal sealed class TabOverflowController
     // instead of always landing flush with the strip edge — but only when there is real overflow to
     // begin with, otherwise a tab sitting near the edge of a fully-fitting strip would be scrolled
     // for a chevron that will never be painted (PaintMenuChevron is gated on hidden tabs existing).
+    // A menu strip also scrolls past that, up to its whole content, so its leading edge can land on a tab's start
+    // (TabControl snaps it there; a menu strip has no wheel or chevron scrolling of its own).
     private int MaxScrollOffset(TabOverflowMode overflow) =>
-        overflow == TabOverflowMode.Menu && _overflowAmount > 0 ? _overflowAmount + ChevronSize : _overflowAmount;
+        overflow == TabOverflowMode.Menu && _overflowAmount > 0 ? _overflowAmount + _stripWidth : _overflowAmount;
+
+    public void ScrollTo(int offset, TabOverflowMode overflow) =>
+        _scrollOffset = Math.Clamp(offset, 0, MaxScrollOffset(overflow));
 
     /// <summary>
     /// Adjust the scroll offset so the given along-axis range is visible.

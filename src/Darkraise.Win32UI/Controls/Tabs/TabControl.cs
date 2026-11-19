@@ -175,6 +175,24 @@ public partial class TabControl : ContainerControl, IScrollable
 
     private bool _scrollActiveIntoView;
 
+    // Moves the scroll offset forward to the first tab start at or past it, so no tab is cut at the leading edge.
+    // _lastLayout was laid out at layoutOffset; the active tab starts at or past the offset, so the search ends there.
+    private void SnapToTabStart(Rectangle stripBounds, int layoutOffset)
+    {
+        bool vertical = Position == TabPosition.Left;
+        int stripStart = vertical ? stripBounds.Y : stripBounds.X;
+        for (int i = 0; i <= _activeTabIndex; i++)
+        {
+            var b = _lastLayout.TabBounds[i];
+            int start = (vertical ? b.Y : b.X) - stripStart + layoutOffset;
+            if (start >= _overflow.ScrollOffset)
+            {
+                _overflow.ScrollTo(start, OverflowMode);
+                return;
+            }
+        }
+    }
+
     private void ScrollActiveIntoView(Rectangle stripBounds)
     {
         var tabBounds = _lastLayout.TabBounds[_activeTabIndex];
@@ -1585,10 +1603,15 @@ public partial class TabControl : ContainerControl, IScrollable
                 stripWidth: stripBounds.Width,
                 overflow: OverflowMode
             );
-            if (_scrollActiveIntoView && _activeTabIndex >= 0 && _activeTabIndex < _lastLayout.TabBounds.Count)
+            // A menu strip cannot be scrolled by hand, so it keeps its active tab in view through every layout,
+            // a resize included, with a whole tab at its leading edge. Fill lays out its own row and never scrolls.
+            bool keepActive = OverflowMode == TabOverflowMode.Menu && Sizing != TabSizing.Fill;
+            if ((keepActive || _scrollActiveIntoView) && _activeTabIndex >= 0 && _activeTabIndex < _lastLayout.TabBounds.Count)
             {
                 int offset = _overflow.ScrollOffset;
                 ScrollActiveIntoView(stripBounds);
+                if (keepActive)
+                    SnapToTabStart(stripBounds, offset);
                 if (_overflow.ScrollOffset != offset)
                     _lastLayout = TabStripLayout.ComputeBounds(
                         tabs: _tabs,
