@@ -892,6 +892,13 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
 
     private void OnHandleDragCompleted() => LeftFractionCommitted?.Invoke(LeftFraction);
 
+    /// <summary>
+    /// Test hook for hosts in other assemblies: stands in for a pointer drag of a handle, which needs a window. Sets
+    /// <see cref="LeftFraction"/> and raises <see cref="LeftFractionCommitted"/> once, as
+    /// <see cref="SimulateHandleDragForTest"/> does.
+    /// </summary>
+    public void CommitLeftFractionForHostTest(float fraction) => SimulateHandleDragForTest(fraction);
+
     internal int PanelCountForTest => _panels.Count;
     internal int HandleCountForTest => _handles.Count;
 
