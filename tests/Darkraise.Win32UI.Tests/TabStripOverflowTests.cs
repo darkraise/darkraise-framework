@@ -132,6 +132,31 @@ public class TabStripOverflowTests
     }
 
     [Fact]
+    public void AShortClosableLabel_KeepsItsWholeWidth_BesideLongOnes()
+    {
+        static float RoomOf(int longTabs)
+        {
+            var strip = new TabControl
+            {
+                Width = 1200,
+                Height = 200,
+                Variant = TabVariant.Underline,
+                OverflowMode = TabOverflowMode.Menu,
+            };
+            strip.IsVisualNode = true;
+            for (var i = 0; i < longTabs; i++)
+                strip.AddTab(new TabItem($"a-long-flow-name-number-{i}") { IsClosable = true });
+            strip.AddTab(new TabItem("code-001") { IsClosable = true });
+            strip.ActiveTabIndex = longTabs;
+            var ctx = new RecordingDrawingContext();
+            strip.PaintContentForTest(ctx, new Rectangle(0, 0, 1200, 200));
+            return ctx.Texts.Single(text => text.Text == "code-001").W;
+        }
+
+        Assert.True(RoomOf(9) >= RoomOf(0) - 0.5f, $"{RoomOf(9)} px beside nine long tabs, {RoomOf(0)} px alone");
+    }
+
+    [Fact]
     public void AClosableTabsLabel_KeepsEightCharacters()
     {
         var tab = new TabItem("Quarterly invoice export") { IsClosable = true };

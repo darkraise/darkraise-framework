@@ -86,11 +86,14 @@ public partial class TabControl : ContainerControl, IScrollable
     }
 
     // The tab's width with its label cut to the closable floor: the full width less the label, plus the floor text.
+    // A label no longer than the floor is never cut, so its whole width is the floor.
     private int MeasureTabFloor(int index)
     {
         var tab = _tabs[index];
-        if (!tab.IsClosable || tab.HeaderTemplate is not null || tab.Header.Length <= ClosableHeaderKeep)
+        if (!tab.IsClosable || tab.HeaderTemplate is not null)
             return 0;
+        if (tab.Header.Length <= ClosableHeaderKeep)
+            return MeasureTabExtent(index);
         float Width(string text) =>
             ThemeRenderer.MeasureText(_measureCtx!, text, Tokens.FontSizeMd, Tokens.FontWeightBold, italic: tab.IsPreview).Width;
         int label = (int)MathF.Ceiling(Width(tab.Header));
