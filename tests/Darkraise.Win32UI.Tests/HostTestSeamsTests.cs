@@ -1,0 +1,121 @@
+namespace Darkraise.Win32UI.Tests;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+[Collection("ThemeManager")]
+public class HostTestSeamsTests
+{
+    public HostTestSeamsTests() => ThemeManager.Initialize();
+
+    private sealed class KeySink(bool consume) : Panel
+    {
+        public readonly List<int> Keys = [];
+
+        protected internal override bool OnKeyDown(int keyCode)
+        {
+            Keys.Add(keyCode);
+            return consume;
+        }
+    }
+
+    private static (Panel Root, Panel Middle, Label Leaf) Tree()
+    {
+        var leaf = new Label { Text = "hello" };
+        var middle = new Panel { Layout = new StackLayout(Orientation.Vertical) };
+        middle.Add(leaf);
+        var root = new Panel { Layout = new StackLayout(Orientation.Vertical) };
+        root.Add(middle);
+        return (root, middle, leaf);
+    }
+
+    private static void LayOutByHand(Panel root, int width, int height)
+    {
+        root.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(root);
+        root.Measure(new Size(width, height));
+        root.ArrangeOverride(new Rectangle(0, 0, width, height));
+    }
+
+    private static (int X, int Y, int Width, int Height)[] Bounds(params Control[] controls) =>
+        controls.Select(c => (c.X, c.Y, c.Width, c.Height)).ToArray();
+
+    [Fact]
+    public void LayOutForHostTest_MarksTheWholeTreeVisualAndArrangesItAsRetainedModeDoes()
+    {
+        var (root, middle, leaf) = Tree();
+        var (expectedRoot, expectedMiddle, expectedLeaf) = Tree();
+        LayOutByHand(expectedRoot, 300, 120);
+
+        root.LayOutForHostTest(300, 120);
+
+        Assert.True(root.IsVisualNode && middle.IsVisualNode && leaf.IsVisualNode);
+        Assert.Equal((0, 0, 300, 120), (root.X, root.Y, root.Width, root.Height));
+        Assert.True(leaf.Width > 0 && leaf.Height > 0, $"leaf {leaf.Width}x{leaf.Height}");
+        Assert.Equal(Bounds(expectedRoot, expectedMiddle, expectedLeaf), Bounds(root, middle, leaf));
+    }
+
+    [Fact]
+    public void RenderForHostTest_PaintsWhatTheWindowRendererPaints()
+    {
+        var (root, _, _) = Tree();
+        root.LayOutForHostTest(300, 120);
+        var expected = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(root, expected, 300, 120);
+        var context = new RecordingDrawingContext();
+
+        root.RenderForHostTest(context, 300, 120);
+
+        Assert.Contains(context.Texts, text => text.Text == "hello");
+        Assert.Equal(expected.Texts.Select(t => t.Text), context.Texts.Select(t => t.Text));
+        Assert.Equal(expected.Rects.Count, context.Rects.Count);
+    }
+
+    [Fact]
+    public void KeyDownForHostTest_BubblesFromTheControlUntilOneConsumesIt()
+    {
+        var top = new KeySink(consume: true);
+        var parent = new KeySink(consume: false);
+        var child = new KeySink(consume: false);
+        top.Add(parent);
+        parent.Add(child);
+
+        Assert.True(child.KeyDownForHostTest(0x41));
+
+        Assert.Equal([0x41], child.Keys);
+        Assert.Equal([0x41], parent.Keys);
+        Assert.Equal([0x41], top.Keys);
+    }
+
+    [Fact]
+    public void KeyDownForHostTest_StopsAtTheFirstConsumerAndReportsAnUnclaimedKey()
+    {
+        var parent = new KeySink(consume: false);
+        var consumer = new KeySink(consume: true);
+        parent.Add(consumer);
+        var alone = new KeySink(consume: false);
+
+        Assert.True(consumer.KeyDownForHostTest(0x0D));
+        Assert.False(alone.KeyDownForHostTest(0x0D));
+
+        Assert.Empty(parent.Keys);
+        Assert.Equal([0x0D], alone.Keys);
+    }
+
+    [Fact]
+    public void Enter_ThroughKeyDownForHostTest_ActivatesTheSelectedListItem()
+    {
+        var list = new ListBox();
+        list.Items.AddRange(["one", "two", "three"]);
+        list.RefreshItems();
+        list.SelectedIndex = 1;
+        var activated = new List<int>();
+        list.ItemActivated += activated.Add;
+
+        Assert.True(list.KeyDownForHostTest(0x0D));
+
+        Assert.Equal([1], activated);
+    }
+}
