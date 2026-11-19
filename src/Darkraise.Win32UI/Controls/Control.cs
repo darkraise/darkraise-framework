@@ -1535,6 +1535,12 @@ public abstract partial class Control : IDisposable
     }
 
     /// <summary>
+    /// Test hook for hosts in other assemblies: routes a key-down as the window's router routes one from a focused
+    /// control, running <see cref="Core.InputRouter.BubbleKeyDown"/>. Returns whether a control consumed the key.
+    /// </summary>
+    public bool KeyDownForHostTest(int keyCode) => InputRouter.BubbleKeyDown(this, keyCode);
+
+    /// <summary>
     /// A key was released while this control had focus (Win32 <c>WM_KEYUP</c>). Fires
     /// <see cref="OnClick"/> and disarms when this settles an <see cref="ActivatesOnSpace"/> press
     /// armed by <see cref="OnKeyDown"/>.
@@ -1705,6 +1711,28 @@ public abstract partial class Control : IDisposable
             NativeMethods.MoveWindow(Handle, px, py, pw, ph, true);
         }
     }
+
+    /// <summary>
+    /// Test hook for hosts in other assemblies: lays this tree out with no window, as retained mode does. Marks it
+    /// visual (<see cref="ContainerControl.PropagateVisualMode"/> for a container), then runs
+    /// <see cref="Measure"/> and <see cref="ArrangeOverride"/> over <c>width</c> by <c>height</c>.
+    /// </summary>
+    public void LayOutForHostTest(int width, int height)
+    {
+        IsVisualNode = true;
+        if (this is ContainerControl container)
+            ContainerControl.PropagateVisualMode(container);
+        Measure(new Size(width, height));
+        ArrangeOverride(new Rectangle(0, 0, width, height));
+    }
+
+    /// <summary>
+    /// Test hook for hosts in other assemblies: paints this detached tree, laid out by
+    /// <see cref="LayOutForHostTest"/>, into <paramref name="context"/> as the window's
+    /// <see cref="VisualTreeRenderer"/> does.
+    /// </summary>
+    public void RenderForHostTest(IDrawingContext context, int width, int height) =>
+        VisualTreeRenderer.Render(this, context, width, height);
 
     // ── Rendering helpers ──
 
