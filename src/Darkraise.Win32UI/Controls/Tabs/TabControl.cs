@@ -162,24 +162,30 @@ public partial class TabControl : ContainerControl, IScrollable
             // gone through a fresh layout pass yet. Passing OverflowMode lets the controller reserve the
             // trailing chevron gutter in Menu mode so a just-revealed tab's close button isn't left under it.
             if (_activeTabIndex >= 0 && _activeTabIndex < _lastLayout.TabBounds.Count)
-            {
-                var stripBounds = GetCurrentStripBounds();
-                var tabBounds = _lastLayout.TabBounds[_activeTabIndex];
-                bool vertical = Position == TabPosition.Left;
-                _overflow.ScrollIntoView(
-                    tabAlongPos: vertical ? tabBounds.Y : tabBounds.X,
-                    tabAlongSize: vertical ? tabBounds.Height : tabBounds.Width,
-                    stripAlongStart: vertical ? stripBounds.Y : stripBounds.X,
-                    stripAlongSize: vertical ? stripBounds.Height : stripBounds.Width,
-                    overflow: OverflowMode
-                );
-            }
+                ScrollActiveIntoView(GetCurrentStripBounds());
+            // A tab added and activated before any layout pass has no bounds yet; the next pass brings it in.
+            _scrollActiveIntoView = true;
 
             _layoutDirty = true;
             ActiveTabChanged?.Invoke(_activeTabIndex);
             HandFocusToActivePage(handOff);
             Invalidate();
         }
+    }
+
+    private bool _scrollActiveIntoView;
+
+    private void ScrollActiveIntoView(Rectangle stripBounds)
+    {
+        var tabBounds = _lastLayout.TabBounds[_activeTabIndex];
+        bool vertical = Position == TabPosition.Left;
+        _overflow.ScrollIntoView(
+            tabAlongPos: vertical ? tabBounds.Y : tabBounds.X,
+            tabAlongSize: vertical ? tabBounds.Height : tabBounds.Width,
+            stripAlongStart: vertical ? stripBounds.Y : stripBounds.X,
+            stripAlongSize: vertical ? stripBounds.Height : stripBounds.Width,
+            overflow: OverflowMode
+        );
     }
 
     internal int GetInternalFocusIndex() => _keyboard.FocusIndex;
@@ -1117,16 +1123,25 @@ public partial class TabControl : ContainerControl, IScrollable
         return GetStripBounds(new Rectangle(0, 0, w, h), _currentStripHeight);
     }
 
-    // Hidden (scrolled-out) tabs along the strip's flow axis — Y/Height for a Left strip, X/Width otherwise.
-    private IReadOnlyList<int> GetHiddenTabIndices(Rectangle stripBounds)
+    // The menu's tabs along the strip's flow axis — Y/Height for a Left strip, X/Width otherwise: every tab not shown
+    // whole left of the chevron, since the strip draws only whole tabs and one cut at its edge is reachable only here.
+    private List<int> GetHiddenTabIndices(Rectangle stripBounds)
     {
         bool isVertical = Position == TabPosition.Left;
-        return TabOverflowController.GetHiddenTabIndices(
-            _lastLayout.TabBounds,
-            isVertical ? stripBounds.Y : stripBounds.X,
-            isVertical ? stripBounds.Height : stripBounds.Width,
-            isVertical
-        );
+        int start = isVertical ? stripBounds.Y : stripBounds.X;
+        int end = start + (isVertical ? stripBounds.Height : stripBounds.Width);
+        if (_lastLayout.OverflowAmount > 0)
+            end -= TabOverflowController.ChevronSize;
+        var hidden = new List<int>();
+        for (int i = 0; i < _lastLayout.TabBounds.Count; i++)
+        {
+            var b = _lastLayout.TabBounds[i];
+            int tabStart = isVertical ? b.Y : b.X;
+            int tabEnd = tabStart + (isVertical ? b.Height : b.Width);
+            if (tabStart < start || tabEnd > end)
+                hidden.Add(i);
+        }
+        return hidden;
     }
 
     // Hook for unit tests to observe the menu-open path without spinning up a real popup.
@@ -1140,7 +1155,7 @@ public partial class TabControl : ContainerControl, IScrollable
         ShowOverflowMenu(stripBounds, hidden);
     }
 
-    private void ShowOverflowMenu(Rectangle stripBounds, IReadOnlyList<int> hidden)
+    private void ShowOverflowMenu(Rectangle stripBounds, List<int> hidden)
     {
         OverflowMenuInvokedForTests?.Invoke(hidden);
         if (OverflowMenuInvokedForTests is not null)
@@ -1570,6 +1585,30 @@ public partial class TabControl : ContainerControl, IScrollable
                 stripWidth: stripBounds.Width,
                 overflow: OverflowMode
             );
+            if (_scrollActiveIntoView && _activeTabIndex >= 0 && _activeTabIndex < _lastLayout.TabBounds.Count)
+            {
+                int offset = _overflow.ScrollOffset;
+                ScrollActiveIntoView(stripBounds);
+                if (_overflow.ScrollOffset != offset)
+                    _lastLayout = TabStripLayout.ComputeBounds(
+                        tabs: _tabs,
+                        sizing: Sizing,
+                        overflow: OverflowMode,
+                        stripBounds: stripBounds,
+                        scrollOffset: _overflow.ScrollOffset,
+                        position: Position,
+                        measureWidth: _measureTabExtent,
+                        variant: Variant,
+                        fixedWidth: FixedTabWidth,
+                        minTabWidth: MinTabWidth,
+                        maxTabWidth: MaxTabWidth,
+                        dragState: _drag.BuildDragState(_lastLayout.TabBounds),
+                        activeIndex: _activeTabIndex,
+                        fillStopsAtMinimum: FillStopsAtMinimum,
+                        minExtent: _measureTabFloor
+                    );
+            }
+            _scrollActiveIntoView = false;
             _layoutDirty = false;
             _layoutHasDragShift = _drag.Phase == TabDragPhase.Dragging;
             _measureCtx = null;
