@@ -5,6 +5,7 @@ using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Text;
 using Darkraise.Win32UI.Theming;
 
 public partial class DataGrid : Control, IScrollable, IFrameTickable
@@ -20,6 +21,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
     private int _hoveredRow = -1;
     private int _hoverCol = -1;
     private Tooltip? _cellTooltip;
+    private bool[] _headerTrimmed = [];
     private int _headerHoverCol = -1;
     private int _headerPressCol = -1; // default-text header cell held down on the sort press (D-6)
     private int _headerFocusCol = -1; // keyboard focus parked in the header row via Ctrl+Up (D-7)
@@ -142,6 +144,28 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
     public bool IsSortable { get; set; } = true;
 
     /// <summary>
+    /// When true, the data area holds a whole number of rows (the remainder stays empty below the last one) and a
+    /// wheel step or a scrollbar drag comes to rest on a row boundary, so no row is ever shown cut at the top.
+    /// </summary>
+    public bool WholeRowScroll { get; set; }
+
+    /// <summary>
+    /// The width the columns need at least: fixed widths and every <see cref="DataGridColumn.MinHeaderChars"/>
+    /// floor, with <see cref="DataGridColumn.Flex"/> columns at their floors. Wider than the grid, it is the width
+    /// <see cref="MeasureOverride"/> asks for, so a horizontal <c>ScrollViewer</c> host can scroll the grid sideways.
+    /// </summary>
+    public int ColumnsExtent
+    {
+        get
+        {
+            int total = 0;
+            for (int i = 0; i < Columns.Count; i++)
+                total += Columns[i].Flex > 0 ? HeaderFloor(Columns[i]) : Math.Max(Columns[i].Width, HeaderFloor(Columns[i]));
+            return total;
+        }
+    }
+
+    /// <summary>
     /// When false, a header click or <see cref="SortBy(int, SortDirection?)"/> moves the arrow and
     /// raises <see cref="SortChanged"/> but leaves the <see cref="ItemsSource"/> order alone, for a
     /// consumer that sorts at its source, such as a paged query.
@@ -237,7 +261,18 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
     private int BorderWidth => (int)CurrentBoxStyle.BorderWidth;
     private int ContentWidth => Width - BorderWidth * 2;
     private int ContentHeight => (_itemsSource?.Count ?? 0) * RowHeight;
-    private int DataAreaHeight => Height - HeaderHeight - BorderWidth * 2;
+    private int DataAreaHeight
+    {
+        get
+        {
+            int height = Height - HeaderHeight - BorderWidth * 2;
+            return WholeRowScroll && RowHeight > 0 && height > RowHeight ? height - height % RowHeight : height;
+        }
+    }
+
+    private int RestOffset(int offset) =>
+        WholeRowScroll && RowHeight > 0 ? (int)Math.Round(offset / (double)RowHeight) * RowHeight : offset;
+
     private int MaxScroll => Math.Max(0, ContentHeight - DataAreaHeight);
 
     // ── IScrollable ──
@@ -255,12 +290,20 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         // touchpad sends them) would floor to a zero-pixel step, and a zero step makes HandleScroll
         // report the wheel unconsumed, so the Window routes past this control instead of scrolling it.
         int scrollAmount = (int)((double)delta / NativeConstants.WHEEL_DELTA * 3 * 20);
-        if (!_scroller.ScrollByPixels(scrollAmount, MaxScroll))
+        bool moved =
+            WholeRowScroll && RowHeight > 0
+                ? _scroller.ScrollByLines(WheelRows(scrollAmount), RowHeight, MaxScroll)
+                : _scroller.ScrollByPixels(scrollAmount, MaxScroll);
+        if (!moved)
             return false;
         (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
         Invalidate();
         return true;
     }
+
+    // The pixel step in whole rows, at least one, so a sub-detent delta still moves the grid.
+    private int WheelRows(int scrollAmount) =>
+        Math.Sign(scrollAmount) * Math.Max(1, (int)Math.Round(Math.Abs(scrollAmount) / (double)RowHeight));
 
     // ── Box Model ──
 
@@ -461,6 +504,11 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             roundBottom: false
         );
 
+        if (_headerTrimmed.Length != Columns.Count)
+            _headerTrimmed = new bool[Columns.Count];
+        else
+            Array.Clear(_headerTrimmed);
+
         int x = originX;
         for (int c = 0; c < Columns.Count && c < colWidths.Length; c++)
         {
@@ -512,16 +560,24 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                 // Left/Right stay one-sided since their anchor edge never moves.
                 bool centered = col.EffectiveHeaderAlignment == DataGridColumnAlignment.Center;
                 int leftReserve = centered ? sortReserve : 0;
+                int textRoom = cw - CellPaddingH * 2 - leftReserve - sortReserve;
+                // Rendered as authored — data.md:75 headers are sentence case; an ALL-CAPS
+                // transform here forced a casing the spec bans (D-6's casing half).
+                var label = TextFit.CutEnd(
+                    col.Header,
+                    textRoom,
+                    text => ThemeRenderer.MeasureText(ctx, text, Tokens.FontSizeSm, Tokens.FontWeightBold).Width,
+                    col.MinHeaderChars
+                );
+                _headerTrimmed[c] = label != col.Header;
 
                 ThemeRenderer.DrawText(
                     ctx,
-                    // Rendered as authored — data.md:75 headers are sentence case; an ALL-CAPS
-                    // transform here forced a casing the spec bans (D-6's casing half).
-                    col.Header,
+                    label,
                     hoveredHeader || sorted ? Tokens.Foreground : Tokens.ForegroundMuted,
                     x + CellPaddingH + leftReserve,
                     originY,
-                    cw - CellPaddingH * 2 - leftReserve - sortReserve,
+                    textRoom,
                     HeaderHeight,
                     Tokens.FontSizeSm,
                     Tokens.FontWeightBold,
@@ -999,24 +1055,47 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             return [];
 
         var widths = new int[Columns.Count];
-        int fixedTotal = 0;
-        int flexTotal = 0;
-
+        var floors = new int[Columns.Count];
         for (int i = 0; i < Columns.Count; i++)
+            floors[i] = HeaderFloor(Columns[i]);
+
+        // A flex column whose share falls below its header floor is held at the floor and the others share what is
+        // left, repeated until no share falls below its floor.
+        var held = new bool[Columns.Count];
+        int remaining;
+        int flexTotal;
+        while (true)
         {
-            if (Columns[i].Flex > 0)
-                flexTotal += Columns[i].Flex;
-            else
-                fixedTotal += Columns[i].Width;
+            int fixedTotal = 0;
+            flexTotal = 0;
+            for (int i = 0; i < Columns.Count; i++)
+            {
+                if (Columns[i].Flex > 0 && !held[i])
+                    flexTotal += Columns[i].Flex;
+                else
+                    fixedTotal += Columns[i].Flex > 0 ? floors[i] : Math.Max(Columns[i].Width, floors[i]);
+            }
+            remaining = Math.Max(0, totalWidth - fixedTotal);
+
+            bool newlyHeld = false;
+            for (int i = 0; i < Columns.Count; i++)
+            {
+                if (Columns[i].Flex > 0 && !held[i] && remaining * Columns[i].Flex / flexTotal < floors[i])
+                {
+                    held[i] = true;
+                    newlyHeld = true;
+                }
+            }
+            if (!newlyHeld)
+                break;
         }
 
-        int remaining = Math.Max(0, totalWidth - fixedTotal);
         int flexAllocated = 0;
         int lastFlexIndex = -1;
 
         for (int i = 0; i < Columns.Count; i++)
         {
-            if (Columns[i].Flex > 0 && flexTotal > 0)
+            if (Columns[i].Flex > 0 && !held[i] && flexTotal > 0)
             {
                 widths[i] = remaining * Columns[i].Flex / flexTotal;
                 flexAllocated += widths[i];
@@ -1024,7 +1103,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             }
             else
             {
-                widths[i] = Columns[i].Width;
+                widths[i] = Columns[i].Flex > 0 ? floors[i] : Math.Max(Columns[i].Width, floors[i]);
             }
         }
 
@@ -1032,6 +1111,20 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             widths[lastFlexIndex] += remaining - flexAllocated;
 
         return widths;
+    }
+
+    // The width that shows MinHeaderChars of the header plus "…", the cell padding and the sort glyph's slot.
+    private int HeaderFloor(DataGridColumn column)
+    {
+        if (column.MinHeaderChars <= 0 || column.Header.Length == 0 || column.IsSelectionColumn)
+            return 0;
+        var floorText =
+            column.Header.Length <= column.MinHeaderChars ? column.Header : column.Header[..column.MinHeaderChars] + "…";
+        int text = (int)MathF.Ceiling(ThemeRenderer.MeasureText(floorText, Tokens.FontSizeSm, Tokens.FontWeightBold).Width);
+        int sortSlot = IsSortable && column.Sortable ? (int)SortIconSize + 4 : 0;
+        if (column.EffectiveHeaderAlignment == DataGridColumnAlignment.Center)
+            sortSlot *= 2;
+        return text + CellPaddingH * 2 + sortSlot;
     }
 
     // ── Hit testing ──
@@ -1061,7 +1154,9 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
 
         if (_scrollbar.IsDragging)
         {
-            _scroller.SnapTo(Math.Clamp(_scrollbar.DragTo(_scrollbarTrack, x, y, ContentHeight, DataAreaHeight), 0, MaxScroll));
+            _scroller.SnapTo(
+                Math.Clamp(RestOffset(_scrollbar.DragTo(_scrollbarTrack, x, y, ContentHeight, DataAreaHeight)), 0, MaxScroll)
+            );
             Invalidate();
             return;
         }
@@ -1171,7 +1266,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                 Invalidate();
             }
 
-            SyncCellTooltip(-1, -1);
+            ShowSharedTooltip(HeaderTooltip(newHeaderCol));
             if (repaint)
                 Invalidate();
             return;
@@ -1245,12 +1340,25 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
     /// Only the text changes between cells: re-assigning <see cref="Popover.Target"/> detaches and
     /// re-attaches, which cancels the hover and closes the tip (the rule <c>SegmentedControl</c> follows).
     /// </summary>
-    private void SyncCellTooltip(int row, int col)
-    {
-        string? text =
+    private void SyncCellTooltip(int row, int col) =>
+        ShowSharedTooltip(
             row >= 0 && col >= 0 && col < Columns.Count && Columns[col].TooltipGetter is { } getter && EditItem(row) is { } item
                 ? getter(item)
-                : null;
+                : null
+        );
+
+    /// <summary>The whole header of a column whose header was drawn cut, else null.</summary>
+    private string? HeaderTooltip(int col) =>
+        col >= 0 && col < Columns.Count && col < _headerTrimmed.Length && _headerTrimmed[col] ? Columns[col].Header : null;
+
+    internal string? HeaderTooltipForTest(int column) => HeaderTooltip(column);
+
+    internal int DataAreaHeightForTest => DataAreaHeight;
+
+    internal int ScrollTargetForTest => (int)_scroller.Target;
+
+    private void ShowSharedTooltip(string? text)
+    {
         if (string.IsNullOrEmpty(text))
         {
             if (_cellTooltip is not null)
@@ -1390,7 +1498,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
 
         if (_scrollbar.BeginDrag(_scrollbarTrack, x, y, _scroller.Offset, ContentHeight, DataAreaHeight) is int offset)
         {
-            _scroller.SnapTo(Math.Clamp(offset, 0, MaxScroll));
+            _scroller.SnapTo(Math.Clamp(RestOffset(offset), 0, MaxScroll));
             if (_scrollbar.IsDragging) // stepper clicks don't drag — capturing would leak
                 (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.Capture(this);
             Invalidate();
@@ -1985,6 +2093,11 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         int defaultRows = Math.Min(count, 8);
         var h = HasExplicitHeight ? AuthoredHeight : HeaderHeight + Math.Max(defaultRows * RowHeight, RowHeight * 3) + 2;
         var w = HasExplicitWidth ? AuthoredWidth : Math.Min(400, available.Width);
+        if (Columns.Any(column => column.MinHeaderChars > 0))
+        {
+            int reserve = ContentHeight > h - HeaderHeight - BorderWidth * 2 ? ScrollbarPainter.StripWidth : 0;
+            w = Math.Max(w, ColumnsExtent + reserve + BorderWidth * 2);
+        }
         return new Size(w, h);
     }
 
