@@ -42,6 +42,31 @@ internal sealed class TabOverflowController
         _scrollOffset = Math.Clamp(_scrollOffset + step, 0, _overflowAmount);
     }
 
+    /// <summary>
+    /// Scrolls by one whole tab: forward to the next tab's start, back to the previous one's, so the strip's
+    /// leading edge lands on a tab boundary. <paramref name="tabBounds"/> is the last layout, laid out from the
+    /// current offset, with tab 0 at the start of the content.
+    /// </summary>
+    public void StepByTab(bool forward, IReadOnlyList<Rectangle> tabBounds, bool isVertical)
+    {
+        if (tabBounds.Count == 0)
+            return;
+        int origin = isVertical ? tabBounds[0].Y : tabBounds[0].X;
+        int target = forward ? _overflowAmount : 0;
+        for (int i = 0; i < tabBounds.Count; i++)
+        {
+            int start = (isVertical ? tabBounds[i].Y : tabBounds[i].X) - origin;
+            if (forward && start > _scrollOffset)
+            {
+                target = start;
+                break;
+            }
+            if (!forward && start < _scrollOffset)
+                target = start;
+        }
+        _scrollOffset = Math.Clamp(target, 0, _overflowAmount);
+    }
+
     // Menu mode paints a single trailing chevron over the strip's content instead of reserving
     // space for it in layout (TabStripLayout measures tabs against the full strip width). Scrolling
     // past the raw content overflow by one chevron width lets the last tab clear that trailing zone
