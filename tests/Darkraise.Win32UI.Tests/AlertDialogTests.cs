@@ -690,7 +690,7 @@ public class AlertDialogTests
         confirm.OnGotFocus();
 
         var t = ThemeManager.Current;
-        var expected = FocusRing.ForColorSet(t, t.Destructive);
+        var expected = FocusRing.ForColorSet(t, t.Destructive) with { InnerColor = null };
         Assert.NotNull(confirm.CurrentBoxStyle.FocusRing);
         Assert.Equal(expected, confirm.CurrentBoxStyle.FocusRing!.Value);
     }
@@ -712,7 +712,7 @@ public class AlertDialogTests
         confirm.OnGotFocus();
 
         var t = ThemeManager.Current;
-        var expected = FocusRing.ForColorSet(t, t.Warning);
+        var expected = FocusRing.ForColorSet(t, t.Warning) with { InnerColor = null };
         Assert.Equal(expected, confirm.CurrentBoxStyle.FocusRing!.Value);
     }
 

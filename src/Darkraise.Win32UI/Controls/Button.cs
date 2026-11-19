@@ -358,21 +358,31 @@ public class Button : Control, IFrameTickable
     private FocusRing ResolveFocusRing() =>
         Variant switch
         {
-            ButtonVariant.Destructive => FocusRing.ForColorSet(Tokens, Tokens.Destructive),
-            ButtonVariant.Warning => FocusRing.ForColorSet(Tokens, Tokens.Warning),
-            _ when RingsOnPrimaryFill => FocusRing.Default(Tokens) with { InnerColor = null },
+            ButtonVariant.Destructive => FocusRing.ForColorSet(Tokens, Tokens.Destructive) with { InnerColor = null },
+            ButtonVariant.Warning => FocusRing.ForColorSet(Tokens, Tokens.Warning) with { InnerColor = null },
+            _ when RingFill is not null => FocusRing.Default(Tokens) with { InnerColor = null },
             _ => FocusRing.Default(Tokens),
         };
 
-    // The Primary fill is the BorderFocus colour, so the flush ring would vanish into it and leave only the faint halo.
-    private bool RingsOnPrimaryFill => Variant == ButtonVariant.Primary && CustomColors is null;
+    // A Primary, Destructive or Warning fill is its own ring colour, so the flush ring would vanish into it and leave
+    // only the faint halo; these take the on-colour inner ring instead.
+    private ColorSet? RingFill =>
+        CustomColors is not null
+            ? null
+            : Variant switch
+            {
+                ButtonVariant.Primary => Tokens.Primary,
+                ButtonVariant.Destructive => Tokens.Destructive,
+                ButtonVariant.Warning => Tokens.Warning,
+                _ => null,
+            };
 
-    // selection.md: on a Primary fill the ring takes the label's on-colour one pixel inside the edge, framed by the fill
+    // selection.md: on a Primary (or Destructive or Warning) fill the ring takes the label's on-colour one pixel inside the edge, framed by the fill
     // on both sides, as the checked CheckBox does; the halo still comes from BoxStyle.FocusRing.
     protected internal override void OnPaintForeground(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
         base.OnPaintForeground(ctx, contentArea);
-        if (!IsFocusVisible || !RingsOnPrimaryFill)
+        if (!IsFocusVisible || RingFill is not { } fill)
             return;
         var r = GroupRadius();
         var inner = new CornerRadius(
@@ -381,7 +391,7 @@ public class Button : Control, IFrameTickable
             Math.Max(0, r.BottomRight - 1),
             Math.Max(0, r.BottomLeft - 1)
         );
-        ctx.DrawRoundedRect(1, 1, Width - 2, Height - 2, inner, Tokens.Primary.Foreground, 1f);
+        ctx.DrawRoundedRect(1, 1, Width - 2, Height - 2, inner, fill.Foreground, 1f);
     }
 
     [ThemeExempt(
