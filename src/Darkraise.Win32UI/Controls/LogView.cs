@@ -68,6 +68,9 @@ public class LogView : Control, IScrollable, IFrameTickable
     /// <summary>A line was clicked, or Enter was pressed with a line selected.</summary>
     public event EventHandler<LogViewLineEventArgs>? LineActivated;
 
+    /// <summary>A line was selected, by the keyboard or by a click.</summary>
+    public event EventHandler<LogViewLineEventArgs>? LineSelected;
+
     /// <summary>The number of lines held.</summary>
     public int Count => _count;
 
@@ -414,6 +417,7 @@ public class LogView : Control, IScrollable, IFrameTickable
             return;
         _selectedIndex = _hoveredIndex;
         Invalidate();
+        RaiseSelected(_selectedIndex);
         Activate(_selectedIndex);
     }
 
@@ -485,7 +489,10 @@ public class LogView : Control, IScrollable, IFrameTickable
         _selectedIndex = index;
         EnsureVisible(index);
         Invalidate();
+        RaiseSelected(index);
     }
+
+    private void RaiseSelected(int index) => LineSelected?.Invoke(this, new LogViewLineEventArgs(LineAt(index)));
 
     private void EnsureVisible(int index)
     {

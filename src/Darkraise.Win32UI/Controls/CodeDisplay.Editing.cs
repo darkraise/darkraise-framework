@@ -27,6 +27,40 @@ public partial class CodeDisplay
     /// </summary>
     public long DocumentVersion { get; private set; }
 
+    /// <summary>
+    /// A keystroke of typing (a character, Backspace, Delete or Enter) was refused because the editor is
+    /// <see cref="ReadOnly"/>. Paste, cut, indent and the other edit commands do not raise it.
+    /// </summary>
+    public event Action? EditRefused;
+
+    /// <summary>
+    /// Dims the editor through the shared read-only opacity layer. Separate from <see cref="ReadOnly"/>, so a
+    /// display-only editor stays undimmed while a host can grey out one it has locked.
+    /// </summary>
+    public bool ReadOnlyCue
+    {
+        get => _readOnlyCue;
+        set
+        {
+            if (_readOnlyCue == value)
+                return;
+            _readOnlyCue = value;
+            Invalidate();
+        }
+    }
+
+    private bool _readOnlyCue;
+
+    protected internal override bool IsReadOnlyVisual => _readOnlyCue;
+
+    private bool RefuseEdit()
+    {
+        if (!ReadOnly)
+            return false;
+        EditRefused?.Invoke();
+        return true;
+    }
+
     // ── Editing core (every mutation flows through ApplyEdit so undo/redo stays consistent) ──
 
     private enum EditKind
