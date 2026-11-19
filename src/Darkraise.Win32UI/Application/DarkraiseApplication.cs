@@ -30,6 +30,14 @@ public abstract class DarkraiseApplication : IDisposable
     private Controls.WindowShowMode _forwardTargetShowMode;
     private CancellationTokenSource? _forwardListenerCts;
     private Task? _forwardListener;
+    private SessionEndWindow? _sessionEndWindow;
+    private bool _sessionEnded;
+
+    /// <summary>
+    /// Windows is ending the session (sign-out, restart or shutdown) and will end the process. Raised at most once, on
+    /// the UI thread, before the process may be ended; a cancelled end of session raises nothing.
+    /// </summary>
+    public event Action? SessionEnding;
 
     /// <summary>
     /// Releases what the application owns. <see cref="Run()"/> and <see cref="RunAot()"/> call it when the run ends,
@@ -210,6 +218,8 @@ public abstract class DarkraiseApplication : IDisposable
         // of Run() — the finally still tears the application down cleanly before it propagates.
         try
         {
+            _sessionEndWindow = new SessionEndWindow(OnEndSession);
+            _sessionEndWindow.Create();
             Environment.ExitCode = MessageLoop.Run();
         }
         finally
@@ -233,6 +243,8 @@ public abstract class DarkraiseApplication : IDisposable
             _settingsStore.Save();
         }
 
+        _sessionEndWindow?.Dispose();
+        _sessionEndWindow = null;
         OnExit();
         UnwireExceptionHandling();
         // Null until RunCore has created it.
@@ -242,6 +254,16 @@ public abstract class DarkraiseApplication : IDisposable
         StopForwardListener();
         instanceGuard?.Dispose();
         Dispose();
+    }
+
+    internal void EndSessionForTest(bool ending) => OnEndSession(ending);
+
+    private void OnEndSession(bool ending)
+    {
+        if (!ending || _sessionEnded)
+            return;
+        _sessionEnded = true;
+        SessionEnding?.Invoke();
     }
 
     private void OnThemeChanged()
