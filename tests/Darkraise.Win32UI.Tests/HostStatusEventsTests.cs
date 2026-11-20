@@ -74,6 +74,51 @@ public class HostStatusEventsTests
         Assert.Equal("return;", cd.Code);
     }
 
+    // A5: a chord that would run no Paste or Cut is not a refused edit.
+    [Theory]
+    [InlineData(0x43, false)] // Ctrl+C
+    [InlineData(0x41, false)] // Ctrl+A
+    [InlineData(0x43, true)] // Ctrl+Shift+C
+    public void ReadOnly_CopyAndSelectAll_AreNotRefused(int key, bool shift)
+    {
+        var cd = new CodeDisplay
+        {
+            Code = "return;",
+            ReadOnly = true,
+            ClipboardSet = _ => true,
+        };
+        var refused = 0;
+        cd.EditRefused += () => refused++;
+
+        cd.HandleKey(key, ctrl: true, shift);
+
+        Assert.Equal(0, refused);
+    }
+
+    // A5: the installed keymap decides which chord pastes; a rebound Paste refuses on its new chord, not its old one.
+    [Fact]
+    public void ReadOnly_AReboundPaste_RefusesOnItsNewChordOnly()
+    {
+        var cd = new CodeDisplay
+        {
+            Code = "return;",
+            ReadOnly = true,
+            ClipboardSet = _ => true,
+        };
+        cd.ApplyBindings(
+            CodeEditorPreset.Current,
+            [new CodeEditorBinding(CodeEditorCommand.Paste, new KeySequence(KeyChord.Parse("Ctrl+Shift+P")))],
+            new HashSet<CodeEditorCommand> { CodeEditorCommand.Paste }
+        );
+        var refused = 0;
+        cd.EditRefused += () => refused++;
+
+        cd.HandleKey(0x56, ctrl: true, shift: false); // Ctrl+V
+        Assert.Equal(0, refused);
+        cd.HandleKey(0x50, ctrl: true, shift: true); // Ctrl+Shift+P
+        Assert.Equal(1, refused);
+    }
+
     // A6: Tab moves focus in a read-only editor; it is not an edit.
     [Fact]
     public void ReadOnly_Tab_IsNotRefused_AndIsNotClaimed()
