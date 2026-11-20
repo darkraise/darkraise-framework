@@ -431,6 +431,21 @@ public class LogView : Control, IScrollable, IFrameTickable
     }
 
     /// <summary>
+    /// Whether the view, at its current size, draws <paramref name="line"/>'s text cut: the row's text width as paint
+    /// sets it (the scrollbar reserve and row padding taken off), against the line's mono measure. False while the view
+    /// has no width.
+    /// </summary>
+    public bool IsLineTrimmed(LogViewLine line)
+    {
+        int width = Width - Padding.Horizontal;
+        if (width <= 0)
+            return false;
+        int reserve = ContentHeight > Height - Padding.Vertical ? ScrollbarPainter.StripWidth : 0;
+        int textWidth = Math.Max(0, width - reserve - Tokens.SpacingSm * 2);
+        return ThemeRenderer.MeasureText(line.Text, ThemeTokens.FontFamilyMono, Tokens.FontSizeSm).Width > textWidth;
+    }
+
+    /// <summary>
     /// A line trimmed to the row's width shows its whole text as a tooltip while hovered; one that fits shows none.
     /// Only the text changes between lines, as DataGrid's cell tooltip does: re-targeting would cancel the dwell.
     /// </summary>

@@ -1049,6 +1049,35 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
 
     // ── Column width calculation ──
 
+    /// <summary>
+    /// Whether the grid, at its current size, draws the text of the cell at display row <paramref name="row"/> and
+    /// <paramref name="column"/> cut. Only plain text cells (a <see cref="DataGridColumn.ValueGetter"/> and no custom
+    /// paint, hosted control or checkbox) can be cut; false while the grid has no width.
+    /// </summary>
+    public bool IsCellTrimmed(int row, int column)
+    {
+        int width = ContentWidth - Padding.Horizontal;
+        if (width <= 0 || column < 0 || column >= Columns.Count || _itemsSource is null || row < 0 || row >= _itemsSource.Count)
+            return false;
+        var col = Columns[column];
+        if (
+            col.IsSelectionColumn
+            || col.CellControl is not null
+            || col.CustomPaint is not null
+            || col.DisplayPaint is not null
+            || col.Editor == EditorKind.Checkbox
+            || col.ValueGetter is null
+            || _itemsSource[SourceIndex(row)] is not { } item
+        )
+            return false;
+        int reserve = ContentHeight > DataAreaHeight ? ScrollbarPainter.StripWidth : 0;
+        var widths = CalculateColumnWidths(width - reserve);
+        if (column >= widths.Length)
+            return false;
+        int room = widths[column] - CellPaddingH * 2;
+        return ThemeRenderer.MeasureText(col.ValueGetter(item), Tokens.FontSizeMd, Tokens.FontWeightNormal).Width > room;
+    }
+
     internal int[] ColumnWidthsForTest(int totalWidth) => CalculateColumnWidths(totalWidth);
 
     private int[] CalculateColumnWidths(int totalWidth)
