@@ -879,6 +879,8 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
 
     // ── Box model ──
 
+    public override Color GetPaintedBackground() => Tokens.SurfaceSunken;
+
     protected override BoxStyle ComputeBoxStyle() =>
         new()
         {

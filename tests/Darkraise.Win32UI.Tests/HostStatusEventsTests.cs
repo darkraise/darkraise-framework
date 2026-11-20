@@ -47,4 +47,59 @@ public class HostStatusEventsTests
         cd.ReadOnlyCue = true;
         Assert.True(cd.IsReadOnlyVisual);
     }
+
+    // A5: in a read-only editor, the Paste and Cut chords and the modified editing keys are refused edits.
+    [Theory]
+    [InlineData(0x56, true, false, false)] // Ctrl+V
+    [InlineData(0x58, true, false, false)] // Ctrl+X
+    [InlineData(0x08, true, false, false)] // Ctrl+Backspace
+    [InlineData(0x2E, true, false, false)] // Ctrl+Delete
+    [InlineData(0x2E, false, true, false)] // Shift+Delete
+    [InlineData(0x0D, true, false, false)] // Ctrl+Enter
+    [InlineData(0x08, false, false, true)] // Alt+Backspace
+    public void ReadOnly_RefusesEditCommandsAndModifiedEditingKeys_Once(int key, bool ctrl, bool shift, bool alt)
+    {
+        var cd = new CodeDisplay
+        {
+            Code = "return;",
+            ReadOnly = true,
+            ClipboardSet = _ => true,
+        };
+        var refused = 0;
+        cd.EditRefused += () => refused++;
+
+        cd.HandleKey(key, ctrl, shift, alt);
+
+        Assert.Equal(1, refused);
+        Assert.Equal("return;", cd.Code);
+    }
+
+    // A6: Tab moves focus in a read-only editor; it is not an edit.
+    [Fact]
+    public void ReadOnly_Tab_IsNotRefused_AndIsNotClaimed()
+    {
+        var cd = new CodeDisplay { Code = "return;", ReadOnly = true };
+        var refused = 0;
+        cd.EditRefused += () => refused++;
+
+        Assert.False(cd.HandleKey(0x09, ctrl: false, shift: false));
+        Assert.Equal(0, refused);
+    }
+
+    // A9: the editor reports the colour it paints, so its children pre-fill from it.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CodeDisplay_PaintedBackground_IsSurfaceSunken(bool dark)
+    {
+        ThemeManager.SetTheme(dark ? AppTheme.Dark : AppTheme.Light);
+        try
+        {
+            Assert.Equal(ThemeManager.Current.SurfaceSunken, new CodeDisplay().GetPaintedBackground());
+        }
+        finally
+        {
+            ThemeManager.Initialize();
+        }
+    }
 }

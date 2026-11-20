@@ -28,8 +28,8 @@ public partial class CodeDisplay
     public long DocumentVersion { get; private set; }
 
     /// <summary>
-    /// A keystroke of typing (a character, Backspace, Delete or Enter) was refused because the editor is
-    /// <see cref="ReadOnly"/>. Paste, cut, indent and the other edit commands do not raise it.
+    /// Raised when the editor is <see cref="ReadOnly"/> and refuses an edit: a typed character, Backspace, Delete or
+    /// Enter with any modifier, or a chord bound to Paste or Cut. Tab moves focus and raises nothing.
     /// </summary>
     public event Action? EditRefused;
 
