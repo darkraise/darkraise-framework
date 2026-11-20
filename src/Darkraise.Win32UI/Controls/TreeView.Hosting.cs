@@ -63,6 +63,20 @@ public partial class TreeView
 
     internal Rectangle ContentRectForIndexForTest(int index) => ContentRectForIndex(index);
 
+    /// <summary>
+    /// The width the node's content paint (<c>PaintContent</c>, <c>ItemTemplate</c>, the structured label or a hosted
+    /// control) receives at the current size and scroll state; 0 when the node is not in the flattened list or the tree
+    /// has no width.
+    /// </summary>
+    public int RowTextWidth(TreeNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        int index = IndexOfFlat(node);
+        if (index < 0 || Width <= 0)
+            return 0;
+        return ContentRectForIndex(index).Width;
+    }
+
     private int IndexAt(int y)
     {
         return _reveal.FlatIndexAt(y + _scroller.Offset, ItemHeight, _flatNodes.Count);
