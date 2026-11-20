@@ -54,6 +54,29 @@ public class FileBrowserDriveTests
         }
     }
 
+    // A3: a probe that throws still frees its drive, so the next refresh probes it again rather than join a dead probe.
+    [Fact]
+    public void AProbeThatThrows_FreesItsDrive_ForTheNextRefresh()
+    {
+        var calls = 0;
+        var probe = new FakeDriveProbe(
+            ["Z:"],
+            _ =>
+                Interlocked.Increment(ref calls) == 1
+                    ? throw new IOException("the share went away")
+                    : new DriveFacts(true, "Net", 1, 1)
+        );
+        var posted = new Posted();
+        var view = FileBrowserView.CreateForTest(probe, posted.Post);
+
+        view.SeedForTest(currentDir: null, selectedIndex: -1, typedName: "");
+        posted.Run(1);
+        Assert.Equal(1, Volatile.Read(ref calls));
+
+        view.SeedForTest(currentDir: null, selectedIndex: -1, typedName: "");
+        posted.RunUntil(() => Volatile.Read(ref calls) == 2);
+    }
+
     // A3: refreshes while a drive's probe hangs join it rather than start a thread each.
     [Fact]
     public void RefreshesWhileAProbeHangs_JoinIt_AndStartNoSecondProbe()
