@@ -1257,6 +1257,7 @@ public class ToolOptionsBarViewTests
             Assert.True(right <= limit, $"{id}: '{child.Name}' ends at {right}, the band's right group starts at {limit}");
         }
         Assert.Equal(ToolOptionsBarView.OverflowButtonName, options.Children[^1].Name);
+        Assert.IsNotType<Divider>(options.Children[^2]);
         Assert.Contains(ToolOptionsBarView.OverflowedForTest(bar), c => c.Name == overflowed);
         Assert.DoesNotContain(options.Children, c => c.Name == overflowed);
     }

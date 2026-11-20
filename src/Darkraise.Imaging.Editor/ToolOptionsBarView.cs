@@ -174,7 +174,11 @@ public static class ToolOptionsBarView
             var widths = new int[_items.Count];
             for (int i = 0; i < widths.Length; i++)
                 widths[i] = _items[i].Visible ? _items[i].Measure(new Size(int.MaxValue, Height)).Width : 0;
-            return KeepCount(widths, Tokens.SpacingSm, width - Padding.Horizontal, EditorMetrics.IconButton);
+            int keep = KeepCount(widths, Tokens.SpacingSm, width - Padding.Horizontal, EditorMetrics.IconButton);
+            // A separator left last would divide the options from the overflow button rather than two groups.
+            while (keep > 1 && keep < _items.Count && _items[keep - 1] is Divider)
+                keep--;
+            return keep;
         }
 
         private Button OverflowButton()
@@ -248,7 +252,7 @@ public static class ToolOptionsBarView
         return widths.Count;
     }
 
-    internal const string OverflowButtonName = "options-overflow";
+    public const string OverflowButtonName = "options-overflow";
 
     /// <summary>
     /// A real <see cref="Control"/>, not a bare <see cref="Inline"/> built by a free function: it PINS its
