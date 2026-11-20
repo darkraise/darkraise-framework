@@ -76,6 +76,32 @@ public static class TypedCharResolver
         return new string(chars, 0, result);
     }
 
+    /// <summary>
+    /// Whether Ctrl+Alt (plus Shift when <paramref name="shift"/>) and <paramref name="virtualKey"/> type a character or
+    /// start a dead key under <paramref name="layout"/>: true on an AltGr layout for a key it gives a character.
+    /// </summary>
+    /// <param name="virtualKey">The virtual-key code.</param>
+    /// <param name="shift">Whether Shift is held too.</param>
+    /// <param name="layout">The keyboard layout.</param>
+    public static bool AltGrTypes(int virtualKey, bool shift, nint layout)
+    {
+        var keyState = new byte[256];
+        keyState[(int)KeyCode.Control] = 0x80;
+        keyState[(int)KeyCode.LControl] = 0x80;
+        keyState[(int)KeyCode.Alt] = 0x80;
+        keyState[(int)KeyCode.RAlt] = 0x80;
+        if (shift)
+        {
+            keyState[(int)KeyCode.Shift] = 0x80;
+            keyState[(int)KeyCode.LShift] = 0x80;
+        }
+        var chars = new char[4];
+        var scan = NativeMethods.MapVirtualKeyW((uint)virtualKey, 0);
+        var result = ToUnicode((uint)virtualKey, scan, keyState, chars, LeaveKeyboardStateAlone, layout);
+        // A negative result is a dead key, which starts a character: it is typing too.
+        return result < 0 || (result > 0 && !char.IsControl(chars[0]));
+    }
+
     static unsafe int ToUnicode(uint key, uint scan, byte[] state, char[] buffer, uint flags, nint layout)
     {
         fixed (byte* statePointer = state)
