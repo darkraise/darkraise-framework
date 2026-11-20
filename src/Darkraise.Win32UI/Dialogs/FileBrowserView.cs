@@ -97,6 +97,9 @@ internal sealed class FileBrowserView : ContainerControl
     private readonly List<string> _navPaths = [];
     private readonly IDriveProbe _driveProbe;
     private readonly Action<Action> _postToUi;
+
+    // Drive probes in flight, by drive name, with every result handler waiting on each; touched only on the UI thread.
+    private readonly Dictionary<string, List<Action<DriveFacts?>>> _probes = [];
     private readonly Func<IReadOnlyList<(string Label, string Path)>> _quickAccess;
     private Panel _navPane = null!;
 
@@ -922,18 +925,43 @@ internal sealed class FileBrowserView : ContainerControl
     }
 
     // A dead network share or an empty optical drive can hold a probe for many seconds, so each drive gets its own
-    // thread rather than a pool thread, and the dialog opens with every drive listed as checking.
-    private void ProbeDrive(string name, Action<DriveFacts?> apply) =>
+    // thread rather than a pool thread, and the dialog opens with every drive listed as checking. A refresh while a
+    // drive's probe is still in flight joins it instead of starting another thread that would hang the same way.
+    private void ProbeDrive(string name, Action<DriveFacts?> apply)
+    {
+        if (_probes.TryGetValue(name, out var waiting))
+        {
+            waiting.Add(apply);
+            return;
+        }
+        List<Action<DriveFacts?>> applies = [apply];
+        _probes[name] = applies;
         Task.Factory.StartNew(
             () =>
             {
-                var facts = _driveProbe.Probe(name);
-                _postToUi(() => apply(facts));
+                DriveFacts? facts = null;
+                bool answered = false;
+                try
+                {
+                    facts = _driveProbe.Probe(name);
+                    answered = true;
+                }
+                finally
+                {
+                    _postToUi(() =>
+                    {
+                        _probes.Remove(name);
+                        if (answered)
+                            foreach (var each in applies)
+                                each(facts);
+                    });
+                }
             },
             CancellationToken.None,
             TaskCreationOptions.LongRunning,
             TaskScheduler.Default
         );
+    }
 
     private void ApplyDrive(NavItem item, string name, DriveFacts? facts)
     {
@@ -1422,7 +1450,7 @@ internal sealed class FileBrowserView : ContainerControl
             _entries.RemoveAt(index);
             _list.Items.RemoveAt(index);
             // Selected rows at or past the removed one would now name a different drive.
-            if (_list.SelectedIndex >= index)
+            if (_list.SelectedIndex >= index || _list.SelectedIndices.Any(i => i >= index))
             {
                 _list.ClearMultiSelection();
                 _list.SelectedIndex = -1;
