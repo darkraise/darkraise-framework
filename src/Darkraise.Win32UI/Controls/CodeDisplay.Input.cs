@@ -2,6 +2,7 @@
 
 using System.Text;
 using System.Text.RegularExpressions;
+using Darkraise.Win32UI.Automation.Triggers;
 using Darkraise.Win32UI.Controls.CodeActions;
 using Darkraise.Win32UI.Controls.CodeHighlighting;
 using Darkraise.Win32UI.Controls.CodeLenses;
@@ -815,6 +816,37 @@ public partial class CodeDisplay
         return HandleKey(keyCode, ctrl, shift, alt);
     }
 
+    /// <summary>Whether <paramref name="chord"/> would run Paste or Cut were the editor editable: the installed
+    /// keymap's binding for it, or under the Current preset the first shipped row it matches.</summary>
+    private bool WouldPasteOrCut(KeyChord chord)
+    {
+        if (_singleStrokes.TryGetValue(chord, out var bound))
+            return bound is CodeEditorCommand.Paste or CodeEditorCommand.Cut;
+        if (Preset != CodeEditorPreset.Current)
+            return false;
+        if (chord.Ctrl && chord.Alt && TypedCharResolver.AltGrTypes(chord.KeyCode, chord.Shift, KeyboardLayout()))
+            return false;
+        // The shipped rows carry their ReadOnly guard inside the match, so they are asked with the guard lifted;
+        // ReadOnly is a plain flag and nothing observes it while the predicates run.
+        var readOnly = ReadOnly;
+        ReadOnly = false;
+        try
+        {
+            foreach (var binding in LegacyBindings)
+            {
+                if (_overriddenCommands.Contains(binding.Command))
+                    continue;
+                if (binding.Matches(this, chord.KeyCode, chord.Ctrl, chord.Shift, chord.Alt))
+                    return binding.Command is CodeEditorCommand.Paste or CodeEditorCommand.Cut;
+            }
+            return false;
+        }
+        finally
+        {
+            ReadOnly = readOnly;
+        }
+    }
+
     /// <summary>Key handling split from the Win32 modifier read so navigation and editing are unit-testable.
     /// Returns <c>true</c> if the key was consumed (stops <see cref="Core.InputRouter"/>'s ancestor bubble).</summary>
     internal bool HandleKey(int keyCode, bool ctrl, bool shift, bool alt = false)
@@ -957,7 +989,7 @@ public partial class CodeDisplay
         if (TryHandleKeymap(new KeyChord(keyCode, ctrl, shift, alt)))
             return true;
 
-        if (keyCode is 0x08 or 0x2E or 0x0D)
+        if (keyCode is 0x08 or 0x2E or 0x0D || (ReadOnly && WouldPasteOrCut(new KeyChord(keyCode, ctrl, shift, alt))))
             RefuseEdit();
 
         switch (keyCode)
