@@ -463,6 +463,9 @@ public static class ToolRailView
     internal static void PaintSlotForegroundForTest(ToolRail rail, string key, IDrawingContext ctx) =>
         ((RailButton)rail.Slots[key]).PaintForegroundForTest(ctx);
 
+    internal static void PaintRootForegroundForTest(ToolRail rail, IDrawingContext ctx) =>
+        ((RailRoot)rail.Root).PaintForegroundForTest(ctx);
+
     internal static void PaintColumnForegroundForTest(ToolRail rail, IDrawingContext ctx) =>
         ((RailRoot)rail.Root).Column.PaintForegroundForTest(ctx);
 
@@ -529,8 +532,27 @@ public static class ToolRailView
             // row below the editor. The bar overlays the column so the slots stay centred when it appears.
             _scroller = new ScrollViewer { ReserveScrollbarSpace = false };
             _scroller.Add(column);
+            _scroller.ScrollChanged += Invalidate;
             Add(_scroller);
         }
+
+        // The head's counterpart of the foot's hairline, painted rather than laid out so that scrolling never
+        // resizes the region it scrolls: a tool cut off at the top then reads as scrolled past, not clipped.
+        protected override void OnPaintForeground(IDrawingContext ctx, Rectangle contentArea)
+        {
+            base.OnPaintForeground(ctx, contentArea);
+            if (_scroller.ScrollY <= 0)
+                return;
+            ctx.FillRectangle(
+                contentArea.X + (Width - EditorMetrics.RailSeparator) / 2f,
+                contentArea.Y + _scroller.Y,
+                EditorMetrics.RailSeparator,
+                1,
+                Tokens.BorderSubtle
+            );
+        }
+
+        internal void PaintForegroundForTest(IDrawingContext ctx) => OnPaintForeground(ctx, new Rectangle(0, 0, Width, Height));
 
         public RailColumn Column { get; }
 

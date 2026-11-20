@@ -618,6 +618,17 @@ public class ToolRailViewTests
         Assert.Equal(ThemeManager.Current.BorderSubtle, line.Color);
     }
 
+    [Fact]
+    public void AnUnscrolledRail_DrawsNoHeadHairline()
+    {
+        var (_, rail, _, _, _) = RailWithFoot();
+        var ctx = new RecordingDrawingContext();
+
+        ToolRailView.PaintRootForegroundForTest(rail, ctx);
+
+        Assert.Empty(ctx.Fills);
+    }
+
     [Theory]
     [InlineData(0, 30, 0, 100, 0)]
     [InlineData(80, 110, 0, 100, 10)]
