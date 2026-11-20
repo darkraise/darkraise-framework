@@ -371,6 +371,8 @@ public abstract partial class Control : IDisposable
 
     // ── Appearance ──
 
+    /// <summary>Whether the control is shown. Setting it lays the host out at once, re-entering a layout pass in
+    /// progress; framework code inside a layout pass calls <see cref="SetVisibleWithoutLayout"/> instead.</summary>
     public bool Visible
     {
         get => _visible;
