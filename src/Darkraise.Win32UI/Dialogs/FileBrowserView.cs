@@ -147,7 +147,7 @@ internal sealed class FileBrowserView : ContainerControl
             // Folder mode only: default to a nav shortcut (not the CWD) so the left-nav highlight
             // matches what's actually listed — see FileBrowserLogic.DefaultFolderModeDirectory. With no
             // shortcut it opens on This PC (null), which lists the drives without probing them on this thread.
-            : mode == FileBrowserMode.Folder ? FileBrowserLogic.DefaultFolderModeDirectory(_quickAccess(), () => [])
+            : mode == FileBrowserMode.Folder ? FileBrowserLogic.DefaultFolderModeDirectory(_quickAccess())
             : Directory.GetCurrentDirectory();
         Build(defaultName);
         Refresh();
