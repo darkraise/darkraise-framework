@@ -5,9 +5,9 @@ namespace Darkraise.Win32UI.Text;
 public static class TextFit
 {
     /// <summary><paramref name="text"/> whole when it fits <paramref name="room"/> or is no longer than
-    /// <paramref name="keep"/> characters; else the longest prefix of at least <paramref name="keep"/> characters plus
-    /// "…" that fits; else the <paramref name="keep"/>-character prefix plus "…". Widths come from
-    /// <paramref name="measure"/>.</summary>
+    /// <paramref name="keep"/> characters; else the longest prefix of at least <paramref name="keep"/> characters,
+    /// trailing whitespace trimmed, plus "…" that fits; else the <paramref name="keep"/>-character prefix plus "…". A
+    /// cut never splits a surrogate pair. Widths come from <paramref name="measure"/>.</summary>
     public static string CutEnd(string text, float room, Func<string, float> measure, int keep)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -17,10 +17,16 @@ public static class TextFit
             return text;
         for (int length = text.Length - 1; length > keep; length--)
         {
-            string cut = text[..length].TrimEnd() + "…";
+            if (char.IsHighSurrogate(text[length - 1]))
+                continue;
+            string prefix = text[..length].TrimEnd();
+            if (prefix.Length < keep)
+                continue;
+            string cut = prefix + "…";
             if (measure(cut) <= room)
                 return cut;
         }
-        return text[..keep] + "…";
+        int floor = keep > 0 && char.IsHighSurrogate(text[keep - 1]) ? keep + 1 : keep;
+        return text[..floor] + "…";
     }
 }
