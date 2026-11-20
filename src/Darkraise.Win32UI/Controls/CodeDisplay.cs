@@ -232,6 +232,9 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     internal Func<bool> ClipboardHasText { get; set; } = CodeClipboard.HasText;
     internal Func<string, bool> ClipboardSet { get; set; }
 
+    // The layout the UI thread types with, indirected so key tests can answer for a layout they load.
+    internal Func<nint> KeyboardLayout { get; set; }
+
     // Search state. Matches are line-local (the query never contains a newline) and kept sorted by
     // (line, col); they are recomputed on every document change while a query is active.
     private string _searchQuery = "";
@@ -355,6 +358,7 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
         _vScroller.Moved = OnScrollerMoved;
         _hScroller.Moved = OnScrollerMoved;
         ClipboardSet = text => CodeClipboard.SetText(text, ClipboardOwnerHandle());
+        KeyboardLayout = () => NativeMethods.GetKeyboardLayout(0);
     }
 
     // A clipboard write needs a real, thread-owned HWND as owner (a NULL owner makes SetClipboardData

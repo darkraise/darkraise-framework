@@ -5,6 +5,8 @@ using Darkraise.Win32UI.Automation.Triggers;
 namespace Darkraise.Win32UI.Tests.Automation.Triggers;
 
 // The default resolver asks the operating system, unlike the fake the other autotext tests pass.
+// Serial with CodeDisplayAltGrTests: each unloads the layouts it loaded, which would pull one from under the other.
+[Collection("ThemeManager")]
 public sealed class TriggerEnvironmentTypedCharTests : IDisposable
 {
     const string Us = "00000409";
