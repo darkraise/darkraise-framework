@@ -50,4 +50,34 @@ public sealed class RulerPaintTests
 
         Assert.NotEqual(bands[0], bands[1]);
     }
+
+    private static RecordingDrawingContext Paint(RulerOrientation orientation, Rectangle band)
+    {
+        var ruler = new RulerControl(orientation)
+        {
+            View = () => new RulerView(OriginDocumentPx: 0, Scale: 1, Ppi: 72, Unit: RulerUnit.Pixels),
+        };
+        var ctx = new RecordingDrawingContext();
+        ruler.PaintForTest(ctx, band);
+        return ctx;
+    }
+
+    [Fact]
+    public void AVerticalLabelThatWouldRunPastTheBandIsNotDrawn()
+    {
+        var ctx = Paint(RulerOrientation.Vertical, new Rectangle(0, 0, 24, 705));
+
+        Assert.Contains(ctx.Texts, t => t.Value == "600");
+        Assert.DoesNotContain(ctx.Texts, t => t.Value == "700");
+        Assert.All(ctx.Texts, t => Assert.True(t.Y + t.H <= 705, $"label {t.Value} ends at {t.Y + t.H}"));
+    }
+
+    [Fact]
+    public void AHorizontalLabelThatWouldRunPastTheBandIsNotDrawn()
+    {
+        var ctx = Paint(RulerOrientation.Horizontal, new Rectangle(0, 0, 1205, 16));
+
+        Assert.Contains(ctx.Texts, t => t.Value == "1100");
+        Assert.DoesNotContain(ctx.Texts, t => t.Value == "1200");
+    }
 }
