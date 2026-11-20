@@ -272,6 +272,9 @@ public static class ToolRailView
 
         if (footColumn.Children.Count > 0)
         {
+            // The scrolling tools end flush against the foot, so a tool cut off there would read as sliding
+            // under the chips; the hairline marks the edge as the end of a scrolling region.
+            footColumn.Insert(0, new RailSeparator());
             foot = footColumn;
             root.SetFoot(footColumn);
         }
@@ -312,6 +315,8 @@ public static class ToolRailView
                 }
             }
             column.ActiveSlot = active;
+            if (active is not null)
+                root.Reveal(active);
         }
 
         RefreshHighlight();
@@ -500,20 +505,37 @@ public static class ToolRailView
 
     private static ColorChips ChipsOf(ToolRail rail) => ((Panel)rail.Foot!).Children.OfType<ColorChips>().Single();
 
+    /// <summary>The scroll offset that brings a slot spanning <paramref name="top"/> to <paramref name="bottom"/>
+    /// fully into a view of <paramref name="viewHeight"/> scrolled to <paramref name="scrollY"/>, moving it as
+    /// little as possible.</summary>
+    internal static int RevealOffset(int top, int bottom, int scrollY, int viewHeight)
+    {
+        if (top < scrollY)
+            return top;
+        if (bottom > scrollY + viewHeight)
+            return bottom - viewHeight;
+        return scrollY;
+    }
+
     private sealed class RailRoot : DockPanel
     {
+        private readonly ScrollViewer _scroller;
+
         public RailRoot(RailColumn column)
         {
             Column = column;
             LastChildFill = true;
             // A rail taller than its host scrolls instead of painting its last tools over the foot and the hint
             // row below the editor. The bar overlays the column so the slots stay centred when it appears.
-            var scroller = new ScrollViewer { ReserveScrollbarSpace = false };
-            scroller.Add(column);
-            Add(scroller);
+            _scroller = new ScrollViewer { ReserveScrollbarSpace = false };
+            _scroller.Add(column);
+            Add(_scroller);
         }
 
         public RailColumn Column { get; }
+
+        public void Reveal(Control slot) =>
+            _scroller.ScrollTo(RevealOffset(slot.Y, slot.Y + slot.Height, _scroller.ScrollY, _scroller.Height));
 
         public void SetFoot(Control foot)
         {
