@@ -92,12 +92,163 @@ public static class ToolOptionsBarView
         return new ToolOptionsBar(root, new Attachment(root.Detach));
     }
 
+    /// <summary>
+    /// The band's yield (Root's remarks): options that do not fit beside the switcher leave the strip whole, from the
+    /// end, for a menu behind an overflow button, so no control is ever drawn cut in half and every option stays
+    /// reachable at the minimum window.
+    ///
+    /// <para>The cut is decided while laying out but applied one message later: re-parenting children inside a
+    /// layout pass would re-enter the window's layout. Visibility is never touched, because strips drive their own
+    /// controls' <see cref="Control.Visible"/> from the model; a hidden option simply counts as no width.</para>
+    /// </summary>
     private sealed class OptionsStrip : Inline
     {
-        // The band's yield (Root's remarks): options that do not fit beside the switcher are cropped
-        // at this strip's edge. Without the clip they would paint over the switcher, which is added first.
+        private readonly List<Control> _items = [];
+        private readonly StackPanel _overflowList = new() { Gap = StackGap.Sm, Align = StackAlign.Start };
+
+        // Separators that overflow have no meaning in the menu's column, so they wait here, off the tree.
+        private readonly Panel _parked = new();
+        private Button? _overflowButton;
+        private Tooltip? _overflowTip;
+        private Popover? _overflow;
+        private int _kept;
+        private bool _reflowScheduled;
+
+        // Without the clip, the frame before a deferred reflow lands would paint options over the switcher.
         protected override bool ClipsContent => true;
+
+        public IReadOnlyList<Control> Overflowed => _overflowList.Children;
+
+        public void Seal()
+        {
+            _items.AddRange(Children);
+            _kept = _items.Count;
+        }
+
+        public override void PerformLayout()
+        {
+            base.PerformLayout();
+            if (_reflowScheduled || _items.Count == 0 || Width <= 0 || KeepCountAt(Width) == _kept)
+                return;
+            _reflowScheduled = true;
+            Darkraise.Win32UI.Core.MessageLoop.BeginInvoke(() =>
+            {
+                _reflowScheduled = false;
+                if (!IsDisposed)
+                    Reflow();
+            });
+        }
+
+        public void Reflow()
+        {
+            int keep = KeepCountAt(Width);
+            if (keep == _kept)
+                return;
+            _kept = keep;
+
+            if (_overflow is { IsOpen: true })
+                _overflow.IsOpen = false;
+            foreach (var item in _items)
+                (item.Parent as ContainerControl)?.Detach(item);
+            if (_overflowButton?.Parent is not null)
+                Detach(_overflowButton);
+
+            for (int i = 0; i < _items.Count; i++)
+            {
+                if (i < keep)
+                    Add(_items[i]);
+                else if (_items[i] is Divider)
+                    _parked.Add(_items[i]);
+                else
+                    _overflowList.Add(_items[i]);
+            }
+            if (keep < _items.Count)
+                Add(OverflowButton());
+
+            PerformLayout();
+            Invalidate();
+        }
+
+        private int KeepCountAt(int width)
+        {
+            var widths = new int[_items.Count];
+            for (int i = 0; i < widths.Length; i++)
+                widths[i] = _items[i].Visible ? _items[i].Measure(new Size(int.MaxValue, Height)).Width : 0;
+            return KeepCount(widths, Tokens.SpacingSm, width - Padding.Horizontal, EditorMetrics.IconButton);
+        }
+
+        private Button OverflowButton()
+        {
+            if (_overflowButton is not null)
+                return _overflowButton;
+            _overflowButton = new Button
+            {
+                Name = OverflowButtonName,
+                Icon = IconKind.ChevronsRight,
+                Variant = ButtonVariant.Ghost,
+                Width = EditorMetrics.IconButton,
+                Height = EditorMetrics.IconButton,
+            };
+            _overflowTip = new Tooltip { Target = _overflowButton, Text = "More options" };
+            _overflow = new Popover
+            {
+                Placement = PopoverPlacement.BottomEnd,
+                ContentInsets = new Padding(Tokens.SpacingSm),
+                Target = _overflowButton,
+                Content = _overflowList,
+            };
+            return _overflowButton;
+        }
+
+        protected override void OnDisposing()
+        {
+            if (_overflow is { IsOpen: true })
+                _overflow.IsOpen = false;
+            foreach (var child in _overflowList.Children.ToArray())
+                _overflowList.Remove(child);
+            foreach (var child in _parked.Children.ToArray())
+                _parked.Remove(child);
+            if (_overflowButton is { Parent: null })
+                _overflowButton.Dispose();
+            _overflowTip?.Dispose();
+            _overflow?.Dispose();
+            base.OnDisposing();
+        }
     }
+
+    /// <summary>How many leading options fit in <paramref name="available"/>: all of them when they fit outright,
+    /// otherwise the longest prefix that leaves room for the overflow button, and never fewer than the tool chip.
+    /// An option of width 0 is hidden and takes no gap.</summary>
+    internal static int KeepCount(IReadOnlyList<int> widths, int gap, int available, int overflowWidth)
+    {
+        int total = 0;
+        bool any = false;
+        foreach (int w in widths)
+        {
+            if (w == 0)
+                continue;
+            total += (any ? gap : 0) + w;
+            any = true;
+        }
+        if (total <= available)
+            return widths.Count;
+
+        int used = 0;
+        any = false;
+        for (int i = 0; i < widths.Count; i++)
+        {
+            if (widths[i] == 0)
+                continue;
+            int next = used + (any ? gap : 0) + widths[i];
+            if (next + gap + overflowWidth > available)
+                return Math.Max(i, 1);
+            used = next;
+            any = true;
+        }
+        return widths.Count;
+    }
+
+    internal const string OverflowButtonName = "options-overflow";
 
     /// <summary>
     /// A real <see cref="Control"/>, not a bare <see cref="Inline"/> built by a free function: it PINS its
@@ -364,6 +515,7 @@ public static class ToolOptionsBarView
                 if (options.Children.Count > 1)
                     options.Insert(1, NewSeparator());
             }
+            options.Seal();
             return options;
         }
 
@@ -1629,6 +1781,13 @@ public static class ToolOptionsBarView
     internal static double SizeForTest(ToolOptionsBar bar) => ControlsForTest<ValueField>(bar)[0].Value;
 
     /// <summary>Every control of one kind in the strip, in the order the strip added them.</summary>
+    internal static void ReflowForTest(ToolOptionsBar bar) => StripOf(bar).Reflow();
+
+    internal static IReadOnlyList<Control> OverflowedForTest(ToolOptionsBar bar) => StripOf(bar).Overflowed;
+
+    private static OptionsStrip StripOf(ToolOptionsBar bar) =>
+        (OptionsStrip)bar.Root.Children.Single(c => c.Name == OptionsStripName);
+
     internal static IReadOnlyList<T> ControlsForTest<T>(ToolOptionsBar bar)
         where T : Control => [.. Descendants<T>(bar.Root)];
 

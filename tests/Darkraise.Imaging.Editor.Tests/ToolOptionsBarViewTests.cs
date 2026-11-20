@@ -1208,6 +1208,82 @@ public class ToolOptionsBarViewTests
         }
     }
 
+    // The band at the 1024 x 640 minimum window: the client width, 1024 less the frame.
+    private const int MinimumWindowBandWidth = 1008;
+
+    [Theory]
+    [InlineData(new[] { 50, 50, 50 }, 10, 170, 20, 3)]
+    [InlineData(new[] { 50, 50, 50 }, 10, 169, 20, 2)]
+    [InlineData(new[] { 50, 50, 50 }, 10, 140, 20, 2)]
+    [InlineData(new[] { 50, 50, 50 }, 10, 139, 20, 1)]
+    [InlineData(new[] { 50, 50, 50 }, 10, 10, 20, 1)]
+    [InlineData(new[] { 50, 0, 50 }, 10, 110, 20, 3)]
+    public void TheStripKeepsTheLongestPrefixThatFitsBesideTheOverflowButton(
+        int[] widths,
+        int gap,
+        int available,
+        int overflowWidth,
+        int expected
+    ) => Assert.Equal(expected, ToolOptionsBarView.KeepCount(widths, gap, available, overflowWidth));
+
+    [Theory]
+    [InlineData(ToolId.Type, "opt:Leading")]
+    [InlineData(ToolId.Shapes, "opt:Corner radius")]
+    public void AtTheMinimumWindow_OptionsThatDoNotFitMoveIntoTheOverflowMenu(ToolId id, string overflowed)
+    {
+        var manager = NewAttachedManager();
+        var docs = new FakeEditorDocuments();
+        docs.Add(new EditorDocument(new FakeDocumentSurface(), "a", post: a => a()));
+        var bar = ToolOptionsBarView.Build(
+            manager,
+            fonts: new FakeFontCatalog("Arial", "Consolas", "Segoe UI"),
+            editGradient: _ => { },
+            viewSwitch: new DocumentViewSwitch(docs, _ => { }),
+            trailing: LayoutButtonStandIn()
+        );
+        manager.Select(id);
+
+        var root = bar.Root;
+        root.Measure(new Size(MinimumWindowBandWidth, root.Height));
+        root.Layout!.Arrange(root.Children, new Rectangle(0, 0, MinimumWindowBandWidth, root.Height), root.Padding);
+        var options = (ContainerControl)StripOf(bar);
+        ToolOptionsBarView.ReflowForTest(bar);
+        options.Layout!.Arrange(options.Children, new Rectangle(0, 0, options.Width, options.Height), options.Padding);
+        int limit = root.Children.Where(c => c != options).Min(c => c.X);
+
+        foreach (var child in options.Children.Where(c => c.Visible))
+        {
+            int right = options.X + child.X + child.Width;
+            Assert.True(right <= limit, $"{id}: '{child.Name}' ends at {right}, the band's right group starts at {limit}");
+        }
+        Assert.Equal(ToolOptionsBarView.OverflowButtonName, options.Children[^1].Name);
+        Assert.Contains(ToolOptionsBarView.OverflowedForTest(bar), c => c.Name == overflowed);
+        Assert.DoesNotContain(options.Children, c => c.Name == overflowed);
+    }
+
+    [Fact]
+    public void WhenEveryOptionFits_ThereIsNoOverflowButton()
+    {
+        var manager = NewAttachedManager();
+        var docs = new FakeEditorDocuments();
+        docs.Add(new EditorDocument(new FakeDocumentSurface(), "a", post: a => a()));
+        var bar = ToolOptionsBarView.Build(
+            manager,
+            fonts: new FakeFontCatalog("Arial", "Consolas", "Segoe UI"),
+            viewSwitch: new DocumentViewSwitch(docs, _ => { }),
+            trailing: LayoutButtonStandIn()
+        );
+        manager.Select(ToolId.Brush);
+
+        var root = bar.Root;
+        root.Measure(new Size(MinimumWindowBandWidth, root.Height));
+        root.Layout!.Arrange(root.Children, new Rectangle(0, 0, MinimumWindowBandWidth, root.Height), root.Padding);
+        ToolOptionsBarView.ReflowForTest(bar);
+
+        Assert.DoesNotContain(((ContainerControl)StripOf(bar)).Children, c => c.Name == ToolOptionsBarView.OverflowButtonName);
+        Assert.Empty(ToolOptionsBarView.OverflowedForTest(bar));
+    }
+
     // LayoutMenuView.BuildStripItem's footprint: it needs a whole workspace, and only its width matters here.
     private static Inline LayoutButtonStandIn()
     {
