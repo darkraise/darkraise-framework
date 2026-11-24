@@ -52,6 +52,31 @@ public sealed record ExportSettings(
 {
     public string Format { get; init => field = Normalise(value); } = Normalise(Format);
 
+    // A record's copy constructor skips field initializers, so a `with` that breaks the pair is caught by
+    // ExportService.Export calling CheckFormatMatchesOptions again.
+    private readonly bool _paired = CheckFormatMatchesOptions(Normalise(Format), Options);
+
+    /// <summary>The codec format id a <see cref="FormatOptions"/> type is written for.</summary>
+    public static string FormatIdOf(FormatOptions options) =>
+        options switch
+        {
+            JpegOptions => "jpeg",
+            PngOptions => "png",
+            TiffOptions => "tiff",
+            WebPOptions => "webp",
+            GifOptions => "gif",
+            null => throw new ArgumentNullException(nameof(options)),
+            _ => throw new ArgumentException($"{options.GetType().Name} names no export format.", nameof(options)),
+        };
+
+    internal static bool CheckFormatMatchesOptions(string format, FormatOptions options)
+    {
+        string expected = FormatIdOf(options);
+        if (!string.Equals(format, expected, StringComparison.Ordinal))
+            throw new ArgumentException($"Export format '{format}' does not match {options.GetType().Name}, which is for '{expected}'.", nameof(format));
+        return true;
+    }
+
     private static string Normalise(string format)
     {
         ArgumentNullException.ThrowIfNull(format);
