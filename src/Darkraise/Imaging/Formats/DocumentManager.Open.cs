@@ -40,7 +40,8 @@ namespace Darkraise.Imaging.Documents
     {
         private const double DefaultPpi = 72.0;
 
-        public CodecRegistry Codecs { get; }
+        /// <summary>The runtime's codec registry, which open, place and export go through.</summary>
+        public global::Darkraise.Imaging.Codecs.CodecRegistry Codecs => _runtime.Codecs;
 
         public async Task<OpenResult> OpenAsync(
             string path,

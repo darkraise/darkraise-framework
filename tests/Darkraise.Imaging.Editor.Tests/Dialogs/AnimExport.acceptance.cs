@@ -21,14 +21,14 @@ public sealed class AnimExportFormatRowsAcceptanceTests
 
         Assert.Equal(new[] { "JPEG", "PNG", "TIFF", "GIF", "WebP" }, rows.Select(r => r.Label).ToArray());
 
-        var webP = rows.Single(r => r.Format == FileFormat.WebP);
+        var webP = rows.Single(r => r.FormatId == "webp");
         Assert.False(webP.IsSupported);
         Assert.Equal("WebP export needs a codec that encodes webp (EngineOptions.Codecs).", webP.UnsupportedNote);
-        var gif = rows.Single(r => r.Format == FileFormat.Gif);
+        var gif = rows.Single(r => r.FormatId == "gif");
         Assert.True(gif.IsSupported);
         Assert.Null(gif.UnsupportedNote);
-        foreach (var format in new[] { FileFormat.Jpeg, FileFormat.Png, FileFormat.Tiff })
-            Assert.True(rows.Single(r => r.Format == format).IsSupported, $"{format} must stay supported");
+        foreach (var format in new[] { "jpeg", "png", "tiff" })
+            Assert.True(rows.Single(r => r.FormatId == format).IsSupported, $"{format} must stay supported");
 
         // The three exports that existed before still write what they wrote.
         var flattened = await document.Surface.Export.FlattenToRgba8Async(ct);
