@@ -22,6 +22,8 @@
 
 **Worktree setup:** none
 
+**Plan review:** 2026-11-24 — dforge:judge-opus — executability 16 / coherence 14 / coverage 18 / assumptions 15 (round 2)
+
 ## Global Constraints
 
 - Constraint 3 (programme): never build or test on the dev host. Every Step 2 and Step 4 check is a CI run of the pushed branch through the Task check command; a red step for a test against a type that does not exist yet is the compile error (CS0246/CS0103) by construction and needs no run.
@@ -71,7 +73,7 @@
 - `internal static class KnownSignatures { string? Match(ReadOnlySpan<byte> header); const int Length = 32; }` — names `"jpeg"`, `"tiff"`, `"gif"`, `"webp"`, `"bmp"`, `"png"`, `"heif"`, `"avif"`, `"jxl"`, `"psd"`.
 - In `Darkraise.Imaging` (`FileFormatException.cs`): `public sealed class ImageLimitExceededException(string message) : FileFormatException(message)`; `public sealed class CodecFaultException(string formatId, Exception inner) : FileFormatException` with `string FormatId`, message naming the id.
 
-**Codecs** — `Darkraise.Imaging.Codecs.Png.PngCodec` (id `png`, `.png`, `image/png`; Decode, Encode; encodes `Rgba8`, `Rgba16`, `Bgra8`, `Bgra16`; `MetadataSupport.None`; `SniffLength` 8) with `PngEncoderOptions : EncoderOptions`; `Darkraise.Imaging.Codecs.Bmp.BmpCodec` (id `bmp`, `.bmp`, `image/bmp`; Decode; emits `Bgra8`); `Darkraise.Imaging.Codecs.Gif.GifCodec` (id `gif`, `.gif`, `image/gif`; Encode, MultiFrameEncode; encodes `Bgra8`) with `GifEncoderOptions : EncoderOptions { bool LoopForever (true); bool Dither (false) }`. Every codec has a public parameterless constructor and is stateless.
+**Codecs** — `Darkraise.Imaging.Codecs.Png.PngCodec` (id `png`, `.png`, `image/png`; Decode, Encode; encodes `Rgba8`, `Rgba16`, `Bgra8`, `Bgra16`; `MetadataSupport.None`; `SniffLength` 8) with `PngEncoderOptions : EncoderOptions`; `Darkraise.Imaging.Codecs.Bmp.BmpCodec` (id `bmp`, `.bmp`, `image/bmp`; Decode; emits `Bgra8`; `SniffLength` 2); `Darkraise.Imaging.Codecs.Gif.GifCodec` (id `gif`, `.gif`, `image/gif`; Encode, MultiFrameEncode; encodes `Bgra8`; `SniffLength` 4) with `GifEncoderOptions : EncoderOptions { bool LoopForever (true); bool Dither (false) }`. Every codec has a public parameterless constructor and is stateless.
 
 **Editor bridge** — `internal sealed class TileRasterSink : IRasterSink, IPixelSink, IDisposable` gains `Begin(ImageHeader)` (only interleaved `Bgra8`/`Bgra16`, plane 0) and `internal IPixelSink AsCodecSink()` returning a `ConvertingSink` whose target is `Bgra16` when the source `SampleType` is `UInt16` and `Bgra8` otherwise.
 
@@ -79,8 +81,9 @@
 
 - No build or test runs on the dev host; CI runs `ci.yml` (windows-latest: core, win32ui, editor; Timing excluded) and `portable-tests.yml` (ubuntu-latest, macos-latest; Timing and Corpus excluded) on push to `feat/**` — `.dforge/handoff/latest.md` and `.github/workflows/*.yml`, read 2026-11-24. `gh run list --commit` may print nothing for a few seconds after the push; rerun it until it prints an id.
 - Pushing the branch is consented: spec Decisions, "Early CI: every task" (owner, 2026-11-24). The Task check line is not a fast local check, because none can exist here; plan-lint's rule-4 wording does not fit this host.
-- The slice timing test carries no `Category=Timing` trait, so it runs on all three CI jobs; Task 28 deletes it with the old PNG decoder — `.github/workflows/ci.yml` (`--exclude-trait Category=Timing`), read 2026-11-24.
-- `PngDecoderTests` holds an independent `Expected(...)` oracle of today's decoder output — `tests/Darkraise.Tests/Imaging/Formats/Png/PngDecoderTests.cs:232`; A3's comparison moves onto it when the old decoder is deleted (Task 28).
+- The slice timing test carries no `Category=Timing` trait (`ci.yml` excludes that trait) and asserts only on the Windows job (`Assert.SkipUnless(OperatingSystem.IsWindows(), …)`, the pattern of `SettingsStoreTests.cs:91`): the spec's "one CI job", and the editor's platform. Task 28 deletes it with the old PNG decoder — `.github/workflows/ci.yml` (`runs-on: windows-latest`, `--exclude-trait Category=Timing`), read 2026-11-24.
+- That a shared `windows-latest` runner times best-of-10 within the 10% bound's noise is unverified — Task 7 verifies it: a miss is re-run once on the same commit (`gh run rerun --failed`) before it counts as a miss, so one noisy run does not stop Part 1.
+- `PngDecoderTests` holds an independent `Expected(...)` oracle of today's decoder output, worked out from the PNG specification — `private static byte[] Expected(` at `tests/Darkraise.Tests/Imaging/Formats/Png/PngDecoderTests.cs:29`; Task 28 makes it `internal static` and A3's comparison moves onto it when the old decoder is deleted.
 - `PngDecoder.BufferAcquiredForTests` is today's buffer hook — `src/Darkraise/Imaging/Formats/Png/PngDecoder.cs:20`; `CodecBuffers.AcquiredForTests` replaces it for the codec module.
 - A8's fixture set is the generated codec fixtures (`PngFixture.EveryTypeDepthAndInterlace()`, `PngFixture.TransparencyVariants()`, the `BmpDecoderTests` builders), not the 53 verification goldens under 64 KiB, whose every-truncation sweep would be about 1.5 million decodes — `find tests/assets/verification` run 2026-11-24. §3.7 names "the existing PNG and BMP test images, plus generated images".
 - `ImageLimitExceededException` and `CodecFaultException` do not exist yet; a limit breach is `MalformedFileException` today — `src/Darkraise/Imaging/FileFormatException.cs`, read 2026-11-24.
@@ -99,7 +102,7 @@
 5. PNG internals into the codec module
 6. PNG codec identify and decode
 7. Editor PNG open through the codec, timed
-8. Pixel buffer and buffer sink
+8. Buffer sink
 9. Region decode
 10. PNG codec encode
 11. BMP codec
@@ -269,11 +272,12 @@ git commit -m "feat(io): add random-access byte sources"
 
 **Files:**
 - Create: `src/Darkraise/Imaging/Codecs/IImageCodec.cs`, `IPixelSink.cs`, `ImageHeader.cs`, `ImageInfo.cs`, `ImageFormatInfo.cs`, `CodecCapabilities.cs`, `MetadataSupport.cs`, `DecodeLimits.cs`, `DecodeRequest.cs`, `EncodeFrame.cs`, `EncoderOptions.cs`, `ImageMetadata.cs`, `CodecBuffers.cs`, `ConvertingSink.cs` (all under `src/Darkraise/Imaging/Codecs/`)
-- Test: `tests/Darkraise.Tests/Imaging/Codecs/ConvertingSinkTests.cs`, `tests/Darkraise.Tests/Imaging/Codecs/DecodeLimitsTests.cs`
+- Create: `src/Darkraise/Imaging/Pixels/PixelBuffer.cs` (`DecodeRegion` and `EncodeFrame` name it, so it precedes them)
+- Test: `tests/Darkraise.Tests/Imaging/Codecs/ConvertingSinkTests.cs`, `tests/Darkraise.Tests/Imaging/Codecs/DecodeLimitsTests.cs`, `tests/Darkraise.Tests/Imaging/Pixels/PixelBufferTests.cs`
 
 **Interfaces:**
 - Consumes: Contracts › `PixelFormat`, `PixelConverter`, `IByteSource`, `ImageLimitExceededException`.
-- Produces: Contracts › every `Darkraise.Imaging.Codecs` declaration except `PixelBuffer`-returning bodies (`DecodeRegion`'s default body arrives in Task 9; declare it here throwing `NotSupportedException` until then), the sinks other than `ConvertingSink`, the registry and `KnownSignatures`.
+- Produces: Contracts › `PixelBuffer`, and every `Darkraise.Imaging.Codecs` declaration except `DecodeRegion`'s default body (it arrives in Task 9; declare it here throwing `NotSupportedException` until then), the sinks other than `ConvertingSink`, the registry and `KnownSignatures`.
 
 **Items:** 2
 **Depends on:** Task 2, Task 3
@@ -286,6 +290,10 @@ git commit -m "feat(io): add random-access byte sources"
 - `ConvertingSinkTests.cs::UnsupportedPair_ThrowsCodecUnavailableFromBegin` (unit): `Cmyk8` header into a `Bgra8` target throws `CodecUnavailableException` whose message names `Cmyk8` and `Bgra8`, and the recorder saw no call; fails today (no type).
 - `DecodeLimitsTests.cs::Default_HoldsTheSpecValues` (unit): asserts the seven values of Contracts › `DecodeLimits`; fails today (no type).
 - `DecodeLimitsTests.cs::CheckImage_RefusesEachLimit` (unit, theory: width 65,536; height 65,536; 16,385 × 16,385 pixels): `ImageLimitExceededException`; 16,384 × 16,384 passes; fails today (no type).
+- `PixelBufferTests.cs::Allocate_GivesOneRowSpanPerPlane` (unit): `Allocate(5, 3, YCbCr420Planar8)` has 3 planes, `GetRow(1, 1).Length == 3`, strides ≥ `MinStride`; `Allocate(5, 3, Rgba16).GetRow(0, 2).Length == 40`; fails today because `PixelBuffer` does not exist.
+- `PixelBufferTests.cs::Dispose_ThenUse_Throws` (unit): after `Dispose`, `GetRow`, `GetPlane`, `Width` throw `ObjectDisposedException`; fails today (no type).
+- `PixelBufferTests.cs::Wrap_SharesAndNeverReleasesTheCallersMemory` (unit): writing through `Wrap(array, 4, 2, Bgra8, 20).GetRow(0, 1)` changes `array[20]`, and after `Dispose` the array is unchanged and still usable; fails today (no type).
+- `PixelBufferTests.cs::APlaneOverArrayMaxLength_IsRefusedBeforeAllocating` (unit): `Allocate(65535, 65535, RgbaFloat)` throws `ImageLimitExceededException` and `CodecBuffers.AcquiredForTests` saw nothing; fails today (no type).
 
 - [ ] **Step 2: Run test to verify it fails**
 
@@ -297,6 +305,7 @@ Expected: CS0246 `ConvertingSink`.
 1. The declarations of Contracts, each with its `<summary>`. `IImageCodec.SniffWithHint` default returns false.
 2. `ConvertingSink.Begin` picks the target; equal → pass-through mode; `PixelConverter.CanConvert` false → `CodecUnavailableException($"No conversion from {from} to {to}.")`; else forwards `header with { Format = target }` and converts each `WriteRows` call through a band buffer rented from `CodecBuffers` (sized to the call's rows) before forwarding with the target's `MinStride`. Planar sources are unsupported pairs.
 3. `CodecBuffers` wraps `ArrayPool<byte>.Shared` and `GC.AllocateUninitializedArray`, invoking `AcquiredForTests` with each length.
+4. `PixelBuffer` owns one `CodecBuffers.Rent` per plane (tight stride = `MinStride`), returns them on `Dispose`; `Wrap` holds the caller's memory and a non-owning flag; size checks (`long` arithmetic) before renting.
 
 - [ ] **Step 4: Run test to verify it passes**
 
@@ -306,7 +315,7 @@ Expected: PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add src/Darkraise/Imaging/Codecs tests/Darkraise.Tests/Imaging/Codecs
+git add src/Darkraise/Imaging/Codecs src/Darkraise/Imaging/Pixels/PixelBuffer.cs tests/Darkraise.Tests/Imaging/Codecs tests/Darkraise.Tests/Imaging/Pixels
 git commit -m "feat(codecs): add the codec contract and sink"
 ```
 
@@ -360,7 +369,7 @@ git commit -m "refactor(png): move png internals to codecs"
 
 **Interfaces:**
 - Consumes: Contracts › contract types, `PngChunkReader.Read` (Task 5), `SampleDepth`, `ConvertingSink`.
-- Produces: Contracts › `PngCodec` (`Format`, `Capabilities`, `Sniff`, `Identify`, `Decode`; `Encode` arrives in Task 10, `NotSupportedException` until then is not allowed — declare `Capabilities = Decode` here and add `Encode` in Task 10).
+- Produces: Contracts › `PngCodec` (`Format`, `Capabilities`, `Sniff`, `Identify`, `Decode`). `Capabilities = Decode` here, so `Encode` is outside its capabilities and throws `NotSupportedException` until Task 10 adds it.
 
 **Items:** 2
 **Depends on:** Task 5
@@ -416,7 +425,7 @@ git commit -m "feat(png): decode png through the codec contract"
 - [ ] **Step 1: Write the failing test**
 
 - `TileRasterSinkTests.cs::CodecSink_GivesTheSameSurfaceAsTheRasterPath` (unit): an `Rgb8` 300×300 image and an orientation-6 `Bgra8` header fed through `AsCodecSink()` complete to a surface whose pixels equal those of the same rows fed as `Bgra8` through `IRasterSink.Begin(size, Bgra8, orientation)`; fails today because `TileRasterSink` does not implement `IPixelSink`.
-- `SliceTimingTests.cs::PngOpen_ThroughTheCodec_IsWithinTenPercent` (integration, riskiest assumption): a 6000×4000 `Rgba8` PNG of a deterministic gradient-plus-noise image is decoded into a fresh `TileRasterSink` on a test `TileStore` 10 times by each path, alternating old (`PngDecoder.Decode` into the sink) and new (`PngCodec.Decode` into `sink.AsCodecSink()`), each run including `Complete` and releasing the tiles; asserts `bestNew <= bestOld * 1.10` and writes both best times to the test output; fails today (no `AsCodecSink`).
+- `SliceTimingTests.cs::PngOpen_ThroughTheCodec_IsWithinTenPercent` (integration, riskiest assumption): a 6000×4000 `Rgba8` PNG of a deterministic gradient-plus-noise image is decoded into a fresh `TileRasterSink` on a test `TileStore` 10 times by each path, alternating old (`PngDecoder.Decode` into the sink) and new (`PngCodec.Decode` into `sink.AsCodecSink()`), each run including `Complete` and releasing the tiles; on Windows only (skipped elsewhere), asserts `bestNew <= bestOld * 1.10` and writes both best times to the test output; fails today (no `AsCodecSink`).
 
 - [ ] **Step 2: Run test to verify it fails**
 
@@ -427,12 +436,12 @@ Expected: CS1061 `AsCodecSink`.
 
 1. `TileRasterSink.Begin(ImageHeader)`: refuse anything but interleaved `Bgra8`/`Bgra16` (`ArgumentException`), map to the same state today's `Begin(SizeI, TileFormat, int)` sets (`DocumentLimits.CheckDimensions` kept), orientation from the header. `WriteRows(int plane, …)` requires plane 0 and forwards to today's `WriteRows`. `AsCodecSink()` per Contracts.
 2. `DecodeToSurfaceAsync`'s PNG branch: `new PngCodec().Decode(ByteSource.FromMemory(bytes), new DecodeRequest(), sink.AsCodecSink(), ct)`, mapping the returned `ImageInfo.IccProfile`, `Exif`, `Xmp` into the existing `HardenedDecode` (`IccProfile`, `new MetadataBlocks(info.Exif, info.Xmp)`). `PngDecoder` stays for its other callers and the timing test.
-3. On a timing miss do not tune blindly: run `scripts/auto-run decision add --id slice-timing --question "PNG open through IPixelSink + ConvertingSink is <x>% slower than today (best of 10, <job>): accept, or redesign the sink path?"` and stop before Task 8 (spec: a miss goes to the owner before the rest of plan 1).
+3. On a timing miss, re-run the failed Windows job once on the same commit; a second miss is the miss. Do not tune blindly: run `scripts/auto-run decision add --id slice-timing --question "PNG open through IPixelSink + ConvertingSink is <x>% slower than today (best of 10, <job>): accept, or redesign the sink path?"` and stop before Task 8 (spec: a miss goes to the owner before the rest of plan 1).
 
 - [ ] **Step 4: Run test to verify it passes**
 
 Run: Task check.
-Expected: PASS, and every existing PNG open test (`BuiltInCodecOpenTests`, `OpenAsyncTests`, `PlacedSourceLoaderTests`, `EmbeddedIccTests`, `OrientationTests`) passes unchanged; record both best times from each job's log in the ledger.
+Expected: PASS, and every existing PNG open test (`BuiltInCodecOpenTests`, `OpenAsyncTests`, `PlacedSourceLoaderTests`, `EmbeddedIccTests`, `OrientationTests`) passes unchanged; record both best times from the Windows job's log in the ledger.
 
 - [ ] **Step 5: Commit**
 
@@ -441,37 +450,34 @@ git add src/Darkraise/Imaging/Formats tests/Darkraise.Tests/Imaging
 git commit -m "feat(editor): open png through the codec sink"
 ```
 
-### Task 8: Pixel buffer and buffer sink
+### Task 8: Buffer sink
 
 **Files:**
-- Create: `src/Darkraise/Imaging/Pixels/PixelBuffer.cs`, `src/Darkraise/Imaging/Codecs/BufferSink.cs`
-- Test: `tests/Darkraise.Tests/Imaging/Pixels/PixelBufferTests.cs`
+- Create: `src/Darkraise/Imaging/Codecs/BufferSink.cs`
+- Test: `tests/Darkraise.Tests/Imaging/Codecs/BufferSinkTests.cs`
 
 **Interfaces:**
-- Consumes: Contracts › `PixelFormat`, `IPixelSink`, `ImageHeader`, `CodecBuffers`.
-- Produces: Contracts › `PixelBuffer`, `BufferSink`.
+- Consumes: Contracts › `PixelFormat`, `PixelBuffer`, `IPixelSink`, `ImageHeader`, `CodecBuffers`.
+- Produces: Contracts › `BufferSink`.
 
 **Items:** 2
 **Depends on:** Task 4
-**Evaluation:** files 1 - spec 2 - coupling 2 - risk 1 = 6
+**Evaluation:** files 1 - spec 2 - coupling 1 - risk 1 = 5
 
 - [ ] **Step 1: Write the failing test**
 
-- `PixelBufferTests.cs::Allocate_GivesOneRowSpanPerPlane` (unit): `Allocate(5, 3, YCbCr420Planar8)` has 3 planes, `GetRow(1, 1).Length == 3`, strides ≥ `MinStride`; `Allocate(5, 3, Rgba16).GetRow(0, 2).Length == 40`; fails today because `PixelBuffer` does not exist.
-- `PixelBufferTests.cs::Dispose_ThenUse_Throws` (unit): after `Dispose`, `GetRow`, `GetPlane`, `Width` throw `ObjectDisposedException`; fails today (no type).
-- `PixelBufferTests.cs::Wrap_SharesAndNeverReleasesTheCallersMemory` (unit): writing through `Wrap(array, 4, 2, Bgra8, 20).GetRow(0, 1)` changes `array[20]`, and after `Dispose` the array is unchanged and still usable; fails today (no type).
-- `PixelBufferTests.cs::APlaneOverArrayMaxLength_IsRefusedBeforeAllocating` (unit): `Allocate(65535, 65535, RgbaFloat)` and a `BufferSink` given that header throw `ImageLimitExceededException` and `CodecBuffers.AcquiredForTests` saw nothing; fails today (no type).
-- `PixelBufferTests.cs::BufferSink_FillsTheExtent` (unit): a header with `Extent` (2, 3, 4, 5) and four `WriteRows` calls of mixed row counts yield a 4×5 buffer equal to the rows written, carrying the header's orientation and ICC; fails today (no type).
+- `BufferSinkTests.cs::BufferSink_FillsTheExtent` (unit): a header with `Extent` (2, 3, 4, 5) and four `WriteRows` calls of mixed row counts yield a 4×5 buffer equal to the rows written, carrying the header's orientation and ICC; fails today because `BufferSink` does not exist.
+- `BufferSinkTests.cs::APlaneOverArrayMaxLength_IsRefusedBeforeAllocating` (unit): a `BufferSink` given a 65535×65535 `RgbaFloat` header throws `ImageLimitExceededException` from `Begin` and `CodecBuffers.AcquiredForTests` saw nothing; fails today (no type).
+- `BufferSinkTests.cs::TakeBuffer_HandsOverOnce` (unit): a second `TakeBuffer` throws `InvalidOperationException`; disposing the sink after `TakeBuffer` leaves the taken buffer usable; fails today (no type).
 
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: none — compile error by construction.
-Expected: CS0246 `PixelBuffer`.
+Expected: CS0246 `BufferSink`.
 
 - [ ] **Step 3: Implement**
 
-1. `PixelBuffer` owns one `CodecBuffers.Rent` per plane (tight stride = `MinStride`), returns them on `Dispose`; `Wrap` holds the caller's memory and a non-owning flag; size checks (`long` arithmetic) before renting.
-2. `BufferSink.Begin` allocates a buffer of the `Extent` size in the header format; `WriteRows` copies rows by plane; `TakeBuffer` hands over ownership (calling it twice throws `InvalidOperationException`); `Dispose` disposes a buffer not taken.
+`BufferSink.Begin` allocates a buffer of the `Extent` size in the header format through `PixelBuffer.Allocate` and copies the header's orientation and ICC onto it; `WriteRows` copies rows by plane; `TakeBuffer` hands over ownership (calling it twice throws `InvalidOperationException`); `Dispose` disposes a buffer not taken.
 
 - [ ] **Step 4: Run test to verify it passes**
 
@@ -481,8 +487,8 @@ Expected: PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add src/Darkraise/Imaging/Pixels src/Darkraise/Imaging/Codecs tests/Darkraise.Tests/Imaging/Pixels
-git commit -m "feat(pixels): add pooled pixel buffers"
+git add src/Darkraise/Imaging/Codecs tests/Darkraise.Tests/Imaging/Codecs
+git commit -m "feat(codecs): add the buffer sink"
 ```
 
 ### Task 9: Region decode
@@ -541,7 +547,7 @@ git commit -m "feat(codecs): decode regions through RegionSink"
 - Produces: Contracts › `PngCodec` encode members, `PngEncoderOptions`.
 
 **Items:** 2
-**Depends on:** Task 8
+**Depends on:** Task 6, Task 8
 **Evaluation:** files 1 - spec 2 - coupling 1 - risk 1 = 5
 
 - [ ] **Step 1: Write the failing test**
@@ -552,8 +558,8 @@ git commit -m "feat(codecs): decode regions through RegionSink"
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: Task check on the test-only commit.
-Expected: FAIL with `NotSupportedException` from `Encode`.
+Run: none — the test names `PngEncoderOptions`, which this task creates (compile error by construction).
+Expected: CS0246 `PngEncoderOptions`.
 
 - [ ] **Step 3: Implement**
 
@@ -713,7 +719,7 @@ git commit -m "test(codecs): sweep truncation, corruption, cancel"
 - Produces: Contracts › `CodecRegistryBuilder`, `CodecPriority`, `CodecRegistry` construction, `Codecs`, `Find`, `Detect`, `CreateDefault`, `ToBuilder`.
 
 **Items:** 2
-**Depends on:** Task 12
+**Depends on:** Task 11, Task 12
 **Evaluation:** files 1 - spec 2 - coupling 2 - risk 1 = 6
 
 - [ ] **Step 1: Write the failing test**
@@ -766,7 +772,7 @@ git commit -m "feat(codecs): add the codec registry and detection"
 
 - `CodecRegistryOperationTests.cs::UnclaimedContent_FailsByWhatTheTableKnows` (unit, A1 portable part): in `CreateDefault()`, a JPEG header (FF D8 FF E0 …) throws `CodecUnavailableException` whose message contains `jpeg` from `Identify`, `Decode` and `DecodeToBuffer`, likewise a TIFF (`tiff`), a GIF (`gif`), a RIFF/WEBP (`webp`), an `ftypheic` box (`heif`), an `ftypavif` box (`avif`), a JPEG XL codestream (`jxl`), a PSD (`psd`); 32 random bytes throw `UnsupportedFormatException`; `Detect` returns null for all of them; fails today because the operations do not exist.
 - `CodecRegistryOperationTests.cs::ACodecsOwnException_ReachesTheCallerWrapped` (unit, A21, theory over `Sniff`, `Identify`, `Decode`, `Encode` throwing `InvalidOperationException`, `IndexOutOfRangeException`, `NullReferenceException`): the caller receives `CodecFaultException` with `FormatId == "fake"`, a message naming `fake` and the original as `InnerException`; for `OperationCanceledException`, `MalformedFileException`, `IOException` and `OutOfMemoryException` the original type passes through unwrapped; fails today (no operations).
-- `CodecRegistryOperationTests.cs::RegistryChecks_BeforeCallingACodec` (unit): a recording codec is not called when the source `Length` exceeds `MaxInputBytes` (→ `ImageLimitExceededException`), when `Frame` is 1 on a codec without `MultiFrameDecode` (→ `ArgumentException`), when `Frame` is −1 (→ `ArgumentOutOfRangeException`), when no codec encodes the id (→ `CodecUnavailableException` naming the id), and a second frame to a codec without `MultiFrameEncode` throws `ArgumentException` before that frame reaches the codec; fails today (no operations).
+- `CodecRegistryOperationTests.cs::RegistryChecks_BeforeCallingACodec` (unit): a recording codec's `Decode` and `Encode` are not called (its `Identify` may be, in the region case) when the source `Length` exceeds `MaxInputBytes` (→ `ImageLimitExceededException`), when `Frame` is 1 on a codec without `MultiFrameDecode` (→ `ArgumentException`), when `Frame` is −1 (→ `ArgumentOutOfRangeException`), when `Frame` is at or over `Limits.MaxFrames` (→ `ImageLimitExceededException`), when a `DecodeRegion` rectangle lies outside the size the codec's `Identify` reports (→ `ArgumentOutOfRangeException`, unwrapped, and the codec's `Decode` not called), when no codec encodes the id (→ `CodecUnavailableException` naming the id), and a second frame to a codec without `MultiFrameEncode` throws `ArgumentException` (exactly that type, not `CodecFaultException`) before that frame reaches the codec; fails today (no operations).
 - `CodecRegistryOperationTests.cs::DecodeToBuffer_ConvertsToTheTarget` (unit): a 16-bit RGB PNG with `target: Bgra8` yields a `Bgra8` buffer equal to the codec's rows converted by `PixelConverter`; with no target the native `Rgb16`; the buffer carries the ICC profile and orientation; fails today (no operation).
 
 - [ ] **Step 2: Run test to verify it fails**
@@ -776,9 +782,9 @@ Expected: CS1061 `Identify`.
 
 - [ ] **Step 3: Implement**
 
-1. One private resolve step for decode-side calls: `MaxInputBytes` check, `Detect(source, hint)`; null → `KnownSignatures.Match(header)` → `CodecUnavailableException($"No codec decodes {id} in this registry.")` or `UnsupportedFormatException`; then `Find(id, Decode)` and the frame checks.
-2. One private wrapper `Invoke(codec, Func<T>)` used for every codec call (including `Sniff` inside `Detect`): `catch (Exception ex) when (ex is not (OperationCanceledException or FileFormatException or IOException or OutOfMemoryException)) => throw new CodecFaultException(codec.Format.Id, ex)`.
-3. `DecodeToBuffer`: `BufferSink`, wrapped in `ConvertingSink` when `target` is given; ICC and orientation copied from the header onto the buffer. `DecodeRegion` delegates to the codec's `DecodeRegion` inside the wrapper. `Encode`: `Find(id, Encode)`, frame-count guard as a wrapping enumerable, `Invoke`.
+1. One private resolve step for decode-side calls: `MaxInputBytes` check; read `min(source.Length, max(max SniffLength, KnownSignatures.Length))` bytes once and use that one header for both the sniff pass (`Detect`'s logic over a header it is handed) and the table, so a 12-byte `ftyp` brand or JXL box is seen even when no codec sniffs more than 8 bytes; no match → `KnownSignatures.Match(header)` → `CodecUnavailableException($"No codec decodes {id} in this registry.")` or `UnsupportedFormatException`; then `Find(id, Decode)` and the frame checks (`Frame < 0` → `ArgumentOutOfRangeException`; `Frame >= Limits.MaxFrames` → `ImageLimitExceededException`; `Frame > 0` without `MultiFrameDecode` → `ArgumentException`).
+2. One private wrapper `Invoke(codec, Func<T>)` used for every codec call (including `Sniff` inside `Detect`): `catch (Exception ex) when (ex is not (OperationCanceledException or FileFormatException or IOException or OutOfMemoryException) && !ReferenceEquals(ex, guard?.Thrown)) => throw new CodecFaultException(codec.Format.Id, ex)`, where `guard` is the encode frame guard of step 3, which records the one `ArgumentException` instance it throws so that the registry's own refusal reaches the caller unwrapped.
+3. `DecodeToBuffer`: `BufferSink`, wrapped in `ConvertingSink` when `target` is given; ICC and orientation copied from the header onto the buffer. `DecodeRegion` first runs the codec's `Identify` inside the wrapper and validates the region against its width and height (empty → `ArgumentException`, outside → `ArgumentOutOfRangeException`, both thrown by the registry outside the wrapper), then delegates to the codec's `DecodeRegion` inside it. `Encode`: `Find(id, Encode)`, frame-count guard as a wrapping enumerable, `Invoke`.
 4. `KnownSignatures` table per Contracts (HEIF/AVIF by `ftyp` brand at offset 4: `heic`, `heix`, `hevc`, `mif1` → `heif`; `avif`, `avis` → `avif`; JPEG XL `FF 0A` or the 12-byte `JXL ` box).
 5. `CodecFaultException(string formatId, Exception inner)` with message `$"The '{formatId}' codec failed."`.
 
@@ -852,7 +858,7 @@ git commit -m "test(codecs): enforce the codec module boundary"
 
 - `CodecDocumentationTests.cs::EveryPublicMember_IsDocumented` (unit, A18): loads `Darkraise.xml` from beside the core assembly and asserts every public type, constructor, method, property, field and event under the three namespaces has a member element with a `<summary>` or `<inheritdoc>`; the failure lists the missing doc ids; passes or fails on the first run by what Tasks 1-15 wrote.
 - `CodecDocumentationTests.cs::ReadmeSample_IsTheRunnableMethod` (unit, A18): the README's first fenced block under `## Codecs` equals, line for line after trimming indentation, the lines between `// README:codecs` and `// README:end` in `ReadmeCodecsSample`; fails today because the section does not exist.
-- `CodecDocumentationTests.cs::ReadmeCodecsSample` (unit, A18): marked `// README:codecs`; decodes a `PngFixture` PNG with `CodecRegistry.CreateDefault().DecodeToBuffer(ByteSource.FromMemory(bytes))`, encodes it with `registry.Encode("png", [new EncodeFrame(buffer)], stream, new PngEncoderOptions())`, decodes the result and asserts equal pixels; fails today (no section to match).
+- `CodecDocumentationTests.cs::ReadmeCodecsSample` (unit, A18): marked `// README:codecs`; decodes a `PngFixture` PNG with `CodecRegistry.CreateDefault().DecodeToBuffer(ByteSource.FromMemory(bytes), target: PixelFormat.Rgba8)` (a format `PngCodec` encodes), encodes it with `registry.Encode("png", [new EncodeFrame(buffer)], stream, new PngEncoderOptions())`, decodes the result and asserts equal pixels; fails today (no section to match).
 
 - [ ] **Step 2: Run test to verify it fails**
 
@@ -923,12 +929,12 @@ git commit -m "refactor(epub): move epub to Darkraise.Documents"
 - Create: `src/Darkraise.Win32UI/Imaging/Codecs/WicTiffCodec.cs`
 - Create: `src/Darkraise.Win32UI/Imaging/Codecs/WicGifCodec.cs`
 - Create: `src/Darkraise.Win32UI/Imaging/Codecs/WicCodec.cs` (shared base), `src/Darkraise.Win32UI/Imaging/WindowsCodecs.cs` (`AddWindowsCodecs`)
-- Modify: `src/Darkraise.Win32UI/Imaging/Wic/WicDecoder.cs` (an `IPixelSink` entry), `src/Darkraise.Win32UI/Imaging/Wic/WicMetadataBlocks.cs` (IPTC read, EXIF normalised)
+- Modify: `src/Darkraise.Win32UI/Imaging/Wic/WicDecoder.cs` (an `IPixelSink` entry), `src/Darkraise.Win32UI/Imaging/Wic/WicMetadataBlocks.cs` (IPTC read; EXIF bytes unchanged here, normalised in the codecs)
 - Test: `tests/Darkraise.Win32UI.Tests/Imaging/Codecs/WicDecodeCodecTests.cs`
 
 **Interfaces:**
 - Consumes: Contracts › `IImageCodec`, `CodecRegistryBuilder`, `CodecPriority`, `RegionSink`.
-- Produces: `public sealed class WicJpegCodec`, `WicTiffCodec`, `WicGifCodec : IImageCodec` in `Darkraise.Win32UI.Imaging.Codecs` (ids `jpeg` `.jpg .jpeg` `image/jpeg`; `tiff` `.tif .tiff` `image/tiff`; `gif` `.gif` `image/gif`; Decode only here); `public static CodecRegistryBuilder AddWindowsCodecs(this CodecRegistryBuilder builder)` in `Darkraise.Win32UI.Imaging.WindowsCodecs`.
+- Produces: `public sealed class WicJpegCodec`, `WicTiffCodec`, `WicGifCodec : IImageCodec` in `Darkraise.Win32UI.Imaging.Codecs` (ids `jpeg` `.jpg .jpeg` `image/jpeg`; `tiff` `.tif .tiff` `image/tiff`; `gif` `.gif` `image/gif`; Decode only here); `public static CodecRegistryBuilder AddWindowsCodecs(this CodecRegistryBuilder builder)` in `Darkraise.Win32UI.Imaging.WindowsCodecs` (skips a WIC codec only when a same-id codec already covers all its capabilities).
 
 **Items:** 2
 **Depends on:** Task 15
@@ -940,7 +946,7 @@ git commit -m "refactor(epub): move epub to Darkraise.Documents"
 - `WicDecodeCodecTests.cs::Region_EqualsTheSameRectangleOfAFullDecode` (unit, A4 WIC, theory over JPEG, TIFF 8-bit, TIFF 16-bit, GIF 37×29 and an orientation-6 JPEG encoded with `WicEncoder.EncodeWithOrientation`; the six rectangles of Task 9): `DecodeRegion` equals the rectangle cut from a full `BufferSink` decode, in stored coordinates; the orientation-6 file reports `Orientation` 6 in `ImageInfo` and in the header; fails today (no codecs).
 - `WicDecodeCodecTests.cs::Identify_ReportsTheConvertedFormatAndBlocks` (unit): 8-bit sources report `Bgra8`/`BitsPerSample` 8, a 16-bit TIFF `Rgba16`/16, a CMYK JPEG `Bgra8`; a JPEG built in the test with an APP1 EXIF segment, an XMP packet and an APP13 IPTC record (`1C 02 78` caption) returns `Exif` starting with `49 49 2A 00` or `4D 4D 00 2A` (no `Exif\0\0`), the XMP packet bytes and the IIM bytes starting `1C 02 78`; a three-frame GIF reports `FrameCount` 3; fails today (no codecs).
 - `WicDecodeCodecTests.cs::OnlyFrameZero_Decodes` (unit): `Decode` with `Frame = 1` on the GIF codec directly throws `ArgumentOutOfRangeException`; through the registry `ArgumentException` (no `MultiFrameDecode`); fails today (no codecs).
-- `WicDecodeCodecTests.cs::WindowsCodecs_LoseToAPortableCodec` (unit, A10 Windows): a portable fake `jpeg` codec added at `CodecPriority.Default` wins `Detect`, `Find(…, Decode)` and `Find(…, Encode)` over the WIC one whether added before or after `AddWindowsCodecs()`; `AddWindowsCodecs()` on a builder already holding a `gif` codec adds no second `gif`; fails today (no extension).
+- `WicDecodeCodecTests.cs::WindowsCodecs_LoseToAPortableCodec` (unit, A10 Windows): a portable fake `jpeg` codec added at `CodecPriority.Default` wins `Detect` and `Find(…, Decode)` over the WIC one whether added before or after `AddWindowsCodecs()`; `AddWindowsCodecs()` on a builder already holding a Decode-capable fake `gif` codec adds no `WicGifCodec`, while in `CreateDefault().ToBuilder().AddWindowsCodecs().Build()` (whose `gif` codec only encodes) `Find("gif", Decode)` is the `WicGifCodec` and `Find("gif", Encode)` the portable `GifCodec`; fails today (no extension).
 
 - [ ] **Step 2: Run test to verify it fails**
 
@@ -949,14 +955,14 @@ Expected: CS1061 `AddWindowsCodecs`.
 
 - [ ] **Step 3: Implement**
 
-1. `WicDecoder` gains a decode into `IPixelSink` that reads the whole source into one array (allowed, §3.6), decodes frame 0 only, converts with WIC to `32bppBGRA` (`Bgra8`) or `64bppRGBA` (`Rgba16`, no R/B swap), and emits 256-row bands with a token check per band; `COMException` → `MalformedFileException` as today. `Identify` reads frame 0's size, depth, orientation, ICC, frame count and blocks without converting pixels, checking `DecodeLimits` first.
-2. EXIF at the boundary: strip a leading `Exif\0\0` from what `WicMetadataBlocks.Read` returns so the block starts at the byte-order mark (record which form WIC produced in the ledger). IPTC: read the IIM bytes (JPEG `/app13/irb/8bimiptc/iptc`, TIFF `/ifd/iptc`) through the reader's persist stream.
-3. `AddWindowsCodecs` adds each of the three at `CodecPriority.SystemFallback` unless the builder already holds a codec with that id. The old `WindowsImageCodecs` stays untouched for the editor until Task 29.
+1. `WicDecoder` gains a decode into `IPixelSink` that reads the whole source into one array (allowed, §3.6), decodes frame 0 only, converts with WIC to `32bppBGRA` (`Bgra8`) or `64bppRGBA` (`Rgba16`, no R/B swap), and emits 256-row bands with a token check per band; `COMException` → `MalformedFileException` as today. `Identify` reads frame 0's size, depth, orientation, ICC, frame count and blocks without converting pixels, checking `DecodeLimits` first (size through `CheckImage`, and a frame count over `MaxFrames` → `ImageLimitExceededException`).
+2. EXIF at the new codecs' boundary only: the WIC codecs' `Identify`/`Decode` strip a leading `Exif\0\0` from what `WicMetadataBlocks.Read` returns so the block starts at the byte-order mark (record which form WIC produced in the ledger); `WicMetadataBlocks.Read` itself is unchanged, because the old open and export paths keep using its output as stored until Tasks 23-24. IPTC: read the IIM bytes (JPEG `/app13/irb/8bimiptc/iptc`, TIFF `/ifd/iptc`) through the reader's persist stream.
+3. `AddWindowsCodecs` adds each of the three at `CodecPriority.SystemFallback` unless the builder already holds a codec with that id whose `Capabilities` include every capability of the WIC codec ("already present", §3.6); a same-id codec covering less, such as the encode-only portable `GifCodec`, does not suppress it, and resolution priority decides between them. The old `WindowsImageCodecs` stays untouched for the editor until Task 29.
 
 - [ ] **Step 4: Run test to verify it passes**
 
 Run: Task check.
-Expected: PASS on the Windows job.
+Expected: PASS on the Windows job, with `MetadataPreserveTests` and `DfpMetadataRoundTripTests` (old seam, still live) unchanged.
 
 - [ ] **Step 5: Commit**
 
@@ -986,6 +992,7 @@ git commit -m "feat(win32ui): add WIC decode codecs"
 - `WicEncodeCodecTests.cs::Tiff_RoundTripsBitExactly` (unit, `Bgra8` and `Bgra16`, each compression): decode with `WicTiffCodec` and convert back; bytes equal; fails today because the codec has no `Encode`.
 - `WicEncodeCodecTests.cs::Jpeg_EncodesWithQualityAndSubsampling` (unit): quality 95 output is larger than quality 20 output, a `Y444` encode decodes within today's `ExportServiceJpegTests` tolerance of the source, alpha is dropped; an `Rgba8` frame throws `ArgumentException` naming `Bgra8`; fails today (no encode).
 - `WicEncodeCodecTests.cs::Metadata_IsWrittenAndOrientationReplaced` (unit, JPEG and TIFF): `Metadata` holding an EXIF block with tag 0x0112 = 6, an XMP packet and an IIM block, with the frame's `Orientation` 1, decodes back through Task 19's `Identify` to the same XMP and IIM bytes and an EXIF block whose 0x0112 is 1; `MetadataSupport` is `Exif | Xmp | Iptc`; fails today (no encode).
+- `WicEncodeCodecTests.cs::WindowsEncoders_LoseToAPortableCodec` (unit, A10 Windows encode): a portable fake `jpeg` codec with Encode added at `CodecPriority.Default` wins `Find("jpeg", Encode)` over `WicJpegCodec` whether added before or after `AddWindowsCodecs()`, and with no fake `Find("jpeg", Encode)` is the WIC codec; fails today (WIC codecs do not encode).
 - `WicEncodeCodecTests.cs::StoreQuery_ReportsHeifAvifAndJxl` (unit): `WindowsCodecStore.Query()` returns ids `heic`, `avif`, `jxl` with today's product ids `9NMZLZ57R3T7`, `9MVZQVXJBQ9V`, `""` and `jxl` never installed; fails today (no type).
 
 - [ ] **Step 2: Run test to verify it fails**
@@ -1096,9 +1103,9 @@ git commit -m "test(codecs): add the WebP fixture codec"
 ### Task 23: Open and place through the registry
 
 **Files:**
-- Modify: `src/Darkraise/Imaging/EngineOptions.cs` (`Codecs` becomes `CodecRegistry?`), `src/Darkraise/Imaging/EngineRuntime.cs` (`public CodecRegistry Codecs`; `CodecPlugins` and its validation removed), `src/Darkraise.Win32UI/Imaging/WindowsImaging.cs`, `src/Darkraise/Imaging/Documents/DocumentManager.cs`, `src/Darkraise/Imaging/Formats/DocumentManager.Open.cs`, `src/Darkraise/Imaging/Formats/PlacedSourceLoader.cs`, `src/Darkraise/Imaging/Documents/DormantSlots.cs` (`DocumentMetadata.IptcBlock`)
+- Modify: `src/Darkraise/Imaging/EngineOptions.cs` (`Codecs` becomes `CodecRegistry?`), `src/Darkraise/Imaging/EngineRuntime.cs` (`public CodecRegistry Codecs`; `CodecPlugins` and its validation removed), `src/Darkraise.Win32UI/Imaging/WindowsImaging.cs`, `src/Darkraise/Imaging/Documents/DocumentManager.cs`, `src/Darkraise/Imaging/Formats/DocumentManager.Open.cs`, `src/Darkraise/Imaging/Formats/PlacedSourceLoader.cs`, `src/Darkraise/Imaging/Documents/DormantSlots.cs` (`DocumentMetadata.IptcBlock`), `src/Darkraise/Imaging/Formats/Dfp/DfpReader.cs` (`ReadMetadataBlocks`: an `exif.bin` starting `Exif\0\0` loses those six bytes, because from this task the open path stores the bare form)
 - Modify (tests): `OpenAsyncTests`, `PlacedSourceLoaderTests`, `WebPOpenTests`, `DocumentMetadataTests`, `SystemCodecOpenTests`, `MetadataPreserveTests` (carrier assertions only), `BuiltInCodecOpenTests`, `tests/Darkraise.Imaging.Testing/TestEngines.cs`; delete `PluginProbeTests.cs` and `EngineRuntimeCodecValidationTests.cs` (old-seam tests, replaced by Tasks 14-15 and this task)
-- Test: `tests/Darkraise.Win32UI.Tests/Imaging/Codecs/RegistryOpenTests.cs`, `tests/Darkraise.Tests/Imaging/Formats/RegistryOpenPortableTests.cs`
+- Test: `tests/Darkraise.Win32UI.Tests/Imaging/Codecs/RegistryOpenTests.cs`, `tests/Darkraise.Tests/Imaging/Formats/RegistryOpenPortableTests.cs`, `tests/Darkraise.Tests/Imaging/Formats/DfpExifFormTests.cs`
 
 **Interfaces:**
 - Consumes: Tasks 15, 19, 21, 22; Contracts › Editor bridge.
@@ -1113,6 +1120,7 @@ git commit -m "test(codecs): add the WebP fixture codec"
 - `RegistryOpenTests.cs::Open_EveryRegistryFormat` (integration, A14 open part, Windows): `OpenAsync` of PNG, BMP, WIC JPEG, TIFF 8/16-bit, GIF and a CMYK JPEG on an engine built with `UseWindowsImaging()` gives one-raster documents whose pixels equal the same file decoded by the registry and converted to the document's depth, and whose `ExifBlock`, `XmpBlock` and `IptcBlock` equal the codec's `ImageInfo`; a three-frame GIF carries the `FirstFrameOnly` warning; fails today because `IptcBlock` does not exist.
 - `RegistryOpenPortableTests.cs::Open_AHostCodecsFormat` (integration, A14 host part): an engine with `Codecs = CreateDefault().ToBuilder().Add(new FixtureWebPCodec()).Build()` opens and places a `FixtureWebP` file with its pixels; fails today (`Codecs` is a plug-in list).
 - `RegistryOpenPortableTests.cs::RawAndRenamedTiff_AreRoutedBeforeTheRegistry` (integration, A19): CR2-, NEF- and DNG-shaped fixtures (`RawTestCorpus`/`RawCameraFixture`) throw `NeedsDevelopException` from `OpenAsync` and from `PlacedSourceLoader.LoadAsync`; a TIFF with no Make tag renamed `.nef` throws `CodecUnavailableException` whose message contains `tiff` on an engine with no Windows codecs (and opens flat in `RegistryOpenTests` on Windows); fails today (old probe).
+- `DfpExifFormTests.cs::ExifBin_IsReadInEitherForm` (unit, spec §3.4 metadata blocks): two `.dfp` files written by `DfpWriter` with an `ExifBlock` of `45 78 69 66 00 00 49 49 2A 00 …` (prefixed, today's possible form) and of `49 49 2A 00 …` (bare) both reopen with an `ExifBlock` equal to the bare bytes; fails today because `DfpReader` returns `exif.bin` as stored.
 - `OpenAsyncTests` (existing, A14): the over-limit declared-size case now expects `ImageLimitExceededException` (the exempt assertion); every other assertion unchanged.
 
 - [ ] **Step 2: Run test to verify it fails**
@@ -1124,7 +1132,8 @@ Expected: CS0117 `IptcBlock`.
 
 1. Engine wiring per Produces; `TestEngines.Create` sets `Codecs` with the Windows codecs where it set `SystemCodecs` (keep `SystemCodecs` set too until Task 29).
 2. Open and place: read the header once through `ByteSource.FromFile(path)`; `DocumentFormatSniffer.Sniff` → `Dfp`/`Psd` take their paths, `CameraRaw` throws `NeedsDevelopException`; everything else goes to `runtime.Codecs.Decode(source, new DecodeRequest { Limits = DecodeLimits.Default with { MaxWidth = DocumentLimits.MaxAxisPixels, MaxHeight = DocumentLimits.MaxAxisPixels, MaxPixels = DocumentLimits.MaxTotalPixels } }, tileSink.AsCodecSink(), Path.GetExtension(path).ToLowerInvariant(), ct)`. `ImageInfo` supplies the ICC profile, frame count and the three blocks; `DocumentMetadata.MetadataBlocks` is no longer filled. `ProbeForDecodeAsync`/`ProbeResult` leave the open and place paths; the PSD tier ladder keeps its behaviour.
-3. Update the regression-net tests by type names and construction only; `MetadataPreserveTests`' assertions on the WIC carrier's opaque bytes are the A14-exempt ones — replace them with assertions on `ExifBlock`/`XmpBlock`/`IptcBlock`.
+3. `DfpReader.ReadMetadataBlocks` strips a leading `Exif\0\0` from `exif.bin`, so a `.dfp` saved before this change reopens with the same bare block a fresh open now gives; `DfpWriter` keeps writing the block as given. `DfpMetadataRoundTripTests` compares the opened block with the reopened one, both bare from here on.
+4. Update the regression-net tests by type names and construction only; `MetadataPreserveTests`' assertions on the WIC carrier's opaque bytes are the A14-exempt ones — replace them with assertions on `ExifBlock`/`XmpBlock`/`IptcBlock`.
 
 - [ ] **Step 4: Run test to verify it passes**
 
@@ -1308,7 +1317,7 @@ git commit -m "refactor(png): move direct png callers to the codec"
 **Files:**
 - Delete: `src/Darkraise/Imaging/Formats/Png/PngDecoder.cs`, `PngEncoder.cs`, `PngRowConverter.cs`; `tests/Darkraise.Tests/Imaging/Codecs/SliceTimingTests.cs`; `tests/Darkraise.Tests/Imaging/Formats/Png/PngRowConverterTests.cs`
 - Move: `tests/Darkraise.Tests/Imaging/Formats/Png/PngDecoderTests.cs`, `PngEncoderTests.cs`, `PngChunkReaderTests.cs`, `PngFiltersTests.cs`, `PngTimingCollection.cs` → `tests/Darkraise.Tests/Imaging/Codecs/Png/`
-- Modify (tests): every remaining `PngDecoder.`/`PngEncoder.` user (`rg -l "PngDecoder\.|Formats\.Png\.PngEncoder|PngEncoder\.Encode" tests` excluding Win32UI's own `Darkraise.Win32UI.Graphics.PngEncoder`), `PngCodecDecodeTests.Decode_ConvertedToBgra_EqualsTheCurrentDecoder` (oracle)
+- Modify (tests): `PngDecoderTests.Expected` from `private static` to `internal static` (the oracle `PngCodecDecodeTests` calls), every remaining `PngDecoder.`/`PngEncoder.` user (`rg -l "PngDecoder\.|Formats\.Png\.PngEncoder|PngEncoder\.Encode" tests` excluding Win32UI's own `Darkraise.Win32UI.Graphics.PngEncoder`), `PngCodecDecodeTests.Decode_ConvertedToBgra_EqualsTheCurrentDecoder` (oracle)
 
 **Interfaces:**
 - Consumes: Contracts › `PngCodec`, `CodecBuffers`, `MemoryPixelSink`.
@@ -1356,9 +1365,9 @@ git commit -m "refactor(png): remove the old png decoder"
 **Depends on:** Task 28
 **Evaluation:** files 2 - spec 2 - coupling 1 - risk 1 = 6
 
-- [ ] **Step 1: No new test, because Task 30's `OldSeamAbsenceTests` asserts the deletions and the regression net already covers behaviour**
+- [ ] **Step 1: No new test, because the absence test Task 30 adds next pins the deletions and the regression net already covers behaviour**
 
-Every deleted type is listed in A13's absence test (Task 30); the open, place, export and WIC behaviour they served is pinned by Tasks 19-26's tests.
+Every type deleted here is one of A13's names, which the next task's `OldSeamAbsenceTests` asserts absent; the open, place, export and WIC behaviour they served is pinned by Tasks 19-26's tests, which this task must keep green.
 
 - [ ] **Step 2: Run test to verify it fails**
 
@@ -1398,7 +1407,7 @@ git commit -m "refactor(formats): delete the old decode seam"
 
 - [ ] **Step 1: Write the failing test**
 
-- `OldSeamAbsenceTests.cs::TheOldSeam_IsGone` (unit, A13): `typeof(ImagingException).Assembly.GetType(name)` is null for each of the 16 full type names A13 lists (`Darkraise.Imaging.Formats.IImageCodecPlugin` … `Darkraise.Imaging.Formats.WebP.IWebPEncoder`), `typeof(DocumentMetadata).GetProperty("MetadataBlocks")` is null, and no type's namespace starts with `Darkraise.Text.Epub`; fails today because `GifAnimationWriter`, `GifLoop` and `IWebPEncoder` still exist.
+- `OldSeamAbsenceTests.cs::TheOldSeam_IsGone` (unit, A13): `typeof(ImagingException).Assembly.GetType(name)` is null for each of the 16 full type names A13 lists (`Darkraise.Imaging.Formats.IImageCodecPlugin` … `Darkraise.Imaging.Formats.WebP.IWebPEncoder`), and `typeof(DocumentMetadata).GetProperty("MetadataBlocks")` is null (the Epub half of A13 is Task 18's `NoTypeRemainsUnderTextEpub`); fails today because `GifAnimationWriter`, `GifLoop` and `IWebPEncoder` still exist.
 - `GifCodecTests` (extended): each moved `GifAnimationWriterTests` case asserts the same read-back through `GifCodec`.
 
 - [ ] **Step 2: Run test to verify it fails**
