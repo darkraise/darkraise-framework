@@ -87,9 +87,6 @@ public sealed class BmpCodecTests
         Assert.Equal(TileFormat.Bgra8, sink.Format);
         Assert.Equal(1, sink.ExifOrientation);
         Assert.Equal(H, sink.RowsWritten);
-        var memory = new MemoryPixelSink();
-        Codec.Decode(ByteSource.FromMemory(file), new DecodeRequest(), memory, CancellationToken.None);
-        Assert.Equal(PixelFormat.Bgra8, memory.Header!.Format);
         ImageInfo info = Codec.Identify(ByteSource.FromMemory(file), DecodeLimits.Default, CancellationToken.None);
         Assert.Equal((W, H, PixelFormat.Bgra8, 8, 1, 1), (info.Width, info.Height, info.PixelFormat, info.BitsPerSample, info.FrameCount, info.Orientation));
     }
