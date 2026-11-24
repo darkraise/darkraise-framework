@@ -32,7 +32,7 @@ public sealed class ExportEstimateLatencyBenchRow : BenchRow
         try
         {
             var settings = new ExportSettings(
-                FileFormat.Png,
+                "png",
                 new PngOptions(PixelDepthOption.Bpc8, Alpha: true),
                 Resize: null,
                 Metadata: MetadataPolicy.StripAll,

@@ -153,7 +153,7 @@ public sealed class FlattenToRgba8Tests
                 revision,
                 path,
                 new ExportSettings(
-                    FileFormat.Png,
+                    "png",
                     new PngOptions(PixelDepthOption.Bpc8, Alpha: true),
                     Resize: null,
                     MetadataPolicy.StripAll,

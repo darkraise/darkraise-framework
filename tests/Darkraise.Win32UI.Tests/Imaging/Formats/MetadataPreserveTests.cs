@@ -84,13 +84,13 @@ public sealed class MetadataPreserveTests
         }
     }
 
-    private static ExportSettings Settings(FileFormat format, MetadataPolicy policy) =>
+    private static ExportSettings Settings(string format, MetadataPolicy policy) =>
         new(
             format,
             format switch
             {
-                FileFormat.Jpeg => new JpegOptions(90, ChromaSubsampling.Y444),
-                FileFormat.Tiff => new TiffOptions(TiffCompression.Zip, PixelDepthOption.Bpc8),
+                "jpeg" => new JpegOptions(90, ChromaSubsampling.Y444),
+                "tiff" => new TiffOptions(TiffCompression.Zip, PixelDepthOption.Bpc8),
                 _ => new PngOptions(PixelDepthOption.Bpc8, Alpha: true),
             },
             null,
@@ -158,7 +158,7 @@ public sealed class MetadataPreserveTests
         var service = new ExportService(TestEngines.Registry, engine.Color, TestEngines.Text);
         try
         {
-            await service.ExportAsync(result.Document.CurrentRevision, destination, Settings(FileFormat.Jpeg, policy), null, Ct);
+            await service.ExportAsync(result.Document.CurrentRevision, destination, Settings("jpeg", policy), null, Ct);
 
             // Orientation is normalised either way; the MARKER is what says whether the block came.
             Assert.Equal(1, await OrientationOf(destination, engine.Store));
@@ -171,9 +171,9 @@ public sealed class MetadataPreserveTests
     }
 
     [Theory]
-    [InlineData(FileFormat.Jpeg, "jpg")]
-    [InlineData(FileFormat.Tiff, "tif")]
-    public async Task Export_Preserve_StampsOrientationUpright_BecauseThePixelsAlreadyAre(FileFormat format, string extension)
+    [InlineData("jpeg", "jpg")]
+    [InlineData("tiff", "tif")]
+    public async Task Export_Preserve_StampsOrientationUpright_BecauseThePixelsAlreadyAre(string format, string extension)
     {
         // The decoder BAKES the source's orientation into the pixels at ingest, so the surface is
         // always upright and DocumentMetadata.ExifOrientation records what was applied, not what to
@@ -242,7 +242,7 @@ public sealed class MetadataPreserveTests
             await service.ExportAsync(
                 result.Document.CurrentRevision,
                 destination,
-                Settings(FileFormat.Jpeg, MetadataPolicy.Preserve),
+                Settings("jpeg", MetadataPolicy.Preserve),
                 null,
                 Ct
             );
@@ -273,7 +273,7 @@ public sealed class MetadataPreserveTests
             await service.ExportAsync(
                 result.Document.CurrentRevision,
                 destination,
-                Settings(FileFormat.Tiff, MetadataPolicy.Preserve),
+                Settings("tiff", MetadataPolicy.Preserve),
                 null,
                 Ct
             );
@@ -303,7 +303,7 @@ public sealed class MetadataPreserveTests
             var export = await service.ExportAsync(
                 result.Document.CurrentRevision,
                 destination,
-                Settings(FileFormat.Png, MetadataPolicy.Preserve),
+                Settings("png", MetadataPolicy.Preserve),
                 null,
                 Ct
             );
@@ -345,7 +345,7 @@ public sealed class MetadataPreserveTests
             var export = await service.ExportAsync(
                 result.Document.CurrentRevision,
                 destination,
-                Settings(FileFormat.Png, MetadataPolicy.Preserve),
+                Settings("png", MetadataPolicy.Preserve),
                 null,
                 Ct
             );
@@ -376,7 +376,7 @@ public sealed class MetadataPreserveTests
             var export = await service.ExportAsync(
                 result.Document.CurrentRevision,
                 destination,
-                Settings(FileFormat.Png, MetadataPolicy.StripAll),
+                Settings("png", MetadataPolicy.StripAll),
                 null,
                 Ct
             );
@@ -408,7 +408,7 @@ public sealed class MetadataPreserveTests
             await service.ExportAsync(
                 revision,
                 low,
-                Settings(FileFormat.Jpeg, MetadataPolicy.Preserve) with
+                Settings("jpeg", MetadataPolicy.Preserve) with
                 {
                     Options = new JpegOptions(5, ChromaSubsampling.Y420),
                 },
@@ -418,7 +418,7 @@ public sealed class MetadataPreserveTests
             await service.ExportAsync(
                 revision,
                 high,
-                Settings(FileFormat.Jpeg, MetadataPolicy.Preserve) with
+                Settings("jpeg", MetadataPolicy.Preserve) with
                 {
                     Options = new JpegOptions(98, ChromaSubsampling.Y444),
                 },

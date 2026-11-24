@@ -64,9 +64,9 @@ public sealed class ExportAsViewModelTests
 
         var settings = vm.BuildSettings();
 
-        // ExportService.Encode dispatches on Options' runtime type, never on Format
-        // (Formats/Export/ExportService.cs:144-155), so asserting Format alone proves nothing.
-        Assert.Equal(format, settings.Format);
+        // ExportService encodes with Format's codec id but takes the encoder options from Options' runtime type,
+        // so asserting Format alone proves nothing.
+        Assert.Equal(format.ToString().ToLowerInvariant(), settings.Format);
         Assert.IsType(options, settings.Options);
     }
 
@@ -157,7 +157,7 @@ public sealed class ExportAsViewModelTests
 
         var settings = vm.BuildSettings();
 
-        Assert.Equal(FileFormat.Png, settings.Format);
+        Assert.Equal("png", settings.Format);
         Assert.Null(settings.Resize);
         Assert.Equal(MetadataPolicy.Preserve, settings.Metadata);
         Assert.Equal(ExportColorMode.ConvertToSRgb, settings.ColorMode);
@@ -463,7 +463,7 @@ public sealed class ExportAsViewModelTests
 
         var (path, settings) = Assert.Single(port.Exports);
         Assert.Equal(@"C:\out.tif", path);
-        Assert.Equal(FileFormat.Tiff, settings.Format);
+        Assert.Equal("tiff", settings.Format);
         Assert.IsType<TiffOptions>(settings.Options);
         Assert.Equal(MetadataPolicy.StripAll, settings.Metadata);
         Assert.Equal("", vm.Message);

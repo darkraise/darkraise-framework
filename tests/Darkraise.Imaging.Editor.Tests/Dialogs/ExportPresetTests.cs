@@ -26,7 +26,7 @@ public sealed class ExportPresetTests
         new(
             name,
             new ExportSettings(
-                FileFormat.Jpeg,
+                "jpeg",
                 new JpegOptions(77, ChromaSubsampling.Y444),
                 new ResizeOnExport(ResizeAxis.LongEdge, 1500, ResampleFilter.Bicubic),
                 MetadataPolicy.StripAll,
@@ -69,7 +69,7 @@ public sealed class ExportPresetTests
             new ExportPreset(
                 "No resize",
                 new ExportSettings(
-                    FileFormat.Png,
+                    "png",
                     new PngOptions(PixelDepthOption.Bpc8, Alpha: true),
                     Resize: null,
                     MetadataPolicy.Preserve,
@@ -96,7 +96,7 @@ public sealed class ExportPresetTests
             new ExportPreset(
                 "Flat PNG",
                 new ExportSettings(
-                    FileFormat.Png,
+                    "png",
                     new PngOptions(PixelDepthOption.Bpc16, Alpha: false),
                     Resize: null,
                     MetadataPolicy.Preserve,
@@ -153,11 +153,11 @@ public sealed class ExportPresetTests
 
             var stored = Assert.Single(vm.Presets);
             Assert.Equal("Web", stored.Name);
-            Assert.Equal(FileFormat.Png, stored.Settings.Format);
+            Assert.Equal("png", stored.Settings.Format);
 
             var reloaded = new ExportPresetStore(path).Load();
             var reloadedStored = Assert.Single(reloaded);
-            Assert.Equal(FileFormat.Png, reloadedStored.Settings.Format);
+            Assert.Equal("png", reloadedStored.Settings.Format);
         }
         finally
         {
@@ -253,7 +253,7 @@ public sealed class ExportPresetTests
         var preset = new ExportPreset(
             "Looping",
             new ExportSettings(
-                FileFormat.Gif,
+                "gif",
                 new GifOptions(true),
                 Resize: null,
                 MetadataPolicy.StripAll,
@@ -300,7 +300,7 @@ public sealed class ExportPresetTests
         var preset = new ExportPreset(
             "Web",
             new ExportSettings(
-                FileFormat.WebP,
+                "webp",
                 new WebPOptions(true, 55),
                 Resize: null,
                 MetadataPolicy.StripAll,

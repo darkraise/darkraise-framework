@@ -15,7 +15,7 @@ public sealed class ExportServiceGifWebPTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static ExportSettings Settings(FileFormat format, FormatOptions options) =>
+    private static ExportSettings Settings(string format, FormatOptions options) =>
         new(format, options, Resize: null, MetadataPolicy.StripAll, ExportColorMode.KeepWorkingProfile);
 
     private static string TempPath(string extension) =>
@@ -57,7 +57,7 @@ public sealed class ExportServiceGifWebPTests
             engine,
             BackgroundFill.White,
             new SizeI(8, 6),
-            Settings(FileFormat.Gif, new GifOptions(Dither: false)),
+            Settings("gif", new GifOptions(Dither: false)),
             ".gif"
         );
         try
@@ -84,7 +84,7 @@ public sealed class ExportServiceGifWebPTests
             engine,
             BackgroundFill.Transparent,
             new SizeI(5, 5),
-            Settings(FileFormat.Gif, new GifOptions(true)),
+            Settings("gif", new GifOptions(true)),
             ".gif"
         );
         try
@@ -112,7 +112,7 @@ public sealed class ExportServiceGifWebPTests
             Ct
         );
         using var pin = document.PinForComposite();
-        var settings = Settings(FileFormat.Gif, new GifOptions(false));
+        var settings = Settings("gif", new GifOptions(false));
         string path = TempPath(".gif");
         try
         {
@@ -136,7 +136,7 @@ public sealed class ExportServiceGifWebPTests
             engine,
             BackgroundFill.White,
             new SizeI(8, 6),
-            Settings(FileFormat.WebP, new WebPOptions(Lossless: false, Quality: 73)),
+            Settings("webp", new WebPOptions(Lossless: false, Quality: 73)),
             ".webp"
         );
         try
@@ -169,7 +169,7 @@ public sealed class ExportServiceGifWebPTests
         string path = TempPath(".webp");
 
         var ex = await Assert.ThrowsAsync<CodecUnavailableException>(() =>
-            engine.Export.ExportAsync(pin.Revision, path, Settings(FileFormat.WebP, new WebPOptions(true, 90)), null, Ct)
+            engine.Export.ExportAsync(pin.Revision, path, Settings("webp", new WebPOptions(true, 90)), null, Ct)
         );
 
         Assert.Equal("WebP export needs a codec that encodes webp (EngineOptions.Codecs).", ex.Message);
@@ -195,7 +195,7 @@ public sealed class ExportServiceGifWebPTests
             engine.Export.ExportAsync(
                 pin.Revision,
                 TempPath(".webp"),
-                Settings(FileFormat.WebP, new WebPOptions(true, 90)),
+                Settings("webp", new WebPOptions(true, 90)),
                 null,
                 Ct
             )

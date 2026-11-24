@@ -36,7 +36,7 @@ public sealed class AnimExportFormatRowsAcceptanceTests
         await document.Surface.Export.ExportAsync(
             png,
             new ExportSettings(
-                FileFormat.Png,
+                "png",
                 new PngOptions(PixelDepthOption.Bpc8, Alpha: true),
                 Resize: null,
                 MetadataPolicy.StripAll,
@@ -60,7 +60,7 @@ public sealed class AnimExportFormatRowsAcceptanceTests
         await document.Surface.Export.ExportAsync(
             jpg,
             new ExportSettings(
-                FileFormat.Jpeg,
+                "jpeg",
                 new JpegOptions(90, ChromaSubsampling.Y420),
                 Resize: null,
                 MetadataPolicy.StripAll,
@@ -75,7 +75,7 @@ public sealed class AnimExportFormatRowsAcceptanceTests
         await document.Surface.Export.ExportAsync(
             tif,
             new ExportSettings(
-                FileFormat.Tiff,
+                "tiff",
                 new TiffOptions(TiffCompression.None, PixelDepthOption.Bpc8),
                 Resize: null,
                 MetadataPolicy.StripAll,
@@ -97,7 +97,7 @@ public sealed class AnimExportFormatRowsAcceptanceTests
             document.Surface.Export.ExportAsync(
                 webp,
                 new ExportSettings(
-                    FileFormat.WebP,
+                    "webp",
                     new WebPOptions(Lossless: true, Quality: 90),
                     Resize: null,
                     MetadataPolicy.StripAll,
@@ -115,7 +115,7 @@ public sealed class AnimExportFormatRowsAcceptanceTests
         await document.Surface.Export.ExportAsync(
             gifPath,
             new ExportSettings(
-                FileFormat.Gif,
+                "gif",
                 new GifOptions(Dither: false),
                 Resize: null,
                 MetadataPolicy.StripAll,

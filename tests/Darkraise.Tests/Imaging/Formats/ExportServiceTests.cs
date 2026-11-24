@@ -28,7 +28,7 @@ public sealed class ExportServiceTests
         try
         {
             var settings = new ExportSettings(
-                FileFormat.Png,
+                "png",
                 new PngOptions(PixelDepthOption.Bpc8, Alpha: true),
                 new ResizeOnExport(ResizeAxis.LongEdge, 400, ResampleFilter.Lanczos3),
                 MetadataPolicy.Preserve,
@@ -64,7 +64,7 @@ public sealed class ExportServiceTests
         try
         {
             var settings = new ExportSettings(
-                FileFormat.Png,
+                "png",
                 new PngOptions(depth, Alpha: true),
                 Resize: null,
                 MetadataPolicy.StripAll,
@@ -99,7 +99,7 @@ public sealed class ExportServiceTests
         var (_, revision) = TestDocs.TwoLayerRgb8(px: 256);
         var svc = new ExportService(TestEngines.Registry, new ColorEngine(), TestEngines.Text);
         var settings = new ExportSettings(
-            FileFormat.Png,
+            "png",
             new PngOptions(PixelDepthOption.Bpc8, true),
             Resize: null,
             MetadataPolicy.StripAll,
@@ -127,7 +127,7 @@ public sealed class ExportServiceTests
         {
             var svc = new ExportService(TestEngines.Registry, new ColorEngine(), TestEngines.Text);
             var settings = new ExportSettings(
-                FileFormat.Png,
+                "png",
                 new PngOptions(PixelDepthOption.Bpc8, true),
                 Resize: null,
                 MetadataPolicy.StripAll,
@@ -160,7 +160,7 @@ public sealed class ExportServiceTests
             Assert.Equal(revisionA.Id, revisionB.Id); // sanity: confirms the aliasing scenario is real
             var svc = new ExportService(TestEngines.Registry, new ColorEngine(), TestEngines.Text);
             var settings = new ExportSettings(
-                FileFormat.Png,
+                "png",
                 new PngOptions(PixelDepthOption.Bpc8, true),
                 Resize: null,
                 MetadataPolicy.StripAll,
@@ -189,7 +189,7 @@ public sealed class ExportServiceTests
         try
         {
             var settings = new ExportSettings(
-                FileFormat.Png,
+                "png",
                 new PngOptions(PixelDepthOption.Bpc8, true),
                 Resize: null,
                 MetadataPolicy.Preserve,
@@ -221,7 +221,7 @@ public sealed class ExportServiceTests
         try
         {
             var settings = new ExportSettings(
-                FileFormat.WebP,
+                "webp",
                 new WebPOptions(Lossless: false, Quality: 80),
                 Resize: null,
                 MetadataPolicy.StripAll,
@@ -243,7 +243,7 @@ public sealed class ExportServiceTests
     {
         var svc = new ExportService(TestEngines.Registry, new ColorEngine(), TestEngines.Text);
         var settings = new ExportSettings(
-            FileFormat.Png,
+            "png",
             new PngOptions(PixelDepthOption.Bpc8, true),
             Resize: null,
             MetadataPolicy.StripAll,

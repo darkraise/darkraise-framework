@@ -40,13 +40,13 @@ public sealed class RegistryExportTests
         byte[] pixels = encoder == "jpeg" ? SyntheticImage.Gradient(W, H) : SixColours();
         var (settings, extension) = encoder switch
         {
-            "png8" => (Settings(FileFormat.Png, new PngOptions(PixelDepthOption.Bpc8, Alpha: true)), ".png"),
-            "png16" => (Settings(FileFormat.Png, new PngOptions(PixelDepthOption.Bpc16, Alpha: true)), ".png"),
-            "gif" => (Settings(FileFormat.Gif, new GifOptions(Dither: false)), ".gif"),
-            "jpeg" => (Settings(FileFormat.Jpeg, new JpegOptions(90, ChromaSubsampling.Y444)), ".jpg"),
-            "tiff8" => (Settings(FileFormat.Tiff, new TiffOptions(TiffCompression.Lzw, PixelDepthOption.Bpc8)), ".tif"),
-            "tiff16" => (Settings(FileFormat.Tiff, new TiffOptions(TiffCompression.Lzw, PixelDepthOption.Bpc16)), ".tif"),
-            "webp" => (Settings(FileFormat.WebP, new WebPOptions(Lossless: true, Quality: 60)), ".webp"),
+            "png8" => (Settings("png", new PngOptions(PixelDepthOption.Bpc8, Alpha: true)), ".png"),
+            "png16" => (Settings("png", new PngOptions(PixelDepthOption.Bpc16, Alpha: true)), ".png"),
+            "gif" => (Settings("gif", new GifOptions(Dither: false)), ".gif"),
+            "jpeg" => (Settings("jpeg", new JpegOptions(90, ChromaSubsampling.Y444)), ".jpg"),
+            "tiff8" => (Settings("tiff", new TiffOptions(TiffCompression.Lzw, PixelDepthOption.Bpc8)), ".tif"),
+            "tiff16" => (Settings("tiff", new TiffOptions(TiffCompression.Lzw, PixelDepthOption.Bpc16)), ".tif"),
+            "webp" => (Settings("webp", new WebPOptions(Lossless: true, Quality: 60)), ".webp"),
             _ => throw new ArgumentOutOfRangeException(nameof(encoder), encoder, null),
         };
 
@@ -82,18 +82,18 @@ public sealed class RegistryExportTests
         }
     }
 
-    public static TheoryData<FileFormat, MetadataPolicy> MetadataCases() =>
+    public static TheoryData<string, MetadataPolicy> MetadataCases() =>
         new()
         {
-            { FileFormat.Jpeg, MetadataPolicy.Preserve },
-            { FileFormat.Tiff, MetadataPolicy.Preserve },
-            { FileFormat.Jpeg, MetadataPolicy.StripAll },
-            { FileFormat.Tiff, MetadataPolicy.StripAll },
+            { "jpeg", MetadataPolicy.Preserve },
+            { "tiff", MetadataPolicy.Preserve },
+            { "jpeg", MetadataPolicy.StripAll },
+            { "tiff", MetadataPolicy.StripAll },
         };
 
     [Theory]
     [MemberData(nameof(MetadataCases))]
-    public async Task JpegAndTiff_KeepExifXmpAndIptc(FileFormat target, MetadataPolicy policy)
+    public async Task JpegAndTiff_KeepExifXmpAndIptc(string target, MetadataPolicy policy)
     {
         await using var engine = NewEngine(new FixtureWebPCodec());
         byte[] file = WithOrientation6(WicDecodeCodecTests.WithBlocks(WicDecodeCodecTests.WicEncoded(Wic.ContainerFormatJpeg)));
@@ -104,13 +104,13 @@ public sealed class RegistryExportTests
         Assert.NotNull(before.Iptc);
 
         string source = await WriteTempAsync(".jpg", file);
-        string destination = TempPath(target == FileFormat.Jpeg ? ".jpg" : ".tif");
+        string destination = TempPath(target == "jpeg" ? ".jpg" : ".tif");
         try
         {
             var opened = await engine.Documents.OpenAsync(source, ct: Ct);
             File.Delete(source);
             FormatOptions options =
-                target == FileFormat.Jpeg
+                target == "jpeg"
                     ? new JpegOptions(90, ChromaSubsampling.Y444)
                     : new TiffOptions(TiffCompression.Lzw, PixelDepthOption.Bpc8);
             var result = await engine.Export.ExportAsync(
@@ -155,7 +155,7 @@ public sealed class RegistryExportTests
             }.UseWindowsImaging()
         );
 
-    private static ExportSettings Settings(FileFormat format, FormatOptions options) =>
+    private static ExportSettings Settings(string format, FormatOptions options) =>
         new(format, options, Resize: null, MetadataPolicy.StripAll, ExportColorMode.KeepWorkingProfile);
 
     private static string TempPath(string extension) => Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}{extension}");
