@@ -6,7 +6,7 @@
 
 | M | Name | Exit criteria | Register | State | Note |
 |---|---|---|---|---|---|
-| M0 | Discovery | brief, users, non-goals and requirement list approved | docs/dforge/registers/2026-11-24-m0-discovery.md | open | - |
+| M0 | Discovery | brief, users, non-goals and requirement list approved | docs/dforge/registers/2026-11-24-m0-discovery.md | closed | audit 2026-11-24 2f0c643: 7 MET, 0 deferred |
 | M1 | Foundations | architecture recorded; a pushed branch builds and tests on ghr; corpora, benchmark and fuzz harnesses run one sample target; primitives merged; gates.md declared; the NativeAOT test app passes on the four platforms | docs/dforge/registers/2026-11-24-m1-foundations.md | open | - |
 | M2 | Web formats and serving | JPEG, PNG/APNG, GIF, WebP and simple formats pass R5 and their R3 target runs; serving pipeline and metadata merged; darkcloud on v1.1.0 without ImageSharp or MetadataExtractor, suites green | docs/dforge/registers/2026-11-24-m2-web-formats-serving.md | open | - |
 | M3 | Fonts and vector | fonts, shaping, canvas and SVG merged with conformance evidence; engine text renders on Linux; darkcloud sketches and SVG thumbnails on v1.2.0 | docs/dforge/registers/2026-11-24-m3-fonts-vector.md | open | - |
