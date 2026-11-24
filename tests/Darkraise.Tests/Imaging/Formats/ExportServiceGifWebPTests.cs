@@ -208,7 +208,7 @@ public sealed class ExportServiceGifWebPTests
             {
                 WorkerThreads = 2,
                 Gpu = GpuMode.Off,
-                Codecs = [new FixtureCodecPlugin()],
+                Codecs = global::Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault().ToBuilder().Add(new FixtureWebPCodec()).Build(),
                 WebPEncoder = new FixtureWebPEncoder(),
             }
         );
@@ -217,7 +217,10 @@ public sealed class ExportServiceGifWebPTests
             {
                 WorkerThreads = 2,
                 Gpu = GpuMode.Off,
-                Codecs = [new FixtureCodecPlugin()],
+                Codecs = global::Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault()
+                    .ToBuilder()
+                    .Add(new FixtureWebPCodec { EncodeEnabled = false })
+                    .Build(),
             }
         );
 
@@ -226,6 +229,6 @@ public sealed class ExportServiceGifWebPTests
 
         Assert.True(withRow.CanDecode && withRow.CanEncode);
         Assert.True(withoutRow.CanDecode);
-        Assert.False(withoutRow.CanEncode); // FixtureCodecPlugin.AdvertisesEncode is true; the registry ignores it for WebP
+        Assert.False(withoutRow.CanEncode); // the row follows the codec's Encode capability
     }
 }

@@ -6,6 +6,11 @@ using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
+using Darkraise.IO;
+using CodecDecodeLimits = Darkraise.Imaging.Codecs.DecodeLimits;
+using CodecDecodeRequest = Darkraise.Imaging.Codecs.DecodeRequest;
+using CodecImageInfo = Darkraise.Imaging.Codecs.ImageInfo;
+using KnownSignatures = Darkraise.Imaging.Codecs.KnownSignatures;
 
 namespace Darkraise.Imaging.Formats
 {
@@ -16,13 +21,12 @@ namespace Darkraise.Imaging.Formats
     public sealed record OpenOptions(bool ConvertToWorkingProfile = true, ImmutableArray<Slice>? Slices = null);
 
     // What the one hardened decode step hands back: the decoded pixels, the delta carrying their fresh
-    // tile references (the caller owns it and must never discard it), and the source's frame count.
+    // tile references (the caller owns it and must never discard it), and what the codec reported about the
+    // source (null for a PSD composite, which reports nothing beyond its pixels).
     internal readonly record struct HardenedDecode(
         DecodedImage Image,
         Darkraise.Imaging.Tiles.TileDeltaSet Delta,
-        int FrameCount,
-        ReadOnlyMemory<byte> MetadataBlocks,
-        MetadataBlocks Blocks
+        Darkraise.Imaging.Codecs.ImageInfo? Info
     );
 }
 
@@ -50,13 +54,14 @@ namespace Darkraise.Imaging.Documents
             // either way, so only Slices is read here.
             var slices = options?.Slices;
 
-            var probe = await ProbeForDecodeAsync(path, progress, ct).ConfigureAwait(false);
-            if (probe.Format == FileFormat.Dfp)
+            using var source = ByteSource.FromFile(path);
+            var kind = ProbeForDecode(path, source, progress);
+            if (kind == DocumentKind.Dfp)
                 return await ReadDfpAsync(path, slices, progress, ct).ConfigureAwait(false);
-            if (probe.Format == FileFormat.Psd)
-                return await OpenPsdTieredAsync(path, probe, progress, ct, slices).ConfigureAwait(false);
+            if (kind == DocumentKind.Psd)
+                return await OpenPsdTieredAsync(path, progress, ct, slices).ConfigureAwait(false);
 
-            return await OpenThroughDecodeAsync(path, probe, [], progress, ct, slices).ConfigureAwait(false);
+            return await OpenThroughDecodeAsync(path, kind, source, [], progress, ct, slices).ConfigureAwait(false);
         }
 
         // The single-surface open: a probed path in, a one-raster document out. Every format except
@@ -65,22 +70,22 @@ namespace Darkraise.Imaging.Documents
         // reason for reaching it differs.
         private async Task<OpenResult> OpenThroughDecodeAsync(
             string path,
-            ProbeResult probe,
+            DocumentKind kind,
+            IByteSource? source,
             ImmutableArray<ImportWarning> extraWarnings,
             IProgress<OperationProgress>? progress,
             CancellationToken ct,
             ImmutableArray<Slice>? slices = null
         )
         {
-            var (decoded, delta, frameCount, metadataBlocks, blocks) = await DecodeToSurfaceAsync(path, probe, progress, ct)
-                .ConfigureAwait(false);
+            var (decoded, delta, info) = await DecodeToSurfaceAsync(path, kind, source, progress, ct).ConfigureAwait(false);
 
             DocumentRevision? rev0 = null;
             ImmutableArray<ImportWarning> warnings;
             try
             {
-                warnings = extraWarnings.AddRange(BuildWarnings(path, frameCount));
-                rev0 = BuildInitialRevision(decoded, ResolveEmbeddedProfile(decoded.IccProfile), metadataBlocks, blocks);
+                warnings = extraWarnings.AddRange(BuildWarnings(path, info?.FrameCount ?? 1));
+                rev0 = BuildInitialRevision(decoded, ResolveEmbeddedProfile(decoded.IccProfile), info);
                 // Ownership handoff: the revision AddRef'd every ingested tile in its constructor, so drop
                 // the decoder's writer-Rent transient refs — the revision is now sole owner. Mirrors
                 // CommandContext.FinalizeDeltas' ReleaseAfters on the command path.
@@ -193,137 +198,75 @@ namespace Darkraise.Imaging.Documents
             return new OpenResult { Document = doc };
         }
 
-        // Everything the probe alone decides (doc 10 §Probe funnel): the format comes from the leading
-        // bytes, never the extension, and a camera-raw source diverts to doc 15's Develop entry before any
-        // decode is attempted. Place runs through this too, so that divert is decided in one place.
-        internal async Task<ProbeResult> ProbeForDecodeAsync(
-            string path,
-            IProgress<OperationProgress>? progress,
-            CancellationToken ct
-        )
+        // Everything the probe alone decides (doc 10 §Probe funnel): the app's own containers and camera raw are told
+        // apart by content (and, for raw, the extension) before any codec is asked, and a camera-raw source diverts to
+        // doc 15's Develop entry before any decode is attempted. Place runs through this too, so that divert is
+        // decided in one place.
+        internal static DocumentKind ProbeForDecode(string path, IByteSource source, IProgress<OperationProgress>? progress)
         {
             progress?.Report(new OperationProgress(0.0, "Probing"));
-            var probe = await Codecs.ProbeAsync(path, ct).ConfigureAwait(false);
-            if (probe.NeedsDevelop)
+            var kind = DocumentFormatSniffer.Sniff(source, ExtensionOf(path));
+            if (kind == DocumentKind.CameraRaw)
                 throw new NeedsDevelopException(path); // RAW => doc 15 Develop (app OpenRouter catches)
-            return probe;
+            return kind;
         }
 
-        // THE hardened decode: a probed path in, decoded tiles out. WebP decodes through a registered
-        // codec plug-in, PSD, PNG and BMP through this build's own readers and JPEG/TIFF/GIF through the
-        // host's system codecs, but all of them run the same declared-dimension check before allocating
-        // (NFR-10) and report a failure as a FileFormatException rather than a codec-specific error. Open
-        // and Place share it precisely so a second, unhardened probing path cannot appear beside it — the
+        // THE hardened decode: a probed source in, decoded tiles out. A PSD composite decodes through this build's
+        // own reader and every other format through the engine's codec registry, which checks the declared size
+        // against the document limits before allocating (NFR-10) and reports any failure as a FileFormatException.
+        // Open and Place share it precisely so a second, unhardened probing path cannot appear beside it — the
         // failure the ClipboardCodec CF_HDROP comment also guards.
         //
         // Ownership travels with the result: the returned TileDeltaSet carries the writer's fresh tile
         // references and the caller must adopt or release them, never discard them.
         internal async Task<HardenedDecode> DecodeToSurfaceAsync(
             string path,
-            ProbeResult probe,
+            DocumentKind kind,
+            IByteSource? source,
             IProgress<OperationProgress>? progress,
             CancellationToken ct
         )
         {
-            var plugin = Codecs.PluginFor(probe.Format, probe.PluginId);
-            var system = _runtime.SystemCodecs;
-            // PNG and BMP stay the engine's own even if a backend lists them (spec §3.4).
-            bool systemDecodes = !IsBuiltIn(probe.Format) && system is not null && system.DecodeFormats.Contains(probe.Format);
-            if (plugin is null && probe.Format != FileFormat.Psd && !IsBuiltIn(probe.Format) && !systemDecodes)
-                throw new CodecUnavailableException($"No decoder is available for {probe.Format} in this build.");
-
-            byte[] bytes = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
-            ct.ThrowIfCancellationRequested();
-            progress?.Report(new OperationProgress(null, "Decoding"));
-
-            if (plugin is not null)
+            if (kind == DocumentKind.Psd)
             {
-                DecodedImage image;
-                TileDeltaSet pluginDelta;
-                using (var sink = new Formats.Ingest.TileRasterSink(_runtime.Store))
-                {
-                    try
-                    {
-                        plugin.Decode(bytes, sink, ct);
-                    }
-                    catch (Exception ex) when (ex is not (OperationCanceledException or FileFormatException))
-                    {
-                        throw new FileFormatException($"The '{plugin.FormatId}' plug-in failed while decoding the file.", ex);
-                    }
-                    image = sink.Complete(out pluginDelta);
-                }
-                return new HardenedDecode(image, pluginDelta, FrameCount: 1, MetadataBlocks: default, Blocks: default);
-            }
-
-            if (probe.Format == FileFormat.Psd)
-            {
+                byte[] bytes = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
+                ct.ThrowIfCancellationRequested();
+                progress?.Report(new OperationProgress(null, "Decoding"));
                 var psd = Formats.Psd.PsdCodec.DecodeToSurface(bytes, _runtime.Store, out var psdDelta);
-                return new HardenedDecode(psd, psdDelta, FrameCount: 1, MetadataBlocks: default, Blocks: default);
+                return new HardenedDecode(psd, psdDelta, null);
             }
 
-            if (systemDecodes)
+            IByteSource input = source ?? throw new ArgumentNullException(nameof(source));
+            progress?.Report(new OperationProgress(null, "Decoding"));
+            var request = new CodecDecodeRequest
             {
-                Formats.DecodedImage image;
-                TileDeltaSet systemDelta;
-                SystemDecodeResult result;
-                using (var sink = new Formats.Ingest.TileRasterSink(_runtime.Store))
+                Limits = CodecDecodeLimits.Default with
                 {
-                    try
-                    {
-                        result = system!.Decode(bytes, probe.Format, sink, ct);
-                    }
-                    catch (Exception ex) when (ex is not (OperationCanceledException or FileFormatException))
-                    {
-                        throw new FileFormatException("The system codec backend failed while decoding the file.", ex);
-                    }
-                    image = sink.Complete(out systemDelta);
-                }
-                return new HardenedDecode(
-                    image with
-                    {
-                        IccProfile = result.IccProfile,
-                    },
-                    systemDelta,
-                    result.FrameCount,
-                    result.MetadataCarrier,
-                    result.Blocks
-                );
-            }
-
-            DecodedImage decoded;
-            TileDeltaSet delta;
-            Codecs.ImageInfo? png = null;
-            // The sink's DocumentLimits check decides, so an over-limit file stays MalformedFileException.
-            var request = new Codecs.DecodeRequest
-            {
-                Limits = Darkraise.Imaging.Codecs.DecodeLimits.Default with
-                {
-                    MaxWidth = int.MaxValue,
-                    MaxHeight = int.MaxValue,
-                    MaxPixels = long.MaxValue,
-                    MaxDecompressedBytes = long.MaxValue,
+                    MaxWidth = DocumentLimits.MaxAxisPixels,
+                    MaxHeight = DocumentLimits.MaxAxisPixels,
+                    MaxPixels = DocumentLimits.MaxTotalPixels,
                 },
             };
-            using (var builtInSink = new Formats.Ingest.TileRasterSink(_runtime.Store))
-            {
-                var source = Darkraise.IO.ByteSource.FromMemory(bytes);
-                if (probe.Format == FileFormat.Png)
-                    png = new Codecs.Png.PngCodec().Decode(source, request, builtInSink.AsCodecSink(), ct);
-                else
-                    new Codecs.Bmp.BmpCodec().Decode(source, request, builtInSink.AsCodecSink(), ct);
-                decoded = builtInSink.Complete(out delta);
-            }
-            return new HardenedDecode(
-                decoded with
-                {
-                    IccProfile = png?.IccProfile,
-                },
-                delta,
-                FrameCount: 1,
-                MetadataBlocks: default,
-                Blocks: png is null ? default : new MetadataBlocks(png.Exif, png.Xmp)
-            );
+            // Decoding is synchronous CPU work, so it leaves the caller's thread as the file read before it used to.
+            return await Task.Run(
+                    () =>
+                    {
+                        DecodedImage image;
+                        TileDeltaSet delta;
+                        CodecImageInfo info;
+                        using (var sink = new Formats.Ingest.TileRasterSink(_runtime.Store))
+                        {
+                            info = _runtime.Codecs.Decode(input, request, sink.AsCodecSink(), ExtensionOf(path), ct);
+                            image = sink.Complete(out delta);
+                        }
+                        return new HardenedDecode(image with { IccProfile = info.IccProfile }, delta, info);
+                    },
+                    ct
+                )
+                .ConfigureAwait(false);
         }
+
+        private static string ExtensionOf(string path) => Path.GetExtension(path).ToLowerInvariant();
 
         // The .dfp open path (doc 10 §Open flow): unlike a flat image, the container carries the whole
         // layer tree, so the reader reconstructs the revision itself and this only supplies the stream.
@@ -399,15 +342,19 @@ namespace Darkraise.Imaging.Documents
         )
         {
             ArgumentNullException.ThrowIfNull(path);
-            var probe = await ProbeForDecodeAsync(path, progress, ct).ConfigureAwait(false);
-            if (probe.Format != FileFormat.Psd)
+            using (var source = ByteSource.FromFile(path))
             {
-                throw new UnsupportedFormatException(
-                    $"'{Path.GetFileName(path)}' is {probe.Format}, not a PSD; the flattened PSD open "
-                        + "path decodes only PSD composites."
-                );
+                if (ProbeForDecode(path, source, progress) != DocumentKind.Psd)
+                {
+                    Span<byte> header = stackalloc byte[KnownSignatures.Length];
+                    string format = KnownSignatures.Match(header[..source.ReadAt(0, header)]) ?? "not a recognised image";
+                    throw new UnsupportedFormatException(
+                        $"'{Path.GetFileName(path)}' is {format}, not a PSD; the flattened PSD open "
+                            + "path decodes only PSD composites."
+                    );
+                }
             }
-            return await OpenThroughDecodeAsync(path, probe, [], progress, ct).ConfigureAwait(false);
+            return await OpenThroughDecodeAsync(path, DocumentKind.Psd, null, [], progress, ct).ConfigureAwait(false);
         }
 
         // Doc 10's three-tier degradation ladder (FR-FILE-06). Tier 1 is the layered parse and tier 2 is
@@ -419,7 +366,6 @@ namespace Darkraise.Imaging.Documents
         // are app code that builds a workspace tab off that event.
         private async Task<OpenResult> OpenPsdTieredAsync(
             string path,
-            ProbeResult probe,
             IProgress<OperationProgress>? progress,
             CancellationToken ct,
             ImmutableArray<Slice>? slices = null
@@ -469,7 +415,8 @@ namespace Darkraise.Imaging.Documents
                 // than reported against a document that has none of those layers.
                 return await OpenThroughDecodeAsync(
                         path,
-                        probe,
+                        DocumentKind.Psd,
+                        null,
                         [
                             new ImportWarning(
                                 ImportWarningKind.CompositeFallback,
@@ -587,8 +534,7 @@ namespace Darkraise.Imaging.Documents
         private static DocumentRevision BuildInitialRevision(
             DecodedImage decoded,
             ColorProfileId? profile = null,
-            ReadOnlyMemory<byte> metadataBlocks = default,
-            MetadataBlocks blocks = default
+            CodecImageInfo? info = null
         )
         {
             var size = decoded.Surface.Size;
@@ -628,14 +574,11 @@ namespace Darkraise.Imaging.Documents
                 new DocumentMetadata
                 {
                     ExifOrientation = decoded.ExifOrientation,
-                    MetadataBlocks = metadataBlocks,
-                    ExifBlock = blocks.Exif ?? ReadOnlyMemory<byte>.Empty,
-                    XmpBlock = blocks.Xmp ?? ReadOnlyMemory<byte>.Empty,
+                    ExifBlock = info?.Exif ?? ReadOnlyMemory<byte>.Empty,
+                    XmpBlock = info?.Xmp ?? ReadOnlyMemory<byte>.Empty,
+                    IptcBlock = info?.Iptc ?? ReadOnlyMemory<byte>.Empty,
                 }
             );
         }
-
-        // PNG and BMP are the engine's own managed codecs; JPEG/TIFF/GIF go to EngineOptions.SystemCodecs.
-        private static bool IsBuiltIn(FileFormat format) => format is FileFormat.Png or FileFormat.Bmp;
     }
 }

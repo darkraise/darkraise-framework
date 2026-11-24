@@ -118,14 +118,14 @@ public sealed class OpenAsyncTests
     // ── OpenAsync: hostile input flows through the hardening boundary (NFR-10) ─────────────────────
 
     [Fact]
-    public async Task OpenAsync_OversizedDeclaredPng_ThrowsMalformedFileException()
+    public async Task OpenAsync_OversizedDeclaredPng_ThrowsImageLimitExceededException()
     {
         await using var engine = NewEngine();
         // Header lies about a 40k x 40k image (> DocumentLimits.MaxAxisPixels); rejected before allocation.
         string path = await WriteTempAsync(".png", MalformedImages.PngWithDeclaredDims(40_000, 40_000));
         try
         {
-            await Assert.ThrowsAsync<MalformedFileException>(async () => await engine.Documents.OpenAsync(path, ct: Ct));
+            await Assert.ThrowsAsync<ImageLimitExceededException>(async () => await engine.Documents.OpenAsync(path, ct: Ct));
             Assert.Equal(0, engine.Store.Pool.ResidentBytes); // nothing allocated on the reject path
         }
         finally

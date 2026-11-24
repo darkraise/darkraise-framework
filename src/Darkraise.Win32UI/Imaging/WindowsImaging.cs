@@ -22,12 +22,16 @@ public static class WindowsImaging
     /// <summary>The process-wide DirectWrite font catalog.</summary>
     public static IFontCatalog Fonts => LazyFonts.Value;
 
-    /// <summary>Fills every backend the host left null with the Windows one.</summary>
+    /// <summary>
+    /// Fills every backend the host left null with the Windows one, and adds the WIC codecs to the host's registry (or
+    /// the default one) behind its own codecs.
+    /// </summary>
     public static EngineOptions UseWindowsImaging(this EngineOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
         return options with
         {
+            Codecs = (options.Codecs ?? Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault()).ToBuilder().AddWindowsCodecs().Build(),
             SystemCodecs = options.SystemCodecs ?? Codecs,
             Text = options.Text ?? Text,
             Fonts = options.Fonts ?? Fonts,
