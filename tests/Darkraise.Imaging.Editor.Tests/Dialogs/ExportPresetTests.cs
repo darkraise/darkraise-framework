@@ -42,7 +42,7 @@ public sealed class ExportPresetTests
 
         vm.ApplyPreset(preset);
 
-        Assert.Equal(FileFormat.Jpeg, vm.Format);
+        Assert.Equal("jpeg", vm.Format);
         var pane = Assert.IsType<JpegOptionsViewModel>(vm.OptionsPane);
         Assert.Equal(77, pane.Quality);
         Assert.Equal(ChromaSubsampling.Y444, pane.Subsampling);
@@ -118,7 +118,7 @@ public sealed class ExportPresetTests
         try
         {
             using var vm = Create(new ExportPresetStore(path));
-            vm.Format = FileFormat.Tiff;
+            vm.Format = "tiff";
             vm.Metadata = MetadataPolicy.StripAll;
 
             await vm.SavePresetAsync("Archive TIFF");
@@ -145,10 +145,10 @@ public sealed class ExportPresetTests
         try
         {
             using var vm = Create(new ExportPresetStore(path));
-            vm.Format = FileFormat.Jpeg;
+            vm.Format = "jpeg";
             await vm.SavePresetAsync("Web");
 
-            vm.Format = FileFormat.Png; // change the settings before re-saving under the same name
+            vm.Format = "png"; // change the settings before re-saving under the same name
             await vm.SavePresetAsync("Web");
 
             var stored = Assert.Single(vm.Presets);
@@ -263,7 +263,7 @@ public sealed class ExportPresetTests
 
         vm.ApplyPreset(preset);
 
-        Assert.Equal(FileFormat.Gif, vm.Format);
+        Assert.Equal("gif", vm.Format);
         Assert.True(Assert.IsType<GifOptionsViewModel>(vm.OptionsPane).Dither);
         Assert.Equal(preset.Settings, vm.BuildSettings());
     }
@@ -276,7 +276,7 @@ public sealed class ExportPresetTests
         try
         {
             using var vm = Create(new ExportPresetStore(path));
-            vm.Format = FileFormat.Gif;
+            vm.Format = "gif";
             Assert.IsType<GifOptionsViewModel>(vm.OptionsPane).Dither = true;
 
             await vm.SavePresetAsync("Dithered GIF");

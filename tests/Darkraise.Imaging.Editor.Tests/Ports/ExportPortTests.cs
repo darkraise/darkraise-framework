@@ -126,13 +126,13 @@ public sealed class ExportPortTests
         var withoutPlugin = await FormatsOfAsync(new EngineOptions { WebPUnavailableNote = note });
         var bare = await FormatsOfAsync(new EngineOptions());
 
-        Assert.True(live.Single(f => f.Format == FileFormat.WebP).IsSupported);
-        Assert.True(live.Single(f => f.Format == FileFormat.Gif).IsSupported);
-        Assert.Equal(note, withoutEncoder.Single(f => f.Format == FileFormat.WebP).UnsupportedNote);
-        Assert.Equal(note, withoutPlugin.Single(f => f.Format == FileFormat.WebP).UnsupportedNote);
+        Assert.True(live.Single(f => f.FormatId == "webp").IsSupported);
+        Assert.True(live.Single(f => f.FormatId == "gif").IsSupported);
+        Assert.Equal(note, withoutEncoder.Single(f => f.FormatId == "webp").UnsupportedNote);
+        Assert.Equal(note, withoutPlugin.Single(f => f.FormatId == "webp").UnsupportedNote);
         Assert.Equal(
             "WebP export needs a codec that encodes webp (EngineOptions.Codecs).",
-            bare.Single(f => f.Format == FileFormat.WebP).UnsupportedNote
+            bare.Single(f => f.FormatId == "webp").UnsupportedNote
         );
     }
 }

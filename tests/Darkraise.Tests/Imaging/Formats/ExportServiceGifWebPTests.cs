@@ -227,11 +227,8 @@ public sealed class ExportServiceGifWebPTests
             }
         );
 
-        var withRow = with.Documents.Codecs.All.Single(d => d.Format == FileFormat.WebP);
-        var withoutRow = without.Documents.Codecs.All.Single(d => d.Format == FileFormat.WebP);
-
-        Assert.True(withRow.CanDecode && withRow.CanEncode);
-        Assert.True(withoutRow.CanDecode);
-        Assert.False(withoutRow.CanEncode); // the row follows the codec's Encode capability
+        Assert.NotNull(with.Documents.Codecs.Find("webp", global::Darkraise.Imaging.Codecs.CodecCapabilities.Decode | global::Darkraise.Imaging.Codecs.CodecCapabilities.Encode));
+        Assert.NotNull(without.Documents.Codecs.Find("webp", global::Darkraise.Imaging.Codecs.CodecCapabilities.Decode));
+        Assert.Null(without.Documents.Codecs.Find("webp", global::Darkraise.Imaging.Codecs.CodecCapabilities.Encode)); // export follows the codec's Encode capability
     }
 }

@@ -84,7 +84,7 @@ public sealed class RawDecoderSeamTests
         );
         try
         {
-            Assert.DoesNotContain(engine.Documents.Codecs.All, d => d.Format == FileFormat.WebP);
+            Assert.Null(engine.Documents.Codecs.Find("webp", global::Darkraise.Imaging.Codecs.CodecCapabilities.Decode));
             await Assert.ThrowsAsync<CodecUnavailableException>(() =>
                 engine.Documents.OpenAsync(path, ct: TestContext.Current.CancellationToken)
             );

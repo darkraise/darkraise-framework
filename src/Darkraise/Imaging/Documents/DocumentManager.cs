@@ -27,13 +27,6 @@ public sealed partial class DocumentManager
     internal DocumentManager(EngineRuntime runtime)
     {
         _runtime = runtime;
-        Codecs = new Formats.CodecRegistry(
-            runtime.Codecs.Find("webp", Darkraise.Imaging.Codecs.CodecCapabilities.Decode) is { } webp
-                ? [new Formats.RegistryWebPRow(webp)]
-                : [],
-            runtime.SystemCodecs,
-            runtime.Codecs.Find("webp", Darkraise.Imaging.Codecs.CodecCapabilities.Encode) is not null
-        );
         PlacedSources = new Formats.PlacedSourceLoader(this);
     }
 
