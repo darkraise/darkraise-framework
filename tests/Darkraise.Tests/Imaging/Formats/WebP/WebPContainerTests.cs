@@ -1,6 +1,5 @@
 using Darkraise.Imaging.Formats.WebP;
 using Darkraise.Imaging.Primitives;
-using Darkraise.Imaging.Testing;
 using Xunit;
 using static Darkraise.Imaging.Tests.Formats.WebP.RiffKit;
 
@@ -8,12 +7,12 @@ namespace Darkraise.Imaging.Tests.Formats.WebP;
 
 public sealed class WebPContainerTests
 {
-    private static byte[] Vp8lChunk(int w, int h) => FixtureWebPEncoder.StillFile(new byte[w * h * 4], new SizeI(w, h))[12..];
+    private static byte[] Vp8lChunk(int w, int h) => Vp8lStill(new byte[w * h * 4], new SizeI(w, h))[12..];
 
     [Fact]
     public void AStillLosslessFile_IsOneFrameAndItsOwnStillFile()
     {
-        byte[] file = FixtureWebPEncoder.StillFile(new byte[6 * 5 * 4], new SizeI(6, 5));
+        byte[] file = Vp8lStill(new byte[6 * 5 * 4], new SizeI(6, 5));
 
         var info = WebPContainer.Read(file);
 
@@ -91,7 +90,7 @@ public sealed class WebPContainerTests
             { "empty", [] },
             { "shorter than a RIFF header", Riff(Chunk("VP8L", new byte[8]))[..11] },
             { "wrong form type", [.. "RIFF"u8, 4, 0, 0, 0, .. "WAVE"u8] },
-            { "riff size beyond the file", FixtureWebPEncoder.StillFile(new byte[16], new SizeI(2, 2))[..^3] },
+            { "riff size beyond the file", Vp8lStill(new byte[16], new SizeI(2, 2))[..^3] },
             {
                 "chunk overruns the file",
                 Concat("RIFF"u8.ToArray(), U32(16), "WEBPVP8L"u8.ToArray(), U32(1000), new byte[] { 1, 2, 3, 4 })
