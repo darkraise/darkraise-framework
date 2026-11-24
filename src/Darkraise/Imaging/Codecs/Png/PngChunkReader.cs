@@ -48,6 +48,8 @@ internal static class PngChunkReader
 {
     public const int MaxMetadataBytes = 16 * 1024 * 1024;
 
+    private const int CrcSliceBytes = 64 * 1024;
+
     private const uint Ihdr = 0x49484452;
     private const uint Plte = 0x504C5445;
     private const uint Idat = 0x49444154;
@@ -133,6 +135,27 @@ internal static class PngChunkReader
                 }
                 continue;
             }
+            // Sized from the file's own length field, so refuse or skip a length the chunk can never have before
+            // allocating for it; a skipped ancillary chunk needs no CRC check, a skipped critical one does.
+            if (tag == Ihdr && dataLength != 13)
+                throw new MalformedFileException("The PNG IHDR chunk has an invalid length.");
+            if (tag == Plte && (dataLength == 0 || dataLength % 3 != 0 || dataLength > 256 * 3))
+                throw new MalformedFileException("The PNG palette has an invalid length.");
+            if (tag == Plte && (palette is not null || imageData.Count > 0))
+            {
+                if (!CrcMatches(source, dataOffset, dataLength, type))
+                    throw new MalformedFileException("The PNG PLTE chunk fails its CRC check.");
+                continue;
+            }
+            if (
+                (tag == Trns && (transparency is not null || dataLength > 256))
+                || (tag == Exif && exif is not null)
+                || (tag == Iccp && iccSeen)
+                || (tag is Iccp or Exif or Itxt && dataLength > MaxMetadataBytes)
+            )
+            {
+                continue;
+            }
 
             byte[] data = CodecBuffers.Allocate(dataLength);
             ReadExactly(source, dataOffset, data);
@@ -208,12 +231,19 @@ internal static class PngChunkReader
     {
         Span<byte> crcBytes = stackalloc byte[4];
         ReadExactly(source, dataOffset + dataLength, crcBytes);
-        byte[] data = CodecBuffers.Rent(dataLength);
+        // In slices, so a chunk as long as the file never needs a buffer of its own size.
+        byte[] data = CodecBuffers.Rent(Math.Min(dataLength, CrcSliceBytes));
         try
         {
-            var payload = data.AsSpan(0, dataLength);
-            ReadExactly(source, dataOffset, payload);
-            return Crc32.Compute(type, payload) == BinaryPrimitives.ReadUInt32BigEndian(crcBytes);
+            uint crc = Crc32.Update(0xFFFFFFFFu, type);
+            for (int done = 0; done < dataLength; )
+            {
+                var slice = data.AsSpan(0, Math.Min(data.Length, dataLength - done));
+                ReadExactly(source, dataOffset + done, slice);
+                crc = Crc32.Update(crc, slice);
+                done += slice.Length;
+            }
+            return (crc ^ 0xFFFFFFFFu) == BinaryPrimitives.ReadUInt32BigEndian(crcBytes);
         }
         finally
         {

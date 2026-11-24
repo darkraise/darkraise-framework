@@ -13,7 +13,8 @@ internal static class Crc32
     public static uint Compute(ReadOnlySpan<byte> first, ReadOnlySpan<byte> second) =>
         Update(Update(0xFFFFFFFFu, first), second) ^ 0xFFFFFFFFu;
 
-    private static uint Update(uint crc, ReadOnlySpan<byte> data)
+    /// <summary>Folds data into a running CRC that is not yet inverted: start from 0xFFFFFFFF and invert the end.</summary>
+    public static uint Update(uint crc, ReadOnlySpan<byte> data)
     {
         foreach (byte b in data)
             crc = (crc >> 8) ^ Table[(crc ^ b) & 0xFF];
