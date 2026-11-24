@@ -1,0 +1,30 @@
+name: Runner probe
+
+# Dispatched by tools/select-runner.sh (the `runner` job of ci.yml) to learn whether the homelab pool can take the
+# Linux portable leg: it passes only when a pool runner picks it up and the host has room for a build. The token ties
+# a dispatch to the run that asked for it. workflow_dispatch works only once this file is on the default branch;
+# before that the dispatch fails and the selector falls back to GitHub-hosted at once.
+run-name: runner probe ${{ inputs.token }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      token:
+        description: "Correlation token from tools/select-runner.sh"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: [self-hosted, homelab, darkraise-linux]
+    timeout-minutes: 5
+    steps:
+      # The portable build and test leave about 3 GB in the workspace; refuse a host with less than 10 GB free.
+      - name: Can this host run a job
+        run: |
+          free_kb=$(df -Pk "$RUNNER_WORKSPACE" | awk 'NR == 2 { print $4 }')
+          echo "free: $((free_kb / 1024 / 1024)) GB at $RUNNER_WORKSPACE"
+          [ "$free_kb" -ge $((10 * 1024 * 1024)) ]
