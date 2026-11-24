@@ -9,6 +9,9 @@ namespace Darkraise.Imaging.Codecs;
 /// </summary>
 public sealed class BufferSink : IPixelSink, IDisposable
 {
+    /// <summary>Creates a sink that has not begun an image.</summary>
+    public BufferSink() { }
+
     private PixelBuffer? _buffer;
     private bool _taken;
 

@@ -14,6 +14,9 @@ namespace Darkraise.Imaging.Codecs.Bmp;
 /// <summary>The BMP codec: identifies and decodes BMP images as straight <see cref="PixelFormat.Bgra8"/>.</summary>
 public sealed class BmpCodec : IImageCodec
 {
+    /// <summary>Creates the codec; it holds no state.</summary>
+    public BmpCodec() { }
+
     private const int FileHeaderBytes = 14;
     private const int MaskOffset = FileHeaderBytes + 40;
     private const uint BiRgb = 0;

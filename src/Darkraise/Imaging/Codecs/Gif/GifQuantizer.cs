@@ -6,6 +6,9 @@ namespace Darkraise.Imaging.Codecs.Gif;
 /// One image as palette indices. <see cref="PaletteRgb"/> holds red, green and blue per entry;
 /// <see cref="TransparentIndex"/> is -1 when no pixel is transparent.
 /// </summary>
+/// <param name="Indices">One palette index per pixel, row by row.</param>
+/// <param name="PaletteRgb">The palette, three bytes per entry.</param>
+/// <param name="TransparentIndex">The transparent entry, or -1 for none.</param>
 public sealed record GifIndexed(byte[] Indices, byte[] PaletteRgb, int TransparentIndex);
 
 /// <summary>
@@ -16,6 +19,11 @@ public static class GifQuantizer
 {
     private const int MaxOpaqueColours = 255;
 
+    /// <summary>Quantises one image to palette indices.</summary>
+    /// <param name="bgraStraight">The pixels, straight BGRA8, row by row with no padding.</param>
+    /// <param name="size">The image size.</param>
+    /// <param name="dither">Whether to diffuse the quantisation error.</param>
+    /// <returns>The indices, the palette and its transparent entry.</returns>
     public static GifIndexed Quantize(ReadOnlySpan<byte> bgraStraight, SizeI size, bool dither)
     {
         int pixels = size.Width * size.Height;

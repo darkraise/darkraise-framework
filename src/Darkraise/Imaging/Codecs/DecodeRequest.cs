@@ -5,6 +5,9 @@ namespace Darkraise.Imaging.Codecs;
 /// <summary>What <see cref="IImageCodec.Decode"/> decodes.</summary>
 public sealed record DecodeRequest
 {
+    /// <summary>Creates a request for the whole of frame 0 under <see cref="DecodeLimits.Default"/>.</summary>
+    public DecodeRequest() { }
+
     /// <summary>The frame index.</summary>
     public int Frame { get; init; }
 
