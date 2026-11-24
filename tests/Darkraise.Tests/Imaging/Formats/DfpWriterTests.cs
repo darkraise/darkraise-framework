@@ -140,7 +140,7 @@ public sealed class DfpWriterTests
         byte[] stored = chunk.AsSpan((int)tile.Offset, tile.Length).ToArray();
 
         // This deliberately validates the engine-STAMPED crc32 (tile.Crc32, written by ChunkCollector via
-        // Darkraise.Imaging.Formats.Dfp.Crc32.Compute(ReadOnlySpan<byte>)) against an INDEPENDENT test-local
+        // Darkraise.IO.Crc32.Compute(ReadOnlySpan<byte>)) against an INDEPENDENT test-local
         // reimplementation: `Crc32` here resolves to WicTestImages' same-namespace Crc32.Compute(byte[],
         // byte[]) — a same-namespace type shadows the engine's `using`-imported one — not the engine's own
         // type. That shadowing is deliberate, not a bug: it is what makes this a genuine engine-vs-

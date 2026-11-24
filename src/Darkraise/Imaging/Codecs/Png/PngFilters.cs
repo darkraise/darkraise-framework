@@ -1,4 +1,4 @@
-namespace Darkraise.Imaging.Formats.Png;
+namespace Darkraise.Imaging.Codecs.Png;
 
 // The five PNG scanline filters. `unit` is the filter's byte distance to the pixel on the left: the bytes per
 // complete pixel, rounded up to one byte. The row above the first row is all zeros.

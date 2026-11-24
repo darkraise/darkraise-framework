@@ -1,7 +1,8 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
-using Darkraise.Imaging.Formats.Dfp;
+using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Formats.Png;
 

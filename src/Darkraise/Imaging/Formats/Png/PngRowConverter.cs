@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Formats.Png;

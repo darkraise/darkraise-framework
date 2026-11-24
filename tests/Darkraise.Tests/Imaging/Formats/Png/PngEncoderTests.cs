@@ -1,6 +1,8 @@
+using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Formats.Png;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
+using Darkraise.IO;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats.Png;
@@ -67,7 +69,7 @@ public sealed class PngEncoderTests
         var format = wide ? TileFormat.Bgra16 : TileFormat.Bgra8;
         byte[] file = PngEncoder.Encode(new byte[5 * 3 * format.BytesPerPixel], new SizeI(5, 3), format);
 
-        var png = PngChunkReader.Read(file);
+        var png = PngChunkReader.Read(ByteSource.FromMemory(file), readImageData: true);
 
         Assert.Equal(new PngHeader(5, 3, depth, PngColorType.Rgba, Interlaced: false), png.Header);
         Assert.Equal(new[] { "IHDR", "IDAT", "IEND" }, PngFixture.ChunkTypes(file));
@@ -92,7 +94,7 @@ public sealed class PngEncoderTests
 
         byte[] file = PngEncoder.Encode(pixels, size, TileFormat.Bgra8);
 
-        var segments = PngChunkReader.Read(file).ImageData;
+        var segments = PngChunkReader.Read(ByteSource.FromMemory(file), readImageData: true).ImageData;
         Assert.True(segments.Count >= 2);
         Assert.All(segments.Take(segments.Count - 1), segment => Assert.Equal(1024 * 1024, segment.Length));
         Assert.InRange(segments[^1].Length, 1, 1024 * 1024);
