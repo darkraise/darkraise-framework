@@ -4,8 +4,9 @@ using System.Globalization;
 using System.Security.Cryptography;
 using Darkraise.Games.DontStarve.Anim.Export;
 using Darkraise.Games.DontStarve.Anim.Render;
-using Darkraise.Imaging.Formats.Png;
-using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Png;
+using Darkraise.Imaging.Pixels;
 
 public sealed record ScmlExportPlan(
     ScmlProject Project,
@@ -174,7 +175,7 @@ public static class ScmlExport
             if (!made.TryGetValue(key, out var written))
             {
                 var pixels = Extract(scene, image, pagesOf);
-                written = (Encode(pixels), ScmlRecord.PixelHash(pixels));
+                written = (Encode(pixels, ct), ScmlRecord.PixelHash(pixels));
                 made[key] = written;
             }
             hashes[image.RelativePath] = written.Hash;
@@ -193,12 +194,15 @@ public static class ScmlExport
 
     private static readonly FramePixels Transparent = new(1, 1, new byte[4]);
 
-    private static byte[] Encode(FramePixels pixels)
+    private static byte[] Encode(FramePixels pixels, CancellationToken ct)
     {
         byte[] bgra = BuildAlpha.ToStraight(pixels.Premultiplied);
         for (int i = 0; i < bgra.Length; i += 4)
             (bgra[i], bgra[i + 2]) = (bgra[i + 2], bgra[i]);
-        return PngEncoder.Encode(bgra, new SizeI(pixels.Width, pixels.Height), TileFormat.Bgra8);
+        using var buffer = PixelBuffer.Wrap(bgra, pixels.Width, pixels.Height, PixelFormat.Bgra8, pixels.Width * 4);
+        using var output = new MemoryStream();
+        new PngCodec().Encode([new EncodeFrame(buffer)], output, new PngEncoderOptions(), ct);
+        return output.ToArray();
     }
 
     /// <summary>The image's pixels; the transparent 1 × 1 image for padding (a number the symbol holds no frame for) and
