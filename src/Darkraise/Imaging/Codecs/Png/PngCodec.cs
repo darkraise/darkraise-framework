@@ -90,7 +90,7 @@ public sealed class PngCodec : IImageCodec
             if (header.Interlaced)
                 DecodeInterlaced(zlib, header, rows, format, sink, png.ImageData.Sum(segment => (long)segment.Length), cancellationToken);
             else
-                DecodeSequential(zlib, header, rows, format, sink, cancellationToken);
+                DecodeSequential(zlib, header, rows, format, sink, LastRow(request.Region, header.Height), cancellationToken);
         }
         catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException)
         {
@@ -121,6 +121,9 @@ public sealed class PngCodec : IImageCodec
             rows.UnpackBgra(row, width, destination);
     }
 
+    // A region's rows end at its bottom edge, so a non-interlaced decode inflates no band past the one holding it.
+    private static int LastRow(RectI? region, int height) => region is { } r ? Math.Clamp(r.Bottom, 0, height) : height;
+
     private static ImageInfo Describe(PngFile png) =>
         new()
         {
@@ -141,6 +144,7 @@ public sealed class PngCodec : IImageCodec
         PngNativeRows rows,
         PixelFormat format,
         IPixelSink sink,
+        int endRow,
         CancellationToken cancellationToken
     )
     {
@@ -153,7 +157,7 @@ public sealed class PngCodec : IImageCodec
         {
             Array.Clear(previous, 0, rowBytes);
             Span<byte> filter = stackalloc byte[1];
-            for (int bandY = 0; bandY < header.Height; bandY += BandRows)
+            for (int bandY = 0; bandY < endRow; bandY += BandRows)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 int count = Math.Min(BandRows, header.Height - bandY);
