@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Darkraise.Imaging.Codecs.Tiff;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Editor;
 using Darkraise.Imaging.Editor.Controls;

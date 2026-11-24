@@ -6,8 +6,9 @@ using Darkraise.IO;
 namespace Darkraise.Win32UI.Imaging.Codecs;
 
 /// <summary>
-/// The shared decoder of the Windows Imaging Component codecs: frame 0 only, converted by WIC to
-/// <see cref="PixelFormat.Bgra8"/>, or to <see cref="PixelFormat.Rgba16"/> for a source deeper than 8 bits.
+/// The shared base of the Windows Imaging Component codecs. Decode reads frame 0 only, converted by WIC to
+/// <see cref="PixelFormat.Bgra8"/>, or to <see cref="PixelFormat.Rgba16"/> for a source deeper than 8 bits; encode, where
+/// a codec offers it, writes one frame with the EXIF, XMP and IPTC blocks of <see cref="EncoderOptions.Metadata"/>.
 /// </summary>
 public abstract class WicCodec : IImageCodec
 {
@@ -17,23 +18,26 @@ public abstract class WicCodec : IImageCodec
 
     private static ReadOnlySpan<byte> ExifPrefix => "Exif\0\0"u8;
 
-    /// <summary>Creates the decoder for one format.</summary>
-    /// <param name="format">The format the codec decodes.</param>
+    /// <summary>Creates the codec for one format.</summary>
+    /// <param name="format">The format the codec reads and writes.</param>
     /// <param name="metadataSupport">The metadata blocks the format can hold.</param>
-    private protected WicCodec(ImageFormatInfo format, MetadataSupport metadataSupport)
+    /// <param name="encodeFormats">The formats it encodes; empty for a decoder only.</param>
+    private protected WicCodec(ImageFormatInfo format, MetadataSupport metadataSupport, IReadOnlyList<PixelFormat> encodeFormats)
     {
         Format = format;
         MetadataSupport = metadataSupport;
+        EncodeFormats = encodeFormats;
+        Capabilities = encodeFormats.Count == 0 ? CodecCapabilities.Decode : CodecCapabilities.Decode | CodecCapabilities.Encode;
     }
 
     /// <inheritdoc />
     public ImageFormatInfo Format { get; }
 
     /// <inheritdoc />
-    public CodecCapabilities Capabilities => CodecCapabilities.Decode;
+    public CodecCapabilities Capabilities { get; }
 
     /// <inheritdoc />
-    public IReadOnlyList<PixelFormat> EncodeFormats => [];
+    public IReadOnlyList<PixelFormat> EncodeFormats { get; }
 
     /// <inheritdoc />
     public MetadataSupport MetadataSupport { get; }
@@ -66,8 +70,47 @@ public abstract class WicCodec : IImageCodec
     }
 
     /// <inheritdoc />
-    public void Encode(IEnumerable<EncodeFrame> frames, Stream output, EncoderOptions options, CancellationToken cancellationToken) =>
+    public void Encode(IEnumerable<EncodeFrame> frames, Stream output, EncoderOptions options, CancellationToken cancellationToken)
+    {
+        if ((Capabilities & CodecCapabilities.Encode) == 0)
+            throw new NotSupportedException($"The Windows {Format.DisplayName} codec does not encode.");
+        ArgumentNullException.ThrowIfNull(frames);
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(options);
+        using IEnumerator<EncodeFrame> pending = frames.GetEnumerator();
+        if (!pending.MoveNext())
+            throw new ArgumentException("There is no frame to encode.", nameof(frames));
+        EncodeFrame frame = pending.Current ?? throw new ArgumentException("A frame is null.", nameof(frames));
+        PixelBuffer buffer = frame.Buffer;
+        if (!EncodeFormats.Contains(buffer.Format))
+        {
+            throw new ArgumentException(
+                $"The Windows {Format.DisplayName} codec encodes {string.Join(", ", EncodeFormats)}; the frame is {buffer.Format}.",
+                nameof(frames)
+            );
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        byte[] encoded = EncodeFrame(new WicEncoder(SharedFactory.Value), Packed(buffer), buffer, options);
+        if (pending.MoveNext())
+            throw new ArgumentException($"The Windows {Format.DisplayName} codec encodes one frame.", nameof(frames));
+        output.Write(encoded);
+    }
+
+    // Encodes one frame whose format is in EncodeFormats; pixels are its rows packed without padding.
+    private protected virtual byte[] EncodeFrame(WicEncoder encoder, ReadOnlySpan<byte> pixels, PixelBuffer frame, EncoderOptions options) =>
         throw new NotSupportedException($"The Windows {Format.DisplayName} codec does not encode.");
+
+    private static ReadOnlySpan<byte> Packed(PixelBuffer buffer)
+    {
+        int rowBytes = buffer.Format.MinStride(0, buffer.Width);
+        int stride = buffer.GetStride(0);
+        if (stride == rowBytes)
+            return buffer.GetPlane(0).Span[..(rowBytes * buffer.Height)];
+        var packed = new byte[rowBytes * buffer.Height];
+        for (int y = 0; y < buffer.Height; y++)
+            buffer.GetRow(0, y)[..rowBytes].CopyTo(packed.AsSpan(y * rowBytes));
+        return packed;
+    }
 
     private ImageInfo Describe(WicImage image) =>
         new()

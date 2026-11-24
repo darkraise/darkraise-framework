@@ -7,7 +7,7 @@ public sealed class WicGifCodec : WicCodec
 {
     /// <summary>Creates the codec; it holds no state.</summary>
     public WicGifCodec()
-        : base(new ImageFormatInfo("gif", "GIF", ["image/gif"], [".gif"]), MetadataSupport.None) { }
+        : base(new ImageFormatInfo("gif", "GIF", ["image/gif"], [".gif"]), MetadataSupport.None, []) { }
 
     /// <inheritdoc />
     public override int SniffLength => 6;

@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Codecs.Tiff;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Editor.Dialogs;
 using Darkraise.Imaging.Editor.Testing.Fakes;

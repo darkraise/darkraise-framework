@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Codecs.Tiff;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
@@ -84,6 +85,56 @@ internal sealed class WicEncoder(WicFactory factory)
             storedBlocks
         );
 
+    // The codec path: pixels plus the caller's raw blocks. The EXIF block arrives starting at its byte-order mark and
+    // gets a JPEG's App1 "Exif\0\0" framing back here; the orientation tag is written after the blocks whenever an
+    // EXIF block is written or the orientation is not 1, so it always replaces what the block carried.
+    internal byte[] EncodeWithBlocks(
+        ReadOnlySpan<byte> pixels,
+        SizeI size,
+        TileFormat fmt,
+        Guid container,
+        int orientation,
+        float? jpegQuality,
+        ChromaSubsampling? jpegSubsampling,
+        TiffCompression? tiffCompression,
+        byte[]? exif,
+        byte[]? xmp,
+        byte[]? iptc
+    )
+    {
+        byte[]? framedExif = exif is not null && container == Wic.ContainerFormatJpeg ? [.. "Exif\0\0"u8, .. exif] : exif;
+        var props = new EncoderProps(
+            jpegQuality,
+            jpegSubsampling switch
+            {
+                null => null,
+                ChromaSubsampling.Y444 => Wic.JpegSubsampling444,
+                ChromaSubsampling.Y422 => Wic.JpegSubsampling422,
+                _ => Wic.JpegSubsampling420,
+            },
+            tiffCompression switch
+            {
+                null => null,
+                TiffCompression.Lzw => Wic.TiffCompressionLzw,
+                TiffCompression.Zip => Wic.TiffCompressionZip,
+                _ => Wic.TiffCompressionNone,
+            }
+        );
+        return Encode(
+            pixels,
+            size,
+            fmt,
+            container,
+            exif is not null || orientation != 1 ? orientation : 0,
+            props,
+            default,
+            MetadataPolicy.Preserve,
+            default,
+            new MetadataBlocks(framedExif, xmp),
+            iptc
+        );
+    }
+
     // Stamps the EXIF orientation tag while encoding (doc 10 §Metadata: export rewrites orientation). Used to
     // build oriented fixtures for the decode-side bake; container must be JPEG or TIFF to carry the tag.
     internal byte[] EncodeWithOrientation(
@@ -133,7 +184,8 @@ internal sealed class WicEncoder(WicFactory factory)
         ReadOnlySpan<byte> metadataSource,
         MetadataPolicy policy,
         ReadOnlySpan<(ushort Tag, ushort Value)> extraExifTags = default,
-        MetadataBlocks storedBlocks = default
+        MetadataBlocks storedBlocks = default,
+        byte[]? storedIptc = null
     )
     {
         if (size.Width <= 0 || size.Height <= 0)
@@ -203,6 +255,10 @@ internal sealed class WicEncoder(WicFactory factory)
             if (policy == MetadataPolicy.Preserve && !storedBlocks.IsEmpty)
             {
                 WicMetadataBlocks.Write(factory, frame, storedBlocks, container);
+            }
+            if (storedIptc is not null)
+            {
+                WicMetadataBlocks.WriteIptc(factory, frame, storedIptc, container);
             }
             if (exifOrientation != 0)
             {

@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using Darkraise.Imaging.Formats;
@@ -16,6 +17,7 @@ internal static class WicMetadataBlocks
     private static readonly Guid FormatExif = new("1c3c4f9d-b84a-467d-9493-36cfbd59ea57");
     private static readonly Guid FormatXmp = new("bb5acc38-f216-4cec-a6c5-5f6e739763a9");
     private static readonly Guid FormatIptc = new("4fab0914-e129-4087-a1d1-bc812d45a7b5");
+    private static readonly Guid FormatApp13 = new("326556a2-f502-4354-9cc0-8e3f48eaf6b5");
 
     /// <summary>Pulls the EXIF and XMP blocks out of a decoded frame. Best-effort: anything unreadable
     /// simply comes back null, because metadata must never fail an open.</summary>
@@ -196,6 +198,46 @@ internal static class WicMetadataBlocks
         {
             _ = TryAdd(components, store, FormatXmp, xmp);
         }
+    }
+
+    /// <summary>
+    /// Puts an IPTC-IIM block onto an encode frame. Best-effort, like <see cref="Write"/>: a JPEG takes it as an APP13
+    /// Photoshop resource block (8BIM 0x0404) built here, a TIFF as an IPTC handler loaded with the bare IIM bytes.
+    /// </summary>
+    public static void WriteIptc(WicFactory factory, IWICBitmapFrameEncode frame, byte[] iim, Guid container)
+    {
+        if (frame is not IWICMetadataBlockWriter store)
+        {
+            return;
+        }
+        IWICComponentFactory components;
+        try
+        {
+            components = (IWICComponentFactory)factory.Factory;
+        }
+        catch (InvalidCastException)
+        {
+            return;
+        }
+        _ = container == Wic.ContainerFormatJpeg
+            ? TryAdd(components, store, FormatApp13, PhotoshopIptcResource(iim))
+            : TryAdd(components, store, FormatIptc, iim);
+    }
+
+    // "Photoshop 3.0\0", then one 8BIM resource 0x0404 with an empty, even-padded name and the IIM bytes padded to
+    // an even length: the APP13 payload every IPTC-aware JPEG reader looks for.
+    private static byte[] PhotoshopIptcResource(byte[] iim)
+    {
+        ReadOnlySpan<byte> signature = "Photoshop 3.0\0"u8;
+        int padded = iim.Length + (iim.Length & 1);
+        var payload = new byte[signature.Length + 4 + 2 + 2 + 4 + padded];
+        signature.CopyTo(payload);
+        int at = signature.Length;
+        "8BIM"u8.CopyTo(payload.AsSpan(at));
+        BinaryPrimitives.WriteUInt16BigEndian(payload.AsSpan(at + 4), 0x0404);
+        BinaryPrimitives.WriteUInt32BigEndian(payload.AsSpan(at + 8), (uint)iim.Length);
+        iim.CopyTo(payload, at + 12);
+        return payload;
     }
 
     private static bool TryAdd(IWICComponentFactory components, IWICMetadataBlockWriter store, Guid format, byte[] bytes)

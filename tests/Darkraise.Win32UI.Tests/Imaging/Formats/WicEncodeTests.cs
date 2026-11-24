@@ -1,3 +1,4 @@
+using Darkraise.Imaging.Codecs.Tiff;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Png;
 using Darkraise.Imaging.Pixels;

@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Codecs.Tiff;
 using Darkraise.Imaging.Editor.Mvvm;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
