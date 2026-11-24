@@ -98,7 +98,15 @@ public static class ByteSource
         public FileSource(string path)
         {
             _handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.RandomAccess);
-            Length = RandomAccess.GetLength(_handle);
+            try
+            {
+                Length = RandomAccess.GetLength(_handle);
+            }
+            catch
+            {
+                _handle.Dispose();
+                throw;
+            }
         }
 
         public long Length { get; }
@@ -149,6 +157,8 @@ public static class ByteSource
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             int count = CheckRead(offset, Length, destination.Length);
+            if (count == 0)
+                return 0;
             int total = 0;
             lock (_lock)
             {

@@ -21,10 +21,11 @@ public sealed class CodecRegistry
         // OrderByDescending is a stable sort, so equal priorities keep their add order.
         _entries = [.. entries.OrderByDescending(entry => entry.Priority)];
         _codecs = Array.ConvertAll(_entries, entry => entry.Codec);
+        Codecs = Array.AsReadOnly(_codecs);
     }
 
     /// <summary>The codecs in resolution order.</summary>
-    public IReadOnlyList<IImageCodec> Codecs => _codecs;
+    public IReadOnlyList<IImageCodec> Codecs { get; }
 
     /// <summary>A registry of the built-in PNG, BMP and GIF codecs at <see cref="CodecPriority.Default"/>.</summary>
     /// <returns>The registry.</returns>
