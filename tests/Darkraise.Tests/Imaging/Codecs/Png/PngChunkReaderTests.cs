@@ -18,6 +18,43 @@ public sealed class PngChunkReaderTests
 
     private static void AssertMalformed(byte[] file) => Assert.Throws<MalformedFileException>(() => Read(file));
 
+    // 20,000 empty IDAT chunks: none is recorded as image data, and a token cancelled part-way through stops the walk.
+    [Fact]
+    public void ManyEmptyImageDataChunks_AreNotRecorded_AndTheWalkIsCancellable()
+    {
+        byte[] empty = PngFixture.Chunk("IDAT", []);
+        byte[] file = PngFixture.File(
+            [
+                PngFixture.Ihdr(1, 1, 8, 0),
+                .. Enumerable.Repeat(empty, 20_000),
+                PngFixture.Chunk("IDAT", PngFixture.Zlib([0, 7])),
+                PngFixture.Iend(),
+            ]
+        );
+
+        Assert.Single(PngChunkReader.Read(ByteSource.FromMemory(file), readImageData: true).ImageData);
+
+        using var cts = new CancellationTokenSource();
+        var source = new CancelAfterReads(ByteSource.FromMemory(file), 1_000, cts);
+        Assert.Throws<OperationCanceledException>(() => PngChunkReader.Read(source, readImageData: false, cts.Token));
+    }
+
+    private sealed class CancelAfterReads(IByteSource inner, int reads, CancellationTokenSource cts) : IByteSource
+    {
+        private int _reads;
+
+        public long Length => inner.Length;
+
+        public int ReadAt(long offset, Span<byte> destination)
+        {
+            if (++_reads == reads)
+                cts.Cancel();
+            return inner.ReadAt(offset, destination);
+        }
+
+        public void Dispose() => inner.Dispose();
+    }
+
     private static PngFile Read(ReadOnlyMemory<byte> file) => PngChunkReader.Read(ByteSource.FromMemory(file), readImageData: true);
 
     private static byte[][] Segments(byte[] file, PngFile png) =>
@@ -39,15 +76,15 @@ public sealed class PngChunkReaderTests
     }
 
     [Fact]
-    public void Read_KeepsEveryIdatSegmentInFileOrder()
+    public void Read_KeepsEveryNonEmptyIdatSegmentInFileOrder()
     {
         byte[] file = Rgba(PngFixture.Chunk("IDAT", [1]), PngFixture.Chunk("IDAT", []), PngFixture.Chunk("IDAT", [2, 3]));
         var png = Read(file);
 
+        // An empty segment adds nothing to the image data, so it is not recorded.
         byte[][] expected =
         [
             [1],
-            [],
             [2, 3],
         ];
         Assert.Equal(expected, Segments(file, png));

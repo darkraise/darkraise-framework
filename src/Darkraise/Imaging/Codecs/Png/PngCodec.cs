@@ -62,7 +62,7 @@ public sealed class PngCodec : IImageCodec
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(limits);
         cancellationToken.ThrowIfCancellationRequested();
-        var png = PngChunkReader.Read(source, readImageData: false);
+        var png = PngChunkReader.Read(source, readImageData: false, cancellationToken);
         limits.CheckImage(png.Header.Width, png.Header.Height);
         return Describe(png);
     }
@@ -75,7 +75,7 @@ public sealed class PngCodec : IImageCodec
         ArgumentNullException.ThrowIfNull(sink);
         ArgumentOutOfRangeException.ThrowIfNotEqual(request.Frame, 0);
         cancellationToken.ThrowIfCancellationRequested();
-        var png = PngChunkReader.Read(source, readImageData: true);
+        var png = PngChunkReader.Read(source, readImageData: true, cancellationToken);
         var header = png.Header;
         request.Limits.CheckImage(header.Width, header.Height);
         long rawBytes = header.Interlaced ? InterlacedRawBytes(header) : header.Height * (1L + header.RowBytes(header.Width));

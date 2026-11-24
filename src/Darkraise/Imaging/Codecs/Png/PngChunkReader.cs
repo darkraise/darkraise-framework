@@ -65,7 +65,7 @@ internal static class PngChunkReader
 
     // Reads chunk headers through ReadAt and the payloads of the chunks it keeps; IDAT payloads are read (for their
     // CRC) only with readImageData, so an identify touches nothing proportional to the pixel data.
-    public static PngFile Read(IByteSource source, bool readImageData)
+    public static PngFile Read(IByteSource source, bool readImageData, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(source);
         long fileLength = source.Length;
@@ -75,6 +75,8 @@ internal static class PngChunkReader
 
         PngHeader? header = null;
         var imageData = new List<(long Offset, int Length)>();
+        bool idatSeen = false;
+        long chunks = 0;
         byte[]? palette = null;
         byte[]? transparency = null;
         byte[]? icc = null;
@@ -87,10 +89,13 @@ internal static class PngChunkReader
         Span<byte> crcBytes = stackalloc byte[4];
         while (!ended)
         {
+            // A file of millions of tiny chunks is walked in time bounded only by its length, so it must be cancellable.
+            if (++chunks % 4096 == 0)
+                cancellationToken.ThrowIfCancellationRequested();
             // A file cut off after its image data still opens (libpng and WIC accept a missing IEND).
             if (fileLength - pos < 12)
             {
-                if (imageData.Count > 0)
+                if (idatSeen)
                     break;
                 throw new MalformedFileException("The PNG file ends before its image data.");
             }
@@ -98,7 +103,7 @@ internal static class PngChunkReader
             uint length = BinaryPrimitives.ReadUInt32BigEndian(chunkHeader);
             if (length > fileLength - pos - 12)
             {
-                if (imageData.Count > 0)
+                if (idatSeen)
                     break;
                 throw new MalformedFileException("A PNG chunk runs past the end of the file.");
             }
@@ -120,7 +125,9 @@ internal static class PngChunkReader
             {
                 if (readImageData && !CrcMatches(source, dataOffset, dataLength, type))
                     throw new MalformedFileException($"The PNG {Encoding.ASCII.GetString(type)} chunk fails its CRC check.");
-                imageData.Add((dataOffset, dataLength));
+                idatSeen = true;
+                if (dataLength > 0)
+                    imageData.Add((dataOffset, dataLength));
                 continue;
             }
             if (!Keeps(tag))
@@ -141,7 +148,7 @@ internal static class PngChunkReader
                 throw new MalformedFileException("The PNG IHDR chunk has an invalid length.");
             if (tag == Plte && (dataLength == 0 || dataLength % 3 != 0 || dataLength > 256 * 3))
                 throw new MalformedFileException("The PNG palette has an invalid length.");
-            if (tag == Plte && (palette is not null || imageData.Count > 0))
+            if (tag == Plte && (palette is not null || idatSeen))
             {
                 if (!CrcMatches(source, dataOffset, dataLength, type))
                     throw new MalformedFileException("The PNG PLTE chunk fails its CRC check.");
@@ -177,7 +184,7 @@ internal static class PngChunkReader
                 case Plte:
                     if (dataLength == 0 || dataLength % 3 != 0 || dataLength > 256 * 3)
                         throw new MalformedFileException("The PNG palette has an invalid length.");
-                    if (palette is null && imageData.Count == 0)
+                    if (palette is null && !idatSeen)
                         palette = data;
                     break;
                 case Iend:
@@ -209,7 +216,7 @@ internal static class PngChunkReader
         }
 
         var h = header ?? throw new MalformedFileException("The PNG file has no IHDR chunk.");
-        if (imageData.Count == 0)
+        if (!idatSeen)
             throw new MalformedFileException("The PNG file has no image data.");
         if (h.ColorType == PngColorType.Palette && palette is null)
             throw new MalformedFileException("The PNG palette image has no PLTE chunk.");
