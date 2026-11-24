@@ -56,13 +56,27 @@ public interface IImageCodec
     /// <param name="region">The region, in stored pixel coordinates.</param>
     /// <param name="limits">The limits to enforce.</param>
     /// <param name="cancellationToken">Cancels the decode.</param>
+    /// <exception cref="ArgumentException">The region is empty.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The region is not inside the image.</exception>
     PixelBuffer DecodeRegion(
         IByteSource source,
         int frame,
         RectI region,
         DecodeLimits limits,
         CancellationToken cancellationToken
-    ) => throw new NotSupportedException("Region decode is not available yet.");
+    )
+    {
+        var sink = new RegionSink(region);
+        try
+        {
+            Decode(source, new DecodeRequest { Frame = frame, Region = region, Limits = limits }, sink, cancellationToken);
+            return sink.TakeBuffer();
+        }
+        finally
+        {
+            sink.Dispose();
+        }
+    }
 
     /// <summary>Encodes <paramref name="frames"/>, pulling one at a time, into <paramref name="output"/>.</summary>
     /// <param name="frames">The frames, each in one of <see cref="EncodeFormats"/>.</param>
