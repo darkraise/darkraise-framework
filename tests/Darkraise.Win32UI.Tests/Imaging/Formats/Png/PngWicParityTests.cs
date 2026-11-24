@@ -1,5 +1,4 @@
 using Darkraise.Imaging.Formats;
-using Darkraise.Imaging.Formats.Png;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.Win32UI.Imaging;
@@ -32,8 +31,8 @@ public sealed class PngWicParityTests
     private static (MemoryRasterSink Sink, byte[]? Icc, MetadataBlocks Blocks) Managed(byte[] file)
     {
         var sink = new MemoryRasterSink();
-        var result = PngDecoder.Decode(file, sink, CancellationToken.None);
-        return (sink, result.IccProfile, result.Blocks);
+        var result = TestPng.Decode(file, sink, CancellationToken.None);
+        return (sink, result.IccProfile, new MetadataBlocks(result.Exif, result.Xmp));
     }
 
     private static (MemoryRasterSink Sink, byte[]? Icc, MetadataBlocks Blocks) Wic(byte[] file)
@@ -201,7 +200,7 @@ public sealed class PngWicParityTests
         var format = wide ? TileFormat.Bgra16 : TileFormat.Bgra8;
         byte[] pixels = wide ? SyntheticImage.Bgra16(37, 29, seed: 5) : SyntheticImage.BgraWithAlpha(37, 29);
 
-        byte[] file = PngEncoder.Encode(pixels, size, format);
+        byte[] file = TestPng.Encode(pixels, size, format);
 
         var wic = Wic(file);
         Assert.Equal(format, wic.Sink.Format);

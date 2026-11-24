@@ -2,7 +2,6 @@ using System.Buffers.Binary;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
-using Darkraise.Imaging.Formats.Png;
 using Darkraise.Imaging.Gpu;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
@@ -52,7 +51,7 @@ public sealed class DocumentFormatSnifferTests
         // "Content, not extension, governs" (FR-FILE-03) still holds: the extension only breaks the tie
         // between two files that BOTH open with TIFF magic. A PNG called .arw is a PNG.
         var size = new SizeI(4, 4);
-        byte[] png = PngEncoder.Encode(SyntheticImage.Bgra8(size.Width, size.Height, seed: 9), size, TileFormat.Bgra8);
+        byte[] png = TestPng.Encode(SyntheticImage.Bgra8(size.Width, size.Height, seed: 9), size, TileFormat.Bgra8);
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.arw");
         await File.WriteAllBytesAsync(path, png, Ct);
         await using var engine = NewEngine();
@@ -101,7 +100,7 @@ public sealed class DocumentFormatSnifferTests
         Assert.Equal(DocumentKind.Dfp, Sniff([0x50, 0x4B, 0x03, 0x04, 0x14, 0x00], ".dfp"));
         Assert.Equal(DocumentKind.Psd, Sniff([.. "8BPS"u8, 0x00, 0x01], ".psd"));
         var size = new SizeI(4, 4);
-        Assert.Equal(DocumentKind.Other, Sniff(PngEncoder.Encode(SyntheticImage.Bgra8(4, 4, seed: 2), size, TileFormat.Bgra8), ".png"));
+        Assert.Equal(DocumentKind.Other, Sniff(TestPng.Encode(SyntheticImage.Bgra8(4, 4, seed: 2), size, TileFormat.Bgra8), ".png"));
 
         byte[] truncated = MinimalTiff(0x010F);
         BinaryPrimitives.WriteUInt16LittleEndian(truncated.AsSpan(8), 40); // forty entries declared, three present

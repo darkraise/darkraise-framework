@@ -192,7 +192,7 @@ public sealed class CompositeSamplerParallelTests
             );
 
             var sink = new Darkraise.Imaging.Testing.MemoryRasterSink();
-            Darkraise.Imaging.Formats.Png.PngDecoder.Decode(
+            Darkraise.Imaging.Testing.TestPng.Decode(
                 await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken),
                 sink,
                 TestContext.Current.CancellationToken

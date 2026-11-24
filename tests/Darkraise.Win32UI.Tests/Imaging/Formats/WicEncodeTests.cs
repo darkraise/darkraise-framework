@@ -1,6 +1,5 @@
 using Darkraise.Imaging.Codecs.Tiff;
 using Darkraise.Imaging.Formats;
-using Darkraise.Imaging.Formats.Png;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
@@ -33,7 +32,7 @@ public sealed class WicEncodeTests
         var encoder = new WicEncoder(factory);
         byte[] bytes = kind switch
         {
-            "png" => PngEncoder.Encode(px, size, TileFormat.Bgra8),
+            "png" => TestPng.Encode(px, size, TileFormat.Bgra8),
             "bmp" => BmpBuilder.FromBgra8(px, size),
             _ => encoder.EncodeTiff(px, size, TileFormat.Bgra8, TiffCompression.Zip),
         };

@@ -10,6 +10,7 @@ public sealed class MemoryPixelSink : IPixelSink
     public ImageHeader? Header { get; private set; }
     public byte[] Pixels { get; private set; } = [];
     public int RowsWritten { get; private set; }
+    public int LargestWrite { get; private set; }
 
     public void Begin(ImageHeader header)
     {
@@ -28,5 +29,6 @@ public sealed class MemoryPixelSink : IPixelSink
         for (int row = 0; row < rowCount; row++)
             rows.Slice(row * stride, _rowBytes).CopyTo(Pixels.AsSpan((y + row) * _rowBytes, _rowBytes));
         RowsWritten += rowCount;
+        LargestWrite = Math.Max(LargestWrite, rowCount);
     }
 }

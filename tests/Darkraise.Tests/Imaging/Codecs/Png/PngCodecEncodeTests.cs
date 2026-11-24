@@ -1,14 +1,11 @@
 using System.Security.Cryptography;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Png;
-using Darkraise.Imaging.Formats.Png;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Testing;
 using Darkraise.IO;
 using Xunit;
 using PixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
-using SizeI = Darkraise.Imaging.Primitives.SizeI;
-using TileFormat = Darkraise.Imaging.Primitives.TileFormat;
 
 namespace Darkraise.Imaging.Tests.Codecs.Png;
 
@@ -50,8 +47,6 @@ public sealed class PngCodecEncodeTests
 
         Assert.Equal(first, second);
         Assert.Equal(["IHDR", "IDAT", "IEND"], PngFixture.ChunkTypes(first));
-        byte[] today = PngEncoder.Encode(input.GetPlane(0).Span, new SizeI(W, H), TileFormat.Bgra8);
-        Assert.Equal(today, first);
         Assert.Equal("F73FD68132E81B820D841254EB343A78E3FE9E27CF226BBB206E5A229A29E076", Convert.ToHexString(SHA256.HashData(first)));
     }
 

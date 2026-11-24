@@ -4,7 +4,7 @@ using Darkraise.Imaging.Testing;
 using Darkraise.IO;
 using Xunit;
 
-namespace Darkraise.Imaging.Tests.Formats.Png;
+namespace Darkraise.Imaging.Tests.Codecs.Png;
 
 [Collection(PngTimingCollectionDefinition.Name)]
 public sealed class PngChunkReaderTests
