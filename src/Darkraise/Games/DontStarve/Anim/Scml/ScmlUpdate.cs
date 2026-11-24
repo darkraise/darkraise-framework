@@ -167,7 +167,9 @@ public static class ScmlUpdate
         try
         {
             using var source = ByteSource.FromMemory(bytes);
-            decoded = Registry.DecodeToBuffer(source, target: PixelFormat.Rgba8);
+            // A kept image must match the frame, so nothing larger is worth decoding.
+            var limits = DecodeLimits.Default with { MaxWidth = frame.Width, MaxHeight = frame.Height };
+            decoded = Registry.DecodeToBuffer(source, limits: limits, target: PixelFormat.Rgba8);
         }
         catch (Exception ex) when (ex is FileFormatException or ArgumentException or InvalidDataException)
         {
