@@ -104,6 +104,8 @@ public sealed class ByteSourceTests : IDisposable
 
         IByteSource fromFile = ByteSource.FromFile(_path);
         fromFile.Dispose();
+        // An exclusive open fails while any handle to the file is still open, on Linux and macOS too (flock).
+        using (File.Open(_path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
         File.Delete(_path);
         Assert.False(File.Exists(_path));
 

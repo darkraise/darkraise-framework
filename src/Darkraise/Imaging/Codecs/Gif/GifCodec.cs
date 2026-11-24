@@ -71,7 +71,7 @@ public sealed class GifCodec : IImageCodec
             long centiseconds = frame.Delay.Ticks / (TimeSpan.TicksPerMillisecond * 10);
             if (centiseconds is < 0 or > ushort.MaxValue)
                 throw new ArgumentException($"A GIF frame delay must be 0 to {ushort.MaxValue} centiseconds.", nameof(frames));
-            WriteFrame(output, buffer, size, (int)centiseconds, gif.Dither);
+            WriteFrame(output, buffer, size, (int)centiseconds, gif.Dither, cancellationToken);
         }
         if (canvas is null)
             throw new ArgumentException("There is no frame to encode.", nameof(frames));
@@ -93,7 +93,14 @@ public sealed class GifCodec : IImageCodec
         }
     }
 
-    private static void WriteFrame(Stream output, PixelBuffer buffer, SizeI size, int delayCentiseconds, bool dither)
+    private static void WriteFrame(
+        Stream output,
+        PixelBuffer buffer,
+        SizeI size,
+        int delayCentiseconds,
+        bool dither,
+        CancellationToken cancellationToken
+    )
     {
         int rowBytes = size.Width * 4;
         byte[] tight = CodecBuffers.Rent(rowBytes * size.Height);
@@ -101,7 +108,11 @@ public sealed class GifCodec : IImageCodec
         try
         {
             for (int y = 0; y < size.Height; y++)
+            {
+                if (y % 256 == 0)
+                    cancellationToken.ThrowIfCancellationRequested();
                 buffer.GetRow(0, y).CopyTo(tight.AsSpan(y * rowBytes, rowBytes));
+            }
             frame = GifQuantizer.Quantize(tight.AsSpan(0, rowBytes * size.Height), size, dither);
         }
         finally
@@ -128,6 +139,7 @@ public sealed class GifCodec : IImageCodec
         frame.PaletteRgb.CopyTo(table, 0);
         output.Write(table);
 
+        cancellationToken.ThrowIfCancellationRequested();
         int minCodeSize = Math.Max(2, bits);
         output.WriteByte((byte)minCodeSize);
         GifLzw.Encode(frame.Indices, minCodeSize, output);

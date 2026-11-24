@@ -15,13 +15,15 @@ public sealed class CodecRegistryBuilder
     /// <param name="codec">The codec to add.</param>
     /// <param name="priority">Its priority; see <see cref="CodecPriority"/>.</param>
     /// <returns>This builder.</returns>
-    /// <exception cref="ArgumentException">The codec's format id is not lower case.</exception>
+    /// <exception cref="ArgumentException">The codec's format id is not lower case, or its sniff length is outside 0-4096.</exception>
     public CodecRegistryBuilder Add(IImageCodec codec, int priority = CodecPriority.Default)
     {
         ArgumentNullException.ThrowIfNull(codec);
         string id = codec.Format.Id;
         if (string.IsNullOrEmpty(id) || !string.Equals(id, id.ToLowerInvariant(), StringComparison.Ordinal))
             throw new ArgumentException($"The format id '{id}' is not a non-empty lower-case id.", nameof(codec));
+        if (codec.SniffLength is < 0 or > 4096)
+            throw new ArgumentException($"The '{id}' codec's sniff length {codec.SniffLength} is outside 0-4096.", nameof(codec));
         _entries.Add((codec, priority));
         return this;
     }

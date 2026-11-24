@@ -171,7 +171,9 @@ public static class ScmlUpdate
             var limits = DecodeLimits.Default with { MaxWidth = frame.Width, MaxHeight = frame.Height };
             decoded = Registry.DecodeToBuffer(source, limits: limits, target: PixelFormat.Rgba8);
         }
-        catch (Exception ex) when (ex is FileFormatException or ArgumentException or InvalidDataException)
+        // A codec fault is a bug to surface, not a sign that the artist's image changed.
+        catch (Exception ex)
+            when (ex is FileFormatException and not CodecFaultException or ArgumentException or InvalidDataException)
         {
             return null;
         }

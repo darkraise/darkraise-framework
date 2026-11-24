@@ -88,6 +88,8 @@ public sealed class PixelBuffer : IDisposable
         for (int plane = 0; plane < planeCount; plane++)
         {
             byte[] array = CodecBuffers.Rent((int)bytes[plane]);
+            // A pooled array holds whatever image used it last, and a decode may leave rows unwritten.
+            Array.Clear(array, 0, (int)bytes[plane]);
             rented[plane] = array;
             planes[plane] = array.AsMemory(0, (int)bytes[plane]);
             strides[plane] = format.MinStride(plane, width);
