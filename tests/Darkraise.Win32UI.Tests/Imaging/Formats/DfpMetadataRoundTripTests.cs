@@ -75,7 +75,7 @@ public sealed class DfpMetadataRoundTripTests
                 result.Document.CurrentRevision,
                 exported,
                 new Darkraise.Imaging.Formats.Export.ExportSettings(
-                    Darkraise.Imaging.Formats.FileFormat.Jpeg,
+                    "jpeg",
                     new Darkraise.Imaging.Formats.Export.JpegOptions(90, ChromaSubsampling.Y444),
                     null,
                     Darkraise.Imaging.Formats.MetadataPolicy.Preserve,

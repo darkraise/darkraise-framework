@@ -32,7 +32,7 @@ public sealed class ExportPortTests
         await surface.Export.ExportAsync(
             png,
             new ExportSettings(
-                FileFormat.Png,
+                "png",
                 new PngOptions(PixelDepthOption.Bpc8, Alpha: true),
                 Resize: null,
                 MetadataPolicy.StripAll,

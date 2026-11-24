@@ -180,21 +180,22 @@ public sealed class ExportService
         progress?.Report(new OperationProgress(null, "Encoding"));
         bool srcWide = format.Depth == PixelDepth.Unorm16;
         int pixelCount = size.Width * size.Height;
-        var (formatId, options, dstWide) = s.Options switch
+        string formatId = s.Format;
+        var (options, dstWide) = s.Options switch
         {
-            JpegOptions j => ("jpeg", (EncoderOptions)new JpegEncoderOptions { Quality = j.Quality, Subsampling = j.Subsampling }, false),
-            PngOptions p => ("png", new PngEncoderOptions(), p.Depth == PixelDepthOption.Bpc16),
-            TiffOptions t => ("tiff", new TiffEncoderOptions { Compression = t.Compression }, t.Depth == PixelDepthOption.Bpc16),
-            WebPOptions w => ("webp", new WebPEncoderOptions { Lossless = w.Lossless, Quality = w.Quality }, false),
-            GifOptions g => ("gif", new GifEncoderOptions { LoopForever = false, Dither = g.Dither }, false),
-            _ => throw new CodecUnavailableException($"{s.Format} export is not implemented in this stage."),
+            JpegOptions j => ((EncoderOptions)new JpegEncoderOptions { Quality = j.Quality, Subsampling = j.Subsampling }, false),
+            PngOptions p => (new PngEncoderOptions(), p.Depth == PixelDepthOption.Bpc16),
+            TiffOptions t => (new TiffEncoderOptions { Compression = t.Compression }, t.Depth == PixelDepthOption.Bpc16),
+            WebPOptions w => (new WebPEncoderOptions { Lossless = w.Lossless, Quality = w.Quality }, false),
+            GifOptions g => (new GifEncoderOptions { LoopForever = false, Dither = g.Dither }, false),
+            _ => throw new CodecUnavailableException($"{formatId} export is not implemented in this stage."),
         };
         IImageCodec codec =
             _codecs.Find(formatId, CodecCapabilities.Encode)
             ?? throw new CodecUnavailableException(
                 formatId == "webp"
                     ? _webPUnavailableNote ?? NoWebPEncoderNote
-                    : $"{s.Format} export needs a codec that encodes {formatId} (EngineOptions.Codecs)."
+                    : $"Export needs a codec that encodes {formatId} (EngineOptions.Codecs)."
             );
 
         if (s.Metadata == MetadataPolicy.Preserve)
@@ -205,7 +206,7 @@ public sealed class ExportService
                 Xmp: metadata.XmpBlock.IsEmpty ? null : metadata.XmpBlock.ToArray(),
                 Iptc: metadata.IptcBlock.IsEmpty ? null : metadata.IptcBlock.ToArray()
             );
-            WarnIfMetadataCannotBeCarried(s, carried, codec.MetadataSupport, warnings);
+            WarnIfMetadataCannotBeCarried(codec, carried, warnings);
             if (carried is not { Exif: null, Xmp: null, Iptc: null })
                 options = options with { Metadata = carried };
         }
@@ -235,15 +236,11 @@ public sealed class ExportService
     // Preserve is the only policy that can go unmet — StripAll is trivially satisfied by a container that
     // writes nothing — so this warns on Preserve alone, and only for a block the document holds and the
     // codec cannot write.
-    private static void WarnIfMetadataCannotBeCarried(
-        ExportSettings s,
-        ImageMetadata carried,
-        MetadataSupport support,
-        List<OperationWarning>? warnings
-    )
+    private static void WarnIfMetadataCannotBeCarried(IImageCodec codec, ImageMetadata carried, List<OperationWarning>? warnings)
     {
         if (warnings is null)
             return;
+        MetadataSupport support = codec.MetadataSupport;
         List<string> dropped = [];
         if (carried.Exif is not null && !support.HasFlag(MetadataSupport.Exif))
             dropped.Add("EXIF");
@@ -256,7 +253,7 @@ public sealed class ExportService
         warnings.Add(
             new OperationWarning(
                 "export.metadata-not-carried",
-                $"{s.Format} cannot carry {string.Join(" or ", dropped)} in this build, so that metadata was "
+                $"{codec.Format.DisplayName} cannot carry {string.Join(" or ", dropped)} in this build, so that metadata was "
                     + "not written to the exported file."
             )
         );

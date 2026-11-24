@@ -169,7 +169,7 @@ public sealed class ExportAsViewModel : ObservableObject, IDisposable
         set => Set(ref _selectedPreset, value);
     }
 
-    public ExportSettings BuildSettings() => new(Format, OptionsPane.ToFormatOptions(), BuildResize(), Metadata, ColorMode);
+    public ExportSettings BuildSettings() => new(Format.ToString(), OptionsPane.ToFormatOptions(), BuildResize(), Metadata, ColorMode);
 
     /// <summary>
     /// Applies every setting the dialog exposes — format, its options, resize, metadata and colour —
@@ -182,8 +182,8 @@ public sealed class ExportAsViewModel : ObservableObject, IDisposable
         var settings = preset.Settings;
         // Bypass the Format setter: it rebuilds OptionsPane from CreatePane(format)'s defaults, which
         // would immediately overwrite the preset's own option values below.
-        _format = settings.Format;
-        OptionsPane = CreatePane(settings.Format, settings.Options);
+        _format = Enum.Parse<FileFormat>(settings.Format, ignoreCase: true);
+        OptionsPane = CreatePane(_format, settings.Options);
         ApplyResize(settings.Resize);
         Metadata = settings.Metadata;
         ColorMode = settings.ColorMode;

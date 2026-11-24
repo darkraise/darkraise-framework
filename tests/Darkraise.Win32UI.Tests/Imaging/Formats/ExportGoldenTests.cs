@@ -36,7 +36,7 @@ public sealed class ExportGoldenTests
     private static readonly PngOptions Png8Alpha = new(PixelDepthOption.Bpc8, Alpha: true);
 
     private static ExportSettings Settings(
-        FileFormat format,
+        string format,
         FormatOptions options,
         ResizeOnExport? resize = null,
         MetadataPolicy metadata = MetadataPolicy.StripAll,
@@ -45,46 +45,46 @@ public sealed class ExportGoldenTests
 
     private static readonly (string Name, GoldenDoc Doc, ExportSettings Settings)[] Cases =
     [
-        ("png8-alpha", GoldenDoc.Rgb8, Settings(FileFormat.Png, Png8Alpha)),
-        ("png8-opaque", GoldenDoc.Rgb8, Settings(FileFormat.Png, new PngOptions(PixelDepthOption.Bpc8, Alpha: false))),
-        ("png16-from8", GoldenDoc.Rgb8, Settings(FileFormat.Png, new PngOptions(PixelDepthOption.Bpc16, Alpha: true))),
-        ("png8-from16", GoldenDoc.Rgb16, Settings(FileFormat.Png, Png8Alpha)),
-        ("png16-from16", GoldenDoc.Rgb16, Settings(FileFormat.Png, new PngOptions(PixelDepthOption.Bpc16, Alpha: true))),
-        ("jpeg-444", GoldenDoc.Rgb8, Settings(FileFormat.Jpeg, new JpegOptions(90, ChromaSubsampling.Y444))),
-        ("jpeg-420-from16", GoldenDoc.Rgb16, Settings(FileFormat.Jpeg, new JpegOptions(75, ChromaSubsampling.Y420))),
-        ("tiff8-lzw", GoldenDoc.Rgb8, Settings(FileFormat.Tiff, new TiffOptions(TiffCompression.Lzw, PixelDepthOption.Bpc8))),
+        ("png8-alpha", GoldenDoc.Rgb8, Settings("png", Png8Alpha)),
+        ("png8-opaque", GoldenDoc.Rgb8, Settings("png", new PngOptions(PixelDepthOption.Bpc8, Alpha: false))),
+        ("png16-from8", GoldenDoc.Rgb8, Settings("png", new PngOptions(PixelDepthOption.Bpc16, Alpha: true))),
+        ("png8-from16", GoldenDoc.Rgb16, Settings("png", Png8Alpha)),
+        ("png16-from16", GoldenDoc.Rgb16, Settings("png", new PngOptions(PixelDepthOption.Bpc16, Alpha: true))),
+        ("jpeg-444", GoldenDoc.Rgb8, Settings("jpeg", new JpegOptions(90, ChromaSubsampling.Y444))),
+        ("jpeg-420-from16", GoldenDoc.Rgb16, Settings("jpeg", new JpegOptions(75, ChromaSubsampling.Y420))),
+        ("tiff8-lzw", GoldenDoc.Rgb8, Settings("tiff", new TiffOptions(TiffCompression.Lzw, PixelDepthOption.Bpc8))),
         (
             "tiff16-none-from16",
             GoldenDoc.Rgb16,
-            Settings(FileFormat.Tiff, new TiffOptions(TiffCompression.None, PixelDepthOption.Bpc16))
+            Settings("tiff", new TiffOptions(TiffCompression.None, PixelDepthOption.Bpc16))
         ),
         (
             "tiff8-zip-from16",
             GoldenDoc.Rgb16,
-            Settings(FileFormat.Tiff, new TiffOptions(TiffCompression.Zip, PixelDepthOption.Bpc8))
+            Settings("tiff", new TiffOptions(TiffCompression.Zip, PixelDepthOption.Bpc8))
         ),
         (
             "png8-lanczos-long-edge-100",
             GoldenDoc.Rgb8,
-            Settings(FileFormat.Png, Png8Alpha, new ResizeOnExport(ResizeAxis.LongEdge, 100, ResampleFilter.Lanczos3))
+            Settings("png", Png8Alpha, new ResizeOnExport(ResizeAxis.LongEdge, 100, ResampleFilter.Lanczos3))
         ),
         (
             "png8-nearest-percent-50",
             GoldenDoc.Rgb8,
-            Settings(FileFormat.Png, Png8Alpha, new ResizeOnExport(ResizeAxis.Percent, 50, ResampleFilter.Nearest))
+            Settings("png", Png8Alpha, new ResizeOnExport(ResizeAxis.Percent, 50, ResampleFilter.Nearest))
         ),
         (
             "png8-bicubic-width-333-from16",
             GoldenDoc.Rgb16,
-            Settings(FileFormat.Png, Png8Alpha, new ResizeOnExport(ResizeAxis.Width, 333, ResampleFilter.Bicubic))
+            Settings("png", Png8Alpha, new ResizeOnExport(ResizeAxis.Width, 333, ResampleFilter.Bicubic))
         ),
-        ("png8-adobe-converted", GoldenDoc.AdobeRgb8, Settings(FileFormat.Png, Png8Alpha, color: ExportColorMode.ConvertToSRgb)),
-        ("png8-adobe-kept", GoldenDoc.AdobeRgb8, Settings(FileFormat.Png, Png8Alpha)),
+        ("png8-adobe-converted", GoldenDoc.AdobeRgb8, Settings("png", Png8Alpha, color: ExportColorMode.ConvertToSRgb)),
+        ("png8-adobe-kept", GoldenDoc.AdobeRgb8, Settings("png", Png8Alpha)),
         (
             "jpeg-adobe-converted-preserve",
             GoldenDoc.AdobeRgb8,
             Settings(
-                FileFormat.Jpeg,
+                "jpeg",
                 new JpegOptions(85, ChromaSubsampling.Y422),
                 metadata: MetadataPolicy.Preserve,
                 color: ExportColorMode.ConvertToSRgb

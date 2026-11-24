@@ -28,7 +28,7 @@ public sealed class ExportServiceJpegTests
         try
         {
             var settings = new ExportSettings(
-                FileFormat.Jpeg,
+                "jpeg",
                 new JpegOptions(90, ChromaSubsampling.Y444),
                 Resize: null,
                 MetadataPolicy.StripAll,

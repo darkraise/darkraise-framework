@@ -74,7 +74,7 @@ public sealed class FaultInjectionTests
             var svc = new ExportService(TestEngines.Registry, new ColorEngine(), TestEngines.Text);
             string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.png");
             var settings = new ExportSettings(
-                FileFormat.Png,
+                "png",
                 new PngOptions(PixelDepthOption.Bpc8, Alpha: true),
                 Resize: null,
                 MetadataPolicy.StripAll,
@@ -113,7 +113,7 @@ public sealed class FaultInjectionTests
         var svc = new ExportService(TestEngines.Registry, new ColorEngine(), TestEngines.Text);
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.png");
         var settings = new ExportSettings(
-            FileFormat.Png,
+            "png",
             new PngOptions(PixelDepthOption.Bpc8, Alpha: true),
             Resize: null,
             MetadataPolicy.StripAll,

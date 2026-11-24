@@ -40,13 +40,24 @@ public sealed record GifOptions(bool Dither) : FormatOptions;
 // kernels and quality exactly.
 public sealed record ResizeOnExport(ResizeAxis Axis, double Value, ResampleFilter Filter);
 
+// Format is a codec format id ("jpeg", "png"), lower-cased however it arrives — including a preset file written
+// when this field held FileFormat names ("Jpeg"), which the source-generated reader passes through the constructor.
 public sealed record ExportSettings(
-    FileFormat Format,
+    string Format,
     FormatOptions Options,
     ResizeOnExport? Resize,
     MetadataPolicy Metadata,
     ExportColorMode ColorMode
-);
+)
+{
+    public string Format { get; init => field = Normalise(value); } = Normalise(Format);
+
+    private static string Normalise(string format)
+    {
+        ArgumentNullException.ThrowIfNull(format);
+        return format.ToLowerInvariant();
+    }
+}
 
 /// <summary>
 /// What an export reports back. Warnings are lossy-but-successful outcomes (doc 00 rule): the file was

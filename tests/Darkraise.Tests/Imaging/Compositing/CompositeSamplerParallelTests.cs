@@ -181,7 +181,7 @@ public sealed class CompositeSamplerParallelTests
                 doc.CurrentRevision,
                 path,
                 new ExportSettings(
-                    FileFormat.Png,
+                    "png",
                     new PngOptions(PixelDepthOption.Bpc8, Alpha: true),
                     Resize: null,
                     MetadataPolicy.Preserve,
