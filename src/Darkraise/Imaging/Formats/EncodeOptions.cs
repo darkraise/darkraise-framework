@@ -1,13 +1,5 @@
 namespace Darkraise.Imaging.Formats;
 
-/// <summary>JPEG chroma subsampling.</summary>
-public enum ChromaSubsampling
-{
-    Y420,
-    Y422,
-    Y444,
-}
-
 /// <summary>TIFF compression method.</summary>
 public enum TiffCompression
 {

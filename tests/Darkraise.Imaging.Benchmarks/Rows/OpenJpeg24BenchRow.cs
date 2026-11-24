@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Formats;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Win32UI.Imaging;
 
