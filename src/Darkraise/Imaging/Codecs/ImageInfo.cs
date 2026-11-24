@@ -5,6 +5,9 @@ namespace Darkraise.Imaging.Codecs;
 /// <summary>What <see cref="IImageCodec.Identify"/> and <see cref="IImageCodec.Decode"/> report about an image.</summary>
 public sealed record ImageInfo
 {
+    /// <summary>Creates an empty description, filled in with an object initializer.</summary>
+    public ImageInfo() { }
+
     /// <summary>The id of the format the image is stored in.</summary>
     public required string FormatId { get; init; }
 

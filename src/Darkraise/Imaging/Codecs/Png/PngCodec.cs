@@ -12,6 +12,9 @@ namespace Darkraise.Imaging.Codecs.Png;
 /// </summary>
 public sealed class PngCodec : IImageCodec
 {
+    /// <summary>Creates the codec; it holds no state.</summary>
+    public PngCodec() { }
+
     private const int BandRows = 256;
 
     private const int IdatChunkBytes = 1024 * 1024;

@@ -26,6 +26,9 @@ decoding reach it through `IRawDecoder` and `IImageCodecPlugin`, supplied by the
 | `Darkraise.Imaging.Effects` | `Darkfoto.Engine.Effects` | layer effects |
 | `Darkraise.Imaging.Develop` | `Darkfoto.Engine.Develop` | the raw develop pipeline, camera profiles, presets |
 | `Darkraise.Imaging.Formats` | `Darkfoto.Engine.Formats` | `.dfp`, PSD, managed PNG and BMP, the codec backend seam, DCP, export, `IRawDecoder`, `IImageCodecPlugin` |
+| `Darkraise.IO` | new | `IByteSource` and `ByteSource`: thread-safe reads at any offset over memory, files and streams |
+| `Darkraise.Imaging.Pixels` | new | `PixelFormat`, `PixelBuffer`, `PixelConverter` |
+| `Darkraise.Imaging.Codecs` (and `.Png`, `.Bmp`, `.Gif`) | new | `IImageCodec`, the pixel sinks, `CodecRegistry`, `DecodeLimits`; the PNG, BMP and GIF codecs |
 | `Darkraise.Imaging.Ops` | `Darkfoto.Engine.Ops` | painting, healing, inpainting |
 | `Darkraise.Imaging.Selections` | `Darkfoto.Engine.Selections` | selections and their commands |
 | `Darkraise.Imaging.Text` | `Darkfoto.Engine.Text` | text layers and the text backend seam |
@@ -45,6 +48,25 @@ darkfoto configures `darkfoto`, so its users' files stay where they were. The `.
 `application/x-darkfoto`, is format and does not change.
 
 darkfoto's design documents remain its design record: `docs/design/` in the darkfoto repository.
+
+## Codecs
+
+`Darkraise.IO`, `Darkraise.Imaging.Pixels` and `Darkraise.Imaging.Codecs*` form a portable module that depends on
+nothing else in the engine. A `CodecRegistry` finds the codec for some bytes by their content (an extension is only
+a hint, asked after every signature missed), enforces `DecodeLimits`, and wraps any unexpected failure inside a codec
+as `CodecFaultException`. `CreateDefault()` holds PNG, BMP and GIF; `ToBuilder()` adds more, with a priority.
+
+```csharp
+CodecRegistry registry = CodecRegistry.CreateDefault();
+using PixelBuffer buffer = registry.DecodeToBuffer(ByteSource.FromMemory(bytes), target: PixelFormat.Rgba8);
+
+using var stream = new MemoryStream();
+registry.Encode("png", [new EncodeFrame(buffer)], stream, new PngEncoderOptions());
+
+using PixelBuffer decoded = registry.DecodeToBuffer(ByteSource.FromMemory(stream.ToArray()), target: PixelFormat.Rgba8);
+```
+
+A decode can also stream rows into an `IPixelSink` (`registry.Decode`), or decode one rectangle (`DecodeRegion`).
 
 ## Performance floor
 

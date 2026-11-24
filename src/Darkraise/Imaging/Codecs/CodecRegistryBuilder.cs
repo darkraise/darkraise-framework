@@ -3,6 +3,9 @@ namespace Darkraise.Imaging.Codecs;
 /// <summary>Collects codecs, each with a priority, into a <see cref="CodecRegistry"/>.</summary>
 public sealed class CodecRegistryBuilder
 {
+    /// <summary>Creates a builder holding no codecs.</summary>
+    public CodecRegistryBuilder() { }
+
     private readonly List<(IImageCodec Codec, int Priority)> _entries = [];
 
     /// <summary>The codecs added so far, in the order they were added.</summary>

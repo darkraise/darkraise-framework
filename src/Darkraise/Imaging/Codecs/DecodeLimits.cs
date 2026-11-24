@@ -3,6 +3,9 @@ namespace Darkraise.Imaging.Codecs;
 /// <summary>The sizes a decode refuses with <see cref="ImageLimitExceededException"/> before allocating for them.</summary>
 public sealed record DecodeLimits
 {
+    /// <summary>Creates limits with every default value.</summary>
+    public DecodeLimits() { }
+
     /// <summary>The limits a decode uses when given none.</summary>
     public static DecodeLimits Default { get; } = new();
 

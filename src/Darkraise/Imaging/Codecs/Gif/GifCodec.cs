@@ -11,6 +11,9 @@ namespace Darkraise.Imaging.Codecs.Gif;
 /// </summary>
 public sealed class GifCodec : IImageCodec
 {
+    /// <summary>Creates the codec; it holds no state.</summary>
+    public GifCodec() { }
+
     private static readonly ImageFormatInfo Info = new("gif", "GIF", ["image/gif"], [".gif"]);
 
     /// <inheritdoc />
