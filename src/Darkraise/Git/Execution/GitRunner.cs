@@ -479,7 +479,13 @@ public sealed class GitProcess : IAsyncDisposable
     private static async Task<Exception?> InputOutcomeAsync(Task<Exception?> input, bool stopped)
     {
         if (!input.IsCompleted && !stopped)
-            await Task.WhenAny(input, Task.Delay(InputGrace)).ConfigureAwait(false);
+        {
+            try
+            {
+                await input.WaitAsync(InputGrace).ConfigureAwait(false);
+            }
+            catch (TimeoutException) { }
+        }
         if (input.IsCompleted)
             return await input.ConfigureAwait(false);
         _ = input.ContinueWith(

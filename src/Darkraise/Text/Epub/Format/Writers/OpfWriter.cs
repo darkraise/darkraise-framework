@@ -216,7 +216,7 @@ internal class OpfWriter
             {
                 element.Add(new XAttribute(OpfManifestItem.Attributes.MediaType, item.MediaType));
             }
-            if (item.Properties.Any())
+            if (item.Properties.Count > 0)
             {
                 element.Add(new XAttribute(OpfManifestItem.Attributes.Properties, string.Join(" ", item.Properties)));
             }
@@ -255,7 +255,7 @@ internal class OpfWriter
             {
                 element.Add(new XAttribute(OpfSpineItemRef.Attributes.IdRef, itemref.IdRef));
             }
-            if (itemref.Properties.Any())
+            if (itemref.Properties.Count > 0)
             {
                 element.Add(new XAttribute(OpfSpineItemRef.Attributes.Properties, string.Join(" ", itemref.Properties)));
             }
