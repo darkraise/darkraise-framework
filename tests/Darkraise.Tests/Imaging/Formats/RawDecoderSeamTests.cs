@@ -1,4 +1,5 @@
 using Darkraise.Imaging;
+using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Raw;
 using Darkraise.Imaging.Primitives;
@@ -15,7 +16,7 @@ public sealed class RawDecoderSeamTests
 
         public RawCameraColor ReadCameraColor(ReadOnlySpan<byte> file) => new FixtureRawDecoder().ReadCameraColor(file);
 
-        public RawCameraColor DecodeCameraSpace(ReadOnlySpan<byte> file, IRasterSink sink, CancellationToken ct)
+        public RawCameraColor DecodeCameraSpace(ReadOnlySpan<byte> file, IPixelSink sink, CancellationToken ct)
         {
             Interlocked.Increment(ref Decodes);
             return new FixtureRawDecoder().DecodeCameraSpace(file, sink, ct);
