@@ -18,7 +18,7 @@ public sealed class DocumentMetadata
     public ReadOnlyMemory<byte> MetadataBlocks { get; init; } = ReadOnlyMemory<byte>.Empty;
 
     /// <summary>
-    /// The source's EXIF block, exactly as it appeared in the file. This is what doc 10's
+    /// The source's EXIF block, starting at its TIFF byte-order mark. This is what doc 10's
     /// <c>metadata/exif.bin</c> container entry holds, so another tool can read it — unlike
     /// <see cref="MetadataBlocks"/>, which is our own carrier and means nothing outside this engine.
     /// </summary>
@@ -26,6 +26,9 @@ public sealed class DocumentMetadata
 
     /// <summary>The source's XMP packet, for doc 10's <c>metadata/xmp.xml</c> entry.</summary>
     public ReadOnlyMemory<byte> XmpBlock { get; init; } = ReadOnlyMemory<byte>.Empty;
+
+    /// <summary>The source's IPTC-IIM datasets, as the codec read them; empty when it carried none.</summary>
+    public ReadOnlyMemory<byte> IptcBlock { get; init; } = ReadOnlyMemory<byte>.Empty;
 
     /// <summary>
     /// The EXIF orientation the decoder baked into the pixels at ingest (doc 10 bake-and-report).

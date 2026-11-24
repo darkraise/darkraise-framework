@@ -42,7 +42,8 @@ public sealed class EngineRuntime : IAsyncDisposable
 
     public string ApplicationName { get; }
 
-    internal IReadOnlyList<Formats.IImageCodecPlugin> CodecPlugins { get; }
+    /// <summary>The image codecs documents open, place and export through.</summary>
+    public Darkraise.Imaging.Codecs.CodecRegistry Codecs { get; }
 
     /// <summary>The system codecs the host supplied (JPEG, TIFF, GIF), or null when it supplied none.</summary>
     public Formats.IImageCodecBackend? SystemCodecs { get; }
@@ -71,13 +72,12 @@ public sealed class EngineRuntime : IAsyncDisposable
         ApplicationName = options.ApplicationName ?? ImagingProcess.ApplicationName;
         ApplicationPaths.Validate(ApplicationName);
         RawDecoder = options.RawDecoder;
-        CodecPlugins = options.Codecs ?? [];
+        Codecs = options.Codecs ?? Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault();
         SystemCodecs = options.SystemCodecs;
         WebPEncoder = options.WebPEncoder;
         WebPUnavailableNote = options.WebPUnavailableNote;
         Text = options.Text;
         Fonts = options.Fonts;
-        Formats.CodecRegistry.Validate(CodecPlugins);
         SessionId = Guid.NewGuid().ToString("N")[..12];
         long budget = options.MemoryBudgetBytes ?? (long)(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes * 0.70);
         Memory = new MemoryManager(budget);

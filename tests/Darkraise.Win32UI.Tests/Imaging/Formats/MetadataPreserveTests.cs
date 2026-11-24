@@ -101,7 +101,7 @@ public sealed class MetadataPreserveTests
     [Fact]
     public async Task OpenAsync_LiftsTheSourcesBlocksOntoTheDocument()
     {
-        // The carrier is the whole point of the owner's storage decision: small, and independent of the
+        // The blocks are the whole point of the owner's storage decision: small, and independent of the
         // source file. Asserting an upper bound is what keeps a regression to "carry the whole file"
         // visible — a 16x16 JPEG source is itself larger than the bound.
         await using var engine = NewEngine();
@@ -109,10 +109,10 @@ public sealed class MetadataPreserveTests
         try
         {
             var result = await engine.Documents.OpenAsync(path, ct: Ct);
-            var blocks = result.Document.CurrentRevision.Metadata.MetadataBlocks;
+            var exif = result.Document.CurrentRevision.Metadata.ExifBlock;
 
-            Assert.False(blocks.IsEmpty);
-            Assert.InRange(blocks.Length, 1, 8 * 1024);
+            Assert.InRange(exif.Length, 1, 8 * 1024);
+            Assert.True(exif.Span.StartsWith("II*\0"u8) || exif.Span.StartsWith("MM\0*"u8));
         }
         finally
         {
@@ -124,7 +124,7 @@ public sealed class MetadataPreserveTests
     public async Task OpenAsync_APngSource_CarriesNoBlocks()
     {
         // PNG has no block grammar in this build (owner decision: warn, wire neither), so the document
-        // must carry nothing rather than an empty carrier that looks like preserved metadata.
+        // must carry nothing rather than empty blocks that look like preserved metadata.
         await using var engine = NewEngine();
         var size = new SizeI(8, 8);
         byte[] png = PngEncoder.Encode(SyntheticImage.Bgra8(size.Width, size.Height, seed: 5), size, TileFormat.Bgra8);
@@ -133,8 +133,9 @@ public sealed class MetadataPreserveTests
         try
         {
             var result = await engine.Documents.OpenAsync(path, ct: Ct);
+            var metadata = result.Document.CurrentRevision.Metadata;
 
-            Assert.True(result.Document.CurrentRevision.Metadata.MetadataBlocks.IsEmpty);
+            Assert.True(metadata.ExifBlock.IsEmpty && metadata.XmpBlock.IsEmpty && metadata.IptcBlock.IsEmpty);
         }
         finally
         {
@@ -338,7 +339,8 @@ public sealed class MetadataPreserveTests
         try
         {
             var result = await engine.Documents.OpenAsync(source, ct: Ct);
-            Assert.True(result.Document.CurrentRevision.Metadata.MetadataBlocks.IsEmpty);
+            var metadata = result.Document.CurrentRevision.Metadata;
+            Assert.True(metadata.ExifBlock.IsEmpty && metadata.XmpBlock.IsEmpty && metadata.IptcBlock.IsEmpty);
 
             var export = await service.ExportAsync(
                 result.Document.CurrentRevision,

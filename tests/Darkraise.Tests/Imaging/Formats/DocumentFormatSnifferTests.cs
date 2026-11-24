@@ -134,7 +134,7 @@ public sealed class DocumentFormatSnifferTests
     // A little-endian TIFF whose one IFD carries only ImageWidth and ImageLength: a real TIFF to the probe (the
     // II* magic and a well-formed IFD0) that, with no Make tag and no DNG version, can never be a camera raw.
     // extraTag, when given, adds a third SHORT entry: 0x010F (Make) or 0xC612 (DNGVersion) for the raw cases.
-    private static byte[] MinimalTiff(ushort? extraTag = null)
+    internal static byte[] MinimalTiff(ushort? extraTag = null)
     {
         int entries = extraTag is null ? 2 : 3;
         var tiff = new byte[8 + 2 + (entries * 12) + 4];

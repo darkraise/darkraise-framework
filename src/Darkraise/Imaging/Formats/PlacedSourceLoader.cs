@@ -3,6 +3,7 @@ using Darkraise.Imaging;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Formats;
 
@@ -44,7 +45,7 @@ public sealed class PlacedSourceLoader
     }
 
     // FR-ENG-07 (>50 ms operations expose progress): Place shares OpenAsync's hardened decode, so it
-    // shares the same two reports that decode emits — ProbeForDecodeAsync's "Probing" and
+    // shares the same two reports that decode emits — ProbeForDecode's "Probing" and
     // DecodeToSurfaceAsync's indeterminate "Decoding" (doc 10 §Open flow reports the whole decode as one
     // step, Fraction null, because WIC/libwebp give no mid-decode callback). Both are forwarded verbatim;
     // neither is collapsed into a concrete fraction here.
@@ -56,18 +57,17 @@ public sealed class PlacedSourceLoader
     {
         ArgumentNullException.ThrowIfNull(path);
 
-        var probe = await _documents.ProbeForDecodeAsync(path, progress, ct).ConfigureAwait(false);
-        if (probe.Format == FileFormat.Dfp)
+        using var source = ByteSource.FromFile(path);
+        var kind = DocumentManager.ProbeForDecode(path, source, progress);
+        if (kind == DocumentKind.Dfp)
             throw new UnsupportedPlaceSourceException(path, "a layered .dfp document must be opened, not placed");
 
-        // Place wants the pixels only; the metadata carrier is an open-path concern (FR-FILE-12).
-        var (image, delta, frameCount, _, _) = await _documents
-            .DecodeToSurfaceAsync(path, probe, progress, ct)
-            .ConfigureAwait(false);
+        // Place wants the pixels only; the metadata blocks are an open-path concern (FR-FILE-12).
+        var (image, delta, info) = await _documents.DecodeToSurfaceAsync(path, kind, source, progress, ct).ConfigureAwait(false);
         ImmutableArray<ImportWarning> warnings;
         try
         {
-            warnings = DocumentManager.BuildWarnings(path, frameCount);
+            warnings = DocumentManager.BuildWarnings(path, info?.FrameCount ?? 1);
         }
         catch
         {

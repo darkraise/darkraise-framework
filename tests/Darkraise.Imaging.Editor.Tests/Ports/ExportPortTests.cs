@@ -109,16 +109,19 @@ public sealed class ExportPortTests
         return adapter.Formats;
     }
 
+    private static global::Darkraise.Imaging.Codecs.CodecRegistry WithWebP(FixtureWebPCodec codec) =>
+        global::Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault().ToBuilder().Add(codec).Build();
+
     [Fact]
     public async Task Formats_FollowTheEnginesCodecsEncoderAndNote()
     {
         const string note = "WebP needs libwebp.dll, which did not load: gone.";
 
         var live = await FormatsOfAsync(
-            new EngineOptions { Codecs = [new FixtureCodecPlugin()], WebPEncoder = new FixtureWebPEncoder() }
+            new EngineOptions { Codecs = WithWebP(new FixtureWebPCodec()), WebPEncoder = new FixtureWebPEncoder() }
         );
         var withoutEncoder = await FormatsOfAsync(
-            new EngineOptions { Codecs = [new FixtureCodecPlugin()], WebPUnavailableNote = note }
+            new EngineOptions { Codecs = WithWebP(new FixtureWebPCodec { EncodeEnabled = false }), WebPUnavailableNote = note }
         );
         var withoutPlugin = await FormatsOfAsync(new EngineOptions { WebPUnavailableNote = note });
         var bare = await FormatsOfAsync(new EngineOptions());

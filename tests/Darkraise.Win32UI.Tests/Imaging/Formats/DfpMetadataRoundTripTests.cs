@@ -118,9 +118,9 @@ public sealed class DfpMetadataRoundTripTests
                 var opened = await engine.Documents.OpenAsync(source, ct: Ct);
                 var meta = opened.Document.CurrentRevision.Metadata;
 
-                // Raw block, not our carrier: an EXIF block is tens of bytes, the carrier hundreds.
+                // The bare block, from its byte-order mark: the form both a fresh open and a reopen give.
                 Assert.False(meta.ExifBlock.IsEmpty);
-                Assert.True(meta.ExifBlock.Length < meta.MetadataBlocks.Length);
+                Assert.True(meta.ExifBlock.Span.StartsWith("II*\0"u8) || meta.ExifBlock.Span.StartsWith("MM\0*"u8));
                 written = meta.ExifBlock.ToArray();
 
                 await engine.Documents.SaveAsync(opened.Document, dfp, ct: Ct);

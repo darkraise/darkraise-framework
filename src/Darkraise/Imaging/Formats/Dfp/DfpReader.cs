@@ -129,9 +129,14 @@ internal sealed class DfpReader
     // keeps a saved document's metadata alive across a reopen.
     private static (byte[]? Exif, byte[]? Xmp) ReadMetadataBlocks(ZipArchive zip) =>
         (
-            ReadEntry(zip, "metadata/exif.bin", FormatCaps.ExifBlockBytes),
+            BareExif(ReadEntry(zip, "metadata/exif.bin", FormatCaps.ExifBlockBytes)),
             ReadEntry(zip, "metadata/xmp.xml", FormatCaps.XmpPacketBytes)
         );
+
+    // A document saved before the codec registry stored a JPEG's EXIF with its APP1 "Exif\0\0" prefix; an open now
+    // gives the block from its byte-order mark, so the prefix is cut to reopen both alike.
+    private static byte[]? BareExif(byte[]? exif) =>
+        exif is not null && exif.AsSpan().StartsWith("Exif\0\0"u8) ? (exif.Length == 6 ? null : exif[6..]) : exif;
 
     // Two different failures with two different answers (doc 10 §Error handling): an entry OVER its cap is
     // hostile and fails the open naming the cap, while a merely CORRUPT one loses the metadata and keeps the

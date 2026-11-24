@@ -183,8 +183,12 @@ public sealed class ExportService
         bool srcWide = format.Depth == PixelDepth.Unorm16;
         int pixelCount = size.Width * size.Height;
         var blocks = revision.Metadata.MetadataBlocks;
+        // The document holds EXIF from its byte-order mark; the WIC App1 writer this path still uses takes it with the
+        // "Exif\0\0" prefix its reader used to hand back.
         var stored = new MetadataBlocks(
-            revision.Metadata.ExifBlock.IsEmpty ? null : revision.Metadata.ExifBlock.ToArray(),
+            revision.Metadata.ExifBlock.IsEmpty ? null
+                : s.Options is JpegOptions ? [.. "Exif\0\0"u8, .. revision.Metadata.ExifBlock.Span]
+                : revision.Metadata.ExifBlock.ToArray(),
             revision.Metadata.XmpBlock.IsEmpty ? null : revision.Metadata.XmpBlock.ToArray()
         );
         WarnIfMetadataCannotBeCarried(s, blocks.IsEmpty && stored.IsEmpty, warnings);

@@ -166,7 +166,7 @@ public sealed class WicDecodeCodecTests
             _ => throw new ArgumentOutOfRangeException(nameof(image), image, null),
         };
 
-    private static byte[] WicEncoded(Guid container, bool deep = false, int orientation = 0)
+    internal static byte[] WicEncoded(Guid container, bool deep = false, int orientation = 0)
     {
         using var factory = new WicFactory();
         byte[] pixels = deep ? SyntheticImage.Bgra16(W, H, seed: 3) : SyntheticImage.Bgra8(W, H, seed: 3);
@@ -181,7 +181,7 @@ public sealed class WicDecodeCodecTests
 
     // WIC's GIF encoder takes indexed pixels only, so the GIF fixtures come from the portable encoder; detection and
     // the WIC decode read them like any other GIF.
-    private static byte[] Gif(int frames)
+    internal static byte[] Gif(int frames)
     {
         var buffers = new List<PixelBuffer>();
         try
@@ -207,7 +207,7 @@ public sealed class WicDecodeCodecTests
 
     // An APP1 EXIF block, an APP1 XMP packet and an APP13 Photoshop IRB holding one IPTC caption, inserted after SOI and
     // any APP0.
-    private static byte[] WithBlocks(byte[] jpeg)
+    internal static byte[] WithBlocks(byte[] jpeg)
     {
         int at = 2;
         if (jpeg[2] == 0xFF && jpeg[3] == 0xE0)
@@ -233,7 +233,7 @@ public sealed class WicDecodeCodecTests
 
     // An 8x8 baseline JPEG with four components and an Adobe APP14 marker (no colour transform): CMYK. Every
     // coefficient is zero, coded by one-symbol Huffman tables, so the scan is one zero byte.
-    private static byte[] CmykJpeg()
+    internal static byte[] CmykJpeg()
     {
         byte[] adobe = Segment(0xEE, [.. "Adobe"u8, 0x00, 0x64, 0x00, 0x00, 0x00, 0x00, 0x00]);
         byte[] quant = Segment(0xDB, [0x00, .. Enumerable.Repeat((byte)1, 64)]);
