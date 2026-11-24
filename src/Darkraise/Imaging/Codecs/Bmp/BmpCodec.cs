@@ -322,7 +322,8 @@ public sealed class BmpCodec : IImageCodec
 
     // RLE coordinates count rows from the bottom, while the sink takes rows top-down, so a first pass over the
     // stream records where each band's commands start, and each band is then decoded alone: a stream of a few
-    // bytes may legally cover the whole declared size, which is never buffered whole. Every pixel starts as
+    // bytes may legally cover the whole declared size, whose pixels are never buffered whole (the compressed stream
+    // is, bounded by the input limit). Every pixel starts as
     // opaque black, so a delta jump or an early end of line or bitmap leaves the skipped pixels black; a write
     // outside the image is dropped, and a stream that ends early stops where it ends.
     private static void DecodeRle(IByteSource source, BmpHeader bmp, int length, IPixelSink sink, CancellationToken ct)

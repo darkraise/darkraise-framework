@@ -341,8 +341,8 @@ codecs for one id, the higher priority wins. The registry finds a codec by conte
 first `SniffLength` bytes (at most 4,096); a weak signature overrides `SniffWithHint(header, extension)` instead,
 which the registry asks, with the path's lower-case extension and its dot, only after every codec's `Sniff` has
 missed. The open path then decodes through that codec into the document's tile store, which accepts any format
-`PixelConverter` turns into `Bgra8` or `Bgra16`. A codec that throws anything but cancellation or a
-`FileFormatException` fails the open with a `CodecFaultException` naming its format id.
+`PixelConverter` turns into `Bgra8` or `Bgra16`. A codec that throws anything but cancellation, a
+`FileFormatException`, an `IOException` or an `OutOfMemoryException` fails the open with a `CodecFaultException` naming its format id.
 
 ```csharp
 public sealed class GiCodec : IImageCodec

@@ -89,36 +89,6 @@ internal static class WicMetadata
         }
     }
 
-    /// <summary>
-    /// Whether the frame carries any metadata this build would preserve.
-    /// </summary>
-    /// <remarks>
-    /// ⚠ Needed because the carrier is a 1x1 ENCODED IMAGE: it is several hundred bytes of container
-    /// even when the source had no metadata at all, so "is the carrier empty" can never answer "did the
-    /// document have anything to lose". Asking the source directly is the only honest form of that
-    /// question — otherwise every PNG export from a JPEG source warns about metadata that never existed.
-    /// </remarks>
-    public static bool HasAnyBlocks(IWICBitmapFrameDecode frame)
-    {
-        bool any = false;
-        WithQueryReader(
-            frame,
-            reader =>
-            {
-                string ifd0 = (reader.GetContainerFormat(out var container) >= 0 ? Ifd0Path(container) : null) ?? "/ifd";
-                foreach (string block in SubBlocks)
-                {
-                    any |= Exists(reader, SubBlockPath(ifd0, block));
-                }
-                foreach (ushort tag in Ifd0Tags)
-                {
-                    any |= Exists(reader, $"{ifd0}/{{ushort={tag}}}");
-                }
-            }
-        );
-        return any;
-    }
-
     private static bool Exists(IWICMetadataQueryReader reader, string path)
     {
         var value = default(PropVariant);
