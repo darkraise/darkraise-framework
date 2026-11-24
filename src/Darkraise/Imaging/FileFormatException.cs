@@ -8,6 +8,9 @@ public class FileFormatException : ImagingException
 
 public sealed class MalformedFileException(string message, Exception? inner = null) : FileFormatException(message, inner);
 
+// A declared size, frame count or buffered input passed a configured limit: the input may be well formed.
+public sealed class ImageLimitExceededException(string message) : FileFormatException(message);
+
 public sealed class UnsupportedFormatVersionException(int fileMinReader, int readerSupports)
     : FileFormatException($"File requires reader version {fileMinReader}; this build supports {readerSupports}.")
 {
