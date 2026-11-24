@@ -28,6 +28,16 @@ public sealed class FileInUseException(string path) : FileFormatException($"File
 
 public sealed class CodecUnavailableException(string message) : FileFormatException(message);
 
+/// <summary>A codec threw something other than a file-format, I/O, cancellation or out-of-memory failure.</summary>
+/// <param name="formatId">The id of the codec's format.</param>
+/// <param name="inner">What the codec threw.</param>
+public sealed class CodecFaultException(string formatId, Exception inner)
+    : FileFormatException($"The '{formatId}' codec failed.", inner)
+{
+    /// <summary>The id of the failing codec's format.</summary>
+    public string FormatId { get; } = formatId;
+}
+
 public sealed class RawDecodeException(string message, Exception? inner = null) : FileFormatException(message, inner);
 
 // Probe matched no known container signature (doc 10 §Probe funnel): the extension is only a hint,
