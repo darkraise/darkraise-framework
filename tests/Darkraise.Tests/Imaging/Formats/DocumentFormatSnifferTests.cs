@@ -34,10 +34,7 @@ public sealed class DocumentFormatSnifferTests
         await using var engine = NewEngine();
         try
         {
-            var probe = await new global::Darkraise.Imaging.Formats.CodecRegistry([], global::Darkraise.Imaging.Testing.TestEngines.Codecs).ProbeAsync(path, Ct);
-
-            Assert.Equal(FileFormat.Tiff, probe.Format);
-            Assert.False(probe.NeedsDevelop);
+            Assert.Equal(DocumentKind.Other, Sniff(await File.ReadAllBytesAsync(path, Ct), Path.GetExtension(path)));
         }
         finally
         {
@@ -57,10 +54,9 @@ public sealed class DocumentFormatSnifferTests
         await using var engine = NewEngine();
         try
         {
-            var probe = await new global::Darkraise.Imaging.Formats.CodecRegistry([], global::Darkraise.Imaging.Testing.TestEngines.Codecs).ProbeAsync(path, Ct);
-
-            Assert.Equal(FileFormat.Png, probe.Format);
-            Assert.False(probe.NeedsDevelop);
+            Assert.Equal(DocumentKind.Other, Sniff(await File.ReadAllBytesAsync(path, Ct), Path.GetExtension(path)));
+            using (var source = ByteSource.FromFile(path))
+                Assert.Equal("png", TestEngines.Registry.Detect(source, Path.GetExtension(path))?.Id);
         }
         finally
         {
@@ -79,10 +75,7 @@ public sealed class DocumentFormatSnifferTests
         await using var engine = NewEngine();
         try
         {
-            var probe = await new global::Darkraise.Imaging.Formats.CodecRegistry([], global::Darkraise.Imaging.Testing.TestEngines.Codecs).ProbeAsync(path, Ct);
-
-            Assert.Equal(FileFormat.Tiff, probe.Format);
-            Assert.False(probe.NeedsDevelop);
+            Assert.Equal(DocumentKind.Other, Sniff(await File.ReadAllBytesAsync(path, Ct), Path.GetExtension(path)));
         }
         finally
         {

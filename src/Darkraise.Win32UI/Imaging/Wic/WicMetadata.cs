@@ -89,48 +89,6 @@ internal static class WicMetadata
         }
     }
 
-    // Block-copies carried metadata from a decoded frame onto an encode frame per MetadataPolicy (doc 10
-    // §Metadata, FR-FILE-12): Preserve initializes the encode frame's metadata store from the decode frame's
-    // via IWICMetadataBlockWriter.InitializeFromBlockReader — WIC's canonical whole-store re-encode copy.
-    // The blocks stream inside WIC, so no packet bytes are ever materialized in-process (the
-    // FormatCaps.XmpPacketBytes/IccBytes caps bound the paths that DO materialize bytes: the XMP sidecar
-    // module and ICC ingest). StripAll writes no blocks and scrubs any known block path the encoder may have
-    // pre-populated. Both directions are best-effort: a container without block interfaces (BMP) or an
-    // unsupported copy is skipped, never an error (metadata must not fail an export).
-    public static void CopyBlocks(
-        IWICBitmapFrameDecode source,
-        IWICBitmapFrameEncode destination,
-        Guid container,
-        MetadataPolicy policy
-    )
-    {
-        if (policy == MetadataPolicy.StripAll)
-        {
-            string[] paths = BlockPaths(container);
-            if (paths.Length != 0)
-            {
-                WithQueryWriter(destination, writer => StripAll(writer, paths));
-            }
-            return;
-        }
-        if (
-            SameContainer(source, container)
-            && source is IWICMetadataBlockReader blocks
-            && destination is IWICMetadataBlockWriter writer
-        )
-        {
-            _ = writer.InitializeFromBlockReader(blocks);
-            return;
-        }
-
-        // ⚠ InitializeFromBlockReader is SAME-CONTAINER ONLY. Measured: a JPEG's blocks copied onto a
-        // TIFF frame that way carry NOTHING and report no error, so Preserve silently dropped every
-        // tag on any cross-format export. Owner decision 2026-08-09: rebuild the blocks for the
-        // destination container instead. WIC's query grammar is what makes that possible — the same
-        // logical block is addressed by a different path per container.
-        CopyAcrossContainers(source, destination, container);
-    }
-
     /// <summary>
     /// Whether the frame carries any metadata this build would preserve.
     /// </summary>

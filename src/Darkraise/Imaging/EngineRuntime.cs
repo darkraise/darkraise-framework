@@ -45,9 +45,6 @@ public sealed class EngineRuntime : IAsyncDisposable
     /// <summary>The image codecs documents open, place and export through.</summary>
     public Darkraise.Imaging.Codecs.CodecRegistry Codecs { get; }
 
-    /// <summary>The system codecs the host supplied (JPEG, TIFF, GIF), or null when it supplied none.</summary>
-    public Formats.IImageCodecBackend? SystemCodecs { get; }
-
     /// <summary>The host's reason WebP cannot be exported, or null when it gave none.</summary>
     public string? WebPUnavailableNote { get; }
 
@@ -70,7 +67,6 @@ public sealed class EngineRuntime : IAsyncDisposable
         ApplicationPaths.Validate(ApplicationName);
         RawDecoder = options.RawDecoder;
         Codecs = options.Codecs ?? Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault();
-        SystemCodecs = options.SystemCodecs;
         WebPUnavailableNote = options.WebPUnavailableNote;
         Text = options.Text;
         Fonts = options.Fonts;

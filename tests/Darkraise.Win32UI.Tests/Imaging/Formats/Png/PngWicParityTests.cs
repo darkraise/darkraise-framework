@@ -28,18 +28,18 @@ public sealed class PngWicParityTests
         ".claude",
     ];
 
-    private static (MemoryRasterSink Sink, byte[]? Icc, MetadataBlocks Blocks) Managed(byte[] file)
+    private static (MemoryPixelSink Sink, byte[]? Icc, MetadataBlocks Blocks) Managed(byte[] file)
     {
-        var sink = new MemoryRasterSink();
+        var sink = new MemoryPixelSink();
         var result = TestPng.Decode(file, sink, CancellationToken.None);
         return (sink, result.IccProfile, new MetadataBlocks(result.Exif, result.Xmp));
     }
 
-    private static (MemoryRasterSink Sink, byte[]? Icc, MetadataBlocks Blocks) Wic(byte[] file)
+    private static (MemoryPixelSink Sink, byte[]? Icc, MetadataBlocks Blocks) Wic(byte[] file)
     {
         using var factory = new WicFactory();
         var decoder = new WicDecoder(factory);
-        var sink = new MemoryRasterSink();
+        var sink = new MemoryPixelSink();
         decoder.DecodeToSink(file, sink, CancellationToken.None, out byte[]? icc);
         return (sink, icc, decoder.ReadFrameMetadata(file, WicMetadataBlocks.Read));
     }
@@ -93,8 +93,8 @@ public sealed class PngWicParityTests
     // difference too, so one bad file is reported by name instead of ending the run.
     private static string? Difference(byte[] file)
     {
-        (MemoryRasterSink Sink, byte[]? Icc, MetadataBlocks Blocks) managed;
-        (MemoryRasterSink Sink, byte[]? Icc, MetadataBlocks Blocks) wic;
+        (MemoryPixelSink Sink, byte[]? Icc, MetadataBlocks Blocks) managed;
+        (MemoryPixelSink Sink, byte[]? Icc, MetadataBlocks Blocks) wic;
         try
         {
             managed = Managed(file);

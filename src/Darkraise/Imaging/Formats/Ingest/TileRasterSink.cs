@@ -8,12 +8,12 @@ using Darkraise.Imaging.Tiles;
 namespace Darkraise.Imaging.Formats.Ingest;
 
 /// <summary>
-/// The engine's <see cref="IRasterSink"/>: it gathers rows into 256-row bands and writes each band
+/// The engine's codec sink: it gathers rows into 256-row bands and writes each band
 /// through <see cref="SurfaceIngest.WriteBands"/>, exactly the calls every decoder made before the
 /// seam, so a decoded surface is byte-identical to what it was; a whole aligned band, or the image's last
 /// partial band, skips the band buffer.
 /// </summary>
-internal sealed class TileRasterSink(TileStore store) : IRasterSink, IPixelSink, IDisposable
+internal sealed class TileRasterSink(TileStore store) : IPixelSink, IDisposable
 {
     private const int BandRows = TileFormat.TileSize;
 
@@ -33,7 +33,7 @@ internal sealed class TileRasterSink(TileStore store) : IRasterSink, IPixelSink,
 
     internal bool HoldsBandBufferForTest => _band is not null;
 
-    public void Begin(SizeI size, TileFormat format, int exifOrientation = 1)
+    private void Begin(SizeI size, TileFormat format, int exifOrientation)
     {
         if (_writer is not null)
             throw new InvalidOperationException("Begin was already called on this sink.");
@@ -71,7 +71,7 @@ internal sealed class TileRasterSink(TileStore store) : IRasterSink, IPixelSink,
     internal IPixelSink AsCodecSink() =>
         new ConvertingSink(this, source => source.SampleType == SampleType.UInt16 ? PixelFormat.Bgra16 : PixelFormat.Bgra8);
 
-    public void WriteRows(int y, int rowCount, ReadOnlySpan<byte> pixels, int stride)
+    private void WriteRows(int y, int rowCount, ReadOnlySpan<byte> pixels, int stride)
     {
         if (_writer is null)
             throw new InvalidOperationException("Begin has not been called on this sink.");

@@ -103,7 +103,18 @@ public sealed class InpaintFillBenchRow : BenchRow
         new Random(17).NextBytes(pixels);
         for (int i = 3; i < pixels.Length; i += 4)
             pixels[i] = 255;
-        byte[] jpeg = WindowsImaging.Codecs.EncodeJpeg(pixels, size, quality: 90, ChromaSubsampling.Y420, MetadataCarry.None);
+        byte[] jpeg;
+        using (var buffer = Darkraise.Imaging.Pixels.PixelBuffer.Wrap(pixels, size.Width, size.Height, Darkraise.Imaging.Pixels.PixelFormat.Bgra8, size.Width * 4))
+        using (var output = new MemoryStream())
+        {
+            new Darkraise.Win32UI.Imaging.Codecs.WicJpegCodec().Encode(
+                [new Darkraise.Imaging.Codecs.EncodeFrame(buffer)],
+                output,
+                new Darkraise.Imaging.Codecs.Jpeg.JpegEncoderOptions { Quality = 90 },
+                CancellationToken.None
+            );
+            jpeg = output.ToArray();
+        }
         string path = Path.Combine(Path.GetTempPath(), $"df-inpaintbench-{Guid.NewGuid():N}.jpg");
         File.WriteAllBytes(path, jpeg);
         return path;

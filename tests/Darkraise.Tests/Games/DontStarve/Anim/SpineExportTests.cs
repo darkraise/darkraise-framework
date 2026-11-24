@@ -139,9 +139,9 @@ public sealed class SpineExportTests(ITestOutputHelper output)
     private static void Near(double expected, double actual, double tolerance, string where) =>
         Assert.True(Math.Abs(expected - actual) <= tolerance, $"{where}: expected {expected}, got {actual}");
 
-    private static MemoryRasterSink Decode(MemoryExportSink sink, string path)
+    private static MemoryPixelSink Decode(MemoryExportSink sink, string path)
     {
-        var raster = new MemoryRasterSink();
+        var raster = new MemoryPixelSink();
         TestPng.Decode(sink.Files[$"images/{path}.png"], raster, CancellationToken.None);
         return raster;
     }

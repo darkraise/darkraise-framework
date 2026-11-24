@@ -7,14 +7,9 @@ namespace Darkraise.Win32UI.Imaging;
 /// <summary>The Windows backends, one per process, and the option that selects them.</summary>
 public static class WindowsImaging
 {
-    private static readonly Lazy<WindowsImageCodecs> LazyCodecs = new(() => new WindowsImageCodecs());
-
     private static readonly Lazy<DirectWriteTextBackend> LazyText = new(() => new DirectWriteTextBackend());
 
     private static readonly Lazy<WindowsFontCatalog> LazyFonts = new(() => new WindowsFontCatalog());
-
-    /// <summary>The process-wide WIC codec backend.</summary>
-    public static IImageCodecBackend Codecs => LazyCodecs.Value;
 
     /// <summary>The process-wide DirectWrite text backend.</summary>
     public static ITextBackend Text => LazyText.Value;
@@ -32,7 +27,6 @@ public static class WindowsImaging
         return options with
         {
             Codecs = (options.Codecs ?? Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault()).ToBuilder().AddWindowsCodecs().Build(),
-            SystemCodecs = options.SystemCodecs ?? Codecs,
             Text = options.Text ?? Text,
             Fonts = options.Fonts ?? Fonts,
         };

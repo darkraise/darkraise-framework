@@ -30,10 +30,10 @@ public sealed class BmpCodecTests
 
     private static readonly BmpCodec Codec = new();
 
-    private static MemoryRasterSink Decode(byte[] file, CancellationToken ct = default)
+    private static MemoryPixelSink Decode(byte[] file, CancellationToken ct = default)
     {
-        var sink = new MemoryRasterSink();
-        Codec.Decode(ByteSource.FromMemory(file), new DecodeRequest(), new RasterPixelSink(sink), ct);
+        var sink = new MemoryPixelSink();
+        Codec.Decode(ByteSource.FromMemory(file), new DecodeRequest(), sink, ct);
         return sink;
     }
 

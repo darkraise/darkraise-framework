@@ -61,9 +61,9 @@ public sealed class PortableEngineRoundTripTests
         return document;
     }
 
-    private static MemoryRasterSink DecodePng(ReadOnlyMemory<byte> png)
+    private static MemoryPixelSink DecodePng(ReadOnlyMemory<byte> png)
     {
-        var sink = new MemoryRasterSink();
+        var sink = new MemoryPixelSink();
         TestPng.Decode(png, sink, Ct);
         return sink;
     }
