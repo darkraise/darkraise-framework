@@ -1,5 +1,7 @@
 using System.Buffers;
+using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 
@@ -11,7 +13,7 @@ namespace Darkraise.Imaging.Formats.Ingest;
 /// seam, so a decoded surface is byte-identical to what it was; a whole aligned band, or the image's last
 /// partial band, skips the band buffer.
 /// </summary>
-internal sealed class TileRasterSink(TileStore store) : IRasterSink, IDisposable
+internal sealed class TileRasterSink(TileStore store) : IRasterSink, IPixelSink, IDisposable
 {
     private const int BandRows = TileFormat.TileSize;
 
@@ -48,6 +50,26 @@ internal sealed class TileRasterSink(TileStore store) : IRasterSink, IDisposable
         var surface = TileSurface.CreateUniform(_destSize, format, 0ul, store);
         _writer = new SurfaceWriter(surface, store);
     }
+
+    public void Begin(ImageHeader header)
+    {
+        ArgumentNullException.ThrowIfNull(header);
+        TileFormat format =
+            header.Format == PixelFormat.Bgra8 ? TileFormat.Bgra8
+            : header.Format == PixelFormat.Bgra16 ? TileFormat.Bgra16
+            : throw new ArgumentException($"A codec must deliver Bgra8 or Bgra16 here, not {header.Format}.", nameof(header));
+        Begin(header.Size, format, header.Orientation);
+    }
+
+    public void WriteRows(int plane, int y, int rowCount, ReadOnlySpan<byte> rows, int stride)
+    {
+        ArgumentOutOfRangeException.ThrowIfNotEqual(plane, 0);
+        WriteRows(y, rowCount, rows, stride);
+    }
+
+    // 16-bit sources keep their depth, as the engine's own decoders always have.
+    internal IPixelSink AsCodecSink() =>
+        new ConvertingSink(this, source => source.SampleType == SampleType.UInt16 ? PixelFormat.Bgra16 : PixelFormat.Bgra8);
 
     public void WriteRows(int y, int rowCount, ReadOnlySpan<byte> pixels, int stride)
     {

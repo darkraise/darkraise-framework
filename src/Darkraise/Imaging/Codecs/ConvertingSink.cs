@@ -6,7 +6,7 @@ namespace Darkraise.Imaging.Codecs;
 /// Converts rows to a target format through <see cref="PixelConverter"/> before passing them on; rows already in the
 /// target format pass through without a copy.
 /// </summary>
-public sealed class ConvertingSink : IPixelSink
+public sealed class ConvertingSink : IFormatChoosingSink
 {
     private readonly IPixelSink _inner;
     private readonly Func<PixelFormat, PixelFormat> _selectTarget;
@@ -31,6 +31,14 @@ public sealed class ConvertingSink : IPixelSink
         ArgumentNullException.ThrowIfNull(selectTarget);
         _inner = inner;
         _selectTarget = selectTarget;
+    }
+
+    /// <inheritdoc />
+    public PixelFormat ChooseFormat(PixelFormat native, IReadOnlyList<PixelFormat> available)
+    {
+        ArgumentNullException.ThrowIfNull(available);
+        PixelFormat target = _selectTarget(native);
+        return available.Contains(target) ? target : native;
     }
 
     /// <inheritdoc />

@@ -69,6 +69,15 @@ public sealed class ConvertingSinkTests
         Assert.Empty(recorder.Calls);
     }
 
+    [Fact]
+    public void ChooseFormat_PicksTheTargetOnlyWhenTheCodecOffersIt()
+    {
+        var sink = new ConvertingSink(new RecordingSink(), PixelFormat.Bgra8);
+
+        Assert.Equal(PixelFormat.Bgra8, sink.ChooseFormat(PixelFormat.Rgba8, [PixelFormat.Rgba8, PixelFormat.Bgra8]));
+        Assert.Equal(PixelFormat.Rgba8, sink.ChooseFormat(PixelFormat.Rgba8, [PixelFormat.Rgba8]));
+    }
+
     private static ImageHeader Header(PixelFormat format) =>
         new(new SizeI(Width, Height), format, 1, null, new RectI(0, 0, Width, Height));
 

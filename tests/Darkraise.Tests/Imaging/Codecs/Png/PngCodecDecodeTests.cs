@@ -61,6 +61,25 @@ public sealed class PngCodecDecodeTests
         Assert.Equal(current.Pixels, converted.Pixels);
     }
 
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public void Decode_NativeThenConverted_EqualsTheCurrentDecoder(int colorType, int depth, bool interlaced, string kind)
+    {
+        byte[] file = File(colorType, depth, interlaced, kind);
+        var native = new MemoryPixelSink();
+        var current = new MemoryRasterSink();
+
+        Codec.Decode(ByteSource.FromMemory(file), new DecodeRequest(), native, CancellationToken.None);
+        PngDecoder.Decode(file, current, CancellationToken.None);
+
+        PixelFormat from = native.Header!.Format;
+        PixelFormat to = from.SampleType == SampleType.UInt16 ? PixelFormat.Bgra16 : PixelFormat.Bgra8;
+        int width = native.Header.Extent.Width;
+        var converted = new byte[to.MinStride(0, width) * H];
+        PixelConverter.ConvertRows(from, native.Pixels, from.MinStride(0, width), to, converted, to.MinStride(0, width), width, H);
+        Assert.Equal(current.Pixels, converted);
+    }
+
     [Fact]
     public void Identify_A256MegapixelPng_AllocatesUnderOneMebibyte()
     {
