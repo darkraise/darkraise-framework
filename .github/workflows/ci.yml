@@ -83,8 +83,13 @@ jobs:
 
   portable:
     needs: runner
-    # A selector that failed outright still leaves the portable legs to run, on GitHub-hosted.
+    # A selector that failed outright still leaves the portable legs to run, on GitHub-hosted. The homelab is chosen
+    # here, not by the selector alone: a pull request from a fork runs its own copy of the script, so only a push or a
+    # same-repository pull request whose selector printed exactly the pool's labels may run there.
     if: ${{ !cancelled() }}
     uses: ./.github/workflows/portable-tests.yml
     with:
-      linux-runner: ${{ needs.runner.outputs.labels || '"ubuntu-latest"' }}
+      linux-runner: >-
+        ${{ (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+        && needs.runner.outputs.labels == '["self-hosted","homelab","darkraise-linux"]'
+        && needs.runner.outputs.labels || '"ubuntu-latest"' }}
