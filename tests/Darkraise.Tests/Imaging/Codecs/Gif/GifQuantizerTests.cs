@@ -1,8 +1,8 @@
-using Darkraise.Imaging.Formats.Gif;
+using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Primitives;
 using Xunit;
 
-namespace Darkraise.Imaging.Tests.Formats.Gif;
+namespace Darkraise.Imaging.Tests.Codecs.Gif;
 
 public sealed class GifQuantizerTests
 {

@@ -1,6 +1,6 @@
 using Darkraise.Imaging.Primitives;
 
-namespace Darkraise.Imaging.Formats.Gif;
+namespace Darkraise.Imaging.Codecs.Gif;
 
 /// <summary>
 /// One image as palette indices. <see cref="PaletteRgb"/> holds red, green and blue per entry;
