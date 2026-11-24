@@ -31,10 +31,15 @@ public sealed class DocumentFormatSnifferTests
         byte[] tiff = MinimalTiff();
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.tif");
         await File.WriteAllBytesAsync(path, tiff, Ct);
-        await using var engine = NewEngine();
         try
         {
             Assert.Equal(DocumentKind.Other, Sniff(await File.ReadAllBytesAsync(path, Ct), Path.GetExtension(path)));
+            // Left to the registry, it is recognised as TIFF: a portable registry has no TIFF codec to decode it.
+            using var source = ByteSource.FromFile(path);
+            var ex = Assert.Throws<CodecUnavailableException>(() =>
+                global::Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault().DecodeToBuffer(source, extensionHint: Path.GetExtension(path))
+            );
+            Assert.Contains("tiff", ex.Message, StringComparison.Ordinal);
         }
         finally
         {
@@ -72,10 +77,15 @@ public sealed class DocumentFormatSnifferTests
         byte[] tiff = MinimalTiff();
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.arw");
         await File.WriteAllBytesAsync(path, tiff, Ct);
-        await using var engine = NewEngine();
         try
         {
             Assert.Equal(DocumentKind.Other, Sniff(await File.ReadAllBytesAsync(path, Ct), Path.GetExtension(path)));
+            // Left to the registry, it is recognised as TIFF: a portable registry has no TIFF codec to decode it.
+            using var source = ByteSource.FromFile(path);
+            var ex = Assert.Throws<CodecUnavailableException>(() =>
+                global::Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault().DecodeToBuffer(source, extensionHint: Path.GetExtension(path))
+            );
+            Assert.Contains("tiff", ex.Message, StringComparison.Ordinal);
         }
         finally
         {
