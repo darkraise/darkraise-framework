@@ -1,4 +1,6 @@
-using Darkraise.Imaging.Formats.Bmp;
+using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Bmp;
+using Darkraise.IO;
 using Darkraise.Imaging.Testing;
 using Darkraise.Win32UI.Imaging;
 using Xunit;
@@ -93,7 +95,7 @@ public sealed class BmpWicParityTests
     private static MemoryRasterSink Managed(byte[] file)
     {
         var sink = new MemoryRasterSink();
-        BmpDecoder.Decode(file, sink, CancellationToken.None);
+        new BmpCodec().Decode(ByteSource.FromMemory(file), new DecodeRequest(), new RasterPixelSink(sink), CancellationToken.None);
         return sink;
     }
 

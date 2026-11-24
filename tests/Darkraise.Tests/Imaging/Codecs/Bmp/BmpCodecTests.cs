@@ -1,17 +1,23 @@
 using System.Buffers.Binary;
-using Darkraise.Imaging.Formats.Bmp;
+using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Bmp;
 using Darkraise.Imaging.Formats.Ingest;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tiles;
+using Darkraise.IO;
 using Xunit;
+using PixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
+using RectI = Darkraise.Imaging.Primitives.RectI;
+using SizeI = Darkraise.Imaging.Primitives.SizeI;
 
-namespace Darkraise.Imaging.Tests.Formats.Bmp;
+namespace Darkraise.Imaging.Tests.Codecs.Bmp;
 
 // Expected pixels are worked out by hand from the BMP layout and the channel rules the reader pins (a narrow
 // channel widens by bit replication, alpha counts only for 32-bit B-G-R-A bitfields with a V4 or V5 header,
 // an unpainted pixel is opaque black). The Windows suite compares the same files with WIC.
-public sealed class BmpDecoderTests
+public sealed class BmpCodecTests
 {
     private const int W = 5;
     private const int H = 3;
@@ -22,15 +28,16 @@ public sealed class BmpDecoderTests
 
     private static readonly uint[] Bgra8888 = [0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000];
 
-    private static MemoryRasterSink Decode(byte[] file)
+    private static readonly BmpCodec Codec = new();
+
+    private static MemoryRasterSink Decode(byte[] file, CancellationToken ct = default)
     {
         var sink = new MemoryRasterSink();
-        BmpDecoder.Decode(file, sink, CancellationToken.None);
+        Codec.Decode(ByteSource.FromMemory(file), new DecodeRequest(), new RasterPixelSink(sink), ct);
         return sink;
     }
 
-    private static void AssertMalformed(byte[] file) =>
-        Assert.Throws<MalformedFileException>(() => BmpDecoder.Decode(file, new MemoryRasterSink(), CancellationToken.None));
+    private static void AssertMalformed(byte[] file) => Assert.Throws<MalformedFileException>(() => Decode(file));
 
     private static byte[] Patched(byte[] file, int offset, int value)
     {
@@ -73,12 +80,18 @@ public sealed class BmpDecoderTests
     [Fact]
     public void Decode_ReportsBgra8_AndNoOrientation()
     {
-        var sink = Decode(BmpFixture.Build(40, W, H, 24, BiRgb, BmpFixture.Rows(W, H, 24, Colour24)));
+        byte[] file = BmpFixture.Build(40, W, H, 24, BiRgb, BmpFixture.Rows(W, H, 24, Colour24));
+        var sink = Decode(file);
 
         Assert.Equal(new SizeI(W, H), sink.Size);
         Assert.Equal(TileFormat.Bgra8, sink.Format);
         Assert.Equal(1, sink.ExifOrientation);
         Assert.Equal(H, sink.RowsWritten);
+        var memory = new MemoryPixelSink();
+        Codec.Decode(ByteSource.FromMemory(file), new DecodeRequest(), memory, CancellationToken.None);
+        Assert.Equal(PixelFormat.Bgra8, memory.Header!.Format);
+        ImageInfo info = Codec.Identify(ByteSource.FromMemory(file), DecodeLimits.Default, CancellationToken.None);
+        Assert.Equal((W, H, PixelFormat.Bgra8, 8, 1, 1), (info.Width, info.Height, info.PixelFormat, info.BitsPerSample, info.FrameCount, info.Orientation));
     }
 
     [Theory]
@@ -511,7 +524,14 @@ public sealed class BmpDecoderTests
         byte[] file = BmpFixture.Build(40, 100_000, 100_000, 8, BiRle8, [0, 1], BmpFixture.Palette(256, 4));
         using var sink = new TileRasterSink(TileStore.CreateForTests(64L * 1024 * 1024));
 
-        var ex = Assert.Throws<MalformedFileException>(() => BmpDecoder.Decode(file, sink, CancellationToken.None));
+        // Limits lifted as the editor lifts them, so the tile sink's own check is the one that refuses.
+        var request = new DecodeRequest
+        {
+            Limits = DecodeLimits.Default with { MaxWidth = int.MaxValue, MaxHeight = int.MaxValue, MaxPixels = long.MaxValue },
+        };
+        var ex = Assert.Throws<MalformedFileException>(() =>
+            Codec.Decode(ByteSource.FromMemory(file), request, sink.AsCodecSink(), CancellationToken.None)
+        );
 
         Assert.Contains("exceed limits", ex.Message, StringComparison.Ordinal);
     }
@@ -521,8 +541,74 @@ public sealed class BmpDecoderTests
     {
         byte[] file = BmpFixture.Build(40, W, H, 24, BiRgb, BmpFixture.Rows(W, H, 24, Colour24));
 
-        Assert.Throws<OperationCanceledException>(() =>
-            BmpDecoder.Decode(file, new MemoryRasterSink(), new CancellationToken(canceled: true))
+        Assert.Throws<OperationCanceledException>(() => Decode(file, new CancellationToken(canceled: true)));
+    }
+
+    [Theory]
+    [InlineData(70_000, 1)]
+    [InlineData(1, 70_000)]
+    [InlineData(17_000, 17_000)]
+    public void DeclaredSizeOverTheLimits_FailsBeforeAllocating(int width, int height)
+    {
+        byte[] file = BmpFixture.Build(40, width, height, 24, BiRgb, []);
+        int largest = 0;
+        CodecBuffers.AcquiredForTests = length => largest = Math.Max(largest, length);
+        try
+        {
+            Assert.Throws<ImageLimitExceededException>(() =>
+                Codec.Identify(ByteSource.FromMemory(file), DecodeLimits.Default, CancellationToken.None)
+            );
+            Assert.Throws<ImageLimitExceededException>(() =>
+                Codec.Decode(ByteSource.FromMemory(file), new DecodeRequest(), new MemoryPixelSink(), CancellationToken.None)
+            );
+        }
+        finally
+        {
+            CodecBuffers.AcquiredForTests = null;
+        }
+
+        Assert.True(largest <= 64 * 1024, $"A buffer of {largest} bytes was acquired.");
+    }
+
+    public static TheoryData<bool, int, int, int, int> Regions()
+    {
+        var data = new TheoryData<bool, int, int, int, int>();
+        foreach (bool topDown32 in new[] { false, true })
+        {
+            data.Add(topDown32, 0, 0, 1, 1);
+            data.Add(topDown32, 36, 28, 1, 1);
+            data.Add(topDown32, 0, 0, 37, 29);
+            data.Add(topDown32, 0, 10, 37, 1);
+            data.Add(topDown32, 20, 0, 1, 29);
+            data.Add(topDown32, 5, 7, 13, 11);
+        }
+        return data;
+    }
+
+    // A bottom-up 24-bit file, or a top-down 32-bit one.
+    [Theory]
+    [MemberData(nameof(Regions))]
+    public void Region_EqualsTheSameRectangleOfAFullDecode(bool topDown32, int x, int y, int width, int height)
+    {
+        const int Rw = 37;
+        const int Rh = 29;
+        byte[] file = topDown32
+            ? BmpFixture.Build(40, Rw, -Rh, 32, BiRgb, BmpFixture.Rows(Rw, Rh, 32, Colour32, topDown: true))
+            : BmpFixture.Build(40, Rw, Rh, 24, BiRgb, BmpFixture.Rows(Rw, Rh, 24, Colour24));
+        using var full = new BufferSink();
+        Codec.Decode(ByteSource.FromMemory(file), new DecodeRequest(), full, CancellationToken.None);
+        using PixelBuffer whole = full.TakeBuffer();
+
+        using PixelBuffer region = ((IImageCodec)Codec).DecodeRegion(
+            ByteSource.FromMemory(file),
+            0,
+            new RectI(x, y, width, height),
+            DecodeLimits.Default,
+            CancellationToken.None
         );
+
+        Assert.Equal((width, height), (region.Width, region.Height));
+        for (int r = 0; r < height; r++)
+            Assert.Equal(whole.GetRow(0, y + r).Slice(x * 4, width * 4).ToArray(), region.GetRow(0, r).ToArray());
     }
 }
