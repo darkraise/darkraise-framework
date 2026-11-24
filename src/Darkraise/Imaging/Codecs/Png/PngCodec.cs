@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.IO.Compression;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
@@ -5,10 +6,17 @@ using Darkraise.IO;
 
 namespace Darkraise.Imaging.Codecs.Png;
 
-/// <summary>The PNG codec: identifies and decodes PNG images into their native pixel format.</summary>
+/// <summary>
+/// The PNG codec: identifies and decodes PNG images into their native pixel format, and encodes one RGBA frame at 8 or 16
+/// bits with no ancillary chunks.
+/// </summary>
 public sealed class PngCodec : IImageCodec
 {
     private const int BandRows = 256;
+
+    private const int IdatChunkBytes = 1024 * 1024;
+
+    private static readonly PixelFormat[] EncodableFormats = [PixelFormat.Rgba8, PixelFormat.Rgba16, PixelFormat.Bgra8, PixelFormat.Bgra16];
 
     // Deflate cannot expand by more than 258 bytes per 2 bits, which is 1032 to 1.
     private const int MaxDeflateRatio = 1032;
@@ -30,10 +38,10 @@ public sealed class PngCodec : IImageCodec
     public ImageFormatInfo Format => Info;
 
     /// <inheritdoc />
-    public CodecCapabilities Capabilities => CodecCapabilities.Decode;
+    public CodecCapabilities Capabilities => CodecCapabilities.Decode | CodecCapabilities.Encode;
 
     /// <inheritdoc />
-    public IReadOnlyList<PixelFormat> EncodeFormats => [];
+    public IReadOnlyList<PixelFormat> EncodeFormats => EncodableFormats;
 
     /// <inheritdoc />
     public MetadataSupport MetadataSupport => MetadataSupport.None;
@@ -100,8 +108,114 @@ public sealed class PngCodec : IImageCodec
     }
 
     /// <inheritdoc />
-    public void Encode(IEnumerable<EncodeFrame> frames, Stream output, EncoderOptions options, CancellationToken cancellationToken) =>
-        throw new NotSupportedException("The PNG codec does not encode.");
+    public void Encode(IEnumerable<EncodeFrame> frames, Stream output, EncoderOptions options, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(frames);
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(options);
+        using IEnumerator<EncodeFrame> frame = frames.GetEnumerator();
+        if (!frame.MoveNext())
+            throw new ArgumentException("There is no frame to encode.", nameof(frames));
+        PixelBuffer buffer = frame.Current.Buffer;
+        if (Array.IndexOf(EncodableFormats, buffer.Format) < 0)
+        {
+            throw new ArgumentException(
+                $"PNG encodes {string.Join(", ", EncodableFormats)}, not {buffer.Format}.",
+                nameof(frames)
+            );
+        }
+
+        WriteImage(buffer, output, cancellationToken);
+
+        // Checked only now: the caller may reuse the first frame's buffer once the enumerator advances.
+        if (frame.MoveNext())
+            throw new ArgumentException("PNG encodes a single frame.", nameof(frames));
+    }
+
+    // Today's encoder's filter choice, deflate level and 1 MiB IDAT split, so the bytes match it exactly.
+    private static void WriteImage(PixelBuffer buffer, Stream output, CancellationToken cancellationToken)
+    {
+        PixelFormat format = buffer.Format;
+        bool wide = format.SampleType == SampleType.UInt16;
+        bool bgr = format.ChannelOrder == ChannelOrder.Bgr;
+        int width = buffer.Width;
+        int bpp = format.BytesPerPixel(0);
+        int rowBytes = format.MinStride(0, width);
+
+        output.Write(PngChunkReader.Signature);
+        Span<byte> ihdr = stackalloc byte[13];
+        BinaryPrimitives.WriteInt32BigEndian(ihdr, width);
+        BinaryPrimitives.WriteInt32BigEndian(ihdr[4..], buffer.Height);
+        ihdr[8] = (byte)(wide ? 16 : 8);
+        ihdr[9] = (byte)PngColorType.Rgba;
+        WriteChunk(output, "IHDR"u8, ihdr);
+
+        byte[] rgba = CodecBuffers.Rent(rowBytes);
+        byte[] previous = CodecBuffers.Rent(rowBytes);
+        byte[] filtered = CodecBuffers.Rent(rowBytes + 1);
+        byte[] scratch = CodecBuffers.Rent(rowBytes);
+        try
+        {
+            Array.Clear(previous, 0, rowBytes);
+            using (var idat = new IdatStream(output))
+            using (var zlib = new ZLibStream(idat, CompressionLevel.Optimal, leaveOpen: true))
+            {
+                for (int y = 0; y < buffer.Height; y++)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    ToPngOrder(buffer.GetRow(0, y), rgba.AsSpan(0, rowBytes), wide, bgr);
+                    PngFilters.FilterBest(
+                        rgba.AsSpan(0, rowBytes),
+                        previous.AsSpan(0, rowBytes),
+                        bpp,
+                        filtered.AsSpan(0, rowBytes + 1),
+                        scratch.AsSpan(0, rowBytes)
+                    );
+                    zlib.Write(filtered, 0, rowBytes + 1);
+                    (rgba, previous) = (previous, rgba);
+                }
+            }
+        }
+        finally
+        {
+            CodecBuffers.Return(rgba);
+            CodecBuffers.Return(previous);
+            CodecBuffers.Return(filtered);
+            CodecBuffers.Return(scratch);
+        }
+        WriteChunk(output, "IEND"u8, []);
+    }
+
+    // Host-order samples in R, G, B, A or B, G, R, A; big-endian R, G, B, A out.
+    private static void ToPngOrder(ReadOnlySpan<byte> source, Span<byte> destination, bool wide, bool bgr)
+    {
+        int sampleBytes = wide ? 2 : 1;
+        int pixelBytes = 4 * sampleBytes;
+        for (int i = 0; i < source.Length; i += pixelBytes)
+        {
+            for (int channel = 0; channel < 4; channel++)
+            {
+                int from = bgr && channel < 3 ? 2 - channel : channel;
+                int s = i + (from * sampleBytes);
+                int d = i + (channel * sampleBytes);
+                if (wide)
+                    BinaryPrimitives.WriteUInt16BigEndian(destination[d..], BitConverter.ToUInt16(source[s..]));
+                else
+                    destination[d] = source[s];
+            }
+        }
+    }
+
+    private static void WriteChunk(Stream output, ReadOnlySpan<byte> type, ReadOnlySpan<byte> data)
+    {
+        Span<byte> word = stackalloc byte[4];
+        BinaryPrimitives.WriteInt32BigEndian(word, data.Length);
+        output.Write(word);
+        output.Write(type);
+        output.Write(data);
+        BinaryPrimitives.WriteUInt32BigEndian(word, Crc32.Compute(type, data));
+        output.Write(word);
+    }
 
     // Besides its native format, a PNG can write the matching Bgra format directly, in the same pass that unpacks the
     // row, so a converting sink downstream passes the rows through instead of converting the image a second time.
@@ -329,5 +443,65 @@ public sealed class PngCodec : IImageCodec
         public override void SetLength(long value) => throw new NotSupportedException();
 
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    // Gathers the zlib stream into IDAT chunks of IdatChunkBytes, the last one shorter, written as each fills.
+    private sealed class IdatStream(Stream output) : Stream
+    {
+        private readonly byte[] _buffer = CodecBuffers.Rent(IdatChunkBytes);
+        private int _length;
+        private bool _disposed;
+
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            while (!buffer.IsEmpty)
+            {
+                int n = Math.Min(IdatChunkBytes - _length, buffer.Length);
+                buffer[..n].CopyTo(_buffer.AsSpan(_length));
+                _length += n;
+                buffer = buffer[n..];
+                if (_length == IdatChunkBytes)
+                    Emit();
+            }
+        }
+
+        public override void Write(byte[] buffer, int offset, int count) => Write(buffer.AsSpan(offset, count));
+
+        public override void Flush() { }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            if (!_disposed)
+            {
+                _disposed = true;
+                if (disposing && _length > 0)
+                    Emit();
+                CodecBuffers.Return(_buffer);
+            }
+            base.Dispose(disposing);
+        }
+
+        private void Emit()
+        {
+            WriteChunk(output, "IDAT"u8, _buffer.AsSpan(0, _length));
+            _length = 0;
+        }
     }
 }
