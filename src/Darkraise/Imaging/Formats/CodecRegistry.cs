@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Formats.Hardening;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Formats;
 
@@ -156,113 +157,13 @@ public sealed class CodecRegistry
             // than in Sniff, which stays a pure function of the fixed-size header (doc 10 §Probe funnel).
             if (probe.Format == FileFormat.Tiff)
             {
-                probe = await RefineTiffAsync(stream, path, header, ct).ConfigureAwait(false);
+                stream.Position = 0; // the wrapped source reads from the position it is given
+                using IByteSource source = ByteSource.FromStream(stream, maxBufferedBytes: long.MaxValue);
+                if (DocumentFormatSniffer.Sniff(source, Path.GetExtension(path)) == DocumentKind.CameraRaw)
+                    probe = new ProbeResult(FileFormat.CameraRaw, CodecSource.BuiltIn, NeedsDevelop: true);
             }
         }
         return probe;
-    }
-
-    // Extensions whose bytes are TIFF but whose content is a camera's sensor data. The list is what
-    // separates a raw from a genuine TIFF for every vendor except Adobe, whose DNG says so in its own
-    // bytes and is recognised without it.
-    private static readonly string[] RawExtensions =
-    [
-        ".arw",
-        ".cr2",
-        ".cr3",
-        ".crw",
-        ".dng",
-        ".erf",
-        ".nef",
-        ".nrw",
-        ".orf",
-        ".pef",
-        ".raf",
-        ".raw",
-        ".rw2",
-        ".sr2",
-        ".srf",
-        ".srw",
-        ".x3f",
-    ];
-
-    private const ushort TagMake = 0x010F;
-    private const ushort TagDngVersion = 0xC612;
-
-    // How far into the file IFD0's entries may sit before the probe stops looking. IFD0 is at the very
-    // front of every raw this build targets; the bound exists so a hostile file cannot make the probe
-    // read its way through gigabytes (NFR-10).
-    private const int RawInspectionBytes = 64 * 1024;
-
-    // ⚠ "Extension plus IFD inspection", and both halves are load-bearing. Magic alone cannot separate a
-    // raw from a real TIFF, and extension alone would call a renamed TIFF a raw — so a file is camera raw
-    // when it is a TIFF that either DECLARES itself a DNG (content alone) or carries a camera Make tag
-    // AND wears a raw extension. A genuine TIFF from an editor has no Make tag and no raw extension, so
-    // it fails both.
-    private static async Task<ProbeResult> RefineTiffAsync(Stream stream, string path, byte[] header, CancellationToken ct)
-    {
-        bool bigEndian = header[0] == 0x4D;
-        int length = (int)Math.Min(stream.Length, RawInspectionBytes);
-        if (length < 8)
-        {
-            return new ProbeResult(FileFormat.Tiff, CodecSource.WicInbox, NeedsDevelop: false);
-        }
-
-        byte[] front = new byte[length];
-        stream.Position = 0;
-        int got = await stream.ReadAtLeastAsync(front, length, throwOnEndOfStream: false, ct).ConfigureAwait(false);
-
-        var (hasMake, isDng) = ReadIfd0Markers(front.AsSpan(0, got), bigEndian);
-        bool raw = isDng || (hasMake && RawExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase));
-        return raw
-            ? new ProbeResult(FileFormat.CameraRaw, CodecSource.BuiltIn, NeedsDevelop: true)
-            : new ProbeResult(FileFormat.Tiff, CodecSource.WicInbox, NeedsDevelop: false);
-    }
-
-    // Walks IFD0's entry list for the two tags that decide it. Every read goes through the hardening
-    // reader, and a declared entry count that runs past what was read simply stops the walk — a
-    // truncated or hostile file must fall back to TIFF, never throw out of a probe.
-    private static (bool HasMake, bool IsDng) ReadIfd0Markers(ReadOnlySpan<byte> front, bool bigEndian)
-    {
-        try
-        {
-            var reader = new SafeBinaryReader(front);
-            reader.Skip(4); // magic
-            long ifd0 = bigEndian ? reader.ReadU32BE() : ReadU32Le(ref reader);
-            if (ifd0 < 8 || ifd0 + 2 > front.Length)
-            {
-                return (false, false);
-            }
-
-            var entries = new SafeBinaryReader(front[(int)ifd0..]);
-            int count = bigEndian ? entries.ReadU16BE() : ReadU16Le(ref entries);
-            bool hasMake = false;
-            bool isDng = false;
-            for (int i = 0; i < count; i++)
-            {
-                ushort tag = bigEndian ? entries.ReadU16BE() : ReadU16Le(ref entries);
-                entries.Skip(10); // type, count, value/offset — only the tag identity matters here
-                hasMake |= tag == TagMake;
-                isDng |= tag == TagDngVersion;
-            }
-            return (hasMake, isDng);
-        }
-        catch (MalformedFileException)
-        {
-            return (false, false); // ran off the end of what was read: treat as an ordinary TIFF
-        }
-    }
-
-    private static uint ReadU32Le(ref SafeBinaryReader reader)
-    {
-        var b = reader.ReadBytes(4);
-        return (uint)(b[0] | (b[1] << 8) | (b[2] << 16) | (b[3] << 24));
-    }
-
-    private static ushort ReadU16Le(ref SafeBinaryReader reader)
-    {
-        var b = reader.ReadBytes(2);
-        return (ushort)(b[0] | (b[1] << 8));
     }
 
     public IReadOnlyList<StoreCodecStatus> QueryStoreCodecs()

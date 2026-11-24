@@ -7,6 +7,7 @@ using Darkraise.Imaging.Gpu;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tiles;
+using Darkraise.IO;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats;
@@ -15,7 +16,7 @@ namespace Darkraise.Imaging.Tests.Formats;
 // corpus ARW starts II*\0 exactly as a real TIFF does — so before this the signature table matched them
 // as TIFF and handed them to WIC. NeedsDevelop was therefore false on every path, which made
 // NeedsDevelopException unreachable and left the whole Develop divert dead code.
-public sealed class RawProbeTests
+public sealed class DocumentFormatSnifferTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -90,17 +91,61 @@ public sealed class RawProbeTests
         }
     }
 
+    [Fact]
+    public void Sniff_NamesDocumentsAndRawFromContentAndExtension()
+    {
+        Assert.Equal(DocumentKind.Other, Sniff(MinimalTiff(), ".nef"));
+        Assert.Equal(DocumentKind.CameraRaw, Sniff(MinimalTiff(0x010F), ".nef"));
+        Assert.Equal(DocumentKind.Other, Sniff(MinimalTiff(0x010F), ".tif"));
+        Assert.Equal(DocumentKind.CameraRaw, Sniff(MinimalTiff(0xC612), ".tif"));
+        Assert.Equal(DocumentKind.Dfp, Sniff([0x50, 0x4B, 0x03, 0x04, 0x14, 0x00], ".dfp"));
+        Assert.Equal(DocumentKind.Psd, Sniff([.. "8BPS"u8, 0x00, 0x01], ".psd"));
+        var size = new SizeI(4, 4);
+        Assert.Equal(DocumentKind.Other, Sniff(PngEncoder.Encode(SyntheticImage.Bgra8(4, 4, seed: 2), size, TileFormat.Bgra8), ".png"));
+
+        byte[] truncated = MinimalTiff(0x010F);
+        BinaryPrimitives.WriteUInt16LittleEndian(truncated.AsSpan(8), 40); // forty entries declared, three present
+        Assert.Equal(DocumentKind.Other, Sniff(truncated, ".nef"));
+        Assert.Equal(DocumentKind.Other, Sniff([0x49, 0x49, 0x2A, 0x00, 0xFF, 0xFF], ".nef"));
+    }
+
+    [Fact]
+    public void DocumentFormats_ListDfpAndPsd()
+    {
+        Assert.Equal(2, DocumentFormats.All.Count);
+        AssertRow(DocumentFormats.All[0], "dfp", ".dfp", canSave: true);
+        AssertRow(DocumentFormats.All[1], "psd", ".psd", canSave: false);
+
+        static void AssertRow(DocumentFormatInfo row, string id, string extension, bool canSave)
+        {
+            Assert.Equal(id, row.Id);
+            Assert.Equal([extension], row.Extensions);
+            Assert.True(row.CanOpen);
+            Assert.Equal(canSave, row.CanSave);
+        }
+    }
+
+    private static DocumentKind Sniff(byte[] file, string extension)
+    {
+        using IByteSource source = ByteSource.FromMemory(file);
+        return DocumentFormatSniffer.Sniff(source, extension);
+    }
+
     // A little-endian TIFF whose one IFD carries only ImageWidth and ImageLength: a real TIFF to the probe (the
     // II* magic and a well-formed IFD0) that, with no Make tag and no DNG version, can never be a camera raw.
-    private static byte[] MinimalTiff()
+    // extraTag, when given, adds a third SHORT entry: 0x010F (Make) or 0xC612 (DNGVersion) for the raw cases.
+    private static byte[] MinimalTiff(ushort? extraTag = null)
     {
-        var tiff = new byte[8 + 2 + (2 * 12) + 4];
+        int entries = extraTag is null ? 2 : 3;
+        var tiff = new byte[8 + 2 + (entries * 12) + 4];
         "II"u8.CopyTo(tiff);
         BinaryPrimitives.WriteUInt16LittleEndian(tiff.AsSpan(2), 42);
         BinaryPrimitives.WriteUInt32LittleEndian(tiff.AsSpan(4), 8); // IFD0 right after the header
-        BinaryPrimitives.WriteUInt16LittleEndian(tiff.AsSpan(8), 2); // two entries, then a zero next-IFD offset
+        BinaryPrimitives.WriteUInt16LittleEndian(tiff.AsSpan(8), (ushort)entries); // then a zero next-IFD offset
         WriteShortEntry(tiff.AsSpan(10), tag: 0x0100, value: 8); // ImageWidth
         WriteShortEntry(tiff.AsSpan(22), tag: 0x0101, value: 8); // ImageLength
+        if (extraTag is { } tag)
+            WriteShortEntry(tiff.AsSpan(34), tag, value: 1);
         return tiff;
 
         static void WriteShortEntry(Span<byte> entry, ushort tag, ushort value)
