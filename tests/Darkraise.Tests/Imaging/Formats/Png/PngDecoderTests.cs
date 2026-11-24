@@ -26,7 +26,7 @@ public sealed class PngDecoderTests
 
     // What the samples mean as straight BGRA, worked out from the PNG specification rather than through
     // the engine's row converter.
-    private static byte[] Expected(
+    internal static byte[] Expected(
         int width,
         int height,
         int depth,
