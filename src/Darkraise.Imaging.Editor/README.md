@@ -334,28 +334,38 @@ engine and rethrows the original exception, so no document is left open with not
 
 ## A host's own file formats
 
-A codec plug-in for a format the engine does not know sets `Format` to `FileFormat.Plugin`, overrides
-`FormatId` with a short lower-case id (`"gi"`, `"ktex"`, never the name of a format the engine knows) and
-overrides `Probe(header, extension)`: `header` is the file's leading bytes (at most 16) and `extension` the
-path's extension in lower case with its dot, so a weak signature can lean on the extension. The registry asks
-such plug-ins, in registration order, only after every built-in signature has missed; the catalogue lists each
-one as its own `Plugin` row with its `PluginId`, and the open path decodes through the plug-in the probe named.
-A plug-in for a named format (`FileFormat.WebP`) needs neither override. A plug-in whose Probe or Decode
-throws anything but cancellation or a FileFormatException fails the open with a FileFormatException naming
-its FormatId; its rows and probe results report CodecSource.Plugin.
+A host decodes a flat image format the engine does not know by registering an `IImageCodec`
+(`Darkraise.Imaging.Codecs`) in the registry it passes as `EngineOptions.Codecs`. Its `Format.Id` is a short
+lower-case id (`"gi"`, `"ktex"`), never the id of a codec already registered unless it should replace it: of two
+codecs for one id, the higher priority wins. The registry finds a codec by content: `Sniff(header)` sees the file's
+first `SniffLength` bytes (at most 4,096); a weak signature overrides `SniffWithHint(header, extension)` instead,
+which the registry asks, with the path's lower-case extension and its dot, only after every codec's `Sniff` has
+missed. The open path then decodes through that codec into the document's tile store, which accepts any format
+`PixelConverter` turns into `Bgra8` or `Bgra16`. A codec that throws anything but cancellation or a
+`FileFormatException` fails the open with a `CodecFaultException` naming its format id.
 
 ```csharp
-public sealed class GiCodecPlugin : IImageCodecPlugin
+public sealed class GiCodec : IImageCodec
 {
-    public FileFormat Format => FileFormat.Plugin;
-    public string FormatId => "gi";
-    public ImmutableArray<string> Extensions { get; } = [".gi"];
-    public bool AdvertisesEncode => false;
-    public bool Probe(ReadOnlySpan<byte> header, string extension) =>
-        header.StartsWith("gi\0\0"u8) && extension == ".gi";
-    public void Decode(ReadOnlySpan<byte> file, IRasterSink sink, CancellationToken ct) { /* decode into the sink as BGRA8 */ }
+    public ImageFormatInfo Format { get; } = new("gi", "GI image", ["image/x-gi"], [".gi"]);
+    public CodecCapabilities Capabilities => CodecCapabilities.Decode;
+    public IReadOnlyList<PixelFormat> EncodeFormats => [];
+    public MetadataSupport MetadataSupport => MetadataSupport.None;
+    public int SniffLength => 4;
+    public bool Sniff(ReadOnlySpan<byte> header) => header.StartsWith("gi\0\0"u8);
+    public ImageInfo Identify(IByteSource source, DecodeLimits limits, CancellationToken ct) { /* read the size; limits.CheckImage */ }
+    public ImageInfo Decode(IByteSource source, DecodeRequest request, IPixelSink sink, CancellationToken ct) { /* sink.Begin, then WriteRows */ }
+    public void Encode(IEnumerable<EncodeFrame> frames, Stream output, EncoderOptions options, CancellationToken ct) =>
+        throw new NotSupportedException();
 }
+
+var engine = EngineRuntime.Create(
+    new EngineOptions { Codecs = CodecRegistry.CreateDefault().ToBuilder().Add(new GiCodec()).Build() }.UseWindowsImaging()
+);
 ```
+
+A WebP codec registered the same way also serves Export As: the WebP row is offered when the registry holds a codec
+that encodes `"webp"`; when none does, the row shows `EngineOptions.WebPUnavailableNote`, or a default note without one.
 
 ## Flattened pixels, and a save that writes a flattened copy
 
