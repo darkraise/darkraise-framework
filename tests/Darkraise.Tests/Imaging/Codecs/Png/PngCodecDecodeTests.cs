@@ -1,10 +1,10 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Png;
-using Darkraise.Imaging.Formats.Png;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Testing;
 using Darkraise.IO;
 using Xunit;
+using static Darkraise.Imaging.Tests.Formats.Png.PngDecoderTests;
 
 namespace Darkraise.Imaging.Tests.Codecs.Png;
 
@@ -46,9 +46,8 @@ public sealed class PngCodecDecodeTests
     [MemberData(nameof(Cases))]
     public void Decode_ConvertedToBgra_EqualsTheCurrentDecoder(int colorType, int depth, bool interlaced, string kind)
     {
-        byte[] file = File(colorType, depth, interlaced, kind);
+        var (file, samples, palette, transparency) = Fixture(colorType, depth, interlaced, kind);
         var converted = new MemoryPixelSink();
-        var current = new MemoryRasterSink();
 
         Codec.Decode(
             ByteSource.FromMemory(file),
@@ -56,28 +55,25 @@ public sealed class PngCodecDecodeTests
             new ConvertingSink(converted, f => f.SampleType == SampleType.UInt16 ? PixelFormat.Bgra16 : PixelFormat.Bgra8),
             CancellationToken.None
         );
-        PngDecoder.Decode(file, current, CancellationToken.None);
 
-        Assert.Equal(current.Pixels, converted.Pixels);
+        Assert.Equal(Expected(W, H, depth, colorType, samples, palette, transparency), converted.Pixels);
     }
 
     [Theory]
     [MemberData(nameof(Cases))]
     public void Decode_NativeThenConverted_EqualsTheCurrentDecoder(int colorType, int depth, bool interlaced, string kind)
     {
-        byte[] file = File(colorType, depth, interlaced, kind);
+        var (file, samples, palette, transparency) = Fixture(colorType, depth, interlaced, kind);
         var native = new MemoryPixelSink();
-        var current = new MemoryRasterSink();
 
         Codec.Decode(ByteSource.FromMemory(file), new DecodeRequest(), native, CancellationToken.None);
-        PngDecoder.Decode(file, current, CancellationToken.None);
 
         PixelFormat from = native.Header!.Format;
         PixelFormat to = from.SampleType == SampleType.UInt16 ? PixelFormat.Bgra16 : PixelFormat.Bgra8;
         int width = native.Header.Extent.Width;
         var converted = new byte[to.MinStride(0, width) * H];
         PixelConverter.ConvertRows(from, native.Pixels, from.MinStride(0, width), to, converted, to.MinStride(0, width), width, H);
-        Assert.Equal(current.Pixels, converted);
+        Assert.Equal(Expected(W, H, depth, colorType, samples, palette, transparency), converted);
     }
 
     [Fact]
@@ -173,13 +169,19 @@ public sealed class PngCodecDecodeTests
         };
 
     private static IByteSource Source(int colorType, int depth, bool interlaced, string kind) =>
-        ByteSource.FromMemory(File(colorType, depth, interlaced, kind));
+        ByteSource.FromMemory(Fixture(colorType, depth, interlaced, kind).File);
 
-    private static byte[] File(int colorType, int depth, bool interlaced, string kind)
+    private static (byte[] File, int[] Samples, byte[]? Palette, byte[]? Transparency) Fixture(
+        int colorType,
+        int depth,
+        bool interlaced,
+        string kind
+    )
     {
         int[] samples = PngFixture.Samples(W, H, depth, colorType);
         byte[]? palette = PngFixture.PaletteFor(colorType, depth);
         byte[]? transparency = kind == "none" ? null : PngFixture.Transparency(colorType, kind, samples, palette);
-        return PngFixture.Encode(W, H, depth, colorType, interlaced, samples, palette: palette, transparency: transparency);
+        byte[] file = PngFixture.Encode(W, H, depth, colorType, interlaced, samples, palette: palette, transparency: transparency);
+        return (file, samples, palette, transparency);
     }
 }
