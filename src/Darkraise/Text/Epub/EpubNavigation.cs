@@ -67,7 +67,7 @@ internal static class EpubNavigation
                     chapter.SubChapters = LoadChaptersFromNav(navAbsolutePath, listItem, normalizePath, chapter);
                 }
                 result.Add(chapter);
-                previous = chapter.SubChapters.Any() ? chapter.SubChapters.Last() : chapter;
+                previous = chapter.SubChapters.Count > 0 ? chapter.SubChapters.Last() : chapter;
             }
         }
         return result;
@@ -102,7 +102,7 @@ internal static class EpubNavigation
             chapter.HashLocation = href.HashLocation;
             chapter.SubChapters = LoadChaptersFromNcx(ncxAbsolutePath, navigationPoint.NavPoints, normalizePath, chapter);
             result.Add(chapter);
-            previous = chapter.SubChapters.Any() ? chapter.SubChapters.Last() : chapter;
+            previous = chapter.SubChapters.Count > 0 ? chapter.SubChapters.Last() : chapter;
         }
         return result;
     }

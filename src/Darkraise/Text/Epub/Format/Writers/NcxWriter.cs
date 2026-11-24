@@ -128,7 +128,7 @@ internal class NcxWriter
             element.Add(content);
             root.Add(element);
 
-            if (navPoint.NavPoints.Any())
+            if (navPoint.NavPoints.Count > 0)
             {
                 WriteNavPoints(element, navPoint.NavPoints);
             }

@@ -278,7 +278,7 @@ public class EpubWriter
                 Id = Guid.NewGuid().ToString("N"),
                 NavLabelText = title,
                 ContentSrc = file.Href,
-                PlayOrder = format.Ncx.NavMap.NavPoints.Any() ? format.Ncx.NavMap.NavPoints.Max(e => e.PlayOrder) : 1,
+                PlayOrder = format.Ncx.NavMap.NavPoints.Count > 0 ? format.Ncx.NavMap.NavPoints.Max(e => e.PlayOrder) : 1,
             }
         );
 
