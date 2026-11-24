@@ -23,7 +23,7 @@ public sealed class AnimExportFormatRowsAcceptanceTests
 
         var webP = rows.Single(r => r.Format == FileFormat.WebP);
         Assert.False(webP.IsSupported);
-        Assert.Equal("WebP export needs a WebP encoder (EngineOptions.WebPEncoder).", webP.UnsupportedNote);
+        Assert.Equal("WebP export needs a codec that encodes webp (EngineOptions.Codecs).", webP.UnsupportedNote);
         var gif = rows.Single(r => r.Format == FileFormat.Gif);
         Assert.True(gif.IsSupported);
         Assert.Null(gif.UnsupportedNote);

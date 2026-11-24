@@ -118,7 +118,7 @@ public sealed class ExportPortTests
         const string note = "WebP needs libwebp.dll, which did not load: gone.";
 
         var live = await FormatsOfAsync(
-            new EngineOptions { Codecs = WithWebP(new FixtureWebPCodec()), WebPEncoder = new FixtureWebPEncoder() }
+            new EngineOptions { Codecs = WithWebP(new FixtureWebPCodec()) }
         );
         var withoutEncoder = await FormatsOfAsync(
             new EngineOptions { Codecs = WithWebP(new FixtureWebPCodec { EncodeEnabled = false }), WebPUnavailableNote = note }
@@ -131,7 +131,7 @@ public sealed class ExportPortTests
         Assert.Equal(note, withoutEncoder.Single(f => f.Format == FileFormat.WebP).UnsupportedNote);
         Assert.Equal(note, withoutPlugin.Single(f => f.Format == FileFormat.WebP).UnsupportedNote);
         Assert.Equal(
-            "WebP export needs a WebP encoder (EngineOptions.WebPEncoder).",
+            "WebP export needs a codec that encodes webp (EngineOptions.Codecs).",
             bare.Single(f => f.Format == FileFormat.WebP).UnsupportedNote
         );
     }

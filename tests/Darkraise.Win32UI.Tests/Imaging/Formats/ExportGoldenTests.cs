@@ -147,7 +147,7 @@ public sealed class ExportGoldenTests
     private static async Task<SortedDictionary<string, string>> HashAllAsync(CancellationToken ct)
     {
         var hashes = new SortedDictionary<string, string>(StringComparer.Ordinal);
-        var service = new ExportService(TestEngines.Codecs, new ColorEngine(), TestEngines.Text);
+        var service = new ExportService(TestEngines.Registry, new ColorEngine(), TestEngines.Text);
         foreach (var (name, doc, settings) in Cases)
         {
             var (_, revision) = Build(doc);

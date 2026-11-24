@@ -71,7 +71,7 @@ public sealed class FaultInjectionTests
         var (_, revision) = TestDocs.TwoLayerRgb8(px: 64);
         try
         {
-            var svc = new ExportService(TestEngines.Codecs, new ColorEngine(), TestEngines.Text);
+            var svc = new ExportService(TestEngines.Registry, new ColorEngine(), TestEngines.Text);
             string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.png");
             var settings = new ExportSettings(
                 FileFormat.Png,
@@ -110,7 +110,7 @@ public sealed class FaultInjectionTests
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "a Unix rename ignores the advisory lock on its destination");
         var (_, revision) = TestDocs.TwoLayerRgb8(px: 64);
-        var svc = new ExportService(TestEngines.Codecs, new ColorEngine(), TestEngines.Text);
+        var svc = new ExportService(TestEngines.Registry, new ColorEngine(), TestEngines.Text);
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.png");
         var settings = new ExportSettings(
             FileFormat.Png,
