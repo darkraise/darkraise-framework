@@ -292,11 +292,26 @@ namespace Darkraise.Imaging.Documents
 
             DecodedImage decoded;
             TileDeltaSet delta;
-            Formats.Png.PngDecodeResult png = default;
+            Codecs.ImageInfo? png = null;
             using (var builtInSink = new Formats.Ingest.TileRasterSink(_runtime.Store))
             {
                 if (probe.Format == FileFormat.Png)
-                    png = Formats.Png.PngDecoder.Decode(bytes, builtInSink, ct);
+                    png = new Codecs.Png.PngCodec().Decode(
+                        Darkraise.IO.ByteSource.FromMemory(bytes),
+                        // The sink's DocumentLimits check decides, so an over-limit PNG stays MalformedFileException.
+                        new Codecs.DecodeRequest
+                        {
+                            Limits = Darkraise.Imaging.Codecs.DecodeLimits.Default with
+                            {
+                                MaxWidth = int.MaxValue,
+                                MaxHeight = int.MaxValue,
+                                MaxPixels = long.MaxValue,
+                                MaxDecompressedBytes = long.MaxValue,
+                            },
+                        },
+                        builtInSink.AsCodecSink(),
+                        ct
+                    );
                 else
                     Formats.Bmp.BmpDecoder.Decode(bytes, builtInSink, ct);
                 decoded = builtInSink.Complete(out delta);
@@ -304,12 +319,12 @@ namespace Darkraise.Imaging.Documents
             return new HardenedDecode(
                 decoded with
                 {
-                    IccProfile = png.IccProfile,
+                    IccProfile = png?.IccProfile,
                 },
                 delta,
                 FrameCount: 1,
                 MetadataBlocks: default,
-                Blocks: png.Blocks
+                Blocks: png is null ? default : new MetadataBlocks(png.Exif, png.Xmp)
             );
         }
 

@@ -74,10 +74,11 @@ public sealed class PngCodec : IImageCodec
             );
 
         var rows = new PngNativeRows(header, png.Palette, png.Transparency);
+        PixelFormat format = ChooseFormat(rows.Format, sink);
         sink.Begin(
             new ImageHeader(
                 new SizeI(header.Width, header.Height),
-                rows.Format,
+                format,
                 1,
                 png.IccProfile,
                 new RectI(0, 0, header.Width, header.Height)
@@ -87,9 +88,9 @@ public sealed class PngCodec : IImageCodec
         {
             using var zlib = new ZLibStream(new ImageDataStream(source, png.ImageData), CompressionMode.Decompress);
             if (header.Interlaced)
-                DecodeInterlaced(zlib, header, rows, sink, png.ImageData.Sum(segment => (long)segment.Length), cancellationToken);
+                DecodeInterlaced(zlib, header, rows, format, sink, png.ImageData.Sum(segment => (long)segment.Length), cancellationToken);
             else
-                DecodeSequential(zlib, header, rows, sink, cancellationToken);
+                DecodeSequential(zlib, header, rows, format, sink, cancellationToken);
         }
         catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException)
         {
@@ -101,6 +102,24 @@ public sealed class PngCodec : IImageCodec
     /// <inheritdoc />
     public void Encode(IEnumerable<EncodeFrame> frames, Stream output, EncoderOptions options, CancellationToken cancellationToken) =>
         throw new NotSupportedException("The PNG codec does not encode.");
+
+    // Besides its native format, a PNG can write the matching Bgra format directly, in the same pass that unpacks the
+    // row, so a converting sink downstream passes the rows through instead of converting the image a second time.
+    private static PixelFormat ChooseFormat(PixelFormat native, IPixelSink sink)
+    {
+        if (sink is not IFormatChoosingSink chooser)
+            return native;
+        PixelFormat bgra = native.SampleType == SampleType.UInt16 ? PixelFormat.Bgra16 : PixelFormat.Bgra8;
+        return chooser.ChooseFormat(native, [native, bgra]) == bgra ? bgra : native;
+    }
+
+    private static void Emit(PngNativeRows rows, PixelFormat format, ReadOnlySpan<byte> row, int width, Span<byte> destination)
+    {
+        if (format == rows.Format)
+            rows.Unpack(row, width, destination);
+        else
+            rows.UnpackBgra(row, width, destination);
+    }
 
     private static ImageInfo Describe(PngFile png) =>
         new()
@@ -120,12 +139,13 @@ public sealed class PngCodec : IImageCodec
         Stream zlib,
         PngHeader header,
         PngNativeRows rows,
+        PixelFormat format,
         IPixelSink sink,
         CancellationToken cancellationToken
     )
     {
         int rowBytes = header.RowBytes(header.Width);
-        int stride = rows.Format.MinStride(0, header.Width);
+        int stride = format.MinStride(0, header.Width);
         byte[] current = CodecBuffers.Rent(rowBytes);
         byte[] previous = CodecBuffers.Rent(rowBytes);
         byte[] band = CodecBuffers.Rent(stride * Math.Min(BandRows, header.Height));
@@ -143,7 +163,7 @@ public sealed class PngCodec : IImageCodec
                     zlib.ReadExactly(filter);
                     zlib.ReadExactly(row);
                     PngFilters.Unfilter(filter[0], row, previous.AsSpan(0, rowBytes), header.FilterUnit);
-                    rows.Unpack(row, header.Width, band.AsSpan(r * stride, stride));
+                    Emit(rows, format, row, header.Width, band.AsSpan(r * stride, stride));
                     (current, previous) = (previous, current);
                 }
                 sink.WriteRows(0, bandY, count, band.AsSpan(0, count * stride), stride);
@@ -168,6 +188,7 @@ public sealed class PngCodec : IImageCodec
         Stream zlib,
         PngHeader header,
         PngNativeRows rows,
+        PixelFormat format,
         IPixelSink sink,
         long compressedBytes,
         CancellationToken cancellationToken
@@ -175,8 +196,8 @@ public sealed class PngCodec : IImageCodec
     {
         if (compressedBytes < InterlacedRawBytes(header) / MaxDeflateRatio)
             throw new MalformedFileException("The PNG image data is too small for its declared size.");
-        int bpp = rows.Format.BytesPerPixel(0);
-        int stride = rows.Format.MinStride(0, header.Width);
+        int bpp = format.BytesPerPixel(0);
+        int stride = format.MinStride(0, header.Width);
         int evenRowCount = (header.Height + 1) / 2;
         byte[] evenRows = CodecBuffers.Allocate(checked(stride * evenRowCount));
         int maxRowBytes = header.RowBytes(header.Width);
@@ -203,7 +224,7 @@ public sealed class PngCodec : IImageCodec
                     zlib.ReadExactly(filter);
                     zlib.ReadExactly(row);
                     PngFilters.Unfilter(filter[0], row, previous.AsSpan(0, rowBytes), header.FilterUnit);
-                    rows.Unpack(row, passWidth, unpacked);
+                    Emit(rows, format, row, passWidth, unpacked);
                     int evenRow = (y0 + (r * dy)) / 2;
                     for (int i = 0; i < passWidth; i++)
                         unpacked.AsSpan(i * bpp, bpp).CopyTo(evenRows.AsSpan((evenRow * stride) + ((x0 + (i * dx)) * bpp), bpp));
@@ -229,7 +250,7 @@ public sealed class PngCodec : IImageCodec
                     zlib.ReadExactly(filter);
                     zlib.ReadExactly(row);
                     PngFilters.Unfilter(filter[0], row, previous.AsSpan(0, maxRowBytes), header.FilterUnit);
-                    rows.Unpack(row, header.Width, target);
+                    Emit(rows, format, row, header.Width, target);
                     (current, previous) = (previous, current);
                 }
                 sink.WriteRows(0, bandY, count, band.AsSpan(0, count * stride), stride);
