@@ -83,6 +83,10 @@ public sealed class PngCodec : IImageCodec
             throw new ImageLimitExceededException(
                 $"The PNG inflates to {rawBytes} bytes; the limit is {request.Limits.MaxDecompressedBytes}."
             );
+        // Checked before the sink allocates for the declared size: deflate cannot expand data more than this.
+        long compressedBytes = png.ImageData.Sum(segment => (long)segment.Length);
+        if (compressedBytes < rawBytes / MaxDeflateRatio)
+            throw new MalformedFileException("The PNG image data is too small for its declared size.");
 
         var rows = new PngNativeRows(header, png.Palette, png.Transparency);
         PixelFormat format = ChooseFormat(rows.Format, sink);
@@ -99,7 +103,7 @@ public sealed class PngCodec : IImageCodec
         {
             using var zlib = new ZLibStream(new ImageDataStream(source, png.ImageData), CompressionMode.Decompress);
             if (header.Interlaced)
-                DecodeInterlaced(zlib, header, rows, format, sink, png.ImageData.Sum(segment => (long)segment.Length), cancellationToken);
+                DecodeInterlaced(zlib, header, rows, format, sink, cancellationToken);
             else
                 DecodeSequential(zlib, header, rows, format, sink, LastRow(request.Region, header.Height), cancellationToken);
         }
@@ -303,24 +307,24 @@ public sealed class PngCodec : IImageCodec
     // exactly once (it needs no clearing), and pass 7 then streams top-down: each band copies its even rows
     // from that buffer and inflates its odd rows in place, so no buffer ever holds the whole image. An image
     // one row tall has no pass 7, and the same loop flushes the even rows on their own. The even-row buffer
-    // is allocated whole, so a header that declares far more rows than the compressed data could ever hold
-    // is refused first.
+    // is allocated whole, so Decode refuses a header that declares far more rows than the compressed data could
+    // ever hold before it gets here.
     private static void DecodeInterlaced(
         Stream zlib,
         PngHeader header,
         PngNativeRows rows,
         PixelFormat format,
         IPixelSink sink,
-        long compressedBytes,
         CancellationToken cancellationToken
     )
     {
-        if (compressedBytes < InterlacedRawBytes(header) / MaxDeflateRatio)
-            throw new MalformedFileException("The PNG image data is too small for its declared size.");
         int bpp = format.BytesPerPixel(0);
         int stride = format.MinStride(0, header.Width);
         int evenRowCount = (header.Height + 1) / 2;
-        byte[] evenRows = CodecBuffers.Allocate(checked(stride * evenRowCount));
+        long evenBytes = (long)stride * evenRowCount;
+        if (evenBytes > Array.MaxLength)
+            throw new ImageLimitExceededException($"The PNG's even rows need {evenBytes} bytes, more than one buffer can hold.");
+        byte[] evenRows = CodecBuffers.Allocate((int)evenBytes);
         int maxRowBytes = header.RowBytes(header.Width);
         byte[] current = CodecBuffers.Rent(maxRowBytes);
         byte[] previous = CodecBuffers.Rent(maxRowBytes);
@@ -341,6 +345,8 @@ public sealed class PngCodec : IImageCodec
                 Array.Clear(previous, 0, rowBytes);
                 for (int r = 0; r < passHeight; r++)
                 {
+                    if (r % BandRows == 0)
+                        cancellationToken.ThrowIfCancellationRequested();
                     var row = current.AsSpan(0, rowBytes);
                     zlib.ReadExactly(filter);
                     zlib.ReadExactly(row);

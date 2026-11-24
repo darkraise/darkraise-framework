@@ -362,13 +362,16 @@ public sealed class PngDecoderTests
     }
 
     // The declared size reaches the sink before a single row is read, and the engine's sink refuses it; the codec's
-    // own limits are lifted so that the sink, not the codec, is what refuses.
+    // own limits are lifted so that the sink, not the codec, is what refuses. One row 40,000 wide is over the
+    // document's axis limit, and incompressible image data keeps it past the codec's too-small-data check.
     [Fact]
     public void Decode_ADeclaredSizeOverTheLimits_IsRefusedByTheSinkBeforeAnyRowIsRead()
     {
+        var noise = new byte[4096];
+        new Random(3).NextBytes(noise);
         byte[] file = PngFixture.File(
-            PngFixture.Ihdr(100_000, 100_000, 8, 6),
-            PngFixture.Chunk("IDAT", PngFixture.Zlib(new byte[16])),
+            PngFixture.Ihdr(40_000, 1, 8, 6),
+            PngFixture.Chunk("IDAT", PngFixture.Zlib(noise)),
             PngFixture.Iend()
         );
         using var sink = new TileRasterSink(TileStore.CreateForTests(64L * 1024 * 1024));

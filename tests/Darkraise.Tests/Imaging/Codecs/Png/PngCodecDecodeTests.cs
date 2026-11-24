@@ -141,6 +141,94 @@ public sealed class PngCodecDecodeTests
         Assert.True(largest <= 64 * 1024, $"A buffer of {largest} bytes was acquired.");
     }
 
+    // 4096 x 4096 RGBA16 inflates to 134,221,824 bytes, inside every axis and pixel limit.
+    [Fact]
+    public void DecompressedSizeOverTheLimit_FailsBeforeAllocating()
+    {
+        byte[] file = PngFixture.File(
+            PngFixture.Ihdr(4096, 4096, 16, 6),
+            PngFixture.Chunk("IDAT", PngFixture.Zlib(new byte[64])),
+            PngFixture.Iend()
+        );
+        var request = new DecodeRequest { Limits = DecodeLimits.Default with { MaxDecompressedBytes = 134_221_823 } };
+        int largest = 0;
+        CodecBuffers.AcquiredForTests = length => largest = Math.Max(largest, length);
+        try
+        {
+            Assert.Throws<ImageLimitExceededException>(() =>
+                Codec.Decode(ByteSource.FromMemory(file), request, new MemoryPixelSink(), CancellationToken.None)
+            );
+        }
+        finally
+        {
+            CodecBuffers.AcquiredForTests = null;
+        }
+
+        Assert.True(largest <= 64 * 1024, $"A buffer of {largest} bytes was acquired.");
+    }
+
+    // 16000 x 16000 RGB16 is inside the default limits, but 64 bytes of deflate can never inflate to 1.5 GB: the
+    // decode is refused before the sink allocates for the declared size.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ImageDataTooSmallForTheDeclaredSize_FailsBeforeTheSinkBegins(bool interlaced)
+    {
+        byte[] file = PngFixture.File(
+            PngFixture.Ihdr(16_000, 16_000, 16, 2, interlaced: interlaced),
+            PngFixture.Chunk("IDAT", PngFixture.Zlib(new byte[64])),
+            PngFixture.Iend()
+        );
+        var sink = new MemoryPixelSink();
+        int largest = 0;
+        CodecBuffers.AcquiredForTests = length => largest = Math.Max(largest, length);
+        try
+        {
+            Assert.Throws<MalformedFileException>(() =>
+                Codec.Decode(ByteSource.FromMemory(file), new DecodeRequest(), sink, CancellationToken.None)
+            );
+        }
+        finally
+        {
+            CodecBuffers.AcquiredForTests = null;
+        }
+
+        Assert.Null(sink.Header);
+        Assert.True(largest <= 64 * 1024, $"A buffer of {largest} bytes was acquired.");
+    }
+
+    // The image data is cut off halfway down: a region in the top rows still decodes because the codec stops after
+    // the region's last row, while a full decode reaches the cut.
+    [Fact]
+    public void ARegionAboveTruncatedImageData_DecodesWithoutReadingFurther()
+    {
+        const int width = 64;
+        const int height = 2000;
+        var raw = new byte[height * (1 + (width * 4))];
+        new Random(7).NextBytes(raw);
+        for (int y = 0; y < height; y++)
+            raw[y * (1 + (width * 4))] = 0;
+        byte[] compressed = PngFixture.Zlib(raw);
+        byte[] file = PngFixture.File(
+            PngFixture.Ihdr(width, height, 8, 6),
+            PngFixture.Chunk("IDAT", compressed[..(compressed.Length / 2)]),
+            PngFixture.Iend()
+        );
+
+        IImageCodec codec = Codec;
+        using global::Darkraise.Imaging.Pixels.PixelBuffer region = codec.DecodeRegion(
+            ByteSource.FromMemory(file),
+            0,
+            new global::Darkraise.Imaging.Primitives.RectI(0, 0, width, 10),
+            DecodeLimits.Default,
+            CancellationToken.None
+        );
+        Assert.Equal(raw.AsSpan(1, width * 4).ToArray(), region.GetRow(0, 0).ToArray());
+        Assert.Throws<MalformedFileException>(() =>
+            Codec.Decode(ByteSource.FromMemory(file), new DecodeRequest(), new MemoryPixelSink(), CancellationToken.None)
+        );
+    }
+
     [Fact]
     public void Sniff_IsContentOnly()
     {
