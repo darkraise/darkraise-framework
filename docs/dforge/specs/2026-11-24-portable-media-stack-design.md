@@ -45,7 +45,9 @@ streaming) — on every OS and under NativeAOT, safe for untrusted input.
 ## 4. Non-goals
 
 GPU acceleration (CPU SIMD only), handwriting OCR. Video, first ruled a non-goal, was brought in by the owner as the
-later milestones M11 and M12.
+later milestones M11 and M12 as codecs,
+containers, streaming and transcoding. A media player (playback UI, A/V sync, audio output) has no requirement; it
+would be a new epic row.
 
 ## 5. Constraints
 
