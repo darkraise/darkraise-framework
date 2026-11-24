@@ -293,27 +293,24 @@ namespace Darkraise.Imaging.Documents
             DecodedImage decoded;
             TileDeltaSet delta;
             Codecs.ImageInfo? png = null;
+            // The sink's DocumentLimits check decides, so an over-limit file stays MalformedFileException.
+            var request = new Codecs.DecodeRequest
+            {
+                Limits = Darkraise.Imaging.Codecs.DecodeLimits.Default with
+                {
+                    MaxWidth = int.MaxValue,
+                    MaxHeight = int.MaxValue,
+                    MaxPixels = long.MaxValue,
+                    MaxDecompressedBytes = long.MaxValue,
+                },
+            };
             using (var builtInSink = new Formats.Ingest.TileRasterSink(_runtime.Store))
             {
+                var source = Darkraise.IO.ByteSource.FromMemory(bytes);
                 if (probe.Format == FileFormat.Png)
-                    png = new Codecs.Png.PngCodec().Decode(
-                        Darkraise.IO.ByteSource.FromMemory(bytes),
-                        // The sink's DocumentLimits check decides, so an over-limit PNG stays MalformedFileException.
-                        new Codecs.DecodeRequest
-                        {
-                            Limits = Darkraise.Imaging.Codecs.DecodeLimits.Default with
-                            {
-                                MaxWidth = int.MaxValue,
-                                MaxHeight = int.MaxValue,
-                                MaxPixels = long.MaxValue,
-                                MaxDecompressedBytes = long.MaxValue,
-                            },
-                        },
-                        builtInSink.AsCodecSink(),
-                        ct
-                    );
+                    png = new Codecs.Png.PngCodec().Decode(source, request, builtInSink.AsCodecSink(), ct);
                 else
-                    Formats.Bmp.BmpDecoder.Decode(bytes, builtInSink, ct);
+                    new Codecs.Bmp.BmpCodec().Decode(source, request, builtInSink.AsCodecSink(), ct);
                 decoded = builtInSink.Complete(out delta);
             }
             return new HardenedDecode(

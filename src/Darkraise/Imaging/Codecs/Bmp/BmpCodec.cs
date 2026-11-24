@@ -1,16 +1,18 @@
-using System.Buffers;
 using System.Buffers.Binary;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 
-namespace Darkraise.Imaging.Formats.Bmp;
+namespace Darkraise.Imaging.Codecs.Bmp;
 
-// Decodes a .bmp file into a sink as straight Bgra8. The channel rules follow what WIC does with the same
-// files: a channel narrower than 8 bits widens by bit replication, 32-bit BI_RGB ignores the fourth byte,
-// alpha counts only for the 32-bit BI_BITFIELDS B-G-R-A 8-8-8-8 layout with a 108 or 124-byte header, and a
-// pixel nothing paints (an index past the palette, an RLE gap) is opaque black.
-internal static class BmpDecoder
+// The channel rules follow what WIC does with the same files: a channel narrower than 8 bits widens by bit
+// replication, 32-bit BI_RGB ignores the fourth byte, alpha counts only for the 32-bit BI_BITFIELDS B-G-R-A 8-8-8-8
+// layout with a 108 or 124-byte header, and a pixel nothing paints (an index past the palette, an RLE gap) is opaque
+// black.
+/// <summary>The BMP codec: identifies and decodes BMP images as straight <see cref="PixelFormat.Bgra8"/>.</summary>
+public sealed class BmpCodec : IImageCodec
 {
     private const int FileHeaderBytes = 14;
     private const int MaskOffset = FileHeaderBytes + 40;
@@ -18,13 +20,111 @@ internal static class BmpDecoder
     private const uint BiRle8 = 1;
     private const uint BiRle4 = 2;
     private const uint BiBitfields = 3;
-    private const int BandRows = TileFormat.TileSize;
+    private const int BandRows = 256;
     private const uint OpaqueBlack = 0xFF000000u;
 
-    public static void Decode(ReadOnlySpan<byte> file, IRasterSink sink, CancellationToken ct)
+    // Every header, mask and palette read ends before byte 1162 (a 124-byte header and 256 four-byte entries), so a
+    // prefix this long answers each of them, and each truncation check, exactly as the whole file would.
+    private const int HeadBytes = 2048;
+
+    private static readonly ImageFormatInfo Info = new("bmp", "BMP", ["image/bmp"], [".bmp"]);
+
+    /// <inheritdoc />
+    public ImageFormatInfo Format => Info;
+
+    /// <inheritdoc />
+    public CodecCapabilities Capabilities => CodecCapabilities.Decode;
+
+    /// <inheritdoc />
+    public IReadOnlyList<PixelFormat> EncodeFormats => [];
+
+    /// <inheritdoc />
+    public MetadataSupport MetadataSupport => MetadataSupport.None;
+
+    /// <inheritdoc />
+    public int SniffLength => 2;
+
+    /// <inheritdoc />
+    public bool Sniff(ReadOnlySpan<byte> header) => header.Length >= 2 && header[0] == (byte)'B' && header[1] == (byte)'M';
+
+    /// <inheritdoc />
+    public ImageInfo Identify(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(limits);
+        cancellationToken.ThrowIfCancellationRequested();
+        return Describe(ReadHeader(source, limits));
+    }
+
+    /// <inheritdoc />
+    public ImageInfo Decode(IByteSource source, DecodeRequest request, IPixelSink sink, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
-        ct.ThrowIfCancellationRequested();
+        ArgumentOutOfRangeException.ThrowIfNotEqual(request.Frame, 0);
+        cancellationToken.ThrowIfCancellationRequested();
+        BmpHeader bmp = ReadHeader(source, request.Limits);
+        if (bmp.PixelOffset > source.Length)
+            throw new MalformedFileException("The BMP pixel data starts past the end of the file.");
+        long available = source.Length - bmp.PixelOffset;
+        var header = new ImageHeader(
+            new SizeI(bmp.Width, bmp.Height),
+            PixelFormat.Bgra8,
+            1,
+            null,
+            new RectI(0, 0, bmp.Width, bmp.Height)
+        );
+
+        if (bmp.Compression is BiRle8 or BiRle4)
+        {
+            sink.Begin(header);
+            DecodeRle(source, bmp, (int)Math.Min(available, Array.MaxLength), sink, cancellationToken);
+            return Describe(bmp);
+        }
+
+        long stride = (((long)bmp.Width * bmp.BitCount) + 31) / 32 * 4;
+        long needed = (stride * (bmp.Height - 1)) + (((long)bmp.Width * bmp.BitCount) + 7) / 8;
+        if (needed > available)
+            throw new MalformedFileException("The BMP pixel data is truncated.");
+
+        sink.Begin(header);
+        DecodeRows(source, bmp, (int)stride, sink, cancellationToken);
+        return Describe(bmp);
+    }
+
+    /// <inheritdoc />
+    public void Encode(IEnumerable<EncodeFrame> frames, Stream output, EncoderOptions options, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("The BMP codec does not encode.");
+
+    private static ImageInfo Describe(BmpHeader bmp) =>
+        new()
+        {
+            FormatId = Info.Id,
+            Width = bmp.Width,
+            Height = bmp.Height,
+            PixelFormat = PixelFormat.Bgra8,
+            BitsPerSample = 8,
+            FrameCount = 1,
+        };
+
+    private static BmpHeader ReadHeader(IByteSource source, DecodeLimits limits)
+    {
+        byte[] buffer = CodecBuffers.Rent(HeadBytes);
+        try
+        {
+            int read = source.ReadAt(0, buffer.AsSpan(0, (int)Math.Min(source.Length, HeadBytes)));
+            return ParseHeader(buffer.AsSpan(0, read), limits);
+        }
+        finally
+        {
+            CodecBuffers.Return(buffer);
+        }
+    }
+
+    // file is the first HeadBytes of the file, or all of it when shorter.
+    private static BmpHeader ParseHeader(ReadOnlySpan<byte> file, DecodeLimits limits)
+    {
         if (file.Length < FileHeaderBytes + 12 || file[0] != (byte)'B' || file[1] != (byte)'M')
             throw new MalformedFileException("Not a BMP file: the BM signature is missing.");
         uint pixelOffset = ReadU32(file, 10);
@@ -63,6 +163,7 @@ internal static class BmpDecoder
         }
         if (width <= 0 || height <= 0)
             throw new MalformedFileException($"The BMP declares an invalid size {width}x{height}.");
+        limits.CheckImage(width, height);
 
         bool valid = compression switch
         {
@@ -106,29 +207,8 @@ internal static class BmpDecoder
         }
 
         uint[] palette = bitCount <= 8 ? ReadPalette(file, (int)headerSize, bitCount, colorsUsed, pixelOffset) : [];
-        if (pixelOffset > (uint)file.Length)
-            throw new MalformedFileException("The BMP pixel data starts past the end of the file.");
-
-        if (compression is BiRle8 or BiRle4)
-        {
-            sink.Begin(new SizeI(width, height), TileFormat.Bgra8);
-            DecodeRle(file[(int)pixelOffset..], width, height, compression == BiRle4, palette, sink, ct);
-            return;
-        }
-
-        long stride = (((long)width * bitCount) + 31) / 32 * 4;
-        long needed = (stride * (height - 1)) + (((long)width * bitCount) + 7) / 8;
-        if (needed > file.Length - pixelOffset)
-            throw new MalformedFileException("The BMP pixel data is truncated.");
-
-        sink.Begin(new SizeI(width, height), TileFormat.Bgra8);
-        var masks = new Masks(
-            new MaskChannel(redMask),
-            new MaskChannel(greenMask),
-            new MaskChannel(blueMask),
-            new MaskChannel(alphaMask)
-        );
-        DecodeRows(file[(int)pixelOffset..], width, height, bitCount, (int)stride, topDown, palette, masks, sink, ct);
+        var masks = new Masks(new MaskChannel(redMask), new MaskChannel(greenMask), new MaskChannel(blueMask), new MaskChannel(alphaMask));
+        return new BmpHeader(width, height, bitCount, topDown, compression, pixelOffset, palette, masks);
     }
 
     private static uint[] ReadPalette(ReadOnlySpan<byte> file, int headerSize, int bitCount, uint colorsUsed, uint pixelOffset)
@@ -150,40 +230,41 @@ internal static class BmpDecoder
         return palette;
     }
 
-    private static void DecodeRows(
-        ReadOnlySpan<byte> pixels,
-        int width,
-        int height,
-        int bitCount,
-        int stride,
-        bool topDown,
-        uint[] palette,
-        Masks masks,
-        IRasterSink sink,
-        CancellationToken ct
-    )
+    // Bottom-up files store the image's last row first, so each band's rows are one contiguous block read backwards.
+    private static void DecodeRows(IByteSource source, BmpHeader bmp, int stride, IPixelSink sink, CancellationToken ct)
     {
+        int width = bmp.Width;
+        int height = bmp.Height;
         int outStride = width * 4;
-        byte[] band = ArrayPool<byte>.Shared.Rent(outStride * Math.Min(BandRows, height));
+        int bandRows = Math.Min(BandRows, height);
+        byte[] input = CodecBuffers.Rent(stride * bandRows);
+        byte[] band = CodecBuffers.Rent(outStride * bandRows);
         try
         {
             for (int bandY = 0; bandY < height; bandY += BandRows)
             {
                 ct.ThrowIfCancellationRequested();
                 int rows = Math.Min(BandRows, height - bandY);
+                int firstSourceRow = bmp.TopDown ? bandY : height - bandY - rows;
+                long offset = bmp.PixelOffset + ((long)firstSourceRow * stride);
+                int length = (int)Math.Min((long)rows * stride, source.Length - offset);
+                int read = source.ReadAt(offset, input.AsSpan(0, length));
+                if (read < length)
+                    throw new MalformedFileException("The BMP pixel data is truncated.");
                 for (int r = 0; r < rows; r++)
                 {
                     int y = bandY + r;
-                    int sourceRow = topDown ? y : height - 1 - y;
-                    var source = pixels.Slice(sourceRow * stride);
-                    DecodeRow(source, width, bitCount, palette, masks, band.AsSpan(r * outStride, outStride));
+                    int sourceRow = (bmp.TopDown ? y : height - 1 - y) - firstSourceRow;
+                    var row = input.AsSpan(sourceRow * stride, Math.Min(stride, length - (sourceRow * stride)));
+                    DecodeRow(row, width, bmp.BitCount, bmp.Palette, bmp.Masks, band.AsSpan(r * outStride, outStride));
                 }
-                sink.WriteRows(bandY, rows, band.AsSpan(0, rows * outStride), outStride);
+                sink.WriteRows(0, bandY, rows, band.AsSpan(0, rows * outStride), outStride);
             }
         }
         finally
         {
-            ArrayPool<byte>.Shared.Return(band);
+            CodecBuffers.Return(input);
+            CodecBuffers.Return(band);
         }
     }
 
@@ -241,13 +322,27 @@ internal static class BmpDecoder
     // bytes may legally cover the whole declared size, which is never buffered whole. Every pixel starts as
     // opaque black, so a delta jump or an early end of line or bitmap leaves the skipped pixels black; a write
     // outside the image is dropped, and a stream that ends early stops where it ends.
+    private static void DecodeRle(IByteSource source, BmpHeader bmp, int length, IPixelSink sink, CancellationToken ct)
+    {
+        byte[] stream = CodecBuffers.Rent(length);
+        try
+        {
+            int read = source.ReadAt(bmp.PixelOffset, stream.AsSpan(0, length));
+            DecodeRle(stream.AsSpan(0, read), bmp.Width, bmp.Height, bmp.Compression == BiRle4, bmp.Palette, sink, ct);
+        }
+        finally
+        {
+            CodecBuffers.Return(stream);
+        }
+    }
+
     private static void DecodeRle(
         ReadOnlySpan<byte> data,
         int width,
         int height,
         bool rle4,
         uint[] palette,
-        IRasterSink sink,
+        IPixelSink sink,
         CancellationToken ct
     )
     {
@@ -264,7 +359,7 @@ internal static class BmpDecoder
             starts[next--] = cursor;
 
         int stride = width * 4;
-        byte[] band = ArrayPool<byte>.Shared.Rent(stride * Math.Min(BandRows, height));
+        byte[] band = CodecBuffers.Rent(stride * Math.Min(BandRows, height));
         try
         {
             for (int k = 0; k < bands; k++)
@@ -277,12 +372,12 @@ internal static class BmpDecoder
                 int top = bottom + rows;
                 var c = starts[k];
                 while (c.Y < top && Step(data, ref c, rle4, palette, width, height, pixels, bottom, top)) { }
-                sink.WriteRows(k * BandRows, rows, pixels, stride);
+                sink.WriteRows(0, k * BandRows, rows, pixels, stride);
             }
         }
         finally
         {
-            ArrayPool<byte>.Shared.Return(band);
+            CodecBuffers.Return(band);
         }
     }
 
@@ -372,6 +467,17 @@ internal static class BmpDecoder
     }
 
     private static uint ReadU32(ReadOnlySpan<byte> file, int offset) => BinaryPrimitives.ReadUInt32LittleEndian(file[offset..]);
+
+    private sealed record BmpHeader(
+        int Width,
+        int Height,
+        int BitCount,
+        bool TopDown,
+        uint Compression,
+        uint PixelOffset,
+        uint[] Palette,
+        Masks Masks
+    );
 
     private struct RleCursor
     {
