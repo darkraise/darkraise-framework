@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Text.Json.Serialization;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Transforms;
 
 namespace Darkraise.Imaging.Formats.Export;

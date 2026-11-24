@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Png;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tiles;

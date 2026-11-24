@@ -1,4 +1,5 @@
 using Darkraise.Imaging.Formats;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tests.Formats;

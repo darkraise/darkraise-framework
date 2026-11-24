@@ -1,5 +1,6 @@
 using Darkraise.Imaging;
 using Darkraise.Imaging.Formats;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Editor.Testing.Fakes;

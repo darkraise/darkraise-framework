@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Transforms;
 using Xunit;
 
