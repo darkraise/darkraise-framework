@@ -60,7 +60,7 @@ public sealed class DevelopEffectsParametersTests
         // DevelopParameters' own IsIdentity is on the wire since v0.18 (DfpDocumentSerializer's known
         // members list it); the new groups' helpers are internal and must not be.
         string json = Json(WithVignette(new VignetteSettings { Amount = 10 }));
-        var effects = JsonDocument.Parse(json).RootElement.GetProperty("effects");
+        var effects = JsonElement.Parse(json).GetProperty("effects");
         Assert.False(effects.TryGetProperty("isIdentity", out _));
         Assert.False(effects.GetProperty("vignette").TryGetProperty("isIdentity", out _));
     }
