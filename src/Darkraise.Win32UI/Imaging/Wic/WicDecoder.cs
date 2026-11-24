@@ -48,7 +48,7 @@ internal sealed class WicDecoder(WicFactory factory)
 
     // Frame 0 into the sink in source order: the sink checks DocumentLimits in Begin, before any band is
     // rented, and bakes the EXIF orientation it is handed. Returns the container's frame count (FR-FILE-14).
-    internal int DecodeToSink(ReadOnlySpan<byte> bytes, IRasterSink sink, CancellationToken ct, out byte[]? iccProfile)
+    internal int DecodeToSink(ReadOnlySpan<byte> bytes, IPixelSink sink, CancellationToken ct, out byte[]? iccProfile)
     {
         nint streamPtr = CreateStream(bytes);
         IWICBitmapDecoder? decoder = null;
@@ -79,7 +79,15 @@ internal sealed class WicDecoder(WicFactory factory)
             ThrowIfFailed(factory.Factory.CreateFormatConverter(out converter), "create converter");
             ThrowIfFailed(converter.Initialize(frame, dstFormat, 0, 0, 0.0, 0), "initialize converter");
 
-            sink.Begin(new SizeI((int)width, (int)height), fmt, orientation);
+            sink.Begin(
+                new ImageHeader(
+                    new SizeI((int)width, (int)height),
+                    deep ? PixelFormat.Bgra16 : PixelFormat.Bgra8,
+                    orientation,
+                    iccProfile,
+                    new RectI(0, 0, (int)width, (int)height)
+                )
+            );
             WriteBands((int)width, (int)height, fmt, deep, converter, sink, ct);
             return (int)frames;
         }
@@ -230,7 +238,7 @@ internal sealed class WicDecoder(WicFactory factory)
         TileFormat fmt,
         bool deep,
         IWICFormatConverter converter,
-        IRasterSink sink,
+        IPixelSink sink,
         CancellationToken ct
     )
     {
@@ -249,7 +257,7 @@ internal sealed class WicDecoder(WicFactory factory)
                 {
                     WicMetadata.SwapRedBlue16(band.AsSpan(0, bandBytes));
                 }
-                sink.WriteRows(y, rows, band.AsSpan(0, bandBytes), stride);
+                sink.WriteRows(0, y, rows, band.AsSpan(0, bandBytes), stride);
             }
         }
         finally

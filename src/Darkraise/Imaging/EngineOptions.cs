@@ -20,7 +20,6 @@ public sealed record EngineOptions
     public RecoveryOptions Recovery { get; init; } = new();
     public Formats.Raw.IRawDecoder? RawDecoder { get; init; }
     public Darkraise.Imaging.Codecs.CodecRegistry? Codecs { get; init; } // null: CodecRegistry.CreateDefault()
-    public Formats.IImageCodecBackend? SystemCodecs { get; init; } // JPEG/TIFF/GIF; null: those formats are unavailable
     public Text.ITextBackend? Text { get; init; } // null: text layers draw nothing and cannot be edited
     public Text.IFontCatalog? Fonts { get; init; } // null: no font list to offer
     public string? WebPUnavailableNote { get; init; } // the host's reason, shown on the unsupported WebP row

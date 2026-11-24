@@ -70,7 +70,7 @@ public sealed class DfpWriterTests
         using var entry = zip.GetEntry("preview.png")!.Open();
         using var png = new MemoryStream();
         entry.CopyTo(png);
-        var sink = new MemoryRasterSink();
+        var sink = new MemoryPixelSink();
         TestPng.Decode(png.ToArray(), sink, TestContext.Current.CancellationToken);
         Assert.Equal(new SizeI(94, 94), sink.Size); // 1024 / 11, the smallest whole factor that fits 100
         Assert.Equal(TileFormat.Bgra8, sink.Format);

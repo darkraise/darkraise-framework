@@ -35,7 +35,7 @@ public sealed class ExportServiceTests
             );
             await svc.ExportAsync(revision, path, settings, null, TestContext.Current.CancellationToken);
 
-            var sink = new MemoryRasterSink();
+            var sink = new MemoryPixelSink();
             TestPng.Decode(
                 await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken),
                 sink,
@@ -71,7 +71,7 @@ public sealed class ExportServiceTests
             );
             await svc.ExportAsync(revision, path, settings, null, ct);
 
-            var sink = new MemoryRasterSink();
+            var sink = new MemoryPixelSink();
             TestPng.Decode(await File.ReadAllBytesAsync(path, ct), sink, ct);
             Assert.Equal(new SizeI(64, 64), sink.Size);
             Assert.Equal(depth == PixelDepthOption.Bpc16 ? TileFormat.Bgra16 : TileFormat.Bgra8, sink.Format);
@@ -196,7 +196,7 @@ public sealed class ExportServiceTests
             );
             await svc.ExportAsync(revision, path, settings, null, TestContext.Current.CancellationToken);
 
-            var sink = new MemoryRasterSink();
+            var sink = new MemoryPixelSink();
             TestPng.Decode(
                 await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken),
                 sink,

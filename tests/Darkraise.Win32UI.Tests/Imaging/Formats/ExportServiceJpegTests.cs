@@ -36,7 +36,7 @@ public sealed class ExportServiceJpegTests
             );
             await svc.ExportAsync(revision, path, settings, null, ct);
 
-            var sink = new MemoryRasterSink();
+            var sink = new MemoryPixelSink();
             new WicDecoder(new WicFactory()).DecodeToSink(await File.ReadAllBytesAsync(path, ct), sink, ct, out _);
             Assert.Equal(revision.CanvasSize, sink.Size);
             Assert.Equal(TileFormat.Bgra8, sink.Format); // JPEG is always 8bpc regardless of source depth

@@ -10,7 +10,6 @@ internal static class WindowsTestBackends
     [ModuleInitializer]
     internal static void Register() =>
         TestEngines.Use(
-            WindowsImaging.Codecs,
             CodecRegistry.CreateDefault().ToBuilder().AddWindowsCodecs().Build(),
             WindowsImaging.Text,
             WindowsImaging.Fonts

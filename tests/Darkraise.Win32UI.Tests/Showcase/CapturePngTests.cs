@@ -28,7 +28,7 @@ public sealed class CapturePngTests
 
     private static byte[] Decode(byte[] png, int width, int height)
     {
-        var sink = new MemoryRasterSink();
+        var sink = new MemoryPixelSink();
         TestPng.Decode(png, sink, TestContext.Current.CancellationToken);
         Assert.Equal((width, height), (sink.Size.Width, sink.Size.Height));
         return sink.Pixels;

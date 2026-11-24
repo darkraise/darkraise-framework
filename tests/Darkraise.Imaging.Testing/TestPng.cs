@@ -28,9 +28,9 @@ public static class TestPng
     public static IPixelSink ToBgra(IPixelSink sink) =>
         new ConvertingSink(sink, f => f.SampleType == SampleType.UInt16 ? PixelFormat.Bgra16 : PixelFormat.Bgra8);
 
-    public static ImageInfo Decode(ReadOnlyMemory<byte> file, MemoryRasterSink sink, CancellationToken cancellationToken)
+    public static ImageInfo Decode(ReadOnlyMemory<byte> file, MemoryPixelSink sink, CancellationToken cancellationToken)
     {
         using var source = ByteSource.FromMemory(file);
-        return Codec.Decode(source, new DecodeRequest(), ToBgra(new RasterPixelSink(sink)), cancellationToken);
+        return Codec.Decode(source, new DecodeRequest(), ToBgra(sink), cancellationToken);
     }
 }

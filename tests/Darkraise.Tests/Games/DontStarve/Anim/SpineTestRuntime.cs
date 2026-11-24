@@ -224,7 +224,7 @@ internal sealed class SpineTestRuntime
     {
         if (images.TryGetValue(path, out var cached))
             return cached;
-        var sink = new MemoryRasterSink();
+        var sink = new MemoryPixelSink();
         TestPng.Decode(files[$"images/{path}.png"], sink, CancellationToken.None);
         var px = new double[sink.Size.Width * sink.Size.Height * 4];
         for (int i = 0; i < px.Length; i += 4)

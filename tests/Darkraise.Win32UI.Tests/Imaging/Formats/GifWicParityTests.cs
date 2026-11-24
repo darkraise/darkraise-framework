@@ -52,11 +52,11 @@ public sealed class GifWicParityTests
             writer.Finish();
         }
 
-        using var codecs = new WindowsImageCodecs();
-        var sink = new MemoryRasterSink();
-        var result = codecs.Decode(ms.ToArray(), FileFormat.Gif, sink, CancellationToken.None);
+        using var factory = new WicFactory();
+        var sink = new MemoryPixelSink();
+        int frameCount = new WicDecoder(factory).DecodeToSink(ms.ToArray(), sink, CancellationToken.None, out _);
 
-        Assert.Equal(3, result.FrameCount);
+        Assert.Equal(3, frameCount);
         Assert.Equal(size, sink.Size);
         for (int y = 0; y < size.Height; y++)
         {

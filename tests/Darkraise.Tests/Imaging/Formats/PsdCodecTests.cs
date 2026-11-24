@@ -247,9 +247,8 @@ public sealed class PsdCodecTests
         await using var engine = NewEngine();
         string path = Corpus("blendmodes-rgb8.psd");
 
-        var probe = await new global::Darkraise.Imaging.Formats.CodecRegistry([], global::Darkraise.Imaging.Testing.TestEngines.Codecs).ProbeAsync(path, Ct);
-        Assert.Equal(FileFormat.Psd, probe.Format);
-        Assert.Equal(CodecSource.BuiltIn, probe.Source);
+        using (var source = global::Darkraise.IO.ByteSource.FromFile(path))
+            Assert.Equal(DocumentKind.Psd, DocumentFormatSniffer.Sniff(source, ".psd"));
 
         var result = await engine.Documents.OpenAsync(path, ct: Ct);
         Assert.Equal(new SizeI(800, 600), result.Document.CurrentRevision.CanvasSize);

@@ -313,7 +313,7 @@ public sealed class AnimExportTests
             straightGhost |=
                 frame.BgraStraight[i + 3] is >= 120 and <= 136 && frame.BgraStraight[i] >= 250 && frame.BgraStraight[i + 2] == 0;
         Assert.True(straightGhost, "a half-transparent blue pixel keeps its straight colour");
-        var sink = new MemoryRasterSink();
+        var sink = new MemoryPixelSink();
         TestPng.Decode(
             TestPng.Encode(frame.BgraStraight, new SizeI(plan.Width, plan.Height), TileFormat.Bgra8),
             sink,

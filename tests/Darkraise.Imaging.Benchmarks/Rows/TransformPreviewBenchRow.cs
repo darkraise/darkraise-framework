@@ -246,7 +246,18 @@ public sealed class TransformPreviewBenchRow : BenchRow
             pixels[o + 2] = (byte)Math.Clamp(((x + y) * 255 / (_width + _height)) + n, 0, 255);
             pixels[o + 3] = 255;
         }
-        byte[] jpeg = WindowsImaging.Codecs.EncodeJpeg(pixels, size, quality: 90, ChromaSubsampling.Y420, MetadataCarry.None);
+        byte[] jpeg;
+        using (var buffer = Darkraise.Imaging.Pixels.PixelBuffer.Wrap(pixels, size.Width, size.Height, Darkraise.Imaging.Pixels.PixelFormat.Bgra8, size.Width * 4))
+        using (var output = new MemoryStream())
+        {
+            new Darkraise.Win32UI.Imaging.Codecs.WicJpegCodec().Encode(
+                [new Darkraise.Imaging.Codecs.EncodeFrame(buffer)],
+                output,
+                new Darkraise.Imaging.Codecs.Jpeg.JpegEncoderOptions { Quality = 90 },
+                CancellationToken.None
+            );
+            jpeg = output.ToArray();
+        }
         string path = Path.Combine(Path.GetTempPath(), $"df-transformbench-{Guid.NewGuid():N}.jpg");
         File.WriteAllBytes(path, jpeg);
         return path;
