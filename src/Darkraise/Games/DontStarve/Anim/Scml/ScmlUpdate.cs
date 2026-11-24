@@ -2,7 +2,9 @@ namespace Darkraise.Games.DontStarve.Anim.Scml;
 
 using Darkraise.Games.DontStarve.Formats;
 using Darkraise.Imaging;
-using Darkraise.Imaging.Formats;
+using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Pixels;
+using Darkraise.IO;
 
 public sealed record ScmlUpdatePlan(
     ScmlProject Project,
@@ -23,6 +25,8 @@ public sealed record ScmlUpdatePlan(
 public static class ScmlUpdate
 {
     private const string PngExtension = ".png";
+
+    private static readonly CodecRegistry Registry = CodecRegistry.CreateDefault();
 
     public static ScmlUpdatePlan Plan(
         ScmlProject oldProject,
@@ -159,19 +163,24 @@ public static class ScmlUpdate
 
         if (frame.Width == 0 || frame.Height == 0)
             frame = new FramePixels(1, 1, new byte[4]);
-        Rgba8Image decoded;
+        PixelBuffer decoded;
         try
         {
-            decoded = PngImage.DecodeRgba8(bytes);
+            using var source = ByteSource.FromMemory(bytes);
+            decoded = Registry.DecodeToBuffer(source, target: PixelFormat.Rgba8);
         }
-        catch (Exception ex) when (ex is MalformedFileException or ArgumentException or InvalidDataException)
+        catch (Exception ex) when (ex is FileFormatException or ArgumentException or InvalidDataException)
         {
             return null;
         }
-        if (decoded.Width != frame.Width || decoded.Height != frame.Height || decoded.Rgba.Length != frame.Premultiplied.Length)
-            return null;
-        // Premultiplied, because the colour under alpha 0 means nothing.
-        byte[] premultiplied = (byte[])decoded.Rgba.Clone();
+        byte[] premultiplied;
+        using (decoded)
+        {
+            if (decoded.Width != frame.Width || decoded.Height != frame.Height || decoded.GetPlane(0).Length != frame.Premultiplied.Length)
+                return null;
+            // Premultiplied, because the colour under alpha 0 means nothing.
+            premultiplied = decoded.GetPlane(0).ToArray();
+        }
         KtexPixels.Premultiply(premultiplied);
         for (int i = 0; i < premultiplied.Length; i++)
         {
