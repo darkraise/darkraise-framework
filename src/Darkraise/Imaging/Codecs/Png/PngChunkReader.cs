@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
@@ -135,7 +134,7 @@ internal static class PngChunkReader
                 continue;
             }
 
-            byte[] data = new byte[dataLength];
+            byte[] data = CodecBuffers.Allocate(dataLength);
             ReadExactly(source, dataOffset, data);
             ReadExactly(source, dataOffset + dataLength, crcBytes);
             if (Crc32.Compute(type, data) != BinaryPrimitives.ReadUInt32BigEndian(crcBytes))
@@ -209,7 +208,7 @@ internal static class PngChunkReader
     {
         Span<byte> crcBytes = stackalloc byte[4];
         ReadExactly(source, dataOffset + dataLength, crcBytes);
-        byte[] data = ArrayPool<byte>.Shared.Rent(dataLength);
+        byte[] data = CodecBuffers.Rent(dataLength);
         try
         {
             var payload = data.AsSpan(0, dataLength);
@@ -218,7 +217,7 @@ internal static class PngChunkReader
         }
         finally
         {
-            ArrayPool<byte>.Shared.Return(data);
+            CodecBuffers.Return(data);
         }
     }
 
