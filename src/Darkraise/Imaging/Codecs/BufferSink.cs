@@ -1,0 +1,60 @@
+using Darkraise.Imaging.Pixels;
+using Darkraise.Imaging.Primitives;
+
+namespace Darkraise.Imaging.Codecs;
+
+/// <summary>
+/// Gathers a decoded image into a <see cref="PixelBuffer"/> the size of the header's extent, in the header's format,
+/// carrying its orientation and ICC profile.
+/// </summary>
+public sealed class BufferSink : IPixelSink, IDisposable
+{
+    private PixelBuffer? _buffer;
+    private bool _taken;
+
+    /// <inheritdoc />
+    /// <exception cref="ImageLimitExceededException">A plane of the extent would exceed <see cref="Array.MaxLength"/> bytes.</exception>
+    /// <exception cref="InvalidOperationException">The sink has already begun an image.</exception>
+    public void Begin(ImageHeader header)
+    {
+        ArgumentNullException.ThrowIfNull(header);
+        if (_buffer is not null || _taken)
+            throw new InvalidOperationException("The sink has already begun an image.");
+        var buffer = PixelBuffer.Allocate(header.Extent.Width, header.Extent.Height, header.Format);
+        buffer.Orientation = header.Orientation;
+        buffer.IccProfile = header.IccProfile;
+        _buffer = buffer;
+    }
+
+    /// <inheritdoc />
+    public void WriteRows(int plane, int y, int rowCount, ReadOnlySpan<byte> rows, int stride)
+    {
+        PixelBuffer buffer = _buffer ?? throw new InvalidOperationException("Begin has not been called, or the buffer was taken.");
+        SizeI size = buffer.Format.PlaneSize(plane, buffer.Width, buffer.Height);
+        ArgumentOutOfRangeException.ThrowIfNegative(y);
+        ArgumentOutOfRangeException.ThrowIfNegative(rowCount);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(y + rowCount, size.Height);
+        int rowBytes = buffer.Format.MinStride(plane, buffer.Width);
+        for (int r = 0; r < rowCount; r++)
+            rows.Slice(r * stride, rowBytes).CopyTo(buffer.GetRow(plane, y + r));
+    }
+
+    /// <summary>Hands the gathered buffer to the caller, who then owns and disposes it.</summary>
+    /// <exception cref="InvalidOperationException">No image has begun, or the buffer was already taken.</exception>
+    public PixelBuffer TakeBuffer()
+    {
+        PixelBuffer buffer = _buffer ?? throw new InvalidOperationException(
+            _taken ? "The buffer has already been taken." : "Begin has not been called."
+        );
+        _buffer = null;
+        _taken = true;
+        return buffer;
+    }
+
+    /// <summary>Disposes the buffer unless it was taken.</summary>
+    public void Dispose()
+    {
+        _buffer?.Dispose();
+        _buffer = null;
+    }
+}
