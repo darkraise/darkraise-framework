@@ -11,6 +11,27 @@ on:
       - master
 
 jobs:
+  runner:
+    # Where the Linux portable leg runs: the homelab pool when it can take it, ubuntu-latest when the pool is offline,
+    # no pool runner picks up a probe, or the host reports itself unfit (tools/select-runner.sh).
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      contents: read
+    outputs:
+      labels: ${{ steps.select.outputs.labels }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select the runner
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # A pull request's merge ref cannot be dispatched on; its head branch can.
+          PROBE_REF: ${{ github.head_ref || github.ref_name }}
+        run: tools/select-runner.sh "$PROBE_REF"
+
   build-test:
     runs-on: windows-latest
     steps:
@@ -61,4 +82,9 @@ jobs:
           retention-days: 7
 
   portable:
+    needs: runner
+    # A selector that failed outright still leaves the portable legs to run, on GitHub-hosted.
+    if: ${{ !cancelled() }}
     uses: ./.github/workflows/portable-tests.yml
+    with:
+      linux-runner: ${{ needs.runner.outputs.labels || '"ubuntu-latest"' }}

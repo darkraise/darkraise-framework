@@ -5,14 +5,24 @@ name: Portable tests
 # LFS) stay out. Windows needs no leg here, because the callers' Windows jobs already run the suite whole.
 on:
   workflow_call:
+    inputs:
+      linux-runner:
+        description: runs-on JSON for the Linux leg (tools/select-runner.sh); GitHub-hosted when not given.
+        type: string
+        default: '"ubuntu-latest"'
 
 jobs:
   core:
+    name: core (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+        include:
+          - os: ubuntu-latest
+            runs-on: ${{ inputs.linux-runner }}
+          - os: macos-latest
+            runs-on: '"macos-latest"'
+    runs-on: ${{ fromJSON(matrix.runs-on) }}
     # The test step's own bound is 3600 s, as in ci.yml and publish.yml; the rest is the checkout and the build.
     timeout-minutes: 90
     steps:
