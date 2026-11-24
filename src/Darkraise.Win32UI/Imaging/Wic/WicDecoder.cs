@@ -11,7 +11,7 @@ namespace Darkraise.Win32UI.Imaging;
 
 // Decodes JPEG/PNG/TIFF/BMP/GIF through WIC (doc 10 §WIC codec layer): decoder -> frame 0 ->
 // IWICFormatConverter to canonical 32bpp BGRA (or 64bpp RGBA for >8bpc sources) -> 256-row band
-// CopyPixels into a pooled buffer -> IRasterSink in source order. The sink checks DocumentLimits in Begin
+// CopyPixels into a pooled buffer -> IPixelSink in source order. The sink checks DocumentLimits in Begin
 // (NFR-10) before any pixel allocation and bakes the EXIF orientation it is handed (values 2-8), so
 // DecodedImage.ExifOrientation reports the original tag that was baked (bake-and-report, doc 10 §Metadata).
 // The returned TileDeltaSet carries the sink's fresh tile references; the caller owns it and must never

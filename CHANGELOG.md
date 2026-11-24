@@ -362,8 +362,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - `Darkraise.Imaging.Windows.WindowsImaging` is `Darkraise.Win32UI.Imaging.WindowsImaging`; `WicFactory`,
     `WicDecoder`, `WicEncoder` and the DirectWrite types are in `Darkraise.Win32UI.Imaging` too.
   - `ExportService` comes from `EngineRuntime.Export`; `TextParametricContent`'s constructor takes the text
-    backend; `DecodedImage`, `MetadataBlocks`, `ChromaSubsampling`, `TiffCompression` and `PixelDepthOption` moved
-    from `Darkraise.Imaging.Formats.Wic` to `Darkraise.Imaging.Formats`.
+    backend; `DecodedImage`, `MetadataBlocks` and `PixelDepthOption` moved from `Darkraise.Imaging.Formats.Wic` to
+    `Darkraise.Imaging.Formats`, `ChromaSubsampling` to `Darkraise.Imaging.Pixels` and `TiffCompression` to
+    `Darkraise.Imaging.Codecs.Tiff`.
   - `Darkraise.Imaging.Benchmarks` and its runner target `net10.0-windows`; `Darkraise.Imaging.Testing`'s
     `TestEngines.Create` no longer registers the Windows backends: a Windows test host calls
     `TestEngines.Use(CodecRegistry.CreateDefault().ToBuilder().AddWindowsCodecs().Build(), WindowsImaging.Text,
@@ -388,7 +389,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     `export.metadata-not-carried` names each held block the target codec cannot write.
   - `IRawDecoder.DecodeCameraSpace` takes an `IPixelSink`; `WebPAnimationWriter` takes the WebP `IImageCodec` and its
     `EncoderOptions` in place of an encoder, `lossless` and `quality`; `WicDecoder.DecodeToSink` writes to an
-    `IPixelSink`.
+    `IPixelSink`. `ChromaSubsampling` is in `Darkraise.Imaging.Pixels` and `TiffCompression` in
+    `Darkraise.Imaging.Codecs.Tiff` (both were in `Darkraise.Imaging.Formats`).
+  - `ExportSettings` refuses a `Format` its `Options` are not written for (`"png"` with `JpegOptions`), and
+    `ExportPresetStore.Load` treats a preset file holding one as corrupt. A document's IPTC block is saved in
+    `.dfp` as `metadata/iptc.bin`.
   - `Darkraise.Text.Epub` is `Darkraise.Documents.Epub` (and `.Format`), with the same type names.
   - Consumers at 2.0: darkhold replaces its `Darkraise.Text.Epub` usings with `Darkraise.Documents.Epub` (six source
     files and one test file); darkfoto and darkraise-modder move their codec plug-ins onto `IImageCodec` registered

@@ -7,7 +7,7 @@ namespace Darkraise.Win32UI.Imaging;
 public static class WindowsCodecs
 {
     /// <summary>
-    /// Adds the WIC JPEG, TIFF and GIF decoders at <see cref="CodecPriority.SystemFallback"/>, so a portable codec for
+    /// Adds the WIC JPEG and TIFF codecs (decode and encode) and the GIF decoder at <see cref="CodecPriority.SystemFallback"/>, so a portable codec for
     /// the same format wins. A WIC codec is skipped only when the builder already holds a codec of its format id that
     /// can do everything it can.
     /// </summary>
