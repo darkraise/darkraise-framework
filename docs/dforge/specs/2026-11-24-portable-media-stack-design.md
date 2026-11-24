@@ -61,7 +61,8 @@ would be a new epic row.
 3. **Builds and tests run on the ghr self-hosted runner pool through CI on pushed feature branches**, never on this
    shared dev host. The owner allows pushing feature branches (never `master`) for that purpose, overriding the
    framework's local-only commit rule for those branches only.
-4. **Releases:** a tagged nuget.org release (`v1.<n>.0`) per feature milestone; darkcloud pins the tagged version.
+4. **Releases:** a tagged nuget.org release (`v2.<n>.0`) per feature milestone, M1 releasing v2.0.0 (the codec
+   architecture's API break); darkcloud pins the tagged version.
 5. **Untrusted input:** every decoder enforces declared-size caps before allocating, honours cancellation, and fails
    with a typed exception (R2).
 
@@ -203,7 +204,7 @@ Every requirement belongs to exactly one epic (§8).
 - **R68** darkcloud video posters, transcodes and download post-processing use R59-R67; `ffmpeg` leaves the image.
 
 ### Ebooks and documents
-- **R69** EPUB 2 and 3 read and write on the existing `Darkraise.Text.Epub`: epubcheck-class validation, fixed layout,
+- **R69** EPUB 2 and 3 read and write on the existing `Darkraise.Documents.Epub` (moved from `Darkraise.Text.Epub` in M1): epubcheck-class validation, fixed layout,
   media overlays, IDPF and Adobe font deobfuscation, nav and NCX, refines metadata, cover; DRM-encrypted content
   is detected and refused.
 - **R70** Kindle read: MOBI (PalmDOC, HUFF/CDIC), AZW3/KF8 and KFX (Ion): content, metadata, cover and table of
@@ -236,8 +237,8 @@ Every requirement belongs to exactly one epic (§8).
   `Darkraise.Imaging.Serving`, `Darkraise.Text` (fonts, shaping, layout), `Darkraise.Graphics` (canvas) and
   `Darkraise.Graphics.Svg`, `Darkraise.Pdf`, `Darkraise.Ocr`, `Darkraise.Numerics.Inference`, `Darkraise.Media`
   (containers, video, audio, streaming), `Darkraise.Html` and `Darkraise.Css` (DOM, sanitizer, cascade),
-  `Darkraise.Layout`, `Darkraise.Documents` (ebooks, Markdown, Office; `Darkraise.Text.Epub` moves here or stays,
-  per M1), `Darkraise.Archives`. M1's architecture
+  `Darkraise.Layout`, `Darkraise.Documents` (ebooks, Markdown, Office; M1 moved `Darkraise.Text.Epub` here as
+  `Darkraise.Documents.Epub`), `Darkraise.Archives`. M1's architecture
   epic fixes the names and the pixel-buffer type before any codec lands.
 - **Layering:** primitives (R12) → codecs and fonts → canvas → PDF and SVG → OCR. The editor engine sits beside the
   codecs and consumes them through R13; the serving pipeline does not use the document model. Video reuses the
@@ -336,17 +337,17 @@ Every requirement belongs to exactly one epic (§8).
 |---|---|---|
 | M0 | Discovery | brief, users, non-goals and requirement list approved |
 | M1 | Foundations | architecture recorded; a pushed branch builds and tests on ghr; corpora, benchmark and fuzz harnesses run one sample target; primitives merged; gates.md declared; the NativeAOT test app passes on the four platforms |
-| M2 | Web formats and serving | JPEG, PNG/APNG, GIF, WebP and simple formats pass R5 and their R3 target runs; serving pipeline and metadata merged; darkcloud on v1.1.0 without ImageSharp or MetadataExtractor, suites green |
-| M3 | Fonts and vector | fonts, shaping, canvas and SVG merged with conformance evidence; engine text renders on Linux; darkcloud sketches and SVG thumbnails on v1.2.0 |
-| M4 | PDF read and render | parser, filters, text extraction and renderer pass their corpora; darkcloud PDF previews and text on v1.3.0 without PDFtoImage or PdfPig |
-| M5 | PDF write and edit, TIFF | writer, editing, forms and signatures, TIFF and the engine's managed import/export merged; v1.4.0 |
-| M6 | Ebooks and documents | every R69-R74 and R79-R81 module passes its corpus and fuzz target; darkcloud's library, reader, search and downloads on v1.5.0 without the eight replaced packages |
-| M7 | Layout engine | CSS, layout and pagination render a reference set of EPUB and FB2 books within the epic's tolerance of a browser rendering; EPUB to PDF conversion; v1.6.0 |
-| M8 | Modern formats | AVIF, HEIC and JPEG XL decode and encode pass R5; darkcloud without heif-convert on v1.7.0 |
-| M9 | Camera raw | DNG and vendor raw decode feed the develop pipeline on the raw corpus; v1.8.0 |
-| M10 | OCR | recognition within its CER bound; searchable PDFs; darkcloud without tesseract on v1.9.0 |
-| M11 | Video decode and streaming | containers, video and audio decoders pass their conformance streams; HLS/DASH packaging serves a remuxed file; v1.10.0 |
-| M12 | Video encode and transcoding | encoders and the transcoding ladder merged with quality measured against the reference encoders; darkcloud without ffmpeg on v1.11.0 |
+| M2 | Web formats and serving | JPEG, PNG/APNG, GIF, WebP and simple formats pass R5 and their R3 target runs; serving pipeline and metadata merged; darkcloud on v2.1.0 without ImageSharp or MetadataExtractor, suites green |
+| M3 | Fonts and vector | fonts, shaping, canvas and SVG merged with conformance evidence; engine text renders on Linux; darkcloud sketches and SVG thumbnails on v2.2.0 |
+| M4 | PDF read and render | parser, filters, text extraction and renderer pass their corpora; darkcloud PDF previews and text on v2.3.0 without PDFtoImage or PdfPig |
+| M5 | PDF write and edit, TIFF | writer, editing, forms and signatures, TIFF and the engine's managed import/export merged; v2.4.0 |
+| M6 | Ebooks and documents | every R69-R74 and R79-R81 module passes its corpus and fuzz target; darkcloud's library, reader, search and downloads on v2.5.0 without the eight replaced packages |
+| M7 | Layout engine | CSS, layout and pagination render a reference set of EPUB and FB2 books within the epic's tolerance of a browser rendering; EPUB to PDF conversion; v2.6.0 |
+| M8 | Modern formats | AVIF, HEIC and JPEG XL decode and encode pass R5; darkcloud without heif-convert on v2.7.0 |
+| M9 | Camera raw | DNG and vendor raw decode feed the develop pipeline on the raw corpus; v2.8.0 |
+| M10 | OCR | recognition within its CER bound; searchable PDFs; darkcloud without tesseract on v2.9.0 |
+| M11 | Video decode and streaming | containers, video and audio decoders pass their conformance streams; HLS/DASH packaging serves a remuxed file; v2.10.0 |
+| M12 | Video encode and transcoding | encoders and the transcoding ladder merged with quality measured against the reference encoders; darkcloud without ffmpeg on v2.11.0 |
 | M13 | Hardening | every R3 campaign complete; R4 budget met or each miss ruled by the owner; notices audited; documentation complete |
 | M14 | Release | final tagged release; darkcloud on it with every listed dependency removed and its suites green; changelog and handover |
 

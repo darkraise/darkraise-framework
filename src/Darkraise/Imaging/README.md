@@ -2,8 +2,10 @@
 
 The tiled, layered image engine darkfoto is built on, moved into the framework
 (spec `docs/superpowers/specs/2026-10-05-imaging-engine-design.md`). It references only .NET and
-has no native import and runs on every OS (JPEG, TIFF, GIF and text come from the Windows backends in `Darkraise.Win32UI.Imaging`); raw and WebP
-decoding reach it through `IRawDecoder` and `IImageCodecPlugin`, supplied by the host.
+has no native import and runs on every OS. Every flat image format is an `IImageCodec` in a `CodecRegistry` (below):
+PNG, BMP and GIF are portable codecs; JPEG and TIFF, and GIF decoding, come from the WIC codecs in `Darkraise.Win32UI.Imaging`,
+and text from its DirectWrite backend. Raw decoding reaches the engine through `IRawDecoder` and WebP through a codec,
+both supplied by the host.
 
 ## Namespaces
 
@@ -25,7 +27,7 @@ decoding reach it through `IRawDecoder` and `IImageCodecPlugin`, supplied by the
 | `Darkraise.Imaging.Adjustments` | `Darkfoto.Engine.Adjustments` | adjustment layers and their parameters |
 | `Darkraise.Imaging.Effects` | `Darkfoto.Engine.Effects` | layer effects |
 | `Darkraise.Imaging.Develop` | `Darkfoto.Engine.Develop` | the raw develop pipeline, camera profiles, presets |
-| `Darkraise.Imaging.Formats` | `Darkfoto.Engine.Formats` | `.dfp`, PSD, managed PNG and BMP, the codec backend seam, DCP, export, `IRawDecoder`, `IImageCodecPlugin` |
+| `Darkraise.Imaging.Formats` | `Darkfoto.Engine.Formats` | `.dfp`, PSD, `DocumentFormats`, DCP, export, `IRawDecoder` |
 | `Darkraise.IO` | new | `IByteSource` and `ByteSource`: thread-safe reads at any offset over memory, files and streams |
 | `Darkraise.Imaging.Pixels` | new | `PixelFormat`, `PixelBuffer`, `PixelConverter` |
 | `Darkraise.Imaging.Codecs` (and `.Png`, `.Bmp`, `.Gif`) | new | `IImageCodec`, the pixel sinks, `CodecRegistry`, `DecodeLimits`; the PNG, BMP and GIF codecs |
@@ -36,7 +38,7 @@ decoding reach it through `IRawDecoder` and `IImageCodecPlugin`, supplied by the
 | `Darkraise.Imaging.Transforms` | `Darkfoto.Engine.Transforms` | free transform, crop, rotate, resize |
 | `Darkraise.Imaging.Viewports` | `Darkfoto.Engine.Viewports` | render director and viewport rendering |
 | `Darkraise.Imaging.Recovery` | `Darkfoto.Engine.Recovery` | autosave, crash recovery, storage hygiene |
-| `Darkraise.Win32UI.Imaging` | `Darkfoto.Engine.Interop` and the Windows backends | WIC codecs, DirectWrite text and interop (in `Darkraise.Win32UI`) |
+| `Darkraise.Win32UI.Imaging` | `Darkfoto.Engine.Interop` and the Windows backends | the WIC JPEG, TIFF and GIF codecs (`AddWindowsCodecs`), DirectWrite text and interop (in `Darkraise.Win32UI`) |
 
 Every string the engine writes that names an application derives from one application name (editor spec
 D-ED6, D-ED10): the recovery root (`%LOCALAPPDATA%\<name>\recovery`, overridable by `<NAME>_RECOVERY_ROOT`),
@@ -55,6 +57,10 @@ darkfoto's design documents remain its design record: `docs/design/` in the dark
 nothing else in the engine. A `CodecRegistry` finds the codec for some bytes by their content (an extension is only
 a hint, asked after every signature missed), enforces `DecodeLimits`, and wraps any unexpected failure inside a codec
 as `CodecFaultException`. `CreateDefault()` holds PNG, BMP and GIF; `ToBuilder()` adds more, with a priority.
+The engine decodes, places and exports through `EngineOptions.Codecs` (null: `CreateDefault()`), and
+`UseWindowsImaging()` adds the WIC codecs to it at `CodecPriority.SystemFallback`, so a portable codec for the same
+format wins. Layered formats (`.dfp`, layered PSD) are not codecs: they stay with the document model,
+listed by `DocumentFormats.All`.
 
 ```csharp
 CodecRegistry registry = CodecRegistry.CreateDefault();
