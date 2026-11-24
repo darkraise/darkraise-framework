@@ -27,6 +27,7 @@ jobs:
         run: dotnet restore "Darkraise Framework.slnx"
 
       - name: Build
+        id: build
         run: dotnet build "Darkraise Framework.slnx" --no-restore -c Release
 
       # Wall-clock gates (Category=Timing) are calibrated to a dev machine; hosted runners are
@@ -39,10 +40,12 @@ jobs:
       # differ between Windows builds, so hosted runners legitimately render other pixels; they run on the
       # reference machine through tools/test.sh --project win32ui.
       - name: Win32UI tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: bash
         run: tools/test.sh --project win32ui --no-build -c Release --exclude-trait Category=Timing --exclude-trait Category=SystemFontDependent --trx "$GITHUB_WORKSPACE/test-results/win32ui"
 
       - name: Imaging editor tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: bash
         run: tools/test.sh --project editor --no-build -c Release --exclude-trait Category=Timing --trx "$GITHUB_WORKSPACE/test-results/editor"
 
