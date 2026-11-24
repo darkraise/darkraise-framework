@@ -1,0 +1,40 @@
+using Darkraise.Imaging.Pixels;
+
+namespace Darkraise.Imaging.Codecs;
+
+/// <summary>What <see cref="IImageCodec.Identify"/> and <see cref="IImageCodec.Decode"/> report about an image.</summary>
+public sealed record ImageInfo
+{
+    /// <summary>The id of the format the image is stored in.</summary>
+    public required string FormatId { get; init; }
+
+    /// <summary>The stored width in pixels, before orientation.</summary>
+    public required int Width { get; init; }
+
+    /// <summary>The stored height in pixels, before orientation.</summary>
+    public required int Height { get; init; }
+
+    /// <summary>The format the codec decodes to without conversion.</summary>
+    public required PixelFormat PixelFormat { get; init; }
+
+    /// <summary>The bit depth of one sample in the source, which may be narrower than <see cref="PixelFormat"/>'s.</summary>
+    public required int BitsPerSample { get; init; }
+
+    /// <summary>The number of frames, or null when only a full scan could tell.</summary>
+    public int? FrameCount { get; init; }
+
+    /// <summary>The EXIF orientation, 1-8.</summary>
+    public int Orientation { get; init; } = 1;
+
+    /// <summary>The ICC profile, or null.</summary>
+    public byte[]? IccProfile { get; init; }
+
+    /// <summary>The raw EXIF block, starting at its byte-order mark, or null.</summary>
+    public byte[]? Exif { get; init; }
+
+    /// <summary>The raw XMP packet, or null.</summary>
+    public byte[]? Xmp { get; init; }
+
+    /// <summary>The raw IPTC-IIM block, or null.</summary>
+    public byte[]? Iptc { get; init; }
+}

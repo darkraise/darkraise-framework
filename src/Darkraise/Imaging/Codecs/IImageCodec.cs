@@ -1,0 +1,77 @@
+using Darkraise.Imaging.Pixels;
+using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
+
+namespace Darkraise.Imaging.Codecs;
+
+/// <summary>
+/// One image format's decoder and encoder: stateless and safe to call concurrently. A member outside
+/// <see cref="Capabilities"/> throws <see cref="NotSupportedException"/>.
+/// </summary>
+public interface IImageCodec
+{
+    /// <summary>The format this codec reads and writes.</summary>
+    ImageFormatInfo Format { get; }
+
+    /// <summary>What this codec can do.</summary>
+    CodecCapabilities Capabilities { get; }
+
+    /// <summary>The formats <see cref="Encode"/> accepts; empty without <see cref="CodecCapabilities.Encode"/>.</summary>
+    IReadOnlyList<PixelFormat> EncodeFormats { get; }
+
+    /// <summary>The metadata blocks the format can hold.</summary>
+    MetadataSupport MetadataSupport { get; }
+
+    /// <summary>The header bytes <see cref="Sniff"/> needs, at most 4096.</summary>
+    int SniffLength { get; }
+
+    /// <summary>Whether <paramref name="header"/> starts a file of this format; false for a header too short to tell. Never throws.</summary>
+    /// <param name="header">The first bytes of the source, up to <see cref="SniffLength"/>.</param>
+    bool Sniff(ReadOnlySpan<byte> header);
+
+    /// <summary>
+    /// For a format with a weak or no signature: whether <paramref name="header"/> and <paramref name="extension"/>
+    /// together name this format. Asked only after every codec's <see cref="Sniff"/> missed.
+    /// </summary>
+    /// <param name="header">The first bytes of the source, up to <see cref="SniffLength"/>.</param>
+    /// <param name="extension">The lower-case file extension with its dot.</param>
+    bool SniffWithHint(ReadOnlySpan<byte> header, string extension) => false;
+
+    /// <summary>Reads the image's description without decoding its pixels.</summary>
+    /// <param name="source">The encoded image.</param>
+    /// <param name="limits">The limits to enforce.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    ImageInfo Identify(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken);
+
+    /// <summary>Decodes one frame into <paramref name="sink"/> and returns what <see cref="Identify"/> would.</summary>
+    /// <param name="source">The encoded image.</param>
+    /// <param name="request">The frame, region and limits.</param>
+    /// <param name="sink">Receives the header and rows.</param>
+    /// <param name="cancellationToken">Cancels the decode.</param>
+    ImageInfo Decode(IByteSource source, DecodeRequest request, IPixelSink sink, CancellationToken cancellationToken);
+
+    /// <summary>Decodes exactly <paramref name="region"/> of one frame into a new buffer.</summary>
+    /// <param name="source">The encoded image.</param>
+    /// <param name="frame">The frame index.</param>
+    /// <param name="region">The region, in stored pixel coordinates.</param>
+    /// <param name="limits">The limits to enforce.</param>
+    /// <param name="cancellationToken">Cancels the decode.</param>
+    PixelBuffer DecodeRegion(
+        IByteSource source,
+        int frame,
+        RectI region,
+        DecodeLimits limits,
+        CancellationToken cancellationToken
+    ) => throw new NotSupportedException("Region decode is not available yet.");
+
+    /// <summary>Encodes <paramref name="frames"/>, pulling one at a time, into <paramref name="output"/>.</summary>
+    /// <param name="frames">The frames, each in one of <see cref="EncodeFormats"/>.</param>
+    /// <param name="output">Receives the encoded image.</param>
+    /// <param name="options">The encode options.</param>
+    /// <param name="cancellationToken">Cancels the encode.</param>
+    /// <exception cref="ArgumentException">
+    /// A frame is outside <see cref="EncodeFormats"/>, or several frames reach a codec without
+    /// <see cref="CodecCapabilities.MultiFrameEncode"/>.
+    /// </exception>
+    void Encode(IEnumerable<EncodeFrame> frames, Stream output, EncoderOptions options, CancellationToken cancellationToken);
+}
