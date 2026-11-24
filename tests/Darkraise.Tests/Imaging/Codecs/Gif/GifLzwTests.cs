@@ -1,7 +1,7 @@
-using Darkraise.Imaging.Formats.Gif;
+using Darkraise.Imaging.Codecs.Gif;
 using Xunit;
 
-namespace Darkraise.Imaging.Tests.Formats.Gif;
+namespace Darkraise.Imaging.Tests.Codecs.Gif;
 
 public sealed class GifLzwTests
 {

@@ -1,4 +1,5 @@
 using System.Text;
+using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Formats.Gif;

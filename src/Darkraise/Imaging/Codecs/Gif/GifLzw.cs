@@ -1,4 +1,4 @@
-namespace Darkraise.Imaging.Formats.Gif;
+namespace Darkraise.Imaging.Codecs.Gif;
 
 /// <summary>GIF's variable-width LZW, written as data sub-blocks and their zero terminator.</summary>
 internal static class GifLzw
