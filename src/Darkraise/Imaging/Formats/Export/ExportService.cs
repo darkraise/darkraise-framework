@@ -162,6 +162,7 @@ public sealed class ExportService
         List<OperationWarning>? warnings = null
     )
     {
+        ExportSettings.CheckFormatMatchesOptions(s.Format, s.Options);
         progress?.Report(new OperationProgress(null, "Compositing"));
         var (pixels, size, format) = FlattenComposite(revision, ct);
 

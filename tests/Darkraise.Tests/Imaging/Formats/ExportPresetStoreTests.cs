@@ -120,6 +120,38 @@ public sealed class ExportPresetStoreTests
         }
     }
 
+    // A format the options were not written for ("jpg", or none at all) is a corrupt file like any other.
+    [Theory]
+    [InlineData("""{"presets":[{"name":"x","settings":{"format":"jpg","options":{"kind":"jpeg","quality":85,"subsampling":"Y420"},"metadata":"StripAll","colorMode":"ConvertToSRgb"}}]}""")]
+    [InlineData("""{"presets":[{"name":"x","settings":{"options":{"kind":"png","depth":"Bpc8","alpha":true},"metadata":"StripAll","colorMode":"ConvertToSRgb"}}]}""")]
+    [InlineData("""{"presets":[{"name":"x","settings":{"format":"gif","options":{"kind":"png","depth":"Bpc16","alpha":true},"metadata":"StripAll","colorMode":"ConvertToSRgb"}}]}""")]
+    public void Load_AFormatTheOptionsDoNotMatch_ReturnsEmpty_WithoutThrowing(string json)
+    {
+        string dir = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-presets-{Guid.NewGuid():N}");
+        string path = Path.Combine(dir, "export-presets.json");
+        try
+        {
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(path, json);
+
+            Assert.Empty(new ExportPresetStore(path).Load());
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+                Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Settings_RefuseAFormatTheOptionsAreNotFor()
+    {
+        var ex = Assert.Throws<ArgumentException>(() =>
+            new ExportSettings("png", new JpegOptions(80, ChromaSubsampling.Y420), null, MetadataPolicy.StripAll, ExportColorMode.ConvertToSRgb)
+        );
+        Assert.Contains("jpeg", ex.Message, StringComparison.Ordinal);
+    }
+
     // The shape ExportPresetStore wrote while ExportSettings.Format was the FileFormat enum: its names, not ids.
     private const string PresetsWithEnumNames = """
         {"presets":[
