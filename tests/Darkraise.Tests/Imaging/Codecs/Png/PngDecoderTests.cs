@@ -1,28 +1,40 @@
 using System.IO.Compression;
+using System.Runtime.InteropServices;
+using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Ingest;
-using Darkraise.Imaging.Formats.Png;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tiles;
+using Darkraise.IO;
 using Xunit;
 
-namespace Darkraise.Imaging.Tests.Formats.Png;
+namespace Darkraise.Imaging.Tests.Codecs.Png;
 
 public sealed class PngDecoderTests
 {
     private const int W = 23;
     private const int H = 19;
 
-    private static MemoryRasterSink Decode(byte[] file)
+    private static readonly PngCodec Codec = new();
+
+    private static ImageInfo Decode(byte[] file, IPixelSink sink, CancellationToken ct, DecodeRequest? request = null) =>
+        Codec.Decode(ByteSource.FromMemory(file), request ?? new DecodeRequest(), sink, ct);
+
+    private static MemoryPixelSink Decode(byte[] file)
     {
-        var sink = new MemoryRasterSink();
-        PngDecoder.Decode(file, sink, CancellationToken.None);
+        var sink = new MemoryPixelSink();
+        Decode(file, TestPng.ToBgra(sink), CancellationToken.None);
         return sink;
     }
 
+    private static ushort[] Pixel16At(MemoryPixelSink sink, int x, int y) =>
+        MemoryMarshal.Cast<byte, ushort>(sink.Pixels.AsSpan(((y * sink.Header!.Size.Width) + x) * 8, 8)).ToArray();
+
     private static void AssertMalformed(byte[] file) =>
-        Assert.Throws<MalformedFileException>(() => PngDecoder.Decode(file, new MemoryRasterSink(), CancellationToken.None));
+        Assert.Throws<MalformedFileException>(() => Decode(file, TestPng.ToBgra(new MemoryPixelSink()), CancellationToken.None));
 
     // What the samples mean as straight BGRA, worked out from the PNG specification rather than through
     // the engine's row converter.
@@ -110,9 +122,9 @@ public sealed class PngDecoderTests
 
         var sink = Decode(PngFixture.Encode(W, H, depth, colorType, interlaced, samples, palette: palette));
 
-        Assert.Equal(new SizeI(W, H), sink.Size);
-        Assert.Equal(depth == 16 ? TileFormat.Bgra16 : TileFormat.Bgra8, sink.Format);
-        Assert.Equal(1, sink.ExifOrientation);
+        Assert.Equal(new SizeI(W, H), sink.Header!.Size);
+        Assert.Equal(depth == 16 ? PixelFormat.Bgra16 : PixelFormat.Bgra8, sink.Header.Format);
+        Assert.Equal(1, sink.Header.Orientation);
         Assert.Equal(H, sink.RowsWritten);
         Assert.Equal(Expected(W, H, depth, colorType, samples, palette, null), sink.Pixels);
     }
@@ -133,7 +145,7 @@ public sealed class PngDecoderTests
         Assert.Equal(expected, sink.Pixels);
         Assert.Contains(
             Enumerable.Range(0, W * H),
-            i => expected[(i * sink.Format.BytesPerPixel) + sink.Format.BytesPerPixel - 1] == 0
+            i => expected[(i * sink.Header!.Format.BytesPerPixel(0)) + sink.Header.Format.BytesPerPixel(0) - 1] == 0
         );
     }
 
@@ -143,9 +155,9 @@ public sealed class PngDecoderTests
     {
         var sink = Decode(PngFixture.Encode(2, 1, 16, 0, false, [0x1234, 0xFFFE]));
 
-        Assert.Equal(TileFormat.Bgra16, sink.Format);
-        Assert.Equal(new ushort[] { 0x1234, 0x1234, 0x1234, 0xFFFF }, sink.Pixel16At(0, 0));
-        Assert.Equal(new ushort[] { 0xFFFE, 0xFFFE, 0xFFFE, 0xFFFF }, sink.Pixel16At(1, 0));
+        Assert.Equal(PixelFormat.Bgra16, sink.Header!.Format);
+        Assert.Equal(new ushort[] { 0x1234, 0x1234, 0x1234, 0xFFFF }, Pixel16At(sink, 0, 0));
+        Assert.Equal(new ushort[] { 0xFFFE, 0xFFFE, 0xFFFE, 0xFFFF }, Pixel16At(sink, 1, 0));
     }
 
     [Theory]
@@ -217,15 +229,15 @@ public sealed class PngDecoderTests
         byte[] file = PngFixture.Encode(TallW, TallH, 16, 6, interlaced: true, samples);
         long imageBytes = (long)TallW * TallH * TileFormat.Bgra16.BytesPerPixel;
         int largest = 0;
-        PngDecoder.BufferAcquiredForTests = length => largest = Math.Max(largest, length);
-        MemoryRasterSink sink;
+        CodecBuffers.AcquiredForTests = length => largest = Math.Max(largest, length);
+        MemoryPixelSink sink;
         try
         {
             sink = Decode(file);
         }
         finally
         {
-            PngDecoder.BufferAcquiredForTests = null;
+            CodecBuffers.AcquiredForTests = null;
         }
 
         Assert.Equal(TallH, sink.RowsWritten);
@@ -245,9 +257,9 @@ public sealed class PngDecoderTests
         var sink8 = Decode(PngBuilder.FromBgra8(pixels8, size));
         var sink16 = Decode(PngBuilder.FromBgra16(pixels16, size));
 
-        Assert.Equal(TileFormat.Bgra8, sink8.Format);
+        Assert.Equal(PixelFormat.Bgra8, sink8.Header!.Format);
         Assert.Equal(pixels8, sink8.Pixels);
-        Assert.Equal(TileFormat.Bgra16, sink16.Format);
+        Assert.Equal(PixelFormat.Bgra16, sink16.Header!.Format);
         Assert.Equal(pixels16, sink16.Pixels);
     }
 
@@ -258,31 +270,32 @@ public sealed class PngDecoderTests
         byte[] exif = [0x4D, 0x4D, 0, 42, 0, 0, 0, 8];
         byte[] xmp = [.. "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"/>"u8];
         byte[][] extra = [PngFixture.Iccp(profile), PngFixture.Chunk("eXIf", exif), PngFixture.ItxtXmp(xmp)];
-        var sink = new MemoryRasterSink();
+        var sink = new MemoryPixelSink();
 
-        var result = PngDecoder.Decode(
+        var result = Decode(
             PngFixture.Encode(3, 2, 8, 6, false, PngFixture.Samples(3, 2, 8, 6), extra: extra),
-            sink,
+            TestPng.ToBgra(sink),
             CancellationToken.None
         );
 
         Assert.Equal(profile, result.IccProfile);
-        Assert.Equal(exif, result.Blocks.Exif);
-        Assert.Equal(xmp, result.Blocks.Xmp);
-        Assert.Equal(1, sink.ExifOrientation);
+        Assert.Equal(exif, result.Exif);
+        Assert.Equal(xmp, result.Xmp);
+        Assert.Equal(1, sink.Header!.Orientation);
     }
 
     [Fact]
     public void Decode_WithoutMetadata_ReturnsNone()
     {
-        var result = PngDecoder.Decode(
+        var result = Decode(
             PngFixture.Encode(3, 2, 8, 6, false, PngFixture.Samples(3, 2, 8, 6)),
-            new MemoryRasterSink(),
+            TestPng.ToBgra(new MemoryPixelSink()),
             CancellationToken.None
         );
 
         Assert.Null(result.IccProfile);
-        Assert.True(result.Blocks.IsEmpty);
+        Assert.Null(result.Exif);
+        Assert.Null(result.Xmp);
     }
 
     [Fact]
@@ -348,7 +361,8 @@ public sealed class PngDecoderTests
         );
     }
 
-    // The declared size reaches the sink before a single row is read, and the engine's sink refuses it.
+    // The declared size reaches the sink before a single row is read, and the engine's sink refuses it; the codec's
+    // own limits are lifted so that the sink, not the codec, is what refuses.
     [Fact]
     public void Decode_ADeclaredSizeOverTheLimits_IsRefusedByTheSinkBeforeAnyRowIsRead()
     {
@@ -359,7 +373,18 @@ public sealed class PngDecoderTests
         );
         using var sink = new TileRasterSink(TileStore.CreateForTests(64L * 1024 * 1024));
 
-        var ex = Assert.Throws<MalformedFileException>(() => PngDecoder.Decode(file, sink, CancellationToken.None));
+        var lifted = new DecodeRequest
+        {
+            Limits = DecodeLimits.Default with
+            {
+                MaxWidth = int.MaxValue,
+                MaxHeight = int.MaxValue,
+                MaxPixels = long.MaxValue,
+                MaxDecompressedBytes = long.MaxValue,
+            },
+        };
+
+        var ex = Assert.Throws<MalformedFileException>(() => Decode(file, sink.AsCodecSink(), CancellationToken.None, lifted));
 
         Assert.Contains("exceed limits", ex.Message, StringComparison.Ordinal);
     }
@@ -372,10 +397,10 @@ public sealed class PngDecoderTests
             PngFixture.Chunk("IDAT", PngFixture.Zlib(new byte[16])),
             PngFixture.Iend()
         );
-        var sink = new DiscardingRasterSink();
+        var sink = new DiscardingPixelSink();
 
         long before = GC.GetAllocatedBytesForCurrentThread();
-        Assert.Throws<MalformedFileException>(() => PngDecoder.Decode(file, sink, CancellationToken.None));
+        Assert.Throws<MalformedFileException>(() => Decode(file, sink, CancellationToken.None));
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
         Assert.True(allocated < 8 * 1024 * 1024, $"Decoding allocated {allocated} bytes.");
@@ -394,9 +419,9 @@ public sealed class PngDecoderTests
             PngFixture.Chunk("IDAT", packed.ToArray()),
             PngFixture.Iend()
         );
-        var sink = new DiscardingRasterSink();
+        var sink = new DiscardingPixelSink();
 
-        PngDecoder.Decode(file, sink, CancellationToken.None);
+        Decode(file, sink, CancellationToken.None);
 
         Assert.True(packed.Length * 100 < raw.Length, $"{raw.Length} bytes compressed to {packed.Length}.");
         Assert.Equal(Size, sink.RowsWritten);
@@ -410,7 +435,7 @@ public sealed class PngDecoderTests
         byte[] file = PngFixture.Encode(W, H, 8, 6, interlaced, PngFixture.Samples(W, H, 8, 6));
 
         Assert.Throws<OperationCanceledException>(() =>
-            PngDecoder.Decode(file, new MemoryRasterSink(), new CancellationToken(canceled: true))
+            Decode(file, TestPng.ToBgra(new MemoryPixelSink()), new CancellationToken(canceled: true))
         );
     }
 
@@ -422,7 +447,7 @@ public sealed class PngDecoderTests
         var store = TileStore.CreateForTests(64L * 1024 * 1024);
         using var sink = new TileRasterSink(store);
 
-        PngDecoder.Decode(PngBuilder.FromBgra8(pixels, size), sink, CancellationToken.None);
+        Decode(PngBuilder.FromBgra8(pixels, size), sink.AsCodecSink(), CancellationToken.None);
         DecodedImage image = sink.Complete(out var delta);
         try
         {
@@ -438,12 +463,12 @@ public sealed class PngDecoderTests
         }
     }
 
-    private sealed class DiscardingRasterSink : IRasterSink
+    private sealed class DiscardingPixelSink : IPixelSink
     {
         public int RowsWritten { get; private set; }
 
-        public void Begin(SizeI size, TileFormat format, int exifOrientation = 1) { }
+        public void Begin(ImageHeader header) { }
 
-        public void WriteRows(int y, int rowCount, ReadOnlySpan<byte> pixels, int stride) => RowsWritten += rowCount;
+        public void WriteRows(int plane, int y, int rowCount, ReadOnlySpan<byte> rows, int stride) => RowsWritten += rowCount;
     }
 }

@@ -1,19 +1,31 @@
+using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Png;
-using Darkraise.Imaging.Formats.Png;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.IO;
+using PixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
 using Xunit;
 
-namespace Darkraise.Imaging.Tests.Formats.Png;
+namespace Darkraise.Imaging.Tests.Codecs.Png;
 
 public sealed class PngEncoderTests
 {
-    private static MemoryRasterSink Decode(byte[] file)
+    private static readonly PngCodec Codec = new();
+
+    private static MemoryPixelSink Decode(byte[] file)
     {
-        var sink = new MemoryRasterSink();
-        PngDecoder.Decode(file, sink, CancellationToken.None);
+        var sink = new MemoryPixelSink();
+        Codec.Decode(ByteSource.FromMemory(file), new DecodeRequest(), TestPng.ToBgra(sink), CancellationToken.None);
         return sink;
+    }
+
+    private static byte[] Encode(byte[] pixels, SizeI size, PixelFormat format)
+    {
+        using var buffer = PixelBuffer.Wrap(pixels, size.Width, size.Height, format, format.MinStride(0, size.Width));
+        using var output = new MemoryStream();
+        Codec.Encode([new EncodeFrame(buffer)], output, new PngEncoderOptions(), CancellationToken.None);
+        return output.ToArray();
     }
 
     // Noise does not compress, so the image data is as large as the pixels.
@@ -39,10 +51,10 @@ public sealed class PngEncoderTests
     {
         byte[] pixels = SyntheticImage.BgraWithAlpha(width, height);
 
-        var sink = Decode(PngEncoder.Encode(pixels, new SizeI(width, height), TileFormat.Bgra8));
+        var sink = Decode(Encode(pixels, new SizeI(width, height), PixelFormat.Bgra8));
 
-        Assert.Equal(new SizeI(width, height), sink.Size);
-        Assert.Equal(TileFormat.Bgra8, sink.Format);
+        Assert.Equal(new SizeI(width, height), sink.Header!.Size);
+        Assert.Equal(PixelFormat.Bgra8, sink.Header.Format);
         Assert.Equal(pixels, sink.Pixels);
     }
 
@@ -54,10 +66,10 @@ public sealed class PngEncoderTests
     {
         byte[] pixels = SyntheticImage.Bgra16(width, height, seed: 11);
 
-        var sink = Decode(PngEncoder.Encode(pixels, new SizeI(width, height), TileFormat.Bgra16));
+        var sink = Decode(Encode(pixels, new SizeI(width, height), PixelFormat.Bgra16));
 
-        Assert.Equal(new SizeI(width, height), sink.Size);
-        Assert.Equal(TileFormat.Bgra16, sink.Format);
+        Assert.Equal(new SizeI(width, height), sink.Header!.Size);
+        Assert.Equal(PixelFormat.Bgra16, sink.Header.Format);
         Assert.Equal(pixels, sink.Pixels);
     }
 
@@ -66,8 +78,8 @@ public sealed class PngEncoderTests
     [InlineData(true, 16)]
     public void Encode_WritesAnRgbaImageWithNoAncillaryChunks(bool wide, int depth)
     {
-        var format = wide ? TileFormat.Bgra16 : TileFormat.Bgra8;
-        byte[] file = PngEncoder.Encode(new byte[5 * 3 * format.BytesPerPixel], new SizeI(5, 3), format);
+        var format = wide ? PixelFormat.Bgra16 : PixelFormat.Bgra8;
+        byte[] file = Encode(new byte[5 * 3 * format.BytesPerPixel(0)], new SizeI(5, 3), format);
 
         var png = PngChunkReader.Read(ByteSource.FromMemory(file), readImageData: true);
 
@@ -81,8 +93,8 @@ public sealed class PngEncoderTests
         byte[] pixels = SyntheticImage.BgraWithAlpha(64, 48);
 
         Assert.Equal(
-            PngEncoder.Encode(pixels, new SizeI(64, 48), TileFormat.Bgra8),
-            PngEncoder.Encode(pixels, new SizeI(64, 48), TileFormat.Bgra8)
+            Encode(pixels, new SizeI(64, 48), PixelFormat.Bgra8),
+            Encode(pixels, new SizeI(64, 48), PixelFormat.Bgra8)
         );
     }
 
@@ -92,7 +104,7 @@ public sealed class PngEncoderTests
         var size = new SizeI(700, 700);
         byte[] pixels = Noise(size.Width * size.Height * 4);
 
-        byte[] file = PngEncoder.Encode(pixels, size, TileFormat.Bgra8);
+        byte[] file = Encode(pixels, size, PixelFormat.Bgra8);
 
         var segments = PngChunkReader.Read(ByteSource.FromMemory(file), readImageData: true).ImageData;
         Assert.True(segments.Count >= 2);
@@ -107,36 +119,32 @@ public sealed class PngEncoderTests
         byte[] pixels = SyntheticImage.BgraWithAlpha(6, 4);
         byte[] padded = [.. pixels, 1, 2, 3, 4, 5];
 
-        Assert.Equal(pixels, Decode(PngEncoder.Encode(padded, new SizeI(6, 4), TileFormat.Bgra8)).Pixels);
+        Assert.Equal(pixels, Decode(Encode(padded, new SizeI(6, 4), PixelFormat.Bgra8)).Pixels);
     }
 
     [Fact]
     public void Encode_AnAlphaOnlyFormat_IsRefused() =>
         Assert.Equal(
-            "format",
-            Assert.Throws<ArgumentException>(() => PngEncoder.Encode(new byte[4], new SizeI(2, 2), TileFormat.Alpha8)).ParamName
+            "frames",
+            Assert.Throws<ArgumentException>(() => Encode(new byte[4], new SizeI(2, 2), PixelFormat.Gray8)).ParamName
         );
 
     [Theory]
-    [InlineData(0, 4)]
-    [InlineData(4, 0)]
-    [InlineData(-1, 4)]
-    public void Encode_AnEmptySize_IsRefused(int width, int height) =>
+    [InlineData(0, 4, "width")]
+    [InlineData(4, 0, "height")]
+    [InlineData(-1, 4, "width")]
+    public void Encode_AnEmptySize_IsRefused(int width, int height, string parameter) =>
         Assert.Equal(
-            "size",
-            Assert.Throws<ArgumentOutOfRangeException>(() =>
-                    PngEncoder.Encode(new byte[64], new SizeI(width, height), TileFormat.Bgra8)
-                )
+            parameter,
+            Assert.Throws<ArgumentOutOfRangeException>(() => Encode(new byte[64], new SizeI(width, height), PixelFormat.Bgra8))
                 .ParamName
         );
 
     [Fact]
     public void Encode_ABufferShorterThanTheImage_IsRefused() =>
         Assert.Equal(
-            "pixels",
-            Assert.Throws<ArgumentException>(() =>
-                    PngEncoder.Encode(new byte[(4 * 4 * 4) - 1], new SizeI(4, 4), TileFormat.Bgra8)
-                )
+            "memory",
+            Assert.Throws<ArgumentException>(() => Encode(new byte[(4 * 4 * 4) - 1], new SizeI(4, 4), PixelFormat.Bgra8))
                 .ParamName
         );
 }

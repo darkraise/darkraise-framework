@@ -1,7 +1,7 @@
 using Darkraise.Imaging.Codecs.Png;
 using Xunit;
 
-namespace Darkraise.Imaging.Tests.Formats.Png;
+namespace Darkraise.Imaging.Tests.Codecs.Png;
 
 public sealed class PngFiltersTests
 {

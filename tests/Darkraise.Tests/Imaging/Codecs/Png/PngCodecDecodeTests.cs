@@ -4,7 +4,7 @@ using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Testing;
 using Darkraise.IO;
 using Xunit;
-using static Darkraise.Imaging.Tests.Formats.Png.PngDecoderTests;
+using static Darkraise.Imaging.Tests.Codecs.Png.PngDecoderTests;
 
 namespace Darkraise.Imaging.Tests.Codecs.Png;
 

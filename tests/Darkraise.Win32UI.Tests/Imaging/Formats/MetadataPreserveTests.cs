@@ -4,7 +4,6 @@ using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
-using Darkraise.Imaging.Formats.Png;
 using Darkraise.Imaging.Gpu;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
@@ -127,7 +126,7 @@ public sealed class MetadataPreserveTests
         // must carry nothing rather than empty blocks that look like preserved metadata.
         await using var engine = NewEngine();
         var size = new SizeI(8, 8);
-        byte[] png = PngEncoder.Encode(SyntheticImage.Bgra8(size.Width, size.Height, seed: 5), size, TileFormat.Bgra8);
+        byte[] png = TestPng.Encode(SyntheticImage.Bgra8(size.Width, size.Height, seed: 5), size, TileFormat.Bgra8);
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.png");
         await File.WriteAllBytesAsync(path, png, Ct);
         try

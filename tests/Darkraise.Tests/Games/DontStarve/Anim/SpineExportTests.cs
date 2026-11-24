@@ -142,7 +142,7 @@ public sealed class SpineExportTests(ITestOutputHelper output)
     private static MemoryRasterSink Decode(MemoryExportSink sink, string path)
     {
         var raster = new MemoryRasterSink();
-        Darkraise.Imaging.Formats.Png.PngDecoder.Decode(sink.Files[$"images/{path}.png"], raster, CancellationToken.None);
+        TestPng.Decode(sink.Files[$"images/{path}.png"], raster, CancellationToken.None);
         return raster;
     }
 

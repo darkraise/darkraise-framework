@@ -2,7 +2,6 @@ namespace Darkraise.Tests.Games.DontStarve.Anim;
 
 using System.Text.Json;
 using Darkraise.Games.DontStarve.Anim.Export;
-using Darkraise.Imaging.Formats.Png;
 using Darkraise.Imaging.Testing;
 
 internal sealed class MemoryExportSink : IExportSink
@@ -226,7 +225,7 @@ internal sealed class SpineTestRuntime
         if (images.TryGetValue(path, out var cached))
             return cached;
         var sink = new MemoryRasterSink();
-        PngDecoder.Decode(files[$"images/{path}.png"], sink, CancellationToken.None);
+        TestPng.Decode(files[$"images/{path}.png"], sink, CancellationToken.None);
         var px = new double[sink.Size.Width * sink.Size.Height * 4];
         for (int i = 0; i < px.Length; i += 4)
         {

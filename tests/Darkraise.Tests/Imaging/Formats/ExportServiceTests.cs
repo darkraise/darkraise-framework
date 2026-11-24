@@ -4,7 +4,6 @@ using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
-using Darkraise.Imaging.Formats.Png;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tiles;
@@ -37,7 +36,7 @@ public sealed class ExportServiceTests
             await svc.ExportAsync(revision, path, settings, null, TestContext.Current.CancellationToken);
 
             var sink = new MemoryRasterSink();
-            PngDecoder.Decode(
+            TestPng.Decode(
                 await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken),
                 sink,
                 TestContext.Current.CancellationToken
@@ -73,7 +72,7 @@ public sealed class ExportServiceTests
             await svc.ExportAsync(revision, path, settings, null, ct);
 
             var sink = new MemoryRasterSink();
-            PngDecoder.Decode(await File.ReadAllBytesAsync(path, ct), sink, ct);
+            TestPng.Decode(await File.ReadAllBytesAsync(path, ct), sink, ct);
             Assert.Equal(new SizeI(64, 64), sink.Size);
             Assert.Equal(depth == PixelDepthOption.Bpc16 ? TileFormat.Bgra16 : TileFormat.Bgra8, sink.Format);
             // The whole 64 px document lies inside layer B's one painted tile, so every pixel is the same.
@@ -198,7 +197,7 @@ public sealed class ExportServiceTests
             await svc.ExportAsync(revision, path, settings, null, TestContext.Current.CancellationToken);
 
             var sink = new MemoryRasterSink();
-            PngDecoder.Decode(
+            TestPng.Decode(
                 await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken),
                 sink,
                 TestContext.Current.CancellationToken

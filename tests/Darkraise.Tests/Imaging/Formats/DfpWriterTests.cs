@@ -5,7 +5,6 @@ using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Dfp;
-using Darkraise.Imaging.Formats.Png;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tiles;
@@ -72,7 +71,7 @@ public sealed class DfpWriterTests
         using var png = new MemoryStream();
         entry.CopyTo(png);
         var sink = new MemoryRasterSink();
-        PngDecoder.Decode(png.ToArray(), sink, TestContext.Current.CancellationToken);
+        TestPng.Decode(png.ToArray(), sink, TestContext.Current.CancellationToken);
         Assert.Equal(new SizeI(94, 94), sink.Size); // 1024 / 11, the smallest whole factor that fits 100
         Assert.Equal(TileFormat.Bgra8, sink.Format);
         // Layer B paints only tile (0, 0), the top-left 256 px of the canvas, which the factor-11 preview
