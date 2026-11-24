@@ -5,7 +5,9 @@ using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
+using Darkraise.IO;
 using Xunit;
+using CodecRegistry = Darkraise.Imaging.Codecs.CodecRegistry;
 
 namespace Darkraise.Imaging.Tests.Formats;
 
@@ -25,12 +27,12 @@ public sealed class ExportServiceGifWebPTests
             {
                 WorkerThreads = 2,
                 Gpu = GpuMode.Off,
-                WebPEncoder = holder?.Encoder,
+                Codecs = holder?.Codec is { } codec ? CodecRegistry.CreateDefault().ToBuilder().Add(codec).Build() : null,
                 WebPUnavailableNote = holder?.Note,
             }
         );
 
-    private sealed record EngineExtras(Darkraise.Imaging.Formats.WebP.IWebPEncoder? Encoder, string? Note);
+    private sealed record EngineExtras(FixtureWebPCodec? Codec, string? Note);
 
     private static async Task<string> ExportAsync(
         EngineRuntime engine,
@@ -128,8 +130,8 @@ public sealed class ExportServiceGifWebPTests
     [Fact]
     public async Task WebP_HandsStraightBgraAndTheOptionsToTheEncoder_AndWritesItsBytes()
     {
-        var encoder = new FixtureWebPEncoder();
-        await using var engine = Engine(new EngineExtras(encoder, null));
+        var codec = new FixtureWebPCodec();
+        await using var engine = Engine(new EngineExtras(codec, null));
         string path = await ExportAsync(
             engine,
             BackgroundFill.White,
@@ -139,9 +141,11 @@ public sealed class ExportServiceGifWebPTests
         );
         try
         {
-            Assert.Equal([(new SizeI(8, 6), false, 73)], encoder.Calls.ToArray());
-            byte[] file = File.ReadAllBytes(path);
-            Assert.Equal(Enumerable.Repeat((byte)255, 8 * 6 * 4).ToArray(), FixtureWebPEncoder.PixelsOf(file));
+            Assert.Equal([(false, 73)], codec.Calls.ToArray());
+            using var source = ByteSource.FromMemory(File.ReadAllBytes(path));
+            using var decoded = engine.Codecs.DecodeToBuffer(source, cancellationToken: Ct);
+            Assert.Equal(new SizeI(8, 6), new SizeI(decoded.Width, decoded.Height));
+            Assert.Equal(Enumerable.Repeat((byte)255, 8 * 6 * 4).ToArray(), decoded.GetPlane(0).ToArray());
         }
         finally
         {
@@ -168,7 +172,7 @@ public sealed class ExportServiceGifWebPTests
             engine.Export.ExportAsync(pin.Revision, path, Settings(FileFormat.WebP, new WebPOptions(true, 90)), null, Ct)
         );
 
-        Assert.Equal("WebP export needs a WebP encoder (EngineOptions.WebPEncoder).", ex.Message);
+        Assert.Equal("WebP export needs a codec that encodes webp (EngineOptions.Codecs).", ex.Message);
         Assert.Equal(ExportService.NoWebPEncoderNote, ex.Message);
         Assert.False(File.Exists(path));
     }
@@ -209,7 +213,6 @@ public sealed class ExportServiceGifWebPTests
                 WorkerThreads = 2,
                 Gpu = GpuMode.Off,
                 Codecs = global::Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault().ToBuilder().Add(new FixtureWebPCodec()).Build(),
-                WebPEncoder = new FixtureWebPEncoder(),
             }
         );
         await using var without = TestEngines.Create(

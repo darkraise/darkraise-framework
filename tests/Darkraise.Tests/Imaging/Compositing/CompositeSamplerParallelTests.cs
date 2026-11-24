@@ -170,7 +170,7 @@ public sealed class CompositeSamplerParallelTests
         var doc = await NewVaryingDocAsync(e);
         var expected = SerialBaseline(doc.CurrentRevision);
         var svc = new ExportService(
-            Darkraise.Imaging.Testing.TestEngines.Codecs,
+            Darkraise.Imaging.Testing.TestEngines.Registry,
             new ColorEngine(),
             Darkraise.Imaging.Testing.TestEngines.Text
         );

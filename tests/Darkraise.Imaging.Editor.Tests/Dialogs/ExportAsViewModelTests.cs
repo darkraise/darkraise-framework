@@ -370,7 +370,7 @@ public sealed class ExportAsViewModelTests
         Assert.Empty(port.Estimates);
         Assert.Null(vm.EstimatedBytes);
         Assert.False(vm.IsSelectedFormatSupported);
-        Assert.Equal("WebP export needs a WebP encoder (EngineOptions.WebPEncoder).", vm.Message);
+        Assert.Equal("WebP export needs a codec that encodes webp (EngineOptions.Codecs).", vm.Message);
     }
 
     [Fact]
@@ -505,7 +505,7 @@ public sealed class ExportAsViewModelTests
         Assert.Equal([".jpg", ".png", ".tif", ".gif", ".webp"], rows.Select(r => r.Extension).ToArray());
         Assert.Equal([true, true, true, true, false], rows.Select(r => r.IsSupported).ToArray());
         Assert.Equal(
-            [null, null, null, null, "WebP export needs a WebP encoder (EngineOptions.WebPEncoder)."],
+            [null, null, null, null, "WebP export needs a codec that encodes webp (EngineOptions.Codecs)."],
             rows.Select(r => r.UnsupportedNote).ToArray()
         );
     }
@@ -529,7 +529,7 @@ public sealed class ExportAsViewModelTests
             rows[FileFormat.Tiff].UnsupportedNote
         );
         Assert.False(rows[FileFormat.WebP].IsSupported);
-        Assert.Equal("WebP export needs a WebP encoder (EngineOptions.WebPEncoder).", rows[FileFormat.WebP].UnsupportedNote);
+        Assert.Equal("WebP export needs a codec that encodes webp (EngineOptions.Codecs).", rows[FileFormat.WebP].UnsupportedNote);
     }
 
     [Fact]

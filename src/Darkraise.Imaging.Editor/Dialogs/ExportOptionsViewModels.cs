@@ -74,8 +74,8 @@ public sealed class TiffOptionsViewModel : ObservableObject, IExportOptionsPane
     public FormatOptions ToFormatOptions() => new TiffOptions(Compression, Depth);
 }
 
-// ExportService encodes WebP only through the host's EngineOptions.WebPEncoder; without one the WebP row is
-// listed unsupported and an export throws CodecUnavailableException.
+// ExportService encodes WebP only through a codec in the host's EngineOptions.Codecs that encodes webp; without
+// one the WebP row is listed unsupported and an export throws CodecUnavailableException.
 public sealed class WebPOptionsViewModel : ObservableObject, IExportOptionsPane
 {
     private bool _lossless;

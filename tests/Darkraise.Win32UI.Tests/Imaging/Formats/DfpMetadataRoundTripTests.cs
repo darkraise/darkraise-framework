@@ -66,7 +66,7 @@ public sealed class DfpMetadataRoundTripTests
             await using var reopened = NewEngine();
             var result = await reopened.Documents.OpenAsync(dfp, ct: Ct);
             var service = new Darkraise.Imaging.Formats.Export.ExportService(
-                Darkraise.Imaging.Testing.TestEngines.Codecs,
+                Darkraise.Imaging.Testing.TestEngines.Registry,
                 reopened.Color,
                 Darkraise.Imaging.Testing.TestEngines.Text
             );

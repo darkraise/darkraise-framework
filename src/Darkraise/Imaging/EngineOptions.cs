@@ -23,6 +23,5 @@ public sealed record EngineOptions
     public Formats.IImageCodecBackend? SystemCodecs { get; init; } // JPEG/TIFF/GIF; null: those formats are unavailable
     public Text.ITextBackend? Text { get; init; } // null: text layers draw nothing and cannot be edited
     public Text.IFontCatalog? Fonts { get; init; } // null: no font list to offer
-    public Formats.WebP.IWebPEncoder? WebPEncoder { get; init; } // null: WebP cannot be encoded
     public string? WebPUnavailableNote { get; init; } // the host's reason, shown on the unsupported WebP row
 }

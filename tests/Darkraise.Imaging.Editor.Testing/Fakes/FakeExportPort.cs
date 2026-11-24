@@ -25,7 +25,7 @@ public sealed class FakeExportPort : IExportPort
         new(FileFormat.Png, "PNG", ".png", true, null),
         new(FileFormat.Tiff, "TIFF", ".tif", true, null),
         new(FileFormat.Gif, "GIF", ".gif", true, null),
-        new(FileFormat.WebP, "WebP", ".webp", false, "WebP export needs a WebP encoder (EngineOptions.WebPEncoder)."),
+        new(FileFormat.WebP, "WebP", ".webp", false, "WebP export needs a codec that encodes webp (EngineOptions.Codecs)."),
     ];
 
     public ImmutableArray<ExportFormatOption> Formats { get; set; } = DefaultFormats;

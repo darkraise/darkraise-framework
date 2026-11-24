@@ -23,7 +23,7 @@ public sealed class ExportServiceJpegTests
     {
         var ct = TestContext.Current.CancellationToken;
         var (_, revision) = SingleLayer16Bit(64);
-        var svc = new ExportService(TestEngines.Codecs, new ColorEngine(), TestEngines.Text);
+        var svc = new ExportService(TestEngines.Registry, new ColorEngine(), TestEngines.Text);
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.jpg");
         try
         {
