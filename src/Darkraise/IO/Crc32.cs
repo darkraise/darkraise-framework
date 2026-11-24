@@ -1,4 +1,4 @@
-namespace Darkraise.Imaging.Formats.Dfp;
+namespace Darkraise.IO;
 
 // IEEE 802.3 CRC-32 (reflected, polynomial 0xEDB88320) — the ZIP/PNG variant. Recorded per stored tile in the
 // manifest tile map so a reader can verify a chunk slice before decoding it (doc 10 §The .dfp container). The

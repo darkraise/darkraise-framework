@@ -1,3 +1,4 @@
+using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Formats.Png;
 using Darkraise.Imaging.Primitives;
 using Xunit;

@@ -1,6 +1,8 @@
 using System.Buffers;
 using System.IO.Compression;
+using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Formats.Png;
 
@@ -41,13 +43,14 @@ internal static class PngDecoder
     public static PngDecodeResult Decode(ReadOnlyMemory<byte> file, IRasterSink sink, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(sink);
-        var png = PngChunkReader.Read(file);
+        using var source = ByteSource.FromMemory(file);
+        var png = PngChunkReader.Read(source, readImageData: true);
         var header = png.Header;
         var converter = new PngRowConverter(header, png.Palette, png.Transparency);
         sink.Begin(new SizeI(header.Width, header.Height), converter.OutputFormat);
         try
         {
-            using var zlib = new ZLibStream(new SegmentStream(png.ImageData), CompressionMode.Decompress);
+            using var zlib = new ZLibStream(new SegmentStream(source, png.ImageData), CompressionMode.Decompress);
             if (header.Interlaced)
                 DecodeInterlaced(zlib, header, converter, sink, png.ImageData.Sum(segment => (long)segment.Length), ct);
             else
@@ -203,7 +206,7 @@ internal static class PngDecoder
     }
 
     // The IDAT payloads in file order, read as the one zlib stream they form together.
-    private sealed class SegmentStream(IReadOnlyList<ReadOnlyMemory<byte>> segments) : Stream
+    private sealed class SegmentStream(IByteSource source, IReadOnlyList<(long Offset, int Length)> segments) : Stream
     {
         private int _segment;
         private int _offset;
@@ -223,15 +226,17 @@ internal static class PngDecoder
         {
             while (_segment < segments.Count)
             {
-                var remaining = segments[_segment].Span[_offset..];
-                if (remaining.IsEmpty)
+                var (offset, length) = segments[_segment];
+                int remaining = length - _offset;
+                if (remaining == 0)
                 {
                     _segment++;
                     _offset = 0;
                     continue;
                 }
-                int n = Math.Min(remaining.Length, buffer.Length);
-                remaining[..n].CopyTo(buffer);
+                int n = source.ReadAt(offset + _offset, buffer[..Math.Min(remaining, buffer.Length)]);
+                if (n == 0)
+                    throw new EndOfStreamException("The PNG image data ends inside a chunk.");
                 _offset += n;
                 return n;
             }

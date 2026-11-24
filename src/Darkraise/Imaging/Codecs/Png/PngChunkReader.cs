@@ -1,9 +1,10 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
-using Darkraise.Imaging.Formats.Dfp;
+using Darkraise.IO;
 
-namespace Darkraise.Imaging.Formats.Png;
+namespace Darkraise.Imaging.Codecs.Png;
 
 internal enum PngColorType : byte
 {
@@ -33,7 +34,8 @@ internal readonly record struct PngHeader(int Width, int Height, int BitDepth, P
 internal sealed class PngFile
 {
     public required PngHeader Header { get; init; }
-    public required IReadOnlyList<ReadOnlyMemory<byte>> ImageData { get; init; }
+    // The IDAT payloads, in file order, as ranges of the source.
+    public required IReadOnlyList<(long Offset, int Length)> ImageData { get; init; }
     public byte[]? Palette { get; init; }
     public byte[]? Transparency { get; init; }
     public byte[]? IccProfile { get; init; }
@@ -60,14 +62,18 @@ internal static class PngChunkReader
 
     private static ReadOnlySpan<byte> XmpKeyword => "XML:com.adobe.xmp"u8;
 
-    public static PngFile Read(ReadOnlyMemory<byte> file)
+    // Reads chunk headers through ReadAt and the payloads of the chunks it keeps; IDAT payloads are read (for their
+    // CRC) only with readImageData, so an identify touches nothing proportional to the pixel data.
+    public static PngFile Read(IByteSource source, bool readImageData)
     {
-        var bytes = file.Span;
-        if (bytes.Length < Signature.Length || !bytes[..Signature.Length].SequenceEqual(Signature))
+        ArgumentNullException.ThrowIfNull(source);
+        long fileLength = source.Length;
+        Span<byte> chunkHeader = stackalloc byte[8];
+        if (fileLength < Signature.Length || source.ReadAt(0, chunkHeader) != 8 || !chunkHeader.SequenceEqual(Signature))
             throw new MalformedFileException("Not a PNG file: the signature is missing.");
 
         PngHeader? header = null;
-        var imageData = new List<ReadOnlyMemory<byte>>();
+        var imageData = new List<(long Offset, int Length)>();
         byte[]? palette = null;
         byte[]? transparency = null;
         byte[]? icc = null;
@@ -75,25 +81,27 @@ internal static class PngChunkReader
         byte[]? xmp = null;
         bool iccSeen = false;
         bool xmpSeen = false;
-        int pos = Signature.Length;
+        long pos = Signature.Length;
         bool ended = false;
+        Span<byte> crcBytes = stackalloc byte[4];
         while (!ended)
         {
             // A file cut off after its image data still opens (libpng and WIC accept a missing IEND).
-            if (bytes.Length - pos < 12)
+            if (fileLength - pos < 12)
             {
                 if (imageData.Count > 0)
                     break;
                 throw new MalformedFileException("The PNG file ends before its image data.");
             }
-            uint length = BinaryPrimitives.ReadUInt32BigEndian(bytes.Slice(pos, 4));
-            if (length > (uint)(bytes.Length - pos - 12))
+            ReadExactly(source, pos, chunkHeader);
+            uint length = BinaryPrimitives.ReadUInt32BigEndian(chunkHeader);
+            if (length > fileLength - pos - 12)
             {
                 if (imageData.Count > 0)
                     break;
                 throw new MalformedFileException("A PNG chunk runs past the end of the file.");
             }
-            var type = bytes.Slice(pos + 4, 4);
+            var type = chunkHeader.Slice(4, 4);
             foreach (byte b in type)
             {
                 if (!char.IsAsciiLetter((char)b))
@@ -104,12 +112,33 @@ internal static class PngChunkReader
                 throw new MalformedFileException("The PNG file does not start with an IHDR chunk.");
 
             int dataLength = (int)length;
-            var data = file.Slice(pos + 8, dataLength);
-            uint crc = BinaryPrimitives.ReadUInt32BigEndian(bytes.Slice(pos + 8 + dataLength, 4));
-            bool crcValid = Crc32.Compute(bytes.Slice(pos + 4, 4 + dataLength)) == crc;
+            long dataOffset = pos + 8;
             bool critical = (type[0] & 0x20) == 0;
-            pos += 12 + dataLength;
-            if (!crcValid)
+            pos += 12 + (long)dataLength;
+            if (tag == Idat)
+            {
+                if (readImageData && !CrcMatches(source, dataOffset, dataLength, type))
+                    throw new MalformedFileException($"The PNG {Encoding.ASCII.GetString(type)} chunk fails its CRC check.");
+                imageData.Add((dataOffset, dataLength));
+                continue;
+            }
+            if (!Keeps(tag))
+            {
+                if (critical)
+                {
+                    if (!CrcMatches(source, dataOffset, dataLength, type))
+                        throw new MalformedFileException($"The PNG {Encoding.ASCII.GetString(type)} chunk fails its CRC check.");
+                    throw new MalformedFileException(
+                        $"The PNG file has an unknown critical chunk {Encoding.ASCII.GetString(type)}."
+                    );
+                }
+                continue;
+            }
+
+            byte[] data = new byte[dataLength];
+            ReadExactly(source, dataOffset, data);
+            ReadExactly(source, dataOffset + dataLength, crcBytes);
+            if (Crc32.Compute(type, data) != BinaryPrimitives.ReadUInt32BigEndian(crcBytes))
             {
                 if (critical)
                     throw new MalformedFileException($"The PNG {Encoding.ASCII.GetString(type)} chunk fails its CRC check.");
@@ -121,47 +150,38 @@ internal static class PngChunkReader
                 case Ihdr:
                     if (header is not null)
                         throw new MalformedFileException("The PNG file has a second IHDR chunk.");
-                    header = ParseHeader(data.Span);
+                    header = ParseHeader(data);
                     break;
                 case Plte:
                     if (dataLength == 0 || dataLength % 3 != 0 || dataLength > 256 * 3)
                         throw new MalformedFileException("The PNG palette has an invalid length.");
                     if (palette is null && imageData.Count == 0)
-                        palette = data.ToArray();
-                    break;
-                case Idat:
-                    imageData.Add(data);
+                        palette = data;
                     break;
                 case Iend:
                     ended = true;
                     break;
                 case Trns:
-                    transparency ??= data.ToArray();
+                    transparency ??= data;
                     break;
                 case Iccp:
                     // Only the first chunk is ever inflated: a failed inflate must not invite another attempt.
                     if (!iccSeen)
                     {
                         iccSeen = true;
-                        icc = ReadIccp(data.Span);
+                        icc = ReadIccp(data);
                     }
                     break;
                 case Exif:
                     if (exif is null && dataLength > 0)
-                        exif = data.ToArray();
+                        exif = data;
                     break;
                 case Itxt:
-                    if (!xmpSeen && IsXmpKeyword(data.Span))
+                    if (!xmpSeen && IsXmpKeyword(data))
                     {
                         xmpSeen = true;
-                        xmp = ReadXmp(data.Span);
+                        xmp = ReadXmp(data);
                     }
-                    break;
-                default:
-                    if (critical)
-                        throw new MalformedFileException(
-                            $"The PNG file has an unknown critical chunk {Encoding.ASCII.GetString(type)}."
-                        );
                     break;
             }
         }
@@ -181,6 +201,32 @@ internal static class PngChunkReader
             Exif = exif,
             Xmp = xmp,
         };
+    }
+
+    private static bool Keeps(uint tag) => tag is Ihdr or Plte or Iend or Trns or Iccp or Exif or Itxt;
+
+    private static bool CrcMatches(IByteSource source, long dataOffset, int dataLength, ReadOnlySpan<byte> type)
+    {
+        Span<byte> crcBytes = stackalloc byte[4];
+        ReadExactly(source, dataOffset + dataLength, crcBytes);
+        byte[] data = ArrayPool<byte>.Shared.Rent(dataLength);
+        try
+        {
+            var payload = data.AsSpan(0, dataLength);
+            ReadExactly(source, dataOffset, payload);
+            return Crc32.Compute(type, payload) == BinaryPrimitives.ReadUInt32BigEndian(crcBytes);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(data);
+        }
+    }
+
+    // The caller has checked the range lies inside the source, so a short read means the source shrank underneath.
+    private static void ReadExactly(IByteSource source, long offset, Span<byte> destination)
+    {
+        if (source.ReadAt(offset, destination) != destination.Length)
+            throw new MalformedFileException("A PNG chunk runs past the end of the file.");
     }
 
     private static PngHeader ParseHeader(ReadOnlySpan<byte> data)

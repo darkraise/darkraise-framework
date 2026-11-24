@@ -1,4 +1,4 @@
-using Darkraise.Imaging.Formats.Png;
+using Darkraise.Imaging.Codecs.Png;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats.Png;

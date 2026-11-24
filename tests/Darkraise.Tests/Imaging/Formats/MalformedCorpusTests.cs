@@ -10,7 +10,7 @@ using Darkraise.Imaging.Formats.Hardening;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Xunit;
-using EngineCrc32 = Darkraise.Imaging.Formats.Dfp.Crc32;
+using EngineCrc32 = Darkraise.IO.Crc32;
 
 namespace Darkraise.Imaging.Tests.Formats;
 
