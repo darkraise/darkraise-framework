@@ -4,7 +4,7 @@ name: Portable tests
 # The Linux leg always runs on the ghr pool; pushes to feat/** reach it through ci.yml. The macOS leg runs only when
 # the caller asks for it: ci.yml from its macos dispatch input, publish.yml always, so publishing gates on Linux and
 # macOS. Wall-clock gates (Category=Timing) and the LFS corpus tests (Category=Corpus, pointer files on a checkout
-# without LFS) stay out.
+# without LFS) stay out. No build or test runs on the dev host: CI is where the suite runs.
 on:
   workflow_call:
     inputs:

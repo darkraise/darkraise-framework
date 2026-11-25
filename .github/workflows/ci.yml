@@ -2,7 +2,7 @@ name: CI
 
 # Pushes to feat/** run the portable suite on the ghr pool. Windows and macOS run only from the
 # workflow_dispatch inputs. Pushes to master and v* tags are built, tested and published by
-# publish.yml instead, which gates on Linux and macOS.
+# publish.yml instead, which gates on Linux and macOS. No build or test runs on the dev host.
 on:
   push:
     branches:
