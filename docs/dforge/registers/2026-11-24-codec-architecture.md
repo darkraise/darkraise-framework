@@ -7,7 +7,7 @@
 |---|---|---|---|---|---|
 | 1 | R1 Every module of this programme is in src/Darkraise under Darkraise.*, references only the BCL, has no native import (CorePortabilityTests passes) and builds clean as AOT-compatible with zero warnings. | docs/dforge/plans/2026-11-24-codec-architecture.md | A12, A17 (Task 16): CodecModuleBoundaryTests and CorePortabilityTests pass on CI with zero warnings | done | - |
 | 2 | R13 A pixel-buffer and codec-registry API (formats sniffed by content, identify without decoding, decode and encode frames) exists independently of the editor's document model; the engine's document import uses it. | docs/dforge/plans/2026-11-24-codec-architecture.md | A1-A11, A13-A16, A18-A22 pass on CI; editor open/export through CodecRegistry (Tasks 23-26) | done | - |
-| 3 | Run the Windows (core, win32ui, editor) and macOS CI legs on master: every WIC codec, WicMetadataBlocks IPTC read/write, the WIC EXIF form, and all Win32UI and editor test classes (incl. QA A1/A4/A10/A14/A19 halves) have never run | - | - | open | - |
+| 3 | Run the Windows (core, win32ui, editor) and macOS CI legs on master: every WIC codec, WicMetadataBlocks IPTC read/write, the WIC EXIF form, and all Win32UI and editor test classes (incl. QA A1/A4/A10/A14/A19 halves) have never run | - | - | open | after CI on ghr: one dispatch of ci.yml with windows and macos inputs once billing returns |
 | 4 | Preflight-17 (parked): ImageInfo.BitsPerSample differs for palette PNG vs BMP; align before the first M2 consumer shows bit depth | - | - | open | - |
 | 5 | Task 6: PNG iCCP/XMP inflate buffers are not acquired through CodecBuffers | - | - | open | - |
 | 6 | Task 11: NU1903 advisory in the sample projects (pre-existing) | - | - | open | - |
