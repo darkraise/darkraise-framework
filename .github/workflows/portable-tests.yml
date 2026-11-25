@@ -39,11 +39,12 @@ jobs:
 
       # Wall-clock gates (Category=Timing) are calibrated to a dev machine; the corpus tests read LFS.
       # tools/test.sh is a Windows tool, so this job runs the suite's dll itself.
+      # A relative --results-directory resolves against the dll's directory, not the workspace.
       - name: Test
         run: >-
           dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll
           --no-ansi --filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus"
-          --minimum-expected-tests 4000 --timeout 3600s --report-trx --results-directory test-results/core
+          --minimum-expected-tests 4000 --timeout 3600s --report-trx --results-directory "$GITHUB_WORKSPACE/test-results/core"
 
       - name: Summary
         if: always()
@@ -79,7 +80,7 @@ jobs:
         run: >-
           dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll
           --no-ansi --filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus"
-          --minimum-expected-tests 4000 --timeout 3600s --report-trx --results-directory test-results/core
+          --minimum-expected-tests 4000 --timeout 3600s --report-trx --results-directory "$GITHUB_WORKSPACE/test-results/core"
 
       - name: Summary
         if: always()
