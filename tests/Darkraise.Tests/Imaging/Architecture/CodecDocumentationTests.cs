@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Xml.Linq;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Png;
