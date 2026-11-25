@@ -62,7 +62,7 @@ public sealed class PngCodec : IImageCodec
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(limits);
         cancellationToken.ThrowIfCancellationRequested();
-        var png = PngChunkReader.Read(source, readImageData: false, cancellationToken);
+        var png = PngChunkReader.Read(source, cancellationToken);
         limits.CheckImage(png.Header.Width, png.Header.Height);
         return Describe(png);
     }
@@ -75,7 +75,7 @@ public sealed class PngCodec : IImageCodec
         ArgumentNullException.ThrowIfNull(sink);
         ArgumentOutOfRangeException.ThrowIfNotEqual(request.Frame, 0);
         cancellationToken.ThrowIfCancellationRequested();
-        var png = PngChunkReader.Read(source, readImageData: true, cancellationToken);
+        var png = PngChunkReader.Read(source, cancellationToken);
         var header = png.Header;
         request.Limits.CheckImage(header.Width, header.Height);
         long rawBytes = header.Interlaced ? InterlacedRawBytes(header) : header.Height * (1L + header.RowBytes(header.Width));
@@ -87,6 +87,7 @@ public sealed class PngCodec : IImageCodec
         long compressedBytes = png.ImageData.Sum(segment => (long)segment.Length);
         if (compressedBytes < rawBytes / MaxDeflateRatio)
             throw new MalformedFileException("The PNG image data is too small for its declared size.");
+        PngChunkReader.VerifyImageData(source, png, cancellationToken);
 
         var rows = new PngNativeRows(header, png.Palette, png.Transparency);
         PixelFormat format = ChooseFormat(rows.Format, sink);

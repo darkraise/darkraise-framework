@@ -32,11 +32,11 @@ public sealed class PngChunkReaderTests
             ]
         );
 
-        Assert.Single(PngChunkReader.Read(ByteSource.FromMemory(file), readImageData: true).ImageData);
+        Assert.Single(PngChunkReader.Read(ByteSource.FromMemory(file)).ImageData);
 
         using var cts = new CancellationTokenSource();
         var source = new CancelAfterReads(ByteSource.FromMemory(file), 1_000, cts);
-        Assert.Throws<OperationCanceledException>(() => PngChunkReader.Read(source, readImageData: false, cts.Token));
+        Assert.Throws<OperationCanceledException>(() => PngChunkReader.Read(source, cts.Token));
     }
 
     private sealed class CancelAfterReads(IByteSource inner, int reads, CancellationTokenSource cts) : IByteSource
@@ -55,7 +55,7 @@ public sealed class PngChunkReaderTests
         public void Dispose() => inner.Dispose();
     }
 
-    private static PngFile Read(ReadOnlyMemory<byte> file) => PngChunkReader.Read(ByteSource.FromMemory(file), readImageData: true);
+    private static PngFile Read(ReadOnlyMemory<byte> file) => PngChunkReader.Read(ByteSource.FromMemory(file));
 
     private static byte[][] Segments(byte[] file, PngFile png) =>
         [.. png.ImageData.Select(range => file.AsSpan((int)range.Offset, range.Length).ToArray())];
@@ -169,10 +169,18 @@ public sealed class PngChunkReaderTests
     public void Read_ASecondIhdr_IsMalformed() => AssertMalformed(Rgba(PngFixture.Ihdr(3, 2, 8, 6), Idat()));
 
     [Fact]
-    public void Read_ACriticalChunkWithABadCrc_IsMalformed()
-    {
-        AssertMalformed(Rgba(PngFixture.ChunkWithBadCrc("IDAT", Data)));
+    public void Read_ACriticalChunkWithABadCrc_IsMalformed() =>
         AssertMalformed(PngFixture.File(PngFixture.ChunkWithBadCrc("IHDR", new byte[13]), Idat(), PngFixture.Iend()));
+
+    [Fact]
+    public void VerifyImageData_refuses_a_bad_IDAT_CRC()
+    {
+        var source = ByteSource.FromMemory(Rgba(PngFixture.ChunkWithBadCrc("IDAT", Data)));
+        var png = PngChunkReader.Read(source);
+
+        var refused = Assert.Throws<MalformedFileException>(() => PngChunkReader.VerifyImageData(source, png, CancellationToken.None));
+
+        Assert.Equal("The PNG IDAT chunk fails its CRC check.", refused.Message);
     }
 
     [Fact]
@@ -245,13 +253,13 @@ public sealed class PngChunkReaderTests
         );
         using var source = new CountingSource(file);
 
-        var png = PngChunkReader.Read(source, readImageData: false);
+        var png = PngChunkReader.Read(source);
 
         Assert.Equal(new PngHeader(3, 2, 8, PngColorType.Rgba, Interlaced: false), png.Header);
         Assert.Equal(profile, png.IccProfile);
         Assert.True(source.BytesRequested < 2_000, $"Read requested {source.BytesRequested} bytes.");
 
-        var withData = PngChunkReader.Read(ByteSource.FromMemory(file), readImageData: true);
+        var withData = PngChunkReader.Read(ByteSource.FromMemory(file));
         Assert.Equal(3, withData.ImageData.Count);
         Assert.Equal(120_000, withData.ImageData.Sum(range => range.Length));
     }
