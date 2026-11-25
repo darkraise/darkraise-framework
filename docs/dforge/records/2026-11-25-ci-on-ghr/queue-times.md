@@ -1,0 +1,25 @@
+# CI on ghr: queue times
+
+Every `ci.yml` run of `feat/ci-ghr` up to Task 6, read from the jobs API (`created_at`, `started_at`, `completed_at`) of the pool job: `portable / linux`, or `portable / core (ubuntu-latest)` before Task 1's implementation commit. A run that was rerun (`gh run rerun`) has one row per attempt. Host is the Host check step's `host:` line where a ledger line records it.
+
+| Run | Commit | Queue (s) | Duration (s) | Conclusion |
+|---|---|---|---|---|
+| 45520519543 | ef459ab1 | 27 | 24 | failure |
+| 45520825649 | 5dc6cf5a | 2 | 209 | failure (primary) |
+| 45533054683 | 0ec7ea4e | 17 | 20 | failure |
+| 45533250411 | 26f3b6e4 | 2 | 132 | cancelled |
+| 45533482249 | bc8fe286 | 16 | 299 | failure (secondary) |
+| 45534484883 | 5bf7af05 | 18 | 19 | failure (secondary) |
+| 45534615181 | 6ed6831c | 16 | 275 | failure (secondary) |
+| 45535248463 | 8aa89d08 | 3 | 215 | failure (primary) |
+| 45536378659 | 98cd7dcd | 48 | 258 | failure (secondary) |
+| 45537008986 | 971e6ffb | 3 | 216 | failure (primary) |
+| 45537601096 | 2a1e0db2 | 61 | 119 | failure (secondary, build) |
+| 45538082088 attempt 1 | ccf8c8cd | 2 | 211 | success (primary) |
+| 45538082088 attempt 2 | ccf8c8cd | 26 | 277 | failure (secondary) |
+| 45539434861 attempt 1 | 8aa0babd | 23 | 203 | success (primary) |
+| 45539434861 attempt 2 | 8aa0babd | 2 | 256 | success (secondary) |
+
+Median queue time: 16 s over 15 job attempts. Median duration: 211 s (full runs only: 215 s on primary, about 270 s on secondary).
+
+Recommendation: the pool as it stands (two hosts, `primary` and `secondary-25-10-2028`) keeps a push's queue far under 10 minutes for two parallel tracks. A full portable job takes about 3.5 to 4.5 minutes, so even a single runner would queue a push behind at most one other track's job, about 4.5 minutes. The second host is headroom for a third track or a dispatched run, not a requirement. Changing the pool is the owner's decision. The run of Task 6's own commit and the master push's `publish.yml` pool run start after this record is committed; finishing appends their rows.
