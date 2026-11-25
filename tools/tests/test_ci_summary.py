@@ -91,6 +91,23 @@ class CiSummaryTests(unittest.TestCase):
         self.assertIn("| win32ui | no results | | | | |", text.splitlines())
         self.assertIn("| editor | no results | | | | |", text.splitlines())
 
+    def test_a_test_the_run_gave_up_on_counts_as_failed(self):
+        result, text = self.run_script("--suite", "core=" + self.suite_dir("core", "outcomes.trx"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = text.splitlines()
+        self.assertIn("| core | 3 | 0 | 2 | 1 | 1 s |", lines)
+        self.assertIn("- `Darkraise.Fixture.OutcomeTests.Times_out`: Timeout", lines)
+        self.assertIn("- `Darkraise.Fixture.OutcomeTests.Is_aborted`: Aborted", lines)
+
+    def test_a_malformed_trx_does_not_lose_the_other_suites(self):
+        broken = self.suite_dir("editor")
+        with open(os.path.join(broken, "cut.trx"), "w", encoding="utf-8") as f:
+            f.write("<TestRun><Results>")
+        result, text = self.run_script("--suite", "core=" + self.suite_dir("core", "passing.trx"), "--suite", "editor=" + broken)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("| core | 4 | 3 | 0 | 1 | 4 s |", text.splitlines())
+        self.assertIn("#### editor: unreadable", text.splitlines())
+
     def test_bad_arguments_exit_two(self):
         result, _ = self.run_script("--suite", "core")
         self.assertEqual(result.returncode, 2, result.stdout)
