@@ -19,7 +19,7 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
-            runs-on: ${{ inputs.linux-runner }}
+            runs-on: '["self-hosted","homelab","darkraise-linux"]'
           - os: macos-latest
             runs-on: '"macos-latest"'
     runs-on: ${{ fromJSON(matrix.runs-on) }}
@@ -29,6 +29,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      - name: Tool tests
+        if: matrix.os == 'ubuntu-latest'
+        run: python3 -m unittest discover -s tools/tests -v
 
       - uses: actions/setup-dotnet@v4
         with:
