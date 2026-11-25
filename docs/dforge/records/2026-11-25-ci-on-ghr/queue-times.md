@@ -22,7 +22,13 @@ Every `ci.yml` run of `feat/ci-ghr` through the final review, read from the jobs
 | 45540608935 | 3390dc39 | 15 | 277 | failure (secondary) |
 | 45541332947 attempt 1 | 60f5c389 | 20 | 282 | success (secondary) |
 | 45541332947 attempt 2 | 60f5c389 | 16 | 280 | success (secondary) |
+| 45542906885 attempt 1 | 5d53669b | 15 | 282 | success (secondary) |
+| 45542906885 attempt 2 | 5d53669b | 13 | 261 | success (secondary) |
+| 45542906885 attempt 3 | 5d53669b | 2 | 236 | success (primary) |
+| 45544646509 | a74804f4 | 14 | 258 | success (secondary) |
+| 45545367273 attempt 1 | 2e025110 (merged tree) | 25 | 213 | success (primary) |
+| 45545367273 attempt 2 | 2e025110 (merged tree) | 2 | 271 | success (secondary) |
 
-Median queue time: 16 s over 18 job attempts. Median duration over all attempts, red runs included: 216 s. Median of the full test runs (every attempt that reached the Test step): about 215 s on primary and 278 s on secondary.
+Median queue time: 15 s over 24 job attempts. Median duration over all attempts, red runs included: 216 s. Median of the full test runs (every attempt that reached the Test step): about 215 s on primary and 278 s on secondary.
 
-Recommendation: the pool as it stands (two hosts, `primary` and `secondary-25-10-2028`) keeps a push's queue far under 10 minutes for two parallel tracks. A full portable job takes about 3.5 to 4.5 minutes, so even a single runner would queue a push behind at most one other track's job, about 4.5 minutes. The second host is headroom for a third track or a dispatched run, not a requirement. Changing the pool is the owner's decision. The final-review fix commit's run and the master push's `publish.yml` pool run start after this record is committed; finishing appends their rows.
+Recommendation: the pool as it stands (two hosts, `primary` and `secondary-25-10-2028`) keeps a push's queue far under 10 minutes for two parallel tracks. A full portable job takes about 3.5 to 4.5 minutes, so even a single runner would queue a push behind at most one other track's job, about 4.5 minutes. The second host is headroom for a third track or a dispatched run, not a requirement. Changing the pool is the owner's decision. The master push's `publish.yml` pool run starts after this record is committed, and master is pushed once, so its row is reported with the merge rather than recorded here.
