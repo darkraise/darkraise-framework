@@ -88,7 +88,10 @@ public sealed class BmpCodecTests
         Assert.Equal(1, sink.ExifOrientation);
         Assert.Equal(H, sink.RowsWritten);
         ImageInfo info = Codec.Identify(ByteSource.FromMemory(file), DecodeLimits.Default, CancellationToken.None);
-        Assert.Equal((W, H, PixelFormat.Bgra8, 8, 1, 1), (info.Width, info.Height, info.PixelFormat, info.BitsPerSample, info.FrameCount, info.Orientation));
+        Assert.Equal(
+            (W, H, PixelFormat.Bgra8, 8, 1, 1),
+            (info.Width, info.Height, info.PixelFormat, info.BitsPerSample, info.FrameCount, info.Orientation)
+        );
     }
 
     [Theory]
@@ -607,5 +610,115 @@ public sealed class BmpCodecTests
         Assert.Equal((width, height), (region.Width, region.Height));
         for (int r = 0; r < height; r++)
             Assert.Equal(whole.GetRow(0, y + r).Slice(x * 4, width * 4).ToArray(), region.GetRow(0, r).ToArray());
+    }
+
+    [Theory]
+    [InlineData("1-bit palette", 1)]
+    [InlineData("4-bit palette", 4)]
+    [InlineData("8-bit palette", 8)]
+    [InlineData("24-bit", 8)]
+    [InlineData("32-bit", 8)]
+    [InlineData("16-bit", 5)]
+    [InlineData("16-bit 5-6-5 bitfields", 6)]
+    [InlineData("32-bit 10-10-10 bitfields", 10)]
+    [InlineData("zero bitfields", 1)]
+    [InlineData("RLE4", 4)]
+    [InlineData("RLE8", 8)]
+    public void Identify_reports_the_stored_bit_depth(string kind, int expected)
+    {
+        byte[] file = kind switch
+        {
+            "1-bit palette" => BmpFixture.Build(
+                40,
+                W,
+                H,
+                1,
+                BiRgb,
+                BmpFixture.Rows(W, H, 1, (x, y) => Index(x, y, 1)),
+                BmpFixture.Palette(2, 4)
+            ),
+            "4-bit palette" => BmpFixture.Build(
+                40,
+                W,
+                H,
+                4,
+                BiRgb,
+                BmpFixture.Rows(W, H, 4, (x, y) => Index(x, y, 4)),
+                BmpFixture.Palette(16, 4)
+            ),
+            "8-bit palette" => BmpFixture.Build(
+                40,
+                W,
+                H,
+                8,
+                BiRgb,
+                BmpFixture.Rows(W, H, 8, (x, y) => Index(x, y, 8)),
+                BmpFixture.Palette(256, 4)
+            ),
+            "24-bit" => BmpFixture.Build(40, W, H, 24, BiRgb, BmpFixture.Rows(W, H, 24, Colour24)),
+            "32-bit" => BmpFixture.Build(40, W, H, 32, BiRgb, BmpFixture.Rows(W, H, 32, Colour32)),
+            "16-bit" => BmpFixture.Build(40, W, H, 16, BiRgb, BmpFixture.Rows(W, H, 16, (x, y) => (uint)(x + y))),
+            "16-bit 5-6-5 bitfields" => BmpFixture.Build(
+                40,
+                W,
+                H,
+                16,
+                BiBitfields,
+                BmpFixture.Rows(W, H, 16, (x, y) => (uint)(x + y)),
+                masks: [0xF800, 0x07E0, 0x001F]
+            ),
+            "32-bit 10-10-10 bitfields" => BmpFixture.Build(
+                40,
+                W,
+                H,
+                32,
+                BiBitfields,
+                BmpFixture.Rows(W, H, 32, Colour32),
+                masks: [0x3FF00000, 0x000FFC00, 0x000003FF]
+            ),
+            "zero bitfields" => BmpFixture.Build(
+                40,
+                W,
+                H,
+                32,
+                BiBitfields,
+                BmpFixture.Rows(W, H, 32, Colour32),
+                masks: [0, 0, 0]
+            ),
+            "RLE4" => BmpFixture.Build(40, W, H, 4, BiRle4, [0x00, 0x01], BmpFixture.Palette(16, 4)),
+            "RLE8" => BmpFixture.Build(40, W, H, 8, BiRle8, [0x00, 0x01], BmpFixture.Palette(256, 4)),
+            _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+        };
+
+        ImageInfo identified = Codec.Identify(ByteSource.FromMemory(file), DecodeLimits.Default, CancellationToken.None);
+        ImageInfo decoded = Codec.Decode(
+            ByteSource.FromMemory(file),
+            new DecodeRequest(),
+            new MemoryPixelSink(),
+            CancellationToken.None
+        );
+
+        Assert.Equal(expected, identified.BitsPerSample);
+        Assert.Equal(expected, decoded.BitsPerSample);
+    }
+
+    [Fact]
+    public void An_end_of_bitmap_RLE_stream_paints_the_whole_declared_size_black()
+    {
+        byte[] file = BmpFixture.Build(40, 300, 200, 8, BiRle8, [0x00, 0x01], BmpFixture.Palette(256, 4));
+
+        MemoryPixelSink decoded = Decode(file);
+        var refused = new MemoryPixelSink();
+        var limits = new DecodeLimits { MaxPixels = 59_999 };
+
+        Assert.Equal(new SizeI(300, 200), decoded.Size);
+        Assert.Equal(PixelFormat.Bgra8, decoded.Header!.Format);
+        for (int i = 0; i < decoded.Pixels.Length; i += 4)
+            Assert.Equal((byte)0, decoded.Pixels[i] | decoded.Pixels[i + 1] | decoded.Pixels[i + 2]);
+        Assert.Equal(300 * 200, decoded.Pixels.Where((_, i) => i % 4 == 3 && decoded.Pixels[i] == 0xFF).Count());
+        Assert.Throws<ImageLimitExceededException>(() =>
+            Codec.Decode(ByteSource.FromMemory(file), new DecodeRequest { Limits = limits }, refused, CancellationToken.None)
+        );
+        Assert.Null(refused.Header);
     }
 }
