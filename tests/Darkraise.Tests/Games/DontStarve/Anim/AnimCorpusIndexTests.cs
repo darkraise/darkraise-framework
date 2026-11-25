@@ -147,7 +147,7 @@ public sealed class AnimCorpusIndexTests : IDisposable
         var (mod, data) = Corpus();
         string locked = Path.Combine(mod, "locked");
         Directory.CreateDirectory(locked);
-        var unlock = DenyListing(locked);
+        SetListing(locked, allowed: false);
         try
         {
             Assert.Throws<UnauthorizedAccessException>(() => Directory.GetFileSystemEntries(locked));
@@ -156,12 +156,12 @@ public sealed class AnimCorpusIndexTests : IDisposable
         }
         finally
         {
-            unlock();
+            SetListing(locked, allowed: true);
         }
     }
 
-    // An ACL deny on Windows, mode 000 elsewhere; the returned action restores the right to list.
-    private static Action DenyListing(string path)
+    // An ACL deny on Windows, mode 000 elsewhere.
+    private static void SetListing(string path, bool allowed)
     {
         if (OperatingSystem.IsWindows())
         {
@@ -172,16 +172,18 @@ public sealed class AnimCorpusIndexTests : IDisposable
                 System.Security.AccessControl.FileSystemRights.ListDirectory,
                 System.Security.AccessControl.AccessControlType.Deny
             );
-            acl.AddAccessRule(deny);
-            info.SetAccessControl(acl);
-            return () =>
-            {
+            if (allowed)
                 acl.RemoveAccessRule(deny);
-                info.SetAccessControl(acl);
-            };
+            else
+                acl.AddAccessRule(deny);
+            info.SetAccessControl(acl);
         }
-        var mode = File.GetUnixFileMode(path);
-        File.SetUnixFileMode(path, UnixFileMode.None);
-        return () => File.SetUnixFileMode(path, mode);
+        else
+        {
+            File.SetUnixFileMode(
+                path,
+                allowed ? UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute : UnixFileMode.None
+            );
+        }
     }
 }
