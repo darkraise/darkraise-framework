@@ -1,7 +1,7 @@
 # Codec architecture — requirements
 
 **Source:** docs/dforge/specs/2026-11-24-portable-media-stack-design.md (R1, R13)
-**Covers:** docs/dforge/specs/2026-11-24-codec-architecture-design.md
+**Covers:** docs/dforge/specs/2026-11-24-codec-architecture-design.md, docs/dforge/specs/2026-11-25-register-sweep-1-design.md
 
 | # | Item | Assigned | Acceptance | State | Note |
 |---|---|---|---|---|---|
