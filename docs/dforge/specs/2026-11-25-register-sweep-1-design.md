@@ -25,6 +25,15 @@ Every clarifying question and approach choice, with the owner's answer (2026-11-
    which no CI leg runs), and the WIC half of codec #13 (Windows only, unverifiable until the Windows leg runs).
 6. **Verification** follows the ci-on-ghr spec's Decision 6: no build or test on the dev host; every check is a
    push of `feat/register-sweep-1` and its pool run.
+7. **Spec review** (2026-11-25): "Approve and run unattended". Early CI on the uncovered Windows and macOS legs:
+   "No early run (Recommended)". The worktree question noted the repository rule that the primary checkout stays
+   on `master`; the owner chose "Work in place on a new branch".
+
+Early CI: none
+
+Finish: merge
+
+Worktree: in-place
 
 ## 1. Goal and scope
 
