@@ -49,6 +49,8 @@ internal static class PngChunkReader
     public const int MaxMetadataBytes = 16 * 1024 * 1024;
 
     private const int CrcSliceBytes = 64 * 1024;
+    private const int CancelEverySlices = 16;
+    private const string IdatCrcMessage = "The PNG IDAT chunk fails its CRC check.";
 
     private const uint Ihdr = 0x49484452;
     private const uint Plte = 0x504C5445;
@@ -63,9 +65,10 @@ internal static class PngChunkReader
 
     private static ReadOnlySpan<byte> XmpKeyword => "XML:com.adobe.xmp"u8;
 
-    // Reads chunk headers through ReadAt and the payloads of the chunks it keeps; IDAT payloads are read (for their
-    // CRC) only with readImageData, so an identify touches nothing proportional to the pixel data.
-    public static PngFile Read(IByteSource source, bool readImageData, CancellationToken cancellationToken = default)
+    // Reads chunk headers through ReadAt and the payloads of the chunks it keeps, never an IDAT payload, so nothing
+    // proportional to the pixel data is read before the caller has checked the declared size; VerifyImageData then
+    // checks the IDAT CRCs.
+    public static PngFile Read(IByteSource source, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(source);
         long fileLength = source.Length;
@@ -123,8 +126,9 @@ internal static class PngChunkReader
             pos += 12 + (long)dataLength;
             if (tag == Idat)
             {
-                if (readImageData && !CrcMatches(source, dataOffset, dataLength, type))
-                    throw new MalformedFileException($"The PNG {Encoding.ASCII.GetString(type)} chunk fails its CRC check.");
+                // An empty IDAT records no segment for VerifyImageData, so its CRC is checked here.
+                if (dataLength == 0 && !CrcMatches(source, dataOffset, dataLength, type))
+                    throw new MalformedFileException(IdatCrcMessage);
                 idatSeen = true;
                 if (dataLength > 0)
                     imageData.Add((dataOffset, dataLength));
@@ -234,28 +238,70 @@ internal static class PngChunkReader
 
     private static bool Keeps(uint tag) => tag is Ihdr or Plte or Iend or Trns or Iccp or Exif or Itxt;
 
-    private static bool CrcMatches(IByteSource source, long dataOffset, int dataLength, ReadOnlySpan<byte> type)
+    // CRC-checks every IDAT segment Read recorded, in file order. The slice count runs across segments, so a file
+    // of many small IDATs is as cancellable as one large one.
+    public static void VerifyImageData(IByteSource source, PngFile png, CancellationToken cancellationToken)
     {
-        Span<byte> crcBytes = stackalloc byte[4];
-        ReadExactly(source, dataOffset + dataLength, crcBytes);
-        // In slices, so a chunk as long as the file never needs a buffer of its own size.
-        byte[] data = CodecBuffers.Rent(Math.Min(dataLength, CrcSliceBytes));
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(png);
+        int largest = 0;
+        foreach (var (_, length) in png.ImageData)
+            largest = Math.Max(largest, length);
+        byte[] slice = CodecBuffers.Rent(Math.Min(largest, CrcSliceBytes));
         try
         {
-            uint crc = Crc32.Update(0xFFFFFFFFu, type);
-            for (int done = 0; done < dataLength; )
+            long slices = 0;
+            foreach (var (offset, length) in png.ImageData)
             {
-                var slice = data.AsSpan(0, Math.Min(data.Length, dataLength - done));
-                ReadExactly(source, dataOffset + done, slice);
-                crc = Crc32.Update(crc, slice);
-                done += slice.Length;
+                if (!CrcMatches(source, offset, length, "IDAT"u8, slice, ref slices, cancellationToken))
+                    throw new MalformedFileException(IdatCrcMessage);
             }
-            return (crc ^ 0xFFFFFFFFu) == BinaryPrimitives.ReadUInt32BigEndian(crcBytes);
         }
         finally
         {
-            CodecBuffers.Return(data);
+            CodecBuffers.Return(slice);
         }
+    }
+
+    private static bool CrcMatches(IByteSource source, long dataOffset, int dataLength, ReadOnlySpan<byte> type)
+    {
+        // In slices, so a chunk as long as the file never needs a buffer of its own size.
+        byte[] slice = CodecBuffers.Rent(Math.Min(dataLength, CrcSliceBytes));
+        try
+        {
+            long slices = 0;
+            return CrcMatches(source, dataOffset, dataLength, type, slice, ref slices, CancellationToken.None);
+        }
+        finally
+        {
+            CodecBuffers.Return(slice);
+        }
+    }
+
+    // Folds the chunk's CRC through `slice`, checking the token before every sixteenth slice read.
+    private static bool CrcMatches(
+        IByteSource source,
+        long dataOffset,
+        int dataLength,
+        ReadOnlySpan<byte> type,
+        byte[] slice,
+        ref long slices,
+        CancellationToken cancellationToken
+    )
+    {
+        Span<byte> crcBytes = stackalloc byte[4];
+        ReadExactly(source, dataOffset + dataLength, crcBytes);
+        uint crc = Crc32.Update(0xFFFFFFFFu, type);
+        for (int done = 0; done < dataLength; )
+        {
+            if (slices++ % CancelEverySlices == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+            var part = slice.AsSpan(0, Math.Min(slice.Length, dataLength - done));
+            ReadExactly(source, dataOffset + done, part);
+            crc = Crc32.Update(crc, part);
+            done += part.Length;
+        }
+        return (crc ^ 0xFFFFFFFFu) == BinaryPrimitives.ReadUInt32BigEndian(crcBytes);
     }
 
     // The caller has checked the range lies inside the source, so a short read means the source shrank underneath.
