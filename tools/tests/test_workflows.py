@@ -58,6 +58,10 @@ class WorkflowTests(unittest.TestCase):
                         any(re.match(r"^    if:.*inputs\.(windows|macos)", line) for line in body),
                         f"{name} job {job} names a hosted image without an inputs.windows/inputs.macos if:",
                     )
+        ci = jobs(read("ci.yml"))
+        guard = "github.event_name == 'workflow_dispatch' && inputs."
+        self.assertTrue(any(line.strip().startswith("if:") and guard + "windows" in line for line in ci["windows"]))
+        self.assertTrue(any(line.strip().startswith("macos:") and guard + "macos" in line for line in ci["portable"]))
         self.assertFalse(os.path.exists(os.path.join(ROOT, "tools", "select-runner.sh")))
         self.assertFalse(os.path.exists(os.path.join(WORKFLOWS, "runner-probe.yml")))
 
