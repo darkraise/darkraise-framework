@@ -7,6 +7,9 @@ using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.IO;
 using Xunit;
+using PixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
+using RectI = Darkraise.Imaging.Primitives.RectI;
+using SizeI = Darkraise.Imaging.Primitives.SizeI;
 
 namespace Darkraise.Imaging.Tests.Codecs;
 
