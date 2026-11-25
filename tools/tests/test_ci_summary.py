@@ -115,6 +115,19 @@ class CiSummaryTests(unittest.TestCase):
         # Python exits 2 on a missing script as well, so the usage error must be the script's own.
         self.assertIn("--suite", result.stderr)
 
+    def test_theory_rows_are_named_by_their_display_name(self):
+        result, text = self.run_script("--suite", "core=" + self.suite_dir("core", "theory.trx"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = text.splitlines()
+        method = "Darkraise.Imaging.Tests.Develop.SpatialTileRendererTests.TileByTile_EqualsOneBuffer_ForEachPreview"
+        self.assertIn(f"- `{method}(preview: Amount, level: 0)`: Assert.Equal() Failure: Collections differ", lines)
+        slowest = lines[lines.index("#### core: slowest") + 2 :]
+        self.assertTrue(any(line.startswith(f"- `{method}(preview: Amount, level: 0)` ") for line in slowest), text)
+        self.assertTrue(any(line.startswith(f"- `{method}(preview: Radius, level: 0)` ") for line in slowest), text)
+        self.assertTrue(
+            any(line.startswith("- `Darkraise.Imaging.Tests.Develop.SpatialTileRendererTests.Tiles_cover_the_image` ") for line in slowest),
+            text,
+        )
 
 if __name__ == "__main__":
     unittest.main()
