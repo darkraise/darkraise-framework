@@ -18,6 +18,10 @@ csharpier format <files>                 # standalone CLI (printWidth 130). NOT 
 Raw equivalents: `dotnet build "Darkraise Framework.slnx"`, `dotnet test --project tests/Darkraise.Tests/Darkraise.Tests.csproj` (portable core), `dotnet test --project tests/Darkraise.Win32UI.Tests/Darkraise.Win32UI.Tests.csproj` (Win32UI, Automation, generators). The root `global.json` selects the Microsoft Testing Platform runner; test options follow a literal `--`, as in `-- --filter "FullyQualifiedName~Html"`.
 Prefer the scripts: they encode the gotchas listed under "Testing & Build Gotchas".
 
+## CI
+
+Pushes to `feat/**` run the portable suite on the ghr pool (`[self-hosted, homelab, darkraise-linux]`), one job per runner at a time, and a newer push to the same branch cancels its older run. Windows (core, Win32UI, editor) and macOS run only from `ci.yml`'s `workflow_dispatch` inputs `windows` and `macos`; `publish.yml` gates master and tags on Linux and macOS. No build or test runs on the dev host: every check is a push. `tools/ci-wait.sh [<sha>]` waits for a pushed commit's run and prints each job's conclusion, runner and labels; each job's Summary step log holds the per-suite results table. The pool is two hosts with different git versions, so a host-dependent failure shows only on the runs that land on it.
+
 ## Git Workflow
 
 **Merge finished work to master before starting a new branch.** Before cutting a branch
@@ -37,7 +41,7 @@ doment keeps one framework worktree inside each doment checkout, at `external/da
 
 ## Standing Rules (owner decisions, not derivable from the code)
 
-- **Commits are local only. The owner pushes.** A hook denies `git push`; prefix `ALLOW_PUSH=1` only when the owner asked for a push in this conversation.
+- **Commits are local only. The owner pushes.** A hook denies `git push`; prefix `ALLOW_PUSH=1` only when the owner asked for a push in this conversation. Exception (programme spec §5.3): a `feat/**` branch may be pushed for CI with `ALLOW_PUSH=1`; `master` and tags stay the owner's.
 - **End of a plan or phase:** commit locally, keep the branch, no merge and no push unless told. Do not ask.
 - **A visual change is looked at before it is reported done:** `tools/capture.sh --mode dark,light "<Page>"`, then open the PNGs. "Fixed" without a capture is not fixed.
 - **Every new control, variant, size or state ships with a demo entry** (`/demo-entry`): `samples/Darkraise.Win32UIDemo/Demos/*Demos.cs`, sections via `ComponentDemos.Section(heading, code, ...)` so each has the code popover.

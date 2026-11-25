@@ -141,30 +141,48 @@ public sealed class AnimCorpusIndexTests : IDisposable
     }
 
     [Fact]
-    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     public void A_root_listed_but_missing_mid_scan_and_a_locked_folder_do_not_fail_the_scan()
     {
         var (mod, data) = Corpus();
         string locked = Path.Combine(mod, "locked");
         Directory.CreateDirectory(locked);
-        var info = new DirectoryInfo(locked);
-        var acl = info.GetAccessControl();
-        var deny = new System.Security.AccessControl.FileSystemAccessRule(
-            System.Security.Principal.WindowsIdentity.GetCurrent().User!,
-            System.Security.AccessControl.FileSystemRights.ListDirectory,
-            System.Security.AccessControl.AccessControlType.Deny
-        );
-        acl.AddAccessRule(deny);
-        info.SetAccessControl(acl);
+        SetListing(locked, allowed: false);
         try
         {
+            Assert.Throws<UnauthorizedAccessException>(() => Directory.GetFileSystemEntries(locked));
             var index = AnimCorpusIndex.Scan([mod, Path.Combine(root, "gone")], data, null, default);
             Assert.NotEmpty(index.Sources);
         }
         finally
         {
-            acl.RemoveAccessRule(deny);
+            SetListing(locked, allowed: true);
+        }
+    }
+
+    // An ACL deny on Windows, mode 000 elsewhere.
+    private static void SetListing(string path, bool allowed)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var info = new DirectoryInfo(path);
+            var acl = info.GetAccessControl();
+            var deny = new System.Security.AccessControl.FileSystemAccessRule(
+                System.Security.Principal.WindowsIdentity.GetCurrent().User!,
+                System.Security.AccessControl.FileSystemRights.ListDirectory,
+                System.Security.AccessControl.AccessControlType.Deny
+            );
+            if (allowed)
+                acl.RemoveAccessRule(deny);
+            else
+                acl.AddAccessRule(deny);
             info.SetAccessControl(acl);
+        }
+        else
+        {
+            File.SetUnixFileMode(
+                path,
+                allowed ? UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute : UnixFileMode.None
+            );
         }
     }
 }

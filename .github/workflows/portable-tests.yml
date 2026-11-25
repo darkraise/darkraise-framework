@@ -1,29 +1,68 @@
 name: Portable tests
 
 # Called by ci.yml and publish.yml: the core, imaging engine included, must build and pass its suite off Windows.
-# Wall-clock gates (Category=Timing) and the LFS corpus tests (Category=Corpus, pointer files on a checkout without
-# LFS) stay out. Windows needs no leg here, because the callers' Windows jobs already run the suite whole.
+# The Linux leg always runs on the ghr pool; pushes to feat/** reach it through ci.yml. The macOS leg runs only when
+# the caller asks for it: ci.yml from its macos dispatch input, publish.yml always, so publishing gates on Linux and
+# macOS. Wall-clock gates (Category=Timing) and the LFS corpus tests (Category=Corpus, pointer files on a checkout
+# without LFS) stay out. No build or test runs on the dev host: CI is where the suite runs.
 on:
   workflow_call:
     inputs:
-      linux-runner:
-        description: runs-on JSON for the Linux leg (tools/select-runner.sh); GitHub-hosted when not given.
-        type: string
-        default: '"ubuntu-latest"'
+      macos:
+        description: Also run the suite on macos-latest.
+        type: boolean
+        default: false
 
 jobs:
-  core:
-    name: core (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            runs-on: ${{ inputs.linux-runner }}
-          - os: macos-latest
-            runs-on: '"macos-latest"'
-    runs-on: ${{ fromJSON(matrix.runs-on) }}
-    # The test step's own bound is 3600 s, as in ci.yml and publish.yml; the rest is the checkout and the build.
+  linux:
+    runs-on: [self-hosted, homelab, darkraise-linux]
+    permissions:
+      contents: read
+      actions: read
+    # The test step's own bound is 3600 s; the rest is the checkout and the build.
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Host check
+        run: tools/ci-host-check.sh --min-free-gb 10
+
+      - name: Tool tests
+        run: python3 -m unittest discover -s tools/tests -v
+
+      - uses: ./.github/actions/setup-dotnet
+
+      - name: Build
+        run: dotnet build tests/Darkraise.Tests/Darkraise.Tests.csproj -c Release -m:2
+
+      # Wall-clock gates (Category=Timing) are calibrated to a dev machine; the corpus tests read LFS.
+      # tools/test.sh is a Windows tool, so this job runs the suite's dll itself.
+      # A relative --results-directory resolves against the dll's directory, not the workspace.
+      - name: Test
+        run: >-
+          dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll
+          --no-ansi --filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus"
+          --minimum-expected-tests 4000 --timeout 3600s --report-trx --results-directory "$GITHUB_WORKSPACE/test-results/core"
+
+      - name: Summary
+        if: always()
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci-summary.py --suite core=test-results/core
+
+      - name: Shut down the build server
+        if: always()
+        run: dotnet build-server shutdown || true
+
+  macos:
+    if: inputs.macos
+    runs-on: macos-latest
+    permissions:
+      contents: read
+      actions: read
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -35,23 +74,21 @@ jobs:
           dotnet-version: 10.0.x
 
       - name: Build
-        run: dotnet build tests/Darkraise.Tests/Darkraise.Tests.csproj -c Release
+        run: dotnet build tests/Darkraise.Tests/Darkraise.Tests.csproj -c Release -m:2
 
-      # Wall-clock gates (Category=Timing) are calibrated to a dev machine (see ci.yml); the corpus tests read LFS.
-      # tools/test.sh is a Windows tool, so this job runs the suite's dll itself.
       - name: Test
         run: >-
           dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll
           --no-ansi --filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus"
-          --minimum-expected-tests 4000 --timeout 3600s --report-trx --results-directory test-results/core
+          --minimum-expected-tests 4000 --timeout 3600s --report-trx --results-directory "$GITHUB_WORKSPACE/test-results/core"
 
-      - name: Upload test results
-        if: failure()
+      - name: Summary
+        if: always()
         continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: portable-test-results-${{ matrix.os }}
-          path: test-results/core
-          if-no-files-found: ignore
-          retention-days: 7
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci-summary.py --suite core=test-results/core
 
+      - name: Shut down the build server
+        if: always()
+        run: dotnet build-server shutdown || true
