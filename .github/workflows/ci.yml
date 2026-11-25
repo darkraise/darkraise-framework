@@ -18,6 +18,11 @@ on:
         type: boolean
         default: false
 
+# Summary steps read their own job's queue time from the Actions API; a called workflow cannot widen this token.
+permissions:
+  contents: read
+  actions: read
+
 # The event name keeps a push from cancelling a dispatched run of the same ref.
 concurrency:
   group: "ci-${{ github.ref }}-${{ github.event_name }}"
@@ -62,6 +67,18 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: bash
         run: tools/test.sh --project editor --no-build -c Release --exclude-trait Category=Timing --trx "$GITHUB_WORKSPACE/test-results/editor"
+
+      - name: Summary
+        if: always()
+        continue-on-error: true
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: >-
+          python tools/ci-summary.py
+          --suite core="$GITHUB_WORKSPACE/test-results/core"
+          --suite win32ui="$GITHUB_WORKSPACE/test-results/win32ui"
+          --suite editor="$GITHUB_WORKSPACE/test-results/editor"
 
       - name: Upload test results
         # Only a failed run needs its results kept, and a full storage quota must not fail the run.

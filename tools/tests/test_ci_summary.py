@@ -94,6 +94,8 @@ class CiSummaryTests(unittest.TestCase):
     def test_bad_arguments_exit_two(self):
         result, _ = self.run_script("--suite", "core")
         self.assertEqual(result.returncode, 2, result.stdout)
+        # Python exits 2 on a missing script as well, so the usage error must be the script's own.
+        self.assertIn("--suite", result.stderr)
 
 
 if __name__ == "__main__":
