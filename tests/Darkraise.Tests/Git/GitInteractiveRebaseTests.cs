@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text.RegularExpressions;
 using Darkraise.Git.Editing;
 using Darkraise.Git.Errors;
 using Darkraise.Git.Execution;
@@ -307,9 +308,7 @@ public sealed class GitInteractiveRebaseTests : IDisposable
         Assert.False(result.Success);
         var text = Assert.Single(captured);
         var items = RebaseTodo.Parse(text);
-        var commandLines = string.Concat(
-            text.Split('\n').Where(line => line.Length > 0 && char.IsAsciiLetter(line[0])).Select(line => line + "\n")
-        );
+        var commandLines = CommandLines(text);
         Assert.Equal(commandLines, RebaseTodo.Format(items));
         Assert.Equal(items, RebaseTodo.Parse(RebaseTodo.Format(items)));
         Assert.Equal(
@@ -325,6 +324,35 @@ public sealed class GitInteractiveRebaseTests : IDisposable
             items.Select(item => item.Action).Distinct().Order()
         );
         Assert.Contains(new RebaseTodoItem(RebaseAction.UpdateRef, null, null, "refs/heads/stack"), items);
+    }
+
+    // git's command lines in the form Format writes. git 2.47 writes "pick <sha> <subject>" and git 2.53
+    // "pick <sha> # <subject>"; Format always writes the second, which every git reads.
+    private const string BareSubject = @"^((?:pick|reword|edit|squash|drop|fixup(?: -[Cc])?) [0-9a-f]+ )(?!#)";
+
+    private static string CommandLines(string todo) =>
+        string.Concat(
+            todo.Split('\n')
+                .Where(line => line.Length > 0 && char.IsAsciiLetter(line[0]))
+                .Select(line => Regex.Replace(line, BareSubject, "$1# ") + "\n")
+        );
+
+    // The same list as git 2.47 and git 2.53 write it: only the later one puts "# " before a pick's subject. A literal
+    // list exercises both forms whichever git the machine has.
+    [Theory]
+    [InlineData("")]
+    [InlineData("# ")]
+    public void A_list_in_either_git_form_round_trips(string beforeSubject)
+    {
+        var text =
+            $"label onto\n\n# Branch side\nreset onto\npick b173e8f {beforeSubject}side work\nexec true\nlabel side\n\n"
+            + $"reset onto\npick 6c2f1d0 {beforeSubject}commit a\nupdate-ref refs/heads/stack\n"
+            + "merge -C 9e1b7aa side # Merge branch 'side'\n\n# Rebase 0a1b2c3..9e1b7aa onto 0a1b2c3\n";
+        var items = RebaseTodo.Parse(text);
+        var commandLines = CommandLines(text);
+
+        Assert.Equal(commandLines, RebaseTodo.Format(items));
+        Assert.Equal(items, RebaseTodo.Parse(RebaseTodo.Format(items)));
     }
 
     [Fact]

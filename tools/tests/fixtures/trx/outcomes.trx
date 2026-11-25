@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="00000000-0000-0000-0000-000000000003" name="outcomes" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-11-25T12:00:00.0000000+00:00" queuing="2026-11-25T12:00:00.0000000+00:00" start="2026-11-25T12:00:00.0000000+00:00" finish="2026-11-25T12:00:01.0000000+00:00" />
+  <Results>
+    <UnitTestResult executionId="e1" testId="o1" testName="Times_out" duration="00:00:00.5000000" outcome="Timeout" />
+    <UnitTestResult executionId="e2" testId="o2" testName="Is_aborted" duration="00:00:00.1000000" outcome="Aborted" />
+    <UnitTestResult executionId="e3" testId="o3" testName="Is_inconclusive" duration="00:00:00.0000000" outcome="Inconclusive" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Times_out" storage="fixture.dll" id="o1"><Execution id="e1" /><TestMethod codeBase="fixture.dll" className="Darkraise.Fixture.OutcomeTests" name="Times_out" /></UnitTest>
+    <UnitTest name="Is_aborted" storage="fixture.dll" id="o2"><Execution id="e2" /><TestMethod codeBase="fixture.dll" className="Darkraise.Fixture.OutcomeTests" name="Is_aborted" /></UnitTest>
+    <UnitTest name="Is_inconclusive" storage="fixture.dll" id="o3"><Execution id="e3" /><TestMethod codeBase="fixture.dll" className="Darkraise.Fixture.OutcomeTests" name="Is_inconclusive" /></UnitTest>
+  </TestDefinitions>
+</TestRun>

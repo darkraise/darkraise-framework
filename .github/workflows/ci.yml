@@ -1,38 +1,36 @@
 name: CI
 
-# Pushes to master and v* tags are built, tested and published by publish.yml instead,
-# so this workflow only guards feature branches and pull requests.
+# Pushes to feat/** run the portable suite on the ghr pool. Windows and macOS run only from the
+# workflow_dispatch inputs. Pushes to master and v* tags are built, tested and published by
+# publish.yml instead, which gates on Linux and macOS. No build or test runs on the dev host.
 on:
   push:
     branches:
       - "feat/**"
-  pull_request:
-    branches:
-      - master
+  workflow_dispatch:
+    inputs:
+      windows:
+        description: Also run the Windows suite on windows-latest.
+        type: boolean
+        default: false
+      macos:
+        description: Also run the portable suite on macos-latest.
+        type: boolean
+        default: false
+
+# Summary steps read their own job's queue time from the Actions API; a called workflow cannot widen this token.
+permissions:
+  contents: read
+  actions: read
+
+# The event name keeps a push from cancelling a dispatched run of the same ref.
+concurrency:
+  group: "ci-${{ github.ref }}-${{ github.event_name }}"
+  cancel-in-progress: true
 
 jobs:
-  runner:
-    # Where the Linux portable leg runs: the homelab pool when it can take it, ubuntu-latest when the pool is offline,
-    # no pool runner picks up a probe, or the host reports itself unfit (tools/select-runner.sh).
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      actions: write
-      contents: read
-    outputs:
-      labels: ${{ steps.select.outputs.labels }}
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Select the runner
-        id: select
-        env:
-          GH_TOKEN: ${{ github.token }}
-          # A pull request's merge ref cannot be dispatched on; its head branch can.
-          PROBE_REF: ${{ github.head_ref || github.ref_name }}
-        run: tools/select-runner.sh "$PROBE_REF"
-
-  build-test:
+  windows:
+    if: github.event_name == 'workflow_dispatch' && inputs.windows
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -70,6 +68,18 @@ jobs:
         shell: bash
         run: tools/test.sh --project editor --no-build -c Release --exclude-trait Category=Timing --trx "$GITHUB_WORKSPACE/test-results/editor"
 
+      - name: Summary
+        if: always()
+        continue-on-error: true
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: >-
+          python tools/ci-summary.py
+          --suite core="$GITHUB_WORKSPACE/test-results/core"
+          --suite win32ui="$GITHUB_WORKSPACE/test-results/win32ui"
+          --suite editor="$GITHUB_WORKSPACE/test-results/editor"
+
       - name: Upload test results
         # Only a failed run needs its results kept, and a full storage quota must not fail the run.
         if: failure()
@@ -82,14 +92,6 @@ jobs:
           retention-days: 7
 
   portable:
-    needs: runner
-    # A selector that failed outright still leaves the portable legs to run, on GitHub-hosted. The homelab is chosen
-    # here, not by the selector alone: a pull request from a fork runs its own copy of the script, so only a push or a
-    # same-repository pull request whose selector printed exactly the pool's labels may run there.
-    if: ${{ !cancelled() }}
     uses: ./.github/workflows/portable-tests.yml
     with:
-      linux-runner: >-
-        ${{ (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
-        && needs.runner.outputs.labels == '["self-hosted","homelab","darkraise-linux"]'
-        && needs.runner.outputs.labels || '"ubuntu-latest"' }}
+      macos: ${{ github.event_name == 'workflow_dispatch' && inputs.macos }}

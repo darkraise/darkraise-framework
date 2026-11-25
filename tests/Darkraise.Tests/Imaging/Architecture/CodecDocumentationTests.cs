@@ -140,7 +140,9 @@ public sealed class CodecDocumentationTests
         return TypeName(type);
     }
 
-    private static string ThisFile([CallerFilePath] string path = "") => path;
+    // Not [CallerFilePath]: a CI build (ContinuousIntegrationBuild) maps source paths to "/_/".
+    private static string ThisFile() =>
+        Path.Combine(RepositoryRoot(), "tests", "Darkraise.Tests", "Imaging", "Architecture", "CodecDocumentationTests.cs");
 
     private static string RepositoryRoot()
     {
