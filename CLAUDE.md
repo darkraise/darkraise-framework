@@ -33,6 +33,7 @@ fixed comes back.
 `../darkraise-framework-*` worktrees. The primary checkout (`../darkraise-framework`) stays on
 `master` and is only where branches are merged into `master`: never switch it to another
 branch or cut a branch there, because that changes what the other projects see.
+doment keeps one framework worktree inside each doment checkout, at `external/darkraise-framework`, managed by doment's `tools/framework.sh`.
 
 ## Standing Rules (owner decisions, not derivable from the code)
 
