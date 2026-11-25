@@ -38,6 +38,7 @@ jobs:
       macos: true
     permissions:
       contents: read
+      actions: read
 
   publish:
     needs: portable

@@ -16,6 +16,9 @@ on:
 jobs:
   linux:
     runs-on: [self-hosted, homelab, darkraise-linux]
+    permissions:
+      contents: read
+      actions: read
     # The test step's own bound is 3600 s; the rest is the checkout and the build.
     timeout-minutes: 90
     steps:
@@ -42,6 +45,13 @@ jobs:
           --no-ansi --filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus"
           --minimum-expected-tests 4000 --timeout 3600s --report-trx --results-directory test-results/core
 
+      - name: Summary
+        if: always()
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci-summary.py --suite core=test-results/core
+
       - name: Shut down the build server
         if: always()
         run: dotnet build-server shutdown || true
@@ -49,6 +59,9 @@ jobs:
   macos:
     if: inputs.macos
     runs-on: macos-latest
+    permissions:
+      contents: read
+      actions: read
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -67,6 +80,13 @@ jobs:
           dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll
           --no-ansi --filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus"
           --minimum-expected-tests 4000 --timeout 3600s --report-trx --results-directory test-results/core
+
+      - name: Summary
+        if: always()
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci-summary.py --suite core=test-results/core
 
       - name: Shut down the build server
         if: always()
