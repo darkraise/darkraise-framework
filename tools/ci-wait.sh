@@ -4,9 +4,10 @@
 #
 #   tools/ci-wait.sh [--until-started] [<sha>]     (default sha: HEAD)
 #
-# Exit: 0 every job succeeded or was skipped and none was hosted; 1 a job concluded otherwise; 3 a push run has a
-# hosted job (any job not skipped whose labels lack self-hosted, a job refused for billing included); 2 bad usage or
-# no run appeared. With --until-started it returns 0 as soon as a job of the run is in progress.
+# Exit: 0 every job succeeded or was skipped and none was hosted; 1 a job concluded otherwise, or the run has no jobs;
+# 3 a push run has a hosted job (any job not skipped whose labels lack self-hosted, a job refused for billing
+# included); 2 bad usage, no run appeared, or a job still had no conclusion 600 s after the watch ended. With
+# --until-started it returns 0 as soon as a job of the run is in progress.
 set -euo pipefail
 
 until_started=
@@ -37,6 +38,16 @@ if [ -n "$until_started" ]; then
 fi
 
 gh run watch "$run" --interval 30 > /dev/null 2>&1 || true
+# The watch returns on a transient error too, and a run can read completed while a job's conclusion is still null.
+settled=
+for _ in $(seq 60); do
+    pending=$(gh api "repos/$repo/actions/runs/$run/jobs?per_page=100" \
+        --jq '[.jobs[] | select(.status != "completed" or .conclusion == null)] | length' || echo unknown)
+    status=$(gh api "repos/$repo/actions/runs/$run" --jq .status || echo unknown)
+    if [ "$status" = completed ] && [ "$pending" = 0 ]; then settled=1; break; fi
+    sleep 10
+done
+[ -n "$settled" ] || { echo "run $url has jobs without a conclusion after 600 s" >&2; exit 2; }
 event=$(gh api "repos/$repo/actions/runs/$run" --jq .event)
 gh api "repos/$repo/actions/runs/$run/jobs?per_page=100" \
     --jq '.jobs[] | "\(.name) | \(.conclusion) | \(.runner_name // "-") | \(.labels | join(","))"'
@@ -47,4 +58,6 @@ hosted=$(gh api "repos/$repo/actions/runs/$run/jobs?per_page=100" \
 failed=$(gh api "repos/$repo/actions/runs/$run/jobs?per_page=100" \
     --jq '[.jobs[] | select(.conclusion != "success" and .conclusion != "skipped")] | length')
 if [ "$event" = push ] && [ "$hosted" -gt 0 ]; then exit 3; fi
+jobs=$(gh api "repos/$repo/actions/runs/$run/jobs?per_page=100" --jq '.jobs | length')
+[ "$jobs" -gt 0 ] || { echo "run $url has no jobs" >&2; exit 1; }
 [ "$failed" -eq 0 ] || exit 1
