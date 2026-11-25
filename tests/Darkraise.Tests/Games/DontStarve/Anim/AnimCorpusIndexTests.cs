@@ -141,7 +141,6 @@ public sealed class AnimCorpusIndexTests : IDisposable
     }
 
     [Fact]
-    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     public void A_root_listed_but_missing_mid_scan_and_a_locked_folder_do_not_fail_the_scan()
     {
         var (mod, data) = Corpus();
