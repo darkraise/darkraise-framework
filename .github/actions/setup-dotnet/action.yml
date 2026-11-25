@@ -1,0 +1,24 @@
+name: Setup .NET SDK
+description: >-
+  Installs the .NET 10 SDK line into the runner's DOTNET_INSTALL_DIR when it exists and is writable, and into the
+  job's temp directory otherwise: the ghr pool's shared tool cache is read-only to jobs.
+runs:
+  using: composite
+  steps:
+    - name: Choose the install directory
+      id: dir
+      shell: bash
+      run: |
+        if [ -n "${DOTNET_INSTALL_DIR:-}" ] && [ -d "$DOTNET_INSTALL_DIR" ] && [ -w "$DOTNET_INSTALL_DIR" ]; then
+          dir=$DOTNET_INSTALL_DIR
+        else
+          dir=$RUNNER_TEMP/dotnet
+        fi
+        echo "dotnet install dir: $dir"
+        echo "path=$dir" >> "$GITHUB_OUTPUT"
+
+    - uses: actions/setup-dotnet@v4
+      env:
+        DOTNET_INSTALL_DIR: ${{ steps.dir.outputs.path }}
+      with:
+        dotnet-version: 10.0.x
