@@ -279,13 +279,16 @@ public sealed class RestClientBodyTimeoutTests
     {
         await using var server = new LocalServer(stallBody: true, "delayed-headers");
         using var client = new RestClient(new RestClientOptions { Timeout = TimeSpan.FromSeconds(10) });
-        var elapsed = Stopwatch.StartNew();
-        var read = ReadResponseAsync(client, client.Get(server.Url).WithTimeout(TimeSpan.FromSeconds(2)).Build(), operation);
+        var deadline = TimeSpan.FromSeconds(4);
+        var read = ReadResponseAsync(client, client.Get(server.Url).WithTimeout(deadline).Build(), operation);
         try
         {
-            Assert.IsAssignableFrom<OperationCanceledException>(await read.WaitAsync(TimeSpan.FromSeconds(4)));
+            Assert.IsAssignableFrom<OperationCanceledException>(await read.WaitAsync(TimeSpan.FromSeconds(8)));
             Assert.True(server.HeadersSent.Task.IsCompletedSuccessfully);
-            Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(2.7), $"The deadline restarted after headers: {elapsed.Elapsed}.");
+            // A deadline restarted when headers arrive cannot end sooner than one whole deadline after the server sent
+            // them; one that includes the header wait ends a second after, so scheduling delays get the header delay.
+            var afterHeaders = Stopwatch.GetElapsedTime(server.HeadersSentAt);
+            Assert.True(afterHeaders < deadline, $"The deadline restarted after headers: cancelled {afterHeaders} after them.");
         }
         finally
         {
@@ -537,6 +540,8 @@ public sealed class RestClientBodyTimeoutTests
         public int RequestCount { get; private set; }
         public TaskCompletionSource HeadersSent { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        public long HeadersSentAt { get; private set; }
+
         private async Task ServeAsync(bool stallBody, string scenario)
         {
             try
@@ -555,7 +560,7 @@ public sealed class RestClientBodyTimeoutTests
                         continue;
                     }
                     if (scenario == "delayed-headers")
-                        await Task.Delay(TimeSpan.FromSeconds(1.2), _stop.Token);
+                        await Task.Delay(TimeSpan.FromSeconds(3), _stop.Token);
                     var response = scenario switch
                     {
                         "buffered-timeout-retry" when index == 0 =>
@@ -568,6 +573,8 @@ public sealed class RestClientBodyTimeoutTests
                         "trickle" => "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n",
                         _ => "HTTP/1.1 200 OK\r\nContent-Length: 8\r\nConnection: close\r\n\r\ncomplete",
                     };
+                    // Before the write, so the client cannot have the headers earlier than this instant.
+                    HeadersSentAt = Stopwatch.GetTimestamp();
                     await stream.WriteAsync(Encoding.ASCII.GetBytes(response), _stop.Token);
                     await stream.FlushAsync(_stop.Token);
                     if (scenario == "chunked")
