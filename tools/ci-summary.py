@@ -18,6 +18,8 @@ import xml.etree.ElementTree as ET
 
 NS = {"t": "http://microsoft.com/schemas/VisualStudio/TeamTest/2010"}
 MAX_FAILED = 50
+# A test the run gave up on is a failure, not a skip; anything else that is not Passed counts as skipped.
+FAILED = ("Failed", "Error", "Timeout", "Aborted")
 MAX_SLOWEST = 10
 
 
@@ -46,9 +48,13 @@ def read_suite(directory):
     files = sorted(glob.glob(os.path.join(directory, "**", "*.trx"), recursive=True)) if os.path.isdir(directory) else []
     if not files:
         return None
-    suite = {"total": 0, "passed": 0, "failed": 0, "skipped": 0, "seconds": 0.0, "failures": [], "timings": []}
+    suite = {"total": 0, "passed": 0, "failed": 0, "skipped": 0, "seconds": 0.0, "failures": [], "timings": [], "unreadable": []}
     for path in files:
-        root = ET.parse(path).getroot()
+        try:
+            root = ET.parse(path).getroot()
+        except ET.ParseError as error:
+            suite["unreadable"].append(f"{os.path.basename(path)}: {error}")
+            continue
         times = root.find("t:Times", NS)
         if times is not None:
             start, finish = parse_time(times.get("start")), parse_time(times.get("finish"))
@@ -65,11 +71,11 @@ def read_suite(directory):
             suite["total"] += 1
             if outcome == "Passed":
                 suite["passed"] += 1
-            elif outcome in ("Failed", "Error"):
+            elif outcome in FAILED:
                 suite["failed"] += 1
                 message = result.findtext("t:Output/t:ErrorInfo/t:Message", default="", namespaces=NS)
                 first = message.strip().splitlines()[0].strip() if message.strip() else ""
-                suite["failures"].append((name, first))
+                suite["failures"].append((name, first if outcome in ("Failed", "Error") else f"{outcome}: {first}".rstrip(": ")))
             else:
                 suite["skipped"] += 1
             suite["timings"].append((name, parse_duration(result.get("duration"))))
@@ -114,6 +120,9 @@ def render(suites):
     for name, suite in suites:
         if suite is None:
             continue
+        if suite["unreadable"]:
+            lines += ["", f"#### {name}: unreadable", ""]
+            lines += [f"- {entry}" for entry in suite["unreadable"]]
         if suite["failures"]:
             lines += ["", f"#### {name}: failed", ""]
             lines += [f"- `{test}`: {message}".rstrip() for test, message in suite["failures"][:MAX_FAILED]]
