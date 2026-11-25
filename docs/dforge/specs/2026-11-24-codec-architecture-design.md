@@ -158,7 +158,7 @@ exceeds it before asking any codec. `maxBufferedBytes` only bounds the copy a no
   also overrides `bool SniffWithHint(ReadOnlySpan<byte> header, string extension)` (default false; `extension` lower
   case with its dot), which the registry asks only after every codec's `Sniff` has missed.
 - `ImageInfo Identify(IByteSource, DecodeLimits, CancellationToken)` — format id, width, height, native
-  `PixelFormat`, `BitsPerSample` (the source depth), frame count (null when only a full scan could tell),
+  `PixelFormat`, `BitsPerSample` (the source depth, for a palette image the index depth), frame count (null when only a full scan could tell),
   orientation, ICC profile, and the raw EXIF, XMP and IPTC blocks; it allocates nothing proportional to the pixel count.
 - `ImageInfo Decode(IByteSource, DecodeRequest, IPixelSink, CancellationToken)` — the sink path; it returns the same
   `ImageInfo` `Identify` would (EXIF, XMP, frame count when known), so a caller never parses a file twice.
