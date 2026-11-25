@@ -88,8 +88,3 @@ jobs:
     # same-repository pull request whose selector printed exactly the pool's labels may run there.
     if: ${{ !cancelled() }}
     uses: ./.github/workflows/portable-tests.yml
-    with:
-      linux-runner: >-
-        ${{ (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
-        && needs.runner.outputs.labels == '["self-hosted","homelab","darkraise-linux"]'
-        && needs.runner.outputs.labels || '"ubuntu-latest"' }}
