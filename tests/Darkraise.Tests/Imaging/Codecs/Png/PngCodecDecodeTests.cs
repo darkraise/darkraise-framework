@@ -272,4 +272,134 @@ public sealed class PngCodecDecodeTests
         byte[] file = PngFixture.Encode(W, H, depth, colorType, interlaced, samples, palette: palette, transparency: transparency);
         return (file, samples, palette, transparency);
     }
+
+    [Theory]
+    [InlineData(70_000, 70_000, typeof(ImageLimitExceededException))]
+    [InlineData(4_000, 4_000, typeof(MalformedFileException))]
+    public void A_refused_size_reads_no_image_data(int width, int height, Type refusal)
+    {
+        byte[] file = PngFixture.File(PngFixture.Ihdr(width, height, 8, 6), PngFixture.Chunk("IDAT", new byte[1_000]), PngFixture.Iend());
+        var source = new RecordingSource(file);
+
+        Assert.Throws(refusal, () => Codec.Decode(source, new DecodeRequest(), new MemoryPixelSink(), CancellationToken.None));
+
+        var payloads = IdatPayloads(file);
+        Assert.DoesNotContain(
+            source.Reads,
+            read => payloads.Any(payload => read.Offset < payload.Offset + payload.Length && payload.Offset < read.Offset + read.Length)
+        );
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_bad_IDAT_CRC_is_refused_before_the_sink_begins(bool emptyChunk)
+    {
+        byte[] valid = PngFixture.Encode(W, H, 8, 6, false, PngFixture.Samples(W, H, 8, 6));
+        var (idatOffset, idatLength) = IdatPayloads(valid)[0];
+        byte[] file;
+        if (emptyChunk)
+        {
+            int chunkStart = (int)idatOffset - 8;
+            file = [.. valid.AsSpan(0, chunkStart), .. PngFixture.ChunkWithBadCrc("IDAT", []), .. valid.AsSpan(chunkStart)];
+        }
+        else
+        {
+            file = (byte[])valid.Clone();
+            file[idatOffset + idatLength] ^= 0x01;
+        }
+        var sink = new MemoryPixelSink();
+
+        var refused = Assert.Throws<MalformedFileException>(() =>
+            Codec.Decode(ByteSource.FromMemory(file), new DecodeRequest(), sink, CancellationToken.None)
+        );
+
+        Assert.Equal("The PNG IDAT chunk fails its CRC check.", refused.Message);
+        Assert.Null(sink.Header);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(64)]
+    public void Cancelling_during_the_CRC_pass_stops_before_the_sink(int segments)
+    {
+        const int DataBytes = 4 * 1024 * 1024;
+        var data = new byte[DataBytes];
+        new Random(5).NextBytes(data);
+        int segment = DataBytes / segments;
+        byte[] file = PngFixture.File(
+            [
+                PngFixture.Ihdr(1024, 1024, 8, 6),
+                .. Enumerable.Range(0, segments).Select(i => PngFixture.Chunk("IDAT", data[(i * segment)..((i + 1) * segment)])),
+                PngFixture.Iend(),
+            ]
+        );
+        using var cts = new CancellationTokenSource();
+        var source = new CancelPastPayload(file, IdatPayloads(file), 2 * 1024 * 1024, cts);
+        var sink = new MemoryPixelSink();
+
+        Assert.ThrowsAny<OperationCanceledException>(() => Codec.Decode(source, new DecodeRequest(), sink, cts.Token));
+
+        Assert.Null(sink.Header);
+        Assert.True(source.FurthestPayloadByte <= (3 * 1024 * 1024) + 65_536, $"read {source.FurthestPayloadByte} bytes of image data");
+    }
+
+    // The IDAT payloads of a well-formed file, as (offset, length) ranges.
+    private static List<(long Offset, int Length)> IdatPayloads(byte[] file)
+    {
+        var payloads = new List<(long Offset, int Length)>();
+        for (int pos = 8; pos + 12 <= file.Length; )
+        {
+            int length = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(file.AsSpan(pos));
+            if (file.AsSpan(pos + 4, 4).SequenceEqual("IDAT"u8))
+                payloads.Add((pos + 8, length));
+            pos += 12 + length;
+        }
+        return payloads;
+    }
+
+    private sealed class RecordingSource(byte[] file) : IByteSource
+    {
+        private readonly IByteSource _inner = ByteSource.FromMemory(file);
+
+        public List<(long Offset, int Length)> Reads { get; } = [];
+
+        public long Length => _inner.Length;
+
+        public int ReadAt(long offset, Span<byte> destination)
+        {
+            Reads.Add((offset, destination.Length));
+            return _inner.ReadAt(offset, destination);
+        }
+
+        public void Dispose() => _inner.Dispose();
+    }
+
+    // Cancels once a read reaches past the given count of image-data bytes, counted across IDAT segments.
+    private sealed class CancelPastPayload(byte[] file, List<(long Offset, int Length)> payloads, long cancelPast, CancellationTokenSource cts)
+        : IByteSource
+    {
+        private readonly IByteSource _inner = ByteSource.FromMemory(file);
+
+        public long FurthestPayloadByte { get; private set; }
+
+        public long Length => _inner.Length;
+
+        public int ReadAt(long offset, Span<byte> destination)
+        {
+            long before = 0;
+            foreach (var (start, length) in payloads)
+            {
+                long end = Math.Min(offset + destination.Length, start + length);
+                if (offset < start + length && start < offset + destination.Length)
+                    FurthestPayloadByte = Math.Max(FurthestPayloadByte, before + (end - start));
+                before += length;
+            }
+            if (FurthestPayloadByte > cancelPast)
+                cts.Cancel();
+            return _inner.ReadAt(offset, destination);
+        }
+
+        public void Dispose() => _inner.Dispose();
+    }
 }
