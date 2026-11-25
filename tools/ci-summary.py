@@ -44,6 +44,17 @@ def parse_time(text):
     return base + datetime.timedelta(seconds=fraction)
 
 
+# testName carries a Theory's data row, which TestMethod@name drops; it may or may not be qualified by the class.
+def result_name(method, test_name):
+    if method is None:
+        return test_name
+    class_name, method_name = method
+    if test_name:
+        qualified = not class_name or test_name.startswith(class_name + ".")
+        return test_name if qualified else f"{class_name}.{test_name}"
+    return f"{class_name}.{method_name}"
+
+
 def read_suite(directory):
     files = sorted(glob.glob(os.path.join(directory, "**", "*.trx"), recursive=True)) if os.path.isdir(directory) else []
     if not files:
@@ -60,13 +71,13 @@ def read_suite(directory):
             start, finish = parse_time(times.get("start")), parse_time(times.get("finish"))
             if start and finish:
                 suite["seconds"] += max(0.0, (finish - start).total_seconds())
-        names = {}
+        methods = {}
         for unit in root.findall("t:TestDefinitions/t:UnitTest", NS):
             method = unit.find("t:TestMethod", NS)
             if method is not None:
-                names[unit.get("id")] = f"{method.get('className')}.{method.get('name')}"
+                methods[unit.get("id")] = (method.get("className") or "", method.get("name") or "")
         for result in root.findall("t:Results/t:UnitTestResult", NS):
-            name = names.get(result.get("testId"), result.get("testName"))
+            name = result_name(methods.get(result.get("testId")), result.get("testName"))
             outcome = result.get("outcome")
             suite["total"] += 1
             if outcome == "Passed":
