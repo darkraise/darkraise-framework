@@ -147,24 +147,41 @@ public sealed class AnimCorpusIndexTests : IDisposable
         var (mod, data) = Corpus();
         string locked = Path.Combine(mod, "locked");
         Directory.CreateDirectory(locked);
-        var info = new DirectoryInfo(locked);
-        var acl = info.GetAccessControl();
-        var deny = new System.Security.AccessControl.FileSystemAccessRule(
-            System.Security.Principal.WindowsIdentity.GetCurrent().User!,
-            System.Security.AccessControl.FileSystemRights.ListDirectory,
-            System.Security.AccessControl.AccessControlType.Deny
-        );
-        acl.AddAccessRule(deny);
-        info.SetAccessControl(acl);
+        var unlock = DenyListing(locked);
         try
         {
+            Assert.Throws<UnauthorizedAccessException>(() => Directory.GetFileSystemEntries(locked));
             var index = AnimCorpusIndex.Scan([mod, Path.Combine(root, "gone")], data, null, default);
             Assert.NotEmpty(index.Sources);
         }
         finally
         {
-            acl.RemoveAccessRule(deny);
-            info.SetAccessControl(acl);
+            unlock();
         }
+    }
+
+    // An ACL deny on Windows, mode 000 elsewhere; the returned action restores the right to list.
+    private static Action DenyListing(string path)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var info = new DirectoryInfo(path);
+            var acl = info.GetAccessControl();
+            var deny = new System.Security.AccessControl.FileSystemAccessRule(
+                System.Security.Principal.WindowsIdentity.GetCurrent().User!,
+                System.Security.AccessControl.FileSystemRights.ListDirectory,
+                System.Security.AccessControl.AccessControlType.Deny
+            );
+            acl.AddAccessRule(deny);
+            info.SetAccessControl(acl);
+            return () =>
+            {
+                acl.RemoveAccessRule(deny);
+                info.SetAccessControl(acl);
+            };
+        }
+        var mode = File.GetUnixFileMode(path);
+        File.SetUnixFileMode(path, UnixFileMode.None);
+        return () => File.SetUnixFileMode(path, mode);
     }
 }
