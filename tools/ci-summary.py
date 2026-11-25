@@ -52,7 +52,7 @@ def read_suite(directory):
     for path in files:
         try:
             root = ET.parse(path).getroot()
-        except ET.ParseError as error:
+        except (ET.ParseError, OSError) as error:
             suite["unreadable"].append(f"{os.path.basename(path)}: {error}")
             continue
         times = root.find("t:Times", NS)
@@ -75,7 +75,7 @@ def read_suite(directory):
                 suite["failed"] += 1
                 message = result.findtext("t:Output/t:ErrorInfo/t:Message", default="", namespaces=NS)
                 first = message.strip().splitlines()[0].strip() if message.strip() else ""
-                suite["failures"].append((name, first if outcome in ("Failed", "Error") else f"{outcome}: {first}".rstrip(": ")))
+                suite["failures"].append((name, first if outcome in ("Failed", "Error") else (f"{outcome}: {first}" if first else outcome)))
             else:
                 suite["skipped"] += 1
             suite["timings"].append((name, parse_duration(result.get("duration"))))
@@ -112,6 +112,8 @@ def render(suites):
     for name, suite in suites:
         if suite is None:
             lines.append(f"| {name} | no results | | | | |")
+        elif suite["total"] == 0 and suite["unreadable"]:
+            lines.append(f"| {name} | unreadable | | | | |")
         else:
             lines.append(
                 f"| {name} | {suite['total']} | {suite['passed']} | {suite['failed']} | {suite['skipped']} "
