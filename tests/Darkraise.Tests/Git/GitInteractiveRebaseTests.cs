@@ -327,6 +327,26 @@ public sealed class GitInteractiveRebaseTests : IDisposable
         Assert.Contains(new RebaseTodoItem(RebaseAction.UpdateRef, null, null, "refs/heads/stack"), items);
     }
 
+    // The same list as git 2.47 and git 2.53 write it: only the later one puts "# " before a pick's subject. A literal
+    // list exercises both forms whichever git the machine has.
+    [Theory]
+    [InlineData("")]
+    [InlineData("# ")]
+    public void A_list_in_either_git_form_round_trips(string beforeSubject)
+    {
+        var text =
+            $"label onto\n\n# Branch side\nreset onto\npick b173e8f {beforeSubject}side work\nexec true\nlabel side\n\n"
+            + $"reset onto\npick 6c2f1d0 {beforeSubject}commit a\nupdate-ref refs/heads/stack\n"
+            + "merge -C 9e1b7aa side # Merge branch 'side'\n\n# Rebase 0a1b2c3..9e1b7aa onto 0a1b2c3\n";
+        var items = RebaseTodo.Parse(text);
+        var commandLines = string.Concat(
+            text.Split('\n').Where(line => line.Length > 0 && char.IsAsciiLetter(line[0])).Select(line => line + "\n")
+        );
+
+        Assert.Equal(commandLines, RebaseTodo.Format(items));
+        Assert.Equal(items, RebaseTodo.Parse(RebaseTodo.Format(items)));
+    }
+
     [Fact]
     public async Task Without_an_editor_bridge_the_rebase_is_refused()
     {
