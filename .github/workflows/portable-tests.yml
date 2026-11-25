@@ -1,8 +1,10 @@
 name: Portable tests
 
 # Called by ci.yml and publish.yml: the core, imaging engine included, must build and pass its suite off Windows.
-# The Linux leg always runs on the ghr pool; the macOS leg runs only when the caller asks for it. Wall-clock gates
-# (Category=Timing) and the LFS corpus tests (Category=Corpus, pointer files on a checkout without LFS) stay out.
+# The Linux leg always runs on the ghr pool; pushes to feat/** reach it through ci.yml. The macOS leg runs only when
+# the caller asks for it: ci.yml from its macos dispatch input, publish.yml always, so publishing gates on Linux and
+# macOS. Wall-clock gates (Category=Timing) and the LFS corpus tests (Category=Corpus, pointer files on a checkout
+# without LFS) stay out.
 on:
   workflow_call:
     inputs:
