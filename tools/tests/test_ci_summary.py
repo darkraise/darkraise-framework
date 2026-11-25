@@ -106,6 +106,7 @@ class CiSummaryTests(unittest.TestCase):
         result, text = self.run_script("--suite", "core=" + self.suite_dir("core", "passing.trx"), "--suite", "editor=" + broken)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("| core | 4 | 3 | 0 | 1 | 4 s |", text.splitlines())
+        self.assertIn("| editor | unreadable | | | | |", text.splitlines())
         self.assertIn("#### editor: unreadable", text.splitlines())
 
     def test_bad_arguments_exit_two(self):
