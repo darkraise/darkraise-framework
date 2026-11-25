@@ -20,7 +20,10 @@ public sealed record ImageInfo
     /// <summary>The format the codec decodes to without conversion.</summary>
     public required PixelFormat PixelFormat { get; init; }
 
-    /// <summary>The bit depth of one sample in the source, which may be narrower than <see cref="PixelFormat"/>'s.</summary>
+    /// <summary>
+    /// The bit depth of one sample in the source, for a palette image the index depth; it may differ from
+    /// <see cref="PixelFormat"/>'s.
+    /// </summary>
     public required int BitsPerSample { get; init; }
 
     /// <summary>The number of frames, or null when only a full scan could tell.</summary>
