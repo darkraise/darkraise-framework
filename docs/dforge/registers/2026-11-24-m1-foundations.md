@@ -6,7 +6,7 @@
 | # | Item | Assigned | Acceptance | State | Note |
 |---|---|---|---|---|---|
 | 1 | Architecture: module layout, pixel buffer, codec registry | docs/dforge/specs/2026-11-24-codec-architecture-design.md | R1, R13 | doing | - |
-| 2 | CI on ghr for feature branches | CI on ghr for feature branches | R8 | open | - |
+| 2 | CI on ghr for feature branches | docs/dforge/specs/2026-11-25-ci-on-ghr-design.md | R8 | doing | - |
 | 3 | Conformance corpora and reference outputs | Conformance corpora and reference outputs | R9 | open | - |
 | 4 | Portable benchmark harness | Portable benchmark harness | R10 | open | - |
 | 5 | Fuzz harness | Fuzz harness | R11 | open | - |
