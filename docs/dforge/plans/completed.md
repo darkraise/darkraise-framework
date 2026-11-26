@@ -40,3 +40,4 @@
 - 2026-10-23 `docs/dforge/plans/2026-10-22-autotext-input-hold.md` — merged into `master` at 0b0626f7
 - 2026-11-25 `docs/dforge/plans/2026-11-24-codec-architecture.md` — merged into `master` at 37480951
 - 2026-11-25 `docs/dforge/plans/2026-11-25-ci-on-ghr.md` — merged into `master` at 2e025110
+- 2026-11-27 `docs/dforge/plans/2026-11-25-register-sweep-1.md` — merged into `master` at 69a6e3f9
