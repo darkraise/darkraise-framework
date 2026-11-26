@@ -170,4 +170,43 @@ public sealed class ByteSourceTests : IDisposable
             base.Dispose(disposing);
         }
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(10)]
+    public void A_read_at_or_past_the_end_does_not_seek(int pastTheEnd)
+    {
+        using var stream = new EndGuardStream([1, 2, 3, 4, 5]);
+        using var source = ByteSource.FromStream(stream, 1);
+
+        Assert.Equal(0, source.ReadAt(source.Length + pastTheEnd, new byte[4]));
+    }
+
+    // Throws on any Seek or Position set at or past its length.
+    private sealed class EndGuardStream(byte[] bytes) : MemoryStream(bytes)
+    {
+        public override long Position
+        {
+            get => base.Position;
+            set
+            {
+                if (value >= Length)
+                    throw new InvalidOperationException($"Position set to {value}, at or past the end.");
+                base.Position = value;
+            }
+        }
+
+        public override long Seek(long offset, SeekOrigin loc)
+        {
+            long target = loc switch
+            {
+                SeekOrigin.Begin => offset,
+                SeekOrigin.Current => base.Position + offset,
+                _ => Length + offset,
+            };
+            if (target >= Length)
+                throw new InvalidOperationException($"Seek to {target}, at or past the end.");
+            return base.Seek(offset, loc);
+        }
+    }
 }
