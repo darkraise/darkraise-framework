@@ -1,0 +1,28 @@
+# Many-cards launch lag — measurement (2026-11-27)
+
+Commits: darkunel `b029585`, framework `d6266b75e` (unchanged). Fixture `DARKUNEL_FIXTURE=worst-case`, Debug build.
+Lag window: from the fixture's last `[Fixture] Long entry:` log line to `Server returned 50 tunnel(s)`.
+Raw rows: `many-cards-lag/runs.tsv`; script: `many-cards-lag/measure-lag.sh`. Win32UI warnings baseline: `total: 0`.
+
+## Before (no probe)
+
+| Theme | Runs (ms) | Median (ms) |
+|---|---|---|
+| dark | 32484, 59624, 27719, 35314, 41271 | 35314 |
+| light | 52556, 35482, 41765, 60595, 67321 | 52556 |
+
+Run-to-run spread is wide (27.7 s to 67.3 s), so a later comparison needs the same run counts and an idle machine.
+
+## Probe (dark, 3 runs)
+
+Layout is the sum of outermost `Window.PerformLayout` calls, paint the sum of `Window.HandleRetainedPaint` calls, both inside the lag window. The probe windows (62–73 s) run longer than the dark `before` median (35 s); whether the probe causes that is unknown. Each probe write happens after its timed call ends, so its cost lands in the remainder, which stays near 2%.
+
+| Run | Window (ms) | Layout (ms) | Layout share | Paint (ms) | Paint share | Remainder (ms) | Remainder share |
+|---|---|---|---|---|---|---|---|
+| 1 | 62329 | 60763.2 | 97.5% | 311.7 | 0.50% | 1254.2 | 2.0% |
+| 2 | 72606 | 70811.6 | 97.5% | 273.2 | 0.38% | 1521.2 | 2.1% |
+| 3 | 66814 | 65259.4 | 97.7% | 265.3 | 0.40% | 1289.2 | 1.9% |
+
+Median paint share: 0.40%. The lag is layout: window-level relayouts account for about 97.5% of it.
+
+Verdict: return-to-owner

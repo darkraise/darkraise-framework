@@ -1,0 +1,14 @@
+label	theme	run	lag_ms	layout_ms	paint_ms	darkunel_commit	framework_commit
+before	dark	1	32484	-	-	b029585	d6266b75e
+before	dark	2	59624	-	-	b029585	d6266b75e
+before	dark	3	27719	-	-	b029585	d6266b75e
+before	dark	4	35314	-	-	b029585	d6266b75e
+before	dark	5	41271	-	-	b029585	d6266b75e
+before	light	1	52556	-	-	b029585	d6266b75e
+before	light	2	35482	-	-	b029585	d6266b75e
+before	light	3	41765	-	-	b029585	d6266b75e
+before	light	4	60595	-	-	b029585	d6266b75e
+before	light	5	67321	-	-	b029585	d6266b75e
+probe	dark	1	62329	60763.152	311.667	b029585	d6266b75e
+probe	dark	2	72606	70811.578	273.239	b029585	d6266b75e
+probe	dark	3	66814	65259.429	265.337	b029585	d6266b75e
