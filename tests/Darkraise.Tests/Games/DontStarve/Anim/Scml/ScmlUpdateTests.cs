@@ -1,5 +1,6 @@
 namespace Darkraise.Tests.Games.DontStarve.Anim.Scml;
 
+using Codecs = Darkraise.Imaging.Codecs;
 using Darkraise.Games.DontStarve.Anim;
 using Darkraise.Games.DontStarve.Anim.Export;
 using Darkraise.Games.DontStarve.Anim.Render;
@@ -455,5 +456,58 @@ public class ScmlUpdateTests
         Assert.Equal("arm/artist.png", plan.Project.Folders.Single(f => f.Name == "arm").Files[0].Name);
         Assert.Equal(Bytes(real.Record.WithProject(plan.Project)), Bytes(plan.Record));
         Assert.NotEqual(Bytes(real.Record), Bytes(plan.Record));
+    }
+
+    [Fact]
+    public void A_codec_fault_reaches_the_caller()
+    {
+        var disk = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["face/face-3.png"] = PngOf(16, 8, Solid(16, 8, 10, 20, 30)),
+        };
+        var project = Project(new ScmlFolder(0, "face", [NamedFile(3, "face/face-3.png", 16, 8)]));
+        var fresh = Fresh(project, Image("face", 3));
+        var registry = new Codecs.CodecRegistryBuilder().Add(new ThrowingCodec()).Build();
+
+        Assert.Throws<Darkraise.Imaging.CodecFaultException>(() =>
+            ScmlUpdate.Plan(
+                project,
+                path => disk.GetValueOrDefault(path),
+                fresh,
+                _ => Frame(16, 8, Solid(16, 8, 10, 25, 30)),
+                0,
+                null,
+                registry
+            )
+        );
+    }
+
+    // Recognises a PNG and fails inside the codec, as a codec bug would.
+    private sealed class ThrowingCodec : Codecs.IImageCodec
+    {
+        public Codecs.ImageFormatInfo Format { get; } = new("throwing", "THROWING", ["image/x-throwing"], [".throwing"]);
+        public Codecs.CodecCapabilities Capabilities => Codecs.CodecCapabilities.Decode;
+        public IReadOnlyList<Darkraise.Imaging.Pixels.PixelFormat> EncodeFormats => [];
+        public Codecs.MetadataSupport MetadataSupport => Codecs.MetadataSupport.None;
+        public int SniffLength => 8;
+
+        public bool Sniff(ReadOnlySpan<byte> header) => header.StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47]);
+
+        public Codecs.ImageInfo Identify(Darkraise.IO.IByteSource source, Codecs.DecodeLimits limits, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("The codec failed.");
+
+        public Codecs.ImageInfo Decode(
+            Darkraise.IO.IByteSource source,
+            Codecs.DecodeRequest request,
+            Codecs.IPixelSink sink,
+            CancellationToken cancellationToken
+        ) => throw new InvalidOperationException("The codec failed.");
+
+        public void Encode(
+            IEnumerable<Codecs.EncodeFrame> frames,
+            Stream output,
+            Codecs.EncoderOptions options,
+            CancellationToken cancellationToken
+        ) => throw new NotSupportedException();
     }
 }

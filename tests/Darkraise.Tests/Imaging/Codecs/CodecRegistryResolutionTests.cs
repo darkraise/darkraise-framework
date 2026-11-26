@@ -136,14 +136,19 @@ public sealed class CodecRegistryResolutionTests
 
     private static byte[] Png() => PngFixture.Encode(2, 2, 8, 6, false, PngFixture.Samples(2, 2, 8, 6));
 
-    private sealed class FakeCodec(string id, Func<byte[], bool>? sniff = null, Func<byte[], string, bool>? sniffWithHint = null)
+    private sealed class FakeCodec(
+        string id,
+        Func<byte[], bool>? sniff = null,
+        Func<byte[], string, bool>? sniffWithHint = null,
+        int sniffLength = 4
+    )
         : IImageCodec
     {
         public ImageFormatInfo Format { get; } = new(id, id.ToUpperInvariant(), [$"image/x-{id}"], [$".{id}"]);
         public CodecCapabilities Capabilities => CodecCapabilities.Decode | CodecCapabilities.Encode;
         public IReadOnlyList<PixelFormat> EncodeFormats => [PixelFormat.Rgba8];
         public MetadataSupport MetadataSupport => MetadataSupport.None;
-        public int SniffLength => 4;
+        public int SniffLength => sniffLength;
 
         public bool Sniff(ReadOnlySpan<byte> header) =>
             sniff is null ? header.SequenceEqual(FakeHeader) : sniff(header.ToArray());
@@ -256,5 +261,31 @@ public sealed class CodecRegistryResolutionTests
         }
 
         public void Dispose() => _inner.Dispose();
+    }
+
+    [Theory]
+    [InlineData(-1, false)]
+    [InlineData(4_097, false)]
+    [InlineData(0, true)]
+    [InlineData(4_096, true)]
+    public void Builder_bounds_SniffLength(int sniffLength, bool accepted)
+    {
+        var builder = new CodecRegistryBuilder();
+        var codec = new FakeCodec("fake", sniffLength: sniffLength);
+
+        if (accepted)
+            builder.Add(codec);
+        else
+            Assert.Throws<ArgumentException>(() => builder.Add(codec));
+    }
+
+    [Fact]
+    public void Codecs_is_read_only()
+    {
+        var codecs = CodecRegistry.CreateDefault().Codecs;
+
+        Assert.False(codecs is IImageCodec[]);
+        var list = (IList<IImageCodec>)codecs;
+        Assert.Throws<NotSupportedException>(() => list[0] = list[0]);
     }
 }
