@@ -1,7 +1,6 @@
 using System.IO.Compression;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Formats.Png;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tests.Formats;
@@ -62,10 +61,10 @@ public sealed class PortableEngineRoundTripTests
         return document;
     }
 
-    private static MemoryRasterSink DecodePng(ReadOnlyMemory<byte> png)
+    private static MemoryPixelSink DecodePng(ReadOnlyMemory<byte> png)
     {
-        var sink = new MemoryRasterSink();
-        PngDecoder.Decode(png, sink, Ct);
+        var sink = new MemoryPixelSink();
+        TestPng.Decode(png, sink, Ct);
         return sink;
     }
 

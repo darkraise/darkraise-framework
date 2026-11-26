@@ -21,7 +21,7 @@ public sealed class FlattenToRgba8Tests
     private static readonly byte[] Pixel8 = [0x10, 0x20, 0x30, 0xFF]; // B G R A
     private static readonly byte[] Pixel16 = [0x00, 0x10, 0x00, 0x20, 0x00, 0x30, 0xFF, 0xFF]; // B G R A, little-endian
 
-    private static ExportService NewService(ColorEngine color) => new(TestEngines.Codecs, color, TestEngines.Text);
+    private static ExportService NewService(ColorEngine color) => new(TestEngines.Registry, color, TestEngines.Text);
 
     private static (TileStore Store, DocumentRevision Revision) OneColour(
         SizeI size,
@@ -153,7 +153,7 @@ public sealed class FlattenToRgba8Tests
                 revision,
                 path,
                 new ExportSettings(
-                    FileFormat.Png,
+                    "png",
                     new PngOptions(PixelDepthOption.Bpc8, Alpha: true),
                     Resize: null,
                     MetadataPolicy.StripAll,

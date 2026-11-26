@@ -21,7 +21,7 @@ public sealed class DevelopOutputTests
 
     private static ExportSettings Png8 =>
         new(
-            FileFormat.Png,
+            "png",
             new PngOptions(PixelDepthOption.Bpc8, Alpha: true),
             Resize: null,
             MetadataPolicy.StripAll,

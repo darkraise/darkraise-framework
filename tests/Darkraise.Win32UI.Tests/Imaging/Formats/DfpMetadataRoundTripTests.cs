@@ -4,6 +4,7 @@ using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Gpu;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tiles;
@@ -65,7 +66,7 @@ public sealed class DfpMetadataRoundTripTests
             await using var reopened = NewEngine();
             var result = await reopened.Documents.OpenAsync(dfp, ct: Ct);
             var service = new Darkraise.Imaging.Formats.Export.ExportService(
-                Darkraise.Imaging.Testing.TestEngines.Codecs,
+                Darkraise.Imaging.Testing.TestEngines.Registry,
                 reopened.Color,
                 Darkraise.Imaging.Testing.TestEngines.Text
             );
@@ -74,7 +75,7 @@ public sealed class DfpMetadataRoundTripTests
                 result.Document.CurrentRevision,
                 exported,
                 new Darkraise.Imaging.Formats.Export.ExportSettings(
-                    Darkraise.Imaging.Formats.FileFormat.Jpeg,
+                    "jpeg",
                     new Darkraise.Imaging.Formats.Export.JpegOptions(90, ChromaSubsampling.Y444),
                     null,
                     Darkraise.Imaging.Formats.MetadataPolicy.Preserve,
@@ -117,9 +118,9 @@ public sealed class DfpMetadataRoundTripTests
                 var opened = await engine.Documents.OpenAsync(source, ct: Ct);
                 var meta = opened.Document.CurrentRevision.Metadata;
 
-                // Raw block, not our carrier: an EXIF block is tens of bytes, the carrier hundreds.
+                // The bare block, from its byte-order mark: the form both a fresh open and a reopen give.
                 Assert.False(meta.ExifBlock.IsEmpty);
-                Assert.True(meta.ExifBlock.Length < meta.MetadataBlocks.Length);
+                Assert.True(meta.ExifBlock.Span.StartsWith("II*\0"u8) || meta.ExifBlock.Span.StartsWith("MM\0*"u8));
                 written = meta.ExifBlock.ToArray();
 
                 await engine.Documents.SaveAsync(opened.Document, dfp, ct: Ct);

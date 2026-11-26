@@ -50,13 +50,13 @@ public sealed class ScmlExportWriteTests
         Assert.NotNull(record);
         Assert.Equal(new ScmlRecordMatch(1, 1), record!.Match(read));
 
-        var arm = PngImage.DecodeRgba8(sink.Files["arm/arm-0.png"]);
+        var arm = RgbaPng.Decode(sink.Files["arm/arm-0.png"]);
         Assert.Equal((16, 16), (arm.Width, arm.Height));
         Assert.Equal(BuildEditKit.Pattern(16, 16, 1), arm.Rgba);
-        var wing = PngImage.DecodeRgba8(sink.Files["wing/wing-0.png"]);
+        var wing = RgbaPng.Decode(sink.Files["wing/wing-0.png"]);
         Assert.Equal((8, 8), (wing.Width, wing.Height));
         Assert.Equal(BuildEditKit.Pattern(8, 8, 6), wing.Rgba);
-        var ghost = PngImage.DecodeRgba8(sink.Files["ghost/ghost-0.png"]);
+        var ghost = RgbaPng.Decode(sink.Files["ghost/ghost-0.png"]);
         Assert.Equal(8, ghost.Width);
         Assert.InRange((int)ghost.Rgba[0], 197, 201);
         Assert.InRange((int)ghost.Rgba[1], 98, 102);
@@ -72,7 +72,7 @@ public sealed class ScmlExportWriteTests
 
         ScmlExport.Write(plan, sink, CancellationToken.None);
 
-        var flat = PngImage.DecodeRgba8(sink.Files["flat/flat-0.png"]);
+        var flat = RgbaPng.Decode(sink.Files["flat/flat-0.png"]);
         Assert.Equal((1, 1, (byte)0), (flat.Width, flat.Height, flat.Rgba[3]));
     }
 
@@ -89,10 +89,10 @@ public sealed class ScmlExportWriteTests
         Assert.Equal(sink.Files["slab/slab-0.png"], sink.Files["slab/slab-2.png"]);
         foreach (string gap in new[] { "slab/slab-3.png", "slab/slab-4.png" })
         {
-            var png = PngImage.DecodeRgba8(sink.Files[gap]);
+            var png = RgbaPng.Decode(sink.Files[gap]);
             Assert.Equal((1, 1, (byte)0), (png.Width, png.Height, png.Rgba[3]));
         }
-        Assert.Equal(BuildEditKit.Pattern(8, 8, 5), PngImage.DecodeRgba8(sink.Files["slab/slab-5.png"]).Rgba);
+        Assert.Equal(BuildEditKit.Pattern(8, 8, 5), RgbaPng.Decode(sink.Files["slab/slab-5.png"]).Rgba);
     }
 
     [Fact]
@@ -111,7 +111,7 @@ public sealed class ScmlExportWriteTests
         );
         foreach (var image in plan.Images)
         {
-            var png = PngImage.DecodeRgba8(sink.Files[image.RelativePath]);
+            var png = RgbaPng.Decode(sink.Files[image.RelativePath]);
             Assert.Equal(StraightHash(png.Width, png.Height, png.Rgba), record.FrameHashes[image.RelativePath]);
         }
         Assert.Equal(record.FrameHashes["slab/slab-0.png"], record.FrameHashes["slab/slab-1.png"]);

@@ -1,6 +1,5 @@
 namespace Darkraise.Win32UI.Tests.Showcase;
 
-using Darkraise.Imaging.Formats.Png;
 using Darkraise.Imaging.Testing;
 using Darkraise.Samples;
 
@@ -29,8 +28,8 @@ public sealed class CapturePngTests
 
     private static byte[] Decode(byte[] png, int width, int height)
     {
-        var sink = new MemoryRasterSink();
-        PngDecoder.Decode(png, sink, TestContext.Current.CancellationToken);
+        var sink = new MemoryPixelSink();
+        TestPng.Decode(png, sink, TestContext.Current.CancellationToken);
         Assert.Equal((width, height), (sink.Size.Width, sink.Size.Height));
         return sink.Pixels;
     }

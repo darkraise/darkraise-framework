@@ -1,9 +1,11 @@
 using System.ComponentModel;
+using Darkraise.Imaging.Codecs.Tiff;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Editor;
 using Darkraise.Imaging.Editor.Controls;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Transforms;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.LayoutPrimitives;
@@ -134,7 +136,7 @@ public static partial class ExportAsDialog
         var cancelButton = new Button { Text = "Cancel" };
         var exportButton = new Button { Text = "Export", Variant = ButtonVariant.Primary };
 
-        void SyncFormat() => formatCombo.SelectedIndex = vm.Formats.IndexOf(vm.Formats.First(f => f.Format == vm.Format));
+        void SyncFormat() => formatCombo.SelectedIndex = vm.Formats.IndexOf(vm.Formats.First(f => f.FormatId == vm.Format));
 
         void SyncResize()
         {
@@ -246,7 +248,7 @@ public static partial class ExportAsDialog
         formatCombo.SelectionChanged += index =>
         {
             if (index >= 0)
-                vm.Format = vm.Formats[index].Format;
+                vm.Format = vm.Formats[index].FormatId;
         };
         resizeModeCombo.SelectionChanged += index =>
         {

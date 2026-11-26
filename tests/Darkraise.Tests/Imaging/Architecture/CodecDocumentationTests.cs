@@ -1,0 +1,155 @@
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Xml.Linq;
+using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Png;
+using Darkraise.Imaging.Pixels;
+using Darkraise.Imaging.Testing;
+using Darkraise.IO;
+using Xunit;
+using PixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
+
+namespace Darkraise.Imaging.Tests.Architecture;
+
+public sealed class CodecDocumentationTests
+{
+    private const BindingFlags PublicDeclared = BindingFlags.DeclaredOnly | BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
+
+    private static readonly Assembly Core = typeof(ImagingException).Assembly;
+
+    [Fact]
+    public void EveryPublicMember_IsDocumented()
+    {
+        string xmlPath = Path.ChangeExtension(Core.Location, ".xml");
+        var documented = XDocument
+            .Load(xmlPath)
+            .Descendants("member")
+            .Where(member => member.Element("summary") is not null || member.Element("inheritdoc") is not null)
+            .Select(member => (string)member.Attribute("name")!)
+            .ToHashSet(StringComparer.Ordinal);
+        string[] ids = [.. Core.GetExportedTypes().Where(InModule).SelectMany(DocIds)];
+        Assert.Contains("T:Darkraise.Imaging.Codecs.CodecRegistry", ids);
+
+        string[] missing = [.. ids.Where(id => !documented.Contains(id)).Order(StringComparer.Ordinal)];
+
+        Assert.True(missing.Length == 0, $"{missing.Length} undocumented:\n{string.Join("\n", missing)}");
+    }
+
+    [Fact]
+    public void ReadmeSample_IsTheRunnableMethod()
+    {
+        string[] readme = File.ReadAllLines(Path.Combine(RepositoryRoot(), "src", "Darkraise", "Imaging", "README.md"));
+        int section = Array.FindIndex(readme, line => line.Trim() == "## Codecs");
+        Assert.True(section >= 0, "the README has no '## Codecs' section");
+        int open = Array.FindIndex(readme, section, line => line.TrimStart().StartsWith("```", StringComparison.Ordinal));
+        int close = Array.FindIndex(readme, open + 1, line => line.TrimStart().StartsWith("```", StringComparison.Ordinal));
+        string[] sample = [.. readme[(open + 1)..close].Select(line => line.Trim())];
+
+        string[] source = File.ReadAllLines(ThisFile());
+        int start = Array.FindIndex(source, line => line.Trim() == "// README:codecs");
+        int end = Array.FindIndex(source, start + 1, line => line.Trim() == "// README:end");
+        string[] method = [.. source[(start + 1)..end].Select(line => line.Trim())];
+
+        Assert.Equal(method, sample);
+    }
+
+    [Fact]
+    public void ReadmeCodecsSample()
+    {
+        byte[] bytes = PngFixture.Encode(5, 4, 8, 6, false, PngFixture.Samples(5, 4, 8, 6));
+        // README:codecs
+        CodecRegistry registry = CodecRegistry.CreateDefault();
+        using PixelBuffer buffer = registry.DecodeToBuffer(ByteSource.FromMemory(bytes), target: PixelFormat.Rgba8);
+
+        using var stream = new MemoryStream();
+        registry.Encode("png", [new EncodeFrame(buffer)], stream, new PngEncoderOptions());
+
+        using PixelBuffer decoded = registry.DecodeToBuffer(ByteSource.FromMemory(stream.ToArray()), target: PixelFormat.Rgba8);
+        // README:end
+
+        Assert.Equal(PixelFormat.Rgba8, decoded.Format);
+        Assert.Equal((buffer.Width, buffer.Height), (decoded.Width, decoded.Height));
+        for (int y = 0; y < buffer.Height; y++)
+            Assert.True(buffer.GetRow(0, y)[..(buffer.Width * 4)].SequenceEqual(decoded.GetRow(0, y)[..(decoded.Width * 4)]), $"row {y} differs");
+    }
+
+    private static bool InModule(Type type) =>
+        type.Namespace is "Darkraise.IO" or "Darkraise.Imaging.Pixels" or "Darkraise.Imaging.Codecs"
+        || type.Namespace?.StartsWith("Darkraise.Imaging.Codecs.", StringComparison.Ordinal) == true;
+
+    // Compiler-synthesised record members (Equals, GetHashCode, Deconstruct, operators, <Clone>$) carry no source to
+    // document and are left out; property and event accessors are documented through their property or event.
+    private static IEnumerable<string> DocIds(Type type)
+    {
+        string typeId = TypeName(type);
+        yield return "T:" + typeId;
+        if (type.IsSubclassOf(typeof(Delegate)))
+            yield break;
+        var accessors = new HashSet<MethodInfo>();
+        foreach (PropertyInfo property in type.GetProperties(PublicDeclared))
+        {
+            accessors.UnionWith(property.GetAccessors(nonPublic: true));
+            if (!Synthesised(property))
+                yield return $"P:{typeId}.{property.Name}{Parameters(property.GetIndexParameters())}";
+        }
+        foreach (EventInfo @event in type.GetEvents(PublicDeclared))
+        {
+            accessors.UnionWith([@event.AddMethod!, @event.RemoveMethod!]);
+            yield return $"E:{typeId}.{@event.Name}";
+        }
+        foreach (FieldInfo field in type.GetFields(PublicDeclared))
+            if (!field.IsSpecialName)
+                yield return $"F:{typeId}.{field.Name}";
+        foreach (ConstructorInfo constructor in type.GetConstructors(BindingFlags.DeclaredOnly | BindingFlags.Public | BindingFlags.Instance))
+            if (!Synthesised(constructor))
+                yield return $"M:{typeId}.#ctor{Parameters(constructor.GetParameters())}";
+        foreach (MethodInfo method in type.GetMethods(PublicDeclared))
+        {
+            if (accessors.Contains(method) || Synthesised(method))
+                continue;
+            string arity = method.IsGenericMethodDefinition ? $"``{method.GetGenericArguments().Length}" : "";
+            string conversion = method.Name is "op_Implicit" or "op_Explicit" ? "~" + TypeRef(method.ReturnType) : "";
+            yield return $"M:{typeId}.{method.Name}{arity}{Parameters(method.GetParameters())}{conversion}";
+        }
+    }
+
+    private static bool Synthesised(MemberInfo member) => member.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false);
+
+    private static string Parameters(ParameterInfo[] parameters) =>
+        parameters.Length == 0 ? "" : $"({string.Join(",", parameters.Select(parameter => TypeRef(parameter.ParameterType)))})";
+
+    private static string TypeName(Type type) => (type.FullName ?? type.Name).Replace('+', '.');
+
+    private static string TypeRef(Type type)
+    {
+        if (type.IsByRef)
+            return TypeRef(type.GetElementType()!) + "@";
+        if (type.IsPointer)
+            return TypeRef(type.GetElementType()!) + "*";
+        if (type.IsArray)
+            return TypeRef(type.GetElementType()!) + (type.GetArrayRank() == 1 ? "[]" : $"[{string.Join(",", Enumerable.Repeat("0:", type.GetArrayRank()))}]");
+        if (type.IsGenericParameter)
+            return (type.DeclaringMethod is null ? "`" : "``") + type.GenericParameterPosition;
+        if (type.IsGenericType)
+        {
+            Type definition = type.GetGenericTypeDefinition();
+            string name = TypeName(definition);
+            name = name[..name.IndexOf('`', StringComparison.Ordinal)];
+            return $"{name}{{{string.Join(",", type.GetGenericArguments().Select(TypeRef))}}}";
+        }
+        return TypeName(type);
+    }
+
+    // Not [CallerFilePath]: a CI build (ContinuousIntegrationBuild) maps source paths to "/_/".
+    private static string ThisFile() =>
+        Path.Combine(RepositoryRoot(), "tests", "Darkraise.Tests", "Imaging", "Architecture", "CodecDocumentationTests.cs");
+
+    private static string RepositoryRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Darkraise Framework.slnx")))
+            dir = dir.Parent;
+        Assert.NotNull(dir);
+        return dir.FullName;
+    }
+}

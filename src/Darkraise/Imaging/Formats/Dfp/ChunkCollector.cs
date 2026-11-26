@@ -1,6 +1,7 @@
 using System.Buffers;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Tiles;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Formats.Dfp;
 

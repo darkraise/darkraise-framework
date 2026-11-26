@@ -1,6 +1,8 @@
+using Darkraise.Imaging.Codecs.Tiff;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Testing;
 using Xunit;
 
@@ -19,14 +21,14 @@ public sealed class AnimExportFormatRowsAcceptanceTests
 
         Assert.Equal(new[] { "JPEG", "PNG", "TIFF", "GIF", "WebP" }, rows.Select(r => r.Label).ToArray());
 
-        var webP = rows.Single(r => r.Format == FileFormat.WebP);
+        var webP = rows.Single(r => r.FormatId == "webp");
         Assert.False(webP.IsSupported);
-        Assert.Equal("WebP export needs a WebP encoder (EngineOptions.WebPEncoder).", webP.UnsupportedNote);
-        var gif = rows.Single(r => r.Format == FileFormat.Gif);
+        Assert.Equal("WebP export needs a codec that encodes webp (EngineOptions.Codecs).", webP.UnsupportedNote);
+        var gif = rows.Single(r => r.FormatId == "gif");
         Assert.True(gif.IsSupported);
         Assert.Null(gif.UnsupportedNote);
-        foreach (var format in new[] { FileFormat.Jpeg, FileFormat.Png, FileFormat.Tiff })
-            Assert.True(rows.Single(r => r.Format == format).IsSupported, $"{format} must stay supported");
+        foreach (var format in new[] { "jpeg", "png", "tiff" })
+            Assert.True(rows.Single(r => r.FormatId == format).IsSupported, $"{format} must stay supported");
 
         // The three exports that existed before still write what they wrote.
         var flattened = await document.Surface.Export.FlattenToRgba8Async(ct);
@@ -34,7 +36,7 @@ public sealed class AnimExportFormatRowsAcceptanceTests
         await document.Surface.Export.ExportAsync(
             png,
             new ExportSettings(
-                FileFormat.Png,
+                "png",
                 new PngOptions(PixelDepthOption.Bpc8, Alpha: true),
                 Resize: null,
                 MetadataPolicy.StripAll,
@@ -58,7 +60,7 @@ public sealed class AnimExportFormatRowsAcceptanceTests
         await document.Surface.Export.ExportAsync(
             jpg,
             new ExportSettings(
-                FileFormat.Jpeg,
+                "jpeg",
                 new JpegOptions(90, ChromaSubsampling.Y420),
                 Resize: null,
                 MetadataPolicy.StripAll,
@@ -73,7 +75,7 @@ public sealed class AnimExportFormatRowsAcceptanceTests
         await document.Surface.Export.ExportAsync(
             tif,
             new ExportSettings(
-                FileFormat.Tiff,
+                "tiff",
                 new TiffOptions(TiffCompression.None, PixelDepthOption.Bpc8),
                 Resize: null,
                 MetadataPolicy.StripAll,
@@ -95,7 +97,7 @@ public sealed class AnimExportFormatRowsAcceptanceTests
             document.Surface.Export.ExportAsync(
                 webp,
                 new ExportSettings(
-                    FileFormat.WebP,
+                    "webp",
                     new WebPOptions(Lossless: true, Quality: 90),
                     Resize: null,
                     MetadataPolicy.StripAll,
@@ -113,7 +115,7 @@ public sealed class AnimExportFormatRowsAcceptanceTests
         await document.Surface.Export.ExportAsync(
             gifPath,
             new ExportSettings(
-                FileFormat.Gif,
+                "gif",
                 new GifOptions(Dither: false),
                 Resize: null,
                 MetadataPolicy.StripAll,

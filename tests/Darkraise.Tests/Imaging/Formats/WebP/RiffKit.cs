@@ -1,10 +1,37 @@
 using System.Buffers.Binary;
 using System.Text;
+using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Tests.Formats.WebP;
 
 internal static class RiffKit
 {
+    private const int Vp8lHeaderBytes = 5;
+
+    // A RIFF/WEBP/VP8L still whose payload is the five-byte VP8L header (signature 0x2F, width - 1, height - 1,
+    // alpha hint) followed by the pixels verbatim: the container reads it, libwebp cannot decode it.
+    public static byte[] Vp8lStill(ReadOnlySpan<byte> bgraStraight, SizeI size)
+    {
+        int payload = Vp8lHeaderBytes + bgraStraight.Length;
+        var file = new byte[12 + 8 + payload + (payload & 1)];
+        "RIFF"u8.CopyTo(file);
+        BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(4), (uint)(file.Length - 8));
+        "WEBP"u8.CopyTo(file.AsSpan(8));
+        "VP8L"u8.CopyTo(file.AsSpan(12));
+        BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(16), (uint)payload);
+        file[20] = 0x2F;
+        uint bits = (uint)(size.Width - 1) | ((uint)(size.Height - 1) << 14) | (1u << 28);
+        BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(21), bits);
+        bgraStraight.CopyTo(file.AsSpan(25));
+        return file;
+    }
+
+    public static byte[] Vp8lPixels(ReadOnlySpan<byte> stillFile)
+    {
+        uint payload = BinaryPrimitives.ReadUInt32LittleEndian(stillFile[16..]);
+        return stillFile.Slice(25, (int)payload - Vp8lHeaderBytes).ToArray();
+    }
+
     public static byte[] U16(int v) => [(byte)v, (byte)(v >> 8)];
 
     public static byte[] U24(int v) => [(byte)v, (byte)(v >> 8), (byte)(v >> 16)];

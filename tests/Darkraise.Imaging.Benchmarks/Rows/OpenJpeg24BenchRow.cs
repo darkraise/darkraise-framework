@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Formats;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Win32UI.Imaging;
 
@@ -40,7 +41,18 @@ public sealed class OpenJpeg24BenchRow : BenchRow
         byte[] pixels = GC.AllocateUninitializedArray<byte>(checked(_width * _height * 4));
         new Random(11).NextBytes(pixels);
 
-        byte[] jpeg = WindowsImaging.Codecs.EncodeJpeg(pixels, size, quality: 90, ChromaSubsampling.Y420, MetadataCarry.None);
+        byte[] jpeg;
+        using (var buffer = Darkraise.Imaging.Pixels.PixelBuffer.Wrap(pixels, size.Width, size.Height, Darkraise.Imaging.Pixels.PixelFormat.Bgra8, size.Width * 4))
+        using (var output = new MemoryStream())
+        {
+            new Darkraise.Win32UI.Imaging.Codecs.WicJpegCodec().Encode(
+                [new Darkraise.Imaging.Codecs.EncodeFrame(buffer)],
+                output,
+                new Darkraise.Imaging.Codecs.Jpeg.JpegEncoderOptions { Quality = 90 },
+                CancellationToken.None
+            );
+            jpeg = output.ToArray();
+        }
 
         string path = Path.Combine(Path.GetTempPath(), $"df-openbench-{Guid.NewGuid():N}.jpg");
         File.WriteAllBytes(path, jpeg);

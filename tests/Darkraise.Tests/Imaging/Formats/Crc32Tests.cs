@@ -1,4 +1,4 @@
-using Darkraise.Imaging.Formats.Dfp;
+using Darkraise.IO;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats;
