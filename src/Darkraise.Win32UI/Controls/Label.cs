@@ -92,7 +92,7 @@ public class Label : Control
             if (_wrap == value)
                 return;
             _wrap = value;
-            InvalidateAndRelayout();
+            InvalidateAndRelayout(naturalSizeMayHold: false);
         }
     }
 
@@ -131,14 +131,24 @@ public class Label : Control
     // because bold glyphs need more width than the regular-weight measure
     // reserved. A non-wrapping label's height is font-driven (constant), so a
     // pinned width already fixes its footprint — repaint only, no full-tree
-    // relayout on every bound update (e.g. a live drag value).
-    private void InvalidateAndRelayout()
+    // relayout on every bound update (e.g. a live drag value). An unpinned,
+    // non-wrapping label whose new content keeps its natural size (a mono
+    // counter ticking "00" -> "11") also skips the relayout: nothing it
+    // occupies can move.
+    private void InvalidateAndRelayout(bool naturalSizeMayHold = true)
     {
         Invalidate();
         bool sizePinned = HasExplicitWidth && (HasExplicitHeight || !Wrap);
-        if (!sizePinned)
-            RequestHostLayout();
+        if (sizePinned)
+            return;
+        if (naturalSizeMayHold && !Wrap && _naturalSize == MeasureUnclamped(int.MaxValue))
+            return;
+        RequestHostLayout();
     }
+
+    // Recorded only by MeasureOverride, so it is null until the label is first measured, and
+    // null while wrapping, where the size depends on the offered width.
+    private Size? _naturalSize;
 
     protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
 
@@ -172,6 +182,18 @@ public class Label : Control
 
     public override Size MeasureOverride(Size available)
     {
+        var size = MeasureUnclamped(available.Width);
+        _naturalSize = Wrap ? null : size;
+        return HasExplicitWidth || string.IsNullOrEmpty(Text)
+            ? size
+            : size with
+            {
+                Width = Math.Min(size.Width, available.Width),
+            };
+    }
+
+    private Size MeasureUnclamped(int availableWidth)
+    {
         var fontSize = ResolveFontSize(FontSizeKind);
         var insets = InflateByBoxInsets(Size.Empty);
 
@@ -184,7 +206,7 @@ public class Label : Control
         // instead under-counts lines whenever the offered width exceeds the
         // explicit width, leaving the rendered text taller than its reserved box.
         // The text paints inside the padding and border, so it wraps there too.
-        float maxWidth = Wrap ? Math.Max((HasExplicitWidth ? AuthoredWidth : available.Width) - insets.Width, 1) : 10000f;
+        float maxWidth = Wrap ? Math.Max((HasExplicitWidth ? AuthoredWidth : availableWidth) - insets.Width, 1) : 10000f;
         // Pass the real FontWeight — ThemeRenderer.MeasureText derives bold from a
         // weight (>=600), so handing it the 0/1 style flag would always measure
         // as regular and clip the wider bold glyphs on the trailing edge. The
@@ -193,7 +215,7 @@ public class Label : Control
         var (tw, th) = ThemeRenderer.MeasureText(Text, ResolvedFontFamily, fontSize, FontWeight, maxWidth, wordWrap: Wrap);
 
         return new Size(
-            HasExplicitWidth ? AuthoredWidth : Math.Min((int)Math.Ceiling(tw) + 2 + insets.Width, available.Width),
+            HasExplicitWidth ? AuthoredWidth : (int)Math.Ceiling(tw) + 2 + insets.Width,
             HasExplicitHeight ? AuthoredHeight : Math.Max((int)Math.Ceiling(th) + 2, (int)(fontSize + 4)) + insets.Height
         );
     }
