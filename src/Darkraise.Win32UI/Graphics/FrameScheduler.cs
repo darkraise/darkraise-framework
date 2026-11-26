@@ -101,7 +101,8 @@ internal sealed class FrameScheduler
             if (control is IFrameTickable tickable)
             {
                 tickable.OnFrameTick(deltaMs);
-                ticked = true;
+                if (tickable is not IQuietFrameTickable { LastTickChangedVisuals: false })
+                    ticked = true;
             }
         }
 
@@ -170,4 +171,13 @@ internal sealed class FrameScheduler
 public interface IFrameTickable
 {
     void OnFrameTick(float deltaMs);
+}
+
+/// <summary>
+/// A continuous tickable that reports whether its last tick changed what it paints. A <c>false</c> report means
+/// the tick moved nothing a paint would show, so the scheduler does not repaint the window for it.
+/// </summary>
+internal interface IQuietFrameTickable : IFrameTickable
+{
+    bool LastTickChangedVisuals { get; }
 }
