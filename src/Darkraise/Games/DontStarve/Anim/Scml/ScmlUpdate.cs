@@ -35,6 +35,16 @@ public static class ScmlUpdate
         Func<ScmlExportImage, FramePixels> framePixels,
         int pixelBound,
         ScmlRecord? oldRecord = null
+    ) => Plan(oldProject, readOldImage, fresh, framePixels, pixelBound, oldRecord, Registry);
+
+    internal static ScmlUpdatePlan Plan(
+        ScmlProject oldProject,
+        Func<string, byte[]?> readOldImage,
+        ScmlExportPlan fresh,
+        Func<ScmlExportImage, FramePixels> framePixels,
+        int pixelBound,
+        ScmlRecord? oldRecord,
+        CodecRegistry registry
     )
     {
         ArgumentNullException.ThrowIfNull(oldProject);
@@ -67,7 +77,7 @@ public static class ScmlUpdate
                 oldFiles?.TryGetValue(file.Id, out named);
                 string? keptHash = named is null
                     ? null
-                    : Keeps(named, file, image, readOldImage, framePixels, pixelBound, oldRecord);
+                    : Keeps(named, file, image, readOldImage, framePixels, pixelBound, oldRecord, registry);
                 string? kept = keptHash is null ? null : named!.Name;
                 if (kept is not null)
                 {
@@ -143,7 +153,8 @@ public static class ScmlUpdate
         Func<string, byte[]?> readOldImage,
         Func<ScmlExportImage, FramePixels> framePixels,
         int pixelBound,
-        ScmlRecord? oldRecord
+        ScmlRecord? oldRecord,
+        CodecRegistry registry
     )
     {
         if (
@@ -169,7 +180,7 @@ public static class ScmlUpdate
             using var source = ByteSource.FromMemory(bytes);
             // A kept image must match the frame, so nothing larger is worth decoding.
             var limits = DecodeLimits.Default with { MaxWidth = frame.Width, MaxHeight = frame.Height };
-            decoded = Registry.DecodeToBuffer(source, limits: limits, target: PixelFormat.Rgba8);
+            decoded = registry.DecodeToBuffer(source, limits: limits, target: PixelFormat.Rgba8);
         }
         // A codec fault is a bug to surface, not a sign that the artist's image changed.
         catch (Exception ex)
