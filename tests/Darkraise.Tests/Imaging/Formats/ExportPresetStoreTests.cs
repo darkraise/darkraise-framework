@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging.Codecs.Tiff;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Diagnostics;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Pixels;
@@ -208,5 +209,142 @@ public sealed class ExportPresetStoreTests
             if (Directory.Exists(dir))
                 Directory.Delete(dir, recursive: true);
         }
+    }
+
+    private const string ReadableA =
+        """{"name":"a","settings":{"format":"png","options":{"kind":"png","depth":"Bpc8","alpha":true},"metadata":"StripAll","colorMode":"ConvertToSRgb"}}""";
+    private const string ReadableB =
+        """{"name":"b","settings":{"format":"jpeg","options":{"kind":"jpeg","quality":85,"subsampling":"Y420"},"metadata":"StripAll","colorMode":"ConvertToSRgb"}}""";
+
+    private static readonly ExportPreset PresetA = new(
+        "a",
+        new ExportSettings("png", new PngOptions(PixelDepthOption.Bpc8, Alpha: true), null, MetadataPolicy.StripAll, ExportColorMode.ConvertToSRgb)
+    );
+    private static readonly ExportPreset PresetB = new(
+        "b",
+        new ExportSettings("jpeg", new JpegOptions(85, ChromaSubsampling.Y420), null, MetadataPolicy.StripAll, ExportColorMode.ConvertToSRgb)
+    );
+    private static readonly ExportPreset PresetC = new(
+        "c",
+        new ExportSettings("gif", new GifOptions(Dither: true), null, MetadataPolicy.StripAll, ExportColorMode.ConvertToSRgb)
+    );
+
+    private static readonly string WholeFile = $$"""{"presets":[{{ReadableA}},{{ReadableB}}]}""";
+
+    private static readonly string MixedFile = $$$"""
+        {"presets":[
+        {{{ReadableA}}},
+        {"name":"unknown format","settings":{"format":"bogus","options":{"kind":"png","depth":"Bpc8","alpha":true},"metadata":"StripAll","colorMode":"ConvertToSRgb"}},
+        {"name":"mismatch","settings":{"format":"gif","options":{"kind":"png","depth":"Bpc8","alpha":true},"metadata":"StripAll","colorMode":"ConvertToSRgb"}},
+        42,
+        {"name":"unknown kind","settings":{"format":"png","options":{"kind":"bogus","depth":"Bpc8"},"metadata":"StripAll","colorMode":"ConvertToSRgb"}},
+        {"name":"no kind","settings":{"format":"png","options":{"depth":"Bpc8","alpha":true},"metadata":"StripAll","colorMode":"ConvertToSRgb"}},
+        {"name":"null settings","settings":null},
+        {"settings":{"format":"png","options":{"kind":"png","depth":"Bpc8","alpha":true},"metadata":"StripAll","colorMode":"ConvertToSRgb"}},
+        null,
+        {{{ReadableB}}}
+        ]}
+        """;
+
+    private sealed class PresetDir : IDisposable
+    {
+        public string Dir { get; } = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-presets-{Guid.NewGuid():N}");
+
+        public PresetDir() => Directory.CreateDirectory(Dir);
+
+        public string Presets => Path.Combine(Dir, "export-presets.json");
+
+        public string Backup => Presets + ".bak";
+
+        public void Dispose()
+        {
+            if (Directory.Exists(Dir))
+                Directory.Delete(Dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Load_skips_unreadable_entries_and_keeps_the_rest()
+    {
+        using var dir = new PresetDir();
+        File.WriteAllText(dir.Presets, MixedFile);
+
+        var loaded = new ExportPresetStore(dir.Presets).Load();
+
+        Assert.Equal([PresetA, PresetB], loaded.AsEnumerable());
+    }
+
+    [Theory]
+    [InlineData("read in part")]
+    [InlineData("locked when loaded")]
+    [InlineData("changed after a whole read")]
+    [InlineData("never loaded")]
+    public void Save_backs_up_a_file_it_did_not_read_whole(string history)
+    {
+        using var dir = new PresetDir();
+        File.WriteAllText(dir.Presets, history == "read in part" ? MixedFile : WholeFile);
+        File.WriteAllText(dir.Backup, "an older backup");
+        var store = new ExportPresetStore(dir.Presets);
+        switch (history)
+        {
+            case "read in part":
+                store.Load();
+                break;
+            case "locked when loaded":
+                using (new FileStream(dir.Presets, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                    Assert.Empty(store.Load());
+                break;
+            case "changed after a whole read":
+                Assert.Equal(2, store.Load().Length);
+                File.WriteAllText(dir.Presets, $$"""{"presets":[{{ReadableB}}]}""");
+                break;
+        }
+        byte[] before = File.ReadAllBytes(dir.Presets);
+
+        store.Save([PresetC]);
+
+        Assert.Equal(before, File.ReadAllBytes(dir.Backup));
+        Assert.Equal([PresetC], new ExportPresetStore(dir.Presets).Load().AsEnumerable());
+    }
+
+    [Fact]
+    public void Save_writes_no_backup_after_a_whole_read_or_with_no_file()
+    {
+        using var read = new PresetDir();
+        File.WriteAllText(read.Presets, WholeFile);
+        var store = new ExportPresetStore(read.Presets);
+        Assert.Equal(2, store.Load().Length);
+        store.Save([PresetC]);
+        Assert.False(File.Exists(read.Backup));
+
+        using var empty = new PresetDir();
+        new ExportPresetStore(empty.Presets).Save([PresetC]);
+        Assert.False(File.Exists(empty.Backup));
+    }
+
+    [Fact]
+    public void A_failed_backup_leaves_both_files_unchanged()
+    {
+        using var dir = new PresetDir();
+        File.WriteAllText(dir.Presets, MixedFile);
+        File.WriteAllText(dir.Backup, "an older backup");
+        byte[] presetsBefore = File.ReadAllBytes(dir.Presets);
+        byte[] backupBefore = File.ReadAllBytes(dir.Backup);
+        var store = new ExportPresetStore(dir.Presets);
+        store.Load();
+        VerificationHooks.ResetForTests(
+            new Dictionary<string, string?> { ["DARKRAISE_IMAGING_FAULT"] = $"preset-backup.temp-write={IoErrors.DiskFullError}:1" }
+        );
+        try
+        {
+            Assert.Throws<DiskFullException>(() => store.Save([PresetC]));
+        }
+        finally
+        {
+            VerificationHooks.ResetForTests(new Dictionary<string, string?>());
+        }
+
+        Assert.Equal(presetsBefore, File.ReadAllBytes(dir.Presets));
+        Assert.Equal(backupBefore, File.ReadAllBytes(dir.Backup));
     }
 }
