@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Testing;
 using Darkraise.IO;
@@ -391,6 +392,65 @@ public sealed class PngChunkReaderTests
 
         Assert.True(file.Length < 1024 * 1024);
         Assert.Null(Read(file).IccProfile);
+    }
+
+    private static (PngFile Png, List<int> Requests) ReadRecordingBuffers(byte[] file)
+    {
+        var requests = new List<int>();
+        CodecBuffers.AcquiredForTests = requests.Add;
+        try
+        {
+            return (Read(file), requests);
+        }
+        finally
+        {
+            CodecBuffers.AcquiredForTests = null;
+        }
+    }
+
+    [Theory]
+    [InlineData("iCCP")]
+    [InlineData("iTXt")]
+    public void Metadata_inflate_acquires_its_buffers_through_CodecBuffers(string chunk)
+    {
+        const int Scratch = 81_920;
+        byte[] metadata = [.. Enumerable.Range(0, 300_000).Select(i => (byte)(i * 7))];
+        byte[] file = Rgba(chunk == "iCCP" ? PngFixture.Iccp(metadata) : PngFixture.ItxtXmp(metadata, compressed: true), Idat());
+
+        var (png, requests) = ReadRecordingBuffers(file);
+
+        Assert.Equal(metadata, chunk == "iCCP" ? png.IccProfile : png.Xmp);
+        int scratch = requests.IndexOf(Scratch);
+        Assert.True(scratch >= 0, $"No scratch request among [{string.Join(", ", requests)}].");
+        int result = requests.IndexOf(metadata.Length, scratch + 1);
+        Assert.True(result >= 0, $"No result request after the scratch among [{string.Join(", ", requests)}].");
+        var growth = requests[(scratch + 1)..result];
+        Assert.True(growth.Count >= 2, $"Growth requests: [{string.Join(", ", growth)}].");
+        Assert.True(growth[0] <= Scratch, $"The first growth request is {growth[0]} bytes.");
+        Assert.All(requests, length => Assert.True(length <= PngChunkReader.MaxMetadataBytes + Scratch));
+    }
+
+    [Fact]
+    public void A_metadata_stream_past_the_cap_yields_nothing()
+    {
+        byte[] file = Rgba(PngFixture.Iccp(new byte[PngChunkReader.MaxMetadataBytes + 1]), Idat());
+
+        var (png, requests) = ReadRecordingBuffers(file);
+
+        Assert.Null(png.IccProfile);
+        Assert.Contains(PngChunkReader.MaxMetadataBytes, requests);
+        Assert.All(requests, length => Assert.True(length <= PngChunkReader.MaxMetadataBytes));
+    }
+
+    [Fact]
+    public void An_uncompressed_XMP_packet_is_allocated_through_CodecBuffers()
+    {
+        byte[] packet = [.. Enumerable.Range(0, 100_000).Select(i => (byte)('a' + i % 26))];
+
+        var (png, requests) = ReadRecordingBuffers(Rgba(PngFixture.ItxtXmp(packet), Idat()));
+
+        Assert.Equal(packet, png.Xmp);
+        Assert.Single(requests, length => length == packet.Length);
     }
 
     [Fact]
