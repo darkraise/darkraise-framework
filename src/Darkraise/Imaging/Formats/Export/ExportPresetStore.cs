@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace Darkraise.Imaging.Formats.Export;
@@ -8,31 +9,75 @@ public sealed record ExportPresetFile(ImmutableArray<ExportPreset> Presets);
 // %APPDATA%\<application name>\export-presets.json (doc 10 §Export pipeline), source-gen STJ, atomic write via
 // AtomicFile.Replace. The store path is injectable so callers (and tests) never touch the real profile
 // directory; the default is resolved lazily so constructing a store never touches the filesystem.
+// Save first copies the file on disk to export-presets.json.bak unless this store read exactly those bytes
+// whole, so presets that Load skipped, could not read, or never saw are never lost without a copy.
 public sealed class ExportPresetStore(string? path = null)
 {
     private readonly string _path = path ?? DefaultPath();
+
+    // The SHA-256 of the bytes on disk when every preset in them was read, or of the bytes this store last wrote.
+    private byte[]? _wholeHash;
 
     private static string DefaultPath() => ApplicationPaths.ExportPresetPath(ImagingProcess.ApplicationName);
 
     public ImmutableArray<ExportPreset> Load()
     {
+        _wholeHash = null;
         if (!File.Exists(_path))
             return ImmutableArray<ExportPreset>.Empty;
+        byte[] bytes;
+        JsonDocument document;
+        // A corrupt or mid-write export-presets.json must never crash the app; losing presets is recoverable, a
+        // crash on launch is not. A locked/unreadable file degrades the same way, matching
+        // DfpReader.CheckRawSource's precedent for an optional file that can't be read right now.
         try
         {
-            byte[] bytes = File.ReadAllBytes(_path);
-            var file = JsonSerializer.Deserialize(bytes, ExportJsonContext.Default.ExportPresetFile);
-            return file?.Presets ?? ImmutableArray<ExportPreset>.Empty;
+            bytes = File.ReadAllBytes(_path);
+            document = JsonDocument.Parse(bytes);
         }
-        // A corrupt or mid-write export-presets.json (bad JSON, or the right shape's wrong type, e.g. a
-        // number where the array should be) must never crash the app; losing presets is recoverable, a
-        // crash on launch is not. A locked/unreadable file degrades the same way, matching
-        // DfpReader.CheckRawSource's precedent for an optional file that can't be read right now. A preset
-        // whose format is missing or does not match its options fails ExportSettings' constructor with an
-        // ArgumentException, which is the same corrupt file.
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or ArgumentException)
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
             return ImmutableArray<ExportPreset>.Empty;
+        }
+        using (document)
+        {
+            var root = document.RootElement;
+            if (
+                root.ValueKind != JsonValueKind.Object
+                || !root.TryGetProperty("presets", out var array)
+                || array.ValueKind != JsonValueKind.Array
+            )
+            {
+                return ImmutableArray<ExportPreset>.Empty;
+            }
+            var presets = ImmutableArray.CreateBuilder<ExportPreset>();
+            bool whole = true;
+            foreach (var element in array.EnumerateArray())
+            {
+                if (TryRead(element) is { } preset)
+                    presets.Add(preset);
+                else
+                    whole = false;
+            }
+            if (whole)
+                _wholeHash = SHA256.HashData(bytes);
+            return presets.ToImmutable();
+        }
+    }
+
+    private static ExportPreset? TryRead(JsonElement element)
+    {
+        try
+        {
+            var preset = element.Deserialize(ExportJsonContext.Default.ExportPreset);
+            return preset is { Name: not null, Settings: not null } ? preset : null;
+        }
+        // A format that is missing or does not match its options fails ExportSettings' constructor with an
+        // ArgumentException; options without a kind name the abstract FormatOptions, which the reader refuses
+        // with a NotSupportedException.
+        catch (Exception ex) when (ex is JsonException or ArgumentException or NotSupportedException)
+        {
+            return null;
         }
     }
 
@@ -41,10 +86,25 @@ public sealed class ExportPresetStore(string? path = null)
         string? dir = Path.GetDirectoryName(_path);
         if (!string.IsNullOrEmpty(dir))
             Directory.CreateDirectory(dir);
+        if (File.Exists(_path))
+        {
+            byte[] current;
+            try
+            {
+                current = File.ReadAllBytes(_path);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                throw AtomicFile.Translate(ex, Path.GetFullPath(_path), 0);
+            }
+            if (_wholeHash is null || !SHA256.HashData(current).AsSpan().SequenceEqual(_wholeHash))
+                AtomicFile.Replace(_path + ".bak", current, AtomicWriteChannel.PresetBackup);
+        }
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(
             new ExportPresetFile(presets),
             ExportJsonContext.Default.ExportPresetFile
         );
         AtomicFile.Replace(_path, bytes, AtomicWriteChannel.Preset);
+        _wholeHash = SHA256.HashData(bytes);
     }
 }
