@@ -80,6 +80,6 @@ public sealed class PixelBufferTests
 
         using var buffer = PixelBuffer.Allocate(Width, Height, PixelFormat.Rgba8);
 
-        Assert.True(buffer.GetPlane(0).IndexOfAnyExcept((byte)0) < 0, "The plane holds a byte the pool left in it.");
+        Assert.True(buffer.GetPlane(0).Span.IndexOfAnyExcept((byte)0) < 0, "The plane holds a byte the pool left in it.");
     }
 }
