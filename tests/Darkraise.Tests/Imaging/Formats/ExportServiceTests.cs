@@ -4,7 +4,6 @@ using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
-using Darkraise.Imaging.Formats.Png;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tiles;
@@ -23,12 +22,12 @@ public sealed class ExportServiceTests
     public async Task ExportAsync_Png_WritesDecodableFile_AtResizedDimensions()
     {
         var (_, revision) = TestDocs.TwoLayerRgb8(px: 800); // 800x800 composite
-        var svc = new ExportService(TestEngines.Codecs, new ColorEngine(), TestEngines.Text);
+        var svc = new ExportService(TestEngines.Registry, new ColorEngine(), TestEngines.Text);
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.png");
         try
         {
             var settings = new ExportSettings(
-                FileFormat.Png,
+                "png",
                 new PngOptions(PixelDepthOption.Bpc8, Alpha: true),
                 new ResizeOnExport(ResizeAxis.LongEdge, 400, ResampleFilter.Lanczos3),
                 MetadataPolicy.Preserve,
@@ -36,8 +35,8 @@ public sealed class ExportServiceTests
             );
             await svc.ExportAsync(revision, path, settings, null, TestContext.Current.CancellationToken);
 
-            var sink = new MemoryRasterSink();
-            PngDecoder.Decode(
+            var sink = new MemoryPixelSink();
+            TestPng.Decode(
                 await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken),
                 sink,
                 TestContext.Current.CancellationToken
@@ -59,12 +58,12 @@ public sealed class ExportServiceTests
     {
         var ct = TestContext.Current.CancellationToken;
         var (_, revision) = TestDocs.TwoLayerRgb8(px: 64);
-        var svc = new ExportService(systemCodecs: null, new ColorEngine(), text: null);
+        var svc = new ExportService(global::Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault(), new ColorEngine(), text: null);
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.png");
         try
         {
             var settings = new ExportSettings(
-                FileFormat.Png,
+                "png",
                 new PngOptions(depth, Alpha: true),
                 Resize: null,
                 MetadataPolicy.StripAll,
@@ -72,8 +71,8 @@ public sealed class ExportServiceTests
             );
             await svc.ExportAsync(revision, path, settings, null, ct);
 
-            var sink = new MemoryRasterSink();
-            PngDecoder.Decode(await File.ReadAllBytesAsync(path, ct), sink, ct);
+            var sink = new MemoryPixelSink();
+            TestPng.Decode(await File.ReadAllBytesAsync(path, ct), sink, ct);
             Assert.Equal(new SizeI(64, 64), sink.Size);
             Assert.Equal(depth == PixelDepthOption.Bpc16 ? TileFormat.Bgra16 : TileFormat.Bgra8, sink.Format);
             // The whole 64 px document lies inside layer B's one painted tile, so every pixel is the same.
@@ -97,9 +96,9 @@ public sealed class ExportServiceTests
     public async Task EstimateSize_MatchesActualExactly_ForPng()
     {
         var (_, revision) = TestDocs.TwoLayerRgb8(px: 256);
-        var svc = new ExportService(TestEngines.Codecs, new ColorEngine(), TestEngines.Text);
+        var svc = new ExportService(TestEngines.Registry, new ColorEngine(), TestEngines.Text);
         var settings = new ExportSettings(
-            FileFormat.Png,
+            "png",
             new PngOptions(PixelDepthOption.Bpc8, true),
             Resize: null,
             MetadataPolicy.StripAll,
@@ -125,9 +124,9 @@ public sealed class ExportServiceTests
         var (_, revision) = TestDocs.TwoLayerRgb8(px: 128);
         try
         {
-            var svc = new ExportService(TestEngines.Codecs, new ColorEngine(), TestEngines.Text);
+            var svc = new ExportService(TestEngines.Registry, new ColorEngine(), TestEngines.Text);
             var settings = new ExportSettings(
-                FileFormat.Png,
+                "png",
                 new PngOptions(PixelDepthOption.Bpc8, true),
                 Resize: null,
                 MetadataPolicy.StripAll,
@@ -158,9 +157,9 @@ public sealed class ExportServiceTests
         try
         {
             Assert.Equal(revisionA.Id, revisionB.Id); // sanity: confirms the aliasing scenario is real
-            var svc = new ExportService(TestEngines.Codecs, new ColorEngine(), TestEngines.Text);
+            var svc = new ExportService(TestEngines.Registry, new ColorEngine(), TestEngines.Text);
             var settings = new ExportSettings(
-                FileFormat.Png,
+                "png",
                 new PngOptions(PixelDepthOption.Bpc8, true),
                 Resize: null,
                 MetadataPolicy.StripAll,
@@ -184,12 +183,12 @@ public sealed class ExportServiceTests
     public async Task ExportAsync_ConvertsNonSRgbProfile_WithoutThrowing()
     {
         var (_, revision) = SingleLayerWithProfile(64, ColorProfile.AdobeRgbCompatible.Id);
-        var svc = new ExportService(TestEngines.Codecs, new ColorEngine(), TestEngines.Text);
+        var svc = new ExportService(TestEngines.Registry, new ColorEngine(), TestEngines.Text);
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.png");
         try
         {
             var settings = new ExportSettings(
-                FileFormat.Png,
+                "png",
                 new PngOptions(PixelDepthOption.Bpc8, true),
                 Resize: null,
                 MetadataPolicy.Preserve,
@@ -197,8 +196,8 @@ public sealed class ExportServiceTests
             );
             await svc.ExportAsync(revision, path, settings, null, TestContext.Current.CancellationToken);
 
-            var sink = new MemoryRasterSink();
-            PngDecoder.Decode(
+            var sink = new MemoryPixelSink();
+            TestPng.Decode(
                 await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken),
                 sink,
                 TestContext.Current.CancellationToken
@@ -216,12 +215,12 @@ public sealed class ExportServiceTests
     public async Task ExportAsync_WebP_ThrowsCodecUnavailable()
     {
         var (_, revision) = TestDocs.TwoLayerRgb8(px: 64);
-        var svc = new ExportService(TestEngines.Codecs, new ColorEngine(), TestEngines.Text);
+        var svc = new ExportService(TestEngines.Registry, new ColorEngine(), TestEngines.Text);
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.webp");
         try
         {
             var settings = new ExportSettings(
-                FileFormat.WebP,
+                "webp",
                 new WebPOptions(Lossless: false, Quality: 80),
                 Resize: null,
                 MetadataPolicy.StripAll,
@@ -241,9 +240,9 @@ public sealed class ExportServiceTests
     [Fact]
     public async Task ExportBatchAsync_ThrowsNotSupported_UntilStage9()
     {
-        var svc = new ExportService(TestEngines.Codecs, new ColorEngine(), TestEngines.Text);
+        var svc = new ExportService(TestEngines.Registry, new ColorEngine(), TestEngines.Text);
         var settings = new ExportSettings(
-            FileFormat.Png,
+            "png",
             new PngOptions(PixelDepthOption.Bpc8, true),
             Resize: null,
             MetadataPolicy.StripAll,

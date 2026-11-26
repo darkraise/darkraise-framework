@@ -42,13 +42,8 @@ public sealed class EngineRuntime : IAsyncDisposable
 
     public string ApplicationName { get; }
 
-    internal IReadOnlyList<Formats.IImageCodecPlugin> CodecPlugins { get; }
-
-    /// <summary>The system codecs the host supplied (JPEG, TIFF, GIF), or null when it supplied none.</summary>
-    public Formats.IImageCodecBackend? SystemCodecs { get; }
-
-    /// <summary>The WebP encoder the host supplied, or null when WebP cannot be exported.</summary>
-    public Formats.WebP.IWebPEncoder? WebPEncoder { get; }
+    /// <summary>The image codecs documents open, place and export through.</summary>
+    public Darkraise.Imaging.Codecs.CodecRegistry Codecs { get; }
 
     /// <summary>The host's reason WebP cannot be exported, or null when it gave none.</summary>
     public string? WebPUnavailableNote { get; }
@@ -71,13 +66,10 @@ public sealed class EngineRuntime : IAsyncDisposable
         ApplicationName = options.ApplicationName ?? ImagingProcess.ApplicationName;
         ApplicationPaths.Validate(ApplicationName);
         RawDecoder = options.RawDecoder;
-        CodecPlugins = options.Codecs ?? [];
-        SystemCodecs = options.SystemCodecs;
-        WebPEncoder = options.WebPEncoder;
+        Codecs = options.Codecs ?? Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault();
         WebPUnavailableNote = options.WebPUnavailableNote;
         Text = options.Text;
         Fonts = options.Fonts;
-        Formats.CodecRegistry.Validate(CodecPlugins);
         SessionId = Guid.NewGuid().ToString("N")[..12];
         long budget = options.MemoryBudgetBytes ?? (long)(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes * 0.70);
         Memory = new MemoryManager(budget);
@@ -172,8 +164,7 @@ public sealed class EngineRuntime : IAsyncDisposable
     }
 
     /// <summary>
-    /// The runtime's export pipeline: PNG and GIF through the engine, JPEG and TIFF through
-    /// <see cref="SystemCodecs"/>, WebP through <see cref="WebPEncoder"/>.
+    /// The runtime's export pipeline, encoding through <see cref="Codecs"/>.
     /// </summary>
     public Formats.Export.ExportService Export
     {
@@ -184,7 +175,7 @@ public sealed class EngineRuntime : IAsyncDisposable
             lock (_gate)
             {
                 ObjectDisposedException.ThrowIf(_disposed != 0, this);
-                return _export ??= new Formats.Export.ExportService(SystemCodecs, Color, Text, WebPEncoder, WebPUnavailableNote);
+                return _export ??= new Formats.Export.ExportService(Codecs, Color, Text, WebPUnavailableNote);
             }
         }
     }

@@ -2,8 +2,9 @@ namespace Darkraise.Games.DontStarve.Anim.Export;
 
 using System.Text.Json;
 using Darkraise.Games.DontStarve.Anim.Render;
-using Darkraise.Imaging.Formats.Png;
-using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Png;
+using Darkraise.Imaging.Pixels;
 
 /// <summary>
 /// <paramref name="Bones"/> counts the tracks (each a bone and a slot), not the root bone; <paramref name="Misses"/> is the
@@ -505,9 +506,11 @@ public static class SpineExport
             string path = stem;
             for (int n = 2; !paths.Add(path); n++)
                 path = FormattableString.Invariant($"{stem}_{n}");
-            byte[] png = PngEncoder.Encode(bgra, new SizeI(image.Width, image.Height), TileFormat.Bgra8);
+            using var png = new MemoryStream();
+            using (var buffer = PixelBuffer.Wrap(bgra, image.Width, image.Height, PixelFormat.Bgra8, image.Width * 4))
+                new PngCodec().Encode([new EncodeFrame(buffer)], png, new PngEncoderOptions(), ct);
             using (var file = sink.Create($"images/{path}.png"))
-                file.Write(png);
+                png.WriteTo(file);
             Written++;
             return new SpineRegion(path, frame.X, -(double)frame.Y + 0.0, frame.Width, frame.Height);
         }

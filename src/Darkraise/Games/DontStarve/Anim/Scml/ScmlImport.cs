@@ -3,7 +3,10 @@ namespace Darkraise.Games.DontStarve.Anim.Scml;
 using System.Globalization;
 using Darkraise.Games.DontStarve.Formats;
 using Darkraise.Imaging;
-using Darkraise.Imaging.Formats;
+using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Pixels;
+using Darkraise.IO;
 
 /// <param name="ComposeOnly">Places images for the build without packing pages (A4).</param>
 /// <param name="MaxDecodedImageBytes">The most RGBA bytes the project's images may decode to together (R9).</param>
@@ -120,6 +123,15 @@ public static class ScmlImport
         return dot >= 0 ? name[..dot] : name;
     }
 
+    private static readonly CodecRegistry Registry = CodecRegistry.CreateDefault();
+
+    private static readonly DecodeLimits ImageLimits = DecodeLimits.Default with
+    {
+        MaxWidth = DocumentLimits.MaxAxisPixels,
+        MaxHeight = DocumentLimits.MaxAxisPixels,
+        MaxPixels = DocumentLimits.MaxTotalPixels,
+    };
+
     // Klei requires the image of every <file>, referenced or not; the first file of a pack key supplies its image.
     private static Dictionary<string, PackImage> ReadImages(
         List<ScmlFile> files,
@@ -140,21 +152,28 @@ public static class ScmlImport
             {
                 byte[] bytes =
                     readImage(file.Name) ?? throw new ScmlFormatException($"Missing image '{file.Name}' referenced by {scml}.");
-                Rgba8Image decoded;
+                PixelBuffer decoded;
                 try
                 {
-                    decoded = PngImage.DecodeRgba8(bytes, ct);
+                    using var source = ByteSource.FromMemory(bytes);
+                    decoded = Registry.DecodeToBuffer(source, limits: ImageLimits, target: PixelFormat.Rgba8, cancellationToken: ct);
                 }
-                catch (Exception ex) when (ex is MalformedFileException or ArgumentException or InvalidDataException)
+                catch (Exception ex) when (ex is FileFormatException or ArgumentException or InvalidDataException)
                 {
                     throw Unreadable(file.Name, scml, ex.Message);
                 }
-                // Each image is bounded by the decoder; thousands of them together are not.
-                decodedBytes += decoded.Rgba.LongLength;
-                if (decodedBytes > maxDecodedBytes)
-                    throw Unreadable(file.Name, scml, $"the project's images take more than {ByteText(maxDecodedBytes)} decoded");
-                sizes[file.Name] = size = (decoded.Width, decoded.Height);
-                images.TryAdd(PackKey(file.Name), new PackImage(PackKey(file.Name), decoded.Width, decoded.Height, decoded.Rgba));
+                using (decoded)
+                {
+                    // Each image is bounded by the decoder; thousands of them together are not.
+                    decodedBytes += decoded.GetPlane(0).Length;
+                    if (decodedBytes > maxDecodedBytes)
+                        throw Unreadable(file.Name, scml, $"the project's images take more than {ByteText(maxDecodedBytes)} decoded");
+                    sizes[file.Name] = size = (decoded.Width, decoded.Height);
+                    images.TryAdd(
+                        PackKey(file.Name),
+                        new PackImage(PackKey(file.Name), decoded.Width, decoded.Height, decoded.GetPlane(0).ToArray())
+                    );
+                }
             }
             if (size != (file.Width, file.Height))
                 warnings.Add(

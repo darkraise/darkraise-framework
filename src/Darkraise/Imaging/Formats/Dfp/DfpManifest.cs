@@ -103,7 +103,8 @@ public sealed record DfpSliceDto(uint Id, string Name, int X, int Y, int Width, 
     public Dictionary<string, JsonElement>? Unknown { get; set; }
 }
 
-// EXIF/XMP bodies live at metadata/exif.bin and metadata/xmp.xml; the manifest only flags their presence.
+// EXIF/XMP bodies live at metadata/exif.bin and metadata/xmp.xml; the manifest only flags their presence. IPTC
+// (metadata/iptc.bin) has no flag: the reader loads the entry whenever it is present.
 public sealed record DfpMetadataRef(bool HasExif, bool HasXmp);
 
 // Records one registered surface's own pixel dimensions + tile format so the resolver rebuilds it at its true

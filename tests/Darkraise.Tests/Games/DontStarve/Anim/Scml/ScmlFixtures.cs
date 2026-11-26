@@ -1,8 +1,8 @@
 namespace Darkraise.Tests.Games.DontStarve.Anim.Scml;
 
 using System.Text;
-using Darkraise.Imaging.Formats.Png;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Testing;
 
 internal static class ScmlFixtures
 {
@@ -26,7 +26,7 @@ internal static class ScmlFixtures
                 bgra[i + 2] = (byte)(255 - 30 * n);
                 bgra[i + 3] = 255;
             }
-            File.WriteAllBytes(path, PngEncoder.Encode(bgra, new SizeI(width, height), TileFormat.Bgra8));
+            File.WriteAllBytes(path, TestPng.Encode(bgra, new SizeI(width, height), TileFormat.Bgra8));
         }
         return scml;
     }
