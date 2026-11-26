@@ -578,6 +578,27 @@ public sealed class PngChunkReaderTests
     }
 
     [Fact]
+    public void Read_checks_a_large_unknown_critical_chunk_in_slices()
+    {
+        byte[] file = Rgba(PngFixture.Chunk("CUST", Noise(200_000, 5)), Idat());
+        var requests = new List<int>();
+        CodecBuffers.AcquiredForTests = requests.Add;
+        MalformedFileException refused;
+        try
+        {
+            refused = Assert.Throws<MalformedFileException>(() => Read(file));
+        }
+        finally
+        {
+            CodecBuffers.AcquiredForTests = null;
+        }
+
+        Assert.Equal("The PNG file has an unknown critical chunk CUST.", refused.Message);
+        Assert.NotEmpty(requests);
+        Assert.All(requests, length => Assert.True(length <= 65_536, $"A buffer of {length} bytes was acquired."));
+    }
+
+    [Fact]
     public void VerifyImageData_folds_a_large_IDAT_in_slices()
     {
         byte[] payload = Noise(200_000, 3);
