@@ -2,8 +2,10 @@ using System.Buffers.Binary;
 using System.Reflection;
 using System.Text;
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Bmp;
 using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Codecs.Jpeg;
+using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Codecs.Tiff;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
@@ -15,6 +17,7 @@ using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tiles;
 using Darkraise.IO;
 using Darkraise.Win32UI.Imaging;
+using Darkraise.Win32UI.Imaging.Codecs;
 using Xunit;
 using ChromaSubsampling = Darkraise.Imaging.Pixels.ChromaSubsampling;
 using CodecRegistry = Darkraise.Imaging.Codecs.CodecRegistry;
@@ -243,8 +246,16 @@ public sealed class CodecArchitectureAcceptanceTests
             Assert.Equal(new byte[] { 0xCC }, output.ToArray());
         }
 
-        // The portable PNG codec at the default priority likewise outranks every Windows codec for formats they share.
-        Assert.Equal(CodecPriority.SystemFallback, -100);
+        // Without a stand-in, every WIC codec ranks after the built-in ones, so WIC only decodes the GIF the core cannot.
+        CodecRegistry ranked = WindowsRegistry();
+        bool[] isWindows = [.. ranked.Codecs.Select(codec => codec is WicCodec)];
+        Assert.Contains(true, isWindows);
+        Assert.Equal(isWindows.Order().ToArray(), isWindows);
+        Assert.Same(ranked.Codecs.OfType<PngCodec>().Single().Format, ranked.Detect(ByteSource.FromMemory(Png())));
+        byte[] bmp = BmpFixture.Build(40, 1, 1, 24, 0, new byte[4]);
+        Assert.Same(ranked.Codecs.OfType<BmpCodec>().Single().Format, ranked.Detect(ByteSource.FromMemory(bmp)));
+        Assert.Same(ranked.Codecs.OfType<WicGifCodec>().Single().Format, ranked.Detect(ByteSource.FromMemory(Gif())));
+        Assert.IsType<GifCodec>(ranked.Find("gif", CodecCapabilities.Encode));
     }
 
     // ---------------------------------------------------------------- A13
