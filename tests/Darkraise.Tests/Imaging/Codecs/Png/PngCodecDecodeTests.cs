@@ -402,4 +402,81 @@ public sealed class PngCodecDecodeTests
 
         public void Dispose() => _inner.Dispose();
     }
+
+    // Passes 1 to 5 of a 512 x 6,000 RGBA8 image hold 3,077,250 filtered bytes; pass 6 is 3,000 rows of 1,025.
+    // Incompressible samples keep image-data offsets within a fraction of a percent of filtered-stream offsets.
+    [Fact]
+    public void Cancelling_inside_an_Adam7_pass_stops_within_the_pass()
+    {
+        const int Width = 512;
+        const int Height = 6_000;
+        const long PassSixStart = 3_077_250;
+        const int PassSixRowBytes = 1_025;
+        var random = new Random(11);
+        int[] samples = new int[Width * Height * 4];
+        for (int i = 0; i < samples.Length; i++)
+            samples[i] = random.Next(256);
+        byte[] file = PngFixture.Encode(Width, Height, 8, 6, interlaced: true, samples);
+        using var cts = new CancellationTokenSource();
+        var source = new CancelPastPayloadOnceArmed(file, IdatPayloads(file), PassSixStart + (1_000L * PassSixRowBytes), cts);
+        var sink = new ArmingSink(() => source.Armed = true);
+
+        Assert.ThrowsAny<OperationCanceledException>(() => Codec.Decode(source, new DecodeRequest(), sink, cts.Token));
+
+        Assert.True(source.Armed);
+        Assert.Equal(0, sink.WriteRowsCalls);
+        Assert.True(
+            source.RequestedAfterCancel < (256L * PassSixRowBytes) + 65_536,
+            $"{source.RequestedAfterCancel} bytes were requested after the cancel."
+        );
+    }
+
+    private sealed class ArmingSink(Action begin) : IPixelSink
+    {
+        public int WriteRowsCalls { get; private set; }
+
+        public void Begin(ImageHeader header) => begin();
+
+        public void WriteRows(int plane, int y, int rowCount, ReadOnlySpan<byte> rows, int stride) => WriteRowsCalls++;
+    }
+
+    // Once armed, cancels when a read reaches past the given count of image-data bytes, counted across IDAT segments,
+    // and from then on counts the bytes each read requests.
+    private sealed class CancelPastPayloadOnceArmed(
+        byte[] file,
+        List<(long Offset, int Length)> payloads,
+        long cancelPast,
+        CancellationTokenSource cts
+    ) : IByteSource
+    {
+        private readonly IByteSource _inner = ByteSource.FromMemory(file);
+
+        public bool Armed { get; set; }
+
+        public long RequestedAfterCancel { get; private set; }
+
+        public long Length => _inner.Length;
+
+        public int ReadAt(long offset, Span<byte> destination)
+        {
+            if (cts.IsCancellationRequested)
+            {
+                RequestedAfterCancel += destination.Length;
+            }
+            else if (Armed)
+            {
+                long before = 0;
+                foreach (var (start, length) in payloads)
+                {
+                    long end = Math.Min(offset + destination.Length, start + length);
+                    if (offset < start + length && start < offset + destination.Length && before + (end - start) > cancelPast)
+                        cts.Cancel();
+                    before += length;
+                }
+            }
+            return _inner.ReadAt(offset, destination);
+        }
+
+        public void Dispose() => _inner.Dispose();
+    }
 }
