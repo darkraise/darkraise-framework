@@ -50,6 +50,7 @@ internal static class PngChunkReader
 
     private const int CrcSliceBytes = 64 * 1024;
     private const int CancelEverySlices = 16;
+    private const int InflateScratchBytes = 81_920;
     private const string IdatCrcMessage = "The PNG IDAT chunk fails its CRC check.";
 
     private const uint Ihdr = 0x49484452;
@@ -337,12 +338,12 @@ internal static class PngChunkReader
         return new PngHeader((int)width, (int)height, depth, colorType, data[12] == 1);
     }
 
-    private static byte[]? ReadIccp(ReadOnlySpan<byte> data)
+    private static byte[]? ReadIccp(byte[] chunk)
     {
-        int nul = data.IndexOf((byte)0);
-        if (nul < 1 || nul > 79 || data.Length < nul + 2 || data[nul + 1] != 0)
+        int nul = chunk.AsSpan().IndexOf((byte)0);
+        if (nul < 1 || nul > 79 || chunk.Length < nul + 2 || chunk[nul + 1] != 0)
             return null;
-        return Inflate(data[(nul + 2)..]);
+        return Inflate(chunk, nul + 2, chunk.Length - (nul + 2));
     }
 
     private static bool IsXmpKeyword(ReadOnlySpan<byte> data)
@@ -351,48 +352,77 @@ internal static class PngChunkReader
         return nul >= 0 && data[..nul].SequenceEqual(XmpKeyword);
     }
 
-    private static byte[]? ReadXmp(ReadOnlySpan<byte> data)
+    private static byte[]? ReadXmp(byte[] chunk)
     {
+        ReadOnlySpan<byte> data = chunk;
         int nul = data.IndexOf((byte)0);
         if (data.Length < nul + 3)
             return null;
         byte compressed = data[nul + 1];
         byte method = data[nul + 2];
-        var rest = data[(nul + 3)..];
-        int language = rest.IndexOf((byte)0);
+        int language = data[(nul + 3)..].IndexOf((byte)0);
         if (language < 0)
             return null;
-        rest = rest[(language + 1)..];
-        int translated = rest.IndexOf((byte)0);
+        int afterLanguage = nul + 3 + language + 1;
+        int translated = data[afterLanguage..].IndexOf((byte)0);
         if (translated < 0)
             return null;
-        var text = rest[(translated + 1)..];
+        int start = afterLanguage + translated + 1;
+        int count = chunk.Length - start;
         if (compressed == 0)
-            return text.IsEmpty ? null : text.ToArray();
-        return compressed == 1 && method == 0 ? Inflate(text) : null;
+        {
+            if (count == 0)
+                return null;
+            byte[] packet = CodecBuffers.Allocate(count);
+            data[start..].CopyTo(packet);
+            return packet;
+        }
+        return compressed == 1 && method == 0 ? Inflate(chunk, start, count) : null;
     }
 
-    private static byte[]? Inflate(ReadOnlySpan<byte> compressed)
+    private static byte[]? Inflate(byte[] array, int offset, int count)
     {
+        byte[] scratch = CodecBuffers.Rent(InflateScratchBytes);
+        byte[]? output = null;
         try
         {
-            using var input = new MemoryStream(compressed.ToArray(), writable: false);
+            using var input = new MemoryStream(array, offset, count, writable: false);
             using var zlib = new ZLibStream(input, CompressionMode.Decompress);
-            using var output = new MemoryStream();
-            var buffer = new byte[81920];
+            int length = 0;
             int read;
-            while ((read = zlib.Read(buffer)) > 0)
+            while ((read = zlib.Read(scratch, 0, InflateScratchBytes)) > 0)
             {
-                if (output.Length + read > MaxMetadataBytes)
+                if (length + read > MaxMetadataBytes)
                     return null;
-                output.Write(buffer, 0, read);
+                if (output is null || length + read > output.Length)
+                {
+                    int size = output is null ? InflateScratchBytes : Math.Max(length + read, output.Length * 2);
+                    byte[] grown = CodecBuffers.Rent(Math.Min(size, MaxMetadataBytes));
+                    if (output is not null)
+                    {
+                        output.AsSpan(0, length).CopyTo(grown);
+                        CodecBuffers.Return(output);
+                    }
+                    output = grown;
+                }
+                scratch.AsSpan(0, read).CopyTo(output.AsSpan(length));
+                length += read;
             }
-            byte[] inflated = output.ToArray();
-            return inflated.Length == 0 || !EndsWithAdler32Of(compressed, inflated) ? null : inflated;
+            if (output is null || !EndsWithAdler32Of(array.AsSpan(offset, count), output.AsSpan(0, length)))
+                return null;
+            byte[] inflated = CodecBuffers.Allocate(length);
+            output.AsSpan(0, length).CopyTo(inflated);
+            return inflated;
         }
         catch (InvalidDataException)
         {
             return null;
+        }
+        finally
+        {
+            CodecBuffers.Return(scratch);
+            if (output is not null)
+                CodecBuffers.Return(output);
         }
     }
 
