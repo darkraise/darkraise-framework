@@ -9,8 +9,8 @@ public sealed record ExportPresetFile(ImmutableArray<ExportPreset> Presets);
 // %APPDATA%\<application name>\export-presets.json (doc 10 §Export pipeline), source-gen STJ, atomic write via
 // AtomicFile.Replace. The store path is injectable so callers (and tests) never touch the real profile
 // directory; the default is resolved lazily so constructing a store never touches the filesystem.
-// Save first copies the file on disk to export-presets.json.bak unless this store read exactly those bytes
-// whole, so presets that Load skipped, could not read, or never saw are never lost without a copy.
+// Save first copies the file on disk to export-presets.json.bak unless they are the bytes this store last read
+// whole or wrote, so presets that Load skipped, could not read, or never saw are never lost without a copy.
 public sealed class ExportPresetStore(string? path = null)
 {
     private readonly string _path = path ?? DefaultPath();
