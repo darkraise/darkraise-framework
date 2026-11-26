@@ -27,8 +27,10 @@ public sealed class ExportPresetStore(string? path = null)
         // A corrupt or mid-write export-presets.json (bad JSON, or the right shape's wrong type, e.g. a
         // number where the array should be) must never crash the app; losing presets is recoverable, a
         // crash on launch is not. A locked/unreadable file degrades the same way, matching
-        // DfpReader.CheckRawSource's precedent for an optional file that can't be read right now.
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        // DfpReader.CheckRawSource's precedent for an optional file that can't be read right now. A preset
+        // whose format is missing or does not match its options fails ExportSettings' constructor with an
+        // ArgumentException, which is the same corrupt file.
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or ArgumentException)
         {
             return ImmutableArray<ExportPreset>.Empty;
         }

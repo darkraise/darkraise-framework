@@ -605,6 +605,40 @@ public class ToolRailViewTests
     }
 
     [Fact]
+    public void TheFoot_StartsWithAHairline_SoAToolCutOffAboveItReadsAsScrolled()
+    {
+        var (_, rail, _, _, _) = RailWithFoot();
+
+        var first = ((Panel)rail.Foot!).Children[0];
+        var ctx = new RecordingDrawingContext();
+        ToolRailView.PaintSeparatorForTest(first, ctx);
+
+        var line = Assert.Single(ctx.Fills);
+        Assert.Equal(1, line.H);
+        Assert.Equal(ThemeManager.Current.BorderSubtle, line.Color);
+    }
+
+    [Fact]
+    public void AnUnscrolledRail_DrawsNoHeadHairline()
+    {
+        var (_, rail, _, _, _) = RailWithFoot();
+        var ctx = new RecordingDrawingContext();
+
+        ToolRailView.PaintRootForegroundForTest(rail, ctx);
+
+        Assert.Empty(ctx.Fills);
+    }
+
+    [Theory]
+    [InlineData(0, 30, 0, 100, 0)]
+    [InlineData(80, 110, 0, 100, 10)]
+    [InlineData(200, 230, 0, 100, 130)]
+    [InlineData(20, 50, 40, 100, 20)]
+    [InlineData(60, 90, 40, 100, 40)]
+    public void TheActiveSlot_IsRevealedByTheSmallestScroll(int top, int bottom, int scrollY, int view, int expected) =>
+        Assert.Equal(expected, ToolRailView.RevealOffset(top, bottom, scrollY, view));
+
+    [Fact]
     public void WithoutColoursOrQuickMask_TheRailHasNoFoot() => Assert.Null(ToolRailView.Build(NewManager()).Foot);
 
     [Fact]

@@ -159,8 +159,31 @@ public class RadioButton : Control, IFrameTickable
 
     protected internal override bool IsReadOnlyVisual => _groupReadOnly;
 
-    protected override BoxStyle ComputeBoxStyle() =>
-        new BoxStyle { FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null };
+    protected override BoxStyle ComputeBoxStyle() => new BoxStyle();
+
+    // selection.md RadioButton: the ring circles the indicator only, as CheckBox rings its box, so it is painted here
+    // rather than through BoxStyle.FocusRing, which would wrap the whole labelled row. Ellipse strokes are centred on
+    // their geometry, so each circle is offset by half its stroke: the ring fills the indicator's outermost pixel and
+    // the halo sits just outside it.
+    protected internal override void OnPaintForeground(IDrawingContext ctx, Layout.Rectangle contentArea)
+    {
+        base.OnPaintForeground(ctx, contentArea);
+        if (!IsFocusVisible)
+            return;
+
+        var ring = FocusRing.Default(Tokens);
+        float s = IndicatorSize;
+        float x = contentArea.X;
+        float y = contentArea.Y + (contentArea.Height - s) / 2f;
+        float halo = ring.Width / 2f;
+        ctx.DrawEllipse(x - halo, y - halo, s + ring.Width, s + ring.Width, ring.Color, ring.Width);
+        // A selected disc is the BorderFocus colour, so the flush ring would vanish into it. It takes the dot's
+        // on-colour one pixel inside the edge instead, framed by the fill on both sides, as the checked CheckBox does.
+        if (_isSelected)
+            ctx.DrawEllipse(x + 1.5f, y + 1.5f, s - 3f, s - 3f, Tokens.Primary.Foreground, 1f);
+        else if (ring.InnerColor is { } inner)
+            ctx.DrawEllipse(x + 0.5f, y + 0.5f, s - 1f, s - 1f, inner, ring.InnerWidth);
+    }
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {

@@ -437,6 +437,11 @@ public class WindowDialog : Window, IFrameTickable
     /// without one, Escape asks to close with <see cref="DialogResult.Cancel"/>.</summary>
     public Button? CancelButton { get; set; }
 
+    /// <summary>A footer button that takes the initial focus in place of the safest one, for a dialog
+    /// whose default is the expected answer (Save on an unsaved-changes prompt). A focused button keeps
+    /// its own Enter, so without it Enter would activate Cancel.</summary>
+    public Button? InitialFocusButton { get; set; }
+
     private bool _isBusy;
     private Button? _defaultButton;
     private Button? _cancelButton;
@@ -824,10 +829,11 @@ public class WindowDialog : Window, IFrameTickable
     }
 
     /// <summary>modals.md: initial focus on the safest button — Cancel where present, else the
-    /// default. A nominated footer button wins over a preset's own.</summary>
+    /// default — unless <see cref="InitialFocusButton"/> names one. A nominated footer button wins
+    /// over a preset's own.</summary>
     internal Button? InitialFocusTarget()
     {
-        Button?[] candidates = [CancelButton, _cancelButton, DefaultButton, _defaultButton];
+        Button?[] candidates = [InitialFocusButton, CancelButton, _cancelButton, DefaultButton, _defaultButton];
         foreach (var candidate in candidates)
             if (candidate is { Enabled: true, Visible: true })
                 return candidate;

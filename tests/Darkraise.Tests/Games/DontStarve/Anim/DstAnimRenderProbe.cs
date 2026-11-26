@@ -4,8 +4,8 @@ using System.IO.Compression;
 using Darkraise.Games.DontStarve.Anim;
 using Darkraise.Games.DontStarve.Anim.Render;
 using Darkraise.Games.DontStarve.Formats;
-using Darkraise.Imaging.Formats.Png;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Testing;
 
 public sealed class DstAnimRenderProbe
 {
@@ -66,7 +66,7 @@ public sealed class DstAnimRenderProbe
             }
 
         string path = Path.Combine(Path.GetTempPath(), "dst-anim-probe.png");
-        File.WriteAllBytes(path, PngEncoder.Encode(sheet, new SizeI(totalW, rowH), TileFormat.Bgra8));
+        File.WriteAllBytes(path, TestPng.Encode(sheet, new SizeI(totalW, rowH), TileFormat.Bgra8));
         Assert.True(File.Exists(path));
     }
 }

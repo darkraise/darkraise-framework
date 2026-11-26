@@ -1,0 +1,11 @@
+# M5 pdf-write-tiff — epics
+
+**Source:** roadmap
+**Covers:** docs/dforge/specs/2026-11-24-portable-media-stack-design.md
+
+| # | Item | Assigned | Acceptance | State | Note |
+|---|---|---|---|---|---|
+| 1 | PDF writer | PDF writer | R45 | open | - |
+| 2 | PDF editing, forms and signatures | PDF editing, forms and signatures | R46 | open | - |
+| 3 | TIFF codec | TIFF codec | R21 | open | - |
+| 4 | Engine on managed codecs | Engine on managed codecs | R56 | open | - |

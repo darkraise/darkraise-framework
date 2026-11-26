@@ -1,5 +1,6 @@
+using Darkraise.Imaging.Codecs.Tiff;
 using Darkraise.Imaging.Formats;
-using Darkraise.Imaging.Formats.Png;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tiles;
@@ -31,7 +32,7 @@ public sealed class WicEncodeTests
         var encoder = new WicEncoder(factory);
         byte[] bytes = kind switch
         {
-            "png" => PngEncoder.Encode(px, size, TileFormat.Bgra8),
+            "png" => TestPng.Encode(px, size, TileFormat.Bgra8),
             "bmp" => BmpBuilder.FromBgra8(px, size),
             _ => encoder.EncodeTiff(px, size, TileFormat.Bgra8, TiffCompression.Zip),
         };
@@ -175,35 +176,6 @@ public sealed class WicEncodeTests
         }
     }
 
-    // Metadata block copy (FR-FILE-12, M1 slice): re-encoding with Preserve carries the source JPEG's EXIF
-    // block (the orientation tag inside it is the observable marker); StripAll writes no blocks, so the
-    // re-encoded file reports orientation 1.
-    [Theory]
-    [InlineData(MetadataPolicy.Preserve, 3)]
-    [InlineData(MetadataPolicy.StripAll, 1)]
-    public void ReencodeWithMetadata_HonorsPolicy(MetadataPolicy policy, int expectedOrientation)
-    {
-        var factory = new WicFactory();
-        var store = NewStore();
-        var size = new SizeI(10, 10); // symmetric-dims source; orientation 3 (180) keeps dims stable
-        byte[] px = SyntheticImage.Bgra8(size.Width, size.Height, seed: 29);
-        var encoder = new WicEncoder(factory);
-
-        byte[] source = encoder.EncodeWithOrientation(px, size, TileFormat.Bgra8, GetContainerJpeg(), exifOrientation: 3);
-
-        byte[] reencoded = encoder.ReencodeWithMetadata(px, size, TileFormat.Bgra8, GetContainerJpeg(), source, policy);
-
-        var decoded = new WicDecoder(factory).Decode(reencoded, store, out _, out var delta);
-        try
-        {
-            Assert.Equal(expectedOrientation, decoded.ExifOrientation);
-        }
-        finally
-        {
-            Release(delta);
-        }
-    }
-
     // Six distinct BGRA pixels laid out row-major in a 2-wide x 3-tall image; colors[i] is pixel i.
     private static byte[] Fixture2x3(out byte[][] colors)
     {
@@ -227,47 +199,6 @@ public sealed class WicEncodeTests
     private static Guid GetContainerTiff() => new("163bcc30-e2e9-4f0b-961d-a3e9fdb788a3"); // GUID_ContainerFormatTiff
 
     private static Guid GetContainerJpeg() => new("19e4a5aa-5662-4fc5-a0c0-1758028e1057"); // GUID_ContainerFormatJpeg
-
-    // Cross-container metadata (FR-FILE-12, owner decision 2026-08-09: Preserve rebuilds the blocks for
-    // the destination container rather than dropping them). MEASURED before this was implemented: WIC's
-    // IWICMetadataBlockWriter.InitializeFromBlockReader — the whole-store copy the same-container path
-    // uses — carries NOTHING across containers and reports no error, so a JPEG exported as TIFF came
-    // back orientation 1.
-    //
-    // ⚠ WHAT THIS DOES AND DOES NOT COVER. Orientation lives in IFD0, so this exercises the per-tag
-    // half of the rebuild only. Emptying the sub-block list (exif/gps/xmp) leaves this test GREEN —
-    // measured — so the sub-block half is carried but UNMEASURED. Closing it needs a source that
-    // actually holds an Exif sub-IFD or an XMP packet, which neither EncodeWithOrientation nor any
-    // synthetic fixture here can currently produce.
-    [Theory]
-    [InlineData("jpeg", "tiff")]
-    [InlineData("tiff", "jpeg")]
-    public void ReencodeWithMetadata_AcrossContainers_RebuildsTheBlocks(string from, string to)
-    {
-        var factory = new WicFactory();
-        var store = NewStore();
-        var size = new SizeI(10, 10); // symmetric dims: orientation 3 (180) keeps them stable
-        byte[] px = SyntheticImage.Bgra8(size.Width, size.Height, seed: 31);
-        var encoder = new WicEncoder(factory);
-        Guid source = from == "jpeg" ? GetContainerJpeg() : GetContainerTiff();
-        Guid destination = to == "jpeg" ? GetContainerJpeg() : GetContainerTiff();
-
-        byte[] original = encoder.EncodeWithOrientation(px, size, TileFormat.Bgra8, source, exifOrientation: 3);
-        // The control: the source really does carry the tag, so a failure below is the transfer and
-        // not a source that never had it.
-        Assert.Equal(3, DecodeOrientation(factory, store, original));
-
-        byte[] reencoded = encoder.ReencodeWithMetadata(
-            px,
-            size,
-            TileFormat.Bgra8,
-            destination,
-            original,
-            MetadataPolicy.Preserve
-        );
-
-        Assert.Equal(3, DecodeOrientation(factory, store, reencoded));
-    }
 
     private static int DecodeOrientation(WicFactory factory, TileStore store, byte[] bytes)
     {

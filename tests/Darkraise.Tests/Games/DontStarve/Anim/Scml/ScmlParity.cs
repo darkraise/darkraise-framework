@@ -231,7 +231,7 @@ internal static partial class ScmlParity
         byte[] png
     )
     {
-        var source = PngImage.DecodeRgba8(png);
+        var source = RgbaPng.Decode(png);
         var stored = BuildFrameImage.Extract(build, frame, pages, 1f);
         if (stored.Width != source.Width || stored.Height != source.Height)
             return int.MaxValue;

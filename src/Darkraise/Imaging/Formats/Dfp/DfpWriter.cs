@@ -31,7 +31,7 @@ public sealed record DfpSaveOptions(int PreviewMaxEdge = 2048)
 //   1. mimetype      STORED, first — "application/x-darkfoto" (externally inspectable)
 //   2. manifest.json Deflate — the DTO graph, written with FINAL tile offsets
 //   3. preview.png   STORED — already PNG-compressed
-//   4. profiles/<hash>.icc + metadata/{exif.bin,xmp.xml} — when present (absent in M1)
+//   4. profiles/<hash>.icc + metadata/{exif.bin,xmp.xml,iptc.bin} — when present (absent in M1)
 //   5. tiles/000001.bin … STORED chunks — tiles are individually Deflate-compressed inside
 //
 // Offset finalization: the serializer streams every non-uniform tile through ChunkCollector, which assigns a
@@ -138,15 +138,14 @@ internal sealed class DfpWriter
         entry.Write(content);
     }
 
-    // profiles/<hash>.icc and metadata/{exif.bin,xmp.xml} occupy this slot in the entry order (doc 10).
+    // profiles/<hash>.icc and metadata/{exif.bin,xmp.xml,iptc.bin} occupy this slot in the entry order (doc 10).
     //
     // The ICC half is now live. Without it a reopened document carried a profile REFERENCE that nothing
     // could resolve — the id is a content hash of bytes the container did not hold — so the canvas fell
     // back to sRGB and every embedded-profile document came back desaturated with no warning.
     //
-    // The metadata half writes the RAW blocks (owner decision, 2026-08-10) rather than our own carrier:
-    // a .dfp entry has to mean what doc 10 says it means, so another tool can read exif.bin and
-    // xmp.xml. The carrier stays an in-memory implementation detail and is never persisted.
+    // The metadata half writes the RAW blocks (owner decision, 2026-08-10): a .dfp entry has to mean what doc 10
+    // says it means, so another tool can read exif.bin, xmp.xml and iptc.bin (bare IPTC-IIM datasets).
     private void WriteProfilesAndMetadata(ZipArchive zip, DfpManifest manifest, DocumentMetadata metadata)
     {
         if (!metadata.ExifBlock.IsEmpty)
@@ -156,6 +155,10 @@ internal sealed class DfpWriter
         if (!metadata.XmpBlock.IsEmpty)
         {
             WriteStored(zip, "metadata/xmp.xml", metadata.XmpBlock.Span);
+        }
+        if (!metadata.IptcBlock.IsEmpty)
+        {
+            WriteStored(zip, "metadata/iptc.bin", metadata.IptcBlock.Span);
         }
 
         if (!ProfileEntryName(manifest.Canvas.ProfileRef, out string? name))

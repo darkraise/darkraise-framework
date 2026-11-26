@@ -16,7 +16,7 @@ public sealed class WicDecodeToSinkTests
         byte[] pixels = SyntheticImage.Bgra8(40, 24, seed: 7);
         byte[] jpeg = new WicEncoder(factory).EncodeWithOrientation(pixels, size, TileFormat.Bgra8, Wic.ContainerFormatJpeg, 6);
 
-        var sink = new MemoryRasterSink();
+        var sink = new MemoryPixelSink();
         int frames = new WicDecoder(factory).DecodeToSink(jpeg, sink, CancellationToken.None, out _);
 
         Assert.Equal(1, frames);

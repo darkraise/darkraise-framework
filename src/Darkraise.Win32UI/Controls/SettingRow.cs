@@ -122,7 +122,7 @@ public class SettingRow : Panel
 
     private StackPanel BuildInfo()
     {
-        var title = View.Label(_title).FontSize(FontSize.Body).Build();
+        var title = View.Label(_title).FontSize(FontSize.Body).Wrap().Build();
         title.FontWeight = TitleWeight;
         var description = View.Label(_description).FontSize(FontSize.Small).Muted().Wrap().Build();
         description.Margin = DescriptionMargin;

@@ -19,6 +19,10 @@ public enum CodeEditorCommand
     NextChange,
     PreviousChange,
     TriggerCompletion,
+
+    /// <summary>Opens at the caret what hovering the pointer there would show: the diagnostic first, else the
+    /// symbol's description from the hover providers.</summary>
+    ShowHoverAtCaret,
     ShowCodeActions,
     ToggleBookmark,
     NextBookmark,

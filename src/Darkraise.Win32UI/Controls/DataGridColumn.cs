@@ -12,6 +12,20 @@ public class DataGridColumn
     public bool Sortable { get; set; } = true;
 
     /// <summary>
+    /// The fewest characters of <see cref="Header"/> the column always shows: it is never laid out narrower than
+    /// that prefix plus "…", fixed and <see cref="Flex"/> widths alike, and a header cut to fit keeps at least that
+    /// many characters. 0 (the default) sets no floor.
+    /// </summary>
+    public int MinHeaderChars { get; set; }
+
+    /// <summary>
+    /// The narrowest a <see cref="Flex"/> column is laid out, in pixels, so its cells keep a readable part of their
+    /// text; a grid whose floors are wider than it reports them in <see cref="DataGrid.ColumnsExtent"/>. 0 (the
+    /// default) sets no floor beyond <see cref="MinHeaderChars"/>.
+    /// </summary>
+    public int MinWidth { get; set; }
+
+    /// <summary>
     /// True for the grid-managed checkbox selection column (see <see cref="DataGrid.ShowSelectionColumn"/>).
     /// Drives its own checked set (<see cref="DataGrid.CheckedItems"/>) for bulk-action selection —
     /// independent of row selection, and not a bound-bool data editor. Set only by the grid.

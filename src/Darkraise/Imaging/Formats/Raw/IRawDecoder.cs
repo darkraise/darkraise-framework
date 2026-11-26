@@ -1,4 +1,5 @@
 using Darkraise.Imaging;
+using Darkraise.Imaging.Codecs;
 
 namespace Darkraise.Imaging.Formats.Raw;
 
@@ -13,7 +14,7 @@ public interface IRawDecoder
     /// <summary>The camera's colour facts, without decoding pixels.</summary>
     RawCameraColor ReadCameraColor(ReadOnlySpan<byte> file);
 
-    /// <summary>Writes LINEAR CAMERA-SPACE BGRA16 pixels, matrix and white balance unapplied, into
-    /// <paramref name="sink"/>, and returns the camera's colour facts.</summary>
-    RawCameraColor DecodeCameraSpace(ReadOnlySpan<byte> file, IRasterSink sink, CancellationToken ct);
+    /// <summary>Writes LINEAR CAMERA-SPACE <see cref="Pixels.PixelFormat.Bgra16"/> pixels, matrix and white balance
+    /// unapplied, into <paramref name="sink"/>, and returns the camera's colour facts.</summary>
+    RawCameraColor DecodeCameraSpace(ReadOnlySpan<byte> file, IPixelSink sink, CancellationToken ct);
 }

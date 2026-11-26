@@ -45,6 +45,7 @@ public sealed class ElementSession : IElementSession
             worker =>
             {
                 var element = _backend.At(point, new ElementHandle(NextId(), worker.Generation));
+                worker.LookedUp = Replace(worker, worker.LookedUp, element is null ? [] : [element.Handle.Id]);
                 return element is null
                     ? NoElement
                     : new ElementLookupResult(ElementLookupStatus.Found, Stamp(element, worker.Generation));
@@ -58,7 +59,7 @@ public sealed class ElementSession : IElementSession
         Submit<IReadOnlyList<ElementInfo>?>(
             worker =>
             {
-                if (handle.Generation != worker.Generation)
+                if (handle.Generation != worker.Generation || worker.Released.Contains(handle.Id))
                     return null;
                 ReleaseExpansion(worker, handle.Id);
                 var children = Stamp(_backend.ChildrenOf(handle), worker.Generation);
@@ -73,9 +74,20 @@ public sealed class ElementSession : IElementSession
     public Task<IReadOnlyList<ElementInfo>?> BranchToAsync(ElementHandle handle) =>
         Submit<IReadOnlyList<ElementInfo>?>(
             worker =>
-                handle.Generation == worker.Generation && _backend.BranchTo(handle) is { } branch
-                    ? Stamp(branch, worker.Generation)
-                    : null,
+            {
+                if (
+                    handle.Generation != worker.Generation
+                    || worker.Released.Contains(handle.Id)
+                    || _backend.BranchTo(handle) is not { } branch
+                )
+                    return null;
+                // The element asked for belongs to whatever produced it, unless that was the branch this one replaces.
+                long[] ids = [.. branch.Select(element => element.Handle.Id).Where(id => id != handle.Id)];
+                if (worker.Branched.Contains(handle.Id))
+                    ids = [.. ids, handle.Id];
+                worker.Branched = Replace(worker, worker.Branched, ids);
+                return Stamp(branch, worker.Generation);
+            },
             failed: null,
             timedOut: null,
             limit: null
@@ -84,7 +96,9 @@ public sealed class ElementSession : IElementSession
     public Task<ElementInfo?> DescribeAsync(ElementHandle handle) =>
         Submit(
             worker =>
-                handle.Generation == worker.Generation && _backend.Describe(handle) is { } element
+                handle.Generation == worker.Generation
+                && !worker.Released.Contains(handle.Id)
+                && _backend.Describe(handle) is { } element
                     ? Stamp(element, worker.Generation)
                     : null,
             failed: null,
@@ -94,7 +108,12 @@ public sealed class ElementSession : IElementSession
 
     public Task<IReadOnlyList<ElementInfo>?> FindAllAsync(nint window, ElementFindQuery query, int limit) =>
         Submit<IReadOnlyList<ElementInfo>?>(
-            worker => Stamp(_backend.FindAll(window, query, limit), worker.Generation),
+            worker =>
+            {
+                var found = _backend.FindAll(window, query, limit);
+                worker.Found = Replace(worker, worker.Found, [.. found.Select(element => element.Handle.Id)]);
+                return Stamp(found, worker.Generation);
+            },
             failed: null,
             timedOut: null,
             limit: null
@@ -123,10 +142,24 @@ public sealed class ElementSession : IElementSession
         if (!worker.Expansions.Remove(parent, out var children))
             return;
         foreach (var child in children)
-        {
-            ReleaseExpansion(worker, child);
-            _backend.Release(child);
-        }
+            Release(worker, child);
+    }
+
+    // On the owning thread. Each of LookupAt, BranchTo and FindAll holds only what it produced last: running it again
+    // releases the previous answer, and what was expanded under it, except ids the new answer still holds.
+    long[] Replace(Worker worker, long[] previous, long[] next)
+    {
+        foreach (var id in previous)
+            if (Array.IndexOf(next, id) < 0)
+                Release(worker, id);
+        return next;
+    }
+
+    void Release(Worker worker, long id)
+    {
+        ReleaseExpansion(worker, id);
+        _backend.Release(id);
+        worker.Released.Add(id);
     }
 
     Task<T> Submit<T>(Func<Worker, T> work, T failed, T timedOut, TimeSpan? limit)
@@ -171,6 +204,13 @@ public sealed class ElementSession : IElementSession
         CaptureNative.UsePerMonitorV2();
         while (Next(worker) is { } request)
         {
+            // The limit runs from the moment the worker takes the request, so a zero one has expired already: it is
+            // answered without the call, and without racing a 0 ms watchdog that would abandon the thread.
+            if (request.Limit == TimeSpan.Zero)
+            {
+                request.Expire();
+                continue;
+            }
             request.Run(worker);
             lock (_gate)
             {
@@ -195,6 +235,8 @@ public sealed class ElementSession : IElementSession
             if (_disposed || worker.Abandoned)
                 return null;
             var request = worker.Queue.Dequeue();
+            if (request.Limit == TimeSpan.Zero)
+                return request;
             worker.Running = request;
             worker.Watchdog = new System.Threading.Timer(
                 _ => Trip(worker, request),
@@ -265,6 +307,12 @@ public sealed class ElementSession : IElementSession
 
         // Parent handle id to the child ids its last expansion holds; touched only on the owning thread.
         public Dictionary<long, long[]> Expansions { get; } = [];
+
+        // What the last LookupAt, BranchTo and FindAll produced, and every id released since; owning thread only.
+        public long[] LookedUp { get; set; } = [];
+        public long[] Branched { get; set; } = [];
+        public long[] Found { get; set; } = [];
+        public HashSet<long> Released { get; } = [];
 
         public void StopWatchdog()
         {

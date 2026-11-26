@@ -1,6 +1,8 @@
 using Darkraise.Imaging;
+using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Ingest;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Xunit;
@@ -248,6 +250,37 @@ public sealed class TileRasterSinkTests
         }
         var actual = sink.Complete(out var actualDelta);
         AssertSameTiles(expected, actual.Surface, width, height, expectedDelta, actualDelta);
+    }
+
+    [Theory]
+    [InlineData(300, 300, "rgb8", 1)]
+    [InlineData(300, 200, "bgra8", 6)]
+    public void CodecSink_GivesTheSameSurfaceAsTheRasterPath(int width, int height, string source, int orientation)
+    {
+        PixelFormat format = source == "rgb8" ? PixelFormat.Rgb8 : PixelFormat.Bgra8;
+        int stride = format.MinStride(0, width);
+        var rows = new byte[stride * height];
+        new Random(width * height + orientation).NextBytes(rows);
+        int bgraStride = width * TileFormat.Bgra8.BytesPerPixel;
+        var bgra = new byte[bgraStride * height];
+        PixelConverter.ConvertRows(format, rows, stride, PixelFormat.Bgra8, bgra, bgraStride, width, height);
+        var store = NewStore();
+
+        using var raster = new TileRasterSink(store);
+        raster.Begin(new SizeI(width, height), TileFormat.Bgra8, orientation);
+        raster.WriteRows(0, height, bgra, bgraStride);
+        var expected = raster.Complete(out var expectedDelta);
+
+        using var codec = new TileRasterSink(store);
+        IPixelSink sink = codec.AsCodecSink();
+        sink.Begin(new ImageHeader(new SizeI(width, height), format, orientation, null, new RectI(0, 0, width, height)));
+        sink.WriteRows(0, 0, height, rows, stride);
+        var actual = codec.Complete(out var actualDelta);
+
+        Assert.Equal(expected.ExifOrientation, actual.ExifOrientation);
+        Assert.Equal(expected.Format, actual.Format);
+        var destination = orientation >= 5 ? (height, width) : (width, height);
+        AssertSameTiles(expected.Surface, actual.Surface, destination.Item1, destination.Item2, expectedDelta, actualDelta);
     }
 
     private static void AssertSameTiles(

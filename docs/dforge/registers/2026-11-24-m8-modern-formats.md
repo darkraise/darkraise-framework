@@ -1,0 +1,13 @@
+# M8 modern-formats — epics
+
+**Source:** roadmap
+**Covers:** docs/dforge/specs/2026-11-24-portable-media-stack-design.md
+
+| # | Item | Assigned | Acceptance | State | Note |
+|---|---|---|---|---|---|
+| 1 | AVIF decode | AVIF decode | R24 | open | - |
+| 2 | AVIF encode | AVIF encode | R25 | open | - |
+| 3 | HEIC decode | HEIC decode | R26 | open | - |
+| 4 | HEIC encode | HEIC encode | R27 | open | - |
+| 5 | JPEG XL codec | JPEG XL codec | R28 | open | - |
+| 6 | darkcloud HEIC/AVIF without heif-convert | darkcloud HEIC/AVIF without heif-convert | R54 | open | - |

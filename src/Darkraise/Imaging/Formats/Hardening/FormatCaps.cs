@@ -21,6 +21,7 @@ public static class FormatCaps
 
     public const long XmpPacketBytes = 16L * 1024 * 1024;
     public const long ExifBlockBytes = 16L * 1024 * 1024;
+    public const long IptcBlockBytes = 16L * 1024 * 1024;
     public const int LayerNameChars = 512;
     public const long TextContentBytes = 1L * 1024 * 1024;
     public const int StyleRuns = 4_096;

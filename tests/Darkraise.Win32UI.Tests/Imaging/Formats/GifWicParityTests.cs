@@ -1,5 +1,6 @@
-using Darkraise.Imaging.Formats;
-using Darkraise.Imaging.Formats.Gif;
+using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Gif;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.Win32UI.Imaging;
@@ -39,24 +40,27 @@ public sealed class GifWicParityTests
     }
 
     [Fact]
-    public void WicDecodes_TheWritersGif_ToTheSameFrameCount_Size_AndFirstFramePixels()
+    public void WicDecodes_TheCodecsGif_ToTheSameFrameCount_Size_AndFirstFramePixels()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "WIC exists only on Windows");
         var size = new SizeI(37, 23);
         byte[][] frames = [Frame(size, 0), Frame(size, 1), Frame(size, 2)];
         using var ms = new MemoryStream();
-        using (var writer = new GifAnimationWriter(ms, size, GifLoop.Forever, dither: false))
-        {
-            foreach (byte[] frame in frames)
-                writer.AddFrame(frame, 4);
-            writer.Finish();
-        }
+        new GifCodec().Encode(
+            frames.Select(f => new EncodeFrame(
+                Pixels.PixelBuffer.Wrap(f, size.Width, size.Height, PixelFormat.Bgra8, size.Width * 4),
+                TimeSpan.FromMilliseconds(40)
+            )),
+            ms,
+            new GifEncoderOptions { LoopForever = true },
+            CancellationToken.None
+        );
 
-        using var codecs = new WindowsImageCodecs();
-        var sink = new MemoryRasterSink();
-        var result = codecs.Decode(ms.ToArray(), FileFormat.Gif, sink, CancellationToken.None);
+        using var factory = new WicFactory();
+        var sink = new MemoryPixelSink();
+        int frameCount = new WicDecoder(factory).DecodeToSink(ms.ToArray(), sink, CancellationToken.None, out _);
 
-        Assert.Equal(3, result.FrameCount);
+        Assert.Equal(3, frameCount);
         Assert.Equal(size, sink.Size);
         for (int y = 0; y < size.Height; y++)
         {

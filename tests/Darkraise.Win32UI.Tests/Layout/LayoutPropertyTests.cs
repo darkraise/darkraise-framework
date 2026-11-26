@@ -267,19 +267,19 @@ public class LayoutPropertyTests(ITestOutputHelper output)
 
     [Fact]
     [Trait("Category", "Timing")]
-    public void OrganicOnAScriptShapedGraphStaysWithinBudget() => AssertOrganicWithinBudget(slowdown: 1.0);
+    public void OrganicOnAScriptShapedGraphStaysWithinBudget() => AssertOrganicWithinBudget(extraMs: 0);
 
-    // The gate must still bite: three times the layout's own CPU time is past it on any machine this suite runs on.
+    // The gate must still bite: 900 ms of injected CPU time is past it however fast the layout runs.
     [Fact]
     [Trait("Category", "Timing")]
     public void OrganicBudgetGate_FailsUnderInjectedSlowdown()
     {
-        var ex = Record.Exception(() => AssertOrganicWithinBudget(slowdown: 3.0));
+        var ex = Record.Exception(() => AssertOrganicWithinBudget(extraMs: 900));
         Assert.NotNull(ex);
         Assert.Contains("of CPU time", ex.Message);
     }
 
-    private void AssertOrganicWithinBudget(double slowdown)
+    private void AssertOrganicWithinBudget(double extraMs)
     {
         // 60 copies of one known-applied constrained component: 1,260 cards, 1,500 local edges.
         var component = LayoutTestGraphs.Clustered(1, 1, 21, 25, 3);
@@ -300,7 +300,7 @@ public class LayoutPropertyTests(ITestOutputHelper output)
             var clock = Stopwatch.StartNew();
             result = style.Compute(clustered);
             clock.Stop();
-            best = Math.Min(best, (ThreadCpuTime() - cpu).TotalMilliseconds * slowdown);
+            best = Math.Min(best, (ThreadCpuTime() - cpu).TotalMilliseconds + extraMs);
             bestWall = Math.Min(bestWall, clock.ElapsedMilliseconds);
             measured.Add(result);
         }
