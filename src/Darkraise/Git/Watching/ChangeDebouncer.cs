@@ -1,5 +1,3 @@
-using System.Diagnostics;
-
 namespace Darkraise.Git.Watching;
 
 // Collects change kinds and reports them once the stream has been quiet for the debounce interval, so a
@@ -25,7 +23,8 @@ internal sealed class ChangeDebouncer : IDisposable
     private readonly TimeSpan _maxDelay;
     private readonly TimeSpan _graceWindow;
     private readonly Action<RepositoryChangeKind> _report;
-    private readonly Timer _timer;
+    private readonly TimeProvider _time;
+    private readonly ITimer _timer;
     private RepositoryChangeKind _pending;
     private RepositoryChangeKind _suppressedKinds;
     private RepositoryChangeKind _graceKinds;
@@ -36,7 +35,12 @@ internal sealed class ChangeDebouncer : IDisposable
     private int _suppressions;
     private bool _disposed;
 
-    public ChangeDebouncer(TimeSpan debounce, Action<RepositoryChangeKind> report, TimeSpan? graceWindow = null)
+    public ChangeDebouncer(
+        TimeSpan debounce,
+        Action<RepositoryChangeKind> report,
+        TimeSpan? graceWindow = null,
+        TimeProvider? time = null
+    )
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(debounce, TimeSpan.Zero);
         ArgumentNullException.ThrowIfNull(report);
@@ -47,7 +51,13 @@ internal sealed class ChangeDebouncer : IDisposable
         _maxDelay = debounce * MaxDelayFactor;
         _graceWindow = grace;
         _report = report;
-        _timer = new Timer(static state => ((ChangeDebouncer)state!).OnTimer(), this, Timeout.Infinite, Timeout.Infinite);
+        _time = time ?? TimeProvider.System;
+        _timer = _time.CreateTimer(
+            static state => ((ChangeDebouncer)state!).OnTimer(),
+            this,
+            Timeout.InfiniteTimeSpan,
+            Timeout.InfiniteTimeSpan
+        );
     }
 
     public void Add(RepositoryChangeKind kinds)
@@ -85,7 +95,7 @@ internal sealed class ChangeDebouncer : IDisposable
                     _graceOpen = false;
                 }
                 _pending = RepositoryChangeKind.None;
-                _timer.Change(Timeout.Infinite, Timeout.Infinite);
+                _timer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
             }
         }
         return new Suppression(this);
@@ -114,7 +124,7 @@ internal sealed class ChangeDebouncer : IDisposable
             if (_disposed || _suppressions > 0)
                 return;
             _graceKinds = _suppressedKinds;
-            _graceStart = Stopwatch.GetTimestamp();
+            _graceStart = _time.GetTimestamp();
             _graceOpen = true;
             Accumulate(RepositoryChangeKind.Full);
         }
@@ -122,12 +132,12 @@ internal sealed class ChangeDebouncer : IDisposable
 
     // Called under _gate.
     private bool IsLateEcho(RepositoryChangeKind kinds) =>
-        _graceOpen && Stopwatch.GetElapsedTime(_graceStart) < _graceWindow && (kinds & ~_graceKinds) == RepositoryChangeKind.None;
+        _graceOpen && _time.GetElapsedTime(_graceStart) < _graceWindow && (kinds & ~_graceKinds) == RepositoryChangeKind.None;
 
     // Called under _gate.
     private void Accumulate(RepositoryChangeKind kinds)
     {
-        var now = Stopwatch.GetTimestamp();
+        var now = _time.GetTimestamp();
         if (_pending == RepositoryChangeKind.None)
             _firstChange = now;
         _lastChange = now;
@@ -138,8 +148,8 @@ internal sealed class ChangeDebouncer : IDisposable
     // Called under _gate: whichever comes first, a quiet debounce interval or the maximum delay.
     private TimeSpan DueTime(long now)
     {
-        var quiet = _debounce - Stopwatch.GetElapsedTime(_lastChange, now);
-        var deadline = _maxDelay - Stopwatch.GetElapsedTime(_firstChange, now);
+        var quiet = _debounce - _time.GetElapsedTime(_lastChange, now);
+        var deadline = _maxDelay - _time.GetElapsedTime(_firstChange, now);
         var due = quiet < deadline ? quiet : deadline;
         return due > TimeSpan.Zero ? due : TimeSpan.Zero;
     }
@@ -155,7 +165,7 @@ internal sealed class ChangeDebouncer : IDisposable
                     return;
 
                 // A callback queued before the latest change may fire early; wait out the rest of the interval.
-                var due = DueTime(Stopwatch.GetTimestamp());
+                var due = DueTime(_time.GetTimestamp());
                 if (due > TimeSpan.Zero)
                 {
                     _timer.Change(due, Timeout.InfiniteTimeSpan);

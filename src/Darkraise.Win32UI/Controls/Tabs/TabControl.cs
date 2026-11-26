@@ -10,6 +10,7 @@ using Darkraise.Win32UI.Controls.Tabs.Rendering;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Text;
 using Darkraise.Win32UI.Theming;
 
 public partial class TabControl : ContainerControl, IScrollable
@@ -62,6 +63,12 @@ public partial class TabControl : ContainerControl, IScrollable
     private TabMeasureContext _measureMc;
     private bool _measureIsVertical;
     private readonly Func<int, int> _measureTabExtent;
+    private readonly Func<int, int> _measureTabFloor;
+    private bool[] _trimmed = [];
+
+    /// <summary>A closable tab's label never shows fewer characters than this, so its close button cannot crowd
+    /// it down to an ellipsis.</summary>
+    internal const int ClosableHeaderKeep = 8;
 
     public TabControl()
     {
@@ -75,6 +82,95 @@ public partial class TabControl : ContainerControl, IScrollable
         _keyboard = new TabKeyboardController(this);
         _drag = new TabDragController(enabled: true);
         _measureTabExtent = MeasureTabExtent;
+        _measureTabFloor = MeasureTabFloor;
+    }
+
+    // The tab's width with its label cut to the closable floor: the full width less the label, plus the floor text.
+    // A label no longer than the floor is never cut, so its whole width is the floor.
+    private int MeasureTabFloor(int index)
+    {
+        var tab = _tabs[index];
+        if (!tab.IsClosable || tab.HeaderTemplate is not null)
+            return 0;
+        if (tab.Header.Length <= ClosableHeaderKeep)
+            return MeasureTabExtent(index);
+        float Width(string text) =>
+            ThemeRenderer.MeasureText(_measureCtx!, text, Tokens.FontSizeMd, Tokens.FontWeightBold, italic: tab.IsPreview).Width;
+        int label = (int)MathF.Ceiling(Width(tab.Header));
+        int floor = (int)MathF.Ceiling(Width(tab.Header[..ClosableHeaderKeep] + "…"));
+        return MeasureTabExtent(index) - label + floor;
+    }
+
+    /// <summary>
+    /// The label a tab shows in <paramref name="room"/>: whole when it fits, else cut at its end with "…", never
+    /// below <see cref="ClosableHeaderKeep"/> characters for a closable tab. Widths come from <paramref name="measure"/>.
+    /// </summary>
+    internal static (string Text, bool Trimmed) FitHeader(TabItem tab, float room, Func<string, float> measure)
+    {
+        var text = TextFit.CutEnd(tab.Header, room, measure, keep: tab.IsClosable ? ClosableHeaderKeep : 0);
+        return (text, text != tab.Header);
+    }
+
+    /// <summary>
+    /// Whether the tab at <paramref name="index"/> shows its label cut at the strip's current size: the layout the next
+    /// paint draws, computed now when the tabs, the size or the active tab changed since it was last computed. False for
+    /// every tab while the strip has no size.
+    /// </summary>
+    public bool IsHeaderTrimmed(int index)
+    {
+        if (index < 0 || index >= _tabs.Count)
+            return false;
+        if (_trimmedForTest is { } forced)
+            return index < forced.Length && forced[index];
+        var (width, height) = CurrentClientSize();
+        if (width <= 0 || height <= 0)
+            return false;
+        if (_layoutDirty || _trimmed.Length != _tabs.Count || _trimmedStamp != TrimmedStamp(width, height))
+            ComputeTrimmed(width, height);
+        return _trimmed[index];
+    }
+
+    private (int Width, int Height, int Active, int Count, int Offset) _trimmedStamp;
+
+    private (int, int, int, int, int) TrimmedStamp(int width, int height) =>
+        (width, height, _activeTabIndex, _tabs.Count, _overflow.ScrollOffset);
+
+    // Runs the paint's layout and the renderer's own fitting against a context that draws nothing, so the answer is
+    // the one the next paint gives.
+    private void ComputeTrimmed(int width, int height)
+    {
+        using var measuring = new MeasuringDrawingContext();
+        var renderer = GetActiveRenderer();
+        var stripBounds = LayOutStrip(measuring, renderer, new Rectangle(0, 0, width, height));
+        LayoutHeaderControls();
+        var trimmed = new bool[_tabs.Count];
+        renderer.PaintStrip(measuring, BuildRenderContext(stripBounds, trimmed));
+        _trimmed = trimmed;
+        _trimmedStamp = TrimmedStamp(width, height);
+    }
+
+    private (int Width, int Height) CurrentClientSize()
+    {
+        if (!IsVisualNode && Handle != IntPtr.Zero)
+        {
+            NativeMethods.GetClientRect(Handle, out var rc);
+            return (rc.Width, rc.Height);
+        }
+        return (Width, Height);
+    }
+
+    internal Control? HeaderControlForTest(int index) =>
+        index >= 0 && index < _tabs.Count && _headerControls.TryGetValue(_tabs[index], out var control) ? control : null;
+
+    // Pins the flag a test chose, which IsHeaderTrimmed then answers instead of computing the layout.
+    private bool[]? _trimmedForTest;
+
+    internal void SetTrimmedForTest(int index, bool trimmed)
+    {
+        _trimmedForTest ??= new bool[_tabs.Count];
+        if (_trimmedForTest.Length < _tabs.Count)
+            Array.Resize(ref _trimmedForTest, _tabs.Count);
+        _trimmedForTest[index] = trimmed;
     }
 
     private int MeasureTabExtent(int index)
@@ -121,24 +217,48 @@ public partial class TabControl : ContainerControl, IScrollable
             // gone through a fresh layout pass yet. Passing OverflowMode lets the controller reserve the
             // trailing chevron gutter in Menu mode so a just-revealed tab's close button isn't left under it.
             if (_activeTabIndex >= 0 && _activeTabIndex < _lastLayout.TabBounds.Count)
-            {
-                var stripBounds = GetCurrentStripBounds();
-                var tabBounds = _lastLayout.TabBounds[_activeTabIndex];
-                bool vertical = Position == TabPosition.Left;
-                _overflow.ScrollIntoView(
-                    tabAlongPos: vertical ? tabBounds.Y : tabBounds.X,
-                    tabAlongSize: vertical ? tabBounds.Height : tabBounds.Width,
-                    stripAlongStart: vertical ? stripBounds.Y : stripBounds.X,
-                    stripAlongSize: vertical ? stripBounds.Height : stripBounds.Width,
-                    overflow: OverflowMode
-                );
-            }
+                ScrollActiveIntoView(GetCurrentStripBounds());
+            // A tab added and activated before any layout pass has no bounds yet; the next pass brings it in.
+            _scrollActiveIntoView = true;
 
             _layoutDirty = true;
             ActiveTabChanged?.Invoke(_activeTabIndex);
             HandFocusToActivePage(handOff);
             Invalidate();
         }
+    }
+
+    private bool _scrollActiveIntoView;
+
+    // Moves the scroll offset forward to the first tab start at or past it, so no tab is cut at the leading edge.
+    // _lastLayout was laid out at layoutOffset; the active tab starts at or past the offset, so the search ends there.
+    private void SnapToTabStart(Rectangle stripBounds, int layoutOffset)
+    {
+        bool vertical = Position == TabPosition.Left;
+        int stripStart = vertical ? stripBounds.Y : stripBounds.X;
+        for (int i = 0; i <= _activeTabIndex; i++)
+        {
+            var b = _lastLayout.TabBounds[i];
+            int start = (vertical ? b.Y : b.X) - stripStart + layoutOffset;
+            if (start >= _overflow.ScrollOffset)
+            {
+                _overflow.ScrollTo(start, OverflowMode);
+                return;
+            }
+        }
+    }
+
+    private void ScrollActiveIntoView(Rectangle stripBounds)
+    {
+        var tabBounds = _lastLayout.TabBounds[_activeTabIndex];
+        bool vertical = Position == TabPosition.Left;
+        _overflow.ScrollIntoView(
+            tabAlongPos: vertical ? tabBounds.Y : tabBounds.X,
+            tabAlongSize: vertical ? tabBounds.Height : tabBounds.Width,
+            stripAlongStart: vertical ? stripBounds.Y : stripBounds.X,
+            stripAlongSize: vertical ? stripBounds.Height : stripBounds.Width,
+            overflow: OverflowMode
+        );
     }
 
     internal int GetInternalFocusIndex() => _keyboard.FocusIndex;
@@ -642,7 +762,11 @@ public partial class TabControl : ContainerControl, IScrollable
                 continue;
             if (i >= _lastLayout.TabBounds.Count)
                 continue;
-            control.ArrangeOverride(_lastLayout.TabBounds[i]);
+            // A tab scrolled out of the strip is not drawn, so its header control must not stay hit-testable there.
+            bool shown = IsTabDrawn(i);
+            control.SetVisibleWithoutLayout(shown);
+            if (shown)
+                control.ArrangeOverride(_lastLayout.TabBounds[i]);
         }
     }
 
@@ -942,7 +1066,10 @@ public partial class TabControl : ContainerControl, IScrollable
     /// </summary>
     private void SyncTooltip()
     {
-        string? text = _hoverIndex >= 0 && _hoverIndex < _tabs.Count ? _tabs[_hoverIndex].Tooltip : null;
+        var tab = _hoverIndex >= 0 && _hoverIndex < _tabs.Count ? _tabs[_hoverIndex] : null;
+        string? text = tab?.Tooltip;
+        if (string.IsNullOrEmpty(text) && tab is not null && IsHeaderTrimmed(_hoverIndex))
+            text = tab.Header;
         if (string.IsNullOrEmpty(text))
         {
             if (_tooltip is not null)
@@ -1024,8 +1151,7 @@ public partial class TabControl : ContainerControl, IScrollable
             if (chevronZone == ChevronZone.Back || chevronZone == ChevronZone.Forward)
             {
                 _overflow.PressedZone = chevronZone;
-                int delta = chevronZone == ChevronZone.Back ? +120 : -120;
-                _overflow.HandleWheel(delta);
+                _overflow.StepByTab(chevronZone == ChevronZone.Forward, _lastLayout.TabBounds, Position == TabPosition.Left);
                 _layoutDirty = true;
                 Invalidate();
                 return;
@@ -1063,27 +1189,29 @@ public partial class TabControl : ContainerControl, IScrollable
 
     private Rectangle GetCurrentStripBounds()
     {
-        int w = Width,
-            h = Height;
-        if (!IsVisualNode && Handle != IntPtr.Zero)
-        {
-            NativeMethods.GetClientRect(Handle, out var rc);
-            w = rc.Width;
-            h = rc.Height;
-        }
+        var (w, h) = CurrentClientSize();
         return GetStripBounds(new Rectangle(0, 0, w, h), _currentStripHeight);
     }
 
-    // Hidden (scrolled-out) tabs along the strip's flow axis — Y/Height for a Left strip, X/Width otherwise.
-    private IReadOnlyList<int> GetHiddenTabIndices(Rectangle stripBounds)
+    // The menu's tabs along the strip's flow axis — Y/Height for a Left strip, X/Width otherwise: every tab not shown
+    // whole left of the chevron, since the strip draws only whole tabs and one cut at its edge is reachable only here.
+    private List<int> GetHiddenTabIndices(Rectangle stripBounds)
     {
         bool isVertical = Position == TabPosition.Left;
-        return TabOverflowController.GetHiddenTabIndices(
-            _lastLayout.TabBounds,
-            isVertical ? stripBounds.Y : stripBounds.X,
-            isVertical ? stripBounds.Height : stripBounds.Width,
-            isVertical
-        );
+        int start = isVertical ? stripBounds.Y : stripBounds.X;
+        int end = start + (isVertical ? stripBounds.Height : stripBounds.Width);
+        if (_lastLayout.OverflowAmount > 0)
+            end -= TabOverflowController.ChevronSize;
+        var hidden = new List<int>();
+        for (int i = 0; i < _lastLayout.TabBounds.Count; i++)
+        {
+            var b = _lastLayout.TabBounds[i];
+            int tabStart = isVertical ? b.Y : b.X;
+            int tabEnd = tabStart + (isVertical ? b.Height : b.Width);
+            if (tabStart < start || tabEnd > end)
+                hidden.Add(i);
+        }
+        return hidden;
     }
 
     // Hook for unit tests to observe the menu-open path without spinning up a real popup.
@@ -1097,7 +1225,7 @@ public partial class TabControl : ContainerControl, IScrollable
         ShowOverflowMenu(stripBounds, hidden);
     }
 
-    private void ShowOverflowMenu(Rectangle stripBounds, IReadOnlyList<int> hidden)
+    private void ShowOverflowMenu(Rectangle stripBounds, List<int> hidden)
     {
         OverflowMenuInvokedForTests?.Invoke(hidden);
         if (OverflowMenuInvokedForTests is not null)
@@ -1228,11 +1356,15 @@ public partial class TabControl : ContainerControl, IScrollable
         }
     }
 
+    private bool IsTabDrawn(int index) => index >= _lastLayout.FirstVisibleIndex && index <= _lastLayout.LastVisibleIndex;
+
     private int HitTestTab(int x, int y)
     {
         int n = Math.Min(_lastLayout.TabBounds.Count, _tabs.Count);
         for (int i = 0; i < n; i++)
         {
+            if (!IsTabDrawn(i))
+                continue;
             var b = _lastLayout.TabBounds[i];
             if (x >= b.X && x < b.X + b.Width && y >= b.Y && y < b.Y + b.Height)
                 return i;
@@ -1247,7 +1379,7 @@ public partial class TabControl : ContainerControl, IScrollable
             if (i >= _tabs.Count)
                 break;
             var tab = _tabs[i];
-            if (!tab.IsClosable)
+            if (!tab.IsClosable || !IsTabDrawn(i))
                 continue;
 
             var padding = GetActiveRenderer().GetHeaderPadding(Position);
@@ -1331,7 +1463,7 @@ public partial class TabControl : ContainerControl, IScrollable
             return false;
 
         int previousOffset = _overflow.ScrollOffset;
-        _overflow.HandleWheel(delta);
+        _overflow.StepByTab(scrollingForward, _lastLayout.TabBounds, Position == TabPosition.Left);
         if (_overflow.ScrollOffset != previousOffset)
         {
             _layoutDirty = true;
@@ -1434,15 +1566,11 @@ public partial class TabControl : ContainerControl, IScrollable
         return false;
     }
 
-    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
+    // The paint's layout step: lays the strip out when anything changed since the last pass, against the text
+    // measure of ctx, and returns the strip's bounds at the cached height. IsHeaderTrimmed runs it outside a paint.
+    private Rectangle LayOutStrip(IDrawingContext ctx, ITabStripRenderer renderer, Rectangle contentArea)
     {
-        TickTransitionFromPaint();
-
-        if (_tabs.Count == 0)
-            return;
-
         var stripBounds = GetStripBounds(contentArea, Tokens.Cell);
-        var renderer = GetActiveRenderer();
         // A drag that ends in its own slot, or is cancelled, changes no tab, so nothing else dirties the
         // layout: the cached bounds would keep the last drag frame and leave the tab where it was dropped.
         bool needsLayout = _layoutDirty || _drag.Phase == TabDragPhase.Dragging || _layoutHasDragShift;
@@ -1481,7 +1609,8 @@ public partial class TabControl : ContainerControl, IScrollable
                 maxTabWidth: MaxTabWidth,
                 dragState: _drag.BuildDragState(_lastLayout.TabBounds),
                 activeIndex: _activeTabIndex,
-                fillStopsAtMinimum: FillStopsAtMinimum
+                fillStopsAtMinimum: FillStopsAtMinimum,
+                minExtent: _measureTabFloor
             );
 
             // Some layouts (Segmented multi-row wrap) need more vertical space than the default strip
@@ -1506,7 +1635,8 @@ public partial class TabControl : ContainerControl, IScrollable
                     dragState: _drag.BuildDragState(_lastLayout.TabBounds),
                     singleRowHeight: originalRowHeight,
                     activeIndex: _activeTabIndex,
-                    fillStopsAtMinimum: FillStopsAtMinimum
+                    fillStopsAtMinimum: FillStopsAtMinimum,
+                    minExtent: _measureTabFloor
                 );
             }
 
@@ -1521,17 +1651,46 @@ public partial class TabControl : ContainerControl, IScrollable
                 stripWidth: stripBounds.Width,
                 overflow: OverflowMode
             );
+            // A menu strip cannot be scrolled by hand, so it keeps its active tab in view through every layout,
+            // a resize included, with a whole tab at its leading edge. Fill lays out its own row and never scrolls.
+            bool keepActive = OverflowMode == TabOverflowMode.Menu && Sizing != TabSizing.Fill;
+            if ((keepActive || _scrollActiveIntoView) && _activeTabIndex >= 0 && _activeTabIndex < _lastLayout.TabBounds.Count)
+            {
+                int offset = _overflow.ScrollOffset;
+                ScrollActiveIntoView(stripBounds);
+                if (keepActive)
+                    SnapToTabStart(stripBounds, offset);
+                if (_overflow.ScrollOffset != offset)
+                    _lastLayout = TabStripLayout.ComputeBounds(
+                        tabs: _tabs,
+                        sizing: Sizing,
+                        overflow: OverflowMode,
+                        stripBounds: stripBounds,
+                        scrollOffset: _overflow.ScrollOffset,
+                        position: Position,
+                        measureWidth: _measureTabExtent,
+                        variant: Variant,
+                        fixedWidth: FixedTabWidth,
+                        minTabWidth: MinTabWidth,
+                        maxTabWidth: MaxTabWidth,
+                        dragState: _drag.BuildDragState(_lastLayout.TabBounds),
+                        activeIndex: _activeTabIndex,
+                        fillStopsAtMinimum: FillStopsAtMinimum,
+                        minExtent: _measureTabFloor
+                    );
+            }
+            _scrollActiveIntoView = false;
             _layoutDirty = false;
             _layoutHasDragShift = _drag.Phase == TabDragPhase.Dragging;
             _measureCtx = null;
         }
 
         // Use the cached strip height so rendering matches the last layout pass.
-        stripBounds = GetStripBounds(contentArea, _currentStripHeight);
+        return GetStripBounds(contentArea, _currentStripHeight);
+    }
 
-        LayoutHeaderControls();
-
-        var renderCtx = new TabStripRenderContext
+    private TabStripRenderContext BuildRenderContext(Rectangle stripBounds, bool[] trimmed) =>
+        new TabStripRenderContext
         {
             Position = Position,
             StripBounds = stripBounds,
@@ -1546,7 +1705,29 @@ public partial class TabControl : ContainerControl, IScrollable
             Tokens = Tokens,
             HostSurface = HostSurface,
             CloseGlyph = CloseGlyph,
+            VisibleRange = (_lastLayout.FirstVisibleIndex, _lastLayout.LastVisibleIndex),
+            TrimmedHeaders = trimmed,
         };
+
+    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
+    {
+        TickTransitionFromPaint();
+
+        if (_tabs.Count == 0)
+            return;
+
+        var renderer = GetActiveRenderer();
+        var stripBounds = LayOutStrip(ctx, renderer, contentArea);
+
+        LayoutHeaderControls();
+
+        if (_trimmed.Length != _tabs.Count)
+            _trimmed = new bool[_tabs.Count];
+        else
+            Array.Clear(_trimmed);
+        _trimmedStamp = TrimmedStamp(contentArea.Width, contentArea.Height);
+
+        var renderCtx = BuildRenderContext(stripBounds, _trimmed);
 
         var clipState = ctx.SaveState();
         ctx.SetClip(stripBounds.X, stripBounds.Y, stripBounds.Width, stripBounds.Height);

@@ -34,7 +34,7 @@ public sealed class ExportPng24BenchRow : BenchRow
             engine = BenchEngines.Create(new EngineOptions());
             var open = engine.Documents.OpenAsync(source).GetAwaiter().GetResult();
             var settings = new ExportSettings(
-                FileFormat.Png,
+                "png",
                 new PngOptions(PixelDepthOption.Bpc8, Alpha: true),
                 Resize: null,
                 Metadata: MetadataPolicy.StripAll,

@@ -1,11 +1,13 @@
 using System.Buffers.Binary;
+using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Formats.WebP;
 
 /// <summary>
-/// Writes an animated WebP frame by frame from straight BGRA8, encoding each frame as a still through an
-/// <see cref="IWebPEncoder"/>. Every frame covers the full canvas at 0, 0 with no blending and dispose none, so
+/// Writes an animated WebP frame by frame from straight BGRA8, encoding each frame as a still through a WebP
+/// <see cref="IImageCodec"/>. Every frame covers the full canvas at 0, 0 with no blending and dispose none, so
 /// a frame never shows the previous one through its transparent pixels. The RIFF size is patched by
 /// <see cref="Finish"/>, which is why the stream must be seekable. Disposing never patches and never closes the
 /// stream.
@@ -19,17 +21,17 @@ public sealed class WebPAnimationWriter : IDisposable
     private readonly Stream _output;
     private readonly long _start;
     private readonly SizeI _canvas;
-    private readonly IWebPEncoder _encoder;
-    private readonly bool _lossless;
-    private readonly int _quality;
+    private readonly IImageCodec _webP;
+    private readonly EncoderOptions _options;
     private int _frames;
     private bool _finished;
     private bool _disposed;
 
-    public WebPAnimationWriter(Stream output, SizeI canvas, IWebPEncoder encoder, bool lossless, int quality, bool loopForever)
+    public WebPAnimationWriter(Stream output, SizeI canvas, IImageCodec webP, EncoderOptions options, bool loopForever)
     {
         ArgumentNullException.ThrowIfNull(output);
-        ArgumentNullException.ThrowIfNull(encoder);
+        ArgumentNullException.ThrowIfNull(webP);
+        ArgumentNullException.ThrowIfNull(options);
         if (!output.CanSeek)
             throw new ArgumentException("An animated WebP needs a seekable stream.", nameof(output));
         if (canvas.Width is < 1 or > MaxSide || canvas.Height is < 1 or > MaxSide)
@@ -37,9 +39,8 @@ public sealed class WebPAnimationWriter : IDisposable
         _output = output;
         _start = output.Position;
         _canvas = canvas;
-        _encoder = encoder;
-        _lossless = lossless;
-        _quality = quality;
+        _webP = webP;
+        _options = options;
 
         Span<byte> header = stackalloc byte[12 + 18 + 14];
         "RIFF"u8.CopyTo(header);
@@ -55,7 +56,7 @@ public sealed class WebPAnimationWriter : IDisposable
         _output.Write(header);
     }
 
-    public void AddFrame(ReadOnlySpan<byte> bgraStraight, int durationMs)
+    public void AddFrame(ReadOnlySpan<byte> bgraStraight, int durationMs, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_finished)
@@ -65,7 +66,7 @@ public sealed class WebPAnimationWriter : IDisposable
         ArgumentOutOfRangeException.ThrowIfNegative(durationMs);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(durationMs, MaxDurationMs);
 
-        byte[] still = _encoder.Encode(bgraStraight, _canvas, _lossless, _quality);
+        byte[] still = EncodeStill(bgraStraight, cancellationToken);
         WebPContainerInfo info;
         try
         {
@@ -122,4 +123,13 @@ public sealed class WebPAnimationWriter : IDisposable
     }
 
     public void Dispose() => _disposed = true;
+
+    private byte[] EncodeStill(ReadOnlySpan<byte> bgraStraight, CancellationToken cancellationToken)
+    {
+        byte[] pixels = bgraStraight.ToArray();
+        var frame = new EncodeFrame(PixelBuffer.Wrap(pixels, _canvas.Width, _canvas.Height, PixelFormat.Bgra8, _canvas.Width * 4));
+        using var still = new MemoryStream();
+        _webP.Encode([frame], still, _options, cancellationToken);
+        return still.ToArray();
+    }
 }

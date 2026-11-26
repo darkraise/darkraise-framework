@@ -283,6 +283,9 @@ empty-state invitation, e.g. "Open a file to start editing", Body 13px `Foregrou
   (automatic activation) except in the Segmented/closable variant, where Enter/Space activates (manual — documents may
   be expensive to load). Home/End jump to first/last. Ctrl+Tab / Ctrl+Shift+Tab cycle; Delete or Ctrl+W closes a
   closable tab; Esc inside the overflow menu returns focus to the overflow button.
+- After a tab chord (Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+1..9, Ctrl+W) pressed inside a page, focus moves into the newly
+  active page's first focusable control, or onto the tab strip when that page has none; a chord pressed on the focused
+  strip leaves focus on the tab header. Focus a handler already moved is left where it is.
 - Closing the focused tab moves focus to its neighbor — focus is never dropped.
 - Active state always pairs the variant's marker (underline, accent frame, or accent chip) with weight 600 — never
   color alone; inactive `ForegroundMuted` must hold ≥4.5:1 on its strip surface.

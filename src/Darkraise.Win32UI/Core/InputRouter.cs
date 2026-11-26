@@ -603,6 +603,9 @@ internal sealed partial class InputRouter
     /// <summary>Whether the latest input was a key rather than a click: focus the app moves on its behalf shows its ring (§6).</summary>
     internal bool LastInputWasKeyboard => _lastInputWasKeyboard;
 
+    /// <summary>Records a key the window handles before it reaches <see cref="HandleKeyDown"/> (a preview chord).</summary>
+    internal void MarkKeyboardInput() => _lastInputWasKeyboard = true;
+
     /// <summary>Returns <c>true</c> if some control in the focus chain consumed the key.</summary>
     public bool HandleKeyDown(int keyCode)
     {

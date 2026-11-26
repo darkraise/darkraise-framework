@@ -38,7 +38,7 @@ public sealed class ExportEstimateBenchRow : BenchRow
 
             var svc = engine.Export;
             var settings = new ExportSettings(
-                FileFormat.Png,
+                "png",
                 new PngOptions(PixelDepthOption.Bpc8, Alpha: true),
                 Resize: null,
                 Metadata: MetadataPolicy.StripAll,

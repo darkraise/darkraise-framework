@@ -279,4 +279,70 @@ public sealed class ElementSessionTests
         Assert.All(grandchildren, grandchild => Assert.Contains(grandchild.Handle.Id, backend.Released));
         Assert.Equal(3, backend.Held.Count);
     }
+
+    // Register row 63: a zero limit has expired before the lookup can start, so the session answers TimedOut without
+    // running it and without abandoning its thread. Racing a 0 ms watchdog against the lookup made v0.4b a60 flaky.
+    [Fact]
+    public async Task AZeroLimitRequest_TimesOutWithoutRunning_AndKeepsTheThread()
+    {
+        var backend = new ScriptBackend();
+        using var session = new ElementSession(backend, TimeSpan.FromSeconds(5));
+
+        for (var i = 0; i < 50; i++)
+            Assert.Equal(ElementLookupStatus.TimedOut, (await session.LookupAtAsync(new AutoPoint(1, 1), TimeSpan.Zero)).Status);
+
+        Assert.Empty(backend.Points);
+        Assert.Equal(0, session.Abandons);
+        Assert.Equal(ElementLookupStatus.Found, (await session.LookupAtAsync(new AutoPoint(2, 2))).Status);
+    }
+
+    static ElementInfo WithId(string name, long id) => Named(name) with { Handle = new ElementHandle(id, 0) };
+
+    [Fact]
+    public async Task ANewLookup_ReleasesThePreviousLookupsElement_AndItsHandleAnswersNull()
+    {
+        var backend = new ScriptBackend { Described = Named("one"), ChildCount = 2 };
+        using var session = new ElementSession(backend, TimeSpan.FromSeconds(5));
+        var first = (await session.LookupAtAsync(new AutoPoint(1, 0))).Element!;
+
+        _ = await session.LookupAtAsync(new AutoPoint(2, 0));
+
+        Assert.Contains(first.Handle.Id, backend.Released);
+        Assert.Null(await session.DescribeAsync(first.Handle));
+        Assert.Null(await session.ChildrenOfAsync(first.Handle));
+    }
+
+    [Fact]
+    public async Task ANewBranch_ReleasesThePreviousBranchAndWhatWasExpandedUnderIt_ButNotTheElementItWasAskedFor()
+    {
+        var backend = new ScriptBackend { ChildCount = 2 };
+        using var session = new ElementSession(backend, TimeSpan.FromSeconds(5));
+        var leaf = (await session.LookupAtAsync(new AutoPoint(1, 0))).Element!;
+        backend.Branch = [WithId("root", 500), WithId("parent", 501), leaf];
+        var branch = (await session.BranchToAsync(leaf.Handle))!;
+        var expanded = (await session.ChildrenOfAsync(branch[0].Handle))!;
+
+        backend.Branch = [WithId("root", 600), leaf];
+        _ = await session.BranchToAsync(leaf.Handle);
+
+        Assert.Contains(500L, backend.Released);
+        Assert.Contains(501L, backend.Released);
+        Assert.All(expanded, child => Assert.Contains(child.Handle.Id, backend.Released));
+        Assert.DoesNotContain(leaf.Handle.Id, backend.Released);
+        Assert.Null(await session.ChildrenOfAsync(branch[0].Handle));
+    }
+
+    [Fact]
+    public async Task ANewFind_ReleasesThePreviousResults()
+    {
+        var backend = new ScriptBackend { Found = [WithId("a", 700), WithId("b", 701)] };
+        using var session = new ElementSession(backend, TimeSpan.FromSeconds(5));
+        var query = new ElementFindQuery("button", null, false, null);
+        _ = await session.FindAllAsync(7, query, 5);
+
+        backend.Found = [WithId("c", 702)];
+        _ = await session.FindAllAsync(7, query, 5);
+
+        Assert.Equal([700L, 701L], backend.Released.Where(id => id >= 700).Order());
+    }
 }

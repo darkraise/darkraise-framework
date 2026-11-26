@@ -118,14 +118,14 @@ public sealed class OpenAsyncTests
     // ── OpenAsync: hostile input flows through the hardening boundary (NFR-10) ─────────────────────
 
     [Fact]
-    public async Task OpenAsync_OversizedDeclaredPng_ThrowsMalformedFileException()
+    public async Task OpenAsync_OversizedDeclaredPng_ThrowsImageLimitExceededException()
     {
         await using var engine = NewEngine();
         // Header lies about a 40k x 40k image (> DocumentLimits.MaxAxisPixels); rejected before allocation.
         string path = await WriteTempAsync(".png", MalformedImages.PngWithDeclaredDims(40_000, 40_000));
         try
         {
-            await Assert.ThrowsAsync<MalformedFileException>(async () => await engine.Documents.OpenAsync(path, ct: Ct));
+            await Assert.ThrowsAsync<ImageLimitExceededException>(async () => await engine.Documents.OpenAsync(path, ct: Ct));
             Assert.Equal(0, engine.Store.Pool.ResidentBytes); // nothing allocated on the reject path
         }
         finally
@@ -156,142 +156,6 @@ public sealed class OpenAsyncTests
         finally
         {
             File.Delete(path);
-        }
-    }
-
-    // ── ProbeAsync: signature sniff, never the extension (doc 10 §Probe funnel) ────────────────────
-
-    [Fact]
-    public async Task ProbeAsync_SniffsSignature_NotExtension()
-    {
-        var codecs = new CodecRegistry();
-        // PNG bytes deliberately written to a .jpg file: content must govern, not the extension.
-        string path = await WriteTempAsync(".jpg", PngBuilder.FromBgra8(SyntheticImage.Bgra8(8, 8, seed: 1), new SizeI(8, 8)));
-        try
-        {
-            var probe = await codecs.ProbeAsync(path, Ct);
-            Assert.Equal(FileFormat.Png, probe.Format); // PNG signature wins over .jpg extension
-        }
-        finally
-        {
-            File.Delete(path);
-        }
-    }
-
-    public static IEnumerable<object[]> SignatureCases()
-    {
-        yield return [FileFormat.Png, CodecSource.BuiltIn, new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }];
-        yield return [FileFormat.Jpeg, CodecSource.WicInbox, new byte[] { 0xFF, 0xD8, 0xFF, 0xE0 }];
-        yield return [FileFormat.Gif, CodecSource.WicInbox, "GIF89a"u8.ToArray()];
-        yield return [FileFormat.Bmp, CodecSource.BuiltIn, "BM\0\0\0\0"u8.ToArray()];
-        yield return [FileFormat.Tiff, CodecSource.WicInbox, new byte[] { 0x49, 0x49, 0x2A, 0x00 }]; // little-endian
-        yield return [FileFormat.Tiff, CodecSource.WicInbox, new byte[] { 0x4D, 0x4D, 0x00, 0x2A }]; // big-endian
-        yield return [FileFormat.Psd, CodecSource.BuiltIn, "8BPS\0\0"u8.ToArray()];
-        yield return [FileFormat.Dfp, CodecSource.BuiltIn, new byte[] { 0x50, 0x4B, 0x03, 0x04 }]; // ZIP local header
-        yield return
-        [
-            FileFormat.WebP,
-            CodecSource.Plugin,
-            new byte[] { 0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50 },
-        ];
-    }
-
-    [Theory]
-    [MemberData(nameof(SignatureCases))]
-    public async Task ProbeAsync_IdentifiesFormatAndSourceBySignature(FileFormat expected, CodecSource source, byte[] magic)
-    {
-        var codecs = new CodecRegistry();
-        string path = await WriteTempAsync(".bin", magic);
-        try
-        {
-            var probe = await codecs.ProbeAsync(path, Ct);
-            Assert.Equal(expected, probe.Format);
-            Assert.Equal(source, probe.Source);
-        }
-        finally
-        {
-            File.Delete(path);
-        }
-    }
-
-    [Fact]
-    public async Task ProbeAsync_UnknownMagic_ThrowsUnsupportedFormatException()
-    {
-        var codecs = new CodecRegistry();
-        string path = await WriteTempAsync(".bin", [0x7A, 0x7A, 0x7A, 0x7A, 0x00, 0x01]);
-        try
-        {
-            await Assert.ThrowsAsync<UnsupportedFormatException>(async () => await codecs.ProbeAsync(path, Ct));
-        }
-        finally
-        {
-            File.Delete(path);
-        }
-    }
-
-    // ── CodecRegistry: capability table + Store-codec status ───────────────────────────────────────
-
-    [Fact]
-    public void CodecRegistry_All_ExposesExpectedCapabilities()
-    {
-        var codecs = new CodecRegistry();
-
-        var gif = Single(codecs, FileFormat.Gif);
-        Assert.False(gif.CanDecode); // GIF decodes only through a system codec backend, and this registry has none
-        Assert.True(gif.CanEncode); // the engine writes GIF itself
-        Assert.Contains(".gif", gif.Extensions);
-
-        var png = Single(codecs, FileFormat.Png);
-        Assert.True(png.CanDecode && png.CanEncode);
-        Assert.Equal(CodecSource.BuiltIn, png.Source);
-
-        var bmp = Single(codecs, FileFormat.Bmp);
-        Assert.True(bmp.CanDecode);
-        Assert.False(bmp.CanEncode); // nothing in the engine writes a BMP
-        Assert.Equal(CodecSource.BuiltIn, bmp.Source);
-
-        var jpeg = Single(codecs, FileFormat.Jpeg);
-        Assert.Equal(CodecSource.WicInbox, jpeg.Source);
-
-        var dfp = Single(codecs, FileFormat.Dfp);
-        Assert.True(dfp.CanDecode && dfp.CanEncode);
-        Assert.Equal(CodecSource.BuiltIn, dfp.Source);
-
-        var psd = Single(codecs, FileFormat.Psd);
-        Assert.True(psd.CanDecode);
-        Assert.False(psd.CanEncode); // PsdWriter exists but is not wired to the registry
-        Assert.Equal(CodecSource.BuiltIn, psd.Source);
-        Assert.Contains(".psd", psd.Extensions);
-
-        Assert.True(Single(codecs, FileFormat.Bmp).CanDecode);
-
-        static CodecDescriptor Single(CodecRegistry r, FileFormat f)
-        {
-            foreach (var d in r.All)
-                if (d.Format == f)
-                    return d;
-            throw new Xunit.Sdk.XunitException($"no descriptor for {f}");
-        }
-    }
-
-    [Fact]
-    public void CodecRegistry_QueryStoreCodecs_ReportsHeicAvifJxl()
-    {
-        var codecs = new CodecRegistry();
-        var statuses = codecs.QueryStoreCodecs();
-
-        Assert.Contains(statuses, s => s.Format == FileFormat.Heic);
-        Assert.Contains(statuses, s => s.Format == FileFormat.Avif);
-        var jxl = SingleStore(statuses, FileFormat.JpegXl);
-        Assert.False(jxl.Installed); // no in-box JPEG XL decoder
-        Assert.NotNull(jxl.Requirement);
-
-        static StoreCodecStatus SingleStore(IReadOnlyList<StoreCodecStatus> list, FileFormat f)
-        {
-            foreach (var s in list)
-                if (s.Format == f)
-                    return s;
-            throw new Xunit.Sdk.XunitException($"no store status for {f}");
         }
     }
 }

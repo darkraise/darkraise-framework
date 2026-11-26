@@ -19,6 +19,7 @@ internal static partial class Wic
     internal const ushort VtR4 = 4;
     internal const ushort VtUi1 = 17;
     internal const ushort VtUi2 = 18;
+    internal const ushort VtUnknown = 13;
 
     // WICBitmapEncoderNoCache — the frame streams straight into the output IStream (no scratch cache).
     internal const int WicBitmapEncoderNoCache = 2;
@@ -99,8 +100,8 @@ internal struct WicRect
     public int Height;
 }
 
-// PROPVARIANT (x64 = 24 bytes): vt (2) + three reserved WORDs (6) + a 16-byte union. Only VT_UI2 is read,
-// whose uiVal occupies the low two bytes of the union. PropVariantClear frees any union-owned allocation.
+// PROPVARIANT (x64 = 24 bytes): vt (2) + three reserved WORDs (6) + a 16-byte union. VT_UI2's uiVal occupies
+// the low two bytes of the union and VT_UNKNOWN's punkVal its first pointer. PropVariantClear frees any union-owned allocation.
 [StructLayout(LayoutKind.Sequential)]
 internal struct PropVariant
 {
@@ -397,8 +398,10 @@ internal partial interface IWICMetadataBlockReader
     int GetEnumerator(); // slot 6
 }
 
-// IWICMetadataReader — one metadata block. Only its FORMAT is read here (to tell EXIF from XMP); the
-// bytes come out through IWICPersistStream, which every WIC metadata handler also implements.
+// IWICMetadataReader — one metadata block. Its FORMAT tells EXIF from XMP; the bytes come out through
+// IWICPersistStream, which every WIC metadata handler also implements. GetCount and GetValueByIndex walk a
+// block's items, where an embedded block (IPTC inside APP13's IRB, inside a TIFF IFD) is a VT_UNKNOWN value
+// holding its own reader.
 [GeneratedComInterface]
 [Guid("9204fe99-d8fc-4fd5-a001-9536b067a899")]
 internal partial interface IWICMetadataReader
@@ -410,10 +413,10 @@ internal partial interface IWICMetadataReader
     int GetMetadataHandlerInfo(); // slot 4
 
     [PreserveSig]
-    int GetCount(); // slot 5
+    int GetCount(out uint count); // slot 5
 
     [PreserveSig]
-    int GetValueByIndex(); // slot 6
+    int GetValueByIndex(uint index, nint schema, nint id, nint value); // slot 6: PROPVARIANT* each, null to skip
 
     [PreserveSig]
     int GetValue(); // slot 7

@@ -25,7 +25,7 @@ public sealed class ExportServiceAdapter : IExportPort, IDisposable
         ArgumentNullException.ThrowIfNull(engine);
         _service = engine.Export;
         _document = document;
-        Formats = ExportFormats.For(engine.Documents.Codecs, engine.WebPUnavailableNote);
+        Formats = ExportFormats.For(engine.Codecs, engine.WebPUnavailableNote);
     }
 
     public ImmutableArray<ExportFormatOption> Formats { get; }

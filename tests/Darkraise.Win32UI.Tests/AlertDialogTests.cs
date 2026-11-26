@@ -690,7 +690,7 @@ public class AlertDialogTests
         confirm.OnGotFocus();
 
         var t = ThemeManager.Current;
-        var expected = FocusRing.ForColorSet(t, t.Destructive);
+        var expected = FocusRing.ForColorSet(t, t.Destructive) with { InnerColor = null };
         Assert.NotNull(confirm.CurrentBoxStyle.FocusRing);
         Assert.Equal(expected, confirm.CurrentBoxStyle.FocusRing!.Value);
     }
@@ -712,7 +712,7 @@ public class AlertDialogTests
         confirm.OnGotFocus();
 
         var t = ThemeManager.Current;
-        var expected = FocusRing.ForColorSet(t, t.Warning);
+        var expected = FocusRing.ForColorSet(t, t.Warning) with { InnerColor = null };
         Assert.Equal(expected, confirm.CurrentBoxStyle.FocusRing!.Value);
     }
 
@@ -729,7 +729,10 @@ public class AlertDialogTests
         btn.OnGotFocus();
 
         var t = ThemeManager.Current;
-        Assert.Equal(FocusRing.Default(t), btn.CurrentBoxStyle.FocusRing!.Value);
+        // Primary keeps the default accent halo; its flush ring is painted on-colour inside the fill instead
+        // (FocusRingContrastTests), because BorderFocus on the Primary fill is invisible.
+        var expected = variant == ButtonVariant.Primary ? FocusRing.Default(t) with { InnerColor = null } : FocusRing.Default(t);
+        Assert.Equal(expected, btn.CurrentBoxStyle.FocusRing!.Value);
     }
 
     // ── View factory (fix round): the stale Content/Footer-initializer factory used to dispose

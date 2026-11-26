@@ -21,11 +21,11 @@ public sealed class FakeExportPort : IExportPort
     /// <summary>The rows the dialog offers: JPEG, PNG, TIFF and GIF live, WebP with the framework's default unsupported note.</summary>
     public static ImmutableArray<ExportFormatOption> DefaultFormats { get; } =
     [
-        new(FileFormat.Jpeg, "JPEG", ".jpg", true, null),
-        new(FileFormat.Png, "PNG", ".png", true, null),
-        new(FileFormat.Tiff, "TIFF", ".tif", true, null),
-        new(FileFormat.Gif, "GIF", ".gif", true, null),
-        new(FileFormat.WebP, "WebP", ".webp", false, "WebP export needs a WebP encoder (EngineOptions.WebPEncoder)."),
+        new("jpeg", "JPEG", ".jpg", true, null),
+        new("png", "PNG", ".png", true, null),
+        new("tiff", "TIFF", ".tif", true, null),
+        new("gif", "GIF", ".gif", true, null),
+        new("webp", "WebP", ".webp", false, "WebP export needs a codec that encodes webp (EngineOptions.Codecs)."),
     ];
 
     public ImmutableArray<ExportFormatOption> Formats { get; set; } = DefaultFormats;

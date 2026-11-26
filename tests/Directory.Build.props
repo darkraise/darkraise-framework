@@ -6,5 +6,7 @@
     <TestingPlatformVersion>2.5.1</TestingPlatformVersion>
     <!-- xUnit1051 asks every call to take TestContext.Current.CancellationToken; these tests finish in milliseconds. -->
     <NoWarn>$(NoWarn);xUnit1051</NoWarn>
+    <!-- CA2027 flags Task.WhenAny with Task.Delay; in a test that is a bounded wait, and a timer left running is harmless. -->
+    <NoWarn>$(NoWarn);CA2027</NoWarn>
   </PropertyGroup>
 </Project>

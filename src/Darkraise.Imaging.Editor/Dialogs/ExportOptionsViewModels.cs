@@ -1,8 +1,10 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Codecs.Tiff;
 using Darkraise.Imaging.Editor.Mvvm;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
+using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Imaging.Editor.Dialogs;
 
@@ -72,8 +74,8 @@ public sealed class TiffOptionsViewModel : ObservableObject, IExportOptionsPane
     public FormatOptions ToFormatOptions() => new TiffOptions(Compression, Depth);
 }
 
-// ExportService encodes WebP only through the host's EngineOptions.WebPEncoder; without one the WebP row is
-// listed unsupported and an export throws CodecUnavailableException.
+// ExportService encodes WebP only through a codec in the host's EngineOptions.Codecs that encodes webp; without
+// one the WebP row is listed unsupported and an export throws CodecUnavailableException.
 public sealed class WebPOptionsViewModel : ObservableObject, IExportOptionsPane
 {
     private bool _lossless;
@@ -108,7 +110,7 @@ public sealed class GifOptionsViewModel : ObservableObject, IExportOptionsPane
 }
 
 public sealed record ExportFormatOption(
-    FileFormat Format,
+    string FormatId,
     string Label,
     string Extension,
     bool IsSupported,
@@ -117,30 +119,33 @@ public sealed record ExportFormatOption(
 
 public static class ExportFormats
 {
-    private static readonly (FileFormat Format, string Label, string Extension)[] Rows =
+    private static readonly (string Id, string Label, string Extension)[] Rows =
     [
-        (FileFormat.Jpeg, "JPEG", ".jpg"),
-        (FileFormat.Png, "PNG", ".png"),
-        (FileFormat.Tiff, "TIFF", ".tif"),
-        (FileFormat.Gif, "GIF", ".gif"),
-        (FileFormat.WebP, "WebP", ".webp"),
+        ("jpeg", "JPEG", ".jpg"),
+        ("png", "PNG", ".png"),
+        ("tiff", "TIFF", ".tif"),
+        ("gif", "GIF", ".gif"),
+        ("webp", "WebP", ".webp"),
     ];
 
-    // Every row is always listed; one the registry cannot encode (including a WebP row the registry lacks
-    // because no WebP plug-in is registered) is offered disabled with the note naming what it needs.
-    public static ImmutableArray<ExportFormatOption> For(CodecRegistry registry, string? webPUnavailableNote = null)
+    // Every row is always listed; one no codec in the registry encodes is offered disabled with the note naming
+    // what it needs.
+    public static ImmutableArray<ExportFormatOption> For(
+        global::Darkraise.Imaging.Codecs.CodecRegistry registry,
+        string? webPUnavailableNote = null
+    )
     {
         ArgumentNullException.ThrowIfNull(registry);
         return
         [
             .. Rows.Select(row =>
             {
-                bool supported = registry.All.Any(d => d.Format == row.Format && d.CanEncode);
+                bool supported = registry.Find(row.Id, global::Darkraise.Imaging.Codecs.CodecCapabilities.Encode) is not null;
                 string? note =
                     supported ? null
-                    : row.Format == FileFormat.WebP ? webPUnavailableNote ?? ExportService.NoWebPEncoderNote
-                    : $"{row.Label} export needs a system codec backend (EngineOptions.SystemCodecs).";
-                return new ExportFormatOption(row.Format, row.Label, row.Extension, supported, note);
+                    : row.Id == "webp" ? webPUnavailableNote ?? ExportService.NoWebPEncoderNote
+                    : $"{row.Label} export needs a codec that encodes {row.Id} (EngineOptions.Codecs).";
+                return new ExportFormatOption(row.Id, row.Label, row.Extension, supported, note);
             }),
         ];
     }

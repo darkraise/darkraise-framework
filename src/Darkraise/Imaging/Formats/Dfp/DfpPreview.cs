@@ -1,6 +1,9 @@
+using System.Runtime.InteropServices;
+using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Formats.Png;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Formats.Dfp;
@@ -22,7 +25,7 @@ internal static class DfpPreview
         int h = revision.CanvasSize.Height;
         var format = revision.Format;
         if (w <= 0 || h <= 0)
-            return PngEncoder.Encode(new byte[format.BytesPerPixel], new SizeI(1, 1), format);
+            return Encode(new byte[format.BytesPerPixel], 1, 1, format, ct);
 
         using var lease = sampler.ReadCompositeRegion(
             revision,
@@ -35,13 +38,25 @@ internal static class DfpPreview
 
         int scale = DownscaleFactor(w, h, Math.Max(1, maxEdge));
         if (scale <= 1)
-            return PngEncoder.Encode(lease.Pixels, new SizeI(w, h), format);
+            return Encode(MemoryMarshal.AsMemory(lease.PixelMemory), w, h, format, ct);
 
         int outW = (w + scale - 1) / scale;
         int outH = (h + scale - 1) / scale;
         var dst = new byte[outW * outH * format.BytesPerPixel];
         BoxDownscale(lease.Pixels, w, h, lease.Stride, format, dst, outW, outH, scale, ct);
-        return PngEncoder.Encode(dst, new SizeI(outW, outH), format);
+        return Encode(dst, outW, outH, format, ct);
+    }
+
+    private static byte[] Encode(Memory<byte> pixels, int w, int h, TileFormat format, CancellationToken ct)
+    {
+        var pixelFormat =
+            format == TileFormat.Bgra8 ? PixelFormat.Bgra8
+            : format == TileFormat.Bgra16 ? PixelFormat.Bgra16
+            : throw new ArgumentException($"PNG encodes Bgra8 or Bgra16, not {format}.", nameof(format));
+        using var buffer = PixelBuffer.Wrap(pixels, w, h, pixelFormat, w * format.BytesPerPixel);
+        using var output = new MemoryStream();
+        new PngCodec().Encode([new EncodeFrame(buffer)], output, new PngEncoderOptions(), ct);
+        return output.ToArray();
     }
 
     // Smallest integer factor that brings the long edge within maxEdge: ceil(longEdge / maxEdge).

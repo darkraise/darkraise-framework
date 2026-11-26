@@ -47,7 +47,7 @@ namespace Darkraise.Imaging.Documents
                                 if (effective.WriteFlattened is { } writeFlattened)
                                 {
                                     var flattened = new ExportService(
-                                        _runtime.SystemCodecs,
+                                        _runtime.Codecs,
                                         _runtime.Color,
                                         _runtime.Text
                                     ).FlattenToRgba8(pinned, ct);

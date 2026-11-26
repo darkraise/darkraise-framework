@@ -3,6 +3,7 @@ using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Gpu;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Xunit;
@@ -32,7 +33,7 @@ public sealed class SystemCodecExportTests
         try
         {
             var settings = new ExportSettings(
-                FileFormat.Jpeg,
+                "jpeg",
                 new JpegOptions(90, ChromaSubsampling.Y444),
                 Resize: null,
                 Metadata: MetadataPolicy.StripAll,
@@ -58,7 +59,7 @@ public sealed class SystemCodecExportTests
         try
         {
             var settings = new ExportSettings(
-                FileFormat.Png,
+                "png",
                 new PngOptions(PixelDepthOption.Bpc8, Alpha: true),
                 Resize: null,
                 Metadata: MetadataPolicy.StripAll,
