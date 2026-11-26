@@ -323,6 +323,43 @@ public sealed class ExportPresetStoreTests
     }
 
     [Fact]
+    public void A_second_save_keeps_the_first_backup()
+    {
+        using var dir = new PresetDir();
+        File.WriteAllText(dir.Presets, MixedFile);
+        byte[] original = File.ReadAllBytes(dir.Presets);
+        var store = new ExportPresetStore(dir.Presets);
+        store.Load();
+        store.Save([PresetC]);
+        store.Save([PresetA]);
+        Assert.Equal(original, File.ReadAllBytes(dir.Backup));
+
+        using var empty = new PresetDir();
+        var fresh = new ExportPresetStore(empty.Presets);
+        fresh.Save([PresetC]);
+        fresh.Save([PresetA]);
+        Assert.False(File.Exists(empty.Backup));
+    }
+
+    [Fact]
+    public void A_save_that_cannot_read_the_file_leaves_both_files_unchanged()
+    {
+        using var dir = new PresetDir();
+        File.WriteAllText(dir.Presets, MixedFile);
+        File.WriteAllText(dir.Backup, "an older backup");
+        byte[] presetsBefore = File.ReadAllBytes(dir.Presets);
+        byte[] backupBefore = File.ReadAllBytes(dir.Backup);
+        var store = new ExportPresetStore(dir.Presets);
+        store.Load();
+
+        using (new FileStream(dir.Presets, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            Assert.Throws<FileInUseException>(() => store.Save([PresetC]));
+
+        Assert.Equal(presetsBefore, File.ReadAllBytes(dir.Presets));
+        Assert.Equal(backupBefore, File.ReadAllBytes(dir.Backup));
+    }
+
+    [Fact]
     public void A_failed_backup_leaves_both_files_unchanged()
     {
         using var dir = new PresetDir();
