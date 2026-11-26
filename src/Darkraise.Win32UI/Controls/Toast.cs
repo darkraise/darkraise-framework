@@ -12,7 +12,7 @@ using Darkraise.Win32UI.Theming;
 /// <see cref="ModalDialog"/>/<see cref="Drawer"/>. Hosts a shared <see cref="NotificationCard"/> so it
 /// supports rich content; for a screen-scoped, OS-corner notification use <see cref="NotificationBanner"/>.
 /// </summary>
-public class Toast : ContainerControl, IFrameTickable, IVisualEffect
+public class Toast : ContainerControl, IQuietFrameTickable, IVisualEffect
 {
     // A topmost child of whatever hosts it: nothing painted by a sibling subtree may composite over
     // it, so while this control is visible the renderer stops hoisting overlay decorations out of
@@ -31,6 +31,7 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
     private TimeSpan _duration = TimeSpan.FromSeconds(4);
     private float _animProgress; // 0 = hidden, 1 = shown
     private float _animTarget = 1f;
+    private bool _lastTickChangedVisuals = true;
     private bool _animRegistered;
     private bool _leaving;
     private float _elapsedMs;
@@ -318,10 +319,13 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
             DismissNow();
     }
 
+    bool IQuietFrameTickable.LastTickChangedVisuals => _lastTickChangedVisuals;
+
     void IFrameTickable.OnFrameTick(float deltaMs)
     {
         float dur = _leaving ? CloseMs : OpenMs;
         float step = deltaMs / MathF.Max(dur, 1f);
+        _lastTickChangedVisuals = _animProgress != _animTarget;
         if (_animProgress < _animTarget)
             _animProgress = MathF.Min(_animTarget, _animProgress + step);
         else if (_animProgress > _animTarget)
