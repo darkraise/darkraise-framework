@@ -297,4 +297,57 @@ public sealed class GifCodecTests
             bytes[i] = (byte)(i % 3 == 0 ? 0 : 255);
         return bytes;
     }
+
+    [Fact]
+    public void Cancelling_before_LZW_stops_the_frame()
+    {
+        using var cts = new CancellationTokenSource();
+        using var output = new CancelOnGraphicControl(cts);
+
+        Assert.ThrowsAny<OperationCanceledException>(() =>
+            Codec.Encode([FrameOf(64, 64)], output, new GifEncoderOptions(), cts.Token)
+        );
+
+        byte[] written = output.ToArray();
+        int descriptor = output.GraphicControlAt + 8;
+        Assert.True(output.GraphicControlAt >= 0 && written.Length > descriptor + 9, $"{written.Length} bytes were written.");
+        Assert.Equal(0x2C, written[descriptor]);
+        int tableBytes = 3 << ((written[descriptor + 9] & 7) + 1);
+        Assert.Equal(descriptor + 10 + tableBytes, written.Length);
+    }
+
+    // Cancels the token as soon as a graphic-control extension (21 F9) has been written to it.
+    private sealed class CancelOnGraphicControl(CancellationTokenSource cts) : MemoryStream
+    {
+        public int GraphicControlAt { get; private set; } = -1;
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            base.Write(buffer, offset, count);
+            Check();
+        }
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            base.Write(buffer);
+            Check();
+        }
+
+        public override void WriteByte(byte value)
+        {
+            base.WriteByte(value);
+            Check();
+        }
+
+        private void Check()
+        {
+            if (GraphicControlAt >= 0)
+                return;
+            int at = GetBuffer().AsSpan(0, (int)Length).IndexOf((ReadOnlySpan<byte>)[0x21, 0xF9]);
+            if (at < 0)
+                return;
+            GraphicControlAt = at;
+            cts.Cancel();
+        }
+    }
 }

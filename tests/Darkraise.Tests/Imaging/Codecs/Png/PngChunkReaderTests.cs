@@ -576,4 +576,32 @@ public sealed class PngChunkReaderTests
 
         public void Dispose() => _inner.Dispose();
     }
+
+    [Fact]
+    public void VerifyImageData_folds_a_large_IDAT_in_slices()
+    {
+        byte[] payload = Noise(200_000, 3);
+        byte[] good = Rgba(PngFixture.Chunk("IDAT", payload));
+        byte[] bad = Rgba(PngFixture.ChunkWithBadCrc("IDAT", payload));
+        using var source = ByteSource.FromMemory(good);
+        var png = PngChunkReader.Read(source);
+        var requests = new List<int>();
+        CodecBuffers.AcquiredForTests = requests.Add;
+        try
+        {
+            PngChunkReader.VerifyImageData(source, png, CancellationToken.None);
+        }
+        finally
+        {
+            CodecBuffers.AcquiredForTests = null;
+        }
+
+        Assert.NotEmpty(requests);
+        Assert.All(requests, length => Assert.True(length <= 65_536, $"A buffer of {length} bytes was acquired."));
+        using var badSource = ByteSource.FromMemory(bad);
+        var refused = Assert.Throws<MalformedFileException>(() =>
+            PngChunkReader.VerifyImageData(badSource, PngChunkReader.Read(badSource), CancellationToken.None)
+        );
+        Assert.Equal("The PNG IDAT chunk fails its CRC check.", refused.Message);
+    }
 }
