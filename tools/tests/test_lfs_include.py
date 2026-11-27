@@ -56,6 +56,38 @@ class LfsIncludeTests(unittest.TestCase):
         result = self.run_script("--register", register)
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
 
+    def asset_register(self):
+        return self.register(
+            [
+                asset("lfs.a", "lfs", "commit", "a/**"),
+                asset("git.one", "git", "commit", "g/*.png"),
+                asset("bench.x", "lfs", "milestone", "benchmark/x/**"),
+            ]
+        )
+
+    def test_asset_selects_named_lfs_assets(self):
+        register = self.asset_register()
+        result = self.run_script("--register", register, "--asset", "bench.x", "--asset", "lfs.a")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, f"{PREFIX}a/**,{PREFIX}benchmark/x/**\n")
+
+        result = self.run_script("--register", register, "--asset", "git.one")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "\n")
+
+    def test_unknown_asset_exits_two(self):
+        result = self.run_script("--register", self.asset_register(), "--asset", "nope")
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertEqual(result.stderr.strip(), "unknown asset nope")
+
+    def test_asset_excludes_gate_and_all(self):
+        register = self.asset_register()
+        for other in (["--gate", "commit"], ["--all"]):
+            with self.subTest(other[0]):
+                result = self.run_script("--register", register, "--asset", "lfs.a", *other)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn("not allowed with argument", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
