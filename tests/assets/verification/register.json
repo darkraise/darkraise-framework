@@ -244,6 +244,18 @@
       "storage": "lfs",
       "gate": "milestone",
       "provenance": "Kodak Lossless True Color Image Suite, via r0k.us"
+    },
+    {
+      "id": "fuzz.png-decode",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/png-decode/**",
+      "storage": "git",
+      "gate": "commit"
     }
   ]
 }
