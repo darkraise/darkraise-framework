@@ -272,6 +272,9 @@ public static class ToolRailView
 
         if (footColumn.Children.Count > 0)
         {
+            // The scrolling tools end flush against the foot, so a tool cut off there would read as sliding
+            // under the chips; the hairline marks the edge as the end of a scrolling region.
+            footColumn.Insert(0, new RailSeparator());
             foot = footColumn;
             root.SetFoot(footColumn);
         }
@@ -312,6 +315,8 @@ public static class ToolRailView
                 }
             }
             column.ActiveSlot = active;
+            if (active is not null)
+                root.Reveal(active);
         }
 
         RefreshHighlight();
@@ -458,6 +463,9 @@ public static class ToolRailView
     internal static void PaintSlotForegroundForTest(ToolRail rail, string key, IDrawingContext ctx) =>
         ((RailButton)rail.Slots[key]).PaintForegroundForTest(ctx);
 
+    internal static void PaintRootForegroundForTest(ToolRail rail, IDrawingContext ctx) =>
+        ((RailRoot)rail.Root).PaintForegroundForTest(ctx);
+
     internal static void PaintColumnForegroundForTest(ToolRail rail, IDrawingContext ctx) =>
         ((RailRoot)rail.Root).Column.PaintForegroundForTest(ctx);
 
@@ -500,20 +508,56 @@ public static class ToolRailView
 
     private static ColorChips ChipsOf(ToolRail rail) => ((Panel)rail.Foot!).Children.OfType<ColorChips>().Single();
 
+    /// <summary>The scroll offset that brings a slot spanning <paramref name="top"/> to <paramref name="bottom"/>
+    /// fully into a view of <paramref name="viewHeight"/> scrolled to <paramref name="scrollY"/>, moving it as
+    /// little as possible.</summary>
+    internal static int RevealOffset(int top, int bottom, int scrollY, int viewHeight)
+    {
+        if (top < scrollY)
+            return top;
+        if (bottom > scrollY + viewHeight)
+            return bottom - viewHeight;
+        return scrollY;
+    }
+
     private sealed class RailRoot : DockPanel
     {
+        private readonly ScrollViewer _scroller;
+
         public RailRoot(RailColumn column)
         {
             Column = column;
             LastChildFill = true;
             // A rail taller than its host scrolls instead of painting its last tools over the foot and the hint
             // row below the editor. The bar overlays the column so the slots stay centred when it appears.
-            var scroller = new ScrollViewer { ReserveScrollbarSpace = false };
-            scroller.Add(column);
-            Add(scroller);
+            _scroller = new ScrollViewer { ReserveScrollbarSpace = false };
+            _scroller.Add(column);
+            _scroller.ScrollChanged += Invalidate;
+            Add(_scroller);
         }
 
+        // The head's counterpart of the foot's hairline, painted rather than laid out so that scrolling never
+        // resizes the region it scrolls: a tool cut off at the top then reads as scrolled past, not clipped.
+        protected override void OnPaintForeground(IDrawingContext ctx, Rectangle contentArea)
+        {
+            base.OnPaintForeground(ctx, contentArea);
+            if (_scroller.ScrollY <= 0)
+                return;
+            ctx.FillRectangle(
+                contentArea.X + (Width - EditorMetrics.RailSeparator) / 2f,
+                contentArea.Y + _scroller.Y,
+                EditorMetrics.RailSeparator,
+                1,
+                Tokens.BorderSubtle
+            );
+        }
+
+        internal void PaintForegroundForTest(IDrawingContext ctx) => OnPaintForeground(ctx, new Rectangle(0, 0, Width, Height));
+
         public RailColumn Column { get; }
+
+        public void Reveal(Control slot) =>
+            _scroller.ScrollTo(RevealOffset(slot.Y, slot.Y + slot.Height, _scroller.ScrollY, _scroller.Height));
 
         public void SetFoot(Control foot)
         {

@@ -3,6 +3,7 @@ using Darkraise.Imaging.Editor.Dialogs;
 using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Transforms;
 using Xunit;
 
@@ -25,7 +26,7 @@ public sealed class ExportPresetTests
         new(
             name,
             new ExportSettings(
-                FileFormat.Jpeg,
+                "jpeg",
                 new JpegOptions(77, ChromaSubsampling.Y444),
                 new ResizeOnExport(ResizeAxis.LongEdge, 1500, ResampleFilter.Bicubic),
                 MetadataPolicy.StripAll,
@@ -41,7 +42,7 @@ public sealed class ExportPresetTests
 
         vm.ApplyPreset(preset);
 
-        Assert.Equal(FileFormat.Jpeg, vm.Format);
+        Assert.Equal("jpeg", vm.Format);
         var pane = Assert.IsType<JpegOptionsViewModel>(vm.OptionsPane);
         Assert.Equal(77, pane.Quality);
         Assert.Equal(ChromaSubsampling.Y444, pane.Subsampling);
@@ -68,7 +69,7 @@ public sealed class ExportPresetTests
             new ExportPreset(
                 "No resize",
                 new ExportSettings(
-                    FileFormat.Png,
+                    "png",
                     new PngOptions(PixelDepthOption.Bpc8, Alpha: true),
                     Resize: null,
                     MetadataPolicy.Preserve,
@@ -95,7 +96,7 @@ public sealed class ExportPresetTests
             new ExportPreset(
                 "Flat PNG",
                 new ExportSettings(
-                    FileFormat.Png,
+                    "png",
                     new PngOptions(PixelDepthOption.Bpc16, Alpha: false),
                     Resize: null,
                     MetadataPolicy.Preserve,
@@ -117,7 +118,7 @@ public sealed class ExportPresetTests
         try
         {
             using var vm = Create(new ExportPresetStore(path));
-            vm.Format = FileFormat.Tiff;
+            vm.Format = "tiff";
             vm.Metadata = MetadataPolicy.StripAll;
 
             await vm.SavePresetAsync("Archive TIFF");
@@ -144,19 +145,19 @@ public sealed class ExportPresetTests
         try
         {
             using var vm = Create(new ExportPresetStore(path));
-            vm.Format = FileFormat.Jpeg;
+            vm.Format = "jpeg";
             await vm.SavePresetAsync("Web");
 
-            vm.Format = FileFormat.Png; // change the settings before re-saving under the same name
+            vm.Format = "png"; // change the settings before re-saving under the same name
             await vm.SavePresetAsync("Web");
 
             var stored = Assert.Single(vm.Presets);
             Assert.Equal("Web", stored.Name);
-            Assert.Equal(FileFormat.Png, stored.Settings.Format);
+            Assert.Equal("png", stored.Settings.Format);
 
             var reloaded = new ExportPresetStore(path).Load();
             var reloadedStored = Assert.Single(reloaded);
-            Assert.Equal(FileFormat.Png, reloadedStored.Settings.Format);
+            Assert.Equal("png", reloadedStored.Settings.Format);
         }
         finally
         {
@@ -252,7 +253,7 @@ public sealed class ExportPresetTests
         var preset = new ExportPreset(
             "Looping",
             new ExportSettings(
-                FileFormat.Gif,
+                "gif",
                 new GifOptions(true),
                 Resize: null,
                 MetadataPolicy.StripAll,
@@ -262,7 +263,7 @@ public sealed class ExportPresetTests
 
         vm.ApplyPreset(preset);
 
-        Assert.Equal(FileFormat.Gif, vm.Format);
+        Assert.Equal("gif", vm.Format);
         Assert.True(Assert.IsType<GifOptionsViewModel>(vm.OptionsPane).Dither);
         Assert.Equal(preset.Settings, vm.BuildSettings());
     }
@@ -275,7 +276,7 @@ public sealed class ExportPresetTests
         try
         {
             using var vm = Create(new ExportPresetStore(path));
-            vm.Format = FileFormat.Gif;
+            vm.Format = "gif";
             Assert.IsType<GifOptionsViewModel>(vm.OptionsPane).Dither = true;
 
             await vm.SavePresetAsync("Dithered GIF");
@@ -299,7 +300,7 @@ public sealed class ExportPresetTests
         var preset = new ExportPreset(
             "Web",
             new ExportSettings(
-                FileFormat.WebP,
+                "webp",
                 new WebPOptions(true, 55),
                 Resize: null,
                 MetadataPolicy.StripAll,

@@ -471,6 +471,8 @@ public partial class Window : ContainerControl
         if (!AppZoom.Enabled && AppPreviewKeyDown is null && PreviewKeyDown is null)
             return false;
         var chord = new KeyChord(vk, InputState.IsKeyDown(0x11), InputState.IsKeyDown(0x10), InputState.IsKeyDown(0x12));
+        // A shortcut that moves focus reads LastInputWasKeyboard for its ring, and the router has not seen this key yet.
+        _inputRouter?.MarkKeyboardInput();
         return DispatchPreviewChord(chord);
     }
 

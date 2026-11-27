@@ -181,6 +181,8 @@ public partial class CodeDisplay
         if (!_completionActive)
             return;
         _completionActive = false;
+        // The pointer may rest on a word the list covered; showing its hover now would pop up with no gesture.
+        _hoverWaitsForPointer = true;
         ClosePopupMotion(_completionMotion); // paint lingers through the leave fade; input is dead now
         Invalidate();
         RaiseStateChanged();
@@ -299,6 +301,7 @@ public partial class CodeDisplay
     // ── Asynchronous completion ──
 
     private readonly List<IAsyncCompletionProvider> _asyncCompletionProviders = [];
+
     // Arrivals wait here for the UI thread: a provider's task completes on any thread.
     private readonly System.Collections.Concurrent.ConcurrentQueue<Action> _asyncArrivals = new();
     private volatile bool _pumpArrivalsByHand;
@@ -673,6 +676,7 @@ public partial class CodeDisplay
 
     private void UpdateHoverTarget(int x, int y)
     {
+        _hoverWaitsForPointer = false;
         if (InlayHintAt(x, y) is { Tooltip: not null } hint)
         {
             // By position, not reference: a status refresh rebuilds the hint objects under a resting pointer.
@@ -762,12 +766,21 @@ public partial class CodeDisplay
         if (
             !HasHoverSources
             || _completionActive
+            || _hoverWaitsForPointer
             || _hoverWordLine < 0
             || _hoverWordLine >= _document.LineCount
         )
             return;
         var (line, col) = PositionFromPoint(_hoverPointerX, _hoverPointerY);
         ShowHoverAt(line, col);
+    }
+
+    private bool _hoverWaitsForPointer;
+
+    private void ShowHoverAtCaret()
+    {
+        EnsureInputLayout();
+        ShowHoverAt(_caretLine, _caretCol);
     }
 
     private void ShowHoverAt(int line, int col)
@@ -1394,15 +1407,19 @@ public partial class CodeDisplay
         if (aLen > 0)
         {
             float ax = px + 8 + aStart * _charWidth;
+            string active = label.Substring(aStart, aLen);
+            float regularW = aLen * _charWidth;
+            // Bold glyphs can be wider than the regular run under them; widen the box rather than clip the last one.
+            float boldW = Math.Max(regularW, ctx.MeasureText(active, FontFamily, _fontSize, 1).Width);
             ctx.DrawText(
-                label.Substring(aStart, aLen),
+                active,
                 FontFamily,
                 _fontSize,
-                0,
+                1,
                 Palette.Keyword,
                 ax,
                 py + 4,
-                (int)(aLen * _charWidth) + 2,
+                (int)Math.Ceiling(boldW) + 2,
                 _lineHeight,
                 0,
                 1

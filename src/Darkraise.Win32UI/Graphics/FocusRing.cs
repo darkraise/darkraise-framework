@@ -10,14 +10,16 @@ using Darkraise.Win32UI.Theming;
 /// only — <see cref="Halo"/>, per-field error rings) or the design-system.md §6 two-part treatment
 /// (<see cref="Default"/>): the same stroke becomes the outer accent halo, and
 /// <see cref="InnerColor"/>/<see cref="InnerWidth"/> paint a second, flush ring at the control bounds
-/// when <see cref="InnerColor"/> is set.
+/// when <see cref="InnerColor"/> is set. <see cref="Inset"/> moves the whole ring in from the control bounds; the
+/// box painter (<c>VisualTreeRenderer.PaintFocusRing</c>) honours it for a uniform border.
 /// </summary>
 public readonly record struct FocusRing(
     Color Color,
     float Width = 3f,
     float Offset = 2f,
     Color? InnerColor = null,
-    float InnerWidth = 1f
+    float InnerWidth = 1f,
+    float Inset = 0f
 )
 {
     /// <summary>

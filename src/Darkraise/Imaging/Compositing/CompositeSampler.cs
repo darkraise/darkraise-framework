@@ -29,6 +29,7 @@ public sealed class CompositeReadLease : IDisposable
     }
 
     public ReadOnlySpan<byte> Pixels => _pixels.AsSpan(0, _length);
+    internal ReadOnlyMemory<byte> PixelMemory => _pixels.AsMemory(0, _length);
     public int Stride { get; }
     public TileFormat Format { get; }
 

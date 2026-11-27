@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.CodeHighlighting;
 using Darkraise.Win32UI.Controls.Completion;
+using Darkraise.Win32UI.Controls.Diagnostics;
 using Darkraise.Win32UI.Controls.Navigation;
 using Darkraise.Win32UI.Theming;
 using Xunit;
@@ -201,5 +202,74 @@ public class CodeDisplayAsyncInfoTests
     {
         public Task<AsyncCompletionResult> GetCompletionsAsync(CompletionContext context, CancellationToken token) =>
             new TaskCompletionSource<AsyncCompletionResult>().Task;
+    }
+
+    // Ruling 40: a keyboard route to what the pointer would show at the caret, the diagnostic first.
+    [Fact]
+    public void CtrlK_CtrlI_OpensTheDiagnosticAtTheCaret_ElseTheSymbol()
+    {
+        var d = new CodeDisplay
+        {
+            Code = "return Port.Nxt;",
+            Language = CodeLanguage.CSharp,
+            Width = 600,
+            Height = 400,
+            ReadOnly = false,
+        };
+        d.AddAsyncHoverProvider(new LambdaHover(_ => Task.FromResult<HoverInfo?>(new HoverInfo { Content = "class Port" })));
+        d.SetDiagnostics([
+            new Diagnostic
+            {
+                Line = 0,
+                StartColumn = 12,
+                EndColumn = 15,
+                Severity = DiagnosticSeverity.Error,
+                Code = "CS0117",
+                Message = "'Port' does not contain a definition for 'Nxt'",
+            },
+        ]);
+
+        d.SetCaretForTest(0, 13);
+        d.HandleKey(0x4B, ctrl: true, shift: false);
+        d.HandleKey(0x49, ctrl: true, shift: false);
+        d.PumpForTest();
+        Assert.Contains("Nxt", d.VisibleHoverForTest?.Content);
+
+        d.SetCaretForTest(0, 8);
+        d.HandleKey(0x4B, ctrl: true, shift: false);
+        d.HandleKey(0x49, ctrl: true, shift: false);
+        d.PumpForTest();
+        Assert.Equal("class Port", d.VisibleHoverForTest?.Content);
+    }
+
+    // Row 38: Ctrl+Z closing the completion list must not bring the hover back under a pointer that has not moved.
+    [Fact]
+    public void AListClosedByUndo_DoesNotReopenTheHover_UntilThePointerMoves()
+    {
+        var d = new CodeDisplay
+        {
+            Code = "vars.FileName = 1;\n",
+            Language = CodeLanguage.CSharp,
+            Width = 600,
+            Height = 400,
+            ReadOnly = false,
+        };
+        d.AddAsyncHoverProvider(new LambdaHover(_ => Task.FromResult<HoverInfo?>(new HoverInfo { Content = "string?" })));
+        var (x, y) = d.PointAtForTest(line: 0, col: 7);
+        d.OnMouseMove(x, y);
+        d.SetCaretForTest(1, 0);
+        d.TypeForTest('v');
+        d.TriggerCompletion();
+        Assert.True(d.IsCompletionActive);
+
+        d.Undo();
+        d.DebugHoverTick();
+        d.PumpForTest();
+        Assert.Null(d.VisibleHoverForTest);
+
+        d.OnMouseMove(x + 1, y);
+        d.DebugHoverTick();
+        d.PumpForTest();
+        Assert.Equal("string?", d.VisibleHoverForTest?.Content);
     }
 }

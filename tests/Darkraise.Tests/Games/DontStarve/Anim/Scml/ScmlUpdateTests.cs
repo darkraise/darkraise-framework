@@ -5,8 +5,8 @@ using Darkraise.Games.DontStarve.Anim.Export;
 using Darkraise.Games.DontStarve.Anim.Render;
 using Darkraise.Games.DontStarve.Anim.Scml;
 using Darkraise.Games.DontStarve.Formats;
-using Darkraise.Imaging.Formats.Png;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Testing;
 
 public class ScmlUpdateTests
 {
@@ -68,7 +68,7 @@ public class ScmlUpdateTests
         var bgra = (byte[])straightRgba.Clone();
         for (int i = 0; i + 3 < bgra.Length; i += 4)
             (bgra[i], bgra[i + 2]) = (bgra[i + 2], bgra[i]);
-        return PngEncoder.Encode(bgra, new SizeI(width, height), TileFormat.Bgra8);
+        return TestPng.Encode(bgra, new SizeI(width, height), TileFormat.Bgra8);
     }
 
     internal static byte[] Solid(int width, int height, byte r, byte g, byte b, byte a = 255)

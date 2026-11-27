@@ -19,10 +19,8 @@ public sealed record EngineOptions
     public Func<Darkraise.Imaging.Gpu.ITileAccelerator>? AcceleratorFactory { get; init; }
     public RecoveryOptions Recovery { get; init; } = new();
     public Formats.Raw.IRawDecoder? RawDecoder { get; init; }
-    public IReadOnlyList<Formats.IImageCodecPlugin>? Codecs { get; init; }
-    public Formats.IImageCodecBackend? SystemCodecs { get; init; } // JPEG/TIFF/GIF; null: those formats are unavailable
+    public Darkraise.Imaging.Codecs.CodecRegistry? Codecs { get; init; } // null: CodecRegistry.CreateDefault()
     public Text.ITextBackend? Text { get; init; } // null: text layers draw nothing and cannot be edited
     public Text.IFontCatalog? Fonts { get; init; } // null: no font list to offer
-    public Formats.WebP.IWebPEncoder? WebPEncoder { get; init; } // null: WebP cannot be encoded
     public string? WebPUnavailableNote { get; init; } // the host's reason, shown on the unsupported WebP row
 }

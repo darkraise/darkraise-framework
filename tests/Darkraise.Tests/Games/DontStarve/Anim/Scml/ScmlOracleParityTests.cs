@@ -102,7 +102,7 @@ public sealed class ScmlOracleParityTests(ITestOutputHelper output)
                 continue;
             }
             byte[] png = File.ReadAllBytes(Path.Combine(dir, file.Name.Replace('/', Path.DirectorySeparatorChar)));
-            var decoded = PngImage.DecodeRgba8(png);
+            var decoded = RgbaPng.Decode(png);
             if (decoded.Width != file.Width || decoded.Height != file.Height)
             {
                 skippedFrames++;

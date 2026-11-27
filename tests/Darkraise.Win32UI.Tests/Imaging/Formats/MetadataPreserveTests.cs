@@ -1,10 +1,11 @@
 using Darkraise.Imaging;
+using Darkraise.Imaging.Codecs.Tiff;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
-using Darkraise.Imaging.Formats.Png;
 using Darkraise.Imaging.Gpu;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tests.Formats.Png;
@@ -82,13 +83,13 @@ public sealed class MetadataPreserveTests
         }
     }
 
-    private static ExportSettings Settings(FileFormat format, MetadataPolicy policy) =>
+    private static ExportSettings Settings(string format, MetadataPolicy policy) =>
         new(
             format,
             format switch
             {
-                FileFormat.Jpeg => new JpegOptions(90, ChromaSubsampling.Y444),
-                FileFormat.Tiff => new TiffOptions(TiffCompression.Zip, PixelDepthOption.Bpc8),
+                "jpeg" => new JpegOptions(90, ChromaSubsampling.Y444),
+                "tiff" => new TiffOptions(TiffCompression.Zip, PixelDepthOption.Bpc8),
                 _ => new PngOptions(PixelDepthOption.Bpc8, Alpha: true),
             },
             null,
@@ -99,7 +100,7 @@ public sealed class MetadataPreserveTests
     [Fact]
     public async Task OpenAsync_LiftsTheSourcesBlocksOntoTheDocument()
     {
-        // The carrier is the whole point of the owner's storage decision: small, and independent of the
+        // The blocks are the whole point of the owner's storage decision: small, and independent of the
         // source file. Asserting an upper bound is what keeps a regression to "carry the whole file"
         // visible — a 16x16 JPEG source is itself larger than the bound.
         await using var engine = NewEngine();
@@ -107,10 +108,10 @@ public sealed class MetadataPreserveTests
         try
         {
             var result = await engine.Documents.OpenAsync(path, ct: Ct);
-            var blocks = result.Document.CurrentRevision.Metadata.MetadataBlocks;
+            var exif = result.Document.CurrentRevision.Metadata.ExifBlock;
 
-            Assert.False(blocks.IsEmpty);
-            Assert.InRange(blocks.Length, 1, 8 * 1024);
+            Assert.InRange(exif.Length, 1, 8 * 1024);
+            Assert.True(exif.Span.StartsWith("II*\0"u8) || exif.Span.StartsWith("MM\0*"u8));
         }
         finally
         {
@@ -122,17 +123,18 @@ public sealed class MetadataPreserveTests
     public async Task OpenAsync_APngSource_CarriesNoBlocks()
     {
         // PNG has no block grammar in this build (owner decision: warn, wire neither), so the document
-        // must carry nothing rather than an empty carrier that looks like preserved metadata.
+        // must carry nothing rather than empty blocks that look like preserved metadata.
         await using var engine = NewEngine();
         var size = new SizeI(8, 8);
-        byte[] png = PngEncoder.Encode(SyntheticImage.Bgra8(size.Width, size.Height, seed: 5), size, TileFormat.Bgra8);
+        byte[] png = TestPng.Encode(SyntheticImage.Bgra8(size.Width, size.Height, seed: 5), size, TileFormat.Bgra8);
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.png");
         await File.WriteAllBytesAsync(path, png, Ct);
         try
         {
             var result = await engine.Documents.OpenAsync(path, ct: Ct);
+            var metadata = result.Document.CurrentRevision.Metadata;
 
-            Assert.True(result.Document.CurrentRevision.Metadata.MetadataBlocks.IsEmpty);
+            Assert.True(metadata.ExifBlock.IsEmpty && metadata.XmpBlock.IsEmpty && metadata.IptcBlock.IsEmpty);
         }
         finally
         {
@@ -152,10 +154,10 @@ public sealed class MetadataPreserveTests
         File.Delete(source); // the decisive step: nothing may read the original from here on
 
         string destination = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.jpg");
-        var service = new ExportService(TestEngines.Codecs, engine.Color, TestEngines.Text);
+        var service = new ExportService(TestEngines.Registry, engine.Color, TestEngines.Text);
         try
         {
-            await service.ExportAsync(result.Document.CurrentRevision, destination, Settings(FileFormat.Jpeg, policy), null, Ct);
+            await service.ExportAsync(result.Document.CurrentRevision, destination, Settings("jpeg", policy), null, Ct);
 
             // Orientation is normalised either way; the MARKER is what says whether the block came.
             Assert.Equal(1, await OrientationOf(destination, engine.Store));
@@ -168,9 +170,9 @@ public sealed class MetadataPreserveTests
     }
 
     [Theory]
-    [InlineData(FileFormat.Jpeg, "jpg")]
-    [InlineData(FileFormat.Tiff, "tif")]
-    public async Task Export_Preserve_StampsOrientationUpright_BecauseThePixelsAlreadyAre(FileFormat format, string extension)
+    [InlineData("jpeg", "jpg")]
+    [InlineData("tiff", "tif")]
+    public async Task Export_Preserve_StampsOrientationUpright_BecauseThePixelsAlreadyAre(string format, string extension)
     {
         // The decoder BAKES the source's orientation into the pixels at ingest, so the surface is
         // always upright and DocumentMetadata.ExifOrientation records what was applied, not what to
@@ -184,7 +186,7 @@ public sealed class MetadataPreserveTests
         File.Delete(source);
 
         string destination = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.{extension}");
-        var service = new ExportService(TestEngines.Codecs, engine.Color, TestEngines.Text);
+        var service = new ExportService(TestEngines.Registry, engine.Color, TestEngines.Text);
         try
         {
             await service.ExportAsync(
@@ -229,7 +231,7 @@ public sealed class MetadataPreserveTests
         string source = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.png");
         await File.WriteAllBytesAsync(source, png, Ct);
         string destination = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.jpg");
-        var service = new ExportService(TestEngines.Codecs, engine.Color, TestEngines.Text);
+        var service = new ExportService(TestEngines.Registry, engine.Color, TestEngines.Text);
         try
         {
             var result = await engine.Documents.OpenAsync(source, ct: Ct);
@@ -239,7 +241,7 @@ public sealed class MetadataPreserveTests
             await service.ExportAsync(
                 result.Document.CurrentRevision,
                 destination,
-                Settings(FileFormat.Jpeg, MetadataPolicy.Preserve),
+                Settings("jpeg", MetadataPolicy.Preserve),
                 null,
                 Ct
             );
@@ -264,13 +266,13 @@ public sealed class MetadataPreserveTests
         File.Delete(source);
 
         string destination = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.tif");
-        var service = new ExportService(TestEngines.Codecs, engine.Color, TestEngines.Text);
+        var service = new ExportService(TestEngines.Registry, engine.Color, TestEngines.Text);
         try
         {
             await service.ExportAsync(
                 result.Document.CurrentRevision,
                 destination,
-                Settings(FileFormat.Tiff, MetadataPolicy.Preserve),
+                Settings("tiff", MetadataPolicy.Preserve),
                 null,
                 Ct
             );
@@ -294,13 +296,13 @@ public sealed class MetadataPreserveTests
         File.Delete(source);
 
         string destination = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.png");
-        var service = new ExportService(TestEngines.Codecs, engine.Color, TestEngines.Text);
+        var service = new ExportService(TestEngines.Registry, engine.Color, TestEngines.Text);
         try
         {
             var export = await service.ExportAsync(
                 result.Document.CurrentRevision,
                 destination,
-                Settings(FileFormat.Png, MetadataPolicy.Preserve),
+                Settings("png", MetadataPolicy.Preserve),
                 null,
                 Ct
             );
@@ -332,16 +334,17 @@ public sealed class MetadataPreserveTests
         string source = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.jpg");
         await File.WriteAllBytesAsync(source, plain, Ct);
         string destination = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.png");
-        var service = new ExportService(TestEngines.Codecs, engine.Color, TestEngines.Text);
+        var service = new ExportService(TestEngines.Registry, engine.Color, TestEngines.Text);
         try
         {
             var result = await engine.Documents.OpenAsync(source, ct: Ct);
-            Assert.True(result.Document.CurrentRevision.Metadata.MetadataBlocks.IsEmpty);
+            var metadata = result.Document.CurrentRevision.Metadata;
+            Assert.True(metadata.ExifBlock.IsEmpty && metadata.XmpBlock.IsEmpty && metadata.IptcBlock.IsEmpty);
 
             var export = await service.ExportAsync(
                 result.Document.CurrentRevision,
                 destination,
-                Settings(FileFormat.Png, MetadataPolicy.Preserve),
+                Settings("png", MetadataPolicy.Preserve),
                 null,
                 Ct
             );
@@ -366,13 +369,13 @@ public sealed class MetadataPreserveTests
         File.Delete(source);
 
         string destination = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.png");
-        var service = new ExportService(TestEngines.Codecs, engine.Color, TestEngines.Text);
+        var service = new ExportService(TestEngines.Registry, engine.Color, TestEngines.Text);
         try
         {
             var export = await service.ExportAsync(
                 result.Document.CurrentRevision,
                 destination,
-                Settings(FileFormat.Png, MetadataPolicy.StripAll),
+                Settings("png", MetadataPolicy.StripAll),
                 null,
                 Ct
             );
@@ -395,7 +398,7 @@ public sealed class MetadataPreserveTests
         string source = await SourceWithOrientation(Tiff, "tif");
         var result = await engine.Documents.OpenAsync(source, ct: Ct);
         File.Delete(source);
-        var service = new ExportService(TestEngines.Codecs, engine.Color, TestEngines.Text);
+        var service = new ExportService(TestEngines.Registry, engine.Color, TestEngines.Text);
         string low = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.jpg");
         string high = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.jpg");
         try
@@ -404,7 +407,7 @@ public sealed class MetadataPreserveTests
             await service.ExportAsync(
                 revision,
                 low,
-                Settings(FileFormat.Jpeg, MetadataPolicy.Preserve) with
+                Settings("jpeg", MetadataPolicy.Preserve) with
                 {
                     Options = new JpegOptions(5, ChromaSubsampling.Y420),
                 },
@@ -414,7 +417,7 @@ public sealed class MetadataPreserveTests
             await service.ExportAsync(
                 revision,
                 high,
-                Settings(FileFormat.Jpeg, MetadataPolicy.Preserve) with
+                Settings("jpeg", MetadataPolicy.Preserve) with
                 {
                     Options = new JpegOptions(98, ChromaSubsampling.Y444),
                 },

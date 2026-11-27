@@ -32,7 +32,7 @@ public sealed class ExportPortTests
         await surface.Export.ExportAsync(
             png,
             new ExportSettings(
-                FileFormat.Png,
+                "png",
                 new PngOptions(PixelDepthOption.Bpc8, Alpha: true),
                 Resize: null,
                 MetadataPolicy.StripAll,
@@ -109,27 +109,28 @@ public sealed class ExportPortTests
         return adapter.Formats;
     }
 
+    private static global::Darkraise.Imaging.Codecs.CodecRegistry WithWebP(FixtureWebPCodec codec) =>
+        global::Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault().ToBuilder().Add(codec).Build();
+
     [EditorFact]
     public async Task Formats_FollowTheEnginesCodecsEncoderAndNote()
     {
         const string note = "WebP needs libwebp.dll, which did not load: gone.";
 
-        var live = await FormatsOfAsync(
-            new EngineOptions { Codecs = [new FixtureCodecPlugin()], WebPEncoder = new FixtureWebPEncoder() }
-        );
+        var live = await FormatsOfAsync(new EngineOptions { Codecs = WithWebP(new FixtureWebPCodec()) });
         var withoutEncoder = await FormatsOfAsync(
-            new EngineOptions { Codecs = [new FixtureCodecPlugin()], WebPUnavailableNote = note }
+            new EngineOptions { Codecs = WithWebP(new FixtureWebPCodec { EncodeEnabled = false }), WebPUnavailableNote = note }
         );
         var withoutPlugin = await FormatsOfAsync(new EngineOptions { WebPUnavailableNote = note });
         var bare = await FormatsOfAsync(new EngineOptions());
 
-        Assert.True(live.Single(f => f.Format == FileFormat.WebP).IsSupported);
-        Assert.True(live.Single(f => f.Format == FileFormat.Gif).IsSupported);
-        Assert.Equal(note, withoutEncoder.Single(f => f.Format == FileFormat.WebP).UnsupportedNote);
-        Assert.Equal(note, withoutPlugin.Single(f => f.Format == FileFormat.WebP).UnsupportedNote);
+        Assert.True(live.Single(f => f.FormatId == "webp").IsSupported);
+        Assert.True(live.Single(f => f.FormatId == "gif").IsSupported);
+        Assert.Equal(note, withoutEncoder.Single(f => f.FormatId == "webp").UnsupportedNote);
+        Assert.Equal(note, withoutPlugin.Single(f => f.FormatId == "webp").UnsupportedNote);
         Assert.Equal(
-            "WebP export needs a WebP encoder (EngineOptions.WebPEncoder).",
-            bare.Single(f => f.Format == FileFormat.WebP).UnsupportedNote
+            "WebP export needs a codec that encodes webp (EngineOptions.Codecs).",
+            bare.Single(f => f.FormatId == "webp").UnsupportedNote
         );
     }
 }

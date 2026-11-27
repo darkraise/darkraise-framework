@@ -32,7 +32,7 @@ public sealed class PlacedSourceLoaderTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine(IReadOnlyList<IImageCodecPlugin>? codecs = null) =>
+    private static EngineRuntime NewEngine(global::Darkraise.Imaging.Codecs.CodecRegistry? codecs = null) =>
         global::Darkraise.Imaging.Testing.TestEngines.Create(
             new EngineOptions
             {
@@ -165,7 +165,9 @@ public sealed class PlacedSourceLoaderTests
     [Fact]
     public async Task LoadAsync_WebP_GoesThroughTheSameLoader()
     {
-        await using var engine = NewEngine([new FixtureCodecPlugin()]);
+        await using var engine = NewEngine(
+            global::Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault().ToBuilder().Add(new FixtureWebPCodec()).Build()
+        );
         var size = new SizeI(40, 24);
         byte[] pixels = SyntheticImage.Gradient(size.Width, size.Height);
         string path = await WriteTempAsync(".webp", FixtureWebP.Encode(pixels, size));
@@ -191,7 +193,7 @@ public sealed class PlacedSourceLoaderTests
     }
 
     /// <summary>
-    /// Place shares OpenAsync's hardened decode (ProbeForDecodeAsync then DecodeToSurfaceAsync), so it
+    /// Place shares OpenAsync's hardened decode (ProbeForDecode then DecodeToSurfaceAsync), so it
     /// must forward the same two reports rather than discarding them the way it did before this task.
     /// The decode step is asserted with a null Fraction, not a collapsed 0: doc 10 §Open flow reports
     /// the whole decode as one indeterminate step because WIC/libwebp give no mid-decode callback, and a
@@ -356,7 +358,7 @@ public sealed class PlacedSourceLoaderTests
     // ── Hostile and unsupported input ─────────────────────────────────────────────────────────────
 
     [Fact]
-    public async Task LoadAsync_OversizedDeclaredPng_ThrowsMalformedFileException_AndLeaksNothing()
+    public async Task LoadAsync_OversizedDeclaredPng_ThrowsImageLimitExceededException_AndLeaksNothing()
     {
         await using var engine = NewEngine();
         // The NFR-10 decompression-bomb guard lives in the shared decode step: the header lies about a
@@ -365,7 +367,7 @@ public sealed class PlacedSourceLoaderTests
         string path = await WriteTempAsync(".png", MalformedImages.PngWithDeclaredDims(40_000, 40_000));
         try
         {
-            await Assert.ThrowsAsync<MalformedFileException>(async () =>
+            await Assert.ThrowsAsync<ImageLimitExceededException>(async () =>
                 await engine.Documents.PlacedSources.LoadAsync(path, null, Ct)
             );
             Assert.Equal(0, engine.Store.Pool.ResidentBytes);

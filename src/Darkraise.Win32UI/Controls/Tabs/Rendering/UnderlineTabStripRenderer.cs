@@ -21,6 +21,10 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
             PaintLeft(ctx, rc);
     }
 
+    // The accent as text can sit under 4.5:1 on a light surface (Orange is 3.35:1), so the label is walked to the floor.
+    private static Color ActiveLabel(in TabStripRenderContext rc) =>
+        ColorHelper.EnsureContrast(rc.Tokens.Primary.Base, rc.Tokens.FillOf(rc.HostSurface) ?? rc.Tokens.SurfaceBase, 4.5);
+
     private void PaintTop(IDrawingContext ctx, in TabStripRenderContext rc)
     {
         float sepY = rc.StripBounds.Y + rc.StripBounds.Height;
@@ -31,6 +35,8 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
 
         for (int i = 0; i < rc.Tabs.Count; i++)
         {
+            if (!rc.IsDrawn(i))
+                continue;
             var tab = rc.Tabs[i];
             var b = rc.TabBounds[i];
             bool isActive = i == rc.ActiveIndex;
@@ -55,24 +61,27 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
             if (tab.HeaderTemplate is null)
             {
                 var textColor = tab.IsEnabled
-                    ? (isActive ? rc.Tokens.Primary.Base : rc.Tokens.ForegroundMuted)
+                    ? (isActive ? ActiveLabel(rc) : rc.Tokens.ForegroundMuted)
                     : rc.Tokens.ForegroundSubtle;
                 var weight = isActive ? rc.Tokens.FontWeightBold : rc.Tokens.FontWeightNormal;
 
-                TabGlyphLayout.PaintHeaderContent(
-                    ctx,
-                    tab,
-                    b,
-                    horizontalPad,
-                    tokens: rc.Tokens,
-                    textColor: textColor,
-                    iconColor: textColor,
-                    closeColor: closeHovered ? rc.Tokens.Foreground : rc.Tokens.ForegroundMuted,
-                    closeHoverFill: closeHovered ? rc.Tokens.OnColorHoverOverlay : (Color?)null,
-                    badgeFill: accent,
-                    badgeText: rc.Tokens.Primary.Foreground,
-                    fontWeight: weight,
-                    showClose: rc.ShowsClose(i)
+                rc.RecordTrimmed(
+                    i,
+                    TabGlyphLayout.PaintHeaderContent(
+                        ctx,
+                        tab,
+                        b,
+                        horizontalPad,
+                        tokens: rc.Tokens,
+                        textColor: textColor,
+                        iconColor: textColor,
+                        closeColor: closeHovered ? rc.Tokens.Foreground : rc.Tokens.ForegroundMuted,
+                        closeHoverFill: closeHovered ? rc.Tokens.OnColorHoverOverlay : (Color?)null,
+                        badgeFill: accent,
+                        badgeText: rc.Tokens.Primary.Foreground,
+                        fontWeight: weight,
+                        showClose: rc.ShowsClose(i)
+                    )
                 );
             }
 
@@ -94,6 +103,8 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
 
         for (int i = 0; i < rc.Tabs.Count; i++)
         {
+            if (!rc.IsDrawn(i))
+                continue;
             var tab = rc.Tabs[i];
             var b = rc.TabBounds[i];
             bool isActive = i == rc.ActiveIndex;
@@ -142,20 +153,23 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
                     : rc.Tokens.ForegroundSubtle;
                 var weight = isActive ? rc.Tokens.FontWeightBold : rc.Tokens.FontWeightNormal;
 
-                TabGlyphLayout.PaintHeaderContent(
-                    ctx,
-                    tab,
-                    b,
-                    horizontalPad,
-                    tokens: rc.Tokens,
-                    textColor: textColor,
-                    iconColor: textColor,
-                    closeColor: closeHovered ? rc.Tokens.Foreground : rc.Tokens.ForegroundMuted,
-                    closeHoverFill: closeHovered ? rc.Tokens.OnColorHoverOverlay : (Color?)null,
-                    badgeFill: accent,
-                    badgeText: rc.Tokens.Primary.Foreground,
-                    fontWeight: weight,
-                    showClose: rc.ShowsClose(i)
+                rc.RecordTrimmed(
+                    i,
+                    TabGlyphLayout.PaintHeaderContent(
+                        ctx,
+                        tab,
+                        b,
+                        horizontalPad,
+                        tokens: rc.Tokens,
+                        textColor: textColor,
+                        iconColor: textColor,
+                        closeColor: closeHovered ? rc.Tokens.Foreground : rc.Tokens.ForegroundMuted,
+                        closeHoverFill: closeHovered ? rc.Tokens.OnColorHoverOverlay : (Color?)null,
+                        badgeFill: accent,
+                        badgeText: rc.Tokens.Primary.Foreground,
+                        fontWeight: weight,
+                        showClose: rc.ShowsClose(i)
+                    )
                 );
             }
 

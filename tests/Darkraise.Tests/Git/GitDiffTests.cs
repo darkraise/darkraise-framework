@@ -60,10 +60,11 @@ public sealed class GitDiffTests : IDisposable
             "moved.txt",
             Encoding.UTF8.GetBytes(string.Concat(Enumerable.Range(1, 30).Select(i => i == 15 ? "fifteen\n" : $"{i}\n")))
         );
-        await _environment.GitAsync(repository, "update-index", "--chmod=+x", "mode.sh");
         await _environment.GitAsync(repository, "rm", "-q", "gone.txt");
         await WriteAsync(repository, "new.txt", "fresh\n"u8.ToArray());
         await _environment.GitAsync(repository, "add", "-A");
+        // After the add: where core.fileMode is true (Linux, macOS), "add -A" restores the mode of the file on disk.
+        await _environment.GitAsync(repository, "update-index", "--chmod=+x", "mode.sh");
         await _environment.GitAsync(repository, "commit", "-q", "-m", "change everything");
         return repository;
     }

@@ -314,6 +314,38 @@ public class MessageLoopTests
         }
     }
 
+    // Windows may hand the dead dispatcher's HWND to another thread's window before the next Initialize.
+    [Fact]
+    public void Initialize_TreatsALiveHwndOwnedByAnotherThread_AsDead()
+    {
+        MessageLoop.ResetForTest();
+        try
+        {
+            RunOnStaThread(MessageLoop.Initialize);
+            MessageLoop.IsWindowForTest = _ => true;
+            MessageLoop.WindowThreadForTest = _ => uint.MaxValue;
+            var ran = false;
+            RunOnStaThread(() =>
+            {
+                MessageLoop.Initialize();
+                MessageLoop.BeginInvoke(() =>
+                {
+                    ran = true;
+                    MessageLoop.Exit(0);
+                });
+                MessageLoop.Run();
+            });
+
+            Assert.True(ran);
+        }
+        finally
+        {
+            MessageLoop.IsWindowForTest = null;
+            MessageLoop.WindowThreadForTest = null;
+            MessageLoop.Initialize();
+        }
+    }
+
     // Background, so a pump that never sees its quit cannot outlive the test host.
     private static void RunOnStaThread(Action action)
     {

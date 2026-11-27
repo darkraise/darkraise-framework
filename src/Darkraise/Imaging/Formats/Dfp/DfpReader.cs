@@ -127,11 +127,17 @@ internal sealed class DfpReader
     // mimetype is STORED and first so the container is identifiable without inflating anything.
     // The raw EXIF/XMP the container carries (doc 10's metadata entries). Reading them back is what
     // keeps a saved document's metadata alive across a reopen.
-    private static (byte[]? Exif, byte[]? Xmp) ReadMetadataBlocks(ZipArchive zip) =>
+    private static (byte[]? Exif, byte[]? Xmp, byte[]? Iptc) ReadMetadataBlocks(ZipArchive zip) =>
         (
-            ReadEntry(zip, "metadata/exif.bin", FormatCaps.ExifBlockBytes),
-            ReadEntry(zip, "metadata/xmp.xml", FormatCaps.XmpPacketBytes)
+            BareExif(ReadEntry(zip, "metadata/exif.bin", FormatCaps.ExifBlockBytes)),
+            ReadEntry(zip, "metadata/xmp.xml", FormatCaps.XmpPacketBytes),
+            ReadEntry(zip, "metadata/iptc.bin", FormatCaps.IptcBlockBytes)
         );
+
+    // A document saved before the codec registry stored a JPEG's EXIF with its APP1 "Exif\0\0" prefix; an open now
+    // gives the block from its byte-order mark, so the prefix is cut to reopen both alike.
+    private static byte[]? BareExif(byte[]? exif) =>
+        exif is not null && exif.AsSpan().StartsWith("Exif\0\0"u8) ? (exif.Length == 6 ? null : exif[6..]) : exif;
 
     // Two different failures with two different answers (doc 10 §Error handling): an entry OVER its cap is
     // hostile and fails the open naming the cap, while a merely CORRUPT one loses the metadata and keeps the
@@ -317,7 +323,7 @@ internal sealed class DfpReader
         DfpManifest manifest,
         ITileResolver resolver,
         List<ImportWarning> warnings,
-        (byte[]? Exif, byte[]? Xmp) blocks,
+        (byte[]? Exif, byte[]? Xmp, byte[]? Iptc) blocks,
         Dcp.ICameraProfileResolver? cameraProfiles,
         Raw.IRawDecoder? rawDecoder,
         out DfpUnknownNodeSidecar sidecar
@@ -334,6 +340,7 @@ internal sealed class DfpReader
                 {
                     ExifBlock = blocks.Exif ?? ReadOnlyMemory<byte>.Empty,
                     XmpBlock = blocks.Xmp ?? ReadOnlyMemory<byte>.Empty,
+                    IptcBlock = blocks.Iptc ?? ReadOnlyMemory<byte>.Empty,
                 },
                 cameraProfiles,
                 rawDecoder

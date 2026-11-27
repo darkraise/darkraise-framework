@@ -42,14 +42,44 @@ internal sealed class TabOverflowController
         _scrollOffset = Math.Clamp(_scrollOffset + step, 0, _overflowAmount);
     }
 
+    /// <summary>
+    /// Scrolls by one whole tab: forward to the next tab's start, back to the previous one's, so the strip's
+    /// leading edge lands on a tab boundary. <paramref name="tabBounds"/> is the last layout, laid out from the
+    /// current offset, with tab 0 at the start of the content.
+    /// </summary>
+    public void StepByTab(bool forward, IReadOnlyList<Rectangle> tabBounds, bool isVertical)
+    {
+        if (tabBounds.Count == 0)
+            return;
+        int origin = isVertical ? tabBounds[0].Y : tabBounds[0].X;
+        int target = forward ? _overflowAmount : 0;
+        for (int i = 0; i < tabBounds.Count; i++)
+        {
+            int start = (isVertical ? tabBounds[i].Y : tabBounds[i].X) - origin;
+            if (forward && start > _scrollOffset)
+            {
+                target = start;
+                break;
+            }
+            if (!forward && start < _scrollOffset)
+                target = start;
+        }
+        _scrollOffset = Math.Clamp(target, 0, _overflowAmount);
+    }
+
     // Menu mode paints a single trailing chevron over the strip's content instead of reserving
     // space for it in layout (TabStripLayout measures tabs against the full strip width). Scrolling
     // past the raw content overflow by one chevron width lets the last tab clear that trailing zone
     // instead of always landing flush with the strip edge — but only when there is real overflow to
     // begin with, otherwise a tab sitting near the edge of a fully-fitting strip would be scrolled
     // for a chevron that will never be painted (PaintMenuChevron is gated on hidden tabs existing).
+    // A menu strip also scrolls past that, up to its whole content, so its leading edge can land on a tab's start
+    // (TabControl snaps it there; a menu strip has no wheel or chevron scrolling of its own).
     private int MaxScrollOffset(TabOverflowMode overflow) =>
-        overflow == TabOverflowMode.Menu && _overflowAmount > 0 ? _overflowAmount + ChevronSize : _overflowAmount;
+        overflow == TabOverflowMode.Menu && _overflowAmount > 0 ? _overflowAmount + _stripWidth : _overflowAmount;
+
+    public void ScrollTo(int offset, TabOverflowMode overflow) =>
+        _scrollOffset = Math.Clamp(offset, 0, MaxScrollOffset(overflow));
 
     /// <summary>
     /// Adjust the scroll offset so the given along-axis range is visible.

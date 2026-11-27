@@ -1,8 +1,10 @@
 using System.Runtime.InteropServices;
 using System.Text;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Raw;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Tests.Formats;
@@ -42,11 +44,11 @@ internal sealed class FixtureRawDecoder : IRawDecoder
         return Camera;
     }
 
-    public RawCameraColor DecodeCameraSpace(ReadOnlySpan<byte> file, IRasterSink sink, CancellationToken ct)
+    public RawCameraColor DecodeCameraSpace(ReadOnlySpan<byte> file, IPixelSink sink, CancellationToken ct)
     {
         Require(file);
         Interlocked.Increment(ref CameraSpaceDecodes);
-        sink.Begin(PixelSize, TileFormat.Bgra16);
+        sink.Begin(new ImageHeader(PixelSize, PixelFormat.Bgra16, 1, null, new RectI(0, 0, PixelSize.Width, PixelSize.Height)));
         int stride = PixelSize.Width * 8;
         var row = new byte[stride];
         var px = MemoryMarshal.Cast<byte, ushort>(row.AsSpan());
@@ -60,7 +62,7 @@ internal sealed class FixtureRawDecoder : IRawDecoder
                 px[(x * 4) + 2] = (ushort)((x + y) * 53);
                 px[(x * 4) + 3] = ushort.MaxValue;
             }
-            sink.WriteRows(y, 1, row, stride);
+            sink.WriteRows(0, y, 1, row, stride);
         }
         return Camera;
     }

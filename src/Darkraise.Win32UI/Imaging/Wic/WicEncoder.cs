@@ -1,7 +1,9 @@
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Codecs.Tiff;
 using Darkraise.Imaging.Formats;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Win32UI.Imaging;
@@ -22,8 +24,6 @@ internal sealed class WicEncoder(WicFactory factory)
         SizeI size,
         int quality,
         ChromaSubsampling subsampling,
-        ReadOnlySpan<byte> metadataSource = default,
-        MetadataPolicy policy = MetadataPolicy.StripAll,
         MetadataBlocks storedBlocks = default
     ) =>
         Encode(
@@ -33,9 +33,7 @@ internal sealed class WicEncoder(WicFactory factory)
             Wic.ContainerFormatJpeg,
             // Carried blocks hold the SOURCE's orientation; the surface is upright, so stamp 1 over it.
             // Without carried blocks no orientation tag exists at all, which already means upright.
-            metadataSource.IsEmpty && storedBlocks.IsEmpty
-                ? 0
-                : 1,
+            storedBlocks.IsEmpty ? 0 : 1,
             new EncoderProps(
                 Math.Clamp(quality / 100f, 0.01f, 1.0f),
                 subsampling switch
@@ -46,8 +44,6 @@ internal sealed class WicEncoder(WicFactory factory)
                 },
                 null
             ),
-            metadataSource,
-            policy,
             default,
             storedBlocks
         );
@@ -57,8 +53,6 @@ internal sealed class WicEncoder(WicFactory factory)
         SizeI size,
         TileFormat fmt,
         TiffCompression compression,
-        ReadOnlySpan<byte> metadataSource = default,
-        MetadataPolicy policy = MetadataPolicy.StripAll,
         MetadataBlocks storedBlocks = default
     ) =>
         Encode(
@@ -66,7 +60,7 @@ internal sealed class WicEncoder(WicFactory factory)
             size,
             fmt,
             Wic.ContainerFormatTiff,
-            metadataSource.IsEmpty && storedBlocks.IsEmpty ? 0 : 1, // see EncodeJpeg
+            storedBlocks.IsEmpty ? 0 : 1, // see EncodeJpeg
             new EncoderProps(
                 null,
                 null,
@@ -77,11 +71,57 @@ internal sealed class WicEncoder(WicFactory factory)
                     _ => Wic.TiffCompressionNone,
                 }
             ),
-            metadataSource,
-            policy,
             default,
             storedBlocks
         );
+
+    // The codec path: pixels plus the caller's raw blocks. The EXIF block arrives starting at its byte-order mark and
+    // gets a JPEG's App1 "Exif\0\0" framing back here; the orientation tag is written after the blocks whenever an
+    // EXIF block is written or the orientation is not 1, so it always replaces what the block carried.
+    internal byte[] EncodeWithBlocks(
+        ReadOnlySpan<byte> pixels,
+        SizeI size,
+        TileFormat fmt,
+        Guid container,
+        int orientation,
+        float? jpegQuality,
+        ChromaSubsampling? jpegSubsampling,
+        TiffCompression? tiffCompression,
+        byte[]? exif,
+        byte[]? xmp,
+        byte[]? iptc
+    )
+    {
+        byte[]? framedExif = exif is not null && container == Wic.ContainerFormatJpeg ? [.. "Exif\0\0"u8, .. exif] : exif;
+        var props = new EncoderProps(
+            jpegQuality,
+            jpegSubsampling switch
+            {
+                null => null,
+                ChromaSubsampling.Y444 => Wic.JpegSubsampling444,
+                ChromaSubsampling.Y422 => Wic.JpegSubsampling422,
+                _ => Wic.JpegSubsampling420,
+            },
+            tiffCompression switch
+            {
+                null => null,
+                TiffCompression.Lzw => Wic.TiffCompressionLzw,
+                TiffCompression.Zip => Wic.TiffCompressionZip,
+                _ => Wic.TiffCompressionNone,
+            }
+        );
+        return Encode(
+            pixels,
+            size,
+            fmt,
+            container,
+            exif is not null || orientation != 1 ? orientation : 0,
+            props,
+            default,
+            new MetadataBlocks(framedExif, xmp),
+            iptc
+        );
+    }
 
     // Stamps the EXIF orientation tag while encoding (doc 10 §Metadata: export rewrites orientation). Used to
     // build oriented fixtures for the decode-side bake; container must be JPEG or TIFF to carry the tag.
@@ -91,31 +131,7 @@ internal sealed class WicEncoder(WicFactory factory)
         TileFormat fmt,
         Guid container,
         int exifOrientation
-    ) => Encode(pixels, size, fmt, container, exifOrientation, default, default, default);
-
-    // Re-encode carrying the metadata of an existing file (doc 10 §Metadata, FR-FILE-12): the source bytes
-    // are decoded for their frame-0 metadata store only and its EXIF/GPS/IPTC/XMP blocks are copied opaquely
-    // onto the new frame when the policy is Preserve; StripAll writes no blocks. The export pipeline's
-    // dimension/orientation/DPI tag rewrite layers on top of this seam when ExportService lands.
-    // Extracts a source's metadata blocks into a standalone carrier: a 1x1 image in the SOURCE's own
-    // container whose only content is that metadata (~670 bytes for a JPEG, ~250 for a TIFF, measured).
-    // The document holds this instead of the source path or the whole source file, so a later export is
-    // immune to the original being moved, edited or deleted (owner decision, 2026-08-09). The container
-    // must be one with a block grammar; callers check that first.
-    internal byte[] ExtractMetadataCarrier(ReadOnlySpan<byte> source, Guid container)
-    {
-        Span<byte> onePixel = stackalloc byte[4];
-        return Encode(onePixel, new SizeI(1, 1), TileFormat.Bgra8, container, 0, default, source, MetadataPolicy.Preserve);
-    }
-
-    internal byte[] ReencodeWithMetadata(
-        ReadOnlySpan<byte> pixels,
-        SizeI size,
-        TileFormat fmt,
-        Guid container,
-        ReadOnlySpan<byte> metadataSource,
-        MetadataPolicy policy
-    ) => Encode(pixels, size, fmt, container, 0, default, metadataSource, policy);
+    ) => Encode(pixels, size, fmt, container, exifOrientation, default);
 
     private readonly record struct EncoderProps(float? ImageQuality, byte? JpegSubsampling, byte? TiffCompression)
     {
@@ -129,10 +145,9 @@ internal sealed class WicEncoder(WicFactory factory)
         Guid container,
         int exifOrientation,
         EncoderProps props,
-        ReadOnlySpan<byte> metadataSource,
-        MetadataPolicy policy,
         ReadOnlySpan<(ushort Tag, ushort Value)> extraExifTags = default,
-        MetadataBlocks storedBlocks = default
+        MetadataBlocks storedBlocks = default,
+        byte[]? storedIptc = null
     )
     {
         if (size.Width <= 0 || size.Height <= 0)
@@ -152,29 +167,11 @@ internal sealed class WicEncoder(WicFactory factory)
         {
             throw new FileFormatException("Failed to allocate an encode stream.");
         }
-        nint metaStreamPtr = 0;
-        IWICBitmapDecoder? metaDecoder = null;
-        IWICBitmapFrameDecode? metaFrame = null;
         IWICBitmapEncoder? encoder = null;
         IWICBitmapFrameEncode? frame = null;
         nint optionsPtr = 0;
         try
         {
-            if (!metadataSource.IsEmpty)
-            {
-                metaStreamPtr = CreateSourceStream(metadataSource);
-                ThrowIfFailed(
-                    factory.Factory.CreateDecoderFromStream(
-                        metaStreamPtr,
-                        0,
-                        Wic.WicDecodeMetadataCacheOnDemand,
-                        out metaDecoder
-                    ),
-                    "open metadata source"
-                );
-                ThrowIfFailed(metaDecoder.GetFrame(0, out metaFrame), "get metadata frame");
-            }
-
             ThrowIfFailed(factory.Factory.CreateEncoder(container, 0, out encoder), "create encoder");
             ThrowIfFailed(encoder.Initialize(streamPtr, Wic.WicBitmapEncoderNoCache), "initialize encoder");
             ThrowIfFailed(encoder.CreateNewFrame(out frame, out optionsPtr), "create frame");
@@ -193,15 +190,13 @@ internal sealed class WicEncoder(WicFactory factory)
             // already baked upright, so a tag written before the copy is overwritten by the stale one
             // and the exported photo is rotated a second time by every viewer. Doc 10 says the export
             // pipeline's orientation rewrite layers ON TOP of this seam; this is that layering.
-            if (metaFrame is not null)
-            {
-                WicMetadata.CopyBlocks(metaFrame, frame, container, policy);
-            }
-            // Stored blocks are the path a document takes once it has been through a .dfp round trip:
-            // the source file is long gone and there is no frame to copy from, only bytes.
-            if (policy == MetadataPolicy.Preserve && !storedBlocks.IsEmpty)
+            if (!storedBlocks.IsEmpty)
             {
                 WicMetadataBlocks.Write(factory, frame, storedBlocks, container);
+            }
+            if (storedIptc is not null)
+            {
+                WicMetadataBlocks.WriteIptc(factory, frame, storedIptc, container);
             }
             if (exifOrientation != 0)
             {
@@ -236,18 +231,6 @@ internal sealed class WicEncoder(WicFactory factory)
             if (encoder is not null)
             {
                 Release(encoder);
-            }
-            if (metaFrame is not null)
-            {
-                Release(metaFrame);
-            }
-            if (metaDecoder is not null)
-            {
-                Release(metaDecoder);
-            }
-            if (metaStreamPtr != 0)
-            {
-                Marshal.Release(metaStreamPtr);
             }
             Marshal.Release(streamPtr);
         }
@@ -356,7 +339,7 @@ internal sealed class WicEncoder(WicFactory factory)
         TileFormat fmt,
         Guid container,
         ReadOnlySpan<(ushort Tag, ushort Value)> tags
-    ) => Encode(pixels, size, fmt, container, 0, default, default, default, tags);
+    ) => Encode(pixels, size, fmt, container, 0, default, tags);
 
     private static void WriteOrientationTag(IWICBitmapFrameEncode frame, Guid container, ushort orientation) =>
         WriteUShortTag(frame, container, 274, orientation);
@@ -402,23 +385,6 @@ internal sealed class WicEncoder(WicFactory factory)
         {
             ThrowIfFailed(frame.WritePixels((uint)height, (uint)stride, (uint)(height * stride), (nint)p), "write pixels");
         }
-    }
-
-    private static nint CreateSourceStream(ReadOnlySpan<byte> bytes)
-    {
-        nint stream;
-        unsafe
-        {
-            fixed (byte* p = bytes)
-            {
-                stream = Core.NativeMethods.SHCreateMemStream((nint)p, (uint)bytes.Length);
-            }
-        }
-        if (stream == 0)
-        {
-            throw new FileFormatException("Failed to allocate a metadata-source stream.");
-        }
-        return stream;
     }
 
     private static unsafe byte[] ReadStreamBytes(nint streamPtr)
