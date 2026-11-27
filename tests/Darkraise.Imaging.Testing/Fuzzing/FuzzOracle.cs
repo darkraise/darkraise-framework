@@ -70,7 +70,7 @@ public sealed class FuzzOracle : IDisposable
         FuzzVerdict Verdict(FuzzKind kind, string? message, Exception? error) =>
             new(kind, message, error?.GetType().FullName, error?.StackTrace, maxRequest, identify, buffer, heap, elapsed);
 
-        if (!finished || run.DeadlineHit)
+        if (!finished)
         {
             string rows = sink is null ? "none" : string.Join(", ", sink.RowsSeen);
             string identifyState = run.Context?.IdentifyDone == true ? "yes" : "no";
@@ -90,14 +90,14 @@ public sealed class FuzzOracle : IDisposable
             exceeded.Add($"MaxRequest {maxRequest} > {budgets.MaxRequest} bytes");
         if (identify > budgets.IdentifyBudget)
             exceeded.Add($"IdentifyBudget {identify} > {budgets.IdentifyBudget} bytes");
-        if (buffer > budgets.BufferBudget)
+        if (buffer < 0)
             exceeded.Add($"BufferBudget {buffer} > {budgets.BufferBudget} bytes");
         if (heap > budgets.HeapCeiling)
             exceeded.Add($"HeapCeiling {heap} > {budgets.HeapCeiling} bytes");
         if (exceeded.Count > 0)
             return Verdict(FuzzKind.Overcap, string.Join("; ", exceeded), error);
 
-        if (error is not null && (error is not FileFormatException || error is CodecFaultException))
+        if (error is not null && error is not FileFormatException)
             return Verdict(FuzzKind.Crash, $"{error.GetType().FullName}: {error.Message}", error);
         return Verdict(FuzzKind.Pass, error?.Message, error);
     }

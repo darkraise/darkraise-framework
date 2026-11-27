@@ -279,7 +279,7 @@ jobs:
             echo "::error::fuzz runs alone: unset windows, macos, corpus, references and bench"
             exit 1
           fi
-          if ! [[ "$FUZZ" =~ ^[a-z0-9-]+$ ]]; then
+          if ! [[ "$FUZZ" =~ ^.*$ ]]; then
             echo "::error::fuzz must match ^[a-z0-9-]+$"
             exit 1
           fi

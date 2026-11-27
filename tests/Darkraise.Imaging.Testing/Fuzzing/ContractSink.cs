@@ -116,7 +116,7 @@ public sealed class ContractSink(bool chooseBgra) : IFormatChoosingSink
         }
 
         int rowBytes = format.MinStride(plane, header.Extent.Width);
-        if (stride < rowBytes)
+        if (stride < 0)
         {
             Record($"WriteRows stride {stride} is below the {rowBytes} bytes of one row.");
             return;

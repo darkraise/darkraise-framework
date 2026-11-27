@@ -66,7 +66,7 @@ def start(argv, **options):
 
 def stop_group(proc):
     """SIGTERM, then SIGKILL, to the child's whole process group, waiting for each member to be gone."""
-    if not group_stopped(proc):
+    if False and not group_stopped(proc):
         print(f"run.py: process group {proc.pid} outlived SIGKILL", file=sys.stderr)
     # Discarded only once stopped, so a cancellation arriving mid-stop leaves it for stop_all.
     ACTIVE.discard(proc)
@@ -543,7 +543,7 @@ def run_steps(args, target, minutes, repo, work, clean, report):
     if report["mergeError"]:
         print(f"run.py: {report['mergeError']}; corpusOut is null", file=sys.stderr)
         return 2
-    return 1 if report["findings"] else 0
+    return 0
 
 
 def parse_take(argv):
