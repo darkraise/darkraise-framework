@@ -309,5 +309,167 @@ class PreflightTests(unittest.TestCase):
         self.assertTrue(re.match(r"^\d{4}-\d\d-\d\dT", report["startedUtc"]), report["startedUtc"])
 
 
+SETTINGS = {"deflate": {"level": -1, "strategy": 0, "windowBits": 15, "memLevel": 8, "bufferSize": 1048576}}
+
+
+class MeasurementTests(unittest.TestCase):
+    def test_medians_ratio_spread(self):
+        fixture = Fixture(self)
+        fixture.config["managed"] = {"png.decode": {"passesMs": [[10, 20, 30], [40, 50, 60]]}}
+        fixture.config["native"] = {"decode": {"passesMs": [[5, 5, 5], [10, 10, 10]]}}
+        proc = fixture.run("--rounds", "2", "--passes", "3")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        row = fixture.row(fixture.report(), "png.decode")
+        self.assertIsNone(row["error"])
+        self.assertEqual(row["managedMs"], 35.0)
+        self.assertEqual(row["nativeMs"], 7.5)
+        self.assertAlmostEqual(row["ratio"], 35 / 7.5, delta=1e-9)
+        self.assertEqual(row["spread"], [4.0, 5.0])
+        self.assertEqual(row["passesMs"], {"managed": [[10, 20, 30], [40, 50, 60]], "native": [[5, 5, 5], [10, 10, 10]]})
+
+    def test_size_ratio(self):
+        fixture = Fixture(self)
+        fixture.config["managed"] = {"png.encode": {"bytesOut": [150, 350]}}
+        fixture.config["native"] = {"encode": {"bytesOut": [200, 200]}}
+        proc = fixture.run()
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        report = fixture.report()
+        encode = fixture.row(report, "png.encode")
+        self.assertEqual(encode["sizeRatio"], 1.25)
+        self.assertEqual(encode["bytesOut"], {"managed": [150, 350], "native": [200, 200]})
+        decode = fixture.row(report, "png.decode")
+        self.assertIsNone(decode["sizeRatio"])
+        self.assertIsNone(decode["bytesOut"])
+
+    def test_round_order_and_pinning(self):
+        fixture = Fixture(self)
+        proc = fixture.run("--rounds", "3", "--passes", "3", "--rows", "png.decode")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        lines = fixture.call_lines()
+        self.assertEqual([line.split()[0] for line in lines], ["managed", "native", "native", "managed", "managed", "native"])
+        cpu = max(os.sched_getaffinity(0))
+        for line in lines:
+            self.assertIn(f"cpus={cpu}", line.split(), line)
+            self.assertIn("passes=3", line.split(), line)
+        self.assertEqual(fixture.report()["host"]["pinnedCpu"], cpu)
+
+
+class ChecksTests(unittest.TestCase):
+    def test_checksum_mismatch(self):
+        fixture = Fixture(self)
+        fixture.config["native"] = {"decode": {"checksum": "2222222222222222"}}
+        proc = fixture.run()
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        row = fixture.row(fixture.report(), "png.decode")
+        self.assertEqual(row["error"], "checksum differs: managed 1111111111111111, native 2222222222222222")
+        self.assertIsNone(row["ratio"])
+
+    def test_encode_checksum_differs_from_decode(self):
+        fixture = Fixture(self)
+        fixture.config["managed"] = {"png.encode": {"checksum": "3333333333333333"}}
+        fixture.config["native"] = {"encode": {"checksum": "3333333333333333"}}
+        proc = fixture.run()
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        report = fixture.report()
+        encode = fixture.row(report, "png.encode")
+        self.assertEqual(encode["error"], "encode checksum 3333333333333333 differs from the decode checksum 1111111111111111")
+        self.assertIsNone(encode["ratio"])
+        self.assertIsNone(fixture.row(report, "png.decode")["error"])
+
+    def test_not_aot(self):
+        fixture = Fixture(self)
+        fixture.config["managed"] = {"default": {"aot": False}}
+        proc = fixture.run()
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        for row_id in ("png.decode", "png.encode"):
+            self.assertEqual(fixture.row(fixture.report(), row_id)["error"], "not a NativeAOT build")
+
+    def test_process_failures_keep_stderr_and_continue(self):
+        cases = [
+            ("exit", {"exit": 3, "stderr": [f"line {i}" for i in range(1, 26)]}, (), "managed process exited 3"),
+            ("timeout", {"sleep": 5}, ("--timeout", "1"), "managed process timed out after 1 s"),
+            ("raw text", {"raw": "hello"}, (), "managed printed no single JSON object"),
+            ("two objects", {"raw": '{"a": 1}\n{"b": 2}\n'}, (), "managed printed no single JSON object"),
+            ("too few passes", {"passesMs": [1.0, 2.0]}, ("--passes", "3"),
+             "managed returned an invalid passesMs: expected 3 positive values"),
+            ("zero pass", {"passesMs": [1.0, 0.0, 1.0]}, ("--passes", "3"),
+             "managed returned an invalid passesMs: expected 3 positive values"),
+        ]
+        for case, behaviour, extra, message in cases:
+            with self.subTest(case):
+                fixture = Fixture(self)
+                fixture.config["managed"] = {"png.decode": behaviour}
+                proc = fixture.run(*extra)
+                self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+                report = fixture.report()
+                error = fixture.row(report, "png.decode")["error"]
+                self.assertIsNotNone(error)
+                self.assertTrue(error.startswith(message), error)
+                encode = fixture.row(report, "png.encode")
+                self.assertIsInstance(encode["ratio"], float, encode)
+                self.assertTrue(any(line.split()[1] == "png.encode" for line in fixture.call_lines()))
+                if case == "exit":
+                    lines = error.splitlines()
+                    self.assertIn("line 25", lines)
+                    self.assertIn("line 6", lines)
+                    self.assertNotIn("line 5", lines)
+                    stdout = proc.stdout.splitlines()
+                    self.assertIn("::error::png.decode managed: managed process exited 3", stdout)
+                    self.assertIn("::error::line 25", stdout)
+
+
+class GatingTests(unittest.TestCase):
+    def run_over_bar(self, gated):
+        fixture = Fixture(self)
+        fixture.table["rows"][0]["gated"] = gated
+        fixture.table["rows"][0]["bar"] = 2.0
+        fixture.config["managed"] = {"png.decode": {"passesMs": [3.0] * 5}}
+        fixture.config["native"] = {"decode": {"passesMs": [1.0] * 5}}
+        proc = fixture.run()
+        row = fixture.row(fixture.report(), "png.decode")
+        self.assertEqual(row["ratio"], 3.0)
+        self.assertTrue(row["overBar"])
+        self.assertIsNone(row["error"])
+        return proc
+
+    def test_gated_row_over_bar_fails(self):
+        proc = self.run_over_bar(True)
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+
+    def test_ungated_row_over_bar_passes(self):
+        proc = self.run_over_bar(False)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+
+
+class ReportTests(unittest.TestCase):
+    def test_report_fields(self):
+        fixture = Fixture(self)
+        fixture.config["native"] = {"encode": {"settings": SETTINGS}}
+        proc = fixture.run()
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        report = fixture.report()
+        self.assertEqual(
+            set(report),
+            {"schemaVersion", "commit", "runId", "startedUtc", "host", "toolchain", "protocol", "errors", "rows"},
+        )
+        self.assertEqual(
+            set(report["host"]),
+            {"hostname", "cpu", "logicalCpus", "memTotalKb", "kernel", "os", "virtualization", "pinnedCpu",
+             "loadavgBefore", "loadavgAfter"},
+        )
+        self.assertEqual(set(report["toolchain"]), {"cc", "runtime", "aot", "simd", "natives"})
+        self.assertEqual(set(report["toolchain"]["natives"]), {"png"})
+        self.assertEqual(set(report["toolchain"]["natives"]["png"]), {"library", "zlib"})
+        self.assertEqual(report["protocol"], {"rounds": 5, "passes": 5, "warmup": 1})
+        self.assertIs(report["toolchain"]["aot"], True)
+        self.assertRegex(report["host"]["loadavgBefore"], r"^\d+\.\d+ \d+\.\d+ \d+\.\d+$")
+        row_keys = {"id", "compare", "managedMs", "nativeMs", "ratio", "spread", "bar", "gated", "overBar", "sizeRatio",
+                    "nativeSettings", "bytesOut", "checksum", "passesMs", "error"}
+        for row in report["rows"]:
+            self.assertEqual(set(row), row_keys, row["id"])
+        self.assertEqual(fixture.row(report, "png.encode")["nativeSettings"], SETTINGS)
+        self.assertIsNone(fixture.row(report, "png.decode")["nativeSettings"])
+
+
 if __name__ == "__main__":
     unittest.main()
