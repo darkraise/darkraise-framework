@@ -49,6 +49,8 @@ public sealed class FuzzOracleTests
         Assert.False(string.IsNullOrEmpty(verdict.StackTrace));
     }
 
+    // The oracle must classify these exact runtime types, reserved ones included.
+#pragma warning disable CA2201
     private static Exception Error(string error, CancellationToken foreign) =>
         error switch
         {
@@ -62,6 +64,7 @@ public sealed class FuzzOracleTests
             "foreign cancellation" => new OperationCanceledException(foreign),
             _ => new ArgumentOutOfRangeException(nameof(error)),
         };
+#pragma warning restore CA2201
 
     [Theory]
     [InlineData("MaxRequest")]
@@ -179,7 +182,9 @@ public sealed class FuzzOracleTests
                 (_, context) =>
                 {
                     context.UseSink(false).WriteRows(0, 0, 1, new byte[4], 4);
+#pragma warning disable CA2201 // a crash after the violation, of the type a decoder bug throws
                     throw new IndexOutOfRangeException();
+#pragma warning restore CA2201
                 }
             ),
             input,
@@ -210,6 +215,7 @@ public sealed class FuzzOracleTests
     [Fact(Timeout = 30000)]
     public async Task A_run_past_its_deadline_is_hang()
     {
+        CancellationToken token = TestContext.Current.CancellationToken;
         using var oracle = new FuzzOracle();
         byte[] input = [1, 2, 3];
         TimeSpan deadline = TimeSpan.FromMilliseconds(200);
@@ -222,7 +228,7 @@ public sealed class FuzzOracleTests
                         Thread.SpinWait(100);
                 }
             );
-            FuzzVerdict spun = await Task.Run(() => oracle.Evaluate(spin, input, deadline));
+            FuzzVerdict spun = await Task.Run(() => oracle.Evaluate(spin, input, deadline), token);
             Assert.Equal(FuzzKind.Hang, spun.Kind);
             Assert.Null(spun.StackTrace);
             Assert.NotNull(spun.Message);
@@ -244,7 +250,7 @@ public sealed class FuzzOracleTests
                 }
             }
         );
-        FuzzVerdict cancelled = await Task.Run(() => oracle.Evaluate(polling, input, deadline));
+        FuzzVerdict cancelled = await Task.Run(() => oracle.Evaluate(polling, input, deadline), token);
         Assert.Equal(FuzzKind.Hang, cancelled.Kind);
     }
 
