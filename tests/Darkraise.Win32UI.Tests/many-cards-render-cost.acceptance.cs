@@ -354,6 +354,25 @@ public sealed class ManyCardsRenderCostAcceptanceTests : IDisposable
     }
 
     [Fact]
+    public void a7_wrapping_label_with_pinned_width_and_height_keeps_its_existing_path_and_requests_no_host_layout()
+    {
+        var (host, label) = Measured(
+            new Label
+            {
+                Text = "aa bb cc dd",
+                Wrap = true,
+                Width = 40,
+                Height = 60,
+            }
+        );
+
+        int before = host.Layouts;
+        label.Text = "a much longer string that wraps onto further lines";
+
+        Assert.Equal(before, host.Layouts);
+    }
+
+    [Fact]
     public void a7_empty_text_versus_non_empty_text_still_requests_host_layout()
     {
         var (host, label) = Measured(new Label { Text = "", Mono = true });
