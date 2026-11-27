@@ -5,9 +5,10 @@ run.py --tools
 run.py --target <id> --minutes <n> --published <dir> --sharpfuzz <exe> [--seeds <dir>]... --out <dir>
        [--summary <file>] [--repo <dir>]
 
-Exit codes: 0 no finding; 1 at least one finding; 2 a harness error.
+Exit codes: 0 no finding; 1 at least one finding; 2 a harness error, a merge failure or a cancellation.
 """
 import argparse
+import collections
 import datetime
 import hashlib
 import json
@@ -15,6 +16,7 @@ import os
 import platform
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -30,10 +32,83 @@ MAX_LEN = 1_048_576
 TIMEOUT_SECONDS = 10
 SELECTORS = (3, 4, 5)
 SHARPFUZZ_VERSION = "2.3.0"
+REPLAY_TIMEOUT = 30
+MERGE_TIMEOUT = 30 * 60
+CAMPAIGN_GRACE = 15 * 60
+STOP_GRACE = 5
+EXCEPTION_LINE = re.compile(r"exception|ERROR: libFuzzer|timeout after", re.IGNORECASE)
+
+Result = collections.namedtuple("Result", "status stdout stderr timed_out")
+ACTIVE = set()
 
 
 class HarnessError(Exception):
     pass
+
+
+class Cancelled(BaseException):
+    pass
+
+
+def on_signal(signum, _frame):
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(sig, signal.SIG_IGN)
+    raise Cancelled(signal.Signals(signum).name)
+
+
+def start(argv, **options):
+    proc = subprocess.Popen(argv, start_new_session=True, stdin=subprocess.DEVNULL, **options)
+    ACTIVE.add(proc)
+    return proc
+
+
+def stop_group(proc):
+    """SIGTERM, then SIGKILL, to the child's whole process group, waiting for each member to be gone."""
+    if not group_stopped(proc):
+        print(f"run.py: process group {proc.pid} outlived SIGKILL", file=sys.stderr)
+    # Discarded only once stopped, so a cancellation arriving mid-stop leaves it for stop_all.
+    ACTIVE.discard(proc)
+
+
+def group_stopped(proc):
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.killpg(proc.pid, sig)
+        except ProcessLookupError:
+            return True
+        deadline = time.monotonic() + STOP_GRACE
+        while time.monotonic() < deadline:
+            proc.poll()
+            try:
+                os.killpg(proc.pid, 0)
+            except ProcessLookupError:
+                return True
+            time.sleep(0.05)
+    return False
+
+
+def stop_all():
+    for proc in list(ACTIVE):
+        stop_group(proc)
+
+
+def run_child(argv, timeout, env=None, stdout=subprocess.PIPE, stderr=subprocess.PIPE):
+    text = {"text": True, "errors": "replace"} if stdout is subprocess.PIPE else {}
+    proc = start(argv, stdout=stdout, stderr=stderr, env=env, **text)
+    try:
+        try:
+            out, err = proc.communicate(timeout=timeout)
+            return Result(proc.returncode, out, err, False)
+        except subprocess.TimeoutExpired:
+            stop_group(proc)
+            out, err = proc.communicate()
+            return Result(proc.returncode, out, err, True)
+    finally:
+        stop_group(proc)
+
+
+def heap_env():
+    return dict(os.environ, DOTNET_GCHeapHardLimit=HEAP_LIMIT)
 
 
 class Parser(argparse.ArgumentParser):
@@ -69,10 +144,10 @@ def utc_now():
 
 
 def git(repo, *args):
-    proc = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, timeout=120)
-    if proc.returncode != 0:
-        raise HarnessError(f"git {' '.join(args)} failed: {proc.stderr.strip()}")
-    return proc.stdout
+    result = run_child(["git", "-C", str(repo), *args], 120)
+    if result.status != 0:
+        raise HarnessError(f"git {' '.join(args)} failed: {result.stderr.strip()}")
+    return result.stdout
 
 
 def minutes_of(text):
@@ -84,12 +159,12 @@ def minutes_of(text):
 def list_targets(published):
     executable = Path(published) / "darkraise-fuzz"
     try:
-        proc = subprocess.run([str(executable), "list"], capture_output=True, text=True, timeout=120)
+        result = run_child([str(executable), "list"], 120)
     except OSError as error:
         raise HarnessError(f"cannot run {executable}: {error}") from error
-    if proc.returncode != 0:
-        raise HarnessError(f"darkraise-fuzz list exited {proc.returncode}: {proc.stderr.strip()}")
-    return json.loads(proc.stdout)
+    if result.status != 0:
+        raise HarnessError(f"darkraise-fuzz list exited {result.status}: {result.stderr.strip()}")
+    return json.loads(result.stdout)
 
 
 def code_hash(repo, source_paths):
@@ -111,11 +186,11 @@ def sha256_of(path):
 
 def first_line(argv):
     try:
-        proc = subprocess.run(argv, capture_output=True, text=True, timeout=60)
+        result = run_child(argv, 60)
     except OSError:
         return None
-    lines = (proc.stdout or proc.stderr).strip().splitlines()
-    return lines[0] if proc.returncode == 0 and lines else None
+    lines = (result.stdout or result.stderr).strip().splitlines()
+    return lines[0] if result.status == 0 and lines else None
 
 
 def cpu_model():
@@ -137,11 +212,11 @@ def build_driver(work):
         argv += ["-resource-dir", resource_dir]
     argv += [str(DRIVER_SOURCE), "-o", str(driver)]
     try:
-        proc = subprocess.run(argv, capture_output=True, text=True, timeout=600)
+        result = run_child(argv, 600)
     except OSError as error:
         raise HarnessError(f"driver build failed: {error}") from error
-    if proc.returncode != 0:
-        raise HarnessError(f"driver build failed (clang exited {proc.returncode}): {proc.stderr.strip()[-2000:]}")
+    if result.status != 0:
+        raise HarnessError(f"driver build failed (clang exited {result.status}): {result.stderr.strip()[-2000:]}")
     return driver
 
 
@@ -151,11 +226,11 @@ def instrument(published, sharpfuzz, prefixes, work):
     dll = copy / "Darkraise.dll"
     before = sha256_of(dll)
     try:
-        proc = subprocess.run([sharpfuzz, str(dll), *prefixes], capture_output=True, text=True, timeout=600)
+        result = run_child([sharpfuzz, str(dll), *prefixes], 600)
     except OSError as error:
         raise HarnessError(f"sharpfuzz could not start: {error}") from error
-    if proc.returncode != 0:
-        raise HarnessError(f"sharpfuzz exited {proc.returncode}: {proc.stderr.strip()[-2000:]}")
+    if result.status != 0:
+        raise HarnessError(f"sharpfuzz exited {result.status}: {result.stderr.strip()[-2000:]}")
     if sha256_of(dll) == before:
         raise HarnessError("sharpfuzz left Darkraise.dll byte-identical: nothing was instrumented")
     return copy
@@ -191,20 +266,33 @@ def campaign_argv(driver, copy, target, minutes, work, dictionary, directories):
     return argv + [str(d) for d in directories]
 
 
-def run_campaign(argv, log_path):
-    """Runs libFuzzer, copying its output to the log; returns (exit status, seconds from INITED to exit)."""
-    environment = dict(os.environ, DOTNET_GCHeapHardLimit=HEAP_LIMIT)
+def run_campaign(argv, log_path, timeout):
+    """Runs libFuzzer with its output in the log; returns (exit status, seconds from INITED to exit)."""
     started = clock()
     inited = None
-    with open(log_path, "w", encoding="utf-8", errors="replace") as log:
-        proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
-                                env=environment)
-        for line in proc.stdout:
-            log.write(line)
-            if inited is None and re.search(r"\bINITED\b", line):
-                inited = clock()
-        status = proc.wait()
-    ended = clock()
+    # The log is a file, not a pipe: a straggling child holding the pipe open would hide the driver's exit.
+    with open(log_path, "wb") as log, open(log_path, "rb") as tail:
+        proc = start(argv, stdout=log, stderr=subprocess.STDOUT, env=heap_env())
+        try:
+            seen = b""
+            deadline = time.monotonic() + timeout
+            while True:
+                status = proc.poll()
+                if inited is None:
+                    seen = seen[-16:] + tail.read()
+                    if re.search(rb"\bINITED\b", seen):
+                        inited = clock()
+                if status is not None:
+                    break
+                if time.monotonic() > deadline:
+                    print(f"run.py: the campaign ran past {timeout} s; stopping it", file=sys.stderr)
+                    stop_group(proc)
+                    status = proc.wait()
+                    break
+                time.sleep(0.1)
+            ended = clock()
+        finally:
+            stop_group(proc)
     return status, round(ended - (inited if inited is not None else started), 3)
 
 
@@ -227,11 +315,27 @@ def parse_log(text):
     }
 
 
-def findings_of(work):
-    findings = []
+def last_exception_line(text):
+    lines = [line.strip() for line in text.splitlines() if EXCEPTION_LINE.search(line)]
+    return lines[-1] if lines else None
+
+
+def status_text(status):
+    if status < 0:
+        try:
+            return f"replay ended by signal {signal.Signals(-status).name}"
+        except ValueError:
+            return f"replay ended by signal {-status}"
+    return f"replay exited {status}"
+
+
+def classify(published, target_id, work, log_text):
+    """Replays each libFuzzer artifact uninstrumented; returns (findings, slow units)."""
+    executable = str(Path(published) / "darkraise-fuzz")
+    findings, slow_units = [], []
     for path in visible_files(work / "findings"):
-        artifact = path.name.split("-", 1)[0] if not path.name.startswith("slow-unit-") else "slow-unit"
-        findings.append({
+        artifact = "slow-unit" if path.name.startswith("slow-unit-") else path.name.split("-", 1)[0]
+        finding = {
             "kind": None,
             "artifactKind": artifact,
             "file": f"findings/{path.name}",
@@ -239,8 +343,55 @@ def findings_of(work):
             "message": None,
             "exceptionType": None,
             "stackTrace": None,
-        })
-    return findings
+        }
+        try:
+            result = run_child([executable, "replay", target_id, str(path)], REPLAY_TIMEOUT, env=heap_env())
+        except OSError as error:
+            raise HarnessError(f"cannot run {executable} replay: {error}") from error
+        if result.timed_out:
+            finding.update(kind="hang", message=f"replay did not finish within {REPLAY_TIMEOUT} s")
+        elif result.status == 0:
+            if artifact == "slow-unit":
+                slow_units.append({"file": finding["file"], "sha256": finding["sha256"]})
+                continue
+            finding.update(kind="unconfirmed", message=last_exception_line(log_text) or "replay passed")
+        elif result.status == 1:
+            lines = [line for line in result.stdout.splitlines() if line.strip()]
+            try:
+                verdict = json.loads(lines[-1])
+            except (IndexError, ValueError) as error:
+                raise HarnessError(f"darkraise-fuzz replay of {path.name} exited 1 with no verdict line") from error
+            finding.update(kind=verdict["kind"], message=verdict.get("message"),
+                           exceptionType=verdict.get("exceptionType"), stackTrace=verdict.get("stackTrace"))
+        elif result.status == 2:
+            raise HarnessError(f"darkraise-fuzz replay refused {path.name}: {result.stderr.strip()}")
+        else:
+            finding.update(kind="crash", message=status_text(result.status),
+                           stackTrace="\n".join(result.stderr.splitlines()[-40:]))
+        findings.append(finding)
+    return findings, slow_units
+
+
+def merge(driver, copy, target_id, work, directories):
+    """Minimises every input directory into an empty corpus/; returns (corpus file count, error)."""
+    corpus = fresh(work / "corpus")
+    argv = [str(driver), f"--target_path={copy / 'darkraise-fuzz'}", f"--target_arg=run={target_id}",
+            f"-timeout={TIMEOUT_SECONDS}", "-merge=1", str(corpus), *(str(d) for d in directories)]
+    with open(work / "libfuzzer.log", "ab") as log:
+        log.write(b"\n--- merge ---\n")
+        log.flush()
+        try:
+            result = run_child(argv, MERGE_TIMEOUT, env=heap_env(), stdout=log, stderr=subprocess.STDOUT)
+        except OSError as error:
+            raise HarnessError(f"the merge could not start: {error}") from error
+    if result.timed_out:
+        error = f"merge did not finish within {MERGE_TIMEOUT // 60} minutes"
+    elif result.status != 0:
+        error = f"merge exited {result.status}"
+    else:
+        return len(visible_files(corpus)), None
+    shutil.rmtree(corpus, ignore_errors=True)
+    return None, error
 
 
 def ledger_line(report):
@@ -281,6 +432,44 @@ def fresh(directory):
     return directory
 
 
+def write_report(work, report):
+    with open(work / "fuzz-report.json", "w", encoding="utf-8") as handle:
+        json.dump(report, handle, indent=2)
+        handle.write("\n")
+
+
+def new_report(target, repo):
+    return {
+        "schemaVersion": 1,
+        "target": target["id"],
+        "runId": None,
+        "commit": git(repo, "rev-parse", "HEAD").strip(),
+        "codeHash": code_hash(repo, target["sourcePaths"]),
+        "host": {"hostname": socket.gethostname(), "cpuModel": cpu_model(), "logicalCpus": os.cpu_count()},
+        "startedAt": None,
+        "seconds": None,
+        "libFuzzerSeconds": None,
+        "workers": 1,
+        "execs": None,
+        "featuresInit": None,
+        "featuresFinal": None,
+        "corpusUnits": None,
+        "corpusIn": None,
+        "corpusOut": None,
+        "findings": [],
+        "slowUnits": [],
+        "versions": {
+            "sharpfuzz": SHARPFUZZ_VERSION,
+            "clang": first_line(["clang", "--version"]),
+            "dotnet": first_line(["dotnet", "--version"]) if shutil.which("dotnet") else None,
+        },
+        "libFuzzerExit": None,
+        "mergeError": None,
+        "cancelled": False,
+        "ledger": None,
+    }
+
+
 def campaign(args):
     minutes = minutes_of(args.minutes)
     targets = {t["id"]: t for t in list_targets(args.published)}
@@ -292,11 +481,24 @@ def campaign(args):
     work.mkdir(parents=True, exist_ok=True)
     for stale in ("fuzz-report.json", "libfuzzer.log", "libfuzzer-dotnet"):
         (work / stale).unlink(missing_ok=True)
-    self_test = bool(target["selfTest"])
+    shutil.rmtree(work / "corpus", ignore_errors=True)
     clean = sources_clean(repo, target["sourcePaths"])
     if not clean:
         print(f"run.py: uncommitted changes under {target['id']}'s source paths; no ledger line", file=sys.stderr)
+    report = new_report(target, repo)
+    try:
+        return run_steps(args, target, minutes, repo, work, clean, report)
+    except Cancelled as cancel:
+        stop_all()
+        report["cancelled"] = True
+        report["ledger"] = None
+        write_report(work, report)
+        print(f"run.py: cancelled by {cancel}; partial report written", file=sys.stderr)
+        return 2
 
+
+def run_steps(args, target, minutes, repo, work, clean, report):
+    self_test = bool(target["selfTest"])
     driver = build_driver(work)
     shutil.rmtree(work / "instrumented", ignore_errors=True)
     copy = instrument(args.published, args.sharpfuzz, target["instrumentPrefixes"], work)
@@ -305,62 +507,45 @@ def campaign(args):
     fresh(work / "findings")
     directories = [new]
     dictionary = None
-    corpus_in = 0
+    report["corpusIn"] = 0
     if not self_test:
         store = repo / STORE / target["id"]
         committed = store / "corpus"
         seeds = fresh(work / "seeds")
         write_seeds(args.seeds, seeds)
         directories += [committed, seeds]
-        corpus_in = len(visible_files(committed)) + len(visible_files(seeds))
+        report["corpusIn"] = len(visible_files(committed)) + len(visible_files(seeds))
         if target["dictionary"]:
             dictionary = store / target["dictionary"]
 
-    started_at = utc_now()
+    report["startedAt"] = utc_now()
+    report["runId"] = os.environ.get("GITHUB_RUN_ID") or f"local-{report['startedAt']}"
     argv = campaign_argv(driver, copy, target["id"], minutes, work, dictionary, directories)
-    status, seconds = run_campaign(argv, work / "libfuzzer.log")
-    figures = parse_log((work / "libfuzzer.log").read_text(encoding="utf-8", errors="replace"))
+    status, seconds = run_campaign(argv, work / "libfuzzer.log", minutes * 60 + CAMPAIGN_GRACE)
+    log_text = (work / "libfuzzer.log").read_text(encoding="utf-8", errors="replace")
+    figures = parse_log(log_text)
+    report.update(figures, seconds=seconds, libFuzzerExit=status)
+    report["findings"], report["slowUnits"] = classify(args.published, target["id"], work, log_text)
 
-    report = {
-        "schemaVersion": 1,
-        "target": target["id"],
-        "runId": os.environ.get("GITHUB_RUN_ID") or f"local-{started_at}",
-        "commit": git(repo, "rev-parse", "HEAD").strip(),
-        "codeHash": code_hash(repo, target["sourcePaths"]),
-        "host": {"hostname": socket.gethostname(), "cpuModel": cpu_model(), "logicalCpus": os.cpu_count()},
-        "startedAt": started_at,
-        "seconds": seconds,
-        "libFuzzerSeconds": figures["libFuzzerSeconds"],
-        "workers": 1,
-        "execs": figures["execs"],
-        "featuresInit": figures["featuresInit"],
-        "featuresFinal": figures["featuresFinal"],
-        "corpusUnits": figures["corpusUnits"],
-        "corpusIn": corpus_in,
-        "corpusOut": None,
-        "findings": findings_of(work),
-        "slowUnits": [],
-        "versions": {
-            "sharpfuzz": SHARPFUZZ_VERSION,
-            "clang": first_line(["clang", "--version"]),
-            "dotnet": first_line(["dotnet", "--version"]) if shutil.which("dotnet") else None,
-        },
-        "libFuzzerExit": status,
-        "mergeError": None,
-        "cancelled": False,
-        "ledger": None,
-    }
-    if not self_test and clean:
+    ended = figures["libFuzzerSeconds"] is not None or bool(report["findings"])
+    if ended and not self_test and clean:
         report["ledger"] = ledger_line(report)
-    with open(work / "fuzz-report.json", "w", encoding="utf-8") as handle:
-        json.dump(report, handle, indent=2)
-        handle.write("\n")
+    write_report(work, report)
     if args.summary:
         write_summary(args.summary, report)
+    if not ended:
+        raise HarnessError(f"libFuzzer exited {status} with no finding and no Done line")
+
+    report["corpusOut"], report["mergeError"] = merge(driver, copy, target["id"], work, directories)
+    write_report(work, report)
+    if report["mergeError"]:
+        print(f"run.py: {report['mergeError']}; corpusOut is null", file=sys.stderr)
+        return 2
     return 1 if report["findings"] else 0
 
 
 def main(argv):
+    previous = {sig: signal.signal(sig, on_signal) for sig in (signal.SIGTERM, signal.SIGINT)}
     try:
         args = parse(argv)
         if args.tools:
@@ -370,6 +555,13 @@ def main(argv):
     except HarnessError as error:
         print(f"run.py: {error}", file=sys.stderr)
         return 2
+    except Cancelled as cancel:
+        stop_all()
+        print(f"run.py: cancelled by {cancel}", file=sys.stderr)
+        return 2
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
 
 
 if __name__ == "__main__":
