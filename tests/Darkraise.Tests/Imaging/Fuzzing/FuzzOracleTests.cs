@@ -260,6 +260,66 @@ public sealed class FuzzOracleTests
         Assert.Null(overran.StackTrace);
     }
 
+    [Fact(Timeout = 30000)]
+    public async Task Verdicts_follow_hang_contract_overcap_crash_precedence()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        using var oracle = new FuzzOracle();
+        byte[] input = [1, 2, 3];
+        FuzzBudgets budgets = Budgets(maxRequest: MiB);
+
+        FuzzVerdict contract = oracle.Evaluate(
+            Target(
+                (_, context) =>
+                {
+                    context.UseSink(false).WriteRows(0, 0, 1, new byte[4], 4);
+                    Request(2 * MiB);
+                },
+                budgets
+            ),
+            input,
+            Deadline
+        );
+        Assert.Equal(FuzzKind.Contract, contract.Kind);
+
+        FuzzVerdict overcap = oracle.Evaluate(
+            Target(
+                (_, _) =>
+                {
+                    Request(2 * MiB);
+#pragma warning disable CA2201 // a crash after the over-cap request, of the type a decoder bug throws
+                    throw new IndexOutOfRangeException();
+#pragma warning restore CA2201
+                },
+                budgets
+            ),
+            input,
+            Deadline
+        );
+        Assert.Equal(FuzzKind.Overcap, overcap.Kind);
+
+        try
+        {
+            FuzzTarget violatesThenSpins = Target(
+                (_, context) =>
+                {
+                    context.UseSink(false).WriteRows(0, 0, 1, new byte[4], 4);
+                    while (!_release)
+                        Thread.SpinWait(100);
+                }
+            );
+            FuzzVerdict hang = await Task.Run(
+                () => oracle.Evaluate(violatesThenSpins, input, TimeSpan.FromMilliseconds(200)),
+                token
+            );
+            Assert.Equal(FuzzKind.Hang, hang.Kind);
+        }
+        finally
+        {
+            _release = true;
+        }
+    }
+
     [Fact]
     public void Finding_exception_carries_kind_and_message()
     {
