@@ -233,6 +233,22 @@ public sealed class PngCodecDecodeTests
         Assert.Null(decoded.IccProfile);
     }
 
+    [Fact]
+    public void A_preset_dictionary_split_across_image_data_chunks_is_refused()
+    {
+        byte[] zlib = WithPresetDictionary(PngFixture.Zlib(new byte[4 * (1 + 16)]));
+        byte[] file = PngFixture.File(
+            PngFixture.Ihdr(4, 4, 8, 6),
+            PngFixture.Chunk("IDAT", zlib[..1]),
+            PngFixture.Chunk("IDAT", zlib[1..]),
+            PngFixture.Iend()
+        );
+
+        Assert.Throws<MalformedFileException>(() =>
+            Codec.Decode(ByteSource.FromMemory(file), new DecodeRequest(), new MemoryPixelSink(), CancellationToken.None)
+        );
+    }
+
     // The image data is cut off halfway down: a region in the top rows still decodes because the codec stops after
     // the region's last row, while a full decode reaches the cut.
     [Fact]
