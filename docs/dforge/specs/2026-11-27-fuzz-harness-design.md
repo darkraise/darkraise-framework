@@ -382,15 +382,17 @@ SharpFuzz 2.3.0 and libfuzzer-dotnet work together on .NET 10 on the pool's Linu
 three-behaviour SharpFuzz program (return, throw, spin) and a bare dispatch job. It records here, for each check, the
 result and the fallback taken when the check fails, so a failure does not reopen the design:
 
-| Check | Fallback when it fails |
-|---|---|
-| `-fsanitize=fuzzer` links on both pool hosts | the tool check names the runtime package; installed once per host |
-| libFuzzer's `ft:` grows from the instrumented prefixes | none: the engine decision returns to the owner |
-| `-timeout` fires through the driver | `run`'s oracle deadline drops to 10 s and is the hang detector |
-| `-merge=1` works through the driver | the artifact carries the unminimised union; the 8 MiB rule decides what is committed |
-| how many `--target_arg` the driver takes | none needed: one argument is passed either way |
-| what the driver does when the child dies abruptly | the replay's exit status classifies it (§3.4 step 6) |
-| whether the child survives the driver | covered by the process-group kill and the job's final check |
+| Check | Fallback when it fails | Result (spike, 2026-11-27) |
+| --- | --- | --- |
+| `-fsanitize=fuzzer` links on both pool hosts | the tool check names the runtime package; installed once per host | failed on `primary` (clang 21) and `secondary-25-10-2028` (clang 19): `libclang_rt.fuzzer.a` missing, and jobs cannot sudo (runs 46033494209, 46033568007, 46034746652, 46034794740); fallback taken: the rootless runtime copy (next row) |
+| the libFuzzer runtime links from a rootless copy (added by the auto run's Fable ruling, 2026-11-27) | the owner installs `libclang-rt-<N>-dev` once per host | works on both hosts: the Link check fetches `libclang-rt-21-dev` 1:21.1.8-6ubuntu1 and `libclang-rt-19-dev` 1:19.1.7-3+b1 with `apt-get download`, extracts them into a cache beside the LFS cache, and the driver links with `-resource-dir "$FUZZ_RESOURCE_DIR"` (runs 46038055141, 46038120971, 46039750173, 46039795722); a `::warning::` names the package to install |
+| libFuzzer's `ft:` grows from the instrumented prefixes | none: the engine decision returns to the owner | grows from a seeded PNG: `return` 297 → 513 and 297 → 588 (runs 46038055141, 46038120971), 297 → 533 and 297 → 506 (46039795722, 46039750173); `Darkraise.dll` changes when instrumented |
+| edges hit on the oracle's worker thread count (plan Task 1) | the oracle's threading returns to the pending list | count: `return-thread` 297 → 518 on `primary` and 297 → 522 on `secondary` (runs 46039795722, 46039750173), once the worker starts after `Fuzzer.LibFuzzer.Run`; started before it, the instrumented `PngCodec` constructor throws on the unset trace map (runs 46038055141, 46038120971), so no instrumented code may run before `Run` |
+| `-timeout` fires through the driver | `run`'s oracle deadline drops to 10 s and is the hang detector | fires: `-timeout=5` ends a spinning input with `ERROR: libFuzzer: timeout`, exit 70 and a `timeout-` artifact on both hosts |
+| `-merge=1` works through the driver | the artifact carries the unminimised union; the 8 MiB rule decides what is committed | works: exit 0, 33 → 30, 51 → 43, 41 → 32 and 39 → 33 units on both hosts |
+| how many `--target_arg` the driver takes | none needed: one argument is passed either way | one: `parse_flags` keeps the first; given two, the child receives only `spike=args` |
+| what the driver does when the child dies abruptly | the replay's exit status classifies it (§3.4 step 6) | the driver calls `exit(1)` inside the callback (its `The child process terminated unexpectedly.` is buffered and never reaches the log), so libFuzzer reports `fuzz target exited`, exits 77 and writes a `crash-` artifact on both hosts (runs 46039750173, 46039795722); a thrown exception is `deadly signal`, exit 77, `crash-` artifact; the fallback applies |
+| whether the child survives the driver | covered by the process-group kill and the job's final check | sometimes: a child was still alive just after the driver exited in one run on each host (merge on `secondary`, run 46039750173; args on `primary`, run 46039795722), and the group kill removed it; the fallback applies |
 
 ## Critic findings
 
