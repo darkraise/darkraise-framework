@@ -515,6 +515,8 @@ class ProcessTests(FixtureTest):
     def pgid(self):
         with open(os.path.join(self.fixture.dir, "driver-pgid"), encoding="utf-8") as handle:
             pgid = int(handle.read())
+        # Killing the test's own group would end the test run itself.
+        self.assertNotEqual(os.getpgrp(), pgid, "the driver runs in the test's process group")
         self.addCleanup(self.kill, pgid)
         return pgid
 
