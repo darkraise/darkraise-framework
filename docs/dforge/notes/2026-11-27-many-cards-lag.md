@@ -36,7 +36,7 @@ Commits: darkunel `b029585` (unchanged), framework `8f1725d89`. Same fixture, sc
 | dark | 50429, 56400, 55115, 55954, 55693 | 35314 | 55693 | +20379 ms (+57.7%) |
 | light | 55410, 56169, 58719, 59105, 69869 | 52556 | 58719 | +6163 ms (+11.7%) |
 
-The lag did not go down: both medians rose. Every after run lies inside the before runs' 27.7–67.3 s spread, and the before and after runs were taken in different sessions, so this comparison alone cannot tell a regression from machine drift.
+The lag did not go down: both medians rose. The after runs span 50.4–69.9 s against the before runs' 27.7–67.3 s (one light run lies above the before range), and the before and after runs were taken in different sessions, so this comparison alone cannot tell a regression from machine drift.
 Win32UI warnings: `total: 0`, unchanged from `warnings-before.txt`.
 
 ## Same-session control (dark, 5 runs each)
@@ -48,4 +48,4 @@ To separate drift from a regression, one session ran the framework with only `La
 | without Task 6 (`Label.cs` at `fa66de701`) | 24352, 60272, 59213, 58725, 62231 | 59213 |
 | with Task 6 (`8f1725d89`) | 62985, 56166, 56761, 55913, 74535 | 56761 |
 
-Task 6 moves the dark median by -2452 ms (-4%), inside the run-to-run noise: no regression, and no meaningful gain. The rise against the Before table is drift between sessions. The launch lag is still layout-bound and still about 55-60 s on this machine; parts A and C do not address what drives it.
+Task 6 moves the dark median by -2452 ms (-4%), inside the run-to-run noise: Task 6 neither regresses nor meaningfully improves the lag. Both arms kept Tasks 2-3, so the rise against the Before table is consistent with drift between sessions but not isolated from Tasks 2-3; separating them needs the base framework `d6266b75e` run in the same session. The launch lag is still layout-bound and about 55-60 s on this machine; parts A and C do not address what drives it. The control's rows are in `runs.tsv` under the label `control`.
