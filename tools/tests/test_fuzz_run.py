@@ -561,5 +561,95 @@ class ProcessTests(FixtureTest):
             self.assertIsNone(report["ledger"])
 
 
+class TakeTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="fuzz-take-")
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        self.store = os.path.join(self.dir, "store")
+        self.target = os.path.join(self.store, "png-decode")
+        for part in ("corpus", "repros"):
+            os.makedirs(os.path.join(self.target, part))
+            open(os.path.join(self.target, part, ".gitkeep"), "w").close()
+        with open(os.path.join(self.target, "corpus", "old"), "wb") as handle:
+            handle.write(b"old")
+        open(os.path.join(self.target, "campaigns.jsonl"), "w").close()
+
+    def artifact(self, name, corpus_bytes=None, **changes):
+        artifact = os.path.join(self.dir, name)
+        os.makedirs(os.path.join(artifact, "findings"))
+        with open(os.path.join(artifact, "findings", "crash-x"), "wb") as handle:
+            handle.write(b"crash input")
+        digest = hashlib.sha256(b"crash input").hexdigest()
+        ledger = {"runId": name, "commit": "c" * 40, "codeHash": "d" * 64, "startedAt": "2026-11-28T00:00:00Z",
+                  "seconds": 60.0, "workers": 1, "cpuSeconds": 60.0, "execs": 10, "featuresFinal": 5, "findings": 1,
+                  "host": "cpu"}
+        report = {"schemaVersion": 1, "target": "png-decode", "runId": name, "cancelled": False, "ledger": ledger,
+                  "findings": [{"kind": "crash", "artifactKind": "crash", "file": "findings/crash-x", "sha256": digest,
+                                "message": "m", "exceptionType": None, "stackTrace": None}]}
+        report.update(changes)
+        with open(os.path.join(artifact, "fuzz-report.json"), "w", encoding="utf-8") as handle:
+            json.dump(report, handle)
+        if corpus_bytes is not None:
+            os.makedirs(os.path.join(artifact, "corpus"))
+            with open(os.path.join(artifact, "corpus", "unit"), "wb") as handle:
+                handle.write(b"u" * corpus_bytes)
+        return artifact, report
+
+    def take(self, *argv):
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr), contextlib.redirect_stdout(io.StringIO()):
+            code = load_run().main(["take", *argv, "--store", self.store])
+        return code, stderr.getvalue()
+
+    def ledger_text(self):
+        with open(os.path.join(self.target, "campaigns.jsonl"), encoding="utf-8") as handle:
+            return handle.read()
+
+    def listing(self, part):
+        return sorted(os.listdir(os.path.join(self.target, part)))
+
+    def test_take(self):
+        digest = hashlib.sha256(b"crash input").hexdigest()
+        first, report = self.artifact("run-1", corpus_bytes=1024)
+        with self.subTest("a ledger line, no --repros"):
+            code, stderr = self.take(first)
+            self.assertEqual(0, code, stderr)
+            lines = self.ledger_text().splitlines()
+            self.assertEqual(1, len(lines))
+            self.assertEqual(report["ledger"], json.loads(lines[0]))
+            self.assertEqual([".gitkeep"], self.listing("repros"))
+            self.assertEqual([".gitkeep", "unit"], self.listing("corpus"))
+
+        with self.subTest("the same runId again"):
+            before = self.ledger_text()
+            code, stderr = self.take(first)
+            self.assertEqual(2, code)
+            self.assertIn("run-1", stderr)
+            self.assertEqual(before, self.ledger_text())
+
+        for name, changes in (("cancelled", {"cancelled": True}), ("self-test", {"target": "self-test-crash"}),
+                              ("no ledger", {"ledger": None})):
+            with self.subTest(name):
+                artifact, _ = self.artifact(f"refused-{name.replace(' ', '-')}", corpus_bytes=16, **changes)
+                before, corpus = self.ledger_text(), self.listing("corpus")
+                code, _ = self.take(artifact, "--repros")
+                self.assertEqual(2, code)
+                self.assertEqual(before, self.ledger_text())
+                self.assertEqual([".gitkeep"], self.listing("repros"))
+                self.assertEqual(corpus, self.listing("corpus"))
+
+        with self.subTest("--repros, and a corpus over 8 MiB"):
+            artifact, _ = self.artifact("run-2", corpus_bytes=8 * 1024 * 1024 + 1)
+            code, stderr = self.take(artifact, "--repros")
+            self.assertEqual(0, code, stderr)
+            self.assertEqual(2, len(self.ledger_text().splitlines()))
+            self.assertEqual([".gitkeep", f"crash-{digest[:12]}"], self.listing("repros"))
+            with open(os.path.join(self.target, "repros", f"crash-{digest[:12]}"), "rb") as handle:
+                self.assertEqual(b"crash input", handle.read())
+            self.assertIn("8 MiB", stderr)
+            with open(os.path.join(self.target, "corpus", "unit"), "rb") as handle:
+                self.assertEqual(1024, len(handle.read()))
+
+
 if __name__ == "__main__":
     unittest.main()
