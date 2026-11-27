@@ -25,6 +25,10 @@ on:
         description: Also fetch and run every corpus gate (nightly and milestone) in the portable suite.
         type: boolean
         default: false
+      bench:
+        description: Run the portable benchmark harness alone on the pool.
+        type: boolean
+        default: false
 
 # Summary steps read their own job's queue time from the Actions API; a called workflow cannot widen this token.
 permissions:
@@ -188,6 +192,33 @@ jobs:
             *:verify) cat "$RUNNER_TEMP/verify.txt"; exit "$status" ;;
             *) sed '/^::/!s/^/::notice::/' "$RUNNER_TEMP/verify.txt"; exit 0 ;;
           esac
+
+  bench:
+    if: github.event_name == 'workflow_dispatch' && inputs.bench
+    runs-on: [self-hosted, homelab, darkraise-linux]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+
+      - name: Host check
+        run: tools/ci-host-check.sh --min-free-gb 10
+
+      - name: Tool check
+        run: tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev
+
+      - uses: ./.github/actions/setup-dotnet
+
+      - name: Publish
+        run: dotnet publish tests/Darkraise.Benchmarks/Darkraise.Benchmarks.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/bench"
+
+      - name: Probe
+        run: '"$RUNNER_TEMP/bench/darkraise-bench" probe'
+
+      - name: Shut down the build server
+        if: always()
+        run: dotnet build-server shutdown || true
 
   portable:
     if: github.event_name != 'workflow_dispatch' || inputs.references == ''
