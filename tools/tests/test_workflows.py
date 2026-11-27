@@ -9,9 +9,13 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
 HOSTED = ("ubuntu-latest", "windows-latest", "macos-latest")
-CONCURRENCY_GROUP = "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}"
+CONCURRENCY_GROUP = (
+    "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}"
+)
 REFERENCES_IF = "github.event_name == 'workflow_dispatch' && inputs.references != ''"
-PORTABLE_SKIP = "github.event_name != 'workflow_dispatch' || inputs.references == ''"
+PORTABLE_SKIP = "github.event_name != 'workflow_dispatch' || (inputs.references == '' && !inputs.bench)"
+BENCH_IF = "github.event_name == 'workflow_dispatch' && inputs.bench"
+BENCH_REFUSAL_IF = "${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' }}"
 REFERENCES_PATTERN = "^[a-z0-9-]+(:verify)?$"
 POOL_GATES = "${{ inputs.corpus && 'commit,nightly,milestone' || 'commit' }}"
 CORPUS_WIRING = "${{ github.event_name == 'workflow_dispatch' && inputs.corpus && inputs.references == '' }}"
@@ -240,6 +244,50 @@ class WorkflowTests(unittest.TestCase):
 
     def test_portable_is_skipped_in_a_references_dispatch(self):
         self.assertEqual(job_value(jobs(read("ci.yml"))["portable"], "if"), PORTABLE_SKIP)
+
+    def test_bench_job_runs_alone_on_the_pool(self):
+        body = jobs(read("ci.yml"))["bench"]
+        self.assertEqual(job_value(body, "if"), BENCH_IF)
+        runs_on = job_value(body, "runs-on")
+        for label in ("self-hosted", "homelab", "darkraise-linux"):
+            self.assertIn(label, runs_on)
+        for image in HOSTED:
+            self.assertNotIn(image, "\n".join(body))
+        self.assertEqual(job_value(body, "timeout-minutes"), "45")
+        first = steps(body)[0]
+        self.assertIn(f"if: {BENCH_REFUSAL_IF}", [line.strip() for line in first])
+        script = step_script(first)
+        self.assertIsNotNone(script, first)
+        self.assertIn("::error::bench runs alone: unset windows, macos, corpus and references", script)
+        self.assertIn("exit 1", script.splitlines())
+        for line in body:
+            if "inputs.references" in line:
+                self.assertTrue(line.strip().startswith("if:"), line)
+
+    def test_bench_job_runs_the_harness_and_keeps_the_report(self):
+        job_steps = steps(jobs(read("ci.yml"))["bench"])
+        texts = ["\n".join(step) for step in job_steps]
+        markers = [
+            "tools/ci-tool-check.sh $(python3 tools/benchmarks/run.py --tools)",
+            "python3 tools/lfs-include.py --asset benchmark.png",
+            "uses: ./.github/actions/setup-dotnet",
+            "dotnet publish tests/Darkraise.Benchmarks/Darkraise.Benchmarks.csproj -c Release -r linux-x64",
+            "python3 tools/benchmarks/run.py --managed",
+            "actions/upload-artifact@v4",
+            "dotnet build-server shutdown",
+        ]
+        positions = []
+        for marker in markers:
+            found = [i for i, text in enumerate(texts) if marker in text]
+            self.assertTrue(found, marker)
+            positions.append(found[0])
+        self.assertEqual(positions, sorted(positions), positions)
+        self.assertIn('--summary "$GITHUB_STEP_SUMMARY"', texts[positions[4]])
+        upload = [line.strip() for line in job_steps[positions[5]]]
+        for line in ("if: always()", "name: bench-report", "retention-days: 90", "if-no-files-found: warn"):
+            self.assertIn(line, upload)
+        self.assertIn("if: always()", [line.strip() for line in job_steps[positions[6]]])
+        self.assertFalse(any(re.match(r"^\s*(- )?name: Smoke\s*$", line) for step in job_steps for line in step))
 
 
 if __name__ == "__main__":
