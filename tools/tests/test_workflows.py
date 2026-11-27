@@ -14,7 +14,9 @@ REFERENCES_IF = "github.event_name == 'workflow_dispatch' && inputs.references !
 PORTABLE_SKIP = "github.event_name != 'workflow_dispatch' || inputs.references == ''"
 REFERENCES_PATTERN = "^[a-z0-9-]+(:verify)?$"
 POOL_GATES = "${{ inputs.corpus && 'commit,nightly,milestone' || 'commit' }}"
-LFS_INCLUDE = "$(python3 tools/lfs-include.py ${{ inputs.corpus && '--all' || '--gate commit' }})"
+CORPUS_WIRING = "${{ github.event_name == 'workflow_dispatch' && inputs.corpus && inputs.references == '' }}"
+CORPUS_STEP_IF = "${{ !cancelled() && inputs.corpus && steps.build.outcome == 'success' }}"
+LFS_INCLUDE ="$(python3 tools/lfs-include.py ${{ inputs.corpus && '--all' || '--gate commit' }})"
 
 
 def read(name):
@@ -214,6 +216,27 @@ class WorkflowTests(unittest.TestCase):
                 self.assertIn(f"DARKRAISE_CONFORMANCE_GATES: {POOL_GATES}", test)
                 self.assertIn('--filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus"', test)
                 self.assertIn("--minimum-expected-tests 4000", test)
+
+    def test_corpus_dispatch_runs_every_corpus_test(self):
+        ci = read("ci.yml")
+        dispatch = "\n".join(top_level_block(ci, "on"))
+        self.assertRegex(dispatch, r"\n      corpus:\s*\n(\s+\w.*\n)*?\s+type: boolean\s*\n\s+default: false")
+        self.assertIn(f"      corpus: {CORPUS_WIRING}", jobs(ci)["portable"])
+
+        job_steps = steps(jobs(read("portable-tests.yml"))["linux"])
+        texts = ["\n".join(step) for step in job_steps]
+        build = next(text for text in texts if text.startswith("      - name: Build\n"))
+        self.assertRegex(build, r"\n        id: build\n")
+        corpus = [text for text in texts if f"if: {CORPUS_STEP_IF}" in text]
+        self.assertEqual(len(corpus), 1, "no single step runs under the corpus if:")
+        self.assertIn("dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll", corpus[0])
+        self.assertIn(
+            '--filter-trait "Category=Corpus" --filter-not-trait "Category=Timing" --minimum-expected-tests 1', corpus[0]
+        )
+        self.assertIn('--results-directory "$GITHUB_WORKSPACE/test-results/corpus"', corpus[0])
+        summary = next(text for text in texts if text.startswith("      - name: Summary\n"))
+        self.assertIn("--suite core=test-results/core", summary)
+        self.assertRegex(summary, r"-d test-results/corpus\b[^\n]*--suite corpus=test-results/corpus")
 
     def test_portable_is_skipped_in_a_references_dispatch(self):
         self.assertEqual(job_value(jobs(read("ci.yml"))["portable"], "if"), PORTABLE_SKIP)
