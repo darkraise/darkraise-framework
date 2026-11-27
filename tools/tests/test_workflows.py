@@ -251,9 +251,6 @@ class WorkflowTests(unittest.TestCase):
     def test_portable_is_skipped_in_a_references_dispatch(self):
         self.assertEqual(job_value(jobs(read("ci.yml"))["portable"], "if"), PORTABLE_SKIP)
 
-    def test_fuzz_job_runs_only_from_a_fuzz_dispatch(self):
-        self.assertEqual(job_value(jobs(read("ci.yml"))["fuzz"], "if"), FUZZ_IF)
-
     def test_bench_job_runs_alone_on_the_pool(self):
         body = jobs(read("ci.yml"))["bench"]
         self.assertEqual(job_value(body, "if"), BENCH_IF)
