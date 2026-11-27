@@ -69,6 +69,29 @@ public class ToastDwellRepaintTests
     }
 
     [Fact]
+    public void EnterTweenFramesStillRepaintTheWindow()
+    {
+        var window = WireWindow();
+        try
+        {
+            var toast = Toast.Show(window, "Connected", duration: TimeSpan.FromSeconds(4))!;
+
+            int frames = 0;
+            for (; frames < 1_000 && toast.Opacity < 0.999f; frames++)
+            {
+                int before = window.InvalidateVisualCountForTest;
+                window.FrameScheduler!.Step(FrameMs);
+                Assert.True(window.InvalidateVisualCountForTest > before, $"enter frame {frames} did not repaint");
+            }
+            Assert.True(frames > 1);
+        }
+        finally
+        {
+            Cleanup(window);
+        }
+    }
+
+    [Fact]
     public void TheToastStillLeavesOnceItsDurationElapses()
     {
         var window = WireWindow();
