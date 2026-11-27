@@ -216,7 +216,7 @@ jobs:
       - name: Smoke
         run: |
           set -euo pipefail
-          cc -O2 -Wall -Wextra -o "$RUNNER_TEMP/png_bench" tools/benchmarks/png_bench.c $(pkg-config --cflags --libs libpng)
+          cc -O2 -Wall -Wextra -o "$RUNNER_TEMP/png_bench" tools/benchmarks/png_bench.c $(pkg-config --cflags --libs libpng zlib)
           f=tests/assets/verification/golden/blend-modes/inputs/backdrop.png
           for op in decode encode; do
             "$RUNNER_TEMP/bench/darkraise-bench" run "png.$op" --warmup 0 --passes 2 --options '{}' "$f" | tee "$RUNNER_TEMP/m-$op.json"
