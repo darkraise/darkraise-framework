@@ -30,6 +30,16 @@ Every clarifying question and approach choice, with the owner's answer (2026-11-
    the pool; each failure becomes a register row; fixing them is out of scope.
 7. **Approach.** Asked: a data-driven runner (a manifest per format, one generic theory), one hand-written test
    class per format (the do-less option), or pixel hashes in git. Answer: **"Data-driven runner"**.
+8. **A15 at the spec review: do the ghr runners keep `$HOME` between jobs?** Answer: **"Probe it first
+   (Recommended)"**: keep the `$HOME` default; the first task's marker-file probe decides, and a miss stops the run
+   for a host directory.
+9. **Approval.** Answer: **"Approve and run unattended"** (2026-11-27).
+
+Early CI: none
+
+Finish: merge
+
+Worktree: worktree
 
 Design choices made without a question, for the critic and Fable to check:
 
@@ -350,7 +360,7 @@ A11. [test, high] `tools/lfs-include.py --register <fixture>` prints exactly the
 A12. [test, neg, high] The workflow tests assert that the push-triggered portable job still excludes `Category=Corpus` and `Category=Timing` and sets `DARKRAISE_CONFORMANCE_GATES=commit`; that the `references` job runs only on the pool, only from a dispatch with `references` set, uploads before it verifies, and fails on a strict difference only for `<format>:verify`; that the portable workflow is skipped in such a dispatch; that the concurrency group includes both dispatch inputs; that the `references` value reaches the script only through `env:` and a value outside `^[a-z0-9-]+(:verify)?$` or naming no `source.json` directory fails; and that with no committed manifest the job skips the fetch, the carry-over and the verify step for `<format>` and fails for `<format>:verify`.
 A13. [demo, high] `ci.yml` dispatched on the feature branch with `references=png` generates twice identically, uploads artifact `conformance-png` holding 176 cases, a reference per `decode` case and a manifest naming libpng's version; dispatched with `references=png:verify` after the commit, its `--verify` step passes.
 A14. [test, neg, high] `test_ci_tool_check.py`: `ci-tool-check.sh` exits 0 when every tool is present; with a tool missing and a failing stub `sudo` it exits 1 printing the `::error::` naming the tool and "install it there once"; with a working stub `sudo` it runs the install.
-A15. [demo, medium] Two pool runs whose LFS log lines name the same host: the second logs 0 objects downloaded. Q: do the ghr runners keep `$HOME` between jobs (persistent, not ephemeral), or should the cache path be a host directory you provision and name in `DARKRAISE_LFS_CACHE`?
+A15. [demo, confirmed] Two pool runs whose LFS log lines name the same host: the second logs 0 objects downloaded. The plan's first task probes `$HOME` persistence with a marker file first; if the marker does not survive, the session stops and asks the owner for a host directory (Decision 8).
 A16. [demo, high] `ci.yml` dispatched with `corpus=true` runs every portable `Category=Corpus` test with all LFS objects fetched, reports `corpus` as its own suite in the Summary, every failing class becomes an open row of this spec's register with the run id, and codec register row #7 is closed or updated from that run.
 A17. [test, neg, high] A `tools/tests` assertion finds no `*.csproj` or `*.props` file naming libpng and no `DllImport` or `LibraryImport` naming `png` or `libpng` anywhere in the repository; `CorePortabilityTests` and `CodecModuleBoundaryTests` still pass.
 A18. [demo, high] `conformance/README.md` gives the steps to add a format; `CLAUDE.md` names `Category=Conformance`, `DARKRAISE_CONFORMANCE_GATES`, the pool's commit-gate LFS fetch and the `references` and `corpus` inputs; `THIRD-PARTY-NOTICES.md` carries PngSuite's notice and `source.json` names its origin, version, URL, SHA-256 and licence.
