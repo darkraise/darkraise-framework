@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "natives": {
+    "png": {
+      "source": "tools/benchmarks/png_bench.c",
+      "build": "cc -O2 -o {out} {source} $(pkg-config --cflags --libs libpng zlib)",
+      "tools": [
+        "cc=gcc",
+        "pkg-config=pkg-config",
+        "pkg:libpng=libpng-dev"
+      ]
+    }
+  },
+  "rows": [
+    {
+      "id": "png.decode",
+      "corpus": "benchmark.png",
+      "native": "png",
+      "operation": "decode",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "png.encode",
+      "corpus": "benchmark.png",
+      "native": "png",
+      "operation": "encode",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    }
+  ]
+}
