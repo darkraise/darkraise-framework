@@ -42,8 +42,8 @@ side must report `aot: true`. Any difference fails the row; the other rows still
 
 ## Report and ledger
 
-`run.py` writes the report (`bench-report.json`, uploaded as artifact `bench-report` for 90 days) whenever its
-arguments parse, failed rows and harness errors included, and
+`run.py` writes the report (`bench-report.json`, uploaded as artifact `bench-report` for 90 days) for every row
+failure and harness error it reports (bad arguments, such as an unknown `--rows` id, exit 2 without one), and
 `--summary` appends a Markdown table and a host line to the job summary. The report and ledger fields are defined by
 `run.py` itself (`run`, `report_row`, `summary_lines` and `ledger`); the report carries the host block (CPU, kernel,
 virtualisation, pinned CPU, load average before and after), the toolchain (compiler, runtime, AOT, SIMD flags, native
