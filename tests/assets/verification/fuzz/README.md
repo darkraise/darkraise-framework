@@ -143,7 +143,8 @@ Each `campaigns.jsonl` line has these fields:
 - `host` (CPU model only; no hostname is committed).
 
 A campaign gets no ledger line when its target is a self-test, when it was cancelled, when it ended in a harness
-error, or when its target's source paths had uncommitted changes.
+error, when its target's source paths had uncommitted changes, or when libFuzzer reported no executions or no
+features beyond those at `INITED` (the instrumented code fed it nothing).
 
 **R3's sum:** the fuzzing a target's current code has had is the sum of `cpuSeconds` over lines with `findings` 0
 whose `codeHash` equals the current one. Any change to a source path starts the sum again from zero.

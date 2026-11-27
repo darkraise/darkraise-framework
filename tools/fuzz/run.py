@@ -532,7 +532,13 @@ def run_steps(args, target, minutes, repo, work, clean, report):
     report["findings"], report["slowUnits"] = classify(args.published, target["id"], work, log_text)
 
     ended = figures["libFuzzerSeconds"] is not None or bool(report["findings"])
-    if ended and not self_test and clean:
+    # Without executions or new features the instrumented code fed libFuzzer nothing, so the time is not fuzzing.
+    fed = bool(figures["execs"]) and None not in (figures["featuresInit"], figures["featuresFinal"]) \
+        and figures["featuresFinal"] > figures["featuresInit"]
+    if ended and not fed:
+        print(f"run.py: no coverage feedback (execs {figures['execs']}, ft {figures['featuresInit']} -> "
+              f"{figures['featuresFinal']}); no ledger line", file=sys.stderr)
+    if ended and fed and not self_test and clean:
         report["ledger"] = ledger_line(report)
     write_report(work, report)
     if args.summary:
