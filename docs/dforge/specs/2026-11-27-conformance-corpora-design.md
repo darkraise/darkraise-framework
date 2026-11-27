@@ -60,8 +60,8 @@ In scope:
 - LFS on the pool: a host object cache, commit-gate fetching on every push, and a dispatch input that fetches all LFS
   and runs every corpus test once for triage.
 - git-lfs on this dev host (owner-approved), and the docs that tell the next codec epic how to add a format.
-- A crash or an untyped exception the corpus finds in a codec (`CodecFaultException`, `IOException`, anything that is
-  not a `FileFormatException`): an R2 defect, fixed here in one `fix(png)` commit per defect that turns it into a
+- A crash or an untyped exception the PNG conformance corpus finds in the PNG codec (`CodecFaultException`,
+  `IOException`, anything that is not a `FileFormatException`): an R2 defect, fixed here in one `fix(png)` commit per defect that turns it into a
   typed refusal, with the corpus row as its regression test. A fix that changes the decoded output of any other case
   stops the plan and comes to the owner.
 
@@ -191,8 +191,10 @@ other header with a message naming the field.
   reaches the job through `env:`, must match `^[a-z0-9-]+(:verify)?$` and name a directory holding `source.json`, and
   anything else fails with an `::error::`. When set, a `references` job on the pool (`timeout-minutes: 15`):
   1. runs the tool check over `generate.py <format> --tools` (§3.7's `tools/ci-tool-check.sh`);
-  2. when `<format>/manifest.json` exists in the checkout ("a committed corpus"), runs §3.7's LFS setup and fetches
-     that format's LFS objects; otherwise logs "no committed corpus: first generation";
+  2. when `<format>/manifest.json` exists in the checkout ("a committed corpus"), runs the tool check for git-lfs,
+     `git lfs install --local --skip-smudge` and the `lfs.storage` line of §3.7, then
+     `git lfs pull --include "tests/assets/verification/conformance/<format>/**"`; otherwise logs "no committed
+     corpus: first generation";
   3. generates twice into two directories, with `--carry-from` the committed directory when a committed corpus
      exists, and fails when `diff -r` finds any difference between the two (manifests included);
   4. uploads the first as artifact `conformance-<format>`;
@@ -226,21 +228,23 @@ marks), keeps `source.json`, and commits; the LFS filter stores `cases/` and `re
 ### 3.6 Runner
 
 The verdict logic lives in `tests/Darkraise.Imaging.Testing/ConformanceRunner.cs`, so a test can drive it:
-`ConformanceRunner.Evaluate(CodecRegistry registry, ConformanceCase row, string formatDirectory, AssetGate gate,
-IReadOnlySet<AssetGate>? selectedGates)` returns `Pass`, `Skip(reason)` or `Fail(message)`. `ConformanceManifest`
-(same project) parses a manifest into `ConformanceCase` rows.
+`ConformanceRunner.Evaluate(CodecRegistry registry, ConformanceCase row, string formatDirectory, ToleranceTable
+tolerances, AssetGate gate, ConformanceGates gates)` returns `Pass`, `Skip(reason)` or `Fail(message)`.
+`ConformanceManifest` (same project) parses a manifest into `ConformanceCase` rows, each carrying its manifest's
+`toleranceId`.
 
-- **Gates.** `selectedGates` is null when `DARKRAISE_CONFORMANCE_GATES` is unset or empty, and otherwise the parsed
-  comma list (`commit`, `nightly`, `milestone`; this epic's push run uses `commit` and its triage run all three, and
-  later epics' large video and PDF corpora take `nightly` and `milestone`). A name outside the three fails every row
-  with "unknown gate <name> in DARKRAISE_CONFORMANCE_GATES". With a set, a row whose gate is not in it is skipped with
-  "gate <g> not selected", and a selected row whose input or reference is an LFS pointer fails, naming the file. With
-  null (a developer checkout), every row runs, and a row whose files are LFS pointers is skipped with "LFS object not
-  fetched: <file>". A file is a pointer when it begins with `version https://git-lfs.github.com/spec/v1`.
+- **Gates.** `ConformanceGates.Parse(string? value)` (same project) returns `All` for null, empty or whitespace;
+  `Only(set)` for a comma list of `commit`, `nightly`, `milestone`, each name trimmed and compared exactly; and
+  `Unknown(name)` for the first name outside the three, an empty element included. This epic's push run uses
+  `commit` and its triage run all three; later epics' large video and PDF corpora take `nightly` and `milestone`.
+  `Evaluate` checks in this order: with `Unknown`, `Fail("unknown gate <name> in DARKRAISE_CONFORMANCE_GATES")`; with
+  `Only` and the row's gate not in it, `Skip("gate <g> not selected")`; with `Only`, an input or reference that is an
+  LFS pointer fails, naming the file; with `All` (a developer checkout), it is skipped with "LFS object not fetched:
+  <file>"; then the decode. A file is a pointer when it begins with `version https://git-lfs.github.com/spec/v1`.
 - **`decode` rows.** `registry.DecodeToBuffer(ByteSource.FromFile(input), target: PixelFormat.Rgba16)`, copied into
   the testing `PixelBuffer`. The runner compares sizes first (a mismatch fails with both sizes), then calls
-  `ImageCompare.Diff` with the tolerance the manifest's `toleranceId` names, split at its first `/` and looked up at
-  `BitDepth.Sixteen`. Every sample is compared, colour under zero alpha included. A sample mismatch fails with the
+  `ImageCompare.Diff` with the tolerance the row's `toleranceId` names in `tolerances`, split at its first `/` and
+  looked up at `BitDepth.Sixteen`; a `toleranceId` with no depth-16 row is a `Fail`. Every sample is compared, colour under zero alpha included. A sample mismatch fails with the
   maximum and mean delta and the first differing pixel and channel, which the runner finds itself; `ImageCompare` is
   unchanged.
 - **`refuse` rows** pass when the decode throws a `FileFormatException` (the type or any subclass) other than
@@ -250,22 +254,28 @@ IReadOnlySet<AssetGate>? selectedGates)` returns `Pass`, `Skip(reason)` or `Fail
   row: a size or sample mismatch, a `FileFormatException` other than `CodecFaultException` where libpng decoded, or a
   decode where libpng refused. `CodecFaultException` and any exception that is not a `FileFormatException` still fail,
   so a crash regression in a pending case shows on every push. A pass fails with "<case> now matches the reference:
-  remove its pending mark and close <row>". Every mark names a row of
+  remove its pending mark and close <row>". Only the `DecodeToBuffer` call is classified; a reference or manifest
+  value the runner cannot read is a `Fail` in every mode, `pending` included. Every mark names a row of
   `docs/dforge/registers/2026-11-27-conformance-corpora.md` whose Note names M2's PNG epic (R17); the plan also adds
   the row "PNG epic exit: no `pending` mark left in `conformance/png/manifest.json`" to
   `docs/dforge/registers/2026-11-24-m2-web-formats-serving.md`, since M2's PNG exit is R5.
 
 `tests/Darkraise.Tests/Imaging/Conformance/ConformanceTests.cs`, trait `Category=Conformance` (not `Corpus`, so the
 push run's `Corpus` exclusion does not drop it): one `[Theory]` over every `conformance/*/manifest.json`, one row per
-case, named `<format>/<case id>`. It reads `DARKRAISE_CONFORMANCE_GATES` once, calls `Evaluate` with
-`CodecRegistry.CreateDefault()` and the asset's gate from `register.json`, and maps `Skip` to `Assert.Skip` and `Fail`
+case, named `<format>/<case id>`. It calls
+`ConformanceGates.Parse(Environment.GetEnvironmentVariable("DARKRAISE_CONFORMANCE_GATES"))` once, then `Evaluate` with
+`CodecRegistry.CreateDefault()`, `VerificationAssets.Locate().Tolerances` and the asset's gate from `register.json`,
+and maps `Skip` to `Assert.Skip` and `Fail`
 to `Assert.Fail`. A theory with no rows fails in xUnit v3, so the theory lands in the same commit as the first
 manifest.
 
-`ConformanceRunnerTests` (no LFS, no environment variable) drives `Evaluate` over a temporary format directory
+`tests/Darkraise.Tests/Imaging/Conformance/ConformanceRunnerTests.cs` (no LFS, no environment variable, no
+`Category=Corpus` trait, so the push run includes it) drives `ConformanceGates.Parse` on literal strings and `Evaluate`
+over a temporary format directory
 holding a fixture-encoded PNG, a hand-written PAM and pointer-file stand-ins, with registries built from stub codecs:
 one that decodes, one that throws `MalformedFileException`, one that throws `IndexOutOfRangeException` (wrapped as
-`CodecFaultException` by the registry) and one that throws `IOException` (passed through).
+`CodecFaultException` by the registry) and one that throws `IOException` (passed through), and a `ToleranceTable`
+loaded from a temporary file holding a max-delta-0 and a max-delta-1 row.
 
 `ConformanceManifestTests` (no LFS needed, so it runs on every push): every manifest parses at schema 1; case ids are
 unique; every `input` and `reference` file exists (pointer or real); no file in `cases/` or `references/` is left
@@ -327,17 +337,17 @@ run. Win32UI corpus classes (`PreMoveDfpTests`) stay on the Windows leg.
 ## Acceptance
 
 A1. [test, high] The conformance theory has one row `png/<id>` per PngSuite file (176), and a pool run of a `feat/**` push with gate `commit` reports each as passed or skipped as pending, with none failed.
-A2. [test, high] `ConformanceRunnerTests`: a `decode` row passes only when the registry's decode, converted to RGBA 16-bit, equals the reference in every sample, colour under zero alpha included, under the tolerance its `toleranceId` names (for PNG `conformance/png`, depth 16, basis `native`, max delta 0); a size mismatch fails naming both sizes, a sample mismatch names the first differing pixel and channel.
+A2. [test, high] `ConformanceRunnerTests`: a `decode` row passes only when the registry's decode, converted to RGBA 16-bit, matches the reference in every sample, colour under zero alpha included, under the tolerance its `toleranceId` names (a one-step difference fails under a max-delta-0 row and passes under a max-delta-1 row; PNG's row is `conformance/png`, depth 16, basis `native`, max delta 0); a `toleranceId` with no depth-16 row fails; a size mismatch fails naming both sizes, a sample mismatch names the first differing pixel and channel.
 A3. [test, neg, high] `ConformanceRunnerTests`: a `refuse` row passes on a `FileFormatException` (the type or any subclass) other than `CodecFaultException`, and fails when the decode succeeds, throws `CodecFaultException`, or throws anything else.
-A4. [test, neg, high] `ConformanceRunnerTests`: with a gate set, a row of a listed gate whose input or reference is an LFS pointer fails naming the file and is never skipped; a row of an unlisted gate is skipped with "gate <g> not selected"; an unknown gate name fails every row with "unknown gate <name> in DARKRAISE_CONFORMANCE_GATES".
-A5. [test, high] `ConformanceRunnerTests`: with no gate set (variable unset or empty), a row whose files are LFS pointers is skipped with "LFS object not fetched: <file>", so a checkout without LFS runs the theory without failures.
-A6. [test, neg, high] `ConformanceRunnerTests`: a `pending` row that matches its reference fails with a message to remove the mark and close the named register row; a `pending` row that disagrees with the reference (a mismatch, a typed refusal against libpng's decode, or a decode against libpng's refusal) is skipped naming that row; a `pending` row that throws `CodecFaultException` or a non-`FileFormatException` fails.
+A4. [test, neg, high] `ConformanceRunnerTests`, through `ConformanceGates.Parse` of a literal string: with a gate set, a row of a listed gate whose input or reference is an LFS pointer fails naming the file and is never skipped; a row of an unlisted gate is skipped with "gate <g> not selected"; an unknown gate name fails every row with "unknown gate <name> in DARKRAISE_CONFORMANCE_GATES".
+A5. [test, high] `ConformanceRunnerTests`, through `ConformanceGates.Parse(null)` and `Parse("")`: with no gate set, a row whose files are LFS pointers is skipped with "LFS object not fetched: <file>", so a checkout without LFS runs the theory without failures.
+A6. [test, neg, high] `ConformanceRunnerTests`: a `pending` row that matches its reference fails with a message to remove the mark and close the named register row; a `pending` row that disagrees with the reference (a mismatch, a typed refusal against libpng's decode, or a decode against libpng's refusal) is skipped naming that row; a `pending` row that throws `CodecFaultException` or a non-`FileFormatException`, or whose reference cannot be read, fails.
 A7. [test, high] `ConformanceManifestTests` fails when a manifest is not schema 1, repeats a case id, names a missing file, leaves a file in `cases/` or `references/` unnamed, has a `decode` row without a reference or a `refuse` row with one, names a tolerance id with no depth-16 row, lacks its `register.json` asset, or has a `pending` value that is not `<path>#<row>` naming an existing file under `docs/dforge/registers` holding that row.
 A8. [test, high] `PamFile` reads a `P7` `RGB_ALPHA` `MAXVAL 65535` file into a 4-channel 16-bit buffer, the file bytes `12 34` reading back as `SampleAt` = 0x1234, and refuses any other depth, maxval or tuple type with a message naming the field.
 A9. [test, neg, high] `generate.py`, run with `--root` over a fixture `source.json` naming a `file://` archive, refuses an archive whose SHA-256 differs from the pin and leaves `<out-dir>` absent.
 A10. [test, high] With a stub `--reference-tool`, `generate.py` writes a manifest with cases sorted by id, each input's `sha256`, `decode` for exit 0 and `refuse` for exit 2, the reference's library, version, compiler and OS, and every `pending` mark of the `--carry-from` manifest; it aborts naming the case, status and stderr on any other exit status and leaves `<out-dir>` absent; with an unreachable URL it uses `--carry-from`'s cases when their hashes match and aborts when one does not; `--verify` exits 1 listing each strict difference and only notes a `referenceMessage` or `reference`-block difference.
 A11. [test, high] `tools/lfs-include.py --register <fixture>` prints exactly the `tests/assets/verification/`-prefixed globs of the fixture's assets with storage `lfs` and the given gates, and every LFS asset's with `--all`.
-A12. [test, neg, high] The workflow tests assert that the push-triggered portable job still excludes `Category=Corpus` and `Category=Timing` and sets `DARKRAISE_CONFORMANCE_GATES=commit`; that the `references` job runs only on the pool, only from a dispatch with `references` set, uploads before it verifies, and fails on a strict difference only for `<format>:verify`; that the portable workflow is skipped in such a dispatch; and that the concurrency group includes both dispatch inputs.
+A12. [test, neg, high] The workflow tests assert that the push-triggered portable job still excludes `Category=Corpus` and `Category=Timing` and sets `DARKRAISE_CONFORMANCE_GATES=commit`; that the `references` job runs only on the pool, only from a dispatch with `references` set, uploads before it verifies, and fails on a strict difference only for `<format>:verify`; that the portable workflow is skipped in such a dispatch; that the concurrency group includes both dispatch inputs; that the `references` value reaches the script only through `env:` and a value outside `^[a-z0-9-]+(:verify)?$` or naming no `source.json` directory fails; and that with no committed manifest the job skips the fetch, the carry-over and the verify step for `<format>` and fails for `<format>:verify`.
 A13. [demo, high] `ci.yml` dispatched on the feature branch with `references=png` generates twice identically, uploads artifact `conformance-png` holding 176 cases, a reference per `decode` case and a manifest naming libpng's version; dispatched with `references=png:verify` after the commit, its `--verify` step passes.
 A14. [test, neg, high] `test_ci_tool_check.py`: `ci-tool-check.sh` exits 0 when every tool is present; with a tool missing and a failing stub `sudo` it exits 1 printing the `::error::` naming the tool and "install it there once"; with a working stub `sudo` it runs the install.
 A15. [demo, medium] Two pool runs whose LFS log lines name the same host: the second logs 0 objects downloaded. Q: do the ghr runners keep `$HOME` between jobs (persistent, not ephemeral), or should the cache path be a host directory you provision and name in `DARKRAISE_LFS_CACHE`?
@@ -345,7 +355,7 @@ A16. [demo, high] `ci.yml` dispatched with `corpus=true` runs every portable `Ca
 A17. [test, neg, high] A `tools/tests` assertion finds no `*.csproj` or `*.props` file naming libpng and no `DllImport` or `LibraryImport` naming `png` or `libpng` anywhere in the repository; `CorePortabilityTests` and `CodecModuleBoundaryTests` still pass.
 A18. [demo, high] `conformance/README.md` gives the steps to add a format; `CLAUDE.md` names `Category=Conformance`, `DARKRAISE_CONFORMANCE_GATES`, the pool's commit-gate LFS fetch and the `references` and `corpus` inputs; `THIRD-PARTY-NOTICES.md` carries PngSuite's notice and `source.json` names its origin, version, URL, SHA-256 and licence.
 A19. [test, neg, high] A `tools/tests` test: for every manifest `input` and `reference` path, `git check-attr filter` reports `lfs`; for `manifest.json`, `source.json` and `README.md` it does not.
-A20. [test, neg, high] A crash or untyped exception the corpus finds in the PNG codec is fixed in a `fix(png)` commit whose corpus row turns from failed to passed; no row is marked `pending` for a `CodecFaultException` or a non-`FileFormatException`.
+A20. [demo, high] Every crash or untyped exception the A1 run finds in the PNG codec has one `fix(png)` commit, after which its row passes or, where libpng decoded and the codec now refuses with a typed exception, is a `pending` row naming a register row. A run that finds none says so in the plan's report.
 
 ## Riskiest assumption
 
@@ -428,3 +438,16 @@ Fable spec review, round 1, 2026-11-27 (`.dforge/spec-review-2026-11-27-conforma
 22. `generate.py` holds a per-format table and `--tools` feeds the tool check (§3.4).
 
 Fable's Medium and Nit findings beyond the rulings, all applied: verify-mode assertions in A12; unnamed files and missing register rows in A7; the carried-case fallback in A10; `lfs-include.py --register` with a fixture in A11; A17 reworded to what a test checks; `timeout-minutes: 15` and `curl --max-time 120`.
+
+Fable spec review, round 2, 2026-11-27 (`.dforge/spec-review-2026-11-27-conformance-corpora-design-2-report.md`):
+9 rulings, 0 undecided, open 0 Blocker and 0 High, all applied.
+
+1. Round 1's High (runner seam) is closed.
+2. `ConformanceGates.Parse` turns the variable into `All`, `Only(set)` or `Unknown(name)`; `Evaluate` takes it and checks unknown gate, gate not selected, LFS pointer, then the decode, in that order (§3.6, A4, A5).
+3. `ConformanceCase` carries `toleranceId` and `Evaluate` takes a `ToleranceTable`; the tests use a temporary table with max-delta-0 and max-delta-1 rows (§3.6, A2).
+4. A20 becomes a demo: each crash the A1 run finds gets one `fix(png)` commit, after which its row passes or is `pending` (A20).
+5. Only the `DecodeToBuffer` call is classified; an unreadable reference or manifest value fails in every mode (§3.6, A6).
+6. The `references` job pulls only `conformance/<format>/**` (§3.4).
+7. A12 covers the value check and the no-corpus branches.
+8. §1's crash scope names the PNG conformance corpus and the PNG codec.
+9. `ConformanceRunnerTests` lives in `tests/Darkraise.Tests/Imaging/Conformance/` with no `Corpus` trait (§3.6).
