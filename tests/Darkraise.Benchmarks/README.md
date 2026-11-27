@@ -12,7 +12,7 @@ run through `tools/bench-imaging.sh`. Nothing here changes it.
 | Piece | Role |
 |---|---|
 | `tests/Darkraise.Benchmarks` (`darkraise-bench`) | the managed side of each row: `list`, and `run <row> --warmup <w> --passes <p> --options <json> <file>...`, printing one JSON object |
-| `tools/benchmarks/png_bench.c` (`png_bench`) | libpng's side, with the same arguments and output; built by `run.py` on the runner |
+| `tools/benchmarks/png_bench.c` (`png_bench`) | libpng's side: `<decode\|encode> --warmup <w> --passes <p> --options <json> <file>...`, printing the same timing, checksum and `bytesOut` keys plus the library and zlib versions (and the deflate settings for encode); built by `run.py` on the runner |
 | `tests/Darkraise.Benchmarks/rows.json` | the row table: each row's corpus, native tool, operation, compare mode, options, bar and `gated` flag, and each native tool's source, build recipe and required tools |
 | `tools/benchmarks/run.py` | the orchestrator: preflight, rounds, checks, statistics, report, job summary and ledger |
 | `tests/Darkraise.Benchmarks/results.jsonl` | the ledger of kept baselines, one compact JSON line per dispatch |
@@ -36,12 +36,14 @@ run through `tools/bench-imaging.sh`. Nothing here changes it.
 Both sides print a checksum of the pixels they produced: FNV-1a 64 over, for each image in input order, its width and
 height as 4-byte big-endian integers, then its rows as RGBA 8-bit without stride padding, as 16 lowercase hex digits.
 Decode checksums the decoded pixels; encode decodes what it encoded and checksums that. Every result of a row must
-carry the same checksum, and an encode row must match its corpus's decode row (a lossless round trip). The managed
+carry the same checksum, and an encode row must match its corpus's decode row (a lossless round trip) when that decode
+row runs and passes in the same dispatch; select both rows to get that check. The managed
 side must report `aot: true`. Any difference fails the row; the other rows still run.
 
 ## Report and ledger
 
-`run.py` writes the report (`bench-report.json`, uploaded as artifact `bench-report` for 90 days) in every case, and
+`run.py` writes the report (`bench-report.json`, uploaded as artifact `bench-report` for 90 days) whenever its
+arguments parse, failed rows and harness errors included, and
 `--summary` appends a Markdown table and a host line to the job summary. The report and ledger fields are defined by
 `run.py` itself (`run`, `report_row`, `summary_lines` and `ledger`); the report carries the host block (CPU, kernel,
 virtualisation, pinned CPU, load average before and after), the toolchain (compiler, runtime, AOT, SIMD flags, native
