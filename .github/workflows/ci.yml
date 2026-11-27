@@ -284,9 +284,18 @@ jobs:
         run: |
           major=$(clang -dumpversion | cut -d. -f1)
           echo 'int LLVMFuzzerTestOneInput(const unsigned char *data, unsigned long size) { return 0; }' > "$RUNNER_TEMP/link-check.c"
-          if ! clang -fsanitize=fuzzer "$RUNNER_TEMP/link-check.c" -o "$RUNNER_TEMP/link-check"; then
-            echo "::error::clang $major cannot link -fsanitize=fuzzer on $(hostname): install libclang-rt-$major-dev (libfuzzer-$major-dev before Ubuntu 23.04)"
-            exit 1
+          link_check() { clang -fsanitize=fuzzer "$RUNNER_TEMP/link-check.c" -o "$RUNNER_TEMP/link-check"; }
+          if ! link_check; then
+            package=libclang-rt-$major-dev
+            if sudo -n true > /dev/null 2>&1; then
+              sudo apt-get update || true
+              sudo apt-get install -y --no-install-recommends "$package" || true
+            fi
+            if ! link_check; then
+              echo "::error::clang $major cannot link -fsanitize=fuzzer on $(hostname): install $package (libfuzzer-$major-dev before Ubuntu 23.04)"
+              exit 1
+            fi
+            echo "installed: $package on $(hostname)"
           fi
           echo "clang $major links -fsanitize=fuzzer on $(hostname)"
 
