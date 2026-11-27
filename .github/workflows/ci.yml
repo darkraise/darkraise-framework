@@ -206,15 +206,32 @@ jobs:
         run: tools/ci-host-check.sh --min-free-gb 10
 
       - name: Tool check
-        run: tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev
+        run: tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev cc=gcc pkg-config=pkg-config pkg:libpng=libpng-dev
 
       - uses: ./.github/actions/setup-dotnet
 
       - name: Publish
         run: dotnet publish tests/Darkraise.Benchmarks/Darkraise.Benchmarks.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/bench"
 
-      - name: Probe
-        run: '"$RUNNER_TEMP/bench/darkraise-bench" probe'
+      - name: Smoke
+        run: |
+          set -euo pipefail
+          cc -O2 -Wall -Wextra -o "$RUNNER_TEMP/png_bench" tools/benchmarks/png_bench.c $(pkg-config --cflags --libs libpng)
+          f=tests/assets/verification/golden/blend-modes/inputs/backdrop.png
+          for op in decode encode; do
+            "$RUNNER_TEMP/bench/darkraise-bench" run "png.$op" --warmup 0 --passes 2 --options '{}' "$f" | tee "$RUNNER_TEMP/m-$op.json"
+            "$RUNNER_TEMP/png_bench" "$op" --warmup 0 --passes 2 --options '{}' "$f" | tee "$RUNNER_TEMP/n-$op.json"
+          done
+          python3 - "$RUNNER_TEMP" <<'EOF'
+          import json, sys
+          d = sys.argv[1]
+          r = {k: json.load(open(f"{d}/{k}.json")) for k in ("m-decode", "n-decode", "m-encode", "n-encode")}
+          sums = {k: v["checksum"] for k, v in r.items()}
+          assert len(set(sums.values())) == 1, sums
+          assert r["m-decode"]["aot"] is True, "not a NativeAOT build"
+          assert r["n-encode"]["settings"]["deflate"] == {"level": -1, "strategy": 0, "windowBits": 15, "memLevel": 8, "bufferSize": 1048576}
+          print("smoke ok", sums["m-decode"])
+          EOF
 
       - name: Shut down the build server
         if: always()
