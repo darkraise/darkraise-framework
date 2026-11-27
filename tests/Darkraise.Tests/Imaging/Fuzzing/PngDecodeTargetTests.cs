@@ -73,7 +73,12 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
     public void Modes_reach_bgra_and_region()
     {
         byte[] rgba = Rgba8(4, 4);
-        Assert.Equal(PixelFormat.Bgra8, Evaluate(Input(4, rgba), FuzzOracle.ReplayDeadline).Sink?.ChosenFormat);
+        var (bgra, bgraSink) = Evaluate(Input(4, rgba), FuzzOracle.ReplayDeadline);
+        Assert.Equal(FuzzKind.Pass, bgra.Kind);
+        Assert.NotNull(bgraSink);
+        Assert.Null(bgraSink.Violation);
+        Assert.Equal(PixelFormat.Bgra8, bgraSink.ChosenFormat);
+        Assert.Equal(PixelFormat.Bgra8, bgraSink.Header?.Format);
         Assert.Equal(PixelFormat.Rgba8, Evaluate(Input(3, rgba), FuzzOracle.ReplayDeadline).Sink?.ChosenFormat);
 
         byte[] tall = Rgba8(8, 1024);
