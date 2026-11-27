@@ -1,3 +1,4 @@
+using System.Globalization;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Png;
@@ -29,7 +30,8 @@ internal static class Program
             "throw" => _ => throw new InvalidOperationException("spike: throw"),
             "spin" => _ => Spin(),
             "abort" => _ => Environment.FailFast("spike: abort"),
-            "args" => _ => Console.Error.WriteLine($"spike args: {args.Length} [{string.Join(", ", args)}]"),
+            "args" => _ =>
+                Console.Error.WriteLine("spike args: " + args.Length.ToString(CultureInfo.InvariantCulture) + " [" + string.Join(", ", args) + "]"),
             _ => null,
         };
         if (action is null)
