@@ -60,24 +60,30 @@ internal static class Program
         catch (FileFormatException) { }
     }
 
+    // The worker starts on the first callback: its first touch of these statics runs the instrumented PngCodec
+    // constructor, which needs the trace map Fuzzer.LibFuzzer.Run sets up.
     private static ReadOnlySpanAction StartWorker()
     {
-        var worker = new Thread(() =>
-        {
-            while (true)
-            {
-                WorkReady.Wait();
-                Decode(_work);
-                WorkDone.Release();
-            }
-        })
-        {
-            IsBackground = true,
-            Name = "spike decode",
-        };
-        worker.Start();
+        Thread? worker = null;
         return input =>
         {
+            if (worker is null)
+            {
+                worker = new Thread(() =>
+                {
+                    while (true)
+                    {
+                        WorkReady.Wait();
+                        Decode(_work);
+                        WorkDone.Release();
+                    }
+                })
+                {
+                    IsBackground = true,
+                    Name = "spike decode",
+                };
+                worker.Start();
+            }
             _work = input.ToArray();
             WorkReady.Release();
             WorkDone.Wait();
