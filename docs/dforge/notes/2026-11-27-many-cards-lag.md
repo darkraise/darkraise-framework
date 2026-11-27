@@ -26,3 +26,15 @@ Layout is the sum of outermost `Window.PerformLayout` calls, paint the sum of `W
 Median paint share: 0.40%. The lag is layout: window-level relayouts account for about 97.5% of it.
 
 Verdict: return-to-owner
+
+## After (Tasks 2, 3 and 6; Tasks 4-5 dropped by the owner)
+
+Commits: darkunel `b029585` (unchanged), framework `8f1725d89`. Same fixture, script and run counts as Before.
+
+| Theme | Runs (ms) | Before median (ms) | After median (ms) | Change |
+|---|---|---|---|---|
+| dark | 50429, 56400, 55115, 55954, 55693 | 35314 | 55693 | +20379 ms (+57.7%) |
+| light | 55410, 56169, 58719, 59105, 69869 | 52556 | 58719 | +6163 ms (+11.7%) |
+
+The lag did not go down: both medians rose. Every after run lies inside the before runs' 27.7–67.3 s spread, and the before and after runs were taken in different sessions, so this comparison alone cannot tell a regression from machine drift.
+Win32UI warnings: `total: 0`, unchanged from `warnings-before.txt`.
