@@ -650,6 +650,34 @@ class TakeTests(unittest.TestCase):
             with open(os.path.join(self.target, "corpus", "unit"), "rb") as handle:
                 self.assertEqual(1024, len(handle.read()))
 
+    def test_take_refuses_paths_outside_the_artifact_and_store(self):
+        outside = os.path.join(self.dir, "outside")
+        with open(outside, "wb") as handle:
+            handle.write(b"local file")
+        cases = (("a target outside the store", {"target": "../store/png-decode"}),
+                 ("a kind that is a path", {"findings": [{"kind": "../../x", "file": "findings/crash-x"}]}),
+                 ("a file outside findings/", {"findings": [{"kind": "crash", "file": "../outside"}]}))
+        for name, changes in cases:
+            with self.subTest(name):
+                artifact, _ = self.artifact(f"path-{len(name)}", corpus_bytes=16, **changes)
+                before, corpus = self.ledger_text(), self.listing("corpus")
+                code, stderr = self.take(artifact, "--repros")
+                self.assertEqual(2, code, stderr)
+                self.assertEqual(before, self.ledger_text())
+                self.assertEqual([".gitkeep"], self.listing("repros"))
+                self.assertEqual(corpus, self.listing("corpus"))
+                self.assertEqual(["png-decode"], os.listdir(self.store))
+
+        with self.subTest("a symlink in corpus/"):
+            artifact, _ = self.artifact("linked", corpus_bytes=16)
+            os.symlink(outside, os.path.join(artifact, "corpus", "link"))
+            before, corpus = self.ledger_text(), self.listing("corpus")
+            code, stderr = self.take(artifact)
+            self.assertEqual(2, code, stderr)
+            self.assertIn("link", stderr)
+            self.assertEqual(before, self.ledger_text())
+            self.assertEqual(corpus, self.listing("corpus"))
+
 
 if __name__ == "__main__":
     unittest.main()

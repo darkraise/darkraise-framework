@@ -38,6 +38,8 @@ MERGE_TIMEOUT = 30 * 60
 CAMPAIGN_GRACE = 15 * 60
 STOP_GRACE = 5
 CORPUS_CAP = 8 * 1024 * 1024
+TARGET_ID = re.compile(r"[a-z0-9-]+")
+FINDING_KINDS = ("crash", "hang", "overcap", "contract", "unconfirmed")
 EXCEPTION_LINE = re.compile(r"exception|ERROR: libFuzzer|timeout after", re.IGNORECASE)
 
 Result = collections.namedtuple("Result", "status stdout stderr timed_out")
@@ -562,6 +564,8 @@ def take(args):
     except (OSError, ValueError) as error:
         raise HarnessError(f"cannot read {artifact / 'fuzz-report.json'}: {error}") from error
     target = report.get("target") or ""
+    if not TARGET_ID.fullmatch(target):
+        raise HarnessError(f"the report's target {target!r} is not a target id")
     if report.get("cancelled"):
         raise HarnessError("the report is of a cancelled campaign")
     if target.startswith("self-test-"):
@@ -577,10 +581,20 @@ def take(args):
         taken = [json.loads(line).get("runId") for line in handle if line.strip()]
     if ledger["runId"] in taken:
         raise HarnessError(f"runId {ledger['runId']} is already in {campaigns}")
-    sources = [artifact / finding["file"] for finding in report["findings"]] if args.repros else []
-    for source in sources:
-        if not source.is_file():
-            raise HarnessError(f"the finding {source} is missing from the artifact")
+    findings_dir = (artifact / "findings").resolve()
+    sources = []
+    for finding in report["findings"] if args.repros else []:
+        if finding.get("kind") not in FINDING_KINDS:
+            raise HarnessError(f"the finding kind {finding.get('kind')!r} is not one of {', '.join(FINDING_KINDS)}")
+        source = (artifact / str(finding.get("file"))).resolve()
+        if source.parent != findings_dir or not source.is_file():
+            raise HarnessError(f"the finding {finding.get('file')!r} is not a file in the artifact's findings/")
+        sources.append(source)
+    corpus = artifact / "corpus"
+    units = sorted(corpus.iterdir()) if corpus.is_dir() else []
+    linked = [unit.name for unit in units if unit.is_symlink() or not unit.is_file()]
+    if linked:
+        raise HarnessError(f"the artifact's corpus/ holds entries that are not plain files: {', '.join(linked[:5])}")
 
     with open(campaigns, "a", encoding="utf-8") as handle:
         handle.write(json.dumps(ledger, separators=(",", ":")) + "\n")
@@ -590,11 +604,9 @@ def take(args):
         shutil.copyfile(source, repro)
         print(f"run.py: copied {finding['file']} to {repro}", file=sys.stderr)
 
-    corpus = artifact / "corpus"
     if not corpus.is_dir():
         print("run.py: the artifact has no corpus/; the store's corpus is unchanged", file=sys.stderr)
         return 0
-    units = [p for p in corpus.iterdir() if p.is_file()]
     size = sum(p.stat().st_size for p in units)
     if size > CORPUS_CAP:
         print(f"run.py: the artifact's corpus/ holds {size} bytes, over the 8 MiB cap; the store's corpus is unchanged",
