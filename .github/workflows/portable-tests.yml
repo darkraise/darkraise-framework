@@ -3,13 +3,18 @@ name: Portable tests
 # Called by ci.yml and publish.yml: the core, imaging engine included, must build and pass its suite off Windows.
 # The Linux leg always runs on the ghr pool; pushes to feat/** reach it through ci.yml. The macOS leg runs only when
 # the caller asks for it: ci.yml from its macos dispatch input, publish.yml always, so publishing gates on Linux and
-# macOS. Wall-clock gates (Category=Timing) and the LFS corpus tests (Category=Corpus, pointer files on a checkout
-# without LFS) stay out. No build or test runs on the dev host: CI is where the suite runs.
+# macOS. Wall-clock gates (Category=Timing) and the LFS corpus tests (Category=Corpus) stay out. Each leg fetches
+# only the commit gate's LFS objects (register.json), into a host cache on the pool, unless the caller passes corpus;
+# publish.yml inherits the same fetch and gate. No build or test runs on the dev host: CI is where the suite runs.
 on:
   workflow_call:
     inputs:
       macos:
         description: Also run the suite on macos-latest.
+        type: boolean
+        default: false
+      corpus:
+        description: Fetch every LFS asset and run every conformance gate, not only the commit gate.
         type: boolean
         default: false
 
@@ -29,6 +34,22 @@ jobs:
       - name: Host check
         run: tools/ci-host-check.sh --min-free-gb 10
 
+      # A reused workspace keeps --skip-smudge, so only the selected gates' objects are ever fetched, into a cache
+      # that outlives the job; an empty include skips the pull, which would otherwise fetch everything.
+      - name: LFS objects
+        run: |
+          tools/ci-tool-check.sh git-lfs
+          git lfs install --local --skip-smudge
+          cache="${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"
+          mkdir -p "$cache"
+          git config lfs.storage "$cache"
+          before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          include="$(python3 tools/lfs-include.py ${{ inputs.corpus && '--all' || '--gate commit' }})"
+          if [ -n "$include" ]; then git lfs pull --include "$include"; fi
+          after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          downloaded=$((after - before))
+          echo "lfs: $downloaded objects downloaded into $cache on $(hostname)"
+
       - name: Tool tests
         run: python3 -m unittest discover -s tools/tests -v
 
@@ -41,6 +62,8 @@ jobs:
       # tools/test.sh is a Windows tool, so this job runs the suite's dll itself.
       # A relative --results-directory resolves against the dll's directory, not the workspace.
       - name: Test
+        env:
+          DARKRAISE_CONFORMANCE_GATES: ${{ inputs.corpus && 'commit,nightly,milestone' || 'commit' }}
         run: >-
           dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll
           --no-ansi --filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus"
@@ -69,6 +92,22 @@ jobs:
         with:
           fetch-depth: 0
 
+      # A reused workspace keeps --skip-smudge, so only the selected gates' objects are ever fetched, into a cache
+      # that outlives the job; an empty include skips the pull, which would otherwise fetch everything.
+      - name: LFS objects
+        run: |
+          tools/ci-tool-check.sh git-lfs
+          git lfs install --local --skip-smudge
+          cache="${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"
+          mkdir -p "$cache"
+          git config lfs.storage "$cache"
+          before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          include="$(python3 tools/lfs-include.py ${{ inputs.corpus && '--all' || '--gate commit' }})"
+          if [ -n "$include" ]; then git lfs pull --include "$include"; fi
+          after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          downloaded=$((after - before))
+          echo "lfs: $downloaded objects downloaded into $cache on $(hostname)"
+
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
@@ -77,6 +116,8 @@ jobs:
         run: dotnet build tests/Darkraise.Tests/Darkraise.Tests.csproj -c Release -m:2
 
       - name: Test
+        env:
+          DARKRAISE_CONFORMANCE_GATES: ${{ inputs.corpus && 'commit,nightly,milestone' || 'commit' }}
         run: >-
           dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll
           --no-ansi --filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus"
