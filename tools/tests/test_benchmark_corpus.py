@@ -4,6 +4,7 @@ import os
 import re
 import subprocess
 import unittest
+import xml.etree.ElementTree as ElementTree
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PNG_BENCH = os.path.join(ROOT, "tools", "benchmarks", "png_bench.c")
@@ -52,6 +53,21 @@ class CorpusTests(unittest.TestCase):
                                       timeout=60)
                 self.assertEqual(proc.returncode, 0, proc.stderr)
                 self.assertTrue(proc.stdout.strip().endswith(f"filter: {expected}"), proc.stdout)
+
+
+class HarnessProjectTests(unittest.TestCase):
+    HARNESS = "tests/Darkraise.Benchmarks/Darkraise.Benchmarks.csproj"
+
+    def test_solution_lists_the_harness(self):
+        solution = ElementTree.parse(os.path.join(ROOT, "Darkraise Framework.slnx"))
+        self.assertIn(self.HARNESS, [project.get("Path") for project in solution.iter("Project")])
+
+    def test_harness_references_only_core(self):
+        harness = ElementTree.parse(os.path.join(ROOT, self.HARNESS))
+        self.assertEqual([r.get("Include") for r in harness.iter("ProjectReference")], ["../../src/Darkraise/Darkraise.csproj"])
+        self.assertEqual(list(harness.iter("PackageReference")), [])
+        tests = ElementTree.parse(os.path.join(ROOT, "tests", "Darkraise.Tests", "Darkraise.Tests.csproj"))
+        self.assertIn("../Darkraise.Benchmarks/Darkraise.Benchmarks.csproj", [r.get("Include") for r in tests.iter("ProjectReference")])
 
 
 class PngBenchSourceTests(unittest.TestCase):
