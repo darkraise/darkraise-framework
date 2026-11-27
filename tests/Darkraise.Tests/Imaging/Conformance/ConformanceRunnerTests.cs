@@ -153,9 +153,17 @@ public sealed class ConformanceRunnerTests : IDisposable
     public void Refuse_row_passes_only_on_a_typed_refusal()
     {
         Assert.IsType<ConformanceVerdict.Pass>(Run(Refuse(), Malformed()));
-        Assert.IsType<ConformanceVerdict.Fail>(Run(Refuse()));
-        Assert.IsType<ConformanceVerdict.Fail>(Run(Refuse(), Crashing()));
-        Assert.IsType<ConformanceVerdict.Fail>(Run(Refuse(), Io()));
+        Assert.Equal(new ConformanceVerdict.Fail("decoded where the reference refused: libpng refused"), Run(Refuse()));
+        Assert.Contains(
+            nameof(CodecFaultException),
+            Assert.IsType<ConformanceVerdict.Fail>(Run(Refuse(), Crashing())).Message,
+            StringComparison.Ordinal
+        );
+        Assert.Contains(
+            nameof(IOException),
+            Assert.IsType<ConformanceVerdict.Fail>(Run(Refuse(), Io())).Message,
+            StringComparison.Ordinal
+        );
     }
 
     [Fact]

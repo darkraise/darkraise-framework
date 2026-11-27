@@ -41,6 +41,11 @@ public sealed class ConformanceManifestTests : IDisposable
     [InlineData("pending-outside", "bad pending docs/other/r.md#1")]
     [InlineData("pending-file", "bad pending docs/dforge/registers/gone.md#1")]
     [InlineData("pending-row", "bad pending docs/dforge/registers/r.md#2")]
+    [InlineData("pending-nested", "bad pending docs/dforge/registers/sub/r.md#1")]
+    [InlineData("pending-extension", "bad pending docs/dforge/registers/r.txt#1")]
+    [InlineData("pending-row-not-a-number", "bad pending docs/dforge/registers/r.md#x")]
+    [InlineData("unparseable", "conformance/fmt/manifest.json: ")]
+    [InlineData("missing-field", "missing cases[].sha256")]
     public void Manifest_guard_catches(string violation, string expected)
     {
         var manifest = Build();
@@ -87,10 +92,28 @@ public sealed class ConformanceManifestTests : IDisposable
             case "pending-row":
                 b["pending"] = $"{Register}#2";
                 break;
+            case "pending-nested":
+                Write(Path.Combine(Repository, "docs", "dforge", "registers", "sub", "r.md"), "| 1 | row |\n");
+                b["pending"] = "docs/dforge/registers/sub/r.md#1";
+                break;
+            case "pending-extension":
+                Write(Path.Combine(Repository, "docs", "dforge", "registers", "r.txt"), "| 1 | row |\n");
+                b["pending"] = "docs/dforge/registers/r.txt#1";
+                break;
+            case "pending-row-not-a-number":
+                b["pending"] = $"{Register}#x";
+                break;
+            case "unparseable":
+            case "missing-field":
+                a.Remove("sha256");
+                break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(violation), violation, null);
         }
-        Write(Path.Combine(Format, "manifest.json"), manifest.ToJsonString());
+        Write(
+            Path.Combine(Format, "manifest.json"),
+            violation == "unparseable" ? "{ \"schemaVersion\": 1," : manifest.ToJsonString()
+        );
 
         var problems = ConformanceManifestCheck.Check(Verification, Repository);
 
