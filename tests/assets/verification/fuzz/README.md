@@ -1,0 +1,147 @@
+# Fuzz store
+
+Coverage-guided fuzzing of the engine's decoders under SharpFuzz and libFuzzer. A campaign runs only from a `ci.yml`
+dispatch on the ghr pool. Every push replays what this store has committed.
+
+## Layout
+
+```
+fuzz/<target>/
+  corpus/           minimised corpus, replaced (never added to) by a campaign's merge; at most 8 MiB in total
+  repros/           one input per fixed finding, named <kind>-<sha256 first 12>, committed with its fix
+  <target>.dict     libFuzzer dictionary (optional; the target names it)
+  campaigns.jsonl   one ledger line per kept campaign (merge=union, so branches append without conflict)
+```
+
+`corpus/` and `repros/` each hold a `.gitkeep`, and git treats their files as binary (`-text`). Each target has a
+register asset `fuzz.<target>` in `../register.json` (`kind` `corpus`, `R3` and `R11`, `gate` `commit`).
+
+The code lives elsewhere:
+
+- `tests/Darkraise.Imaging.Testing/Fuzzing/` holds the targets, the oracle, the contract sink, `PngCrcRepair` and
+  the `darkraise-fuzz` verbs (`list`, `replay <target> <file>`, `run <target>`).
+- `tests/Darkraise.Fuzzing` builds the `darkraise-fuzz` executable, the only project that references SharpFuzz.
+- `tools/fuzz/run.py` orchestrates a campaign and runs `take`.
+- `tools/fuzz/libfuzzer-dotnet.cc` is the driver, vendored unpatched.
+
+## Verdict kinds
+
+The oracle runs one input on a worker thread with a deadline: 20 s in a campaign, 10 s for `replay`, 60 s in the
+per-push theory. It returns the first kind that applies, in this order:
+
+1. `hang`: the run did not finish by its deadline, or it threw `OperationCanceledException` for the deadline's
+   token. The message gives the last known state: whether `MarkIdentifyDone` was reached, the rows seen per plane,
+   and the bytes requested.
+2. `contract`: the contract sink saw the decoder break the sink protocol, for example rows out of order, a short
+   span or a second `Begin`.
+3. `overcap`: the target's budgets were exceeded. These are the largest single `CodecBuffers` request
+   (`MaxRequest`), the requests before `MarkIdentifyDone` (`IdentifyBudget`), all requests in the run
+   (`BufferBudget`) and the GC-measured heap on the worker thread (`HeapCeiling`). The message names each figure
+   exceeded, with its measured and allowed bytes.
+4. `crash`: any exception other than a typed refusal, meaning a `FileFormatException` that is not a
+   `CodecFaultException`.
+5. `pass`: the decode returned, or it refused the input with a typed `FileFormatException`.
+
+`run.py` adds `unconfirmed` (below). When the uninstrumented replay itself dies on a signal or an unexpected exit
+status, the finding is `crash`, its message names the signal or status, and its stack trace is the last 40 lines of
+the replay's stderr.
+
+## Adding a target
+
+1. Write the target's `Run` action in `Fuzzing/`, next to `PngDecodeTarget`, and add it to `FuzzTargets.All`.
+   - `InstrumentPrefixes` are the namespaces SharpFuzz instruments.
+   - `SourcePaths` are the repository-relative files and directories whose git object ids make `codeHash`: the
+     codec, the shared code it uses, and the target and oracle files. Keep the list complete, or a ledger line
+     outlives the code it measured.
+   - `Budgets` are the four figures above, taken from the format's spec and measured by a peak-input test.
+   - `Dictionary` is the store file name, or null.
+2. Read the selector byte. The input's first byte picks the decode mode (`selector % 3`: native, BGRA choice, or
+   top-left-quarter region). It also picks checksum repair (`(selector / 3) % 2`).
+3. Repair checksums. For a format whose chunks carry checksums, write a repair like `PngCrcRepair`: recompute every
+   checksum before decoding when the repair bit is set. Without it, almost every mutation is refused at the first
+   checksum, and the fuzzer never reaches the code behind it. The repair must never throw and never read past the
+   input. Seeds use selector bytes 3, 4 and 5, so they start with repair on, in all three modes.
+4. Create `fuzz/<target>/` with `corpus/.gitkeep`, `repros/.gitkeep`, an empty `campaigns.jsonl` and the
+   dictionary. Add the register asset `fuzz.<target>`. `FuzzStoreTests` fails until every part exists and every
+   `SourcePaths` entry resolves.
+5. Pass a peak input (the largest valid file within `-max_len=1048576`) through the oracle in a test. Assert it
+   passes within budget.
+
+Self-test targets (`self-test-*`) have no store, no seeds, no dictionary and no ledger line. Each one fails in one
+known way, so a campaign proves that the harness reports that kind.
+
+## Running a campaign
+
+```bash
+gh workflow run ci.yml --ref <branch> -f fuzz=png-decode -f fuzz_minutes=60
+```
+
+`fuzz_minutes` is an integer in 1-300. The dispatch runs the `fuzz` job alone: it refuses `windows`, `macos`,
+`corpus`, `references` and `bench`. The job takes these steps:
+
+1. Link `-fsanitize=fuzzer`. A host without the libFuzzer runtime installed gets a rootless copy of
+   `libclang-rt-<N>-dev`, and the job prints a warning naming the package.
+2. Fetch the PngSuite cases from LFS.
+3. Install SharpFuzz 2.3.0 and publish `darkraise-fuzz`.
+4. Run `run.py`, which builds the driver, instruments `Darkraise.dll`, fuzzes, classifies, writes the report and
+   minimises the corpus.
+5. Upload artifact `fuzz-<target>` (`fuzz-report.json`, `corpus/`, `findings/`, `libfuzzer.log`; kept 90 days).
+
+A last step fails the job if any `darkraise-fuzz` process of the job is still running.
+
+**Pool cost:** the pool has two hosts and runs one job per runner. A campaign holds one host for its whole length,
+up to 300 minutes plus about 10 minutes of setup. That halves the pool's capacity for `feat/**` pushes meanwhile.
+Dispatch only while no other run is in progress, and prefer short campaigns while others push. A second campaign
+never cancels a running one.
+
+Exit codes of `run.py` (and so the job): 0 no finding; 1 at least one finding, which turns the run red by design;
+2 a harness error, a failed merge or a cancellation.
+
+## Taking a campaign back
+
+```bash
+gh run download <run id> -n fuzz-<target> -D /tmp/fuzz-<target>
+python3 tools/fuzz/run.py take /tmp/fuzz-<target> [--repros]
+```
+
+`take` appends the report's ledger line to `fuzz/<target>/campaigns.jsonl`. It refuses a cancelled report, a
+self-test target, a report without a ledger line, and a `runId` already in the file. With `--repros` it copies each
+finding to `repros/<kind>-<sha256 first 12>`. It replaces `corpus/` with the artifact's minimised `corpus/` when
+that is at most 8 MiB, and otherwise says so and leaves the store's corpus unchanged. Commit the result. A repro
+belongs in the same commit as the decoder fix it proves.
+
+## Triaging an `unconfirmed` finding
+
+libFuzzer saved a `crash-`, `timeout-` or `oom-` input, but the uninstrumented replay passed. The report carries the
+libFuzzer log's last exception or timeout line as the message, and the job fails as for any finding. To triage it:
+
+1. Run `darkraise-fuzz replay <target> <file>` again, locally or in a dispatch. A verdict other than `pass` is an
+   ordinary finding.
+2. If it still passes, dispatch a short campaign seeded with that file alone, to see whether the instrumented
+   process reproduces it. A fault that appears only under instrumentation or memory pressure usually points at
+   state across inputs, such as a pooled buffer or a static.
+
+A `slow-unit-` input whose replay passes is listed in the report's `slowUnits` and is not a finding.
+
+## Process-fatal repros
+
+A stack overflow, an `Environment.FailFast` or a fault in unsafe code ends the process. No `catch` can turn it into a
+verdict. In a campaign, `run.py` classifies it from the replay's exit status. In the per-push `FuzzReplayTests`, a
+committed repro of that kind that regresses ends the whole test process instead of failing its one row. The run
+then shows the test host crashing, not a failed theory row.
+
+## Ledger and R3
+
+Each `campaigns.jsonl` line has these fields:
+
+- `runId`, `commit`, `codeHash` (SHA-256 of the target's `SourcePaths` object ids at the commit) and `startedAt`.
+- `seconds` (monotonic wall time from libFuzzer's `INITED` to its exit), `workers` (1) and `cpuSeconds`
+  (`seconds * workers`).
+- `execs`, `featuresFinal` and `findings` (count, `unconfirmed` included).
+- `host` (CPU model only; no hostname is committed).
+
+A campaign gets no ledger line when its target is a self-test, when it was cancelled, when it ended in a harness
+error, or when its target's source paths had uncommitted changes.
+
+**R3's sum:** the fuzzing a target's current code has had is the sum of `cpuSeconds` over lines with `findings` 0
+whose `codeHash` equals the current one. Any change to a source path starts the sum again from zero.
