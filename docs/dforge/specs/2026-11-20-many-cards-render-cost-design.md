@@ -106,12 +106,8 @@ A2. [test, high] A toast whose deck is hovered mid-dwell does not begin leaving 
 remaining dwell once the hover ends; changing `Duration` mid-dwell takes effect.
 A3. [test, high] A scheduler step whose ticks all report no visual change does not invalidate the window; a step
 with a transition tick, a plain `IFrameTickable` tick, or a quiet tickable that changed visuals does.
-A4. [test, high] Rendering `ScrollViewer > StackPanel > 50 Card` (non-clipping, shadowed cards holding a few
-labels and a button), scrolled so that three cards show, records no more Rects + Texts + Shadows + Images +
-Gradients through `RecordingDrawingContext` than the same tree holding only those three cards.
-A5. [test, neg, high] Still painted: a card partly in view; a card outside the view but within its overscan; a
-card under an `IVisualEffect` or a child render transform; a control whose `AllowsPaintCulling` is false; and
-every card when the global switch is off.
+A4. deferred — register row 2
+A5. deferred — register row 3
 A6. [test, high] Changing a non-wrapping, unpinned label's text to a string of the same natural size requests no
 host layout; changing it to a string of a different size still does.
 A7. [test, neg, high] A wrapping label, a pinned label's existing path, empty text versus non-empty text, and a
