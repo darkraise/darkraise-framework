@@ -1,9 +1,9 @@
 using System.IO.Compression;
 using Darkraise.Imaging.Pixels;
-using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Testing.Fuzzing;
 using Xunit;
+using RectI = Darkraise.Imaging.Primitives.RectI;
 
 namespace Darkraise.Imaging.Tests.Fuzzing;
 
