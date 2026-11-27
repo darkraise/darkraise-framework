@@ -51,6 +51,12 @@ for run in $(seq 1 "$RUNS"); do
   fi
   export DARKUNEL_FIXTURE=worst-case DARKUNEL_THEME="$THEME"
   PID=$(powershell -NoProfile -Command "(Start-Process -FilePath '$(cygpath -w "$EXE")' -WorkingDirectory '$(cygpath -w "$BIN")' -PassThru).Id" | tr -d '\r')
+  if [ -z "$PID" ]; then
+    echo "run $run: the client did not start" >&2
+    FAILED=1
+    [ -n "$TIMING_FILE" ] && rm -f "$TIMING_FILE"
+    continue
+  fi
 
   LOG=""; FOUND=0; WAITED=0
   while [ $WAITED -lt $((TIMEOUT_S * 2)) ]; do
@@ -59,15 +65,12 @@ for run in $(seq 1 "$RUNS"); do
     sleep 0.5
     WAITED=$((WAITED + 1))
   done
-  if [ -z "$PID" ]; then
-    echo "run $run: the client did not start" >&2
-    FAILED=1
-    [ -n "$TIMING_FILE" ] && rm -f "$TIMING_FILE"
-    continue
-  fi
   if ! taskkill //F //T //PID "$PID" > /dev/null 2>&1; then
-    echo "run $run: could not kill client PID $PID; stopping so a live client cannot feed the next run's log" >&2
-    exit 1
+    if tasklist //FI "PID eq $PID" //FO CSV //NH 2>/dev/null | grep -q "\"$PID\""; then
+      echo "run $run: could not kill client PID $PID; stopping so a live client cannot feed the next run's log" >&2
+      exit 1
+    fi
+    echo "run $run: client PID $PID had already exited; parsing its log" >&2
   fi
 
   START=""; END=""
