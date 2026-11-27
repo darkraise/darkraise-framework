@@ -1,0 +1,201 @@
+using System.Globalization;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+using System.Text;
+using System.Text.Json;
+using Darkraise.Imaging.Codecs;
+
+namespace Darkraise.Benchmarks;
+
+internal static class BenchCommand
+{
+    private const string Usage = "usage: darkraise-bench list | run <row> --warmup <w> --passes <p> --options <json> <file>...";
+
+    private static readonly string[] RowIds = [PngDecodeRow.Id, PngEncodeRow.Id];
+
+    public static int Run(string[] args, TextWriter stdout, TextWriter stderr)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        ArgumentNullException.ThrowIfNull(stdout);
+        ArgumentNullException.ThrowIfNull(stderr);
+        switch (args)
+        {
+            case ["list"]:
+                foreach (string id in RowIds)
+                {
+                    stdout.WriteLine(id);
+                }
+
+                return 0;
+            case ["run", string row, .. var rest]:
+                return RunRow(row, rest, stdout, stderr);
+            default:
+                stderr.WriteLine(Usage);
+                return 2;
+        }
+    }
+
+    private static int RunRow(string row, string[] rest, TextWriter stdout, TextWriter stderr)
+    {
+        if (Array.IndexOf(RowIds, row) < 0)
+        {
+            stderr.WriteLine("unknown row " + row);
+            return 2;
+        }
+
+        int? warmup = null;
+        int? passes = null;
+        string? options = null;
+        int index = 0;
+        while (index < rest.Length && rest[index].StartsWith("--", StringComparison.Ordinal))
+        {
+            string name = rest[index];
+            if (name is not ("--warmup" or "--passes" or "--options"))
+            {
+                stderr.WriteLine("unknown option " + name);
+                return 2;
+            }
+
+            if (index + 1 >= rest.Length)
+            {
+                stderr.WriteLine(Usage);
+                return 2;
+            }
+
+            string value = rest[index + 1];
+            index += 2;
+            if (name == "--options")
+            {
+                options = value;
+                continue;
+            }
+
+            if (!int.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int number))
+            {
+                stderr.WriteLine(Usage);
+                return 2;
+            }
+
+            if (name == "--warmup")
+            {
+                warmup = number;
+            }
+            else
+            {
+                passes = number;
+            }
+        }
+
+        if (warmup is null || passes is null || options is null)
+        {
+            stderr.WriteLine(Usage);
+            return 2;
+        }
+
+        if (!IsEmptyObject(options))
+        {
+            stderr.WriteLine("row " + row + " takes no options");
+            return 2;
+        }
+
+        if (passes < 1)
+        {
+            stderr.WriteLine("--passes must be at least 1");
+            return 2;
+        }
+
+        if (warmup < 0)
+        {
+            stderr.WriteLine("--warmup must be at least 0");
+            return 2;
+        }
+
+        string[] files = rest[index..];
+        if (files.Length == 0)
+        {
+            stderr.WriteLine("no input files");
+            return 2;
+        }
+
+        RowResult result;
+        try
+        {
+            var inputs = new List<byte[]>(files.Length);
+            foreach (string file in files)
+            {
+                inputs.Add(File.ReadAllBytes(file));
+            }
+
+            var registry = CodecRegistry.CreateDefault();
+            result =
+                row == PngDecodeRow.Id
+                    ? PngDecodeRow.Run(registry, inputs, warmup.Value, passes.Value)
+                    : PngEncodeRow.Run(registry, inputs, warmup.Value, passes.Value);
+        }
+        catch (Exception e)
+        {
+            stderr.WriteLine(e.Message);
+            return 1;
+        }
+
+        stdout.WriteLine(ToJson(row, result));
+        return 0;
+    }
+
+    private static bool IsEmptyObject(string json)
+    {
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(json);
+            return document.RootElement.ValueKind == JsonValueKind.Object && !document.RootElement.EnumerateObject().Any();
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static string ToJson(string row, RowResult result)
+    {
+        using var buffer = new MemoryStream();
+        using (var json = new Utf8JsonWriter(buffer))
+        {
+            json.WriteStartObject();
+            json.WriteString("row", row);
+            json.WriteString("side", "managed");
+            json.WriteStartArray("passesMs");
+            foreach (double pass in result.PassesMs)
+            {
+                json.WriteNumberValue(pass);
+            }
+
+            json.WriteEndArray();
+            json.WriteString("checksum", result.Checksum);
+            if (result.BytesOut is null)
+            {
+                json.WriteNull("bytesOut");
+            }
+            else
+            {
+                json.WriteStartArray("bytesOut");
+                foreach (long size in result.BytesOut)
+                {
+                    json.WriteNumberValue(size);
+                }
+
+                json.WriteEndArray();
+            }
+
+            json.WriteString("runtime", RuntimeInformation.FrameworkDescription);
+            json.WriteBoolean("aot", !RuntimeFeature.IsDynamicCodeSupported);
+            json.WriteStartObject("simd");
+            json.WriteBoolean("vector128", Vector128.IsHardwareAccelerated);
+            json.WriteBoolean("vector256", Vector256.IsHardwareAccelerated);
+            json.WriteEndObject();
+            json.WriteEndObject();
+        }
+
+        return Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
+    }
+}
