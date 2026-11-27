@@ -1,0 +1,81 @@
+# Darkraise.Benchmarks
+
+The portable benchmark harness: it times the engine's codecs, published with NativeAOT (`darkraise-bench`), against a
+native reference doing the same work on the same bytes (libpng for PNG), and records the managed/native ratio with the
+host's fingerprint. It runs only from a `ci.yml` dispatch on the ghr pool.
+
+`tests/Darkraise.Imaging.Benchmarks` is a separate harness: the Windows editor benchmarks with their own targets,
+run through `tools/bench-imaging.sh`. Nothing here changes it.
+
+## Pieces
+
+| Piece | Role |
+|---|---|
+| `tests/Darkraise.Benchmarks` (`darkraise-bench`) | the managed side of each row: `list`, and `run <row> --warmup <w> --passes <p> --options <json> <file>...`, printing one JSON object |
+| `tools/benchmarks/png_bench.c` (`png_bench`) | libpng's side, with the same arguments and output; built by `run.py` on the runner |
+| `tests/Darkraise.Benchmarks/rows.json` | the row table: each row's corpus, native tool, operation, compare mode, options, bar and `gated` flag, and each native tool's source, build recipe and required tools |
+| `tools/benchmarks/run.py` | the orchestrator: preflight, rounds, checks, statistics, report, job summary and ledger |
+| `tests/Darkraise.Benchmarks/results.jsonl` | the ledger of kept baselines, one compact JSON line per dispatch |
+
+## Protocol
+
+- Every selected row runs `--rounds` rounds (default 5). Odd rounds run the managed side first, even rounds the native
+  side first, so neither side always runs warm.
+- Each process is pinned with `taskset` to one CPU, the highest in the job's affinity mask (`host.pinnedCpu`).
+- Inside a process, the side runs the whole corpus `--warmup` times untimed (default 1), then `--passes` times timed
+  (default 5), each pass timed on its own.
+- `managedMs` and `nativeMs` are the medians of all timed passes of that side across its rounds; `ratio` is
+  `managedMs / nativeMs`. A round's ratio is the median of its managed passes over the median of its native passes,
+  and `spread` is the smallest and largest round ratio. An encode row's `sizeRatio` is the managed side's total
+  encoded bytes over the native side's: an encoder that is fast because it compresses worse shows above 1.
+- A row is over its bar when `ratio > bar`. Every row is `"gated": false` today, so a ratio over the bar is reported,
+  not failed; a gated row over its bar fails the run.
+
+## Same-work check
+
+Both sides print a checksum of the pixels they produced: FNV-1a 64 over, for each image in input order, its width and
+height as 4-byte big-endian integers, then its rows as RGBA 8-bit without stride padding, as 16 lowercase hex digits.
+Decode checksums the decoded pixels; encode decodes what it encoded and checksums that. Every result of a row must
+carry the same checksum, and an encode row must match its corpus's decode row (a lossless round trip). The managed
+side must report `aot: true`. Any difference fails the row; the other rows still run.
+
+## Report and ledger
+
+`run.py` writes the report (`bench-report.json`, uploaded as artifact `bench-report` for 90 days) in every case, and
+`--summary` appends a Markdown table and a host line to the job summary. The report and ledger fields are defined by
+`run.py` itself (`run`, `report_row`, `summary_lines` and `ledger`); the report carries the host block (CPU, kernel,
+virtualisation, pinned CPU, load average before and after), the toolchain (compiler, runtime, AOT, SIMD flags, native
+library and zlib versions), the protocol and each row's numbers, raw passes, checksum and error.
+
+`python3 tools/benchmarks/run.py ledger <report.json> tests/Darkraise.Benchmarks/results.jsonl` appends one line and
+refuses, leaving the file unchanged, a report with harness errors, a row with an error, or a run already in the ledger.
+The job never writes to the repository: a session downloads the report and commits the line.
+
+Keep a ledger line for a baseline worth comparing against later: a codec change, a host upgrade, or a gate decision.
+A routine dispatch needs none.
+
+## Dispatching
+
+Push the branch and wait for its push run to finish (`tools/ci-wait.sh`), and check that no other run of the
+repository is queued or in progress, since another job on the host disturbs the timings. Then:
+
+```bash
+gh workflow run ci.yml --ref <branch> -f bench=true
+```
+
+The bench job refuses to run with `windows`, `macos`, `corpus` or `references` set, and a bench dispatch skips the
+portable suite. Download the report with `gh run download <run id> -n bench-report -D <dir>`.
+
+## Adding a row
+
+1. **Managed side:** a row class under `Rows/` with an `Id` and a `Run(CodecRegistry, inputs, warmup, passes)`
+   returning a `RowResult`, and its entry in `BenchCommand` (`list` and `run`).
+2. **Native side:** an operation in an existing native tool, or a new tool with its `natives.<key>` entry in
+   `rows.json`: `source`, a `build` recipe with `{source}` and `{out}`, and the `tools` it needs on the runner (the
+   job's tool check installs or names them).
+3. **Row entry** in `rows.json`: `id`, `corpus`, `native`, `operation`, `compare` (only `exact` is implemented),
+   `options` (passed to both sides as JSON), `bar` and `gated`.
+4. **Corpus:** a register asset in `tests/assets/verification/register.json` with `pathGlob` `benchmark/<dir>/**`,
+   storage `lfs` and gate `milestone` (so no push fetches it), holding `benchmark/<dir>/source.json` (each file's
+   `name`, `url`, `size` and `sha256`) and the files in `benchmark/<dir>/images/`; the bench job fetches it with
+   `tools/lfs-include.py --asset <id>`. A new source needs its notice in `THIRD-PARTY-NOTICES.md`.

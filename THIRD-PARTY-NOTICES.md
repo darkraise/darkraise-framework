@@ -88,3 +88,14 @@ is PngSuite version 2017-07-19 by Willem van Schaik, taken unchanged from
 (SHA-256 `0294b244c95a8342c01b00010cf34abdcabc7c6a34fd0fe1bd963917537bfdc8`).
 
 Permission to use, copy, modify and distribute these images for any purpose and without fee is hereby granted. (c) Willem van Schaik, 1996, 2011.
+
+## Kodak Lossless True Color Image Suite
+
+The PNG benchmark corpus in `tests/assets/verification/benchmark/png/images/`
+is the Kodak Lossless True Color Image Suite (`kodim01.png` to `kodim24.png`),
+taken unchanged from `https://r0k.us/graphics/kodak/`; each file's URL, size and
+SHA-256 are pinned in `tests/assets/verification/benchmark/png/source.json`.
+
+The suite was released by the Eastman Kodak Company for unrestricted usage. This
+wording comes from secondary citation: the source page refused scripted reads
+when the files were fetched on 2026-11-27.
