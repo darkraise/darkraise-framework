@@ -243,8 +243,7 @@ internal static class PngChunkReader
 
     private static bool Keeps(uint tag) => tag is Ihdr or Plte or Iend or Trns or Iccp or Exif or Itxt;
 
-    // CRC-checks every IDAT segment Read recorded, in file order. The slice count runs across segments, so a file
-    // of many small IDATs is as cancellable as one large one.
+    // Reads the zlib header across IDAT segments, since the first one may hold a single byte.
     public static bool ImageDataSetsPresetDictionary(IByteSource source, PngFile png)
     {
         Span<byte> header = stackalloc byte[2];
@@ -260,6 +259,8 @@ internal static class PngChunkReader
         return false;
     }
 
+    // CRC-checks every IDAT segment Read recorded, in file order. The slice count runs across segments, so a file
+    // of many small IDATs is as cancellable as one large one.
     public static void VerifyImageData(IByteSource source, PngFile png, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
