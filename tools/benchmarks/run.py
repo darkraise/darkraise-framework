@@ -17,6 +17,8 @@ DEFAULT_ASSETS = os.path.join(ROOT, "tests", "assets", "verification")
 HARNESS_TOOLS = ["clang", "pkg:zlib=zlib1g-dev", "python3", "git-lfs", "taskset=util-linux"]
 COMPARE_MODES = ("exact",)
 KEPT_STDERR = 20
+ROW_KEYS = ("id", "corpus", "native", "operation", "compare", "options", "bar", "gated")
+BUILD_TIMEOUT = 600
 
 
 class BadArguments(Exception):
@@ -62,6 +64,18 @@ def load_table(path):
         table = json.load(f)
     if not isinstance(table, dict) or not isinstance(table.get("rows"), list) or not isinstance(table.get("natives"), dict):
         raise ValueError("expected an object with rows and natives")
+    for key, native in table["natives"].items():
+        if not isinstance(native, dict) or not all(isinstance(native.get(k), str) for k in ("source", "build")):
+            raise ValueError(f"native {key} needs a source and a build")
+    seen = set()
+    for row in table["rows"]:
+        if not isinstance(row, dict) or any(k not in row for k in ROW_KEYS):
+            raise ValueError(f"every row needs {', '.join(ROW_KEYS)}")
+        if row["id"] in seen:
+            raise ValueError(f"duplicate row id {row['id']}")
+        if row["native"] not in table["natives"]:
+            raise ValueError(f"row {row['id']} names an unknown native {row['native']}")
+        seen.add(row["id"])
     return table
 
 
@@ -81,7 +95,7 @@ def commit():
     sha = os.environ.get("GITHUB_SHA")
     if sha:
         return sha
-    proc = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True)
+    proc = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, timeout=60)
     return proc.stdout.strip()
 
 
@@ -102,6 +116,13 @@ def fail_row(row, where, message, stderr_lines=()):
 
 def resolve_corpus(assets_root, corpus):
     """The sorted input paths of a register asset, or the error message that refuses them."""
+    try:
+        return read_corpus(assets_root, corpus)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        return None, f"cannot read the corpus {corpus}: {e!r}"
+
+
+def read_corpus(assets_root, corpus):
     with open(os.path.join(assets_root, "register.json"), encoding="utf-8") as f:
         register = json.load(f)
     asset = next((a for a in register.get("assets", []) if a.get("id") == corpus), None)
@@ -145,11 +166,15 @@ def build_natives(table, rows, build_dir):
                 source = os.path.join(ROOT, source)
             out = os.path.join(build_dir, key)
             command = native["build"].replace("{source}", source).replace("{out}", out)
-            proc = subprocess.run(["bash", "-c", command], cwd=ROOT, capture_output=True, text=True)
-            if proc.returncode == 0:
-                built[key] = out
+            try:
+                proc = subprocess.run(["bash", "-c", command], cwd=ROOT, capture_output=True, text=True, timeout=BUILD_TIMEOUT)
+            except subprocess.TimeoutExpired as e:
+                failed[key] = (f"native {key} failed to build: timed out after {BUILD_TIMEOUT} s", tail(as_text(e.stderr)))
             else:
-                failed[key] = (f"native {key} failed to build: exit {proc.returncode}", tail(proc.stderr))
+                if proc.returncode == 0:
+                    built[key] = out
+                else:
+                    failed[key] = (f"native {key} failed to build: exit {proc.returncode}", tail(proc.stderr))
         if key in failed:
             message, lines = failed[key]
             fail_row(row, "build", message, lines)
@@ -263,6 +288,8 @@ def run_side(row, side, natives, cpu, args):
         count = len(row["inputs"])
         if not isinstance(sizes, list) or len(sizes) != count or not all(is_positive(v) for v in sizes):
             return None, (f"{side} returned an invalid bytesOut: expected {count} positive sizes", lines)
+    if not isinstance(result.get("checksum"), str):
+        return None, (f"{side} returned no checksum", lines)
     if side == "managed" and result.get("aot") is not True:
         return None, ("not a NativeAOT build", lines)
     return result, None
