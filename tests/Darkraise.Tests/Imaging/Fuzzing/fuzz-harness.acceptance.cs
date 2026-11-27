@@ -719,7 +719,7 @@ public sealed class FuzzHarnessAcceptanceTests
 
         byte[] valid = Rgba8(5, 5);
         for (int length = 0; length <= valid.Length; length++)
-            Assert.Equal(length, PngCrcRepair.Repair(valid[..length]).Length);
+            Assert.Equal(length, PngCrcRepair.Repair(valid.AsSpan(0, length)).Length);
 
         uint state = 88172645;
         for (int round = 0; round < 3000; round++)
