@@ -30,6 +30,21 @@ Every clarifying question and approach choice, with the owner's answer (2026-11-
    tests (the do-less option). Answer: **"New portable harness (Recommended)"**: a new `net10.0` project published
    with NativeAOT for linux-x64, a C tool timing libpng on the same in-memory bytes with the same protocol, and a
    Python step merging both; the Windows editor harness and darkfoto stay untouched.
+7. **A15 at the spec review: the Kodak licence wording.** Asked: confirm in a browser, accept the cited wording, or
+   use another photo set. Answer: **"Accept the cited wording"**: `source.json` and `THIRD-PARTY-NOTICES.md` use
+   "released by the Eastman Kodak Company for unrestricted usage", and `source.json` records that it comes from
+   secondary citation.
+8. **Do the two pool hosts share physical hardware?** Answer: **"Separate machines"**.
+9. **A19 (Fable ruling 20).** Answer: **"Keep, defer if billing fails (Recommended)"**: the plan attempts the
+   Windows and macOS dispatch at the end; if hosted runners still refuse to start, A19 becomes a deferred register
+   row tied to codec register row #3 and the branch still finishes.
+10. **Approval.** Answer: **"Approve and run unattended"** (2026-11-27).
+
+Early CI: none
+
+Finish: merge
+
+Worktree: worktree
 
 Design choices made without a question, for the critic and Fable to check:
 
@@ -116,12 +131,12 @@ measurements (the pool is linux-x64; R58's platform matrix is M1 epic #8).
   15,394,305 bytes, each 8-bit RGB (colour type 2), not interlaced, 768x512 (kodim04, 09, 10, 17, 18, 19 are
   512x768); the SHA-256 pins are in the Appendix. The index page that states the licence answered 401 and 403 to
   scripted requests on 2026-11-27; the release is widely cited as "released by the Eastman Kodak Company for
-  unrestricted usage" (A15 asks the owner to confirm it).
+  unrestricted usage", which the owner accepted (Decision 7).
 - `tools/lfs-include.py` selects LFS globs by gate only; `register.json` gates are `commit`, `nightly`, `milestone`,
   and no asset uses `milestone` today.
 - The ghr pool shows timing flakes in wall-clock tests (conformance register row #4, ci-on-ghr rows #7 and #8).
-  Whether the two pool hosts share physical hardware is Unknown (asked at the spec review); the report records
-  `systemd-detect-virt` and the host name so a reader can group results by host.
+  The two pool hosts are separate physical machines (owner, 2026-11-27, Decision 8), so a job on one does not load
+  the other; the report still records `systemd-detect-virt` and the host name so a reader can group results by host.
 
 ## 3. Design
 
@@ -160,7 +175,9 @@ plain build.
 its glob is `benchmark/<dir>/**`, holding `<dir>/source.json` and `<dir>/images/`. `source.json`:
 
 ```json
-{ "schemaVersion": 1, "origin": "Kodak Lossless True Color Image Suite", "licence": "<owner-confirmed wording>",
+{ "schemaVersion": 1, "origin": "Kodak Lossless True Color Image Suite",
+  "licence": "released by the Eastman Kodak Company for unrestricted usage",
+  "licenceSource": "secondary citation; https://r0k.us/graphics/kodak/ refused scripted reads on 2026-11-27",
   "files": [ { "name": "kodim01.png", "url": "https://r0k.us/graphics/kodak/kodak/kodim01.png",
                "size": 736501, "sha256": "a56e27cb…" } ] }
 ```
@@ -169,7 +186,7 @@ Values in `<…>` and `…` are illustrative here and in the JSON below; the App
 
 The session fetches the files once, checks every pin, and commits them through LFS on this dev host (git-lfs is
 installed here; conformance Decision 4). The pool never contacts r0k.us. `THIRD-PARTY-NOTICES.md` gains the suite's
-notice. Only this commit waits on A15's licence answer.
+notice with the same wording and source (Decision 7).
 
 ### 3.3 Row table
 
@@ -418,11 +435,11 @@ A11. [test, high] `tests/Darkraise.Tests/Darkraise.Tests.csproj` references `tes
 A12. [test, neg, high] `test_benchmark_corpus.py`: every `benchmark/png/images` file matches its `source.json` size and SHA-256 or is an LFS pointer naming it, no file there is unpinned, the images are LFS-tracked and `source.json` is not.
 A13. [test, high] `tools/lfs-include.py --asset benchmark.png` prints `tests/assets/verification/benchmark/png/**`; an unknown asset id exits non-zero naming it; `--asset` cannot be combined with `--gate` or `--all`; and `--gate commit` does not print the benchmark glob.
 A14. [demo, neg, high] `git diff master -- tests/Darkraise.Imaging.Benchmarks tools/bench-imaging.sh` is empty at the end of the plan, no `*.csproj` or `*.props` names libpng (conformance A17's test still passes), and `darkraise-bench` references only `src/Darkraise`.
-A15. [demo, medium] `tests/Darkraise.Benchmarks/README.md` gives the steps to add a row; `CLAUDE.md` names the `bench` input and the harness; `THIRD-PARTY-NOTICES.md` and `source.json` carry the Kodak suite's notice as "released by the Eastman Kodak Company for unrestricted usage". Q: Is that wording, which could not be re-read from r0k.us on 2026-11-27, acceptable as the suite's licence for the public repository's LFS?
+A15. [demo, confirmed] `tests/Darkraise.Benchmarks/README.md` gives the steps to add a row; `CLAUDE.md` names the `bench` input and the harness; `THIRD-PARTY-NOTICES.md` and `source.json` carry the Kodak suite's notice as "released by the Eastman Kodak Company for unrestricted usage", with `source.json` recording that the wording comes from secondary citation (Decision 7).
 A16. [demo, high] Two `bench=true` dispatches of the same commit, run one after the other (the concurrency group cancels an overlapping one) under §3.8's dispatch conditions, whose reports name the same `host.hostname` (dispatch again until two do, at most four dispatches in all), give for each row two `ratio` values whose larger is at most 1.15 times the smaller. Both ledger lines are committed. If four dispatches give no same-host pair, or the bound is missed, the session stops and brings the ratios and spreads to the owner; it does not change the bound, the rounds or the passes on its own.
 A17. [test, high] `png_bench encode` sets the deflate strategy, window bits, memory level and buffer size explicitly and reports them in its `settings.deflate` field as level -1, strategy 0, window bits 15, memory level 8 and buffer size 1048576; `run.py` copies them into the row's `nativeSettings`. (A `tools/tests` check reads `png_bench.c` for the five `png_set_compression_*` calls; the dispatch shows the reported values.)
 A18. [test, high] `run.py ledger` appends exactly one JSON line holding the §3.7 ledger fields to the ledger file and refuses, without writing, a report with a non-empty `errors`, any row `error`, or a `runId` already in the ledger.
-A19. [demo, high] One `windows=true macos=true` dispatch of the branch is green at the end of the plan.
+A19. [demo, confirmed] One `windows=true macos=true` dispatch of the branch is green at the end of the plan; if GitHub-hosted runners still refuse to start (billing), A19 becomes a deferred register row tied to codec register row #3 and the branch still finishes (Decision 9).
 
 ## Riskiest assumption
 
@@ -456,7 +473,7 @@ Architecture critic, 2026-11-27: 0 Blocker, 3 High, 6 Medium, 4 Nit (`.dforge/cr
 
 ## Review rulings
 
-Fable, round 1 (2026-11-27): 27 rulings, 1 undecided (A15), 0 Blocker and 0 High open
+Fable, round 1 (2026-11-27): 27 rulings, 1 undecided (A15, settled by the owner as Decision 7), 0 Blocker and 0 High open
 (`.dforge/spec-review-2026-11-27-portable-benchmark-harness-design-1-report.md`).
 
 - 1-3. The three critic High answers stand (compare/options/build recipe; explicit deflate settings; committed ledger).
