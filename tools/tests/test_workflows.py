@@ -299,5 +299,72 @@ class WorkflowTests(unittest.TestCase):
         self.assertFalse(any(re.match(r"^\s*(- )?name: Smoke\s*$", line) for step in job_steps for line in step))
 
 
+
+class FuzzJobTests(unittest.TestCase):
+    def test_fuzz_job(self):
+        body = jobs(read("ci.yml"))["fuzz"]
+        self.assertEqual(job_value(body, "if"), FUZZ_IF)
+        runs_on = job_value(body, "runs-on")
+        for label in ("self-hosted", "homelab", "darkraise-linux"):
+            self.assertIn(label, runs_on)
+        self.assertEqual(job_value(body, "timeout-minutes"), "360")
+
+        job_steps = steps(body)
+        texts = ["\n".join(step) for step in job_steps]
+        first = step_script(job_steps[0])
+        self.assertIsNotNone(first, job_steps[0])
+        for name in ("inputs.windows", "inputs.macos", "inputs.corpus", "inputs.references", "inputs.bench"):
+            self.assertIn(name, texts[0])
+        self.assertIn("^[a-z0-9-]+$", first)
+        self.assertIn('"$FUZZ"', first)
+        self.assertIn('"$FUZZ_MINUTES"', first)
+        for bound in ("1", "300"):
+            self.assertRegex(first, rf"\$FUZZ_MINUTES\"? -[lg]t {bound}\b")
+        self.assertIn("exit 1", [line.strip() for line in first.splitlines()])
+        for step in job_steps:
+            script = step_script(step)
+            if script is not None:
+                self.assertNotIn("${{ inputs.", script, step[0])
+
+        # FUZZ_RESOURCE_DIR appears only inside scripts, so no env block of the job or a step sets or clears it.
+        script_lines = {line.strip() for step in job_steps for line in (step_script(step) or "").splitlines()}
+        for line in body:
+            if "FUZZ_RESOURCE_DIR" in line:
+                self.assertIn(line.strip(), script_lines, line)
+
+        markers = [
+            "tools/ci-tool-check.sh $(python3 tools/fuzz/run.py --tools)",
+            'echo "FUZZ_RESOURCE_DIR=$res" >> "$GITHUB_ENV"',
+            "python3 tools/lfs-include.py --asset conformance.png",
+            "dotnet tool install SharpFuzz.CommandLine --version 2.3.0",
+            "dotnet publish tests/Darkraise.Fuzzing/Darkraise.Fuzzing.csproj -c Release -r linux-x64 --self-contained",
+            "python3 tools/fuzz/run.py --target",
+            "actions/upload-artifact@v4",
+            "pgrep -f",
+        ]
+        positions = []
+        for marker in markers:
+            found = [i for i, text in enumerate(texts) if marker in text]
+            self.assertTrue(found, marker)
+            positions.append(found[0])
+        self.assertEqual(positions, sorted(positions), positions)
+        self.assertEqual(len(set(positions)), len(positions), positions)
+        link = step_script(job_steps[positions[1]])
+        self.assertIn("-resource-dir", link)
+
+        campaign = texts[positions[5]]
+        self.assertIn("--seeds tests/assets/verification/conformance/png/cases", campaign)
+        self.assertIn('--summary "$GITHUB_STEP_SUMMARY"', campaign)
+        upload = [line.strip() for line in job_steps[positions[6]]]
+        for line in ("if: always()", "name: fuzz-${{ inputs.fuzz }}", "retention-days: 90"):
+            self.assertIn(line, upload)
+        check = job_steps[positions[7]]
+        self.assertIn("if: always()", [line.strip() for line in check])
+        check_script = step_script(check)
+        self.assertIn("darkraise-fuzz", check_script)
+        self.assertIn("exit 1", [line.strip() for line in check_script.splitlines()])
+        self.assertFalse(any("spike.sh" in text for text in texts))
+
+
 if __name__ == "__main__":
     unittest.main()
