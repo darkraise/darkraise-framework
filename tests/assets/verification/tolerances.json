@@ -72,6 +72,8 @@
     { "id": "develop/presence", "depth": 8,  "basis": "self", "maxPerChannelDelta": 2,   "meanDelta": 0.5,   "decisionRef": "FR-DEV-02-develop-chain-self-basis" },
     { "id": "develop/presence", "depth": 16, "basis": "self", "maxPerChannelDelta": 2,   "meanDelta": 0.5,   "decisionRef": "FR-DEV-02-develop-chain-16bit-deterministic" },
     { "id": "develop/both",     "depth": 8,  "basis": "self", "maxPerChannelDelta": 2,   "meanDelta": 0.5,   "decisionRef": "FR-DEV-02-develop-chain-self-basis" },
-    { "id": "develop/both",     "depth": 16, "basis": "self", "maxPerChannelDelta": 2,   "meanDelta": 0.5,   "decisionRef": "FR-DEV-02-develop-chain-16bit-deterministic" }
+    { "id": "develop/both",     "depth": 16, "basis": "self", "maxPerChannelDelta": 2,   "meanDelta": 0.5,   "decisionRef": "FR-DEV-02-develop-chain-16bit-deterministic" },
+
+    { "id": "conformance/png", "depth": 16, "basis": "native", "maxPerChannelDelta": 0, "meanDelta": 0 }
   ]
 }

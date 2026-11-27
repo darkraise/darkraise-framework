@@ -79,3 +79,12 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## PngSuite
+
+The PNG conformance corpus in `tests/assets/verification/conformance/png/cases/`
+is PngSuite version 2017-07-19 by Willem van Schaik, taken unchanged from
+`http://www.schaik.com/pngsuite/PngSuite-2017jul19.tgz`
+(SHA-256 `0294b244c95a8342c01b00010cf34abdcabc7c6a34fd0fe1bd963917537bfdc8`).
+
+Permission to use, copy, modify and distribute these images for any purpose and without fee is hereby granted. (c) Willem van Schaik, 1996, 2011.
