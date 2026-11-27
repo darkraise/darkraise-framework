@@ -141,7 +141,7 @@ public class Label : Control
         bool sizePinned = HasExplicitWidth && (HasExplicitHeight || !Wrap);
         if (sizePinned)
             return;
-        if (naturalSizeMayHold && !Wrap && _naturalSize == MeasureUnclamped(int.MaxValue))
+        if (naturalSizeMayHold && !Wrap && _naturalSize is { } natural && natural == MeasureUnclamped(int.MaxValue))
             return;
         RequestHostLayout();
     }

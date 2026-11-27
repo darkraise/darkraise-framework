@@ -75,6 +75,14 @@ public class LabelRelayoutTests
                 1
             },
             {
+                "mono toggle",
+                () =>
+                    new Label { Text = "00" },
+                l => l.Mono = true,
+                true,
+                1
+            },
+            {
                 "never measured",
                 () =>
                     new Label { Text = "00", Mono = true },
