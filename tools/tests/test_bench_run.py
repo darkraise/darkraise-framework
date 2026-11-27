@@ -195,6 +195,9 @@ class RowTableTests(unittest.TestCase):
 
 class PreflightTests(unittest.TestCase):
     def test_table_row_not_listed(self):
+        self.run_with_a_row_not_listed()
+
+    def run_with_a_row_not_listed(self):
         fixture = Fixture(self)
         fixture.config["list"] = ["png.decode"]
         proc = fixture.run()
@@ -297,7 +300,7 @@ class PreflightTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 2)
 
     def test_report_written_on_failure(self):
-        fixture = self.test_table_row_not_listed()
+        fixture = self.run_with_a_row_not_listed()
         report = fixture.report()
         self.assertEqual(report["schemaVersion"], 1)
         self.assertEqual(report["runId"], "local")
