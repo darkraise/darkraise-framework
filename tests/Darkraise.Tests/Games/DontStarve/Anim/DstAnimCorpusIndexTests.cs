@@ -158,7 +158,7 @@ public class DstAnimCorpusIndexTests(ITestOutputHelper output)
                 p => p,
                 p =>
                 {
-                    var img = PngImage.DecodeRgba8(File.ReadAllBytes(p));
+                    var img = RgbaPng.Decode(File.ReadAllBytes(p));
                     return new PackImage(p, img.Width, img.Height, img.Rgba);
                 }
             );

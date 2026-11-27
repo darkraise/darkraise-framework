@@ -1,13 +1,16 @@
 ﻿using System.Collections.Immutable;
 using System.Runtime.InteropServices;
+using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Ingest;
-using Darkraise.Imaging.Formats.Png;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Tiles;
 using Darkraise.Imaging.Transforms;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Formats.Clipboard;
 
@@ -92,7 +95,8 @@ public sealed class ClipboardCodec
     private ClipboardDecodeResult DecodePng(ReadOnlyMemory<byte> bytes, CancellationToken ct)
     {
         using var sink = new TileRasterSink(_store);
-        PngDecoder.Decode(bytes, sink, ct);
+        using (var source = ByteSource.FromMemory(bytes))
+            new PngCodec().Decode(source, new DecodeRequest(), sink.AsCodecSink(), ct);
         var decoded = sink.Complete(out var delta);
         delta.Dispose(); // Befores are uniform (no-op); Afters keep their fresh reference — see ClipboardDecodeResult
         return new ClipboardDecodeResult(decoded.Surface, ImmutableArray<string>.Empty, HasAlpha: true);
@@ -119,7 +123,13 @@ public sealed class ClipboardCodec
             );
         ct.ThrowIfCancellationRequested();
         var (pixels, size) = FlattenScope(revision, scope, activeLayer, ct);
-        byte[] png = PngEncoder.Encode(pixels, size, TileFormat.Bgra8);
+        byte[] png;
+        using (var buffer = PixelBuffer.Wrap(pixels, size.Width, size.Height, PixelFormat.Bgra8, size.Width * 4))
+        using (var output = new MemoryStream())
+        {
+            new PngCodec().Encode([new EncodeFrame(buffer)], output, new PngEncoderOptions(), ct);
+            png = output.ToArray();
+        }
         byte[] dibV5 = DibV5.Encode(pixels, size);
         byte[] dib = DibV5.EncodeLegacyDib(pixels, size);
         return Task.FromResult(new ClipboardPayload(png, dibV5, dib));

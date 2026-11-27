@@ -1,18 +1,23 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Gif;
+using Darkraise.Imaging.Codecs.Jpeg;
+using Darkraise.Imaging.Codecs.Png;
+using Darkraise.Imaging.Codecs.Tiff;
+using Darkraise.Imaging.Codecs.WebP;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Diagnostics;
 using Darkraise.Imaging.Documents;
-using Darkraise.Imaging.Formats.Gif;
-using Darkraise.Imaging.Formats.Png;
-using Darkraise.Imaging.Formats.WebP;
 using Darkraise.Imaging.Memory;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Tiles;
 using Darkraise.Imaging.Transforms;
+using PixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
+using PixelFormat = Darkraise.Imaging.Pixels.PixelFormat;
 
 namespace Darkraise.Imaging.Formats.Export;
 
@@ -23,27 +28,20 @@ namespace Darkraise.Imaging.Formats.Export;
 // editing continues on the document).
 public sealed class ExportService
 {
-    public const string NoWebPEncoderNote = "WebP export needs a WebP encoder (EngineOptions.WebPEncoder).";
+    public const string NoWebPEncoderNote = "WebP export needs a codec that encodes webp (EngineOptions.Codecs).";
 
-    private readonly IImageCodecBackend? _systemCodecs;
+    private readonly global::Darkraise.Imaging.Codecs.CodecRegistry _codecs;
     private readonly ColorEngine _color;
     private readonly ITextBackend? _text;
-    private readonly IWebPEncoder? _webP;
     private readonly string? _webPUnavailableNote;
 
-    internal ExportService(
-        IImageCodecBackend? systemCodecs,
-        ColorEngine color,
-        ITextBackend? text,
-        IWebPEncoder? webP = null,
-        string? webPUnavailableNote = null
-    )
+    internal ExportService(global::Darkraise.Imaging.Codecs.CodecRegistry codecs, ColorEngine color, ITextBackend? text, string? webPUnavailableNote = null)
     {
+        ArgumentNullException.ThrowIfNull(codecs);
         ArgumentNullException.ThrowIfNull(color);
-        _systemCodecs = systemCodecs;
+        _codecs = codecs;
         _color = color;
         _text = text;
-        _webP = webP;
         _webPUnavailableNote = webPUnavailableNote;
     }
 
@@ -164,6 +162,7 @@ public sealed class ExportService
         List<OperationWarning>? warnings = null
     )
     {
+        ExportSettings.CheckFormatMatchesOptions(s.Format, s.Options);
         progress?.Report(new OperationProgress(null, "Compositing"));
         var (pixels, size, format) = FlattenComposite(revision, ct);
 
@@ -182,23 +181,46 @@ public sealed class ExportService
         progress?.Report(new OperationProgress(null, "Encoding"));
         bool srcWide = format.Depth == PixelDepth.Unorm16;
         int pixelCount = size.Width * size.Height;
-        var blocks = revision.Metadata.MetadataBlocks;
-        var stored = new MetadataBlocks(
-            revision.Metadata.ExifBlock.IsEmpty ? null : revision.Metadata.ExifBlock.ToArray(),
-            revision.Metadata.XmpBlock.IsEmpty ? null : revision.Metadata.XmpBlock.ToArray()
-        );
-        WarnIfMetadataCannotBeCarried(s, blocks.IsEmpty && stored.IsEmpty, warnings);
-        byte[] bytes = s.Options switch
+        string formatId = s.Format;
+        var (options, dstWide) = s.Options switch
         {
-            JpegOptions j => EncodeJpeg(j, pixels, size, srcWide, pixelCount, blocks, s.Metadata, stored),
-            PngOptions p => EncodePng(p, pixels, size, srcWide, pixelCount),
-            TiffOptions t => EncodeTiff(t, pixels, size, srcWide, pixelCount, blocks, s.Metadata, stored),
-            WebPOptions w => EncodeWebP(w, pixels, size, srcWide, pixelCount),
-            GifOptions g => EncodeGif(g, pixels, size, srcWide, pixelCount),
-            _ => throw new CodecUnavailableException($"{s.Format} export is not implemented in this stage."),
+            JpegOptions j => ((EncoderOptions)new JpegEncoderOptions { Quality = j.Quality, Subsampling = j.Subsampling }, false),
+            PngOptions p => (new PngEncoderOptions(), p.Depth == PixelDepthOption.Bpc16),
+            TiffOptions t => (new TiffEncoderOptions { Compression = t.Compression }, t.Depth == PixelDepthOption.Bpc16),
+            WebPOptions w => (new WebPEncoderOptions { Lossless = w.Lossless, Quality = w.Quality }, false),
+            GifOptions g => (new GifEncoderOptions { LoopForever = false, Dither = g.Dither }, false),
+            _ => throw new CodecUnavailableException($"{formatId} export is not implemented in this stage."),
         };
+        IImageCodec codec =
+            _codecs.Find(formatId, CodecCapabilities.Encode)
+            ?? throw new CodecUnavailableException(
+                formatId == "webp"
+                    ? _webPUnavailableNote ?? NoWebPEncoderNote
+                    : $"Export needs a codec that encodes {formatId} (EngineOptions.Codecs)."
+            );
 
-        return bytes;
+        if (s.Metadata == MetadataPolicy.Preserve)
+        {
+            var metadata = revision.Metadata;
+            var carried = new ImageMetadata(
+                Exif: metadata.ExifBlock.IsEmpty ? null : metadata.ExifBlock.ToArray(),
+                Xmp: metadata.XmpBlock.IsEmpty ? null : metadata.XmpBlock.ToArray(),
+                Iptc: metadata.IptcBlock.IsEmpty ? null : metadata.IptcBlock.ToArray()
+            );
+            WarnIfMetadataCannotBeCarried(codec, carried, warnings);
+            if (carried is not { Exif: null, Xmp: null, Iptc: null })
+                options = options with { Metadata = carried };
+        }
+
+        byte[] converted = ConvertDepth(pixels, pixelCount, srcWide, dstWide);
+        if (s.Options is PngOptions { Alpha: false })
+            converted = ForceOpaque(converted, pixelCount, dstWide);
+        var pixelFormat = dstWide ? PixelFormat.Bgra16 : PixelFormat.Bgra8;
+        using var buffer = PixelBuffer.Wrap(converted, size.Width, size.Height, pixelFormat, pixelFormat.MinStride(0, size.Width));
+        buffer.Orientation = 1;
+        using var output = new MemoryStream();
+        _codecs.Encode(formatId, [new EncodeFrame(buffer)], output, options, ct);
+        return output.ToArray();
     }
 
     private byte[] ConvertToSRgb(byte[] pixels, SizeI size, TileFormat format, ColorProfileId source)
@@ -212,96 +234,31 @@ public sealed class ExportService
         return converted;
     }
 
-    // ⚠ PNG and WebP carry NO metadata either way (owner decision, 2026-08-09: warn, wire neither).
-    // Preserve is the only policy that can go unmet — StripAll is trivially satisfied by a container
-    // that writes nothing — so this warns on Preserve alone, and only when there is something to lose.
-    private static void WarnIfMetadataCannotBeCarried(ExportSettings s, bool nothingToLose, List<OperationWarning>? warnings)
+    // Preserve is the only policy that can go unmet — StripAll is trivially satisfied by a container that
+    // writes nothing — so this warns on Preserve alone, and only for a block the document holds and the
+    // codec cannot write.
+    private static void WarnIfMetadataCannotBeCarried(IImageCodec codec, ImageMetadata carried, List<OperationWarning>? warnings)
     {
-        if (warnings is null || s.Metadata != MetadataPolicy.Preserve || nothingToLose || s.Options is JpegOptions or TiffOptions)
-        {
+        if (warnings is null)
             return;
-        }
+        MetadataSupport support = codec.MetadataSupport;
+        List<string> dropped = [];
+        if (carried.Exif is not null && !support.HasFlag(MetadataSupport.Exif))
+            dropped.Add("EXIF");
+        if (carried.Xmp is not null && !support.HasFlag(MetadataSupport.Xmp))
+            dropped.Add("XMP");
+        if (carried.Iptc is not null && !support.HasFlag(MetadataSupport.Iptc))
+            dropped.Add("IPTC");
+        if (dropped.Count == 0)
+            return;
         warnings.Add(
             new OperationWarning(
                 "export.metadata-not-carried",
-                $"{s.Format} cannot carry EXIF or XMP in this build, so the document's metadata was "
+                $"{codec.Format.DisplayName} cannot carry {string.Join(" or ", dropped)} in this build, so that metadata was "
                     + "not written to the exported file."
             )
         );
     }
-
-    private byte[] EncodeJpeg(
-        JpegOptions j,
-        byte[] pixels,
-        SizeI size,
-        bool srcWide,
-        int pixelCount,
-        ReadOnlyMemory<byte> metadata,
-        MetadataPolicy policy,
-        MetadataBlocks stored
-    )
-    {
-        byte[] eightBit = ConvertDepth(pixels, pixelCount, srcWide, dstWide: false);
-        return RequireSystem(FileFormat.Jpeg)
-            .EncodeJpeg(eightBit, size, j.Quality, j.Subsampling, new MetadataCarry(metadata, policy, stored));
-    }
-
-    private static byte[] EncodePng(PngOptions p, byte[] pixels, SizeI size, bool srcWide, int pixelCount)
-    {
-        bool dstWide = p.Depth == PixelDepthOption.Bpc16;
-        byte[] converted = ConvertDepth(pixels, pixelCount, srcWide, dstWide);
-        if (!p.Alpha)
-            converted = ForceOpaque(converted, pixelCount, dstWide);
-        return PngEncoder.Encode(converted, size, dstWide ? TileFormat.Bgra16 : TileFormat.Bgra8);
-    }
-
-    private byte[] EncodeTiff(
-        TiffOptions t,
-        byte[] pixels,
-        SizeI size,
-        bool srcWide,
-        int pixelCount,
-        ReadOnlyMemory<byte> metadata,
-        MetadataPolicy policy,
-        MetadataBlocks stored
-    )
-    {
-        bool dstWide = t.Depth == PixelDepthOption.Bpc16;
-        byte[] converted = ConvertDepth(pixels, pixelCount, srcWide, dstWide);
-        return RequireSystem(FileFormat.Tiff)
-            .EncodeTiff(
-                converted,
-                size,
-                dstWide ? TileFormat.Bgra16 : TileFormat.Bgra8,
-                t.Compression,
-                new MetadataCarry(metadata, policy, stored)
-            );
-    }
-
-    private byte[] EncodeWebP(WebPOptions w, byte[] pixels, SizeI size, bool srcWide, int pixelCount)
-    {
-        if (_webP is null)
-            throw new CodecUnavailableException(_webPUnavailableNote ?? NoWebPEncoderNote);
-        byte[] eightBit = ConvertDepth(pixels, pixelCount, srcWide, dstWide: false);
-        return _webP.Encode(eightBit, size, w.Lossless, w.Quality);
-    }
-
-    private static byte[] EncodeGif(GifOptions g, byte[] pixels, SizeI size, bool srcWide, int pixelCount)
-    {
-        byte[] eightBit = ConvertDepth(pixels, pixelCount, srcWide, dstWide: false);
-        using var output = new MemoryStream();
-        using (var writer = new GifAnimationWriter(output, size, GifLoop.Once, g.Dither))
-        {
-            writer.AddFrame(eightBit, 0);
-            writer.Finish();
-        }
-        return output.ToArray();
-    }
-
-    private IImageCodecBackend RequireSystem(FileFormat format) =>
-        _systemCodecs is { } codecs && codecs.EncodeFormats.Contains(format)
-            ? codecs
-            : throw new CodecUnavailableException($"{format} export needs a system codec backend (EngineOptions.SystemCodecs).");
 
     // The flattened composite always reads out at the document's own bit depth (revision.Format); PNG and
     // TIFF pick their own output depth independently (FormatOptions.Depth), so a mismatch converts here,

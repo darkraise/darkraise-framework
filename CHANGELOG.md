@@ -72,9 +72,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   holds `SelectionChanged` until the outermost batch ends, then raises it once. Batches nest.
 - `Window.AppActivationChanged`: raised from `WM_ACTIVATEAPP` with true when the application gains the foreground and
   false when it loses it, after open popups have been dismissed on a loss.
-- `Darkraise.Imaging.Formats.PngImage.DecodeRgba8` and `Rgba8Image`: the engine's managed PNG decoder as straight 8-bit
-  RGBA for a host that needs pixels rather than a document. Every colour type, bit depth and Adam7 decode as a document
-  open decodes them; 16-bit samples reduce with `DepthMath.Reduce16To8`, and an embedded ICC profile is left unapplied.
+- Portable codec module (in `Darkraise`, BCL only, NativeAOT compatible): `Darkraise.IO` (`IByteSource`,
+  `ByteSource.FromMemory`, `FromFile`, `FromStream`: thread-safe reads at any offset), `Darkraise.Imaging.Pixels`
+  (`PixelFormat`, an open descriptor covering gray, RGB, CMYK, YCbCr and Lab, 8/16-bit, half and float samples,
+  interleaved or planar; `PixelBuffer`; `PixelConverter`) and `Darkraise.Imaging.Codecs` (`IImageCodec` with identify,
+  sink decode, region decode and encode; `BufferSink`, `RegionSink`, `ConvertingSink`; `DecodeLimits`; `CodecRegistry`
+  and `CodecRegistryBuilder`, which detect by content, take an extension only as a hint, enforce the limits and wrap a
+  codec's unexpected failure as `CodecFaultException`). Codecs: `PngCodec` (decode and encode, 8 and 16 bits),
+  `BmpCodec` (decode) and `GifCodec` (multi-frame encode), all in `CodecRegistry.CreateDefault()`.
+  `Darkraise.Win32UI.Imaging` adds `WicJpegCodec`, `WicTiffCodec` (decode and encode, EXIF, XMP and IPTC) and
+  `WicGifCodec` (decode) through `CodecRegistryBuilder.AddWindowsCodecs()`, and `WindowsCodecStore.Query()` reports
+  the Store codecs for HEIF, AVIF and JPEG XL. `ImageLimitExceededException` and `CodecFaultException` join the
+  `FileFormatException` family; `DocumentFormats.All` lists the layered formats (`.dfp`, PSD) that stay with the
+  document model.
 - `SettingsOptions.UserFolderName` and `ApplicationConfiguration.SettingsUserFolderName`: opt in to a per-user
   settings file, `ApplicationData/<name>/settings.json`, which starts from an existing `settings.json` beside the
   executable and leaves that file unchanged. The default stays beside the executable.
@@ -82,11 +92,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   for it.
 - `Darkraise.Imaging.*` (in `Darkraise`): a tiled, layered image engine (documents, layers and history, compositing and
   blend modes, colour management with a managed ICC reader, raw develop, `.dfp`, PSD, managed PNG and BMP,
-  text and shapes), moved from darkfoto. Cross-platform, NativeAOT compatible, references only .NET; raw
-  and WebP decoders plug in through `IRawDecoder` and `IImageCodecPlugin`.
-  JPEG, TIFF and GIF come from an `IImageCodecBackend` and text from an `ITextBackend` and `IFontCatalog`,
-  which a host sets on `EngineOptions`; `Darkraise.Win32UI` supplies the Windows ones (WIC, DirectWrite)
-  through `EngineOptions.UseWindowsImaging()`. An engine without a text backend loads and saves documents
+  text and shapes), moved from darkfoto. Cross-platform, NativeAOT compatible, references only .NET; a raw
+  decoder plugs in through `IRawDecoder`, and every flat image format is a codec in the registry a host sets as
+  `EngineOptions.Codecs` (WebP is a host codec). Text comes from an `ITextBackend` and `IFontCatalog` on
+  `EngineOptions`; `Darkraise.Win32UI` supplies the Windows ones (the WIC codecs, DirectWrite) through
+  `EngineOptions.UseWindowsImaging()`. An engine without a text backend loads and saves documents
   with text layers unchanged and draws the text transparent.
 - `Darkraise.Imaging.Testing`: image comparison, tolerance tables, asset registers and a deterministic fake text
   backend for imaging tests, portable (`net10.0`) (not packed).
@@ -98,10 +108,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Darkraise.Imaging.Editor.Testing`: drivers over the editor's internal seams, shared fakes and a test theme,
   for a host's own tests (not packed).
 - `tools/test.sh --project editor` runs the editor's suite shard by shard.
-- `Darkraise.Imaging` codec plug-ins can own a format of their own: `FileFormat.Plugin`,
-  `IImageCodecPlugin.FormatId` and `IImageCodecPlugin.Probe(header, extension)` (default interface members,
-  so an existing plug-in compiles unchanged), `ProbeResult.PluginId` and `CodecDescriptor.PluginId`. The
-  probe asks such plug-ins, in registration order, only after every built-in signature has missed.
 - `ExportService.FlattenToRgba8` and `IExportPort.FlattenToRgba8Async`: a document's flattened picture as
   8-bit straight RGBA in sRGB (`FlattenedImage`), through the same composite, colour and depth steps an
   export runs.
@@ -145,7 +151,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `tools/capture.sh --settle <ms>` for a page that needs longer than 240 ms before it is captured.
 - `Darkraise.Imaging.Editor`: `EditorMenus`, `EditorMenuItem` and `EditorMenuSource`, the editor's own menus
   with a Panels group.
-- `Darkraise.Imaging`: `CodecSource.Plugin`.
 - `Darkraise.Imaging.Editor`: `DocumentRegistry`, a ready `IEditorDocuments` with ordered documents, an
   always-registered active document, untitled numbering and one close path, and `DocumentAdoptionGuard`,
   which closes an adopted document back out of the engine when registering it throws. Moved from darkfoto.
@@ -354,11 +359,44 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - `Darkraise.Imaging.Windows.WindowsImaging` is `Darkraise.Win32UI.Imaging.WindowsImaging`; `WicFactory`,
     `WicDecoder`, `WicEncoder` and the DirectWrite types are in `Darkraise.Win32UI.Imaging` too.
   - `ExportService` comes from `EngineRuntime.Export`; `TextParametricContent`'s constructor takes the text
-    backend; `DecodedImage`, `MetadataBlocks`, `ChromaSubsampling`, `TiffCompression` and `PixelDepthOption` moved
-    from `Darkraise.Imaging.Formats.Wic` to `Darkraise.Imaging.Formats`.
+    backend; `DecodedImage`, `MetadataBlocks` and `PixelDepthOption` moved from `Darkraise.Imaging.Formats.Wic` to
+    `Darkraise.Imaging.Formats`, `ChromaSubsampling` to `Darkraise.Imaging.Pixels` and `TiffCompression` to
+    `Darkraise.Imaging.Codecs.Tiff`.
   - `Darkraise.Imaging.Benchmarks` and its runner target `net10.0-windows`; `Darkraise.Imaging.Testing`'s
     `TestEngines.Create` no longer registers the Windows backends: a Windows test host calls
-    `TestEngines.Use(WindowsImaging.Codecs, WindowsImaging.Text, WindowsImaging.Fonts)` once.
+    `TestEngines.Use(CodecRegistry.CreateDefault().ToBuilder().AddWindowsCodecs().Build(), WindowsImaging.Text,
+    WindowsImaging.Fonts)` once.
+- **Breaking:** the engine's image formats go through the codec module (see Added); the old `Formats` codec seam is
+  removed with no forwarding (see Removed).
+  - `EngineOptions.Codecs` is a `CodecRegistry?` (null: `CodecRegistry.CreateDefault()`), and
+    `EngineRuntime.Codecs` and `DocumentManager.Codecs` return it. `EngineOptions.SystemCodecs`,
+    `EngineOptions.WebPEncoder` and `EngineRuntime.WebPEncoder` are removed: register a WebP `IImageCodec` that
+    encodes instead. `UseWindowsImaging()` adds the WIC codecs to the host's registry (or the default one) at
+    `CodecPriority.SystemFallback`, behind any portable codec for the same format.
+  - Open and place detect with `DocumentFormatSniffer` (`.dfp`, PSD and camera raw keep their own paths) and decode
+    everything else through the registry. A file over the document limits fails with
+    `ImageLimitExceededException` instead of `MalformedFileException`; a codec's unexpected exception fails it with
+    `CodecFaultException`.
+  - `ExportSettings.Format` is the codec's format id (`"jpeg"`, `"png"`, `"tiff"`, `"webp"`, `"gif"`), lower-cased
+    on construction; preset files written with the old enum names (`"Jpeg"`) still load. `ExportFormatOption`
+    carries `FormatId`, and `ExportFormats.For` takes the registry. Export encodes through
+    `CodecRegistry.Encode`.
+  - Metadata: a document carries its EXIF, XMP and IPTC-IIM blocks (`DocumentMetadata.IptcBlock` is new) and Preserve
+    export writes them through the codec. A WIC-to-WIC export no longer copies maker-specific blocks outside EXIF;
+    `export.metadata-not-carried` names each held block the target codec cannot write.
+  - `IRawDecoder.DecodeCameraSpace` takes an `IPixelSink`; `WebPAnimationWriter` takes the WebP `IImageCodec` and its
+    `EncoderOptions` in place of an encoder, `lossless` and `quality`; `WicDecoder.DecodeToSink` writes to an
+    `IPixelSink`. `ChromaSubsampling` is in `Darkraise.Imaging.Pixels` and `TiffCompression` in
+    `Darkraise.Imaging.Codecs.Tiff` (both were in `Darkraise.Imaging.Formats`).
+  - `ExportSettings` refuses a `Format` its `Options` are not written for (`"png"` with `JpegOptions`), and
+    `ExportPresetStore.Load` treats a preset file holding one as corrupt. A document's IPTC block is saved in
+    `.dfp` as `metadata/iptc.bin`.
+  - `Darkraise.Text.Epub` is `Darkraise.Documents.Epub` (and `.Format`), with the same type names.
+  - Consumers at 2.0: darkhold replaces its `Darkraise.Text.Epub` usings with `Darkraise.Documents.Epub` (six source
+    files and one test file); darkfoto and darkraise-modder move their codec plug-ins onto `IImageCodec` registered
+    through `EngineOptions.Codecs`, replace `IWebPEncoder` with a WebP codec that encodes, keep
+    `UseWindowsImaging()` (it now extends the registry they pass), and read Store codec status from
+    `WindowsCodecStore.Query()`.
 - **Breaking:** `Darkraise.Win32UI` public names changed so that every naming rule passes.
   - `Darkraise.Win32UI.Controls`: `Single` is `One` in `ListSelectionMode`, `CalendarSelectionMode`,
     `TreeSelectionMode` and `DataGridSelectionMode` (also in `.draml` markup: `SelectionMode="One"`);
@@ -417,8 +455,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `DibV5.Encode` and `DibV5.EncodeLegacyDib` throw `ArgumentOutOfRangeException` for an empty size and
   `ArgumentException` for a buffer shorter than the image, instead of `FileFormatException`; the engine's PNG encoder
   does the same.
-- The BMP `CodecDescriptor` reports `CanEncode` false: nothing in the engine writes a BMP.
-- `WindowsImageCodecs` and the DirectWrite text layouts throw `ObjectDisposedException` when used after `Dispose`.
+- The DirectWrite text layouts throw `ObjectDisposedException` when used after `Dispose`.
 - `ScriptBase.ExitScript` and `Dispose` share one teardown: after `Dispose`, `ExitScript` only raises `OnExited`;
   a body that ignores cancellation is waited for five seconds, a script disposed from its own body does not wait on
   itself, and the logger is released.
@@ -441,7 +478,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `OpfReader` (reached through the EPUB readers) throws `EpubParseException` instead of `System.Exception` for
   an unsupported EPUB version; the message gains the "EPUB parsing error: " prefix, and code catching
   `Exception` still catches it.
-- `Darkraise.Text.Epub` and `Darkraise.Text.Epub.Format`: public members that can be absent are now annotated
+- `Darkraise.Documents.Epub` and `Darkraise.Documents.Epub.Format`: public members that can be absent are now annotated
   nullable: `EpubBook.Title`, `EpubBook.CoverImage`, `EpubChapter.Id`, `EpubChapter.AbsolutePath`,
   `EpubChapter.RelativePath`, `EpubChapter.HashLocation`, `EpubChapter.Title`, `EpubChapter.Parent`,
   `EpubChapter.Previous`, `EpubChapter.Next`, `EpubArchive.FindEntry`, `ZipArchiveExt.TryGetEntryImproved`,
@@ -468,12 +505,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Darkraise.Imaging.Editor`: `ImageEditorSession.Commands`, `Status` and `ShowExportDialogAsync`,
   `EditorHost.Documents` and the one-argument `ImageEditorWorkspace` constructor are removed; their
   replacements are on the workspace.
-- `Darkraise.Imaging`: a codec plug-in's own exception from `Probe` or `Decode` fails the open as a
-  `FileFormatException`; plug-in catalogue rows and probe results report `CodecSource.Plugin`.
 - `Darkraise.Imaging`: a raw open with no raw decoder is refused before the file is read; whole decoded bands
   skip the sink's band buffer.
 - `Darkraise.Imaging` reads and writes PNG and reads BMP with its own managed codecs on every OS; WIC no longer
-  handles either, and `CodecRegistry` reports both as `CodecSource.BuiltIn`. **Behaviour changes:** a 16-bit
+  handles either. **Behaviour changes:** a 16-bit
   greyscale PNG opens at 16 bits per channel (WIC reduced it to 8); a PNG's `eXIf` block is read into the
   document's metadata and its XMP packet is kept as written; a PNG with truncated or corrupt image data is
   refused with `MalformedFileException` instead of opening degraded; an exported PNG holds the same pixels in
@@ -489,9 +524,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   argument changes.
 - `DarkraiseApplication` disposes itself when `Run` or `RunAot` returns, and when a second instance hands its
   arguments to the first. A later `Dispose` is harmless; an override of `Dispose(bool)` must tolerate a second call.
-- The JPEG, TIFF and GIF `CodecDescriptor`s take `CanDecode` and `CanEncode` from the registered
-  `IImageCodecBackend` (`DecodeFormats`, `EncodeFormats`); an engine without one lists them as neither. A Windows
-  host using `UseWindowsImaging()` sees no change.
 - `TriggerManager.Stop` called from an action running on the manager's own message thread
   (`TriggerOptions.UseThreadPool = false`) returns at once instead of waiting 5 s for itself.
 - `ApplicationSettings<T>` with no file path keeps `{AppName}.config` beside the executable
@@ -522,6 +554,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `Darkraise.Win32UI` under `Darkraise.Win32UI.*` (see Changed).
 - `Darkraise.Win32UI.Automation.Os.TrayIcon` (1.x `Darkraise.Automation.Os.TrayIcon`): use
   `Darkraise.Win32UI.Controls.TrayIcon`, created on a thread that runs a message loop.
+- **Breaking:** the old image codec seam: `IImageCodecPlugin`, `IImageCodecBackend`, `IRasterSink`,
+  `SystemDecodeResult`, `MetadataCarry`, `FileFormat`, `CodecSource`, `ProbeResult`, `CodecDescriptor`,
+  `StoreCodecStatus`, `PngImage`, `Rgba8Image`, `CodecRegistry` (with `All` and `ProbeAsync`) in
+  `Darkraise.Imaging.Formats`; `GifAnimationWriter` and `GifLoop` (use `GifCodec`); `IWebPEncoder`;
+  `DocumentMetadata.MetadataBlocks`; `WindowsImageCodecs` and `WindowsImaging.Codecs` (use `AddWindowsCodecs()`).
 
 ### Fixed
 

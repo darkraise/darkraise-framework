@@ -68,6 +68,9 @@ public class LogView : Control, IScrollable, IFrameTickable
     /// <summary>A line was clicked, or Enter was pressed with a line selected.</summary>
     public event EventHandler<LogViewLineEventArgs>? LineActivated;
 
+    /// <summary>A line was selected, by the keyboard or by a click.</summary>
+    public event EventHandler<LogViewLineEventArgs>? LineSelected;
+
     /// <summary>The number of lines held.</summary>
     public int Count => _count;
 
@@ -414,6 +417,7 @@ public class LogView : Control, IScrollable, IFrameTickable
             return;
         _selectedIndex = _hoveredIndex;
         Invalidate();
+        RaiseSelected(_selectedIndex);
         Activate(_selectedIndex);
     }
 
@@ -424,6 +428,21 @@ public class LogView : Control, IScrollable, IFrameTickable
         _hoveredIndex = index;
         SyncLineTooltip(index);
         Invalidate();
+    }
+
+    /// <summary>
+    /// Whether the view, at its current size, draws <paramref name="line"/>'s text cut: the row's text width as paint
+    /// sets it (the scrollbar reserve and row padding taken off), against the line's mono measure. False while the view
+    /// has no width.
+    /// </summary>
+    public bool IsLineTrimmed(LogViewLine line)
+    {
+        int width = Width - Padding.Horizontal;
+        if (width <= 0)
+            return false;
+        int reserve = ContentHeight > Height - Padding.Vertical ? ScrollbarPainter.StripWidth : 0;
+        int textWidth = Math.Max(0, width - reserve - Tokens.SpacingSm * 2);
+        return ThemeRenderer.MeasureText(line.Text, ThemeTokens.FontFamilyMono, Tokens.FontSizeSm).Width > textWidth;
     }
 
     /// <summary>
@@ -485,7 +504,10 @@ public class LogView : Control, IScrollable, IFrameTickable
         _selectedIndex = index;
         EnsureVisible(index);
         Invalidate();
+        RaiseSelected(index);
     }
+
+    private void RaiseSelected(int index) => LineSelected?.Invoke(this, new LogViewLineEventArgs(LineAt(index)));
 
     private void EnsureVisible(int index)
     {

@@ -2,6 +2,7 @@ using System.IO.Compression;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Formats.Dfp;
 

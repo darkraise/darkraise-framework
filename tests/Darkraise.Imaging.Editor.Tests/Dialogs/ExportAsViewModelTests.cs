@@ -1,10 +1,12 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Codecs.Tiff;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Editor.Dialogs;
 using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Transforms;
 using Xunit;
@@ -50,20 +52,20 @@ public sealed class ExportAsViewModelTests
     }
 
     [Theory]
-    [InlineData(FileFormat.Jpeg, typeof(JpegOptions))]
-    [InlineData(FileFormat.Png, typeof(PngOptions))]
-    [InlineData(FileFormat.Tiff, typeof(TiffOptions))]
-    [InlineData(FileFormat.WebP, typeof(WebPOptions))]
-    [InlineData(FileFormat.Gif, typeof(GifOptions))]
-    public void BuildSettings_KeepsFormatAndOptionsInLockstep(FileFormat format, Type options)
+    [InlineData("jpeg", typeof(JpegOptions))]
+    [InlineData("png", typeof(PngOptions))]
+    [InlineData("tiff", typeof(TiffOptions))]
+    [InlineData("webp", typeof(WebPOptions))]
+    [InlineData("gif", typeof(GifOptions))]
+    public void BuildSettings_KeepsFormatAndOptionsInLockstep(string format, Type options)
     {
         using var vm = Create(new FakeExportPort());
         vm.Format = format;
 
         var settings = vm.BuildSettings();
 
-        // ExportService.Encode dispatches on Options' runtime type, never on Format
-        // (Formats/Export/ExportService.cs:144-155), so asserting Format alone proves nothing.
+        // ExportService encodes with Format's codec id but takes the encoder options from Options' runtime type,
+        // so asserting Format alone proves nothing.
         Assert.Equal(format, settings.Format);
         Assert.IsType(options, settings.Options);
     }
@@ -71,12 +73,12 @@ public sealed class ExportAsViewModelTests
     // The theory above cannot see the Png row of the pane table: Png is the default, so setting the
     // property to it is a no-op and the switch arm never runs.
     [Theory]
-    [InlineData(FileFormat.Jpeg, typeof(JpegOptionsViewModel))]
-    [InlineData(FileFormat.Png, typeof(PngOptionsViewModel))]
-    [InlineData(FileFormat.Tiff, typeof(TiffOptionsViewModel))]
-    [InlineData(FileFormat.WebP, typeof(WebPOptionsViewModel))]
-    [InlineData(FileFormat.Gif, typeof(GifOptionsViewModel))]
-    public void CreatePane_MapsEveryOfferedFormatToItsOwnPane(FileFormat format, Type pane)
+    [InlineData("jpeg", typeof(JpegOptionsViewModel))]
+    [InlineData("png", typeof(PngOptionsViewModel))]
+    [InlineData("tiff", typeof(TiffOptionsViewModel))]
+    [InlineData("webp", typeof(WebPOptionsViewModel))]
+    [InlineData("gif", typeof(GifOptionsViewModel))]
+    public void CreatePane_MapsEveryOfferedFormatToItsOwnPane(string format, Type pane)
     {
         Assert.IsType(pane, ExportAsViewModel.CreatePane(format));
     }
@@ -84,7 +86,7 @@ public sealed class ExportAsViewModelTests
     [Fact]
     public void CreatePane_RejectsAFormatTheDialogDoesNotOffer()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => ExportAsViewModel.CreatePane(FileFormat.Dfp));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ExportAsViewModel.CreatePane("dfp"));
     }
 
     [Theory]
@@ -144,7 +146,7 @@ public sealed class ExportAsViewModelTests
         var port = new FakeExportPort();
         using var vm = Create(port);
 
-        Assert.Equal(FileFormat.Png, vm.Format);
+        Assert.Equal("png", vm.Format);
         Assert.IsType<PngOptionsViewModel>(vm.OptionsPane);
         Assert.True(vm.IsSelectedFormatSupported);
         Assert.Equal(ExportResizeMode.None, vm.ResizeMode);
@@ -155,7 +157,7 @@ public sealed class ExportAsViewModelTests
 
         var settings = vm.BuildSettings();
 
-        Assert.Equal(FileFormat.Png, settings.Format);
+        Assert.Equal("png", settings.Format);
         Assert.Null(settings.Resize);
         Assert.Equal(MetadataPolicy.Preserve, settings.Metadata);
         Assert.Equal(ExportColorMode.ConvertToSRgb, settings.ColorMode);
@@ -178,7 +180,7 @@ public sealed class ExportAsViewModelTests
     public void JpegPane_FlowsQualityAndSubsamplingIntoSettings()
     {
         using var vm = Create(new FakeExportPort());
-        vm.Format = FileFormat.Jpeg;
+        vm.Format = "jpeg";
         var pane = Assert.IsType<JpegOptionsViewModel>(vm.OptionsPane);
         pane.Quality = 82;
         pane.Subsampling = ChromaSubsampling.Y444;
@@ -207,7 +209,7 @@ public sealed class ExportAsViewModelTests
     public void TiffPane_FlowsCompressionAndDepthIntoSettings()
     {
         using var vm = Create(new FakeExportPort());
-        vm.Format = FileFormat.Tiff;
+        vm.Format = "tiff";
         var pane = Assert.IsType<TiffOptionsViewModel>(vm.OptionsPane);
         pane.Compression = TiffCompression.Zip;
         pane.Depth = PixelDepthOption.Bpc16;
@@ -222,7 +224,7 @@ public sealed class ExportAsViewModelTests
     public void WebPPane_FlowsLosslessAndQualityIntoSettings()
     {
         using var vm = Create(new FakeExportPort());
-        vm.Format = FileFormat.WebP;
+        vm.Format = "webp";
         var pane = Assert.IsType<WebPOptionsViewModel>(vm.OptionsPane);
         pane.Lossless = true;
         pane.Quality = 55;
@@ -275,8 +277,8 @@ public sealed class ExportAsViewModelTests
         var gate = new TaskCompletionSource();
         using var vm = Create(port, debounceGate: gate);
 
-        vm.Format = FileFormat.Jpeg;
-        vm.Format = FileFormat.Tiff;
+        vm.Format = "jpeg";
+        vm.Format = "tiff";
         var last = vm.RequestEstimate();
         gate.SetResult();
         // Never a bare `await`: xUnit v3 passes a test whose body ends in an unhandled
@@ -361,14 +363,14 @@ public sealed class ExportAsViewModelTests
     {
         var port = new FakeExportPort();
         using var vm = Create(port);
-        vm.Format = FileFormat.WebP;
+        vm.Format = "webp";
 
         await vm.RequestEstimate();
 
         Assert.Empty(port.Estimates);
         Assert.Null(vm.EstimatedBytes);
         Assert.False(vm.IsSelectedFormatSupported);
-        Assert.Equal("WebP export needs a WebP encoder (EngineOptions.WebPEncoder).", vm.Message);
+        Assert.Equal("WebP export needs a codec that encodes webp (EngineOptions.Codecs).", vm.Message);
     }
 
     [Fact]
@@ -376,7 +378,7 @@ public sealed class ExportAsViewModelTests
     {
         var port = new FakeExportPort();
         using var vm = Create(port);
-        vm.Format = FileFormat.WebP;
+        vm.Format = "webp";
 
         await vm.ForceEstimateAsync();
 
@@ -389,12 +391,12 @@ public sealed class ExportAsViewModelTests
     {
         var port = new FakeExportPort();
         using var vm = Create(port, canvasPixels: ExportAsViewModel.AutoEstimatePixelCeiling + 1);
-        vm.Format = FileFormat.Jpeg;
+        vm.Format = "jpeg";
 
         await vm.RequestEstimate();
         Assert.True(vm.EstimateNeedsConfirmation);
 
-        vm.Format = FileFormat.WebP;
+        vm.Format = "webp";
 
         // A live "Estimate now" here buys a full-canvas composite that ExportService.Encode throws away
         // when it reaches the WebPOptions arm.
@@ -454,14 +456,14 @@ public sealed class ExportAsViewModelTests
     {
         var port = new FakeExportPort();
         using var vm = Create(port);
-        vm.Format = FileFormat.Tiff;
+        vm.Format = "tiff";
         vm.Metadata = MetadataPolicy.StripAll;
 
         Assert.True(await vm.ExportAsync(@"C:\out.tif", null, TestContext.Current.CancellationToken));
 
         var (path, settings) = Assert.Single(port.Exports);
         Assert.Equal(@"C:\out.tif", path);
-        Assert.Equal(FileFormat.Tiff, settings.Format);
+        Assert.Equal("tiff", settings.Format);
         Assert.IsType<TiffOptions>(settings.Options);
         Assert.Equal(MetadataPolicy.StripAll, settings.Metadata);
         Assert.Equal("", vm.Message);
@@ -475,20 +477,34 @@ public sealed class ExportAsViewModelTests
             ExportFailure = new CodecUnavailableException("WebP export is not implemented until Stage 7."),
         };
         using var vm = Create(port);
-        vm.Format = FileFormat.WebP;
+        vm.Format = "webp";
 
         Assert.False(await vm.ExportAsync(@"C:\out.webp", null, TestContext.Current.CancellationToken));
         Assert.Contains("Stage 7", vm.Message);
     }
 
-    private static CodecRegistry Registry(bool backend, bool webPPlugin = false, bool webPEncoder = false) =>
-        new(
-            webPPlugin ? new IImageCodecPlugin[] { new FixtureCodecPlugin() } : [],
-            backend
-                ? new FakeCodecBackend([FileFormat.Jpeg, FileFormat.Tiff, FileFormat.Gif], [FileFormat.Jpeg, FileFormat.Tiff])
-                : null,
-            webPEncoder
-        );
+    private static global::Darkraise.Imaging.Codecs.CodecRegistry Registry(bool backend, bool webPPlugin = false, bool webPEncoder = false)
+    {
+        var builder = global::Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault().ToBuilder();
+        if (backend)
+            builder.Add(new FakeEncodeCodec("jpeg")).Add(new FakeEncodeCodec("tiff"));
+        if (webPPlugin)
+            builder.Add(new FixtureWebPCodec { EncodeEnabled = webPEncoder });
+        return builder.Build();
+    }
+
+    [Fact]
+    public void Formats_FollowTheRegistry()
+    {
+        var registry = global::Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault().ToBuilder().Add(new FakeEncodeCodec("jpeg")).Build();
+
+        var rows = ExportFormats.For(registry);
+
+        Assert.Equal(["jpeg", "png", "tiff", "gif", "webp"], rows.Select(r => r.FormatId).ToArray());
+        Assert.Equal([true, true, false, true, false], rows.Select(r => r.IsSupported).ToArray());
+        Assert.Equal("TIFF export needs a codec that encodes tiff (EngineOptions.Codecs).", rows[2].UnsupportedNote);
+        Assert.Equal(ExportService.NoWebPEncoderNote, rows[4].UnsupportedNote);
+    }
 
     [Fact]
     public void For_WithABackendAndNoWebP_PinsEveryRow()
@@ -496,14 +512,14 @@ public sealed class ExportAsViewModelTests
         var rows = ExportFormats.For(Registry(backend: true));
 
         Assert.Equal(
-            [FileFormat.Jpeg, FileFormat.Png, FileFormat.Tiff, FileFormat.Gif, FileFormat.WebP],
-            rows.Select(r => r.Format).ToArray()
+            ["jpeg", "png", "tiff", "gif", "webp"],
+            rows.Select(r => r.FormatId).ToArray()
         );
         Assert.Equal(["JPEG", "PNG", "TIFF", "GIF", "WebP"], rows.Select(r => r.Label).ToArray());
         Assert.Equal([".jpg", ".png", ".tif", ".gif", ".webp"], rows.Select(r => r.Extension).ToArray());
         Assert.Equal([true, true, true, true, false], rows.Select(r => r.IsSupported).ToArray());
         Assert.Equal(
-            [null, null, null, null, "WebP export needs a WebP encoder (EngineOptions.WebPEncoder)."],
+            [null, null, null, null, "WebP export needs a codec that encodes webp (EngineOptions.Codecs)."],
             rows.Select(r => r.UnsupportedNote).ToArray()
         );
     }
@@ -512,22 +528,22 @@ public sealed class ExportAsViewModelTests
     [Fact]
     public void For_WithNoBackendAndNoEncoder_KeepsPngAndGifLive_AndNamesWhatTheOthersNeed()
     {
-        var rows = ExportFormats.For(Registry(backend: false)).ToDictionary(r => r.Format);
+        var rows = ExportFormats.For(Registry(backend: false)).ToDictionary(r => r.FormatId);
 
-        Assert.True(rows[FileFormat.Png].IsSupported);
-        Assert.True(rows[FileFormat.Gif].IsSupported);
-        Assert.False(rows[FileFormat.Jpeg].IsSupported);
+        Assert.True(rows["png"].IsSupported);
+        Assert.True(rows["gif"].IsSupported);
+        Assert.False(rows["jpeg"].IsSupported);
         Assert.Equal(
-            "JPEG export needs a system codec backend (EngineOptions.SystemCodecs).",
-            rows[FileFormat.Jpeg].UnsupportedNote
+            "JPEG export needs a codec that encodes jpeg (EngineOptions.Codecs).",
+            rows["jpeg"].UnsupportedNote
         );
-        Assert.False(rows[FileFormat.Tiff].IsSupported);
+        Assert.False(rows["tiff"].IsSupported);
         Assert.Equal(
-            "TIFF export needs a system codec backend (EngineOptions.SystemCodecs).",
-            rows[FileFormat.Tiff].UnsupportedNote
+            "TIFF export needs a codec that encodes tiff (EngineOptions.Codecs).",
+            rows["tiff"].UnsupportedNote
         );
-        Assert.False(rows[FileFormat.WebP].IsSupported);
-        Assert.Equal("WebP export needs a WebP encoder (EngineOptions.WebPEncoder).", rows[FileFormat.WebP].UnsupportedNote);
+        Assert.False(rows["webp"].IsSupported);
+        Assert.Equal("WebP export needs a codec that encodes webp (EngineOptions.Codecs).", rows["webp"].UnsupportedNote);
     }
 
     [Fact]
@@ -535,7 +551,7 @@ public sealed class ExportAsViewModelTests
     {
         var webp = ExportFormats
             .For(Registry(backend: true, webPPlugin: true, webPEncoder: true))
-            .Single(r => r.Format == FileFormat.WebP);
+            .Single(r => r.FormatId == "webp");
 
         Assert.True(webp.IsSupported);
         Assert.Null(webp.UnsupportedNote);
@@ -546,7 +562,7 @@ public sealed class ExportAsViewModelTests
     {
         const string note = "WebP needs libwebp.dll, which did not load: gone.";
 
-        var webp = ExportFormats.For(Registry(backend: true, webPPlugin: true), note).Single(r => r.Format == FileFormat.WebP);
+        var webp = ExportFormats.For(Registry(backend: true, webPPlugin: true), note).Single(r => r.FormatId == "webp");
 
         Assert.False(webp.IsSupported);
         Assert.Equal(note, webp.UnsupportedNote);
@@ -557,7 +573,7 @@ public sealed class ExportAsViewModelTests
     {
         const string note = "WebP needs libwebp.dll, which did not load: gone.";
 
-        var webp = ExportFormats.For(Registry(backend: true), note).Single(r => r.Format == FileFormat.WebP);
+        var webp = ExportFormats.For(Registry(backend: true), note).Single(r => r.FormatId == "webp");
 
         Assert.False(webp.IsSupported);
         Assert.Equal(note, webp.UnsupportedNote);
@@ -571,10 +587,10 @@ public sealed class ExportAsViewModelTests
         using var vm = Create(port);
 
         Assert.Equal(port.Formats.ToArray(), vm.Formats.ToArray());
-        vm.Format = FileFormat.WebP;
+        vm.Format = "webp";
         Assert.False(vm.IsSelectedFormatSupported);
         Assert.Equal(note, vm.Message);
-        vm.Format = FileFormat.Gif;
+        vm.Format = "gif";
         Assert.True(vm.IsSelectedFormatSupported);
         Assert.Equal("", vm.Message);
     }
@@ -582,10 +598,10 @@ public sealed class ExportAsViewModelTests
     [Fact]
     public void TheExportDialog_OffersNoPluginFormat_AndBuildsNoPaneForOne()
     {
-        Assert.DoesNotContain(ExportFormats.For(Registry(backend: true)), f => f.Format == FileFormat.Plugin);
-        Assert.Throws<ArgumentOutOfRangeException>(() => ExportAsViewModel.CreatePane(FileFormat.Plugin));
+        Assert.DoesNotContain(ExportFormats.For(Registry(backend: true)), f => f.FormatId == "plugin");
+        Assert.Throws<ArgumentOutOfRangeException>(() => ExportAsViewModel.CreatePane("plugin"));
         Assert.Throws<ArgumentException>(() =>
-            ExportAsViewModel.CreatePane(FileFormat.Plugin, new PngOptions(PixelDepthOption.Bpc8, Alpha: true))
+            ExportAsViewModel.CreatePane("plugin", new PngOptions(PixelDepthOption.Bpc8, Alpha: true))
         );
     }
 
@@ -595,7 +611,7 @@ public sealed class ExportAsViewModelTests
         Assert.Equal(new GifOptions(false), new GifOptionsViewModel().ToFormatOptions());
 
         using var vm = Create(new FakeExportPort());
-        vm.Format = FileFormat.Gif;
+        vm.Format = "gif";
         var pane = Assert.IsType<GifOptionsViewModel>(vm.OptionsPane);
         pane.Dither = true;
 
@@ -608,7 +624,7 @@ public sealed class ExportAsViewModelTests
         var port = new FakeExportPort();
         var gate = new TaskCompletionSource();
         using var vm = Create(port, debounceGate: gate);
-        vm.Format = FileFormat.Gif;
+        vm.Format = "gif";
 
         // The Format setter already requested an estimate; holding the debounce gate lets this
         // request supersede it, so exactly one call reaches the engine.

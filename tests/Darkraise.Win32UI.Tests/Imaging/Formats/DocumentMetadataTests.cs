@@ -16,7 +16,7 @@ public sealed class DocumentMetadataTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static EngineRuntime NewEngine(IReadOnlyList<IImageCodecPlugin>? codecs = null) =>
+    private static EngineRuntime NewEngine(global::Darkraise.Imaging.Codecs.CodecRegistry? codecs = null) =>
         global::Darkraise.Imaging.Testing.TestEngines.Create(
             new EngineOptions
             {
@@ -93,7 +93,7 @@ public sealed class DocumentMetadataTests
     [Fact]
     public async Task OpenAsync_OfAWebP_ReportsUpright_BecauseTheFormatCarriesNoOrientationTag()
     {
-        await using var engine = NewEngine([new FixtureCodecPlugin()]);
+        await using var engine = NewEngine(TestEngines.Registry.ToBuilder().Add(new FixtureWebPCodec()).Build());
         var size = new SizeI(16, 16);
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.webp");
         await File.WriteAllBytesAsync(path, FixtureWebP.Encode(SyntheticImage.Gradient(size.Width, size.Height), size), Ct);

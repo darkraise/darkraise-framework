@@ -358,10 +358,41 @@ public class Button : Control, IFrameTickable
     private FocusRing ResolveFocusRing() =>
         Variant switch
         {
-            ButtonVariant.Destructive => FocusRing.ForColorSet(Tokens, Tokens.Destructive),
-            ButtonVariant.Warning => FocusRing.ForColorSet(Tokens, Tokens.Warning),
+            ButtonVariant.Destructive => FocusRing.ForColorSet(Tokens, Tokens.Destructive) with { InnerColor = null },
+            ButtonVariant.Warning => FocusRing.ForColorSet(Tokens, Tokens.Warning) with { InnerColor = null },
+            _ when RingFill is not null => FocusRing.Default(Tokens) with { InnerColor = null },
             _ => FocusRing.Default(Tokens),
         };
+
+    // A Primary, Destructive or Warning fill is its own ring colour, so the flush ring would vanish into it and leave
+    // only the faint halo; these take the on-colour inner ring instead.
+    private ColorSet? RingFill =>
+        CustomColors is not null
+            ? null
+            : Variant switch
+            {
+                ButtonVariant.Primary => Tokens.Primary,
+                ButtonVariant.Destructive => Tokens.Destructive,
+                ButtonVariant.Warning => Tokens.Warning,
+                _ => null,
+            };
+
+    // selection.md: on a Primary (or Destructive or Warning) fill the ring takes the label's on-colour one pixel inside the edge, framed by the fill
+    // on both sides, as the checked CheckBox does; the halo still comes from BoxStyle.FocusRing.
+    protected internal override void OnPaintForeground(IDrawingContext ctx, Layout.Rectangle contentArea)
+    {
+        base.OnPaintForeground(ctx, contentArea);
+        if (!IsFocusVisible || RingFill is not { } fill)
+            return;
+        var r = GroupRadius();
+        var inner = new CornerRadius(
+            Math.Max(0, r.TopLeft - 1),
+            Math.Max(0, r.TopRight - 1),
+            Math.Max(0, r.BottomRight - 1),
+            Math.Max(0, r.BottomLeft - 1)
+        );
+        ctx.DrawRoundedRect(1, 1, Width - 2, Height - 2, inner, fill.Foreground, 1f);
+    }
 
     [ThemeExempt(
         "the zeros square a grouped button's shared inner corners (First/Last round their outer caps only) — "

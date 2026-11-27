@@ -1,8 +1,8 @@
 namespace Darkraise.Tests.Games.DontStarve.Anim.Scml;
 
 using Darkraise.Games.DontStarve.Anim.Scml;
-using Darkraise.Imaging.Formats.Png;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Testing;
 
 internal static class ScmlImportKit
 {
@@ -100,7 +100,7 @@ internal static class ScmlImportKit
         var bgra = (byte[])rgba.Clone();
         for (int i = 0; i < bgra.Length; i += 4)
             (bgra[i], bgra[i + 2]) = (bgra[i + 2], bgra[i]);
-        return PngEncoder.Encode(bgra, new SizeI(width, height), TileFormat.Bgra8);
+        return TestPng.Encode(bgra, new SizeI(width, height), TileFormat.Bgra8);
     }
 }
 

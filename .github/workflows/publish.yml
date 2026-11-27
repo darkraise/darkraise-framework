@@ -34,8 +34,11 @@ env:
 jobs:
   portable:
     uses: ./.github/workflows/portable-tests.yml
+    with:
+      macos: true
     permissions:
       contents: read
+      actions: read
 
   publish:
     needs: portable

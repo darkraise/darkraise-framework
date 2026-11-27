@@ -45,8 +45,14 @@ Variant: **plain** (label only) and **described** (label + description line) —
 | Focus-visible | 1px `BorderFocus` + 3px accent halo at 25% alpha around the **indicator only**, not the label. |
 | Checked / indeterminate | Solid `Primary` fill, no stroke, on-color glyph per Anatomy. |
 | Disabled | Whole row at 45% opacity; stroke drops to `BorderSubtle`; cursor default. |
-| Invalid | Indicator stroke `Destructive`; 12px `Destructive` message with 16px icon below the row; focus halo destructive. |
+| Invalid | Indicator stroke `Destructive`; a checked box strokes 1px `Destructive` outside its fill, past a 1px gap of the surface, so the stroke meets 3:1 against the background rather than the fill; 12px `Destructive` message with 16px icon below the row; focus halo destructive. |
 | Busy | Indicator swaps to a 16px `Spinner`; footprint and label unchanged; input ignored, focus kept. |
+
+Focus ring over a checked indicator: the `Primary` fill is the `BorderFocus` colour, so a flush `BorderFocus` ring
+would vanish into it and leave only the 25% halo. On a checked or indeterminate box the ring takes the glyph's
+on-colour (`Primary.Foreground`) one pixel inside the edge, framed by the fill on both sides, and the halo stays outside
+the indicator; the ring then meets 3:1 against the fill. A selected RadioButton disc and a `Primary` Button fill take the
+same on-colour inner ring.
 
 ### Motion
 State pattern, 150ms: on check the fill cross-fades `transparent → Primary` while the check stroke draws in
@@ -105,7 +111,7 @@ selectable card composes `Card` + this indicator and is specced with Card.
 | Rest | Transparent fill, 1px `Border` stroke; label `Foreground`. |
 | Hover | Stroke `BorderHover`; selected discs `Primary.Hover`. 90ms/140ms. |
 | Pressed | Stroke `BorderHover` + fill `Surface1`; selected `Primary.Pressed`. Instant in, 90ms out. |
-| Focus-visible | 1px `BorderFocus` + 3px accent halo (25% alpha) around the circle only. |
+| Focus-visible | 1px `BorderFocus` + 3px accent halo (25% alpha) around the circle only, never the label. |
 | Selected | Solid `Primary` disc + 6px on-color dot. |
 | Disabled | Row at 45% opacity, stroke `BorderSubtle`, no hover. |
 | Invalid | Handled at group level (see RadioGroup); the atom shows a `Destructive` stroke when its group is invalid. |

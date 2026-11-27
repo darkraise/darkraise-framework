@@ -36,7 +36,7 @@ public sealed class ExportAsViewModel : ObservableObject, IDisposable
     private readonly ExportPresetStore? _presetStore;
     private readonly CancellationTokenSource _lifetime = new();
 
-    private FileFormat _format = FileFormat.Png;
+    private string _format = "png";
     private IExportOptionsPane _optionsPane = new PngOptionsViewModel();
     private ExportResizeMode _resizeMode = ExportResizeMode.None;
     private double _resizeValue = 2048;
@@ -84,7 +84,7 @@ public sealed class ExportAsViewModel : ObservableObject, IDisposable
 
     public ImmutableArray<ExportFormatOption> Formats => _export.Formats;
 
-    public FileFormat Format
+    public string Format
     {
         get => _format;
         set
@@ -99,7 +99,7 @@ public sealed class ExportAsViewModel : ObservableObject, IDisposable
         }
     }
 
-    public ExportFormatOption SelectedOption => Formats.Single(f => f.Format == Format);
+    public ExportFormatOption SelectedOption => Formats.Single(f => f.FormatId == Format);
 
     public bool IsSelectedFormatSupported => SelectedOption.IsSupported;
 
@@ -183,7 +183,7 @@ public sealed class ExportAsViewModel : ObservableObject, IDisposable
         // Bypass the Format setter: it rebuilds OptionsPane from CreatePane(format)'s defaults, which
         // would immediately overwrite the preset's own option values below.
         _format = settings.Format;
-        OptionsPane = CreatePane(settings.Format, settings.Options);
+        OptionsPane = CreatePane(_format, settings.Options);
         ApplyResize(settings.Resize);
         Metadata = settings.Metadata;
         ColorMode = settings.ColorMode;
@@ -282,14 +282,14 @@ public sealed class ExportAsViewModel : ObservableObject, IDisposable
             _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, null),
         };
 
-    internal static IExportOptionsPane CreatePane(FileFormat format) =>
+    internal static IExportOptionsPane CreatePane(string format) =>
         format switch
         {
-            FileFormat.Jpeg => new JpegOptionsViewModel(),
-            FileFormat.Png => new PngOptionsViewModel(),
-            FileFormat.Tiff => new TiffOptionsViewModel(),
-            FileFormat.WebP => new WebPOptionsViewModel(),
-            FileFormat.Gif => new GifOptionsViewModel(),
+            "jpeg" => new JpegOptionsViewModel(),
+            "png" => new PngOptionsViewModel(),
+            "tiff" => new TiffOptionsViewModel(),
+            "webp" => new WebPOptionsViewModel(),
+            "gif" => new GifOptionsViewModel(),
             _ => throw new ArgumentOutOfRangeException(nameof(format), format, null),
         };
 
@@ -297,14 +297,14 @@ public sealed class ExportAsViewModel : ObservableObject, IDisposable
     // mismatch here (e.g. a Png format paired with JpegOptions) means the preset is corrupt, not a case
     // to degrade silently — the exact shape ExportPresetStore.Load's own doc comment already rules out
     // for the file as a whole applies just as much to one record inside it.
-    internal static IExportOptionsPane CreatePane(FileFormat format, FormatOptions options) =>
+    internal static IExportOptionsPane CreatePane(string format, FormatOptions options) =>
         (format, options) switch
         {
-            (FileFormat.Jpeg, JpegOptions o) => new JpegOptionsViewModel { Quality = o.Quality, Subsampling = o.Subsampling },
-            (FileFormat.Png, PngOptions o) => new PngOptionsViewModel { Depth = o.Depth, Alpha = o.Alpha },
-            (FileFormat.Tiff, TiffOptions o) => new TiffOptionsViewModel { Compression = o.Compression, Depth = o.Depth },
-            (FileFormat.WebP, WebPOptions o) => new WebPOptionsViewModel { Lossless = o.Lossless, Quality = o.Quality },
-            (FileFormat.Gif, GifOptions o) => new GifOptionsViewModel { Dither = o.Dither },
+            ("jpeg", JpegOptions o) => new JpegOptionsViewModel { Quality = o.Quality, Subsampling = o.Subsampling },
+            ("png", PngOptions o) => new PngOptionsViewModel { Depth = o.Depth, Alpha = o.Alpha },
+            ("tiff", TiffOptions o) => new TiffOptionsViewModel { Compression = o.Compression, Depth = o.Depth },
+            ("webp", WebPOptions o) => new WebPOptionsViewModel { Lossless = o.Lossless, Quality = o.Quality },
+            ("gif", GifOptions o) => new GifOptionsViewModel { Dither = o.Dither },
             _ => throw new ArgumentException(
                 $"Format {format} does not match options type {options.GetType().Name}.",
                 nameof(options)

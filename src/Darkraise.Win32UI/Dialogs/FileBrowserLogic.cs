@@ -272,26 +272,15 @@ internal static class FileBrowserLogic
     /// nav match (<see cref="SelectedNavIndex"/>) is usually just a drive — misleadingly highlighting
     /// "This PC \ C:" while a deep, unrelated folder is actually listed. Picking a path that is
     /// itself one of the nav shortcuts keeps the highlight honest. Prefers "Documents", then any
-    /// other Quick-access shortcut, then any ready drive, so a machine missing Documents (an exotic
-    /// account, a sandboxed profile, ...) still lands on a folder that exists and is listable.
-    /// <paramref name="drives"/> is a factory, not a value, so the (potentially slow — dead network
-    /// shares, empty optical drives) drive probe only runs on the near-empty machine that actually
-    /// needs it; a normal machine with Quick-access folders never pays for it.
+    /// other Quick-access shortcut, so a machine missing Documents (an exotic account, a sandboxed
+    /// profile, ...) still lands on a folder that exists and is listable; null with no shortcut.
     /// </summary>
-    public static string? DefaultFolderModeDirectory(
-        IReadOnlyList<(string Label, string Path)> quickAccess,
-        Func<IReadOnlyList<(string Label, string Path)>> drives
-    )
+    public static string? DefaultFolderModeDirectory(IReadOnlyList<(string Label, string Path)> quickAccess)
     {
         foreach (var (label, path) in quickAccess)
             if (label == "Documents")
                 return path;
-        if (quickAccess.Count > 0)
-            return quickAccess[0].Path;
-        var d = drives();
-        if (d.Count > 0)
-            return d[0].Path;
-        return null;
+        return quickAccess.Count > 0 ? quickAccess[0].Path : null;
     }
 
     /// <summary>

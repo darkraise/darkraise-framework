@@ -104,18 +104,24 @@ public sealed class ChangeDebouncerTests
     [Fact]
     public void A_burst_of_changes_is_reported_once_with_every_kind()
     {
-        using var recorder = new Recorder(TimeSpan.FromMilliseconds(100));
+        var clock = new ManualClock();
+        var reports = new List<RepositoryChangeKind>();
+        using var debouncer = new ChangeDebouncer(TimeSpan.FromMilliseconds(100), reports.Add, time: clock);
 
         for (var i = 0; i < 10; i++)
         {
-            recorder.Debouncer.Add(RepositoryChangeKind.Refs);
-            recorder.Debouncer.Add(RepositoryChangeKind.Head);
-            recorder.Debouncer.Add(RepositoryChangeKind.Index);
-            recorder.Debouncer.Add(RepositoryChangeKind.None);
+            debouncer.Add(RepositoryChangeKind.Refs);
+            debouncer.Add(RepositoryChangeKind.Head);
+            debouncer.Add(RepositoryChangeKind.Index);
+            debouncer.Add(RepositoryChangeKind.None);
         }
+        clock.Advance(TimeSpan.FromMilliseconds(99));
+        Assert.Empty(reports);
+        clock.Advance(TimeSpan.FromMilliseconds(1));
 
-        Assert.Equal(RepositoryChangeKind.Refs | RepositoryChangeKind.Head | RepositoryChangeKind.Index, recorder.Next());
-        recorder.AssertQuiet(TimeSpan.FromMilliseconds(400));
+        Assert.Equal(RepositoryChangeKind.Refs | RepositoryChangeKind.Head | RepositoryChangeKind.Index, Assert.Single(reports));
+        clock.Advance(TimeSpan.FromMilliseconds(400));
+        Assert.Single(reports);
     }
 
     [Fact]
@@ -133,20 +139,19 @@ public sealed class ChangeDebouncerTests
     [Fact]
     public void A_stream_that_never_goes_quiet_is_still_reported()
     {
-        using var recorder = new Recorder(TimeSpan.FromMilliseconds(50));
-        var clock = Stopwatch.StartNew();
+        var clock = new ManualClock();
+        var reports = new List<TimeSpan>();
+        var debounce = TimeSpan.FromMilliseconds(50);
+        using var debouncer = new ChangeDebouncer(debounce, _ => reports.Add(clock.Elapsed), time: clock);
 
         while (clock.Elapsed < TimeSpan.FromMilliseconds(1500))
         {
-            recorder.Debouncer.Add(RepositoryChangeKind.WorkingTree);
-            Thread.Sleep(20);
+            debouncer.Add(RepositoryChangeKind.WorkingTree);
+            clock.Advance(TimeSpan.FromMilliseconds(20));
         }
 
-        Assert.True(recorder.Reports.Count >= 1, "nothing was reported while changes kept arriving");
-        Assert.True(
-            recorder.Reports.First().At < TimeSpan.FromMilliseconds(1200),
-            $"first report at {recorder.Reports.First().At}"
-        );
+        Assert.True(reports.Count >= 1, "nothing was reported while changes kept arriving");
+        Assert.True(reports[0] <= debounce * ChangeDebouncer.MaxDelayFactor, $"first report at {reports[0]}");
     }
 
     [Fact]
@@ -373,5 +378,86 @@ public sealed class ChangeDebouncerTests
 
         Thread.Sleep(100);
         Assert.Empty(recorder.Reports);
+    }
+
+    // Timestamps and timers on a clock the test moves, so a loaded machine's late timer callbacks never decide a result.
+    private sealed class ManualClock : TimeProvider
+    {
+        private readonly object _gate = new();
+        private readonly List<ManualTimer> _timers = [];
+        private long _now;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp()
+        {
+            lock (_gate)
+                return _now;
+        }
+
+        public TimeSpan Elapsed => TimeSpan.FromTicks(GetTimestamp());
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var timer = new ManualTimer(this, callback, state);
+            timer.Change(dueTime, period);
+            return timer;
+        }
+
+        // Fires each timer that falls due on the way, at its own due time, including one a callback re-arms.
+        public void Advance(TimeSpan duration)
+        {
+            long target;
+            lock (_gate)
+                target = _now + duration.Ticks;
+            while (true)
+            {
+                ManualTimer? next;
+                lock (_gate)
+                {
+                    next = _timers.Where(timer => timer.Due <= target).MinBy(timer => timer.Due);
+                    if (next is null)
+                    {
+                        _now = target;
+                        return;
+                    }
+                    _now = Math.Max(_now, next.Due);
+                    _timers.Remove(next);
+                }
+                next.Fire();
+            }
+        }
+
+        private sealed class ManualTimer(ManualClock clock, TimerCallback callback, object? state) : ITimer
+        {
+            public long Due { get; private set; }
+
+            public bool Change(TimeSpan dueTime, TimeSpan period)
+            {
+                lock (clock._gate)
+                {
+                    clock._timers.Remove(this);
+                    if (dueTime == Timeout.InfiniteTimeSpan)
+                        return true;
+                    Due = clock._now + dueTime.Ticks;
+                    clock._timers.Add(this);
+                }
+                return true;
+            }
+
+            public void Fire() => callback(state);
+
+            public void Dispose()
+            {
+                lock (clock._gate)
+                    clock._timers.Remove(this);
+            }
+
+            public ValueTask DisposeAsync()
+            {
+                Dispose();
+                return ValueTask.CompletedTask;
+            }
+        }
     }
 }

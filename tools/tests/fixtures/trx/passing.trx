@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="00000000-0000-0000-0000-000000000001" name="passing" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-11-25T10:00:00.0000000+00:00" queuing="2026-11-25T10:00:00.0000000+00:00" start="2026-11-25T10:00:00.1000000+00:00" finish="2026-11-25T10:00:04.1000000+00:00" />
+  <Results>
+    <UnitTestResult executionId="e1" testId="t1" testName="Passes_fast" duration="00:00:00.5000000" outcome="Passed" />
+    <UnitTestResult executionId="e2" testId="t2" testName="Passes_slow" duration="00:00:02.2500000" outcome="Passed" />
+    <UnitTestResult executionId="e3" testId="t3" testName="Passes_in_a_second" duration="00:00:01.0000000" outcome="Passed" />
+    <UnitTestResult executionId="e4" testId="t4" testName="Is_skipped" duration="00:00:00.0000000" outcome="NotExecuted" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Passes_fast" storage="fixture.dll" id="t1"><Execution id="e1" /><TestMethod codeBase="fixture.dll" className="Darkraise.Fixture.PassingTests" name="Passes_fast" /></UnitTest>
+    <UnitTest name="Passes_slow" storage="fixture.dll" id="t2"><Execution id="e2" /><TestMethod codeBase="fixture.dll" className="Darkraise.Fixture.PassingTests" name="Passes_slow" /></UnitTest>
+    <UnitTest name="Passes_in_a_second" storage="fixture.dll" id="t3"><Execution id="e3" /><TestMethod codeBase="fixture.dll" className="Darkraise.Fixture.PassingTests" name="Passes_in_a_second" /></UnitTest>
+    <UnitTest name="Is_skipped" storage="fixture.dll" id="t4"><Execution id="e4" /><TestMethod codeBase="fixture.dll" className="Darkraise.Fixture.PassingTests" name="Is_skipped" /></UnitTest>
+  </TestDefinitions>
+</TestRun>

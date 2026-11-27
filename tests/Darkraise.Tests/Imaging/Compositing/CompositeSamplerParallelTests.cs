@@ -170,7 +170,7 @@ public sealed class CompositeSamplerParallelTests
         var doc = await NewVaryingDocAsync(e);
         var expected = SerialBaseline(doc.CurrentRevision);
         var svc = new ExportService(
-            Darkraise.Imaging.Testing.TestEngines.Codecs,
+            Darkraise.Imaging.Testing.TestEngines.Registry,
             new ColorEngine(),
             Darkraise.Imaging.Testing.TestEngines.Text
         );
@@ -181,7 +181,7 @@ public sealed class CompositeSamplerParallelTests
                 doc.CurrentRevision,
                 path,
                 new ExportSettings(
-                    FileFormat.Png,
+                    "png",
                     new PngOptions(PixelDepthOption.Bpc8, Alpha: true),
                     Resize: null,
                     MetadataPolicy.Preserve,
@@ -191,8 +191,8 @@ public sealed class CompositeSamplerParallelTests
                 TestContext.Current.CancellationToken
             );
 
-            var sink = new Darkraise.Imaging.Testing.MemoryRasterSink();
-            Darkraise.Imaging.Formats.Png.PngDecoder.Decode(
+            var sink = new Darkraise.Imaging.Testing.MemoryPixelSink();
+            Darkraise.Imaging.Testing.TestPng.Decode(
                 await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken),
                 sink,
                 TestContext.Current.CancellationToken

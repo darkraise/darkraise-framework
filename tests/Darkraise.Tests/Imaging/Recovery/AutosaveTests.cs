@@ -242,8 +242,8 @@ public sealed class AutosaveTests
         Assert.True(File.Exists(previewPath));
         byte[] png = await File.ReadAllBytesAsync(previewPath, Ct);
 
-        var sink = new Darkraise.Imaging.Testing.MemoryRasterSink();
-        Darkraise.Imaging.Formats.Png.PngDecoder.Decode(png, sink, Ct);
+        var sink = new Darkraise.Imaging.Testing.MemoryPixelSink();
+        Darkraise.Imaging.Testing.TestPng.Decode(png, sink, Ct);
         Assert.Equal(300, sink.Size.Width);
         Assert.Equal(200, sink.Size.Height);
     }

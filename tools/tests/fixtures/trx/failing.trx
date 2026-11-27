@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="00000000-0000-0000-0000-000000000002" name="failing" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-11-25T11:00:00.0000000+00:00" queuing="2026-11-25T11:00:00.0000000+00:00" start="2026-11-25T11:00:00.0000000+00:00" finish="2026-11-25T11:00:02.0000000+00:00" />
+  <Results>
+    <UnitTestResult executionId="e1" testId="f1" testName="Passes" duration="00:00:00.1000000" outcome="Passed" />
+    <UnitTestResult executionId="e2" testId="f2" testName="Fails_with_two_lines" duration="00:00:00.2000000" outcome="Failed">
+      <Output><ErrorInfo><Message>Assert.Equal() Failure
+Expected: 1</Message><StackTrace>at Darkraise.Fixture.FailingTests.Fails_with_two_lines()</StackTrace></ErrorInfo></Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="e3" testId="f3" testName="Fails_once" duration="00:00:00.3000000" outcome="Failed">
+      <Output><ErrorInfo><Message>Assert.True() Failure</Message></ErrorInfo></Output>
+    </UnitTestResult>
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Passes" storage="fixture.dll" id="f1"><Execution id="e1" /><TestMethod codeBase="fixture.dll" className="Darkraise.Fixture.FailingTests" name="Passes" /></UnitTest>
+    <UnitTest name="Fails_with_two_lines" storage="fixture.dll" id="f2"><Execution id="e2" /><TestMethod codeBase="fixture.dll" className="Darkraise.Fixture.FailingTests" name="Fails_with_two_lines" /></UnitTest>
+    <UnitTest name="Fails_once" storage="fixture.dll" id="f3"><Execution id="e3" /><TestMethod codeBase="fixture.dll" className="Darkraise.Fixture.FailingTests" name="Fails_once" /></UnitTest>
+  </TestDefinitions>
+</TestRun>

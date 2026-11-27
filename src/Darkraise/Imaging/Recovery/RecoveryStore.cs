@@ -7,6 +7,7 @@ using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Dfp;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Recovery;
 

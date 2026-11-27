@@ -8,6 +8,9 @@ public class FileFormatException : ImagingException
 
 public sealed class MalformedFileException(string message, Exception? inner = null) : FileFormatException(message, inner);
 
+// A declared size, frame count or buffered input passed a configured limit: the input may be well formed.
+public sealed class ImageLimitExceededException(string message) : FileFormatException(message);
+
 public sealed class UnsupportedFormatVersionException(int fileMinReader, int readerSupports)
     : FileFormatException($"File requires reader version {fileMinReader}; this build supports {readerSupports}.")
 {
@@ -24,6 +27,16 @@ public sealed class ReadOnlyDestinationException(string path)
 public sealed class FileInUseException(string path) : FileFormatException($"File is in use by another process: {path}.");
 
 public sealed class CodecUnavailableException(string message) : FileFormatException(message);
+
+/// <summary>A codec threw something other than a file-format, I/O, cancellation or out-of-memory failure.</summary>
+/// <param name="formatId">The id of the codec's format.</param>
+/// <param name="inner">What the codec threw.</param>
+public sealed class CodecFaultException(string formatId, Exception inner)
+    : FileFormatException($"The '{formatId}' codec failed.", inner)
+{
+    /// <summary>The id of the failing codec's format.</summary>
+    public string FormatId { get; } = formatId;
+}
 
 public sealed class RawDecodeException(string message, Exception? inner = null) : FileFormatException(message, inner);
 

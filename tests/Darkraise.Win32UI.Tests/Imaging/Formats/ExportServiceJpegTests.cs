@@ -4,6 +4,7 @@ using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tiles;
@@ -22,12 +23,12 @@ public sealed class ExportServiceJpegTests
     {
         var ct = TestContext.Current.CancellationToken;
         var (_, revision) = SingleLayer16Bit(64);
-        var svc = new ExportService(TestEngines.Codecs, new ColorEngine(), TestEngines.Text);
+        var svc = new ExportService(TestEngines.Registry, new ColorEngine(), TestEngines.Text);
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.jpg");
         try
         {
             var settings = new ExportSettings(
-                FileFormat.Jpeg,
+                "jpeg",
                 new JpegOptions(90, ChromaSubsampling.Y444),
                 Resize: null,
                 MetadataPolicy.StripAll,
@@ -35,7 +36,7 @@ public sealed class ExportServiceJpegTests
             );
             await svc.ExportAsync(revision, path, settings, null, ct);
 
-            var sink = new MemoryRasterSink();
+            var sink = new MemoryPixelSink();
             new WicDecoder(new WicFactory()).DecodeToSink(await File.ReadAllBytesAsync(path, ct), sink, ct, out _);
             Assert.Equal(revision.CanvasSize, sink.Size);
             Assert.Equal(TileFormat.Bgra8, sink.Format); // JPEG is always 8bpc regardless of source depth
