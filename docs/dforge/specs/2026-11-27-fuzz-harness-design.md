@@ -28,6 +28,19 @@ Every clarifying question and approach choice, with the owner's answer (2026-11-
    Answer: **"Dispatch, 1 h proof (Recommended)"**: `ci.yml` dispatch inputs `fuzz=<target>` and `fuzz_minutes`
    (default 60); the job runs alone on the pool, like `bench`, and fails on any finding; R3's 24 CPU-hours are repeated
    dispatches that a committed ledger adds up.
+6. **A17 at the spec review: a real decoder bug found by the proving campaign.** Asked: fix it in this branch, or
+   defer it to M2's PNG epic. Answer: **"Fix it in this branch (Recommended)"**: the repro is committed with the fix,
+   and a second 1-hour dispatch shows the 55 clean minutes.
+7. **What resets a target's R3 hours (Fable round 1, undecided).** Asked: narrow source paths, the whole `Codecs`
+   tree, or let M13 decide. Answer: **"Narrow paths (Recommended)"**: `SourcePaths` name the codec's own directory,
+   the shared files it uses one by one, `Pixels`, `IO` and the fuzz target code (§3.2).
+8. **Approval.** Answer: **"Approve and run unattended"** (2026-11-27).
+
+Early CI: none
+
+Finish: merge
+
+Worktree: worktree
 
 Design choices made without a question, for the critic and Fable to check:
 
@@ -352,7 +365,7 @@ A13. [test, high] After the campaign, with or without a finding, `run.py` writes
 A14. [test, neg, high] A harness error (driver build, instrumentation, a libFuzzer exit with neither a finding nor the time limit reached) or a SIGTERM exits 2 with its own message, writes no finding and no ledger line, and leaves no process of its own process groups running.
 A15. [test, high] `run.py take` appends a report's ledger line to `campaigns.jsonl`, refuses a duplicate `runId`, a cancelled report, a self-test target and a null ledger line, copies findings to `repros/` as `<kind>-<sha256 first 12>` only with `--repros`, and replaces `corpus/` only when the artifact's corpus is under 8 MiB.
 A16. [demo, high] On the pool, each self-test target's dispatch ends with exactly one finding of its kind (`crash`, `hang`, `overcap`, `contract`, and `crash` with an abort status for `self-test-abort`), and the job's final process check finds no `darkraise-fuzz` process left on the host.
-A17. [demo, medium] One `fuzz=png-decode fuzz_minutes=60` dispatch of the branch starts without a finding on any seed, fuzzes for at least 55 minutes on the pool unless it finds something, with `featuresFinal` above `featuresInit`; its report and summary are read back, and `run.py take` commits its ledger line and, when under 8 MiB and new, its minimised corpus. Q: if this campaign finds a real PNG decoder bug, is it fixed in this branch (then a second dispatch shows the 55 minutes), or recorded as a register row with its input committed to a `pending/` directory the theory skips, and fixed by M2's PNG epic?
+A17. [demo, confirmed] One `fuzz=png-decode fuzz_minutes=60` dispatch of the branch starts without a finding on any seed, fuzzes for at least 55 minutes on the pool with `featuresFinal` above `featuresInit`; its report and summary are read back, and `run.py take` commits its ledger line and, when under 8 MiB and new, its minimised corpus. A real decoder bug it finds is fixed in this branch with its repro committed beside the fix, and a further dispatch then shows the 55 clean minutes.
 A18. [test, neg, high] Core `Darkraise` and `Darkraise.Imaging.Testing` gain no package reference; SharpFuzz 2.3.0 is referenced only by `tests/Darkraise.Fuzzing`; `THIRD-PARTY-NOTICES.md` names SharpFuzz and libfuzzer-dotnet, and the vendored driver carries a §5.2 origin header naming its upstream commit.
 A19. [test, high] `register.json` holds a `fuzz.png-decode` asset with every §3.6 field, and `FuzzStoreTests` fails when a registered non-self-test target lacks its directory, `corpus/`, `repros/`, dictionary or asset, names a `SourcePaths` entry that does not exist, or has a corpus over 8 MiB.
 A20. [demo, high] `tests/assets/verification/fuzz/README.md` documents the layout, the verdict kinds, how to add a target (checksum repair included), how to run a campaign and what it costs the pool, `run.py take`, how to triage an `unconfirmed` finding, what a process-fatal repro does to the test run, and the ledger fields with R3's summing rule.
@@ -444,5 +457,4 @@ Fable round 2 (2026-11-27): both Highs closed; applied: one combined peak input 
 and without margin; the chunk-payload term and the 16.1 MiB even-row figure; a 16 MiB `HeapCeiling` for self-test
 targets; `PngCrcRepair`'s stop conditions and no-throw rule (A7); the seed selector bytes 3, 4, 5 (§3.2, A11).
 
-- Undecided, for the spec review: what resets a target's R3 hours (this revision writes Fable's recommended option:
-  narrow `SourcePaths`); A17's question.
+- Fable's two undecided items were settled at the spec review: Decisions 6 and 7.
