@@ -5,4 +5,4 @@
 
 | # | Item | Assigned | Acceptance | State | Note |
 |---|---|---|---|---|---|
-| 1 | R9 Conformance corpora and reference outputs (from the native references) live in Git LFS under tests/assets, with a tolerance table per format. | docs/dforge/plans/2026-11-27-conformance-corpora.md | A1-A20 | planned | - |
+| 1 | R9 Conformance corpora and reference outputs (from the native references) live in Git LFS under tests/assets, with a tolerance table per format. | docs/dforge/plans/2026-11-27-conformance-corpora.md | A1-A20 | doing | - |
