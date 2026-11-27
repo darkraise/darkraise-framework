@@ -41,3 +41,4 @@
 - 2026-11-25 `docs/dforge/plans/2026-11-24-codec-architecture.md` — merged into `master` at 37480951
 - 2026-11-25 `docs/dforge/plans/2026-11-25-ci-on-ghr.md` — merged into `master` at 2e025110
 - 2026-11-27 `docs/dforge/plans/2026-11-25-register-sweep-1.md` — merged into `master` at 69a6e3f9
+- 2026-11-27 `docs/dforge/plans/2026-11-27-conformance-corpora.md` — merged into `master` at 4b040956
