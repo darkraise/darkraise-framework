@@ -4,6 +4,7 @@
 run.py --tools
 run.py --target <id> --minutes <n> --published <dir> --sharpfuzz <exe> [--seeds <dir>]... --out <dir>
        [--summary <file>] [--repo <dir>]
+run.py take <artifact dir> [--repros] [--store <store root>]
 
 Exit codes: 0 no finding; 1 at least one finding; 2 a harness error, a merge failure or a cancellation.
 """
@@ -36,6 +37,7 @@ REPLAY_TIMEOUT = 30
 MERGE_TIMEOUT = 30 * 60
 CAMPAIGN_GRACE = 15 * 60
 STOP_GRACE = 5
+CORPUS_CAP = 8 * 1024 * 1024
 EXCEPTION_LINE = re.compile(r"exception|ERROR: libFuzzer|timeout after", re.IGNORECASE)
 
 Result = collections.namedtuple("Result", "status stdout stderr timed_out")
@@ -544,9 +546,73 @@ def run_steps(args, target, minutes, repo, work, clean, report):
     return 1 if report["findings"] else 0
 
 
+def parse_take(argv):
+    parser = Parser(prog="run.py take")
+    parser.add_argument("artifact")
+    parser.add_argument("--repros", action="store_true")
+    parser.add_argument("--store", default=str(ROOT / STORE))
+    return parser.parse_args(argv)
+
+
+def take(args):
+    artifact = Path(args.artifact)
+    try:
+        with open(artifact / "fuzz-report.json", encoding="utf-8") as handle:
+            report = json.load(handle)
+    except (OSError, ValueError) as error:
+        raise HarnessError(f"cannot read {artifact / 'fuzz-report.json'}: {error}") from error
+    target = report.get("target") or ""
+    if report.get("cancelled"):
+        raise HarnessError("the report is of a cancelled campaign")
+    if target.startswith("self-test-"):
+        raise HarnessError(f"{target} is a self-test target; its campaigns are not kept")
+    ledger = report.get("ledger")
+    if ledger is None:
+        raise HarnessError("the report has no ledger line")
+    store = Path(args.store) / target
+    campaigns = store / "campaigns.jsonl"
+    if not campaigns.is_file():
+        raise HarnessError(f"no store for {target!r}: {campaigns} does not exist")
+    with open(campaigns, encoding="utf-8") as handle:
+        taken = [json.loads(line).get("runId") for line in handle if line.strip()]
+    if ledger["runId"] in taken:
+        raise HarnessError(f"runId {ledger['runId']} is already in {campaigns}")
+    sources = [artifact / finding["file"] for finding in report["findings"]] if args.repros else []
+    for source in sources:
+        if not source.is_file():
+            raise HarnessError(f"the finding {source} is missing from the artifact")
+
+    with open(campaigns, "a", encoding="utf-8") as handle:
+        handle.write(json.dumps(ledger, separators=(",", ":")) + "\n")
+    print(f"run.py: appended {ledger['runId']} to {campaigns}", file=sys.stderr)
+    for finding, source in zip(report["findings"], sources):
+        repro = store / "repros" / f"{finding['kind']}-{sha256_of(source)[:12]}"
+        shutil.copyfile(source, repro)
+        print(f"run.py: copied {finding['file']} to {repro}", file=sys.stderr)
+
+    corpus = artifact / "corpus"
+    if not corpus.is_dir():
+        print("run.py: the artifact has no corpus/; the store's corpus is unchanged", file=sys.stderr)
+        return 0
+    units = [p for p in corpus.iterdir() if p.is_file()]
+    size = sum(p.stat().st_size for p in units)
+    if size > CORPUS_CAP:
+        print(f"run.py: the artifact's corpus/ holds {size} bytes, over the 8 MiB cap; the store's corpus is unchanged",
+              file=sys.stderr)
+        return 0
+    for old in visible_files(store / "corpus"):
+        old.unlink()
+    for unit in units:
+        shutil.copyfile(unit, store / "corpus" / unit.name)
+    print(f"run.py: replaced {store / 'corpus'} with {len(units)} units ({size} bytes)", file=sys.stderr)
+    return 0
+
+
 def main(argv):
     previous = {sig: signal.signal(sig, on_signal) for sig in (signal.SIGTERM, signal.SIGINT)}
     try:
+        if argv[:1] == ["take"]:
+            return take(parse_take(argv[1:]))
         args = parse(argv)
         if args.tools:
             print(" ".join(TOOLS))
