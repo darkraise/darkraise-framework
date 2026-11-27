@@ -252,6 +252,12 @@ public sealed class FuzzOracleTests
         );
         FuzzVerdict cancelled = await Task.Run(() => oracle.Evaluate(polling, input, deadline), token);
         Assert.Equal(FuzzKind.Hang, cancelled.Kind);
+
+        // Returns inside the oracle's grace period, ignoring the token: still past its deadline.
+        FuzzTarget late = Target((_, _) => Thread.Sleep(deadline + TimeSpan.FromMilliseconds(300)));
+        FuzzVerdict overran = await Task.Run(() => oracle.Evaluate(late, input, deadline), token);
+        Assert.Equal(FuzzKind.Hang, overran.Kind);
+        Assert.Null(overran.StackTrace);
     }
 
     [Fact]
