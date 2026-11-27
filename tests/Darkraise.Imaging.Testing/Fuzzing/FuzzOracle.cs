@@ -70,7 +70,8 @@ public sealed class FuzzOracle : IDisposable
         FuzzVerdict Verdict(FuzzKind kind, string? message, Exception? error) =>
             new(kind, message, error?.GetType().FullName, error?.StackTrace, maxRequest, identify, buffer, heap, elapsed);
 
-        if (!finished || run.DeadlineHit)
+        // A run that returns inside the grace period has still missed its deadline.
+        if (!finished || run.DeadlineHit || elapsed > run.Deadline)
         {
             string rows = sink is null ? "none" : string.Join(", ", sink.RowsSeen);
             string identifyState = run.Context?.IdentifyDone == true ? "yes" : "no";
