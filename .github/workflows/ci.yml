@@ -17,6 +17,10 @@ on:
         description: Also run the portable suite on macos-latest.
         type: boolean
         default: false
+      references:
+        description: Generate a format's conformance references on the pool (<format>, or <format>:verify).
+        type: string
+        default: ''
 
 # Summary steps read their own job's queue time from the Actions API; a called workflow cannot widen this token.
 permissions:
@@ -89,6 +93,50 @@ jobs:
           name: test-results
           path: test-results
           if-no-files-found: ignore
+          retention-days: 7
+
+  references:
+    if: github.event_name == 'workflow_dispatch' && inputs.references != ''
+    runs-on: [self-hosted, homelab, darkraise-linux]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+
+      # The value reaches the shell only through the environment, never as interpolated script text.
+      - name: Validate the references value
+        env:
+          REFERENCES: ${{ inputs.references }}
+        run: |
+          [[ "$REFERENCES" =~ ^[a-z0-9-]+(:verify)?$ ]] || { echo "::error::bad references value"; exit 1; }
+
+      - name: Tool check
+        run: tools/ci-tool-check.sh cc=gcc pkg-config=pkg-config pkg:libpng=libpng-dev python3 curl git-lfs
+
+      - name: Persistence probe
+        env:
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          cache="${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"
+          mkdir -p "$cache"
+          marker="$cache/.persistence-marker"
+          if [ -s "$marker" ]; then
+            echo "persistence: marker from run $(cat "$marker") found on $(hostname)"
+          else
+            echo "persistence: no earlier marker on $(hostname)"
+          fi
+          echo "$RUN_ID" > "$marker"
+
+      - name: Probe report
+        run: |
+          mkdir -p probe
+          { echo "host: $(hostname)"; git lfs version; } > probe/probe.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: conformance-probe
+          path: probe/probe.txt
           retention-days: 7
 
   portable:
