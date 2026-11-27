@@ -13,6 +13,8 @@ CONCURRENCY_GROUP = "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.re
 REFERENCES_IF = "github.event_name == 'workflow_dispatch' && inputs.references != ''"
 PORTABLE_SKIP = "github.event_name != 'workflow_dispatch' || inputs.references == ''"
 REFERENCES_PATTERN = "^[a-z0-9-]+(:verify)?$"
+POOL_GATES = "${{ inputs.corpus && 'commit,nightly,milestone' || 'commit' }}"
+LFS_INCLUDE = "$(python3 tools/lfs-include.py ${{ inputs.corpus && '--all' || '--gate commit' }})"
 
 
 def read(name):
@@ -182,6 +184,36 @@ class WorkflowTests(unittest.TestCase):
         return subprocess.run(
             ["bash", "-e", "-c", script], cwd=work, env=env, capture_output=True, text=True, timeout=60
         )
+
+    def test_push_run_fetches_the_commit_gate(self):
+        lines = read("portable-tests.yml")
+        call = "\n".join(top_level_block(lines, "on"))
+        self.assertRegex(call, r"corpus:\s*\n(\s+\w.*\n)*?\s+type: boolean\s*\n\s+default: false")
+        for job in ("linux", "macos"):
+            with self.subTest(job=job):
+                job_steps = steps(jobs(lines)[job])
+                texts = ["\n".join(step) for step in job_steps]
+                checkout = next(text for text in texts if "actions/checkout" in text)
+                self.assertNotRegex(checkout, r"lfs:\s*true")
+                lfs = next(text for text in texts if "git lfs pull" in text)
+                for fragment in (
+                    "tools/ci-tool-check.sh git-lfs",
+                    "git lfs install --local --skip-smudge",
+                    'cache="${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"',
+                    'git config lfs.storage "$cache"',
+                    LFS_INCLUDE,
+                    'echo "lfs: $downloaded objects downloaded into $cache on $(hostname)"',
+                ):
+                    self.assertIn(fragment, lfs)
+                if job == "linux":
+                    names = [re.sub(r"^\s*- (name|uses): ", "", step[0]) for step in job_steps]
+                    lfs_index = texts.index(lfs)
+                    self.assertEqual(names[lfs_index - 1], "Host check")
+                    self.assertEqual(names[lfs_index + 1], "Tool tests")
+                test = next(text for text in texts if text.startswith("      - name: Test\n"))
+                self.assertIn(f"DARKRAISE_CONFORMANCE_GATES: {POOL_GATES}", test)
+                self.assertIn('--filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus"', test)
+                self.assertIn("--minimum-expected-tests 4000", test)
 
     def test_portable_is_skipped_in_a_references_dispatch(self):
         self.assertEqual(job_value(jobs(read("ci.yml"))["portable"], "if"), PORTABLE_SKIP)
