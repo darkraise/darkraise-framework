@@ -1,0 +1,171 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Pixels;
+using Darkraise.IO;
+using EnginePixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
+
+namespace Darkraise.Imaging.Testing;
+
+public abstract record ConformanceVerdict
+{
+    private ConformanceVerdict() { }
+
+    public sealed record Pass : ConformanceVerdict;
+
+    public sealed record Skip(string Reason) : ConformanceVerdict;
+
+    public sealed record Fail(string Message) : ConformanceVerdict;
+}
+
+public static class ConformanceRunner
+{
+    private static ReadOnlySpan<byte> PointerPrefix => "version https://git-lfs.github.com/spec/v1"u8;
+
+    public static ConformanceVerdict Evaluate(
+        CodecRegistry registry,
+        ConformanceCase row,
+        string formatDirectory,
+        ToleranceTable tolerances,
+        AssetGate gate,
+        ConformanceGates gates
+    )
+    {
+        ArgumentNullException.ThrowIfNull(registry);
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(formatDirectory);
+        ArgumentNullException.ThrowIfNull(tolerances);
+        ArgumentNullException.ThrowIfNull(gates);
+
+        if (gates is ConformanceGates.Unknown unknown)
+            return new ConformanceVerdict.Fail($"unknown gate {unknown.Name} in DARKRAISE_CONFORMANCE_GATES");
+        if (gates is ConformanceGates.Only only && !only.Gates.Contains(gate))
+            return new ConformanceVerdict.Skip($"gate {ConformanceGates.GateName(gate)} not selected");
+
+        try
+        {
+            string[] files = row.Reference is null ? [row.Input] : [row.Input, row.Reference];
+            foreach (var file in files)
+                if (IsPointer(Path.Combine(formatDirectory, file)))
+                    return gates is ConformanceGates.Only
+                        ? new ConformanceVerdict.Fail($"LFS object missing: {file}")
+                        : new ConformanceVerdict.Skip($"LFS object not fetched: {file}");
+
+            string? disagreement = Disagreement(registry, row, formatDirectory, tolerances);
+            if (disagreement is null)
+                return row.Pending is null
+                    ? new ConformanceVerdict.Pass()
+                    : new ConformanceVerdict.Fail(
+                        $"{row.Id} now matches the reference: remove its pending mark and close {row.Pending}"
+                    );
+            return row.Pending is null
+                ? new ConformanceVerdict.Fail(disagreement)
+                : new ConformanceVerdict.Skip($"pending {row.Pending}: {disagreement}");
+        }
+        catch (Exception ex)
+        {
+            return new ConformanceVerdict.Fail($"{row.Id}: {ex}");
+        }
+    }
+
+    // Returns null when the engine agrees with the reference. Only the decode call is classified: a typed refusal
+    // is a disagreement to compare against the reference, and every other exception propagates to a Fail.
+    private static string? Disagreement(
+        CodecRegistry registry,
+        ConformanceCase row,
+        string formatDirectory,
+        ToleranceTable tolerances
+    )
+    {
+        bool decodeRow = row.Outcome switch
+        {
+            "decode" => true,
+            "refuse" => false,
+            _ => throw new InvalidDataException($"case {row.Id} has outcome '{row.Outcome}'"),
+        };
+        var tolerance = ToleranceFor(tolerances, row.ToleranceId);
+        PixelBuffer? reference = decodeRow
+            ? PamFile.Read(
+                Path.Combine(
+                    formatDirectory,
+                    row.Reference ?? throw new InvalidDataException($"decode row {row.Id} has no reference")
+                )
+            )
+            : null;
+
+        using var source = ByteSource.FromFile(Path.Combine(formatDirectory, row.Input));
+        EnginePixelBuffer? decoded = null;
+        FileFormatException? refusal = null;
+        try
+        {
+            decoded = registry.DecodeToBuffer(source, target: PixelFormat.Rgba16);
+        }
+        catch (FileFormatException ex) when (ex is not CodecFaultException)
+        {
+            refusal = ex;
+        }
+
+        using (decoded)
+        {
+            if (!decodeRow)
+                return refusal is null ? $"decoded where the reference refused: {row.ReferenceMessage}" : null;
+            if (refusal is not null)
+                return $"refused where the reference decoded: {refusal.GetType().Name}: {refusal.Message}";
+            return Compare(ToTesting(decoded!), reference!.Value, tolerance);
+        }
+    }
+
+    private static ToleranceSpec ToleranceFor(ToleranceTable tolerances, string toleranceId)
+    {
+        int slash = toleranceId.IndexOf('/', StringComparison.Ordinal);
+        if (slash < 0)
+            throw new InvalidDataException($"toleranceId '{toleranceId}' has no '/'");
+        return tolerances.For(toleranceId[..slash], toleranceId[(slash + 1)..], BitDepth.Sixteen);
+    }
+
+    private static bool IsPointer(string path)
+    {
+        using var stream = File.OpenRead(path);
+        var prefix = new byte[PointerPrefix.Length];
+        int read = stream.ReadAtLeast(prefix, prefix.Length, throwOnEndOfStream: false);
+        return read == prefix.Length && prefix.AsSpan().SequenceEqual(PointerPrefix);
+    }
+
+    private static PixelBuffer ToTesting(EnginePixelBuffer decoded)
+    {
+        var buffer = PixelBuffer.Allocate(decoded.Width, decoded.Height, 4, BitDepth.Sixteen);
+        for (int y = 0; y < decoded.Height; y++)
+        {
+            ReadOnlySpan<byte> row = decoded.GetRow(0, y);
+            for (int i = 0; i < decoded.Width * 4; i++)
+                buffer.SetSample(i / 4, y, i % 4, MemoryMarshal.Read<ushort>(row[(i * 2)..]));
+        }
+        return buffer;
+    }
+
+    private static string? Compare(PixelBuffer actual, PixelBuffer reference, ToleranceSpec tolerance)
+    {
+        if (actual.Width != reference.Width || actual.Height != reference.Height)
+            return string.Create(
+                CultureInfo.InvariantCulture,
+                $"size {actual.Width}x{actual.Height} differs from the reference's {reference.Width}x{reference.Height}"
+            );
+        var result = ImageCompare.Diff(actual, reference, tolerance);
+        if (result.Pass)
+            return null;
+        for (int y = 0; y < actual.Height; y++)
+        for (int x = 0; x < actual.Width; x++)
+        for (int c = 0; c < 4; c++)
+        {
+            int a = actual.SampleAt(x, y, c),
+                e = reference.SampleAt(x, y, c);
+            if (a != e)
+                return string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"sample differs at ({x}, {y}) channel {c}: {a} vs {e}; max delta {result.MaxDelta}, mean delta {result.MeanDelta}"
+                );
+        }
+        throw new UnreachableException("ImageCompare failed two identical images.");
+    }
+}
