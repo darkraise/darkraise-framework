@@ -43,3 +43,4 @@
 - 2026-11-27 `docs/dforge/plans/2026-11-25-register-sweep-1.md` — merged into `master` at 69a6e3f9
 - 2026-11-27 `docs/dforge/plans/2026-11-27-conformance-corpora.md` — merged into `master` at 4b040956
 - 2026-11-27 `docs/dforge/plans/2026-11-27-portable-benchmark-harness.md` — merged into `master` at e78adece
+- 2026-11-28 `docs/dforge/plans/2026-11-27-fuzz-harness.md` — merged into `master` at f81cf775
