@@ -101,9 +101,16 @@ public sealed class ManyCardsRenderCostAcceptanceTests : IDisposable
                 scheduler.Step(100f);
                 Assert.False(toast.LeavingForTest);
 
-                // At most 3000 ms remained when the hover began (settle step counted as 0 ms of dwell and 2 x 500 ms
-                // elapsed gives >= 1000 ms elapsed); 8 * 500 ms covers the remainder plus the deck's leave grace.
-                for (int i = 0; i < 8; i++)
+                // The settle step ends the enter tween inside its own tick, so all 1000 ms of it count as dwell:
+                // 2000 ms had elapsed and 2000 ms remained when the hover began. The clock resumes only once the
+                // deck's 300 ms leave grace lapses; toast and deck tick in either order within a frame, so the
+                // resuming frame may add a whole 500 ms. 100 + 3 * 500 ms gives at most 1500 ms of resumed dwell.
+                for (int i = 0; i < 3; i++)
+                    scheduler.Step(500f);
+                Assert.False(toast.LeavingForTest);
+
+                // 100 + 8 * 500 ms covers the grace plus the remaining 2000 ms under either tick order.
+                for (int i = 0; i < 5; i++)
                     scheduler.Step(500f);
 
                 Assert.True(toast.LeavingForTest);
