@@ -101,6 +101,7 @@ public sealed class ConformanceManifestTests : IDisposable
                 b["pending"] = "docs/dforge/registers/r.txt#1";
                 break;
             case "pending-row-not-a-number":
+                Write(Path.Combine(Repository, "docs", "dforge", "registers", "r.md"), "| 1 | row |\n| x | row |\n");
                 b["pending"] = $"{Register}#x";
                 break;
             case "unparseable":
