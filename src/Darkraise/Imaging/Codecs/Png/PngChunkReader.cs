@@ -51,6 +51,10 @@ internal static class PngChunkReader
     private const int CrcSliceBytes = 64 * 1024;
     private const int CancelEverySlices = 16;
     private const int InflateScratchBytes = 81_920;
+
+    // FDICT in a zlib stream's header asks for a preset dictionary. PNG forbids one, and zlib reports it as an error
+    // ZLibStream throws as neither InvalidDataException nor end of data, so every stream is checked before inflating.
+    private const byte PresetDictionaryFlag = 0x20;
     private const string IdatCrcMessage = "The PNG IDAT chunk fails its CRC check.";
 
     private const uint Ihdr = 0x49484452;
@@ -241,6 +245,21 @@ internal static class PngChunkReader
 
     // CRC-checks every IDAT segment Read recorded, in file order. The slice count runs across segments, so a file
     // of many small IDATs is as cancellable as one large one.
+    public static bool ImageDataSetsPresetDictionary(IByteSource source, PngFile png)
+    {
+        Span<byte> header = stackalloc byte[2];
+        int have = 0;
+        foreach (var (offset, length) in png.ImageData)
+        {
+            int take = Math.Min(length, header.Length - have);
+            if (take > 0)
+                have += source.ReadAt(offset, header.Slice(have, take));
+            if (have == header.Length)
+                return (header[1] & PresetDictionaryFlag) != 0;
+        }
+        return false;
+    }
+
     public static void VerifyImageData(IByteSource source, PngFile png, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -382,6 +401,8 @@ internal static class PngChunkReader
 
     private static byte[]? Inflate(byte[] array, int offset, int count)
     {
+        if (count >= 2 && (array[offset + 1] & PresetDictionaryFlag) != 0)
+            return null;
         byte[] scratch = CodecBuffers.Rent(InflateScratchBytes);
         byte[]? output = null;
         try
