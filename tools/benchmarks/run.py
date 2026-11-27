@@ -4,6 +4,9 @@ import argparse
 import datetime
 import json
 import os
+import platform
+import socket
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -153,6 +156,206 @@ def build_natives(table, rows, build_dir):
     return built
 
 
+def proc_field(path, key):
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                name, _, value = line.partition(":")
+                if name.strip() == key:
+                    return value.strip()
+    except OSError:
+        pass
+    return None
+
+
+def os_name():
+    try:
+        with open("/etc/os-release", encoding="utf-8") as f:
+            for line in f:
+                if line.startswith("PRETTY_NAME="):
+                    return line.split("=", 1)[1].strip().strip('"')
+    except OSError:
+        pass
+    return None
+
+
+def virtualization():
+    try:
+        proc = subprocess.run(["systemd-detect-virt"], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return "unknown"
+    return proc.stdout.strip() or "unknown"
+
+
+def loadavg():
+    with open("/proc/loadavg", encoding="utf-8") as f:
+        return " ".join(f.read().split()[:3])
+
+
+def first_line(command):
+    try:
+        proc = subprocess.run(command, capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    lines = proc.stdout.splitlines()
+    return lines[0] if lines else None
+
+
+def host_block(cpu):
+    mem = proc_field("/proc/meminfo", "MemTotal")
+    return {
+        "hostname": socket.gethostname(),
+        "cpu": proc_field("/proc/cpuinfo", "model name"),
+        "logicalCpus": os.cpu_count(),
+        "memTotalKb": int(mem.split()[0]) if mem else None,
+        "kernel": platform.release(),
+        "os": os_name(),
+        "virtualization": virtualization(),
+        "pinnedCpu": cpu,
+        "loadavgBefore": loadavg(),
+        "loadavgAfter": None,
+    }
+
+
+def as_text(value):
+    if isinstance(value, bytes):
+        return value.decode("utf-8", "replace")
+    return value or ""
+
+
+def is_positive(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0
+
+
+def side_command(row, side, natives, args):
+    spec = row["spec"]
+    options = json.dumps(spec["options"], separators=(",", ":"))
+    common = ["--warmup", str(args.warmup), "--passes", str(args.passes), "--options", options, *row["inputs"]]
+    if side == "managed":
+        return [args.managed, "run", spec["id"], *common]
+    return [natives[spec["native"]], spec["operation"], *common]
+
+
+def run_side(row, side, natives, cpu, args):
+    """One process of one side pinned to cpu: (result, None), or (None, (message, stderr lines)) when it failed."""
+    command = ["taskset", "-c", str(cpu), *side_command(row, side, natives, args)]
+    try:
+        proc = subprocess.run(command, capture_output=True, text=True, timeout=args.timeout)
+    except subprocess.TimeoutExpired as e:
+        # TimeoutExpired can carry bytes even under text=True.
+        return None, (f"{side} process timed out after {args.timeout:g} s", tail(as_text(e.stderr)))
+    except OSError as e:
+        return None, (f"{side} process could not start: {e}", [])
+    lines = tail(proc.stderr)
+    if proc.returncode != 0:
+        return None, (f"{side} process exited {proc.returncode}", lines)
+    try:
+        result = json.loads(proc.stdout.strip())
+    except ValueError:
+        result = None
+    if not isinstance(result, dict):
+        return None, (f"{side} printed no single JSON object", lines)
+    passes = result.get("passesMs")
+    if not isinstance(passes, list) or len(passes) != args.passes or not all(is_positive(v) for v in passes):
+        return None, (f"{side} returned an invalid passesMs: expected {args.passes} positive values", lines)
+    if row["spec"]["operation"] == "encode":
+        sizes = result.get("bytesOut")
+        count = len(row["inputs"])
+        if not isinstance(sizes, list) or len(sizes) != count or not all(is_positive(v) for v in sizes):
+            return None, (f"{side} returned an invalid bytesOut: expected {count} positive sizes", lines)
+    if side == "managed" and result.get("aot") is not True:
+        return None, ("not a NativeAOT build", lines)
+    return result, None
+
+
+def checksum_problem(results, side, checksum):
+    """The error for a result whose checksum differs from the row's first result, or None."""
+    if checksum == (results["managed"] or results["native"])[0]["checksum"]:
+        return None
+    own = results[side][0]["checksum"]
+    if checksum != own:
+        return f"{side} checksums differ between rounds: {own}, {checksum}"
+    return f"checksum differs: managed {results['managed'][0]['checksum']}, native {results['native'][0]['checksum']}"
+
+
+def measure(row, natives, cpu, args, toolchain):
+    """Runs the row's rounds, odd rounds managed first; stops at the row's first failure."""
+    results = row["results"]
+    key = row["spec"]["native"]
+    for number in range(1, args.rounds + 1):
+        for side in ("managed", "native") if number % 2 == 1 else ("native", "managed"):
+            result, failure = run_side(row, side, natives, cpu, args)
+            if failure is not None:
+                fail_row(row, side, *failure)
+                return
+            results[side].append(result)
+            if side == "managed" and toolchain["runtime"] is None:
+                toolchain["runtime"] = result.get("runtime")
+                toolchain["aot"] = result.get("aot")
+                toolchain["simd"] = result.get("simd")
+            if side == "native" and key not in toolchain["natives"]:
+                toolchain["natives"][key] = {"library": result.get("library"), "zlib": result.get("zlib")}
+            problem = checksum_problem(results, side, result["checksum"])
+            if problem is not None:
+                fail_row(row, "checksum", problem)
+                return
+
+
+def check_encodes(rows):
+    """An encode row must reproduce the pixels its corpus's decode row checksummed."""
+    decoded = {}
+    for row in rows:
+        if row["spec"]["operation"] == "decode" and row["error"] is None:
+            decoded[row["spec"]["corpus"]] = row["results"]["managed"][0]["checksum"]
+    for row in rows:
+        spec = row["spec"]
+        if spec["operation"] != "encode" or row["error"] is not None or spec["corpus"] not in decoded:
+            continue
+        checksum = row["results"]["managed"][0]["checksum"]
+        if checksum != decoded[spec["corpus"]]:
+            fail_row(row, "checksum", f"encode checksum {checksum} differs from the decode checksum {decoded[spec['corpus']]}")
+
+
+def report_row(row):
+    spec = row["spec"]
+    results = row["results"]
+    passes = {side: [r["passesMs"] for r in results[side]] for side in ("managed", "native")}
+    encode = spec["operation"] == "encode"
+    bytes_out = None
+    if encode and results["managed"] and results["native"]:
+        bytes_out = {side: results[side][-1]["bytesOut"] for side in ("managed", "native")}
+    first = (results["managed"] or results["native"] or [None])[0]
+    out = {
+        "id": spec["id"],
+        "compare": spec["compare"],
+        "managedMs": None,
+        "nativeMs": None,
+        "ratio": None,
+        "spread": None,
+        "bar": spec["bar"],
+        "gated": spec["gated"],
+        "overBar": None,
+        "sizeRatio": None,
+        "nativeSettings": results["native"][0].get("settings") if results["native"] else None,
+        "bytesOut": bytes_out,
+        "checksum": first["checksum"] if first else None,
+        "passesMs": passes,
+        "error": row["error"],
+    }
+    if row["error"] is None:
+        managed = float(statistics.median([v for p in passes["managed"] for v in p]))
+        native = float(statistics.median([v for p in passes["native"] for v in p]))
+        rounds = [statistics.median(m) / statistics.median(n) for m, n in zip(passes["managed"], passes["native"])]
+        out["managedMs"] = managed
+        out["nativeMs"] = native
+        out["ratio"] = managed / native
+        out["spread"] = [min(rounds), max(rounds)]
+        out["overBar"] = out["ratio"] > spec["bar"]
+        if encode:
+            out["sizeRatio"] = sum(bytes_out["managed"]) / sum(bytes_out["native"])
+    return out
+
+
 def write_report(path, report):
     with open(path, "w", encoding="utf-8") as f:
         json.dump(report, f, indent=2)
@@ -165,6 +368,9 @@ def run(args):
         "commit": commit(),
         "runId": os.environ.get("GITHUB_RUN_ID") or "local",
         "startedUtc": utc_now(),
+        "host": None,
+        "toolchain": None,
+        "protocol": {"rounds": args.rounds, "passes": args.passes, "warmup": args.warmup},
         "errors": [],
         "rows": [],
     }
@@ -204,7 +410,7 @@ def run(args):
     for spec in table["rows"]:
         if spec["id"] not in selected:
             continue
-        row = {"id": spec["id"], "compare": spec["compare"], "error": None, "spec": spec}
+        row = {"id": spec["id"], "error": None, "spec": spec, "results": {"managed": [], "native": []}}
         rows.append(row)
         if spec["compare"] not in COMPARE_MODES:
             fail_row(row, "table", f"compare mode {spec['compare']} is not implemented")
@@ -216,9 +422,17 @@ def run(args):
         row["inputs"] = inputs
 
     with tempfile.TemporaryDirectory() as build_dir:
-        build_natives(table, rows, build_dir)
-
-    report["rows"] = [{"id": row["id"], "compare": row["compare"], "error": row["error"]} for row in rows]
+        natives = build_natives(table, rows, build_dir)
+        cpu = max(os.sched_getaffinity(0))
+        report["host"] = host_block(cpu)
+        toolchain = {"cc": first_line(["cc", "--version"]), "runtime": None, "aot": None, "simd": None, "natives": {}}
+        report["toolchain"] = toolchain
+        for row in rows:
+            if row["error"] is None:
+                measure(row, natives, cpu, args, toolchain)
+    check_encodes(rows)
+    report["host"]["loadavgAfter"] = loadavg()
+    report["rows"] = [report_row(row) for row in rows]
     return finish(args, report)
 
 
@@ -228,7 +442,9 @@ def finish(args, report):
         for error in report["errors"]:
             print(f"::error::{error}")
     write_report(args.out, report)
-    failed = bool(report["errors"]) or any(row["error"] is not None for row in report["rows"])
+    failed = bool(report["errors"]) or any(
+        row["error"] is not None or (row["gated"] and row["overBar"]) for row in report["rows"]
+    )
     return 1 if failed else 0
 
 
