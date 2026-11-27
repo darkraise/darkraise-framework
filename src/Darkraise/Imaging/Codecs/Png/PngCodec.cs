@@ -88,6 +88,8 @@ public sealed class PngCodec : IImageCodec
         if (compressedBytes < rawBytes / MaxDeflateRatio)
             throw new MalformedFileException("The PNG image data is too small for its declared size.");
         PngChunkReader.VerifyImageData(source, png, cancellationToken);
+        if (PngChunkReader.ImageDataSetsPresetDictionary(source, png))
+            throw new MalformedFileException("The PNG image data asks for a preset zlib dictionary, which PNG does not allow.");
 
         var rows = new PngNativeRows(header, png.Palette, png.Transparency);
         PixelFormat format = ChooseFormat(rows.Format, sink);
