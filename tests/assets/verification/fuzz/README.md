@@ -105,7 +105,9 @@ python3 tools/fuzz/run.py take /tmp/fuzz-<target> [--repros]
 ```
 
 `take` appends the report's ledger line to `fuzz/<target>/campaigns.jsonl`. It refuses a cancelled report, a
-self-test target, a report without a ledger line, and a `runId` already in the file. With `--repros` it copies each
+self-test target, a report without a ledger line, and a `runId` already in the file. It also refuses, before writing
+anything, a report whose target is not a target id, a finding whose kind is not a verdict kind or whose file is not in
+the artifact's `findings/`, and a `corpus/` entry that is a symlink or not a plain file. With `--repros` it copies each
 finding to `repros/<kind>-<sha256 first 12>`. It replaces `corpus/` with the artifact's minimised `corpus/` when
 that is at most 8 MiB, and otherwise says so and leaves the store's corpus unchanged. Commit the result. A repro
 belongs in the same commit as the decoder fix it proves.
