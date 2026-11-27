@@ -49,3 +49,16 @@ To separate drift from a regression, one session ran the framework with only `La
 | with Task 6 (`8f1725d89`) | 62985, 56166, 56761, 55913, 74535 | 56761 |
 
 Task 6 moves the dark median by -2452 ms (-4%), inside the run-to-run noise: Task 6 neither regresses nor meaningfully improves the lag. Both arms kept Tasks 2-3, so the rise against the Before table is consistent with drift between sessions but not isolated from Tasks 2-3; separating them needs the base framework `d6266b75e` run in the same session. The launch lag is still layout-bound and about 55-60 s on this machine; parts A and C do not address what drives it. The control's rows are in `runs.tsv` under the label `control`.
+
+## Root cause and fix (cb127d188)
+
+A probe that logged each outermost window relayout with its caller showed 634 of 650 relayouts in the lag window (41.1 s of 41.7 s, one dark run) came from a single theme change: `Window.PropagateThemeChange` calls `OnThemeChanged` on every control, and each `StackPanel` (`RebuildLayout`) and `Card` then ran `RequestHostLayout`, which relaid out the whole ~1,460-control window synchronously, about 45 ms each. The theme change comes from `App.OnStarted` re-applying the seeded theme on a first run; the script deletes `theme.json` before every run, so every measured run paid it. Tasks 2-3 play no part, so the base `d6266b75e` control was not run.
+
+The fix coalesces host-layout requests during theme propagation into one layout per host (`Control.BatchHostLayouts`). Measured with this script on the fixed build (rows not added to `runs.tsv`):
+
+| Theme | Runs (ms) | Median (ms) |
+|---|---|---|
+| dark | 1552, 1502, 1609, 1386, 1456 | 1502 |
+| light | 1494, 1433, 1472, 1497, 1565 | 1494 |
+
+One window relayout of this tree still costs 45-140 ms; that is register row 8.
