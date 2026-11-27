@@ -29,6 +29,14 @@ on:
         description: Run the portable benchmark harness alone on the pool.
         type: boolean
         default: false
+      fuzz:
+        description: Run a fuzz campaign of this target alone on the pool.
+        type: string
+        default: ''
+      fuzz_minutes:
+        description: Fuzz campaign length in minutes (1-300).
+        type: number
+        default: 60
 
 # Summary steps read their own job's queue time from the Actions API; a called workflow cannot widen this token.
 permissions:
@@ -36,9 +44,10 @@ permissions:
   actions: read
 
 # The event name keeps a push from cancelling a dispatched run of the same ref, and the dispatch inputs keep a
-# generator dispatch and a corpus dispatch of one branch from cancelling each other.
+# generator dispatch and a corpus dispatch of one branch from cancelling each other. A fuzz dispatch adds its run id,
+# so a second campaign never cancels a running one.
 concurrency:
-  group: "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}"
+  group: "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}-${{ inputs.fuzz }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
   cancel-in-progress: true
 
 jobs:
@@ -200,7 +209,7 @@ jobs:
     steps:
       # Timings taken while other jobs share the host are not comparable, so the bench dispatch runs nothing else.
       - name: Refuse combined inputs
-        if: ${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' }}
+        if: ${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.fuzz != '' }}
         run: |
           echo "::error::bench runs alone: unset windows, macos, corpus and references"
           exit 1
@@ -252,8 +261,53 @@ jobs:
         if: always()
         run: dotnet build-server shutdown || true
 
+  fuzz:
+    if: github.event_name == 'workflow_dispatch' && inputs.fuzz != ''
+    runs-on: [self-hosted, homelab, darkraise-linux]
+    timeout-minutes: 360
+    # The values reach the shell only through the environment, never as interpolated script text.
+    env:
+      FUZZ: ${{ inputs.fuzz }}
+      FUZZ_MINUTES: ${{ inputs.fuzz_minutes }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+
+      - name: Host check
+        run: tools/ci-host-check.sh --min-free-gb 10
+
+      - name: Tool check
+        run: tools/ci-tool-check.sh clang python3
+
+      - name: Link check
+        run: |
+          major=$(clang -dumpversion | cut -d. -f1)
+          echo 'int LLVMFuzzerTestOneInput(const unsigned char *data, unsigned long size) { return 0; }' > "$RUNNER_TEMP/link-check.c"
+          if ! clang -fsanitize=fuzzer "$RUNNER_TEMP/link-check.c" -o "$RUNNER_TEMP/link-check"; then
+            echo "::error::clang $major cannot link -fsanitize=fuzzer on $(hostname): install libclang-rt-$major-dev (libfuzzer-$major-dev before Ubuntu 23.04)"
+            exit 1
+          fi
+          echo "clang $major links -fsanitize=fuzzer on $(hostname)"
+
+      - uses: ./.github/actions/setup-dotnet
+
+      - name: SharpFuzz
+        run: dotnet tool install SharpFuzz.CommandLine --version 2.3.0 --tool-path "$RUNNER_TEMP/tools"
+
+      - name: Publish
+        run: dotnet publish tests/Darkraise.Fuzzing/Darkraise.Fuzzing.csproj -c Release -r linux-x64 --self-contained -o "$RUNNER_TEMP/fuzz"
+
+      - name: Spike
+        if: inputs.fuzz == 'spike'
+        run: tools/fuzz/spike.sh "$RUNNER_TEMP/fuzz" "$RUNNER_TEMP/tools/sharpfuzz"
+
+      - name: Shut down the build server
+        if: always()
+        run: dotnet build-server shutdown || true
+
   portable:
-    if: github.event_name != 'workflow_dispatch' || (inputs.references == '' && !inputs.bench)
+    if: github.event_name != 'workflow_dispatch' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '')
     uses: ./.github/workflows/portable-tests.yml
     with:
       macos: ${{ github.event_name == 'workflow_dispatch' && inputs.macos }}

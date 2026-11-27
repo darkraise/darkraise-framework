@@ -11,11 +11,17 @@ WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
 HOSTED = ("ubuntu-latest", "windows-latest", "macos-latest")
 CONCURRENCY_GROUP = (
     "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}"
+    "-${{ inputs.fuzz }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
 )
 REFERENCES_IF = "github.event_name == 'workflow_dispatch' && inputs.references != ''"
-PORTABLE_SKIP = "github.event_name != 'workflow_dispatch' || (inputs.references == '' && !inputs.bench)"
+PORTABLE_SKIP = (
+    "github.event_name != 'workflow_dispatch' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '')"
+)
 BENCH_IF = "github.event_name == 'workflow_dispatch' && inputs.bench"
-BENCH_REFUSAL_IF = "${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' }}"
+BENCH_REFUSAL_IF = (
+    "${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.fuzz != '' }}"
+)
+FUZZ_IF = "github.event_name == 'workflow_dispatch' && inputs.fuzz != ''"
 REFERENCES_PATTERN = "^[a-z0-9-]+(:verify)?$"
 POOL_GATES = "${{ inputs.corpus && 'commit,nightly,milestone' || 'commit' }}"
 CORPUS_WIRING = "${{ github.event_name == 'workflow_dispatch' && inputs.corpus && inputs.references == '' }}"
@@ -244,6 +250,9 @@ class WorkflowTests(unittest.TestCase):
 
     def test_portable_is_skipped_in_a_references_dispatch(self):
         self.assertEqual(job_value(jobs(read("ci.yml"))["portable"], "if"), PORTABLE_SKIP)
+
+    def test_fuzz_job_runs_only_from_a_fuzz_dispatch(self):
+        self.assertEqual(job_value(jobs(read("ci.yml"))["fuzz"], "if"), FUZZ_IF)
 
     def test_bench_job_runs_alone_on_the_pool(self):
         body = jobs(read("ci.yml"))["bench"]
