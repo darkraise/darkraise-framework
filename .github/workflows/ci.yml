@@ -38,7 +38,7 @@ permissions:
 # The event name keeps a push from cancelling a dispatched run of the same ref, and the dispatch inputs keep a
 # generator dispatch and a corpus dispatch of one branch from cancelling each other.
 concurrency:
-  group: "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}"
+  group: "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}"
   cancel-in-progress: true
 
 jobs:
@@ -198,6 +198,13 @@ jobs:
     runs-on: [self-hosted, homelab, darkraise-linux]
     timeout-minutes: 45
     steps:
+      # Timings taken while other jobs share the host are not comparable, so the bench dispatch runs nothing else.
+      - name: Refuse combined inputs
+        if: ${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' }}
+        run: |
+          echo "::error::bench runs alone: unset windows, macos, corpus and references"
+          exit 1
+
       - uses: actions/checkout@v4
         with:
           lfs: false
@@ -206,39 +213,47 @@ jobs:
         run: tools/ci-host-check.sh --min-free-gb 10
 
       - name: Tool check
-        run: tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev cc=gcc pkg-config=pkg-config pkg:libpng=libpng-dev
+        run: |
+          # The tool list is one line of space-separated specs, split into arguments on purpose.
+          tools/ci-tool-check.sh $(python3 tools/benchmarks/run.py --tools)
+
+      - name: LFS objects
+        run: |
+          tools/ci-tool-check.sh git-lfs
+          git lfs install --local --skip-smudge
+          cache="${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"
+          mkdir -p "$cache"
+          git config lfs.storage "$cache"
+          before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          include="$(python3 tools/lfs-include.py --asset benchmark.png)"
+          if [ -n "$include" ]; then git lfs pull --include "$include"; fi
+          after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          downloaded=$((after - before))
+          echo "lfs: $downloaded objects downloaded into $cache on $(hostname)"
 
       - uses: ./.github/actions/setup-dotnet
 
       - name: Publish
         run: dotnet publish tests/Darkraise.Benchmarks/Darkraise.Benchmarks.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/bench"
 
-      - name: Smoke
+      - name: Benchmark
         run: |
-          set -euo pipefail
-          cc -O2 -Wall -Wextra -o "$RUNNER_TEMP/png_bench" tools/benchmarks/png_bench.c $(pkg-config --cflags --libs libpng zlib)
-          f=tests/assets/verification/golden/blend-modes/inputs/backdrop.png
-          for op in decode encode; do
-            "$RUNNER_TEMP/bench/darkraise-bench" run "png.$op" --warmup 0 --passes 2 --options '{}' "$f" | tee "$RUNNER_TEMP/m-$op.json"
-            "$RUNNER_TEMP/png_bench" "$op" --warmup 0 --passes 2 --options '{}' "$f" | tee "$RUNNER_TEMP/n-$op.json"
-          done
-          python3 - "$RUNNER_TEMP" <<'EOF'
-          import json, sys
-          d = sys.argv[1]
-          r = {k: json.load(open(f"{d}/{k}.json")) for k in ("m-decode", "n-decode", "m-encode", "n-encode")}
-          sums = {k: v["checksum"] for k, v in r.items()}
-          assert len(set(sums.values())) == 1, sums
-          assert r["m-decode"]["aot"] is True, "not a NativeAOT build"
-          assert r["n-encode"]["settings"]["deflate"] == {"level": -1, "strategy": 0, "windowBits": 15, "memLevel": 8, "bufferSize": 1048576}
-          print("smoke ok", sums["m-decode"])
-          EOF
+          python3 tools/benchmarks/run.py --managed "$RUNNER_TEMP/bench/darkraise-bench" --out "$RUNNER_TEMP/bench-report.json" --summary "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-report
+          path: ${{ runner.temp }}/bench-report.json
+          retention-days: 90
+          if-no-files-found: warn
 
       - name: Shut down the build server
         if: always()
         run: dotnet build-server shutdown || true
 
   portable:
-    if: github.event_name != 'workflow_dispatch' || inputs.references == ''
+    if: github.event_name != 'workflow_dispatch' || (inputs.references == '' && !inputs.bench)
     uses: ./.github/workflows/portable-tests.yml
     with:
       macos: ${{ github.event_name == 'workflow_dispatch' && inputs.macos }}
