@@ -5,11 +5,13 @@ import io
 import json
 import os
 import shutil
+import signal
 import socket
 import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import xml.etree.ElementTree as ET
 from unittest import mock
@@ -127,14 +129,60 @@ class Fixture:
             handle.write(b"MZ original")
         script(os.path.join(self.published, "darkraise-fuzz"), RECORDER + """
 record("darkraise-fuzz")
+fake = os.environ["FAKE_DIR"]
 if sys.argv[1:] == ["list"]:
-    sys.stdout.write(open(os.path.join(os.environ["FAKE_DIR"], "list.json"), encoding="utf-8").read())
+    sys.stdout.write(open(os.path.join(fake, "list.json"), encoding="utf-8").read())
     sys.exit(0)
+if len(sys.argv) == 4 and sys.argv[1] == "replay":
+    plans = os.path.join(fake, "replay.json")
+    plan = json.load(open(plans, encoding="utf-8")) if os.path.exists(plans) else {}
+    plan = plan.get(os.path.basename(sys.argv[3]), {"exit": 0})
+    if plan.get("abort"):
+        import resource, signal
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+        for i in range(50):
+            sys.stderr.write(f"frame {i}\\n")
+        sys.stderr.flush()
+        os.kill(os.getpid(), signal.SIGABRT)
+    kind = plan.get("kind", "pass")
+    print(json.dumps({"file": sys.argv[3], "kind": kind, "message": kind + " message", "exceptionType": plan.get("exceptionType"),
+                      "stackTrace": plan.get("stackTrace"), "maxRequestBytes": 0, "identifyBytes": 0, "bufferBytes": 0,
+                      "heapBytes": 0, "elapsedMs": 1}))
+    sys.exit(plan["exit"])
 sys.exit(2)
 """)
         script(os.path.join(self.dir, "driver"), RECORDER + """
+import subprocess, time
 record("driver")
-sys.stderr.write(open(os.path.join(os.environ["FAKE_DIR"], "canned.txt"), encoding="utf-8").read())
+fake = os.environ["FAKE_DIR"]
+argv = sys.argv[1:]
+if "-merge=1" in argv:
+    corpus = argv[argv.index("-merge=1") + 1]
+    report = os.path.join(os.path.dirname(corpus), "fuzz-report.json")
+    seen = json.load(open(report, encoding="utf-8")) if os.path.exists(report) else None
+    with open(os.path.join(fake, "merge-saw.json"), "w", encoding="utf-8") as handle:
+        json.dump({"report": seen is not None, "ledger": seen and seen["ledger"], "corpus": os.listdir(corpus)}, handle)
+    for i in range(2):
+        with open(os.path.join(corpus, f"merged{i}"), "wb") as handle:
+            handle.write(bytes([i]))
+    sys.exit(int(os.environ.get("FAKE_MERGE_EXIT", "0")))
+prefix = next(a for a in argv if a.startswith("-artifact_prefix="))[len("-artifact_prefix="):]
+for name in filter(None, os.environ.get("FAKE_FINDINGS", "").split(",")):
+    with open(prefix + name, "wb") as handle:
+        handle.write(name.encode())
+canned = open(os.path.join(fake, "canned.txt"), encoding="utf-8").read()
+if os.environ.get("FAKE_NO_DONE") == "1":
+    canned = "".join(line for line in canned.splitlines(True) if not line.startswith("Done"))
+sys.stderr.write(canned)
+sys.stderr.flush()
+if os.environ.get("FAKE_DRIVER_CHILD") == "1":
+    subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+if os.environ.get("FAKE_DRIVER_CHILD") == "1" or os.environ.get("FAKE_DRIVER_SLEEP"):
+    with open(os.path.join(fake, "driver-pgid"), "w", encoding="utf-8") as handle:
+        handle.write(str(os.getpgid(0)))
+if os.environ.get("FAKE_DRIVER_SLEEP"):
+    open(os.path.join(fake, "driver-sleeping"), "w").close()
+    time.sleep(float(os.environ["FAKE_DRIVER_SLEEP"]))
 sys.exit(int(os.environ.get("FAKE_DRIVER_EXIT", "0")))
 """)
         script(os.path.join(self.bin, "clang"), RECORDER + """
@@ -185,6 +233,17 @@ sys.exit(int(os.environ.get("FAKE_SHARPFUZZ_EXIT", "0")))
     def builds(self):
         return [call["argv"] for call in self.log("clang") if "-o" in call["argv"]]
 
+    def campaigns(self):
+        return [call for call in self.log("driver") if "-merge=1" not in call["argv"]]
+
+    def merges(self):
+        return [call for call in self.log("driver") if "-merge=1" in call["argv"]]
+
+    def forget(self, *names):
+        for name in names:
+            with contextlib.suppress(FileNotFoundError):
+                os.remove(os.path.join(self.dir, name))
+
     def report(self):
         path = os.path.join(self.out, "fuzz-report.json")
         if not os.path.exists(path):
@@ -192,12 +251,19 @@ sys.exit(int(os.environ.get("FAKE_SHARPFUZZ_EXIT", "0")))
         with open(path, encoding="utf-8") as handle:
             return json.load(handle)
 
-    def run(self, *extra, target="png-decode", minutes="2", env=None, clock=None):
-        run = load_run()
-        argv = ["--target", target, "--minutes", minutes, "--published", self.published, "--sharpfuzz",
+    def argv(self, *extra, target="png-decode", minutes="2"):
+        return ["--target", target, "--minutes", minutes, "--published", self.published, "--sharpfuzz",
                 self.sharpfuzz, "--out", self.out, "--repo", self.repo, *extra]
+
+    def environment(self, env=None):
         environment = {"FAKE_DIR": self.dir, "PATH": self.bin + os.pathsep + os.environ.get("PATH", "")}
         environment.update(env or {})
+        return environment
+
+    def run(self, *extra, target="png-decode", minutes="2", env=None, clock=None):
+        run = load_run()
+        argv = self.argv(*extra, target=target, minutes=minutes)
+        environment = self.environment(env)
         stdout, stderr = io.StringIO(), io.StringIO()
         with contextlib.ExitStack() as stack:
             stack.enter_context(mock.patch.dict(os.environ, environment))
@@ -239,7 +305,7 @@ class CampaignCommandTests(FixtureTest):
     def test_libfuzzer_arguments(self):
         code, _, stderr = self.fixture.run()
         self.assertEqual(0, code, stderr)
-        [call] = self.fixture.log("driver")
+        [call] = self.fixture.campaigns()
         argv = call["argv"]
         out = self.fixture.out
         store = os.path.join(self.fixture.repo, STORE, "png-decode")
@@ -269,7 +335,7 @@ class CampaignCommandTests(FixtureTest):
     def test_self_test_gets_no_corpus_or_dict(self):
         code, _, stderr = self.fixture.run("--seeds", self.fixture.seeds, target="self-test-crash")
         self.assertEqual(0, code, stderr)
-        [call] = self.fixture.log("driver")
+        [call] = self.fixture.campaigns()
         self.assertEqual(os.path.join(self.fixture.out, "new"), call["argv"][-1])
         self.assertFalse(any(a.startswith("-dict=") for a in call["argv"]))
         self.assertFalse(any(a == os.path.join(self.fixture.out, "seeds") for a in call["argv"]))
@@ -354,6 +420,143 @@ class ReportTests(FixtureTest):
             text = handle.read()
         self.assertIn("| target | seconds | execs | features init | features final | findings |", text)
         self.assertIn("| png-decode | 121.5 | 500 | 40 | 95 | 0 |", text)
+
+
+class ClassifyTests(FixtureTest):
+    PLANS = {
+        "crash-a": {"exit": 1, "kind": "overcap"},
+        "timeout-b": {"exit": 1, "kind": "hang", "exceptionType": None},
+        "crash-c": {"exit": 0},
+        "crash-d": {"abort": True},
+        "slow-unit-e": {"exit": 0},
+    }
+
+    def test_kinds(self):
+        with open(os.path.join(self.fixture.dir, "replay.json"), "w", encoding="utf-8") as handle:
+            json.dump(self.PLANS, handle)
+        with open(os.path.join(self.fixture.dir, "canned.txt"), "w", encoding="utf-8") as handle:
+            handle.write(CANNED.replace("Done ", "Unhandled exception. System.InvalidOperationException: first\n"
+                                                 "Unhandled exception. System.InvalidOperationException: second\nDone "))
+        code, _, stderr = self.fixture.run(env={"FAKE_FINDINGS": ",".join(self.PLANS)})
+        self.assertEqual(1, code, stderr)
+        report = self.fixture.report()
+        found = {finding["file"]: finding for finding in report["findings"]}
+        self.assertEqual(sorted(f"findings/{name}" for name in ("crash-a", "timeout-b", "crash-c", "crash-d")), sorted(found))
+        for name, kind, artifact in (("crash-a", "overcap", "crash"), ("timeout-b", "hang", "timeout"),
+                                     ("crash-c", "unconfirmed", "crash"), ("crash-d", "crash", "crash")):
+            with self.subTest(name):
+                finding = found[f"findings/{name}"]
+                self.assertEqual(kind, finding["kind"])
+                self.assertEqual(artifact, finding["artifactKind"])
+                self.assertEqual(hashlib.sha256(name.encode()).hexdigest(), finding["sha256"])
+        self.assertEqual("overcap message", found["findings/crash-a"]["message"])
+        self.assertEqual("Unhandled exception. System.InvalidOperationException: second",
+                         found["findings/crash-c"]["message"])
+        self.assertIn("SIGABRT", found["findings/crash-d"]["message"])
+        self.assertEqual("\n".join(f"frame {i}" for i in range(10, 50)), found["findings/crash-d"]["stackTrace"])
+        self.assertEqual(["findings/slow-unit-e"], [unit["file"] for unit in report["slowUnits"]])
+
+        replays = [call for call in self.fixture.log("darkraise-fuzz") if call["argv"][:1] == ["replay"]]
+        findings = os.path.join(self.fixture.out, "findings")
+        self.assertEqual(sorted(["replay", "png-decode", os.path.join(findings, name)] for name in self.PLANS),
+                         sorted(call["argv"] for call in replays))
+        for call in replays:
+            self.assertEqual("0x40000000", call["env"].get("DOTNET_GCHeapHardLimit"))
+
+        with self.subTest("a passing slow unit alone"):
+            code, _, stderr = self.fixture.run(env={"FAKE_FINDINGS": "slow-unit-e"})
+            self.assertEqual(0, code, stderr)
+            report = self.fixture.report()
+            self.assertEqual([], report["findings"])
+            self.assertEqual(["findings/slow-unit-e"], [unit["file"] for unit in report["slowUnits"]])
+
+
+class MergeTests(FixtureTest):
+    def saw(self):
+        with open(os.path.join(self.fixture.dir, "merge-saw.json"), encoding="utf-8") as handle:
+            return json.load(handle)
+
+    def test_merge_after_report(self):
+        with open(os.path.join(self.fixture.seeds, "a.png"), "wb") as handle:
+            handle.write(b"PNGDATA")
+        out = self.fixture.out
+        store = os.path.join(self.fixture.repo, STORE, "png-decode")
+        for name, target, env, expected in (
+            ("png-decode", "png-decode", {}, [os.path.join(out, "new"), os.path.join(store, "corpus"), os.path.join(out, "seeds")]),
+            ("self-test", "self-test-crash", {}, [os.path.join(out, "new")]),
+            ("merge fails", "png-decode", {"FAKE_MERGE_EXIT": "1"}, None),
+        ):
+            with self.subTest(name):
+                self.fixture.forget("driver.log", "merge-saw.json")
+                code, _, stderr = self.fixture.run("--seeds", self.fixture.seeds, target=target, env=env)
+                [campaign] = self.fixture.campaigns()
+                [merge] = self.fixture.merges()
+                report = self.fixture.report()
+                saw = self.saw()
+                self.assertTrue(saw["report"])
+                self.assertEqual([], saw["corpus"])
+                if expected is None:
+                    self.assertEqual(2, code)
+                    self.assertTrue(report["mergeError"])
+                    self.assertIsNone(report["corpusOut"])
+                    self.assertIsNotNone(report["ledger"])
+                    continue
+                self.assertEqual(0, code, stderr)
+                self.assertEqual([campaign["argv"][0], f"--target_arg=run={target}", "-timeout=10", "-merge=1",
+                                  os.path.join(out, "corpus"), *expected], merge["argv"])
+                self.assertIsNone(report["mergeError"])
+                self.assertEqual(2, report["corpusOut"])
+                if target == "png-decode":
+                    self.assertIsNotNone(saw["ledger"])
+                    self.assertIsNotNone(report["ledger"])
+
+
+class ProcessTests(FixtureTest):
+    def pgid(self):
+        with open(os.path.join(self.fixture.dir, "driver-pgid"), encoding="utf-8") as handle:
+            pgid = int(handle.read())
+        self.addCleanup(self.kill, pgid)
+        return pgid
+
+    @staticmethod
+    def kill(pgid):
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(pgid, signal.SIGKILL)
+
+    def test_groups_and_cancellation(self):
+        with self.subTest("a stray child of the driver"):
+            code, _, stderr = self.fixture.run(env={"FAKE_DRIVER_CHILD": "1"})
+            self.assertEqual(0, code, stderr)
+            with self.assertRaises(ProcessLookupError):
+                os.killpg(self.pgid(), 0)
+
+        with self.subTest("SIGTERM during the campaign"):
+            self.fixture.forget("driver-pgid", "driver-sleeping")
+            environment = dict(os.environ, **self.fixture.environment({"FAKE_DRIVER_SLEEP": "60"}))
+            environment.pop("FUZZ_RESOURCE_DIR", None)
+            proc = subprocess.Popen([sys.executable, RUN, *self.fixture.argv()], env=environment,
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            self.addCleanup(lambda: proc.poll() is None and proc.kill())
+            deadline = time.monotonic() + 60
+            while not os.path.exists(os.path.join(self.fixture.dir, "driver-sleeping")) and time.monotonic() < deadline:
+                self.assertIsNone(proc.poll(), "run.py ended before the campaign slept")
+                time.sleep(0.05)
+            pgid = self.pgid()
+            proc.send_signal(signal.SIGTERM)
+            _, stderr = proc.communicate(timeout=30)
+            self.assertEqual(2, proc.returncode, stderr)
+            report = self.fixture.report()
+            self.assertTrue(report["cancelled"])
+            self.assertIsNone(report["ledger"])
+            with self.assertRaises(ProcessLookupError):
+                os.killpg(pgid, 0)
+
+        with self.subTest("the driver fails with no finding"):
+            code, _, stderr = self.fixture.run(env={"FAKE_DRIVER_EXIT": "1", "FAKE_NO_DONE": "1"})
+            self.assertEqual(2, code)
+            report = self.fixture.report()
+            self.assertEqual([], report["findings"])
+            self.assertIsNone(report["ledger"])
 
 
 if __name__ == "__main__":
