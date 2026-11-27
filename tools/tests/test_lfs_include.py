@@ -88,6 +88,14 @@ class LfsIncludeTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
                 self.assertIn("not allowed with argument", result.stderr)
 
+    def test_real_register_selects_the_benchmark_by_asset_only(self):
+        result = self.run_script("--asset", "benchmark.png")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, f"{PREFIX}benchmark/png/**\n")
+        result = self.run_script("--gate", "commit")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("benchmark/", result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
