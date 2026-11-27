@@ -1,10 +1,18 @@
 import os
 import re
+import shutil
+import subprocess
+import tempfile
+import textwrap
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
 HOSTED = ("ubuntu-latest", "windows-latest", "macos-latest")
+CONCURRENCY_GROUP = "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}"
+REFERENCES_IF = "github.event_name == 'workflow_dispatch' && inputs.references != ''"
+PORTABLE_SKIP = "github.event_name != 'workflow_dispatch' || inputs.references == ''"
+REFERENCES_PATTERN = "^[a-z0-9-]+(:verify)?$"
 
 
 def read(name):
@@ -43,6 +51,41 @@ def jobs(lines):
     return result
 
 
+def job_value(body, key):
+    """The value of a key indented four spaces in a job body, unquoted."""
+    for line in body:
+        m = re.match(rf"^    {re.escape(key)}:\s*(.*)$", line)
+        if m:
+            return m.group(1).strip()
+    return None
+
+
+def steps(body):
+    """Each step of a job as its list of lines, in order."""
+    result = []
+    for line in body:
+        if line.startswith("      - "):
+            result.append([line])
+        elif result and (line.startswith("        ") or not line.strip()):
+            result[-1].append(line)
+    return result
+
+
+def step_script(step):
+    """The dedented `run: |` script of a step."""
+    for i, line in enumerate(step):
+        m = re.match(r"^(\s*)(?:- )?run: \|\s*$", line)
+        if m:
+            indent = len(m.group(1))
+            body = []
+            for rest in step[i + 1 :]:
+                if rest.strip() and len(rest) - len(rest.lstrip()) <= indent:
+                    break
+                body.append(rest)
+            return textwrap.dedent("\n".join(body)) + "\n"
+    return None
+
+
 class WorkflowTests(unittest.TestCase):
     def test_ci_triggers_are_push_and_dispatch_only(self):
         block = top_level_block(read("ci.yml"), "on")
@@ -73,7 +116,75 @@ class WorkflowTests(unittest.TestCase):
         self.assertIsNotNone(group, text)
         self.assertIn("github.ref", group.group(1))
         self.assertIn("github.event_name", group.group(1))
+        self.assertEqual(group.group(1).strip().strip('"'), CONCURRENCY_GROUP)
         self.assertRegex(text, r"cancel-in-progress:\s*true")
+
+    def test_references_job_runs_only_on_the_pool_from_a_dispatch(self):
+        body = jobs(read("ci.yml"))["references"]
+        runs_on = job_value(body, "runs-on")
+        for label in ("self-hosted", "homelab", "darkraise-linux"):
+            self.assertIn(label, runs_on)
+        self.assertEqual(job_value(body, "if"), REFERENCES_IF)
+        self.assertEqual(job_value(body, "timeout-minutes"), "15")
+
+    def test_references_value_only_through_env(self):
+        body = jobs(read("ci.yml"))["references"]
+        for line in body:
+            if "inputs.references" in line:
+                self.assertRegex(line, r"^\s*(if: |REFERENCES: \$\{\{ inputs\.references \}\}$)", line)
+        self.assertTrue(any(re.match(r"^\s*REFERENCES: \$\{\{ inputs\.references \}\}$", line) for line in body))
+        scripts = [step_script(step) or "" for step in steps(body)]
+        self.assertTrue(
+            any(REFERENCES_PATTERN in script and "conformance/$format/source.json" in script for script in scripts),
+            "no step validates the value against the pattern and its source.json directory",
+        )
+
+    def test_references_uploads_before_it_verifies(self):
+        job_steps = steps(jobs(read("ci.yml"))["references"])
+        texts = ["\n".join(step) for step in job_steps]
+        upload = next(i for i, text in enumerate(texts) if "actions/upload-artifact" in text)
+        verify = next(i for i, text in enumerate(texts) if "--verify" in text)
+        self.assertLess(upload, verify)
+        for marker in ("git lfs pull", "--carry-from"):
+            step = next(text for text in texts if marker in text)
+            self.assertIn("manifest.json", step, marker)
+
+        script = step_script(job_steps[verify])
+        for mode, committed, strict, code in [
+            ("png", True, True, 0),
+            ("png:verify", True, True, 1),
+            ("png:verify", True, False, 0),
+            ("png:verify", False, False, 1),
+            ("png", False, False, 0),
+        ]:
+            with self.subTest(mode=mode, committed=committed, strict=strict):
+                result = self.run_verify_step(script, mode, committed, strict)
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                if not committed and mode.endswith(":verify"):
+                    self.assertIn("::error::no committed corpus to verify", result.stdout)
+                if committed and strict and mode == "png":
+                    self.assertIn("::notice::differs: references/a.pam", result.stdout)
+
+    def run_verify_step(self, script, references, committed, strict):
+        work = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, work)
+        stubs = os.path.join(work, "stubs")
+        os.makedirs(stubs)
+        with open(os.path.join(stubs, "python3"), "w", encoding="utf-8") as f:
+            f.write("#!/bin/sh\n" + ('echo "differs: references/a.pam"; exit 1\n' if strict else "exit 0\n"))
+        os.chmod(os.path.join(stubs, "python3"), 0o755)
+        corpus = os.path.join(work, "tests", "assets", "verification", "conformance", "png")
+        os.makedirs(corpus)
+        if committed:
+            with open(os.path.join(corpus, "manifest.json"), "w", encoding="utf-8") as f:
+                f.write("{}\n")
+        env = dict(os.environ, PATH=f"{stubs}:/usr/bin:/bin", REFERENCES=references, RUNNER_TEMP=work)
+        return subprocess.run(
+            ["bash", "-e", "-c", script], cwd=work, env=env, capture_output=True, text=True, timeout=60
+        )
+
+    def test_portable_is_skipped_in_a_references_dispatch(self):
+        self.assertEqual(job_value(jobs(read("ci.yml"))["portable"], "if"), PORTABLE_SKIP)
 
 
 if __name__ == "__main__":
