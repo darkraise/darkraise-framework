@@ -38,3 +38,14 @@ Commits: darkunel `b029585` (unchanged), framework `8f1725d89`. Same fixture, sc
 
 The lag did not go down: both medians rose. Every after run lies inside the before runs' 27.7–67.3 s spread, and the before and after runs were taken in different sessions, so this comparison alone cannot tell a regression from machine drift.
 Win32UI warnings: `total: 0`, unchanged from `warnings-before.txt`.
+
+## Same-session control (dark, 5 runs each)
+
+To separate drift from a regression, one session ran the framework with only `Label.cs` reverted to `fa66de701` (Tasks 2-3 kept, Task 6 removed), then the framework at `8f1725d89`, back to back on the same idle machine.
+
+| Build | Runs (ms) | Median (ms) |
+|---|---|---|
+| without Task 6 (`Label.cs` at `fa66de701`) | 24352, 60272, 59213, 58725, 62231 | 59213 |
+| with Task 6 (`8f1725d89`) | 62985, 56166, 56761, 55913, 74535 | 56761 |
+
+Task 6 moves the dark median by -2452 ms (-4%), inside the run-to-run noise: no regression, and no meaningful gain. The rise against the Before table is drift between sessions. The launch lag is still layout-bound and still about 55-60 s on this machine; parts A and C do not address what drives it.
