@@ -3,9 +3,10 @@ name: Portable tests
 # Called by ci.yml and publish.yml: the core, imaging engine included, must build and pass its suite off Windows.
 # The Linux leg always runs on the ghr pool; pushes to feat/** reach it through ci.yml. The macOS leg runs only when
 # the caller asks for it: ci.yml from its macos dispatch input, publish.yml always, so publishing gates on Linux and
-# macOS. Wall-clock gates (Category=Timing) and the LFS corpus tests (Category=Corpus) stay out. Each leg fetches
-# only the commit gate's LFS objects (register.json), into a host cache on the pool, unless the caller passes corpus;
-# publish.yml inherits the same fetch and gate. No build or test runs on the dev host: CI is where the suite runs.
+# macOS. Wall-clock gates (Category=Timing) stay out, and so do the LFS corpus tests (Category=Corpus) unless the
+# caller passes corpus, which adds them on Linux as a suite of their own. Each leg fetches only the commit gate's LFS
+# objects (register.json), into a host cache on the pool, unless the caller passes corpus; publish.yml inherits the
+# same fetch and gate. No build or test runs on the dev host: CI is where the suite runs.
 on:
   workflow_call:
     inputs:
