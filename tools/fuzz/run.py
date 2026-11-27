@@ -643,6 +643,10 @@ def main(argv):
         stop_all()
         print(f"run.py: cancelled by {cancel}", file=sys.stderr)
         return 2
+    except Exception as error:  # exit 1 means a finding, so any other failure is a harness error
+        stop_all()
+        print(f"run.py: harness error: {error!r}", file=sys.stderr)
+        return 2
     finally:
         for sig, handler in previous.items():
             signal.signal(sig, handler)

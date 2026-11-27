@@ -431,6 +431,14 @@ class ReportTests(FixtureTest):
         self.assertIsNone(self.fixture.report()["ledger"])
         self.assertIn("no coverage feedback", stderr)
 
+    def test_an_unexpected_failure_is_a_harness_error(self):
+        with open(os.path.join(self.fixture.dir, "list.json"), "w", encoding="utf-8") as handle:
+            handle.write("not json")
+        code, _, stderr = self.fixture.run(clock=[1000.0, 1004.0, 1125.5])
+        self.assertEqual(2, code, stderr)
+        self.assertIn("harness error", stderr)
+
+
 class ClassifyTests(FixtureTest):
     PLANS = {
         "crash-a": {"exit": 1, "kind": "overcap"},
