@@ -201,7 +201,7 @@ def run_campaign(argv, log_path):
                                 env=environment)
         for line in proc.stdout:
             log.write(line)
-            if inited is None and " INITED " in line:
+            if inited is None and re.search(r"\bINITED\b", line):
                 inited = clock()
         status = proc.wait()
     ended = clock()
