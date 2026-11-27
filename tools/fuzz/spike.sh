@@ -16,7 +16,10 @@ work=$(mktemp -d "${RUNNER_TEMP:-/tmp}/fuzz-spike.XXXXXX")
 echo "work: $work on $(hostname)"
 
 driver=$work/libfuzzer-dotnet
-if clang -O2 -fsanitize=fuzzer "$root/tools/fuzz/libfuzzer-dotnet.cc" -o "$driver"; then
+# FUZZ_RESOURCE_DIR is set by the job's link check when the libFuzzer runtime is not installed on the host.
+resource=()
+if [ -n "${FUZZ_RESOURCE_DIR:-}" ]; then resource=(-resource-dir "$FUZZ_RESOURCE_DIR"); fi
+if clang -O2 -fsanitize=fuzzer "${resource[@]}" "$root/tools/fuzz/libfuzzer-dotnet.cc" -o "$driver"; then
     echo "SPIKE link: ok ($(clang --version | head -n 1))"
 else
     echo "SPIKE link: failed ($(clang --version | head -n 1))"
