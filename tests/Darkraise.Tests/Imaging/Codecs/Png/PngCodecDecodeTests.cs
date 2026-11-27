@@ -199,6 +199,42 @@ public sealed class PngCodecDecodeTests
 
     // The image data is cut off halfway down: a region in the top rows still decodes because the codec stops after
     // the region's last row, while a full decode reaches the cut.
+    // A zlib stream whose header sets FDICT (a preset dictionary, which PNG forbids), followed by a dictionary id and
+    // the original deflate data. zlib stops at the header and asks for the dictionary.
+    private static byte[] WithPresetDictionary(byte[] zlib) => [0x78, 0x20, 0, 0, 0, 1, .. zlib.AsSpan(2)];
+
+    [Fact]
+    public void A_preset_dictionary_in_the_image_data_is_refused()
+    {
+        byte[] file = PngFixture.File(
+            PngFixture.Ihdr(4, 4, 8, 6),
+            PngFixture.Chunk("IDAT", WithPresetDictionary(PngFixture.Zlib(new byte[4 * (1 + 16)]))),
+            PngFixture.Iend()
+        );
+
+        Assert.Throws<MalformedFileException>(() =>
+            Codec.Decode(ByteSource.FromMemory(file), new DecodeRequest(), new MemoryPixelSink(), CancellationToken.None)
+        );
+    }
+
+    [Fact]
+    public void A_preset_dictionary_in_a_profile_drops_the_profile()
+    {
+        byte[] profile = [.. Enumerable.Range(0, 300).Select(i => (byte)i)];
+        byte[] file = PngFixture.File(
+            PngFixture.Ihdr(4, 4, 8, 6),
+            PngFixture.Chunk("iCCP", [.. "icc"u8, 0, 0, .. WithPresetDictionary(PngFixture.Zlib(profile))]),
+            PngFixture.Chunk("IDAT", PngFixture.Zlib(new byte[4 * (1 + 16)])),
+            PngFixture.Iend()
+        );
+
+        ImageInfo identified = Codec.Identify(ByteSource.FromMemory(file), DecodeLimits.Default, CancellationToken.None);
+        ImageInfo decoded = Codec.Decode(ByteSource.FromMemory(file), new DecodeRequest(), new MemoryPixelSink(), CancellationToken.None);
+
+        Assert.Null(identified.IccProfile);
+        Assert.Null(decoded.IccProfile);
+    }
+
     [Fact]
     public void ARegionAboveTruncatedImageData_DecodesWithoutReadingFurther()
     {
