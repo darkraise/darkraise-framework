@@ -94,7 +94,10 @@ public sealed class ConformanceRunnerTests : IDisposable
 
     private static CodecRegistry Malformed() => Throwing(new MalformedFileException("bad chunk"));
 
+    // The registry must see this exact runtime type from a codec to wrap it as a CodecFaultException.
+#pragma warning disable CA2201
     private static CodecRegistry Crashing() => Throwing(new IndexOutOfRangeException("crash"));
+#pragma warning restore CA2201
 
     private static CodecRegistry Io() => Throwing(new IOException("disk"));
 
