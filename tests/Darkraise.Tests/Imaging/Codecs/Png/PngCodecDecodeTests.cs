@@ -197,8 +197,6 @@ public sealed class PngCodecDecodeTests
         Assert.True(largest <= 64 * 1024, $"A buffer of {largest} bytes was acquired.");
     }
 
-    // The image data is cut off halfway down: a region in the top rows still decodes because the codec stops after
-    // the region's last row, while a full decode reaches the cut.
     // A zlib stream whose header sets FDICT (a preset dictionary, which PNG forbids), followed by a dictionary id and
     // the original deflate data. zlib stops at the header and asks for the dictionary.
     private static byte[] WithPresetDictionary(byte[] zlib) => [0x78, 0x20, 0, 0, 0, 1, .. zlib.AsSpan(2)];
@@ -235,6 +233,8 @@ public sealed class PngCodecDecodeTests
         Assert.Null(decoded.IccProfile);
     }
 
+    // The image data is cut off halfway down: a region in the top rows still decodes because the codec stops after
+    // the region's last row, while a full decode reaches the cut.
     [Fact]
     public void ARegionAboveTruncatedImageData_DecodesWithoutReadingFurther()
     {
