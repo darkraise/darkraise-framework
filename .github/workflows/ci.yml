@@ -21,15 +21,20 @@ on:
         description: Generate a format's conformance references on the pool (<format>, or <format>:verify).
         type: string
         default: ''
+      corpus:
+        description: Also fetch and run every corpus gate (nightly and milestone) in the portable suite.
+        type: boolean
+        default: false
 
 # Summary steps read their own job's queue time from the Actions API; a called workflow cannot widen this token.
 permissions:
   contents: read
   actions: read
 
-# The event name keeps a push from cancelling a dispatched run of the same ref.
+# The event name keeps a push from cancelling a dispatched run of the same ref, and the dispatch inputs keep a
+# generator dispatch and a corpus dispatch of one branch from cancelling each other.
 concurrency:
-  group: "ci-${{ github.ref }}-${{ github.event_name }}"
+  group: "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}"
   cancel-in-progress: true
 
 jobs:
@@ -99,20 +104,27 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.references != ''
     runs-on: [self-hosted, homelab, darkraise-linux]
     timeout-minutes: 15
+    # The value reaches the shell only through the environment, never as interpolated script text.
+    env:
+      REFERENCES: ${{ inputs.references }}
     steps:
       - uses: actions/checkout@v4
         with:
           lfs: false
 
-      # The value reaches the shell only through the environment, never as interpolated script text.
       - name: Validate the references value
-        env:
-          REFERENCES: ${{ inputs.references }}
+        id: value
         run: |
           [[ "$REFERENCES" =~ ^[a-z0-9-]+(:verify)?$ ]] || { echo "::error::bad references value"; exit 1; }
+          format="${REFERENCES%:verify}"
+          [ -f "tests/assets/verification/conformance/$format/source.json" ] \
+            || { echo "::error::no tests/assets/verification/conformance/$format/source.json"; exit 1; }
+          echo "format=$format" >> "$GITHUB_OUTPUT"
 
       - name: Tool check
-        run: tools/ci-tool-check.sh cc=gcc pkg-config=pkg-config pkg:libpng=libpng-dev python3 curl git-lfs
+        run: |
+          # The tool list is one line of space-separated specs, split into arguments on purpose.
+          tools/ci-tool-check.sh $(python3 tools/conformance/generate.py "${REFERENCES%:verify}" --tools)
 
       - name: Persistence probe
         env:
@@ -128,18 +140,57 @@ jobs:
           fi
           echo "$RUN_ID" > "$marker"
 
-      - name: Probe report
+      - name: Committed corpus
         run: |
-          mkdir -p probe
-          { echo "host: $(hostname)"; git lfs version; } > probe/probe.txt
+          dir="tests/assets/verification/conformance/${REFERENCES%:verify}"
+          if [ -f "$dir/manifest.json" ]; then
+            tools/ci-tool-check.sh git-lfs
+            git lfs install --local --skip-smudge
+            git config lfs.storage "${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"
+            git lfs pull --include "$dir/**"
+          else
+            echo "no committed corpus: first generation"
+          fi
+
+      - name: Generate twice
+        run: |
+          format="${REFERENCES%:verify}"
+          dir="tests/assets/verification/conformance/$format"
+          carry=()
+          if [ -f "$dir/manifest.json" ]; then carry=(--carry-from "$dir"); fi
+          rm -rf "$RUNNER_TEMP/gen1" "$RUNNER_TEMP/gen2"
+          python3 tools/conformance/generate.py "$format" "$RUNNER_TEMP/gen1" "${carry[@]}"
+          python3 tools/conformance/generate.py "$format" "$RUNNER_TEMP/gen2" "${carry[@]}"
+          diff -r "$RUNNER_TEMP/gen1" "$RUNNER_TEMP/gen2"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: conformance-probe
-          path: probe/probe.txt
+          name: conformance-${{ steps.value.outputs.format }}
+          path: ${{ runner.temp }}/gen1
+          if-no-files-found: error
           retention-days: 7
 
+      # A plain dispatch regenerates on purpose, so its differences are notices; <format>:verify fails on them.
+      - name: Verify against the committed corpus
+        run: |
+          format="${REFERENCES%:verify}"
+          dir="tests/assets/verification/conformance/$format"
+          if [ ! -f "$dir/manifest.json" ]; then
+            case "$REFERENCES" in
+              *:verify) echo "::error::no committed corpus to verify"; exit 1 ;;
+            esac
+            echo "no committed corpus: nothing to verify"
+            exit 0
+          fi
+          status=0
+          python3 tools/conformance/generate.py "$format" --verify "$RUNNER_TEMP/gen1" "$dir" > "$RUNNER_TEMP/verify.txt" || status=$?
+          case "$REFERENCES" in
+            *:verify) cat "$RUNNER_TEMP/verify.txt"; exit "$status" ;;
+            *) sed '/^::/!s/^/::notice::/' "$RUNNER_TEMP/verify.txt"; exit 0 ;;
+          esac
+
   portable:
+    if: github.event_name != 'workflow_dispatch' || inputs.references == ''
     uses: ./.github/workflows/portable-tests.yml
     with:
       macos: ${{ github.event_name == 'workflow_dispatch' && inputs.macos }}
