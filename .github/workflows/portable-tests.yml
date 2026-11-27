@@ -56,6 +56,7 @@ jobs:
       - uses: ./.github/actions/setup-dotnet
 
       - name: Build
+        id: build
         run: dotnet build tests/Darkraise.Tests/Darkraise.Tests.csproj -c Release -m:2
 
       # Wall-clock gates (Category=Timing) are calibrated to a dev machine; the corpus tests read LFS.
@@ -69,12 +70,23 @@ jobs:
           --no-ansi --filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus"
           --minimum-expected-tests 4000 --timeout 3600s --report-trx --results-directory "$GITHUB_WORKSPACE/test-results/core"
 
+      # Runs after a red core suite too, so one corpus dispatch reports every corpus class.
+      - name: Corpus tests
+        if: ${{ !cancelled() && inputs.corpus && steps.build.outcome == 'success' }}
+        run: >-
+          dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll
+          --no-ansi --filter-trait "Category=Corpus" --filter-not-trait "Category=Timing" --minimum-expected-tests 1
+          --timeout 3600s --report-trx --results-directory "$GITHUB_WORKSPACE/test-results/corpus"
+
       - name: Summary
         if: always()
         continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 tools/ci-summary.py --suite core=test-results/core
+        run: |
+          suites=(--suite core=test-results/core)
+          if [ -d test-results/corpus ]; then suites+=(--suite corpus=test-results/corpus); fi
+          python3 tools/ci-summary.py "${suites[@]}"
 
       - name: Shut down the build server
         if: always()
