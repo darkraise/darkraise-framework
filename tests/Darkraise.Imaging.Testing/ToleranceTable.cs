@@ -7,6 +7,7 @@ public enum ReferenceBasis
     Photoshop,
     Self,
     Analytic,
+    Native,
 }
 
 public readonly record struct ToleranceSpec(
