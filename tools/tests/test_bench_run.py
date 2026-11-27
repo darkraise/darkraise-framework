@@ -315,8 +315,9 @@ SETTINGS = {"deflate": {"level": -1, "strategy": 0, "windowBits": 15, "memLevel"
 class MeasurementTests(unittest.TestCase):
     def test_medians_ratio_spread(self):
         fixture = Fixture(self)
-        fixture.config["managed"] = {"png.decode": {"passesMs": [[10, 20, 30], [40, 50, 60]]}}
-        fixture.config["native"] = {"decode": {"passesMs": [[5, 5, 5], [10, 10, 10]]}}
+        # The outliers 200 and 40 move the means (58.3, 12.5) but not the medians.
+        fixture.config["managed"] = {"png.decode": {"passesMs": [[10, 20, 30], [40, 50, 200]]}}
+        fixture.config["native"] = {"decode": {"passesMs": [[5, 5, 5], [10, 10, 40]]}}
         proc = fixture.run("--rounds", "2", "--passes", "3")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         row = fixture.row(fixture.report(), "png.decode")
@@ -325,7 +326,7 @@ class MeasurementTests(unittest.TestCase):
         self.assertEqual(row["nativeMs"], 7.5)
         self.assertAlmostEqual(row["ratio"], 35 / 7.5, delta=1e-9)
         self.assertEqual(row["spread"], [4.0, 5.0])
-        self.assertEqual(row["passesMs"], {"managed": [[10, 20, 30], [40, 50, 60]], "native": [[5, 5, 5], [10, 10, 10]]})
+        self.assertEqual(row["passesMs"], {"managed": [[10, 20, 30], [40, 50, 200]], "native": [[5, 5, 5], [10, 10, 40]]})
 
     def test_size_ratio(self):
         fixture = Fixture(self)
@@ -376,6 +377,40 @@ class ChecksTests(unittest.TestCase):
         self.assertIsNone(encode["ratio"])
         self.assertIsNone(fixture.row(report, "png.decode")["error"])
 
+    def test_malformed_results_and_corpus_fail_the_row_and_keep_the_report(self):
+        with self.subTest("no checksum"):
+            fixture = Fixture(self)
+            fixture.config["managed"] = {"png.decode": {"raw": '{"passesMs": [1, 1, 1, 1, 1], "aot": true}'}}
+            proc = fixture.run()
+            self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+            report = fixture.report()
+            self.assertEqual(fixture.row(report, "png.decode")["error"], "managed returned no checksum")
+            self.assertIsNone(fixture.row(report, "png.encode")["error"])
+        with self.subTest("source.json not JSON"):
+            fixture = Fixture(self)
+            with open(os.path.join(fixture.assets, "benchmark", "png", "source.json"), "w") as f:
+                f.write("{")
+            proc = fixture.run()
+            self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+            for row_id in ("png.decode", "png.encode"):
+                error = fixture.row(fixture.report(), row_id)["error"]
+                self.assertTrue(error.startswith("cannot read the corpus benchmark.png: "), error)
+        with self.subTest("duplicate row id"):
+            fixture = Fixture(self)
+            fixture.table["rows"].append(dict(fixture.table["rows"][0]))
+            proc = fixture.run()
+            self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+            self.assertEqual(fixture.report()["errors"], ["cannot read the table: duplicate row id png.decode"])
+
+    def test_checksum_differs_between_rounds(self):
+        fixture = Fixture(self)
+        fixture.config["managed"] = {"png.decode": {"checksum": ["1111111111111111", "2222222222222222"]}}
+        proc = fixture.run("--rounds", "2", "--rows", "png.decode")
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        row = fixture.row(fixture.report(), "png.decode")
+        self.assertEqual(row["error"], "managed checksums differ between rounds: 1111111111111111, 2222222222222222")
+        self.assertIsNone(row["ratio"])
+
     def test_not_aot(self):
         fixture = Fixture(self)
         fixture.config["managed"] = {"default": {"aot": False}}
@@ -419,18 +454,24 @@ class ChecksTests(unittest.TestCase):
 
 
 class GatingTests(unittest.TestCase):
-    def run_over_bar(self, gated):
+    def run_over_bar(self, gated, managed=3.0):
         fixture = Fixture(self)
         fixture.table["rows"][0]["gated"] = gated
         fixture.table["rows"][0]["bar"] = 2.0
-        fixture.config["managed"] = {"png.decode": {"passesMs": [3.0] * 5}}
+        fixture.config["managed"] = {"png.decode": {"passesMs": [managed] * 5}}
         fixture.config["native"] = {"decode": {"passesMs": [1.0] * 5}}
         proc = fixture.run()
         row = fixture.row(fixture.report(), "png.decode")
-        self.assertEqual(row["ratio"], 3.0)
-        self.assertTrue(row["overBar"])
+        self.assertEqual(row["ratio"], managed)
+        self.assertEqual(row["overBar"], managed > 2.0)
         self.assertIsNone(row["error"])
         return proc
+
+    def test_gated_row_at_or_under_bar_passes(self):
+        for managed in (1.0, 2.0):
+            with self.subTest(managed):
+                proc = self.run_over_bar(True, managed)
+                self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
     def test_gated_row_over_bar_fails(self):
         proc = self.run_over_bar(True)
