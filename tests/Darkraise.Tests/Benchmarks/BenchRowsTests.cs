@@ -1,6 +1,9 @@
 using System.Diagnostics;
 using Darkraise.Benchmarks;
+using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Pixels;
+using Darkraise.IO;
 
 namespace Darkraise.Tests.Benchmarks;
 
@@ -53,6 +56,99 @@ public sealed class BenchRowsTests
         Assert.Equal(5, count);
         Assert.Throws<ArgumentOutOfRangeException>(() => BenchProtocol.Time(0, 0, Pass));
         Assert.Throws<ArgumentOutOfRangeException>(() => BenchProtocol.Time(-1, 1, Pass));
+    }
+
+    [Fact]
+    public void Decode_row_times_every_pass_and_checksums_the_rgba8_decode()
+    {
+        var registry = CodecRegistry.CreateDefault();
+        List<byte[]> inputs = Inputs(registry);
+
+        RowResult result = PngDecodeRow.Run(registry, inputs, 1, 3);
+
+        Assert.Equal(3, result.PassesMs.Length);
+        Assert.All(result.PassesMs, time => Assert.True(time > 0, $"pass took {time} ms"));
+        Assert.Null(result.BytesOut);
+        Assert.Equal(DecodedChecksum(registry, inputs), result.Checksum);
+    }
+
+    [Fact]
+    public void Encode_row_checksum_equals_the_decode_checksum()
+    {
+        var registry = CodecRegistry.CreateDefault();
+        List<byte[]> inputs = Inputs(registry);
+
+        RowResult result = PngEncodeRow.Run(registry, inputs, 1, 3);
+
+        Assert.Equal(3, result.PassesMs.Length);
+        Assert.All(result.PassesMs, time => Assert.True(time > 0, $"pass took {time} ms"));
+        Assert.NotNull(result.BytesOut);
+        Assert.Equal(2, result.BytesOut.Length);
+        Assert.All(result.BytesOut, size => Assert.True(size > 0));
+        Assert.Equal(PngDecodeRow.Run(registry, inputs, 0, 1).Checksum, result.Checksum);
+    }
+
+    [Fact]
+    public void Rows_refuse_a_16_bit_input()
+    {
+        var registry = CodecRegistry.CreateDefault();
+        List<byte[]> inputs = [Encode(registry, PixelBuffer.Allocate(2, 2, PixelFormat.Rgba16))];
+
+        var decode = Assert.Throws<InvalidDataException>(() => PngDecodeRow.Run(registry, inputs, 1, 1));
+        var encode = Assert.Throws<InvalidDataException>(() => PngEncodeRow.Run(registry, inputs, 1, 1));
+
+        Assert.Equal("input 0: only 8-bit samples are supported", decode.Message);
+        Assert.Equal("input 0: only 8-bit samples are supported", encode.Message);
+    }
+
+    private static List<byte[]> Inputs(CodecRegistry registry) =>
+        [Encode(registry, Generated(7, 5, varyAlpha: false)), Encode(registry, Generated(16, 16, varyAlpha: true))];
+
+    private static PixelBuffer Generated(int width, int height, bool varyAlpha)
+    {
+        var buffer = PixelBuffer.Allocate(width, height, PixelFormat.Rgba8);
+        for (int y = 0; y < height; y++)
+        {
+            Span<byte> row = buffer.GetRow(0, y);
+            for (int x = 0; x < width; x++)
+            {
+                for (int channel = 0; channel < 3; channel++)
+                    row[(x * 4) + channel] = (byte)((x * 31) + (y * 17) + (channel * 7));
+                row[(x * 4) + 3] = varyAlpha ? (byte)((x * 13) + y) : (byte)255;
+            }
+        }
+
+        return buffer;
+    }
+
+    private static byte[] Encode(CodecRegistry registry, PixelBuffer buffer)
+    {
+        using (buffer)
+        {
+            using var stream = new MemoryStream();
+            registry.Encode("png", [new EncodeFrame(buffer)], stream, new PngEncoderOptions());
+            return stream.ToArray();
+        }
+    }
+
+    private static string DecodedChecksum(CodecRegistry registry, List<byte[]> inputs)
+    {
+        List<PixelBuffer> decoded = [];
+        try
+        {
+            foreach (byte[] input in inputs)
+            {
+                using var source = ByteSource.FromMemory(input);
+                decoded.Add(registry.DecodeToBuffer(source, target: PixelFormat.Rgba8));
+            }
+
+            return Checksum.Of(decoded);
+        }
+        finally
+        {
+            foreach (PixelBuffer buffer in decoded)
+                buffer.Dispose();
+        }
     }
 
     private static PixelBuffer Image(string size) =>
