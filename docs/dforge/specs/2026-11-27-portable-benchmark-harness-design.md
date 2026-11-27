@@ -40,15 +40,20 @@ Design choices made without a question, for the critic and Fable to check:
   from the executable, which a published binary under `$RUNNER_TEMP` cannot do).
 - **"Same work" is checked, not assumed**: each side computes a checksum of what it decoded, outside the timed passes,
   and the orchestrator refuses a row whose sides disagree (§3.6).
-- **Interleaved rounds**: the orchestrator alternates managed and native processes round by round, so drift on a
-  shared host (another job, thermal state) lands on both sides.
-- **A bench dispatch runs only the bench job**, not the portable suite, so the suite's CPU load never shares a
-  measurement window with it.
+- **Interleaved, pinned rounds**: the orchestrator alternates managed and native processes, swapping which goes first
+  each round, and runs both on the same logical CPU, so drift on a shared host (another job, thermal state, a slower
+  core) lands on both sides.
+- **A bench dispatch runs only the bench job**, not the portable suite, so this run's own suite never shares a
+  measurement window with it; combining `bench` with another input is refused rather than silently dropping it.
 - **Default NativeAOT instruction set**: the harness publishes with the SDK's default `IlcInstructionSet`, which is
-  what a NuGet consumer's AOT app gets; the report records what the binary sees (`Vector128` and `Vector256`
+  what a NuGet consumer's AOT app gets; the report and summary show what the binary sees (`Vector128` and `Vector256`
   `IsHardwareAccelerated`).
-- **The report artifact is kept 90 days**, the longest the workflow sets, since it is the only record of a baseline;
-  no result is committed to the repository.
+- **Results are kept twice**: the report artifact for 90 days (the longest the workflow sets), and one line per kept
+  dispatch in a committed ledger, `tests/Darkraise.Benchmarks/results.jsonl`, so a baseline outlives the artifact
+  until M13 (critic finding).
+- **The row table, not the orchestrator, says what "same work" means**: each row names a comparison mode and the
+  options both sides receive, and each native tool carries its own build recipe, so a lossy codec, a PDF renderer or
+  OCR adds a mode or a recipe instead of redesigning the harness (critic finding). Only `exact` is implemented in M1.
 
 ## 1. Goal and scope
 
@@ -85,7 +90,10 @@ platform matrix is M1 epic #8).
   16 bits, through `ZLibStream` at `CompressionLevel.Optimal`, which the runtime passes to zlib as
   `Z_DEFAULT_COMPRESSION` (dotnet/runtime `release/10.0`, `DeflateStream.cs:128`, read 2026-11-27), choosing each row's filter with libpng's heuristic: the
   smallest sum of residuals read as signed bytes over all five filters (`PngFilters.FilterBest`). It writes no
-  ancillary chunks. `PngEncoderOptions` has no settings.
+  ancillary chunks. `PngEncoderOptions` has no settings. `ZLibStream` deflates with zlib's default strategy, window
+  bits 15 and memory level 8; libpng 1.6, left alone, switches to `Z_FILTERED` whenever row filtering is on (critic
+  finding, from libpng's `png_deflate_claim`; not checked in this repository), so the native encode sets all three
+  explicitly (§3.5).
 - The PNG codec inflates and deflates through `System.IO.Compression`, whose zlib is the runtime's bundled native
   zlib-ng. The PNG rows therefore compare, for their zlib share, the runtime's zlib-ng with the host's zlib; a later
   managed inflate (R12 lists none) would change that share. Recorded as context, not changed here.
@@ -102,6 +110,8 @@ platform matrix is M1 epic #8).
   unrestricted usage" (A15 asks the owner to confirm it).
 - `tools/lfs-include.py` selects LFS globs by gate only; `register.json` gates are `commit`, `nightly`, `milestone`.
 - The ghr pool shows timing flakes in wall-clock tests (conformance register row #4, ci-on-ghr rows #7 and #8).
+  Whether the two pool hosts share physical hardware is Unknown (the owner can settle it); the report records
+  `systemd-detect-virt` and the host name so a reader can group results by host.
 
 ## 3. Design
 
@@ -115,7 +125,8 @@ tests/Darkraise.Benchmarks/
   Checksum.cs                     FNV-1a 64 over canonical RGBA8 rows
   Rows/PngDecodeRow.cs
   Rows/PngEncodeRow.cs
-  rows.json                       the row table (§3.3)
+  rows.json                       the row table and native tool recipes (§3.3)
+  results.jsonl                   the committed ledger, one line per kept dispatch (§3.7)
   README.md                       how to add a row
 tools/benchmarks/
   png_bench.c                     libpng's side (§3.5)
@@ -153,55 +164,74 @@ notice.
 
 ```json
 { "schemaVersion": 1,
+  "natives": {
+    "png": { "source": "tools/benchmarks/png_bench.c",
+             "build": "cc -O2 -o {out} {source} $(pkg-config --cflags --libs libpng)",
+             "tools": ["cc=gcc", "pkg-config=pkg-config", "pkg:libpng=libpng-dev"] } },
   "rows": [
-    { "id": "png.decode", "corpus": "benchmark.png", "native": "png", "operation": "decode", "bar": 2.0, "gated": false },
-    { "id": "png.encode", "corpus": "benchmark.png", "native": "png", "operation": "encode", "bar": 2.0, "gated": false }
+    { "id": "png.decode", "corpus": "benchmark.png", "native": "png", "operation": "decode", "compare": "exact",
+      "options": {}, "bar": 2.0, "gated": false },
+    { "id": "png.encode", "corpus": "benchmark.png", "native": "png", "operation": "encode", "compare": "exact",
+      "options": {}, "bar": 2.0, "gated": false }
   ] }
 ```
 
 `corpus` is a register asset id; the orchestrator passes every file under its path glob that matches `images/*`,
-sorted by name. `native` keys `run.py`'s tool table (`{"png": {"source": "png_bench.c", "pkg_config": "libpng",
-"apt": "libpng-dev"}}`); `operation` is the tool's first argument. `bar` is R4's ratio. `gated` false means a row over
+sorted by name. `native` keys `natives`: `build` is a `bash -c` command with `{source}` and `{out}` substituted,
+`tools` the `tools/ci-tool-check.sh` specs it needs. `operation` is the tool's first argument. `compare` is the
+same-work mode (§3.6): `exact` is the only value M1 implements, and any other value is refused naming it; a lossy codec,
+a PDF renderer or OCR adds its mode (a `tolerance:<tolerances.json key>` mode, as R5 resolves tolerances, or an
+output-specific one) in its own epic. `options` is passed to both sides verbatim as one `--options <json>` argument
+(empty for PNG; a JPEG row would carry quality and subsampling). `bar` is R4's ratio. `gated` false means a row over
 its bar is reported, never failed. A row's id is also its managed implementation's id: `darkraise-bench list` prints
 the ids it implements, and the orchestrator refuses a table row the executable does not list, and an executable row the
 table does not hold.
 
 ### 3.4 Managed side
 
-`darkraise-bench list` prints one row id per line. `darkraise-bench run <row> --warmup <w> --passes <p> <file>...`
-reads every file into memory, then runs the protocol (§3.6) and prints one JSON object on stdout:
+`darkraise-bench list` prints one row id per line. `darkraise-bench run <row> --warmup <w> --passes <p> --options
+<json> <file>...` reads every file into memory, then runs the protocol (§3.6) and prints one JSON object on stdout:
 
 ```json
-{ "row": "png.decode", "side": "managed", "passesMs": [41.2, 40.9, 41.0, 41.3, 40.8], "checksum": "9f3c…",
-  "bytesOut": null, "runtime": ".NET 10.0.<n>", "aot": true, "simd": { "vector128": true, "vector256": true } }
+{ "row": "png.decode", "side": "managed", "passesMs": [41.2371, 40.9012, 41.0456, 41.3301, 40.8833],
+  "checksum": "9f3c…", "bytesOut": null, "runtime": ".NET 10.0.<n>", "aot": true,
+  "simd": { "vector128": true, "vector256": false } }
 ```
+
+`passesMs` holds unrounded doubles. `bytesOut` is null for a decode row and the per-input list of encoded sizes for
+an encode row.
 
 - `png.decode`: each pass decodes every input through `CodecRegistry.DecodeToBuffer` with `target: null` (native
   format, RGB 8-bit for this corpus) and disposes the buffer.
-- `png.encode`: before timing, each input is decoded once to RGBA 8-bit; each pass encodes every buffer with
-  `CodecRegistry.Encode("png", …, new PngEncoderOptions())` into one reused `MemoryStream` (length reset per image).
-  `bytesOut` is the encoded size of the last pass, summed over the inputs.
+- `png.encode`: before timing, each input is decoded once to RGBA 8-bit, and one `MemoryStream` per input is created;
+  each pass encodes every buffer with `CodecRegistry.Encode("png", …, new PngEncoderOptions())` into that input's
+  stream (length reset first), so the last pass's outputs all survive for the checksum.
 - `aot` is `!RuntimeFeature.IsDynamicCodeSupported`, true only in a NativeAOT build.
 - A failure (an unreadable file, a codec exception) prints the message on stderr and exits 1; an unknown row or option
   exits 2.
 
 ### 3.5 Native side
 
-`png_bench <decode|encode> --warmup <w> --passes <p> <file>...` does the same work with libpng's classic API and prints
-the same JSON object with `"side": "native"`, plus `"library": "libpng <png_get_libpng_ver>"` and
-`"zlib": "<zlibVersion()>"`.
+`png_bench <decode|encode> --warmup <w> --passes <p> --options <json> <file>...` does the same work with libpng's
+classic API and prints the same JSON object with `"side": "native"`, plus `"library": "libpng <png_get_libpng_ver>"`,
+`"zlib": "<zlibVersion()>"` and, for `encode`, `"deflate": {"level": -1, "strategy": 0, "windowBits": 15,
+"memLevel": 8}`. It refuses any `--options` other than `{}`.
 
 - `decode`: `png_set_read_fn` over the in-memory file, no transforms (RGB 8-bit stays RGB 8-bit), rows into a buffer
   allocated per image and freed after it.
 - `encode`: input decoded once to RGBA 8-bit before timing (`png_set_add_alpha(0xFF, PNG_FILLER_AFTER)`); each pass
   writes colour type 6, bit depth 8, no interlace, `png_set_compression_level(…, Z_DEFAULT_COMPRESSION)`,
-  `png_set_filter(…, 0, PNG_ALL_FILTERS)`, and no ancillary chunk, through `png_set_write_fn` into one growable
-  buffer reused across passes. This is the same work as `PngCodec.Encode`: same colour type, depth and filter
-  heuristic, and the same zlib level request (§2); each zlib maps that request to level 6.
+  `png_set_compression_strategy(…, Z_DEFAULT_STRATEGY)`, `png_set_compression_window_bits(…, 15)`,
+  `png_set_compression_mem_level(…, 8)`, `png_set_filter(…, 0, PNG_ALL_FILTERS)`, and no ancillary chunk, through
+  `png_set_write_fn` into one growable buffer per input, reused across passes. What is matched with
+  `PngCodec.Encode`: colour type, bit depth, interlace, the per-row filter heuristic, the chunks written, and the
+  zlib level request, strategy, window bits and memory level (§2). What is not: the zlib implementation itself
+  (the runtime's zlib-ng against the host's zlib), whose level 6 differs in algorithm and output size; the encode
+  row's `sizeRatio` (§3.7) shows that difference.
 - A libpng error prints the message on stderr and exits 1; bad arguments exit 2.
 
-`run.py` compiles it with `cc -O2 -o <tmp>/png_bench png_bench.c $(pkg-config --cflags --libs libpng)` (zlib comes
-with libpng's link line). No project references libpng, and no C# file imports it.
+`run.py` builds it with the `natives.png.build` recipe (§3.3) into a temporary directory (zlib comes with libpng's
+link line). No project references libpng, and no C# file imports it.
 
 ### 3.6 Protocol and the same-work check
 
@@ -210,56 +240,74 @@ monotonic clock (`Stopwatch.GetTimestamp`; `clock_gettime(CLOCK_MONOTONIC)`). Th
 over the canonical RGBA 8-bit rows (no stride padding) of every input in order.
 
 - For `decode`, the checksum is over the side's own decode of each input converted to RGBA 8-bit.
-- For `encode`, it is over the side's own decode of each of its encoded outputs from the last pass, so a valid
-  encoding of the same pixels gives the decode checksum.
+- For `encode`, it is over the side's own decode of each of its encoded outputs from the last pass (one kept output
+  per input, §3.4 and §3.5), so a valid encoding of the same pixels gives the decode checksum.
 
-The orchestrator requires, per row, the managed and native checksums equal, and for `encode` both equal to the decode
-checksum of the same corpus when both rows ran. A mismatch fails the run: a row whose sides decoded different pixels
-measured different work.
+For a `compare: exact` row the orchestrator requires the managed and native checksums equal, and for `encode` both
+equal to the decode checksum of the same corpus when both rows ran. A mismatch fails the run: a row whose sides decoded
+different pixels measured different work. Other modes are refused until an epic implements them (§3.3).
 
-Defaults: `w = 1`, `p = 5`, 5 rounds per row. A round runs the managed process, then the native one; rounds repeat
-that order. Each process has a 300-second timeout.
+Defaults: `w = 1`, `p = 5`, 5 rounds per row. Odd rounds run the managed process, then the native one; even rounds the
+native one first. Every process runs under `taskset -c <cpu>`, the same logical CPU for both sides and every round:
+the highest-numbered CPU in the orchestrator's own affinity set (`os.sched_getaffinity(0)`), recorded in the report.
+Each process has a 300-second timeout.
 
 ### 3.7 Orchestrator and report
 
 `run.py --managed <darkraise-bench> --out <report.json> [--summary <file>] [--rows <id>,…] [--rounds n] [--passes p]
-[--warmup w]`, and `run.py --tools`, which prints the tool-check line
-(`cc=gcc pkg-config=pkg-config pkg:libpng=libpng-dev clang pkg:zlib=zlib1g-dev python3 git-lfs`).
+[--warmup w]`; `run.py --tools`, which prints the tool-check line: every `natives` entry's `tools`, then the
+harness's own (`clang pkg:zlib=zlib1g-dev python3 git-lfs taskset=util-linux`), deduplicated, space-separated; and
+`run.py ledger <report.json> <results.jsonl>`, which appends one compact line (commit, run id, date, host name, CPU,
+virtualisation, library and zlib versions, runtime, `simd`, and per row `managedMs`, `nativeMs`, `ratio`,
+`sizeRatio`) and refuses a report with a failed row.
 
 Per row: `managedMs` and `nativeMs` are the medians of all timed passes of that side across its rounds; `ratio` is
 `managedMs / nativeMs`; a round's ratio is the median of that round's managed passes over the median of the same
-round's native passes, and `spread` is the smallest and largest round ratio. The report:
+round's native passes, and `spread` is the smallest and largest round ratio. For an encode row, `sizeRatio` is the
+managed side's total `bytesOut` over the native side's: a managed encoder that is fast because it compresses worse
+shows above 1. It is reported, not bounded, as ratios are in M1. The report:
 
 ```json
 { "schemaVersion": 1, "commit": "<sha>", "runId": "<GITHUB_RUN_ID or local>", "startedUtc": "<ISO 8601>",
   "host": { "hostname": "", "cpu": "<model name>", "logicalCpus": 0, "memTotalKb": 0, "kernel": "", "os": "",
-            "loadavgBefore": "", "loadavgAfter": "" },
+            "virtualization": "<systemd-detect-virt>", "pinnedCpu": 0, "loadavgBefore": "", "loadavgAfter": "" },
   "toolchain": { "cc": "", "library": "libpng 1.6.48", "zlib": "", "runtime": "", "aot": true,
-                 "simd": { "vector128": true, "vector256": true } },
+                 "simd": { "vector128": true, "vector256": false },
+                 "deflate": { "level": -1, "strategy": 0, "windowBits": 15, "memLevel": 8 } },
   "protocol": { "rounds": 5, "passes": 5, "warmup": 1 },
-  "rows": [ { "id": "png.decode", "managedMs": 0, "nativeMs": 0, "ratio": 0, "spread": [0, 0], "bar": 2.0,
-              "gated": false, "overBar": false, "bytesOut": { "managed": null, "native": null },
-              "checksum": "", "passesMs": { "managed": [], "native": [] } } ] }
+  "rows": [ { "id": "png.encode", "compare": "exact", "managedMs": 0, "nativeMs": 0, "ratio": 0, "spread": [0, 0],
+              "bar": 2.0, "gated": false, "overBar": false, "sizeRatio": 0,
+              "bytesOut": { "managed": [], "native": [] }, "checksum": "",
+              "passesMs": { "managed": [], "native": [] }, "error": null } ] }
 ```
 
-`--summary` appends a Markdown table (row, managed ms, native ms, ratio, spread, bar, gated, host CPU) to the file,
-which the job points at `$GITHUB_STEP_SUMMARY`. Exit codes: 0 when every row ran and agreed and no gated row is over
-its bar; 1 on a harness failure (§4) or a gated row over its bar; 2 on bad arguments. The report is written in both
-the 0 and the gated-over-bar case; on a harness failure it is written with the failing row's `error` and no ratio.
+`--summary` appends a Markdown table (row, managed ms, native ms, ratio, spread, size ratio, bar, gated) and a line
+naming the host, CPU, pinned CPU, virtualisation and the managed side's `simd` flags to the file, which the job points
+at `$GITHUB_STEP_SUMMARY`. Exit codes: 0 when every row ran and agreed and no gated row is over its bar; 1 on a
+harness failure (§4) or a gated row over its bar; 2 on bad arguments. The report is written in both the 0 and the
+gated-over-bar case; on a harness failure it is written with the failing row's `error` and no ratio.
+
+`results.jsonl` gets a line through `run.py ledger` for the A2 dispatch, and afterwards for every dispatch a session
+keeps as a baseline (the README says when: a codec change, a host upgrade, a gate decision). A session commits it;
+the job never writes to the repository.
 
 ### 3.8 CI
 
 - `ci.yml` gains the input `bench` (boolean, default false) and `${{ inputs.bench }}` in its concurrency group.
 - Job `bench`: `if: github.event_name == 'workflow_dispatch' && inputs.bench`, `runs-on: [self-hosted, homelab,
-  darkraise-linux]`, `timeout-minutes: 45`. Steps: checkout (`lfs: false`); `tools/ci-host-check.sh`; tool check
-  with `run.py --tools`; LFS pull of `benchmark.png` only, into the host cache, through
-  `tools/lfs-include.py --asset benchmark.png` (a new option: the globs of the named assets); `setup-dotnet`;
+  darkraise-linux]`, `timeout-minutes: 45`. Steps: checkout (`lfs: false`); a first step that fails with
+  `::error::bench runs alone: unset windows, macos, corpus and references` when any of those inputs is also set;
+  `tools/ci-host-check.sh --min-free-gb 10`; tool check with `run.py --tools`; LFS objects as `portable-tests.yml`
+  fetches them (`tools/ci-tool-check.sh git-lfs`, `git lfs install --local --skip-smudge`, `git config lfs.storage`
+  to the host cache, then `git lfs pull --include` of `tools/lfs-include.py --asset benchmark.png`, a new option
+  printing the named assets' globs, skipped when empty); the repository's `./.github/actions/setup-dotnet`;
   `dotnet publish tests/Darkraise.Benchmarks/Darkraise.Benchmarks.csproj -c Release -r linux-x64 -o
   "$RUNNER_TEMP/bench"`; `run.py` with `--summary "$GITHUB_STEP_SUMMARY"`; upload artifact `bench-report` (the report
   JSON, `retention-days: 90`, `if: always()`); `dotnet build-server shutdown`.
-- The `portable` job's `if` in `ci.yml` also excludes a dispatch with `bench` set; the `linux` job of
-  `portable-tests.yml` gains a step that builds `tests/Darkraise.Benchmarks` in Release (a JIT build), so every push,
-  and `publish.yml` through the same workflow, compiles it.
+- The `portable` job's `if` in `ci.yml` also excludes a dispatch with `bench` set (the workflow tests'
+  `PORTABLE_SKIP` and `CORPUS_WIRING` pins change with it). No build step is added to the portable job: the portable
+  suite's `Darkraise.Tests` references the harness project (§5), so every push compiles it in Release. Neither build
+  runs the NativeAOT compiler; only a bench dispatch does.
 
 ### 3.9 Docs
 
@@ -272,45 +320,51 @@ distinguished from, `Darkraise.Imaging.Benchmarks`.
 
 Harness failures, each exit 1 from `run.py` naming the row, the side and the cause: a process exits non-zero, times out,
 or prints anything but one JSON object; a row in `rows.json` that `darkraise-bench list` does not print, or the
-reverse; a managed result with `aot: false` ("not a NativeAOT build"); `passesMs` not holding exactly `p` positive
-values; a checksum disagreement (§3.6); an input missing or still an LFS pointer (checked by size against
-`source.json` before any process starts); the native tool failing to compile. A ratio over the bar on an ungated row
-is not a failure: the row is marked `overBar` and the summary says "over 2.0x (not gated)".
+reverse; a row whose `compare` mode is not implemented; a managed result with `aot: false` ("not a NativeAOT build");
+`passesMs` not holding exactly `p` positive values; a checksum disagreement (§3.6); an input missing or still an LFS
+pointer (checked by size against `source.json` before any process starts); the native tool failing to build. For a
+failing child process or build, `run.py` keeps the last 20 lines of its stderr, prints them as `::error::` lines, and
+stores them in the row's `error`. A ratio over the bar on an ungated row is not a failure: the row is marked
+`overBar` and the summary says "over 2.0x (not gated)".
 
 ## 5. Testing
 
 - `tools/tests/test_bench_run.py` drives `run.py` with stub `darkraise-bench` and `png_bench` executables (Python
-  scripts printing canned JSON, recording their call order in a file): medians, ratio and spread; round order; every
-  §4 failure; gating; the report fields and the summary table; `--tools`.
-- `tools/tests/test_workflows.py`: the `bench` job's trigger, runner labels, artifact and retention; the portable
-  job skipped on a bench dispatch and building the harness on a push.
+  scripts printing canned JSON, recording their call order and `taskset` CPU in a file): medians, ratio, spread and
+  size ratio; round order and pinning; every §4 failure and its kept stderr; gating; the report fields and the
+  summary table; `--tools`; `ledger`.
+- `tools/tests/test_workflows.py`: the `bench` job's trigger, runner labels, refusal of combined inputs, artifact and
+  retention; the portable job skipped on a bench dispatch.
 - `tools/tests/test_lfs_include.py`: `--asset`.
 - `tools/tests/test_benchmark_corpus.py`: every file under `benchmark/png/images` matches its `source.json` size and
   SHA-256 when fetched (and is an LFS pointer naming that SHA-256 when not), no file is unpinned, and
   `git check-attr filter` reports `lfs` for the images and not for `source.json`.
 - `tests/Darkraise.Tests/Benchmarks/BenchRowsTests.cs` (portable suite) runs `PngDecodeRow` and `PngEncodeRow` over two
   small generated PNGs: `p` positive pass times, the decode checksum equal to FNV-1a 64 of the registry's RGBA 8-bit
-  decode, and the encode checksum equal to the decode checksum. The test project references the harness project.
+  decode, and the encode checksum equal to the decode checksum. The test project references the harness project,
+  which also makes every push compile the harness.
 - The native tool runs only in the bench job; the dispatch (A2) is its test.
 
 ## Acceptance
 
-A1. [test, high] `rows.json` holds exactly `png.decode` and `png.encode`, each with corpus `benchmark.png`, native `png`, bar 2.0 and `gated` false, and `run.py` refuses a table whose rows differ from what `darkraise-bench list` prints, naming the extra or missing id.
-A2. [demo, high] `ci.yml` dispatched on the feature branch with `bench=true` and no other input runs only the `bench` job, on the pool; it publishes `darkraise-bench` with NativeAOT, runs both rows for 5 interleaved rounds of 5 timed passes per side, writes a summary table with managed ms, native ms, ratio, spread, bar and host CPU, uploads `bench-report` kept 90 days, and succeeds whatever the ratios.
+A1. [test, high] `rows.json` holds exactly `png.decode` and `png.encode`, each with corpus `benchmark.png`, native `png`, compare `exact`, empty options, bar 2.0 and `gated` false, and `run.py` refuses a table whose rows differ from what `darkraise-bench list` prints, naming the extra or missing id, and a row whose `compare` mode is not `exact`, naming the mode.
+A2. [demo, high] `ci.yml` dispatched on the feature branch with `bench=true` and no other input runs only the `bench` job, on the pool; it publishes `darkraise-bench` with NativeAOT, runs both rows for 5 interleaved rounds of 5 timed passes per side on one pinned CPU, writes a summary table with managed ms, native ms, ratio, spread, size ratio, bar and the host line, uploads `bench-report` kept 90 days, and succeeds whatever the ratios; its `run.py ledger` line is committed to `results.jsonl`.
 A3. [test, neg, high] `run.py` exits 1 naming the row and both checksums when the managed and native checksums of a row differ, or an encode checksum differs from the decode checksum, and reports no ratio for that row.
 A4. [test, neg, high] `run.py` exits 1 with "not a NativeAOT build" when the managed side reports `aot: false`.
 A5. [test, high] A gated row over its bar makes `run.py` exit 1 with the report written; an ungated row over its bar exits 0 and the summary marks it "over 2.0x (not gated)".
-A6. [test, high] `managedMs` and `nativeMs` are the medians of all timed passes per side, `ratio` is their quotient, `spread` is the smallest and largest per-round ratio, and the processes run managed, native, managed, native… for the round count asked.
-A7. [test, neg, high] `run.py` exits 1 naming the row and side when a process exits non-zero, passes its timeout, prints anything but one JSON object, or returns other than `p` positive pass times; and before starting any process when an input is missing or is still an LFS pointer.
-A8. [test, high] The report holds `schemaVersion`, `commit`, `runId`, `startedUtc`, the `host` block (hostname, CPU model, logical CPUs, memory, kernel, OS, load average before and after), the `toolchain` block (cc, libpng, zlib, runtime, `aot`, `simd`), the `protocol` block, and per row the fields of §3.7.
+A6. [test, high] `managedMs` and `nativeMs` are the medians of all timed passes per side, `ratio` is their quotient, `spread` is the smallest and largest per-round ratio, an encode row's `sizeRatio` is the managed total `bytesOut` over the native one, the processes run managed-first in odd rounds and native-first in even rounds for the round count asked, and every process runs under `taskset -c` on the same CPU, which the report records.
+A7. [test, neg, high] `run.py` exits 1 naming the row and side when a process exits non-zero, passes its timeout, prints anything but one JSON object, or returns other than `p` positive pass times, printing the last 20 lines of that process's stderr as `::error::` lines and storing them in the row's `error`; and before starting any process when an input is missing or is still an LFS pointer.
+A8. [test, high] The report holds `schemaVersion`, `commit`, `runId`, `startedUtc`, the `host` block (hostname, CPU model, logical CPUs, memory, kernel, OS, virtualisation, pinned CPU, load average before and after), the `toolchain` block (cc, libpng, zlib, runtime, `aot`, `simd`, `deflate`), the `protocol` block, and per row the fields of §3.7.
 A9. [test, high] `BenchRowsTests`: over two generated PNGs, `PngDecodeRow` returns `p` positive pass times and the checksum of the registry's RGBA 8-bit decode, and `PngEncodeRow` returns a checksum equal to that decode checksum.
-A10. [test, neg, high] The workflow tests assert that the `bench` job runs only from a dispatch with `bench` true, only on `[self-hosted, homelab, darkraise-linux]`, uploads `bench-report` with `retention-days: 90` even on failure; that a bench dispatch skips the portable job; and that a push still runs the portable suite with its Timing and Corpus exclusions unchanged.
-A11. [test, high] The push-triggered portable job builds `tests/Darkraise.Benchmarks` in Release, so a change that breaks the harness fails a push.
+A10. [test, neg, high] The workflow tests assert that the `bench` job runs only from a dispatch with `bench` true, only on `[self-hosted, homelab, darkraise-linux]`, fails first with the "bench runs alone" error when `windows`, `macos`, `corpus` or `references` is also set, and uploads `bench-report` with `retention-days: 90` even on failure; that a bench dispatch skips the portable job; and that a push still runs the portable suite with its Timing and Corpus exclusions unchanged.
+A11. [test, high] `tests/Darkraise.Tests/Darkraise.Tests.csproj` references `tests/Darkraise.Benchmarks`, so the push-triggered portable build compiles the harness and a change that breaks it fails a push.
 A12. [test, neg, high] `test_benchmark_corpus.py`: every `benchmark/png/images` file matches its `source.json` size and SHA-256 or is an LFS pointer naming it, no file there is unpinned, the images are LFS-tracked and `source.json` is not.
 A13. [test, high] `tools/lfs-include.py --asset benchmark.png` prints `tests/assets/verification/benchmark/png/**`; an unknown asset id exits non-zero naming it.
 A14. [demo, neg, high] `git diff master -- tests/Darkraise.Imaging.Benchmarks tools/bench-imaging.sh` is empty at the end of the plan, no `*.csproj` or `*.props` names libpng (conformance A17's test still passes), and `darkraise-bench` references only `src/Darkraise`.
 A15. [demo, medium] `tests/Darkraise.Benchmarks/README.md` gives the steps to add a row; `CLAUDE.md` names the `bench` input and the harness; `THIRD-PARTY-NOTICES.md` and `source.json` carry the Kodak suite's notice as "released by the Eastman Kodak Company for unrestricted usage". Q: Is that wording, which could not be re-read from r0k.us on 2026-11-27, acceptable as the suite's licence for the public repository's LFS?
 A16. [demo, medium] Two `bench=true` dispatches of the same commit that land on the same pool host report each row's ratio within 15% of each other. Q: Should the spec hold the harness to a 15% repeatability bar on the pool, or only record the spread without a bar?
+A17. [test, high] `png_bench encode` sets the deflate strategy, window bits and memory level explicitly and reports them in its `deflate` field as level -1, strategy 0, window bits 15 and memory level 8; `run.py` copies them into the report's `toolchain` block. (A `tools/tests` check reads `png_bench.c` for the four `png_set_compression_*` calls; the dispatch shows the reported values.)
+A18. [test, high] `run.py ledger` appends exactly one JSON line holding the §3.7 fields to the ledger file and refuses, without writing, a report that holds a failed row.
 
 ## Riskiest assumption
 
@@ -319,6 +373,24 @@ That `dotnet publish -r linux-x64` with `PublishAot` works on the pool hosts: Na
 `sudo`, is unknown (§2). Evidence: none yet — unverified — the plan's first task verifies it, with a probe dispatch
 that publishes a minimal `darkraise-bench` with NativeAOT on the pool and runs `list`. If the tools are missing and the
 job cannot install them, the session stops and asks the owner to install them on the hosts once.
+
+## Critic findings
+
+Architecture critic, 2026-11-27: 0 Blocker, 3 High, 6 Medium, 4 Nit (`.dforge/critic-2026-11-27-portable-benchmark-harness-design-report.md`).
+
+- [High, fixed] The exact-checksum check and row schema fit only lossless codecs, though R10 asks for every R4 row: rows now carry `compare` and `options`, native tools carry their own build recipe (§3.3), and only `exact` is implemented in M1, other modes refused by name.
+- [High, fixed] libpng's default `Z_FILTERED` strategy differs from `ZLibStream`'s: the native encode sets strategy, window bits and memory level explicitly and reports them (§3.5, A17).
+- [High, fixed] The 90-day artifact was the only record of a baseline: `run.py ledger` appends to the committed `results.jsonl` (§3.7, A2, A18).
+- [Medium, fixed] The encode checksum needed outputs a reused buffer overwrote: one output buffer per input (§3.4, §3.5).
+- [Medium, fixed] Encode ratio mostly measures zlib-ng against zlib and size was never compared: `sizeRatio` in the report and summary, reported without a bound (§3.7); the zlib difference is stated in §3.5.
+- [Medium, fixed] Processes not pinned, fixed order: `taskset` on one CPU, order swapped each round (§3.6, A6).
+- [Medium, fixed in part] The bench job does not isolate from other pool jobs: shared hardware is recorded as Unknown, and the report records virtualisation and host (§2, §3.7); listing concurrent pool jobs is not added, since the ledger groups results by host and an Actions query would not see a neighbour's load either.
+- [Medium, fixed] Combining `bench` with `macos` or `corpus` silently dropped them: the bench job refuses combined inputs (§3.8, A10).
+- [Medium, fixed] A failing child's stderr was lost: the last 20 lines are printed and stored (§4, A7).
+- [Nit, fixed] The separate portable build step was redundant: dropped; A11 holds through the project reference.
+- [Nit, fixed] `passesMs` precision: unrounded doubles (§3.4).
+- [Nit, fixed] LFS and .NET setup under-specified: §3.8 copies the portable job's LFS sequence and names the composite action.
+- [Nit, fixed] The example showed `vector256: true`: corrected, and the flags appear in the summary.
 
 ## Appendix: Kodak pins (fetched 2026-11-27)
 
