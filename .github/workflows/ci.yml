@@ -270,6 +270,24 @@ jobs:
       FUZZ: ${{ inputs.fuzz }}
       FUZZ_MINUTES: ${{ inputs.fuzz_minutes }}
     steps:
+      # A campaign holds a pool host for its whole length, so it runs nothing else.
+      - name: Inputs
+        env:
+          COMBINED: ${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.bench }}
+        run: |
+          if [ "$COMBINED" = true ]; then
+            echo "::error::fuzz runs alone: unset windows, macos, corpus, references and bench"
+            exit 1
+          fi
+          if ! [[ "$FUZZ" =~ ^[a-z0-9-]+$ ]]; then
+            echo "::error::fuzz must match ^[a-z0-9-]+$"
+            exit 1
+          fi
+          if ! [[ "$FUZZ_MINUTES" =~ ^[0-9]+$ ]] || [ "$FUZZ_MINUTES" -lt 1 ] || [ "$FUZZ_MINUTES" -gt 300 ]; then
+            echo "::error::fuzz_minutes must be an integer in 1-300"
+            exit 1
+          fi
+
       - uses: actions/checkout@v4
         with:
           lfs: false
@@ -278,7 +296,9 @@ jobs:
         run: tools/ci-host-check.sh --min-free-gb 10
 
       - name: Tool check
-        run: tools/ci-tool-check.sh clang python3
+        run: |
+          # The tool list is one line of space-separated specs, split into arguments on purpose.
+          tools/ci-tool-check.sh $(python3 tools/fuzz/run.py --tools)
 
       - name: Link check
         run: |
@@ -329,6 +349,20 @@ jobs:
           echo "::warning::clang $major links -fsanitize=fuzzer on $(hostname) only through a rootless copy of $package; install $package there once to retire it"
           echo "FUZZ_RESOURCE_DIR=$res" >> "$GITHUB_ENV"
 
+      - name: LFS objects
+        run: |
+          tools/ci-tool-check.sh git-lfs
+          git lfs install --local --skip-smudge
+          cache="${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"
+          mkdir -p "$cache"
+          git config lfs.storage "$cache"
+          before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          include="$(python3 tools/lfs-include.py --asset conformance.png)"
+          if [ -n "$include" ]; then git lfs pull --include "$include"; fi
+          after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          downloaded=$((after - before))
+          echo "lfs: $downloaded objects downloaded into $cache on $(hostname)"
+
       - uses: ./.github/actions/setup-dotnet
 
       - name: SharpFuzz
@@ -337,9 +371,36 @@ jobs:
       - name: Publish
         run: dotnet publish tests/Darkraise.Fuzzing/Darkraise.Fuzzing.csproj -c Release -r linux-x64 --self-contained -o "$RUNNER_TEMP/fuzz"
 
-      - name: Spike
-        if: inputs.fuzz == 'spike'
-        run: tools/fuzz/spike.sh "$RUNNER_TEMP/fuzz" "$RUNNER_TEMP/tools/sharpfuzz"
+      - name: Campaign
+        run: |
+          python3 tools/fuzz/run.py --target "$FUZZ" --minutes "$FUZZ_MINUTES" --published "$RUNNER_TEMP/fuzz" \
+            --sharpfuzz "$RUNNER_TEMP/tools/sharpfuzz" --seeds tests/assets/verification/conformance/png/cases \
+            --out "$RUNNER_TEMP/fuzz-out" --summary "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fuzz-${{ inputs.fuzz }}
+          path: |
+            ${{ runner.temp }}/fuzz-out/fuzz-report.json
+            ${{ runner.temp }}/fuzz-out/corpus
+            ${{ runner.temp }}/fuzz-out/findings
+            ${{ runner.temp }}/fuzz-out/libfuzzer.log
+          retention-days: 90
+          if-no-files-found: warn
+
+      - name: Process check
+        if: always()
+        run: |
+          # Only this job's processes: the published and instrumented copies both live under its runner temp.
+          pattern="$RUNNER_TEMP/fuzz.*darkraise-fuzz"
+          if pids=$(pgrep -f "$pattern"); then
+            echo "::error::darkraise-fuzz processes outlived the campaign on $(hostname)"
+            ps -o pid,pgid,etime,args -p "$(echo "$pids" | paste -sd, -)" || true
+            pkill -KILL -f "$pattern" || true
+            exit 1
+          fi
+          echo "no darkraise-fuzz process left on $(hostname)"
 
       - name: Shut down the build server
         if: always()
