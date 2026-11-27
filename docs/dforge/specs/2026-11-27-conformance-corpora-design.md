@@ -60,11 +60,15 @@ In scope:
 - LFS on the pool: a host object cache, commit-gate fetching on every push, and a dispatch input that fetches all LFS
   and runs every corpus test once for triage.
 - git-lfs on this dev host (owner-approved), and the docs that tell the next codec epic how to add a format.
+- A crash or an untyped exception the corpus finds in a codec (`CodecFaultException`, `IOException`, anything that is
+  not a `FileFormatException`): an R2 defect, fixed here in one `fix(png)` commit per defect that turns it into a
+  typed refusal, with the corpus row as its regression test. A fix that changes the decoded output of any other case
+  stops the plan and comes to the owner.
 
-Out of scope: fixing any codec deviation the PNG corpus finds (each becomes a register row for M2's PNG epic, R17);
-fixing the existing corpus tests the triage run fails; corpora for other formats (each codec epic adds its own);
-non-raster comparers (PDF text, font shaping: their epics add them); the Windows and macOS legs, which stay behind
-billing (codec register row #3).
+Out of scope: fixing a deviation from the reference (a mismatch or a typed disagreement; each becomes a `pending` row,
+§3.6, for M2's PNG epic, R17); fixing the existing corpus tests the triage run fails; corpora for other formats (each
+codec epic adds its own); non-raster comparers (PDF text, font shaping: their epics add them); the Windows and macOS
+legs, which stay behind billing (codec register row #3).
 
 ## 2. Where it stands (checked 2026-11-27)
 
@@ -72,24 +76,26 @@ billing (codec register row #3).
   gate, path glob), `tolerances.json` (rows keyed `suite/op` and depth, bases `photoshop`, `self`, `analytic`),
   and LFS corpora for PSD/PSB, DCP and pre-move DFP files. `tests/Darkraise.Imaging.Testing` reads them through
   `VerificationAssets`, `AssetRegister`, `ToleranceTable` and `ImageCompare` (a testing-only `PixelBuffer` of 8- or
-  16-bit interleaved samples).
-- `Category=Corpus` marks 44 test classes. Some read LFS fixtures; the Don't Starve classes read a game install named
-  by `DARKRAISE_DST_INSTALL` and skip without it. The pool jobs check out without LFS and exclude `Category=Corpus`
-  and `Category=Timing` (`.github/workflows/portable-tests.yml:46`). The Windows legs check out with `lfs: true` but
-  do not run (hosted billing).
+  16-bit interleaved samples, 16-bit stored low byte first).
+- `Category=Corpus` appears in 44 test files. Some read LFS fixtures; the Don't Starve classes read a game install
+  named by `DARKRAISE_DST_INSTALL` and skip without it. The pool jobs check out without LFS and exclude
+  `Category=Corpus` and `Category=Timing` (`.github/workflows/portable-tests.yml:46`). The Windows legs check out with
+  `lfs: true` but do not run (hosted billing).
 - This dev host has no git-lfs (`git lfs` is not a git command). GitHub's LFS batch API still serves downloads for
   this repository: a download request for `corpus/format-roundtrip/lfs-smoke.bin` returned 200 and the object's
   SHA-256 matched (2026-11-27). Uploads under the failing billing are unverified.
 - The ghr hosts are unprivileged LXC guests. darkcloud's `ci.yml` installs a missing tool only where passwordless
   `sudo` works and otherwise fails with "install it on the runner host once". Whether git-lfs, a C compiler and
-  libpng's headers are on the framework pool is unknown.
+  libpng's headers are on the framework pool is unknown, and so is whether a runner keeps `$HOME` between jobs.
 - PngSuite: `http://www.schaik.com/pngsuite/PngSuite-2017jul19.tgz`, 68,521 bytes, SHA-256
   `0294b244c95a8342c01b00010cf34abdcabc7c6a34fd0fe1bd963917537bfdc8`, 176 PNG files of which 14 are the corrupt
-  `x*` cases. Licence: "Permission to use, copy, modify and distribute these images for any purpose and without fee
-  is hereby granted. (c) Willem van Schaik, 1996, 2011." The site serves plain HTTP only, so the pin is the
-  integrity check (all fetched 2026-11-27).
+  `x*` cases (`tar -tzf`). Licence: "Permission to use, copy, modify and distribute these images for any purpose and
+  without fee is hereby granted. (c) Willem van Schaik, 1996, 2011." The site serves plain HTTP only (HTTPS fails its
+  TLS handshake), so the pin is the integrity check (all fetched 2026-11-27).
 - `CodecRegistry.DecodeToBuffer(source, target: PixelFormat.Rgba16)` decodes any registered format and converts it
-  through `ConvertingSink`; the PNG codec's native formats are Gray, GrayAlpha, Rgb and Rgba at 8 or 16 bits.
+  through `ConvertingSink`; the PNG codec's native formats are Gray, GrayAlpha, Rgb and Rgba at 8 or 16 bits. The
+  registry wraps a codec's non-format exception in `CodecFaultException` and passes `IOException` through
+  (`CodecRegistry.cs:296-308`).
 - `tools/tests` holds Python unittests (`test_workflows.py`, `test_ci_summary.py`, `test_ci_host_check.py`) that the
   pool job runs before the build.
 
@@ -110,7 +116,9 @@ tests/assets/verification/conformance/
 `.gitattributes` puts `tests/assets/verification/conformance/*/cases/**` and `.../references/**` in LFS and keeps
 `source.json`, `manifest.json` and `README.md` as text. `register.json` gains one asset per format:
 `conformance.png`, kind `corpus`, storage `lfs`, gate `commit`, path glob `conformance/png/**`, requirement ids
-`R5` and `R9`, provenance "PngSuite 2017-07-19, Willem van Schaik". The register is the only place a format's gate
+`R5` and `R9`, `owningDoc` `conformance/README.md`, `passCriteriaRef` `conformance/png`, provenance "PngSuite
+2017-07-19, Willem van Schaik". The asset lands in a commit that already has a file under `conformance/png/`, because
+`ImagingAssemblyTests` runs `CheckCompleteness` over the real register. The register is the only place a format's gate
 is stated. `THIRD-PARTY-NOTICES.md` gains PngSuite's notice.
 
 ### 3.2 Manifest
@@ -135,9 +143,9 @@ is stated. `THIRD-PARTY-NOTICES.md` gains PngSuite's notice.
 
 `outcome` is what libpng did with the file: `decode` (a reference exists) or `refuse` (libpng raised an error; its
 message is kept for the failure text). `sha256` is the input file's hash. Paths are relative to the format directory.
-`pending` names the register row that tracks a known deviation. The generator writes every field except `pending`,
-which a session adds by hand after the first run and which the generator always carries over from the committed
-manifest (§3.4), so a regeneration never drops a mark.
+`pending` names the row of this spec's register that tracks a known deviation (§3.6). The generator writes every field
+except `pending`, which a session adds by hand after the first run and which the generator always carries over from
+the committed manifest (§3.4), so a regeneration never drops a mark. The `<…>` values above are illustrative.
 
 ### 3.3 Reference outputs
 
@@ -148,7 +156,8 @@ trivial to read without a codec, so the PNG comparison does not depend on this r
 format whose canonical form is not RGBA (CMYK JPEG) adds a `canonical` value and a matching reader in its own epic.
 
 `tests/Darkraise.Imaging.Testing/PamFile.cs` reads exactly this header into the testing `PixelBuffer`
-(4 channels, `BitDepth.Sixteen`) and refuses any other header with a message naming the field.
+(4 channels, `BitDepth.Sixteen`, converting the file's big-endian samples to the buffer's byte order) and refuses any
+other header with a message naming the field.
 
 ### 3.4 Generator
 
@@ -157,29 +166,42 @@ format whose canonical form is not RGBA (CMYK JPEG) adds a `canonical` value and
   `png_set_interlace_handling`, and no `png_set_gamma`. It decodes into memory and writes the PAM only after
   `png_read_end` succeeds. Exit 0 with a complete PAM means `decode`; exit 2 with libpng's message on stderr means
   `refuse`; any other status (a crash, an abort, a bad argument) aborts the generator with an `::error::` naming the
-  case, the status and stderr, and nothing is written for that format. `--version` prints `png_get_libpng_ver`. It is
-  compiled on the runner, never by a project, and no project references libpng or any native library.
-- `tools/conformance/generate.py <format> <out-dir> [--carry-from <committed-dir>] [--verify <committed-dir>]`:
-  reads `source.json`, downloads the archive into `${DARKRAISE_CONFORMANCE_CACHE:-$HOME/.cache/darkraise-conformance}`,
-  refuses it and writes nothing when its SHA-256 differs from the pin, extracts the members matching the pattern into
-  `<out-dir>/cases`, compiles the reference tool with `cc` and `pkg-config libpng`, runs it per case, and writes
-  `references/` and `manifest.json` (cases sorted by id, `pending` carried over from `--carry-from`'s manifest for
-  every case id still present). When the archive cannot be fetched and `--carry-from` holds the format's cases, it
-  uses those, after checking each against its manifest `sha256`, and says so; the upstream host serves HTTP only.
-- `--verify` reports differences between its output and the committed directory: strictly `cases/`, `references/`
-  and each case's `id`, `input`, `sha256`, `outcome` and `reference`; as notices only, `referenceMessage` and the
-  `reference` block (libpng version, compiler, OS), which differ between libpng versions and so between the pool's
-  two hosts. It exits non-zero on a strict difference.
-- `ci.yml` gains a `references` input (string, default empty). When set, a `references` job on the pool runs a
-  tool check (cc, pkg-config, libpng headers, python3, curl; installed through passwordless `sudo` where it works,
-  otherwise `::error::<tool> is not installed on the runner host and the job cannot sudo; install it there once.`),
-  fetches the format's committed LFS objects when the format directory exists, generates twice into two directories
-  with `--carry-from` the committed directory and fails when the two differ, uploads the first as artifact
-  `conformance-<format>`, and then runs `--verify` against the committed directory. The value `<format>` reports
-  `--verify`'s differences as notices (a deliberate regeneration differs by design); `<format>:verify` fails the job
-  on a strict difference. The upload happens before verification, so a failed check still leaves the artifact.
+  case, the status and stderr, and nothing is written. `--version` prints `png_get_libpng_ver`. It is compiled on the
+  runner, never by a project, and no project references libpng or any native library.
+- `tools/conformance/generate.py` holds one table keyed by format (`source` C file, `pkg_config` module, `apt`
+  packages). Adding a format adds a C file and a table entry and edits no workflow. Its commands:
+  - `generate.py <format> --tools` prints the format's tool list (`cc=gcc pkg-config=pkg-config libpng=libpng-dev
+    python3 curl git-lfs`) for the tool check.
+  - `generate.py <format> <out-dir> [--carry-from <committed-dir>] [--root <dir>] [--reference-tool <executable>]`
+    generates. `--root` (default `tests/assets/verification/conformance`) holds `<format>/source.json`; `source.json`
+    may name a `file://` URL; `--reference-tool` skips compilation. It downloads the archive (`curl --max-time 120`)
+    into `${DARKRAISE_CONFORMANCE_CACHE:-$HOME/.cache/darkraise-conformance}`, refuses it when its SHA-256 differs
+    from the pin, extracts the members matching the pattern, compiles the reference tool with `cc` and `pkg-config
+    <module>`, runs it per case, and writes `cases/`, `references/` and `manifest.json` (cases sorted by id,
+    `pending` carried over from `--carry-from`'s manifest for every case id still present). All of it is built in a
+    temporary directory that is moved to `<out-dir>` only on success, so a refused archive or an aborted case leaves
+    `<out-dir>` absent. When the archive cannot be fetched and `--carry-from` holds the format's cases, it uses those,
+    after checking each against its manifest `sha256`, and says so; a hash mismatch aborts.
+  - `generate.py <format> --verify <generated-dir> <committed-dir>` is compare-only: it generates nothing. It reports,
+    strictly, differences in `cases/`, `references/` and each case's `id`, `input`, `sha256`, `outcome` and
+    `reference`; and as notices only, differences in `referenceMessage` and the `reference` block (libpng version,
+    compiler, OS), which differ between libpng versions and so between the pool's two hosts. It exits 1 on a strict
+    difference, listing each.
+- `ci.yml` gains a `references` input (string, default empty). The workflow, not `generate.py`, reads it: the value
+  reaches the job through `env:`, must match `^[a-z0-9-]+(:verify)?$` and name a directory holding `source.json`, and
+  anything else fails with an `::error::`. When set, a `references` job on the pool (`timeout-minutes: 15`):
+  1. runs the tool check over `generate.py <format> --tools` (§3.7's `tools/ci-tool-check.sh`);
+  2. when `<format>/manifest.json` exists in the checkout ("a committed corpus"), runs §3.7's LFS setup and fetches
+     that format's LFS objects; otherwise logs "no committed corpus: first generation";
+  3. generates twice into two directories, with `--carry-from` the committed directory when a committed corpus
+     exists, and fails when `diff -r` finds any difference between the two (manifests included);
+  4. uploads the first as artifact `conformance-<format>`;
+  5. with a committed corpus, runs `--verify` against it: plain `<format>` prints its differences as `::notice::`
+     lines and succeeds (a deliberate regeneration differs by design); `<format>:verify` fails on a strict
+     difference. `<format>:verify` with no committed corpus fails with an `::error::`.
   In a dispatch with `references` set, the reusable portable workflow is skipped (its Linux and macOS legs both), so
-  the one-job pool runs only the generator; `macos` is ignored in that dispatch and `windows` keeps its own input.
+  the one-job pool runs only the generator; `macos` and `corpus` are ignored in that dispatch and `windows` keeps its
+  own input.
 - The concurrency group gains the dispatch inputs
   (`ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}`), so a generator
   dispatch and a triage dispatch on the same branch do not cancel each other; a push's group is unchanged in effect
@@ -187,70 +209,99 @@ format whose canonical form is not RGBA (CMYK JPEG) adds a `canonical` value and
 
 ### 3.5 Committing a corpus
 
-The plan installs git-lfs on this dev host (`apt install git-lfs`, then `git lfs install --skip-smudge` once), as
-the owner allowed. `--skip-smudge` installs the clean filter and the push hook, which committing needs, without
-downloading LFS content on checkout, so every other repository and worktree on this host keeps checking out pointer
-files exactly as it does today; a session that needs real files runs `git lfs pull --include <path>`. A session
-downloads the artifact (`gh run download <run> -n conformance-<format>`), copies it over
-`tests/assets/verification/conformance/<format>/` (its manifest already carries the committed `pending` marks), and
-commits; the LFS filter stores `cases/` and `references/`. The push of `feat/conformance-corpora` (allowed for CI by
-the programme spec §5.3) uploads the LFS objects. A new register file a `pending` mark names is committed with
-`git add -f`, because `docs/dforge` is git-ignored.
+The plan installs git-lfs on this dev host (`apt install git-lfs`), as the owner allowed, and runs
+`git lfs install --skip-smudge` inside the feature worktree. `--skip-smudge` installs the clean filter and the push
+hooks, which committing needs, without downloading LFS content on checkout, so every other repository and worktree on
+this host keeps checking out pointer files as it does today. Its four hooks land in the repository's shared
+`.git/hooks` (none exists there today), so they run in every worktree of this repository: a push from another worktree
+uploads any LFS objects it commits, and otherwise does nothing new. A session that needs real files runs
+`git lfs pull --include <path>`.
+
+A session downloads the artifact (`gh run download <run> -n conformance-<format>`), deletes the format's `cases/`,
+`references/` and `manifest.json`, copies the artifact's in (its manifest already carries the committed `pending`
+marks), keeps `source.json`, and commits; the LFS filter stores `cases/` and `references/`. The push of
+`feat/conformance-corpora` (allowed for CI by the programme spec §5.3) uploads the LFS objects. A register file a
+`pending` mark names is committed with `git add -f`, because `docs/dforge` is git-ignored.
 
 ### 3.6 Runner
 
-`tests/Darkraise.Tests/Imaging/Conformance/ConformanceTests.cs`, trait `Category=Conformance` (not `Corpus`, so the
-push run's `Corpus` exclusion does not drop it):
+The verdict logic lives in `tests/Darkraise.Imaging.Testing/ConformanceRunner.cs`, so a test can drive it:
+`ConformanceRunner.Evaluate(CodecRegistry registry, ConformanceCase row, string formatDirectory, AssetGate gate,
+IReadOnlySet<AssetGate>? selectedGates)` returns `Pass`, `Skip(reason)` or `Fail(message)`. `ConformanceManifest`
+(same project) parses a manifest into `ConformanceCase` rows.
 
-- One `[Theory]` over every `conformance/*/manifest.json`, one row per case, named `<format>/<case id>`. A theory
-  with no rows fails in xUnit v3, so the runner lands in the same commit as the first manifest.
-- Gate selection: the environment variable `DARKRAISE_CONFORMANCE_GATES` holds a comma list of gates (`commit`,
-  `nightly`, `milestone`; this epic's push run uses `commit` and its triage run all three, and later epics' large
-  corpora, video and PDF, take `nightly` and `milestone`). When it is set, a row whose asset gate is listed runs and a row whose gate is not listed is
-  skipped with "gate <g> not selected". A selected row whose input or reference is an LFS pointer fails, naming the
-  file. When it is unset (a developer checkout), every row runs, and a row whose files are LFS pointers is skipped with
-  "LFS object not fetched: <file>". A file is a pointer when it begins with
-  `version https://git-lfs.github.com/spec/v1`.
-- `decode` rows: `CodecRegistry.CreateDefault().DecodeToBuffer(ByteSource.FromFile(input), target: PixelFormat.Rgba16)`,
-  copied into the testing `PixelBuffer`, compared with the PAM through `ImageCompare.Diff` and
-  `ToleranceTable.For("conformance", "<format>", BitDepth.Sixteen)`. Every sample is compared, colour under zero
-  alpha included. A size mismatch fails with both sizes; a sample mismatch fails with the maximum and mean delta and
-  the first differing pixel and channel.
-- `refuse` rows pass when the decode throws a `FileFormatException` subclass other than `CodecFaultException`
-  (`CodecFaultException` wraps a crash such as `IndexOutOfRangeException`, which R2 forbids). A successful decode or
-  any other exception fails, quoting libpng's message.
-- `pending` rows run the same check. Only a disagreement with the reference becomes a skip naming the register row:
-  a size or sample mismatch, a typed refusal (a `FileFormatException` subclass other than `CodecFaultException`) where
-  libpng decoded, or a decode where libpng refused. `CodecFaultException` and any exception that is not a
-  `FileFormatException` still fail, so a crash regression in a pending case shows on every push. A pass fails with
-  "<case> now matches the reference: remove its pending mark and close <row>".
+- **Gates.** `selectedGates` is null when `DARKRAISE_CONFORMANCE_GATES` is unset or empty, and otherwise the parsed
+  comma list (`commit`, `nightly`, `milestone`; this epic's push run uses `commit` and its triage run all three, and
+  later epics' large video and PDF corpora take `nightly` and `milestone`). A name outside the three fails every row
+  with "unknown gate <name> in DARKRAISE_CONFORMANCE_GATES". With a set, a row whose gate is not in it is skipped with
+  "gate <g> not selected", and a selected row whose input or reference is an LFS pointer fails, naming the file. With
+  null (a developer checkout), every row runs, and a row whose files are LFS pointers is skipped with "LFS object not
+  fetched: <file>". A file is a pointer when it begins with `version https://git-lfs.github.com/spec/v1`.
+- **`decode` rows.** `registry.DecodeToBuffer(ByteSource.FromFile(input), target: PixelFormat.Rgba16)`, copied into
+  the testing `PixelBuffer`. The runner compares sizes first (a mismatch fails with both sizes), then calls
+  `ImageCompare.Diff` with the tolerance the manifest's `toleranceId` names, split at its first `/` and looked up at
+  `BitDepth.Sixteen`. Every sample is compared, colour under zero alpha included. A sample mismatch fails with the
+  maximum and mean delta and the first differing pixel and channel, which the runner finds itself; `ImageCompare` is
+  unchanged.
+- **`refuse` rows** pass when the decode throws a `FileFormatException` (the type or any subclass) other than
+  `CodecFaultException`, which wraps a crash such as `IndexOutOfRangeException` that R2 forbids. A successful decode
+  or any other exception fails, quoting libpng's message.
+- **`pending` rows** run the same check. Only a disagreement with the reference becomes a skip naming the register
+  row: a size or sample mismatch, a `FileFormatException` other than `CodecFaultException` where libpng decoded, or a
+  decode where libpng refused. `CodecFaultException` and any exception that is not a `FileFormatException` still fail,
+  so a crash regression in a pending case shows on every push. A pass fails with "<case> now matches the reference:
+  remove its pending mark and close <row>". Every mark names a row of
+  `docs/dforge/registers/2026-11-27-conformance-corpora.md` whose Note names M2's PNG epic (R17); the plan also adds
+  the row "PNG epic exit: no `pending` mark left in `conformance/png/manifest.json`" to
+  `docs/dforge/registers/2026-11-24-m2-web-formats-serving.md`, since M2's PNG exit is R5.
+
+`tests/Darkraise.Tests/Imaging/Conformance/ConformanceTests.cs`, trait `Category=Conformance` (not `Corpus`, so the
+push run's `Corpus` exclusion does not drop it): one `[Theory]` over every `conformance/*/manifest.json`, one row per
+case, named `<format>/<case id>`. It reads `DARKRAISE_CONFORMANCE_GATES` once, calls `Evaluate` with
+`CodecRegistry.CreateDefault()` and the asset's gate from `register.json`, and maps `Skip` to `Assert.Skip` and `Fail`
+to `Assert.Fail`. A theory with no rows fails in xUnit v3, so the theory lands in the same commit as the first
+manifest.
+
+`ConformanceRunnerTests` (no LFS, no environment variable) drives `Evaluate` over a temporary format directory
+holding a fixture-encoded PNG, a hand-written PAM and pointer-file stand-ins, with registries built from stub codecs:
+one that decodes, one that throws `MalformedFileException`, one that throws `IndexOutOfRangeException` (wrapped as
+`CodecFaultException` by the registry) and one that throws `IOException` (passed through).
 
 `ConformanceManifestTests` (no LFS needed, so it runs on every push): every manifest parses at schema 1; case ids are
-unique; every `input` and `reference` file exists (pointer or real); every `decode` row has a reference and every
-`refuse` row has none; `toleranceId` has a row at depth 16 in `tolerances.json`; `register.json` holds
-`conformance.<format>`; every `pending` value is `<path>#<row>` naming an existing file under `docs/dforge/registers`,
-found from the repository root (three directories above `VerificationAssets.LocateRoot()`), which a register file
-reaches on the pool only when it was committed with `git add -f`.
+unique; every `input` and `reference` file exists (pointer or real); no file in `cases/` or `references/` is left
+unnamed by a row; every `decode` row has a reference and every `refuse` row has none; `toleranceId` has a row at depth
+16 in `tolerances.json`; `register.json` holds `conformance.<format>`; every `pending` value is `<path>#<row>` naming
+an existing file under `docs/dforge/registers` that holds a table line starting `| <row> |`. The repository root is
+three directories above `VerificationAssets.LocateRoot()`.
 
 `tolerances.json` gains `{ "id": "conformance/png", "depth": 16, "basis": "native", "maxPerChannelDelta": 0,
 "meanDelta": 0 }`; `ReferenceBasis` gains `Native`. PNG is lossless, so the bar is bit-exact (R5).
 
 ### 3.7 LFS on the pool
 
-`portable-tests.yml`'s pool job, after checkout (still `lfs: false`):
-
-- Tool check for git-lfs with the same `sudo` rule and error as §3.4.
-- `git lfs install --local`, `git config lfs.storage "${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"`,
-  then `git lfs pull --include "$(python3 tools/lfs-include.py --gate commit)"`. `tools/lfs-include.py` prints the
-  comma-joined path globs, prefixed with `tests/assets/verification/`, of every `register.json` asset with storage
-  `lfs` and the given gates (`--gate` repeatable, `--all` for every LFS asset). An empty list skips the pull, since
-  `git lfs pull --include ""` would fetch everything. The step logs how many objects it downloaded. The commit gate
-  also selects `corpus.dfp-premove` (about 5.5 MB, read only by the Win32UI suite); it is fetched once per host cache
-  and accepted rather than adding a second filter.
+- **Tool check.** `tools/ci-tool-check.sh <command>[=<apt package>]...` exits 0 when every command is present
+  (`pkg-config --exists <module>` for a library); for a missing one it installs the package through passwordless
+  `sudo` where `sudo -n true` works, and otherwise prints
+  `::error::<tool> is not installed on the runner host and the job cannot sudo; install it there once.` and exits 1.
+  `tools/tests/test_ci_tool_check.py` covers it in the style of `test_ci_host_check.py`, with stub commands on `PATH`.
+- **LFS setup** (`portable-tests.yml`'s pool job after checkout, still `lfs: false`, and the `references` job): the
+  tool check for git-lfs; `git lfs install --local --skip-smudge`, so a reused workspace's next checkout does not
+  smudge LFS files outside the gate; `git config lfs.storage "${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"`;
+  then `git lfs pull --include "$(python3 tools/lfs-include.py --gate commit)"`. `DARKRAISE_LFS_CACHE` and
+  `DARKRAISE_CONFORMANCE_CACHE` come from the runner's own environment; no workflow sets them. The step counts the
+  files under `<cache>/objects` before and after the pull and logs
+  `lfs: <n> objects downloaded into <cache> on <hostname>`.
+- `tools/lfs-include.py [--register <path>] (--gate <g>)... | --all` prints the comma-joined path globs, prefixed with
+  `tests/assets/verification/`, of every asset of the register (default the repository's `register.json`) with
+  storage `lfs` and one of the given gates, or of every LFS asset with `--all`. An empty list skips the pull, since
+  `git lfs pull --include ""` would fetch everything. The commit gate also selects `corpus.dfp-premove` (about 5.5 MB,
+  read only by the Win32UI suite); it is fetched once per host cache and accepted rather than adding a second filter.
 - The test step sets `DARKRAISE_CONFORMANCE_GATES=commit`. The push run still excludes `Category=Corpus` and
   `Category=Timing`.
-- The hosted macOS leg gets the same steps (git-lfs is on GitHub's macOS image); it runs only when billing allows.
-  The Windows leg already checks out all LFS and leaves the variable unset, so it runs every conformance row.
+- `publish.yml` calls the same reusable workflow, so its pool leg gets the LFS setup and the gate variable too, and it
+  passes no `corpus`. The hosted macOS leg gets the same steps (git-lfs is on GitHub's macOS image); it runs only when
+  billing allows. The Windows leg already checks out all LFS and leaves the variable unset, so it runs every
+  conformance row.
 
 ### 3.8 Triage of the existing corpora
 
@@ -258,56 +309,64 @@ reaches on the pool only when it was committed with `git add -f`.
 fetches every LFS object (`--all`), runs the suite with `DARKRAISE_CONFORMANCE_GATES=commit,nightly,milestone`, and
 runs a second test step over `Category=Corpus` only (`--filter-trait Category=Corpus --filter-not-trait
 Category=Timing`, `--minimum-expected-tests 1`, since the 4000 floor of the main step would fail a corpus-only run on
-its count), reported as its own suite (`corpus`) in the Summary. The plan
-dispatches it once. Each failing class becomes an open row of this spec's register with the run id; codec register
-row #7 (`RawReopenTests`) is closed or updated from that run. Win32UI corpus classes (`PreMoveDfpTests`) stay on the
-Windows leg.
+its count), under `if: ${{ !cancelled() }}` after a successful build so a failing main step does not hide the triage,
+reported as its own suite (`corpus`) in the Summary. The plan dispatches it once. Each failing class becomes an open
+row of this spec's register with the run id; codec register row #7 (`RawReopenTests`) is closed or updated from that
+run. Win32UI corpus classes (`PreMoveDfpTests`) stay on the Windows leg.
 
 ### 3.9 Documentation
 
 - `tests/assets/verification/conformance/README.md`: the layout, the manifest fields, the canonical form, the gate
-  variable, `pending`, and the steps to add a format (source.json, reference tool, register asset, tolerance row,
-  dispatch `ci.yml -f references=<format>`, download, commit).
+  variable, `pending`, and the steps to add a format (source.json, a reference tool C file and its `generate.py` table
+  entry, register asset, tolerance row, dispatch `ci.yml -f references=<format>`, download, commit, the `git add -f`
+  rule for register files).
 - `CLAUDE.md`'s test-traits line names `Category=Conformance` and `DARKRAISE_CONFORMANCE_GATES`, and its CI section
-  says the pool fetches commit-gate LFS objects into the host cache.
+  says the pool fetches commit-gate LFS objects into the host cache and names the `references` and `corpus` inputs.
+- `portable-tests.yml`'s header comment says which LFS objects the pool fetches.
 
 ## Acceptance
 
 A1. [test, high] The conformance theory has one row `png/<id>` per PngSuite file (176), and a pool run of a `feat/**` push with gate `commit` reports each as passed or skipped as pending, with none failed.
-A2. [test, high] A `decode` row passes only when the registry's decode, converted to RGBA 16-bit, equals libpng's reference in every sample, colour under zero alpha included (tolerance row `conformance/png`, depth 16, basis `native`, max delta 0).
-A3. [test, neg, high] A `refuse` row fails when the decode succeeds or throws anything other than a `FileFormatException` subclass, and also fails on `CodecFaultException`.
-A4. [test, neg, high] With `DARKRAISE_CONFORMANCE_GATES` set, a row of a listed gate whose input or reference is an LFS pointer fails, naming the file; it is never skipped.
-A5. [test, high] With `DARKRAISE_CONFORMANCE_GATES` unset, a row whose files are LFS pointers is skipped with "LFS object not fetched: <file>", so a checkout without LFS runs the theory without failures.
-A6. [test, neg, high] A `pending` row that matches its reference fails with a message to remove the mark and close the named register row; a `pending` row that disagrees with the reference (mismatch, or typed refusal against libpng's decode, or decode against libpng's refusal) is skipped naming that row; a `pending` row that throws `CodecFaultException` or a non-`FileFormatException` fails.
-A7. [test, high] `ConformanceManifestTests` fails when a manifest is not schema 1, repeats a case id, names a missing file, has a `decode` row without a reference or a `refuse` row with one, names a tolerance id with no depth-16 row, lacks its `register.json` asset, or has a `pending` value that is not `<path>#<row>` naming an existing file under `docs/dforge/registers`.
-A8. [test, high] `PamFile` reads a `P7` `RGB_ALPHA` `MAXVAL 65535` file into 4-channel 16-bit samples, big-endian, and refuses any other depth, maxval or tuple type with a message naming the field.
-A9. [test, neg, high] `generate.py` refuses an archive whose SHA-256 differs from `source.json` and leaves the output directory empty.
-A10. [test, high] With a stub reference tool, `generate.py` writes a manifest with cases sorted by id, each input's `sha256`, `decode` for exit 0 and `refuse` for exit 2, the reference's library, version, compiler and OS, and every `pending` mark of the `--carry-from` manifest; it aborts with the case, status and stderr on any other exit status and writes nothing; `--verify` exits non-zero listing each strict difference and only notes a `referenceMessage` or `reference`-block difference.
-A11. [test, high] `tools/lfs-include.py --gate commit` prints exactly the `tests/assets/verification/`-prefixed globs of the `register.json` assets with storage `lfs` and gate `commit`; `--all` prints every LFS asset's.
-A12. [test, neg, high] The workflow tests assert that the push-triggered portable job still excludes `Category=Corpus` and `Category=Timing`, sets `DARKRAISE_CONFORMANCE_GATES=commit`, that the `references` job runs only on the pool and only from a dispatch with `references` set, that the portable workflow is skipped in such a dispatch, and that the concurrency group includes both dispatch inputs.
+A2. [test, high] `ConformanceRunnerTests`: a `decode` row passes only when the registry's decode, converted to RGBA 16-bit, equals the reference in every sample, colour under zero alpha included, under the tolerance its `toleranceId` names (for PNG `conformance/png`, depth 16, basis `native`, max delta 0); a size mismatch fails naming both sizes, a sample mismatch names the first differing pixel and channel.
+A3. [test, neg, high] `ConformanceRunnerTests`: a `refuse` row passes on a `FileFormatException` (the type or any subclass) other than `CodecFaultException`, and fails when the decode succeeds, throws `CodecFaultException`, or throws anything else.
+A4. [test, neg, high] `ConformanceRunnerTests`: with a gate set, a row of a listed gate whose input or reference is an LFS pointer fails naming the file and is never skipped; a row of an unlisted gate is skipped with "gate <g> not selected"; an unknown gate name fails every row with "unknown gate <name> in DARKRAISE_CONFORMANCE_GATES".
+A5. [test, high] `ConformanceRunnerTests`: with no gate set (variable unset or empty), a row whose files are LFS pointers is skipped with "LFS object not fetched: <file>", so a checkout without LFS runs the theory without failures.
+A6. [test, neg, high] `ConformanceRunnerTests`: a `pending` row that matches its reference fails with a message to remove the mark and close the named register row; a `pending` row that disagrees with the reference (a mismatch, a typed refusal against libpng's decode, or a decode against libpng's refusal) is skipped naming that row; a `pending` row that throws `CodecFaultException` or a non-`FileFormatException` fails.
+A7. [test, high] `ConformanceManifestTests` fails when a manifest is not schema 1, repeats a case id, names a missing file, leaves a file in `cases/` or `references/` unnamed, has a `decode` row without a reference or a `refuse` row with one, names a tolerance id with no depth-16 row, lacks its `register.json` asset, or has a `pending` value that is not `<path>#<row>` naming an existing file under `docs/dforge/registers` holding that row.
+A8. [test, high] `PamFile` reads a `P7` `RGB_ALPHA` `MAXVAL 65535` file into a 4-channel 16-bit buffer, the file bytes `12 34` reading back as `SampleAt` = 0x1234, and refuses any other depth, maxval or tuple type with a message naming the field.
+A9. [test, neg, high] `generate.py`, run with `--root` over a fixture `source.json` naming a `file://` archive, refuses an archive whose SHA-256 differs from the pin and leaves `<out-dir>` absent.
+A10. [test, high] With a stub `--reference-tool`, `generate.py` writes a manifest with cases sorted by id, each input's `sha256`, `decode` for exit 0 and `refuse` for exit 2, the reference's library, version, compiler and OS, and every `pending` mark of the `--carry-from` manifest; it aborts naming the case, status and stderr on any other exit status and leaves `<out-dir>` absent; with an unreachable URL it uses `--carry-from`'s cases when their hashes match and aborts when one does not; `--verify` exits 1 listing each strict difference and only notes a `referenceMessage` or `reference`-block difference.
+A11. [test, high] `tools/lfs-include.py --register <fixture>` prints exactly the `tests/assets/verification/`-prefixed globs of the fixture's assets with storage `lfs` and the given gates, and every LFS asset's with `--all`.
+A12. [test, neg, high] The workflow tests assert that the push-triggered portable job still excludes `Category=Corpus` and `Category=Timing` and sets `DARKRAISE_CONFORMANCE_GATES=commit`; that the `references` job runs only on the pool, only from a dispatch with `references` set, uploads before it verifies, and fails on a strict difference only for `<format>:verify`; that the portable workflow is skipped in such a dispatch; and that the concurrency group includes both dispatch inputs.
 A13. [demo, high] `ci.yml` dispatched on the feature branch with `references=png` generates twice identically, uploads artifact `conformance-png` holding 176 cases, a reference per `decode` case and a manifest naming libpng's version; dispatched with `references=png:verify` after the commit, its `--verify` step passes.
-A14. [demo, high] On a pool host lacking git-lfs (or, for the generator, cc or libpng headers) without passwordless `sudo`, the job fails at its tool check with an `::error::` naming the tool and "install it there once".
-A15. [demo, medium] A second pool run on the same host logs zero LFS objects downloaded for the commit gate. Q: do the ghr runners keep `$HOME` between jobs (persistent, not ephemeral), or should the cache path be a host directory you provision and name in `DARKRAISE_LFS_CACHE`?
+A14. [test, neg, high] `test_ci_tool_check.py`: `ci-tool-check.sh` exits 0 when every tool is present; with a tool missing and a failing stub `sudo` it exits 1 printing the `::error::` naming the tool and "install it there once"; with a working stub `sudo` it runs the install.
+A15. [demo, medium] Two pool runs whose LFS log lines name the same host: the second logs 0 objects downloaded. Q: do the ghr runners keep `$HOME` between jobs (persistent, not ephemeral), or should the cache path be a host directory you provision and name in `DARKRAISE_LFS_CACHE`?
 A16. [demo, high] `ci.yml` dispatched with `corpus=true` runs every portable `Category=Corpus` test with all LFS objects fetched, reports `corpus` as its own suite in the Summary, every failing class becomes an open row of this spec's register with the run id, and codec register row #7 is closed or updated from that run.
-A17. [test, neg, high] No project references libpng or any native library; `CorePortabilityTests` and `CodecModuleBoundaryTests` still pass.
-A18. [demo, high] `conformance/README.md` gives the steps to add a format; `CLAUDE.md` names `Category=Conformance`, `DARKRAISE_CONFORMANCE_GATES` and the pool's commit-gate LFS fetch; `THIRD-PARTY-NOTICES.md` carries PngSuite's notice and `source.json` names its origin, version, URL, SHA-256 and licence.
+A17. [test, neg, high] A `tools/tests` assertion finds no `*.csproj` or `*.props` file naming libpng and no `DllImport` or `LibraryImport` naming `png` or `libpng` anywhere in the repository; `CorePortabilityTests` and `CodecModuleBoundaryTests` still pass.
+A18. [demo, high] `conformance/README.md` gives the steps to add a format; `CLAUDE.md` names `Category=Conformance`, `DARKRAISE_CONFORMANCE_GATES`, the pool's commit-gate LFS fetch and the `references` and `corpus` inputs; `THIRD-PARTY-NOTICES.md` carries PngSuite's notice and `source.json` names its origin, version, URL, SHA-256 and licence.
+A19. [test, neg, high] A `tools/tests` test: for every manifest `input` and `reference` path, `git check-attr filter` reports `lfs`; for `manifest.json`, `source.json` and `README.md` it does not.
+A20. [test, neg, high] A crash or untyped exception the corpus finds in the PNG codec is fixed in a `fix(png)` commit whose corpus row turns from failed to passed; no row is marked `pending` for a `CodecFaultException` or a non-`FileFormatException`.
 
 ## Riskiest assumption
 
 The ghr pool can run the LFS and generator steps: its hosts have, or let a job install, git-lfs, a C compiler and
-libpng's headers; GitHub accepts LFS uploads for this repository while the account's billing fails; and a dispatch of
+libpng's headers; GitHub accepts LFS uploads for this repository while the account's billing fails; an artifact
+uploaded from the pool can be downloaded with `gh run download` while billing fails; and a dispatch of
 `ci.yml --ref feat/conformance-corpora -f references=png` is accepted with an input that only the branch's copy of
 `ci.yml` declares.
 
 Evidence: LFS downloads work (batch API 200 and a matching SHA-256 for `lfs-smoke.bin`, 2026-11-27); `origin/master`'s
-`ci.yml` declares `workflow_dispatch` (2026-11-27). The tools on the pool, LFS uploads and the branch-only input are
-unverified — the plan's first task verifies them: it adds the tool checks and the `references` input on
-`feat/conformance-corpora` and dispatches the input there, and it commits one LFS object (a single PngSuite case) on a
-throwaway branch `feat/lfs-upload-probe` cut from it, pushes that branch, and deletes it locally and on the remote
-afterwards. A refused upload makes git-lfs's pre-push hook abort the whole push, so the probe never sits on the plan's
-branch; `lfs.allowincompletepush` is not set, and the session reports the hook's error text verbatim. A miss comes to
-the owner before anything else is built: a missing tool is a one-time host install; a refused upload or dispatch
-reopens Decision 2.
+`ci.yml` declares `workflow_dispatch` (2026-11-27). The tools on the pool, LFS uploads, artifact upload and download,
+and the branch-only input are unverified — the plan's first task verifies them. It adds the tool check and the
+`references` input on `feat/conformance-corpora`, dispatches the input there, and has that run upload a one-file
+artifact the session downloads; the same run writes a marker file into the cache directory and logs, with the host
+name, whether an earlier run's marker was there (the A15 persistence probe). It commits one LFS object (a single
+PngSuite case) on a throwaway branch `feat/lfs-upload-probe` cut from it, with `[skip ci]` in the commit message body
+so the push starts no pool run, pushes that branch, and deletes it locally and on the remote afterwards. A refused
+upload makes git-lfs's pre-push hook abort the whole push, so the probe never sits on the plan's branch;
+`lfs.allowincompletepush` is not set, and the session reports the hook's error text verbatim. A miss comes to the
+owner before anything else is built: a missing tool is a one-time host install; a refused LFS upload or dispatch
+reopens Decision 2, a refused artifact reopens Decision 4.
 
 ## Critic findings
 
@@ -339,3 +398,33 @@ Architecture critic, 2026-11-27 (`.dforge/critic-2026-11-27-conformance-corpora-
 - [Nit] Three gates with one consumer — answered: later epics' video and PDF corpora use `nightly` and `milestone`
   (§3.6).
 - [Nit] HTTP-only upstream — fixed: the generator falls back to the committed cases, checked by their `sha256` (§3.4).
+
+## Review rulings
+
+Fable spec review, round 1, 2026-11-27 (`.dforge/spec-review-2026-11-27-conformance-corpora-design-1-report.md`):
+22 rulings, 1 undecided (A15), open 0 Blocker and 1 High (ruling 3), all applied in the spec.
+
+1. Critic High 1's answer holds; no change.
+2. Critic High 2's answer holds; no change.
+3. The verdict logic is `ConformanceRunner.Evaluate` in the testing project, driven by `ConformanceRunnerTests` with stub codecs; A2-A6 name it (§3.6).
+4. "A committed corpus" is a committed `manifest.json`; first generation skips the fetch, carry-over and verify; `--verify` is compare-only; the two generations are compared with `diff -r`; the workflow validates and splits `<format>[:verify]` (§3.4).
+5. An empty gate variable counts as unset; an unknown gate name fails every row (§3.6, A4).
+6. A crash or untyped exception the corpus finds is fixed in this epic, one `fix(png)` commit each; a fix that changes another case's output stops the plan (§1, A20).
+7. Artifact upload and download under the billing failure joins the riskiest assumption; the first task probes it (Riskiest assumption).
+8. `generate.py` gains `--root`, `--reference-tool` and `file://` sources, and builds in a temporary directory moved into place on success (§3.4, A9, A10).
+9. Every `pending` mark names a row of this spec's register; the plan adds the PNG-epic exit row to the M2 register (§3.6).
+10. The pool runs `git lfs install --local --skip-smudge`; the `references` job's tool check lists git-lfs and runs the same LFS setup (§3.4, §3.7).
+11. New A19: `git check-attr filter` reports `lfs` for every case and reference file and not for the text files.
+12. The tool check is `tools/ci-tool-check.sh` with `test_ci_tool_check.py`; A14 becomes a test (§3.7).
+13. The LFS step logs objects downloaded, cache and host name; the cache variables come from the runner's environment; A15 reworded (§3.7).
+14. The register asset carries `owningDoc` and `passCriteriaRef` and lands with a file under `conformance/png/` (§3.1).
+15. The runner looks up the manifest's `toleranceId`; the hard-coded pair goes (§3.6).
+16. A8 states the byte order as `12 34` reading back as 0x1234 (§3.3).
+17. The runner compares sizes and finds the first differing sample itself; `ImageCompare` is unchanged (§3.6).
+18. "A `FileFormatException` (the type or any subclass)" throughout (§3.6, A3, A6).
+19. The probe commit carries `[skip ci]` (Riskiest assumption).
+20. `corpus` is ignored with `references`; the corpus step runs under `!cancelled()`; `publish.yml` inherits the LFS steps; `CLAUDE.md` and the workflow header document the inputs (§3.4, §3.7, §3.8, §3.9, A18).
+21. Committing a regeneration replaces `cases/`, `references/` and `manifest.json`; the hooks' location in the shared `.git/hooks` is stated (§3.5).
+22. `generate.py` holds a per-format table and `--tools` feeds the tool check (§3.4).
+
+Fable's Medium and Nit findings beyond the rulings, all applied: verify-mode assertions in A12; unnamed files and missing register rows in A7; the carried-case fallback in A10; `lfs-include.py --register` with a fixture in A11; A17 reworded to what a test checks; `timeout-minutes: 15` and `curl --max-time 120`.
