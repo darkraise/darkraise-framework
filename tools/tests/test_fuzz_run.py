@@ -422,6 +422,15 @@ class ReportTests(FixtureTest):
         self.assertIn("| png-decode | 121.5 | 500 | 40 | 95 | 0 |", text)
 
 
+    def test_no_coverage_feedback_gets_no_ledger_line(self):
+        flat = CANNED.replace("ft: 70", "ft: 40").replace("ft: 95", "ft: 40")
+        with open(os.path.join(self.fixture.dir, "canned.txt"), "w", encoding="utf-8") as handle:
+            handle.write(flat)
+        code, _, stderr = self.fixture.run(clock=[1000.0, 1004.0, 1125.5])
+        self.assertEqual(0, code, stderr)
+        self.assertIsNone(self.fixture.report()["ledger"])
+        self.assertIn("no coverage feedback", stderr)
+
 class ClassifyTests(FixtureTest):
     PLANS = {
         "crash-a": {"exit": 1, "kind": "overcap"},
