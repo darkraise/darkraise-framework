@@ -471,5 +471,127 @@ class ReportTests(unittest.TestCase):
         self.assertIsNone(fixture.row(report, "png.decode")["nativeSettings"])
 
 
+class SummaryTests(unittest.TestCase):
+    HEADER = [
+        "| Row | Managed ms | Native ms | Ratio | Spread | Size ratio | Bar | Gated |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+
+    def summary_file(self, fixture):
+        path = os.path.join(fixture.dir, "summary.md")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("existing\n")
+        return path
+
+    @staticmethod
+    def read(path):
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+
+    def test_summary_table(self):
+        fixture = Fixture(self)
+        fixture.config["managed"] = {"png.decode": {"passesMs": [[10, 20, 30], [40, 50, 60]]}}
+        fixture.config["native"] = {"decode": {"passesMs": [[5, 5, 5], [10, 10, 10]]}}
+        path = self.summary_file(fixture)
+        proc = fixture.run("--rounds", "2", "--passes", "3", "--summary", path)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        lines = self.read(path).splitlines()
+        self.assertEqual(lines[0], "existing")
+        self.assertEqual(lines[1:3], self.HEADER)
+        self.assertEqual(lines[3], "| png.decode | 35.00 | 7.50 | 4.67, over 2.0x (not gated) | 4.00–5.00 | - | 2.0 | no |")
+        self.assertTrue(lines[4].startswith("| png.encode | "), lines[4])
+        self.assertEqual(lines[5], "")
+        self.assertTrue(lines[-1].startswith("Host "), lines[-1])
+        self.assertIn(f"pinned CPU {max(os.sched_getaffinity(0))}", lines[-1])
+        self.assertIn("vector128 true", lines[-1])
+
+    def test_summary_errors(self):
+        fixture = Fixture(self)
+        fixture.config["list"] = ["png.decode"]
+        path = self.summary_file(fixture)
+        proc = fixture.run("--summary", path)
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        text = self.read(path)
+        self.assertIn("Harness errors: row png.encode is in the table but darkraise-bench does not list it", text.splitlines())
+        self.assertNotIn(self.HEADER[0], text)
+
+        fixture = Fixture(self)
+        fixture.config["native"] = {"decode": {"checksum": "2222222222222222"}}
+        path = self.summary_file(fixture)
+        proc = fixture.run("--summary", path)
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        decode = next(line for line in self.read(path).splitlines() if line.startswith("| png.decode |"))
+        self.assertTrue(
+            decode.startswith("| png.decode | error: checksum differs: managed 1111111111111111, native 2222222222222222 |"),
+            decode,
+        )
+
+
+LEDGER_KEYS = ["commit", "runId", "startedUtc", "hostname", "cpu", "pinnedCpu", "virtualization", "natives", "runtime", "simd",
+               "protocol", "rows"]
+LEDGER_ROW_KEYS = ["id", "managedMs", "nativeMs", "ratio", "spread", "sizeRatio", "nativeSettings"]
+
+
+class LedgerTests(unittest.TestCase):
+    def clean_report(self):
+        fixture = Fixture(self)
+        proc = fixture.run()
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        return fixture
+
+    @staticmethod
+    def ledger(report_path, ledger_path):
+        return subprocess.run([sys.executable, RUN, "ledger", report_path, ledger_path], capture_output=True, text=True,
+                              timeout=120)
+
+    def test_appends_one_line(self):
+        fixture = self.clean_report()
+        ledger = os.path.join(fixture.dir, "results.jsonl")
+        proc = self.ledger(fixture.out, ledger)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        with open(ledger, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+        self.assertEqual(len(lines), 1)
+        line = json.loads(lines[0])
+        self.assertEqual(list(line), LEDGER_KEYS)
+        report = fixture.report()
+        self.assertEqual(line["runId"], report["runId"])
+        self.assertEqual(line["pinnedCpu"], report["host"]["pinnedCpu"])
+        self.assertEqual(line["natives"], report["toolchain"]["natives"])
+        self.assertEqual(line["protocol"], report["protocol"])
+        self.assertEqual(len(line["rows"]), 2)
+        for row in line["rows"]:
+            self.assertEqual(list(row), LEDGER_ROW_KEYS)
+            source = fixture.row(report, row["id"])
+            self.assertEqual(row, {key: source[key] for key in LEDGER_ROW_KEYS})
+
+    def test_refusals_leave_the_file_unchanged(self):
+        fixture = self.clean_report()
+        ledger = os.path.join(fixture.dir, "results.jsonl")
+        self.assertEqual(self.ledger(fixture.out, ledger).returncode, 0)
+        with_errors = fixture.report()
+        with_errors["errors"] = ["x"]
+        with_row_error = fixture.report()
+        fixture.row(with_row_error, "png.decode")["error"] = "boom"
+        cases = [
+            ("duplicate run", None, "ledger refused: run local is already in the ledger"),
+            ("report errors", with_errors, "ledger refused: the report has errors"),
+            ("row error", with_row_error, "ledger refused: row png.decode has an error"),
+        ]
+        for case, report, message in cases:
+            with self.subTest(case):
+                path = fixture.out
+                if report is not None:
+                    path = os.path.join(fixture.dir, "changed.json")
+                    fixture.write_json(path, report)
+                with open(ledger, "rb") as f:
+                    before = f.read()
+                proc = self.ledger(path, ledger)
+                self.assertEqual(proc.returncode, 1, proc.stderr)
+                self.assertIn(message, proc.stderr)
+                with open(ledger, "rb") as f:
+                    self.assertEqual(f.read(), before)
+
+
 if __name__ == "__main__":
     unittest.main()
