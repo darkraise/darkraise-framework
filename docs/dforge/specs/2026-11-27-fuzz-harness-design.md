@@ -232,7 +232,10 @@ bench orchestrator does. A harness error exits 2 with its own message and is nev
 
 1. Validate `--target` against `darkraise-fuzz list` and `--minutes` as an integer in 1-300. Refuse a ledger line
    (the run goes on, `ledger: null`) when `git status --porcelain` shows a change under the target's `SourcePaths`.
-2. Build the driver: `clang -O2 -fsanitize=fuzzer tools/fuzz/libfuzzer-dotnet.cc -o <work>/libfuzzer-dotnet`.
+2. Build the driver: `clang -O2 -fsanitize=fuzzer [-resource-dir "$FUZZ_RESOURCE_DIR"] tools/fuzz/libfuzzer-dotnet.cc
+   -o <work>/libfuzzer-dotnet`, with `-resource-dir` and its value present exactly when `FUZZ_RESOURCE_DIR` is set
+   and non-empty in `run.py`'s environment (the job's link check, §3.7 step 2, exports it only when the host has no
+   libFuzzer runtime installed). A failed build is a harness error.
 3. Instrument: copy the published `darkraise-fuzz` directory, run `sharpfuzz <copy>/Darkraise.dll <prefixes...>`.
    Exit 2 when `sharpfuzz` exits non-zero or leaves `Darkraise.dll` byte-identical to the published one. The project
    publishes neither trimmed nor ReadyToRun: precompiled code would run instead of the instrumented IL.
@@ -328,7 +331,11 @@ Job `fuzz` runs on `[self-hosted, homelab, darkraise-linux]` with `timeout-minut
    reach the shell only through `env`; `fuzz` must match `^[a-z0-9-]+$` and `fuzz_minutes` must be an integer in
    1-300.
 2. Host check; `tools/ci-tool-check.sh $(python3 tools/fuzz/run.py --tools)`; then compile a one-line fuzz target
-   with `clang -fsanitize=fuzzer`, failing with the name of the libFuzzer runtime package when it does not link.
+   with `clang -fsanitize=fuzzer`. When that does not link, fetch `libclang-rt-<N>-dev` without root (`apt-get
+   download`, then `dpkg-deb -x` into a cache beside the LFS cache) and compose a resource directory from the host
+   clang's resource directory plus the package's `lib` and `share`. Link through it with `-resource-dir`, then
+   export it as `FUZZ_RESOURCE_DIR` through `$GITHUB_ENV` with a `::warning::` naming the package to install. Fail
+   with the package's name when that link fails too.
 3. Fetch the `conformance.png` LFS objects into the host cache, as the bench job does.
 4. Set up .NET; `dotnet tool install SharpFuzz.CommandLine --version 2.3.0 --tool-path "$RUNNER_TEMP/tools"`.
 5. `dotnet publish tests/Darkraise.Fuzzing -c Release -r linux-x64 --self-contained -o "$RUNNER_TEMP/fuzz"`.

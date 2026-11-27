@@ -82,7 +82,7 @@
 - `PngFixture` (`tests/Darkraise.Imaging.Testing/PngFixture.cs`) builds PNG files, chunks with good and bad CRCs, iCCP and XMP chunks — read 2026-11-27.
 - The CI line's `local:` commands are what the pool's portable job runs (`.github/workflows/portable-tests.yml:55`, `:61`); on this repository they never run on the dev host (Global Constraints), and the CI line's format requires them named.
 - Plan review round 2 scored executability 13 and assumptions 13 (borderline): accepted, because the remaining uncertainty is the spike's (Task 1 verifies it, with a fallback or a pending-list stop per check) and the round's one Critical, fixed after the cap, was ruled by the auto run's Fable batch (2026-11-27), whose replacement test is applied in Task 4.
-- The pool hosts' libFuzzer runtime package is Unknown; Task 1's link check names it, and `tools/ci-tool-check.sh` installs through `sudo -n` when it can (`tools/ci-tool-check.sh:44-57`).
+- Neither pool host has the libFuzzer runtime installed and jobs cannot sudo (Task 1 spike); the `fuzz` job's link check links through a rootless copy of `libclang-rt-<N>-dev` and exports `FUZZ_RESOURCE_DIR` (ledger, Task 1, ruling t1-libfuzzer-runtime).
 
 ## Task index
 
