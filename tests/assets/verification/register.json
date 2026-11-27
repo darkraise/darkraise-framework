@@ -217,6 +217,20 @@
       "gate": "commit",
       "provenance": "self-basis: CompiledDevelopPlan chain output (white balance + exposure + tone-range + presence, doc 15 pipeline steps 2-6) over a synthetic 64x64 gradient-and-swatch fixture, bootstrapped on first run under the Release gate; bit-exact CPU (doc 06 issue-2 basis)",
       "passCriteriaRef": "develop/*"
+    },
+    {
+      "id": "conformance.png",
+      "kind": "corpus",
+      "requirementIds": [
+        "R5",
+        "R9"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/png/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "PngSuite 2017-07-19, Willem van Schaik",
+      "passCriteriaRef": "conformance/png"
     }
   ]
 }
