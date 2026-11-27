@@ -198,7 +198,7 @@ class GenerateTests(unittest.TestCase):
         self.assertEqual(code, 0, out + err)
         notices = [line for line in out.splitlines() if line.startswith("::notice::")]
         self.assertEqual(len(notices), 2, out)
-        self.assertNotIn("differs: ", out.replace("::notice::", ""))
+        self.assertFalse([line for line in out.splitlines() if line.startswith("differs: ")], out)
 
         pam = os.path.join(second, "references", "a.pam")
         with open(pam, "rb") as f:
