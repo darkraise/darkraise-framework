@@ -356,6 +356,77 @@ def report_row(row):
     return out
 
 
+def flag(value):
+    return "unknown" if value is None else str(value).lower()
+
+
+def summary_lines(report):
+    if report["errors"]:
+        return ["Harness errors: " + "; ".join(report["errors"])]
+    lines = [
+        "| Row | Managed ms | Native ms | Ratio | Spread | Size ratio | Bar | Gated |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for row in report["rows"]:
+        gated = "yes" if row["gated"] else "no"
+        if row["error"] is not None:
+            lines.append(f"| {row['id']} | error: {row['error'].splitlines()[0]} | | | | | {row['bar']:.1f} | {gated} |")
+            continue
+        ratio = f"{row['ratio']:.2f}"
+        if row["overBar"]:
+            ratio += f", over {row['bar']:.1f}x ({'gated' if row['gated'] else 'not gated'})"
+        low, high = row["spread"]
+        size = "-" if row["sizeRatio"] is None else f"{row['sizeRatio']:.2f}"
+        lines.append(
+            f"| {row['id']} | {row['managedMs']:.2f} | {row['nativeMs']:.2f} | {ratio} | {low:.2f}–{high:.2f} | {size} "
+            f"| {row['bar']:.1f} | {gated} |"
+        )
+    host = report["host"]
+    simd = report["toolchain"]["simd"] or {}
+    lines += [
+        "",
+        f"Host {host['hostname']}: {host['cpu']}, pinned CPU {host['pinnedCpu']}, virtualization {host['virtualization']}; "
+        f"managed SIMD vector128 {flag(simd.get('vector128'))}, vector256 {flag(simd.get('vector256'))}",
+    ]
+    return lines
+
+
+def ledger(report_path, results_path):
+    with open(report_path, encoding="utf-8") as f:
+        report = json.load(f)
+    if report["errors"]:
+        return "the report has errors"
+    for row in report["rows"]:
+        if row["error"] is not None:
+            return f"row {row['id']} has an error"
+    if os.path.exists(results_path):
+        with open(results_path, encoding="utf-8") as f:
+            for text in f:
+                if text.strip() and json.loads(text).get("runId") == report["runId"]:
+                    return f"run {report['runId']} is already in the ledger"
+    host, toolchain = report["host"], report["toolchain"]
+    line = {
+        "commit": report["commit"],
+        "runId": report["runId"],
+        "startedUtc": report["startedUtc"],
+        "hostname": host["hostname"],
+        "cpu": host["cpu"],
+        "pinnedCpu": host["pinnedCpu"],
+        "virtualization": host["virtualization"],
+        "natives": toolchain["natives"],
+        "runtime": toolchain["runtime"],
+        "simd": toolchain["simd"],
+        "protocol": report["protocol"],
+        "rows": [
+            {key: row[key] for key in ("id", "managedMs", "nativeMs", "ratio", "spread", "sizeRatio", "nativeSettings")}
+            for row in report["rows"]
+        ],
+    }
+    with open(results_path, "a", encoding="utf-8") as f:
+        f.write(json.dumps(line, separators=(",", ":")) + "\n")
+    return None
+
+
 def write_report(path, report):
     with open(path, "w", encoding="utf-8") as f:
         json.dump(report, f, indent=2)
@@ -442,6 +513,9 @@ def finish(args, report):
         for error in report["errors"]:
             print(f"::error::{error}")
     write_report(args.out, report)
+    if args.summary:
+        with open(args.summary, "a", encoding="utf-8") as f:
+            f.write("\n".join(summary_lines(report)) + "\n")
     failed = bool(report["errors"]) or any(
         row["error"] is not None or (row["gated"] and row["overBar"]) for row in report["rows"]
     )
@@ -462,8 +536,11 @@ def main(argv: list[str]) -> int:
             return 1
         return 0
     if args.command == "ledger":
-        print("ledger: not implemented", file=sys.stderr)
-        return 2
+        refusal = ledger(args.report, args.results)
+        if refusal is not None:
+            print(f"ledger refused: {refusal}", file=sys.stderr)
+            return 1
+        return 0
     return run(args)
 
 
