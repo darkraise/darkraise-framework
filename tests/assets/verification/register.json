@@ -231,6 +231,19 @@
       "gate": "commit",
       "provenance": "PngSuite 2017-07-19, Willem van Schaik",
       "passCriteriaRef": "conformance/png"
+    },
+    {
+      "id": "benchmark.png",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4",
+        "R10"
+      ],
+      "owningDoc": "tests/Darkraise.Benchmarks/README.md",
+      "pathGlob": "benchmark/png/**",
+      "storage": "lfs",
+      "gate": "milestone",
+      "provenance": "Kodak Lossless True Color Image Suite, via r0k.us"
     }
   ]
 }
