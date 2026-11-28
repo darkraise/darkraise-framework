@@ -19,7 +19,7 @@ internal sealed record TiffHeaderRules(
 
 // Offsets are relative to the header's base offset. ReadIfd checks only that the IFD lies past the header and its
 // entry table fits the source and MaxEntries; values are range-checked when read.
-internal sealed class TiffReader
+internal sealed partial class TiffReader
 {
     private const int EntriesPerCancellationCheck = 4096;
 
@@ -204,13 +204,13 @@ internal sealed class TiffReader
         long nextField = tableOffset + tableBytes;
         if (Available(nextField) < nextSize)
         {
-            return new TiffIfd(offset, entries, 0, true);
+            return new TiffIfd(offset, entries, 0, true, InputLength);
         }
 
         Span<byte> next = stackalloc byte[8];
         ReadExactly(nextField, next[..nextSize]);
         long nextOffset = IsBigTiff ? Clamp(Read64(next, LittleEndian)) : Read32(next, LittleEndian);
-        return new TiffIfd(offset, entries, nextOffset, false);
+        return new TiffIfd(offset, entries, nextOffset, false, InputLength);
     }
 
     private TiffEntry ParseEntry(ReadOnlySpan<byte> raw, long entryOffset)
@@ -223,8 +223,11 @@ internal sealed class TiffReader
         return new TiffEntry(tag, type, count, value, entryOffset) { IsBigTiff = IsBigTiff };
     }
 
+    // The bytes the source holds from the header on.
+    private long InputLength => _source.Length - _baseOffset;
+
     // The bytes the source holds from a header-relative offset; negative past its end.
-    private long Available(long offset) => _source.Length - _baseOffset - offset;
+    private long Available(long offset) => InputLength - offset;
 
     private void ReadExactly(long offset, Span<byte> destination)
     {
