@@ -418,3 +418,79 @@ public sealed class CameraProfileStoreTests : IDisposable
         Assert.Null(store.Resolve(foreignHash, one.Length, make: null, model: null));
     }
 }
+
+// Built in memory, so it runs on every push where the corpus-backed class above does not.
+public sealed class CameraProfileStoreCapTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-profile-caps-{Guid.NewGuid():N}");
+
+    public CameraProfileStoreCapTests() => Directory.CreateDirectory(_root);
+
+    public void Dispose()
+    {
+        try
+        {
+            Directory.Delete(_root, recursive: true);
+        }
+        catch (IOException) { }
+    }
+
+    [Fact]
+    public void Over_cap_profile_is_skipped()
+    {
+        int entries = FormatCaps.DcpIfdEntries + 1;
+        var overCap = new byte[8 + 2 + (12 * entries) + 4];
+        "II"u8.CopyTo(overCap);
+        BitConverter.TryWriteBytes(overCap.AsSpan(2), (ushort)0x4352);
+        BitConverter.TryWriteBytes(overCap.AsSpan(4), 8u);
+        BitConverter.TryWriteBytes(overCap.AsSpan(8), (ushort)entries);
+        for (int i = 0; i < entries; i++)
+            BitConverter.TryWriteBytes(overCap.AsSpan(10 + (12 * i)), (ushort)(0x8000 + i));
+
+        var thrown = Assert.Throws<MalformedFileException>(() => DcpReader.Read(overCap));
+        Assert.Contains($"declares {entries} IFD entries", thrown.Message, StringComparison.Ordinal);
+
+        string dir = Path.Combine(_root, "Camera", "Bodies");
+        Directory.CreateDirectory(dir);
+        File.WriteAllBytes(Path.Combine(dir, "over-cap.dcp"), overCap);
+        File.WriteAllBytes(
+            Path.Combine(dir, "good.dcp"),
+            DcpTestFixtures.WithNames("Adobe Standard", "NIKON CORPORATION NIKON Z 6")
+        );
+        File.WriteAllBytes(Path.Combine(dir, "short.dcp"), EndsAtItsIfd("Short Profile", "Canon EOS R5"));
+
+        var store = new CameraProfileStore(new[] { _root });
+        store.Scan();
+
+        string[] models = [.. store.All.Select(p => p.UniqueCameraModel).Order(StringComparer.Ordinal)];
+        Assert.Equal(new[] { "Canon EOS R5", "NIKON CORPORATION NIKON Z 6" }, models);
+        Assert.Equal("Short Profile", store.All.Single(p => p.UniqueCameraModel == "Canon EOS R5").ProfileName);
+    }
+
+    // The two ASCII values first, then IFD0 with no next-IFD field: the file ends where the entry table does.
+    private static byte[] EndsAtItsIfd(string profileName, string uniqueCameraModel)
+    {
+        byte[] name = [.. System.Text.Encoding.ASCII.GetBytes(profileName), 0];
+        byte[] model = [.. System.Text.Encoding.ASCII.GetBytes(uniqueCameraModel), 0];
+        int modelAt = 8 + name.Length;
+        int ifdAt = (modelAt + model.Length + 1) & ~1;
+        var bytes = new byte[ifdAt + 2 + 24];
+        "II"u8.CopyTo(bytes);
+        BitConverter.TryWriteBytes(bytes.AsSpan(2), (ushort)0x4352);
+        BitConverter.TryWriteBytes(bytes.AsSpan(4), (uint)ifdAt);
+        name.CopyTo(bytes, 8);
+        model.CopyTo(bytes, modelAt);
+        BitConverter.TryWriteBytes(bytes.AsSpan(ifdAt), (ushort)2);
+        (ushort Tag, byte[] Value, int At)[] entries = [(0xC614, model, modelAt), (0xC6F8, name, 8)];
+        for (int i = 0; i < entries.Length; i++)
+        {
+            int at = ifdAt + 2 + (12 * i);
+            BitConverter.TryWriteBytes(bytes.AsSpan(at), entries[i].Tag);
+            BitConverter.TryWriteBytes(bytes.AsSpan(at + 2), (ushort)2);
+            BitConverter.TryWriteBytes(bytes.AsSpan(at + 4), (uint)entries[i].Value.Length);
+            BitConverter.TryWriteBytes(bytes.AsSpan(at + 8), (uint)entries[i].At);
+        }
+
+        return bytes;
+    }
+}
