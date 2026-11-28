@@ -144,7 +144,8 @@ public sealed class HeifMetaTests
         Assert.Equal(image, heif.ReadItemData(heif.Items[0]));
         Assert.Equal(grid, heif.ReadItemData(heif.Items[1]));
         Assert.Equal(file[58..], heif.ReadItemData(heif.Items[2]));
-        Assert.Empty(heif.ReadItemData(heif.Items[3]));
+        var unlocated = Assert.Throws<MalformedFileException>(() => heif.ReadItemData(heif.Items[3]));
+        Assert.Contains("item 4 has no entry in box 'iloc'", unlocated.Message, StringComparison.Ordinal);
         Assert.Equal(wideGrid ? new HeifGrid(2, 3, 70_000, 96) : new HeifGrid(2, 3, 192, 96), heif.ReadGrid(heif.Items[1]));
     }
 
@@ -185,6 +186,62 @@ public sealed class HeifMetaTests
         HeifMeta outside = Read(past);
         var extent = Assert.Throws<MalformedFileException>(() => outside.ReadItemData(outside.Items[0]));
         Assert.Contains("item 1 extent at 1000000 declares 4 bytes, 0 available", extent.Message, StringComparison.Ordinal);
+
+        HeifMeta noIdat = Read(Meta(oneItem, Iloc(1, 0, (0, 4))));
+        var missing = Assert.Throws<MalformedFileException>(() => noIdat.ReadItemData(noIdat.Items[0]));
+        Assert.Contains("item 1 is stored in box 'idat', which its meta box lacks", missing.Message, StringComparison.Ordinal);
+
+        byte[] twice = FullBox(
+            "iinf",
+            0,
+            0,
+            U16(2),
+            FullBox("infe", 2, 0, U16(1), U16(0), Ascii("hvc1"), Str("")),
+            FullBox("infe", 2, 0, U16(1), U16(0), Ascii("hvc1"), Str(""))
+        );
+        var listedTwice = Assert.Throws<MalformedFileException>(() => Read(Meta(twice)));
+        Assert.Contains("lists item 1 twice", listedTwice.Message, StringComparison.Ordinal);
+
+        byte[] locatedTwice = FullBox(
+            "iloc",
+            1,
+            0,
+            [0x44, 0x00, .. U16(2), .. U16(1), .. U16(0), .. U16(0), .. U16(0), .. U16(1), .. U16(0), .. U16(0), .. U16(0)]
+        );
+        var ilocTwice = Assert.Throws<MalformedFileException>(() => Read(Meta(oneItem, locatedTwice)));
+        Assert.Contains("box 'iloc'", ilocTwice.Message, StringComparison.Ordinal);
+        Assert.Contains("lists item 1 twice", ilocTwice.Message, StringComparison.Ordinal);
+
+        byte[] badField = FullBox("iloc", 1, 0, [0x34, 0x00, .. U16(0)]);
+        var field = Assert.Throws<MalformedFileException>(() => Read(Meta(oneItem, badField)));
+        Assert.Contains("declares a 3-byte field; only 0, 4 and 8 bytes are allowed", field.Message, StringComparison.Ordinal);
+
+        // No stored fields: 65,535 extents would cost nothing in the payload and 1.5 MiB in extents.
+        byte[] fieldless = FullBox("iloc", 1, 0, [0x00, 0x00, .. U16(1), .. U16(1), .. U16(0), .. U16(0), .. U16(65_535)]);
+        var amplified = Assert.Throws<MalformedFileException>(() => Read(Meta(oneItem, fieldless)));
+        Assert.Contains("gives item 1 65535 extents with no stored fields", amplified.Message, StringComparison.Ordinal);
+        byte[] oneFieldless = FullBox("iloc", 1, 0, [0x00, 0x00, .. U16(1), .. U16(1), .. U16(0), .. U16(0), .. U16(1)]);
+        byte[] whole = [.. Box("mdat", Bytes(8)), .. Meta(oneItem, oneFieldless)];
+        HeifMeta wholeFile = Read(whole);
+        Assert.Equal(whole, wholeFile.ReadItemData(wholeFile.Items[0]));
+
+        byte[] repeated = Meta(oneItem, Iloc(0, 0, (0, 4)), Iloc(0, 0, (4, 4)));
+        var second = Assert.Throws<MalformedFileException>(() => Read(repeated));
+        Assert.Contains("holds a second 'iloc' box", second.Message, StringComparison.Ordinal);
+
+        byte[] hugeBase = FullBox(
+            "iloc",
+            1,
+            0,
+            [0x44, 0x80, .. U16(1), .. U16(1), .. U16(1), .. U16(0), .. Sized(long.MaxValue, 8), .. U16(1), .. U32(0), .. U32(1)]
+        );
+        HeifMeta based = Read(Meta(oneItem, hugeBase, Box("idat", Bytes(4))));
+        var saturated = Assert.Throws<MalformedFileException>(() => based.ReadItemData(based.Items[0]));
+        Assert.Contains(
+            $"item 1 extent at {long.MaxValue} declares 1 bytes, 0 available",
+            saturated.Message,
+            StringComparison.Ordinal
+        );
     }
 
     private static HeifMeta Read(byte[] file, ContainerLimits? limits = null)

@@ -11,7 +11,8 @@ internal sealed record HeifItem(
     int ConstructionMethod,
     long BaseOffset,
     IReadOnlyList<HeifReference> References,
-    IReadOnlyList<HeifPropertyAssociation> Properties
+    IReadOnlyList<HeifPropertyAssociation> Properties,
+    bool Located
 );
 
 internal readonly record struct HeifExtent(long Offset, long Length, ulong Index);
