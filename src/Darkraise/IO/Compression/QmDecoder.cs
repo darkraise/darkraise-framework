@@ -149,7 +149,7 @@ internal ref struct QmDecoder(ReadOnlySpan<byte> data)
         {
             if (--_ct < 0)
             {
-                _c = (_c << 8) | NextByte();
+                _c = (_c << 8) | (uint)NextByte();
                 if ((_ct += 8) < 0 && ++_ct == 0)
                     _a = 0x8000; // the two initial bytes are in: A becomes 0x10000 below
             }
