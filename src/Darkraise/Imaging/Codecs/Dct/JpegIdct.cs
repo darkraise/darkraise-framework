@@ -4,6 +4,8 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using Darkraise.Imaging.Pixels;
+
 namespace Darkraise.Imaging.Codecs.Dct;
 
 // jidctint.c's jpeg_idct_islow. The 8-bit kernel computes in unchecked 32-bit int, so it is defined for every input
@@ -32,15 +34,25 @@ internal static partial class JpegIdct
     private const int Fix2_562915447 = 20995;
     private const int Fix3_072711026 = 25172;
 
+    private static readonly SimdWidth Width = SimdSupport.Detected;
     private static readonly byte[] RangeLimit8 = BuildRangeLimit8();
     private static readonly short[] RangeLimit12 = BuildRangeLimit12();
 
-    public static void Islow8x8(
-        ReadOnlySpan<short> coefficients,
-        ReadOnlySpan<short> multipliers,
-        Span<byte> output,
-        int stride
-    ) => Islow8x8Scalar(coefficients, multipliers, output, stride);
+    public static void Islow8x8(ReadOnlySpan<short> coefficients, ReadOnlySpan<short> multipliers, Span<byte> output, int stride)
+    {
+        switch (Width)
+        {
+            case SimdWidth.V256:
+                Islow8x8V256(coefficients, multipliers, output, stride);
+                break;
+            case SimdWidth.V128:
+                Islow8x8V128(coefficients, multipliers, output, stride);
+                break;
+            default:
+                Islow8x8Scalar(coefficients, multipliers, output, stride);
+                break;
+        }
+    }
 
     public static void Islow8x8Scalar(
         ReadOnlySpan<short> coefficients,

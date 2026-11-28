@@ -73,12 +73,12 @@ public sealed class JpegIdctSimdTests
     // The helper tests assert the ISA instead of assuming it: a host without it fails rather than skips.
     private static void AssertIsa()
     {
-        if (RuntimeInformation.ProcessArchitecture == Architecture.X64)
+        if (RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.X64)
         {
             Assert.True(Ssse3.IsSupported, "SSSE3 is not supported on this x64 host.");
             Assert.True(Avx2.IsSupported, "AVX2 is not supported on this x64 host.");
         }
-        else if (RuntimeInformation.ProcessArchitecture == Architecture.Arm64)
+        else if (RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64)
         {
             Assert.True(AdvSimd.IsSupported, "AdvSimd is not supported on this arm64 host.");
         }
