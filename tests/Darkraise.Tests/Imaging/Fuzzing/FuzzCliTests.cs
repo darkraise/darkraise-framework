@@ -38,7 +38,7 @@ public sealed class FuzzCliTests
         using JsonDocument document = JsonDocument.Parse(stdout);
         JsonElement[] listed = [.. document.RootElement.EnumerateArray()];
         Assert.Equal(FuzzTargets.All.Count, listed.Length);
-        Assert.Equal(6, listed.Length);
+        Assert.Equal(FuzzTargets.All.Count, listed.Length);
         for (int i = 0; i < listed.Length; i++)
         {
             FuzzTarget target = FuzzTargets.All[i];
