@@ -132,11 +132,47 @@ public sealed class LayerRuleTests
     [InlineData("AttributeTypePosition", "", "attribute", "ThingAttribute")]
     [InlineData("AttributeTypeOfPosition", "", "attribute", "Thing")]
     [InlineData("AttributeStringPosition", "", "attribute", "Thing")]
+    [InlineData("ReturnPosition", "Make", "signature", "Thing")]
+    [InlineData("MethodConstraintPosition", "Take", "constraint", "Thing")]
+    [InlineData("GenericCallPosition", "Run", "body", "Thing")]
+    [InlineData("ReturnAttributePosition", "Run", "attribute", "ThingAttribute")]
+    [InlineData("GenericParameterAttributePosition`1", "", "attribute", "ThingAttribute")]
+    [InlineData("FunctionPointerPosition", "Value", "field", "Thing")]
     public void Scan_ReportsAReferenceInEveryPosition(string source, string member, string position, string target)
     {
         IReadOnlyList<GuardViolation> found = GuardScanner.Scan(GuardFixtures.Assembly, GuardFixtures.Rules("Positions"));
 
         Assert.Contains(new GuardViolation("G5", Sources + source, member, position, Targets + target), found);
+    }
+
+    // "…Fixtures.LayersOther" and "…Fixtures.Core.LoggingOther" start with the text of the root and of the logging
+    // namespace without being under them.
+    [Fact]
+    public void Scan_TreatsANamespaceThatOnlySharesAPrefixAsOutside()
+    {
+        IReadOnlyList<GuardViolation> found = LayerScan();
+
+        IEnumerable<string> members =
+            from violation in found
+            where violation.Rule == "G5" && violation.Type == Layers + ".SiblingCalls"
+            select violation.Member;
+        Assert.Equal(["ToLayersOther", "ToLoggingOther"], members.Order(StringComparer.Ordinal));
+        Assert.DoesNotContain(found, violation => violation.Type.StartsWith(Layers + "Other", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Scan_ReportsAFileLocalType()
+    {
+        IReadOnlyList<GuardViolation> found = GuardScanner.Scan(GuardFixtures.Assembly, GuardFixtures.Rules("Positions"));
+
+        Assert.Contains(
+            found,
+            violation =>
+                violation.Rule == "G5"
+                && violation.Type.StartsWith(Sources, StringComparison.Ordinal)
+                && violation.Type.EndsWith("__FileLocalPosition", StringComparison.Ordinal)
+                && violation.Target.StartsWith(Targets, StringComparison.Ordinal)
+        );
     }
 
     [Fact]

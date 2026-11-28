@@ -24,6 +24,17 @@ public sealed class ModuleGuardTests
     }
 
     [Fact]
+    public void Scan_ReportsAnAssemblyLevelSuppressionThatTargetsTheRoot()
+    {
+        const string target = "M:" + GuardFixtures.Root + ".Global.Suppressed.Run";
+        GuardRules rules = GuardFixtures.Rules("Global");
+        GuardRules allowing = rules with { SuppressAllowed = new Dictionary<string, string> { [target] = "fixture" } };
+
+        Assert.Equal([new GuardViolation("G4", "", "", "attribute", "IL2026")], GuardScanner.Scan(GuardFixtures.Assembly, rules));
+        Assert.Empty(GuardScanner.Scan(GuardFixtures.Assembly, allowing));
+    }
+
+    [Fact]
     public void AssemblyReferences_ReportsNamesOutsideTheSharedFramework()
     {
         IReadOnlyList<GuardViolation> found = GuardScanner.AssemblyReferences([
@@ -74,7 +85,18 @@ public sealed class ModuleGuardTests
             .Select(name => name[prefix.Length..].Split('.')[0]);
 
         Assert.Equal(
-            ["Allowed", "CompilerOwn", "Core", "Experimental", "Generated", "Layers", "Members", "Positions"],
+            [
+                "Allowed",
+                "CompilerOwn",
+                "Core",
+                "Experimental",
+                "Generated",
+                "Global",
+                "Layers",
+                "LayersOther",
+                "Members",
+                "Positions",
+            ],
             roots.Distinct().Order(StringComparer.Ordinal)
         );
     }

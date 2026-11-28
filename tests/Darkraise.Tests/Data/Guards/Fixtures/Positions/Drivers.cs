@@ -103,7 +103,42 @@ internal sealed class AttributeTypeOfPosition;
 [PositionMarker("Darkraise.Tests.Data.Guards.Fixtures.Positions.Sql.Thing")]
 internal sealed class AttributeStringPosition;
 
+internal sealed class ReturnPosition
+{
+    internal static Thing? Make() => null;
+}
+
+internal sealed class MethodConstraintPosition
+{
+    internal static void Take<T>()
+        where T : Thing { }
+}
+
+internal sealed class GenericCallPosition
+{
+    internal static int Run() => System.Runtime.CompilerServices.Unsafe.SizeOf<Thing>();
+}
+
+internal sealed class ReturnAttributePosition
+{
+    [return: Thing]
+    internal static int Run() => 0;
+}
+
+internal sealed class GenericParameterAttributePosition<[Thing] T>;
+
+internal sealed unsafe class FunctionPointerPosition
+{
+    internal delegate* <Thing, void> Value;
+}
+
 internal sealed class EmitFieldPosition
 {
     internal OpCode Value;
+}
+
+// A file-local type has a metadata name that starts with '<', as the compiler's own types do, and is hand-written.
+file static class FileLocalPosition
+{
+    internal static object? Value() => new Thing();
 }
