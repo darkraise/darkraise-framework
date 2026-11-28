@@ -4,7 +4,8 @@ using System.Security.Cryptography;
 using System.Text;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Formats.Hardening;
-using Microsoft.Win32.SafeHandles;
+using Darkraise.IO;
+using Darkraise.IO.Containers;
 
 namespace Darkraise.Imaging.Formats.Dcp;
 
@@ -49,11 +50,12 @@ public sealed record CameraProfileInfo(
 /// </remarks>
 public sealed class CameraProfileStore : ICameraProfileResolver
 {
-    private const ushort DcpMagic = 0x4352;
     private const ushort TagUniqueCameraModel = 0xC614;
     private const ushort TagProfileName = 0xC6F8;
     private const ushort TypeAscii = 2;
     private const int MaxStringBytes = 1024;
+
+    private static readonly ContainerLimits HeaderLimits = new(1, 1, FormatCaps.DcpBytes, 4 * FormatCaps.DcpBytes);
     private const string AdobeStandard = "Adobe Standard";
 
     /// <summary>
@@ -378,9 +380,9 @@ public sealed class CameraProfileStore : ICameraProfileResolver
             {
                 return null;
             }
-            return new CameraProfileSelection(DcpReader.Read(bytes), sha, bytes.LongLength);
+            return new CameraProfileSelection(DcpReader.Read((ReadOnlyMemory<byte>)bytes), sha, bytes.LongLength);
         }
-        catch (Exception ex) when (ex is MalformedFileException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is FileFormatException or IOException or UnauthorizedAccessException)
         {
             return null;
         }
@@ -402,8 +404,7 @@ public sealed class CameraProfileStore : ICameraProfileResolver
                 return null;
             }
 
-            using var handle = File.OpenHandle(path, options: FileOptions.RandomAccess);
-            var (profileName, uniqueCameraModel) = ReadHeaderTags(handle, file.Length);
+            var (profileName, uniqueCameraModel) = ReadHeaderTags(path);
             if (uniqueCameraModel.Length == 0)
             {
                 return null;
@@ -411,7 +412,7 @@ public sealed class CameraProfileStore : ICameraProfileResolver
 
             return new CameraProfileInfo(HashOf(file), profileName, uniqueCameraModel, file.FullName, file.Length);
         }
-        catch (Exception ex) when (ex is MalformedFileException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is FileFormatException or IOException or UnauthorizedAccessException)
         {
             return null;
         }
@@ -428,67 +429,32 @@ public sealed class CameraProfileStore : ICameraProfileResolver
     // string values rather than the whole file. Every offset is bounds-checked against the file's
     // length before it is read from, so a truncated or hostile profile becomes a skipped file rather
     // than a read past the end.
-    private static (string ProfileName, string UniqueCameraModel) ReadHeaderTags(SafeFileHandle handle, long length)
+    private static (string ProfileName, string UniqueCameraModel) ReadHeaderTags(string path)
     {
-        Span<byte> header = stackalloc byte[8];
-        ReadExactly(handle, header, 0, length);
-        if (header[0] != (byte)'I' || header[1] != (byte)'I')
+        using IByteSource source = ByteSource.FromFile(path);
+        TiffReader reader = TiffReader.Open(source, 0, HeaderLimits, TiffHeaderRules.Dcp);
+        TiffIfd ifd = reader.ReadIfd(reader.FirstIfdOffset);
+        if (ifd.Entries.Count > FormatCaps.DcpIfdEntries)
         {
-            throw new MalformedFileException("Not a camera profile: no 'II' byte order mark.");
+            throw new MalformedFileException($"Camera profile declares {ifd.Entries.Count} IFD entries, over the cap.");
         }
-        if (ReadU16(header[2..]) != DcpMagic)
-        {
-            throw new MalformedFileException("Not a camera profile: wrong TIFF magic.");
-        }
-
-        long ifdAt = ReadU32(header[4..]);
-        Span<byte> countBytes = stackalloc byte[2];
-        ReadExactly(handle, countBytes, ifdAt, length);
-        int entryCount = ReadU16(countBytes);
-        if (entryCount > FormatCaps.DcpIfdEntries)
-        {
-            throw new MalformedFileException($"Camera profile declares {entryCount} IFD entries, over the cap.");
-        }
-
-        var entries = new byte[entryCount * 12];
-        ReadExactly(handle, entries, ifdAt + 2, length);
 
         string profileName = "";
         string uniqueCameraModel = "";
-        for (int i = 0; i < entryCount; i++)
+        foreach (TiffEntry entry in ifd.Entries)
         {
-            var entry = entries.AsSpan(i * 12, 12);
-            ushort tag = ReadU16(entry);
-            if (tag != TagProfileName && tag != TagUniqueCameraModel)
-            {
-                continue;
-            }
-            if (ReadU16(entry[2..]) != TypeAscii)
-            {
-                continue;
-            }
-
-            uint count = ReadU32(entry[4..]);
-            if (count == 0 || count > MaxStringBytes)
+            if (
+                (entry.Tag != TagProfileName && entry.Tag != TagUniqueCameraModel)
+                || entry.Type != TypeAscii
+                || entry.Count == 0
+                || entry.Count > MaxStringBytes
+            )
             {
                 continue;
             }
 
-            // ASCII is one byte per entry, so the value sits inline in the entry's own last four
-            // bytes when it is four bytes or shorter, and at an offset into the file otherwise.
-            byte[] value;
-            if (count <= 4)
-            {
-                value = entry[8..(8 + (int)count)].ToArray();
-            }
-            else
-            {
-                value = new byte[count];
-                ReadExactly(handle, value, ReadU32(entry[8..]), length);
-            }
-
-            string text = AsciiUpTo(value);
-            if (tag == TagProfileName)
+            string text = reader.ReadAscii(entry);
+            if (entry.Tag == TagProfileName)
             {
                 profileName = text;
             }
@@ -500,36 +466,4 @@ public sealed class CameraProfileStore : ICameraProfileResolver
 
         return (profileName, uniqueCameraModel);
     }
-
-    private static string AsciiUpTo(ReadOnlySpan<byte> value)
-    {
-        int nul = value.IndexOf((byte)0);
-        return Encoding.ASCII.GetString(nul < 0 ? value : value[..nul]);
-    }
-
-    private static void ReadExactly(SafeFileHandle handle, Span<byte> into, long at, long length)
-    {
-        if (at < 0 || at + into.Length > length)
-        {
-            throw new MalformedFileException($"Camera profile offset {at}+{into.Length} is outside its {length}-byte file.");
-        }
-        // RandomAccess.Read is free to return a short read, and a partially filled buffer here would
-        // be parsed as zero bytes rather than refused, so it is looped until the span is full.
-        int filled = 0;
-        while (filled < into.Length)
-        {
-            int read = RandomAccess.Read(handle, into[filled..], at + filled);
-            if (read <= 0)
-            {
-                throw new MalformedFileException(
-                    $"Camera profile ended after {at + filled} bytes, short of the {into.Length} " + $"bytes wanted at {at}."
-                );
-            }
-            filled += read;
-        }
-    }
-
-    private static ushort ReadU16(ReadOnlySpan<byte> b) => (ushort)(b[0] | (b[1] << 8));
-
-    private static uint ReadU32(ReadOnlySpan<byte> b) => (uint)(b[0] | (b[1] << 8) | (b[2] << 16) | (b[3] << 24));
 }

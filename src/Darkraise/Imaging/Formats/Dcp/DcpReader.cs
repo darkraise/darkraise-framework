@@ -3,6 +3,8 @@ using System.Text;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Formats.Hardening;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
+using Darkraise.IO.Containers;
 
 namespace Darkraise.Imaging.Formats.Dcp;
 
@@ -15,7 +17,6 @@ public static class DcpReader
 {
     // A .dcp's TIFF magic is "CR" read little-endian, not the 42 an ordinary TIFF carries. A reader
     // validating 42 rejects every camera profile ever written.
-    private const ushort DcpMagic = 0x4352;
 
     private const ushort TagUniqueCameraModel = 0xC614;
     private const ushort TagColorMatrix1 = 0xC621;
@@ -53,8 +54,14 @@ public static class DcpReader
     // cell's three floats are accounted for.
     private const long MaxTableCells = FormatCaps.DcpBytes / 4 / 3;
 
-    public static DcpProfile Read(ReadOnlySpan<byte> bytes)
+    // The IFD's entry table may hold up to MaxEntries entries before the DCP cap is checked.
+    private static readonly ContainerLimits Limits = new(1, 1, FormatCaps.DcpBytes, 4 * FormatCaps.DcpBytes);
+
+    public static DcpProfile Read(ReadOnlySpan<byte> bytes) => Read(new ReadOnlyMemory<byte>(bytes.ToArray()));
+
+    internal static DcpProfile Read(ReadOnlyMemory<byte> memory)
     {
+        ReadOnlySpan<byte> bytes = memory.Span;
         if (bytes.Length > FormatCaps.DcpBytes)
         {
             throw new MalformedFileException(
@@ -62,27 +69,18 @@ public static class DcpReader
             );
         }
 
-        var header = new SafeBinaryReader(bytes);
-        if (!header.ReadBytes(2).SequenceEqual("II"u8))
-        {
-            throw new MalformedFileException("Not a camera profile: missing the little-endian 'II' byte order mark at 0.");
-        }
-
-        ushort magic = header.ReadU16LE();
-        if (magic != DcpMagic)
-        {
-            throw new MalformedFileException($"Not a camera profile: magic 0x{magic:X4} at 2 is not 0x{DcpMagic:X4}.");
-        }
-
-        uint ifdOffset = header.ReadU32LE();
-        var ifd = ReaderAt(bytes, ifdOffset);
-        int entryCount = ifd.ReadU16LE();
+        using IByteSource source = ByteSource.FromMemory(memory);
+        TiffReader reader = TiffReader.Open(source, 0, Limits, TiffHeaderRules.Dcp);
+        TiffIfd ifd = reader.ReadIfd(reader.FirstIfdOffset);
+        int entryCount = ifd.Entries.Count;
         if (entryCount > FormatCaps.DcpIfdEntries)
         {
             throw new MalformedFileException(
                 $"Camera profile declares {entryCount} IFD entries, over the " + $"{FormatCaps.DcpIfdEntries}-entry cap."
             );
         }
+
+        ifd.ValidateValueRanges();
 
         string profileName = "";
         string uniqueCameraModel = "";
@@ -101,42 +99,18 @@ public static class DcpReader
         int hueSatMapEncoding = 0;
         int lookTableEncoding = 0;
 
-        for (int i = 0; i < entryCount; i++)
+        foreach (TiffEntry entry in ifd.Entries)
         {
-            // A value sits inline in the entry's own last four bytes when it fits there, and at an
-            // offset into the file otherwise, which is why the inline address is computed rather
-            // than read.
-            long inlineAt = (long)ifdOffset + 2 + ((long)i * 12) + 8;
-
-            ushort tag = ifd.ReadU16LE();
-            ushort type = ifd.ReadU16LE();
-            uint count = ifd.ReadU32LE();
-
-            int unit = TypeSize(type);
-            if (unit == 0)
+            ushort tag = entry.Tag;
+            ushort type = entry.Type;
+            uint count = (uint)entry.Count;
+            if (TypeSize(type) == 0)
             {
-                ifd.Skip(4); // a type this version has no size for: skipped, not an error
-                continue;
+                continue; // a type this version has no size for: skipped, not an error
             }
 
-            long size = (long)unit * count;
-            long valueAt;
-            if (size <= 4)
-            {
-                valueAt = inlineAt;
-                ifd.Skip(4);
-            }
-            else
-            {
-                valueAt = ifd.ReadU32LE();
-            }
-
-            if (valueAt + size > bytes.Length)
-            {
-                throw new MalformedFileException(
-                    $"Camera profile tag 0x{tag:X4} points at {valueAt}+{size}, past its " + $"{bytes.Length}-byte input."
-                );
-            }
+            // An inline value sits in the entry's own last four bytes.
+            long valueAt = entry.IsInline ? entry.EntryOffset + 8 : (long)entry.ValueOrOffset;
 
             // Every tag this version does not read is skipped rather than refused: real profiles
             // carry calibration signatures and embed policies that mean nothing here.
