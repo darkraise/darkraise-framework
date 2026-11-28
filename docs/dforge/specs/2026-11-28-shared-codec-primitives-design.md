@@ -600,10 +600,11 @@ beyond the test images: a pass-1 value of an image of 8-bit samples is at most a
 half-inverted orthonormal transform of samples within ±128, plus at most q/2 of rounding error per coefficient, times
 the code's scale of 4·√8), so pass-1 values and their pairwise sums fit 16 bits.
 
-One part is **unverified — the plan's second task verifies it**: that the 256-bit paths ship (the `IlcInstructionSet`
-change, then bench dispatches until each pool host has run one with `vector256: true`; the only pool host on record is
-an AMD EPYC-Milan KVM guest, a CPU model that exposes the x86-64-v3 set). The speed itself is **unverified until M2's
-JPEG decode row**, the first work a native reference can repeat; a miss there comes back to these kernels, which sit
+Evidence that the 256-bit paths ship (2026-11-28): with `darkraise-bench` published at `IlcInstructionSet`
+`x86-64-v3`, bench dispatches on both pool hosts reported `vector256: true`: host `secondary-25-10-2028` in run
+46100372661 and host `primary` in run 46101414503, each an AMD EPYC-Milan KVM guest, with both PNG rows' same-work
+checks passing (run 46100372661 is kept in `tests/Darkraise.Benchmarks/results.jsonl` as the x86-64-v3 baseline).
+The speed itself is **unverified until M2's JPEG decode row**, the first work a native reference can repeat; a miss there comes back to these kernels, which sit
 behind fixed entry points so a faster path replaces one kernel without touching its callers.
 
 ### Port facts
