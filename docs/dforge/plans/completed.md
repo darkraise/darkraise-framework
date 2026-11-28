@@ -40,3 +40,4 @@
 - 2026-10-23 `docs/dforge/plans/2026-10-22-autotext-input-hold.md` — merged into `master` at 0b0626f7
 - 2026-11-25 `docs/dforge/plans/2026-11-24-codec-architecture.md` — merged into `master` at 37480951
 - 2026-11-25 `docs/dforge/plans/2026-11-25-ci-on-ghr.md` — merged into `master` at 2e025110
+- 2026-11-27 `docs/dforge/plans/2026-11-27-many-cards-render-cost.md` — merged into `darkunel/main` at 7ed7cba4, into `master` at d5dcdc09

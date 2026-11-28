@@ -989,11 +989,15 @@ public partial class Window : ContainerControl
         ApplyWindowTheme();
         base.OnThemeChanged();
         _d2dContext?.ClearBrushCache();
-        PropagateThemeChange(this);
-        // Token-derived corner radii (Radius axis) and any re-measured content
-        // only settle after a fresh measure/arrange pass — running FillChildren
-        // on every theme change keeps the tree consistent with the new tokens.
-        FillChildren();
+        BatchHostLayouts(() =>
+        {
+            PropagateThemeChange(this);
+            // Token-derived corner radii (Radius axis) and any re-measured content
+            // only settle after a fresh measure/arrange pass — laying the window out
+            // on every theme change keeps the tree consistent with the new tokens.
+            // Queued, so it also absorbs every child's own host-layout request.
+            LayoutHost(this);
+        });
         InvalidateVisual();
     }
 
