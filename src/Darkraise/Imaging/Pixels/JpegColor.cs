@@ -21,8 +21,10 @@ internal enum RgbLayout
 // YCbCr, YCCK and RGB-to-gray conversions throw. Samples index the tables masked to the depth, as jccolor.c masks
 // 12-bit input, so a sample above the maximum cannot reach past a table. The range_limit lookups are clamps, which
 // they equal over every index these conversions produce. RGBA and BGRA outputs carry opaque alpha.
-internal static class JpegColor
+internal static partial class JpegColor
 {
+    private static readonly SimdWidth Width = SimdSupport.Detected;
+
     private const int ScaleBits = 16;
     private const int OneHalf = 1 << (ScaleBits - 1);
 
@@ -36,7 +38,21 @@ internal static class JpegColor
         Span<byte> output,
         int width,
         RgbLayout layout
-    ) => YCbCrToRgbScalar(y, cb, cr, output, width, layout);
+    )
+    {
+        switch (Width)
+        {
+            case SimdWidth.V256:
+                YCbCrToRgbV256(y, cb, cr, output, width, layout);
+                break;
+            case SimdWidth.V128:
+                YCbCrToRgbV128(y, cb, cr, output, width, layout);
+                break;
+            default:
+                YCbCrToRgbScalar(y, cb, cr, output, width, layout);
+                break;
+        }
+    }
 
     public static void YCbCrToRgbScalar(
         ReadOnlySpan<byte> y,
@@ -93,14 +109,21 @@ internal static class JpegColor
         int bits
     ) => YcckToCmykCore(y, cb, cr, k, output, width, TablesFor(bits));
 
-    public static void RgbToYCbCr(
-        ReadOnlySpan<byte> rgb,
-        int width,
-        RgbLayout layout,
-        Span<byte> y,
-        Span<byte> cb,
-        Span<byte> cr
-    ) => RgbToYCbCrScalar(rgb, width, layout, y, cb, cr);
+    public static void RgbToYCbCr(ReadOnlySpan<byte> rgb, int width, RgbLayout layout, Span<byte> y, Span<byte> cb, Span<byte> cr)
+    {
+        switch (Width)
+        {
+            case SimdWidth.V256:
+                RgbToYCbCrV256(rgb, width, layout, y, cb, cr);
+                break;
+            case SimdWidth.V128:
+                RgbToYCbCrV128(rgb, width, layout, y, cb, cr);
+                break;
+            default:
+                RgbToYCbCrScalar(rgb, width, layout, y, cb, cr);
+                break;
+        }
+    }
 
     public static void RgbToYCbCrScalar(
         ReadOnlySpan<byte> rgb,
