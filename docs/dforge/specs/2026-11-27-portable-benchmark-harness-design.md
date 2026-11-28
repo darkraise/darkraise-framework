@@ -63,6 +63,9 @@ Design choices made without a question, for the critic and Fable to check:
 - **Default NativeAOT instruction set**: the harness publishes with the SDK's default `IlcInstructionSet`, which is
   what a NuGet consumer's AOT app gets; the report and summary show what the binary sees (`Vector128` and `Vector256`
   `IsHardwareAccelerated`).
+  Superseded 2026-11-28: from the shared codec primitives epic on, R4 rows measure x86-64-v3 (that spec's
+  Decision 7); the harness publishes for `linux-x64` and `win-x64` with `IlcInstructionSet` `x86-64-v3`, and `run.py`
+  refuses an x64 host whose `/proc/cpuinfo` lacks one of its flags.
 - **Results are kept twice**: the report artifact for 90 days (the longest the workflow sets), and one line per kept
   dispatch in a committed ledger, `tests/Darkraise.Benchmarks/results.jsonl`, so a baseline outlives the artifact
   until M13 (critic finding; Fable ruling 3).

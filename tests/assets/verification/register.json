@@ -256,6 +256,42 @@
       "pathGlob": "fuzz/png-decode/**",
       "storage": "git",
       "gate": "commit"
+    },
+    {
+      "id": "fuzz.tiff-ifd",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/tiff-ifd/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.riff",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/riff/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.isobmff",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/isobmff/**",
+      "storage": "git",
+      "gate": "commit"
     }
   ]
 }

@@ -349,8 +349,19 @@ class FuzzJobTests(unittest.TestCase):
         link = step_script(job_steps[positions[1]])
         self.assertIn("-resource-dir", link)
 
+        fetch = texts[positions[2]]
+        self.assertIn(
+            'if [ "$FUZZ" = png-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.png)"; fi', fetch
+        )
+        self.assertNotIn('\n          include="$(python3 tools/lfs-include.py', fetch)
         campaign = texts[positions[5]]
-        self.assertIn("--seeds tests/assets/verification/conformance/png/cases", campaign)
+        seeds = 'if [ "$FUZZ" = png-decode ]; then seeds=(--seeds tests/assets/verification/conformance/png/cases); fi'
+        self.assertIn(seeds, campaign)
+        self.assertIn('"${seeds[@]}"', campaign)
+        # Every other target's campaign runs without PngSuite seeds.
+        for line in campaign.splitlines():
+            if "--seeds" in line:
+                self.assertEqual(line.strip(), seeds)
         self.assertIn('--summary "$GITHUB_STEP_SUMMARY"', campaign)
         upload = [line.strip() for line in job_steps[positions[6]]]
         for line in ("if: always()", "name: fuzz-${{ inputs.fuzz }}", "retention-days: 90"):

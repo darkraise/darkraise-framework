@@ -17,6 +17,9 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
     private static readonly string[] Ids =
     [
         "png-decode",
+        "tiff-ifd",
+        "riff",
+        "isobmff",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",
@@ -149,7 +152,7 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Registry_lists_the_six_targets()
+    public void Registry_lists_every_target()
     {
         Assert.Equal(Ids, FuzzTargets.All.Select(t => t.Id));
         Assert.Null(FuzzTargets.Find("png"));

@@ -134,7 +134,8 @@ stream is in memory when it is entropy-decoded), with a 64-bit accumulator.
 
 - `Read(n)` and `Peek(n)` for `n` in 0-32, `Skip(n)`, `AlignToByte()`, `BytePosition` (the next unread byte after
   alignment), `BitsRemaining`.
-- Past the end, the reader supplies zero bits and counts them in `OverrunBits`; it never throws and never reads outside
+- Past the end, the reader supplies zero bits and counts them in `OverrunBits`; it never throws (exp-Golomb reads excepted:
+  32 zero bits past the end are a prefix over 31 zeros, malformed as A2 says) and never reads outside
   the span. A codec decides whether an overrun is a truncation warning (JPEG, R15) or an error.
 - `MsbBitReader` takes a stuffing mode, `None` or `Jpeg`. In `Jpeg` mode `FF 00` yields `FF`; `FF` followed by `FF`
   fill bytes and then a non-zero byte is a marker: the reader stops consuming, exposes `Marker` (the byte after the
@@ -188,7 +189,9 @@ flavour.
   GIF decoder can feed sub-blocks as it reads them.
 - `LzwEncoder` emits Clear first, then codes, a Clear when the table is full (4,096 codes with early change 0, as
   today's GIF encoder does; 4,094 with early change 1, as libtiff writes), and the end code.
-  With GIF's options its output is byte-identical to today's `GifLzw` (§3.13). The GIF codec passes it an
+  With GIF's options its output is byte-identical to today's `GifLzw` (§3.13), except where a decoder widens on the
+  last code: there `GifLzw` wrote the end code one bit narrow and `LzwEncoder` writes it at the widened width, as
+  libtiff's `LZWPostEncode` does (FR1). The GIF codec passes it an
   `IBufferWriter<byte>` that frames 255-byte sub-blocks and writes each to the stream as it fills, so a frame's
   compressed data is not buffered whole, as today.
 
@@ -335,7 +338,7 @@ names what was found and where (`magic 0x002A at 2 is not 0x4352`); `ByteOrder`,
   table fits the source and `MaxEntries`; value ranges are checked when a value is read, so a probe that never reads a
   value never fails on one. A next-IFD field that lies past the end of the source reads as 0 and sets
   `TiffIfd.NextOffsetMissing`, as libtiff reads it (inference), so a file or front buffer that ends right after the
-  entry table stays accepted, as today's three IFD walks accept it. `TiffIfd.ValidateValueRanges()` checks every entry's value range up front, for readers
+  entry table stays accepted, as today's three IFD walks accept it. `TiffIfd.ValidateValueRanges()` checks every entry's value range up front (or only the types a filter names), for readers
   such as DCP that refuse a file with any out-of-range value; its failure reads
   `tag 0x<TAG> points at <offset>+<size>, past its <length>-byte input`, the wording DCP's corpus pins.
 - Every TIFF 6.0 and BigTIFF type is decoded (BYTE through DOUBLE, IFD, LONG8, SLONG8, IFD8); an entry of an unknown
@@ -414,9 +417,11 @@ Consumers that hold a span today keep their public span signatures: `DcpReader.R
 
 - **GIF:** `GifLzw` and its `BitPacker` are deleted; `GifCodec` encodes through `LzwEncoder` (LSB, early change 0)
   and its sub-block writer (§3.5). Before the deletion, the plan records the bytes today's encoder writes for
-  `GifCodecTests`' frames and for `GifLzwTests`' cases as goldens; after it, the output is byte-identical.
+  `GifCodecTests`' frames and for `GifLzwTests`' cases as goldens; after it, the output is byte-identical, except the
+  `two-frames` golden, whose first frame ends at that edge and is re-recorded from `LzwEncoder` (FR1).
   `GifLzwTests`' cases move to the LZW tests.
-- **DCP:** `DcpReader` opens with DCP's rules (`II`, `0x4352`), reads its IFD, calls `ValidateValueRanges()` and reads
+- **DCP:** `DcpReader` opens with DCP's rules (`II`, `0x4352`), reads its IFD, calls `ValidateValueRanges()` for the
+  types DCP has a size for (the others it skips, as today, FR4) and reads
   its tag values through the typed reads; its own entry loop is gone. Its entry cap stays a `MalformedFileException`
   with today's message: it reads the IFD with the default `MaxEntries` and checks the returned entry count against
   `FormatCaps.DcpIfdEntries` itself, throwing today's message with the count. `CameraProfileStore.ReadHeaderTags`
@@ -538,10 +543,10 @@ A4. [test, high] Tables built from JPEG `BITS`/`HUFFVAL` and from per-symbol len
 A5. [test, neg, high] Over-subscribed lengths fail the build with a `MalformedFileException`; an incomplete table fails the build unless allowed, and an allowed one throws `MalformedFileException` on an unassigned code.
 A6. [test, high] `BuildLengths` gives lengths at most `maxLength`, complete for two or more used symbols, with total encoded bits equal to an exhaustive search's optimum on alphabets of up to 8 symbols, identically on repeated runs.
 A7. [test, high] `QmDecoder` decodes T.81 Annex K.4's test sequence to its published bits; `BoolEncoder`/`BoolDecoder` round-trip random bits at random probabilities, and `BoolDecoder` reads a recorded RFC 6386 reference-decoder vector exactly.
-A8. [test, neg, high] `QmDecoder` and `BoolDecoder`, given truncated input, or (QM) input ending at a marker, keep decoding with their standard's fill, report `Overrun`, and never throw.
+A8. [test, neg, high] `QmDecoder` and `BoolDecoder`, given truncated input, keep decoding with their standard's fill, report `Overrun`, and never throw; `QmDecoder`, given input ending at a marker, keeps decoding with zero fill, reports the `Marker` and never throws (FR2).
 A9. [test, high] `LzwEncoder`/`LzwDecoder` round-trip random data for every option combination (both bit orders, early change 0 and 1, minimum code sizes 2-8), including runs that fill the table and the KwKwK case; a decode fed in sub-block-sized pieces gives the same bytes.
 A10. [test, neg, high] `LzwDecoder` returns `Corrupt` with the bytes before it on a code above the next free code, `OutputFull` without writing past a full output, `InputExhausted` with the bytes decoded so far when no end code arrives, and keeps decoding at 12 bits on a full table without a Clear; it decodes a GIF stream of minimum code size 1.
-A11. [test, neg, high] After `GifLzw` is deleted, GIF encode writes bytes identical to the goldens recorded from today's encoder for `GifCodecTests`' frames and `GifLzwTests`' cases, through a sub-block writer that never holds more than one 255-byte block, and no type named `GifLzw` or `BitPacker` remains.
+A11. [test, neg, high] After `GifLzw` is deleted, GIF encode writes bytes identical to the goldens recorded from today's encoder for `GifCodecTests`' frames and `GifLzwTests`' cases (the `two-frames` golden as re-recorded, FR1), through a sub-block writer that holds at most one partial 255-byte block between calls in a buffer bounded by the largest span asked for, never by the frame (FR3), and no type named `GifLzw` or `BitPacker` remains.
 A12. [test, high] The `Scalar`, `V128` and `V256` paths of every kernel §3.6-§3.7 give a vector path (`JpegIdct.Islow8x8`, `JpegFdct.Islow8x8`, `Quantize`, YCbCr↔RGB with its RGBA/BGRA outputs, h2v1/h2v2 up- and downsampling, `YCbCrMatrix`, and `PixelConverter`'s 8-bit permutations, gray expansion and 8/16-bit depth changes) all run on every host and produce identical output over at least 100,000 random inputs each plus §3.15's edge inputs; both branches of every ISA-specific helper give identical results, and those tests fail on x64 when `Ssse3` or `Avx2` is unsupported and on arm64 when `AdvSimd` is; on the pool (x64) and on one `macos=true` dispatch (arm64), with no test skipped.
 A13. [test, high] Each scalar transform and colour kernel is within ±1 of its double-precision reference on random inputs whose result is in range (the reduced-size IDCTs against `jidctred.c`'s formulas in doubles) and equals the golden vectors recorded from the port as regression pins, `RANGE_MASK` wrap and 32-bit dequantization of 16-bit-overflowing products included; a test-only scalar reference with 64-bit intermediates equals the shipped 8-bit `Islow8x8` on random blocks within the bound B the plan's first task records; the 12- and 16-bit colour and sampling kernels (the set that task records from libjpeg-turbo's build) and the 8- and 12-bit reduced-size IDCTs included.
 A14. [test, high] `YCbCrMatrix` is within ±1 of a double-precision reference for BT.601, BT.709 and BT.2020 at full and limited range and 8, 10, 12 and 16 bits, exact at black and white, and gives R = G = B for every input with Cb = Cr at the centre.
@@ -576,14 +581,84 @@ reachable (`tests/Darkraise.Benchmarks/results.jsonl`, run 46003742767); the 16x
 libjpeg-turbo's SIMD IDCT is built on is exposed by .NET as `Sse2.MultiplyAddAdjacent`, `Avx2.MultiplyAddAdjacent`
 and `AdvSimd.MultiplyWideningLower`
 (https://learn.microsoft.com/dotnet/api/system.runtime.intrinsics.x86.sse2.multiplyaddadjacent), and the 32-bit
-dequantization costs one widening multiply per coefficient pair, a small share of a block's work. Two parts are
-**unverified — the plan's first task verifies them**: that libjpeg-turbo's C and SIMD islow outputs agree on
-conformant streams and differ only where Decision 11 says (by reading its sources and `CMakeLists.txt` test
-checksums), and that the 256-bit paths ship (the `IlcInstructionSet` change, then bench dispatches until each pool host
-has run one with `vector256: true`; the only pool host on record is an AMD EPYC-Milan KVM guest, a CPU model that
-exposes the x86-64-v3 set). The speed itself is **unverified until M2's JPEG decode row**, the first work a native
-reference can repeat; a miss there comes back to these kernels, which sit behind fixed entry points so a faster path
-replaces one kernel without touching its callers.
+dequantization costs one widening multiply per coefficient pair, a small share of a block's work.
+
+Evidence that libjpeg-turbo's C and SIMD islow outputs agree on conformant streams and differ only where Decision 11
+says (2026-11-28, libjpeg-turbo 3.1.4.1 read, not built): the SSE2, AVX2 and NEON islow IDCTs
+(`simd/x86_64/jidctint-sse2.asm`, `jidctint-avx2.asm`, `simd/arm/jidctint-neon.c`) form the same products as
+`src/jidctint.c` with the constants regrouped into `pmaddwd`/`vmlal_lane` pairs (for example
+`tmp3 = z2 * (F_0_541 + F_0_765) + z3 * F_0_541`), which is exact in integer arithmetic, so they differ from the C code
+only in widths. The dequantization keeps the low 16 bits of `coef * quant` (`pmullw`, `vmul_s16`); `in0 ± in4`, `z3`
+and `z4` are 16-bit adds in both passes (`paddw`/`psubw`, `vadd_s16`); pass 1 narrows to 16 bits with saturation on
+x86 (`packssdw`) and with wrap on NEON (`vrshrn_n_s32`); and the output saturates (`packsswb` then `+128`,
+`vqrshrn_n_s16`) where the C code reads `range_limit[x & RANGE_MASK]`, which clamps a descaled `x` in [-512, 511] and
+wraps outside it (`src/jdmaster.c` `prepare_range_limit_table`). Within B every dequantized value (at most 1,173) and
+every sum of two (at most 2,346) fits 16 bits, so on a block within B the SIMD output equals the C output exactly when
+every pass-1 value and every pass-2 sum of two pass-1 values fits 16 bits and every descaled output lies in
+[-512, 511]. Crafted blocks within B break the first condition (pass-1 values reach ±35,061), which is Decision 11's
+saturating-pack case; nothing else differs. Conformant streams meet both conditions: libjpeg-turbo's CMake test suite
+checks the C and SIMD builds against one set of integer checksums, and only the floating-point rows depend on the
+build (`FLOATTEST8`, `CMakeLists.txt` lines 1002-1040). The 8-bit rows include `MD5_JPEG_RGB_ISLOW`
+`1d44a406f61da743b5fd31c0a9abdca3`, `MD5_PPM_RGB_ISLOW` `00a257f5393fef8821f2b88ac7421291`, `MD5_JPEG_420_ISLOW_ARI`
+`e986fb0a637a8d833d96e8a6d6d84ea1` and `MD5_PPM_420M_ISLOW_2_1` `9f9de8c0612f8d06869b960b05abf9c9`. An inference
+beyond the test images: a pass-1 value of an image of 8-bit samples is at most about 8,200 in magnitude (the
+half-inverted orthonormal transform of samples within ±128, plus at most q/2 of rounding error per coefficient, times
+the code's scale of 4·√8), so pass-1 values and their pairwise sums fit 16 bits.
+
+Evidence that the 256-bit paths ship (2026-11-28): with `darkraise-bench` published at `IlcInstructionSet`
+`x86-64-v3`, bench dispatches on both pool hosts reported `vector256: true`: host `secondary-25-10-2028` in run
+46100372661 and host `primary` in run 46101414503, each an AMD EPYC-Milan KVM guest, with both PNG rows' same-work
+checks passing (run 46100372661 is kept in `tests/Darkraise.Benchmarks/results.jsonl` as the x86-64-v3 baseline).
+The speed itself is **unverified until M2's JPEG decode row**, the first work a native reference can repeat; a miss there comes back to these kernels, which sit
+behind fixed entry points so a faster path replaces one kernel without touching its callers.
+
+### Port facts
+
+Read from libjpeg-turbo 3.1.4.1 on 2026-11-28; later tasks take these values from here.
+
+- B = 1173: the largest dequantized-coefficient magnitude for which every intermediate of the 8-bit
+  `jpeg_idct_islow` (`CONST_BITS` 13, `PASS1_BITS` 2) stays in `int32`. Pass 1 is linear in a column's eight
+  dequantized values; the largest coefficient sum of any pass-1 intermediate is 61,214, so with every value at ±B and
+  the signs chosen per intermediate it reaches 61,214·B + 2^10 = 71,805,046 at B = 1173. A pass-1 output is
+  `(L·x + 2^10) >> 11`, at most 35,061 in magnitude at B = 1173 (rows 2 and 5) and 35,090 at B = 1174. Pass 2 is linear
+  in a row's eight pass-1 outputs, which come from eight independent columns, so each reaches its own extreme; its
+  worst intermediate (row 2, the output `tmp12 + tmp1` before the descale, coefficient sum 61,214) reaches
+  61,214 × 35,061 + 2^17 = 2,146,355,126 ≤ 2^31 − 1 = 2,147,483,647 at B = 1173 and
+  61,214 × 35,090 + 2^17 = 2,148,130,332 > 2^31 − 1 at B = 1174. An exact simulation of the C function over the
+  constructed worst block (64-bit integers) gives the same two maxima, so the bound is attained.
+- Release tag: `3.1.4.1` (commit `9217719d3a58633923b096af4c1d50d304768a64`), the newest 3.1.x release on 2026-11-28
+  (`3.1.90` is a 3.2 pre-release). The Origin header names
+  `https://github.com/libjpeg-turbo/libjpeg-turbo/tree/3.1.4.1`.
+- Kernel set per bit depth (`CMakeLists.txt` `JPEG_SOURCES`, `cmakescripts/GenerateWrappers.cmake`): `jdcolor`,
+  `jccolor`, `jdsample` and `jcsample` are compiled at 8, 12 and 16 bits (the 8-, 12- and 16-bit units serve data
+  precisions 2-8, 9-12 and 13-16, the lower ones lossless only); `jidctint` and `jidctred` at 8 and 12 bits only. At
+  16 bits every YCbCr and YCCK conversion and RGB to gray, in both directions, fails with `JERR_CONVERSION_NOTIMPL`
+  (`#if BITS_IN_JSAMPLE != 16` around `build_ycc_rgb_table`, `build_rgb_y_table`, `ycck_cmyk_convert`, `rgb_ycc_start`
+  and `cmyk_ycck_convert`), so the 16-bit colour set is the null, grayscale, gray to RGB and RGB to RGB conversions; and
+  fancy upsampling never runs at 16 bits (lossless sets `_min_DCT_scaled_size` to 1), so 16-bit upsampling is box only
+  (`h2v1_upsample`, `h2v2_upsample`, `int_upsample`) and downsampling `h2v1`, `h2v2` and box. 12 bits has every 8-bit
+  kernel.
+- 12-bit storage types: `J12SAMPLE` is `short`; `DCTELEM` is `JLONG`; the 12-bit islow uses `PASS1_BITS` 1 and a plain
+  `JLONG` multiply, with an `int` workspace; `ISLOW_MULT_TYPE` is `MULTIPLIER`, which is `int` in a `WITH_SIMD=0` build
+  and `short` in a SIMD build. The SIMD build's 12-bit units get `short` because `jconfig.h` has no include guard:
+  `jpeglib.h` includes it again after `jconfigint.h` has undefined `WITH_SIMD` for non-8-bit units, so `jmorecfg.h`
+  sees it defined (read from the include chain, not compiled). The two agree for every quantization value up to 32,767.
+  The port takes `int` 12-bit multipliers (the `WITH_SIMD=0` build), as the `Islow8x8Bits12` contract already says.
+- 8-bit inverse-DCT multipliers: `ISLOW_MULT_TYPE` is `int` in a `WITH_SIMD=0` build and `short` in a SIMD build
+  (`jdct.h`, `jmorecfg.h`); the two agree for every quantization value up to 32,767, which includes every conformant
+  8-bit stream (T.81 B.2.4.1: `Pq` is 0 when the sample precision is 8). The port keeps `short` (§3.6).
+- 8-bit forward-DCT types: the `WITH_SIMD=0` build has `DCTELEM` `int`, `UDCTELEM` `unsigned int` and `UDCTELEM2`
+  `unsigned long long`; the SIMD build has `short`, `unsigned short` and `unsigned int` (`jdct.h`). `compute_reciprocal`
+  (`jcdctmgr.c`) fills four 64-entry `DCTELEM` tables (reciprocal, correction, scale, shift) for the divisor
+  `d = (UINT16)(quantval << 3)` with `r = 8·sizeof(DCTELEM) + floor(log2 d)`; the scale is 1 in the `WITH_SIMD=0` build and
+  `1 << (32 − r)` in the SIMD build. The two builds' tables differ, but not their quantized coefficients: each computes
+  `sign(x)·floor((|x| + floor(d/2)) / d)` exactly whenever `|x| + floor(d/2) + 1` fits its word, and an emulation of
+  both builds' `compute_reciprocal` and C `quantize` matched that formula and each other in every case: all 8,355,585
+  pairs of an 8-bit-table divisor (`d = q << 3`, q 1-255) and |x| ≤ 16,383, plus 200,000 random 16-bit-table divisors
+  with |x| ≤ 8,192. The port therefore follows the `WITH_SIMD=0` build: `DCTELEM` `int`, divisor elements `int`,
+  products in 64-bit unsigned, so `JpegFdct.Islow8x8(Span<int> block)`,
+  `ComputeDivisors(ReadOnlySpan<ushort> quantTable, Span<int> divisors)` and
+  `Quantize(ReadOnlySpan<int> block, ReadOnlySpan<int> divisors, Span<short> output)` (and its `Scalar`/`V128`/`V256`).
 
 ## Critic findings
 
@@ -655,3 +730,10 @@ so no second round. Every ruling is folded into §3 and the acceptance statement
 - R26 §3.13: `WebPContainer` maps `RiffReader`'s `UnsupportedFormatException` (`RIFX`, `RF64`) to its "not a RIFF/WEBP file" `MalformedFileException`.
 - R27 §3.8, A27: the flag preflight runs only when `platform.machine()` is x86-64.
 - R28: author rulings 8 (amended by R8), 9 (R6, R7), 10 (R18) and 11 (R5) stand; 12 goes to the owner.
+
+Final review (2026-11-29), recorded where the text had fallen behind the build:
+
+- FR1 §3.5, §3.13, A11: the end-code width at the widening edge, ruled at Task 13 (amendment A12); the `two-frames` golden's old hash is kept in `GifEncodeGoldenTests`.
+- FR2 A8: a QM stream always reads ahead into the marker that ends a normal scan, so a marker is reported through `Marker`, not `Overrun`.
+- FR3 A11: a bit writer drains its whole stage into one span, so the sub-block writer's buffer exceeds one block; what it holds between calls does not.
+- FR4 §3.13: `DcpReader` range-checks only the types it has a size for, so an IFD- or BigTIFF-typed entry stays skipped.

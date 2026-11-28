@@ -2,6 +2,7 @@ using System.Text;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.IO;
+using Darkraise.IO.Compression;
 
 namespace Darkraise.Imaging.Codecs.Gif;
 
@@ -43,7 +44,12 @@ public sealed class GifCodec : IImageCodec
         throw new NotSupportedException("The GIF codec does not decode.");
 
     /// <inheritdoc />
-    public void Encode(IEnumerable<EncodeFrame> frames, Stream output, EncoderOptions options, CancellationToken cancellationToken)
+    public void Encode(
+        IEnumerable<EncodeFrame> frames,
+        Stream output,
+        EncoderOptions options,
+        CancellationToken cancellationToken
+    )
     {
         ArgumentNullException.ThrowIfNull(frames);
         ArgumentNullException.ThrowIfNull(output);
@@ -66,7 +72,10 @@ public sealed class GifCodec : IImageCodec
             }
             else if (size != canvas)
             {
-                throw new ArgumentException($"Every frame must be {canvas.Value.Width}x{canvas.Value.Height}, not {size.Width}x{size.Height}.", nameof(frames));
+                throw new ArgumentException(
+                    $"Every frame must be {canvas.Value.Width}x{canvas.Value.Height}, not {size.Width}x{size.Height}.",
+                    nameof(frames)
+                );
             }
             long centiseconds = frame.Delay.Ticks / (TimeSpan.TicksPerMillisecond * 10);
             if (centiseconds is < 0 or > ushort.MaxValue)
@@ -142,7 +151,11 @@ public sealed class GifCodec : IImageCodec
         cancellationToken.ThrowIfCancellationRequested();
         int minCodeSize = Math.Max(2, bits);
         output.WriteByte((byte)minCodeSize);
-        GifLzw.Encode(frame.Indices, minCodeSize, output);
+        var writer = new GifSubBlockWriter(output);
+        var encoder = new LzwEncoder(LzwOptions.Gif(minCodeSize), writer);
+        encoder.Encode(frame.Indices);
+        encoder.Finish();
+        writer.Complete();
     }
 
     private static void WriteU16(Stream output, int value)

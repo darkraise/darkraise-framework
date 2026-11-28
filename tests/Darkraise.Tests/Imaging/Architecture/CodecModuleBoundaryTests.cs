@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO.Bits;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Architecture;
@@ -43,9 +44,78 @@ public sealed class CodecModuleBoundaryTests
         Assert.Contains(typeof(DocumentLimits), found);
     }
 
-    private static bool InModule(Type type) =>
-        type.Namespace is "Darkraise.IO" or "Darkraise.Imaging.Pixels" or "Darkraise.Imaging.Codecs"
-        || type.Namespace?.StartsWith("Darkraise.Imaging.Codecs.", StringComparison.Ordinal) == true;
+    [Fact]
+    public void IoSubNamespaces_AreInTheModule()
+    {
+        Assert.True(InModule(typeof(MsbBitReader)));
+        Assert.True(InModule(typeof(LsbBitReader)));
+        Assert.True(InModule(typeof(BitOrder)));
+        Assert.True(InModuleNamespace("Darkraise.IO.Containers"));
+        Assert.False(InModuleNamespace("Darkraise.IOx"));
+        Assert.False(InModuleNamespace("Darkraise.Imaging.Kernels"));
+    }
+
+    [Fact]
+    public void NewPrimitives_AreInTheModuleAndInternal()
+    {
+        Type[] primitives =
+        [
+            typeof(MsbBitReader),
+            typeof(Darkraise.IO.Compression.LzwDecoder),
+            typeof(Darkraise.IO.Containers.TiffReader),
+            typeof(Darkraise.Imaging.Codecs.Dct.JpegIdct),
+            typeof(Darkraise.Imaging.Pixels.JpegColor),
+            typeof(Darkraise.Imaging.Pixels.YCbCrMatrix),
+            typeof(Darkraise.Imaging.Pixels.SimdSupport),
+            typeof(Darkraise.Imaging.Pixels.SimdOps),
+            typeof(Darkraise.IO.AllocationHook),
+        ];
+        foreach (Type type in primitives)
+            Assert.True(InModule(type), $"{type.FullName} is outside the codec module");
+
+        string[] internalNamespaces =
+        [
+            "Darkraise.IO.Bits",
+            "Darkraise.IO.Compression",
+            "Darkraise.IO.Containers",
+            "Darkraise.Imaging.Codecs.Dct",
+        ];
+        string[] internalTypes =
+        [
+            "Darkraise.IO.AllocationHook",
+            "Darkraise.Imaging.Pixels.SimdSupport",
+            "Darkraise.Imaging.Pixels.SimdOps",
+            "Darkraise.Imaging.Pixels.JpegColor",
+            "Darkraise.Imaging.Pixels.JpegResample",
+            "Darkraise.Imaging.Pixels.YCbCrMatrix",
+            "Darkraise.Imaging.Pixels.RgbLayout",
+            "Darkraise.Imaging.Pixels.YCbCrStandard",
+        ];
+        Assert.All(internalTypes, name => Assert.NotNull(Core.GetType(name)));
+
+        string[] visible =
+        [
+            .. Core.GetTypes()
+                .Where(type => type.IsVisible)
+                .Where(type =>
+                {
+                    Type outermost = type;
+                    while (outermost.DeclaringType is { } declaring)
+                        outermost = declaring;
+                    return internalNamespaces.Contains(outermost.Namespace) || internalTypes.Contains(outermost.FullName);
+                })
+                .Select(type => type.FullName!)
+                .Order(StringComparer.Ordinal),
+        ];
+        Assert.True(visible.Length == 0, "public: " + string.Join(", ", visible));
+    }
+
+    private static bool InModule(Type type) => InModuleNamespace(type.Namespace);
+
+    private static bool InModuleNamespace(string? ns) =>
+        ns is "Darkraise.IO" or "Darkraise.Imaging.Pixels" or "Darkraise.Imaging.Codecs"
+        || ns?.StartsWith("Darkraise.IO.", StringComparison.Ordinal) == true
+        || ns?.StartsWith("Darkraise.Imaging.Codecs.", StringComparison.Ordinal) == true;
 
     // Compiler-emitted helpers (<PrivateImplementationDetails>, embedded nullable attributes) belong to no namespace's
     // design and are excused through their outermost type.
@@ -67,8 +137,8 @@ public sealed class CodecModuleBoundaryTests
         foreach (Type contract in type.GetInterfaces())
             IlTypeReferences.Add(contract, found);
         foreach (Type parameter in type.IsGenericTypeDefinition ? type.GetGenericArguments() : [])
-            foreach (Type constraint in parameter.GetGenericParameterConstraints())
-                IlTypeReferences.Add(constraint, found);
+        foreach (Type constraint in parameter.GetGenericParameterConstraints())
+            IlTypeReferences.Add(constraint, found);
         foreach (Type nested in type.GetNestedTypes(Declared))
             IlTypeReferences.Add(nested, found);
         AddAttributes(type.GetCustomAttributesData(), found);
@@ -95,8 +165,8 @@ public sealed class CodecModuleBoundaryTests
                 AddAttributes(parameter.GetCustomAttributesData(), found);
             }
             foreach (Type argument in method.IsGenericMethodDefinition ? method.GetGenericArguments() : [])
-                foreach (Type constraint in argument.GetGenericParameterConstraints())
-                    IlTypeReferences.Add(constraint, found);
+            foreach (Type constraint in argument.GetGenericParameterConstraints())
+                IlTypeReferences.Add(constraint, found);
             AddAttributes(method.GetCustomAttributesData(), found);
         }
         return found;

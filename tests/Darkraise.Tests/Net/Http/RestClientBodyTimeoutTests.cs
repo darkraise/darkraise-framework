@@ -117,6 +117,7 @@ public sealed class RestClientBodyTimeoutTests
         }
     }
 
+    [Trait("Category", "Timing")]
     [Fact]
     public async Task StreamingBody_ExplicitDeadlineRunsWhileConsumerIsIdle()
     {
@@ -247,6 +248,7 @@ public sealed class RestClientBodyTimeoutTests
         }
     }
 
+    [Trait("Category", "Timing")]
     [Fact]
     public async Task DownloadStream_NonSuccessDoesNotUseRetryPolicy()
     {
@@ -272,6 +274,7 @@ public sealed class RestClientBodyTimeoutTests
         }
     }
 
+    [Trait("Category", "Timing")]
     [Theory]
     [InlineData("OpenResponse")]
     [InlineData("DownloadStream")]
@@ -298,6 +301,7 @@ public sealed class RestClientBodyTimeoutTests
         }
     }
 
+    [Trait("Category", "Timing")]
     [Theory]
     [InlineData("OpenResponse")]
     [InlineData("DownloadStream")]
@@ -328,6 +332,7 @@ public sealed class RestClientBodyTimeoutTests
         }
     }
 
+    [Trait("Category", "Timing")]
     [Theory]
     [InlineData("OpenResponse")]
     [InlineData("DownloadStream")]
