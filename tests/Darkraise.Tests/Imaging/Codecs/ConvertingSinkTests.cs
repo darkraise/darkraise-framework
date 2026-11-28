@@ -61,9 +61,9 @@ public sealed class ConvertingSinkTests
         var recorder = new RecordingSink();
         var sink = new ConvertingSink(recorder, PixelFormat.Bgra8);
 
-        CodecUnavailableException error = Assert.Throws<CodecUnavailableException>(() => sink.Begin(Header(PixelFormat.Cmyk8)));
+        CodecUnavailableException error = Assert.Throws<CodecUnavailableException>(() => sink.Begin(Header(PixelFormat.YCbCr420Planar8)));
 
-        Assert.Contains("Cmyk8", error.Message, StringComparison.Ordinal);
+        Assert.Contains("YCbCr420Planar8", error.Message, StringComparison.Ordinal);
         Assert.Contains("Bgra8", error.Message, StringComparison.Ordinal);
         Assert.Null(recorder.Header);
         Assert.Empty(recorder.Calls);
