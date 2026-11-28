@@ -66,6 +66,19 @@ public sealed class AllocationHookTests
 
         Assert.Null(AllocationHook.Requested);
         Assert.Null(CodecBuffers.AcquiredForTests);
+
+        Action<long> direct = _ => { };
+        AllocationHook.Requested = direct;
+        try
+        {
+            Assert.Null(CodecBuffers.AcquiredForTests);
+            CodecBuffers.AcquiredForTests = null;
+            Assert.Same(direct, AllocationHook.Requested);
+        }
+        finally
+        {
+            AllocationHook.Requested = null;
+        }
     }
 
     [Fact]

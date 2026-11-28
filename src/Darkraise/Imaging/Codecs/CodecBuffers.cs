@@ -9,14 +9,23 @@ internal static class CodecBuffers
     [ThreadStatic]
     private static Action<int>? t_acquiredForTests;
 
-    // An int-typed view of AllocationHook.Requested: requests past int.MaxValue bytes reach it clamped.
+    [ThreadStatic]
+    private static Action<long>? t_installed;
+
+    // An int-typed view of AllocationHook.Requested: requests past int.MaxValue bytes reach it clamped. It owns the
+    // hook only while the hook is the one it installed, so clearing it leaves a hook set directly in place.
     internal static Action<int>? AcquiredForTests
     {
-        get => t_acquiredForTests;
+        get => AllocationHook.Requested is { } hook && hook == t_installed ? t_acquiredForTests : null;
         set
         {
+            bool owned = AllocationHook.Requested is { } hook && hook == t_installed;
             t_acquiredForTests = value;
-            AllocationHook.Requested = value is null ? null : bytes => value((int)Math.Min(bytes, int.MaxValue));
+            t_installed = value is null ? null : bytes => value((int)Math.Min(bytes, int.MaxValue));
+            if (value is not null || owned)
+            {
+                AllocationHook.Requested = t_installed;
+            }
         }
     }
 
