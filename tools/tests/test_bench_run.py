@@ -699,7 +699,7 @@ class InstructionSetTests(unittest.TestCase):
         self.assertEqual(len(found), 1, found)
         element, condition = found[0]
         self.assertEqual((element.text or "").strip(), "x86-64-v3")
-        runtime_ids = {value for value in re.findall(r"'([^'$]+)'", condition)}
+        runtime_ids = {value for value in re.findall(r"'([^']*)'", condition) if not value.startswith("$(")}
         self.assertEqual(runtime_ids, {"linux-x64", "win-x64"}, condition)
         self.assertIn("$(RuntimeIdentifier)", condition)
 
