@@ -65,7 +65,7 @@ public sealed class AnimationClockTests
     }
 
     [Fact]
-    public void Advance_StepsEveryAnimationInWholeEightMillisecondFrames()
+    public void Advance_StepsEveryAnimationInWholeFrames()
     {
         var (window, _, probe) = Wire();
         AnimationClock.Pin();
@@ -73,9 +73,11 @@ public sealed class AnimationClockTests
         {
             AnimationClock.Advance(window, TimeSpan.FromMilliseconds(100));
 
-            // 100 / 8 is 12.5: a partial frame counts as a whole one.
-            Assert.Equal(13, probe.Ticks);
-            Assert.Equal(104f, probe.Elapsed);
+            // A partial frame counts as a whole one.
+            int frames = (int)Math.Ceiling(100.0 / FrameScheduler.FrameIntervalMs);
+            Assert.NotEqual(0, 100 % FrameScheduler.FrameIntervalMs);
+            Assert.Equal(frames, probe.Ticks);
+            Assert.Equal(frames * FrameScheduler.FrameIntervalMs, probe.Elapsed);
         }
         finally
         {
@@ -91,7 +93,7 @@ public sealed class AnimationClockTests
         scheduler.Tick();
 
         Assert.Equal(1, probe.Ticks);
-        Assert.Equal(8f, probe.Elapsed); // the cold-start frame
+        Assert.Equal(FrameScheduler.FrameIntervalMs, probe.Elapsed); // the cold-start frame
     }
 
     [Fact]
