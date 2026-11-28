@@ -238,4 +238,28 @@ public class HostTestSeamsTests
             Control.ConstructedForHostTest -= record;
         }
     }
+
+    private sealed class HandlerFailure : Exception;
+
+    [Fact]
+    public void ConstructedForHostTest_LetsAHandlersExceptionEscapeTheConstructor()
+    {
+        var thread = Environment.CurrentManagedThreadId;
+        var failure = new HandlerFailure();
+        // Other test classes construct controls concurrently; throwing for them would fail their tests.
+        Action<Control> fail = _ =>
+        {
+            if (Environment.CurrentManagedThreadId == thread)
+                throw failure;
+        };
+        Control.ConstructedForHostTest += fail;
+        try
+        {
+            Assert.Same(failure, Assert.Throws<HandlerFailure>(() => new Label()));
+        }
+        finally
+        {
+            Control.ConstructedForHostTest -= fail;
+        }
+    }
 }
