@@ -96,6 +96,30 @@ Step("every path materializes the same entity", () =>
     return "equal, snapshots detect a change";
 });
 
+Step("context: sets from expression-bodied properties", () =>
+{
+    var context = new GetterContext(new SpikeOptions<GetterContext>());
+    reader.MoveTo(rows[7]);
+    var product = context.Products.Shape.Materialize(reader);
+    Check(product.Id == 7 && product.Name == "Name7" && product.Balance == 8.75m, "materialized product");
+    return string.Join("; ", context.Discovery);
+});
+
+Step("context: sets from auto-properties", () =>
+{
+    var context = new AutoContext(new SpikeOptions<AutoContext>());
+    var found = string.Join("; ", context.Discovery);
+    if (context.Suppliers is null)
+    {
+        return found + " | Suppliers was not created";
+    }
+
+    reader.MoveTo(rows[7]);
+    var supplier = context.Suppliers.Shape.Materialize(reader);
+    Check(supplier.Id == 7 && supplier.Name == "Name7" && supplier.Score == 3.5, "materialized supplier");
+    return found;
+});
+
 var model = new EntityModel();
 Step("fluent model from expression trees", () =>
 {
