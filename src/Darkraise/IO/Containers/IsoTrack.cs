@@ -44,7 +44,8 @@ internal sealed class IsoTrack
         IReadOnlyList<IsoBox> trakBoxes = reader.Children(trak);
         IsoBox mdia = Required(trakBoxes, "mdia", trak);
         IReadOnlyList<IsoBox> mdiaBoxes = reader.Children(mdia);
-        IsoBox stbl = Required(reader.Children(Required(mdiaBoxes, "minf", mdia)), "stbl", mdia);
+        IsoBox minf = Required(mdiaBoxes, "minf", mdia);
+        IsoBox stbl = Required(reader.Children(minf), "stbl", minf);
         IReadOnlyList<IsoBox> tables = reader.Children(stbl);
 
         IsoBox tkhd = Required(trakBoxes, "tkhd", trak);
@@ -166,6 +167,14 @@ internal sealed class IsoTrack
             for (int r = 0; r < cttsRuns; r++)
             {
                 _cttsFirst[r + 1] = Saturate((Int128)_cttsFirst[r] + U32(_ctts, 8 + (8 * r), ctts));
+            }
+
+            long offsets = _cttsFirst[cttsRuns];
+            if (offsets > 0 && offsets < SampleCount)
+            {
+                throw new MalformedFileException(
+                    $"box 'ctts' at {ctts.Offset} gives offsets for {offsets} samples, box 'stts' at {stts.Offset} declares {SampleCount}."
+                );
             }
         }
 

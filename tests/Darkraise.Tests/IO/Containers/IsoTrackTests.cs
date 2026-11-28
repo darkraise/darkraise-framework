@@ -161,6 +161,43 @@ public sealed class IsoTrackTests
         Assert.Contains("box 'stsc'", chunk.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Malformed_tables_are_refused()
+    {
+        byte[] stsd = FullBox("stsd", 0, 0, U32(0));
+        byte[] stts = FullBox("stts", 0, 0, U32(1), U32(3), U32(1));
+        byte[] stsz = FullBox("stsz", 0, 0, U32(0), U32(3), U32(1), U32(1), U32(1));
+        byte[] stsc = FullBox("stsc", 0, 0, U32(1), U32(1), U32(3), U32(1));
+        byte[] stco = FullBox("stco", 0, 0, U32(1), U32(100));
+        byte[] ctts = FullBox("ctts", 0, 0, U32(1), U32(3), U32(5));
+        Assert.Equal(5, Read(Trak(0, stsd, stts, stsc, stsz, stco, ctts)).Sample(2).CompositionOffset);
+
+        void Refused(string box, string detail, params byte[][] tables)
+        {
+            var thrown = Assert.Throws<MalformedFileException>(() => Read(Trak(0, tables)));
+            Assert.Contains($"box '{box}'", thrown.Message, StringComparison.Ordinal);
+            Assert.Contains(detail, thrown.Message, StringComparison.Ordinal);
+        }
+
+        byte[] stz2 = FullBox("stz2", 0, 0, [0, 0, 0, 12], U32(3), [1, 1, 1, 1, 1]);
+        Refused("stz2", "declares 12-bit sizes", stsd, stts, stsc, stz2, stco);
+        Refused("stsz", "declares 12 bytes of sizes, 0 available", stsd, stts, stsc, FullBox("stsz", 0, 0, U32(0), U32(3)), stco);
+        Refused("stco", "declares 5 entries, 1 fit", stsd, stts, stsc, stsz, FullBox("stco", 0, 0, U32(5), U32(100)));
+        Refused(
+            "ctts",
+            "gives offsets for 2 samples",
+            stsd,
+            stts,
+            stsc,
+            stsz,
+            stco,
+            FullBox("ctts", 0, 0, U32(1), U32(2), U32(5))
+        );
+
+        var stbl = Assert.Throws<MalformedFileException>(() => Read(Box("trak", Box("mdia", Box("minf")))));
+        Assert.Contains("box 'minf' at 16 holds no 'stbl' box", stbl.Message, StringComparison.Ordinal);
+    }
+
     private static IsoTrack Read(byte[] file)
     {
         IsoBmffReader reader = IsoBmffReader.Open(ByteSource.FromMemory(file), Limits);
