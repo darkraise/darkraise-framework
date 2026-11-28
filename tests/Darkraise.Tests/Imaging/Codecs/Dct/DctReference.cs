@@ -44,7 +44,10 @@ internal static class DctReference
         var workspace = new double[n * 8];
         for (int c = 0; c < 8; c++)
         {
-            double[] column = Reduced1D(n, [.. Enumerable.Range(0, 8).Select(r => d[(r * 8) + c])]);
+            var input = new double[8];
+            for (int r = 0; r < 8; r++)
+                input[r] = d[(r * 8) + c];
+            double[] column = Reduced1D(n, input);
             for (int r = 0; r < n; r++)
                 workspace[(r * 8) + c] = column[r];
         }
