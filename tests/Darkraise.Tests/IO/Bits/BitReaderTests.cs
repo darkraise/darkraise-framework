@@ -25,10 +25,11 @@ public sealed class BitReaderTests
     );
 
     [Theory]
-    [InlineData(BitOrder.Msb)]
-    [InlineData(BitOrder.Lsb)]
-    public void Reads_match_a_bit_by_bit_reference(BitOrder order)
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Reads_match_a_bit_by_bit_reference(bool msbFirst)
     {
+        BitOrder order = msbFirst ? BitOrder.Msb : BitOrder.Lsb;
         var random = new Random(1);
         for (int stream = 0; stream < 200; stream++)
         {
