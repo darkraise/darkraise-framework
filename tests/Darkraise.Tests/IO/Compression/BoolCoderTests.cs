@@ -84,6 +84,17 @@ public sealed class BoolCoderTests
     }
 
     [Fact]
+    public void Encoder_refuses_use_after_flush()
+    {
+        var encoder = new BoolEncoder(new ArrayBufferWriter<byte>());
+        encoder.WriteBool(true, 128);
+        encoder.Flush();
+        Assert.Throws<InvalidOperationException>(() => encoder.WriteBool(true, 128));
+        Assert.Throws<InvalidOperationException>(() => encoder.WriteLiteral(1, 1));
+        Assert.Throws<InvalidOperationException>(encoder.Flush);
+    }
+
+    [Fact]
     public void Exhausted_input_reads_zeros()
     {
         var empty = new BoolDecoder([]);
