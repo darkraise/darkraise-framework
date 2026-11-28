@@ -480,6 +480,9 @@ public interface IDrawingContext : IDisposable
 
     // ── Backdrop filter ──
 
+    /// <summary>Running count of <see cref="FillRoundedRectBackdropBlur"/> calls on this context.</summary>
+    int BackdropBlurCount => 0;
+
     /// <summary>
     /// Render a frosted-glass effect over a rounded rectangle. The default
     /// implementation paints a translucent surface tint with the requested

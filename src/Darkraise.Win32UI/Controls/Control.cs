@@ -2034,7 +2034,7 @@ public abstract partial class Control : IDisposable
             return;
         }
 
-        if (wholeWindow || !PartialRepaint.Enabled)
+        if (wholeWindow || !PartialRepaint.Enabled || window.LastPaintDrewBlur)
         {
             window.InvalidateVisual();
             LastInvalidationForHostTest = new InvalidationForHostTest(0, 0, 0, 0, WholeWindow: true);

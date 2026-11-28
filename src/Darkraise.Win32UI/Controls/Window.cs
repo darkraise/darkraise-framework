@@ -2597,9 +2597,9 @@ public partial class Window : ContainerControl
             rt.BeginDraw();
             _d2dContext.BeginFrame();
             if (kind == PaintKind.Whole)
-                RenderFrame(_d2dContext, w, h, null, null);
+                RenderFrame(_d2dContext, w, h, null, null, WholePaintCauseOf(pendingWhole, _d2dManager.ContentValid));
             else
-                RenderFrame(_d2dContext, w, h, PaintClipDip(ps.rcPaint, _dpiScale), CullSeedOf(ps.rcPaint, _dpiScale));
+                RenderFrame(_d2dContext, w, h, PaintClipDip(ps.rcPaint, _dpiScale), CullSeedOf(ps.rcPaint, _dpiScale), null);
 
             int hr = rt.EndDraw(out _, out _);
             if (D2DErrors.RenderFailed(hr))
@@ -2618,12 +2618,37 @@ public partial class Window : ContainerControl
         NativeMethods.EndPaint(Handle, in ps);
     }
 
+    internal sealed class PaintCountersForTest
+    {
+        public int PartialPaints { get; internal set; }
+        public int WholePaints { get; internal set; }
+        public Dictionary<string, int> WholePaintsByCause { get; } = [];
+        public int BlurEscalations { get; internal set; }
+        public int CulledNodes { get; internal set; }
+        public long PaintedArea { get; internal set; }
+        public long ClientArea { get; internal set; }
+    }
+
+    internal PaintCountersForTest PaintCounters { get; } = new();
+
+    /// <summary>
+    /// The last whole paint drew a backdrop blur. A blur samples pixels outside its own box, so while
+    /// one is on screen no dirty rectangle can bound what a change affects.
+    /// </summary>
+    internal bool LastPaintDrewBlur { get; private set; }
+
+    internal static string WholePaintCauseOf(bool pendingWhole, bool contentValid) =>
+        pendingWhole ? "pending"
+        : !contentValid ? "content-invalid"
+        : "covers-client";
+
     /// <summary>
     /// One frame of the visual tree. A partial frame clips to <paramref name="clipDip"/> with aliased
     /// edges, so the retained pixels just outside it are never half-blended with the redraw.
     /// </summary>
-    private void RenderFrame(IDrawingContext ctx, int w, int h, RectangleF? clipDip, Rectangle? cullSeed)
+    private void RenderFrame(IDrawingContext ctx, int w, int h, RectangleF? clipDip, Rectangle? cullSeed, string? wholeCause)
     {
+        int blursBefore = ctx.BackdropBlurCount;
         if (clipDip is { } clip)
             ctx.SetClip(clip.X, clip.Y, clip.Width, clip.Height, aliased: true);
         ctx.Clear(_chrome.ResolveBackground(Tokens));
@@ -2636,12 +2661,45 @@ public partial class Window : ContainerControl
             PaintGradientBackdrop(ctx, w, h);
 
         VisualTreeRenderer.Render(this, ctx, w, h, cullSeed);
-        if (clipDip is not null)
-            ctx.ResetClip();
+        bool drewBlur = ctx.BackdropBlurCount > blursBefore;
+        PaintCounters.CulledNodes += VisualTreeRenderer.CulledNodeCountForTest;
+        PaintCounters.ClientArea = (long)w * h;
+
+        if (clipDip is not { } partial)
+        {
+            LastPaintDrewBlur = drewBlur;
+            PaintCounters.WholePaints++;
+            string cause = wholeCause ?? "pending";
+            PaintCounters.WholePaintsByCause[cause] = PaintCounters.WholePaintsByCause.GetValueOrDefault(cause) + 1;
+            PaintCounters.PaintedArea += (long)w * h;
+            return;
+        }
+
+        PaintCounters.PartialPaints++;
+        if (cullSeed is { } seed)
+            PaintCounters.PaintedArea += (long)seed.Width * seed.Height;
+        // Stroked inside the clip: outside it the outline would land on retained pixels that no later
+        // partial paint covers, and stay on screen.
+        if (PartialRepaint.OutlineDirty)
+            ctx.DrawRectangle(partial.X, partial.Y, partial.Width, partial.Height, Tokens.Primary.Base, 2f);
+        ctx.ResetClip();
+
+        if (drewBlur)
+        {
+            PaintCounters.BlurEscalations++;
+            InvalidateVisual();
+        }
     }
 
     internal void RenderRegionForTest(IDrawingContext context, int width, int height, Rectangle? dirty) =>
-        RenderFrame(context, width, height, dirty is { } d ? new RectangleF(d.X, d.Y, d.Width, d.Height) : null, dirty);
+        RenderFrame(
+            context,
+            width,
+            height,
+            dirty is { } d ? new RectangleF(d.X, d.Y, d.Width, d.Height) : null,
+            dirty,
+            "pending"
+        );
 
     internal static PaintKind DecidePaint(
         bool pendingWhole,

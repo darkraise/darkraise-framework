@@ -1496,6 +1496,8 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
     // CopyFromRenderTarget is dispatched through the vtable (slot 9) because the
     // typed ID2D1Bitmap interface isn't declared; every COM failure (or any
     // exception) falls back to the flat tint, so a dialog never fails to paint.
+    public int BackdropBlurCount { get; private set; }
+
     public unsafe void FillRoundedRectBackdropBlur(
         float x,
         float y,
@@ -1506,6 +1508,7 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
         Color tint
     )
     {
+        BackdropBlurCount++;
         if (w <= 0 || h <= 0)
             return;
 
