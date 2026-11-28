@@ -8,8 +8,8 @@ public sealed class JpegIdctTests
 {
     private const int B = 1173;
 
-    private const string Golden8 = "";
-    private const string Golden12 = "";
+    private const string Golden8 = "7173c5a2950be4987100251e06ca2058daca600624a5e5677b0e9394cefb759a";
+    private const string Golden12 = "de650484e9477cfe2196254ef981e0fad5bd881eb34cd8520e6ab4b15ef36aed";
 
     [Theory]
     [InlineData(8)]
