@@ -3,7 +3,7 @@ namespace Darkraise.Imaging.Testing.Fuzzing;
 /// <summary>Every fuzz target, by id.</summary>
 public static class FuzzTargets
 {
-    public static IReadOnlyList<FuzzTarget> All { get; } = [PngDecodeTarget.Target, .. SelfTestTargets.All];
+    public static IReadOnlyList<FuzzTarget> All { get; } = [PngDecodeTarget.Target, TiffIfdTarget.Target, .. SelfTestTargets.All];
 
     /// <summary>The target with <paramref name="id"/>, or null when there is none.</summary>
     public static FuzzTarget? Find(string id)

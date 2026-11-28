@@ -56,6 +56,12 @@ public sealed class ContainerTargetTests
             AssertPassWithinBudget(target, bytes, name);
     }
 
+    [Fact]
+    public void Capture_tiff_ifd_seeds() =>
+        Assert.Fail(
+            string.Join("\n", ContainerSeeds.For("tiff-ifd").Select(s => $"capture {s.Name} {Convert.ToBase64String(s.Bytes)}"))
+        );
+
     private static void AssertPassWithinBudget(FuzzTarget target, byte[] input, string label)
     {
         using var oracle = new FuzzOracle();
