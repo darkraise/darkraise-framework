@@ -44,19 +44,19 @@ internal sealed class HeifMeta
                     primary = pitm.Version() == 0 ? pitm.U16() : pitm.U32();
                     break;
                 case "iinf":
-                    iinf ??= box;
+                    iinf = Single(meta, iinf, box);
                     break;
                 case "iloc":
-                    iloc ??= box;
+                    iloc = Single(meta, iloc, box);
                     break;
                 case "iref":
-                    iref ??= box;
+                    iref = Single(meta, iref, box);
                     break;
                 case "iprp":
-                    iprp ??= box;
+                    iprp = Single(meta, iprp, box);
                     break;
                 case "idat":
-                    idat ??= box;
+                    idat = Single(meta, idat, box);
                     break;
             }
         }
@@ -104,7 +104,8 @@ internal sealed class HeifMeta
                 b.ConstructionMethod,
                 b.BaseOffset,
                 b.References,
-                b.Properties
+                b.Properties,
+                b.Located
             )),
         ];
         return new HeifMeta(reader, primary, items, idat);
@@ -114,6 +115,11 @@ internal sealed class HeifMeta
     public byte[] ReadItemData(HeifItem item)
     {
         ArgumentNullException.ThrowIfNull(item);
+        if (!item.Located)
+        {
+            throw new MalformedFileException($"item {item.Id} has no entry in box 'iloc', so its data cannot be located.");
+        }
+
         long regionStart = 0;
         long regionEnd = _reader.Source.Length;
         if (item.ConstructionMethod == 1)
@@ -178,9 +184,16 @@ internal sealed class HeifMeta
             );
     }
 
+    private static IsoBox Single(IsoBox meta, IsoBox? first, IsoBox box) =>
+        first is null
+            ? box
+            : throw new MalformedFileException(
+                $"box 'meta' at {meta.Offset} holds a second '{box.TypeName}' box at {box.Offset}, where one is allowed."
+            );
+
     private static (long Start, long Length) Range(HeifItem item, HeifExtent extent, long regionStart, long regionEnd)
     {
-        long start = regionStart + item.BaseOffset;
+        long start = item.BaseOffset > long.MaxValue - regionStart ? long.MaxValue : regionStart + item.BaseOffset;
         start = extent.Offset > long.MaxValue - start ? long.MaxValue : start + extent.Offset;
         long available = start > regionEnd ? 0 : regionEnd - start;
         long length = extent.Length == 0 ? available : extent.Length;
@@ -284,7 +297,16 @@ internal sealed class HeifMeta
                 );
             }
 
-            c.Require((long)extentCount * (indexSize + offsetSize + lengthSize));
+            int extentBytes = indexSize + offsetSize + lengthSize;
+            if (extentBytes == 0 && extentCount > 1)
+            {
+                // With no stored fields every extent is the whole region, and nothing in the payload bounds the count.
+                throw new MalformedFileException(
+                    $"box 'iloc' at {iloc.Offset} gives item {id} {extentCount} extents with no stored fields, where one is allowed."
+                );
+            }
+
+            c.Require((long)extentCount * extentBytes);
             HeifExtent[] extents = reader.Budget.Allocate<HeifExtent>(extentCount, "box 'iloc'", iloc.Offset);
             for (int e = 0; e < extentCount; e++)
             {
@@ -304,6 +326,7 @@ internal sealed class HeifMeta
                 item.Extents = extents;
                 item.ConstructionMethod = method;
                 item.BaseOffset = baseOffset;
+                item.Located = true;
             }
         }
     }
@@ -455,6 +478,8 @@ internal sealed class HeifMeta
         public int ConstructionMethod { get; set; }
 
         public long BaseOffset { get; set; }
+
+        public bool Located { get; set; }
 
         public List<HeifReference> References { get; } = [];
 
