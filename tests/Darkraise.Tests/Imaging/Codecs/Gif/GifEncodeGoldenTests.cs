@@ -17,7 +17,7 @@ public sealed class GifEncodeGoldenTests
         // Re-recorded from LzwEncoder. The first frame (minimum code size 2) ends where a decoder widens on the last
         // code, and GifLzw wrote that End code one bit narrow; its file hashed
         // 00f08dbfdad1a0f1365590c644da74e9105ad9032935950819f64da6124efff5.
-        ["two-frames"] = "",
+        ["two-frames"] = "2f245a3636e389b46f0e2893bd45c84df06e09a88922660e295b523dca46ecdb",
         ["loop-forever"] = "626872187b61b082519a22a47c99b8d21b88801e43eed6292dbf295f3f5953a1",
         ["loop-once"] = "b7b095c2de40921bc612ccaa97d19d0ecce825b447c33aa5b3431e5c8c36e5e0",
         ["still"] = "8443fc7015c4d7b27ed76d2d8b01a42a5276a1d359a7e2075c4d0fd1a4636985",
