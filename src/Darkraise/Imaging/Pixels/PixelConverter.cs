@@ -9,8 +9,10 @@ namespace Darkraise.Imaging.Pixels;
 /// premultiplied alpha. Gray is replicated to red, green and blue; colour becomes gray by BT.601 weights; a missing
 /// alpha becomes opaque, and a target without alpha receives the straight colour.
 /// </summary>
-public static class PixelConverter
+public static partial class PixelConverter
 {
+    private static readonly SimdWidth Width = SimdSupport.Detected;
+
     /// <summary>Whether <see cref="ConvertRows"/> supports converting <paramref name="from"/> to <paramref name="to"/>.</summary>
     /// <param name="from">The source format.</param>
     /// <param name="to">The target format.</param>
@@ -37,6 +39,49 @@ public static class PixelConverter
         int rows
     )
     {
+        switch (Width)
+        {
+            case SimdWidth.V256:
+                ConvertRowsV256(from, source, sourceStride, to, destination, destinationStride, width, rows);
+                break;
+            case SimdWidth.V128:
+                ConvertRowsV128(from, source, sourceStride, to, destination, destinationStride, width, rows);
+                break;
+            default:
+                ConvertRowsScalar(from, source, sourceStride, to, destination, destinationStride, width, rows);
+                break;
+        }
+    }
+
+    internal static void ConvertRowsScalar(
+        PixelFormat from,
+        ReadOnlySpan<byte> source,
+        int sourceStride,
+        PixelFormat to,
+        Span<byte> destination,
+        int destinationStride,
+        int width,
+        int rows
+    )
+    {
+        if (Check(from, source, sourceStride, to, destination, destinationStride, width, rows))
+        {
+            ConvertScalar(from, source, sourceStride, to, destination, destinationStride, width, rows);
+        }
+    }
+
+    // The argument checks of ConvertRows; false when there are no rows to convert.
+    private static bool Check(
+        PixelFormat from,
+        ReadOnlySpan<byte> source,
+        int sourceStride,
+        PixelFormat to,
+        Span<byte> destination,
+        int destinationStride,
+        int width,
+        int rows
+    )
+    {
         if (!CanConvert(from, to))
         {
             throw new NotSupportedException($"Converting {from} to {to} is not supported.");
@@ -50,7 +95,7 @@ public static class PixelConverter
         ArgumentOutOfRangeException.ThrowIfLessThan(destinationStride, destinationRow);
         if (rows == 0)
         {
-            return;
+            return false;
         }
 
         if (source.Length < Required(rows, sourceStride, sourceRow))
@@ -63,6 +108,20 @@ public static class PixelConverter
             throw new ArgumentException("The destination is too small for the rows.", nameof(destination));
         }
 
+        return true;
+    }
+
+    private static void ConvertScalar(
+        PixelFormat from,
+        ReadOnlySpan<byte> source,
+        int sourceStride,
+        PixelFormat to,
+        Span<byte> destination,
+        int destinationStride,
+        int width,
+        int rows
+    )
+    {
         if (IsFloat(from.SampleType) || IsFloat(to.SampleType))
         {
             ConvertFloat(from, source, sourceStride, to, destination, destinationStride, width, rows);
