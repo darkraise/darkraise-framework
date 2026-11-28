@@ -263,7 +263,7 @@ public sealed class TiffReaderTests
         TiffIfd read = reader.ReadIfd(ifd);
         TiffEntry far = read.Find(0x0111)!.Value;
 
-        var range = Assert.Throws<MalformedFileException>(read.ValidateValueRanges);
+        var range = Assert.Throws<MalformedFileException>(() => read.ValidateValueRanges());
         Assert.Equal("tag 0x0111 points at 4000+16, past its 300-byte input", range.Message);
 
         foreach (Action readPast in new Action[] { () => reader.ReadUInt64s(far), () => reader.ReadUInt64s(far, new ulong[4]) })

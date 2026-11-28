@@ -60,11 +60,12 @@ internal sealed class TiffIfd(
     }
 
     // Unknown types have no readable value and inline values lie inside the entry table, so neither is checked.
-    public void ValidateValueRanges()
+    // checkType limits the check to the types a consumer reads; the rest it skips, so their offsets do not matter.
+    public void ValidateValueRanges(Func<ushort, bool>? checkType = null)
     {
         foreach (TiffEntry entry in Entries)
         {
-            if (!entry.HasKnownType || entry.IsInline)
+            if (!entry.HasKnownType || entry.IsInline || (checkType is not null && !checkType(entry.Type)))
             {
                 continue;
             }

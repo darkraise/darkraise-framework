@@ -14,6 +14,8 @@ internal sealed record TiffHeaderRules(
 {
     public static TiffHeaderRules Tiff { get; } = new(true, true, true, true, []);
 
+    // A .dcp's TIFF magic is "CR" read little-endian, not the 42 an ordinary TIFF carries. A reader
+    // validating 42 rejects every camera profile ever written.
     public static TiffHeaderRules Dcp { get; } = new(true, false, false, false, [0x4352]);
 }
 

@@ -15,9 +15,6 @@ namespace Darkraise.Imaging.Formats.Dcp;
 /// </summary>
 public static class DcpReader
 {
-    // A .dcp's TIFF magic is "CR" read little-endian, not the 42 an ordinary TIFF carries. A reader
-    // validating 42 rejects every camera profile ever written.
-
     private const ushort TagUniqueCameraModel = 0xC614;
     private const ushort TagColorMatrix1 = 0xC621;
     private const ushort TagColorMatrix2 = 0xC622;
@@ -57,17 +54,16 @@ public static class DcpReader
     // The IFD's entry table may hold up to MaxEntries entries before the DCP cap is checked.
     private static readonly ContainerLimits Limits = new(1, 1, FormatCaps.DcpBytes, 4 * FormatCaps.DcpBytes);
 
-    public static DcpProfile Read(ReadOnlySpan<byte> bytes) => Read(new ReadOnlyMemory<byte>(bytes.ToArray()));
+    public static DcpProfile Read(ReadOnlySpan<byte> bytes)
+    {
+        CheckSize(bytes.Length);
+        return Read(new ReadOnlyMemory<byte>(bytes.ToArray()));
+    }
 
     internal static DcpProfile Read(ReadOnlyMemory<byte> memory)
     {
         ReadOnlySpan<byte> bytes = memory.Span;
-        if (bytes.Length > FormatCaps.DcpBytes)
-        {
-            throw new MalformedFileException(
-                $"Camera profile of {bytes.Length} bytes exceeds the {FormatCaps.DcpBytes}-byte cap."
-            );
-        }
+        CheckSize(bytes.Length);
 
         using IByteSource source = ByteSource.FromMemory(memory);
         TiffReader reader = TiffReader.Open(source, 0, Limits, TiffHeaderRules.Dcp);
@@ -80,7 +76,7 @@ public static class DcpReader
             );
         }
 
-        ifd.ValidateValueRanges();
+        ifd.ValidateValueRanges(type => TypeSize(type) != 0);
 
         string profileName = "";
         string uniqueCameraModel = "";
@@ -464,6 +460,14 @@ public static class DcpReader
             throw new MalformedFileException($"Camera profile offset {offset} is outside its {bytes.Length}-byte input.");
         }
         return new SafeBinaryReader(bytes[(int)offset..]);
+    }
+
+    private static void CheckSize(int length)
+    {
+        if (length > FormatCaps.DcpBytes)
+        {
+            throw new MalformedFileException($"Camera profile of {length} bytes exceeds the {FormatCaps.DcpBytes}-byte cap.");
+        }
     }
 
     private static int TypeSize(ushort type) =>
