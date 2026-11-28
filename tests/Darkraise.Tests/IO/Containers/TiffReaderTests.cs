@@ -68,9 +68,9 @@ public sealed class TiffReaderTests
         bytes.Ifd(
             big,
             [
-                (0x0110, 2, 4, Inline(little, field, "abc\0"u8)),
+                (0x0110, 2, 4, Inline(field, "abc\0"u8)),
                 (0x010F, 2, 10, Pointer(little, field, 200)),
-                (0x010F, 3, 1, Inline(little, field, little ? [7, 0] : [0, 7])),
+                (0x010F, 3, 1, Inline(field, little ? [7, 0] : [0, 7])),
                 (0x0123, 99, 1, Pointer(little, field, 5)),
             ],
             next: 0
@@ -102,7 +102,7 @@ public sealed class TiffReaderTests
     {
         var bytes = new Builder(little: true);
         long ifd = bytes.Header(42, false, 8, 0, 8);
-        bytes.Ifd(false, [.. Enumerable.Range(0, 11).Select(i => (0x0100 + i, 4, 100, Pointer(true, 4, 0xFFFFFF)))], next: 0);
+        bytes.Ifd(false, [.. Enumerable.Range(0, 11).Select(i => (0x0100 + i, 4, 100UL, Pointer(true, 4, 0xFFFFFF)))], next: 0);
         byte[] full = bytes.ToArray();
         using IByteSource source = ByteSource.FromMemory(full);
         TiffReader reader = TiffReader.Open(source, 0, Limits, TiffHeaderRules.Tiff);
@@ -140,7 +140,7 @@ public sealed class TiffReaderTests
         Assert.ThrowsAny<OperationCanceledException>(() => cancellable.ReadIfd(ifd));
     }
 
-    private static byte[] Inline(bool little, int field, ReadOnlySpan<byte> value)
+    private static byte[] Inline(int field, ReadOnlySpan<byte> value)
     {
         var bytes = new byte[field];
         value.CopyTo(bytes);
