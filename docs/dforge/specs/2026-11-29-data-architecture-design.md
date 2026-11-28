@@ -254,9 +254,10 @@ through a generic call the application wrote:
   - a property that returns null (an auto-property, `{ get; set; }`, that nothing assigned) fails with
     `InvalidOperationException` naming the property and both fixes (decision 7).
 
-  That read is the module's one reflection invoke. It runs once per context type, and epic 11 adds the type that
+  That read is the module's one reflection invoke. It runs once per model built, and epic 11 adds the type that
   makes it to G3's list. When a context's runtime type is not the options' `TContext`, only `TContext`'s
-  properties are discovered.
+  properties are discovered; options whose `TContext` is not the context's type or a base of it throw
+  `InvalidOperationException` at the first operation.
 - A set belongs to one context: `Set<T>()` creates that context's set of `T` on its first call and returns the same
   object afterwards. It never builds or changes a model (§3.14). Nothing in the module assigns a set to a property,
   so constructing a context runs no reflection.
@@ -490,8 +491,8 @@ unit of work). Nothing expensive may therefore hang off the options object.
   failed build is not kept, so the next use fails the same way. `OnModelCreating` runs on the context that
   triggered the build, and the model keeps no reference to it. The model's entity types are those `OnModelCreating`
   names and those of the sets discovery read (§3.5). `Set<T>()` never builds or changes a model; it only creates
-  the context's set. Using a set whose type is not in the model throws `InvalidOperationException` naming the type
-  and the fix.
+  the context's set. Using a set, or tracking an entity, whose type is not in the model throws
+  `InvalidOperationException` naming the type and the fix. "At startup" elsewhere in this spec means this build.
 - **Per context.** Constructing a context allocates the context and nothing else: no reflection, no model work, no
   connection. Its sets are created by its own `Set<T>()` calls (§3.5).
 - Whether `OnConfiguring` exists is epic 12's to decide; these rules make it affordable, since an options object
@@ -507,7 +508,7 @@ What this spec and its critic fix as an obligation of a later epic's spec, in on
 | 8 | the origin-header gate (§3.13) |
 | 9 | the benchmark harness extension of §3.11; whether R8 gains a projection row (§3.6), which is the owner's to add |
 | 10 | the idle-connection rule and its five stress cases (§3.9); what the driver and pool log, and the pool-timeout message (§3.9); the fuzz buffer hook (§3.11); pool counters; how a parameter is typed on the wire when its column's store type is not the kind's default, since `ParameterWriter` has no store-type argument today |
-| 11 | the startup failures of decisions 7 and 11; G3's entry for set discovery (§3.5); the failure for a set whose type is not in the closed model, and discovery reading only `TContext`'s properties (§3.5, §3.14); the first task runs the named nullable enum binder under NativeAOT |
+| 11 | the startup failures of decisions 7 and 11; G3's entry for set discovery (§3.5); the failure for a set whose type is not in the closed model, and discovery reading only `TContext`'s properties (§3.5, §3.14); what one runtime type given options of different `TContext` does; that an operation on the building context from inside `OnModelCreating` or a set getter throws instead of waiting on its own build; the first task runs the named nullable enum binder under NativeAOT |
 | 12 | which entries a `DbUpdateException` carries, and how a failed statement of a batch maps to its entry; the tracker's state and store-generated values after a failed save; how a connection lost during `COMMIT`, whose outcome is unknown, is told apart from one lost before it, so that a caller does not retry it blindly; what a second command does while a streaming reader is open on the context; `OnConfiguring`, given that a context with no `DbContextOptions<TContext>` has no set discovery |
 | 13 | the two-level shape key, parameter delegates cached per shape, and the SQL cache beside the model (§3.6, §3.14); SQL cache counters |
 | 15 | the porting guide: getter sets, named nullable enums, IL2026 on two projection forms, IL2091 on generic callers, the cost of constructor projections |
@@ -633,6 +634,15 @@ Fable's spec review, round 1, 2026-11-29 (`.dforge/spec-review-2026-11-29-data-a
 - Programme spec amendments — four lines change with the approval (§3.12).
 - Riskiest assumption — the right one; three items added to "Not yet shown".
 - §3.10 known limit — the scanner cannot see folders.
+
+Round 2, 2026-11-29 (`.dforge/spec-review-2026-11-29-data-architecture-design-2-report.md`): 6 rulings, nothing
+undecided, nothing open.
+
+- [High] Model closure — closed; the text of §3.5, §3.14, §3.15 row 11 and decision 7 stands, and no path changes
+  a built model.
+- Round 2's notes, applied: options of an unrelated `TContext` throw (§3.5); tracking an entity outside the model
+  throws, and "at startup" means the model build (§3.14); a re-entrant build and one runtime type with two
+  `TContext`s go to epic 11 (§3.15).
 
 Not ruled by Fable: the header's "inline execution" against `CLAUDE.md`'s "plans are executed subagent-driven"
 (asked at the spec review).
