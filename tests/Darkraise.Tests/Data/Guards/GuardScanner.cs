@@ -12,6 +12,8 @@ internal static class GuardScanner
 
     private const string EmitNamespace = "System.Reflection.Emit";
     private const string SuppressAttribute = "System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessageAttribute";
+    private const string ExperimentalAttribute = "System.Diagnostics.CodeAnalysis.ExperimentalAttribute";
+    private const string ExperimentalId = "DRDATA001";
 
     private static readonly HashSet<string> CompileMembers =
     [
@@ -49,6 +51,20 @@ internal static class GuardScanner
                 .ThenBy(violation => violation.Member, StringComparer.Ordinal)
                 .ThenBy(violation => violation.Position, StringComparer.Ordinal)
                 .ThenBy(violation => violation.Target, StringComparer.Ordinal),
+        ];
+    }
+
+    // Rule G7: an assembly the shared framework directory does not hold is a dependency the core must not have.
+    public static IReadOnlyList<GuardViolation> AssemblyReferences(IEnumerable<string> referencedAssemblyNames)
+    {
+        string framework = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
+        return
+        [
+            .. referencedAssemblyNames
+                .Where(name => !File.Exists(Path.Combine(framework, name + ".dll")))
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal)
+                .Select(name => new GuardViolation("G7", string.Empty, string.Empty, string.Empty, name)),
         ];
     }
 
@@ -97,6 +113,7 @@ internal static class GuardScanner
     {
         public void Run()
         {
+            Marking();
             Reference(type.BaseType, string.Empty, "base");
             foreach (Type contract in type.GetInterfaces())
                 Reference(contract, string.Empty, "interface");
@@ -125,6 +142,18 @@ internal static class GuardScanner
                 Signature(method);
                 Body(method);
             }
+        }
+
+        // Rule G6: a public top-level type ships only under the module's experimental diagnostic id.
+        private void Marking()
+        {
+            if (type.DeclaringType is not null || !type.IsPublic)
+                return;
+            CustomAttributeData? marking = type.GetCustomAttributesData()
+                .FirstOrDefault(attribute => attribute.AttributeType.FullName == ExperimentalAttribute);
+            string id = marking?.ConstructorArguments is [{ Value: string declared }, ..] ? declared : string.Empty;
+            if (id != ExperimentalId)
+                found.Add(new GuardViolation("G6", type.FullName!, string.Empty, string.Empty, id));
         }
 
         private void Signature(MethodBase method)
