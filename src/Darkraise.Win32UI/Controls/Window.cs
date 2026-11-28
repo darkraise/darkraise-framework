@@ -1032,7 +1032,15 @@ public partial class Window : ContainerControl
 
     private void FillChildren()
     {
-        if (Handle == IntPtr.Zero || Children.Count == 0)
+        if (Handle == IntPtr.Zero)
+            return;
+
+        NativeMethods.GetClientRect(Handle, out var rect);
+        int clientW = ToLogical(rect.Width),
+            clientH = ToLogical(rect.Height);
+        LastLayoutClientSize = (clientW, clientH);
+
+        if (Children.Count == 0)
             return;
 
         // Every window-level relayout (WM_SIZE, Show, theme, zoom, frame change) lands here, so an assigned
@@ -1043,10 +1051,6 @@ public partial class Window : ContainerControl
             base.PerformLayout();
             return;
         }
-
-        NativeMethods.GetClientRect(Handle, out var rect);
-        int clientW = ToLogical(rect.Width),
-            clientH = ToLogical(rect.Height);
 
         // When the window is maximized, our WM_NCCALCSIZE leaves a small
         // top padding so the title bar isn't flush with the offscreen edge.
@@ -1077,12 +1081,83 @@ public partial class Window : ContainerControl
     /// <summary>Test seam: how many times <see cref="InvalidateVisual"/> has run, observable without a live HWND.</summary>
     internal int InvalidateVisualCountForTest { get; private set; }
 
+    private Rectangle? _pendingDirty;
+    private bool _pendingWholeWindow;
+
+    /// <summary>The logical client size the last window-level layout ran at, or null before one ran.</summary>
+    internal (int Width, int Height)? LastLayoutClientSize { get; private set; }
+
+    internal void SetLayoutClientSizeForTest(int width, int height) => LastLayoutClientSize = (width, height);
+
+    /// <summary>While true, invalidations record nothing and reach no <c>InvalidateRect</c>.</summary>
+    internal bool InvalidationSuppressed { get; set; }
+
+    internal Rectangle? PendingDirtyForTest => _pendingDirty;
+
+    internal bool PendingWholeWindowForTest => _pendingWholeWindow;
+
     /// <summary>Invalidate the window's contents. Visual-node children call this to repaint.</summary>
     internal void InvalidateVisual()
     {
+        if (InvalidationSuppressed)
+            return;
         InvalidateVisualCountForTest++;
+        _pendingWholeWindow = true;
         if (Handle != IntPtr.Zero)
             NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
+    }
+
+    /// <summary>
+    /// Add <paramref name="logicalRect"/> (window client coordinates) to the pending dirty rectangle,
+    /// cut to the last layout's client size, and ask Windows to repaint it.
+    /// </summary>
+    internal unsafe void InvalidateRegion(Rectangle logicalRect)
+    {
+        if (InvalidationSuppressed)
+            return;
+
+        int left = logicalRect.Left,
+            top = logicalRect.Top,
+            right = logicalRect.Right,
+            bottom = logicalRect.Bottom;
+        if (LastLayoutClientSize is { } size)
+        {
+            left = Math.Max(left, 0);
+            top = Math.Max(top, 0);
+            right = Math.Min(right, size.Width);
+            bottom = Math.Min(bottom, size.Height);
+        }
+        if (right <= left || bottom <= top)
+            return;
+
+        if (_pendingDirty is { } pending)
+        {
+            left = Math.Min(left, pending.Left);
+            top = Math.Min(top, pending.Top);
+            right = Math.Max(right, pending.Right);
+            bottom = Math.Max(bottom, pending.Bottom);
+        }
+        _pendingDirty = new Rectangle(left, top, right - left, bottom - top);
+
+        if (Handle != IntPtr.Zero)
+        {
+            var physical = new RECT(
+                (int)MathF.Floor(logicalRect.Left * _dpiScale),
+                (int)MathF.Floor(logicalRect.Top * _dpiScale),
+                (int)MathF.Ceiling(logicalRect.Right * _dpiScale),
+                (int)MathF.Ceiling(logicalRect.Bottom * _dpiScale)
+            );
+            NativeMethods.InvalidateRect(Handle, (IntPtr)(&physical), false);
+        }
+    }
+
+    /// <summary>The pending dirty rectangle and whole-window flag, reset to nothing pending.</summary>
+    internal (Rectangle? Dirty, bool WholeWindow) TakePendingInvalidation()
+    {
+        var taken = (_pendingDirty, _pendingWholeWindow);
+        _pendingDirty = null;
+        _pendingWholeWindow = false;
+        return taken;
     }
 
     /// <summary>The input router for retained-mode input dispatch.</summary>
