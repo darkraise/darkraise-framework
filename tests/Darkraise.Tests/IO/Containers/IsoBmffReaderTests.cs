@@ -79,7 +79,7 @@ public sealed class IsoBmffReaderTests
         IsoBox tkhdBox = Assert.Single(reader.Children(trakBox));
         Assert.Equal("tkhd", tkhdBox.TypeName);
         Assert.Equal(Bytes(4), reader.ReadPayload(tkhdBox));
-        Assert.Empty(reader.Children(tkhdBox));
+        Assert.Empty(reader.Children(top[0], skipPayloadBytes: 8));
         Assert.Same(reader.Source, reader.Source);
         Assert.NotNull(reader.Budget);
     }
