@@ -12,7 +12,13 @@ public enum SimdLevel
 
 public static class KernelDispatch
 {
-    public static SimdLevel DetectedLevel { get; } = (SimdLevel)(int)SimdSupport.Detected;
+    public static SimdLevel DetectedLevel { get; } =
+        SimdSupport.Detected switch
+        {
+            SimdWidth.V256 => SimdLevel.V256,
+            SimdWidth.V128 => SimdLevel.V128,
+            _ => SimdLevel.Scalar,
+        };
 }
 
 [SuppressMessage(
