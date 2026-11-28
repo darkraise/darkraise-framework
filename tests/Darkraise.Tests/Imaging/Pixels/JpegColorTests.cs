@@ -10,20 +10,20 @@ public sealed class JpegColorTests
 
     private static readonly Dictionary<string, string> Goldens = new()
     {
-        ["YCbCrToRgb-8"] = "",
-        ["YCbCrToGray-8"] = "",
-        ["GrayToRgb-8"] = "",
-        ["YcckToCmyk-8"] = "",
-        ["RgbToYCbCr-8"] = "",
-        ["RgbToGray-8"] = "",
-        ["YCbCrToRgb-12"] = "",
-        ["YCbCrToGray-12"] = "",
-        ["GrayToRgb-12"] = "",
-        ["YcckToCmyk-12"] = "",
-        ["RgbToYCbCr-12"] = "",
-        ["RgbToGray-12"] = "",
-        ["YCbCrToGray-16"] = "",
-        ["GrayToRgb-16"] = "",
+        ["YCbCrToRgb-8"] = "4bb4880f43a6f87aa14ddec4f4c405cad4326de3431c26f8194fffe16f590b97",
+        ["YCbCrToGray-8"] = "253fdfc88f79adc1a98f4b723ca99bfcd2ce0a3758c0596cc571386405295f2a",
+        ["GrayToRgb-8"] = "07217ead760812be3f45478349565b383683e7586df93e4de4cb4b21c4f3f41c",
+        ["YcckToCmyk-8"] = "5eea242cc0cd52b32c44ed2128c101c9b8d1feff64c21ccb5f41dc78e0553088",
+        ["RgbToYCbCr-8"] = "ef906550450d53f91269480fea62fb132756e4dd44fbb2834c8bb437efa3df6c",
+        ["RgbToGray-8"] = "3aae08e0a8a60a1eb43749b871d496eec400db512f8dbfd7650d7e785f0c302f",
+        ["YCbCrToRgb-12"] = "287e3af5f6c72b2084aec9f90b8e44f34ba03f0e52886bc802d0aa245644d8af",
+        ["YCbCrToGray-12"] = "837d3ab10e2d232f1a5e640c32db45439d82a4ff1d07cb72d3178ee38391a918",
+        ["GrayToRgb-12"] = "213e74fddf4587d928cf4cc0800eaa7a3c6d8df5313a9887c04feebd0b572ec6",
+        ["YcckToCmyk-12"] = "22ce317c819b3875860b9bede5dedb002c949b48bd9d9797e278c6e702f887fd",
+        ["RgbToYCbCr-12"] = "49e611f684e3139ccae45306b6cd3708e1e29612185f74e69d0a593c1f6558be",
+        ["RgbToGray-12"] = "1fad8eed8120394f1d11f183e698ab6756c479f9e0e3fed086bc6938a4e6f79a",
+        ["YCbCrToGray-16"] = "75c52dc0a3637ff470a29c6bf2ac04fd1888bafcc31dae759fbd59c216e2d252",
+        ["GrayToRgb-16"] = "c97a0e41a4b9ef395442304f200220f7bb937b0a51dbaf2759edb804384610c1",
     };
 
     [Theory]
