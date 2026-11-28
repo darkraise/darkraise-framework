@@ -576,14 +576,83 @@ reachable (`tests/Darkraise.Benchmarks/results.jsonl`, run 46003742767); the 16x
 libjpeg-turbo's SIMD IDCT is built on is exposed by .NET as `Sse2.MultiplyAddAdjacent`, `Avx2.MultiplyAddAdjacent`
 and `AdvSimd.MultiplyWideningLower`
 (https://learn.microsoft.com/dotnet/api/system.runtime.intrinsics.x86.sse2.multiplyaddadjacent), and the 32-bit
-dequantization costs one widening multiply per coefficient pair, a small share of a block's work. Two parts are
-**unverified — the plan's first task verifies them**: that libjpeg-turbo's C and SIMD islow outputs agree on
-conformant streams and differ only where Decision 11 says (by reading its sources and `CMakeLists.txt` test
-checksums), and that the 256-bit paths ship (the `IlcInstructionSet` change, then bench dispatches until each pool host
-has run one with `vector256: true`; the only pool host on record is an AMD EPYC-Milan KVM guest, a CPU model that
-exposes the x86-64-v3 set). The speed itself is **unverified until M2's JPEG decode row**, the first work a native
-reference can repeat; a miss there comes back to these kernels, which sit behind fixed entry points so a faster path
-replaces one kernel without touching its callers.
+dequantization costs one widening multiply per coefficient pair, a small share of a block's work.
+
+Evidence that libjpeg-turbo's C and SIMD islow outputs agree on conformant streams and differ only where Decision 11
+says (2026-11-28, libjpeg-turbo 3.1.4.1 read, not built): the SSE2, AVX2 and NEON islow IDCTs
+(`simd/x86_64/jidctint-sse2.asm`, `jidctint-avx2.asm`, `simd/arm/jidctint-neon.c`) form the same products as
+`src/jidctint.c` with the constants regrouped into `pmaddwd`/`vmlal_lane` pairs (for example
+`tmp3 = z2 * (F_0_541 + F_0_765) + z3 * F_0_541`), which is exact in integer arithmetic, so they differ from the C code
+only in widths. The dequantization keeps the low 16 bits of `coef * quant` (`pmullw`, `vmul_s16`); `in0 ± in4`, `z3`
+and `z4` are 16-bit adds in both passes (`paddw`/`psubw`, `vadd_s16`); pass 1 narrows to 16 bits with saturation on
+x86 (`packssdw`) and with wrap on NEON (`vrshrn_n_s32`); and the output saturates (`packsswb` then `+128`,
+`vqrshrn_n_s16`) where the C code reads `range_limit[x & RANGE_MASK]`, which clamps a descaled `x` in [-512, 511] and
+wraps outside it (`src/jdmaster.c` `prepare_range_limit_table`). Within B every dequantized value (at most 1,173) and
+every sum of two (at most 2,346) fits 16 bits, so on a block within B the SIMD output equals the C output exactly when
+every pass-1 value and every pass-2 sum of two pass-1 values fits 16 bits and every descaled output lies in
+[-512, 511]. Crafted blocks within B break the first condition (pass-1 values reach ±35,061), which is Decision 11's
+saturating-pack case; nothing else differs. Conformant streams meet both conditions: libjpeg-turbo's CMake test suite
+checks the C and SIMD builds against one set of integer checksums, and only the floating-point rows depend on the
+build (`FLOATTEST8`, `CMakeLists.txt` lines 1002-1040). The 8-bit rows include `MD5_JPEG_RGB_ISLOW`
+`1d44a406f61da743b5fd31c0a9abdca3`, `MD5_PPM_RGB_ISLOW` `00a257f5393fef8821f2b88ac7421291`, `MD5_JPEG_420_ISLOW_ARI`
+`e986fb0a637a8d833d96e8a6d6d84ea1` and `MD5_PPM_420M_ISLOW_2_1` `9f9de8c0612f8d06869b960b05abf9c9`. An inference
+beyond the test images: a pass-1 value of an image of 8-bit samples is at most about 8,200 in magnitude (the
+half-inverted orthonormal transform of samples within ±128, plus at most q/2 of rounding error per coefficient, times
+the code's scale of 4·√8), so pass-1 values and their pairwise sums fit 16 bits.
+
+One part is **unverified — the plan's second task verifies it**: that the 256-bit paths ship (the `IlcInstructionSet`
+change, then bench dispatches until each pool host has run one with `vector256: true`; the only pool host on record is
+an AMD EPYC-Milan KVM guest, a CPU model that exposes the x86-64-v3 set). The speed itself is **unverified until M2's
+JPEG decode row**, the first work a native reference can repeat; a miss there comes back to these kernels, which sit
+behind fixed entry points so a faster path replaces one kernel without touching its callers.
+
+### Port facts
+
+Read from libjpeg-turbo 3.1.4.1 on 2026-11-28; later tasks take these values from here.
+
+- B = 1173: the largest dequantized-coefficient magnitude for which every intermediate of the 8-bit
+  `jpeg_idct_islow` (`CONST_BITS` 13, `PASS1_BITS` 2) stays in `int32`. Pass 1 is linear in a column's eight
+  dequantized values; the largest coefficient sum of any pass-1 intermediate is 61,214, so with every value at ±B and
+  the signs chosen per intermediate it reaches 61,214·B + 2^10 = 71,805,046 at B = 1173. A pass-1 output is
+  `(L·x + 2^10) >> 11`, at most 35,061 in magnitude at B = 1173 (rows 2 and 5) and 35,090 at B = 1174. Pass 2 is linear
+  in a row's eight pass-1 outputs, which come from eight independent columns, so each reaches its own extreme; its
+  worst intermediate (row 2, the output `tmp12 + tmp1` before the descale, coefficient sum 61,214) reaches
+  61,214 × 35,061 + 2^17 = 2,146,355,126 ≤ 2^31 − 1 = 2,147,483,647 at B = 1173 and
+  61,214 × 35,090 + 2^17 = 2,148,130,332 > 2^31 − 1 at B = 1174. An exact simulation of the C function over the
+  constructed worst block (64-bit integers) gives the same two maxima, so the bound is attained.
+- Release tag: `3.1.4.1` (commit `9217719d3a58633923b096af4c1d50d304768a64`), the newest 3.1.x release on 2026-11-28
+  (`3.1.90` is a 3.2 pre-release). The Origin header names
+  `https://github.com/libjpeg-turbo/libjpeg-turbo/tree/3.1.4.1`.
+- Kernel set per bit depth (`CMakeLists.txt` `JPEG_SOURCES`, `cmakescripts/GenerateWrappers.cmake`): `jdcolor`,
+  `jccolor`, `jdsample` and `jcsample` are compiled at 8, 12 and 16 bits (the 8-, 12- and 16-bit units serve data
+  precisions 2-8, 9-12 and 13-16, the lower ones lossless only); `jidctint` and `jidctred` at 8 and 12 bits only. At
+  16 bits every YCbCr and YCCK conversion and RGB to gray, in both directions, fails with `JERR_CONVERSION_NOTIMPL`
+  (`#if BITS_IN_JSAMPLE != 16` around `build_ycc_rgb_table`, `build_rgb_y_table`, `ycck_cmyk_convert`, `rgb_ycc_start`
+  and `cmyk_ycck_convert`), so the 16-bit colour set is the null, grayscale, gray to RGB and RGB to RGB conversions; and
+  fancy upsampling never runs at 16 bits (lossless sets `_min_DCT_scaled_size` to 1), so 16-bit upsampling is box only
+  (`h2v1_upsample`, `h2v2_upsample`, `int_upsample`) and downsampling `h2v1`, `h2v2` and box. 12 bits has every 8-bit
+  kernel.
+- 12-bit storage types: `J12SAMPLE` is `short`; `DCTELEM` is `JLONG`; the 12-bit islow uses `PASS1_BITS` 1 and a plain
+  `JLONG` multiply, with an `int` workspace; `ISLOW_MULT_TYPE` is `MULTIPLIER`, which is `int` in a `WITH_SIMD=0` build
+  and `short` in a SIMD build. The SIMD build's 12-bit units get `short` because `jconfig.h` has no include guard:
+  `jpeglib.h` includes it again after `jconfigint.h` has undefined `WITH_SIMD` for non-8-bit units, so `jmorecfg.h`
+  sees it defined (read from the include chain, not compiled). The two agree for every quantization value up to 32,767.
+  The port takes `int` 12-bit multipliers (the `WITH_SIMD=0` build), as the `Islow8x8Bits12` contract already says.
+- 8-bit inverse-DCT multipliers: `ISLOW_MULT_TYPE` is `int` in a `WITH_SIMD=0` build and `short` in a SIMD build
+  (`jdct.h`, `jmorecfg.h`); the two agree for every quantization value up to 32,767, which includes every conformant
+  8-bit stream (T.81 B.2.4.1: `Pq` is 0 when the sample precision is 8). The port keeps `short` (§3.6).
+- 8-bit forward-DCT types: the `WITH_SIMD=0` build has `DCTELEM` `int`, `UDCTELEM` `unsigned int` and `UDCTELEM2`
+  `unsigned long long`; the SIMD build has `short`, `unsigned short` and `unsigned int` (`jdct.h`). `compute_reciprocal`
+  (`jcdctmgr.c`) fills four 64-entry `DCTELEM` tables (reciprocal, correction, scale, shift) for the divisor
+  `d = (UINT16)(quantval << 3)` with `r = 8·sizeof(DCTELEM) + floor(log2 d)`; the scale is 1 in the `WITH_SIMD=0` build and
+  `1 << (32 − r)` in the SIMD build. The two builds' tables differ, but not their quantized coefficients: each computes
+  `sign(x)·floor((|x| + floor(d/2)) / d)` exactly whenever `|x| + floor(d/2) + 1` fits its word, and an emulation of
+  both builds' `compute_reciprocal` and C `quantize` matched that formula and each other in every case: all 8,355,585
+  pairs of an 8-bit-table divisor (`d = q << 3`, q 1-255) and |x| ≤ 16,383, plus 200,000 random 16-bit-table divisors
+  with |x| ≤ 8,192. The port therefore follows the `WITH_SIMD=0` build: `DCTELEM` `int`, divisor elements `int`,
+  products in 64-bit unsigned, so `JpegFdct.Islow8x8(Span<int> block)`,
+  `ComputeDivisors(ReadOnlySpan<ushort> quantTable, Span<int> divisors)` and
+  `Quantize(ReadOnlySpan<int> block, ReadOnlySpan<int> divisors, Span<short> output)` (and its `Scalar`/`V128`/`V256`).
 
 ## Critic findings
 
