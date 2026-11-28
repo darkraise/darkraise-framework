@@ -1001,7 +1001,9 @@ public sealed class SharedCodecPrimitivesAcceptanceCompression
         {
             ("three-frames-loop", "60cc902ee2acf7c3064e1cae0adb0fc59f377ead31fded76797ed6ff1448f43f"),
             ("three-frames-once", "f6d4eab3d56065c847a089c3333ab27767fd50b727ae0c06b9515825a9db075c"),
-            ("two-frames", "00f08dbfdad1a0f1365590c644da74e9105ad9032935950819f64da6124efff5"),
+            // Re-recorded per spec FR1/A11: GifLzw wrote this file's first-frame End code one bit narrow; old hash
+            // 00f08dbfdad1a0f1365590c644da74e9105ad9032935950819f64da6124efff5.
+            ("two-frames", "2f245a3636e389b46f0e2893bd45c84df06e09a88922660e295b523dca46ecdb"),
             ("still", "8443fc7015c4d7b27ed76d2d8b01a42a5276a1d359a7e2075c4d0fd1a4636985"),
             ("noisy", "a71e1ea881b08728f2dc8d74b83b8255d2670f26572e1986503dc90cb6d579a2"),
         };
