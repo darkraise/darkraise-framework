@@ -134,6 +134,18 @@ public sealed class RiffReaderTests
         var nesting = Assert.Throws<ImageLimitExceededException>(() => deep.ChunksIn(level2.DataOffset, level2.Size).ToList());
         Assert.Contains("over the MaxNestingDepth cap of 2", nesting.Message, StringComparison.Ordinal);
 
+        var many = new RiffFile();
+        for (int i = 0; i < 3; i++)
+            many.Add("JUNK", Bytes(2));
+        byte[] manyFile = many.ToArray("WEBP");
+        RiffReader atCap = Open(manyFile, Limits with { MaxEntries = 3 });
+        Assert.Equal(3, atCap.Chunks().Count());
+        Assert.Equal(3, atCap.Chunks().Count());
+        RiffReader counted = Open(manyFile, Limits with { MaxEntries = 2 });
+        var entries = Assert.Throws<ImageLimitExceededException>(() => counted.Chunks().ToList());
+        Assert.Contains($"chunk 'JUNK' at {many.Expected[2].DataOffset - 8}", entries.Message, StringComparison.Ordinal);
+        Assert.Contains("over the MaxEntries cap of 2", entries.Message, StringComparison.Ordinal);
+
         using var cancellation = new CancellationTokenSource();
         RiffReader cancellable = RiffReader.Open(ByteSource.FromMemory(file), Limits, cancellation.Token);
         cancellation.Cancel();

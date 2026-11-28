@@ -21,8 +21,10 @@ internal sealed class RiffReader
     private readonly CancellationToken _cancellationToken;
     private readonly long _regionEnd;
 
-    // The data range and nesting depth of every chunk yielded, so ChunksIn knows how deep a payload sits.
-    private readonly HashSet<(long Start, long End, int Depth)> _yielded = [];
+    // The data range of every chunk yielded, by nesting depth and sorted by start, so ChunksIn knows how deep a
+    // payload sits. Chunks at one depth never overlap, so the containing chunk is the last one starting at or before.
+    private readonly List<(long Start, long End)>[] _yielded;
+    private int _yieldedCount;
 
     private RiffReader(
         IByteSource source,
@@ -36,6 +38,7 @@ internal sealed class RiffReader
         _limits = limits;
         _budget = new AllocationBudget(limits);
         _cancellationToken = cancellationToken;
+        _yielded = [.. Enumerable.Range(0, Math.Max(limits.MaxNestingDepth, 0) + 1).Select(_ => new List<(long, long)>())];
         FormType = formType;
         DeclaredSize = declaredSize;
         _regionEnd = Math.Min(8 + declaredSize, source.Length);
@@ -95,11 +98,14 @@ internal sealed class RiffReader
         }
 
         int depth = 1;
-        foreach ((long start, long stop, int parentDepth) in _yielded)
+        for (int parent = _yielded.Length - 1; parent >= 0; parent--)
         {
-            if (start <= offset && end <= stop)
+            List<(long Start, long End)> chunks = _yielded[parent];
+            int i = LastStartingAtOrBefore(chunks, offset);
+            if (i >= 0 && end <= chunks[i].End)
             {
-                depth = Math.Max(depth, parentDepth + 1);
+                depth = parent + 1;
+                break;
             }
         }
 
@@ -168,10 +174,51 @@ internal sealed class RiffReader
                 );
             }
 
-            _yielded.Add((dataOffset, dataOffset + size, depth));
+            Record(id, position, dataOffset, size, depth);
             yield return new RiffChunk(id, dataOffset, size);
             position = dataOffset + size + (size & 1);
         }
+    }
+
+    // A chunk walked again is not counted again.
+    private void Record(uint id, long position, long dataOffset, long size, int depth)
+    {
+        List<(long Start, long End)> chunks = _yielded[depth];
+        int i = LastStartingAtOrBefore(chunks, dataOffset);
+        if (i >= 0 && chunks[i].Start == dataOffset)
+        {
+            return;
+        }
+
+        if (_yieldedCount >= _limits.MaxEntries)
+        {
+            throw new ImageLimitExceededException(
+                $"chunk '{FourCcOf(id)}' at {position} would be chunk {_yieldedCount + 1}, over the MaxEntries cap of {_limits.MaxEntries}."
+            );
+        }
+
+        chunks.Insert(i + 1, (dataOffset, dataOffset + size));
+        _yieldedCount++;
+    }
+
+    private static int LastStartingAtOrBefore(List<(long Start, long End)> chunks, long offset)
+    {
+        int low = 0;
+        int high = chunks.Count - 1;
+        while (low <= high)
+        {
+            int mid = low + ((high - low) / 2);
+            if (chunks[mid].Start <= offset)
+            {
+                low = mid + 1;
+            }
+            else
+            {
+                high = mid - 1;
+            }
+        }
+
+        return high;
     }
 
     private void ReadExactly(RiffChunk chunk, Span<byte> destination)
