@@ -188,7 +188,8 @@ def missing_v3_flags():
         return []
     flags = proc_field(CPUINFO, "flags")
     if flags is None:
-        return []
+        # An x86_64 host whose flags cannot be read is refused: the binary is built for x86-64-v3.
+        return [f"none readable from {CPUINFO}"]
     present = set(flags.split())
     return [name for name in V3_FLAGS if name not in present]
 

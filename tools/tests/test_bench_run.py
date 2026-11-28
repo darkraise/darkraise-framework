@@ -684,6 +684,13 @@ class InstructionSetTests(unittest.TestCase):
         for name in ("avx2", "bmi1", "fma", "abm"):
             self.assertNotIn(name, error)
 
+    def test_v3_preflight_refuses_x86_64_flags_it_cannot_read(self):
+        report, started = self.run_in_process("x86_64", "processor\t: 0\nmodel name\t: unknown\n")
+        self.assertEqual(started, [])
+        self.assertEqual(len(report["errors"]), 1, report["errors"])
+        self.assertIn("x86-64-v3", report["errors"][0])
+        self.assertIn("none readable", report["errors"][0])
+
     def test_v3_preflight_skips_arm64(self):
         report, started = self.run_in_process("aarch64", "processor\t: 0\nFeatures\t: fp asimd evtstrm aes crc32\n")
         self.assertEqual(len(started), 1)
