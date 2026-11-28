@@ -52,7 +52,7 @@ concurrency:
 
 jobs:
   windows:
-    if: github.event_name == 'workflow_dispatch' && inputs.windows
+    if: false # spike branch: the Windows suite is replaced by spike-windows
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -407,8 +407,45 @@ jobs:
         run: dotnet build-server shutdown || true
 
   portable:
-    if: github.event_name != 'workflow_dispatch' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '')
+    if: false # spike branch: only the spike jobs run
     uses: ./.github/workflows/portable-tests.yml
     with:
       macos: ${{ github.event_name == 'workflow_dispatch' && inputs.macos }}
       corpus: ${{ github.event_name == 'workflow_dispatch' && inputs.corpus && inputs.references == '' }}
+
+  # Throwaway jobs of the data programme's NativeAOT spike (R10). This branch is never merged.
+  spike-linux:
+    if: github.event_name == 'push'
+    runs-on: [self-hosted, homelab, darkraise-linux]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+
+      - uses: ./.github/actions/setup-dotnet
+
+      - name: Build, publish and run the spike
+        shell: bash
+        run: tools/data-aot-spike.sh linux-x64
+
+      - name: Shut down the build server
+        if: always()
+        run: dotnet build-server shutdown || true
+
+  spike-windows:
+    if: github.event_name == 'workflow_dispatch' && inputs.windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build, publish and run the spike
+        shell: bash
+        run: tools/data-aot-spike.sh win-x64
