@@ -35,9 +35,15 @@ Every clarifying question and approach choice, with the owner's answer (2026-11-
 
 Proposed by the author, asked at the spec review:
 
-7. **Auto-property sets** (§3.5): a set declared `{ get; set; }` works only when `OnModelCreating` names its entity
-   type with `Entity<T>()`; otherwise the context fails at startup naming the property and both fixes. The spike
-   showed no way to create such a set under NativeAOT without a generator.
+7. **Auto-property sets** (§3.5): a set is declared with a getter that calls `Set<T>()`
+   (`public DbSet<Customer> Customers => Set<Customer>();`). A set declared `{ get; set; }` fails when the first
+   context of its type is constructed, with `InvalidOperationException` naming the property and that fix. The spike
+   showed no way to create such a set under NativeAOT without a generator. The alternative, which the first draft
+   proposed, also accepts an auto-property whose entity type `OnModelCreating` names with `Entity<T>()`. The critic
+   showed what that costs: a typed setter per property, built through a generic virtual call the spike never ran;
+   an assignment per set on every context construction; and `OnModelCreating` running inside the base constructor
+   of the first context, before the derived constructor's body. It can be added later without breaking an
+   application, so it is not built ahead.
 8. **Root exception name** (§3.8): `DatabaseException`, not R4's `DataException`, which is also
    `System.Data.DataException`.
 9. **Branch base** (§3.12): `docs/data-programme` is not merged into `master`, and the standing rule forbids
@@ -46,6 +52,11 @@ Proposed by the author, asked at the spec review:
 10. **How tasks are verified** (§3.12): programme constraint 5 says every build and test is a CI push. On 2026-11-29
     the owner changed that for the media programme (builds and filtered tests on the dev host under a memory cap,
     one CI push at the end of an epic). Proposed: the data programme follows the same rule.
+11. **Nullable enums** (§3.4): a nullable enum property must be named with `Property(e => e.Status)`; otherwise the
+    context fails at startup naming the entity, the property and that fix. R17 and R2 forbid the boxed path the
+    spike left open (programme spec §12, Decisions), and the runtime offers no typed path without a call that names
+    the property type. The alternative is the boxed binder, about 200 ns a row slower, with R17 and R2 amended to
+    allow it.
 
 Early CI: asked at the spec review (decision 10).
 
@@ -65,8 +76,8 @@ that are cheapest to break silently, R1 and R2, fail a test from the first type 
 
 ## 2. Scope
 
-In: the architecture record R9 asks for (§3.1 to §3.11 and §3.13); `src/Darkraise/Data/README.md`; the guard tests of §3.10
-with their fixtures; the `CLAUDE.md` entries for the module.
+In: the architecture record R9 asks for (§3.1 to §3.11 and §3.13 to §3.15); `src/Darkraise/Data/README.md`; the
+guard tests of §3.10 with their fixtures; the `CLAUDE.md` entries for the module.
 
 Out: every runtime type of the module. No driver, model, context or query code is written here (epics 10 to 15),
 nor CI database services (6), the NativeAOT test app (7), the gate declarations (8) or benchmark rows (9); §3.11
@@ -83,12 +94,12 @@ Everything is under `src/Darkraise/Data`, namespace by folder:
 |---|---|---|
 | `Darkraise.Data.Drivers` | the public driver contract (§3.2), `ScalarKind`, limits, the exception family, the connection pool | `Darkraise.Logging` |
 | `Darkraise.Data.Drivers.Postgres`, `.MySql`, `.SqlServer`, `.Sqlite` | one driver each: protocol, authentication, TLS, value codecs | `Drivers` |
-| `Darkraise.Data.Sql` | the SQL tree, `SqlDialect`, SQL and DDL generation | `Drivers` |
+| `Darkraise.Data.Sql` | the SQL tree, the abstract `SqlDialect`, and the generators that turn a tree or a model into SQL and DDL text through a dialect | `Drivers` |
 | `Darkraise.Data.Metadata`, `.Metadata.Builders` | the runtime model, the typed accessors, `EntityTypeBuilder<T>`, `PropertyBuilder<T>` | `Drivers` |
 | `Darkraise.Data.ChangeTracking` | `EntityEntry`, the identity map, snapshots | `Metadata` |
 | `Darkraise.Data.Query` | LINQ translation, parameter extraction, the SQL cache, row shapers | `Metadata`, `Sql`, `Drivers`, `ChangeTracking` |
-| `Darkraise.Data.Providers` | the abstract provider the context talks to: its source, dialect and type mapping | `Drivers`, `Sql`, `Metadata`, `Query` |
-| `Darkraise.Data.Providers.Postgres`, `.MySql`, `.SqlServer`, `.Sqlite` | one provider each: its dialect, type mapping and DDL | `Providers` and what it may reference; its own driver |
+| `Darkraise.Data.Providers` | the abstract provider the context talks to: it hands out a source, a `SqlDialect` and a type mapping, and implements none of them | `Drivers`, `Sql`, `Metadata`, `Query` |
+| `Darkraise.Data.Providers.Postgres`, `.MySql`, `.SqlServer`, `.Sqlite` | one provider each: its `SqlDialect` subclass, its type mapping, its shared sources (§3.14) | `Providers` and what it may reference; its own driver |
 | `Darkraise.Data` | `DbContext`, `DbSet<T>`, `DbContextOptions`, `ModelBuilder`, `DatabaseFacade`, `DataRegistration`, the async query extensions | every row above except the four driver and four provider namespaces; `Darkraise.DependencyInjection`, `Darkraise.Logging` |
 | `Darkraise.Data.Migrations` | D7 | fixed by its epic |
 
@@ -98,10 +109,10 @@ Rules the table implies, each checked by §3.10:
   another driver or provider, and nothing below `Darkraise.Data` references it.
 - `Darkraise.Data` never references a driver or provider namespace. The one exception is the type that holds a
   provider's `Use<Provider>(...)` extension: it is declared in namespace `Darkraise.Data` (so ported code needs no
-  extra `using`), lives in the provider's folder, is named `<Provider>DbContextOptionsExtensions`, and is the only
-  code that mentions that provider. An application that calls one `Use…` method therefore reaches one provider, and
-  the others are unreachable and trimmed (R1). No type enumerates providers: no provider enum, no connection-string
-  scheme switch.
+  extra `using`), lives in the provider's folder, is named `<Provider>DbContextOptionsExtensions`, references no
+  provider or driver namespace but its own, and is the only code that mentions that provider. An application that
+  calls one `Use…` method therefore reaches one provider, and the others are unreachable and trimmed (R1). No type
+  enumerates providers: no provider enum, no connection-string scheme switch.
 - The module references nothing else in core: not `Darkraise.DataProvider`, `Darkraise.Entities` or
   `Darkraise.Business` (programme non-goal: the existing data projects are untouched).
 - Type names follow EF Core's (`DbContext`, `DbSet<T>`, `ModelBuilder`, `EntityEntry`, `EntityTypeBuilder<T>`) and
@@ -123,7 +134,7 @@ public abstract class DatabaseSource : IAsyncDisposable          // one per conf
     public abstract ValueTask<DatabaseConnection> OpenConnectionAsync(CancellationToken cancellationToken = default);
 }
 
-public abstract class DatabaseConnection : IAsyncDisposable      // DisposeAsync returns it to the pool
+public abstract class DatabaseConnection : IAsyncDisposable      // DisposeAsync returns it to the pool (§3.9)
 {
     public abstract DatabaseCommand CreateCommand(string sql);
     public abstract DatabaseBatch CreateBatch();                 // several statements, one round trip (R14, R21)
@@ -160,6 +171,9 @@ public abstract class DatabaseTransaction : IAsyncDisposable     // CommitAsync,
 - A reader is reused for every row and allocates nothing but the values it returns (R14). `ReadAsync` completes
   synchronously while buffered rows remain.
 - `IsolationLevel` is `System.Data.IsolationLevel`: it is in the shared framework, and EF Core code already uses it.
+  A level the server does not have throws `NotSupportedException` before any I/O.
+- `CreateCommand(string sql)` takes the server's own SQL and placeholder syntax (`$1` for PostgreSQL) and never
+  rewrites it; each driver's documentation names its syntax.
 - Each driver adds its own public source and options types (`PostgresSource`, `PostgresSourceOptions`, built from an
   options object or a connection string) in its own namespace. Nothing in `Drivers` creates a source from a
   provider name.
@@ -190,8 +204,9 @@ driver members, so no value of an R19 type is boxed on a per-row path (R2). An e
 
 - A non-nullable enum binds through delegates over its underlying integer type, with no registration.
 - A nullable enum cannot (the runtime refuses the delegate). It binds typed when the model names the property with
-  `Property(e => e.Status)`, whose generic call supplies the property type statically; otherwise it takes a boxed
-  binder. Both are correct; the boxed one costs about 200 ns a row more. No other property of R19 is ever boxed.
+  `Property(e => e.Status)`, whose generic call supplies the property type statically. A nullable enum property the
+  model does not name that way fails at startup with `InvalidOperationException` naming the entity, the property
+  and that fix (decision 11). There is no boxed binder: R17 and R2 forbid one on a per-row path.
 - No generator. The delegate path costs about 90 ns a row over straight-line code for 11 columns; R8's rows decide
   whether that matters (programme constraint 2).
 
@@ -204,17 +219,26 @@ through a generic call the application wrote:
 - `DbSet<T>`, `DbContext.Set<T>()`, `ModelBuilder.Entity<T>()`, `FromSql<T>` and `SqlQuery<T>` annotate `T` with
   `DynamicallyAccessedMembers(PublicProperties | PublicParameterlessConstructor)`. That is all the trimmer is told
   about an entity, and all the model uses.
-- A context receives `DbContextOptions<TContext>`, whose type parameter is annotated `PublicProperties`. At startup
-  the options object reads each public property of type `DbSet<…>`:
-  - a property with a body (`public DbSet<Customer> Customers => Set<Customer>();`) is invoked once; the
-    application's own `Set<Customer>()` call registers the type;
-  - an auto-property (`{ get; set; }`) is assigned the set that `OnModelCreating` created through
-    `Entity<Customer>()`. When no such call exists the context fails at startup with `InvalidOperationException`
-    naming the property and both fixes (decision 7).
+- Application code that passes its own type parameter to one of those calls (a generic repository's `Set<T>()`)
+  must put the same annotation on that parameter, or its publish reports IL2091. This is the second warning class
+  ported code meets, after decision 3's; the porting guide (epic 15) gives the annotation to copy.
+- A context receives `DbContextOptions<TContext>`, whose type parameter is annotated `PublicProperties`. When the
+  model of a context type is built (§3.14), on the first context of that type, each public property of type
+  `DbSet<…>` is read once through `PropertyInfo.GetValue`, as the spike did:
+  - a property with a body (`public DbSet<Customer> Customers => Set<Customer>();`) runs the application's own
+    `Set<Customer>()` call, which registers the type;
+  - a property that returns null (an auto-property, `{ get; set; }`, that nothing assigned) fails with
+    `InvalidOperationException` naming the property and the fix, the getter above (decision 7).
+
+  That read is the module's one reflection invoke. It runs once per context type, and epic 11 adds the type that
+  makes it to G3's list.
+- A set belongs to one context: `Set<T>()` creates that context's set of `T` on its first call and returns the same
+  object afterwards. Nothing assigns a set to a property, so constructing a context runs no reflection.
 - A context built without `DbContextOptions<TContext>` has no property discovery: its entity types are those of
   `OnModelCreating` and of `Set<T>()` calls.
-- The model is built once per options object, from conventions, data annotations and `OnModelCreating` (R18), with
-  property lambdas resolved by reading their expression trees. Reflection runs then and never per row.
+- The model is built once per context type and provider (§3.14), from conventions, data annotations and
+  `OnModelCreating` (R18), with property lambdas resolved by reading their expression trees. Reflection runs then
+  and never per row or per context.
 - A projected type is reached only through the query's expression tree, and the trimmer keeps only what that tree
   references. Projection code therefore uses only those members: a property-initializer projection uses the
   constructor and each initializer's setter, a constructor projection (record, anonymous type) the constructor
@@ -232,11 +256,14 @@ through a generic call the application wrote:
 1. **Extract parameters and the shape key.** One walk of the tree replaces every value that is not a column
    (captured variables, constants, `Skip` and `Take` counts, the collection of `collection.Contains(x)`) with a
    parameter slot and computes a structural key from node kinds, methods, members and types. A captured variable is
-   read with `FieldInfo.GetValue`; any other value expression is evaluated by compiling that subtree, which under
-   NativeAOT is the interpreter. Whether each parameter's value is null is part of the key, because `= NULL` and
-   `IS NULL` are different SQL.
-2. **Look the key up** in the cache of the context's model: 1,024 entries by default, least recently used evicted.
-   A hit skips steps 3 and 4 (R25).
+   read with `FieldInfo.GetValue`. Any other value expression (`request.CustomerId`, `DateTime.UtcNow`) is compiled
+   once, when its shape is first seen, into a delegate that takes the tree's closure objects as arguments; the
+   delegate is cached with the SQL, so a later execution only invokes it. Under NativeAOT the delegate is
+   interpreted. Whether each parameter's value is null is part of the key, because `= NULL` and `IS NULL` are
+   different SQL. Where a dialect has no array parameter and must expand a collection into one placeholder per
+   element, the dialect adds the element count to the key.
+2. **Look the key up** in the SQL cache of the model (§3.14): 1,024 entries by default, least recently used
+   evicted. A hit skips steps 3 and 4 (R25).
 3. **Translate** the tree to the SQL tree of `Darkraise.Data.Sql`. An expression with no translation throws
    `NotSupportedException` naming it, before any I/O (R24). Nothing is evaluated on the client.
 4. **Generate** SQL text through the provider's dialect, and build the row shaper: column binders for an entity
@@ -244,8 +271,16 @@ through a generic call the application wrote:
    `ConstructorInvoker` with boxed arguments for a constructor projection, a typed getter for a scalar.
 5. **Execute:** write the parameter values, run the command, shape each row.
 
-- The interpreter is used for parameter values only, once per execution, in one type
-  (`Darkraise.Data.Query.ParameterEvaluator`); no shaper is compiled from an expression.
+- The interpreter is used for parameter values only, in one type (`Darkraise.Data.Query.ParameterEvaluator`),
+  which compiles a value expression once per cached shape; no shaper is compiled from an expression.
+- R24 says an untranslatable expression throws "when the query is built". Composing `Queryable` calls only builds a
+  tree the module never sees, so the throw comes when the query is executed, before any I/O, as in EF Core.
+- A constructor projection (a record, an anonymous type) boxes each argument: about 4 times hand-written code for
+  three columns, against about 1.4 times for an initializer projection (programme spec §12). Decision 3 names the
+  constructor forms as the zero-warning ones, so the porting guide states this cost beside that advice.
+- `DbSet<T>` and the query type do not declare `IAsyncEnumerable<T>`; `AsAsyncEnumerable()` returns one. A type
+  that declared both it and `IQueryable<T>` would make `Where` and its siblings ambiguous between `Queryable` and
+  .NET 10's `System.Linq.AsyncEnumerable`.
 - Asynchronous only (decision 4): `ToListAsync`, `FirstAsync`, `AsAsyncEnumerable` and the rest are extension
   methods on `IQueryable<T>` in `Darkraise.Data`, named as in EF Core. `IQueryable<T>.GetEnumerator` and
   `IQueryProvider.Execute`, which the synchronous `Queryable` operators call, throw `NotSupportedException` naming
@@ -272,7 +307,7 @@ exceptions. All of the module's own failures derive from `Darkraise.Data.Drivers
 | `DatabaseServerException` | the server reported an error; carries SQLSTATE or the provider's code, severity and message (R13) |
 | `DatabaseConnectionException` | connecting, TLS or authentication failed, or the connection broke |
 | `DatabaseTimeoutException` | a command or a wait for a pooled connection timed out |
-| `DbUpdateException` | `SaveChangesAsync` failed or a row count did not match; carries the entries (R21) |
+| `DbUpdateException` | `SaveChangesAsync` failed or a row count did not match; carries the entries (R21). It is declared in `Darkraise.Data`, because it refers to `ChangeTracking`, and a server error is its inner exception |
 
 Cancellation surfaces as `OperationCanceledException`, never wrapped. Programming errors keep their BCL types: an
 invalid model or a missing set is `InvalidOperationException` at startup naming the entity and property (R17, R18),
@@ -285,13 +320,27 @@ driver's fuzz target enforces it.
 One pool implementation in `Darkraise.Data.Drivers`, owned by each `DatabaseSource`; a driver supplies only how to
 open, reset and test a connection. Minimum and maximum size, idle lifetime, state reset on return, eviction of
 broken connections; waiters are served first come, first served and time out with `DatabaseTimeoutException`
-(R16). There is no process-wide pool registry: two sources with equal options are two pools.
+(R16). `Drivers` holds no pool registry: two sources an application creates with equal options are two pools.
+The only shared lookup is a provider's `Use<Provider>(string)` (§3.14).
+
+**Only an idle connection is handed out.** A connection comes back to the pool in a state the driver knows: idle,
+or not idle because a command was cancelled or timed out part-way, a reader was not read to its end, or a
+transaction was still open. A connection that is not idle is either brought to idle by its driver within a bound
+of time and bytes (the rest of the result discarded, the cancellation acknowledged, the transaction rolled back)
+or closed. It is never handed out as it is: the next caller would read the previous command's rows as its own.
+Disposing a connection with an open reader or transaction falls under the same rule. Epic 10's pool stress test
+(R16) covers a cancellation and a timeout in the middle of a result, a disposal with an unread reader and a
+disposal inside a transaction, and asserts in each that the next caller sees only its own results.
+
+**What the layer reports.** A driver logs connection, TLS and authentication failures and the pool logs opening,
+closing and evicting a connection, through `ISimpleLogger`, without credentials (R5). A pool-wait timeout's
+message names the source's host and database, the maximum size, the connections in use and the callers waiting.
+Counters (`System.Diagnostics.Metrics`) for the pool and the SQL cache are epic 10's and epic 13's to decide.
 
 ### 3.10 Guard tests
 
-`tests/Darkraise.Tests/Data/Guards`. A scanner reads an assembly with `System.Reflection.Metadata` (types, base
-types, fields, signatures, generic arguments and the member and type tokens in method bodies) and reports
-violations of the rules below for the types a namespace filter selects. Two sets of tests use it:
+`tests/Darkraise.Tests/Data/Guards`. A scanner reads an assembly with `System.Reflection.Metadata` (every position
+G5 lists) and reports violations of the rules below for the types a namespace filter selects. Two sets of tests use it:
 
 - over `Darkraise.dll`, filtered to `Darkraise.Data` and `Darkraise.Data.*`: zero violations. Vacuous today, binding
   for every later epic;
@@ -301,11 +350,11 @@ violations of the rules below for the types a namespace filter selects. Two sets
 
 | Rule | Requirement |
 |---|---|
-| G1. No reference to `System.Reflection.Emit`, `Type.MakeGenericType`, `MethodInfo.MakeGenericMethod` or `Activator.CreateInstance(Type, …)` | R2 |
+| G1. No reference to `System.Reflection.Emit`, `Type.MakeGenericType`, `MethodInfo.MakeGenericMethod`, `Activator.CreateInstance(Type, …)` or `Type.GetType(string, …)` | R2 |
 | G2. `LambdaExpression.Compile` and `Expression<T>.Compile` only from `Darkraise.Data.Query.ParameterEvaluator` | §3.6 |
 | G3. `PropertyInfo.GetValue`/`SetValue`, `FieldInfo.SetValue` and `MethodBase.Invoke` only from the types on a list in the test, each with its reason; the list starts empty and a later epic's spec adds to it | R2 |
 | G4. `UnconditionalSuppressMessage` only on the members on a list in the test, which starts empty | R2 |
-| G5. The layer table of §3.1, including its one exception | R1 |
+| G5. The layer table of §3.1, including its one exception, in every position metadata can hold a type: base type, implemented interface, field, property and event type, method signature, local variable, generic argument and constraint, catch clause, the member and type tokens of a method body, and custom attributes (the attribute's type, its `typeof` arguments, and any string argument that starts with `Darkraise.Data.`, which is how `DynamicDependency` names a type) | R1 |
 | G6. Every public type carries `[Experimental("DRDATA001")]` | §3.1 |
 | G7. `Darkraise.dll` references only assemblies of the .NET shared framework | R1 |
 
@@ -322,8 +371,14 @@ test helper by the time the plan runs, the scanner extends that helper instead o
   and for win-x64 on the hosted runner by dispatch. As of 2026-11-29 GitHub refuses hosted jobs on this account for
   billing, so the win-x64 half cannot run until the owner restores them.
 - **Epic 8** declares the data gates in `docs/dforge/gates.md`.
-- **Epic 9** adds rows to `tests/Darkraise.Benchmarks`; **each driver epic** adds its parser targets to
-  `tests/Darkraise.Fuzzing`.
+- **Epic 9** adds rows to `tests/Darkraise.Benchmarks`, and extends the harness to carry them: today a row runs a
+  codec over an image corpus against a native C tool, and both sides prove equal work with a pixel checksum
+  (`tests/Darkraise.Benchmarks/README.md`). A data row needs a database server in the bench job, an EF Core
+  reference process, and a same-work check over rows. Epic 9 owns that extension; epic 6 owns the servers.
+- **Each driver epic** adds its parser targets to `tests/Darkraise.Fuzzing`. The oracle's request budgets count
+  `CodecBuffers` requests (`FuzzBudgets`), which a driver does not make, so today only its heap ceiling binds a
+  driver target. Epic 10 adds the hook that counts a driver's buffer requests against `DatabaseLimits`; without
+  it, R41's over-cap check measures nothing for a driver.
 
 ### 3.12 Delivery and testing
 
@@ -357,14 +412,56 @@ A file that adapts code from an origin starts with `// Ported from <project> <ve
 `THIRD-PARTY-NOTICES.md` gains that origin's notice in the same change (R6). The exact versions are named by the
 epic that ports; epic 8 turns the header rule into a gate.
 
+### 3.14 Lifetimes and ownership
+
+Ported code often builds an options object for every context (`new DbContextOptionsBuilder<T>().UseNpgsql(cs)` per
+unit of work). Nothing expensive may therefore hang off the options object.
+
+| Object | Lives for | Created by | Disposed by |
+|---|---|---|---|
+| `DatabaseSource` and its pool | the application's choice, normally the process | the application, or the provider for `Use<Provider>(string)` | whoever created it |
+| Model, with its typed accessors and SQL cache | the process | the first context of a context type and provider | nobody |
+| `DbContextOptions` | anything; it is cheap | the application or `AddDbContext` | nobody: it holds a reference to a source and no model, cache or pool |
+| Context, with its sets, identity map and snapshots | one unit of work | the application or a scope | `DisposeAsync`, which also returns a connection it still holds |
+| Connection | one command, or one transaction | rented from the pool | returned when the command or transaction ends (§3.9) |
+
+- **Sources.** `Use<Provider>(source)` takes a source the application created and disposes. `Use<Provider>(string)`
+  looks the connection string up, by its exact text, in a table the provider keeps for the life of the process, and
+  creates the source on first use. So equal strings share one pool however many options objects name them, as with
+  Npgsql. Such a source is never disposed: its idle connections close after the idle lifetime, down to the minimum
+  size. An application that needs to end a pool creates the source itself.
+- **Models.** One model per pair of context type (the context's runtime type) and provider model key: the
+  provider's type plus any option of it that changes type mapping or SQL text. The table is a static in
+  `Darkraise.Data`, bounded by the context types and providers an application uses. A context type whose model
+  varies between instances is not supported in the base (EF Core's `IModelCacheKeyFactory`; a candidate row).
+  `OnModelCreating` runs on the first context of the pair, at its first use, and the model keeps no reference to it.
+- **Per context.** Constructing a context allocates the context and nothing else: no reflection, no model work, no
+  connection. Its sets are created by its own `Set<T>()` calls (§3.5).
+- Whether `OnConfiguring` exists is epic 12's to decide; these rules make it affordable, since an options object
+  built per context finds its source, model and cache through the two tables.
+
+### 3.15 Handed to later epics
+
+What this spec and its critic fix as an obligation of a later epic's spec, in one place:
+
+| Epic | Must settle or build |
+|---|---|
+| 9 | the benchmark harness extension of §3.11; whether R8 gains a projection row (§3.6), which is the owner's to add |
+| 10 | the idle-connection rule and its four stress cases (§3.9); what the driver and pool log, and the pool-timeout message (§3.9); the fuzz buffer hook (§3.11); pool counters |
+| 11 | the startup failures of decisions 7 and 11; G3's entry for set discovery (§3.5) |
+| 12 | which entries a `DbUpdateException` carries, and how a failed statement of a batch maps to its entry; the tracker's state and store-generated values after a failed save; how a connection lost during `COMMIT`, whose outcome is unknown, is told apart from one lost before it, so that a caller does not retry it blindly; `OnConfiguring` |
+| 13 | parameter delegates cached per shape, and the model's SQL cache (§3.6, §3.14); SQL cache counters |
+| 15 | the porting guide: getter sets, named nullable enums, IL2026 on two projection forms, IL2091 on generic callers, the cost of constructor projections |
+| 21, 23 | how a collection parameter is sent where the server has no array parameter, and its element count in the shape key (§3.6) |
+
 ## Acceptance
 
 A1. [test, high] Scanned with the filter `Darkraise.Data` and `Darkraise.Data.*`, `Darkraise.dll` has zero violations of rules G1 to G6.
 A2. [test, neg, high] For each of G1 to G4, a fixture method in the test assembly that references one forbidden member (one fixture per member the rule names) is reported with its type, method and the member's name, and no other fixture is.
 A3. [test, neg, high] Fixtures that use near neighbours of the forbidden members (`Type.GetGenericArguments`, `typeof(List<int>)`, `Activator.CreateInstance<T>()`, `PropertyInfo.Name`, `MethodInfo.CreateDelegate<T>()`, `ConstructorInvoker.Invoke`) are not reported.
 A4. [test, high] A fixture named on G2's, G3's or G4's allow list is not reported for the member that list allows, and is still reported for any other rule it breaks.
-A5. [test, neg, high] With fixture namespaces standing for the rows of §3.1, every reference the table does not allow is reported when made by a call in a method body; and for one such pair the reference is reported in each position it can take: base type, field type, method signature, generic argument, and in a method body a call, an object creation, a cast and a `typeof`.
-A6. [test, high] Fixtures for every reference §3.1 allows, the `<Provider>DbContextOptionsExtensions` exception among them, are not reported; a second type in `Darkraise.Data` that references a provider namespace is.
+A5. [test, neg, high] With fixture namespaces standing for the rows of §3.1, every reference the table does not allow is reported when made by a call in a method body; and for one such pair the reference is reported in each position G5 lists: base type, implemented interface, field type, property type, event type, method signature, local variable, generic argument, generic constraint, catch clause, in a method body a call, an object creation, a cast and a `typeof`, and on a custom attribute the attribute's type, a `typeof` argument and a string argument naming a type.
+A6. [test, high] Fixtures for every reference §3.1 allows, the `<Provider>DbContextOptionsExtensions` exception among them, are not reported; a second type in `Darkraise.Data` that references a provider namespace is, and so is a `<Provider>DbContextOptionsExtensions` fixture that references another provider's or another driver's namespace.
 A7. [test, neg, high] A public fixture type without `[Experimental("DRDATA001")]`, and one with a different diagnostic id, are reported by G6; a non-public one is not.
 A8. [test, neg, high] G7 passes for `Darkraise.dll` and reports a planted assembly name that is not part of the shared framework.
 A9. [test, high] `CorePortabilityTests` passes and the core project builds with zero warnings on the pool run.
@@ -382,8 +479,43 @@ warning; creating a set from its property's type fails with `MissingMethodExcept
 46172100010 show the typed accessors, the translation and the projections working once the type is named
 statically.
 
-Not yet shown: assigning an auto-property the set that `Entity<T>()` created (it combines two things the spike ran
-separately, a statically created generic object and `PropertyInfo.SetValue` at startup), and D3's case of an entity
-type reachable only through a navigation property, which under this rule must also be named by `Entity<T>()` or a
-set. Epic 11's first task verifies the first under NativeAOT before the rest of the model is built on it. Windows
-is unverified for the whole spike (hosted runners refused for billing).
+Not yet shown: D3's case of an entity type reachable only through a navigation property, which under this rule
+must also be named by `Entity<T>()` or a set. Should the owner take decision 7's alternative, assigning an
+auto-property its set on every context is also unshown, and epic 11's first task verifies it under NativeAOT
+before the rest of the model is built on it. Windows is unverified for the whole spike (hosted runners refused for
+billing).
+
+## Critic findings
+
+Architecture critic, 2026-11-29 (`.dforge/critic-2026-11-29-data-architecture-design-report.md`): 1 Blocker, 3 High,
+9 Medium, 6 Nit.
+
+- **Blocker, fixed.** The boxed binder for an unnamed nullable enum broke R17 and R2. It is gone: such a property
+  fails at startup naming the fix (§3.4, decision 11).
+- **High, fixed.** The model, the SQL cache and the pool hung off the options object, which ported code builds per
+  context. §3.14 fixes every lifetime and owner; §3.5, §3.6 and §3.9 follow it.
+- **High, fixed.** A connection that was cancelled, timed out or left with an unread reader could return to the
+  pool and be handed out. §3.9 now allows only an idle connection out, and names the stress cases.
+- **High, fixed.** Auto-property sets were bound to the model instead of a context and needed reflection G3 forbids.
+  The design no longer assigns sets: a set comes from a getter and `Set<T>()` (§3.5, decision 7), and the one
+  reflective read is named for G3.
+- Medium, handed on: the failure outcomes of `SaveChangesAsync` (commit unknown, tracker state, failing entry) are
+  epic 12's (§3.15).
+- Medium, fixed: parameter values were compiled on every execution; the delegate is now cached per shape (§3.6).
+- Medium, fixed in part: the driver and pool log, and a pool timeout names its counts (§3.9); counters are handed
+  to epics 10 and 13.
+- Medium, fixed: G5 covers every metadata position, custom attributes included, and binds each extension type to
+  its own provider (§3.1, §3.10, A5, A6); G1 bans `Type.GetType(string)`.
+- Medium, fixed: the dialect and DDL have one owner each (§3.1 table).
+- Medium, fixed: §3.11 says what each harness lacks for data and which epic extends it.
+- Medium, answered: the zero-warning projection form is the slowest. Decision 3 stands; §3.6 states the cost and
+  the porting guide carries it; a projection row in R8 is the owner's (§3.15).
+- Medium, fixed: IL2091 on generic callers of `Set<T>()` is named (§3.5).
+- Medium, fixed: a dialect without array parameters adds the element count to the shape key (§3.6).
+- Nit, fixed: `DbUpdateException` is declared in `Darkraise.Data` with the server error as its inner exception
+  (§3.8).
+- Nit, open until the review: §3.12's "either … or" waits for decision 10.
+- Nit, fixed: R24's "when the query is built" is reconciled with a throw at execution (§3.6).
+- Nit, fixed: an isolation level the server lacks throws `NotSupportedException` (§3.2).
+- Nit, fixed: `CreateCommand` takes the server's own placeholder syntax (§3.2).
+- Nit, fixed: `DbSet<T>` does not declare `IAsyncEnumerable<T>` (§3.6).
