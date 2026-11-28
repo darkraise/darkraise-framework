@@ -1,5 +1,4 @@
-// Origin: https://www.rfc-editor.org/rfc/rfc6386 section 7.3 (bool_encoder, add_one_to_output, write_bool,
-// flush_bool_encoder)
+// Origin: https://www.rfc-editor.org/rfc/rfc6386 section 7.3 (bool_encoder, add_one_to_output, write_bool, flush_bool_encoder)
 // Version: RFC 6386 (November 2011), ported to C#.
 // Licence: IETF Trust Legal Provisions; the RFC's reference code is under Google's BSD licence (THIRD-PARTY-NOTICES.md).
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
