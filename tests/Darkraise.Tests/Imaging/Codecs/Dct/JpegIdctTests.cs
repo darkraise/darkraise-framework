@@ -125,6 +125,114 @@ public sealed class JpegIdctTests
         Assert.Equal(Golden12, hash12);
     }
 
+    private static readonly Dictionary<string, string> ReducedGoldens = new()
+    {
+        ["4x4-8"] = "",
+        ["2x2-8"] = "",
+        ["1x1-8"] = "",
+        ["4x4-12"] = "",
+        ["2x2-12"] = "",
+        ["1x1-12"] = "",
+    };
+
+    [Theory]
+    [InlineData(4, 8)]
+    [InlineData(2, 8)]
+    [InlineData(1, 8)]
+    [InlineData(4, 12)]
+    [InlineData(2, 12)]
+    [InlineData(1, 12)]
+    public void Reduced_idcts_match_jidctred_in_doubles(int size, int bits)
+    {
+        int levels = 1 << bits;
+        int scale = bits == 8 ? 1 : 16;
+        var random = new Random(11);
+        var coefficients = new short[64];
+        var multipliers = new int[64];
+        var dequantized = new double[64];
+        int accepted = 0;
+        while (accepted < 20_000)
+        {
+            for (int i = 0; i < 64; i++)
+            {
+                int u = i % 8,
+                    v = i / 8;
+                int q = random.Next(1, 5);
+                int limit = (i == 0 ? 1000 : 300 / (1 + u + v)) * scale / q;
+                int c = random.Next(3) == 0 ? 0 : random.Next(-limit, limit + 1);
+                coefficients[i] = (short)c;
+                multipliers[i] = q;
+                dequantized[i] = c * q;
+            }
+            double[] reference = DctReference.Reduced(size, dequantized);
+            if (reference.Any(s => Math.Round(s) + (levels / 2) < 0 || Math.Round(s) + (levels / 2) > levels - 1))
+                continue;
+            accepted++;
+
+            int[] actual = Reduced(size, bits, coefficients, multipliers, size);
+            for (int i = 0; i < size * size; i++)
+            {
+                double expected = Math.Round(reference[i]) + (levels / 2);
+                Assert.True(
+                    Math.Abs(actual[i] - expected) <= 1,
+                    $"sample {i}: {actual[i]} against {expected} (block {string.Join(',', coefficients)})"
+                );
+            }
+        }
+
+        var all = new List<byte>();
+        int k = 0;
+        foreach ((short[] goldenCoefficients, int[] goldenMultipliers) in GoldenBlocks())
+        {
+            if (k++ % 2 != 0)
+                continue;
+            foreach (int sample in Reduced(size, bits, goldenCoefficients, goldenMultipliers, size + 3))
+            {
+                all.Add((byte)sample);
+                if (bits == 12)
+                    all.Add((byte)(sample >> 8));
+            }
+        }
+        string name = $"{size}x{size}-{bits}";
+        string hash = Convert.ToHexString(SHA256.HashData(all.ToArray())).ToLowerInvariant();
+        if (ReducedGoldens[name].Length == 0)
+            Assert.Fail($"capture {name} {hash}");
+        Assert.Equal(ReducedGoldens[name], hash);
+    }
+
+    // The size x size samples, row-major, written through the kernel at the given stride.
+    private static int[] Reduced(int size, int bits, short[] coefficients, int[] multipliers, int stride)
+    {
+        int length = ((size - 1) * stride) + size;
+        var samples = new int[size * size];
+        if (bits == 8)
+        {
+            short[] multipliers8 = [.. multipliers.Select(m => (short)m)];
+            var output = new byte[length];
+            if (size == 4)
+                JpegIdct.Islow4x4(coefficients, multipliers8, output, stride);
+            else if (size == 2)
+                JpegIdct.Islow2x2(coefficients, multipliers8, output, stride);
+            else
+                JpegIdct.Islow1x1(coefficients, multipliers8, output, stride);
+            for (int i = 0; i < samples.Length; i++)
+                samples[i] = output[((i / size) * stride) + (i % size)];
+        }
+        else
+        {
+            var output = new short[length];
+            if (size == 4)
+                JpegIdct.Islow4x4Bits12(coefficients, multipliers, output, stride);
+            else if (size == 2)
+                JpegIdct.Islow2x2Bits12(coefficients, multipliers, output, stride);
+            else
+                JpegIdct.Islow1x1Bits12(coefficients, multipliers, output, stride);
+            for (int i = 0; i < samples.Length; i++)
+                samples[i] = output[((i / size) * stride) + (i % size)];
+        }
+        return samples;
+    }
+
     // 32 blocks, four of each kind: DC only; every coefficient +-1023 at small multipliers; +-2047 likewise; products
     // that overflow 16 bits; DC far enough out to wrap the RANGE_MASK table; sparse random; one AC coefficient;
     // +-32767 at multiplier 255, where every 32-bit intermediate wraps.

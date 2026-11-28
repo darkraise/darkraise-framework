@@ -35,6 +35,46 @@ internal static class DctReference
         return output;
     }
 
+    // jidctred.c's jpeg_idct_4x4, _2x2 and _1x1 with the FIX constants at their real values and no rounding: the n x n
+    // samples before the level shift, row-major. PASS1_BITS cancels out, so one formula serves both bit depths.
+    public static double[] Reduced(int n, ReadOnlySpan<double> d)
+    {
+        if (n == 1)
+            return [d[0] / 8];
+        var workspace = new double[n * 8];
+        for (int c = 0; c < 8; c++)
+        {
+            double[] column = Reduced1D(n, [.. Enumerable.Range(0, 8).Select(r => d[(r * 8) + c])]);
+            for (int r = 0; r < n; r++)
+                workspace[(r * 8) + c] = column[r];
+        }
+        var output = new double[n * n];
+        for (int r = 0; r < n; r++)
+        {
+            double[] row = Reduced1D(n, workspace.AsSpan(r * 8, 8).ToArray());
+            for (int c = 0; c < n; c++)
+                output[(r * n) + c] = row[c] / 8;
+        }
+        return output;
+    }
+
+    private static double[] Reduced1D(int n, double[] x)
+    {
+        if (n == 4)
+        {
+            double even0 = x[0] * 2;
+            double even2 = (x[2] * 1.847759065) - (x[6] * 0.765366865);
+            double odd0 = (x[7] * -0.211164243) + (x[5] * 1.451774981) + (x[3] * -2.172734803) + (x[1] * 1.061594337);
+            double odd2 = (x[7] * -0.509795579) + (x[5] * -0.601344887) + (x[3] * 0.899976223) + (x[1] * 2.562915447);
+            double tmp10 = even0 + even2,
+                tmp12 = even0 - even2;
+            return [(tmp10 + odd2) / 2, (tmp12 + odd0) / 2, (tmp12 - odd0) / 2, (tmp10 - odd2) / 2];
+        }
+        double t10 = x[0] * 4;
+        double t0 = (x[7] * -0.720959822) + (x[5] * 0.850430095) + (x[3] * -1.272758580) + (x[1] * 3.624509785);
+        return [(t10 + t0) / 4, (t10 - t0) / 4];
+    }
+
     // The 8-bit islow with every JLONG as long; returns the 64 range-limited samples, row-major.
     public static int[] Islow8x8Wide(ReadOnlySpan<short> coefficients, ReadOnlySpan<short> multipliers)
     {
