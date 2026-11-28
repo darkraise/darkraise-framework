@@ -15,10 +15,25 @@ namespace Darkraise.Imaging.Pixels;
 // an edge-replicated row, which equals the copy; libjpeg-turbo switches rows of 1 or 2 samples to box upsampling, and
 // here a one-sample row is that filter too. A downsampler's input shorter than its output needs is extended by its
 // last sample, as expand_right_edge does.
-internal static class JpegResample
+internal static partial class JpegResample
 {
-    public static void UpsampleH2V1Fancy(ReadOnlySpan<byte> input, int inputWidth, Span<byte> output) =>
-        UpsampleH2V1FancyScalar(input, inputWidth, output);
+    private static readonly SimdWidth Width = SimdSupport.Detected;
+
+    public static void UpsampleH2V1Fancy(ReadOnlySpan<byte> input, int inputWidth, Span<byte> output)
+    {
+        switch (Width)
+        {
+            case SimdWidth.V256:
+                UpsampleH2V1FancyV256(input, inputWidth, output);
+                break;
+            case SimdWidth.V128:
+                UpsampleH2V1FancyV128(input, inputWidth, output);
+                break;
+            default:
+                UpsampleH2V1FancyScalar(input, inputWidth, output);
+                break;
+        }
+    }
 
     public static void UpsampleH2V1FancyScalar(ReadOnlySpan<byte> input, int inputWidth, Span<byte> output) =>
         H2V1Fancy(input, inputWidth, output);
@@ -50,12 +65,21 @@ internal static class JpegResample
         H1V2Fancy(nearer, further, width, lowerRow, output);
     }
 
-    public static void UpsampleH2V2Fancy(
-        ReadOnlySpan<byte> nearer,
-        ReadOnlySpan<byte> further,
-        int inputWidth,
-        Span<byte> output
-    ) => UpsampleH2V2FancyScalar(nearer, further, inputWidth, output);
+    public static void UpsampleH2V2Fancy(ReadOnlySpan<byte> nearer, ReadOnlySpan<byte> further, int inputWidth, Span<byte> output)
+    {
+        switch (Width)
+        {
+            case SimdWidth.V256:
+                UpsampleH2V2FancyV256(nearer, further, inputWidth, output);
+                break;
+            case SimdWidth.V128:
+                UpsampleH2V2FancyV128(nearer, further, inputWidth, output);
+                break;
+            default:
+                UpsampleH2V2FancyScalar(nearer, further, inputWidth, output);
+                break;
+        }
+    }
 
     public static void UpsampleH2V2FancyScalar(
         ReadOnlySpan<byte> nearer,
@@ -91,8 +115,21 @@ internal static class JpegResample
         Box(input, inputWidth, horizontalFactor, output);
     }
 
-    public static void DownsampleH2V1(ReadOnlySpan<byte> input, int outputWidth, Span<byte> output) =>
-        DownsampleH2V1Scalar(input, outputWidth, output);
+    public static void DownsampleH2V1(ReadOnlySpan<byte> input, int outputWidth, Span<byte> output)
+    {
+        switch (Width)
+        {
+            case SimdWidth.V256:
+                DownsampleH2V1V256(input, outputWidth, output);
+                break;
+            case SimdWidth.V128:
+                DownsampleH2V1V128(input, outputWidth, output);
+                break;
+            default:
+                DownsampleH2V1Scalar(input, outputWidth, output);
+                break;
+        }
+    }
 
     public static void DownsampleH2V1Scalar(ReadOnlySpan<byte> input, int outputWidth, Span<byte> output) =>
         H2V1Down(input, outputWidth, output);
@@ -103,8 +140,21 @@ internal static class JpegResample
         H2V1Down(input, outputWidth, output);
     }
 
-    public static void DownsampleH2V2(ReadOnlySpan<byte> row0, ReadOnlySpan<byte> row1, int outputWidth, Span<byte> output) =>
-        DownsampleH2V2Scalar(row0, row1, outputWidth, output);
+    public static void DownsampleH2V2(ReadOnlySpan<byte> row0, ReadOnlySpan<byte> row1, int outputWidth, Span<byte> output)
+    {
+        switch (Width)
+        {
+            case SimdWidth.V256:
+                DownsampleH2V2V256(row0, row1, outputWidth, output);
+                break;
+            case SimdWidth.V128:
+                DownsampleH2V2V128(row0, row1, outputWidth, output);
+                break;
+            default:
+                DownsampleH2V2Scalar(row0, row1, outputWidth, output);
+                break;
+        }
+    }
 
     public static void DownsampleH2V2Scalar(
         ReadOnlySpan<byte> row0,
@@ -212,25 +262,26 @@ internal static class JpegResample
             output.Slice(i * factor, factor).Fill(input[i]);
     }
 
-    private static void H2V1Down<T>(ReadOnlySpan<T> input, int outputWidth, Span<T> output)
+    // Outputs from the column from on; the rounding bias alternates by output column.
+    private static void H2V1Down<T>(ReadOnlySpan<T> input, int outputWidth, Span<T> output, int from = 0)
         where T : unmanaged, IBinaryInteger<T>
     {
         CheckDown(input.Length, outputWidth, output.Length);
-        int bias = 0;
-        for (int k = 0; k < outputWidth; k++)
+        int bias = from & 1;
+        for (int k = from; k < outputWidth; k++)
         {
             output[k] = T.CreateTruncating((Edge(input, 2 * k) + Edge(input, (2 * k) + 1) + bias) >> 1);
             bias ^= 1;
         }
     }
 
-    private static void H2V2Down<T>(ReadOnlySpan<T> row0, ReadOnlySpan<T> row1, int outputWidth, Span<T> output)
+    private static void H2V2Down<T>(ReadOnlySpan<T> row0, ReadOnlySpan<T> row1, int outputWidth, Span<T> output, int from = 0)
         where T : unmanaged, IBinaryInteger<T>
     {
         CheckDown(row0.Length, outputWidth, output.Length);
         CheckDown(row1.Length, outputWidth, output.Length);
-        int bias = 1;
-        for (int k = 0; k < outputWidth; k++)
+        int bias = 1 + (from & 1);
+        for (int k = from; k < outputWidth; k++)
         {
             int sum = Edge(row0, 2 * k) + Edge(row0, (2 * k) + 1) + Edge(row1, 2 * k) + Edge(row1, (2 * k) + 1);
             output[k] = T.CreateTruncating((sum + bias) >> 2);
