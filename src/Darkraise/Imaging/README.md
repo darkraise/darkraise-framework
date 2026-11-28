@@ -76,9 +76,9 @@ A decode can also stream rows into an `IPixelSink` (`registry.Decode`), or decod
 
 ## Performance floor
 
-Several kernels have 256-bit and scalar paths only. darkfoto publishes with
-`<IlcInstructionSet>x86-64-v3</IlcInstructionSet>`; an AOT consumer without that floor gets the
-scalar paths, which are correct but slower.
+Several of the engine's row kernels (`KernelRunner`, those without `HasV128`) have 256-bit and scalar paths only.
+darkfoto publishes with `<IlcInstructionSet>x86-64-v3</IlcInstructionSet>`; an AOT consumer without that floor gets
+those kernels' scalar paths, which are correct but slower.
 
 The codec primitives (bit coding, DCTs, colour and pixel conversion) have scalar, 128-bit and 256-bit paths
 (2026-11-28). A NativeAOT consumer on x64 sets `<IlcInstructionSet>x86-64-v3</IlcInstructionSet>` to reach the 256-bit

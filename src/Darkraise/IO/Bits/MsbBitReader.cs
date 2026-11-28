@@ -5,7 +5,8 @@ using Darkraise.Imaging;
 namespace Darkraise.IO.Bits;
 
 // Bits come out most significant first. Past the end of the data (or, in Jpeg mode, at a marker) the reader supplies
-// zero bits and counts the ones consumed in OverrunBits; it never throws for exhausted input.
+// zero bits and counts the ones consumed in OverrunBits; it never throws for exhausted input, except that ReadUe and
+// ReadSe, reading 32 zero bits there, throw for a prefix over 31 zeros as for any such prefix.
 internal ref struct MsbBitReader(ReadOnlySpan<byte> data, ByteStuffing stuffing = ByteStuffing.None)
 {
     private const int LoadedOffsetCount = 16;
