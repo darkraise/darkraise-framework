@@ -307,9 +307,9 @@ declare gigabytes of tables that each pass their own per-structure cap.
   type in `Darkraise.IO` (the module's rule is that `Darkraise.IO` never references `Darkraise.Imaging.Codecs`).
   It reports each request in bytes to one internal hook of type `Action<long>` (8N bytes for a widening read does not
   fit an `int`). `CodecBuffers.Rent` and `Allocate` report to the same hook, and `CodecBuffers.AcquiredForTests`
-  becomes an `Action<long>?` property that forwards to it, so the fuzz oracle's request budgets and today's tests see
-  every request; the test files that set it (nine today, `FuzzOracle` among them) change only where they bind an
-  `int`-typed method or collection, such as `CodecArchitectureAcceptanceTests`' two `List<int>` collectors.
+  keeps its `Action<int>?` type and forwards to it: setting it sets the hook to a wrapper that passes each request
+  clamped to `int.MaxValue` (still over every budget), so the fuzz oracle's request budgets and today's tests see
+  every request unchanged (R8).
 - A feature the reader recognises but does not support is an `UnsupportedFormatException`.
 - Every message names the structure (tag, chunk FourCC or box type), its offset and the declared size against the
   available or allowed one, as DCP's do today; §3.10 fixes the wording of the value-range message.
