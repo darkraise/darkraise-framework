@@ -100,8 +100,10 @@ public sealed class FuzzHarnessAcceptanceTests
                 Assert.Equal("png-decode.dict", item.GetProperty("dictionary").GetString());
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 Assert.Contains("src/Darkraise/Imaging/Codecs/Png", sources);
-                Assert.Contains("src/Darkraise/Imaging/Pixels", sources);
-                Assert.Contains("src/Darkraise/IO", sources);
+                Assert.Contains("src/Darkraise/Imaging/Pixels/PixelConverter.cs", sources);
+                Assert.Contains("src/Darkraise/IO/ByteSource.cs", sources);
+                Assert.DoesNotContain("src/Darkraise/Imaging/Pixels", sources);
+                Assert.DoesNotContain("src/Darkraise/IO", sources);
             }
             else
             {
