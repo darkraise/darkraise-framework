@@ -29,6 +29,8 @@ internal sealed class LzwDecoder
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(options.MinimumCodeSize, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(options.MinimumCodeSize, 8);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.EarlyChange);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(options.EarlyChange, 1);
         _options = options;
         _clear = 1 << options.MinimumCodeSize;
         _end = _clear + 1;
