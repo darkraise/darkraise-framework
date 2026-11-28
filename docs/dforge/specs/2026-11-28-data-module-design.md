@@ -1,7 +1,7 @@
 # Data module — programme spec
 
 **Written 2026-11-28** from a discovery conversation with the owner (questions and answers in §11).
-darkraise-framework at `bdd6206d`.
+darkraise-framework at `bdd6206d`. **Approved by the owner 2026-11-29.**
 
 **Execution strategy:** parallel tracks beside the portable media programme — one framework worktree and branch per
 epic, built and tested only on the ghr runner pool through CI (§7). The programme is tracked by its own register
@@ -45,8 +45,8 @@ through reflection that NativeAOT supports.
 - **Behaviour:** one provider-independent behaviour suite passes against every supported server version of every
   provider in CI (R11).
 - **Speed:** on the benchmark rows of R8, NativeAOT build, steady-state time is at most 1.2x the reference stack
-  (EF Core 10 on the vendor's driver, JIT) and cold start (process start to first row) at most 0.5x. Both bars are
-  proposals for the owner to edit; a miss is ruled by the owner.
+  (EF Core 10 on the vendor's driver, JIT) and cold start (process start to first row) at most 0.5x. A miss is ruled by the
+  owner.
 - **Coverage of everyday use:** the EF Core porting guide (R28) lists every API in the base scope as supported, and
   the sample app uses only those.
 
@@ -369,7 +369,7 @@ piece.
 | The existing data projects | "No need to care about current existing Darkraise.DataProvider.* projects and module in this repo, you can redesign it from begining" |
 | Where it lives | "include in Darkraise framework as a core data module and built-in support for above providers (no need separate project)" |
 | Platforms | "can run in both windows, linux" |
-| SQLite without a native library | "Can we rewrite the sqlite driver?" — taken as a managed engine in core (stage D6); to be confirmed at approval |
+| SQLite without a native library | "Can we rewrite the sqlite driver?" — taken as a managed engine in core (stage D6); approved 2026-11-29 |
 | Drivers | "Yes, hand-written in core" |
 | Sequencing against the media programme | "run alongside, they are not conflict to each other" |
 | Database servers in CI | "yes, can host it" |
@@ -377,6 +377,6 @@ piece.
 | Standing constraints | "Ensure to keep the core framework not depend to any other lib or packages and fully NativeAOT, focus on the performance and crossplatform" |
 | Source generator | "why it needs soure generator? why we could not implement directly in core?" — then, on typed accessors built at startup through reflection with no generator in the base: "let go with that" (2026-11-29) |
 
-Assumed by the author and open for the owner to change at approval: PostgreSQL as the first provider; the order
-D3 to D7; the speed bars of §3; EF Core type
-names; the experimental marking until D8; job storage as the in-repo consumer (R32).
+Proposed by the author and approved by the owner on 2026-11-29 ("approve"): PostgreSQL as the first provider; the
+order D3 to D7; the speed bars of §3; EF Core type names; the experimental marking until D8; job storage as the
+in-repo consumer (R32).

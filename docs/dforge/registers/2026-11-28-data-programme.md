@@ -4,9 +4,9 @@
 **Covers:** docs/dforge/specs/2026-11-28-data-module-design.md
 
 | # | Item | Assigned | Acceptance | State | Note |
-| 1 | D0: Programme brief approved | D0: Programme brief approved | owner approves spec sections 1-3 | open | - |
-| 2 | D0: Requirement list approved | D0: Requirement list approved | owner approves spec section 6 | open | - |
-| 3 | D0: Non-goals approved | D0: Non-goals approved | owner approves spec sections 4-5 | open | - |
+| 1 | D0: Programme brief approved | D0: Programme brief approved | owner approves spec sections 1-3 | done | owner approved the programme spec, 2026-11-29 |
+| 2 | D0: Requirement list approved | D0: Requirement list approved | owner approves spec section 6 | done | owner approved the programme spec, 2026-11-29 |
+| 3 | D0: Non-goals approved | D0: Non-goals approved | owner approves spec sections 4-5 | done | owner approved the programme spec, 2026-11-29 |
 | 4 | D1: Architecture: module layout, driver contract, model and query pipeline | D1: Architecture: module layout, driver contract, model and query pipeline | R1, R2, R9 | open | - |
 | 5 | D1: NativeAOT feasibility spike | D1: NativeAOT feasibility spike | R10 | open | - |
 | 6 | D1: CI database services and the provider behaviour suite | D1: CI database services and the provider behaviour suite | R11 | open | - |
