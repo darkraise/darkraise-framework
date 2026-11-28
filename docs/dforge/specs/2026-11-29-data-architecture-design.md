@@ -33,39 +33,44 @@ Every clarifying question and approach choice, with the owner's answer (2026-11-
    drivers. Answer: **"Public native driver API"** — the driver contract is public and documented (connection,
    command, typed row reader, batch), so an application can use a driver without the ORM.
 
-Proposed by the author, asked at the spec review:
+Proposed by the author and answered by the owner at the spec review (2026-11-29):
 
 7. **Auto-property sets** (§3.5): a set is declared with a getter that calls `Set<T>()`
    (`public DbSet<Customer> Customers => Set<Customer>();`). A set declared `{ get; set; }` that nothing assigned
    fails when the model of its context type is built, at the first use of the first context (§3.14), with
    `InvalidOperationException` naming the property and both fixes: that getter, or assigning the property from
    `Set<T>()` in the context's constructor. The spike showed no way to create such a set under NativeAOT without a
-   generator. The alternative, which the first draft
-   proposed, also accepts an auto-property whose entity type `OnModelCreating` names with `Entity<T>()`. The critic
-   showed what that costs: a typed setter per property, built through a generic virtual call the spike never ran;
-   an assignment per set on every context construction; and `OnModelCreating` running inside the base constructor
-   of the first context, before the derived constructor's body. It can be added later without breaking an
-   application, so it is not built ahead.
+   generator. The alternative, which the first draft proposed, also accepts an auto-property whose entity type
+   `OnModelCreating` names with `Entity<T>()`. The critic showed what that costs: a typed setter per property,
+   built through a generic virtual call the spike never ran; an assignment per set on every context construction;
+   and `OnModelCreating` running inside the base constructor of the first context, before the derived
+   constructor's body. It can be added later without breaking an application, so it is not built ahead. Answer:
+   **"Getter sets only (Recommended)"**.
 8. **Root exception name** (§3.8): `DatabaseException`, not R4's `DataException`, which is also
-   `System.Data.DataException`.
-9. **Branch base** (§3.12): the owner merges `docs/data-programme` into `master` before the plan starts, and
-   `feat/data-architecture` is cut from that `master`. The branch is unmerged today, and the standing rule forbids
-   cutting new work off a stale `master`.
-
+   `System.Data.DataException`. Answer: **"DatabaseException (Recommended)"**.
+9. **Branch base** (§3.12): `docs/data-programme` is merged into `master` before the plan's branch is cut, and
+   `feat/data-architecture` is cut from that `master`; the standing rule forbids cutting new work off a stale
+   `master`. Asked who merges. Answer: **"Claude fast-forwards master (Recommended)"** — locally in the primary
+   checkout, with no push.
 10. **How tasks are verified** (§3.12): programme constraint 5 says every build and test is a CI push. On 2026-11-29
     the owner changed that for the media programme (builds and filtered tests on the dev host under a memory cap,
-    one CI push at the end of an epic). Proposed: the data programme follows the same rule.
+    one CI push at the end of an epic). Answer: **"Follow the media rule (Recommended)"** — the data programme
+    follows the same rule, and constraint 5 is amended.
 11. **Nullable enums** (§3.4): a nullable enum property must be named with `Property(e => e.Status)`; otherwise the
     context fails at startup naming the entity, the property and that fix. R17 and R2 forbid the boxed path the
     spike left open (programme spec §12, Decisions), and the runtime offers no typed path without a call that names
     the property type. The alternative is the boxed binder, about 200 ns a row slower, with R17 and R2 amended to
-    allow it.
+    allow it. Answer: **"Fail at startup (Recommended)"**.
 12. **When an untranslatable query fails** (§3.6): at execution, before any I/O, as in EF Core, and not "when the
     query is built" as R24 says. Translating in `IQueryProvider.CreateQuery` would translate every composition step
     on every execution and bypass the SQL cache (R25). R24 is amended to "when the query is executed, before any
-    I/O".
+    I/O". Answer: **"At execution (Recommended)"**.
+13. **How the plan is executed.** `CLAUDE.md` says plans are executed subagent-driven through `/next-phase`, which
+    is no longer installed; dforge 5.2 executes every plan inline. Answer: **"Inline, as dforge 5.2
+    (Recommended)"**.
+14. **Approval.** Answer: **"Approve and run unattended"**.
 
-Early CI: asked at the spec review (decision 10).
+Early CI: none
 
 Finish and worktree follow the repository's standing rules (`CLAUDE.md`: keep the branch at the end of a plan; one
 worktree per epic) and were not asked.
@@ -427,23 +432,24 @@ test helper by the time the plan runs, the scanner extends that helper instead o
 ### 3.12 Delivery and testing
 
 One plan on `feat/data-architecture` in the worktree `../darkraise-framework-data-architecture`, cut from `master`
-once `docs/data-programme` is merged there (decision 9). It adds:
+once `docs/data-programme` is fast-forwarded into it (decision 9). It adds:
 
 - `src/Darkraise/Data/README.md`: the module's status, the layer table, the rules of §3.5 and §3.10, the empty
   suppression table, and a pointer to this spec;
 - `tests/Darkraise.Tests/Data/Guards`: the scanner, its fixtures and the tests;
 - the Data entries of `CLAUDE.md` (project architecture and namespace conventions).
 
-How each task is verified follows decision 10: either a filtered `tools/test.sh --project core` run on the dev host
-under the memory cap with one CI push of the branch at the end, or a CI push per task. Either way the branch's last
-commit passes the portable suite on the pool (Linux). The tests read metadata only and behave the same on every
-platform, so this epic needs no Windows or macOS run.
+Each task is verified by a filtered `tools/test.sh --project core` run on the dev host under the memory cap
+(`systemd-run --scope -p MemoryMax=6G -p CPUQuota=800%`, an explicit timeout, the build server shut down
+afterwards), and the branch is pushed for CI once, at the end of the epic (decision 10). The branch's last commit
+passes the portable suite on the pool (Linux). The tests read metadata only and behave the same on every platform,
+so this epic needs no Windows or macOS run.
 
 Approving this spec changes four lines of the programme spec, made in the same change as the approval: R4's
 `DataException` becomes `DatabaseException` (decision 8); R24's timing becomes "when the query is executed, before
 any I/O" (decision 12); §7's "one internal contract" becomes a public one (decision 6); and R2's suppressions are
 listed "in the table of `src/Darkraise/Data/README.md`" instead of in the architecture spec (§3.5). Constraint 5
-follows the owner's answer to decision 10.
+is amended to the rule above (decision 10).
 
 ### 3.13 What is ported from where
 
@@ -583,7 +589,7 @@ Architecture critic, 2026-11-29 (`.dforge/critic-2026-11-29-data-architecture-de
 - Medium, fixed: a dialect without array parameters adds the element count to the shape key (§3.6).
 - Nit, fixed: `DbUpdateException` is declared in `Darkraise.Data` with the server error as its inner exception
   (§3.8).
-- Nit, open until the review: §3.12's "either … or" waits for decision 10.
+- Nit, fixed: §3.12 carries one verification rule, from the owner's answer to decision 10.
 - Nit, fixed: R24's "when the query is built" is reconciled with a throw at execution (§3.6).
 - Nit, fixed: an isolation level the server lacks throws `NotSupportedException` (§3.2).
 - Nit, fixed: `CreateCommand` takes the server's own placeholder syntax (§3.2).
@@ -644,5 +650,5 @@ undecided, nothing open.
   throws, and "at startup" means the model build (§3.14); a re-entrant build and one runtime type with two
   `TContext`s go to epic 11 (§3.15).
 
-Not ruled by Fable: the header's "inline execution" against `CLAUDE.md`'s "plans are executed subagent-driven"
-(asked at the spec review).
+Not ruled by Fable: the header's "inline execution" against `CLAUDE.md`'s "plans are executed subagent-driven". The
+owner answered it at the spec review (decision 13).
