@@ -2496,6 +2496,8 @@ public partial class Window : ContainerControl
         Resized?.Invoke(width, height);
     }
 
+    internal bool IsDisabledDimmed => _disabledDimmed;
+
     internal void SetDisabledDimForTest(bool dimmed) => _disabledDimmed = dimmed;
 
     /// <summary>Test seam — overrides <see cref="IsMinimized"/> without a real HWND, so the

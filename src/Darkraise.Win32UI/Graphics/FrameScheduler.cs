@@ -74,12 +74,38 @@ internal sealed class FrameScheduler
 
     /// <summary>
     /// Advances every registered animation by <paramref name="deltaMs"/>, drops the ones that finished, and
-    /// invalidates the window once if any is still running.
+    /// invalidates each control whose tick changed what it paints. While the window is dimmed under a modal,
+    /// the ticks run but repaint nothing: re-enabling repaints the whole window.
     /// </summary>
     internal void Step(float deltaMs)
     {
-        bool ticked = false;
+        bool frozen = _owner.IsDisabledDimmed;
+        bool wasSuppressed = _owner.InvalidationSuppressed;
+        if (frozen)
+            _owner.InvalidationSuppressed = true;
+        try
+        {
+            StepAll(deltaMs);
+        }
+        finally
+        {
+            _owner.InvalidationSuppressed = wasSuppressed;
+        }
 
+        if (!frozen)
+        {
+            foreach (var control in _changedThisStep)
+                control.Invalidate();
+        }
+        _changedThisStep.Clear();
+
+        StopIfIdle();
+    }
+
+    private readonly HashSet<Control> _changedThisStep = [];
+
+    private void StepAll(float deltaMs)
+    {
         // Transition-based controls (finite animations)
         var snapshot = _transitionControls.ToArray();
         foreach (var control in snapshot)
@@ -91,7 +117,7 @@ internal sealed class FrameScheduler
             }
 
             control.BoxTransition.Tick(deltaMs);
-            ticked = true;
+            _changedThisStep.Add(control);
 
             if (!control.BoxTransition.IsAnimating)
                 _transitionControls.Remove(control);
@@ -109,17 +135,12 @@ internal sealed class FrameScheduler
             if (control is IFrameTickable tickable)
             {
                 tickable.OnFrameTick(deltaMs);
+                // A control whose tick settles it unregisters itself in that same tick, after moving or
+                // repainting its content to the final state; it is still invalidated for that one frame.
                 if (tickable is not IQuietFrameTickable { LastTickChangedVisuals: false })
-                    ticked = true;
+                    _changedThisStep.Add(control);
             }
         }
-
-        // A control whose tick settles it unregisters itself in that same tick, after moving or repainting its
-        // content to the final state; testing the registrations afterwards would skip the one frame that shows it.
-        if (ticked)
-            _owner.InvalidateVisual();
-
-        StopIfIdle();
     }
 
     private void EnsureTimer()
