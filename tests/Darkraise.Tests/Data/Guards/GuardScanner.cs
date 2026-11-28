@@ -37,11 +37,8 @@ internal static class GuardScanner
         foreach (Type type in assembly.GetTypes())
         {
             Type outermost = Outermost(type);
-            if (!InRoot(outermost.Namespace, rules.Root))
-                continue;
-            string owner = outermost.FullName!;
-            ScanBodies(type, owner, rules, found);
-            ScanSuppressions(type, owner, rules, found);
+            if (InRoot(outermost.Namespace, rules.Root))
+                new TypeScan(type, outermost.FullName!, rules, found).Run();
         }
 
         return
@@ -55,7 +52,7 @@ internal static class GuardScanner
         ];
     }
 
-    private static Type Outermost(Type type)
+    internal static Type Outermost(Type type)
     {
         while (type.DeclaringType is { } declaring)
             type = declaring;
@@ -66,28 +63,6 @@ internal static class GuardScanner
         @namespace is not null
         && @namespace.StartsWith(root, StringComparison.Ordinal)
         && (@namespace.Length == root.Length || @namespace[root.Length] == '.');
-
-    private static void ScanBodies(Type type, string owner, GuardRules rules, HashSet<GuardViolation> found)
-    {
-        IEnumerable<MethodBase> methods = [.. type.GetMethods(Declared), .. type.GetConstructors(Declared)];
-        foreach (MethodBase method in methods)
-        {
-            foreach (MemberInfo member in IlTypeReferences.Members(method))
-            {
-                foreach (Type emit in EmitTypes(member is Type named ? named : member.DeclaringType))
-                    found.Add(new GuardViolation("G1", owner, method.Name, "body", emit.FullName!));
-                if (member is MethodBase called && ForbiddenCall(called, owner, rules) is var (rule, target))
-                    found.Add(new GuardViolation(rule, owner, method.Name, "body", target));
-            }
-        }
-    }
-
-    private static IEnumerable<Type> EmitTypes(Type? type)
-    {
-        var named = new HashSet<Type>();
-        IlTypeReferences.Add(type, named);
-        return named.Where(candidate => candidate.Namespace == EmitNamespace);
-    }
 
     private static (string Rule, string Target)? ForbiddenCall(MethodBase called, string owner, GuardRules rules)
     {
@@ -117,31 +92,162 @@ internal static class GuardScanner
     private static bool FirstParameterIs(MethodBase method, Type type) =>
         method.GetParameters() is [var first, ..] && first.ParameterType == type;
 
-    private static void ScanSuppressions(Type type, string owner, GuardRules rules, HashSet<GuardViolation> found)
+    // Every position of one type in which it can name another type, each reported with the member that holds it.
+    private sealed class TypeScan(Type type, string owner, GuardRules rules, HashSet<GuardViolation> found)
     {
-        AddSuppressions(type.GetCustomAttributesData(), owner, string.Empty, rules, found);
-        foreach (MemberInfo member in type.GetMembers(Declared))
+        public void Run()
         {
-            if (member is MethodBase or FieldInfo or PropertyInfo or EventInfo)
-                AddSuppressions(member.GetCustomAttributesData(), owner, member.Name, rules, found);
-        }
-    }
+            Reference(type.BaseType, string.Empty, "base");
+            foreach (Type contract in type.GetInterfaces())
+                Reference(contract, string.Empty, "interface");
+            Constraints(type.IsGenericTypeDefinition, type.GetGenericArguments(), string.Empty);
+            Attributes(type.GetCustomAttributesData(), string.Empty, suppressible: true);
 
-    private static void AddSuppressions(
-        IEnumerable<CustomAttributeData> attributes,
-        string owner,
-        string member,
-        GuardRules rules,
-        HashSet<GuardViolation> found
-    )
-    {
-        string key = member.Length == 0 ? owner : $"{owner}.{member}";
-        foreach (CustomAttributeData attribute in attributes)
+            foreach (FieldInfo field in type.GetFields(Declared))
+            {
+                Reference(field.FieldType, field.Name, "field");
+                Attributes(field.GetCustomAttributesData(), field.Name, suppressible: true);
+            }
+            foreach (PropertyInfo property in type.GetProperties(Declared))
+            {
+                Reference(property.PropertyType, property.Name, "property");
+                Attributes(property.GetCustomAttributesData(), property.Name, suppressible: true);
+            }
+            foreach (EventInfo declared in type.GetEvents(Declared))
+            {
+                Reference(declared.EventHandlerType, declared.Name, "event");
+                Attributes(declared.GetCustomAttributesData(), declared.Name, suppressible: true);
+            }
+
+            IEnumerable<MethodBase> methods = [.. type.GetMethods(Declared), .. type.GetConstructors(Declared)];
+            foreach (MethodBase method in methods)
+            {
+                Signature(method);
+                Body(method);
+            }
+        }
+
+        private void Signature(MethodBase method)
         {
-            if (attribute.AttributeType.FullName != SuppressAttribute || rules.SuppressAllowed.ContainsKey(key))
-                continue;
+            if (method is MethodInfo info)
+                Reference(info.ReturnType, method.Name, "signature");
+            foreach (ParameterInfo parameter in method.GetParameters())
+            {
+                Reference(parameter.ParameterType, method.Name, "signature");
+                Attributes(parameter.GetCustomAttributesData(), method.Name, suppressible: false);
+            }
+            Constraints(
+                method.IsGenericMethodDefinition,
+                method.IsGenericMethod ? method.GetGenericArguments() : [],
+                method.Name
+            );
+            Attributes(method.GetCustomAttributesData(), method.Name, suppressible: true);
+        }
+
+        private void Body(MethodBase method)
+        {
+            if (method.GetMethodBody() is not { } body)
+                return;
+            foreach (LocalVariableInfo local in body.LocalVariables)
+                Reference(local.LocalType, method.Name, "local");
+            foreach (ExceptionHandlingClause clause in body.ExceptionHandlingClauses)
+            {
+                if (clause.Flags == ExceptionHandlingClauseOptions.Clause)
+                    Reference(clause.CatchType, method.Name, "catch");
+            }
+
+            foreach (MemberInfo member in IlTypeReferences.Members(method))
+            {
+                foreach (Type? named in Named(member))
+                    Reference(named, method.Name, "body");
+                if (member is MethodBase called && ForbiddenCall(called, owner, rules) is var (rule, target))
+                    found.Add(new GuardViolation(rule, owner, method.Name, "body", target));
+            }
+        }
+
+        // A member reference names the member's declaring type and the types of its signature.
+        private static IEnumerable<Type?> Named(MemberInfo member)
+        {
+            switch (member)
+            {
+                case Type named:
+                    return [named];
+                case FieldInfo field:
+                    return [field.DeclaringType, field.FieldType];
+                case MethodBase method:
+                    Type? returned = method is MethodInfo info ? info.ReturnType : null;
+                    IEnumerable<Type> parameters = method.GetParameters().Select(parameter => parameter.ParameterType);
+                    Type[] arguments = method.IsGenericMethod ? method.GetGenericArguments() : [];
+                    return [method.DeclaringType, returned, .. parameters, .. arguments];
+                default:
+                    return [];
+            }
+        }
+
+        private void Constraints(bool isDefinition, Type[] parameters, string member)
+        {
+            if (!isDefinition)
+                return;
+            foreach (Type parameter in parameters)
+            {
+                foreach (Type constraint in parameter.GetGenericParameterConstraints())
+                    Reference(constraint, member, "constraint");
+            }
+        }
+
+        private void Attributes(IEnumerable<CustomAttributeData> attributes, string member, bool suppressible)
+        {
+            foreach (CustomAttributeData attribute in attributes)
+            {
+                Reference(attribute.AttributeType, member, "attribute");
+                foreach (CustomAttributeTypedArgument argument in attribute.ConstructorArguments)
+                    Argument(argument, member);
+                foreach (CustomAttributeNamedArgument argument in attribute.NamedArguments)
+                    Argument(argument.TypedValue, member);
+                if (suppressible && attribute.AttributeType.FullName == SuppressAttribute)
+                    Suppression(attribute, member);
+            }
+        }
+
+        private void Argument(CustomAttributeTypedArgument argument, string member)
+        {
+            switch (argument.Value)
+            {
+                case Type named:
+                    Reference(named, member, "attribute");
+                    break;
+                case string name when !LayerTable.AllowsName(rules, type, name):
+                    found.Add(new GuardViolation("G5", owner, member, "attribute", name));
+                    break;
+                case IEnumerable<CustomAttributeTypedArgument> elements:
+                    foreach (CustomAttributeTypedArgument element in elements)
+                        Argument(element, member);
+                    break;
+            }
+        }
+
+        private void Suppression(CustomAttributeData attribute, string member)
+        {
+            if (rules.SuppressAllowed.ContainsKey(member.Length == 0 ? owner : $"{owner}.{member}"))
+                return;
             string id = attribute.ConstructorArguments is [_, { Value: string checkId }, ..] ? checkId : string.Empty;
             found.Add(new GuardViolation("G4", owner, member, "attribute", id));
+        }
+
+        // The element-type and generic-argument unwrap is IlTypeReferences.Add's: a generic argument, array element or
+        // pointer target is reported at the position of the type that contains it.
+        private void Reference(Type? referenced, string member, string position)
+        {
+            var named = new HashSet<Type>();
+            IlTypeReferences.Add(referenced, named);
+            foreach (Type target in named)
+            {
+                string name = target.FullName ?? target.Name;
+                if (target.Namespace == EmitNamespace)
+                    found.Add(new GuardViolation("G1", owner, member, position, name));
+                if (!LayerTable.Allows(rules, type, target))
+                    found.Add(new GuardViolation("G5", owner, member, position, name));
+            }
         }
     }
 }
