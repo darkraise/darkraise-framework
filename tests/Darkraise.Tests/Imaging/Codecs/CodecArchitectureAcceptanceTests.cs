@@ -1690,30 +1690,20 @@ public sealed class CodecArchitectureAcceptanceTests
             { nameof(PixelFormat.Rgba8), nameof(PixelFormat.Cmyk8) },
         };
 
-    private static PixelFormat PairFormat(string name) =>
-        name switch
-        {
-            "Rgba8Premultiplied" => new PixelFormat(ColorModel.Rgb, SampleType.UInt8, AlphaMode.Premultiplied, ChannelOrder.Rgb),
-            "Bgra8Premultiplied" or "Bgra8PremultipliedCopy" => new PixelFormat(ColorModel.Rgb, SampleType.UInt8, AlphaMode.Premultiplied, ChannelOrder.Bgr),
-            _ => Named(name),
-        };
-
     [Theory]
     [MemberData(nameof(UnsupportedPairs))]
     public void a16_every_other_pair_throws_not_supported_naming_both_formats(string fromName, string toName)
     {
-        PixelFormat from = PairFormat(fromName);
-        PixelFormat to = PairFormat(toName);
+        PixelFormat from = Named(fromName);
+        PixelFormat to = Named(toName);
         var source = new byte[64];
         var destination = new byte[64];
 
         var thrown = Assert.Throws<NotSupportedException>(() => PixelConverter.ConvertRows(from, source, 32, to, destination, 32, 1, 1));
         Assert.Contains(from.ToString(), thrown.Message, StringComparison.Ordinal);
         Assert.Contains(to.ToString(), thrown.Message, StringComparison.Ordinal);
-        if (!fromName.Contains("Premultiplied", StringComparison.Ordinal))
-            Assert.Contains(fromName, thrown.Message, StringComparison.Ordinal);
-        if (!toName.Contains("Premultiplied", StringComparison.Ordinal))
-            Assert.Contains(toName, thrown.Message, StringComparison.Ordinal);
+        Assert.Contains(fromName, thrown.Message, StringComparison.Ordinal);
+        Assert.Contains(toName, thrown.Message, StringComparison.Ordinal);
     }
 
     // ---------------------------------------------------------------- A17

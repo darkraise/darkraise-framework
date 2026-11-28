@@ -46,7 +46,8 @@ public sealed class IsoBmffReaderTests
             at += box.Length;
         }
 
-        IsoBmffReader reader = Open(file);
+        IByteSource source = ByteSource.FromMemory(file);
+        IsoBmffReader reader = IsoBmffReader.Open(source, Limits);
         IReadOnlyList<IsoBox> top = reader.TopLevel();
         Assert.Equal(expected, Shapes(top));
         foreach (IsoBox box in top)
@@ -80,8 +81,7 @@ public sealed class IsoBmffReaderTests
         Assert.Equal("tkhd", tkhdBox.TypeName);
         Assert.Equal(Bytes(4), reader.ReadPayload(tkhdBox));
         Assert.Empty(reader.Children(top[0], skipPayloadBytes: 8));
-        Assert.Same(reader.Source, reader.Source);
-        Assert.NotNull(reader.Budget);
+        Assert.Same(source, reader.Source);
     }
 
     [Fact]
