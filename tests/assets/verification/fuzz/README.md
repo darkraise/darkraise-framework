@@ -55,8 +55,9 @@ the replay's stderr.
      outlives the code it measured.
    - `Budgets` are the four figures above, taken from the format's spec and measured by a peak-input test.
    - `Dictionary` is the store file name, or null.
-2. Read the selector byte. The input's first byte picks the decode mode (`selector % 3`: native, BGRA choice, or
-   top-left-quarter region). It also picks checksum repair (`(selector / 3) % 2`).
+2. Read the selector byte, if the target has one; a container target reads the whole input as the file. The
+   input's first byte picks the decode mode (`selector % 3`: native, BGRA choice, or top-left-quarter region). It
+   also picks checksum repair (`(selector / 3) % 2`).
 3. Repair checksums. For a format whose chunks carry checksums, write a repair like `PngCrcRepair`: recompute every
    checksum before decoding when the repair bit is set. Without it, almost every mutation is refused at the first
    checksum, and the fuzzer never reaches the code behind it. The repair must never throw and never read past the
@@ -81,7 +82,7 @@ gh workflow run ci.yml --ref <branch> -f fuzz=png-decode -f fuzz_minutes=60
 
 1. Link `-fsanitize=fuzzer`. A host without the libFuzzer runtime installed gets a rootless copy of
    `libclang-rt-<N>-dev`, and the job prints a warning naming the package.
-2. Fetch the PngSuite cases from LFS.
+2. Fetch the PngSuite cases from LFS, for `png-decode` only; no other target is seeded from them.
 3. Install SharpFuzz 2.3.0 and publish `darkraise-fuzz`.
 4. Run `run.py`, which builds the driver, instruments `Darkraise.dll`, fuzzes, classifies, writes the report and
    minimises the corpus.

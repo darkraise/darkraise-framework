@@ -20,6 +20,9 @@ public sealed class FuzzHarnessAcceptanceTests
     private static readonly string[] AllIds =
     [
         "png-decode",
+        "tiff-ifd",
+        "riff",
+        "isobmff",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",
@@ -83,8 +86,16 @@ public sealed class FuzzHarnessAcceptanceTests
             string id = item.GetProperty("id").GetString()!;
             string[] prefixes = [.. item.GetProperty("instrumentPrefixes").EnumerateArray().Select(e => e.GetString()!)];
             string[] sources = [.. item.GetProperty("sourcePaths").EnumerateArray().Select(e => e.GetString()!)];
-            Assert.Equal(new[] { "Darkraise.Imaging.Codecs", "Darkraise.Imaging.Pixels", "Darkraise.IO" }, prefixes);
             Assert.NotEmpty(sources);
+            // The container targets instrument only Darkraise.IO; ContainerTargetTests pins the rest of each.
+            if (id is "tiff-ifd" or "riff" or "isobmff")
+            {
+                Assert.Equal(new[] { "Darkraise.IO" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            Assert.Equal(new[] { "Darkraise.Imaging.Codecs", "Darkraise.Imaging.Pixels", "Darkraise.IO" }, prefixes);
 
             long[][] budgetObjects =
             [
@@ -100,8 +111,10 @@ public sealed class FuzzHarnessAcceptanceTests
                 Assert.Equal("png-decode.dict", item.GetProperty("dictionary").GetString());
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 Assert.Contains("src/Darkraise/Imaging/Codecs/Png", sources);
-                Assert.Contains("src/Darkraise/Imaging/Pixels", sources);
-                Assert.Contains("src/Darkraise/IO", sources);
+                Assert.Contains("src/Darkraise/Imaging/Pixels/PixelConverter.cs", sources);
+                Assert.Contains("src/Darkraise/IO/ByteSource.cs", sources);
+                Assert.DoesNotContain("src/Darkraise/Imaging/Pixels", sources);
+                Assert.DoesNotContain("src/Darkraise/IO", sources);
             }
             else
             {
@@ -821,17 +834,22 @@ public sealed class FuzzHarnessAcceptanceTests
     [Fact]
     public void a9_the_replay_theory_has_one_row_per_committed_input_and_runs_on_every_push()
     {
-        string store = VerificationAssets.Path("fuzz/png-decode");
-        int committed = new[] { "corpus", "repros" }.Sum(part =>
-            Directory.EnumerateFiles(Path.Combine(store, part)).Count(f => !Path.GetFileName(f).StartsWith('.'))
-        );
+        int committed = FuzzTargets
+            .All.Where(t => !t.SelfTest)
+            .Sum(t =>
+                new[] { "corpus", "repros" }.Sum(part =>
+                    Directory
+                        .EnumerateFiles(VerificationAssets.Path($"fuzz/{t.Id}/{part}"))
+                        .Count(f => !Path.GetFileName(f).StartsWith('.'))
+                )
+            );
         Assert.True(committed > 0);
 
         var rows = FuzzReplayTests.CommittedInputs().ToList();
 
         Assert.Equal(committed, rows.Count);
         Assert.All(rows, row => Assert.Null(row.Skip));
-        Assert.All(rows, row => Assert.StartsWith("png-decode/", row.Data, StringComparison.Ordinal));
+        Assert.All(rows, row => Assert.False(FuzzTargets.Find(row.Data.Split('/')[0])!.SelfTest, row.Data));
         Assert.Contains(
             typeof(FuzzReplayTests).GetCustomAttributes(typeof(TraitAttribute), false).Cast<TraitAttribute>(),
             t => t.Name == "Category" && t.Value == "Fuzz"

@@ -359,6 +359,7 @@ public sealed class EditorServerTests : IDisposable
         Assert.Equal(0, await EditAsync(server.PipeName, File("COMMIT_EDITMSG", "subject\n")));
     }
 
+    [Trait("Category", "Timing")]
     [Fact]
     public async Task The_server_keeps_listening_after_failing_to_create_a_pipe_instance()
     {

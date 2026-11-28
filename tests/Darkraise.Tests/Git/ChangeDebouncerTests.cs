@@ -292,6 +292,7 @@ public sealed class ChangeDebouncerTests
         Assert.Equal(RepositoryChangeKind.Full, reports.Reports.ToArray()[1]);
     }
 
+    [Trait("Category", "Timing")]
     [Fact]
     public async Task Dispose_waits_for_a_report_in_flight_and_no_report_starts_after_it()
     {

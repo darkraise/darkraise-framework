@@ -311,6 +311,7 @@ public sealed class AskpassServerTests
         Assert.Equal((0, "still here\n"), await AskAsync(server.PipeName, "Username: "));
     }
 
+    [Trait("Category", "Timing")]
     [Fact]
     public async Task A_failing_pipe_creation_is_retried_rather_than_ending_the_server()
     {
