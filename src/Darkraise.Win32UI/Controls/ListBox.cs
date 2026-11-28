@@ -81,6 +81,8 @@ public record struct ListBoxItemContext
 
 public partial class ListBox : Control, IScrollable, IFrameTickable
 {
+    internal override bool AllowsPaintCulling => false;
+
     public ListBox()
     {
         Focusable = true;

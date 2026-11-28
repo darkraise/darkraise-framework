@@ -706,6 +706,12 @@ public abstract partial class Control : IDisposable
     internal virtual bool PaintsOverlayDecoration => false;
 
     /// <summary>
+    /// False for a control that must paint even where a clipping ancestor hides it (it virtualises or
+    /// caches against its own paint); it is still skipped outside the dirty rectangle.
+    /// </summary>
+    internal virtual bool AllowsPaintCulling => true;
+
+    /// <summary>
     /// When true, this control is a window-level overlay — a <c>ModalDialog</c>, <c>Drawer</c>,
     /// <c>Sheet</c> or <c>Toast</c> — that attaches to its parent as a TOPMOST child and must stay above
     /// everything its siblings paint. Nothing may be composited over it from a sibling subtree, so while

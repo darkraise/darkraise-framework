@@ -8,6 +8,8 @@ using Darkraise.Win32UI.Theming;
 
 public class Chart : Control, IFrameTickable
 {
+    internal override bool AllowsPaintCulling => false;
+
     public Chart()
     {
         UsesBoxModel = true;
