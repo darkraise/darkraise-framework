@@ -19,6 +19,8 @@ COMPARE_MODES = ("exact",)
 KEPT_STDERR = 20
 ROW_KEYS = ("id", "corpus", "native", "operation", "compare", "options", "bar", "gated")
 BUILD_TIMEOUT = 600
+CPUINFO = "/proc/cpuinfo"
+V3_FLAGS = ("avx2", "bmi1", "bmi2", "fma", "abm", "movbe")
 
 
 class BadArguments(Exception):
@@ -179,6 +181,16 @@ def build_natives(table, rows, build_dir):
             message, lines = failed[key]
             fail_row(row, "build", message, lines)
     return built
+
+
+def missing_v3_flags():
+    if platform.machine() not in ("x86_64", "AMD64") or not os.path.exists(CPUINFO):
+        return []
+    flags = proc_field(CPUINFO, "flags")
+    if flags is None:
+        return []
+    present = set(flags.split())
+    return [name for name in V3_FLAGS if name not in present]
 
 
 def proc_field(path, key):
@@ -485,6 +497,11 @@ def run(args):
             if row_id not in table_ids:
                 print(f"unknown row {row_id}", file=sys.stderr)
                 return 2
+
+    missing = missing_v3_flags()
+    if missing:
+        report["errors"].append(f"host lacks x86-64-v3 CPU flags: {', '.join(missing)}")
+        return finish(args, report)
 
     try:
         proc = subprocess.run([args.managed, "list"], capture_output=True, text=True, timeout=args.timeout)

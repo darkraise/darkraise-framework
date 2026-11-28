@@ -19,6 +19,11 @@ run through `tools/bench-imaging.sh`. Nothing here changes it.
 
 ## Protocol
 
+- From 2026-11-28 the R4 rows measure x86-64-v3: `darkraise-bench` publishes for `linux-x64` and `win-x64` with
+  `<IlcInstructionSet>x86-64-v3</IlcInstructionSet>`, so the 256-bit kernel paths run (shared codec primitives spec,
+  Decision 7). On x64, `run.py` first reads the first `flags` line of `/proc/cpuinfo` and stops with a harness error
+  naming every missing x86-64-v3 flag (`avx2`, `bmi1`, `bmi2`, `fma`, `abm`, `movbe`) before it starts the binary,
+  which would otherwise fail at startup. Baselines kept before that date measured the SDK's default instruction set.
 - Every selected row runs `--rounds` rounds (default 5). Odd rounds run the managed side first, even rounds the native
   side first, so neither side always runs warm.
 - Each process is pinned with `taskset` to one CPU, the highest in the job's affinity mask (`host.pinnedCpu`).
