@@ -2582,29 +2582,31 @@ public partial class Window : ContainerControl
         int w = ToLogical(clientRect.Width),
             h = ToLogical(clientRect.Height);
 
+        var (_, pendingWhole) = TakePendingInvalidation();
+
         if (w > 0 && h > 0 && _d2dManager is not null && _d2dManager.IsCreated && _d2dContext is not null)
         {
-            var rt = _d2dManager.RenderTarget;
-            rt.BeginDraw();
-
-            var bgColor = D2D1_COLOR_F.FromColor(_chrome.ResolveBackground(Tokens));
-            unsafe
+            var kind = DecidePaint(pendingWhole, _d2dManager.ContentValid, ps.rcPaint, clientRect.Width, clientRect.Height);
+            if (kind == PaintKind.None)
             {
-                rt.Clear((IntPtr)(&bgColor));
+                NativeMethods.EndPaint(Handle, in ps);
+                return;
             }
 
+            var rt = _d2dManager.RenderTarget;
+            rt.BeginDraw();
             _d2dContext.BeginFrame();
-
-            // Optional gradient wash painted under the visual tree when the
-            // BackgroundStyle axis is set to Gradient — accent-tinted top
-            // fading into the surface base, matching the web template's
-            // <c>data-background-style="gradient"</c> body treatment.
-            if (Tokens.BackgroundStyle == BackgroundStyle.Gradient)
-                PaintGradientBackdrop(_d2dContext, w, h);
-
-            VisualTreeRenderer.Render(this, _d2dContext, w, h);
+            if (kind == PaintKind.Whole)
+                RenderFrame(_d2dContext, w, h, null, null);
+            else
+                RenderFrame(_d2dContext, w, h, PaintClipDip(ps.rcPaint, _dpiScale), CullSeedOf(ps.rcPaint, _dpiScale));
 
             int hr = rt.EndDraw(out _, out _);
+            if (D2DErrors.RenderFailed(hr))
+                _d2dManager.ContentValid = false;
+            else if (kind == PaintKind.Whole)
+                _d2dManager.ContentValid = true;
+
             if (D2DRenderTargetManager.CheckDeviceLost(hr))
             {
                 _d2dContext.Dispose();
@@ -2614,6 +2616,69 @@ public partial class Window : ContainerControl
             }
         }
         NativeMethods.EndPaint(Handle, in ps);
+    }
+
+    /// <summary>
+    /// One frame of the visual tree. A partial frame clips to <paramref name="clipDip"/> with aliased
+    /// edges, so the retained pixels just outside it are never half-blended with the redraw.
+    /// </summary>
+    private void RenderFrame(IDrawingContext ctx, int w, int h, RectangleF? clipDip, Rectangle? cullSeed)
+    {
+        if (clipDip is { } clip)
+            ctx.SetClip(clip.X, clip.Y, clip.Width, clip.Height, aliased: true);
+        ctx.Clear(_chrome.ResolveBackground(Tokens));
+
+        // Optional gradient wash painted under the visual tree when the
+        // BackgroundStyle axis is set to Gradient — accent-tinted top
+        // fading into the surface base, matching the web template's
+        // <c>data-background-style="gradient"</c> body treatment.
+        if (Tokens.BackgroundStyle == BackgroundStyle.Gradient)
+            PaintGradientBackdrop(ctx, w, h);
+
+        VisualTreeRenderer.Render(this, ctx, w, h, cullSeed);
+        if (clipDip is not null)
+            ctx.ResetClip();
+    }
+
+    internal void RenderRegionForTest(IDrawingContext context, int width, int height, Rectangle? dirty) =>
+        RenderFrame(context, width, height, dirty is { } d ? new RectangleF(d.X, d.Y, d.Width, d.Height) : null, dirty);
+
+    internal static PaintKind DecidePaint(
+        bool pendingWhole,
+        bool contentValid,
+        RECT rcPaint,
+        int clientPhysicalWidth,
+        int clientPhysicalHeight
+    )
+    {
+        bool empty = rcPaint.Right <= rcPaint.Left || rcPaint.Bottom <= rcPaint.Top;
+        if (empty && !pendingWhole)
+            return PaintKind.None;
+        if (pendingWhole || !contentValid)
+            return PaintKind.Whole;
+        bool coversClient =
+            rcPaint.Left <= 0
+            && rcPaint.Top <= 0
+            && rcPaint.Right >= clientPhysicalWidth
+            && rcPaint.Bottom >= clientPhysicalHeight;
+        return coversClient ? PaintKind.Whole : PaintKind.Partial;
+    }
+
+    internal static RectangleF PaintClipDip(RECT rcPaint, float scale) =>
+        new(
+            rcPaint.Left / scale,
+            rcPaint.Top / scale,
+            (rcPaint.Right - rcPaint.Left) / scale,
+            (rcPaint.Bottom - rcPaint.Top) / scale
+        );
+
+    internal static Rectangle CullSeedOf(RECT rcPaint, float scale)
+    {
+        int left = (int)MathF.Floor(rcPaint.Left / scale);
+        int top = (int)MathF.Floor(rcPaint.Top / scale);
+        int right = (int)MathF.Ceiling(rcPaint.Right / scale);
+        int bottom = (int)MathF.Ceiling(rcPaint.Bottom / scale);
+        return new Rectangle(left, top, right - left, bottom - top);
     }
 
     /// <summary>Output pixels for a capture: the logical client size times the applied zoom. The monitor scale
@@ -2830,4 +2895,11 @@ public partial class Window : ContainerControl
     private static int LowWord(IntPtr value) => unchecked((short)(long)value);
 
     private static int HighWord(IntPtr value) => unchecked((short)((long)value >> 16));
+}
+
+internal enum PaintKind
+{
+    None,
+    Whole,
+    Partial,
 }
