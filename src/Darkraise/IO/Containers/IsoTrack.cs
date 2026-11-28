@@ -111,7 +111,7 @@ internal sealed class IsoTrack
             _sizeBits == 0
                 ? []
                 : reader.Budget.Allocate<long>((declared / SizeStride) + 1, $"box '{sizes.TypeName}'", sizes.Offset);
-        for (long k = 0, total = 0; k < declared; k++)
+        for (long k = 0, total = 0; _sizeBits != 0 && k < declared; k++)
         {
             if (k % SizeStride == 0)
             {
