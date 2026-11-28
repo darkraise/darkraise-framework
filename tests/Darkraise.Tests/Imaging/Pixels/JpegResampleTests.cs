@@ -8,9 +8,9 @@ public sealed class JpegResampleTests
 {
     private static readonly Dictionary<int, string> Goldens = new()
     {
-        [8] = "",
-        [12] = "",
-        [16] = "",
+        [8] = "b2d39c09696714ad31188c96b0112d850ade6d7bab22eb3b5219b7cd80a8b39a",
+        [12] = "1eb6dfd25c379a226234e4bd6d0549b38d89e719c674e61b00939268331059ec",
+        [16] = "63be3f104b6c6a22d1cab58901c4ea39377e26a8e759be24566ca927520aee31",
     };
 
     [Theory]
