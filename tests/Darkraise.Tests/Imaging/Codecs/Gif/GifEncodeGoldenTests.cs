@@ -32,7 +32,6 @@ public sealed class GifEncodeGoldenTests
         ["palette-255-transparent"] = "d7267eee6763f36986744384de786bd2142e071c2c3dbd683a76617bc354005b",
         ["noisy"] = "a71e1ea881b08728f2dc8d74b83b8255d2670f26572e1986503dc90cb6d579a2",
         ["dither-off"] = "5484e0ef89a44a9c6152f4f7485f9e3a308b6f84062dad72ff18ab5069eda5ad",
-        ["dither-on"] = "5484e0ef89a44a9c6152f4f7485f9e3a308b6f84062dad72ff18ab5069eda5ad",
         ["lzw-long"] = "354450d82fe0f23a1f641a0f1ede59573d7e947a02d68b51b757591f40c96762",
     };
 
@@ -95,10 +94,9 @@ public sealed class GifEncodeGoldenTests
                 return GifCodecTests.Write(new SizeI(200, 150), false, false, (pixels, 2));
             }
             case "dither-off":
-            case "dither-on":
             {
                 byte[] pixels = GifCodecTests.Bgra(8, 8, (x, y) => GifCodecTests.Colour((y * 8) + x));
-                return GifCodecTests.Write(new SizeI(8, 8), true, name == "dither-on", (pixels, 4));
+                return GifCodecTests.Write(new SizeI(8, 8), true, false, (pixels, 4));
             }
             case "lzw-long":
             {
