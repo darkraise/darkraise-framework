@@ -54,9 +54,9 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
 
     // Measure results cached by (text, format key). Eliminates the per-call
     // IDWriteTextLayout COM allocation that previously dominated hit-test loops.
-    // Bounded to keep the cache from growing without limit when text content
-    // varies widely (e.g. log views, table cells).
-    private const int MaxMeasureCacheEntries = 256;
+    // Bounded and evicted least-recently-used, so a full screen of diff text stays
+    // cached while one-off strings (log views, table cells) age out behind it.
+    internal const int MaxMeasureCacheEntries = 2048;
 
     // Layouts are heavier than measurements and only underlined text needs one, so the bound is
     // smaller. Each entry holds a native object, released on eviction and on dispose — and evicted
@@ -74,10 +74,16 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
             ComHelper.Release(ref l);
         }
     );
-    private readonly Dictionary<
+    private readonly NativeLru<
         (string Text, string Family, float Size, int Style, float MaxWidth, bool Wrap),
         (float W, float H)
-    > _measureCache = [];
+    > _measureCache = new(MaxMeasureCacheEntries);
+    private int _measureCacheHits;
+
+    internal int MeasureCacheCountForTest => _measureCache.Count;
+
+    internal int MeasureCacheHitsForTest => _measureCacheHits;
+
     private readonly Stack<(D2D1_MATRIX_3X2_F Transform, int ClipDepth)> _stateStack = [];
     private readonly Stack<ClipEntry> _clipStack = [];
     private D2D1_MATRIX_3X2_F _currentTransform = D2D1_MATRIX_3X2_F.Identity;
@@ -870,8 +876,11 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
         maxWidth = DWriteTextMeasurer.ClampLayoutMaxWidth(maxWidth);
 
         var key = (text, fontFamily, fontSize, fontStyle, maxWidth, wordWrap);
-        if (_measureCache.TryGetValue(key, out var cached))
+        if (_measureCache.TryGet(key, out var cached))
+        {
+            _measureCacheHits++;
             return cached;
+        }
 
         var format = GetTextFormat(fontFamily, fontSize, fontStyle, wordWrap: wordWrap);
 
@@ -896,23 +905,7 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
             ComHelper.Release(ref layout);
         }
 
-        // Cap cache size — drop the oldest half when full. Insertion order in
-        // Dictionary<K,V> is preserved, so iterating Keys yields oldest-first.
-        if (_measureCache.Count >= MaxMeasureCacheEntries)
-        {
-            int dropCount = MaxMeasureCacheEntries / 2;
-            int dropped = 0;
-            var toRemove = new List<(string, string, float, int, float, bool)>(dropCount);
-            foreach (var k in _measureCache.Keys)
-            {
-                toRemove.Add(k);
-                if (++dropped >= dropCount)
-                    break;
-            }
-            foreach (var k in toRemove)
-                _measureCache.Remove(k);
-        }
-        _measureCache[key] = result;
+        _measureCache.Add(key, result);
         return result;
     }
 
