@@ -31,6 +31,11 @@ public sealed class CustomerDto
     public decimal Balance { get; set; }
 }
 
+public sealed class NullableEnumHolder
+{
+    public OrderStatus? Value { get; set; }
+}
+
 public sealed record CustomerRecord(int Id, string Name, decimal Balance);
 
 public sealed class Row

@@ -47,6 +47,26 @@ Step("build typed accessors, enum through its underlying type", () =>
     }
 });
 
+Step("nullable enum through its underlying type", () =>
+{
+    var property = typeof(NullableEnumHolder).GetProperty(nameof(NullableEnumHolder.Value))!;
+    try
+    {
+        var setter = property.SetMethod!.CreateDelegate<Action<NullableEnumHolder, int?>>();
+        var getter = property.GetMethod!.CreateDelegate<Func<NullableEnumHolder, int?>>();
+        var holder = new NullableEnumHolder();
+        setter(holder, 1);
+        Check(holder.Value == OrderStatus.Paid && getter(holder) == 1, "value through int?");
+        setter(holder, null);
+        Check(holder.Value is null && getter(holder) is null, "null through int?");
+        return "bound";
+    }
+    catch (ArgumentException exception)
+    {
+        return $"refused by the runtime: {exception.Message}";
+    }
+});
+
 Step("build boxed reflection materializer", () =>
 {
     reflection = new ReflectionMaterializer<Customer>();
