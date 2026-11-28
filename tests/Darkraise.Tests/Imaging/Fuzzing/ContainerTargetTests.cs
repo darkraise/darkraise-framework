@@ -127,6 +127,17 @@ public sealed class ContainerTargetTests
         }
     }
 
+    [Fact]
+    public void Capture_riff_and_isobmff_seeds() =>
+        Assert.Fail(
+            string.Join(
+                "\n",
+                new[] { "riff", "isobmff" }.SelectMany(id =>
+                    ContainerSeeds.For(id).Select(s => $"capture {id}/{s.Name} {Convert.ToBase64String(s.Bytes)}")
+                )
+            )
+        );
+
     private static FuzzVerdict AssertPassWithinBudget(FuzzTarget target, byte[] input, string label)
     {
         using var oracle = new FuzzOracle();

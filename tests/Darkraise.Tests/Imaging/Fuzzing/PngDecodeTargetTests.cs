@@ -18,6 +18,8 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
     [
         "png-decode",
         "tiff-ifd",
+        "riff",
+        "isobmff",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",
