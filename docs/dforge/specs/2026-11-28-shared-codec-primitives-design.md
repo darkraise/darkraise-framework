@@ -134,7 +134,8 @@ stream is in memory when it is entropy-decoded), with a 64-bit accumulator.
 
 - `Read(n)` and `Peek(n)` for `n` in 0-32, `Skip(n)`, `AlignToByte()`, `BytePosition` (the next unread byte after
   alignment), `BitsRemaining`.
-- Past the end, the reader supplies zero bits and counts them in `OverrunBits`; it never throws and never reads outside
+- Past the end, the reader supplies zero bits and counts them in `OverrunBits`; it never throws (exp-Golomb reads excepted:
+  32 zero bits past the end are a prefix over 31 zeros, malformed as A2 says) and never reads outside
   the span. A codec decides whether an overrun is a truncation warning (JPEG, R15) or an error.
 - `MsbBitReader` takes a stuffing mode, `None` or `Jpeg`. In `Jpeg` mode `FF 00` yields `FF`; `FF` followed by `FF`
   fill bytes and then a non-zero byte is a marker: the reader stops consuming, exposes `Marker` (the byte after the
@@ -188,7 +189,9 @@ flavour.
   GIF decoder can feed sub-blocks as it reads them.
 - `LzwEncoder` emits Clear first, then codes, a Clear when the table is full (4,096 codes with early change 0, as
   today's GIF encoder does; 4,094 with early change 1, as libtiff writes), and the end code.
-  With GIF's options its output is byte-identical to today's `GifLzw` (§3.13). The GIF codec passes it an
+  With GIF's options its output is byte-identical to today's `GifLzw` (§3.13), except where a decoder widens on the
+  last code: there `GifLzw` wrote the end code one bit narrow and `LzwEncoder` writes it at the widened width, as
+  libtiff's `LZWPostEncode` does (FR1). The GIF codec passes it an
   `IBufferWriter<byte>` that frames 255-byte sub-blocks and writes each to the stream as it fills, so a frame's
   compressed data is not buffered whole, as today.
 
@@ -335,7 +338,7 @@ names what was found and where (`magic 0x002A at 2 is not 0x4352`); `ByteOrder`,
   table fits the source and `MaxEntries`; value ranges are checked when a value is read, so a probe that never reads a
   value never fails on one. A next-IFD field that lies past the end of the source reads as 0 and sets
   `TiffIfd.NextOffsetMissing`, as libtiff reads it (inference), so a file or front buffer that ends right after the
-  entry table stays accepted, as today's three IFD walks accept it. `TiffIfd.ValidateValueRanges()` checks every entry's value range up front, for readers
+  entry table stays accepted, as today's three IFD walks accept it. `TiffIfd.ValidateValueRanges()` checks every entry's value range up front (or only the types a filter names), for readers
   such as DCP that refuse a file with any out-of-range value; its failure reads
   `tag 0x<TAG> points at <offset>+<size>, past its <length>-byte input`, the wording DCP's corpus pins.
 - Every TIFF 6.0 and BigTIFF type is decoded (BYTE through DOUBLE, IFD, LONG8, SLONG8, IFD8); an entry of an unknown
@@ -414,9 +417,11 @@ Consumers that hold a span today keep their public span signatures: `DcpReader.R
 
 - **GIF:** `GifLzw` and its `BitPacker` are deleted; `GifCodec` encodes through `LzwEncoder` (LSB, early change 0)
   and its sub-block writer (§3.5). Before the deletion, the plan records the bytes today's encoder writes for
-  `GifCodecTests`' frames and for `GifLzwTests`' cases as goldens; after it, the output is byte-identical.
+  `GifCodecTests`' frames and for `GifLzwTests`' cases as goldens; after it, the output is byte-identical, except the
+  `two-frames` golden, whose first frame ends at that edge and is re-recorded from `LzwEncoder` (FR1).
   `GifLzwTests`' cases move to the LZW tests.
-- **DCP:** `DcpReader` opens with DCP's rules (`II`, `0x4352`), reads its IFD, calls `ValidateValueRanges()` and reads
+- **DCP:** `DcpReader` opens with DCP's rules (`II`, `0x4352`), reads its IFD, calls `ValidateValueRanges()` for the
+  types DCP has a size for (the others it skips, as today, FR4) and reads
   its tag values through the typed reads; its own entry loop is gone. Its entry cap stays a `MalformedFileException`
   with today's message: it reads the IFD with the default `MaxEntries` and checks the returned entry count against
   `FormatCaps.DcpIfdEntries` itself, throwing today's message with the count. `CameraProfileStore.ReadHeaderTags`
@@ -538,10 +543,10 @@ A4. [test, high] Tables built from JPEG `BITS`/`HUFFVAL` and from per-symbol len
 A5. [test, neg, high] Over-subscribed lengths fail the build with a `MalformedFileException`; an incomplete table fails the build unless allowed, and an allowed one throws `MalformedFileException` on an unassigned code.
 A6. [test, high] `BuildLengths` gives lengths at most `maxLength`, complete for two or more used symbols, with total encoded bits equal to an exhaustive search's optimum on alphabets of up to 8 symbols, identically on repeated runs.
 A7. [test, high] `QmDecoder` decodes T.81 Annex K.4's test sequence to its published bits; `BoolEncoder`/`BoolDecoder` round-trip random bits at random probabilities, and `BoolDecoder` reads a recorded RFC 6386 reference-decoder vector exactly.
-A8. [test, neg, high] `QmDecoder` and `BoolDecoder`, given truncated input, or (QM) input ending at a marker, keep decoding with their standard's fill, report `Overrun`, and never throw.
+A8. [test, neg, high] `QmDecoder` and `BoolDecoder`, given truncated input, keep decoding with their standard's fill, report `Overrun`, and never throw; `QmDecoder`, given input ending at a marker, keeps decoding with zero fill, reports the `Marker` and never throws (FR2).
 A9. [test, high] `LzwEncoder`/`LzwDecoder` round-trip random data for every option combination (both bit orders, early change 0 and 1, minimum code sizes 2-8), including runs that fill the table and the KwKwK case; a decode fed in sub-block-sized pieces gives the same bytes.
 A10. [test, neg, high] `LzwDecoder` returns `Corrupt` with the bytes before it on a code above the next free code, `OutputFull` without writing past a full output, `InputExhausted` with the bytes decoded so far when no end code arrives, and keeps decoding at 12 bits on a full table without a Clear; it decodes a GIF stream of minimum code size 1.
-A11. [test, neg, high] After `GifLzw` is deleted, GIF encode writes bytes identical to the goldens recorded from today's encoder for `GifCodecTests`' frames and `GifLzwTests`' cases, through a sub-block writer that never holds more than one 255-byte block, and no type named `GifLzw` or `BitPacker` remains.
+A11. [test, neg, high] After `GifLzw` is deleted, GIF encode writes bytes identical to the goldens recorded from today's encoder for `GifCodecTests`' frames and `GifLzwTests`' cases (the `two-frames` golden as re-recorded, FR1), through a sub-block writer that holds at most one partial 255-byte block between calls in a buffer bounded by the largest span asked for, never by the frame (FR3), and no type named `GifLzw` or `BitPacker` remains.
 A12. [test, high] The `Scalar`, `V128` and `V256` paths of every kernel §3.6-§3.7 give a vector path (`JpegIdct.Islow8x8`, `JpegFdct.Islow8x8`, `Quantize`, YCbCr↔RGB with its RGBA/BGRA outputs, h2v1/h2v2 up- and downsampling, `YCbCrMatrix`, and `PixelConverter`'s 8-bit permutations, gray expansion and 8/16-bit depth changes) all run on every host and produce identical output over at least 100,000 random inputs each plus §3.15's edge inputs; both branches of every ISA-specific helper give identical results, and those tests fail on x64 when `Ssse3` or `Avx2` is unsupported and on arm64 when `AdvSimd` is; on the pool (x64) and on one `macos=true` dispatch (arm64), with no test skipped.
 A13. [test, high] Each scalar transform and colour kernel is within ±1 of its double-precision reference on random inputs whose result is in range (the reduced-size IDCTs against `jidctred.c`'s formulas in doubles) and equals the golden vectors recorded from the port as regression pins, `RANGE_MASK` wrap and 32-bit dequantization of 16-bit-overflowing products included; a test-only scalar reference with 64-bit intermediates equals the shipped 8-bit `Islow8x8` on random blocks within the bound B the plan's first task records; the 12- and 16-bit colour and sampling kernels (the set that task records from libjpeg-turbo's build) and the 8- and 12-bit reduced-size IDCTs included.
 A14. [test, high] `YCbCrMatrix` is within ±1 of a double-precision reference for BT.601, BT.709 and BT.2020 at full and limited range and 8, 10, 12 and 16 bits, exact at black and white, and gives R = G = B for every input with Cb = Cr at the centre.
@@ -725,3 +730,10 @@ so no second round. Every ruling is folded into §3 and the acceptance statement
 - R26 §3.13: `WebPContainer` maps `RiffReader`'s `UnsupportedFormatException` (`RIFX`, `RF64`) to its "not a RIFF/WEBP file" `MalformedFileException`.
 - R27 §3.8, A27: the flag preflight runs only when `platform.machine()` is x86-64.
 - R28: author rulings 8 (amended by R8), 9 (R6, R7), 10 (R18) and 11 (R5) stand; 12 goes to the owner.
+
+Final review (2026-11-29), recorded where the text had fallen behind the build:
+
+- FR1 §3.5, §3.13, A11: the end-code width at the widening edge, ruled at Task 13 (amendment A12); the `two-frames` golden's old hash is kept in `GifEncodeGoldenTests`.
+- FR2 A8: a QM stream always reads ahead into the marker that ends a normal scan, so a marker is reported through `Marker`, not `Overrun`.
+- FR3 A11: a bit writer drains its whole stage into one span, so the sub-block writer's buffer exceeds one block; what it holds between calls does not.
+- FR4 §3.13: `DcpReader` range-checks only the types it has a size for, so an IFD- or BigTIFF-typed entry stays skipped.
