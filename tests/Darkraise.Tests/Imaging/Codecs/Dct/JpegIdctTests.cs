@@ -127,12 +127,12 @@ public sealed class JpegIdctTests
 
     private static readonly Dictionary<string, string> ReducedGoldens = new()
     {
-        ["4x4-8"] = "",
-        ["2x2-8"] = "",
-        ["1x1-8"] = "",
-        ["4x4-12"] = "",
-        ["2x2-12"] = "",
-        ["1x1-12"] = "",
+        ["4x4-8"] = "564377ca73d1086ee3ecafcb80e6d8b178b57ba64087ebc76c6f7b0f4b937981",
+        ["2x2-8"] = "dc29b25a58c01639e2cf31bf6b384fbf7ed0676281dfc7df8662a4df3528fc14",
+        ["1x1-8"] = "c0f70b75aa09dbfa7a5593fd5cae8deb3a114a4ebed8dc2f24511c733a832c5b",
+        ["4x4-12"] = "56c6bb2ca6132b11d46aa766eb2b70482b7b40a3170dcc7b072b872f6a98c230",
+        ["2x2-12"] = "ee8d3d3a3b4bb4a2de0cdf71e258c515b832a5620eb6f7e4c691382bf8912baa",
+        ["1x1-12"] = "a6837741a68691179d364df9f827eb63d70b3c954f9e7e5ebf2ca54b6a3f8b3e",
     };
 
     [Theory]
