@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -73,6 +74,11 @@ public sealed class SpikeQuery<T> : IOrderedQueryable<T>
 
 public sealed class SpikeProvider : IQueryProvider
 {
+    // C# emits no operator method for decimal in an expression tree: the expression library finds op_* by name at run
+    // time, and the trimmer removes what nothing references.
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods, typeof(decimal))]
+    public SpikeProvider() { }
+
     public IQueryable CreateQuery(Expression expression) => throw new NotSupportedException();
 
     public IQueryable<TElement> CreateQuery<TElement>(Expression expression) => new SpikeQuery<TElement>(this, expression);

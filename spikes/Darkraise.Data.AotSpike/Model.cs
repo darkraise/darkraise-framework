@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Darkraise.Data.AotSpike;
 
 public enum OrderStatus
@@ -29,6 +31,8 @@ public sealed class CustomerDto
     public decimal Balance { get; set; }
 }
 
+public sealed record CustomerRecord(int Id, string Name, decimal Balance);
+
 public sealed class Row
 {
     public int Id;
@@ -44,7 +48,10 @@ public sealed class Row
     public int Status;
 }
 
-/// <summary>Stands in for a driver's row reader: typed getters by ordinal, plus a boxing getter.</summary>
+/// <summary>
+/// Stands in for a driver's row reader: typed getters by ordinal, plus a boxing getter. The getters are not inlined, as
+/// a real driver's are calls that do work; inlined, the hand-written path folds each switch away.
+/// </summary>
 public sealed class RowReader
 {
     public static readonly string[] ColumnNames =
@@ -58,6 +65,7 @@ public sealed class RowReader
 
     public void MoveTo(Row row) => _row = row;
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
     public bool IsNull(int ordinal) =>
         ordinal switch
         {
@@ -66,6 +74,7 @@ public sealed class RowReader
             _ => false,
         };
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
     public int GetInt32(int ordinal) =>
         ordinal switch
         {
@@ -75,6 +84,7 @@ public sealed class RowReader
             _ => throw Bad(ordinal),
         };
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
     public string GetString(int ordinal) =>
         ordinal switch
         {
@@ -83,18 +93,25 @@ public sealed class RowReader
             _ => throw Bad(ordinal),
         };
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
     public DateTime GetDateTime(int ordinal) => ordinal == 3 ? _row.CreatedAt : throw Bad(ordinal);
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
     public decimal GetDecimal(int ordinal) => ordinal == 4 ? _row.Balance : throw Bad(ordinal);
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
     public bool GetBoolean(int ordinal) => ordinal == 5 ? _row.IsActive : throw Bad(ordinal);
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
     public Guid GetGuid(int ordinal) => ordinal == 6 ? _row.ExternalId : throw Bad(ordinal);
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
     public long GetInt64(int ordinal) => ordinal == 8 ? _row.Visits : throw Bad(ordinal);
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
     public double GetDouble(int ordinal) => ordinal == 9 ? _row.Score : throw Bad(ordinal);
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
     public object? GetValue(int ordinal) =>
         ordinal switch
         {

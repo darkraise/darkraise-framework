@@ -34,7 +34,8 @@ public abstract class ColumnBinder<TEntity, TProperty> : ColumnBinder<TEntity>
     protected ColumnBinder(PropertyInfo property, int ordinal)
         : base(property, ordinal)
     {
-        Getter = property.GetMethod!.CreateDelegate<Func<TEntity, TProperty>>();
+        // A projected type reaches the module only through the expression tree, which keeps the setter alone.
+        Getter = property.GetMethod?.CreateDelegate<Func<TEntity, TProperty>>()!;
         Setter = property.SetMethod!.CreateDelegate<Action<TEntity, TProperty>>();
     }
 
@@ -111,6 +112,13 @@ public sealed class EnumBinder<TEntity, TEnum>(PropertyInfo property, int ordina
         Setter(entity, Unsafe.BitCast<int, TEnum>(reader.GetInt32(Ordinal)));
 }
 
+/// <summary>An enum nobody registered, bound through delegates over its underlying type (a probe: the runtime may refuse).</summary>
+public sealed class UnderlyingInt32EnumBinder<TEntity>(PropertyInfo property, int ordinal) : ColumnBinder<TEntity, int>(property, ordinal)
+    where TEntity : class
+{
+    public override void Read(RowReader reader, TEntity entity) => Setter(entity, reader.GetInt32(Ordinal));
+}
+
 /// <summary>An enum nobody registered: plain reflection with boxing.</summary>
 public sealed class BoxedEnumBinder<TEntity>(PropertyInfo property, int ordinal) : ColumnBinder<TEntity>(property, ordinal)
     where TEntity : class
@@ -139,6 +147,8 @@ public sealed class EnumBinderFactory<TEnum> : EnumBinderFactory
 public sealed class EnumRegistry
 {
     private readonly Dictionary<Type, EnumBinderFactory> _factories = [];
+
+    public bool UseUnderlyingType { get; init; }
 
     public EnumRegistry Register<TEnum>()
         where TEnum : struct, Enum
@@ -264,8 +274,13 @@ public static class EntityShapeBuilder
 
         if (type.IsEnum)
         {
-            return enums.TryGet(type, out var factory)
-                ? factory.Create<TEntity>(property, ordinal)
+            if (enums.TryGet(type, out var factory))
+            {
+                return factory.Create<TEntity>(property, ordinal);
+            }
+
+            return enums.UseUnderlyingType && Enum.GetUnderlyingType(type) == typeof(int)
+                ? new UnderlyingInt32EnumBinder<TEntity>(property, ordinal)
                 : new BoxedEnumBinder<TEntity>(property, ordinal);
         }
 

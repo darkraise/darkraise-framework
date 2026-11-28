@@ -33,6 +33,20 @@ Step("build typed accessors, enum not registered", () =>
     return "enum binder " + boxedEnum.Binders.First(b => b.Property.PropertyType.IsEnum).GetType().Name;
 });
 
+EntityShape<Customer>? underlyingEnum = null;
+Step("build typed accessors, enum through its underlying type", () =>
+{
+    try
+    {
+        underlyingEnum = EntityShapeBuilder.Build<Customer>(new EnumRegistry { UseUnderlyingType = true });
+        return "bound: enum binder " + underlyingEnum.Binders.First(b => b.Property.PropertyType.IsEnum).GetType().Name;
+    }
+    catch (Exception exception)
+    {
+        return $"refused by the runtime: {exception.GetType().Name}: {exception.Message}";
+    }
+});
+
 Step("build boxed reflection materializer", () =>
 {
     reflection = new ReflectionMaterializer<Customer>();
@@ -48,6 +62,11 @@ Step("every path materializes the same entity", () =>
         Check(Same(expected, typed!.Materialize(reader)), $"typed, row {index}");
         Check(Same(expected, boxedEnum!.Materialize(reader)), $"boxed enum, row {index}");
         Check(Same(expected, reflection!.Materialize(reader)), $"reflection, row {index}");
+        if (underlyingEnum is not null)
+        {
+            Check(Same(expected, underlyingEnum.Materialize(reader)), $"underlying enum, row {index}");
+        }
+
         var snapshot = typed.Snapshot(expected);
         Check(typed.AllEqual(expected, snapshot), $"snapshot equal, row {index}");
         snapshot.Balance += 1;
@@ -114,9 +133,29 @@ Step("cost of building and translating one query", () =>
 });
 
 Console.WriteLine();
+Probe("decimal >= (rooted)", () => Tree((decimal a, decimal b) => a >= b));
+Probe("decimal + (rooted)", () => Tree((decimal a, decimal b) => a + b));
+Probe("decimal? >= (rooted)", () => Tree((decimal? a, decimal? b) => a >= b));
+Probe("int? >", () => Tree((int? a, int? b) => a > b));
+Probe("string ==", () => Tree((string a, string b) => a == b));
+Probe("string +", () => Tree((string a, string b) => a + b));
+Probe("DateTime >", () => Tree((DateTime a, DateTime b) => a > b));
+Probe("DateTimeOffset >", () => Tree((DateTimeOffset a, DateTimeOffset b) => a > b));
+Probe("TimeSpan >", () => Tree((TimeSpan a, TimeSpan b) => a > b));
+Probe("DateOnly >", () => Tree((DateOnly a, DateOnly b) => a > b));
+Probe("TimeOnly >", () => Tree((TimeOnly a, TimeOnly b) => a > b));
+Probe("Guid ==", () => Tree((Guid a, Guid b) => a == b));
+Probe("enum ==", () => Tree((OrderStatus a, OrderStatus b) => a == b));
+
+Console.WriteLine();
 var entityBase = Bench("entity: hand-written straight-line", () => Loop(Handwritten));
 Bench("entity: typed delegates, enum registered", () => Loop(typed!.Materialize), entityBase);
 Bench("entity: typed delegates, enum boxed fallback", () => Loop(boxedEnum!.Materialize), entityBase);
+if (underlyingEnum is not null)
+{
+    Bench("entity: typed delegates, enum through its underlying type", () => Loop(underlyingEnum!.Materialize), entityBase);
+}
+
 Bench("entity: boxed reflection (PropertyInfo.SetValue)", () => Loop(reflection!.Materialize), entityBase);
 
 Console.WriteLine();
@@ -155,10 +194,49 @@ Bench("change detection: typed delegates", () =>
 }, compareBase);
 
 Console.WriteLine();
+var target = new Customer();
+var reflectedSetter = typeof(Customer).GetProperty(nameof(Customer.Id))!.SetMethod!.CreateDelegate<Action<Customer, int>>();
+Action<Customer, int> lambdaSetter = static (c, v) => c.Id = v;
+var setterBase = Bench("one setter call: direct", () =>
+{
+    for (var i = 0; i < RowCount; i++)
+    {
+        target.Id = i;
+    }
+
+    return target.Id;
+});
+Bench("one setter call: lambda delegate", () =>
+{
+    for (var i = 0; i < RowCount; i++)
+    {
+        lambdaSetter(target, i);
+    }
+
+    return target.Id;
+}, setterBase);
+Bench("one setter call: delegate created by reflection", () =>
+{
+    for (var i = 0; i < RowCount; i++)
+    {
+        reflectedSetter(target, i);
+    }
+
+    return target.Id;
+}, setterBase);
+
+Console.WriteLine();
 var dtoBase = BenchProjector("dto: hand-written", () => Direct(r => new CustomerDto { Id = r.GetInt32(0), Name = r.GetString(1), Balance = r.GetDecimal(4) }));
 BenchProjector("dto: Expression.Compile", () => Projections.Compiled((Customer c) => new CustomerDto { Id = c.Id, Name = c.Name, Balance = c.Balance }), dtoBase);
 BenchProjector("dto: ConstructorInfo.Invoke + SetValue", () => Projections.Reflected((Customer c) => new CustomerDto { Id = c.Id, Name = c.Name, Balance = c.Balance }), dtoBase);
 BenchProjector("dto: ConstructorInvoker + typed binders", () => Projections.Bound((Customer c) => new CustomerDto { Id = c.Id, Name = c.Name, Balance = c.Balance }, new EnumRegistry()), dtoBase);
+Console.WriteLine($"dto getters removed by the trimmer: {Projections.MissingGetters} of 3");
+
+Console.WriteLine();
+var recordBase = BenchProjector("record: hand-written", () => Direct(r => new CustomerRecord(r.GetInt32(0), r.GetString(1), r.GetDecimal(4))));
+BenchProjector("record: Expression.Compile", () => Projections.Compiled((Customer c) => new CustomerRecord(c.Id, c.Name, c.Balance)), recordBase);
+BenchProjector("record: ConstructorInfo.Invoke", () => Projections.Reflected((Customer c) => new CustomerRecord(c.Id, c.Name, c.Balance)), recordBase);
+BenchProjector("record: ConstructorInvoker", () => Projections.Invoker((Customer c) => new CustomerRecord(c.Id, c.Name, c.Balance)), recordBase);
 
 Console.WriteLine();
 var anonymousBase = BenchProjector("anonymous: hand-written", () => Direct(r => new { Id = r.GetInt32(0), Name = r.GetString(1), Balance = r.GetDecimal(4) }));
@@ -189,6 +267,19 @@ void Step(string name, Func<string> body)
     {
         failures++;
         Console.WriteLine($"FAIL {name}: {exception.GetType().Name}: {exception.Message}");
+    }
+}
+
+void Probe(string name, Func<Expression> build)
+{
+    try
+    {
+        build();
+        Console.WriteLine($"probe {name}: ok");
+    }
+    catch (Exception exception)
+    {
+        Console.WriteLine($"probe {name}: {exception.GetType().Name}: {exception.Message}");
     }
 }
 
@@ -265,6 +356,8 @@ double BenchProjector<TResult>(string name, Func<Func<RowReader, TResult>> build
         baseline
     );
 }
+
+static Expression Tree<TLeft, TRight, TResult>(Expression<Func<TLeft, TRight, TResult>> tree) => tree;
 
 static Func<RowReader, TResult> Direct<TResult>(Func<RowReader, TResult> projector) => projector;
 

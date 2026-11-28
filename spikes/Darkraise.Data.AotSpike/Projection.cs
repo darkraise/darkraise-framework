@@ -10,6 +10,9 @@ public static class Projections
     private static readonly MethodInfo GetString = typeof(RowReader).GetMethod(nameof(RowReader.GetString))!;
     private static readonly MethodInfo GetDecimal = typeof(RowReader).GetMethod(nameof(RowReader.GetDecimal))!;
 
+    /// <summary>Properties the bound path met whose getter the trimmer removed.</summary>
+    public static int MissingGetters { get; private set; }
+
     /// <summary>Rewrites the selector to read from the reader and compiles it (the interpreter under NativeAOT).</summary>
     public static Func<RowReader, TResult> Compiled<TEntity, TResult>(Expression<Func<TEntity, TResult>> selector)
     {
@@ -96,7 +99,9 @@ public static class Projections
         {
             var assignment = (MemberAssignment)init.Bindings[i];
             var ordinal = RowReader.OrdinalOf(((MemberExpression)assignment.Expression).Member.Name);
-            binders[i] = EntityShapeBuilder.CreateBinder<TResult>((PropertyInfo)assignment.Member, ordinal, enums);
+            var target = (PropertyInfo)assignment.Member;
+            MissingGetters += target.GetMethod is null ? 1 : 0;
+            binders[i] = EntityShapeBuilder.CreateBinder<TResult>(target, ordinal, enums);
         }
 
         return reader =>
