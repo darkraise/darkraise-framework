@@ -62,7 +62,8 @@ internal sealed class RecordingDrawingContext : IDrawingContext
         float H,
         int HAlign = 0,
         int VAlign = 0,
-        bool Trim = false
+        bool Trim = false,
+        int Sequence = 0
     );
 
     internal readonly record struct RecordedGradient(
@@ -324,7 +325,7 @@ internal sealed class RecordingDrawingContext : IDrawingContext
     )
     {
         var (tx, ty) = TransformPoint(x, y);
-        Texts.Add(new RecordedText(text, fontFamily, fontSize, fontStyle, color, tx, ty, w, h, hAlign, vAlign, trim));
+        Texts.Add(new RecordedText(text, fontFamily, fontSize, fontStyle, color, tx, ty, w, h, hAlign, vAlign, trim, NextSequence()));
     }
 
     public (float Width, float Height) MeasureText(
@@ -404,6 +405,15 @@ internal sealed class RecordingDrawingContext : IDrawingContext
     }
 
     public void Clear(Color color) => Clears.Add((color, NextSequence()));
+
+    public int BackdropBlurCount { get; private set; }
+
+    // Records the interface default's tint fill too, so tests that read Rects see what they did before.
+    public void FillRoundedRectBackdropBlur(float x, float y, float w, float h, CornerRadius radius, float blurRadius, Color tint)
+    {
+        BackdropBlurCount++;
+        ((IDrawingContext)this).FillRoundedRect(x, y, w, h, radius, tint);
+    }
 
     public void SetClipRoundedRect(float x, float y, float w, float h, CornerRadius radius)
     {
