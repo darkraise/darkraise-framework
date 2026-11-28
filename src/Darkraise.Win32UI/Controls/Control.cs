@@ -426,7 +426,7 @@ public abstract partial class Control : IDisposable
             // on Enabled hit the target-unchanged early return.
             InvalidateBoxStyle(animate: false);
             if (IsVisualNode)
-                InvalidateRenderHost();
+                InvalidateVisualNode();
             else if (Handle != IntPtr.Zero)
                 NativeMethods.EnableWindow(Handle, value);
             if (!value)
@@ -1053,7 +1053,7 @@ public abstract partial class Control : IDisposable
         }
 
         if (IsVisualNode)
-            InvalidateRenderHost();
+            InvalidateVisualNode();
         else
             Invalidate();
     }
@@ -1759,7 +1759,7 @@ public abstract partial class Control : IDisposable
         InvalidateCountForTest++;
         if (IsVisualNode)
         {
-            InvalidateRenderHost();
+            InvalidateVisualNode();
         }
         else if (Handle != IntPtr.Zero)
         {
@@ -1967,6 +1967,101 @@ public abstract partial class Control : IDisposable
     {
         _width = width;
         _height = height;
+    }
+
+    /// <summary>What a control's last invalidation dirtied, in window client coordinates.</summary>
+    public readonly record struct InvalidationForHostTest(int X, int Y, int Width, int Height, bool WholeWindow);
+
+    /// <summary>
+    /// Host test seam: the rectangle this control's last invalidation dirtied in window client
+    /// coordinates, or <see cref="InvalidationForHostTest.WholeWindow"/> when it repainted the whole
+    /// window; null before any invalidation reached a window.
+    /// </summary>
+    public InvalidationForHostTest? LastInvalidationForHostTest { get; private set; }
+
+    /// <summary>The overscan the renderer last painted this node's box model with.</summary>
+    internal PartialRepaint.Overscan LastPaintedOverscan { get; set; }
+
+    private PartialRepaint.Overscan _lastDirtiedOverscan;
+
+    private void InvalidateVisualNode()
+    {
+        Control? host = Parent;
+        while (host is { IsVisualNode: true })
+            host = host.Parent;
+
+        if (host is not Window window)
+        {
+            InvalidateRenderHost();
+            if (host is not null)
+                LastInvalidationForHostTest = new InvalidationForHostTest(0, 0, 0, 0, WholeWindow: true);
+            return;
+        }
+
+        if (!PartialRepaint.Enabled)
+        {
+            window.InvalidateVisual();
+            LastInvalidationForHostTest = new InvalidationForHostTest(0, 0, 0, 0, WholeWindow: true);
+            return;
+        }
+
+        if (ComputeDirtyExtent(window) is { } extent)
+        {
+            window.InvalidateRegion(extent);
+            LastInvalidationForHostTest = new InvalidationForHostTest(extent.X, extent.Y, extent.Width, extent.Height, false);
+        }
+    }
+
+    /// <summary>
+    /// This node's box inflated by the larger of its current, last dirtied and last painted overscan,
+    /// in <paramref name="window"/>'s coordinates and cut to every clipping ancestor; null when nothing
+    /// of it can be on screen.
+    /// </summary>
+    private Rectangle? ComputeDirtyExtent(Window window)
+    {
+        var current = PartialRepaint.OverscanOf(CurrentBoxStyle);
+        var overscan = PartialRepaint.Overscan.Max(
+            PartialRepaint.Overscan.Max(current, _lastDirtiedOverscan),
+            LastPaintedOverscan
+        );
+        // What this repaint leaves on screen is the current style's reach, not the maximum.
+        _lastDirtiedOverscan = current;
+
+        int left = -overscan.Left,
+            top = -overscan.Top,
+            right = Width + overscan.Right,
+            bottom = Height + overscan.Bottom;
+        Control node = this;
+        while (true)
+        {
+            left += node.X;
+            right += node.X;
+            top += node.Y;
+            bottom += node.Y;
+
+            var parent = node.Parent;
+            if (parent is null)
+                return null;
+            if (ReferenceEquals(parent, window))
+                break;
+            if (!parent.Visible)
+                return null;
+
+            var style = parent.CurrentBoxStyle;
+            if (style.ClipChildren)
+            {
+                var border = style.EffectiveBorderThickness;
+                left = Math.Max(left, (int)MathF.Floor(border.Left));
+                top = Math.Max(top, (int)MathF.Floor(border.Top));
+                right = Math.Min(right, parent.Width - (int)MathF.Floor(border.Right));
+                bottom = Math.Min(bottom, parent.Height - (int)MathF.Floor(border.Bottom));
+            }
+            node = parent;
+        }
+
+        if (right <= left || bottom <= top)
+            return null;
+        return new Rectangle(left, top, right - left, bottom - top);
     }
 
     private void InvalidateRenderHost()
