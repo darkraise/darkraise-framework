@@ -1791,6 +1791,49 @@ public abstract partial class Control : IDisposable
             _responsiveDepth--;
     }
 
+    [ThreadStatic]
+    private static int _hostLayoutBatchDepth;
+
+    [ThreadStatic]
+    private static List<ContainerControl>? _batchedHosts;
+
+    /// <summary>
+    /// Runs <paramref name="body"/> with host-layout requests coalesced: each distinct host requested
+    /// inside is laid out once, in request order, when the outermost batch ends. A tree-wide pass such as
+    /// theme propagation would otherwise relayout the whole window once per node that asks.
+    /// </summary>
+    internal static void BatchHostLayouts(Action body)
+    {
+        _hostLayoutBatchDepth++;
+        try
+        {
+            body();
+        }
+        finally
+        {
+            if (--_hostLayoutBatchDepth == 0 && _batchedHosts is { Count: > 0 } hosts)
+            {
+                var pending = hosts.ToArray();
+                hosts.Clear();
+                foreach (var host in pending)
+                    host.PerformLayout();
+            }
+        }
+    }
+
+    /// <summary>Lays <paramref name="host"/> out now, or once at the end of the current <see cref="BatchHostLayouts"/>.</summary>
+    internal static void LayoutHost(ContainerControl host)
+    {
+        if (_hostLayoutBatchDepth == 0)
+        {
+            host.PerformLayout();
+            return;
+        }
+        var hosts = _batchedHosts ??= [];
+        if (!hosts.Contains(host))
+            hosts.Add(host);
+    }
+
     protected void RequestHostLayout()
     {
         if (IsResolvingResponsive)
@@ -1802,12 +1845,13 @@ public abstract partial class Control : IDisposable
             if (!current.IsVisualNode)
             {
                 if (current is ContainerControl host)
-                    host.PerformLayout();
+                    LayoutHost(host);
                 return;
             }
             current = current.Parent;
         }
-        OwnerWindow?.PerformLayout();
+        if (OwnerWindow is { } window)
+            LayoutHost(window);
     }
 
     /// <summary>The active theme's tokens.</summary>

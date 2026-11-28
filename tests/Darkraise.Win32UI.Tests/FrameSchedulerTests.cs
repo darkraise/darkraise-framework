@@ -75,6 +75,67 @@ public class FrameSchedulerTests
             scheduler.UnregisterContinuous(this);
         }
     }
+
+    private sealed class QuietProbe(bool changedVisuals) : Control, IQuietFrameTickable
+    {
+        public int Ticks;
+
+        public bool LastTickChangedVisuals => changedVisuals;
+
+        void IFrameTickable.OnFrameTick(float deltaMs) => Ticks++;
+    }
+
+    private sealed class TransitionProbe : Control
+    {
+        private bool _pressed;
+
+        public TransitionProbe() => UsesBoxModel = true;
+
+        protected override BoxStyle ComputeBoxStyle() =>
+            _pressed ? BoxStyle.Default with { Background = Color.FromArgb(255, 200, 0, 0) } : BoxStyle.Default;
+
+        public void Press()
+        {
+            _ = CurrentBoxStyle;
+            _pressed = true;
+            InvalidateBoxStyle(animate: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false, false, 0)]
+    [InlineData(true, false, false, 1)]
+    [InlineData(false, true, false, 1)]
+    [InlineData(false, false, true, 1)]
+    public void Step_InvalidatesOnlyWhenATickChangedVisuals(
+        bool quietChanged,
+        bool withPlainTickable,
+        bool withBoxTransition,
+        int expectedInvalidations
+    )
+    {
+        var window = new Window { Width = 100, Height = 100 };
+        var scheduler = new FrameScheduler(window);
+        window.SetFrameSchedulerForTest(scheduler);
+        var quiet = new QuietProbe(quietChanged) { OwnerWindow = window };
+        scheduler.RegisterContinuous(quiet);
+        var plain = new TickProbe { OwnerWindow = window };
+        if (withPlainTickable)
+            scheduler.RegisterContinuous(plain);
+        if (withBoxTransition)
+        {
+            var transition = new TransitionProbe { OwnerWindow = window };
+            transition.Press();
+            Assert.True(transition.BoxTransition is { IsAnimating: true });
+        }
+
+        int before = window.InvalidateVisualCountForTest;
+        scheduler.Step(8f);
+
+        Assert.Equal(expectedInvalidations, window.InvalidateVisualCountForTest - before);
+        Assert.Equal(1, quiet.Ticks);
+        Assert.Equal(withPlainTickable ? 1 : 0, plain.Ticks);
+    }
 }
 
 /// <summary>
