@@ -318,6 +318,129 @@ public sealed class TiffReaderTests
         Assert.ThrowsAny<OperationCanceledException>(() => cancellable.ReadBytes(cancelEntry));
     }
 
+    [Fact]
+    public void Chains_and_sub_ifds()
+    {
+        var bytes = new Builder(little: true);
+        bytes.Header(42, false, 8, 0, 8);
+        bytes.Ifd(
+            false,
+            [
+                (330, 4, 2, Pointer(true, 4, 62)),
+                (34665, 4, 1, Pointer(true, 4, 94)),
+                (34853, 13, 1, Pointer(true, 4, 112)),
+                (50000, 4, 1, Pointer(true, 4, 118)),
+            ],
+            next: 70
+        );
+        Assert.Equal(62, bytes.Position);
+        bytes.Bytes([82, 0, 0, 0, 88, 0, 0, 0]);
+        bytes.Ifd(false, [], next: 76);
+        bytes.Ifd(false, [], next: 0);
+        bytes.Ifd(false, [], next: 0);
+        bytes.Ifd(false, [], next: 0);
+        Assert.Equal(94, bytes.Position);
+        bytes.Ifd(false, [(40965, 4, 1, Pointer(true, 4, 124))], next: 0);
+        bytes.Ifd(false, [], next: 0);
+        bytes.Ifd(false, [], next: 0);
+        Assert.Equal(124, bytes.Position);
+        bytes.Ifd(false, [(330, 4, 1, Pointer(true, 4, 82)), (0x0110, 2, 4, Inline(4, "abc\0"u8))], next: 0);
+        using IByteSource source = ByteSource.FromMemory(bytes.ToArray());
+        TiffReader reader = TiffReader.Open(source, 0, Limits, TiffHeaderRules.Tiff);
+
+        IReadOnlyList<TiffIfd> chain = reader.ReadChain();
+        Assert.Equal(new long[] { 8, 70, 76 }, chain.Select(i => i.Offset));
+        Assert.False(reader.LoopDetected);
+        TiffIfd ifd0 = chain[0];
+        Assert.Equal(new long[] { 82, 88 }, Offsets(reader.ReadSubIfds(ifd0.Find(330)!.Value)));
+        IReadOnlyList<TiffIfd> exif = reader.ReadSubIfds(ifd0.Find(34665)!.Value);
+        Assert.Equal(new long[] { 94 }, Offsets(exif));
+        Assert.Equal(new long[] { 112 }, Offsets(reader.ReadSubIfds(ifd0.Find(34853)!.Value)));
+        Assert.Equal(new long[] { 118 }, Offsets(reader.ReadSubIfds(ifd0.Find(50000)!.Value)));
+        IReadOnlyList<TiffIfd> interop = reader.ReadSubIfds(exif[0].Find(40965)!.Value);
+        Assert.Equal(new long[] { 124 }, Offsets(interop));
+        Assert.Empty(reader.ReadSubIfds(interop[0].Find(330)!.Value));
+        var ascii = Assert.Throws<MalformedFileException>(() => reader.ReadSubIfds(interop[0].Find(0x0110)!.Value));
+        Assert.Contains("tag 0x0110", ascii.Message, StringComparison.Ordinal);
+        Assert.Contains("type 2", ascii.Message, StringComparison.Ordinal);
+        Assert.Contains(nameof(TiffReader.ReadSubIfds), ascii.Message, StringComparison.Ordinal);
+
+        var loop = new Builder(little: false);
+        loop.Header(42, false, 8, 0, 8);
+        loop.Ifd(false, [], next: 14);
+        loop.Ifd(false, [], next: 8);
+        using IByteSource loopSource = ByteSource.FromMemory(loop.ToArray());
+        TiffReader looping = TiffReader.Open(loopSource, 0, Limits, TiffHeaderRules.Tiff);
+        Assert.Equal(new long[] { 8, 14 }, Offsets(looping.ReadChain()));
+        Assert.True(looping.LoopDetected);
+
+        Assert.Equal(Limits.MaxChainLength, Chain(Limits.MaxChainLength).ReadChain().Count);
+        var longChain = Assert.Throws<ImageLimitExceededException>(() => Chain(Limits.MaxChainLength + 1).ReadChain());
+        Assert.Contains($"over the MaxChainLength cap of {Limits.MaxChainLength}", longChain.Message, StringComparison.Ordinal);
+
+        var nested = new Builder(little: true);
+        nested.Header(42, false, 8, 0, 8);
+        for (int level = 0; level <= Limits.MaxNestingDepth + 1; level++)
+            nested.Ifd(false, [(34665, 4, 1, Pointer(true, 4, (ulong)(8 + (18 * (level + 1)))))], next: 0);
+        using IByteSource nestedSource = ByteSource.FromMemory(nested.ToArray());
+        TiffReader deep = TiffReader.Open(nestedSource, 0, Limits, TiffHeaderRules.Tiff);
+        TiffIfd current = deep.ReadChain()[0];
+        for (int level = 1; level <= Limits.MaxNestingDepth; level++)
+        {
+            current = Assert.Single(deep.ReadSubIfds(current.Find(34665)!.Value));
+            Assert.Equal(8 + (18 * level), current.Offset);
+        }
+        TiffEntry tooDeep = current.Find(34665)!.Value;
+        var nesting = Assert.Throws<ImageLimitExceededException>(() => deep.ReadSubIfds(tooDeep));
+        Assert.Contains($"over the MaxNestingDepth cap of {Limits.MaxNestingDepth}", nesting.Message, StringComparison.Ordinal);
+
+        static long[] Offsets(IReadOnlyList<TiffIfd> ifds) => [.. ifds.Select(i => i.Offset)];
+
+        static TiffReader Chain(int length)
+        {
+            var links = new Builder(little: true);
+            links.Header(42, false, 8, 0, 8);
+            for (int i = 0; i < length; i++)
+                links.Ifd(false, [], next: i + 1 < length ? (ulong)(8 + (6 * (i + 1))) : 0);
+            return TiffReader.Open(ByteSource.FromMemory(links.ToArray()), 0, Limits, TiffHeaderRules.Tiff);
+        }
+    }
+
+    [Fact]
+    public void Overlapping_ifds_stop_at_the_total_cap()
+    {
+        const int entries = 65_535,
+            ifds = 10,
+            tableEnd = 2 + (12 * entries);
+        var file = new byte[8 + (4 * (ifds - 1)) + tableEnd + 4];
+        "II*\0"u8.CopyTo(file);
+        BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(4), 8);
+        for (int k = 0; k < ifds; k++)
+        {
+            int offset = 8 + (4 * k);
+            BinaryPrimitives.WriteUInt16LittleEndian(file.AsSpan(offset), entries);
+            BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(offset + tableEnd), k + 1 < ifds ? (uint)(offset + 4) : 0);
+        }
+        Assert.True(file.Length < 1 << 20);
+        using IByteSource source = ByteSource.FromMemory(file);
+        const long cap = 16 << 20;
+        TiffReader reader = TiffReader.Open(source, 0, new ContainerLimits(8, 10_000, cap, cap), TiffHeaderRules.Tiff);
+
+        var requested = new List<long>();
+        AllocationHook.Requested = requested.Add;
+        try
+        {
+            var thrown = Assert.Throws<ImageLimitExceededException>(reader.ReadChain);
+            Assert.Contains("MaxTotalBytes", thrown.Message, StringComparison.Ordinal);
+            Assert.NotEmpty(requested);
+            Assert.True(requested.Sum() <= cap, $"{requested.Sum()} bytes requested");
+        }
+        finally
+        {
+            AllocationHook.Requested = null;
+        }
+    }
+
     private sealed record TypeCase(
         int Size,
         byte[][] Stored,
@@ -492,6 +615,8 @@ public sealed class TiffReaderTests
         public byte[] ToArray() => [.. _bytes];
 
         public int Base => _base;
+
+        public long Position => _bytes.Count - _base;
 
         private void U16(ushort value) => Add(2, value);
 
