@@ -1,5 +1,5 @@
-using System.Buffers.Binary;
 using Darkraise.IO;
+using Darkraise.IO.Containers;
 
 namespace Darkraise.Imaging.Formats;
 
@@ -52,6 +52,8 @@ internal static class DocumentFormatSniffer
     // when it is a TIFF that either DECLARES itself a DNG (content alone) or carries a camera Make tag
     // AND wears a raw extension. A genuine TIFF from an editor has no Make tag and no raw extension, so
     // it fails both.
+    private static readonly ContainerLimits SniffLimits = new(1, 1, 1 << 22, 1 << 22);
+
     internal static DocumentKind Sniff(IByteSource source, string extension)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -69,7 +71,7 @@ internal static class DocumentFormatSniffer
 
         var front = new byte[(int)Math.Min(source.Length, RawInspectionBytes)];
         int got = source.ReadAt(0, front);
-        var (hasMake, isDng) = ReadIfd0Markers(front.AsSpan(0, got), !little);
+        var (hasMake, isDng) = ReadIfd0Markers(front.AsSpan(0, got));
         bool raw = isDng || (hasMake && RawExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase));
         return raw ? DocumentKind.CameraRaw : DocumentKind.Other;
     }
@@ -77,26 +79,24 @@ internal static class DocumentFormatSniffer
     // Walks IFD0's entry list for the two tags that decide it. A declared entry count that runs past what
     // was read treats the file as an ordinary TIFF — a truncated or hostile file must fall back to TIFF, never throw out
     // of a probe.
-    private static (bool HasMake, bool IsDng) ReadIfd0Markers(ReadOnlySpan<byte> front, bool bigEndian)
+    private static (bool HasMake, bool IsDng) ReadIfd0Markers(ReadOnlySpan<byte> front)
     {
-        if (front.Length < 8)
-            return (false, false);
-        long ifd0 = bigEndian ? BinaryPrimitives.ReadUInt32BigEndian(front[4..]) : BinaryPrimitives.ReadUInt32LittleEndian(front[4..]);
-        if (ifd0 < 8 || ifd0 + 2 > front.Length)
-            return (false, false);
-        ReadOnlySpan<byte> entries = front[(int)ifd0..];
-        int count = bigEndian ? BinaryPrimitives.ReadUInt16BigEndian(entries) : BinaryPrimitives.ReadUInt16LittleEndian(entries);
-        bool hasMake = false;
-        bool isDng = false;
-        for (int i = 0; i < count; i++)
+        try
         {
-            int at = 2 + (i * 12);
-            if (at + 12 > entries.Length)
-                return (false, false);
-            ushort tag = bigEndian ? BinaryPrimitives.ReadUInt16BigEndian(entries[at..]) : BinaryPrimitives.ReadUInt16LittleEndian(entries[at..]);
-            hasMake |= tag == TagMake;
-            isDng |= tag == TagDngVersion;
+            using IByteSource source = ByteSource.FromMemory(front.ToArray());
+            TiffReader reader = TiffReader.Open(source, 0, SniffLimits, TiffHeaderRules.Tiff);
+            bool hasMake = false;
+            bool isDng = false;
+            foreach (TiffEntry entry in reader.ReadIfd(reader.FirstIfdOffset).Entries)
+            {
+                hasMake |= entry.Tag == TagMake;
+                isDng |= entry.Tag == TagDngVersion;
+            }
+            return (hasMake, isDng);
         }
-        return (hasMake, isDng);
+        catch (FileFormatException)
+        {
+            return (false, false);
+        }
     }
 }
