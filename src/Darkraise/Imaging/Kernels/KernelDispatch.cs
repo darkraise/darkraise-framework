@@ -1,6 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Runtime.Intrinsics.Arm;
-using System.Runtime.Intrinsics.X86;
+using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Imaging.Kernels;
 
@@ -13,10 +12,7 @@ public enum SimdLevel
 
 public static class KernelDispatch
 {
-    public static SimdLevel DetectedLevel { get; } =
-        Avx2.IsSupported ? SimdLevel.V256
-        : Sse2.IsSupported || AdvSimd.IsSupported ? SimdLevel.V128
-        : SimdLevel.Scalar;
+    public static SimdLevel DetectedLevel { get; } = (SimdLevel)(int)SimdSupport.Detected;
 }
 
 [SuppressMessage(
