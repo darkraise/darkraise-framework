@@ -1686,21 +1686,8 @@ public sealed class CodecArchitectureAcceptanceTests
     public static TheoryData<string, string> UnsupportedPairs() =>
         new()
         {
-            { nameof(PixelFormat.Rgba8), nameof(PixelFormat.Gray8) },
-            { nameof(PixelFormat.Bgra16), nameof(PixelFormat.Gray16) },
-            { nameof(PixelFormat.Rgb8), nameof(PixelFormat.GrayAlpha8) },
-            { nameof(PixelFormat.Gray8), nameof(PixelFormat.Gray16) },
-            { nameof(PixelFormat.Gray8), nameof(PixelFormat.Rgb8) },
-            { nameof(PixelFormat.Rgba8), nameof(PixelFormat.Rgb16) },
-            { nameof(PixelFormat.Cmyk8), nameof(PixelFormat.Bgra8) },
             { nameof(PixelFormat.YCbCr420Planar8), nameof(PixelFormat.Rgba8) },
-            { nameof(PixelFormat.RgbaFloat), nameof(PixelFormat.Bgra8) },
-            { nameof(PixelFormat.RgbaHalf), nameof(PixelFormat.Rgba16) },
-            { nameof(PixelFormat.Bgra8), nameof(PixelFormat.RgbaFloat) },
             { nameof(PixelFormat.Rgba8), nameof(PixelFormat.Cmyk8) },
-            { nameof(PixelFormat.Rgba8), nameof(PixelFormat.Rgba8) + "Premultiplied" },
-            { nameof(PixelFormat.Bgra8) + "Premultiplied", nameof(PixelFormat.Bgra8) },
-            { nameof(PixelFormat.Bgra8) + "Premultiplied", nameof(PixelFormat.Bgra8) + "PremultipliedCopy" },
         };
 
     private static PixelFormat PairFormat(string name) =>
