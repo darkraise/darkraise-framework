@@ -25,7 +25,8 @@ public abstract partial class Control : IDisposable
     /// <summary>
     /// Test hook for hosts in other assemblies: raised once per control at the end of <see cref="Control"/>'s own
     /// constructor, synchronously on the constructing thread, with the control being constructed. A derived
-    /// constructor has not run yet, so a handler should read only the instance's identity and type. A handler's
+    /// constructor body has not run yet; derived field initializers, and any controls they create, have. A handler
+    /// should read only the instance's identity and type. A handler's
     /// exception propagates out of the constructor.
     /// </summary>
     public static event Action<Control>? ConstructedForHostTest;
@@ -1547,7 +1548,7 @@ public abstract partial class Control : IDisposable
 
     /// <summary>
     /// Test hook for hosts in other assemblies: routes a key-down as the window's router routes one from a focused
-    /// control, running <see cref="Core.InputRouter.BubbleKeyDown"/>. Returns whether a control consumed the key.
+    /// control, running <c>InputRouter.BubbleKeyDown</c>. Returns whether a control consumed the key.
     /// </summary>
     public bool KeyDownForHostTest(int keyCode) => InputRouter.BubbleKeyDown(this, keyCode);
 
@@ -1725,7 +1726,7 @@ public abstract partial class Control : IDisposable
 
     /// <summary>
     /// Test hook for hosts in other assemblies: lays this tree out with no window, as retained mode does. Marks it
-    /// visual (<see cref="ContainerControl.PropagateVisualMode"/> for a container), then runs
+    /// visual (<c>ContainerControl.PropagateVisualMode</c> for a container), then runs
     /// <see cref="Measure"/> and <see cref="ArrangeOverride"/> over <c>width</c> by <c>height</c>.
     /// </summary>
     public void LayOutForHostTest(int width, int height)
@@ -1740,7 +1741,7 @@ public abstract partial class Control : IDisposable
     /// <summary>
     /// Test hook for hosts in other assemblies: paints this detached tree, laid out by
     /// <see cref="LayOutForHostTest"/>, into <paramref name="context"/> as the window's
-    /// <see cref="VisualTreeRenderer"/> does.
+    /// <c>VisualTreeRenderer</c> does.
     /// </summary>
     public void RenderForHostTest(IDrawingContext context, int width, int height) =>
         VisualTreeRenderer.Render(this, context, width, height);
