@@ -1,4 +1,5 @@
 using System.Buffers;
+using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.IO.Bits;
 using Darkraise.IO.Compression;
 using Xunit;
@@ -215,6 +216,73 @@ public sealed class LzwTests
 
         Assert.NotEmpty(nextAtClear);
         Assert.All(nextAtClear, n => Assert.Equal(earlyChange == 0 ? 4096 : 4093, n));
+    }
+
+    [Fact]
+    public void Gif_sub_block_writer_holds_one_block()
+    {
+        var data = new byte[10_000];
+        var random = new Random(8);
+        random.NextBytes(data);
+
+        using var stream = new MemoryStream();
+        var writer = new GifSubBlockWriter(stream);
+        for (int offset = 0; offset < data.Length; )
+        {
+            Span<byte> span = writer.GetSpan(random.Next(0, 600));
+            int count = Math.Min(Math.Min(span.Length, random.Next(1, 700)), data.Length - offset);
+            data.AsSpan(offset, count).CopyTo(span);
+            writer.Advance(count);
+            offset += count;
+        }
+        writer.Complete();
+
+        var expected = new List<byte>();
+        for (int offset = 0; offset < data.Length; offset += 255)
+        {
+            int length = Math.Min(255, data.Length - offset);
+            expected.Add((byte)length);
+            expected.AddRange(data.AsSpan(offset, length).ToArray());
+        }
+        expected.Add(0);
+        Assert.Equal(55, expected[^57]);
+        Assert.Equal(expected, stream.ToArray());
+        Assert.InRange(writer.PeakBuffered, 1, 255);
+    }
+
+    [Fact]
+    public void Gif_lzw_cases_moved()
+    {
+        // The canonical one-pixel stream: Clear (4), index 0, End (5) at three bits each, packed low bit first.
+        Assert.Equal([0x02, 0x44, 0x01, 0x00], GifFrameData([0]));
+
+        var random = new Random(5);
+        byte[] indices = new byte[60_000];
+        for (int i = 0; i < indices.Length; i++)
+            indices[i] = (byte)random.Next(4);
+        byte[] bytes = GifFrameData(indices);
+        var lengths = new List<int>();
+        int pos = 0;
+        while (bytes[pos] != 0)
+        {
+            lengths.Add(bytes[pos]);
+            pos += bytes[pos] + 1;
+        }
+        Assert.Equal(bytes.Length - 1, pos);
+        Assert.True(lengths.Count > 1);
+        Assert.All(lengths[..^1], l => Assert.Equal(255, l));
+        Assert.InRange(lengths[^1], 1, 255);
+    }
+
+    private static byte[] GifFrameData(byte[] indices)
+    {
+        using var stream = new MemoryStream();
+        var writer = new GifSubBlockWriter(stream);
+        var encoder = new LzwEncoder(LzwOptions.Gif(2), writer);
+        encoder.Encode(indices);
+        encoder.Finish();
+        writer.Complete();
+        return stream.ToArray();
     }
 
     private sealed class CodeReader(byte[] stream, BitOrder order)
