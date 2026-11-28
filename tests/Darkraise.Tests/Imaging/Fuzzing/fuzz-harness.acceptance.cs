@@ -20,6 +20,7 @@ public sealed class FuzzHarnessAcceptanceTests
     private static readonly string[] AllIds =
     [
         "png-decode",
+        "tiff-ifd",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",
@@ -823,10 +824,15 @@ public sealed class FuzzHarnessAcceptanceTests
     [Fact]
     public void a9_the_replay_theory_has_one_row_per_committed_input_and_runs_on_every_push()
     {
-        string store = VerificationAssets.Path("fuzz/png-decode");
-        int committed = new[] { "corpus", "repros" }.Sum(part =>
-            Directory.EnumerateFiles(Path.Combine(store, part)).Count(f => !Path.GetFileName(f).StartsWith('.'))
-        );
+        int committed = FuzzTargets
+            .All.Where(t => !t.SelfTest)
+            .Sum(t =>
+                new[] { "corpus", "repros" }.Sum(part =>
+                    Directory
+                        .EnumerateFiles(VerificationAssets.Path($"fuzz/{t.Id}/{part}"))
+                        .Count(f => !Path.GetFileName(f).StartsWith('.'))
+                )
+            );
         Assert.True(committed > 0);
 
         var rows = FuzzReplayTests.CommittedInputs().ToList();
