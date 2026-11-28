@@ -78,8 +78,10 @@ through reflection that NativeAOT supports.
 4. **Porting is allowed from permissively licensed sources** (EF Core, Npgsql, MySqlConnector, SqlClient: MIT or
    PostgreSQL licence; SQLite: public domain). Each ported file names its origin and version in a header comment,
    and `THIRD-PARTY-NOTICES.md` carries each origin's notice (R6).
-5. **Builds and tests run on the ghr runner pool through CI on pushed feature branches**, never on the dev host, as
-   in the media programme. Feature branches may be pushed for that purpose; `master` and tags stay the owner's.
+5. **Builds and filtered tests run on the dev host under a memory cap, and CI runs once per epic**, as in the media
+   programme since 2026-11-29 (owner, architecture epic): `systemd-run --scope -p MemoryMax=6G -p CPUQuota=800%`, an
+   explicit timeout, and the build server shut down afterwards. The epic's branch is pushed for a ghr pool run at
+   its end; feature branches may be pushed for that purpose; `master` and tags stay the owner's.
 6. **Base first.** Stages D1 and D2 are specified to requirement level here. Later stages carry one coarse
    requirement per epic, refined when the epic is brainstormed. Advanced features are added as register rows when a
    consumer needs them, not built ahead.
@@ -102,13 +104,12 @@ Every requirement belongs to exactly one epic (§8).
   no `MakeGenericType` or `MakeGenericMethod` over types unknown at compile time, and entity members reached only
   through generic parameters annotated with `DynamicallyAccessedMembers`. Reflection runs at startup only: no
   per-row path calls `PropertyInfo.GetValue` or `SetValue` for a type of R19. Every `UnconditionalSuppressMessage`
-  in the module is listed with its justification in the architecture
-  spec.
+  in the module is listed with its justification in the table of `src/Darkraise/Data/README.md`.
 - **R3** A NativeAOT-published test app runs the provider behaviour suite (R11) against each supported provider and
   passes in CI on win-x64 and linux-x64.
 - **R4** Every parser of bytes from a server or a database file checks declared lengths against caller-settable
   caps (packet, row, field) before allocating, honours cancellation and command timeouts, and fails malformed input
-  only with a `DataException` subclass of the module — never `IndexOutOfRangeException`, `OutOfMemoryException`,
+  only with a `DatabaseException` subclass of the module — never `IndexOutOfRangeException`, `OutOfMemoryException`,
   stack overflow or a hang. Each parser has a fuzz target.
 - **R5** Connections support TLS with certificate validation on by default; credentials and parameter values are
   never logged unless the caller opts in; every value from LINQ and from the raw SQL API travels as a parameter,
@@ -188,7 +189,8 @@ Every requirement belongs to exactly one epic (§8).
   to an entity, a scalar, an anonymous type or a DTO, `First`/`Single` and their `OrDefault` forms, `Any`, `All`,
   `Count`, `LongCount`, `Sum`, `Min`, `Max`, `Average`, `AsNoTracking`, and the async terminal operators including
   `ToListAsync` and `AsAsyncEnumerable`, which streams rows. An expression that cannot be translated throws
-  `NotSupportedException` naming it when the query is built; nothing is evaluated on the client silently.
+  `NotSupportedException` naming it when the query is executed, before any I/O; nothing is evaluated on the client
+  silently.
 - **R25** Translated SQL is cached by expression shape, so a repeated query skips translation (shown by a
   benchmark row).
 - **R26** The PostgreSQL dialect (identifier quoting, paging, `RETURNING`, type names, string functions) has a
@@ -258,9 +260,9 @@ To be fixed by the architecture epic (R9); the direction known so far:
   dynamic query composition working. Entities materialize through the typed accessors. Projections go through whichever
   mechanism the spike selects; build-time precompilation of static queries is a later optimization, not the base.
 - **Layering:** driver (connection, protocol, pooling, type codecs) → SQL dialect → query translation and change
-  tracking → context API. The ORM talks to drivers through one internal contract with typed binary readers and
-  writers, so values are not boxed. A `System.Data.Common` facade over the drivers is a candidate row, not part of
-  the base.
+  tracking → context API. The ORM talks to drivers through one public contract with typed binary readers and
+  writers, so values are not boxed (owner, 2026-11-29, architecture epic). A `System.Data.Common` facade over the
+  drivers is a candidate row, not part of the base.
 - **Provider selection** is a `Use<Provider>(...)` call on the options, so the code of providers an app never
   selects is unreachable and trimmed (R1).
 - **Asynchronous only in the base** (owner, 2026-11-29, architecture epic): no synchronous I/O; a synchronous
