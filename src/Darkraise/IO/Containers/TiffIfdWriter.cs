@@ -305,7 +305,7 @@ internal sealed class TiffIfdBuilder
         {
             if (value[i] is '\0' or > '\x7F')
             {
-                throw new ArgumentException($"Tag 0x{tag:X4}: character {i} is not printable ASCII.", nameof(value));
+                throw new ArgumentException($"Tag 0x{tag:X4}: character {i} is NUL or outside ASCII.", nameof(value));
             }
 
             data[i] = (byte)value[i];
