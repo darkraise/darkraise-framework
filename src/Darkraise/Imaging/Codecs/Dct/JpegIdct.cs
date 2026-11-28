@@ -11,7 +11,7 @@ namespace Darkraise.Imaging.Codecs.Dct;
 // The 12-bit kernel uses 64-bit intermediates where the C code uses JLONG and truncates to int where it stores to its
 // int workspace. Outputs are range-limited through RANGE_MASK tables, which clamp a descaled value in
 // [-2 * (MAX + 1), 2 * (MAX + 1)) and wrap outside it, as jdmaster.c's prepare_range_limit_table builds them.
-internal static class JpegIdct
+internal static partial class JpegIdct
 {
     private const int ConstBits = 13;
     private const int Pass1Bits8 = 2;
