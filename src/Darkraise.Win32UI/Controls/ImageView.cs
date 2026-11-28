@@ -12,6 +12,8 @@ using Darkraise.Win32UI.Theming;
 /// </summary>
 public class ImageView : Control
 {
+    internal override bool AllowsPaintCulling => false;
+
     private byte[]? _pixels; // premultiplied BGRA8, top-down, stride = width*4
     private byte[]? _alphaPixels; // alpha channel as opaque grayscale, lazily built
     private int _imgW;
