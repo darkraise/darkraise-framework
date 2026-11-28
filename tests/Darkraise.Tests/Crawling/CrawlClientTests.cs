@@ -550,6 +550,7 @@ public sealed partial class CrawlClientTests
         }
     }
 
+    [Trait("Category", "Timing")]
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -844,6 +845,7 @@ public sealed partial class CrawlClientTests
         }
     }
 
+    [Trait("Category", "Timing")]
     [Fact]
     public async Task RobotsLoad_QueuedAdmissionAndSchedulingRetainFullTransportBudget()
     {
