@@ -135,6 +135,7 @@ public sealed class LzwTests
 
         var unsupported = new LzwOptions(BitOrder.Msb, 5, 8);
         Assert.Throws<ArgumentOutOfRangeException>(() => new LzwEncoder(unsupported, stream));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new LzwEncoder(unsupported with { EarlyChange = -1 }, stream));
         Assert.Throws<ArgumentOutOfRangeException>(() => new LzwDecoder(unsupported));
         Assert.Throws<ArgumentOutOfRangeException>(() => new LzwDecoder(unsupported with { EarlyChange = -1 }));
     }
