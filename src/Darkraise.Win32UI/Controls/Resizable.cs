@@ -895,7 +895,7 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
     /// <summary>
     /// Test hook for hosts in other assemblies: stands in for a pointer drag of a handle, which needs a window. Sets
     /// <see cref="LeftFraction"/> and raises <see cref="LeftFractionCommitted"/> once, as
-    /// <see cref="SimulateHandleDragForTest"/> does.
+    /// <c>SimulateHandleDragForTest</c> does.
     /// </summary>
     public void CommitLeftFractionForHostTest(float fraction) => SimulateHandleDragForTest(fraction);
 

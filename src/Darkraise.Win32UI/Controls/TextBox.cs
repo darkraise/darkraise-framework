@@ -429,7 +429,7 @@ public partial class TextBox : Control, IFrameTickable
     /// <summary>
     /// Test hook for hosts in other assemblies: stands in for typing <paramref name="text"/> into the native EDIT,
     /// which needs a window. Sets <see cref="Text"/> and raises <see cref="TextChanged"/> once, as
-    /// <see cref="SimulateTypedTextForTest"/> does.
+    /// <c>SimulateTypedTextForTest</c> does.
     /// </summary>
     public void TypeTextForHostTest(string text) => SimulateTypedTextForTest(text);
 
