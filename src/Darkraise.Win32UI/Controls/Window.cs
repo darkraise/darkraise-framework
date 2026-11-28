@@ -1331,8 +1331,8 @@ public partial class Window : ContainerControl
         // the HWND to still be valid, and this method runs before DestroyHandle.
         RevokeFileDropCore();
 
-        // Release the frame timer (and its multimedia-timer period) while the HWND is still
-        // valid — KillTimer/timeEndPeriod would no-op after DestroyHandle, leaking the period.
+        // Release the frame timer while the HWND is still valid — KillTimer would no-op after
+        // DestroyHandle.
         FrameScheduler?.ForceStop();
         FrameScheduler = null;
         _d2dContext?.Dispose();

@@ -25,6 +25,53 @@ public class FrameSchedulerTests
     }
 
     [Fact]
+    public void A7_the_timer_asks_for_the_frame_interval_and_no_timer_period_import_exists()
+    {
+        var window = new Window { Width = 100, Height = 100 };
+        var scheduler = new FrameScheduler(window);
+
+        scheduler.RegisterContinuous(new TickProbe { OwnerWindow = window });
+
+        Assert.Equal([new FrameScheduler.TimerEventForTest(true, FrameScheduler.FrameIntervalMs)], scheduler.TimerEventsForTest);
+        Assert.Equal(15, FrameScheduler.FrameIntervalMs);
+        var periodImports = typeof(Control)
+            .Assembly.GetTypes()
+            .SelectMany(t =>
+                t.GetMethods(
+                    System.Reflection.BindingFlags.Public
+                        | System.Reflection.BindingFlags.NonPublic
+                        | System.Reflection.BindingFlags.Static
+                        | System.Reflection.BindingFlags.Instance
+                        | System.Reflection.BindingFlags.DeclaredOnly
+                )
+            )
+            .Where(m => m.Name is "timeBeginPeriod" or "timeEndPeriod");
+        Assert.Empty(periodImports);
+    }
+
+    [Fact]
+    public void A11_the_timer_stops_once_the_last_registration_is_gone()
+    {
+        var window = new Window { Width = 100, Height = 100 };
+        var scheduler = new FrameScheduler(window);
+        var first = new TickProbe { OwnerWindow = window };
+        var second = new TickProbe { OwnerWindow = window };
+
+        scheduler.RegisterContinuous(first);
+        bool runningAfterFirstRegistration = scheduler.IsTimerRunningForTest;
+        scheduler.Register(second);
+        scheduler.UnregisterContinuous(first);
+        bool runningAfterFirstUnregistration = scheduler.IsTimerRunningForTest;
+        scheduler.Unregister(second);
+
+        Assert.True(runningAfterFirstRegistration);
+        Assert.True(runningAfterFirstUnregistration);
+        Assert.Equal(new FrameScheduler.TimerEventForTest(false, 0), scheduler.TimerEventsForTest[^1]);
+        Assert.Single(scheduler.TimerEventsForTest, e => e.Started);
+        Assert.False(scheduler.IsTimerRunningForTest);
+    }
+
+    [Fact]
     public void Tick_TicksContinuousControlWithOwnerWindow()
     {
         var window = new Window { Width = 100, Height = 100 };
