@@ -46,6 +46,13 @@ public sealed class HuffmanCodeBuilderTests
     }
 
     [Fact]
+    public void Alphabets_that_cannot_fit_are_refused()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => HuffmanCodeBuilder.BuildLengths([1, 1, 1], 1));
+        Assert.Throws<ArgumentException>(() => HuffmanCodeBuilder.CanonicalCodes([1, 1, 1], BitOrder.Msb));
+    }
+
+    [Fact]
     public void Canonical_codes_follow_symbol_order()
     {
         byte[] lengths = [2, 1, 3, 3];

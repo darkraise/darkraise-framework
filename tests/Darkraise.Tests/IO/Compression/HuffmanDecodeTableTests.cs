@@ -117,6 +117,32 @@ public sealed class HuffmanDecodeTableTests
     }
 
     [Fact]
+    public void Inconsistent_inputs_and_the_wrong_bit_order_are_refused()
+    {
+        var bits = new byte[16];
+        bits[0] = 2;
+        bits[1] = 3;
+        var values = Assert.Throws<MalformedFileException>(() => HuffmanDecodeTable.FromJpeg(bits, [1, 2, 3], true));
+        Assert.Contains("declares 5 codes but holds 3 values", values.Message, StringComparison.Ordinal);
+
+        var length = Assert.Throws<MalformedFileException>(() => HuffmanDecodeTable.FromLengths([17], BitOrder.Msb, 16, true));
+        Assert.Contains("length 17 exceeds the maximum of 16", length.Message, StringComparison.Ordinal);
+
+        HuffmanDecodeTable msb = HuffmanDecodeTable.FromLengths([1, 1], BitOrder.Msb, 16, allowIncomplete: false);
+        Assert.Throws<InvalidOperationException>(() =>
+        {
+            var reader = new LsbBitReader([0]);
+            return msb.Decode(ref reader);
+        });
+        HuffmanDecodeTable lsb = HuffmanDecodeTable.FromLengths([1, 1], BitOrder.Lsb, 16, allowIncomplete: false);
+        Assert.Throws<InvalidOperationException>(() =>
+        {
+            var reader = new MsbBitReader([0]);
+            return lsb.Decode(ref reader);
+        });
+    }
+
+    [Fact]
     public void Malformed_code_sets()
     {
         byte[] oversubscribed = [1, 1, 1];

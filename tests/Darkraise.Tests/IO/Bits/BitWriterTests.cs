@@ -55,6 +55,25 @@ public sealed class BitWriterTests
     }
 
     [Fact]
+    public void Flushing_with_pending_bits_is_refused()
+    {
+        var msb = new MsbBitWriter(new ArrayBufferWriter<byte>());
+        msb.Write(1, 3);
+        Assert.Contains(
+            "Pad to a byte boundary",
+            Assert.Throws<InvalidOperationException>(msb.Flush).Message,
+            StringComparison.Ordinal
+        );
+        var lsb = new LsbBitWriter(new ArrayBufferWriter<byte>());
+        lsb.Write(1, 3);
+        Assert.Contains(
+            "Pad to a byte boundary",
+            Assert.Throws<InvalidOperationException>(lsb.Flush).Message,
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
     public void Jpeg_mode_stuffs_and_pads_with_ones()
     {
         var stuffed = new ArrayBufferWriter<byte>();
