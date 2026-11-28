@@ -8,6 +8,9 @@ internal readonly record struct TiffEntry(ushort Tag, ushort Type, ulong Count, 
 {
     public bool IsBigTiff { get; init; }
 
+    // The sub-IFD nesting depth of the IFD the entry was read from: 0 for one read directly or through ReadChain.
+    internal int Depth { get; init; }
+
     public bool HasKnownType => TypeSize(Type) > 0;
 
     public bool IsInline => HasKnownType && Count <= (ulong)((IsBigTiff ? 8 : 4) / TypeSize(Type));

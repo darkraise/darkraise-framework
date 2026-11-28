@@ -29,6 +29,9 @@ internal sealed partial class TiffReader
     private readonly AllocationBudget _budget;
     private readonly CancellationToken _cancellationToken;
 
+    // Every IFD offset ReadChain or ReadSubIfds has read, so a sub-IFD pointer never reads one twice.
+    private readonly HashSet<long> _visited = [];
+
     private TiffReader(
         IByteSource source,
         long baseOffset,
@@ -58,6 +61,8 @@ internal sealed partial class TiffReader
     public bool IsBigTiff { get; }
 
     public long FirstIfdOffset { get; }
+
+    public bool LoopDetected { get; private set; }
 
     private int HeaderSize => IsBigTiff ? 16 : 8;
 
@@ -138,7 +143,65 @@ internal sealed partial class TiffReader
         return new TiffReader(source, baseOffset, limits, little, magic, bigTiff, first, cancellationToken);
     }
 
-    public TiffIfd ReadIfd(long offset)
+    public TiffIfd ReadIfd(long offset) => ReadIfd(offset, 0);
+
+    // A loop ends the chain where it closes, keeping the IFDs already read, as libtiff does.
+    public IReadOnlyList<TiffIfd> ReadChain()
+    {
+        var chain = new List<TiffIfd>();
+        var seen = new HashSet<long>();
+        long offset = FirstIfdOffset;
+        while (offset != 0)
+        {
+            if (!seen.Add(offset))
+            {
+                LoopDetected = true;
+                break;
+            }
+
+            if (chain.Count == _limits.MaxChainLength)
+            {
+                throw new ImageLimitExceededException(
+                    $"IFD chain at {offset} reaches {chain.Count + 1} IFDs, over the MaxChainLength cap of {_limits.MaxChainLength}."
+                );
+            }
+
+            _visited.Add(offset);
+            TiffIfd ifd = ReadIfd(offset, 0);
+            chain.Add(ifd);
+            offset = ifd.NextOffset;
+        }
+
+        return chain;
+    }
+
+    // Follows each non-zero pointer of a LONG, IFD, LONG8 or IFD8 entry, skipping an offset already read.
+    public IReadOnlyList<TiffIfd> ReadSubIfds(TiffEntry entry)
+    {
+        int depth = entry.Depth + 1;
+        if (depth > _limits.MaxNestingDepth)
+        {
+            throw new ImageLimitExceededException(
+                $"sub-IFD pointer tag 0x{entry.Tag:X4} at {entry.EntryOffset} is nested {depth} deep, over the MaxNestingDepth cap of {_limits.MaxNestingDepth}."
+            );
+        }
+
+        ulong[] pointers = Allocate<ulong>(entry, static type => type is 4 or 13 or 16 or 18, nameof(ReadSubIfds));
+        Fill(entry, pointers, DecodeUnsigned);
+        var ifds = new List<TiffIfd>();
+        foreach (ulong pointer in pointers)
+        {
+            long offset = Clamp(pointer);
+            if (offset != 0 && _visited.Add(offset))
+            {
+                ifds.Add(ReadIfd(offset, depth));
+            }
+        }
+
+        return ifds;
+    }
+
+    private TiffIfd ReadIfd(long offset, int depth)
     {
         _cancellationToken.ThrowIfCancellationRequested();
         if (offset < HeaderSize)
@@ -191,7 +254,8 @@ internal sealed partial class TiffReader
                 {
                     entries[start + i] = ParseEntry(
                         raw.Slice(i * entrySize, entrySize),
-                        tableOffset + ((long)(start + i) * entrySize)
+                        tableOffset + ((long)(start + i) * entrySize),
+                        depth
                     );
                 }
             }
@@ -213,14 +277,14 @@ internal sealed partial class TiffReader
         return new TiffIfd(offset, entries, nextOffset, false, InputLength);
     }
 
-    private TiffEntry ParseEntry(ReadOnlySpan<byte> raw, long entryOffset)
+    private TiffEntry ParseEntry(ReadOnlySpan<byte> raw, long entryOffset, int depth)
     {
         ushort tag = Read16(raw, LittleEndian);
         ushort type = Read16(raw[2..], LittleEndian);
         (ulong count, ulong value) = IsBigTiff
             ? (Read64(raw[4..], LittleEndian), Read64(raw[12..], LittleEndian))
             : ((ulong)Read32(raw[4..], LittleEndian), (ulong)Read32(raw[8..], LittleEndian));
-        return new TiffEntry(tag, type, count, value, entryOffset) { IsBigTiff = IsBigTiff };
+        return new TiffEntry(tag, type, count, value, entryOffset) { IsBigTiff = IsBigTiff, Depth = depth };
     }
 
     // The bytes the source holds from the header on.
