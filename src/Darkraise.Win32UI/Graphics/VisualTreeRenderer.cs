@@ -201,6 +201,7 @@ internal static class VisualTreeRenderer
     )
     {
         var style = node.CurrentBoxStyle;
+        node.LastPaintedOverscan = PartialRepaint.OverscanOf(style);
 
         // Step 0: Opacity layer
         float effectiveOpacity = EffectiveOpacity(node, style);
