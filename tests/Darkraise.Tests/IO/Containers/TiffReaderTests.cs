@@ -140,6 +140,276 @@ public sealed class TiffReaderTests
         Assert.ThrowsAny<OperationCanceledException>(() => cancellable.ReadIfd(ifd));
     }
 
+    public static TheoryData<int, bool, bool, bool> TypedCases()
+    {
+        var data = new TheoryData<int, bool, bool, bool>();
+        foreach (int type in TypeCases.Keys)
+        foreach (bool little in new[] { true, false })
+        foreach (bool big in new[] { false, true })
+        foreach (bool inline in new[] { true, false })
+        {
+            if (!inline || TypeCases[type].Size <= (big ? 8 : 4))
+                data.Add(type, little, big, inline);
+        }
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(TypedCases))]
+    public void Typed_reads_convert_per_type(int type, bool little, bool big, bool inline)
+    {
+        TypeCase c = TypeCases[type];
+        int field = big ? 8 : 4;
+        int count = (field / c.Size) + (inline ? 0 : 1);
+        byte[] stored = [.. c.Stored.Take(count).SelectMany(e => FileOrder(e, type, little))];
+        const int baseOffset = 3;
+        var bytes = new Builder(little);
+        bytes.Fill(baseOffset, 0x5A);
+        long ifd = bytes.Header(big ? (ushort)43 : (ushort)42, big, 8, 0, big ? 16UL : 8UL);
+        long valueAt = ifd + (big ? 8 + 20 + 8 : 2 + 12 + 4);
+        bytes.Ifd(
+            big,
+            [(0x0111, type, (ulong)count, inline ? Inline(field, stored) : Pointer(little, field, (ulong)valueAt))],
+            next: 0
+        );
+        if (!inline)
+            bytes.Bytes(stored);
+        using IByteSource source = ByteSource.FromMemory(bytes.ToArray());
+        TiffReader reader = TiffReader.Open(source, baseOffset, Limits, TiffHeaderRules.Tiff);
+        TiffEntry entry = reader.ReadIfd(ifd).Entries[0];
+        Assert.Equal(inline, entry.IsInline);
+
+        Check(c.Unsigned, () => reader.ReadUInt64s(entry), nameof(TiffReader.ReadUInt64s));
+        Check(c.Signed, () => reader.ReadInt64s(entry), nameof(TiffReader.ReadInt64s));
+        Check(c.Rationals, () => reader.ReadRationals(entry), nameof(TiffReader.ReadRationals));
+        Check(c.Doubles, () => reader.ReadDoubles(entry), nameof(TiffReader.ReadDoubles));
+        Assert.Equal(stored, reader.ReadBytes(entry));
+        if (type == 2)
+            Assert.Equal("abc", reader.ReadAscii(entry));
+        else
+            Check<char>(null, () => reader.ReadAscii(entry), nameof(TiffReader.ReadAscii));
+
+        var requested = new List<long>();
+        AllocationHook.Requested = requested.Add;
+        try
+        {
+            if (c.Unsigned is not null)
+            {
+                Assert.Equal(c.Unsigned.Take(count), reader.ReadUInt64s(entry));
+                Assert.Equal(new[] { 8L * count }, requested);
+                requested.Clear();
+            }
+
+            var unsigned = new ulong[count];
+            var signed = new long[count];
+            var rationals = new (long, long)[count];
+            var doubles = new double[count];
+            var raw = new byte[stored.Length];
+            requested.Clear();
+            if (c.Unsigned is not null)
+            {
+                Assert.Equal(count, reader.ReadUInt64s(entry, unsigned));
+                Assert.Equal(c.Unsigned.Take(count), unsigned);
+            }
+            if (c.Signed is not null)
+            {
+                Assert.Equal(count, reader.ReadInt64s(entry, signed));
+                Assert.Equal(c.Signed.Take(count), signed);
+            }
+            if (c.Rationals is not null)
+            {
+                Assert.Equal(count, reader.ReadRationals(entry, rationals));
+                Assert.Equal(c.Rationals.Take(count), rationals);
+            }
+            if (c.Doubles is not null)
+            {
+                Assert.Equal(count, reader.ReadDoubles(entry, doubles));
+                Assert.Equal(c.Doubles.Take(count), doubles);
+            }
+            Assert.Equal(stored.Length, reader.ReadBytes(entry, raw));
+            Assert.Equal(stored, raw);
+            Assert.Empty(requested);
+        }
+        finally
+        {
+            AllocationHook.Requested = null;
+        }
+
+        void Check<T>(IEnumerable<T>? expected, Func<object> read, string name)
+        {
+            if (expected is not null)
+            {
+                Assert.Equal(expected.Take(count), (IEnumerable<T>)read());
+                return;
+            }
+
+            var thrown = Assert.Throws<MalformedFileException>(read);
+            Assert.Contains("tag 0x0111", thrown.Message, StringComparison.Ordinal);
+            Assert.Contains($"type {type}", thrown.Message, StringComparison.Ordinal);
+            Assert.Contains(name, thrown.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void Value_failures()
+    {
+        var bytes = new Builder(little: true);
+        long ifd = bytes.Header(42, false, 8, 0, 8);
+        bytes.Ifd(false, [(0x0100, 3, 1, Inline(4, [7, 0])), (0x0111, 4, 4, Pointer(true, 4, 4000))], next: 0);
+        byte[] short300 = bytes.ToArray();
+        Array.Resize(ref short300, 300);
+        using IByteSource source = ByteSource.FromMemory(short300);
+        TiffReader reader = TiffReader.Open(source, 0, Limits, TiffHeaderRules.Tiff);
+        TiffIfd read = reader.ReadIfd(ifd);
+        TiffEntry far = read.Find(0x0111)!.Value;
+
+        var range = Assert.Throws<MalformedFileException>(read.ValidateValueRanges);
+        Assert.Equal("tag 0x0111 points at 4000+16, past its 300-byte input", range.Message);
+
+        foreach (Action readPast in new Action[] { () => reader.ReadUInt64s(far), () => reader.ReadUInt64s(far, new ulong[4]) })
+        {
+            var past = Assert.Throws<MalformedFileException>(readPast);
+            Assert.Contains("tag 0x0111", past.Message, StringComparison.Ordinal);
+            Assert.Contains("at 4000", past.Message, StringComparison.Ordinal);
+            Assert.Contains("declares 16 bytes", past.Message, StringComparison.Ordinal);
+            Assert.Contains("available", past.Message, StringComparison.Ordinal);
+        }
+
+        var wide = new Builder(little: false);
+        long wideIfd = wide.Header(42, false, 8, 0, 8);
+        wide.Ifd(false, [(0x0111, 1, 200, Pointer(false, 4, 26))], next: 0);
+        wide.Bytes([.. Enumerable.Range(0, 200).Select(i => (byte)i)]);
+        using IByteSource wideSource = ByteSource.FromMemory(wide.ToArray());
+        ContainerLimits small = Limits with { MaxValueBytes = 1000, MaxTotalBytes = 1000 };
+        TiffReader widening = TiffReader.Open(wideSource, 0, small, TiffHeaderRules.Tiff);
+        TiffIfd wideRead = widening.ReadIfd(wideIfd);
+        wideRead.ValidateValueRanges();
+        TiffEntry values = wideRead.Entries[0];
+
+        var requested = new List<long>();
+        AllocationHook.Requested = requested.Add;
+        try
+        {
+            var capped = Assert.Throws<ImageLimitExceededException>(() => widening.ReadUInt64s(values));
+            Assert.Contains("tag 0x0111", capped.Message, StringComparison.Ordinal);
+            Assert.Contains("over the MaxValueBytes cap of 1000", capped.Message, StringComparison.Ordinal);
+            Assert.Throws<ImageLimitExceededException>(() => widening.ReadDoubles(values));
+            Assert.Empty(requested);
+
+            for (int i = 0; i < 4; i++)
+                Assert.Equal(200, widening.ReadBytes(values).Length);
+            var total = Assert.Throws<ImageLimitExceededException>(() => widening.ReadBytes(values));
+            Assert.Contains("MaxTotalBytes", total.Message, StringComparison.Ordinal);
+            Assert.Equal(new[] { 200L, 200L, 200L, 200L }, requested);
+        }
+        finally
+        {
+            AllocationHook.Requested = null;
+        }
+
+        var span = new ulong[200];
+        Assert.Equal(200, widening.ReadUInt64s(values, span));
+        Assert.Equal(199UL, span[199]);
+
+        using var cancellation = new CancellationTokenSource();
+        TiffReader cancellable = TiffReader.Open(wideSource, 0, Limits, TiffHeaderRules.Tiff, cancellation.Token);
+        TiffEntry cancelEntry = cancellable.ReadIfd(wideIfd).Entries[0];
+        cancellation.Cancel();
+        Assert.ThrowsAny<OperationCanceledException>(() => cancellable.ReadBytes(cancelEntry));
+    }
+
+    private sealed record TypeCase(
+        int Size,
+        byte[][] Stored,
+        ulong[]? Unsigned = null,
+        long[]? Signed = null,
+        (long, long)[]? Rationals = null,
+        double[]? Doubles = null
+    );
+
+    // Each element's stored bytes in big-endian order; FileOrder reverses each component for a little-endian file.
+    private static readonly Dictionary<int, TypeCase> TypeCases = new()
+    {
+        [1] = Unsigned(1, [0, 200, 255, 7, 1, 2, 3, 4, 9]),
+        [2] = new(1, [.. "abc\0zzzzz"u8.ToArray().Select(b => new[] { b })]),
+        [3] = Unsigned(2, [1, 65535, 300, 4, 5]),
+        [4] = Unsigned(4, [1, 4_000_000_000, 7]),
+        [5] = new(
+            8,
+            [Be(1, 4, 3, 4), Be(5, 4, 0, 4), Be(0, 4, 0, 4)],
+            Rationals: [(1, 3), (5, 0), (0, 0)],
+            Doubles: [1 / 3.0, double.PositiveInfinity, double.NaN]
+        ),
+        [6] = Signed(1, [-1, 127, -128, 5, 6, 7, 8, 9, 10]),
+        [7] = new(1, [.. new byte[] { 9, 8, 7, 6, 5, 4, 3, 2, 1 }.Select(b => new[] { b })]),
+        [8] = Signed(2, [-1, 32767, -32768, 2, 3]),
+        [9] = Signed(4, [-1, int.MaxValue, int.MinValue]),
+        [10] = new(
+            8,
+            [Be(unchecked((uint)-1), 4, 3, 4), Be(2, 4, unchecked((uint)-5), 4), Be(unchecked((uint)-7), 4, 0, 4)],
+            Rationals: [(-1, 3), (2, -5), (-7, 0)],
+            Doubles: [-1 / 3.0, 2 / -5.0, double.NegativeInfinity]
+        ),
+        [11] = new(
+            4,
+            [.. new[] { 1.5f, -0.25f, 3e10f }.Select(f => Be((uint)BitConverter.SingleToInt32Bits(f), 4))],
+            Doubles: [1.5, -0.25, 3e10f]
+        ),
+        [12] = new(
+            8,
+            [.. new[] { 1 / 3.0, -2.5, 1e300 }.Select(d => Be((ulong)BitConverter.DoubleToInt64Bits(d), 8))],
+            Doubles: [1 / 3.0, -2.5, 1e300]
+        ),
+        [13] = Unsigned(4, [8, 4_000_000_000, 16]),
+        [16] = new(
+            8,
+            [Be(1, 8), Be(ulong.MaxValue, 8), Be(1UL << 40, 8)],
+            [1, ulong.MaxValue, 1UL << 40],
+            [1, long.MaxValue, 1L << 40],
+            Doubles: [1, ulong.MaxValue, 1UL << 40]
+        ),
+        [17] = Signed(8, [-1, long.MinValue, long.MaxValue]),
+        [18] = Unsigned(8, [16, 1UL << 40, 5]),
+    };
+
+    private static TypeCase Unsigned(int size, ulong[] values) =>
+        new(
+            size,
+            [.. values.Select(v => Be(v, size))],
+            values,
+            [.. values.Select(v => (long)v)],
+            Doubles: [.. values.Select(v => (double)v)]
+        );
+
+    private static TypeCase Signed(int size, long[] values) =>
+        new(
+            size,
+            [.. values.Select(v => Be(unchecked((ulong)v), size))],
+            Signed: values,
+            Doubles: [.. values.Select(v => (double)v)]
+        );
+
+    private static byte[] Be(ulong value, int size, ulong second = 0, int secondSize = 0)
+    {
+        var bytes = new byte[size + secondSize];
+        for (int i = 0; i < size; i++)
+            bytes[i] = (byte)(value >> (8 * (size - 1 - i)));
+        for (int i = 0; i < secondSize; i++)
+            bytes[size + i] = (byte)(second >> (8 * (secondSize - 1 - i)));
+        return bytes;
+    }
+
+    private static byte[] FileOrder(byte[] element, int type, bool little)
+    {
+        if (!little)
+            return element;
+        int component = type is 5 or 10 ? 4 : element.Length;
+        byte[] reversed = [.. element];
+        for (int start = 0; start < reversed.Length; start += component)
+            Array.Reverse(reversed, start, component);
+        return reversed;
+    }
+
     private static byte[] Inline(int field, ReadOnlySpan<byte> value)
     {
         var bytes = new byte[field];
@@ -216,6 +486,8 @@ public sealed class TiffReaderTests
             else
                 U32((uint)next);
         }
+
+        public void Bytes(ReadOnlySpan<byte> value) => _bytes.AddRange(value);
 
         public byte[] ToArray() => [.. _bytes];
 
