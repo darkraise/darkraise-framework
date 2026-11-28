@@ -1,0 +1,364 @@
+# Data module — programme spec
+
+**Written 2026-11-28** from a discovery conversation with the owner (questions and answers in §11).
+darkraise-framework at `bdd6206d`.
+
+**Execution strategy:** parallel tracks beside the portable media programme — one framework worktree and branch per
+epic, built and tested only on the ghr runner pool through CI (§7). The programme is tracked by its own register
+(`docs/dforge/registers/2026-11-28-data-programme.md`), not by rows in `docs/dforge/roadmap.md`: that file holds one
+programme whose milestones close strictly in order, so data stages placed after M14 could not close while the media
+milestones are open.
+
+## 1. Problem
+
+The framework's core, Win32UI and the Imaging editor are NativeAOT-compatible, but its data access is not: the
+`Darkraise.DataProvider.EFCore*` and `Darkraise.Jobs.EFCore` projects sit on Entity Framework Core, whose query
+pipeline, change tracker and model builder generate code at runtime. EF Core's own NativeAOT support is still
+labelled experimental in EF Core 11 and does not cover dynamic queries, and Microsoft.Data.SqlClient does not officially
+support NativeAOT publishing. An app on the framework that wants a database therefore either gives up NativeAOT or
+writes SQL by hand against a third-party driver.
+
+The product is a data module inside the core `Darkraise` package: an ORM with Entity Framework Core's programming
+model (contexts, sets, change tracking, LINQ, migrations) rebuilt for NativeAOT, together with hand-written drivers
+for PostgreSQL, MySQL, SQL Server and SQLite. It references only the BCL, publishes with NativeAOT with zero
+warnings, and runs on Windows and Linux.
+
+It is a new implementation shaped after EF Core, not a transplant of EF Core's source: the parts of EF Core that
+need runtime code generation are replaced by a source generator and by code that runs without it.
+
+## 2. Users and their top tasks
+
+| User | Top tasks |
+|---|---|
+| NativeAOT apps on the framework (Win32UI desktop apps, CLI tools, services) | declare entities, save and load them, query with LINQ, on SQLite or a server database, without leaving NativeAOT |
+| Developers moving EF Core code | keep `DbContext`, `DbSet<T>`, `SaveChangesAsync` and LINQ; change a namespace and the provider call; read a porting guide for what differs |
+| The framework itself | a database-backed `IJobStorage` that works under NativeAOT |
+| Third-party users of the MIT `Darkraise` NuGet package | one package with ORM and drivers, no native assets, a documented API |
+
+## 3. Success measures
+
+- **Zero dependencies:** `src/Darkraise/Darkraise.csproj` still has no `PackageReference`, and
+  `CorePortabilityTests` still passes (R1).
+- **NativeAOT:** the module adds zero warnings to the core build, and a NativeAOT-published test app runs the data
+  suite against every supported provider on win-x64 and linux-x64 (R3).
+- **Behaviour:** one provider-independent behaviour suite passes against every supported server version of every
+  provider in CI (R11).
+- **Speed:** on the benchmark rows of R8, NativeAOT build, steady-state time is at most 1.2x the reference stack
+  (EF Core 10 on the vendor's driver, JIT) and cold start (process start to first row) at most 0.5x. Both bars are
+  proposals for the owner to edit; a miss is ruled by the owner.
+- **Coverage of everyday use:** the EF Core porting guide (R28) lists every API in the base scope as supported, and
+  the sample app uses only those.
+
+## 4. Non-goals
+
+- Full feature parity with EF Core, or binary or source compatibility with the `Microsoft.EntityFrameworkCore`
+  assemblies and their provider plug-in model.
+- Lazy-loading proxies (they need runtime code generation; permanently out).
+- Silent client-side evaluation: an expression that cannot be translated is an error (R24).
+- The existing `Darkraise.DataProvider*`, `Darkraise.Jobs.EFCore` and `Darkraise.Api` data extensions: untouched by
+  this programme; retiring them is a separate owner decision.
+- Reverse-engineering a model from an existing database, non-relational providers, distributed transactions,
+  interactive Microsoft Entra sign-in, SQLite extensions (full-text search, R-tree, encryption).
+- A public provider plug-in API in the base: the four providers are built in.
+
+## 5. Constraints
+
+1. **Everything lives in the core `Darkraise` package** under `Darkraise.Data.*`, in `src/Darkraise/Data`. It
+   references only the BCL, has no native import (`CorePortabilityTests`), is AOT-compatible, and keeps
+   `TreatWarningsAsErrors` at `latest-recommended`. The four providers are built in: no project or package per
+   provider.
+2. **The one extra assembly is the source generator** (`src/Darkraise.Data.Generators`, `netstandard2.0`): Roslyn
+   loads generators as separate assemblies, so it cannot be compiled into `Darkraise.dll`. It runs at build time
+   only, ships inside the `Darkraise` package as an analyzer, and adds no runtime dependency.
+3. **Platforms:** Windows and Linux are required (win-x64 and linux-x64 in CI). linux-arm64 and osx-arm64 follow
+   the media programme's NativeAOT matrix (its R58) when their runners exist; the module must not stop core from
+   building or passing its server-less tests there.
+4. **Porting is allowed from permissively licensed sources** (EF Core, Npgsql, MySqlConnector, SqlClient: MIT or
+   PostgreSQL licence; SQLite: public domain). Each ported file names its origin and version in a header comment,
+   and `THIRD-PARTY-NOTICES.md` carries each origin's notice (R6).
+5. **Builds and tests run on the ghr runner pool through CI on pushed feature branches**, never on the dev host, as
+   in the media programme. Feature branches may be pushed for that purpose; `master` and tags stay the owner's.
+6. **Base first.** Stages D1 and D2 are specified to requirement level here. Later stages carry one coarse
+   requirement per epic, refined when the epic is brainstormed. Advanced features are added as register rows when a
+   consumer needs them, not built ahead.
+7. **Untrusted input:** every wire-protocol and file parser is bounded, cancellable and fails with a typed
+   exception (R4).
+8. **Runs alongside the media programme.** It reuses that programme's M1 harnesses (fuzz, benchmark, NativeAOT
+   matrix, gates) once merged; a data epic that needs one before then waits for the merge.
+
+## 6. Requirements
+
+Every requirement belongs to exactly one epic (§8).
+
+### Cross-cutting
+
+- **R1** All runtime code of the module is in `src/Darkraise/Data` under `Darkraise.Data.*`; core keeps zero
+  `PackageReference`s and no native import (`CorePortabilityTests` passes); the core build stays warning-free as
+  AOT-compatible. An app that selects one provider does not carry the others: the NativeAOT test app built with
+  one provider is smaller than with four, and its symbol map holds no type from an unselected driver's namespace.
+- **R2** No runtime code generation and no reflection the AOT analyzers cannot prove: no `System.Reflection.Emit`,
+  no `MakeGenericType` or `MakeGenericMethod` over types unknown at compile time, no `Activator.CreateInstance` for
+  entities. Every `UnconditionalSuppressMessage` in the module is listed with its justification in the architecture
+  spec.
+- **R3** A NativeAOT-published test app runs the provider behaviour suite (R11) against each supported provider and
+  passes in CI on win-x64 and linux-x64.
+- **R4** Every parser of bytes from a server or a database file checks declared lengths against caller-settable
+  caps (packet, row, field) before allocating, honours cancellation and command timeouts, and fails malformed input
+  only with a `DataException` subclass of the module — never `IndexOutOfRangeException`, `OutOfMemoryException`,
+  stack overflow or a hang. Each parser has a fuzz target.
+- **R5** Connections support TLS with certificate validation on by default; credentials and parameter values are
+  never logged unless the caller opts in; every value from LINQ and from the raw SQL API travels as a parameter,
+  and the only text spliced into SQL is identifiers quoted by the dialect.
+- **R6** Every ported file has an origin header and every origin appears in `THIRD-PARTY-NOTICES.md`.
+- **R7** Every public type and member is XML-documented, and the module has a README section with a runnable sample.
+- **R8** Benchmark rows exist per provider on the portable benchmark harness — cold start to first row, single row
+  by key, 1,000-row list, 100-row batched insert, filtered and ordered page — each recorded beside the reference
+  stack on the same server and machine, with allocations per operation.
+
+### Foundations (D1)
+
+- **R9** An architecture spec records: namespaces and layering; the driver contract; the type-mapping model; the
+  split between generated code and the runtime model; the query pipeline and its SQL cache; the error model;
+  pooling; whether synchronous operations are offered; and what is ported from where.
+- **R10** A spike app with generator-emitted accessors, a runtime-built model, expression-tree-to-SQL translation
+  and row materialization publishes with NativeAOT with zero warnings and runs on Windows and Linux. It measures
+  materialization of entities and of projections (anonymous types, DTOs); its result decides how projections are
+  materialized and is recorded before D2 starts.
+- **R11** PostgreSQL, MySQL and SQL Server servers are reachable from CI jobs on the pool and from the Windows job,
+  each run using its own database. The data tests are a suite of `tools/test.sh` marked `Category=Database`, so
+  the portable suite still passes where no server exists. The ORM's behaviour tests are written once and run
+  against every provider.
+- **R12** The gates every data epic passes before merge are declared: R1, R2, R4 with its fuzz target, R5, R6, R7
+  and the R3 run.
+
+### PostgreSQL driver (D2)
+
+- **R13** Connects to PostgreSQL 14 to 18 over TCP: startup, TLS (off, required, verified), SCRAM-SHA-256, MD5 and
+  cleartext-over-TLS authentication, options from a connection string or an options object, and server errors as
+  typed exceptions carrying SQLSTATE.
+- **R14** Executes through the extended query protocol with binary parameters and results: a prepared-statement
+  cache per connection, several statements in one round trip, transactions with isolation levels, command timeout
+  and cancellation. Reading a row allocates nothing beyond the values returned (shown by R8's allocation column).
+- **R15** Round-trips, including NULL: `bool`, `short`, `int`, `long`, `float`, `double`, `decimal`, `string`,
+  `byte[]`, `Guid`, `DateOnly`, `TimeOnly`, `DateTime`, `DateTimeOffset`, `TimeSpan`, JSON as text, enums as
+  integer or text, and arrays of those scalars as parameters.
+- **R16** A connection pool behind a data-source object: minimum and maximum size, idle lifetime, state reset on
+  return, eviction of broken connections, correct under concurrent rent and return (stress test).
+
+### Entity model and generator (D2)
+
+- **R17** For every entity type reachable from a context's `DbSet<T>` properties the generator emits a factory,
+  typed property getters and setters, a row materializer, snapshot and compare functions and key accessors.
+  Unsupported shapes (no usable constructor, unsupported property type) are build errors with a diagnostic id.
+- **R18** The model is built at startup, without reflection over entities, from conventions (key `Id` or
+  `<Type>Id`, table from the set name, column from the property name, nullability from annotations), data
+  annotations (`[Table]`, `[Column]`, `[Key]`, `[Required]`, `[MaxLength]`, `[NotMapped]`, `[DatabaseGenerated]`)
+  and an EF-style `OnModelCreating` (`Entity<T>()`, `ToTable`, `HasKey` including composite keys, `Property(...)`
+  with `HasColumnName`, `HasColumnType`, `IsRequired`, `HasMaxLength`, `HasDefaultValueSql`, enum-to-string
+  conversion, `HasIndex`, `IsUnique`). An invalid model fails at startup naming the entity and property.
+- **R19** Supported property types in the base are those of R15 and their nullable forms.
+
+### Context and saving (D2)
+
+- **R20** `DbContext` and `DbSet<T>` offer `Add`, `AddRange`, `Update`, `Remove`, `Attach`, `Find`/`FindAsync` and
+  `Entry(...).State`; a context returns one instance per key; snapshot change detection yields `UPDATE`s that set
+  only the changed columns.
+- **R21** `SaveChangesAsync` writes inserts, updates and deletes in one transaction, batched into as few round
+  trips as the protocol allows, reads store-generated keys and defaults back into the entities, checks affected
+  row counts, and returns the number of rows written.
+- **R22** `Database.BeginTransactionAsync` (with isolation level), commit and rollback; `SaveChangesAsync` joins an
+  open transaction. A context is not thread-safe, and concurrent use is detected and throws.
+- **R23** `DataRegistration.AddDbContext<TContext>(...)` registers a context on `IServiceRegistry` (scoped by
+  default) with an options object and `UsePostgres(...)`; executed SQL is logged through `ISimpleLogger`.
+
+### Queries (D2)
+
+- **R24** LINQ over a `DbSet<T>` translates to parameterized SQL: `Where` (comparison, logic, null checks,
+  arithmetic, `string` `Contains`/`StartsWith`/`EndsWith`/`Length`/`ToLower`/`ToUpper`/`Trim`, and
+  `collection.Contains(x)`), `OrderBy`/`ThenBy` and their descending forms, `Skip`, `Take`, `Distinct`, `Select`
+  to an entity, a scalar, an anonymous type or a DTO, `First`/`Single` and their `OrDefault` forms, `Any`, `All`,
+  `Count`, `LongCount`, `Sum`, `Min`, `Max`, `Average`, `AsNoTracking`, and the async terminal operators including
+  `ToListAsync` and `AsAsyncEnumerable`, which streams rows. An expression that cannot be translated throws
+  `NotSupportedException` naming it when the query is built; nothing is evaluated on the client silently.
+- **R25** Translated SQL is cached by expression shape, so a repeated query skips translation (shown by a
+  benchmark row).
+- **R26** The PostgreSQL dialect (identifier quoting, paging, `RETURNING`, type names, string functions) has a
+  golden SQL test per translated operator and an execution test on the server.
+
+### Raw SQL and schema (D2)
+
+- **R27** `FromSql`, `SqlQuery<T>` and `ExecuteSqlAsync` take interpolated strings whose holes become parameters,
+  and map rows to entities or to row types the generator knows. `Database.EnsureCreatedAsync` and
+  `EnsureDeletedAsync` create and drop tables, keys and indexes from the model.
+
+### Base exit (D2)
+
+- **R28** A sample console app published with NativeAOT on win-x64 and linux-x64 runs create, read, update, delete
+  and query scenarios against PostgreSQL in CI. An EF Core porting guide lists each EF Core API as supported,
+  different or unsupported. R8's PostgreSQL rows are recorded.
+
+### Later stages (coarse; refined at each epic's brainstorm)
+
+- **R29** Relationships: one-to-many, many-to-one and one-to-one with foreign keys, navigation fix-up in a
+  context, `Include`/`ThenInclude`, and joins in LINQ.
+- **R30** `GroupBy` with aggregates, set operations and subqueries in LINQ.
+- **R31** `ExecuteUpdateAsync`/`ExecuteDeleteAsync`, concurrency tokens with a typed conflict exception, and
+  savepoints.
+- **R32** A database-backed `IJobStorage` in core on this module, passing the existing job-storage behaviour tests
+  on PostgreSQL.
+- **R33** A MySQL driver (MySQL 8.0 and 8.4: handshake, `caching_sha2_password` and `mysql_native_password`, TLS,
+  binary protocol with prepared statements, pooling) meeting R4, R5 and the type list of R15 where MySQL has the
+  type.
+- **R34** The MySQL dialect and provider pass the provider behaviour suite.
+- **R35** A SQL Server driver speaking TDS (SQL Server 2019 and 2022: pre-login, TLS, SQL login and integrated
+  authentication through the BCL, parameterized RPC execution, transactions, cancellation, pooling) meeting R4, R5
+  and R15 where SQL Server has the type.
+- **R36** The SQL Server dialect and provider pass the provider behaviour suite.
+- **R37** A managed SQLite storage engine that reads and writes format-3 database files: pager, B-trees, record
+  format, rollback journal and write-ahead log, with atomic commit. Files it writes pass the reference `sqlite3`
+  tool's `PRAGMA integrity_check`, and a fault-injection test shows a crash at any write leaves a valid database.
+- **R38** A managed SQLite SQL front end (parser, planner, executor, built-in functions, constraints) that returns
+  the reference `sqlite3` tool's results on a recorded statement corpus.
+- **R39** The SQLite dialect and provider pass the provider behaviour suite.
+- **R40** Migrations: a model snapshot, a diff into migration classes, a history table, apply and revert, and DDL
+  for each provider.
+- **R41** Every R4 fuzz target has run a campaign of at least 24 CPU-hours with zero crashes, hangs or over-cap
+  allocations, and the authentication and TLS code of each driver has had a security review whose findings are
+  resolved or ruled by the owner.
+- **R42** R8's budget (§3) is met on every row of every provider, or each miss is ruled by the owner.
+- **R43** The public API is declared stable: the experimental marking is removed, and the documentation and
+  porting guide cover every provider.
+
+## 7. Architecture direction
+
+To be fixed by the architecture epic (R9); the direction known so far:
+
+- **Namespaces in core:** `Darkraise.Data` (contexts, sets, model, change tracking), `Darkraise.Data.Query`
+  (translation, SQL cache), `Darkraise.Data.Sql` (dialects, SQL generation), `Darkraise.Data.Drivers.Postgres`,
+  `.MySql`, `.SqlServer`, `.Sqlite`, `Darkraise.Data.Migrations`. Types are named after their EF Core counterparts
+  (`DbContext`, `DbSet<T>`, `ModelBuilder`, `EntityEntry`) so that moving code is mostly a namespace change.
+- **Generated accessors, runtime model.** The generator emits per-entity code only: construction, typed property
+  access, materialization, snapshots. The model itself (tables, columns, keys, relationships) is built at startup
+  by running conventions and `OnModelCreating` over those generated descriptors, with property lambdas resolved by
+  inspecting the expression tree. This keeps EF Core's fluent configuration without reflection or runtime code
+  generation. The spike (R10) proves it under NativeAOT.
+- **Queries are translated at runtime** by walking the expression tree, which NativeAOT permits and which keeps
+  dynamic query composition working. Entities materialize through generated code. Projections go through whichever
+  mechanism the spike selects; build-time precompilation of static queries is a later optimization, not the base.
+- **Layering:** driver (connection, protocol, pooling, type codecs) → SQL dialect → query translation and change
+  tracking → context API. The ORM talks to drivers through one internal contract with typed binary readers and
+  writers, so values are not boxed. A `System.Data.Common` facade over the drivers is a candidate row, not part of
+  the base.
+- **Provider selection** is a `Use<Provider>(...)` call on the options, so the code of providers an app never
+  selects is unreachable and trimmed (R1).
+- **Asynchronous first.** Whether synchronous operations (`ToList()`, `SaveChanges()`) are offered in the base is
+  decided by the architecture epic.
+- **Verification:** drivers and the ORM are tested against real servers in CI. SQLite's managed engine is checked
+  against the reference `sqlite3` tool, which, like the media programme's native references, runs only in CI and
+  is never a dependency of any project.
+- **Parallel tracks:** each epic is one worktree `../darkraise-framework-<slug>` on branch `feat/<slug>`, pushed
+  for CI on ghr, merged into `master` in the primary checkout.
+
+## 8. Epics
+
+| # | Epic | Stage | Requirements |
+|---|---|---|---|
+| 1 | Programme brief approved | D0 | - |
+| 2 | Requirement list approved | D0 | - |
+| 3 | Non-goals approved | D0 | - |
+| 4 | Architecture: module layout, driver contract, model and query pipeline | D1 | R1, R2, R9 |
+| 5 | NativeAOT feasibility spike | D1 | R10 |
+| 6 | CI database services and the provider behaviour suite | D1 | R11 |
+| 7 | NativeAOT data test app | D1 | R3 |
+| 8 | Data gates declared | D1 | R4, R5, R6, R7, R12 |
+| 9 | Data benchmark rows and reference stack | D1 | R8 |
+| 10 | PostgreSQL driver | D2 | R13, R14, R15, R16 |
+| 11 | Entity model and source generator | D2 | R17, R18, R19 |
+| 12 | Context, change tracking and saving | D2 | R20, R21, R22, R23 |
+| 13 | Basic LINQ queries and the PostgreSQL dialect | D2 | R24, R25, R26 |
+| 14 | Raw SQL and schema creation | D2 | R27 |
+| 15 | Base exit: sample app and EF Core porting guide | D2 | R28 |
+| 16 | Relationships, Include and joins | D3 | R29 |
+| 17 | Grouping, set operations and subqueries | D3 | R30 |
+| 18 | Bulk statements, concurrency tokens and savepoints | D3 | R31 |
+| 19 | Job storage on the data module | D3 | R32 |
+| 20 | MySQL driver | D4 | R33 |
+| 21 | MySQL dialect and provider | D4 | R34 |
+| 22 | SQL Server driver (TDS) | D5 | R35 |
+| 23 | SQL Server dialect and provider | D5 | R36 |
+| 24 | SQLite storage engine | D6 | R37 |
+| 25 | SQLite SQL front end | D6 | R38 |
+| 26 | SQLite dialect and provider | D6 | R39 |
+| 27 | Migrations | D7 | R40 |
+| 28 | Fuzz campaigns and security review | D8 | R41 |
+| 29 | Performance budget met | D8 | R42 |
+| 30 | Stable API and documentation | D8 | R43 |
+
+Candidate rows, added to the register only when a consumer needs them: inheritance mapping, owned and complex
+types, many-to-many, custom value converters, global query filters, JSON columns, save and query interceptors,
+build-time precompiled queries, bulk copy, a `System.Data.Common` facade, caller-supplied Entra access tokens,
+MariaDB.
+
+## 9. Stages
+
+| Stage | Name | Exit criteria |
+|---|---|---|
+| D0 | Discovery | brief, non-goals and requirement list approved |
+| D1 | Foundations | architecture recorded; the spike's result recorded; database servers reachable from CI and the behaviour suite's skeleton running; the NativeAOT data test app in CI; gates and benchmark rows declared |
+| D2 | PostgreSQL and the base ORM | R13 to R28 met; the sample app passes published with NativeAOT on win-x64 and linux-x64; the module ships marked experimental in the next tagged release |
+| D3 | Relationships and query depth | R29 to R32 met on PostgreSQL |
+| D4 | MySQL | the behaviour suite passes on MySQL 8.0 and 8.4 |
+| D5 | SQL Server | the behaviour suite passes on SQL Server 2019 and 2022 |
+| D6 | SQLite | the behaviour suite passes on the managed engine; files interchange with the reference `sqlite3` tool |
+| D7 | Migrations | R40 met on every provider merged so far |
+| D8 | Hardening and release | R41 to R43 met |
+
+Within D2 the PostgreSQL driver (epic 10) starts first, as the owner asked; the entity model and generator (epic 11)
+can run beside it, and epics 12 to 15 follow once both contracts exist.
+
+Stages D3 to D7 may run as parallel tracks in any order the owner sets once D2's contracts are merged; the order
+above puts the three network protocols before SQLite because the managed SQLite engine is the largest and riskiest
+piece.
+
+## 10. Risks
+
+- **Projections under NativeAOT.** Constructing anonymous types and DTOs per row without runtime code generation
+  goes through the expression interpreter or reflection, which is slower than generated code. The spike (R10)
+  measures it before D2 commits to a design.
+- **Driver speed.** The reference drivers are mature and heavily optimized; meeting the 1.2x bar with new drivers
+  is unproven. Each driver epic measures early and brings a miss to the owner.
+- **A managed SQLite engine can corrupt user data.** It is a database engine, not a driver: an error in the pager
+  or journal loses files. R37's integrity and fault-injection evidence is the bar, and the epic fixes the supported
+  concurrency mode first — the BCL offers exclusive byte-range file locks only, and not on macOS, so sharing a file
+  with other processes the way native SQLite does may not be achievable (to be verified by the epic).
+- **TDS is the largest protocol** (data types, large values, pre-login TLS wrapping), and Azure SQL adds its own
+  requirements. The epic fixes the supported subset before building.
+- **Hand-written authentication and TLS negotiation are security-sensitive.** R5 and R41 cover them; no driver
+  ships as stable before its review.
+- **CI capacity.** The pool runs one job per runner, and this programme's tracks queue with the media tracks.
+  Database servers add memory load to the pool hosts.
+- **The media M1 harnesses are still in flight** (gates and the NativeAOT matrix are not started). Data epics 7 to
+  9 depend on them or duplicate a small part; epic 4 rules which.
+- **Expectation of EF Core parity.** Names match EF Core but the feature set is a subset; the porting guide and
+  explicit `NotSupportedException`s are the mitigation.
+- **Size.** The base (D1, D2) is estimated at 25,000 to 35,000 production lines and the whole programme at over
+  100,000 — an estimate, not a measurement; for scale, `src/Darkraise/Imaging` is 56,666 lines.
+
+## 11. Discovery record
+
+| Question | Owner's answer |
+|---|---|
+| What is this? | "porting Current EF core to nativeAOT, support SQL server, SQlite, My SQL and postgres" |
+| The existing data projects | "No need to care about current existing Darkraise.DataProvider.* projects and module in this repo, you can redesign it from begining" |
+| Where it lives | "include in Darkraise framework as a core data module and built-in support for above providers (no need separate project)" |
+| Platforms | "can run in both windows, linux" |
+| SQLite without a native library | "Can we rewrite the sqlite driver?" — taken as a managed engine in core (stage D6); to be confirmed at approval |
+| Drivers | "Yes, hand-written in core" |
+| Sequencing against the media programme | "run alongside, they are not conflict to each other" |
+| Database servers in CI | "yes, can host it" |
+| Scope order | "let build the base, architecture and basic features, with the db driver first, to cover the basic usages of most developer first, then extend and implement more advanced features later" |
+| Standing constraints | "Ensure to keep the core framework not depend to any other lib or packages and fully NativeAOT, focus on the performance and crossplatform" |
+
+Assumed by the author and open for the owner to change at approval: PostgreSQL as the first provider; the order
+D3 to D7; the speed bars of §3; the generator as a separate build-time assembly (constraint 2); EF Core type
+names; the experimental marking until D8; job storage as the in-repo consumer (R32).

@@ -1,0 +1,37 @@
+# Data module programme — epics
+
+**Source:** owner's request, 2026-11-28: "porting Current EF core to nativeAOT, support SQL server, SQlite, My SQL and postgres ... include in Darkraise framework as a core data module and built-in support for above providers"; base first, advanced features later.
+**Covers:** docs/dforge/specs/2026-11-28-data-module-design.md
+
+| # | Item | Assigned | Acceptance | State | Note |
+|---|---|---|---|---|---|
+| 1 | D0: Programme brief approved | D0: Programme brief approved | owner approves spec sections 1-3 | open | - |
+| 2 | D0: Requirement list approved | D0: Requirement list approved | owner approves spec section 6 | open | - |
+| 3 | D0: Non-goals approved | D0: Non-goals approved | owner approves spec sections 4-5 | open | - |
+| 4 | D1: Architecture: module layout, driver contract, model and query pipeline | D1: Architecture: module layout, driver contract, model and query pipeline | R1, R2, R9 | open | - |
+| 5 | D1: NativeAOT feasibility spike | D1: NativeAOT feasibility spike | R10 | open | - |
+| 6 | D1: CI database services and the provider behaviour suite | D1: CI database services and the provider behaviour suite | R11 | open | - |
+| 7 | D1: NativeAOT data test app | D1: NativeAOT data test app | R3 | open | - |
+| 8 | D1: Data gates declared | D1: Data gates declared | R4, R5, R6, R7, R12 | open | - |
+| 9 | D1: Data benchmark rows and reference stack | D1: Data benchmark rows and reference stack | R8 | open | - |
+| 10 | D2: PostgreSQL driver | D2: PostgreSQL driver | R13, R14, R15, R16 | open | - |
+| 11 | D2: Entity model and source generator | D2: Entity model and source generator | R17, R18, R19 | open | - |
+| 12 | D2: Context, change tracking and saving | D2: Context, change tracking and saving | R20, R21, R22, R23 | open | - |
+| 13 | D2: Basic LINQ queries and the PostgreSQL dialect | D2: Basic LINQ queries and the PostgreSQL dialect | R24, R25, R26 | open | - |
+| 14 | D2: Raw SQL and schema creation | D2: Raw SQL and schema creation | R27 | open | - |
+| 15 | D2: Base exit: sample app and EF Core porting guide | D2: Base exit: sample app and EF Core porting guide | R28 | open | - |
+| 16 | D3: Relationships, Include and joins | D3: Relationships, Include and joins | R29 | open | - |
+| 17 | D3: Grouping, set operations and subqueries | D3: Grouping, set operations and subqueries | R30 | open | - |
+| 18 | D3: Bulk statements, concurrency tokens and savepoints | D3: Bulk statements, concurrency tokens and savepoints | R31 | open | - |
+| 19 | D3: Job storage on the data module | D3: Job storage on the data module | R32 | open | - |
+| 20 | D4: MySQL driver | D4: MySQL driver | R33 | open | - |
+| 21 | D4: MySQL dialect and provider | D4: MySQL dialect and provider | R34 | open | - |
+| 22 | D5: SQL Server driver (TDS) | D5: SQL Server driver (TDS) | R35 | open | - |
+| 23 | D5: SQL Server dialect and provider | D5: SQL Server dialect and provider | R36 | open | - |
+| 24 | D6: SQLite storage engine | D6: SQLite storage engine | R37 | open | - |
+| 25 | D6: SQLite SQL front end | D6: SQLite SQL front end | R38 | open | - |
+| 26 | D6: SQLite dialect and provider | D6: SQLite dialect and provider | R39 | open | - |
+| 27 | D7: Migrations | D7: Migrations | R40 | open | - |
+| 28 | D8: Fuzz campaigns and security review | D8: Fuzz campaigns and security review | R41 | open | - |
+| 29 | D8: Performance budget met | D8: Performance budget met | R42 | open | - |
+| 30 | D8: Stable API and documentation | D8: Stable API and documentation | R43 | open | - |
