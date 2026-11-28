@@ -65,7 +65,7 @@ The three allow lists are edited in one place, `GuardRules.Production` in `tests
 
 - `CompileAllowed` (G2), keyed by a type's full name. It holds `Darkraise.Data.Query.ParameterEvaluator`.
 - `InvokeAllowed` (G3), keyed by a type's full name. It is empty.
-- `SuppressAllowed` (G4), keyed by `<type's full name>.<member name>`, or by the type's full name for an attribute on the type. It is empty.
+- `SuppressAllowed` (G4), keyed by `<type's full name>.<member name>`, or by the type's full name for an attribute on the type. It is empty. An entry excuses every overload of that member name, a type's entry also covers the attribute on its nested types, and an assembly- or module-level suppression that names nothing or something under `Darkraise.Data` is keyed by its `Target` string.
 
 Known limit: the scanner selects by namespace and cannot see folders. A type in `src/Darkraise/Data` declared outside `Darkraise.Data.*` escapes every rule, and that is left to review.
 

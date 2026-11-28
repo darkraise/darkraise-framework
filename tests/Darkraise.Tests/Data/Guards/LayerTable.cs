@@ -15,18 +15,17 @@ internal static class LayerTable
     private static readonly Dictionary<string, string[]> Rows = BuildRows();
 
     // Whether a type of the scanned assembly may reference another type. A target in another assembly, and a type the
-    // compiler emitted on its own, is never a layer reference.
+    // compiler emitted on its own, is never a layer reference. A source is never excused: the compiler emits none of
+    // its own types under the root, and a file-local type, whose name also starts with '<', is hand-written.
     public static bool Allows(GuardRules rules, Type source, Type target) =>
         target.Assembly != source.Assembly
-        || IsCompilerOwn(source)
-        || IsCompilerOwn(target)
+        || IsCompilerOwn(rules, target)
         || AllowsNamespace(rules, source, GuardScanner.Outermost(target).Namespace ?? string.Empty);
 
     // The same question for a type named by a string, whose namespace is the text before its last dot. A string that
     // does not start with the root namespace names nothing.
     public static bool AllowsName(GuardRules rules, Type source, string typeName) =>
         !typeName.StartsWith(rules.Root + ".", StringComparison.Ordinal)
-        || IsCompilerOwn(source)
         || AllowsNamespace(rules, source, typeName[..typeName.LastIndexOf('.')]);
 
     private static Dictionary<string, string[]> BuildRows()
@@ -95,11 +94,17 @@ internal static class LayerTable
         @namespace.StartsWith(parent, StringComparison.Ordinal)
         && (@namespace.Length == parent.Length || @namespace[parent.Length] == '.');
 
-    private static bool IsCompilerOwn(Type type)
+    // The compiler's own types sit outside the root: in the global namespace under a name starting with '<' or with
+    // [CompilerGenerated] (the data of a literal, a synthesized collection, an anonymous type), or in the two namespaces
+    // of its embedded attributes.
+    private static bool IsCompilerOwn(GuardRules rules, Type target)
     {
-        Type outermost = GuardScanner.Outermost(type);
-        return outermost.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false)
-            || outermost.Name.StartsWith('<')
-            || outermost.Namespace is "System.Runtime.CompilerServices" or "Microsoft.CodeAnalysis";
+        Type outermost = GuardScanner.Outermost(target);
+        string @namespace = outermost.Namespace ?? string.Empty;
+        if (Relative(@namespace, rules.Root) is not null)
+            return false;
+        return @namespace.Length == 0
+            ? outermost.Name.StartsWith('<') || outermost.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false)
+            : @namespace is "System.Runtime.CompilerServices" or "Microsoft.CodeAnalysis";
     }
 }

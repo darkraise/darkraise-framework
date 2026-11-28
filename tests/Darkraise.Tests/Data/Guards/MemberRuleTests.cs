@@ -53,6 +53,34 @@ public sealed class MemberRuleTests
     }
 
     [Fact]
+    public void Scan_CompileAllowListDoesNotExcuseAnInvoke()
+    {
+        GuardRules rules = GuardFixtures.Rules("Allowed") with
+        {
+            CompileAllowed = new Dictionary<string, string> { [AllowListed] = "fixture" },
+        };
+
+        IReadOnlyList<GuardViolation> found = GuardScanner.Scan(GuardFixtures.Assembly, rules);
+
+        HashSet<(string, string)> expected = [("G1", "MakeGenericType"), ("G3", "Invoke"), ("G4", "Suppressed")];
+        Assert.Equal(expected, found.Select(violation => (violation.Rule, violation.Member)).ToHashSet());
+    }
+
+    [Fact]
+    public void Scan_InvokeAllowListDoesNotExcuseACompile()
+    {
+        GuardRules rules = GuardFixtures.Rules("Allowed") with
+        {
+            InvokeAllowed = new Dictionary<string, string> { [AllowListed] = "fixture" },
+        };
+
+        IReadOnlyList<GuardViolation> found = GuardScanner.Scan(GuardFixtures.Assembly, rules);
+
+        HashSet<(string, string)> expected = [("G1", "MakeGenericType"), ("G2", "Compile"), ("G4", "Suppressed")];
+        Assert.Equal(expected, found.Select(violation => (violation.Rule, violation.Member)).ToHashSet());
+    }
+
+    [Fact]
     public void Scan_WithoutAllowLists_ReportsTheAllowListedFixture()
     {
         IReadOnlyList<GuardViolation> found = GuardScanner.Scan(GuardFixtures.Assembly, GuardFixtures.Rules("Allowed"));

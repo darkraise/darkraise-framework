@@ -42,6 +42,7 @@ internal static class GuardScanner
             if (InRoot(outermost.Namespace, rules.Root))
                 new TypeScan(type, outermost.FullName!, rules, found).Run();
         }
+        GlobalSuppressions(assembly, rules, found);
 
         return
         [
@@ -67,6 +68,32 @@ internal static class GuardScanner
                 .Select(name => new GuardViolation("G7", string.Empty, string.Empty, string.Empty, name)),
         ];
     }
+
+    // An assembly- or module-level suppression silences a warning without sitting on the member it names: it counts
+    // when it names nothing (the whole module) or something under the root, and its allow-list key is its Target.
+    private static void GlobalSuppressions(Assembly assembly, GuardRules rules, HashSet<GuardViolation> found)
+    {
+        IEnumerable<CustomAttributeData> attributes =
+        [
+            .. assembly.GetCustomAttributesData(),
+            .. assembly.ManifestModule.GetCustomAttributesData(),
+        ];
+        foreach (CustomAttributeData attribute in attributes)
+        {
+            if (attribute.AttributeType.FullName != SuppressAttribute)
+                continue;
+            string target =
+                attribute.NamedArguments.FirstOrDefault(argument => argument.MemberName == "Target").TypedValue.Value as string
+                ?? string.Empty;
+            // A documentation id starts with its kind and a colon: "M:Namespace.Type.Member".
+            string named = target.Length > 1 && target[1] == ':' ? target[2..] : target;
+            if ((named.Length == 0 || InRoot(named, rules.Root)) && !rules.SuppressAllowed.ContainsKey(target))
+                found.Add(new GuardViolation("G4", string.Empty, string.Empty, "attribute", CheckId(attribute)));
+        }
+    }
+
+    private static string CheckId(CustomAttributeData suppression) =>
+        suppression.ConstructorArguments is [_, { Value: string checkId }, ..] ? checkId : string.Empty;
 
     internal static Type Outermost(Type type)
     {
@@ -159,7 +186,10 @@ internal static class GuardScanner
         private void Signature(MethodBase method)
         {
             if (method is MethodInfo info)
+            {
                 Reference(info.ReturnType, method.Name, "signature");
+                Attributes(info.ReturnParameter.GetCustomAttributesData(), method.Name, suppressible: false);
+            }
             foreach (ParameterInfo parameter in method.GetParameters())
             {
                 Reference(parameter.ParameterType, method.Name, "signature");
@@ -221,6 +251,7 @@ internal static class GuardScanner
             {
                 foreach (Type constraint in parameter.GetGenericParameterConstraints())
                     Reference(constraint, member, "constraint");
+                Attributes(parameter.GetCustomAttributesData(), member, suppressible: false);
             }
         }
 
@@ -259,8 +290,7 @@ internal static class GuardScanner
         {
             if (rules.SuppressAllowed.ContainsKey(member.Length == 0 ? owner : $"{owner}.{member}"))
                 return;
-            string id = attribute.ConstructorArguments is [_, { Value: string checkId }, ..] ? checkId : string.Empty;
-            found.Add(new GuardViolation("G4", owner, member, "attribute", id));
+            found.Add(new GuardViolation("G4", owner, member, "attribute", CheckId(attribute)));
         }
 
         // The element-type and generic-argument unwrap is IlTypeReferences.Add's: a generic argument, array element or
@@ -271,6 +301,15 @@ internal static class GuardScanner
             IlTypeReferences.Add(referenced, named);
             foreach (Type target in named)
             {
+                // A function pointer has no name of its own: it names its return and parameter types.
+                if (target.IsFunctionPointer)
+                {
+                    Reference(target.GetFunctionPointerReturnType(), member, position);
+                    foreach (Type parameter in target.GetFunctionPointerParameterTypes())
+                        Reference(parameter, member, position);
+                    continue;
+                }
+
                 string name = target.FullName ?? target.Name;
                 if (target.Namespace == EmitNamespace)
                     found.Add(new GuardViolation("G1", owner, member, position, name));
