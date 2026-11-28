@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Security.Cryptography;
 using Darkraise.IO.Containers;
 
 namespace Darkraise.Imaging.Testing.Fuzzing;
@@ -23,15 +22,15 @@ public static class ContainerSeeds
         };
     }
 
-    /// <summary>Writes every target's seeds into its store's corpus, named as libFuzzer names them. No test runs it.</summary>
+    /// <summary>Writes every target's seeds into its store's corpus, one file per seed name. No test runs it.</summary>
     public static void RegenerateManual()
     {
         foreach (string id in new[] { "tiff-ifd" })
         {
             string corpus = VerificationAssets.Path($"fuzz/{id}/corpus");
             Directory.CreateDirectory(corpus);
-            foreach ((_, byte[] bytes) in For(id))
-                File.WriteAllBytes(Path.Combine(corpus, Convert.ToHexStringLower(SHA1.HashData(bytes))), bytes);
+            foreach ((string name, byte[] bytes) in For(id))
+                File.WriteAllBytes(Path.Combine(corpus, name), bytes);
         }
     }
 
