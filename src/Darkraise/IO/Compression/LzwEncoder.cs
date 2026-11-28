@@ -30,6 +30,8 @@ internal sealed class LzwEncoder
         ArgumentNullException.ThrowIfNull(output);
         ArgumentOutOfRangeException.ThrowIfLessThan(options.MinimumCodeSize, 2);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(options.MinimumCodeSize, 8);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.EarlyChange);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(options.EarlyChange, 1);
         _options = options;
         if (options.BitOrder == BitOrder.Lsb)
             _lsb = new LsbBitWriter(output);

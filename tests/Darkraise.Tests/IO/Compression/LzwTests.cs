@@ -121,6 +121,24 @@ public sealed class LzwTests
         return data;
     }
 
+    [Fact]
+    public void Coders_refuse_misuse()
+    {
+        var stream = new ArrayBufferWriter<byte>();
+        var symbol = Assert.Throws<ArgumentException>(() => new LzwEncoder(LzwOptions.Gif(2), stream).Encode([4]));
+        Assert.Contains("Symbol 4 is not below 2^2", symbol.Message, StringComparison.Ordinal);
+
+        var finished = new LzwEncoder(LzwOptions.Gif(2), stream);
+        finished.Finish();
+        Assert.Throws<InvalidOperationException>(() => finished.Encode([1]));
+        Assert.Throws<InvalidOperationException>(finished.Finish);
+
+        var unsupported = new LzwOptions(BitOrder.Msb, 5, 8);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new LzwEncoder(unsupported, stream));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new LzwDecoder(unsupported));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new LzwDecoder(unsupported with { EarlyChange = -1 }));
+    }
+
     [Theory]
     [MemberData(nameof(EncoderOptions))]
     public void Encoder_round_trips_every_option(bool lsb, int earlyChange, int minimumCodeSize)
