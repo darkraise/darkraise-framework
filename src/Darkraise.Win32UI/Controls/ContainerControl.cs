@@ -91,6 +91,7 @@ public partial class ContainerControl : Control
 
         PerformLayout();
         RequestHostLayoutIfNeeded();
+        InvalidateHostWhole();
     }
 
     public void Remove(Control child)
@@ -108,6 +109,7 @@ public partial class ContainerControl : Control
 
         PerformLayout();
         RequestHostLayoutIfNeeded();
+        InvalidateHostWhole();
     }
 
     /// <summary>
@@ -242,6 +244,7 @@ public partial class ContainerControl : Control
         child.IsVisualNode = false;
         PropagateDetach(child);
         child.Parent = null;
+        InvalidateHostWhole();
     }
 
     /// <summary>

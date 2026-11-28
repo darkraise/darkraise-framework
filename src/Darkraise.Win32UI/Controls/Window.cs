@@ -1020,6 +1020,7 @@ public partial class Window : ContainerControl
 
     public override void PerformLayout()
     {
+        InvalidateVisual();
         // The window lays its body out via FillChildren, which accounts for the
         // custom title bar; the layout-manager path only applies when one is
         // explicitly assigned. Routing through here keeps RequestHostLayout

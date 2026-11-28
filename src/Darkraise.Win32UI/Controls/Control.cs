@@ -405,7 +405,7 @@ public abstract partial class Control : IDisposable
             return false;
         _visible = value;
         if (IsVisualNode)
-            InvalidateRenderHost();
+            InvalidateHostWhole();
         else if (Handle != IntPtr.Zero)
             NativeMethods.ShowWindow(Handle, value ? NativeConstants.SW_SHOW : NativeConstants.SW_HIDE);
         return true;
@@ -1949,7 +1949,7 @@ public abstract partial class Control : IDisposable
             return;
 
         if (IsVisualNode)
-            InvalidateRenderHost();
+            InvalidateHostWhole();
         else if (Handle != IntPtr.Zero)
         {
             var (x, y, w, h) = DpiUtil.ToPhysicalBounds(_x, _y, _width, _height, BoundsScale);
@@ -1984,11 +1984,41 @@ public abstract partial class Control : IDisposable
 
     private PartialRepaint.Overscan _lastDirtiedOverscan;
 
-    private void InvalidateVisualNode()
+    /// <summary>
+    /// When true, any invalidation of this control or a descendant repaints the whole window: for a
+    /// control whose painting reaches where its box and overscan cannot say.
+    /// </summary>
+    protected virtual bool InvalidatesWholeWindow => false;
+
+    /// <summary>
+    /// Repaint the whole window hosting this control (its nearest non-visual ancestor, the walk
+    /// starting here); any other HWND host repaints itself whole.
+    /// </summary>
+    private protected void InvalidateHostWhole()
     {
-        Control? host = Parent;
+        Control? host = this;
         while (host is { IsVisualNode: true })
             host = host.Parent;
+
+        if (host is Window window)
+            window.InvalidateVisual();
+        else
+            InvalidateRenderHost();
+        if (host is not null)
+            LastInvalidationForHostTest = new InvalidationForHostTest(0, 0, 0, 0, WholeWindow: true);
+    }
+
+    private void InvalidateVisualNode()
+    {
+        bool wholeWindow = false;
+        Control? host = this;
+        while (host is { IsVisualNode: true })
+        {
+            // Effect space: a transform or effect moves pixels where the box geometry cannot follow.
+            if (host is IVisualEffect || host.GetChildRenderTransform() is not null || host.InvalidatesWholeWindow)
+                wholeWindow = true;
+            host = host.Parent;
+        }
 
         if (host is not Window window)
         {
@@ -1998,7 +2028,7 @@ public abstract partial class Control : IDisposable
             return;
         }
 
-        if (!PartialRepaint.Enabled)
+        if (wholeWindow || !PartialRepaint.Enabled)
         {
             window.InvalidateVisual();
             LastInvalidationForHostTest = new InvalidationForHostTest(0, 0, 0, 0, WholeWindow: true);
