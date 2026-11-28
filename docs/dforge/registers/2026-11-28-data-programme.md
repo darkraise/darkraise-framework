@@ -8,7 +8,7 @@
 | 2 | D0: Requirement list approved | D0: Requirement list approved | owner approves spec section 6 | done | owner approved the programme spec, 2026-11-29 |
 | 3 | D0: Non-goals approved | D0: Non-goals approved | owner approves spec sections 4-5 | done | owner approved the programme spec, 2026-11-29 |
 | 4 | D1: Architecture: module layout, driver contract, model and query pipeline | D1: Architecture: module layout, driver contract, model and query pipeline | R1, R2, R9 | open | - |
-| 5 | D1: NativeAOT feasibility spike | branch feat/data-aot-spike (throwaway spike, no spec) | R10 | doing | owner chose spike before the architecture spec, 2026-11-29 |
+| 5 | D1: NativeAOT feasibility spike | branch feat/data-aot-spike (throwaway spike, no spec) | R10 | doing | Linux result recorded in spec section 12, 2026-11-29; Windows run blocked by a GitHub billing refusal; owner to rule the 7 application-side IL2026 warnings |
 | 6 | D1: CI database services and the provider behaviour suite | D1: CI database services and the provider behaviour suite | R11 | open | - |
 | 7 | D1: NativeAOT data test app | D1: NativeAOT data test app | R3 | open | - |
 | 8 | D1: Data gates declared | D1: Data gates declared | R4, R5, R6, R7, R12 | open | - |

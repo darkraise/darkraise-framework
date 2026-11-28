@@ -130,7 +130,7 @@ Every requirement belongs to exactly one epic (§8).
   delegate path against hand-written straight-line code (what a generator would emit) and against boxed
   reflection, and measures projections (anonymous types, DTOs). Its result decides how user-defined enums and
   structs are handled, how projections are materialized and whether a generator row is added, and is recorded
-  before D2 starts.
+  before D2 starts. Result: §12.
 - **R11** PostgreSQL, MySQL and SQL Server servers are reachable from CI jobs on the pool and from the Windows job,
   each run using its own database. The data tests are a suite of `tools/test.sh` marked `Category=Database`, so
   the portable suite still passes where no server exists. The ORM's behaviour tests are written once and run
@@ -309,8 +309,8 @@ To be fixed by the architecture epic (R9); the direction known so far:
 Candidate rows, added to the register only when a consumer needs them: a source generator for per-entity code
 (constraint 2), inheritance mapping, owned and complex
 types, many-to-many, custom value converters, global query filters, JSON columns, save and query interceptors,
-build-time precompiled queries, bulk copy, a `System.Data.Common` facade, caller-supplied Entra access tokens,
-MariaDB.
+build-time precompiled queries, build-once compiled queries (§12 item 4), bulk copy, a `System.Data.Common` facade,
+caller-supplied Entra access tokens, MariaDB.
 
 ## 9. Stages
 
@@ -380,3 +380,104 @@ piece.
 Proposed by the author and approved by the owner on 2026-11-29 ("approve"): PostgreSQL as the first provider; the
 order D3 to D7; the speed bars of §3; EF Core type names; the experimental marking until D8; job storage as the
 in-repo consumer (R32).
+
+## 12. Spike result (R10)
+
+Recorded 2026-11-29. Throwaway code: `spikes/Darkraise.Data.AotSpike` on `feat/data-aot-spike` at `0bad9d78`, never
+merged. Evidence: three runs of the `spike-linux` job on the ghr pool (.NET 10.0.15, linux-x64): 46171327078
+(`5ca2b65a`), 46171852043 (`598f7fc9`) and 46172100010 (`0bad9d78`). Each run builds the app, publishes it with
+NativeAOT, and runs both builds.
+
+**Windows is not verified.** The dispatched `spike-windows` run 46171327543 never started: GitHub refused the hosted
+runner ("recent account payments have failed or your spending limit needs to be increased"). R10's Windows half
+stays open until a hosted Windows job can run.
+
+### What holds under NativeAOT (linux-x64)
+
+- The code compiled on its first run with zero build warnings (AOT and trim analyzers on), and the last two runs pass
+  every step on both builds.
+- **Typed accessors:** one `Func<TEntity, TProperty>` and one `Action<TEntity, TProperty>` per property, created
+  with `MethodInfo.CreateDelegate<T>()` over a `DynamicallyAccessedMembers(PublicProperties |
+  PublicParameterlessConstructor)` type parameter, raise no warning and run. Building the 11 binders of one entity
+  takes under 1 ms in the native build (637 to 905 µs across the runs).
+- **Runtime model:** `Property(c => c.Name).HasColumnName(...)` resolved from the lambda's expression tree raises
+  nothing and runs.
+- **LINQ to SQL:** `System.Linq.Queryable` operators (`Where`, `OrderByDescending`, `ThenBy`, `Take`, `Select`) over
+  a custom `IQueryProvider`, and `Expression.Compile`, raise no warning. The translator walks the tree and reads
+  captured variables with `FieldInfo.GetValue`; no expression is compiled.
+- The native binary is 3.2 MB.
+
+### What the design must absorb
+
+1. **Projections warn at the application's call site.** The C# compiler emits `Expression.New(ConstructorInfo,
+   IEnumerable<Expression>, MemberInfo[])` for an anonymous type and `Expression.Bind(MethodInfo, Expression)` for
+   a property initializer, and both carry `RequiresUnreferencedCode`. Each such lambda raises one IL2026 when the
+   application is published (7 in the spike), in the application's code, where the module cannot suppress it. The
+   build analyzer does not report them; only the publish does. A constructor projection (`new CustomerRecord(c.Id,
+   c.Name, c.Balance)`) raises nothing. All three forms ran correctly.
+2. **A projected type's other accessors are trimmed.** A DTO reached only through `Select` had all three property
+   getters removed, and a binder that asked for both accessors threw `NullReferenceException`. `Queryable.Select`
+   belongs to the BCL, so the module cannot annotate its result type: projection code may use only the members the
+   expression tree itself references (the constructor, and each initializer's setter).
+3. **`decimal` operators vanish silently.** `c.Balance >= x` failed at run time with "The binary operator
+   GreaterThanOrEqual is not defined for the types 'System.Decimal' and 'System.Decimal'", with no warning at
+   publish: C# passes no operator method for `decimal`, the expression library finds `op_*` by name, and the trimmer
+   had removed it. `[DynamicDependency(PublicMethods, typeof(decimal))]` on a member every query reaches fixes it.
+   `DateTime`, `DateTimeOffset`, `TimeSpan`, `DateOnly`, `TimeOnly`, `Guid`, `string`, enums and `int?` need nothing.
+4. **Building the expression tree costs more than translating it.** Building the six-predicate, five-operator query
+   takes 42 µs per execution in the native build, before the module sees it; translating it takes 4 µs. The SQL
+   cache of R25 can only save the second figure. A build-once query API (EF Core's compiled queries) is the
+   mitigation and is added to the candidate rows.
+5. **A delegate created by reflection is slower than a lambda delegate:** 5.2 ns a call against 1.8 ns (direct
+   call: 0.3 ns) in the native build.
+
+### Measurements
+
+NativeAOT build, ns per row over 100,000 rows, best of 7, from runs 46171852043 and 46172100010 (different pool
+hosts). The fake row reader's getters are not inlined, as a real driver's are calls that do work. The JIT run of the
+same project also has dynamic code switched off (`PublishAot` sets it), so it is not a JIT baseline and is not
+quoted.
+
+| Path | ns/row | against hand-written |
+|---|---|---|
+| Entity, 11 columns: hand-written straight-line (what a generator would emit) | 51.0 / 45.9 | 1 |
+| Entity: typed delegates | 140.2 / 138.5 | 2.75x / 3.02x |
+| Entity: typed delegates, enum bound through its underlying `int` | 144.3 / 143.6 | 2.83x / 3.13x |
+| Entity: typed delegates, enum set through boxed reflection | 347.0 / 366.3 | 6.80x / 7.98x |
+| Entity: boxed reflection for every property | 930.5 / 908.5 | 18.2x / 19.8x |
+| Change detection, 11 properties: hand-written compare | 17.4 / 19.2 | 1 |
+| Change detection: typed delegates | 175.9 / 179.6 | 10.1x / 9.3x |
+| DTO with initializers, 3 columns: hand-written | 36.7 / 50.7 | 1 |
+| DTO: `ConstructorInvoker` and typed setters | 57.8 / 62.3 | 1.58x / 1.23x |
+| DTO: `ConstructorInfo.Invoke` and `PropertyInfo.SetValue` | 263.2 / 310.6 | 7.2x / 6.1x |
+| DTO: `Expression.Compile` (the interpreter) | 652.1 / 710.0 | 17.8x / 14.0x |
+| Record through its constructor, 3 columns: hand-written | 23.8 / 24.2 | 1 |
+| Record: `ConstructorInvoker`, boxed arguments | 100.4 / 89.2 | 4.2x / 3.7x |
+| Record: `Expression.Compile` | 526.5 / 487.2 | 22.1x / 20.1x |
+| Anonymous type, 3 columns: hand-written | 23.2 / 24.8 | 1 |
+| Anonymous type: `ConstructorInvoker`, boxed arguments | 94.6 / 88.0 | 4.1x / 3.6x |
+| Anonymous type: `Expression.Compile` | 543.3 / 494.6 | 23.5x / 20.0x |
+
+### Decisions
+
+- **Enums.** A non-nullable enum property binds to delegates over its underlying integer type
+  (`Action<TEntity, int>` on a setter that takes the enum) on both builds, with no registration and at the cost of
+  any other typed property. A nullable enum does not: the runtime refuses `Action<TEntity, int?>` ("signature is
+  not compatible"). Nullable enums therefore take either a call that names the type (a generic method gives the
+  module a typed path) or the boxed path, about 200 ns a row slower; the architecture spec chooses.
+- **User-defined structs** are outside R19 and stay out of the base; when custom value converters arrive (candidate
+  row) they register through a generic call, as nullable enums would.
+- **Projections.** Initializer DTOs materialize through `ConstructorInvoker` and typed setters (setters only, item
+  2). Constructor projections, records and anonymous types materialize through `ConstructorInvoker` with boxed
+  arguments. The expression interpreter is not used on a per-row path.
+- **Generator.** No generator row is added. The delegate path costs about 90 ns a row more than straight-line code
+  for an 11-column entity and about 160 ns per tracked entity in change detection. Whether that misses the bar of
+  §3 can only be measured against the reference stack on R8's rows, so constraint 2 stands: the generator stays a
+  candidate row.
+
+### Open for the owner
+
+- R10 asks for a publish with zero warnings. The module's own code has none; the 7 that remain are item 1's, in the
+  application's projection lambdas. Whether applications are told to prefer constructor projections, to suppress
+  IL2026 on those lambdas, or both, is asked in the architecture epic.
+- The Windows run (above).
