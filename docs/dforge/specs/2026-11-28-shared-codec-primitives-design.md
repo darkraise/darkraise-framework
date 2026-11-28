@@ -71,8 +71,20 @@ Rulings made while writing, not asked (the critic and Fable check them):
     on every path and platform, and it equals libjpeg-turbo's C code built for LP64 whenever no intermediate leaves
     32 bits; the plan's first task derives the largest dequantized-coefficient magnitude B for which that holds. M2's
     zero tolerance is stated for streams whose dequantized coefficients are within B (Fable, spec R5).
-12. **IFD loop behaviour (A18) is asked at the spec review.** The design follows libtiff (a loop ends the chain);
-    the owner may prefer failing the file.
+12. **IFD loop behaviour (A18).** Asked at the spec review: end the chain, fail the file, or a per-caller switch.
+    Answer: **"End the chain (Recommended)"**: libtiff's behaviour; the IFDs already read are kept and
+    `LoopDetected` reports the loop.
+13. **Early CI.** Asked at the spec review (macOS and Windows run only on dispatch). Answer: **"No early run
+    (Recommended)"**.
+
+Early CI: none
+
+From the project's standing rules (CLAUDE.md: "End of a plan or phase: commit locally, keep the branch, no merge and
+no push unless told. Do not ask."; the primary checkout stays on `master`), not asked:
+
+Finish: keep
+
+Worktree: worktree
 
 ## 1. Goal and scope
 
@@ -248,8 +260,9 @@ formats whose source is any `Gray`, `GrayAlpha` or RGB-model format (any channel
 Each kernel with SIMD has three internal entry points, `Scalar`, `V128` and `V256`, and one dispatching entry point
 that picks once per process: `V256` when `Vector256.IsHardwareAccelerated` (x64 with AVX2), else `V128` when
 `Vector128.IsHardwareAccelerated` (SSE4.2 at the default x86-64-v2 AOT baseline, AdvSimd on arm64), else `Scalar`.
-The detection lives in `SimdSupport` inside the module, and the public `KernelDispatch.DetectedLevel` (outside the
-module) delegates to it, so it exists once. The paths are written with the cross-platform `Vector128`/`Vector256`
+The detection lives in `SimdSupport` inside the module, which exposes its own internal level; the public
+`KernelDispatch.DetectedLevel` (outside the module) maps that level to `SimdLevel`, so detection exists once and the
+module never references `Darkraise.Imaging.Kernels`. The paths are written with the cross-platform `Vector128`/`Vector256`
 operations. Where those have no equivalent operation (a 16x16-to-32-bit multiply-add of pairs, a byte shuffle), the
 operation lives in one internal helper that takes the ISA-specific intrinsic (`Sse2`, `Ssse3`, `Avx2`, `AdvSimd`)
 under its `IsSupported` check and otherwise a cross-platform fallback; both branches are internal entry points the
@@ -257,8 +270,9 @@ tests call directly. Integer arithmetic only, so a path's output does not depend
 
 Under NativeAOT the checks fold to the build's `IlcInstructionSet`. `tests/Darkraise.Benchmarks/Darkraise.Benchmarks.csproj`
 sets `IlcInstructionSet` to `x86-64-v3` when its `RuntimeIdentifier` is `linux-x64` or `win-x64`, so R4's rows
-measure the 256-bit paths. `tools/benchmarks/run.py`'s `run()` checks, before it starts `darkraise-bench list`, that a
-Linux host's `/proc/cpuinfo` flags include every x86-64-v3 requirement .NET checks at start-up (`avx2`, `bmi1`,
+measure the 256-bit paths. `tools/benchmarks/run.py`'s `run()` checks, before it starts `darkraise-bench list` and only
+when `platform.machine()` is x86-64 (an arm64 host's `/proc/cpuinfo` has no `flags` line), that a Linux host's
+`/proc/cpuinfo` flags include every x86-64-v3 requirement .NET checks at start-up (`avx2`, `bmi1`,
 `bmi2`, `fma`, `abm` for LZCNT, `movbe`); a missing flag is a report error naming each one, so the job fails with
 `::error::` rather than an unexplained exit code. The bench ledger's PNG baselines were measured at the default
 baseline; the first bench dispatch after the change keeps a ledger line as the new baseline. The benchmark harness
@@ -270,27 +284,40 @@ on x64 to set `<IlcInstructionSet>x86-64-v3</IlcInstructionSet>` to reach the 25
 
 ### 3.9 Container limits and failures
 
-`ContainerLimits` (internal record struct, plain constructor) holds `MaxNestingDepth` (sub-IFD depth, box and LIST
-nesting), `MaxChainLength` (IFDs in a chain, HEIF items), `MaxValueBytes` (bytes allocated for any single value, box
-payload or table) and `MaxEntries` (65,535 by default; a caller may lower it, as DCP does). Image codecs build it with
-`DecodeLimits.ToContainerLimits()` (internal, in `Darkraise.Imaging.Codecs`: `MaxNestingDepth`, `MaxFrames`,
-`MaxDecompressedBytes`), so PDF and media callers never build image limits. Track samples have no count cap of their
-own (§3.12).
+`ContainerLimits` (internal record struct, plain constructor) holds `MaxNestingDepth` (sub-IFD depth, box nesting),
+`MaxChainLength` (IFDs in a chain, HEIF items), `MaxValueBytes` (bytes allocated for any single value, box payload or
+table), `MaxTotalBytes` (the running sum of every byte one reader allocates: a `TiffReader`, a `RiffReader`, or an
+`IsoBmffReader` together with the `HeifMeta` and `IsoTrack` built on it, counting entry tables, values, payloads, item
+data and sample tables; reads into a caller's span do not count) and `MaxEntries` (65,535 by default). Image codecs
+build it with `DecodeLimits.ToContainerLimits()` (internal, in `Darkraise.Imaging.Codecs`: `MaxNestingDepth`,
+`MaxFrames` to `MaxChainLength`, `MaxDecompressedBytes` to both `MaxValueBytes` and `MaxTotalBytes`), so PDF and media
+callers never build image limits. Track samples have no count cap of their own (§3.12). The readers read from an
+`IByteSource`.
+
+`MaxTotalBytes` exists because TIFF IFDs and HEIF extents may alias the same bytes: without it a sub-1 MiB file can
+declare gigabytes of tables that each pass their own per-structure cap.
 
 - Every declared count and size is checked, in 64-bit checked arithmetic, against the bytes the source holds from that
   offset before anything is allocated for it: one that runs past them is a `MalformedFileException`; one over a cap is
   an `ImageLimitExceededException`. A cap applies to the bytes the reader would allocate, not to the stored size: a
-  widening read of N BYTE values allocates 8N bytes, and a read whose allocation would exceed `MaxValueBytes` or
-  `Array.MaxLength` elements is refused before allocating.
-- Every array a reader allocates from a declared count comes from `CodecBuffers` (an internal typed
-  `Allocate<T>(count)` overload counted in bytes is added), so the fuzz harness's request budgets see it.
+  widening read of N BYTE values allocates 8N bytes, and a read whose allocation would exceed `MaxValueBytes`,
+  `Array.MaxLength` elements or what remains of `MaxTotalBytes` is refused with `ImageLimitExceededException` before
+  allocating.
+- Every array a reader allocates from a declared count comes from `AllocationHook.Allocate<T>(count)`, a new internal
+  type in `Darkraise.IO` (the module's rule is that `Darkraise.IO` never references `Darkraise.Imaging.Codecs`).
+  It reports each request in bytes to one internal hook of type `Action<long>` (8N bytes for a widening read does not
+  fit an `int`). `CodecBuffers.Rent` and `Allocate` report to the same hook, and `CodecBuffers.AcquiredForTests`
+  becomes an `Action<long>?` property that forwards to it, so the fuzz oracle's request budgets and today's tests see
+  every request; the test files that set it (nine today, `FuzzOracle` among them) change only where they bind an
+  `int`-typed method or collection, such as `CodecArchitectureAcceptanceTests`' two `List<int>` collectors.
 - A feature the reader recognises but does not support is an `UnsupportedFormatException`.
 - Every message names the structure (tag, chunk FourCC or box type), its offset and the declared size against the
   available or allowed one, as DCP's do today; §3.10 fixes the wording of the value-range message.
 - Each reader checks its `CancellationToken` once per IFD, chunk, box, item and every 4,096 entries or samples.
 - No reader throws `IndexOutOfRangeException`, `OverflowException`, `OutOfMemoryException` or recurses without the
   depth cap; the fuzz targets (§3.14) check it.
-- Tolerated damage is reported, never silent: `TiffReader.LoopDetected`, `RiffReader.IsTruncated` and the bit and
+- Tolerated damage is reported, never silent: `TiffReader.LoopDetected`, `TiffIfd.NextOffsetMissing`,
+  `RiffReader.IsTruncated` and the bit and
   arithmetic readers' overrun counts are exposed, and each codec epic turns them into the decode warning M2's JPEG
   epic adds to the codec contract for R15's truncation warning (none exists today), with a message naming the offset.
 
@@ -306,36 +333,44 @@ names what was found and where (`magic 0x002A at 2 is not 0x4352`); `ByteOrder`,
 - `ReadIfd(offset)` returns the entries in file order (tag, type, count, inline value or offset; duplicates kept,
   `Find` returns the first) and the next-IFD offset. It checks only that the offset lies past the header and the entry
   table fits the source and `MaxEntries`; value ranges are checked when a value is read, so a probe that never reads a
-  value never fails on one. `TiffIfd.ValidateValueRanges()` checks every entry's value range up front, for readers
+  value never fails on one. A next-IFD field that lies past the end of the source reads as 0 and sets
+  `TiffIfd.NextOffsetMissing`, as libtiff reads it (inference), so a file or front buffer that ends right after the
+  entry table stays accepted, as today's three IFD walks accept it. `TiffIfd.ValidateValueRanges()` checks every entry's value range up front, for readers
   such as DCP that refuse a file with any out-of-range value; its failure reads
   `tag 0x<TAG> points at <offset>+<size>, past its <length>-byte input`, the wording DCP's corpus pins.
 - Every TIFF 6.0 and BigTIFF type is decoded (BYTE through DOUBLE, IFD, LONG8, SLONG8, IFD8); an entry of an unknown
   type is kept with no readable value, as TIFF 6.0 tells readers.
-- Typed value reads (`ReadUInt64s`, `ReadInt64s`, `ReadRationals`, `ReadDoubles`, `ReadBytes`, `ReadAscii`) into a
-  new array or a caller's span, any integer type widening to 64 bits, with §3.9's checks.
+- Typed value reads into a new array or a caller's span, with §3.9's checks: `ReadUInt64s` accepts BYTE, SHORT, LONG,
+  LONG8, IFD and IFD8; `ReadInt64s` those plus SBYTE, SSHORT, SLONG and SLONG8; `ReadRationals` RATIONAL and
+  SRATIONAL as numerator/denominator pairs, with no division; `ReadDoubles` every numeric type (a zero denominator
+  gives infinity or NaN, and the caller decides); `ReadBytes` the raw bytes of any known type; `ReadAscii` ASCII only,
+  up to the first NUL. Any other entry type is a `MalformedFileException` naming the tag, its type and the read.
 - `ReadChain()` follows next-IFD offsets until 0, `MaxChainLength`, or an offset already visited: a loop ends the chain
-  there without an exception, as libtiff does, and `LoopDetected` reports it (A18 asks the owner).
+  there without an exception, as libtiff does, and `LoopDetected` reports it (Decision 12).
 - `ReadSubIfds(entry)` follows a SubIFDs (330), EXIF (34665), GPS (34853) or Interoperability (40965) pointer, or any
   LONG/IFD-typed pointer the caller names, under `MaxNestingDepth`, skipping an offset already visited.
 
 `TiffIfdWriter` builds classic TIFF IFDs in either byte order: entries are added with a type and typed values; a
 duplicate tag or values that do not fit the type throw `ArgumentException`. Sub-IFDs hang off pointer tags and a next
-IFD off each IFD. `Layout(startOffset)` assigns every offset (entries sorted by tag, values of up to 4 bytes inline,
-larger ones word-aligned after the IFD), returns the total size and the offset assigned to each out-of-line value, so a
-TIFF encoder can place image data before or after the IFDs and then call `SetValues(tag, values)` for its strip or
-tile offsets; `SetValues` with a different count or type throws `InvalidOperationException`. A value added with
-`Pin(offset)` is placed at exactly that offset, which is how EXIF write-back keeps a maker note whose internal
-pointers are relative to the TIFF header where it was (R34); a pinned value that overlaps the header, an IFD or
-another value fails `Layout` with `InvalidOperationException`, and the remaining values are laid out around it.
-`WriteTo(span)` writes exactly the laid-out bytes, optionally preceded by the 8-byte header, filling gaps before a
-pinned value with zeros. A layout past 4 GiB throws `InvalidOperationException`.
+IFD off each IFD. Entries are sorted by tag, and values of up to 4 bytes are inline. A value added with `Pin(offset)`
+is placed at exactly that offset, even an odd one, which is how EXIF write-back keeps a maker note whose internal
+pointers are relative to the TIFF header where it was (R34).
+
+`Layout(startOffset)` reserves every pinned range first, then places each IFD and each unpinned out-of-line value, in
+order, at the first word-aligned offset at or after `startOffset` where it fits without touching a reserved range (an
+IFD is never split). It fails with `InvalidOperationException` only when a pin overlaps the header, lies below
+`startOffset` or overlaps another pin, or when the layout passes 4 GiB. It returns the total size, each IFD's offset,
+the offset of each IFD's next-IFD field and the offset assigned to each out-of-line value, so a TIFF encoder can place
+image data before or after the IFDs, link a page it writes later, and call `SetValues(tag, values)` for its strip or
+tile offsets; `SetValues` with a different count or type throws `InvalidOperationException`. `WriteTo(span)` writes
+exactly the laid-out bytes, optionally preceded by the 8-byte header, filling gaps with zeros.
 
 ### 3.11 RIFF reader
 
 `RiffReader.Open(source, limits)` reads `RIFF`, the declared size and the form type (`RIFX` and `RF64` are an
 `UnsupportedFormatException`). `Chunks()` yields each chunk's FourCC, data offset and size inside the RIFF region;
-`Children(chunk)` reads a `LIST` (its list type, then its chunks) and `ChunksIn(offset, length)` reads a chunk list
-that sits inside a payload after a fixed header (WebP's `ANMF` after its 16 bytes), both under `MaxNestingDepth`.
+`ChunksIn(offset, length)` reads a chunk list that sits inside a payload after a fixed header (WebP's `ANMF` after its
+16 bytes), under `MaxNestingDepth`. `LIST` trees are not read (Decision 9: no AVI or WAV requirement exists).
 Odd-sized chunks skip their pad byte; a missing pad byte at the very end of the source is tolerated. The region ends at
 the declared size or the source's end, whichever comes first, and `IsTruncated` says when the source ended first; a
 chunk whose header or data runs past its parent's region is a `MalformedFileException` when it is reached, after the
@@ -363,14 +398,19 @@ v0/v1 (7- or 15-bit indices, the essential bit), and `idat`; the item count is c
 entries as boxes, and keeps `stts`, `ctts` (v0, v1), `stsc`, `stsz` or `stz2` (4-, 8- or 16-bit fields), `stco` or
 `co64` and `stss` (absent: every sample is a sync sample) in their stored, run-length form. `SampleCount` (up to
 2^32 − 1), `Sample(i)` (offset, size, decode time and duration, composition offset, sync flag) in logarithmic time and
-a forward enumerator answer from those tables without expanding them, so memory is proportional to the tables' stored
-bytes (each read under `MaxValueBytes`) whatever the declared sample count; the tables must agree (the same sample
+a forward enumerator answer from those tables without expanding them, so memory is at most a fixed multiple of the
+tables' stored bytes (the plan states the multiple: logarithmic `Sample(i)` needs cumulative arrays wider than the
+stored fields), with `MaxValueBytes` and `MaxTotalBytes` applied to the allocated bytes, whatever the declared sample
+count; the tables must agree (the same sample
 count from `stts` and `stsz`, every `stsc` chunk index within `stco`), or the read is a `MalformedFileException`. A
 codec applies its own frame cap to the samples it decodes. Fragmented files (`moof`) are R59's.
 
 ### 3.13 Migrations (first consumers)
 
 Each migration keeps the consumer's accepted inputs, its exception types and the message fragments its tests pin.
+Consumers that hold a span today keep their public span signatures: `DcpReader.Read` and
+`WebPContainer.Read`/`TopLevelChunks` gain internal `ReadOnlyMemory<byte>` overloads, which `CameraProfileStore` and
+`WebPAnimationWriter` call, and the span overloads copy the span into an array once to back the `IByteSource`.
 
 - **GIF:** `GifLzw` and its `BitPacker` are deleted; `GifCodec` encodes through `LzwEncoder` (LSB, early change 0)
   and its sub-block writer (§3.5). Before the deletion, the plan records the bytes today's encoder writes for
@@ -378,10 +418,12 @@ Each migration keeps the consumer's accepted inputs, its exception types and the
   `GifLzwTests`' cases move to the LZW tests.
 - **DCP:** `DcpReader` opens with DCP's rules (`II`, `0x4352`), reads its IFD, calls `ValidateValueRanges()` and reads
   its tag values through the typed reads; its own entry loop is gone. Its entry cap stays a `MalformedFileException`
-  with today's message: it passes `FormatCaps.DcpIfdEntries` as `MaxEntries` and maps the cap's
-  `ImageLimitExceededException` to it. `CameraProfileStore.ReadHeaderTags` reads IFD0's two ASCII tags through
-  `TiffReader` over `ByteSource.FromFile`, reading only those values, and `CameraProfileStore`'s catch around profile
-  reading widens from `MalformedFileException` to `FileFormatException`, so any format failure skips the profile.
+  with today's message: it reads the IFD with the default `MaxEntries` and checks the returned entry count against
+  `FormatCaps.DcpIfdEntries` itself, throwing today's message with the count. `CameraProfileStore.ReadHeaderTags`
+  reads IFD0's two ASCII tags through `TiffReader` over `ByteSource.FromFile`, reading only those values, makes the
+  same entry-count check, and still skips an entry of the wrong type or a count of 0 or over 1,024 by checking the
+  `TiffEntry` before the typed read. Both catches in `CameraProfileStore` (in `Index` and `ReadSelection`) widen from
+  `MalformedFileException` to `FileFormatException`, so any format failure skips the profile.
   `DcpReaderTests`, `DcpMalformedCorpusTests` (every pinned fragment), `DcpInterpolationTests` and the `dcp` corpus
   pass unchanged.
 - **Sniffer:** `DocumentFormatSniffer.ReadIfd0Markers` reads IFD0 through `TiffReader` over `ByteSource.FromMemory` of
@@ -389,32 +431,59 @@ Each migration keeps the consumer's accepted inputs, its exception types and the
   it returns today for every damaged case; its decisions and tests are unchanged.
 - **WebP container:** `WebPContainer`'s `Walk` and its `RiffChunk` are deleted; it reads chunks through `RiffReader`
   (`ChunksIn` for `ANMF`). It keeps its stricter rule, refusing a RIFF size past the file's end, by checking
-  `IsTruncated` and throwing its own message; `WebPContainerTests` and `WebPAnimationWriterTests` pass unchanged.
-- **PixelConverter:** today's pairs give byte-identical output (§3.7).
+  `IsTruncated` and throwing its own message, and maps `RiffReader`'s `UnsupportedFormatException` (`RIFX`, `RF64`)
+  to its "not a RIFF/WEBP file" `MalformedFileException`, keeping today's type; `WebPContainerTests` and
+  `WebPAnimationWriterTests` pass unchanged.
+- **PixelConverter:** today's pairs give byte-identical output (§3.7). Two existing assertions are superseded and
+  change with it: `PixelConverterTests.UnsupportedPairs_ThrowNamingBothFormats` keeps only its planar case (pair 5;
+  pairs 0-4 and 6, colour to gray, premultiplied, CMYK and float targets, become supported conversions with expected
+  values), and `ConvertingSinkTests.UnsupportedPair_ThrowsCodecUnavailableFromBegin` moves from `Cmyk8` to a pair
+  that stays unsupported, such as a `YCbCr` planar source.
 
 ### 3.14 Fuzz targets
 
 Three targets in `tests/Darkraise.Imaging.Testing/Fuzzing`, registered in `FuzzTargets.All` with stores, seeds,
-dictionaries and assets under `tests/assets/verification/fuzz/<id>/`, as the fuzz harness README requires. Each passes
-`DecodeLimits.Default.ToContainerLimits()`:
+dictionaries and assets under `tests/assets/verification/fuzz/<id>/`, as the fuzz harness README requires. Each builds
+its own `ContainerLimits`, as `png-decode` builds its own `DecodeLimits`: `MaxNestingDepth` 16, `MaxChainLength` 256,
+`MaxEntries` 4,096, `MaxValueBytes` 8,388,608 (a 1 MiB BYTE value widened to 64 bits) and `MaxTotalBytes` 67,108,864.
 
 - `tiff-ifd`: `TiffReader.Open` at offset 0 with `TiffHeaderRules.Tiff` plus DCP's magic, `ReadChain`, every sub-IFD
   pointer, `ValidateValueRanges()` and every entry's typed read. Seeds: files the IFD writer produces (classic, both
   byte orders, with EXIF/GPS sub-IFDs, a chain and a pinned value), a BigTIFF header case and a DCP-shaped file
   (magic `0x4352`) the writer produces; the `dcp` corpus is in Git LFS, which a campaign does not fetch, so none of it
   is a seed.
-- `riff`: `RiffReader` over every chunk, `LIST` and `ANMF` payload, reading every chunk's data. Seeds: hand-built
-  WebP-shaped (`VP8 `, `VP8L`, `VP8X` with `ALPH`/`ANIM`/`ANMF`) and AVI-shaped `LIST` trees.
+- `riff`: `RiffReader` over every chunk and `ANMF` payload, reading every chunk's data. Seeds: hand-built WebP-shaped
+  files (`VP8 `, `VP8L`, `VP8X` with `ALPH`/`ANIM`/`ANMF`).
 - `isobmff`: the box tree to the depth cap; `HeifMeta` when a `meta` box is present, every item's data and grid;
-  `IsoTrack` for every `trak`, enumerating every sample. Seeds: hand-built HEIF files (primary item, grid, alpha
-  `auxl`, thumbnail, `idat` item) and a two-sample track.
+  `IsoTrack` for every `trak`, enumerating at most its first 4,096 samples and calling `Sample(i)` on the last index
+  and on 16 evenly spaced ones (§3.12 allows 2^32 − 1 samples from a few hundred bytes, so enumerating all of them
+  would be a hang finding). Seeds: hand-built HEIF files (primary item, grid, alpha `auxl`, thumbnail, `idat` item)
+  and a two-sample track.
 
-Their budgets follow the harness rule: sums of the `CodecBuffers` requests the parser makes (§3.9), derived from
-`ContainerLimits` and the harness's 1 MiB input limit. Each target's `SourcePaths` name its own directory,
-`ContainerLimits`, `IO`'s byte-source files, `src/Darkraise/Imaging/Codecs/DecodeLimits.cs`, `CodecBuffers.cs`,
-`FileFormatException.cs` and `ImagingException.cs`, as `png-decode` names its shared files. Each target gets one
-`fuzz=<id> fuzz_minutes=60` dispatch; `run.py take` commits its ledger line and minimised corpus. A real parser bug a
-campaign finds is fixed in this branch with its repro committed, and the target gets a second dispatch.
+Budgets follow from those limits by arithmetic: `MaxRequest` 8,388,608; `IdentifyBudget` and `BufferBudget`
+67,108,864 (the targets have no identify phase and never call `MarkIdentifyDone`); `HeapCeiling` 268,435,456. A figure
+changes only with its derivation written in the target's source. Each target has the peak-input test the fuzz README's
+step 5 requires: `tiff-ifd` the overlapping-IFD file of A19, `isobmff` one item whose extents alias the whole file and
+A22's 2^32 − 1-sample track, `riff` a 1 MiB file of 8-byte chunks.
+
+Each target's `SourcePaths` name its reader's own files one by one (the three readers share a namespace),
+`ContainerLimits`, `AllocationHook`, `IO`'s byte-source files, `src/Darkraise/Imaging/Codecs/DecodeLimits.cs`,
+`CodecBuffers.cs`, `FileFormatException.cs` and `ImagingException.cs`, as `png-decode` names its shared files.
+`png-decode`'s `src/Darkraise/IO` and `src/Darkraise/Imaging/Pixels` directory entries narrow to the files it uses, in
+the commit that first adds a file to either directory, so a primitive's edit does not change PNG's code hash (fuzz
+harness Decision 7).
+
+The workflow is wired for PNG today and changes with these targets. `ci.yml`'s `fuzz` job passes `--seeds` and
+fetches `conformance.png` only for `png-decode`; since `run.py`'s `write_seeds` prepends selector bytes only to
+`--seeds` directories, the new targets' inputs carry no selector byte and `run.py` is unchanged. The fuzz README's
+"Adding a target" step 2 says a selector is optional, and its "Running a campaign" step 2 says the PngSuite is fetched
+for `png-decode` only; `tools/tests/test_workflows.py` pins the changed strings. Each new target seeds from its
+committed `corpus/`, written once by a manual generator (no `[Fact]`, as `DcpTestFixtures` is) before its first
+dispatch and later replaced by `run.py take`.
+
+Each target gets one `fuzz=<id> fuzz_minutes=60` dispatch; `run.py take` commits its ledger line and minimised corpus.
+A real parser bug a campaign finds is fixed in this branch with its repro committed, and the target gets a second
+dispatch.
 
 ### 3.15 Testing
 
@@ -422,25 +491,30 @@ All primitive tests are portable, in `tests/Darkraise.Tests` (`IO/Bits`, `IO/Com
 `Imaging/Codecs/Dct`, `Imaging/Pixels`), with fixed random seeds.
 
 - Readers against a bit-by-bit reference; writer/reader round trips; Huffman and LZW round trips over every option;
-  the QM decoder against T.81 Annex K.4's test sequence, the MQ decoder against T.88 Annex H.2's, the boolean coder by
-  round trip and against a vector from RFC 6386's reference decoder.
+  the QM decoder against T.81 Annex K.4's test sequence, the boolean coder by round trip and against a vector from
+  RFC 6386's reference decoder.
 - Every SIMD path against the scalar path over at least 100,000 random inputs per kernel plus edge inputs (DC-only
   blocks, coefficients at ±(1023·q) and ±(2047·q) and products that overflow 16 bits, saturating samples, odd widths,
   row ends that are not a multiple of the vector width). `Scalar`, `V128` and `V256` all run on every host, since the
-  cross-platform vector operations run in software where a width is not accelerated, and both branches of every
-  ISA-specific helper run where the ISA exists; nothing is skipped. The push suite covers x64 on the pool; one
-  `macos=true` dispatch covers arm64.
+  cross-platform vector operations run in software where a width is not accelerated. Both branches of every
+  ISA-specific helper run, and the helper-branch tests assert the ISA rather than assume it: on x64 they fail when
+  `Ssse3.IsSupported` or `Avx2.IsSupported` is false, on arm64 when `AdvSimd.IsSupported` is false; nothing is
+  skipped. The push suite covers x64 on the pool; one `macos=true` dispatch covers arm64.
 - Scalar ports: each transform within ±1 of a double-precision reference on inputs whose result is in the sample
-  range, plus recorded golden vectors that pin the ported arithmetic, `RANGE_MASK` wrap included; the 12-bit, 16-bit
-  and reduced-size kernels the same way. Bit-exactness with libjpeg-turbo end to end is proven by M2's JPEG
-  conformance run (Decisions 10 and 11).
+  range (for the reduced-size IDCTs, `jidctred.c`'s own formulas evaluated in doubles, since they are not a plain
+  N-point IDCT), plus golden vectors recorded from the port itself, `RANGE_MASK` wrap included. The goldens are
+  regression pins, not evidence of equality with libjpeg-turbo. A test-only scalar reference with 64-bit
+  intermediates equals the shipped 8-bit `Islow8x8` on random blocks within the bound B (Decision 11). The 12- and
+  16-bit kernels (the set the plan's first task records from libjpeg-turbo's build) and the reduced-size kernels are
+  tested the same way. Bit-exactness with libjpeg-turbo end to end is proven by M2's JPEG conformance run
+  (Decisions 10 and 11).
 - Containers against hand-built fixtures, files the IFD writer writes, the `dcp` corpus (under `Category=Corpus`),
   and one malformed case per §3.9 rule.
 
 ### 3.16 Ported code
 
 libjpeg-turbo (§3.4's QM decoder, §3.6, §3.7's JPEG kernels) and RFC 6386's reference code (§3.4's boolean coder) are
-ported; everything else is written from its standard (T.81, T.88, TIFF 6.0, BigTIFF, the RIFF specification,
+ported; everything else is written from its standard (T.81, TIFF 6.0, BigTIFF, the RIFF specification,
 ISO/IEC 14496-12, ISO/IEC 23008-12). Each ported file carries the header constraint 2 requires: the origin, the
 release tag ported from (libjpeg-turbo's latest 3.1 release at port time; RFC 6386 itself) and the owner's attestation
 of 2026-11-24. `THIRD-PARTY-NOTICES.md` carries libjpeg-turbo's IJG, BSD-3-Clause and zlib notices and the RFC
@@ -463,32 +537,32 @@ A3. [test, high] Writers round-trip with the readers in both bit orders for rand
 A4. [test, high] Tables built from JPEG `BITS`/`HUFFVAL` and from per-symbol lengths, MSB and LSB, maximum lengths 1-16, decode random messages encoded with `CanonicalCodes`; a VP8L single-symbol table decodes its symbol consuming no bits.
 A5. [test, neg, high] Over-subscribed lengths fail the build with a `MalformedFileException`; an incomplete table fails the build unless allowed, and an allowed one throws `MalformedFileException` on an unassigned code.
 A6. [test, high] `BuildLengths` gives lengths at most `maxLength`, complete for two or more used symbols, with total encoded bits equal to an exhaustive search's optimum on alphabets of up to 8 symbols, identically on repeated runs.
-A7. [test, high] `QmDecoder` decodes T.81 Annex K.4's test sequence to its published bits; `MqDecoder` decodes T.88 Annex H.2's; `BoolEncoder`/`BoolDecoder` round-trip random bits at random probabilities, and `BoolDecoder` reads a recorded RFC 6386 reference-decoder vector exactly.
-A8. [test, neg, high] Each arithmetic decoder given truncated input, or (QM) input ending at a marker, keeps decoding with its standard's fill, reports `Overrun`, and never throws.
+A7. [test, high] `QmDecoder` decodes T.81 Annex K.4's test sequence to its published bits; `BoolEncoder`/`BoolDecoder` round-trip random bits at random probabilities, and `BoolDecoder` reads a recorded RFC 6386 reference-decoder vector exactly.
+A8. [test, neg, high] `QmDecoder` and `BoolDecoder`, given truncated input, or (QM) input ending at a marker, keep decoding with their standard's fill, report `Overrun`, and never throw.
 A9. [test, high] `LzwEncoder`/`LzwDecoder` round-trip random data for every option combination (both bit orders, early change 0 and 1, minimum code sizes 2-8), including runs that fill the table and the KwKwK case; a decode fed in sub-block-sized pieces gives the same bytes.
-A10. [test, neg, high] `LzwDecoder` returns `Corrupt` with the bytes before it on a code above the next free code, `OutputFull` without writing past a full output, `InputExhausted` with the bytes decoded so far when no end code arrives, and keeps decoding at 12 bits on a full table without a Clear.
+A10. [test, neg, high] `LzwDecoder` returns `Corrupt` with the bytes before it on a code above the next free code, `OutputFull` without writing past a full output, `InputExhausted` with the bytes decoded so far when no end code arrives, and keeps decoding at 12 bits on a full table without a Clear; it decodes a GIF stream of minimum code size 1.
 A11. [test, neg, high] After `GifLzw` is deleted, GIF encode writes bytes identical to the goldens recorded from today's encoder for `GifCodecTests`' frames and `GifLzwTests`' cases, through a sub-block writer that never holds more than one 255-byte block, and no type named `GifLzw` or `BitPacker` remains.
-A12. [test, high] The `Scalar`, `V128` and `V256` paths of `JpegIdct.Islow8x8`, `JpegFdct.Islow8x8`, `Quantize`, YCbCr↔RGB, h2v1/h2v2 up- and downsampling, `YCbCrMatrix` and the 8-bit `PixelConverter` permutations all run on every host and produce identical output over at least 100,000 random inputs each plus §3.15's edge inputs, and both branches of every ISA-specific helper give identical results; on the pool (x64) and on one `macos=true` dispatch (arm64), with no test skipped.
-A13. [test, high] Each scalar transform and colour kernel is within ±1 of its double-precision reference on random inputs whose result is in range and equals its recorded golden vectors, `RANGE_MASK` wrap and 32-bit dequantization of 16-bit-overflowing products included; the 12- and 16-bit colour and sampling kernels and the 8- and 12-bit reduced-size IDCTs included.
-A14. [test, high] `YCbCrMatrix` is within ±1 of a double-precision reference for BT.601, BT.709 and BT.2020 at full and limited range and 8, 10, 12 and 16 bits, and exact at black, white and the three primaries.
-A15. [test, high] `PixelConverter.CanConvert` is true for every pair §3.7 lists and false otherwise; conversions follow §3.7's depth, alpha, gray and CMYK formulas on enumerated samples; today's pairs give byte-identical output to the recorded current behaviour.
+A12. [test, high] The `Scalar`, `V128` and `V256` paths of every kernel §3.6-§3.7 give a vector path (`JpegIdct.Islow8x8`, `JpegFdct.Islow8x8`, `Quantize`, YCbCr↔RGB with its RGBA/BGRA outputs, h2v1/h2v2 up- and downsampling, `YCbCrMatrix`, and `PixelConverter`'s 8-bit permutations, gray expansion and 8/16-bit depth changes) all run on every host and produce identical output over at least 100,000 random inputs each plus §3.15's edge inputs; both branches of every ISA-specific helper give identical results, and those tests fail on x64 when `Ssse3` or `Avx2` is unsupported and on arm64 when `AdvSimd` is; on the pool (x64) and on one `macos=true` dispatch (arm64), with no test skipped.
+A13. [test, high] Each scalar transform and colour kernel is within ±1 of its double-precision reference on random inputs whose result is in range (the reduced-size IDCTs against `jidctred.c`'s formulas in doubles) and equals the golden vectors recorded from the port as regression pins, `RANGE_MASK` wrap and 32-bit dequantization of 16-bit-overflowing products included; a test-only scalar reference with 64-bit intermediates equals the shipped 8-bit `Islow8x8` on random blocks within the bound B the plan's first task records; the 12- and 16-bit colour and sampling kernels (the set that task records from libjpeg-turbo's build) and the 8- and 12-bit reduced-size IDCTs included.
+A14. [test, high] `YCbCrMatrix` is within ±1 of a double-precision reference for BT.601, BT.709 and BT.2020 at full and limited range and 8, 10, 12 and 16 bits, exact at black and white, and gives R = G = B for every input with Cb = Cr at the centre.
+A15. [test, high] `PixelConverter.CanConvert` is true for every pair §3.7 lists and false otherwise; conversions follow §3.7's order and its depth, alpha, gray and CMYK formulas on enumerated samples; today's pairs give byte-identical output to the recorded current behaviour; `UnsupportedPairs_ThrowNamingBothFormats` and `UnsupportedPair_ThrowsCodecUnavailableFromBegin` are rewritten as §3.13 says.
 A16. [test, neg, high] `PixelConverter` throws `NotSupportedException` naming both formats for planar, `YCbCr` and `Lab` sources and `Cmyk`, `YCbCr` and `Lab` targets.
-A17. [test, high] `TiffReader` reads classic and BigTIFF files in both byte orders, every field type inline and by offset, a chain, SubIFD/EXIF/GPS/Interoperability pointers and a header at a non-zero base offset; `TiffHeaderRules` accepts exactly the byte orders and magics given (DCP's rules refuse `MM`, 42 and 43 with a message naming the magic and its offset); from fixtures and from `TiffIfdWriter` output.
-A18. [test, medium] A next-IFD offset already visited ends `ReadChain` there without an exception and sets `LoopDetected`; a revisited sub-IFD offset is skipped. Q: should an IFD loop end the chain quietly (libtiff's behaviour, keeping the pages read) or fail the file with a `MalformedFileException`?
-A19. [test, neg, high] Every container reader throws `MalformedFileException` for a count or size that runs past the source, `ImageLimitExceededException` for one over a `ContainerLimits` cap (entries, chain length, items, nesting, allocated value bytes, a widening read whose 64-bit array would pass `MaxValueBytes` or `Array.MaxLength`), `UnsupportedFormatException` for `RIFX`, `RF64`, `iloc` construction method 2 and a non-zero data reference index, and `OperationCanceledException` once its token is cancelled; each message names the structure, its offset and the declared against the available or allowed size; nothing is allocated for a refused value, and every count-derived array comes through `CodecBuffers`.
-A20. [test, high] `TiffIfdWriter` output reads back through `TiffReader` with the same entries, values and links in both byte orders; entries are sorted, values of up to 4 bytes are inline and larger ones word-aligned; `Layout` returns exactly the bytes `WriteTo` writes and each value's assigned offset; a pinned maker-note value is written at its pinned offset with the rest laid out around it, and a pin that overlaps another structure fails `Layout`; `SetValues` with a new count or type, a duplicate tag or mistyped values throw.
-A21. [test, high] `RiffReader` yields every chunk of hand-built WebP- and AVI-shaped files, odd sizes and pad bytes, nested `LIST`s and `ANMF` sub-chunks through `ChunksIn` included, tolerates a missing final pad byte, ignores data past the declared size, and sets `IsTruncated` when the source ends first, failing only on reaching the cut chunk.
-A22. [test, high] `IsoBmffReader` reads 32-bit, 64-bit and to-end box sizes and `uuid` boxes; `HeifMeta` resolves the primary item, `infe` v2/v3 items, `iloc` v0-v2 extents for methods 0 and 1, `iref` v0/v1, `ipma` v0/v1 with both index sizes and the essential bit, the typed properties and a grid; `IsoTrack` returns each sample's offset, size, decode time, duration, composition offset and sync flag for `stsz` and `stz2`, `stco` and `co64`, and a track whose run-length tables declare 2^32 − 1 samples in a few hundred bytes answers `Sample(i)` while allocating no more than its tables' stored bytes; tables that disagree are a `MalformedFileException`.
+A17. [test, high] `TiffReader` reads classic and BigTIFF files in both byte orders, every field type inline and by offset, a chain, SubIFD/EXIF/GPS/Interoperability pointers and a header at a non-zero base offset; an IFD whose next-IFD field lies past the source's end reads with a next offset of 0 and `NextOffsetMissing` set; `TiffHeaderRules` accepts exactly the byte orders and magics given (DCP's rules refuse `MM`, 42 and 43 with a message naming the magic and its offset); from fixtures and from `TiffIfdWriter` output.
+A18. [test, confirmed] A next-IFD offset already visited ends `ReadChain` there without an exception, keeping the IFDs already read, and sets `LoopDetected`; a revisited sub-IFD offset is skipped.
+A19. [test, neg, high] Every container reader throws `MalformedFileException` for a count or size that runs past the source, `ImageLimitExceededException` for one over a `ContainerLimits` cap (entries, chain length, items, nesting, allocated value bytes, a widening read whose 64-bit array would pass `MaxValueBytes` or `Array.MaxLength`, and `MaxTotalBytes`, including a file under 1 MiB whose 4-byte-stride overlapping IFDs each declare 65,535 entries, read under a `MaxTotalBytes` the test sets well below the default 2 GiB so the test never allocates gigabytes), `UnsupportedFormatException` for `RIFX`, `RF64`, `iloc` construction method 2 and a non-zero data reference index, and `OperationCanceledException` once its token is cancelled; a typed TIFF read on an entry of a type it does not accept is a `MalformedFileException` naming the tag, its type and the read; each message names the structure, its offset and the declared against the available or allowed size; nothing is allocated for a refused value, and every count-derived array is reported through `AllocationHook`.
+A20. [test, high] `TiffIfdWriter` output reads back through `TiffReader` with the same entries, values and links in both byte orders; entries are sorted, values of up to 4 bytes are inline and larger ones word-aligned; `Layout` returns exactly the bytes `WriteTo` writes, each IFD's offset, each next-IFD field's offset and each value's assigned offset; a pinned maker-note value is written at its pinned offset, odd ones included, and an IFD0 grown until it no longer fits before the pin is laid out after it and reads back; a pin overlapping the header, below `startOffset` or over another pin fails `Layout`; `SetValues` with a new count or type, a duplicate tag or mistyped values throw.
+A21. [test, high] `RiffReader` yields every chunk of hand-built WebP-shaped files, odd sizes and pad bytes and `ANMF` sub-chunks through `ChunksIn` included, tolerates a missing final pad byte, ignores data past the declared size, and sets `IsTruncated` when the source ends first, failing only on reaching the cut chunk.
+A22. [test, high] `IsoBmffReader` reads 32-bit, 64-bit and to-end box sizes and `uuid` boxes; `HeifMeta` resolves the primary item, `infe` v2/v3 items, `iloc` v0-v2 extents for methods 0 and 1, `iref` v0/v1, `ipma` v0/v1 with both index sizes and the essential bit, the typed properties and a grid; `IsoTrack` returns each sample's offset, size, decode time, duration, composition offset and sync flag for `stsz` and `stz2`, `stco` and `co64`, and a track whose run-length tables declare 2^32 − 1 samples in a few hundred bytes answers `Sample(i)` while allocating under 65,536 bytes; tables that disagree are a `MalformedFileException`.
 A23. [test, high] `DcpReader`, `CameraProfileStore.ReadHeaderTags`, `DocumentFormatSniffer` and `WebPContainer` read through `TiffReader` and `RiffReader`; `DcpReaderTests`, `DcpMalformedCorpusTests` with every pinned fragment, `DcpInterpolationTests`, the `dcp` corpus, the sniffer's tests, `WebPContainerTests` and `WebPAnimationWriterTests` pass unchanged; a profile declaring more than `FormatCaps.DcpIfdEntries` entries is still a `MalformedFileException` from `DcpReader` and is skipped by `CameraProfileStore`.
 A24. [test, neg, high] No type in `Darkraise.IO.Bits`, `Darkraise.IO.Compression`, `Darkraise.IO.Containers` or `Darkraise.Imaging.Codecs.Dct`, and none of the new `Pixels` kernel types, is public; `CodecModuleBoundaryTests` passes with `Darkraise.IO.*` in the module.
-A25. [test, high] `FuzzTargets.All` holds `tiff-ifd`, `riff` and `isobmff`, each with its store, seeds, dictionary, asset and existing `SourcePaths`; every committed seed and corpus file replays as `pass` on every push.
+A25. [test, high] `FuzzTargets.All` holds `tiff-ifd`, `riff` and `isobmff`, each with its own `ContainerLimits` and budgets as §3.14 states them, its store, its committed seed corpus, dictionary, asset, existing `SourcePaths` and its peak-input test; every committed seed and corpus file replays as `pass` on every push; the `fuzz` job passes `--seeds` only for `png-decode`, and `tools/tests/test_workflows.py` pins it.
 A26. [demo, high] One `fuzz_minutes=60` dispatch per target fuzzes at least 55 minutes on the pool with no finding and `featuresFinal` above `featuresInit`; `run.py take` commits its ledger line and minimised corpus; a real bug found is fixed in this branch with its repro, followed by a clean second dispatch.
-A27. [test, high] `Darkraise.Benchmarks.csproj` sets `IlcInstructionSet` to `x86-64-v3` for `linux-x64` and `win-x64` only, and `run.py`'s `run()`, before `darkraise-bench list`, fails with a report error naming each missing flag on a host whose CPU flags lack any of `avx2`, `bmi1`, `bmi2`, `fma`, `abm` or `movbe`.
+A27. [test, high] `Darkraise.Benchmarks.csproj` sets `IlcInstructionSet` to `x86-64-v3` for `linux-x64` and `win-x64` only, and `run.py`'s `run()`, before `darkraise-bench list` and only when `platform.machine()` is x86-64, fails with a report error naming each missing flag on a host whose CPU flags lack any of `avx2`, `bmi1`, `bmi2`, `fma`, `abm` or `movbe`; on an arm64 host it runs no flag check.
 A28. [demo, high] A `bench=true` dispatch of the branch reports `"vector256": true`, its PNG rows pass the same-work check, and its ledger line is kept as the x86-64-v3 baseline.
 A29. [demo, high] `src/Darkraise/Imaging/README.md` tells NativeAOT consumers on x64 how to reach the 256-bit paths and what runs without it.
 A30. [test, neg, high] Core gains no package reference and no native import (`CorePortabilityTests`), and builds with zero warnings at `latest-recommended` on every CI platform.
-A31. [test, high] Every ported file carries an origin header naming its origin, its release tag and the 2026-11-24 attestation, and `THIRD-PARTY-NOTICES.md` names libjpeg-turbo and the RFC 6386 code.
-A32. [test, high] `KernelDispatch.DetectedLevel` and `SimdSupport` report the same level, the former computed by the latter.
+A31. [test, high] A test holding the plan's list of ported files checks that each carries an origin header naming its origin, its release tag and the 2026-11-24 attestation, and `THIRD-PARTY-NOTICES.md` names libjpeg-turbo and the RFC 6386 code.
+A32. [test, high] `KernelDispatch.DetectedLevel` is `SimdSupport`'s internal level mapped to `SimdLevel`, and no type in the module references `Darkraise.Imaging.Kernels`.
 
 ## Riskiest assumption
 
@@ -513,8 +587,8 @@ replaces one kernel without touching its callers.
 
 ## Critic findings
 
-Architecture critic, 2026-11-28: 0 Blocker, 3 High, 9 Medium, 8 Nit; every one fixed except the A18 question, kept
-for the owner.
+Architecture critic, 2026-11-28: 0 Blocker, 3 High, 9 Medium, 8 Nit; every one fixed; the A18 question went to the owner
+(Decision 12).
 
 - [High, fixed] The DCP and sniffer migrations changed accepted headers, exception types and pinned messages, and a
   new exception type escaped `CameraProfileStore`'s catch: `TiffHeaderRules`, `ValidateValueRanges()` with DCP's
@@ -551,8 +625,7 @@ for the owner.
 
 Fable round 1 (2026-11-28), report `.dforge/spec-review-2026-11-28-shared-codec-primitives-design-1-report.md`:
 28 rulings, 1 undecided (A18, for the owner; Fable recommends ending the chain at the loop), open 0 Blocker, 0 High,
-so no second round. R5, R6, R7, R14, R19 and R20 are folded into the text above; every other ruling binds as written
-here, and where a ruling and the text above differ, the ruling wins until the text is folded.
+so no second round. Every ruling is folded into §3 and the acceptance statements above; the list records them.
 
 - R1 §3.9: add `ContainerLimits.MaxTotalBytes`, the running sum of bytes one reader (with its `HeifMeta`/`IsoTrack`) allocates; the passing allocation is refused with `ImageLimitExceededException`; span reads do not count; `ToContainerLimits()` maps `MaxDecompressedBytes` to it; A19 adds a sub-1 MiB file of 4-byte-stride overlapping IFDs of 65,535 entries refused at it.
 - R2 §3.14: each target builds its own limits (nesting 16, chain 256, entries 4,096, value 8,388,608, total 67,108,864); budgets `MaxRequest` 8,388,608, `IdentifyBudget` and `BufferBudget` 67,108,864, `HeapCeiling` 268,435,456; a peak-input test per target (overlapping IFDs; an item whose extents alias the file plus A22's track; 1 MiB of 8-byte chunks); figures change only with their derivation in source.
