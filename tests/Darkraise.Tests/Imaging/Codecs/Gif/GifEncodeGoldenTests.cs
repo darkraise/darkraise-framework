@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Darkraise.Imaging.Codecs.Gif;
+using Darkraise.IO.Compression;
 using Xunit;
 using SizeI = Darkraise.Imaging.Primitives.SizeI;
 
@@ -103,7 +104,11 @@ public sealed class GifEncodeGoldenTests
                 for (int i = 0; i < indices.Length; i++)
                     indices[i] = (byte)random.Next(4);
                 using var stream = new MemoryStream();
-                GifLzw.Encode(indices, 2, stream);
+                var writer = new GifSubBlockWriter(stream);
+                var encoder = new LzwEncoder(LzwOptions.Gif(2), writer);
+                encoder.Encode(indices);
+                encoder.Finish();
+                writer.Complete();
                 return stream.ToArray();
             }
             default:
