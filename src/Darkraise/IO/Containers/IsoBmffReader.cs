@@ -36,6 +36,8 @@ internal sealed class IsoBmffReader
 
     public ContainerLimits Limits => _limits;
 
+    public CancellationToken CancellationToken => _cancellationToken;
+
     public static IsoBmffReader Open(IByteSource source, ContainerLimits limits, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(source);
