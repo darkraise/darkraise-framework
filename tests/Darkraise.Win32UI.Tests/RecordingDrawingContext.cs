@@ -99,6 +99,13 @@ internal sealed class RecordingDrawingContext : IDrawingContext
 
     public List<RecordedRect> Rects { get; } = [];
     public List<RecordedRect> Clips { get; } = [];
+
+    internal readonly record struct RecordedClip(float X, float Y, float W, float H, bool Aliased, int Sequence);
+
+    /// <summary>World-space clips set through the float overload that names its edge mode.</summary>
+    public List<RecordedClip> ClipsF { get; } = [];
+
+    public List<(Color Color, int Sequence)> Clears { get; } = [];
     public List<RecordedRect> RoundedClips { get; } = [];
 
     /// <summary>Paint-order sequence number recorded for each <see cref="ResetClip"/> call — lets
@@ -374,6 +381,29 @@ internal sealed class RecordingDrawingContext : IDrawingContext
         Clips.Add(new RecordedRect("SetClip", rx, ry, rw, rh, default, Sequence: NextSequence()));
         PushClip(rx, ry, rw, rh);
     }
+
+    public void SetClip(float x, float y, float w, float h, bool aliased)
+    {
+        var (x0, y0) = TransformPoint(x, y);
+        var (x1, y1) = TransformPoint(x + w, y + h);
+        ClipsF.Add(
+            new RecordedClip(
+                MathF.Min(x0, x1),
+                MathF.Min(y0, y1),
+                MathF.Abs(x1 - x0),
+                MathF.Abs(y1 - y0),
+                aliased,
+                NextSequence()
+            )
+        );
+        int ix = (int)MathF.Floor(x),
+            iy = (int)MathF.Floor(y);
+        var (px0, py0) = TransformPoint(ix, iy);
+        var (px1, py1) = TransformPoint((int)MathF.Ceiling(x + w), (int)MathF.Ceiling(y + h));
+        PushClip(MathF.Min(px0, px1), MathF.Min(py0, py1), MathF.Abs(px1 - px0), MathF.Abs(py1 - py0));
+    }
+
+    public void Clear(Color color) => Clears.Add((color, NextSequence()));
 
     public void SetClipRoundedRect(float x, float y, float w, float h, CornerRadius radius)
     {

@@ -20,12 +20,19 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
 
     // Records everything needed to re-push a clip/layer after SuspendClips —
     // CopyFromRenderTarget (backdrop blur) fails while any clip or layer is active.
-    private readonly struct ClipEntry(ClipKind kind, IntPtr geomPtr, D2D1_RECT_F rect, float opacity)
+    private readonly struct ClipEntry(
+        ClipKind kind,
+        IntPtr geomPtr,
+        D2D1_RECT_F rect,
+        float opacity,
+        D2D1_ANTIALIAS_MODE antialiasMode = D2D1_ANTIALIAS_MODE.PerPrimitive
+    )
     {
         public readonly ClipKind Kind = kind;
         public readonly IntPtr GeomPtr = geomPtr;
         public readonly D2D1_RECT_F Rect = rect;
         public readonly float Opacity = opacity;
+        public readonly D2D1_ANTIALIAS_MODE AntialiasMode = antialiasMode;
     }
 
     private readonly ID2D1RenderTarget _rt;
@@ -1050,11 +1057,20 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
 
     public void SetClip(int x, int y, int w, int h) => SetClip((float)x, y, w, h);
 
-    public void SetClip(float x, float y, float w, float h)
+    public void SetClip(float x, float y, float w, float h) => SetClip(x, y, w, h, aliased: false);
+
+    public void SetClip(float x, float y, float w, float h, bool aliased)
     {
         var rect = new D2D1_RECT_F(x, y, x + w, y + h);
-        _rt.PushAxisAlignedClip(in rect, D2D1_ANTIALIAS_MODE.PerPrimitive);
-        _clipStack.Push(new ClipEntry(ClipKind.AxisAligned, IntPtr.Zero, rect, 0f));
+        var mode = aliased ? D2D1_ANTIALIAS_MODE.Aliased : D2D1_ANTIALIAS_MODE.PerPrimitive;
+        _rt.PushAxisAlignedClip(in rect, mode);
+        _clipStack.Push(new ClipEntry(ClipKind.AxisAligned, IntPtr.Zero, rect, 0f, mode));
+    }
+
+    public unsafe void Clear(Color color)
+    {
+        var clearColor = D2D1_COLOR_F.FromColor(color);
+        _rt.Clear((IntPtr)(&clearColor));
     }
 
     public void SetClipRoundedRect(float x, float y, float w, float h, CornerRadius radius)
@@ -1299,7 +1315,7 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
             switch (e.Kind)
             {
                 case ClipKind.AxisAligned:
-                    _rt.PushAxisAlignedClip(in e.Rect, D2D1_ANTIALIAS_MODE.PerPrimitive);
+                    _rt.PushAxisAlignedClip(in e.Rect, e.AntialiasMode);
                     _clipStack.Push(e);
                     break;
                 case ClipKind.GeometryLayer:

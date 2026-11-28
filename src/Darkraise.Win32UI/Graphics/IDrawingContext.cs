@@ -400,6 +400,15 @@ public interface IDrawingContext : IDisposable
         );
 
     /// <summary>
+    /// Set an axis-aligned clip; when <paramref name="aliased"/> is true its edges snap to whole
+    /// device pixels instead of blending, so a partial repaint leaves no half-covered edge pixels.
+    /// </summary>
+    void SetClip(float x, float y, float w, float h, bool aliased) => SetClip(x, y, w, h);
+
+    /// <summary>Fill the current axis-aligned clip with <paramref name="color"/>, replacing what is there.</summary>
+    void Clear(Color color) { }
+
+    /// <summary>
     /// Clip to a rounded rectangle. Implementations that support layer-based
     /// masking honour <paramref name="radius"/> exactly; backends that don't fall
     /// back to the axis-aligned bounding box. Pair with <see cref="ResetClip"/>.
