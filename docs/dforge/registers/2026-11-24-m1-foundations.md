@@ -10,6 +10,6 @@
 | 3 | Conformance corpora and reference outputs | docs/dforge/specs/2026-11-27-conformance-corpora-design.md | R9 | doing | - |
 | 4 | Portable benchmark harness | docs/dforge/specs/2026-11-27-portable-benchmark-harness-design.md | R10 | doing | - |
 | 5 | Fuzz harness | docs/dforge/specs/2026-11-27-fuzz-harness-design.md | R11 | doing | - |
-| 6 | Shared codec primitives | Shared codec primitives | R12 | open | - |
+| 6 | Shared codec primitives | docs/dforge/specs/2026-11-28-shared-codec-primitives-design.md | R12 | doing | - |
 | 7 | Gates declared | Gates declared | R14 | open | - |
 | 8 | NativeAOT platform matrix | NativeAOT platform matrix | R58 | open | - |
