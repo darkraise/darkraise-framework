@@ -1,3 +1,4 @@
+import importlib.util
 import json
 import os
 import re
@@ -7,10 +8,13 @@ import sys
 import tempfile
 import textwrap
 import unittest
+import xml.etree.ElementTree as ET
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 RUN = os.path.join(ROOT, "tools", "benchmarks", "run.py")
 REAL_TABLE = os.path.join(ROOT, "tests", "Darkraise.Benchmarks", "rows.json")
+BENCH_PROJECT = os.path.join(ROOT, "tests", "Darkraise.Benchmarks", "Darkraise.Benchmarks.csproj")
 
 SPEC_TABLE = {
     "schemaVersion": 1,
@@ -632,6 +636,72 @@ class LedgerTests(unittest.TestCase):
                 self.assertIn(message, proc.stderr)
                 with open(ledger, "rb") as f:
                     self.assertEqual(f.read(), before)
+
+
+V3_FLAGS = ("avx2", "bmi1", "bmi2", "fma", "abm", "movbe")
+
+
+def load_run_module():
+    spec = importlib.util.spec_from_file_location("bench_run_under_test", RUN)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class InstructionSetTests(unittest.TestCase):
+    def run_in_process(self, machine, cpuinfo_text):
+        fixture = Fixture(self)
+        fixture.write_json(fixture.table_path, fixture.table)
+        module = load_run_module()
+        cpuinfo = os.path.join(fixture.dir, "cpuinfo")
+        with open(cpuinfo, "w") as f:
+            f.write(cpuinfo_text)
+        started = []
+        real_run = subprocess.run
+
+        def fake_run(command, *args, **kwargs):
+            if list(command) == [fixture.managed, "list"]:
+                started.append(command)
+                return subprocess.CompletedProcess(command, 1, "", "")
+            return real_run(command, *args, **kwargs)
+
+        args = module.parse(["--managed", fixture.managed, "--out", fixture.out, "--assets-root", fixture.assets,
+                             "--table", fixture.table_path])
+        with mock.patch.object(module.platform, "machine", return_value=machine), \
+                mock.patch.object(module, "CPUINFO", cpuinfo, create=True), \
+                mock.patch.object(module.subprocess, "run", side_effect=fake_run):
+            module.run(args)
+        return fixture.report(), started
+
+    def test_v3_preflight_names_each_missing_flag(self):
+        flags = "fpu sse2 ssse3 sse4_1 sse4_2 popcnt avx avx2 bmi1 fma abm f16c xsave"
+        report, started = self.run_in_process("x86_64", f"processor\t: 0\nflags\t\t: {flags}\n\nprocessor\t: 1\nflags\t\t: {flags} bmi2 movbe\n")
+        self.assertEqual(started, [])
+        self.assertEqual(len(report["errors"]), 1, report["errors"])
+        error = report["errors"][0]
+        self.assertIn("bmi2", error)
+        self.assertIn("movbe", error)
+        for name in ("avx2", "bmi1", "fma", "abm"):
+            self.assertNotIn(name, error)
+
+    def test_v3_preflight_skips_arm64(self):
+        report, started = self.run_in_process("aarch64", "processor\t: 0\nFeatures\t: fp asimd evtstrm aes crc32\n")
+        self.assertEqual(len(started), 1)
+        self.assertFalse(any(name in error for error in report["errors"] for name in V3_FLAGS), report["errors"])
+        self.assertFalse(any("x86-64-v3" in error for error in report["errors"]), report["errors"])
+
+    def test_bench_project_targets_v3_on_x64_only(self):
+        project = ET.parse(BENCH_PROJECT).getroot()
+        found = []
+        for group in project.iter("PropertyGroup"):
+            for element in group.iter("IlcInstructionSet"):
+                found.append((element, (group.get("Condition") or "") + " " + (element.get("Condition") or "")))
+        self.assertEqual(len(found), 1, found)
+        element, condition = found[0]
+        self.assertEqual((element.text or "").strip(), "x86-64-v3")
+        runtime_ids = {value for value in re.findall(r"'([^'$]+)'", condition)}
+        self.assertEqual(runtime_ids, {"linux-x64", "win-x64"}, condition)
+        self.assertIn("$(RuntimeIdentifier)", condition)
 
 
 if __name__ == "__main__":
