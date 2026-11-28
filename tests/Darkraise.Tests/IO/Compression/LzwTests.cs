@@ -266,6 +266,8 @@ public sealed class LzwTests
         Assert.Equal(55, expected[^57]);
         Assert.Equal(expected, stream.ToArray());
         Assert.InRange(writer.PeakBuffered, 1, 255);
+        // The buffer grows with the largest span asked for (held + hint, at most 254 + 599), never with the data.
+        Assert.InRange(writer.Capacity, 256, 1024);
     }
 
     [Fact]

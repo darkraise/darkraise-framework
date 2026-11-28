@@ -15,6 +15,8 @@ internal sealed class GifSubBlockWriter(Stream output) : IBufferWriter<byte>
 
     internal int PeakBuffered { get; private set; }
 
+    internal int Capacity => _buffer.Length;
+
     public void Advance(int count)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(count);
