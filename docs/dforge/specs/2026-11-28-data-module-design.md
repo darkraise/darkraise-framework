@@ -169,7 +169,7 @@ Every requirement belongs to exactly one epic (§8).
 
 ### Context and saving (D2)
 
-- **R20** `DbContext` and `DbSet<T>` offer `Add`, `AddRange`, `Update`, `Remove`, `Attach`, `Find`/`FindAsync` and
+- **R20** `DbContext` and `DbSet<T>` offer `Add`, `AddRange`, `Update`, `Remove`, `Attach`, `FindAsync` and
   `Entry(...).State`; a context returns one instance per key; snapshot change detection yields `UPDATE`s that set
   only the changed columns.
 - **R21** `SaveChangesAsync` writes inserts, updates and deletes in one transaction, batched into as few round
@@ -263,8 +263,8 @@ To be fixed by the architecture epic (R9); the direction known so far:
   the base.
 - **Provider selection** is a `Use<Provider>(...)` call on the options, so the code of providers an app never
   selects is unreachable and trimmed (R1).
-- **Asynchronous first.** Whether synchronous operations (`ToList()`, `SaveChanges()`) are offered in the base is
-  decided by the architecture epic.
+- **Asynchronous only in the base** (owner, 2026-11-29, architecture epic): no synchronous I/O; a synchronous
+  terminal operator throws `NotSupportedException` naming the asynchronous one.
 - **Verification:** drivers and the ORM are tested against real servers in CI. SQLite's managed engine is checked
   against the reference `sqlite3` tool, which, like the media programme's native references, runs only in CI and
   is never a dependency of any project.
@@ -384,9 +384,9 @@ in-repo consumer (R32).
 ## 12. Spike result (R10)
 
 Recorded 2026-11-29. Throwaway code: `spikes/Darkraise.Data.AotSpike` on `feat/data-aot-spike` at `0bad9d78`, never
-merged. Evidence: three runs of the `spike-linux` job on the ghr pool (.NET 10.0.15, linux-x64): 46171327078
-(`5ca2b65a`), 46171852043 (`598f7fc9`) and 46172100010 (`0bad9d78`). Each run builds the app, publishes it with
-NativeAOT, and runs both builds.
+merged. Evidence: four runs of the `spike-linux` job on the ghr pool (.NET 10.0.15, linux-x64): 46171327078
+(`5ca2b65a`), 46171852043 (`598f7fc9`), 46172100010 (`0bad9d78`) and, for item 6 alone, 46173130088 (`44c6a38b`).
+Each run builds the app, publishes it with NativeAOT, and runs both builds.
 
 **Windows is not verified.** The dispatched `spike-windows` run 46171327543 never started: GitHub refused the hosted
 runner ("recent account payments have failed or your spending limit needs to be increased"). R10's Windows half
@@ -430,6 +430,13 @@ stays open until a hosted Windows job can run.
    mitigation and is added to the candidate rows.
 5. **A delegate created by reflection is slower than a lambda delegate:** 5.2 ns a call against 1.8 ns (direct
    call: 0.3 ns) in the native build.
+
+6. **A set cannot be created from its property's type.** A context finds a set declared as
+   `public DbSet<T> Name => Set<T>();` by invoking the getter at startup, which runs the application's own generic
+   call: no warning, and it runs. For an auto-property (`{ get; set; }`) nothing names `T` statically, and
+   `Activator.CreateInstance(property.PropertyType)` warns (IL2067) and fails in the native build with
+   `MissingMethodException`, even when the application uses that set elsewhere. Entity types therefore reach the
+   module only through `Set<T>()` or `Entity<T>()`; the architecture spec sets the rule for auto-properties.
 
 ### Measurements
 
