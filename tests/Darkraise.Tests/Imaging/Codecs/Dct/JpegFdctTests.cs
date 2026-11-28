@@ -6,8 +6,8 @@ namespace Darkraise.Imaging.Tests.Codecs.Dct;
 
 public sealed class JpegFdctTests
 {
-    private const string GoldenFdct = "";
-    private const string GoldenQuantize = "";
+    private const string GoldenFdct = "3c83c7910e08e4487b7722ebc196ca79d5d50e56371d6cc63c61d960f83c1493";
+    private const string GoldenQuantize = "44eb88e080d48eedafa7829c19b2bb98bcd0a2e134b6039c5554e4e8e51b0433";
 
     // jcparam.c's std_luminance_quant_tbl, natural order.
     // csharpier-ignore
