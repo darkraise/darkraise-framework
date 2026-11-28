@@ -9,6 +9,7 @@ public sealed class PixelConverterSimdTests
     private const int RowsPerCall = 4;
 
     private static readonly string[] Colour = ["Rgb", "Rgba", "Bgra", "Argb", "Abgr"];
+    private static readonly string[] Layouts = ["Gray", "GrayAlpha", .. Colour];
 
     public static TheoryData<string, string> Pairs()
     {
@@ -19,7 +20,7 @@ public sealed class PixelConverterSimdTests
         foreach (string gray in new[] { "Gray8", "GrayAlpha8" })
         foreach (string to in Colour)
             data.Add(gray, to + "8");
-        foreach (string layout in new[] { "Gray", "GrayAlpha", ..Colour })
+        foreach (string layout in Layouts)
         {
             data.Add(layout + "8", layout + "16");
             data.Add(layout + "16", layout + "8");
