@@ -1,4 +1,5 @@
 using System.Buffers;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Codecs;
 
@@ -6,11 +7,22 @@ namespace Darkraise.Imaging.Codecs;
 internal static class CodecBuffers
 {
     [ThreadStatic]
-    internal static Action<int>? AcquiredForTests;
+    private static Action<int>? t_acquiredForTests;
+
+    // An int-typed view of AllocationHook.Requested: requests past int.MaxValue bytes reach it clamped.
+    internal static Action<int>? AcquiredForTests
+    {
+        get => t_acquiredForTests;
+        set
+        {
+            t_acquiredForTests = value;
+            AllocationHook.Requested = value is null ? null : bytes => value((int)Math.Min(bytes, int.MaxValue));
+        }
+    }
 
     public static byte[] Rent(int length)
     {
-        AcquiredForTests?.Invoke(length);
+        AllocationHook.Report(length);
         return ArrayPool<byte>.Shared.Rent(length);
     }
 
@@ -18,7 +30,7 @@ internal static class CodecBuffers
 
     public static byte[] Allocate(int length)
     {
-        AcquiredForTests?.Invoke(length);
+        AllocationHook.Report(length);
         return GC.AllocateUninitializedArray<byte>(length);
     }
 }
