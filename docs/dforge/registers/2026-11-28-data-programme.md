@@ -4,7 +4,6 @@
 **Covers:** docs/dforge/specs/2026-11-28-data-module-design.md
 
 | # | Item | Assigned | Acceptance | State | Note |
-|---|---|---|---|---|---|
 | 1 | D0: Programme brief approved | D0: Programme brief approved | owner approves spec sections 1-3 | open | - |
 | 2 | D0: Requirement list approved | D0: Requirement list approved | owner approves spec section 6 | open | - |
 | 3 | D0: Non-goals approved | D0: Non-goals approved | owner approves spec sections 4-5 | open | - |
@@ -15,7 +14,7 @@
 | 8 | D1: Data gates declared | D1: Data gates declared | R4, R5, R6, R7, R12 | open | - |
 | 9 | D1: Data benchmark rows and reference stack | D1: Data benchmark rows and reference stack | R8 | open | - |
 | 10 | D2: PostgreSQL driver | D2: PostgreSQL driver | R13, R14, R15, R16 | open | - |
-| 11 | D2: Entity model and source generator | D2: Entity model and source generator | R17, R18, R19 | open | - |
+| 11 | D2: Entity model and typed accessors | D2: Entity model and typed accessors | R17, R18, R19 | open | - |
 | 12 | D2: Context, change tracking and saving | D2: Context, change tracking and saving | R20, R21, R22, R23 | open | - |
 | 13 | D2: Basic LINQ queries and the PostgreSQL dialect | D2: Basic LINQ queries and the PostgreSQL dialect | R24, R25, R26 | open | - |
 | 14 | D2: Raw SQL and schema creation | D2: Raw SQL and schema creation | R27 | open | - |

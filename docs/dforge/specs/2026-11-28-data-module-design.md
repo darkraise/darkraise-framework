@@ -24,7 +24,8 @@ for PostgreSQL, MySQL, SQL Server and SQLite. It references only the BCL, publis
 warnings, and runs on Windows and Linux.
 
 It is a new implementation shaped after EF Core, not a transplant of EF Core's source: the parts of EF Core that
-need runtime code generation are replaced by a source generator and by code that runs without it.
+need runtime code generation are replaced by code that runs without it: typed accessors built once at startup
+through reflection that NativeAOT supports.
 
 ## 2. Users and their top tasks
 
@@ -67,9 +68,10 @@ need runtime code generation are replaced by a source generator and by code that
    references only the BCL, has no native import (`CorePortabilityTests`), is AOT-compatible, and keeps
    `TreatWarningsAsErrors` at `latest-recommended`. The four providers are built in: no project or package per
    provider.
-2. **The one extra assembly is the source generator** (`src/Darkraise.Data.Generators`, `netstandard2.0`): Roslyn
-   loads generators as separate assemblies, so it cannot be compiled into `Darkraise.dll`. It runs at build time
-   only, ships inside the `Darkraise` package as an analyzer, and adds no runtime dependency.
+2. **No source generator in the base.** The whole module is in `Darkraise.dll`. Per-entity access is built at
+   startup through reflection into typed delegates (R17). A generator, which Roslyn would require as a separate
+   build-time assembly, is a candidate row only if the spike (R10) or the benchmarks (R8) show the delegate path
+   misses the speed bar.
 3. **Platforms:** Windows and Linux are required (win-x64 and linux-x64 in CI). linux-arm64 and osx-arm64 follow
    the media programme's NativeAOT matrix (its R58) when their runners exist; the module must not stop core from
    building or passing its server-less tests there.
@@ -97,8 +99,10 @@ Every requirement belongs to exactly one epic (§8).
   AOT-compatible. An app that selects one provider does not carry the others: the NativeAOT test app built with
   one provider is smaller than with four, and its symbol map holds no type from an unselected driver's namespace.
 - **R2** No runtime code generation and no reflection the AOT analyzers cannot prove: no `System.Reflection.Emit`,
-  no `MakeGenericType` or `MakeGenericMethod` over types unknown at compile time, no `Activator.CreateInstance` for
-  entities. Every `UnconditionalSuppressMessage` in the module is listed with its justification in the architecture
+  no `MakeGenericType` or `MakeGenericMethod` over types unknown at compile time, and entity members reached only
+  through generic parameters annotated with `DynamicallyAccessedMembers`. Reflection runs at startup only: no
+  per-row path calls `PropertyInfo.GetValue` or `SetValue` for a type of R19. Every `UnconditionalSuppressMessage`
+  in the module is listed with its justification in the architecture
   spec.
 - **R3** A NativeAOT-published test app runs the provider behaviour suite (R11) against each supported provider and
   passes in CI on win-x64 and linux-x64.
@@ -118,12 +122,15 @@ Every requirement belongs to exactly one epic (§8).
 ### Foundations (D1)
 
 - **R9** An architecture spec records: namespaces and layering; the driver contract; the type-mapping model; the
-  split between generated code and the runtime model; the query pipeline and its SQL cache; the error model;
-  pooling; whether synchronous operations are offered; and what is ported from where.
-- **R10** A spike app with generator-emitted accessors, a runtime-built model, expression-tree-to-SQL translation
-  and row materialization publishes with NativeAOT with zero warnings and runs on Windows and Linux. It measures
-  materialization of entities and of projections (anonymous types, DTOs); its result decides how projections are
-  materialized and is recorded before D2 starts.
+  way typed accessors are built and what the trimmer is told to keep; the query pipeline and its SQL cache; the
+  error model; pooling; whether synchronous operations are offered; and what is ported from where.
+- **R10** A spike app with typed accessors built at startup through reflection (one typed delegate per property,
+  no boxing), a runtime-built model, expression-tree-to-SQL translation and row materialization publishes with
+  NativeAOT with zero warnings and runs on Windows and Linux. It measures entity materialization through the
+  delegate path against hand-written straight-line code (what a generator would emit) and against boxed
+  reflection, and measures projections (anonymous types, DTOs). Its result decides how user-defined enums and
+  structs are handled, how projections are materialized and whether a generator row is added, and is recorded
+  before D2 starts.
 - **R11** PostgreSQL, MySQL and SQL Server servers are reachable from CI jobs on the pool and from the Windows job,
   each run using its own database. The data tests are a suite of `tools/test.sh` marked `Category=Database`, so
   the portable suite still passes where no server exists. The ORM's behaviour tests are written once and run
@@ -145,12 +152,14 @@ Every requirement belongs to exactly one epic (§8).
 - **R16** A connection pool behind a data-source object: minimum and maximum size, idle lifetime, state reset on
   return, eviction of broken connections, correct under concurrent rent and return (stress test).
 
-### Entity model and generator (D2)
+### Entity model and typed accessors (D2)
 
-- **R17** For every entity type reachable from a context's `DbSet<T>` properties the generator emits a factory,
-  typed property getters and setters, a row materializer, snapshot and compare functions and key accessors.
-  Unsupported shapes (no usable constructor, unsupported property type) are build errors with a diagnostic id.
-- **R18** The model is built at startup, without reflection over entities, from conventions (key `Id` or
+- **R17** For every entity type of a context's `DbSet<T>` properties and every type named by `Entity<T>()`, the
+  module builds once at startup, through reflection the AOT analyzers accept, a factory, typed property getters
+  and setters, a row materializer, snapshot and compare functions and key accessors. No per-row path boxes a value
+  of an R19 type. Unsupported shapes (no usable constructor, unsupported property type) fail at startup naming the
+  entity and property.
+- **R18** The model is built at startup from conventions (key `Id` or
   `<Type>Id`, table from the set name, column from the property name, nullability from annotations), data
   annotations (`[Table]`, `[Column]`, `[Key]`, `[Required]`, `[MaxLength]`, `[NotMapped]`, `[DatabaseGenerated]`)
   and an EF-style `OnModelCreating` (`Entity<T>()`, `ToTable`, `HasKey` including composite keys, `Property(...)`
@@ -188,7 +197,7 @@ Every requirement belongs to exactly one epic (§8).
 ### Raw SQL and schema (D2)
 
 - **R27** `FromSql`, `SqlQuery<T>` and `ExecuteSqlAsync` take interpolated strings whose holes become parameters,
-  and map rows to entities or to row types the generator knows. `Database.EnsureCreatedAsync` and
+  and map rows to entities or to row types registered with the model. `Database.EnsureCreatedAsync` and
   `EnsureDeletedAsync` create and drop tables, keys and indexes from the model.
 
 ### Base exit (D2)
@@ -237,13 +246,16 @@ To be fixed by the architecture epic (R9); the direction known so far:
   (translation, SQL cache), `Darkraise.Data.Sql` (dialects, SQL generation), `Darkraise.Data.Drivers.Postgres`,
   `.MySql`, `.SqlServer`, `.Sqlite`, `Darkraise.Data.Migrations`. Types are named after their EF Core counterparts
   (`DbContext`, `DbSet<T>`, `ModelBuilder`, `EntityEntry`) so that moving code is mostly a namespace change.
-- **Generated accessors, runtime model.** The generator emits per-entity code only: construction, typed property
-  access, materialization, snapshots. The model itself (tables, columns, keys, relationships) is built at startup
-  by running conventions and `OnModelCreating` over those generated descriptors, with property lambdas resolved by
-  inspecting the expression tree. This keeps EF Core's fluent configuration without reflection or runtime code
-  generation. The spike (R10) proves it under NativeAOT.
+- **Typed accessors, runtime model.** NativeAOT supports reflection but not runtime code generation, so the module
+  uses reflection once per entity type at startup to create typed delegates for construction and property access,
+  and composes materializers and snapshots from them. The supported property types are a fixed list, so core
+  references each typed accessor statically and creates nothing over a type unknown at compile time; the trimmer
+  keeps entity members through `DynamicallyAccessedMembers` on `DbSet<T>` and `Entity<T>()`. The model itself
+  (tables, columns, keys, relationships) is built at startup by running conventions and `OnModelCreating`, with
+  property lambdas resolved by inspecting the expression tree. This keeps EF Core's fluent configuration with no
+  generator and no runtime code generation. The spike (R10) proves it under NativeAOT.
 - **Queries are translated at runtime** by walking the expression tree, which NativeAOT permits and which keeps
-  dynamic query composition working. Entities materialize through generated code. Projections go through whichever
+  dynamic query composition working. Entities materialize through the typed accessors. Projections go through whichever
   mechanism the spike selects; build-time precompilation of static queries is a later optimization, not the base.
 - **Layering:** driver (connection, protocol, pooling, type codecs) → SQL dialect → query translation and change
   tracking → context API. The ORM talks to drivers through one internal contract with typed binary readers and
@@ -273,7 +285,7 @@ To be fixed by the architecture epic (R9); the direction known so far:
 | 8 | Data gates declared | D1 | R4, R5, R6, R7, R12 |
 | 9 | Data benchmark rows and reference stack | D1 | R8 |
 | 10 | PostgreSQL driver | D2 | R13, R14, R15, R16 |
-| 11 | Entity model and source generator | D2 | R17, R18, R19 |
+| 11 | Entity model and typed accessors | D2 | R17, R18, R19 |
 | 12 | Context, change tracking and saving | D2 | R20, R21, R22, R23 |
 | 13 | Basic LINQ queries and the PostgreSQL dialect | D2 | R24, R25, R26 |
 | 14 | Raw SQL and schema creation | D2 | R27 |
@@ -294,7 +306,8 @@ To be fixed by the architecture epic (R9); the direction known so far:
 | 29 | Performance budget met | D8 | R42 |
 | 30 | Stable API and documentation | D8 | R43 |
 
-Candidate rows, added to the register only when a consumer needs them: inheritance mapping, owned and complex
+Candidate rows, added to the register only when a consumer needs them: a source generator for per-entity code
+(constraint 2), inheritance mapping, owned and complex
 types, many-to-many, custom value converters, global query filters, JSON columns, save and query interceptors,
 build-time precompiled queries, bulk copy, a `System.Data.Common` facade, caller-supplied Entra access tokens,
 MariaDB.
@@ -313,7 +326,7 @@ MariaDB.
 | D7 | Migrations | R40 met on every provider merged so far |
 | D8 | Hardening and release | R41 to R43 met |
 
-Within D2 the PostgreSQL driver (epic 10) starts first, as the owner asked; the entity model and generator (epic 11)
+Within D2 the PostgreSQL driver (epic 10) starts first, as the owner asked; the entity model (epic 11)
 can run beside it, and epics 12 to 15 follow once both contracts exist.
 
 Stages D3 to D7 may run as parallel tracks in any order the owner sets once D2's contracts are merged; the order
@@ -322,6 +335,10 @@ piece.
 
 ## 10. Risks
 
+- **Typed delegates under NativeAOT are unproven here.** Creating a typed delegate per property through reflection
+  with zero analyzer warnings, and its per-row cost against straight-line code, are what the spike (R10) settles.
+  User-defined enums and structs are value types core has never seen: they need a registration call or a slower
+  boxed path. If the delegate path misses the speed bar, a generator comes back as a candidate row.
 - **Projections under NativeAOT.** Constructing anonymous types and DTOs per row without runtime code generation
   goes through the expression interpreter or reflection, which is slower than generated code. The spike (R10)
   measures it before D2 commits to a design.
@@ -358,7 +375,8 @@ piece.
 | Database servers in CI | "yes, can host it" |
 | Scope order | "let build the base, architecture and basic features, with the db driver first, to cover the basic usages of most developer first, then extend and implement more advanced features later" |
 | Standing constraints | "Ensure to keep the core framework not depend to any other lib or packages and fully NativeAOT, focus on the performance and crossplatform" |
+| Source generator | "why it needs soure generator? why we could not implement directly in core?" — then, on typed accessors built at startup through reflection with no generator in the base: "let go with that" (2026-11-29) |
 
 Assumed by the author and open for the owner to change at approval: PostgreSQL as the first provider; the order
-D3 to D7; the speed bars of §3; the generator as a separate build-time assembly (constraint 2); EF Core type
+D3 to D7; the speed bars of §3; EF Core type
 names; the experimental marking until D8; job storage as the in-repo consumer (R32).
