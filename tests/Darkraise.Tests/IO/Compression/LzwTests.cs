@@ -1,3 +1,4 @@
+using System.Buffers;
 using Darkraise.IO.Bits;
 using Darkraise.IO.Compression;
 using Xunit;
@@ -106,6 +107,132 @@ public sealed class LzwTests
             }
             Assert.Equal(LzwStatus.End, status);
             Assert.Equal(expected, output.AsSpan(0, written).ToArray());
+        }
+    }
+
+    public static TheoryData<bool, int, int> EncoderOptions()
+    {
+        var data = new TheoryData<bool, int, int>();
+        foreach (bool lsb in new[] { true, false })
+            for (int earlyChange = 0; earlyChange <= 1; earlyChange++)
+            for (int minimumCodeSize = 2; minimumCodeSize <= 8; minimumCodeSize++)
+                data.Add(lsb, earlyChange, minimumCodeSize);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(EncoderOptions))]
+    public void Encoder_round_trips_every_option(bool lsb, int earlyChange, int minimumCodeSize)
+    {
+        var options = new LzwOptions(lsb ? BitOrder.Lsb : BitOrder.Msb, earlyChange, minimumCodeSize);
+        var random = new Random(6);
+        for (int round = 0; round < 50; round++)
+        {
+            // Round 0 is one symbol repeated (every code after the first two is KwKwK); the rest are random.
+            var input = new byte[random.Next(0, 70_001)];
+            if (round == 0)
+                input.AsSpan().Fill((byte)random.Next(1 << minimumCodeSize));
+            else
+                for (int i = 0; i < input.Length; i++)
+                    input[i] = (byte)random.Next(1 << minimumCodeSize);
+
+            var stream = new ArrayBufferWriter<byte>();
+            var encoder = new LzwEncoder(options, stream);
+            for (int offset = 0; offset < input.Length; )
+            {
+                int piece = Math.Min(random.Next(1, 20_000), input.Length - offset);
+                encoder.Encode(input.AsSpan(offset, piece));
+                offset += piece;
+            }
+            encoder.Finish();
+
+            var codes = new CodeReader(stream.WrittenSpan.ToArray(), options.BitOrder);
+            Assert.Equal(1 << minimumCodeSize, codes.Read(minimumCodeSize + 1));
+
+            var output = new byte[input.Length + 16];
+            LzwResult result = new LzwDecoder(options).Decode(stream.WrittenSpan, output);
+            Assert.Equal(new LzwResult(input.Length, LzwStatus.End), result);
+            Assert.Equal(input, output.AsSpan(0, input.Length).ToArray());
+        }
+    }
+
+    [Theory]
+    [InlineData("gif8", 0)]
+    [InlineData("tiff", 1)]
+    [InlineData("tiffLegacy", 0)]
+    [InlineData("pdf1", 1)]
+    public void Encoder_clears_when_the_table_is_full(string name, int earlyChange)
+    {
+        LzwOptions options = name switch
+        {
+            "gif8" => LzwOptions.Gif(8),
+            "tiff" => LzwOptions.Tiff,
+            "tiffLegacy" => LzwOptions.TiffLegacy,
+            "pdf1" => LzwOptions.Pdf(1),
+            _ => throw new ArgumentOutOfRangeException(nameof(name)),
+        };
+        Assert.Equal(earlyChange, options.EarlyChange);
+        var input = new byte[20_000];
+        new Random(7).NextBytes(input);
+
+        var stream = new ArrayBufferWriter<byte>();
+        var encoder = new LzwEncoder(options, stream);
+        encoder.Encode(input);
+        encoder.Finish();
+
+        // A decoder's view of the stream: the next free code when each Clear after the first is read.
+        int clear = 1 << options.MinimumCodeSize;
+        var reader = new CodeReader(stream.WrittenSpan.ToArray(), options.BitOrder);
+        var nextAtClear = new List<int>();
+        int width = options.MinimumCodeSize + 1;
+        int next = clear + 2;
+        bool started = false;
+        bool previous = false;
+        while (true)
+        {
+            int code = reader.Read(width);
+            if (code == clear)
+            {
+                if (started)
+                    nextAtClear.Add(next);
+                started = true;
+                width = options.MinimumCodeSize + 1;
+                next = clear + 2;
+                previous = false;
+                continue;
+            }
+            if (code == clear + 1)
+                break;
+            Assert.True(code <= next, $"code {code} above the next free code {next}");
+            if (previous && next < 4096)
+            {
+                next++;
+                if (next + earlyChange >= 1 << width && width < 12)
+                    width++;
+            }
+            previous = true;
+        }
+
+        Assert.NotEmpty(nextAtClear);
+        Assert.All(nextAtClear, n => Assert.Equal(earlyChange == 0 ? 4096 : 4093, n));
+    }
+
+    private sealed class CodeReader(byte[] stream, BitOrder order)
+    {
+        private int _bitPosition;
+
+        public int Read(int width)
+        {
+            int code = 0;
+            for (int i = 0; i < width; i++, _bitPosition++)
+            {
+                int bit =
+                    order == BitOrder.Lsb
+                        ? (stream[_bitPosition >> 3] >> (_bitPosition & 7)) & 1
+                        : (stream[_bitPosition >> 3] >> (7 - (_bitPosition & 7))) & 1;
+                code = order == BitOrder.Lsb ? code | (bit << i) : (code << 1) | bit;
+            }
+            return code;
         }
     }
 
