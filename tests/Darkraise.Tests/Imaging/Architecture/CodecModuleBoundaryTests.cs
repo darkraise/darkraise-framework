@@ -59,6 +59,7 @@ public sealed class CodecModuleBoundaryTests
 
     private static bool InModuleNamespace(string? ns) =>
         ns is "Darkraise.IO" or "Darkraise.Imaging.Pixels" or "Darkraise.Imaging.Codecs"
+        || ns?.StartsWith("Darkraise.IO.", StringComparison.Ordinal) == true
         || ns?.StartsWith("Darkraise.Imaging.Codecs.", StringComparison.Ordinal) == true;
 
     // Compiler-emitted helpers (<PrivateImplementationDetails>, embedded nullable attributes) belong to no namespace's

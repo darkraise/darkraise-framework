@@ -1,0 +1,74 @@
+namespace Darkraise.IO.Bits;
+
+// Bits come out least significant first. Past the end of the data the reader supplies zero bits and counts the ones
+// consumed in OverrunBits; it never throws for exhausted input.
+internal ref struct LsbBitReader(ReadOnlySpan<byte> data)
+{
+    private readonly ReadOnlySpan<byte> _data = data;
+
+    // Right-aligned: the next bit is bit 0, and every bit above the _bits valid ones is zero.
+    private ulong _accumulator;
+    private int _bits;
+    private int _position;
+
+    public long OverrunBits { get; private set; }
+
+    public readonly int BytePosition => _position - (_bits >> 3);
+
+    public readonly long BitsRemaining => _bits + 8L * (_data.Length - _position);
+
+    public uint Read(int n)
+    {
+        uint value = Peek(n);
+        Consume(n);
+        return value;
+    }
+
+    public uint Peek(int n)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(n);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(n, 32);
+        if (n == 0)
+            return 0;
+        if (_bits < n)
+            Refill();
+        return (uint)(_accumulator & ((1UL << n) - 1));
+    }
+
+    public void Skip(int n)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(n);
+        while (n > 0)
+        {
+            int step = Math.Min(n, 32);
+            if (_bits < step)
+                Refill();
+            Consume(step);
+            n -= step;
+        }
+    }
+
+    public void AlignToByte()
+    {
+        int partial = _bits & 7;
+        _accumulator >>= partial;
+        _bits -= partial;
+    }
+
+    private void Consume(int n)
+    {
+        int real = Math.Min(n, _bits);
+        OverrunBits += n - real;
+        _accumulator >>= real;
+        _bits -= real;
+    }
+
+    private void Refill()
+    {
+        while (_bits <= 56 && _position < _data.Length)
+        {
+            _accumulator |= (ulong)_data[_position++] << _bits;
+            _bits += 8;
+        }
+    }
+}
