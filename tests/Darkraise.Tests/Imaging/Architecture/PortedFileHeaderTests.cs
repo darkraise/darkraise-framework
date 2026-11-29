@@ -3,7 +3,8 @@ using Xunit;
 
 namespace Darkraise.Imaging.Tests.Architecture;
 
-// Every file ported from libjpeg-turbo or RFC 6386 opens with its Origin header, and the notices carry both licences.
+// Every file ported from libjpeg-turbo or RFC 6386 opens with its Origin header, and the notices carry both licences;
+// every other file that opens with an Origin header has the same five-line form and a project link in the notices.
 public sealed class PortedFileHeaderTests
 {
     private const string LibjpegTurboTag = "3.1.4.1";
@@ -28,30 +29,44 @@ public sealed class PortedFileHeaderTests
         ("IO/Compression/BoolEncoder.cs", Rfc6386, "RFC 6386 (November 2011)"),
     ];
 
+    private const string OriginPrefix = "// Origin: ";
+
+    private const string AttestationLine4 =
+        "// Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use";
+
+    private const string AttestationLine5 = "// and public NuGet distribution.";
+
+    private static readonly string[] ScanRoots = ["src", "tools", "tests", "samples"];
+
+    private static readonly string[] SourceExtensions = [".cs", ".c", ".cc", ".cpp", ".h"];
+
+    private static readonly string[] Valid =
+    [
+        "// Origin: https://github.com/Metalnem/libfuzzer-dotnet/blob/main/x.cc",
+        "// Version: commit 0, vendored unpatched below this header.",
+        "// Licence: MIT (THIRD-PARTY-NOTICES.md).",
+        AttestationLine4,
+        AttestationLine5,
+    ];
+
+    private const string ValidNotices = "[libfuzzer-dotnet](https://github.com/Metalnem/libfuzzer-dotnet) at commit\n";
+
     [Fact]
     public void Every_ported_file_carries_its_origin()
     {
         string repository = Repository();
+        string notices = File.ReadAllText(Path.Combine(repository, "THIRD-PARTY-NOTICES.md"));
         var convictions = new List<string>();
         foreach ((string path, string origin, string version) in Ported)
         {
             string[] lines = [.. File.ReadLines(Path.Combine(repository, "src", "Darkraise", path)).Take(5)];
             string? fault =
-                lines.Length < 5 ? $"{lines.Length} lines"
-                : !lines[0].StartsWith($"// Origin: {origin}", StringComparison.Ordinal) ? $"line 1 is '{lines[0]}'"
-                : lines[1] != $"// Version: {version}, ported to C#." ? $"line 2 is '{lines[1]}'"
-                : !(
-                    lines[2].StartsWith("// Licence: ", StringComparison.Ordinal)
-                    && lines[2].EndsWith(" (THIRD-PARTY-NOTICES.md).", StringComparison.Ordinal)
-                )
-                    ? $"line 3 is '{lines[2]}'"
-                : lines[3]
-                != "// Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use"
-                    ? $"line 4 is '{lines[3]}'"
-                : lines[4] != "// and public NuGet distribution." ? $"line 5 is '{lines[4]}'"
-                : null;
+                lines.Length < 5 ? $"{path}: {lines.Length} lines"
+                : !lines[0].StartsWith($"{OriginPrefix}{origin}", StringComparison.Ordinal) ? $"{path}: line 1 is '{lines[0]}'"
+                : lines[1] != $"// Version: {version}, ported to C#." ? $"{path}: line 2 is '{lines[1]}'"
+                : HeaderFault(path, lines, notices);
             if (fault is not null)
-                convictions.Add($"{path}: {fault}");
+                convictions.Add(fault);
         }
 
         Assert.True(convictions.Count == 0, string.Join("\n", convictions));
@@ -59,6 +74,121 @@ public sealed class PortedFileHeaderTests
         string[] headings = [.. File.ReadLines(Path.Combine(repository, "THIRD-PARTY-NOTICES.md"))];
         Assert.Contains("## libjpeg-turbo", headings);
         Assert.Contains("## RFC 6386 reference code", headings);
+    }
+
+    [Fact]
+    public void Every_origin_header_is_complete_and_noticed()
+    {
+        string repository = Repository();
+        string notices = File.ReadAllText(Path.Combine(repository, "THIRD-PARTY-NOTICES.md"));
+        var convictions = new List<string>();
+        int scanned = 0;
+        foreach (string root in ScanRoots)
+        {
+            foreach (string file in SourceFiles(Path.Combine(repository, root)))
+            {
+                string[] lines = [.. File.ReadLines(file).Take(5)];
+                if (lines.Length == 0 || !lines[0].StartsWith(OriginPrefix, StringComparison.Ordinal))
+                    continue;
+                scanned++;
+                string? fault = HeaderFault(Path.GetRelativePath(repository, file).Replace('\\', '/'), lines, notices);
+                if (fault is not null)
+                    convictions.Add(fault);
+            }
+        }
+
+        Assert.True(convictions.Count == 0, string.Join("\n", convictions));
+        Assert.True(scanned >= 13, $"{scanned} origin headers scanned");
+    }
+
+    public static TheoryData<string, string[], string> Convicted =>
+        new()
+        {
+            { "lines 2 and 3 swapped", [Valid[0], Valid[2], Valid[1], Valid[3], Valid[4]], ValidNotices },
+            { "line 5 missing", [.. Valid.Take(4)], ValidNotices },
+            {
+                "link only a prefix",
+                ["// Origin: https://github.com/Metalnem/libfuzzer/blob/main/x.cc", .. Valid.Skip(1)],
+                ValidNotices
+            },
+        };
+
+    [Theory]
+    [MemberData(nameof(Convicted))]
+    public void The_header_rules_convict(string reason, string[] lines, string notices)
+    {
+        Assert.Null(HeaderFault("x/Valid.cs", Valid, ValidNotices));
+        string? fault = HeaderFault("x/Ported.cs", lines, notices);
+        Assert.NotNull(fault);
+        Assert.StartsWith("x/Ported.cs: ", fault, StringComparison.Ordinal);
+        Assert.DoesNotContain('\n', fault);
+        _ = reason;
+    }
+
+    private static string? HeaderFault(string path, string[] lines, string notices)
+    {
+        string? fault =
+            lines.Length < 5 ? $"{lines.Length} lines"
+            : !lines[0].StartsWith(OriginPrefix, StringComparison.Ordinal) ? $"line 1 is '{lines[0]}'"
+            : !lines[1].StartsWith("// Version: ", StringComparison.Ordinal) ? $"line 2 is '{lines[1]}'"
+            : !(
+                lines[2].StartsWith("// Licence: ", StringComparison.Ordinal)
+                && lines[2].EndsWith(" (THIRD-PARTY-NOTICES.md).", StringComparison.Ordinal)
+            )
+                ? $"line 3 is '{lines[2]}'"
+            : lines[3] != AttestationLine4 ? $"line 4 is '{lines[3]}'"
+            : lines[4] != AttestationLine5 ? $"line 5 is '{lines[4]}'"
+            : NoticesFault(lines[0], notices);
+        return fault is null ? null : $"{path}: {fault}";
+    }
+
+    private static string? NoticesFault(string originLine, string notices)
+    {
+        string origin =
+            originLine[OriginPrefix.Length..].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
+        const string GitHub = "https://github.com/";
+        string link = origin;
+        if (origin.StartsWith(GitHub, StringComparison.Ordinal))
+        {
+            string[] segments = origin[GitHub.Length..].Split('/');
+            link = segments.Length >= 2 ? $"{GitHub}{segments[0]}/{segments[1]}" : origin;
+        }
+
+        if (link.Length == 0)
+            return "line 1 names no origin";
+        for (
+            int at = notices.IndexOf(link, StringComparison.Ordinal);
+            at >= 0;
+            at = notices.IndexOf(link, at + 1, StringComparison.Ordinal)
+        )
+        {
+            int next = at + link.Length;
+            if (next == notices.Length || !ContinuesSegment(notices[next]))
+                return null;
+        }
+
+        return $"THIRD-PARTY-NOTICES.md lacks {link}";
+    }
+
+    private static bool ContinuesSegment(char c) => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '~' or '-';
+
+    private static IEnumerable<string> SourceFiles(string directory)
+    {
+        if (!Directory.Exists(directory))
+            yield break;
+        foreach (string file in Directory.EnumerateFiles(directory))
+        {
+            if (SourceExtensions.Contains(Path.GetExtension(file), StringComparer.Ordinal))
+                yield return file;
+        }
+
+        foreach (string child in Directory.EnumerateDirectories(directory))
+        {
+            if (Path.GetFileName(child) is "bin" or "obj")
+                continue;
+            foreach (string file in SourceFiles(child))
+                yield return file;
+        }
     }
 
     private static string Repository() => Path.GetFullPath(Path.Combine(VerificationAssets.Locate().Root, "..", "..", ".."));
