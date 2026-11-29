@@ -1,0 +1,89 @@
+import os
+import re
+import subprocess
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+MANIFEST = os.path.join(ROOT, "docs", "dforge", "gates.md")
+SRC_PROJECTS = os.path.join(ROOT, "tools", "gates", "src-projects.txt")
+TITLES = [
+    "Branch contains master",
+    "No new project",
+    "Conformance pending marks",
+    "Fuzz floor",
+    "Push run green",
+    "Full corpus",
+    "Untrusted-input contract",
+    "Documentation",
+]
+FIELDS = {"Command", "Green", "Applies", "Evidence", "Repo", "Setup", "Teardown", "Known-flaky", "Why", "Tier", "Budget"}
+
+
+def parse(text):
+    """Gates as (number, title, {field: value}) in file order, per the running-gates manifest format."""
+    gates, field, fenced = [], None, False
+    for line in text.splitlines():
+        if line.startswith("```"):
+            fenced = not fenced
+            continue
+        if fenced:
+            continue
+        heading = re.match(r"^## (\d+)\. (.+)$", line)
+        if heading:
+            gates.append((int(heading.group(1)), heading.group(2).strip(), {}))
+            field = None
+            continue
+        if not gates:
+            continue
+        entry = re.match(r"^([A-Z][A-Za-z-]*): ?(.*)$", line)
+        if entry and entry.group(1) in FIELDS:
+            field = entry.group(1)
+            value = entry.group(2)
+            if len(value) >= 2 and value.startswith("`") and value.endswith("`"):
+                value = value[1:-1]
+            gates[-1][2][field] = value
+        elif field and line.startswith("  ") and line.strip():
+            gates[-1][2][field] += " " + line.strip()
+        elif not line.strip():
+            field = None
+    return gates
+
+
+def git(*args):
+    return subprocess.run(["git", "-C", ROOT, *args], capture_output=True, text=True, timeout=60)
+
+
+class GatesManifestTests(unittest.TestCase):
+    def test_manifest_shape(self):
+        with open(MANIFEST, encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertTrue(text.startswith("# Gates\n"))
+        gates = parse(text)
+        self.assertEqual(list(range(1, len(TITLES) + 1)), [number for number, _, _ in gates])
+        self.assertEqual(TITLES, [title for _, title, _ in gates])
+        whys = []
+        for number, title, fields in gates:
+            with self.subTest(gate=number):
+                self.assertTrue(fields.get("Command"), title)
+                self.assertTrue(fields.get("Green"), title)
+                self.assertIn(fields.get("Evidence", "output"), {"output", "exit", "image", "judgment"})
+                self.assertIn(fields.get("Tier", "branch"), {"task", "branch", "sweep"})
+                for path in re.findall(r"tools/[\w./-]*[\w-]", fields["Command"]):
+                    self.assertTrue(os.path.exists(os.path.join(ROOT, path)), path)
+                whys.append(fields.get("Why", ""))
+        for requirement in ("R1", "R2", "R3", "R5", "R6", "R7"):
+            self.assertTrue(any(re.search(rf"\b{requirement}\b", why) for why in whys), requirement)
+
+    def test_manifest_is_tracked(self):
+        result = git("ls-files", "--error-unmatch", "docs/dforge/gates.md")
+        self.assertEqual(0, result.returncode, result.stderr)
+
+    def test_src_projects_list_is_current(self):
+        listed = git("ls-files", "src/*.csproj").stdout.splitlines()
+        expected = "".join(f"{path}\n" for path in sorted(listed, key=lambda p: p.encode()))
+        with open(SRC_PROJECTS, encoding="utf-8", newline="") as handle:
+            self.assertEqual(expected, handle.read())
+
+
+if __name__ == "__main__":
+    unittest.main()
