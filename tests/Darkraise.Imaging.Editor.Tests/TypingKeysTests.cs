@@ -42,7 +42,7 @@ public sealed class TypingKeysTests
             await running;
     }
 
-    [Fact]
+    [EditorFact]
     public async Task CtrlA_SelectsTheTextBeingTyped_NotThePicture()
     {
         await using var h = new EditorTestHost();
@@ -54,7 +54,7 @@ public sealed class TypingKeysTests
         Assert.DoesNotContain("SelectAll", ((FakeSelectionPort)surface.Selection).Globals);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task CtrlC_CopiesTheSelectedText()
     {
         await using var h = new EditorTestHost();
@@ -66,7 +66,7 @@ public sealed class TypingKeysTests
         Assert.Equal("a", h.ClipboardTransport.Text);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task CtrlX_CopiesAndRemovesTheSelectedText()
     {
         await using var h = new EditorTestHost();
@@ -79,7 +79,7 @@ public sealed class TypingKeysTests
         Assert.Equal(1, handle.Backspaces);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task CtrlV_PastesClipboardTextIntoTheText()
     {
         await using var h = new EditorTestHost();
@@ -91,7 +91,7 @@ public sealed class TypingKeysTests
         Assert.Equal("ayz", handle.Inserted);
     }
 
-    [Theory]
+    [EditorTheory]
     [InlineData("Ctrl+Z")]
     [InlineData("Ctrl+Y")]
     public async Task UndoAndRedo_ChangeNothing_AndSayWhileTyping(string chord)
@@ -106,7 +106,7 @@ public sealed class TypingKeysTests
         Assert.Contains("while typing", workspace.Status.Message);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task CtrlS_CommitsTheTextThenSaves()
     {
         await using var h = new EditorTestHost();

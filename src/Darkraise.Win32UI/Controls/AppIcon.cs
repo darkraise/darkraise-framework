@@ -36,20 +36,23 @@ public sealed class AppIcon
     public static AppIcon FromKind(IconKind kind, ThemeColor color = ThemeColor.Primary) => new(kind, color);
 
     /// <summary>Title-bar brand control: a crisp vector <see cref="Icon"/>, or a chromeless image.</summary>
-    internal Control CreateControl()
+    internal Control CreateControl() => CreateControl(BrandSize);
+
+    /// <summary>The same control at <paramref name="size"/> square.</summary>
+    internal Control CreateControl(int size)
     {
         if (!_isFile)
             return new Icon
             {
                 Kind = _kind,
-                IconSize = BrandSize,
+                IconSize = size,
                 Color = _color,
             };
 
         var view = new ImageView
         {
-            Width = BrandSize,
-            Height = BrandSize,
+            Width = size,
+            Height = size,
             ShowCheckerboard = false,
         };
         view.LoadFile(_path!);

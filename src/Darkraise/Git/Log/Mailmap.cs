@@ -122,7 +122,7 @@ public sealed class Mailmap
     {
         // A commit identity that is not valid UTF-8 reaches this class with U+FFFD in it, so an entry holding
         // U+FFFD could match where git's byte comparison does not.
-        if (text.Contains('�'))
+        if (text.Contains('\uFFFD'))
             throw new InvalidDataException("A mailmap entry contains U+FFFD.");
 
         foreach (var line in text.Split('\n'))

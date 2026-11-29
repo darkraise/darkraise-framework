@@ -11,7 +11,7 @@ namespace Darkraise.Imaging.Editor.Tests.Dialogs;
 /// <summary>Independent acceptance test A27 of the DST animation export spec: the image editor's export rows on a host with no WebP encoder.</summary>
 public sealed class AnimExportFormatRowsAcceptanceTests
 {
-    [Fact]
+    [EditorFact]
     public async Task A27_a_host_with_no_webp_encoder_lists_webp_unsupported_gif_supported_and_keeps_jpeg_png_tiff()
     {
         var ct = TestContext.Current.CancellationToken;

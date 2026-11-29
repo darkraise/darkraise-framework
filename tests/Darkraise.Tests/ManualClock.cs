@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace Darkraise.Tests;
 
 // Timestamps, wall time and timers on a clock the test moves, so a loaded machine's late timer callbacks never decide a
@@ -56,8 +58,27 @@ internal sealed class ManualClock : TimeProvider
         }
     }
 
+    // Waits for a call blocked on another thread to arm a timer, so advancing cannot race it.
+    public async Task AdvanceWhenArmedAsync(TimeSpan duration)
+    {
+        var waited = Stopwatch.StartNew();
+        while (true)
+        {
+            lock (_gate)
+            {
+                if (_timers.Count > 0)
+                    break;
+            }
+            if (waited.Elapsed > TimeSpan.FromSeconds(3))
+                throw new TimeoutException("No timer was armed.");
+            await Task.Delay(1);
+        }
+        Advance(duration);
+    }
+
     private sealed class ManualTimer(ManualClock clock, TimerCallback callback, object? state) : ITimer
     {
+        private bool _disposed;
         private TimeSpan _period = Timeout.InfiniteTimeSpan;
 
         public long Due { get; private set; }
@@ -66,6 +87,8 @@ internal sealed class ManualClock : TimeProvider
         {
             lock (clock._gate)
             {
+                if (_disposed)
+                    return false;
                 clock._timers.Remove(this);
                 _period = period;
                 if (dueTime == Timeout.InfiniteTimeSpan)
@@ -85,12 +108,24 @@ internal sealed class ManualClock : TimeProvider
             clock._timers.Add(this);
         }
 
-        public void Fire() => callback(state);
+        // Advance fires outside the gate, so a timer disposed on another thread in between must not fire.
+        public void Fire()
+        {
+            lock (clock._gate)
+            {
+                if (_disposed)
+                    return;
+            }
+            callback(state);
+        }
 
         public void Dispose()
         {
             lock (clock._gate)
+            {
+                _disposed = true;
                 clock._timers.Remove(this);
+            }
         }
 
         public ValueTask DisposeAsync()

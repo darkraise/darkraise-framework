@@ -79,6 +79,7 @@ public sealed class RulerControl : Control
     private const float MajorTickFraction = 0.62f;
     private const float MinorTickFraction = 0.30f;
     internal const float LabelSize = 9f;
+    private const float VerticalLabelHeight = 12f;
 
     /// <summary>
     /// What the ruler is measuring. Null until a document is open, which is also what makes the band
@@ -236,7 +237,9 @@ public sealed class RulerControl : Control
                     contentArea.Y + contentArea.Height,
                     tokens.ForegroundSubtle
                 );
-                if (tick.Label is { } label)
+                // Paint is not clipped to the band, so a label that would run past its end is
+                // dropped rather than drawn over whatever sits beside the band.
+                if (tick.Label is { } label && x + 2 + LabelWidth(label) <= contentArea.X + contentArea.Width)
                     ctx.DrawText(
                         label,
                         tokens.FontFamily,
@@ -264,7 +267,7 @@ public sealed class RulerControl : Control
                 // The vertical ruler labels BELOW its tick rather than beside it: rotated text is the
                 // conventional answer and the drawing context has no rotation seam, so the number sits
                 // in the band's width, which is why ThicknessFor sizes the band to its widest number.
-                if (tick.Label is { } label)
+                if (tick.Label is { } label && y + 1 + VerticalLabelHeight <= contentArea.Y + contentArea.Height)
                     ctx.DrawText(
                         label,
                         tokens.FontFamily,
@@ -275,13 +278,16 @@ public sealed class RulerControl : Control
                         y + 1,
                         // Under its own tick, so the label has the band's width (ThicknessFor sizes it).
                         contentArea.Width,
-                        12,
+                        VerticalLabelHeight,
                         hAlign: 0,
                         vAlign: 0
                     );
             }
         }
     }
+
+    private static float LabelWidth(string label) =>
+        ThemeRenderer.MeasureText(label, LabelSize, ThemeManager.Current.FontWeightNormal).Width;
 }
 
 /// <summary>

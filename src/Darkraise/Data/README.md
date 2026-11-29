@@ -58,8 +58,9 @@ Nothing in the module turns a runtime `Type` into generic code: no `MakeGenericT
 | G5. The layer table above, including its one exception, in every position metadata can hold a type: base type, implemented interface, field, property and event type, method signature, local variable, generic argument and constraint, catch clause, the member and type tokens of a method body, and custom attributes (the attribute's type, its `typeof` arguments, and any string argument that starts with `Darkraise.Data.`, which is how `DynamicDependency` names a type) | R1 | `tests/Darkraise.Tests/Data/Guards` |
 | G6. Every top-level public type carries `[Experimental("DRDATA001")]`; a public nested type is covered by its declaring type's | §3.1 | `tests/Darkraise.Tests/Data/Guards` |
 | G7. `Darkraise.dll` references only assemblies of the .NET shared framework: those whose file is in the directory of `typeof(object).Assembly.Location` in the framework-dependent test process | R1 | `tests/Darkraise.Tests/Data/Guards` |
+| G8. Every `.cs` file under `src/Darkraise/Data` declares exactly one file-scoped namespace, `Darkraise.Data` or one that starts with `Darkraise.Data.` | R1, R2 | `tests/Darkraise.Tests/Data/Guards` |
 
-`ModuleGuardTests.DataModule_HasNoViolation` runs rules G1 to G6 over `Darkraise.dll`, and `ModuleGuardTests.Core_ReferencesOnlyTheSharedFramework` runs G7. A reference is attributed to its outermost declaring type, because lambdas, async methods and iterators compile into nested types.
+`ModuleGuardTests.DataModule_HasNoViolation` runs rules G1 to G6 over `Darkraise.dll`, and `ModuleGuardTests.Core_ReferencesOnlyTheSharedFramework` runs G7. A reference is attributed to its outermost declaring type, because lambdas, async methods and iterators compile into nested types. `NamespaceGuardTests.DataFolder_DeclaresOnlyDataNamespaces` runs G8 over the source files, so no type in the folder escapes the namespace-selected rules G1 to G6.
 
 The three allow lists are edited in one place, `GuardRules.Production` in `tests/Darkraise.Tests/Data/Guards/GuardRules.cs`, and each entry carries its reason:
 
@@ -67,7 +68,19 @@ The three allow lists are edited in one place, `GuardRules.Production` in `tests
 - `InvokeAllowed` (G3), keyed by a type's full name. It is empty.
 - `SuppressAllowed` (G4), keyed by `<type's full name>.<member name>`, or by the type's full name for an attribute on the type. It is empty. An entry excuses every overload of that member name, a type's entry also covers the attribute on its nested types, and an assembly- or module-level suppression that names nothing or something under `Darkraise.Data` is keyed by its `Target` string.
 
-Known limit: the scanner selects by namespace and cannot see folders. A type in `src/Darkraise/Data` declared outside `Darkraise.Data.*` escapes every rule, and that is left to review.
+## Ports and review
+
+A file adapted from an origin opens with three lines, and the origin's link is added to `THIRD-PARTY-NOTICES.md` in the same change:
+
+```
+// Origin: https://github.com/npgsql/npgsql/blob/v10.0.0/src/Npgsql/Internal/NpgsqlReadBuffer.cs
+// Version: Npgsql 10.0.0, adapted for Darkraise.Data.
+// Licence: PostgreSQL License (THIRD-PARTY-NOTICES.md).
+```
+
+`PortedFileHeaderTests` checks the three lines and the notice, and convicts a file here that opens with the one-line `// Ported from` form.
+
+Gate 9, "Data review", of `docs/dforge/gates.md` asks the reviewer of every change under this folder for the TLS default mode and its certificate validation, that log calls, exception messages and `ToString` overrides carry no credential or parameter value unless an option opts in, that every query value becomes a parameter with only dialect-quoted identifiers spliced into SQL, and which files were adapted from which origin.
 
 ## Suppressions
 

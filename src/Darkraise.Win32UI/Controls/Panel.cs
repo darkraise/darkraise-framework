@@ -211,7 +211,7 @@ public class Panel : ContainerControl
         if (Layout is not null)
         {
             var inner = new Size(Math.Max(0, widthBudget - borderH), Math.Max(0, heightBudget - borderV));
-            var measured = Layout.Measure(Children, inner, ep);
+            var measured = Layout.Measure(InFlowChildren, inner, ep);
             return new Size(
                 HasExplicitWidth ? AuthoredWidth : measured.Width + borderH,
                 HasExplicitHeight ? AuthoredHeight : measured.Height + borderV
@@ -274,7 +274,8 @@ public class Panel : ContainerControl
 
         if (Layout is not null)
         {
-            Layout.Arrange(Children, bounds, ep);
+            Layout.Arrange(InFlowChildren, bounds, ep);
+            ArrangeOverlays(bounds);
         }
         else
         {

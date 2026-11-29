@@ -30,6 +30,7 @@
     <ProjectReference Include="../Darkraise.AotTests/Darkraise.AotTests.csproj" />
     <ProjectReference Include="../Darkraise.Imaging.Testing/Darkraise.Imaging.Testing.csproj" />
     <ProjectReference Include="../Darkraise.Data.Testing/Darkraise.Data.Testing.csproj" />
+    <ProjectReference Include="../Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj" />
   </ItemGroup>
 
   <ItemGroup>

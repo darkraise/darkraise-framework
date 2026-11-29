@@ -170,6 +170,44 @@ public sealed class GitLogTests : IDisposable
         Assert.NotEqual(0, error.Result.ExitCode);
     }
 
+    [Theory]
+    [InlineData("--output=written.txt")]
+    [InlineData("-n1")]
+    [InlineData("--format=%H")]
+    public async Task A_revision_that_looks_like_an_option_is_refused(string revision)
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "a.txt", "a\n", "first");
+        var layout = await LayoutAsync(repository);
+
+        var direct = await Assert.ThrowsAsync<ArgumentException>(() => ReadAllAsync(layout, new LogQuery([revision])));
+        var history = await Assert.ThrowsAsync<ArgumentException>(async () =>
+        {
+            await foreach (var _ in GitHistory.ReadAsync(_environment.Runner, layout, new LogQuery([revision]))) { }
+        });
+
+        Assert.Equal("query", direct.ParamName);
+        Assert.Equal("query", history.ParamName);
+        Assert.False(File.Exists(Path.Combine(repository, "written.txt")));
+    }
+
+    [Theory]
+    [InlineData("--all")]
+    [InlineData("--branches")]
+    [InlineData("--tags")]
+    [InlineData("--remotes")]
+    [InlineData("--glob=refs/heads/*")]
+    public async Task The_ref_selection_options_are_accepted_as_revisions(string revision)
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "a.txt", "a\n", "first");
+        var layout = await LayoutAsync(repository);
+
+        var commits = await ReadAllAsync(layout, new LogQuery([revision, "HEAD"]));
+
+        Assert.Equal("first", Assert.Single(commits).Subject);
+    }
+
     [Fact]
     public void AllRefs_includes_head_only_when_it_is_born()
     {

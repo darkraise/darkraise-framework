@@ -9,6 +9,19 @@ public class ContextMenu : IDisposable
     public List<MenuItem> Items { get; } = [];
 
     /// <summary>
+    /// Raised once each time an open menu closes, for any reason: a chosen item, Esc, a click elsewhere,
+    /// the application losing the foreground, or <see cref="Close"/>. A chosen item's command runs after
+    /// this event, because the menu dismisses before it executes.
+    /// </summary>
+    public event Action? Closed;
+
+    /// <summary>
+    /// Whether the menu fades out as it closes (default <c>true</c>). Turn it off for a menu whose commands capture the
+    /// screen: the fade outlives the close, so a capture a command takes as it starts would still hold the menu.
+    /// </summary>
+    public bool FadesOut { get; set; } = true;
+
+    /// <summary>
     /// Render this menu to premultiplied BGRA (4 bytes/pixel, row-major from the top) at the size it
     /// would open at, WITHOUT showing it. Null when the menu is empty or the host has no Direct2D.
     /// <para>For documentation and verification captures. Showing a real popup to photograph it would
@@ -48,6 +61,7 @@ public class ContextMenu : IDisposable
             OwnerHandle = parentHwnd,
             OwnerWindow = trigger?.OwnerWindow ?? trigger?.FindOwnerWindow(),
             Trigger = trigger,
+            FadesOut = FadesOut,
         };
         _popup.Show(screenX, screenY);
     }
@@ -78,6 +92,7 @@ public class ContextMenu : IDisposable
             OwnerHandle = host,
             OwnerWindow = control.OwnerWindow ?? control.FindOwnerWindow(),
             Trigger = control,
+            FadesOut = FadesOut,
         };
         _popup.HighlightFirstEnabled();
         // A control with no HWND host (unit tests only) has nowhere on screen to place the popup;
@@ -139,8 +154,11 @@ public class ContextMenu : IDisposable
 
     public void Close()
     {
-        _popup?.CloseAll();
+        var popup = _popup;
         _popup = null;
+        popup?.CloseAll();
+        if (popup is not null)
+            Closed?.Invoke();
     }
 
     /// <summary>Closes the menu and releases its popup.</summary>

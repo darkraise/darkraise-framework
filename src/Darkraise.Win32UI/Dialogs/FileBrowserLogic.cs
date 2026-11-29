@@ -247,27 +247,24 @@ internal static class FileBrowserLogic
     }
 
     /// <summary>Ready drives ("This PC") as nav shortcuts.</summary>
-    public static IReadOnlyList<(string Label, string Path)> BuildDrives()
+    public static IReadOnlyList<(string Label, string Path)> BuildDrives() => BuildDrives(SystemDriveProbe.Instance);
+
+    /// <summary>Ready drives read through <paramref name="probe"/>, on the calling thread; a drive whose read fails is left out.</summary>
+    internal static IReadOnlyList<(string Label, string Path)> BuildDrives(IDriveProbe probe)
     {
         var result = new List<(string Label, string Path)>();
-        foreach (var d in DriveInfo.GetDrives())
-        {
-            if (!d.IsReady)
-                continue;
-            try
-            {
-                string label = string.IsNullOrWhiteSpace(d.VolumeLabel) ? d.Name : $"{d.Name.TrimEnd('\\')} ({d.VolumeLabel})";
-                result.Add((label, d.Name));
-            }
-            catch
-            {
-                // VolumeLabel unreadable (e.g. transient I/O, drive removed mid-enumeration): skip
-                // it, matching the guard FileBrowserView.BuildNavPane already has around its own
-                // (separate) drive loop.
-            }
-        }
+        foreach (var name in probe.Names())
+            if (probe.Probe(name) is { Ready: true } facts)
+                result.Add((DriveLabel(name, facts.Label), name));
         return result;
     }
+
+    /// <summary>"C: (OS)" for a labelled drive, the bare name otherwise.</summary>
+    internal static string DriveLabel(string name, string? volumeLabel) =>
+        string.IsNullOrWhiteSpace(volumeLabel) ? name : $"{name.TrimEnd('\\')} ({volumeLabel})";
+
+    /// <summary>The nav row of a drive whose probe has not answered yet.</summary>
+    internal static string CheckingDriveLabel(string name) => $"{name.TrimEnd('\\')} — Checking…";
 
     /// <summary>
     /// Default starting directory for Folder-picker mode when no explicit initial directory is
@@ -275,26 +272,15 @@ internal static class FileBrowserLogic
     /// nav match (<see cref="SelectedNavIndex"/>) is usually just a drive — misleadingly highlighting
     /// "This PC \ C:" while a deep, unrelated folder is actually listed. Picking a path that is
     /// itself one of the nav shortcuts keeps the highlight honest. Prefers "Documents", then any
-    /// other Quick-access shortcut, then any ready drive, so a machine missing Documents (an exotic
-    /// account, a sandboxed profile, ...) still lands on a folder that exists and is listable.
-    /// <paramref name="drives"/> is a factory, not a value, so the (potentially slow — dead network
-    /// shares, empty optical drives) drive probe only runs on the near-empty machine that actually
-    /// needs it; a normal machine with Quick-access folders never pays for it.
+    /// other Quick-access shortcut, so a machine missing Documents (an exotic account, a sandboxed
+    /// profile, ...) still lands on a folder that exists and is listable; null with no shortcut.
     /// </summary>
-    public static string? DefaultFolderModeDirectory(
-        IReadOnlyList<(string Label, string Path)> quickAccess,
-        Func<IReadOnlyList<(string Label, string Path)>> drives
-    )
+    public static string? DefaultFolderModeDirectory(IReadOnlyList<(string Label, string Path)> quickAccess)
     {
         foreach (var (label, path) in quickAccess)
             if (label == "Documents")
                 return path;
-        if (quickAccess.Count > 0)
-            return quickAccess[0].Path;
-        var d = drives();
-        if (d.Count > 0)
-            return d[0].Path;
-        return null;
+        return quickAccess.Count > 0 ? quickAccess[0].Path : null;
     }
 
     /// <summary>

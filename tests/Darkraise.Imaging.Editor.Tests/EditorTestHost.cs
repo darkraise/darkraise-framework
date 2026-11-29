@@ -16,7 +16,7 @@ namespace Darkraise.Imaging.Editor.Tests;
 /// </summary>
 internal sealed class EditorTestHost : IAsyncDisposable
 {
-    private readonly DirectoryInfo _dir = Directory.CreateTempSubdirectory("darkraise-imaging-editor-host-");
+    private readonly DirectoryInfo _dir;
 
     public EditorTestHost(
         Action<InMemoryEditorSettingsStore>? seedSettings = null,
@@ -24,6 +24,17 @@ internal sealed class EditorTestHost : IAsyncDisposable
         bool drawOperationProgress = true
     )
     {
+        if (SynchronizationContext.Current is not EditorUiContext { IsOnUiThread: true } ui)
+        {
+            throw new InvalidOperationException(
+                "EditorTestHost must be built inside an [EditorFact] or [EditorTheory] test body. A test class "
+                    + "constructor, field initializer, fixture or IAsyncLifetime runs off the test's UI thread."
+            );
+        }
+
+        Ui = ui;
+        _dir = Directory.CreateTempSubdirectory("darkraise-imaging-editor-host-");
+        Window = new Window();
         seedSettings?.Invoke(Settings);
         Engine = global::Darkraise.Imaging.Testing.TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off });
         var host = new EditorHost
@@ -36,7 +47,7 @@ internal sealed class EditorTestHost : IAsyncDisposable
             PerformLayout = () => { },
             FocusedControl = () => Focused,
             IsModalOpen = () => ModalOpen,
-            Post = action => action(),
+            Post = Ui.PostOrRun,
             Log = Logs.Add,
         };
         Session = ImageEditorSession.Create(
@@ -56,7 +67,9 @@ internal sealed class EditorTestHost : IAsyncDisposable
 
     public EngineRuntime Engine { get; }
 
-    public Window Window { get; } = new();
+    internal EditorUiContext Ui { get; }
+
+    public Window Window { get; }
 
     public FakeEditorDocuments Documents { get; } = new();
 
@@ -94,8 +107,8 @@ internal sealed class EditorTestHost : IAsyncDisposable
         var workspace = new ImageEditorWorkspace(Session, registry);
         workspace.Canvas.Width = 800;
         workspace.Canvas.Height = 600;
-        // Post runs inline here, so a real analysis worker would deliver its results on the worker thread.
-        workspace.Canvas.AnalyseOnForTest = action => action();
+        // Analysis requested on the UI thread runs inline, as the host's posts do, instead of on a real analysis worker.
+        workspace.Canvas.AnalyseOnForTest = Ui.PostOrRun;
         registry.ActiveChanged += (_, _) => workspace.ActiveDocument = registry.Active;
         Workspace = workspace;
         Workspaces.Add(workspace);
@@ -112,9 +125,9 @@ internal sealed class EditorTestHost : IAsyncDisposable
     /// </summary>
     public async Task<EditorDocument> OpenAsync(string path, FakeEditorDocuments? into = null)
     {
-        var port = new EngineDocumentOpenPort(Engine, action => action(), () => Task.FromResult(new CameraProfileStore([])));
+        var port = new EngineDocumentOpenPort(Engine, Ui.PostOrRun, () => Task.FromResult(new CameraProfileStore([])));
         var opened = await port.OpenAsync(path, null, TestContext.Current.CancellationToken);
-        var document = new EditorDocument(opened.Surface, Path.GetFileName(path), path, source: null, post: action => action());
+        var document = new EditorDocument(opened.Surface, Path.GetFileName(path), path, source: null, post: Ui.PostOrRun);
         _opened.Add(document);
         (into ?? Documents).Add(document);
         return document;

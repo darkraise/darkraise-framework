@@ -51,6 +51,7 @@ public static class FillDialog
         {
             Title = "Fill",
             Dismissible = true,
+            ScrimCloses = () => false,
             ShowCloseButton = true,
         };
 

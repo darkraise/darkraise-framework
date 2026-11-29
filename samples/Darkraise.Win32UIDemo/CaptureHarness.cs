@@ -21,6 +21,9 @@ internal sealed partial class CaptureHarness
     private readonly ShellViewModel _shell;
     private readonly string _outDir;
     private readonly (string Name, ThemePreset Preset)[] _presets;
+
+    // DRUI_CAPTURE_DENSITY: the densities each preset is captured under, comfortable when unset.
+    private readonly (string Name, Density Density)[] _densities;
     private readonly (string Name, AppTheme Mode)[] _modes;
     private readonly int[] _pageIndices;
     private readonly Radius? _radius;
@@ -53,6 +56,7 @@ internal sealed partial class CaptureHarness
         _outDir = outDir;
 
         _presets = ParsePresets(Environment.GetEnvironmentVariable("DRUI_CAPTURE_PRESETS"));
+        _densities = ParseDensities(Environment.GetEnvironmentVariable("DRUI_CAPTURE_DENSITY"));
         _modes = ParseModes(Environment.GetEnvironmentVariable("DRUI_CAPTURE_MODES"));
         _pageIndices = ParsePages(
             Environment.GetEnvironmentVariable("DRUI_CAPTURE_PAGES"),
@@ -104,10 +108,11 @@ internal sealed partial class CaptureHarness
         return true;
     }
 
-    // ── Capture state machine: iterate preset × mode × page ────────────────
+    // ── Capture state machine: iterate preset × density × mode × page ──────
+    // presetIdx walks the preset × density pairs: preset presetIdx / densities, density presetIdx % densities.
     private void RunCell(int presetIdx, int modeIdx, int pageIdx)
     {
-        if (presetIdx >= _presets.Length)
+        if (presetIdx >= _presets.Length * _densities.Length)
         {
             Finish();
             return;
@@ -123,7 +128,8 @@ internal sealed partial class CaptureHarness
             return;
         }
 
-        var (presetName, preset) = _presets[presetIdx];
+        var (presetName, preset) = _presets[presetIdx / _densities.Length];
+        var (densityName, density) = _densities[presetIdx % _densities.Length];
         var (modeName, mode) = _modes[modeIdx];
         int page = _pageIndices[pageIdx];
 
@@ -134,6 +140,7 @@ internal sealed partial class CaptureHarness
         // Apply theme axes, then navigate. Both mutate the live shell.
         ThemeManager.SetTheme(mode);
         ThemeManager.SetPreset(preset);
+        ThemeManager.SetDensity(density);
         if (_radius is { } rad)
             ThemeManager.SetRadius(rad);
         if (_surface is { } surface)
@@ -151,8 +158,8 @@ internal sealed partial class CaptureHarness
             () =>
             {
                 var label = _shell.Pages[page].Label;
-                var stem = $"{presetName}_{modeName}_{page:D3}_{Sanitize(label)}";
-                var prefix = $"{presetName}\t{modeName}\t{page:D3}";
+                var stem = $"{presetName}_{densityName}_{modeName}_{page:D3}_{Sanitize(label)}";
+                var prefix = $"{presetName}\t{densityName}\t{modeName}\t{page:D3}";
                 WhenReady(
                     prefix,
                     label,
@@ -387,13 +394,37 @@ internal sealed partial class CaptureHarness
     // ── Env parsing ────────────────────────────────────────────────────────
     private static (string, ThemePreset)[] ParsePresets(string? csv)
     {
-        // Default is the only preset; any requested name resolves to it.
+        // "flat" captures under Flat; "default" and any other name, removed presets included, under Default.
         if (string.IsNullOrWhiteSpace(csv))
             return [("default", ThemePreset.Default)];
         return
         [
             .. csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Select(part => (part.ToLowerInvariant(), ThemePreset.Default)),
+                .Select(part =>
+                    (
+                        part.ToLowerInvariant(),
+                        part.Equals("flat", StringComparison.OrdinalIgnoreCase) ? ThemePreset.Flat : ThemePreset.Default
+                    )
+                ),
+        ];
+    }
+
+    // compact, comfortable or spacious; an unknown name captures under Comfortable, the demo's own density.
+    private static (string, Density)[] ParseDensities(string? csv)
+    {
+        if (string.IsNullOrWhiteSpace(csv))
+            return [("comfortable", Density.Comfortable)];
+        return
+        [
+            .. csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(part =>
+                    (
+                        part.ToLowerInvariant(),
+                        Enum.TryParse<Density>(part, ignoreCase: true, out var density) && Enum.IsDefined(density)
+                            ? density
+                            : Density.Comfortable
+                    )
+                ),
         ];
     }
 

@@ -52,60 +52,8 @@ internal sealed class TriggerEnvironment
                 Keyboard.KeyDown(data.Key);
         };
 
-    // ToUnicodeEx resolves the character under the active keyboard layout (US, UK, German, …). Flag 4 leaves the
-    // keyboard's pending dead-key state alone: this runs for every key while an autotext trigger exists, in every
-    // application, and must not swallow the first half of an accented character.
-    const uint LeaveKeyboardStateAlone = 4;
-
-    static readonly KeyCode[] HeldModifiers =
-    [
-        KeyCode.Shift,
-        KeyCode.LShift,
-        KeyCode.RShift,
-        KeyCode.Control,
-        KeyCode.LControl,
-        KeyCode.RControl,
-        KeyCode.Alt,
-        KeyCode.LAlt,
-        KeyCode.RAlt,
-    ];
-
-    // The hook runs on the TriggerManager thread, which never receives keyboard input, so its own key state
-    // (GetKeyboardState) never has a modifier down: the state is built from the desktop's instead.
-    internal static unsafe char? ResolveTypedChar(KeyboardHookData data, Func<KeyCode, bool> isDown, bool capsLock, nint layout)
-    {
-        if (isDown(KeyCode.LWin) || isDown(KeyCode.RWin))
-            return null;
-        var keyState = new byte[256];
-        foreach (var key in HeldModifiers)
-        {
-            if (isDown(key))
-                keyState[(int)key] = 0x80;
-        }
-        if (capsLock)
-            keyState[(int)KeyCode.CapsLock] = 0x01;
-        // Ctrl or Alt alone makes a shortcut, not typing; Ctrl+Alt together is AltGr on the layouts that have it, and
-        // types what the layout gives.
-        if ((keyState[(int)KeyCode.Control] != 0) != (keyState[(int)KeyCode.Alt] != 0))
-            return null;
-        var chars = new char[4];
-        int result;
-        fixed (byte* state = keyState)
-        fixed (char* text = chars)
-        {
-            result = NativeMethods.ToUnicodeEx(
-                (uint)data.Key,
-                data.ScanCode,
-                state,
-                text,
-                chars.Length,
-                LeaveKeyboardStateAlone,
-                layout
-            );
-        }
-        // Backspace, Tab, Enter and Escape give control characters; the hook handles them as keys.
-        return result == 1 && !char.IsControl(chars[0]) ? chars[0] : null;
-    }
+    internal static char? ResolveTypedChar(KeyboardHookData data, Func<KeyCode, bool> isDown, bool capsLock, nint layout) =>
+        TypedCharResolver.Resolve(data, isDown, capsLock, layout, composeDeadKeys: false) is { Length: 1 } text ? text[0] : null;
 
     internal static nint CurrentLayout() =>
         ForegroundLayout(

@@ -32,8 +32,14 @@ public partial class CodeDisplay
     // The installed map. Replaced wholesale by ApplyBindings and never mutated in place, so a
     // keystroke arriving mid-replacement reads one map or the other and never a half-built one.
     private Dictionary<KeyChord, CodeEditorCommand> _singleStrokes = [];
-    private Dictionary<(KeyChord First, KeyChord Second), CodeEditorCommand> _sequences = [];
-    private HashSet<KeyChord> _prefixes = [];
+
+    // Before any ApplyBindings the map holds the one sequence every host gets, so a host with no keymap of its own
+    // (no registry, no preset) still opens the hover from the keyboard; both presets bind it too.
+    private Dictionary<(KeyChord First, KeyChord Second), CodeEditorCommand> _sequences = new()
+    {
+        [(KeyChord.Parse("Ctrl+K"), KeyChord.Parse("Ctrl+I"))] = CodeEditorCommand.ShowHoverAtCaret,
+    };
+    private HashSet<KeyChord> _prefixes = [KeyChord.Parse("Ctrl+K")];
     private HashSet<CodeEditorCommand> _overriddenCommands = [];
 
     /// <summary>
@@ -68,7 +74,11 @@ public partial class CodeDisplay
     /// reassigned command cannot also answer to its old chord.
     /// </param>
     /// <exception cref="ArgumentException">The bindings conflict.</exception>
-    public void ApplyBindings(CodeEditorPreset preset, IReadOnlyList<CodeEditorBinding> bindings, IReadOnlySet<CodeEditorCommand> overriddenCommands)
+    public void ApplyBindings(
+        CodeEditorPreset preset,
+        IReadOnlyList<CodeEditorBinding> bindings,
+        IReadOnlySet<CodeEditorCommand> overriddenCommands
+    )
     {
         ArgumentNullException.ThrowIfNull(bindings);
         ArgumentNullException.ThrowIfNull(overriddenCommands);

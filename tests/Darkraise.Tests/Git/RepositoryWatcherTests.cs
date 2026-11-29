@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Reflection;
 using System.Threading.Channels;
 using Darkraise.Git.Layout;
 using Darkraise.Git.Watching;
@@ -163,18 +164,27 @@ public sealed class RepositoryWatcherTests : IDisposable
     public async Task A_flood_of_changes_becomes_one_event()
     {
         var repository = await RepositoryAsync();
-        var (_, events) = Start(
-            await LayoutAsync(repository),
-            new RepositoryWatcherOptions { Debounce = TimeSpan.FromMilliseconds(400) }
-        );
+        var debounce = TimeSpan.FromSeconds(2);
+        var (_, events) = Start(await LayoutAsync(repository), new RepositoryWatcherOptions { Debounce = debounce });
 
         var folder = Path.Combine(repository, "node_modules");
         Directory.CreateDirectory(folder);
+        var stalls = 0;
+        var previous = Stopwatch.GetTimestamp();
         for (var i = 0; i < 300; i++)
+        {
             await File.WriteAllTextAsync(Path.Combine(folder, $"f{i}.js"), "x");
+            if (Stopwatch.GetElapsedTime(previous) >= debounce / 2)
+                stalls++;
+            previous = Stopwatch.GetTimestamp();
+        }
 
-        Assert.Equal(RepositoryChangeKind.WorkingTree, await events.CollectAsync(TimeSpan.FromSeconds(2)));
-        Assert.Equal(1, events.Count);
+        var kinds = await events.WaitForAsync(RepositoryChangeKind.WorkingTree);
+        kinds |= await events.CollectAsync(debounce + TimeSpan.FromSeconds(1));
+
+        Assert.Equal(RepositoryChangeKind.WorkingTree, kinds);
+        // A pause in the writes of half the interval or more is allowed to split the flood, one report per pause.
+        Assert.InRange(events.Count, 1, 1 + stalls);
     }
 
     [Fact]
@@ -373,8 +383,11 @@ public sealed class RepositoryWatcherTests : IDisposable
     {
         var repository = await RepositoryAsync();
         var (watcher, events) = Start(await LayoutAsync(repository));
+        var started = watcher.WatchersForTest;
 
         watcher.Start();
+        Assert.NotEmpty(started);
+        Assert.Equal(started, watcher.WatchersForTest);
         watcher.Dispose();
         await File.WriteAllTextAsync(Path.Combine(repository, "a.txt"), "after dispose\n");
 
@@ -449,11 +462,152 @@ public sealed class RepositoryWatcherTests : IDisposable
         using var accepted = new RepositoryWatcher(layout, new RepositoryWatcherOptions { Debounce = largest });
     }
 
+    [Fact]
+    public async Task A_second_concurrent_dispose_waits_for_a_running_report()
+    {
+        var repository = await RepositoryAsync();
+        var watcher = new RepositoryWatcher(await LayoutAsync(repository), Fast);
+        _watchers.Add(watcher);
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        watcher.Changed += (_, _) =>
+        {
+            entered.Set();
+            release.Wait(TimeSpan.FromSeconds(10));
+        };
+        watcher.Start();
+        watcher.NotifyForTest(Path.Combine(repository, "a.txt"));
+        Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
+
+        var first = Task.Run(watcher.Dispose);
+        await Task.Delay(50);
+        var second = Task.Run(watcher.Dispose);
+        await Task.Delay(200);
+
+        Assert.False(second.IsCompleted, "The second Dispose returned while a report was still running.");
+        release.Set();
+        await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public async Task A_root_that_cannot_be_recreated_is_covered_by_polling()
+    {
+        var repository = await RepositoryAsync();
+        var (watcher, events) = Start(
+            await LayoutAsync(repository),
+            new RepositoryWatcherOptions
+            {
+                Debounce = TimeSpan.FromMilliseconds(50),
+                PollingInterval = TimeSpan.FromMilliseconds(100),
+            }
+        );
+        var root = watcher.Roots[0];
+        watcher.FailRestartForTest(new IOException("no more watches"));
+
+        watcher.TerminalErrorForTest(root);
+        await events.WaitForAsync(RepositoryChangeKind.Full);
+        await _environment.GitAsync(repository, "branch", "polled");
+        var afterRefChange = await events.WaitForAsync(RepositoryChangeKind.Refs, TimeSpan.FromSeconds(10));
+
+        Assert.True(afterRefChange.HasFlag(RepositoryChangeKind.Refs), afterRefChange.ToString());
+
+        GitTestEnvironment.DeleteDirectory(repository);
+        // Reading is what counts events, so anything already reported has to be drained before the quiet period.
+        await events.CollectAsync(TimeSpan.FromSeconds(1));
+
+        Assert.Equal(RepositoryChangeKind.None, await events.CollectAsync(TimeSpan.FromMilliseconds(500)));
+    }
+
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
         var clock = Stopwatch.StartNew();
         while (!condition() && clock.Elapsed < TimeSpan.FromSeconds(5))
             await Task.Delay(20);
+    }
+
+    private static void RaiseError(FileSystemWatcher source, Exception error)
+    {
+        var onError =
+            typeof(FileSystemWatcher).GetMethod("OnError", BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new MissingMethodException(nameof(FileSystemWatcher), "OnError");
+        onError.Invoke(source, [new ErrorEventArgs(error)]);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_error_the_file_system_watcher_raises_itself_is_handled_like_a_simulated_one(bool terminal)
+    {
+        var (watcher, events) = Start(await LayoutAsync(await RepositoryAsync()));
+        var before = Assert.Single(watcher.WatchersForTest);
+        Exception error = terminal ? new IOException("simulated terminal error") : new InternalBufferOverflowException();
+
+        RaiseError(before, error);
+        var kinds = await events.WaitForAsync(RepositoryChangeKind.Full);
+
+        Assert.Equal(RepositoryChangeKind.Full, kinds);
+        var after = Assert.Single(watcher.WatchersForTest);
+        Assert.Equal(!terminal, ReferenceEquals(before, after));
+    }
+
+    [Fact]
+    public async Task Disposing_while_a_watcher_restarts_neither_throws_nor_reports_afterwards()
+    {
+        const int Rounds = 20;
+        const int MaxErrors = 50;
+        var layout = await LayoutAsync(await RepositoryAsync());
+        var counts = new int[Rounds];
+        var afterDispose = new int[Rounds];
+
+        for (var round = 0; round < Rounds; round++)
+        {
+            var index = round;
+            var watcher = new RepositoryWatcher(layout, Fast);
+            _watchers.Add(watcher);
+            watcher.Changed += (_, _) => Interlocked.Increment(ref counts[index]);
+            watcher.Start();
+            var root = watcher.Roots[0];
+            var disposeAt = round % 8;
+            Task? disposing = null;
+
+            for (var error = 0; error < MaxErrors; error++)
+            {
+                if (error == disposeAt)
+                    disposing = Task.Run(watcher.Dispose);
+                var failed = watcher.WatchersForTest.SingleOrDefault();
+                if (failed is null)
+                    break;
+                try
+                {
+                    watcher.TerminalErrorForTest(root);
+                }
+                catch (Exception exception)
+                    when (disposing is not null && (exception is InvalidOperationException or ObjectDisposedException))
+                {
+                    break;
+                }
+                Assert.True(
+                    SpinWait.SpinUntil(
+                        () =>
+                        {
+                            var current = watcher.WatchersForTest;
+                            return current.Count == 0 || !ReferenceEquals(current[0], failed);
+                        },
+                        TimeSpan.FromSeconds(5)
+                    ),
+                    $"round {index}: the failed watcher was neither restarted nor removed within 5 s"
+                );
+            }
+
+            disposing ??= Task.Run(watcher.Dispose);
+            await disposing.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Empty(watcher.WatchersForTest);
+            afterDispose[index] = Volatile.Read(ref counts[index]);
+        }
+
+        await Task.Delay(400);
+        for (var round = 0; round < Rounds; round++)
+            Assert.Equal(afterDispose[round], Volatile.Read(ref counts[round]));
     }
 
     public void Dispose()

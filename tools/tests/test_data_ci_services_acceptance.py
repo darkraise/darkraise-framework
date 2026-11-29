@@ -689,14 +689,16 @@ def step_if(step):
 
 
 class WorkflowTests(unittest.TestCase):
-    def test_A10_ci_passes_database_true_and_publish_does_not_pass_database(self):
+    def test_A10_ci_and_publish_pass_database_true(self):
         callers = jobs_calling(read_lines("ci.yml"), "portable-tests.yml")
-        publish = "\n".join(read_lines("publish.yml"))
 
         self.assertTrue(callers, "no job of ci.yml calls portable-tests.yml")
         for body in callers:
             self.assertRegex(body, r"(?m)^    with:\n(?:      .*\n)*?      database: true\s*$")
-        self.assertNotRegex(publish, r"\bdatabase\b")
+        publish_callers = jobs_calling(read_lines("publish.yml"), "portable-tests.yml")
+        self.assertTrue(publish_callers, "no job of publish.yml calls portable-tests.yml")
+        for body in publish_callers:
+            self.assertRegex(body, r"(?m)^    with:\n(?:      .*\n)*?      database: true\s*$")
 
     def test_A10_the_portable_workflow_declares_the_database_input(self):
         text = "\n".join(read_lines("portable-tests.yml"))
@@ -721,7 +723,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("tools/data/servers.py up", start)
         self.assertEqual("build", re.search(r"^        id: (build)$", step_named("Build"), re.M).group(1))
 
-    def test_A10_the_data_tests_step_runs_the_database_category_and_alone_sets_the_variables(self):
+    def test_A10_the_data_tests_step_runs_the_database_category_and_only_the_two_data_steps_set_the_variables(self):
         start = step_named("Start database servers")
         start_id = re.search(r"^        id: (\S+)$", start, re.M).group(1)
         data = step_named("Data tests")
@@ -733,13 +735,14 @@ class WorkflowTests(unittest.TestCase):
         self.assertRegex(data, r'--results-directory "\$GITHUB_WORKSPACE/test-results/[a-z]+"')
         data_directory = re.search(r"--results-directory \"\$GITHUB_WORKSPACE/(test-results/[a-z]+)\"", data).group(1)
         for other in (step_named("Test"), step_named("Corpus tests")):
-            self.assertNotIn(data_directory, other)
+            self.assertNotIn(data_directory + '"', other)
+        native = step_named("Data tests (NativeAOT)")
         for name in ("DARKRAISE_DATA_SERVERS", "DARKRAISE_DATA_REQUIRE"):
             holders = [step for step in linux_steps() if name in step]
-            self.assertEqual([data], holders, name)
+            self.assertEqual([data, native], holders, name)
         text = "\n".join(read_lines("portable-tests.yml"))
-        self.assertEqual(1, len(re.findall(r"^\s+DARKRAISE_DATA_REQUIRE:", text, re.M)))
-        self.assertEqual(1, len(re.findall(r"^\s+DARKRAISE_DATA_SERVERS:", text, re.M)))
+        self.assertEqual(2, len(re.findall(r"^\s+DARKRAISE_DATA_REQUIRE:", text, re.M)))
+        self.assertEqual(2, len(re.findall(r"^\s+DARKRAISE_DATA_SERVERS:", text, re.M)))
 
     def test_A10_the_required_ids_are_exactly_the_services_of_the_compose_file(self):
         data = step_named("Data tests")

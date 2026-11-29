@@ -11,7 +11,7 @@ namespace Darkraise.Imaging.Editor.Tests;
 /// </summary>
 public sealed class WorkspaceKeyTests
 {
-    [Fact]
+    [EditorFact]
     public async Task TheWorkspaceNeverHooksTheWindowsKeys()
     {
         await using var h = new EditorTestHost();
@@ -27,7 +27,7 @@ public sealed class WorkspaceKeyTests
         Assert.Null(field.GetValue(h.Window));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ABareLetterTypedIntoATextBoxIsNotAToolChord()
     {
         await using var h = new EditorTestHost();
@@ -43,7 +43,7 @@ public sealed class WorkspaceKeyTests
         Assert.True(workspace.TryHandleKey(KeyChord.Parse("B")));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ARefusedChordOverAModalDialogSaysNothing()
     {
         await using var h = new EditorTestHost();
@@ -58,7 +58,7 @@ public sealed class WorkspaceKeyTests
         Assert.Equal(Unavailable.Message(CommandId.Undo, "with no picture open"), workspace.Status.Message);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ToolChordsGoQuietInDevelop()
     {
         await using var h = new EditorTestHost();

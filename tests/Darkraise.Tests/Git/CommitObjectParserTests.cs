@@ -208,4 +208,16 @@ public sealed class CommitObjectParserTests : IDisposable
     }
 
     public void Dispose() => _environment.Dispose();
+
+    [Theory]
+    [InlineData("subject", false)]
+    [InlineData("subject\n", false)]
+    [InlineData("first line\nsecond line\n", false)]
+    [InlineData("subject\n\nbody", true)]
+    [InlineData("subject\n\nSigned-off-by: Ada <ada@example.com>\n", true)]
+    [InlineData("subject\n\n  \n\t\n", false)]
+    [InlineData("\n\nsubject\n\nbody\n", true)]
+    [InlineData("crlf\r\n\r\nbody\r\n", true)]
+    public void HasBody_is_text_after_the_first_paragraph(string message, bool expected) =>
+        Assert.Equal(expected, CommitObjectParser.HasBody(message));
 }

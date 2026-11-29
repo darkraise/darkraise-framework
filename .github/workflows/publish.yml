@@ -36,6 +36,7 @@ jobs:
     uses: ./.github/workflows/portable-tests.yml
     with:
       macos: true
+      database: true
     permissions:
       contents: read
       actions: read

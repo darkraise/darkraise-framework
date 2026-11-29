@@ -6,7 +6,7 @@ namespace Darkraise.Imaging.Editor.Tests;
 
 public sealed class HistogramPanelWiringTests
 {
-    [Fact]
+    [EditorFact]
     public async Task TheToggleIsRegistered_AndShowsAndHidesTheGroup()
     {
         await using var h = new EditorTestHost();
@@ -24,7 +24,7 @@ public sealed class HistogramPanelWiringTests
         Assert.True(group.IsOpen);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task WhileThePanelShows_TheCanvasMeasuresHistograms()
     {
         await using var h = new EditorTestHost();
@@ -42,7 +42,7 @@ public sealed class HistogramPanelWiringTests
         Assert.True(workspace.Canvas.Analysis.HasFlag(FrameAnalysisRequest.Histogram));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task WhileTheChromeHidesThePanel_NothingIsMeasured()
     {
         await using var h = new EditorTestHost();
@@ -62,7 +62,7 @@ public sealed class HistogramPanelWiringTests
         Assert.True(workspace.Canvas.Analysis.HasFlag(FrameAnalysisRequest.Histogram));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task InIconMode_TheHistogramIsMeasuredOnlyWhileItsFlyoutShows()
     {
         await using var h = new EditorTestHost();
@@ -80,7 +80,7 @@ public sealed class HistogramPanelWiringTests
         Assert.False(workspace.Canvas.Analysis.HasFlag(FrameAnalysisRequest.Histogram));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task CollapsingTheGroupIsRemembered()
     {
         await using var h = new EditorTestHost();
@@ -91,7 +91,7 @@ public sealed class HistogramPanelWiringTests
         Assert.True(h.Settings.Current.PanelLayout.Collapsed[PanelRegionView.HistogramPanelId]);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ASavedCollapse_IsRestored_AndNothingIsMeasured()
     {
         await using var h = new EditorTestHost(settings =>
@@ -111,7 +111,7 @@ public sealed class HistogramPanelWiringTests
         Assert.False(workspace.Canvas.Analysis.HasFlag(FrameAnalysisRequest.Histogram));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheCollapsedHeaderSummarisesTheOpenDocument()
     {
         await using var h = new EditorTestHost();
@@ -122,7 +122,7 @@ public sealed class HistogramPanelWiringTests
         Assert.Matches(@"^\d+ × \d+$", workspace.Panels.HistogramGroup.HeaderSummary);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task WithoutTheLayersPanelFeature_ThereIsNoHistogramPanel()
     {
         await using var h = new EditorTestHost(features: EditorFeatures.All & ~EditorFeatures.LayersPanel);
@@ -134,7 +134,7 @@ public sealed class HistogramPanelWiringTests
         Assert.Empty(workspace.Panels.HistogramHost.Children);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task DisposingTheWorkspace_WithdrawsTheRequest()
     {
         await using var h = new EditorTestHost();
@@ -146,7 +146,7 @@ public sealed class HistogramPanelWiringTests
         Assert.Empty(workspace.Panels.HistogramHost.Children);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task DisposingTheWorkspace_DetachesTheGroupHandler()
     {
         await using var h = new EditorTestHost();

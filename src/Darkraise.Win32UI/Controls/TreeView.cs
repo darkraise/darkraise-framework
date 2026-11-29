@@ -179,8 +179,19 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
 
     public int NodeHeight { get; set; }
 
-    /// <summary>The pixel height of one row: the explicit <see cref="NodeHeight"/>, else the theme control height.</summary>
-    private int ItemHeight => NodeHeight > 0 ? NodeHeight : Tokens.ControlHeight;
+    /// <summary>Rows without an explicit <see cref="NodeHeight"/> follow the theme's list row height. Defaults to false.</summary>
+    public bool UseListRowHeight { get; set; }
+
+    /// <summary>
+    /// The pixel height of one row: the explicit <see cref="NodeHeight"/>, else the theme's list row height when
+    /// <see cref="UseListRowHeight"/> is set, else the theme control height.
+    /// </summary>
+    private int ItemHeight =>
+        NodeHeight > 0 ? NodeHeight
+        : UseListRowHeight ? Tokens.ListRowHeight
+        : Tokens.ControlHeight;
+
+    internal int RowHeightForTest => ItemHeight;
 
     /// <summary>Draw vertical 1px guides at each ancestor depth, with the selected branch highlighted.</summary>
     public bool ShowIndentGuides { get; set; } = true;
@@ -1670,9 +1681,14 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
 
             // Guarded on MeasureToContent: such a tree is arranged at its full content height and
             // defers scrolling to its host, so its own Height is the whole list rather than a
-            // viewport — a page computed from it would be the entire list. Declining lets
-            // InputRouter.BubbleKeyDown carry the key to the host ScrollViewer, which owns the
-            // viewport and already implements these keys.
+            // viewport — a page computed from it would be the entire list. The host ScrollViewer
+            // owns the viewport and implements these keys, but ignores a key bubbled from a control
+            // focused inside it, so the tree hands the key to it directly (and declines, letting it
+            // bubble on, when no host can move).
+            case 0x21 when MeasureToContent:
+            case 0x22 when MeasureToContent:
+                handled = PageHostViewer(keyCode);
+                break;
             case 0x21 when !MeasureToContent: // VK_PRIOR — PageUp jumps a viewport of rows (mirrors DataGrid, data.md:81)
             case 0x22 when !MeasureToContent: // VK_NEXT — PageDown
             {
@@ -1705,6 +1721,14 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         // whether TreeView itself consumed it.
         KeyPressed?.Invoke(keyCode);
         return handled;
+    }
+
+    private bool PageHostViewer(int keyCode)
+    {
+        for (var ancestor = Parent; ancestor is not null; ancestor = ancestor.Parent)
+            if (ancestor is ScrollViewer viewer && viewer.ScrollByKey(keyCode) == true)
+                return true;
+        return false;
     }
 
     private TreeNode? FindParent(TreeNode target)

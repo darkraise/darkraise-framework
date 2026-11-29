@@ -178,6 +178,10 @@ top-level dropdown under ~16 rows; overflow into submenus by topic, not alphabet
 ### Keyboard & accessibility
 - Alt or F10 moves focus into the menubar (first item, focus ring); Alt again or Esc leaves it and restores prior
   focus.
+- A click that opens a dropdown enters the same menu mode without a ring: focus returns to the control that had it
+  when the menu ends (a command runs, an outside click, a click on the open item, Alt/F10, or Esc from the bar after
+  the dropdown's Esc), with the ring only when a key ended it. Tab or a click away from the bar ends menu mode where
+  focus went. A click on a command-only top-level item leaves focus where it was.
 - Left/Right move across top-level items — and when a dropdown is open, they close it and open the neighbor's.
   Down (or Enter) opens the focused item's dropdown highlighting its first row; inside, DropdownMenu's key map
   applies; Esc closes the dropdown first, then a second Esc exits the bar.
@@ -279,6 +283,9 @@ empty-state invitation, e.g. "Open a file to start editing", Body 13px `Foregrou
   (automatic activation) except in the Segmented/closable variant, where Enter/Space activates (manual — documents may
   be expensive to load). Home/End jump to first/last. Ctrl+Tab / Ctrl+Shift+Tab cycle; Delete or Ctrl+W closes a
   closable tab; Esc inside the overflow menu returns focus to the overflow button.
+- After a tab chord (Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+1..9, Ctrl+W) pressed inside a page, focus moves into the newly
+  active page's first focusable control, or onto the tab strip when that page has none; a chord pressed on the focused
+  strip leaves focus on the tab header. Focus a handler already moved is left where it is.
 - Closing the focused tab moves focus to its neighbor — focus is never dropped.
 - Active state always pairs the variant's marker (underline, accent frame, or accent chip) with weight 600 — never
   color alone; inactive `ForegroundMuted` must hold ≥4.5:1 on its strip surface.

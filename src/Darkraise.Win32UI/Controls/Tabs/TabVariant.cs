@@ -5,4 +5,5 @@ public enum TabVariant
     Elevated,
     Underline,
     Segmented,
+    Flat,
 }

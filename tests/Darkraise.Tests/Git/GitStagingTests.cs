@@ -1,5 +1,6 @@
 using Darkraise.Git.Diff;
 using Darkraise.Git.Errors;
+using Darkraise.Git.Execution;
 using Darkraise.Git.Layout;
 using Darkraise.Git.Staging;
 using Darkraise.Git.Status;
@@ -321,6 +322,55 @@ public sealed class GitStagingTests : IDisposable
         Assert.Equal("1 changed", await _environment.GitAsync(repository, "show", $"{snapshot}:f.txt"));
         Assert.Equal("1 changed\n", await File.ReadAllTextAsync(Path.Combine(repository, "f.txt")));
         Assert.Equal("", await _environment.GitAsync(repository, "stash", "list"));
+    }
+
+    [Fact]
+    public async Task Discarding_a_submodule_path_leaves_the_submodule_files_alone_with_submodule_recurse()
+    {
+        var library = await _environment.InitRepositoryAsync("lib");
+        await _environment.CommitFileAsync(library, "lib.txt", "lib\n", "lib");
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "app.txt", "app\n", "app");
+        await _environment.GitAsync(repository, "submodule", "add", "-q", "--", library, "libs/lib");
+        await _environment.GitAsync(repository, "commit", "-q", "-m", "submodule");
+        var edited = Path.Combine(repository, "libs", "lib", "lib.txt");
+        await File.WriteAllTextAsync(edited, "local edit\n");
+        var layout = await LayoutAsync(repository);
+        var recursing = new GitRunner(
+            _environment.Runner.Git,
+            new GitRunnerOptions { Isolation = new GitIsolation(_environment.Home) { ExtraConfig = ["submodule.recurse=true"] } }
+        );
+
+        var result = await GitStaging.DiscardAsync(recursing, layout, ["libs/lib"], includeUntracked: false);
+
+        Assert.True(result.Success, result.Run.StandardError);
+        Assert.Equal("local edit\n", await File.ReadAllTextAsync(edited));
+    }
+
+    [Fact]
+    public async Task A_conflicted_path_is_left_alone_when_discarding()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "a.txt", "base\n", "base");
+        await _environment.GitAsync(repository, "branch", "topic");
+        await _environment.CommitFileAsync(repository, "a.txt", "main\n", "main");
+        await _environment.GitAsync(repository, "switch", "-q", "topic");
+        await _environment.CommitFileAsync(repository, "a.txt", "topic\n", "topic");
+        var merge = await _environment.Runner.RunAsync(new GitInvocation(repository, ["merge", "main"]) { IsRead = false });
+        Assert.NotEqual(0, merge.ExitCode);
+        var layout = await LayoutAsync(repository);
+        var file = Path.Combine(repository, "a.txt");
+        var contentBefore = await File.ReadAllTextAsync(file);
+        var stagesBefore = await _environment.GitAsync(repository, "ls-files", "--unmerged");
+        Assert.Equal(3, stagesBefore.Split('\n').Length);
+        Assert.Contains("<<<<<<<", contentBefore);
+
+        var result = await GitStaging.DiscardAsync(_environment.Runner, layout, ["a.txt"], includeUntracked: true);
+
+        Assert.True(result.Success, result.Run.StandardError);
+        Assert.Empty(result.Run.Arguments);
+        Assert.Equal(contentBefore, await File.ReadAllTextAsync(file));
+        Assert.Equal(stagesBefore, await _environment.GitAsync(repository, "ls-files", "--unmerged"));
     }
 
     public void Dispose() => _environment.Dispose();

@@ -28,7 +28,7 @@ public sealed class DevelopOutputTests
             ExportColorMode.ConvertToSRgb
         );
 
-    [Fact]
+    [EditorFact]
     public async Task A7_ExportFromDevelop_EqualsExportAfterEditInEditor_AndLeavesHistoryAlone()
     {
         await using var h = new EditorTestHost();
@@ -63,7 +63,7 @@ public sealed class DevelopOutputTests
         Assert.Empty(h.Errors);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AFailedExportFromDevelop_SaysSoInItsOwnWords_AndWritesNothing()
     {
         var reports = new List<string>();
@@ -76,7 +76,7 @@ public sealed class DevelopOutputTests
         Assert.Empty(inner.Exports);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheExportDialogInDevelop_ReadsSizeEstimatedAfterExport()
     {
         await using var h = new EditorTestHost();
@@ -95,7 +95,7 @@ public sealed class DevelopOutputTests
         await showing;
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheClipboardEncodesWhatDevelopShows_AndLeavesHistoryAlone()
     {
         await using var h = new EditorTestHost();
@@ -121,7 +121,7 @@ public sealed class DevelopOutputTests
         Assert.Equal(DocumentViewMode.Develop, document.ViewMode);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task A8_CopyMergedFromDevelop_PutsTheDevelopedPictureOnTheClipboard()
     {
         await using var h = new EditorTestHost();
@@ -137,7 +137,7 @@ public sealed class DevelopOutputTests
         Assert.Empty(h.ClipboardPort.Encoded);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AFailedCopyMergedFromDevelop_SaysSo()
     {
         await using var h = new EditorTestHost();
@@ -150,7 +150,7 @@ public sealed class DevelopOutputTests
         Assert.Equal("Copy Merged from Develop failed: This document cannot be copied from Develop.", workspace.Status.Message);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task EncodeDeveloped_Throws_WhenTheDocumentIsNotOpen()
     {
         await using var h = new EditorTestHost();

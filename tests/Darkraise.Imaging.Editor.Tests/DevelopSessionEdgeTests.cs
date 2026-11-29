@@ -15,7 +15,7 @@ public sealed class DevelopSessionEdgeTests
         return workspace;
     }
 
-    [Fact]
+    [EditorFact]
     public async Task WhileTheSessionIsOpening_ItIsAHandover_AndItsArrivalIsAnEdge()
     {
         await using var h = new EditorTestHost();
@@ -37,7 +37,7 @@ public sealed class DevelopSessionEdgeTests
         Assert.NotEqual(0, raised);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ABake_IsAHandover_AndEachEndOfItIsAnEdge()
     {
         await using var h = new EditorTestHost();
@@ -58,7 +58,7 @@ public sealed class DevelopSessionEdgeTests
         Assert.Equal(2, raised);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task NoDocument_AndADocumentOutsideDevelop_AreNotHandovers()
     {
         await using var h = new EditorTestHost();

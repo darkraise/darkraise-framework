@@ -63,6 +63,8 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
         // and is never clipped at the strip's bottom edge. Here we only paint the tabs themselves.
         for (int i = 0; i < rc.Tabs.Count; i++)
         {
+            if (!rc.IsDrawn(i))
+                continue;
             var tab = rc.Tabs[i];
             var b = rc.TabBounds[i];
             bool isActive = i == rc.ActiveIndex;
@@ -99,7 +101,10 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
                 );
             }
 
-            PaintHeader(ctx, tab, vb, horizontalPad, isActive, closeHovered: i == rc.CloseHoverIndex, rc);
+            rc.RecordTrimmed(
+                i,
+                PaintHeader(ctx, tab, vb, horizontalPad, isActive, closeHovered: i == rc.CloseHoverIndex, rc.ShowsClose(i), rc)
+            );
 
             if (isFocused)
                 PaintFocusRing(ctx, vb, corners, rc.Tokens);
@@ -127,6 +132,8 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
         // in OnPaintForeground; here we only paint the tabs.
         for (int i = 0; i < rc.Tabs.Count; i++)
         {
+            if (!rc.IsDrawn(i))
+                continue;
             var tab = rc.Tabs[i];
             var b = rc.TabBounds[i];
             bool isActive = i == rc.ActiveIndex;
@@ -162,7 +169,10 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
                 );
             }
 
-            PaintHeader(ctx, tab, vb, horizontalPad, isActive, closeHovered: i == rc.CloseHoverIndex, rc);
+            rc.RecordTrimmed(
+                i,
+                PaintHeader(ctx, tab, vb, horizontalPad, isActive, closeHovered: i == rc.CloseHoverIndex, rc.ShowsClose(i), rc)
+            );
 
             if (isFocused)
                 PaintFocusRing(ctx, vb, corners, rc.Tokens);
@@ -196,25 +206,26 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
         );
     }
 
-    private static void PaintHeader(
+    private static bool PaintHeader(
         IDrawingContext ctx,
         TabItem tab,
         Rectangle vb,
         int horizontalPad,
         bool isActive,
         bool closeHovered,
+        bool showClose,
         in TabStripRenderContext rc
     )
     {
         if (tab.HeaderTemplate is not null)
-            return;
+            return false;
 
         var textColor = tab.IsEnabled
             ? (isActive ? rc.Tokens.Foreground : rc.Tokens.ForegroundMuted)
             : rc.Tokens.ForegroundSubtle;
         var weight = isActive ? rc.Tokens.FontWeightBold : rc.Tokens.FontWeightNormal;
 
-        TabGlyphLayout.PaintHeaderContent(
+        return TabGlyphLayout.PaintHeaderContent(
             ctx,
             tab,
             vb,
@@ -226,7 +237,8 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
             badgeFill: rc.Tokens.Primary.Base,
             badgeText: rc.Tokens.Primary.Foreground,
             fontWeight: weight,
-            closeHoverFill: closeHovered ? rc.Tokens.OnColorHoverOverlay : (Color?)null
+            closeHoverFill: closeHovered ? rc.Tokens.OnColorHoverOverlay : (Color?)null,
+            showClose: showClose
         );
     }
 }

@@ -228,4 +228,36 @@ public class AvatarTests
         Assert.Same(source, avatar.Source);
         Assert.Equal(Avatar.AvatarSize.Lg, avatar.Size);
     }
+
+    [Fact]
+    public void Shape_defaults_to_a_circle_and_square_uses_the_small_radius()
+    {
+        var circle = new Avatar { Initials = "AB" };
+        var square = new Avatar { Initials = "AB", Shape = AvatarShape.Square };
+
+        Assert.Equal(AvatarShape.Circle, circle.Shape);
+        Assert.Equal(new CornerRadius(ThemeTokens.RadiusPill), circle.CurrentBoxStyle.Radius);
+        Assert.Equal(new CornerRadius(ThemeManager.Current.RadiusSm), square.CurrentBoxStyle.Radius);
+    }
+
+    [Theory]
+    [InlineData(AvatarShape.Circle)]
+    [InlineData(AvatarShape.Square)]
+    public void A_photo_is_clipped_to_the_avatar_shape(AvatarShape shape)
+    {
+        using var manager = new D2DRenderTargetManager(IntPtr.Zero);
+        using var scope = D2DOffscreenHarness.CreateStandaloneRenderTarget(16);
+        var ctx = new RecordingDrawingContext
+        {
+            RetainedBitmapFactory = (w, h) => manager.CreateRetainedBitmap(scope.RenderTarget, w, h),
+        };
+        using var source = ImageSource.FromBytes(SolidPng(16, 16))!;
+        var avatar = new Avatar { Source = source, Shape = shape };
+
+        avatar.PaintContentForTest(ctx, new Rectangle(0, 0, 32, 32));
+
+        Assert.Single(ctx.Images);
+        var expected = shape == AvatarShape.Square ? ThemeManager.Current.RadiusSm : ThemeTokens.RadiusPill;
+        Assert.Equal(new CornerRadius(expected), Assert.Single(ctx.RoundedClips).Corners);
+    }
 }

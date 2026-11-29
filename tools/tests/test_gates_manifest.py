@@ -15,6 +15,7 @@ TITLES = [
     "Full corpus",
     "Untrusted-input contract",
     "Documentation",
+    "Data review",
     "NativeAOT matrix",
 ]
 AOT_COMMAND = (
@@ -78,13 +79,24 @@ class GatesManifestTests(unittest.TestCase):
                     self.assertTrue(os.path.exists(os.path.join(ROOT, path)), path)
                 whys.append(fields.get("Why", ""))
         for requirement in ("R1", "R2", "R3", "R5", "R6", "R7"):
-            self.assertTrue(any(re.search(rf"\b{requirement}\b", why) for why in whys), requirement)
+            self.assertTrue(any(re.search(rf"(?<!data )\b{requirement}\b", why) for why in whys), requirement)
 
-    def test_gate_9_runs_every_aot_leg_at_a_close(self):
+    def test_each_data_requirement_is_named_with_its_prefix(self):
+        with open(MANIFEST, encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertIn(
+            "Requirement numbers without a prefix are the portable media stack spec's", text[len("# Gates\n") :]
+        )
+        whys = [fields.get("Why", "") for _, _, fields in parse(text)]
+        for n in range(1, 8):
+            pattern = rf"(?<![A-Za-z0-9-])data R{n}(?![0-9])"
+            self.assertTrue(any(re.search(pattern, why) for why in whys), f"data R{n}")
+
+    def test_gate_10_runs_every_aot_leg_at_a_close(self):
         with open(MANIFEST, encoding="utf-8") as handle:
             gates = {number: (title, fields) for number, title, fields in parse(handle.read())}
-        self.assertIn(9, gates)
-        title, fields = gates[9]
+        self.assertIn(10, gates)
+        title, fields = gates[10]
         self.assertEqual("NativeAOT matrix", title)
         self.assertEqual(AOT_COMMAND, fields["Command"])
         self.assertEqual("exit 0", fields["Green"])

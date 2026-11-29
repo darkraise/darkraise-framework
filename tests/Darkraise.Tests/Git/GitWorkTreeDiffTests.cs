@@ -252,5 +252,96 @@ public sealed class GitWorkTreeDiffTests : IDisposable
         Assert.Equal(new[] { "l1", "l2", "l2 changed" }, Texts(diff));
     }
 
+    [Fact]
+    public async Task An_untracked_read_stays_inside_the_work_tree()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "a.txt", "a\n", "first");
+        var layout = await LayoutAsync(repository);
+        var outside = Path.Combine(_environment.Root, "outside.txt");
+        await File.WriteAllTextAsync(outside, "secret\n");
+
+        Assert.Null(await GitDiff.ReadUntrackedAsync(_environment.Runner, layout, "../outside.txt", Defaults));
+        Assert.Null(await GitDiff.ReadUntrackedAsync(_environment.Runner, layout, outside, Defaults));
+    }
+
+    [Theory]
+    [InlineData("parent")]
+    [InlineData("absolute")]
+    [InlineData("git dir")]
+    [InlineData("nested git dir")]
+    [InlineData("upper-case git dir")]
+    [InlineData("git dir stream")]
+    [InlineData("git dir short name")]
+    [InlineData("directory link")]
+    [InlineData("directory symbolic link")]
+    public async Task An_untracked_read_refuses_a_path_that_leaves_the_work_tree(string shape)
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "a.txt", "a\n", "first");
+        var layout = await LayoutAsync(repository);
+        var outside = _environment.CreateDirectory("outside");
+        await File.WriteAllTextAsync(Path.Combine(outside, "secret.txt"), "secret\n");
+        if (shape == "directory link")
+        {
+            Assert.SkipUnless(
+                GitTestEnvironment.TryCreateDirectoryLink(Path.Combine(repository, "linked"), outside, out _),
+                "A directory link cannot be created here."
+            );
+        }
+        if (shape == "directory symbolic link")
+        {
+            Assert.SkipUnless(
+                GitTestEnvironment.TryCreateDirectoryLink(Path.Combine(repository, "linked"), outside, out _, symbolic: true),
+                "A directory symbolic link cannot be created here."
+            );
+        }
+        if (shape == "nested git dir")
+            await _environment.InitRepositoryAsync("repo/sub");
+        if (shape == "git dir short name")
+        {
+            Assert.SkipUnless(
+                File.Exists(Path.Combine(repository, "GIT~1", "config")),
+                "This volume generates no 8.3 short names."
+            );
+        }
+        var path = shape switch
+        {
+            "parent" => "../outside/secret.txt",
+            "absolute" => Path.Combine(outside, "secret.txt"),
+            "git dir" => ".git/config",
+            "nested git dir" => "sub/.git/config",
+            "upper-case git dir" => ".GIT/config",
+            "git dir stream" => ".git::$INDEX_ALLOCATION/config",
+            "git dir short name" => "GIT~1/config",
+            _ => "linked/secret.txt",
+        };
+
+        Assert.Null(await GitDiff.ReadUntrackedAsync(_environment.Runner, layout, path, Defaults));
+    }
+
+    [Fact]
+    public async Task An_untracked_file_link_never_shows_the_file_it_points_to()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "a.txt", "a\n", "first");
+        var layout = await LayoutAsync(repository);
+        var secret = Path.Combine(_environment.CreateDirectory("outside"), "secret.txt");
+        await File.WriteAllTextAsync(secret, "secret\n");
+        try
+        {
+            File.CreateSymbolicLink(Path.Combine(repository, "link.txt"), secret);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Assert.Skip("Symbolic links cannot be created here.");
+        }
+
+        var diff = await GitDiff.ReadUntrackedAsync(_environment.Runner, layout, "link.txt", Defaults);
+
+        var texts = diff?.Hunks.SelectMany(hunk => hunk.Lines).Select(line => line.Text) ?? [];
+        Assert.DoesNotContain("secret", texts);
+    }
+
     public void Dispose() => _environment.Dispose();
 }

@@ -324,7 +324,8 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
                 Tokens.FontSizeSm,
                 Tokens.FontWeightNormal,
                 hAlign: 0,
-                vAlign: 1
+                vAlign: 1,
+                wordWrap: MaxWidth > 0
             );
         }
     }
@@ -1099,7 +1100,16 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
             // Use DirectWrite to measure the actual glyph advance. The earlier
             // `Text.Length * 7` heuristic clipped CJK, italic, and most non-Latin
             // text; it also over-padded narrow Latin strings.
-            var (textW, textH) = ThemeRenderer.MeasureText(Text, Tokens.FontSizeSm);
+            // A MaxWidth wraps the text within it; unset keeps the one-line measure.
+            var (textW, textH) =
+                MaxWidth > 0
+                    ? ThemeRenderer.MeasureText(
+                        Text,
+                        Tokens.FontSizeSm,
+                        maxWidth: Math.Max(MaxWidth - textPad, 1),
+                        wordWrap: true
+                    )
+                    : ThemeRenderer.MeasureText(Text, Tokens.FontSizeSm);
             int w = (int)MathF.Ceiling(textW) + textPad;
             int h = (int)MathF.Ceiling(textH) + textPad;
             return (Math.Max(w, 60), Math.Max(h, 28));

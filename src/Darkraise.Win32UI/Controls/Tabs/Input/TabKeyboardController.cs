@@ -24,6 +24,10 @@ internal sealed class TabKeyboardController
 
     public int FocusIndex => _focusIndex;
 
+    /// <summary>The keys that act on the focused strip rather than on the whole TabControl, whatever the modifiers.</summary>
+    public static bool IsHeaderKey(int vkCode) =>
+        vkCode is VK_LEFT or VK_RIGHT or VK_UP or VK_DOWN or VK_HOME or VK_END or VK_RETURN or VK_SPACE;
+
     public void SyncFocusToActive() => _focusIndex = _control.ActiveTabIndex;
 
     public bool HandleKeyDown(int vkCode, bool ctrl, bool shift)

@@ -43,8 +43,9 @@ public sealed partial class CommitGraph
     public event EventHandler<CommitGraphDragEventArgs>? DragStarted;
 
     /// <summary>
-    /// The row under (<paramref name="x"/>, <paramref name="y"/>) in the graph's own coordinates, or -1 outside the
-    /// graph, over its scrollbar or below the last row.
+    /// The row under (<paramref name="x"/>, <paramref name="y"/>) relative to the control's outer edge, or -1 outside
+    /// its content box (the border and <see cref="Control.Padding"/> band included), over its scrollbar or below the
+    /// last row.
     /// </summary>
     public int RowIndexAt(float x, float y)
     {
@@ -65,7 +66,7 @@ public sealed partial class CommitGraph
         if (row < 0 || !_badgeBounds.TryGetValue(row, out var bounds))
             return (-1, -1);
         var content = Content;
-        var top = content.Y + row * _rowHeight - _offset + (_rowHeight - BadgeHeight) / 2f;
+        var top = content.Y + row * RowHeight - _offset + (RowHeight - BadgeHeight) / 2f;
         if (y < top || y >= top + BadgeHeight)
             return (-1, -1);
         for (var i = 0; i < bounds.Length; i++)
@@ -143,7 +144,7 @@ public sealed partial class CommitGraph
     {
         if (_dropHighlightRow < first || _dropHighlightRow > last)
             return;
-        var y = top + _dropHighlightRow * _rowHeight - _offset;
-        ctx.DrawRoundedRect(left + 1f, y + 1f, width - 2f, _rowHeight - 2f, Tokens.RadiusSm, Tokens.Primary.Base, 2f);
+        var y = top + _dropHighlightRow * RowHeight - _offset;
+        ctx.DrawRoundedRect(left + 1f, y + 1f, width - 2f, RowHeight - 2f, Tokens.RadiusSm, Tokens.Primary.Base, 2f);
     }
 }

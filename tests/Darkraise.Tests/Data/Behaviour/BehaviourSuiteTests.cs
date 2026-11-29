@@ -6,8 +6,6 @@ namespace Darkraise.Tests.Data.Behaviour;
 // The host of the behaviour suite: one test per announced server and behaviour test, skipped where no server is announced.
 public sealed class BehaviourSuiteTests
 {
-    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(60);
-
     public static IEnumerable<TheoryDataRow<string, string>> Rows() =>
         from row in BehaviourRows.For(DatabaseServers.FromEnvironment(), BehaviourSuite.All)
         select new TheoryDataRow<string, string>(row.Server, row.Test) { Skip = row.Skip };
@@ -27,7 +25,7 @@ public sealed class BehaviourSuiteTests
         await BehaviourRunner.RunAsync(
             BehaviourSuite.All.Single(behaviour => behaviour.Name == test),
             announcement.Servers.Single(listed => listed.Id == server),
-            Limit,
+            BehaviourRunner.DefaultLimit,
             TestContext.Current.CancellationToken
         );
     }

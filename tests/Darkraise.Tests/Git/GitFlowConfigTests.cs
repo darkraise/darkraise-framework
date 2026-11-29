@@ -90,5 +90,24 @@ public sealed class GitFlowConfigTests : IDisposable
         Assert.Null(GitFlow.ParseConfig(""));
     }
 
+    [Fact]
+    public async Task Init_rejects_an_empty_feature_or_hotfix_prefix_and_a_missing_tag_prefix()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "a.txt", "a\n", "first");
+        var layout = await LayoutAsync(repository);
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            GitFlow.InitAsync(_environment.Runner, layout, Classic with { FeaturePrefix = "" })
+        );
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            GitFlow.InitAsync(_environment.Runner, layout, Classic with { HotfixPrefix = "" })
+        );
+        await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            GitFlow.InitAsync(_environment.Runner, layout, Classic with { VersionTagPrefix = null! })
+        );
+        Assert.Null(await GitFlow.ReadConfigAsync(_environment.Runner, layout));
+    }
+
     public void Dispose() => _environment.Dispose();
 }

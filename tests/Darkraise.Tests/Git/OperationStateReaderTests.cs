@@ -127,6 +127,66 @@ public sealed class OperationStateReaderTests : IDisposable
         Assert.Equal(new OperationState(OperationKind.CherryPick, null, null, null, null, null), state);
     }
 
+    private async Task<RepositoryLayout> CleanLayoutAsync()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "f.txt", "base\n", "base");
+        return await LayoutAsync(repository);
+    }
+
+    [Fact]
+    public async Task A_revert_sequence_without_its_head_file_is_still_in_progress()
+    {
+        var (repository, commits) = await BuildDivergedAsync();
+        await _environment.GitAsync(repository, "checkout", "-q", "main");
+        await ExpectStopAsync(repository, "revert", "--no-edit", commits["main 2"], commits["main 3"]);
+        await File.WriteAllTextAsync(Path.Combine(repository, "f.txt"), "resolved\n");
+        await _environment.GitAsync(repository, "add", "f.txt");
+        await _environment.GitAsync(repository, "commit", "-q", "--no-edit");
+        var layout = await LayoutAsync(repository);
+
+        var state = OperationStateReader.Read(layout);
+
+        Assert.False(File.Exists(Path.Combine(layout.GitDir, "REVERT_HEAD")));
+        Assert.True(File.Exists(Path.Combine(layout.GitDir, "sequencer", "todo")));
+        Assert.Equal(new OperationState(OperationKind.Revert, null, null, null, null, null), state);
+    }
+
+    [Fact]
+    public async Task A_bisect_log_without_a_start_file_is_still_a_bisect_with_no_branch()
+    {
+        var layout = await CleanLayoutAsync();
+        await File.WriteAllTextAsync(Path.Combine(layout.GitDir, "BISECT_LOG"), "git bisect start\n");
+
+        var state = OperationStateReader.Read(layout);
+
+        Assert.Equal(new OperationState(OperationKind.Bisect, null, null, null, null, null), state);
+    }
+
+    [Fact]
+    public async Task A_rebase_wins_over_a_merge_head_beside_it()
+    {
+        var layout = await CleanLayoutAsync();
+        var rebaseMerge = Directory.CreateDirectory(Path.Combine(layout.GitDir, "rebase-merge")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(rebaseMerge, "msgnum"), "2\n");
+        await File.WriteAllTextAsync(Path.Combine(layout.GitDir, "MERGE_HEAD"), new string('a', 40) + "\n");
+
+        var state = OperationStateReader.Read(layout);
+
+        Assert.Equal(new OperationState(OperationKind.Rebase, 2, null, null, null, null), state);
+    }
+
+    [Fact]
+    public async Task An_empty_rebase_merge_directory_is_a_rebase_with_no_details()
+    {
+        var layout = await CleanLayoutAsync();
+        Directory.CreateDirectory(Path.Combine(layout.GitDir, "rebase-merge"));
+
+        var state = OperationStateReader.Read(layout);
+
+        Assert.Equal(new OperationState(OperationKind.Rebase, null, null, null, null, null), state);
+    }
+
     [Fact]
     public async Task A_revert_conflict_reports_the_reverted_commit()
     {

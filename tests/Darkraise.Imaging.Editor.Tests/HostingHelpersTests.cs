@@ -43,6 +43,20 @@ public sealed class HostingHelpersTests
     }
 
     [Fact]
+    public void ForWindow_AnswersIsModalOpenFromTheWindow()
+    {
+        using var window = new Window();
+        var dialog = new ModalDialog();
+        window.Add(dialog);
+        dialog.IsOpen = true;
+
+        var host = EditorHost.ForWindow(window, new InMemoryEditorSettingsStore());
+
+        Assert.False(window.HasModalOverlay);
+        Assert.False(host.IsModalOpen());
+    }
+
+    [Fact]
     public void ForWindow_RefusesANullArgument()
     {
         using var window = new Window();

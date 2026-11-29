@@ -42,7 +42,10 @@ public static class TabStripLayout
         int minTabWidth,
         int maxTabWidth,
         TabDragState? dragState,
-        int singleRowHeight = 0
+        int singleRowHeight = 0,
+        int activeIndex = -1,
+        bool fillStopsAtMinimum = false,
+        Func<int, int>? minExtent = null
     )
     {
         if (tabs.Count == 0)
@@ -73,20 +76,64 @@ public static class TabStripLayout
                     minTabWidth,
                     singleRowHeight > 0 ? singleRowHeight : stripBounds.Height
                 )
-                : LayoutFill(tabs, stripBounds, isVertical),
+                : LayoutFill(tabs, stripBounds, isVertical, fillStopsAtMinimum ? minTabWidth : 0, overflow, activeIndex),
             TabSizing.AutoWithMinMax => isVertical
                 // Min/MaxTabWidth are WIDTH constraints; for a vertical (Left) strip the along-axis is
                 // height, so clamping to them would force every tab to MinTabWidth tall. Stack at the
                 // natural measured height instead.
                 ? LayoutAuto(tabs, stripBounds, scrollOffset, measureWidth, isVertical)
-                : LayoutAutoWithMinMax(tabs, stripBounds, scrollOffset, measureWidth, minTabWidth, maxTabWidth, isVertical),
+                : LayoutAutoWithMinMax(
+                    tabs,
+                    stripBounds,
+                    scrollOffset,
+                    measureWidth,
+                    minTabWidth,
+                    maxTabWidth,
+                    isVertical,
+                    minExtent
+                ),
             _ => throw new ArgumentOutOfRangeException(nameof(sizing)),
         };
 
         if (dragState.HasValue)
             result = ApplyDragShift(result, dragState.Value, stripBounds, isVertical);
+        else if (overflow == TabOverflowMode.Scroll)
+            result = WholeTabsOnly(result, stripBounds, isVertical, trailingReserve: 0);
+        // Fill lays out its own menu row, clear of the chevron and with the active tab out of order.
+        else if (overflow == TabOverflowMode.Menu && sizing != TabSizing.Fill)
+            result = WholeTabsOnly(result, stripBounds, isVertical, Input.TabOverflowController.ChevronSize);
 
         return result;
+    }
+
+    // A scrolled strip draws only the tabs that fit whole: a tab cut at either edge reads as a different, shorter
+    // label. When no tab fits whole (one tab wider than the strip), the range stays as laid out and the clip cuts it.
+    // A menu strip's chevron paints over its trailing edge, so a tab under it is cut too.
+    private static TabStripLayoutResult WholeTabsOnly(
+        TabStripLayoutResult layout,
+        Rectangle stripBounds,
+        bool isVertical,
+        int trailingReserve
+    )
+    {
+        if (layout.OverflowAmount <= 0)
+            return layout;
+        int start = isVertical ? stripBounds.Y : stripBounds.X;
+        int end = start + (isVertical ? stripBounds.Height : stripBounds.Width) - trailingReserve;
+        int first = -1;
+        int last = -1;
+        for (int i = 0; i < layout.TabBounds.Count; i++)
+        {
+            var b = layout.TabBounds[i];
+            int tabStart = isVertical ? b.Y : b.X;
+            int tabEnd = tabStart + (isVertical ? b.Height : b.Width);
+            if (tabStart < start || tabEnd > end)
+                continue;
+            if (first < 0)
+                first = i;
+            last = i;
+        }
+        return first < 0 ? layout : layout with { FirstVisibleIndex = first, LastVisibleIndex = last };
     }
 
     // DropTargetIndex is the dragged tab's index AFTER the move. The tabs it passes close the gap it
@@ -205,7 +252,8 @@ public static class TabStripLayout
         Func<int, int> measureWidth,
         int minTabWidth,
         int maxTabWidth,
-        bool isVertical
+        bool isVertical,
+        Func<int, int>? minExtent
     )
     {
         // MinTabWidth/MaxTabWidth are ungated public setters; normalise so Math.Clamp can't throw
@@ -214,10 +262,12 @@ public static class TabStripLayout
         maxTabWidth = Math.Max(minTabWidth, maxTabWidth);
 
         var widths = new int[tabs.Count];
+        var floors = new int[tabs.Count];
         int total = 0;
         for (int i = 0; i < tabs.Count; i++)
         {
-            int w = Math.Clamp(measureWidth(i), minTabWidth, maxTabWidth);
+            floors[i] = Math.Max(minTabWidth, minExtent?.Invoke(i) ?? 0);
+            int w = Math.Max(Math.Clamp(measureWidth(i), minTabWidth, maxTabWidth), floors[i]);
             widths[i] = w;
             total += w;
         }
@@ -229,7 +279,7 @@ public static class TabStripLayout
             {
                 int shrinkable = 0;
                 for (int i = 0; i < widths.Length; i++)
-                    if (widths[i] > minTabWidth)
+                    if (widths[i] > floors[i])
                         shrinkable++;
 
                 if (shrinkable == 0)
@@ -239,9 +289,9 @@ public static class TabStripLayout
                 int perTab = Math.Max(1, excess / shrinkable);
                 for (int i = 0; i < widths.Length && total > available; i++)
                 {
-                    if (widths[i] <= minTabWidth)
+                    if (widths[i] <= floors[i])
                         continue;
-                    int reduction = Math.Min(perTab, widths[i] - minTabWidth);
+                    int reduction = Math.Min(perTab, widths[i] - floors[i]);
                     widths[i] -= reduction;
                     total -= reduction;
                 }
@@ -271,10 +321,67 @@ public static class TabStripLayout
         };
     }
 
-    private static TabStripLayoutResult LayoutFill(IReadOnlyList<TabItem> tabs, Rectangle stripBounds, bool isVertical)
+    private static TabStripLayoutResult LayoutFill(
+        IReadOnlyList<TabItem> tabs,
+        Rectangle stripBounds,
+        bool isVertical,
+        int minTabWidth = 0,
+        TabOverflowMode overflow = TabOverflowMode.Scroll,
+        int activeIndex = -1
+    )
     {
         var bounds = new Rectangle[tabs.Count];
         int available = isVertical ? stripBounds.Height : stripBounds.Width;
+
+        // Opted in (a minimum above 0) under a menu overflow, a shared row stops shrinking at the minimum width:
+        // the tabs past the strip overflow into the menu instead of every tab narrowing past legibility.
+        // MinTabWidth is a width, so only a horizontal strip takes it; Scroll keeps the unbounded shrink.
+        if (!isVertical && overflow == TabOverflowMode.Menu && minTabWidth > 0 && available / tabs.Count < minTabWidth)
+        {
+            // The menu chevron paints over the strip's trailing edge instead of taking layout space, so the tabs
+            // that show share the room left of it and the rest start past the strip, where none of them is drawn
+            // under the chevron. Fill never scrolls, so the overflowed tabs never slide back into view.
+            int room = Math.Max(0, available - Input.TabOverflowController.ChevronSize);
+            int shown = Math.Max(1, room / minTabWidth);
+            // An active tab past the shown ones takes the last slot, so the row always shows which tab is active;
+            // the tab it displaces joins the overflow.
+            bool activeOverflows = activeIndex >= shown && activeIndex < tabs.Count;
+            int x = stripBounds.X;
+            int slot = 0;
+            int past = 0;
+            for (int i = 0; i < tabs.Count; i++)
+            {
+                bool inRow = activeOverflows ? i < shown - 1 || i == activeIndex : i < shown;
+                if (inRow)
+                {
+                    int width = room / shown + (slot < room % shown ? 1 : 0);
+                    bounds[i] = new Rectangle(x, stripBounds.Y, width, stripBounds.Height);
+                    x += width;
+                    slot++;
+                }
+                else
+                {
+                    bounds[i] = new Rectangle(
+                        stripBounds.X + available + past * minTabWidth,
+                        stripBounds.Y,
+                        minTabWidth,
+                        stripBounds.Height
+                    );
+                    past++;
+                }
+            }
+            int total = available + (tabs.Count - shown) * minTabWidth;
+            return new TabStripLayoutResult
+            {
+                TabBounds = bounds,
+                TotalContentWidth = total,
+                OverflowAmount = total - available,
+                FirstVisibleIndex = 0,
+                LastVisibleIndex = tabs.Count - 1,
+                StripHeight = stripBounds.Height,
+            };
+        }
+
         int baseExtent = available / tabs.Count;
         int remainder = available % tabs.Count;
 

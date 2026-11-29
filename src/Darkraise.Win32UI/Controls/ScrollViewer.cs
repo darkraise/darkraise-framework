@@ -129,6 +129,24 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
         // stop that also swallowed arrow/Home/End keys that should have bubbled.
     }
 
+    /// <summary>
+    /// Whether the viewport takes a tab stop of its own while it has overflow to scroll (default true). Turn it off
+    /// when every part of the content is reached by tabbing to a control inside it, since keyboard focus scrolls its
+    /// control into view; the extra stop would only ring the whole viewport.
+    /// </summary>
+    public bool TabStopWhenScrollable { get; set; } = true;
+
+    /// <summary>
+    /// The height of each line when the content is a column of equal lines, or 0 (the default) when it is not. While
+    /// set, a vertical wheel notch scrolls the system's wheel-scroll lines (<c>SPI_GETWHEELSCROLLLINES</c>, or the
+    /// lines that fit the viewport when that setting is a screen) and every wheel scroll comes to rest on a line
+    /// boundary, as a native list or edit does. At 0 a notch scrolls 48 pixels.
+    /// </summary>
+    public int WheelLineHeight { get; set; }
+
+    /// <summary>Test seam: stands in for the system's wheel-scroll lines. Always null in production.</summary>
+    internal static Func<int>? WheelScrollLinesForTests;
+
     private const int VkLeft = 0x25;
     private const int VkUp = 0x26;
     private const int VkRight = 0x27;
@@ -153,7 +171,27 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
     // Transparent — inherits parent background (see GetPaintedBackground above); §6 focus ring
     // on the viewport itself (containers.md:597 — "The ScrollViewer itself takes keyboard focus
     // as one stop; §6 ring on the viewport").
-    protected override BoxStyle ComputeBoxStyle() => new() { FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null };
+    protected override BoxStyle ComputeBoxStyle() =>
+        new() { FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) with { Inset = _focusRingInset } : null };
+
+    private int _focusRingInset;
+
+    /// <summary>
+    /// How far in from the viewport's bounds its focus ring is drawn, in DIPs (default 0). Content that stands in from
+    /// the viewer's sides so a focused child's halo is not clipped sets this to the same reach, so the viewer's own
+    /// ring lands on the content's edge rather than a few pixels outside it.
+    /// </summary>
+    public int FocusRingInset
+    {
+        get => _focusRingInset;
+        set
+        {
+            if (_focusRingInset == value)
+                return;
+            _focusRingInset = value;
+            InvalidateBoxStyle();
+        }
+    }
 
     protected internal override void OnGotFocus()
     {
@@ -223,6 +261,14 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
         bool moved;
         if (horizontal && HorizontalScrollEnabled)
             moved = _hScroller.ScrollByPixels((int)scrollAmount, Math.Max(0, _contentWidth - Width));
+        else if (!horizontal && VerticalScrollEnabled && WheelLineHeight > 0)
+        {
+            int maxScroll = Math.Max(0, _contentHeight - Height);
+            int lines = TakeWheelLines(delta, Height);
+            if (lines == 0)
+                return HasRoomToward(delta, maxScroll);
+            moved = _vScroller.ScrollByLines(lines, WheelLineHeight, maxScroll);
+        }
         else if (!horizontal && VerticalScrollEnabled)
             moved = _vScroller.ScrollByPixels((int)scrollAmount, Math.Max(0, _contentHeight - Height));
         else
@@ -247,7 +293,12 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
     {
         double scrollAmount = (double)delta / NativeConstants.WHEEL_DELTA * WheelLinesPerDetent * LineScrollAmount;
         var (_, viewH) = LogicalClientSize();
-        if (_vScroller.ScrollByPixels((int)scrollAmount, Math.Max(0, _contentHeight - viewH)))
+        int maxScroll = Math.Max(0, _contentHeight - viewH);
+        bool moved =
+            WheelLineHeight > 0
+                ? _vScroller.ScrollByLines(TakeWheelLines(delta, viewH), WheelLineHeight, maxScroll)
+                : _vScroller.ScrollByPixels((int)scrollAmount, maxScroll);
+        if (moved)
         {
             (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
             PaintScrollbarOverlay();
@@ -266,6 +317,36 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
             RefreshHoverAfterScroll();
         }
         return IntPtr.Zero;
+    }
+
+    // Wheel delta not yet worth a whole line, carried to the next event so a fine-grained wheel or touchpad (deltas
+    // well under 120) still scrolls, at the same rate as a notched one.
+    private double _wheelRemainder;
+
+    // Whole lines (positive toward the top) that this delta and the carried remainder make under WheelLineHeight.
+    private int TakeWheelLines(int delta, int viewportHeight)
+    {
+        int perNotch = WheelScrollLinesForTests?.Invoke() ?? SystemWheelScrollLines();
+        if (perNotch == NativeConstants.WHEEL_PAGESCROLL)
+            perNotch = Math.Max(1, viewportHeight / WheelLineHeight);
+        if (perNotch <= 0)
+            return 0;
+
+        if (Math.Sign(delta) != Math.Sign(_wheelRemainder))
+            _wheelRemainder = 0;
+        _wheelRemainder += delta;
+        int lines = (int)(_wheelRemainder * perNotch / NativeConstants.WHEEL_DELTA);
+        _wheelRemainder -= (double)lines * NativeConstants.WHEEL_DELTA / perNotch;
+        return lines;
+    }
+
+    private bool HasRoomToward(int delta, int maxScroll) => delta > 0 ? _vScroller.Target > 0 : _vScroller.Target < maxScroll;
+
+    private static int SystemWheelScrollLines()
+    {
+        int lines = 3;
+        NativeMethods.SystemParametersInfo(NativeConstants.SPI_GETWHEELSCROLLLINES, 0, ref lines, 0);
+        return lines;
     }
 
     // HWND-mode wheel (this ScrollViewer owns an HWND, so WM_MOUSEWHEEL reaches its own HandleMessage):
@@ -370,6 +451,8 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
 
     internal bool IsScrollAnimatingForTest => _vScroller.IsAnimating || _hScroller.IsAnimating;
 
+    internal Control CreateScrollbarOverlayForTest(bool horizontal) => new ScrollbarOverlay(this, horizontal);
+
     /// <summary>Total height of the scrolled content in pixels.</summary>
     public int ContentHeight => _contentHeight;
 
@@ -389,6 +472,53 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
         if (n == _vScroller.Offset)
             return;
         _vScroller.SnapTo(n);
+        RepositionChildren();
+        Invalidate();
+        ScrollChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// Scrolls the least distance that shows all of <paramref name="descendant"/>, or its top (left) edge when it is
+    /// taller (wider) than the view: vertically, and horizontally too when <see cref="HorizontalScrollEnabled"/>. Does
+    /// nothing for a control that is not inside this viewer.
+    /// </summary>
+    public void ScrollIntoView(Control descendant)
+    {
+        int top = 0;
+        int left = 0;
+        Control? current = descendant;
+        while (current is not null && current.Parent != this)
+        {
+            top += current.Y;
+            left += current.X;
+            current = current.Parent;
+        }
+        if (current is null)
+            return;
+        // The direct child sits at -offset, so adding the offset back gives the descendant's place in the content.
+        top += current.Y + _vScroller.Offset;
+        int bottom = top + descendant.Height;
+        if (top < ScrollY)
+            ScrollTo(top);
+        else if (bottom > ScrollY + Height)
+            ScrollTo(Math.Min(top, bottom - Height));
+
+        if (!HorizontalScrollEnabled)
+            return;
+        left += current.X + _hScroller.Offset;
+        int right = left + descendant.Width;
+        if (left < ScrollX)
+            ScrollToX(left);
+        else if (right > ScrollX + Width)
+            ScrollToX(Math.Min(left, right - Width));
+    }
+
+    private void ScrollToX(int x)
+    {
+        int n = Math.Clamp(x, 0, MaxScrollX);
+        if (n == _hScroller.Offset)
+            return;
+        _hScroller.SnapTo(n);
         RepositionChildren();
         Invalidate();
         ScrollChanged?.Invoke();
@@ -482,6 +612,8 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
     protected internal override void OnMouseUp(MouseButton button, int x, int y)
     {
         base.OnMouseUp(button, x, y);
+        if (button != MouseButton.Left)
+            return;
         if (!_vScrollbar.IsDragging && !_hScrollbar.IsDragging)
             return;
         _vScrollbar.EndDrag();
@@ -507,34 +639,44 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
     // line unit is Tokens.Cell — a separate concern from the wheel's own LineScrollAmount (48),
     // which is untouched here (CL-23 scrollbar work / Phase 8 territory).
 
-    protected internal override bool OnKeyDown(int keyCode)
+    // A key a focused control in the content leaves unhandled bubbles here too; scrolling on it would answer a key
+    // the viewport was never given and could carry that control out of view while it keeps focus.
+    protected internal override bool OnKeyDown(int keyCode) =>
+        (HasFocusWithinContent() ? null : ScrollByKey(keyCode)) ?? base.OnKeyDown(keyCode);
+
+    /// <summary>
+    /// Scrolls for one of the viewport's keys: null when <paramref name="keyCode"/> is no scrolling key on an enabled
+    /// axis, otherwise whether the viewport moved. A control measured to its content, which leaves its paging to this
+    /// viewport (<see cref="TreeView.MeasureToContent"/>), hands the key over here directly.
+    /// </summary>
+    internal bool? ScrollByKey(int keyCode)
     {
         int line = Tokens.Cell;
 
         // Each branch returns whatever ScrollByKeyboard reports, not an unconditional true —
         // a scroll key that couldn't actually move anything (already at an extent, or nothing
         // to scroll) must bubble to an ancestor that might use it instead of being swallowed.
-        switch (keyCode)
+        return keyCode switch
         {
-            case VkDown when VerticalScrollEnabled:
-                return ScrollByKeyboard(_vScroller, horizontal: false, -line);
-            case VkUp when VerticalScrollEnabled:
-                return ScrollByKeyboard(_vScroller, horizontal: false, line);
-            case VkPageDown when VerticalScrollEnabled:
-                return ScrollByKeyboard(_vScroller, horizontal: false, -Math.Max(0, Height - line));
-            case VkPageUp when VerticalScrollEnabled:
-                return ScrollByKeyboard(_vScroller, horizontal: false, Math.Max(0, Height - line));
-            case VkHome when VerticalScrollEnabled:
-                return ScrollByKeyboard(_vScroller, horizontal: false, ExtentJump);
-            case VkEnd when VerticalScrollEnabled:
-                return ScrollByKeyboard(_vScroller, horizontal: false, -ExtentJump);
-            case VkRight when HorizontalScrollEnabled:
-                return ScrollByKeyboard(_hScroller, horizontal: true, -line);
-            case VkLeft when HorizontalScrollEnabled:
-                return ScrollByKeyboard(_hScroller, horizontal: true, line);
-        }
+            VkDown when VerticalScrollEnabled => ScrollByKeyboard(_vScroller, horizontal: false, -line),
+            VkUp when VerticalScrollEnabled => ScrollByKeyboard(_vScroller, horizontal: false, line),
+            VkPageDown when VerticalScrollEnabled => ScrollByKeyboard(_vScroller, horizontal: false, -Math.Max(0, Height - line)),
+            VkPageUp when VerticalScrollEnabled => ScrollByKeyboard(_vScroller, horizontal: false, Math.Max(0, Height - line)),
+            VkHome when VerticalScrollEnabled => ScrollByKeyboard(_vScroller, horizontal: false, ExtentJump),
+            VkEnd when VerticalScrollEnabled => ScrollByKeyboard(_vScroller, horizontal: false, -ExtentJump),
+            VkRight when HorizontalScrollEnabled => ScrollByKeyboard(_hScroller, horizontal: true, -line),
+            VkLeft when HorizontalScrollEnabled => ScrollByKeyboard(_hScroller, horizontal: true, line),
+            _ => null,
+        };
+    }
 
-        return base.OnKeyDown(keyCode);
+    private bool HasFocusWithinContent()
+    {
+        var focused = (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.FocusedControl;
+        for (var ancestor = focused?.Parent; ancestor is not null; ancestor = ancestor.Parent)
+            if (ReferenceEquals(ancestor, this))
+                return true;
+        return false;
     }
 
     private bool ScrollByKeyboard(SmoothScroller scroller, bool horizontal, int wheelPixels)
@@ -690,7 +832,9 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
         // Re-derive on every layout pass (not just construction) so growing/shrinking
         // content after the fact — e.g. a Sidebar section expanding — flips the tab stop
         // on or off instead of freezing whatever was true when the control was built.
-        Focusable = (VerticalScrollEnabled && _contentHeight > viewH) || (HorizontalScrollEnabled && _contentWidth > viewW);
+        Focusable =
+            TabStopWhenScrollable
+            && ((VerticalScrollEnabled && _contentHeight > viewH) || (HorizontalScrollEnabled && _contentWidth > viewW));
 
         ArrangeChildren(viewW, viewH);
 
@@ -934,6 +1078,8 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
         protected internal override void OnMouseUp(MouseButton button, int x, int y)
         {
             base.OnMouseUp(button, x, y);
+            if (button != MouseButton.Left)
+                return;
             if (!Painter.IsDragging)
                 return;
             Painter.EndDrag();
