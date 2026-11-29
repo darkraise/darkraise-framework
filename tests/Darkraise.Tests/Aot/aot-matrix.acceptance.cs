@@ -702,15 +702,6 @@ public sealed class AotMatrixAcceptanceTests
     private static Type[] AllTypes(Assembly assembly) => assembly.GetTypes();
 
     [Fact(
-        DisplayName = "A8: no check references System.IO.File, FileStream, Directory, FileInfo, DirectoryInfo or System.Net outside TrxReport, Program and CheckContext.CreateTempDirectory"
-    )]
-    public void a8_no_file_or_network_reference_in_the_app()
-    {
-        List<string> offences = FileAndNetworkReferences(exemptCheckContext: ["CreateTempDirectory"]);
-        Assert.True(offences.Count == 0, string.Join(Environment.NewLine, offences));
-    }
-
-    [Fact(
         DisplayName = "A8: with CheckContext's whole temp-directory lifecycle exempt (CreateTempDirectory and Dispose), nothing else offends"
     )]
     public void a8_nothing_but_the_temp_directory_lifecycle_offends()

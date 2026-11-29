@@ -12,6 +12,8 @@
 
 **Execution:** inline — `claude --model opus --effort high` — the highest task total is 7 (the engine kernel tasks, risk 2 on a shared code path), which the floor table puts on Opus at high effort
 
+**Amendment 2026-11-29:** merging `master` gave gate 9 to the data review; this plan's gate 9 is gate 10 in `docs/dforge/gates.md`.
+
 **Parallelism:** sequential — inline execution
 
 **Task check:** `python3 -m unittest discover -s tools/tests && systemd-run --scope -q -p MemoryMax=6G -p CPUQuota=800% -- bash -c 'set -o pipefail; dotnet build tests/Darkraise.Tests/Darkraise.Tests.csproj -c Release -m:2 && timeout 1500 dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll --no-ansi --filter "(FullyQualifiedName~Darkraise.Tests.Aot.|FullyQualifiedName~Darkraise.Tests.Imaging.)&Category!=Corpus&Category!=Timing"'; rc=$?; dotnet build-server shutdown; exit $rc` — rule 3: the tool tests and a namespace filter on the suite's own dll, on the dev host under the memory cap (decision 7)

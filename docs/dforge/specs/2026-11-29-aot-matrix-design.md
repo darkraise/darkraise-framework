@@ -11,6 +11,9 @@ and the branch is pushed for CI once, at the end of the epic (decision 7).
 
 ## Decisions
 
+> Amendment 2026-11-29: merging `master` gave gate 9 to the data review, so the gate this spec calls gate 9
+> is gate 10 in `docs/dforge/gates.md`.
+
 Every clarifying question and approach choice, with the owner's answer (2026-11-29).
 
 1. **Process.** "Full dforge flow (Recommended)".
@@ -254,6 +257,9 @@ Each check runs the kernel at `Scalar`, `V128` and `V256`, whatever the build ac
   every such width at heights 1, 2, 3 and one larger value.
 - **Bounds:** every source and destination sits inside a larger array with at least 64 guard bytes on each side,
   filled with a sentinel pattern; the check fails when a guard byte changed or a source changed.
+  Amended 2026-11-29: a kernel that takes a whole array and indexes it from 0 gets the guard after the body only
+  (`Guarded<T>.Trailing`), because it writes through bounds-checked spans, so a write before index 0 throws and
+  fails the check; a kernel that writes through unchecked references keeps both guards.
 - **Equality:** every output of `V128` and `V256` equals `Scalar` bit for bit, with one exception fixed now and
   defined per run by the scalar result: in a run whose inputs hold a NaN together with a second NaN bit pattern or an
   infinity, a lane whose `Scalar` output is a NaN need only be a NaN in the other widths. Which payload survives an
@@ -401,12 +407,12 @@ publishes (step timeout 15 minutes), runs (step timeout 10 minutes), uploads `te
 in some job of the run. `tools/tests/test_workflows.py` and the script's own tests cover the new input, the job, the
 steps' names and conditions, and the repeated option.
 
-### 3.8 Gate 9
+### 3.8 Gate 10 (NativeAOT matrix)
 
 `docs/dforge/gates.md` gains:
 
 ```
-## 9. NativeAOT matrix
+## 10. NativeAOT matrix
 Command: `tools/ci-dispatch.sh --expect-step "AOT tests (linux-x64)" --expect-step "AOT tests (win-x64)"
   --expect-step "AOT tests (win-x64, x86-64-v3)" --expect-step "AOT tests (linux-arm64)"
   --expect-step "AOT tests (osx-arm64)" aot=true`
@@ -475,7 +481,7 @@ A4. [test, neg, high] An unknown option, a missing value, an unknown width or a 
 A5. [test, high] A run whose checks all pass exits 0; a run with one failing or throwing check prints `FAIL`, the indented message and the result line, still runs the remaining checks, and exits 1; before every check, `start <module> <name>` is on standard error.
 A6. [test, high] Under the JIT in `Darkraise.Tests`, every registered check passes on the dev host and on the pool.
 A7. [test, high] The `IO`, `IO/Bits`, `IO/Compression`, `IO/Containers`, `Imaging/Codecs`, `Imaging/Pixels` and `Imaging` checks of §3.3 exist and pass: the PNG round trip for every pixel format its encoder accepts with `DecodeRegion`, the BMP decode of the two in-memory files, the GIF encode verified through `LzwDecoder`, and the `.dfp` document round trip.
-A8. [test, neg, high] No check reads a repository file, opens a socket or reads Git LFS content: an IL scan of the app's assembly finds no reference to `System.IO.File`, `FileStream`, `Directory`, `FileInfo`, `DirectoryInfo` or any `System.Net` type outside `TrxReport`, `Program` and `CheckContext.CreateTempDirectory`; and no check constructs an `EngineRuntime` without `ScratchDirectory` and `Recovery.RecoveryDirectory` set.
+A8. [test, neg, high] No check reads a repository file, opens a socket or reads Git LFS content: an IL scan of the app's assembly finds no reference to `System.IO.File`, `FileStream`, `Directory`, `FileInfo`, `DirectoryInfo` or any `System.Net` type outside `TrxReport`, `Program`, `CheckContext.CreateTempDirectory` and `CheckContext.Dispose`, which deletes those directories (amended 2026-11-29, as the plan's Assumptions record); and no check constructs an `EngineRuntime` without `ScratchDirectory` and `Recovery.RecoveryDirectory` set.
 A9. [test, high] For every kernel listed in §3.4, the app's SIMD check compares `V128` and `V256` with `Scalar` over at least 10,000 seeded inputs plus the edge inputs and the lengths of §3.4, with the equality rule of §3.4, and passes under the JIT on the dev host and native in the pool's AOT step.
 A10. [test, high] Each kernel method of the twelve engine files of §2 has a `Vector128` path reachable through an internal `SimdWidth` entry point, and its `SimdChecks` entry passes.
 A21. [test, neg, high] A SIMD check fails when the kernel writes one element past its destination, changes its source, or differs from `Scalar` in one lane: shown with fake kernels.
@@ -486,7 +492,7 @@ A13. [test, neg, high] The SIMD guard fails, naming the type or method, when a c
 A14. [test, high] On a push, the pool job publishes the app for linux-x64 and runs `AOT tests (linux-x64)` with `--expect v128`, and the summary table has an `aot` row; a failed publish makes the job red and skips only the run step.
 A15. [test, high] `ci.yml` has the boolean input `aot` and the job `aot` with the three legs, publishes, steps, results directories and suites of §3.7, under the `portable` job's condition; `bench` and `fuzz` refuse it, and with `references` the job does not run; the concurrency group includes it.
 A16. [test, high] `tools/ci-dispatch.sh` accepts repeated `--expect-step` and exits 1 when any named step did not conclude success in some job of the run.
-A17. [test, high] `docs/dforge/gates.md` declares gate 9 as §3.8 gives it, applying at a milestone close.
+A17. [test, high] `docs/dforge/gates.md` declares gate 10 (gate 9 until the 2026-11-29 master merge gave 9 to the data review) as §3.8 gives it, applying at a milestone close.
 A18. [demo, high] One `aot=true` dispatch on the branch is green on all five steps (`AOT tests (linux-x64)`, `(win-x64)`, `(win-x64, x86-64-v3)`, `(linux-arm64)`, `(osx-arm64)`), each platform line showing the widths its `--expect` named. Owed until the owner restores hosted billing (decision 2).
 A19. [test, high] `ColorRows`' scalar, 128-bit and 256-bit `Max` and `Min` follow §3.5's rule over the special values and agree bit for bit, the scalar stages call the scalar helper, and the test passes on the dev host, which lacks x86-64-v3, and on the pool (gates-declared register row 12 closed).
 A20. [demo, high] `src/Darkraise/Imaging/README.md`'s performance floor, `tests/Darkraise.AotTests/README.md` and CLAUDE.md say what §3.5 and §3.9 give.

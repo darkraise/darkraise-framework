@@ -42,7 +42,9 @@ Each check also writes `start <Module> <Name>` on standard error before it runs,
   A check reads no repository file, uses no network and touches the file system only through
   `CheckContext.CreateTempDirectory()`.
 - A SIMD kernel's check lives in `Modules/SimdChecks.<Family>.cs`, named `simd <Type>.<Method>`, and runs through the
-  harness in `Simd/` (`SimdHarness`, `Guarded<T>`) at every width. The vector helpers it reaches go into
+  harness in `Simd/` (`SimdHarness`, `Guarded<T>`) at every width. `Guarded<T>.Trailing` (a guard after the body only) is only for
+  a kernel that takes a whole array and writes through bounds-checked spans; any other kernel's buffers are guarded
+  on both sides. The vector helpers it reaches go into
   `SimdChecks.Helpers` under its name.
 - Guards in the core suite fail until a new module or kernel has its check: `ModuleGuardTests` (every documented
   module folder has a check, and every codec in core is in `CodecChecks.Codecs`) and `SimdGuardTests` (every method
