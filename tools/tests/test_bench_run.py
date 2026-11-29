@@ -406,6 +406,7 @@ class TableTypeTests(unittest.TestCase):
         ("boolean bar", set_row("bar", True), "bar"),
         ("zero bar", set_row("bar", 0), "bar"),
         ("infinite bar", set_row("bar", float("inf")), "bar"),
+        ("huge integer bar", set_row("bar", 10**400), "bar"),
         ("list native", set_row("native", ["png"]), "native"),
         ("non-string operation", set_row("operation", 1), "operation"),
         ("non-string compare", set_row("compare", None), "compare"),
