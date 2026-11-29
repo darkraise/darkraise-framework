@@ -36,6 +36,15 @@ public sealed class CheckRegistryTests
         ("Imaging/Pixels", "simd SimdOps.MultiplyAddAdjacent"),
         ("Imaging/Pixels", "simd SimdOps.Shuffle"),
         ("Imaging/Kernels", "simd InvertKernel.ProcessRow"),
+        ("Imaging/Develop/Pipeline", "simd ColorRows.Clamp"),
+        ("Imaging/Develop/Pipeline", "simd ColorRows.Gather"),
+        ("Imaging/Develop/Pipeline", "simd ColorRows.SampleUnitLut"),
+        ("Imaging/Develop/Pipeline", "simd ColorRows.PerLane"),
+        ("Imaging/Develop/Pipeline", "simd ColorRows.Decode"),
+        ("Imaging/Develop/Pipeline", "simd ColorRows.Encode"),
+        ("Imaging/Develop/Pipeline", "simd ColorRows.Max"),
+        ("Imaging/Develop/Pipeline", "simd ColorRows.Min"),
+        ("Imaging/Color", "simd Matrix3.Apply"),
     ];
 
     public static TheoryData<string, string> Checks()
