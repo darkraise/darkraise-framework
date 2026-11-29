@@ -487,6 +487,7 @@ class ReportTests(FixtureTest):
                 self.assertEqual(0, code, stderr)
                 self.assertIsNone(self.fixture.report()["ledger"])
                 self.assertIn("no coverage feedback", stderr)
+                self.assertNotIn("no new coverage", stderr)
 
     def test_an_unexpected_failure_is_a_harness_error(self):
         with open(os.path.join(self.fixture.dir, "list.json"), "w", encoding="utf-8") as handle:
