@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Darkraise.Benchmarks;
+using Darkraise.Benchmarks.Data;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Pixels;
@@ -99,6 +100,103 @@ public sealed class BenchRowsTests
 
         Assert.Equal("input 0: only 8-bit samples are supported", decode.Message);
         Assert.Equal("input 0: only 8-bit samples are supported", encode.Message);
+    }
+
+    [Fact]
+    public void Dataset_rows_are_deterministic()
+    {
+        for (int i = 0; i < BenchDataset.RowCount; i++)
+        {
+            BenchCustomer a = BenchDataset.Row(i);
+            BenchCustomer b = BenchDataset.Row(i);
+            Assert.Equal(i + 1, a.Id);
+            Assert.Equal(a.Id, b.Id);
+            Assert.Equal(a.Name, b.Name);
+            Assert.Equal(a.Email, b.Email);
+            Assert.Equal(a.Country, b.Country);
+            Assert.Equal(a.IsActive, b.IsActive);
+            Assert.Equal(a.Visits, b.Visits);
+            Assert.Equal(a.Balance, b.Balance);
+            Assert.Equal(a.Score, b.Score);
+            Assert.Equal(a.Created, b.Created);
+            Assert.Equal(a.ExternalId, b.ExternalId);
+            Assert.Equal(a.Notes, b.Notes);
+        }
+    }
+
+    [Fact]
+    public void Dataset_values_meet_the_generator_rules()
+    {
+        Assert.Equal(BenchDataset.CountryCount, BenchDataset.Countries.Count);
+        Assert.All(BenchDataset.Countries, country => Assert.Equal(2, country.Length));
+        int active = 0;
+        for (int i = 0; i < BenchDataset.RowCount; i++)
+        {
+            BenchCustomer row = BenchDataset.Row(i);
+            AssertText(row.Name, 64);
+            AssertText(row.Email, 128);
+            Assert.Contains(row.Country, BenchDataset.Countries);
+            Assert.True(double.IsFinite(row.Score));
+            Assert.False(double.IsNegative(row.Score) && row.Score == 0, "negative zero");
+            Assert.Equal(DateTimeKind.Utc, row.Created.Kind);
+            Assert.Equal(0, row.Created.Ticks % TimeSpan.TicksPerMillisecond);
+            Assert.True(row.Balance.Scale <= 2, $"scale {row.Balance.Scale}");
+            Assert.True(Math.Abs(row.Balance) < 10_000_000_000_000_000m);
+            if ((i + 1) % 3 == 0)
+                Assert.Null(row.Notes);
+            else
+                AssertText(row.Notes!, 256);
+            if (row.IsActive)
+                active++;
+        }
+
+        Assert.Equal(7_500, active);
+    }
+
+    [Fact]
+    public void Every_fixed_page_is_full()
+    {
+        var activeByCountry = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (int i = 0; i < BenchDataset.RowCount; i++)
+        {
+            BenchCustomer row = BenchDataset.Row(i);
+            if (row.IsActive)
+                activeByCountry[row.Country] = activeByCountry.GetValueOrDefault(row.Country) + 1;
+        }
+
+        for (int i = 0; i < 100; i++)
+        {
+            (string country, int page) = BenchDataset.Page(i);
+            Assert.Contains(country, BenchDataset.Countries);
+            Assert.True(page >= 0, $"page {page}");
+            Assert.True(
+                activeByCountry.GetValueOrDefault(country) >= (page + 1) * 50,
+                $"Page({i}) = ({country}, {page}) is not full"
+            );
+        }
+    }
+
+    [Fact]
+    public void Keys_and_starts_are_in_range()
+    {
+        for (int i = 0; i < 1000; i++)
+            Assert.InRange(BenchDataset.Key(i), 1, 10_000);
+        for (int i = 0; i < 20; i++)
+            Assert.InRange(BenchDataset.Start(i), 1, 9_001);
+        for (int b = 0; b < 10; b++)
+        {
+            for (int k = 0; k < 100; k++)
+                Assert.Equal(b * 100 + k + 1, BenchDataset.InsertRow(b, k).Id);
+        }
+    }
+
+    private static void AssertText(string value, int maxLength)
+    {
+        Assert.NotNull(value);
+        Assert.InRange(value.Length, 1, maxLength);
+        Assert.Equal(value.Trim(), value);
+        foreach (char c in value)
+            Assert.False(char.IsSurrogate(c), $"surrogate in {value}");
     }
 
     private static List<byte[]> Inputs(CodecRegistry registry) =>
