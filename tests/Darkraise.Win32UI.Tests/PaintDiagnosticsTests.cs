@@ -96,6 +96,29 @@ public class PaintDiagnosticsSwitchTests
             .DefaultIfEmpty(-1)
             .Max();
 
+    private sealed class NestedRenderPanel : Panel
+    {
+        protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea) =>
+            VisualTreeRenderer.Render(new Panel { Width = 10, Height = 10 }, ctx, 10, 10);
+    }
+
+    [Fact]
+    public void a_nested_render_keeps_the_outer_frames_culled_count()
+    {
+        var window = WindowTreeFixture.Create();
+        var outside = new Panel { BackgroundColor = new Color(10, 20, 30) };
+        var nested = new NestedRenderPanel();
+        window.Add(outside);
+        window.Add(nested);
+        (outside.X, outside.Y, outside.Width, outside.Height) = (500, 500, 40, 40);
+        (nested.X, nested.Y, nested.Width, nested.Height) = (10, 10, 40, 40);
+        window.TakePendingInvalidation();
+
+        window.RenderRegionForTest(new RecordingDrawingContext(), 800, 600, new Rectangle(0, 0, 100, 100));
+
+        Assert.Equal(1, VisualTreeRenderer.CulledNodeCountForTest);
+    }
+
     [Fact]
     public void the_counters_report_partial_and_whole_paints()
     {

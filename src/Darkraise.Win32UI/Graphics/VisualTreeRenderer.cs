@@ -20,7 +20,7 @@ internal static class VisualTreeRenderer
     [ThreadStatic]
     private static int _pendingOverlayDecorations;
 
-    /// <summary>Nodes whose own paint the last <see cref="Render"/> on this thread skipped.</summary>
+    /// <summary>Nodes whose own paint the last outermost <see cref="Render"/> on this thread skipped.</summary>
     [ThreadStatic]
     internal static int CulledNodeCountForTest;
 
@@ -64,10 +64,29 @@ internal static class VisualTreeRenderer
     /// </summary>
     public static void Render(Control root, IDrawingContext ctx, int clientWidth, int clientHeight, Rectangle? cullRect = null)
     {
-        CulledNodeCountForTest = 0;
+        // Controls such as Toggle and Swap render subtrees from inside an outer render, which must
+        // not wipe the outer frame's count.
+        if (s_renderDepth == 0)
+            CulledNodeCountForTest = 0;
         if (!root.Visible)
             return;
 
+        s_renderDepth++;
+        try
+        {
+            RenderRoot(root, ctx, clientWidth, clientHeight, cullRect);
+        }
+        finally
+        {
+            s_renderDepth--;
+        }
+    }
+
+    [ThreadStatic]
+    private static int s_renderDepth;
+
+    private static void RenderRoot(Control root, IDrawingContext ctx, int clientWidth, int clientHeight, Rectangle? cullRect)
+    {
         Cull? cull = null;
         if (PartialRepaint.CullingEnabled)
         {
