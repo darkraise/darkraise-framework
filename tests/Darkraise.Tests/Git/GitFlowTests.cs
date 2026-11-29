@@ -363,5 +363,126 @@ public sealed class GitFlowTests : IDisposable
         Assert.Equal("develop", await GitAsync(repository, "branch", "--show-current"));
     }
 
+    [Fact]
+    public async Task A_release_finish_is_refused_while_a_worktree_is_stopped_mid_rebase_on_develop()
+    {
+        var (repository, layout) = await InitAsync();
+        var started = await GitFlow.StartAsync(_environment.Runner, layout, FlowBranchKind.Release, "1.1");
+        Assert.True(started.Success, started.Run.StandardError);
+        await _environment.CommitFileAsync(repository, "app.txt", "1.1\n", "bump");
+        var linked = Path.Combine(_environment.Root, "linked");
+        await GitAsync(repository, "worktree", "add", "-q", linked, "develop");
+        await _environment.CommitFileAsync(linked, "side.txt", "one\n", "side one");
+        await GitAsync(linked, "switch", "-c", "other", "HEAD~1");
+        await _environment.CommitFileAsync(linked, "side.txt", "two\n", "side two");
+        await GitAsync(linked, "switch", "develop");
+        var rebase = await _environment.Runner.RunAsync(new GitInvocation(linked, ["rebase", "other"]) { IsRead = false });
+        Assert.False(rebase.Success);
+        var mainBefore = await GitAsync(repository, "rev-parse", "main");
+
+        var finished = await GitFlow.FinishAsync(
+            _environment.Runner,
+            layout,
+            FlowBranchKind.Release,
+            "1.1",
+            false,
+            "Release 1.1"
+        );
+
+        Assert.False(finished.Success);
+        Assert.StartsWith("The worktree at '", finished.Run.StandardError);
+        Assert.EndsWith(
+            "' is in the middle of a rebase of the branch 'develop'; finish or abort that rebase first.",
+            finished.Run.StandardError
+        );
+        Assert.Equal(mainBefore, await GitAsync(repository, "rev-parse", "main"));
+        Assert.Equal("", await GitAsync(repository, "tag", "-l", "v1.1"));
+    }
+
+    [Fact]
+    public async Task A_release_finish_is_refused_while_a_worktree_is_bisecting_from_develop()
+    {
+        var (repository, layout) = await InitAsync();
+        var started = await GitFlow.StartAsync(_environment.Runner, layout, FlowBranchKind.Release, "1.1");
+        Assert.True(started.Success, started.Run.StandardError);
+        await _environment.CommitFileAsync(repository, "app.txt", "1.1\n", "bump");
+        var linked = Path.Combine(_environment.Root, "linked");
+        await GitAsync(repository, "worktree", "add", "-q", linked, "develop");
+        await _environment.CommitFileAsync(linked, "side.txt", "one\n", "side one");
+        await _environment.CommitFileAsync(linked, "side.txt", "two\n", "side two");
+        await GitAsync(linked, "bisect", "start", "HEAD", "HEAD~2");
+        var mainBefore = await GitAsync(repository, "rev-parse", "main");
+
+        var finished = await GitFlow.FinishAsync(
+            _environment.Runner,
+            layout,
+            FlowBranchKind.Release,
+            "1.1",
+            false,
+            "Release 1.1"
+        );
+
+        Assert.False(finished.Success);
+        Assert.StartsWith("The worktree at '", finished.Run.StandardError);
+        Assert.EndsWith(
+            "' is in the middle of a bisect started from the branch 'develop'; finish or abort that bisect first.",
+            finished.Run.StandardError
+        );
+        Assert.Equal(mainBefore, await GitAsync(repository, "rev-parse", "main"));
+    }
+
+    [Fact]
+    public async Task Finishing_again_while_the_merge_is_unresolved_is_refused_and_leaves_the_merge_in_place()
+    {
+        var (repository, layout) = await InitAsync();
+        Assert.True((await GitFlow.StartAsync(_environment.Runner, layout, FlowBranchKind.Release, "2.0")).Success);
+        await _environment.CommitFileAsync(repository, "notes.txt", "release notes\n", "release notes");
+        await GitAsync(repository, "switch", "-q", "develop");
+        await _environment.CommitFileAsync(repository, "notes.txt", "develop notes\n", "develop notes");
+        await GitAsync(repository, "switch", "-q", "release/2.0");
+        var stopped = await GitFlow.FinishAsync(_environment.Runner, layout, FlowBranchKind.Release, "2.0", false, "Release 2.0");
+        Assert.Equal(GitErrorKind.Conflict, stopped.Error);
+        var developBefore = await GitAsync(repository, "rev-parse", "develop");
+        var conflicted = await File.ReadAllTextAsync(Path.Combine(repository, "notes.txt"));
+
+        var again = await GitFlow.FinishAsync(_environment.Runner, layout, FlowBranchKind.Release, "2.0", false, "Release 2.0");
+
+        Assert.False(again.Success);
+        Assert.Equal(GitErrorKind.Unknown, again.Error);
+        Assert.Equal("Commit or stash your changes before finishing 'release/2.0'.", again.Run.StandardError);
+        Assert.True(File.Exists(Path.Combine(layout.GitDir, "MERGE_HEAD")));
+        Assert.Equal(developBefore, await GitAsync(repository, "rev-parse", "develop"));
+        Assert.Equal(conflicted, await File.ReadAllTextAsync(Path.Combine(repository, "notes.txt")));
+    }
+
+    [Fact]
+    public async Task A_hotfix_finish_that_keeps_its_branch_is_still_stopped_by_develop_checked_out_elsewhere()
+    {
+        var (repository, layout) = await InitAsync();
+        Assert.True((await GitFlow.StartAsync(_environment.Runner, layout, FlowBranchKind.Hotfix, "1.0.1")).Success);
+        await _environment.CommitFileAsync(repository, "app.txt", "1.0.1\n", "fix");
+        await GitAsync(
+            repository,
+            "worktree",
+            "add",
+            "-q",
+            Path.Combine(Path.GetDirectoryName(layout.WorkTree)!, "develop wt"),
+            "develop"
+        );
+        var main = await GitAsync(repository, "rev-parse", "main");
+        var develop = await GitAsync(repository, "rev-parse", "develop");
+
+        var refused = await GitFlow.FinishAsync(_environment.Runner, layout, FlowBranchKind.Hotfix, "1.0.1", true, null);
+
+        Assert.False(refused.Success);
+        Assert.StartsWith("The branch 'develop' is checked out in the worktree at '", refused.Run.StandardError);
+        Assert.Empty(refused.Run.Arguments);
+        Assert.Equal(main, await GitAsync(repository, "rev-parse", "main"));
+        Assert.Equal(develop, await GitAsync(repository, "rev-parse", "develop"));
+        Assert.Equal("", await GitAsync(repository, "tag", "--list"));
+        Assert.Equal("hotfix/1.0.1", await GitAsync(repository, "branch", "--show-current"));
+        Assert.True(await BranchExistsAsync(repository, "hotfix/1.0.1"));
+    }
+
     public void Dispose() => _environment.Dispose();
 }

@@ -190,7 +190,8 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect, IOverlayH
                 // Traps Tab/Shift+Tab inside this subtree, captures the pre-open focus to
                 // restore on close, and moves focus onto the sheet (or its first focusable
                 // child) so Escape-to-dismiss routes to OnKeyDown.
-                OwnerWindow?.InputRouter?.PushFocusScope(this);
+                _scopeRouter = OwnerWindow?.InputRouter;
+                _scopeRouter?.PushFocusScope(this);
                 _animTarget = 1f;
                 if (OwnerWindow?.FrameScheduler is not null)
                     StartAnim();
@@ -210,7 +211,7 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect, IOverlayH
                 {
                     SettleAnim(0f);
                     Visible = false;
-                    OwnerWindow?.InputRouter?.PopFocusScope(this);
+                    PopScope();
                 }
             }
             Invalidate();
@@ -266,7 +267,7 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect, IOverlayH
             if (_animTarget <= 0f)
             {
                 Visible = false;
-                OwnerWindow?.InputRouter?.PopFocusScope(this);
+                PopScope();
             }
         }
     }
@@ -371,10 +372,21 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect, IOverlayH
         _linearProgress = false;
     }
 
+    // Held, not re-resolved on close: ContainerControl.DisposeTree nulls OwnerWindow before
+    // OnDisposing, and a scope left behind keeps Window.HasModalOverlay true for good.
+    private Core.InputRouter? _scopeRouter;
+
+    private void PopScope()
+    {
+        _scopeRouter?.PopFocusScope(this);
+        _scopeRouter = null;
+    }
+
     protected override void OnDisposing()
     {
         EndDrag();
         StopAnim();
+        PopScope();
         base.OnDisposing();
     }
 

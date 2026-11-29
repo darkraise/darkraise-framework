@@ -101,6 +101,9 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
     /// so its DPI scales the logically measured menu size to physical window pixels.
     /// </summary>
     internal IntPtr OwnerHandle { get; init; }
+
+    /// <summary>Whether the chain fades out as it closes (root popup only); see <see cref="ContextMenu.FadesOut"/>.</summary>
+    internal bool FadesOut { get; init; } = true;
     private float _dpiScale = 1f;
     private bool _dismissing; // re-entrancy guard on the root, set while tearing the chain down
     private D2DRenderTargetManager? _d2dManager;
@@ -387,11 +390,21 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
 
         if (Handle != IntPtr.Zero && !_leaving)
         {
+            if (!Root.FadesOut)
+                HideAtOnce();
             _leaving = true;
             StartAnim();
             return;
         }
         Teardown();
+    }
+
+    // The leave still runs to its teardown, unseen. Transitions go off first, since the system animates a hide too.
+    private void HideAtOnce()
+    {
+        int disabled = 1;
+        NativeMethods.DwmSetWindowAttribute(Handle, NativeConstants.DWMWA_TRANSITIONS_FORCEDISABLED, ref disabled, sizeof(int));
+        NativeMethods.ShowWindow(Handle, NativeConstants.SW_HIDE);
     }
 
     private void Teardown()

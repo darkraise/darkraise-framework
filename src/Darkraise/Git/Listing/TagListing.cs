@@ -123,8 +123,8 @@ public static partial class GitListing
         for (var start = 0; start + 4 <= fields.Length; start += 4)
         {
             var selector = fields[start];
-            var open = selector.IndexOf('{', StringComparison.Ordinal);
-            var close = selector.IndexOf('}', StringComparison.Ordinal);
+            var open = selector.IndexOf('{');
+            var close = selector.IndexOf('}');
             if (
                 open < 0
                 || close < open

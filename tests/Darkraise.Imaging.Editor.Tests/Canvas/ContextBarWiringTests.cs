@@ -48,7 +48,7 @@ public sealed class ContextBarWiringTests
         return ContextBarPlacement.Place(selection, size.Width, size.Height, 800, 600, ThemeManager.Current.SpacingSm);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheBarLivesInTheOverlay_HiddenUntilThereIsASelection()
     {
         await using var h = new EditorTestHost();
@@ -58,7 +58,7 @@ public sealed class ContextBarWiringTests
         Assert.False(workspace.ContextBarForTest.Root.Visible);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ASelectionShowsTheBarCentredUnderIt()
     {
         await using var h = new EditorTestHost();
@@ -70,7 +70,7 @@ public sealed class ContextBarWiringTests
         Assert.Equal(Expected(workspace, new RectD(100, 100, 200, 100)), PositionOf(workspace));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheBarFollowsTheView()
     {
         await using var h = new EditorTestHost();
@@ -82,7 +82,7 @@ public sealed class ContextBarWiringTests
         Assert.Equal(Expected(workspace, new RectD(100, 100, 400, 200)), PositionOf(workspace));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheBarHidesDuringADrag_AndComesBackAfter()
     {
         await using var h = new EditorTestHost();
@@ -96,7 +96,7 @@ public sealed class ContextBarWiringTests
         Assert.True(workspace.ContextBarForTest.Root.Visible);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task DeselectingHidesTheBar()
     {
         await using var h = new EditorTestHost();
@@ -110,7 +110,7 @@ public sealed class ContextBarWiringTests
         Assert.False(workspace.ContextBarForTest.Root.Visible);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task CanvasOnlyModeHidesTheBar()
     {
         await using var h = new EditorTestHost();
@@ -124,7 +124,7 @@ public sealed class ContextBarWiringTests
         Assert.False(workspace.ContextBarForTest.Root.Visible);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task QuickMaskHidesTheBar()
     {
         await using var h = new EditorTestHost();
@@ -138,7 +138,7 @@ public sealed class ContextBarWiringTests
         Assert.False(workspace.ContextBarForTest.Root.Visible);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TurningQuickMaskOn_HidesTheBar_WithoutAManualRefresh()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -158,7 +158,7 @@ public sealed class ContextBarWiringTests
         Assert.False(workspace.ContextBarForTest.Root.Visible);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task NoDocumentHidesTheBar()
     {
         await using var h = new EditorTestHost();
@@ -171,7 +171,7 @@ public sealed class ContextBarWiringTests
         Assert.False(workspace.ContextBarForTest.Root.Visible);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AHiddenCanvasHidesTheBar_EvenWithADocumentAndASelection()
     {
         await using var h = new EditorTestHost();
@@ -185,7 +185,7 @@ public sealed class ContextBarWiringTests
         Assert.False(workspace.ContextBarForTest.Root.Visible);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task EnteringDevelopHidesTheBar_BeforeTheEngineOpens_AndLeavingShowsItAgain()
     {
         await using var h = new EditorTestHost();
@@ -214,7 +214,7 @@ public sealed class ContextBarWiringTests
         Assert.True(workspace.ContextBarForTest.Root.Visible);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TurningTheSettingOffHidesTheBar()
     {
         await using var h = new EditorTestHost();
@@ -226,7 +226,7 @@ public sealed class ContextBarWiringTests
         Assert.False(workspace.ContextBarForTest.Root.Visible);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheBarsActionsFollowTheSessionsFeatures()
     {
         await using var h = new EditorTestHost(features: EditorFeatures.Marquee);
@@ -235,7 +235,7 @@ public sealed class ContextBarWiringTests
         Assert.Equal([CommandId.InvertSelection, CommandId.Deselect], workspace.ContextBarForTest.Built);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ASelectionChangeAlone_RefreshesTheGreyingOfFillContentAwareFillAndMask()
     {
         await using var h = new EditorTestHost();
@@ -280,7 +280,7 @@ public sealed class ContextBarWiringTests
         Assert.True(workspace.Commands.CanExecute(CommandId.AddLayerMaskFromSelection));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task DisposingTheWorkspace_TakesTheBarOutOfTheOverlay()
     {
         await using var h = new EditorTestHost();
@@ -292,7 +292,7 @@ public sealed class ContextBarWiringTests
         Assert.DoesNotContain(root, workspace.CanvasHost.Overlay.Children);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ADisposedWorkspace_NoLongerMovesTheBar()
     {
         await using var h = new EditorTestHost();

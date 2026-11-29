@@ -455,6 +455,9 @@ public partial class Window : ContainerControl
     /// <summary>True while the focused control records keys (a listening HotkeyInput).</summary>
     internal bool FocusedControlYieldsKeys => _inputRouter?.FocusedControl?.YieldsPreviewChords == true;
 
+    /// <summary>True while a modal overlay (a dialog, drawer or sheet) holds this window's focus scope.</summary>
+    public bool HasModalOverlay => _inputRouter?.HasModalOverlay == true;
+
     /// <summary>
     /// The WM_KEYDOWN preview step: app zoom and the preview hooks, skipped while the focused control
     /// yields. True means the key was claimed and must be swallowed.
@@ -468,6 +471,8 @@ public partial class Window : ContainerControl
         if (!AppZoom.Enabled && AppPreviewKeyDown is null && PreviewKeyDown is null)
             return false;
         var chord = new KeyChord(vk, InputState.IsKeyDown(0x11), InputState.IsKeyDown(0x10), InputState.IsKeyDown(0x12));
+        // A shortcut that moves focus reads LastInputWasKeyboard for its ring, and the router has not seen this key yet.
+        _inputRouter?.MarkKeyboardInput();
         return DispatchPreviewChord(chord);
     }
 
@@ -771,6 +776,11 @@ public partial class Window : ContainerControl
                     DpiUtil.ToPhysical(Height, sizeScale),
                     NativeConstants.SWP_NOMOVE | NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE
                 );
+
+            // The system cascades a window it places without regard to the growth above, which can then run past the
+            // work area's edges; a position the caller chose is the caller's to keep.
+            if (X == 0 && Y == 0)
+                KeepInsideWorkArea();
         }
 
         FrameScheduler = new FrameScheduler(this);
@@ -836,6 +846,38 @@ public partial class Window : ContainerControl
         RegisterLive();
     }
 
+    /// <summary>
+    /// <paramref name="window"/> shrunk to fit <paramref name="workArea"/>, then moved the least distance that puts
+    /// it inside, both in physical screen pixels. An empty work area (a failed lookup) changes nothing.
+    /// </summary>
+    internal static RECT FitInsideWorkArea(RECT window, RECT workArea)
+    {
+        if (workArea.Width <= 0 || workArea.Height <= 0)
+            return window;
+        int width = Math.Min(window.Width, workArea.Width);
+        int height = Math.Min(window.Height, workArea.Height);
+        int left = Math.Clamp(window.Left, workArea.Left, workArea.Right - width);
+        int top = Math.Clamp(window.Top, workArea.Top, workArea.Bottom - height);
+        return new RECT(left, top, left + width, top + height);
+    }
+
+    private void KeepInsideWorkArea()
+    {
+        if (!NativeMethods.GetWindowRect(Handle, out var current))
+            return;
+        var fitted = FitInsideWorkArea(current, ScreenArea.GetWorkArea(Handle));
+        if (!fitted.Equals(current))
+            NativeMethods.SetWindowPos(
+                Handle,
+                IntPtr.Zero,
+                fitted.Left,
+                fitted.Top,
+                fitted.Width,
+                fitted.Height,
+                NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE
+            );
+    }
+
     /// <summary>Repaints so a frozen reduced-motion indicator gets a paint pass to re-arm on.</summary>
     private void OnMotionSettingsChanged() => InvalidateVisual();
 
@@ -859,6 +901,9 @@ public partial class Window : ContainerControl
     {
         ThemeManager.TokensChanged -= ApplyWindowTheme;
         MotionSettings.Changed -= OnMotionSettingsChanged;
+        // Taken by CreateHandle and dropped by DestroyHandle, which a window destroyed by its owner's
+        // cascade (WM_DESTROY without WM_CLOSE) never reaches.
+        ThemeManager.TokensChanged -= OnThemeChanged;
     }
 
     /// <summary>
@@ -944,11 +989,15 @@ public partial class Window : ContainerControl
         ApplyWindowTheme();
         base.OnThemeChanged();
         _d2dContext?.ClearBrushCache();
-        PropagateThemeChange(this);
-        // Token-derived corner radii (Radius axis) and any re-measured content
-        // only settle after a fresh measure/arrange pass — running FillChildren
-        // on every theme change keeps the tree consistent with the new tokens.
-        FillChildren();
+        BatchHostLayouts(() =>
+        {
+            PropagateThemeChange(this);
+            // Token-derived corner radii (Radius axis) and any re-measured content
+            // only settle after a fresh measure/arrange pass — laying the window out
+            // on every theme change keeps the tree consistent with the new tokens.
+            // Queued, so it also absorbs every child's own host-layout request.
+            LayoutHost(this);
+        });
         InvalidateVisual();
     }
 

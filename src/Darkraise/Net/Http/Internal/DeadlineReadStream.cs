@@ -7,10 +7,15 @@ namespace Darkraise.Net.Http.Internal;
 /// Owns a response body's deadline source. A finite read timeout also bounds each individual read,
 /// so a stalled body fails while a slow but progressing one does not.
 /// </summary>
-internal sealed class DeadlineReadStream(Stream inner, CancellationTokenSource deadline, TimeSpan readTimeout) : Stream
+internal sealed class DeadlineReadStream(
+    Stream inner,
+    CancellationTokenSource deadline,
+    TimeSpan readTimeout,
+    TimeProvider timeProvider
+) : Stream
 {
     public DeadlineReadStream(Stream inner, CancellationTokenSource deadline)
-        : this(inner, deadline, Timeout.InfiniteTimeSpan) { }
+        : this(inner, deadline, Timeout.InfiniteTimeSpan, TimeProvider.System) { }
 
     private readonly CancellationToken _deadlineToken = deadline.Token;
     private bool _disposed;
@@ -58,7 +63,7 @@ internal sealed class DeadlineReadStream(Stream inner, CancellationTokenSource d
         var boundedRead = readTimeout != Timeout.InfiniteTimeSpan;
         using var linked =
             cancellationToken.CanBeCanceled || boundedRead
-                ? CancellationTokenSource.CreateLinkedTokenSource(_deadlineToken, cancellationToken)
+                ? LinkedDeadlineSource.Create(timeProvider, _deadlineToken, cancellationToken)
                 : null;
         if (boundedRead)
             linked!.CancelAfter(readTimeout);

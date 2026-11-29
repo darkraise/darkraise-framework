@@ -17,7 +17,8 @@ public class BuildTextureScaleCorpusTests(ITestOutputHelper output)
             NoPages,
             Unreadable;
         public float Lowest = 1f;
-        public readonly StringBuilder Failures = new();
+        public readonly StringBuilder Refusals = new();
+        public int RefusalCount;
     }
 
     private static void Visit(string where, ZipArchive zip, Tally t)
@@ -55,7 +56,8 @@ public class BuildTextureScaleCorpusTests(ITestOutputHelper output)
         var result = BuildTextureScale.Measure(build, sizes);
         if (result.Reason is not null)
         {
-            t.Failures.AppendLine(CultureInfo.InvariantCulture, $"{where}: {result.Reason}");
+            t.RefusalCount++;
+            t.Refusals.AppendLine(CultureInfo.InvariantCulture, $"{where}: {result.Reason}");
             return;
         }
         t.Measured++;
@@ -68,15 +70,18 @@ public class BuildTextureScaleCorpusTests(ITestOutputHelper output)
         }
     }
 
-    private void Verdict(string name, Tally t, int scaleOneFloor, int scaledFloor)
+    private void Verdict(string name, Tally t, int scaleOneFloor, int scaledFloor, bool refusalsAllowed)
     {
         string head = string.Create(
             CultureInfo.InvariantCulture,
-            $"{name}: measured {t.Measured}, scale 1 {t.ScaleOne} (floor {scaleOneFloor}), scaled {t.Scaled} (floor {scaledFloor}), lowest {t.Lowest:0.000}, no pages {t.NoPages}, unreadable {t.Unreadable}"
+            $"{name}: measured {t.Measured}, scale 1 {t.ScaleOne} (floor {scaleOneFloor}), scaled {t.Scaled} (floor {scaledFloor}), lowest {t.Lowest:0.000}, refused {t.RefusalCount}, no pages {t.NoPages}, unreadable {t.Unreadable}"
         );
-        DstCorpus.WriteReport("build-scale-" + name, head + Environment.NewLine + t.Failures);
+        DstCorpus.WriteReport("build-scale-" + name, head + Environment.NewLine + t.Refusals);
         output.WriteLine(head);
-        Assert.True(t.Failures.Length == 0, head + Environment.NewLine + t.Failures);
+        output.WriteLine(t.Refusals.ToString());
+        // Mod tools can pack frames at genuinely different scales (3467205041's dusk_fxs.zip spans 0.03 to 13 page
+        // pixels per unit), which the editor refuses by design; the floors still catch a wave of false refusals.
+        Assert.True(refusalsAllowed || t.RefusalCount == 0, head + Environment.NewLine + t.Refusals);
         Assert.True(t.ScaleOne >= scaleOneFloor && t.Scaled >= scaledFloor, head);
     }
 
@@ -89,7 +94,7 @@ public class BuildTextureScaleCorpusTests(ITestOutputHelper output)
         foreach (var (path, zip, _) in DstCorpus.Zips(Path.Combine(install, "data", "anim")))
             if (zip is not null)
                 Visit(path, zip, t);
-        Verdict("vanilla", t, 2223, 832);
+        Verdict("vanilla", t, 2223, 832, refusalsAllowed: false);
         snap.AssertUnchanged();
     }
 
@@ -104,7 +109,7 @@ public class BuildTextureScaleCorpusTests(ITestOutputHelper output)
         foreach (var (path, zip, _) in DstCorpus.Zips(mods, workshop))
             if (zip is not null)
                 Visit(path, zip, t);
-        Verdict("mods", t, 973, 40);
+        Verdict("mods", t, 973, 40, refusalsAllowed: true);
         snap.AssertUnchanged();
     }
 

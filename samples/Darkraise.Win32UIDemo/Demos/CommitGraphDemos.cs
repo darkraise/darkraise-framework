@@ -44,6 +44,18 @@ internal static class CommitGraphDemos
         graph.InvalidateDecorations();
         """;
 
+    private const string FlatCode = """
+        var graph = new CommitGraph
+        {
+            ChipFill = ChipFill.Solid,        // opaque chips blended from the lane colour
+            MeasureColumns = true,            // author, SHA and date columns fit their text
+            Rows = rows,                      // rows with HasBody show a return arrow after a whole subject
+            Badge = row => signed.Contains(row.Sha)
+                ? new CommitGraphBadge("Verified", tokens.Success.Base, "Good signature", IconKind.ShieldCheck)
+                : null,
+        };
+        """;
+
     private sealed record SampleCommit(string Sha, string Subject, string Author, string[] Parents, RefBadge[] Badges);
 
     public static IEnumerable<Entry> Entries()
@@ -58,12 +70,13 @@ internal static class CommitGraphDemos
                         + "Click to select, double-click or Enter to activate, right-click or the Menu key for a context menu.",
                     BuildDefault(),
                     BuildPalette(),
-                    BuildDecorations()
+                    BuildDecorations(),
+                    BuildFlat()
                 )
         );
     }
 
-    // Two feature branches and a hotfix merged back into main, then twenty linear commits so the list scrolls.
+    // A feature branch and a hotfix merged back into main, then twenty linear commits so the list scrolls.
     private static SampleCommit[] Commits()
     {
         var commits = new List<SampleCommit>
@@ -129,7 +142,7 @@ internal static class CommitGraphDemos
             .Select(
                 (commit, i) =>
                 {
-                    var sha = string.Concat(Enumerable.Repeat(commit.Sha.PadLeft(4, '0'), 10));
+                    var sha = string.Concat(Enumerable.Repeat(unchecked((uint)(i + 1) * 0x9E3779B1u).ToString("x8"), 5));
                     return new CommitGraphRow(
                         sha,
                         sha[..8],
@@ -180,6 +193,27 @@ internal static class CommitGraphDemos
             },
         };
         return Section("Custom lane palette (LaneColor)", PaletteCode, graph);
+    }
+
+    private static Control BuildFlat()
+    {
+        var graph = new CommitGraph
+        {
+            Height = 220,
+            ChipFill = ChipFill.Solid,
+            MeasureColumns = true,
+            Rows = Rows().Select((row, i) => row with { HasBody = i % 2 == 0 }).ToArray(),
+            Badge = row =>
+                row.Author == "Grace Hopper"
+                    ? new CommitGraphBadge(
+                        "Verified",
+                        ThemeManager.Current.Success.Base,
+                        $"Good signature from {row.Author}",
+                        IconKind.ShieldCheck
+                    )
+                    : null,
+        };
+        return Section("Solid chips, measured columns, body and signature icons", FlatCode, graph);
     }
 
     // A diagonal two-colour gradient per author, so a painted avatar is easy to tell from the initial it replaces.

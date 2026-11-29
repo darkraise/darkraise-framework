@@ -106,6 +106,7 @@ public static class TextPromptDialog
         {
             Title = vm.Title,
             Dismissible = true,
+            ScrimCloses = () => false,
             ShowCloseButton = true,
         };
 

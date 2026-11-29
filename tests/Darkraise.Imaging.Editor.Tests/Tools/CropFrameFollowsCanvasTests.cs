@@ -12,7 +12,7 @@ public sealed class CropFrameFollowsCanvasTests
     private static CanvasPointerEvent At(double x, double y) =>
         new(new PointD(x, y), new PointD(x, y), PointerButton.Left, KeyModifiers.None, 1);
 
-    [Fact]
+    [EditorFact]
     public async Task AHistoryMoveWithTheCropToolActive_RefitsTheFrameToTheNewCanvas()
     {
         await using var h = new EditorTestHost();

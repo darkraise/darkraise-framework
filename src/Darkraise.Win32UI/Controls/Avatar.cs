@@ -32,6 +32,7 @@ public class Avatar : Control
 
     private string _initials = "";
     private AvatarSize _size = AvatarSize.Md;
+    private AvatarShape _shape;
     private Color? _customBackground;
     private string? _identityKey;
     private bool _useIdentityColor;
@@ -127,6 +128,22 @@ public class Avatar : Control
         }
     }
 
+    public AvatarShape Shape
+    {
+        get => _shape;
+        set
+        {
+            if (_shape == value)
+                return;
+            _shape = value;
+            InvalidateBoxStyle(animate: false);
+            Invalidate();
+        }
+    }
+
+    private CornerRadius Corner =>
+        _shape == AvatarShape.Square ? new CornerRadius(Tokens.RadiusSm) : new CornerRadius(ThemeTokens.RadiusPill);
+
     /// <summary>
     /// Escape hatch for a caller-supplied background, overriding both the neutral default and
     /// <see cref="UseIdentityColor"/>. Unset by default — the disc is neutral (<see cref="ThemeTokens.Surface3"/>).
@@ -151,8 +168,7 @@ public class Avatar : Control
             Background = bg,
             BorderColor = border,
             BorderWidth = border.HasValue ? 1f : 0f,
-            // Full circle.
-            Radius = new CornerRadius(ThemeTokens.RadiusPill),
+            Radius = Corner,
         };
     }
 
@@ -162,7 +178,7 @@ public class Avatar : Control
     // rather than leaving the disc blank.
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
-        if (Source is { } source && PaintImage(ctx, contentArea, source))
+        if (Source is { } source && PaintImage(ctx, contentArea, source, Corner))
             return;
 
         if (!string.IsNullOrEmpty(Initials))
@@ -197,7 +213,7 @@ public class Avatar : Control
     // non-bitmap backend, an oversized surface, or a native upload failure) so the caller can fall
     // through to Initials/the icon rather than leaving the disc blank; the throw never escapes into the
     // message loop's paint handler, mirroring Image.OnPaintContent's own guard.
-    private static bool PaintImage(IDrawingContext ctx, Rectangle contentArea, ImageSource source)
+    private static bool PaintImage(IDrawingContext ctx, Rectangle contentArea, ImageSource source, CornerRadius corner)
     {
         var (dest, src) = ImageFit.Compute(
             ImageSizeMode.Fill,
@@ -210,13 +226,7 @@ public class Avatar : Control
             return false;
 
         uint state = ctx.SaveState();
-        ctx.SetClipRoundedRect(
-            contentArea.X,
-            contentArea.Y,
-            contentArea.Width,
-            contentArea.Height,
-            new CornerRadius(ThemeTokens.RadiusPill)
-        );
+        ctx.SetClipRoundedRect(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height, corner);
         try
         {
             RetainedBitmap? bitmap = null;

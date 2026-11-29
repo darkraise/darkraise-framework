@@ -17,7 +17,7 @@ public sealed class EditorMenusTests
     private static EditorMenuItem Find(ImmutableArray<EditorMenuItem> menus, string menu, string item) =>
         menus.Single(m => m.Text == menu).Children.Single(c => c.Text == item);
 
-    [Fact]
+    [EditorFact]
     public void TheEditorBuildsItsFiveMenusAndThePanelsGroup_InOrder()
     {
         var menus = EditorMenus.Build(Source());
@@ -26,7 +26,7 @@ public sealed class EditorMenusTests
         Assert.All(menus, m => Assert.NotEmpty(m.Children));
     }
 
-    [Fact]
+    [EditorFact]
     public void ThePanelsGroup_HoldsTheSevenPanelToggles_HistogramFirst()
     {
         var panels = EditorMenus.Build(Source()).Single(m => m.Text == EditorMenus.PanelsMenuText);
@@ -49,7 +49,7 @@ public sealed class EditorMenusTests
         );
     }
 
-    [Fact]
+    [EditorFact]
     public void ARow_CarriesItsChord_ItsAvailability_AndItsCheck()
     {
         var commands = new CommandDispatcher();
@@ -67,7 +67,7 @@ public sealed class EditorMenusTests
         Assert.False(Find(before, "Edit", "Redo").IsChecked);
     }
 
-    [Fact]
+    [EditorFact]
     public void TheLayerMaskPairsLabels_ComeFromTheSource()
     {
         var plain = EditorMenus.Build(Source());
@@ -87,7 +87,7 @@ public sealed class EditorMenusTests
         Assert.Contains(liveMask.Children, c => c.Text == "Unlink" && c.Command == CommandId.ToggleLayerMaskLinked);
     }
 
-    [Fact]
+    [EditorFact]
     public void TheDevelopRows_AreLeftOut_WhenDevelopIsHidden()
     {
         var shown = EditorMenus.Build(Source()).Single(m => m.Text == "Image").Children;
@@ -102,7 +102,7 @@ public sealed class EditorMenusTests
         Assert.Equal(shown.Length - 2, hidden.Length);
     }
 
-    [Fact]
+    [EditorFact]
     public void AHostCommandRow_IsEnabledOnlyOnceTheHostRegistersIt()
     {
         var commands = new CommandDispatcher();
@@ -113,7 +113,7 @@ public sealed class EditorMenusTests
         Assert.True(Find(EditorMenus.Build(Source(commands)), "Edit", "Preferences…").IsEnabled);
     }
 
-    [Fact]
+    [EditorFact]
     public void Project_RendersACheckAsTheCheckIcon_AndBindsOnlyRegisteredCommands()
     {
         var commands = new CommandDispatcher();
@@ -132,7 +132,7 @@ public sealed class EditorMenusTests
         Assert.Null(history.Command);
     }
 
-    [Fact]
+    [EditorFact]
     public void Refresh_RewritesALiveLabelAndItsAvailability_ButSkipsARowWhoseTextMoved()
     {
         var commands = new CommandDispatcher();
@@ -154,7 +154,7 @@ public sealed class EditorMenusTests
         Assert.False(items[0].Children[0].IsEnabled);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task BuildingFromAWorkspace_ReadsItsPanelsAndItsDevelop()
     {
         await using var shown = new EditorTestHost();
@@ -174,7 +174,7 @@ public sealed class EditorMenusTests
         Assert.DoesNotContain(plain.Single(m => m.Text == "Image").Children, c => c.Command == CommandId.EnterDevelop);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task APanelTheFeaturesDisableIsNeverChecked()
     {
         await using var host = new EditorTestHost(features: EditorFeatures.None);
@@ -240,7 +240,7 @@ public sealed class EditorMenusTests
         }
     }
 
-    [Theory]
+    [EditorTheory]
     [MemberData(nameof(FeatureSets))]
     public void EveryMenuIsTidy_ForAnyFeatureSet(EditorFeatures features)
     {
@@ -250,7 +250,7 @@ public sealed class EditorMenusTests
         Assert.All(menus, m => AssertTidy(m, m.Text));
     }
 
-    [Theory]
+    [EditorTheory]
     [MemberData(nameof(EveryFlag))]
     public void WithoutAFlag_NoRowBindsItsCommands(EditorFeatures flag)
     {
@@ -260,7 +260,7 @@ public sealed class EditorMenusTests
             Assert.DoesNotContain(command, bound);
     }
 
-    [Fact]
+    [EditorFact]
     public void WithNoFeatures_TheMenusAreEditImageAndView()
     {
         var menus = EditorMenus.Build(Source(features: EditorFeatures.None));
@@ -271,7 +271,7 @@ public sealed class EditorMenusTests
         Assert.All(BoundCommands(menus), id => Assert.Contains(id, FeatureExpectations.BaselineCommands));
     }
 
-    [Fact]
+    [EditorFact]
     public void DistortAndPerspective_FollowFreeTransformInEdit_AndLeaveLayerTransform()
     {
         var menus = EditorMenus.Build(Source());
@@ -294,7 +294,7 @@ public sealed class EditorMenusTests
         );
     }
 
-    [Fact]
+    [EditorFact]
     public void ThePreferencesRow_IsBuiltOnlyWithItsFlag()
     {
         var with = EditorMenus.Build(Source(features: EditorFeatures.Preferences));
@@ -304,7 +304,7 @@ public sealed class EditorMenusTests
         Assert.DoesNotContain(CommandId.Preferences, BoundCommands(without));
     }
 
-    [Fact]
+    [EditorFact]
     public void FromSelection_NeedsLayerMasksAndASelectionFlag()
     {
         var masksOnly = EditorMenus.Build(Source(features: EditorFeatures.LayerMasks));
@@ -317,7 +317,7 @@ public sealed class EditorMenusTests
         Assert.Contains(both, m => m.Text == "Select");
     }
 
-    [Fact]
+    [EditorFact]
     public void TheHistogramToggleFollowsTheLayersPanelFeature()
     {
         Assert.True(EditorFeatureMap.IsEnabled(CommandId.TogglePanelHistogram, EditorFeatures.LayersPanel));
@@ -326,7 +326,7 @@ public sealed class EditorMenusTests
         );
     }
 
-    [Fact]
+    [EditorFact]
     public void Select_HasAModifySubmenu_WithTheFiveOperations()
     {
         var menus = EditorMenus.Build(Source());

@@ -18,7 +18,7 @@ public sealed class ActiveLayerIdTests
         return [.. model.Rows.Select(r => r.Id)];
     }
 
-    [Fact]
+    [EditorFact]
     public async Task WithNoDocumentThereIsNoActiveLayer()
     {
         await using var h = new EditorTestHost(features: EditorFeatures.LayersPanel);
@@ -27,7 +27,7 @@ public sealed class ActiveLayerIdTests
         Assert.Null(workspace.ActiveLayerId);
     }
 
-    [Theory]
+    [EditorTheory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task ItIsTheSoleSelectedLayer_AndNullForNoneOrSeveral(bool layersPanel)
@@ -50,7 +50,7 @@ public sealed class ActiveLayerIdTests
         Assert.Null(workspace.ActiveLayerId);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ClickingARowInTheLayersPanelMovesIt()
     {
         await using var h = new EditorTestHost(features: EditorFeatures.LayersPanel);

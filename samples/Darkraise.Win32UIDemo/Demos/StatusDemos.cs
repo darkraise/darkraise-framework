@@ -1161,6 +1161,32 @@ internal static class StatusDemos
 
         stack.Add(
             Section(
+                "Shape",
+                """
+                new Avatar { Initials = "AB" }                              // Circle, the default
+                new Avatar { Initials = "CD", Shape = AvatarShape.Square } // small corner radius
+                new Avatar { Source = photo, Shape = AvatarShape.Square }
+                """,
+                WrapRow(
+                    new Avatar { Initials = "AB", Size = Avatar.AvatarSize.Lg },
+                    new Avatar
+                    {
+                        Initials = "CD",
+                        Size = Avatar.AvatarSize.Lg,
+                        Shape = AvatarShape.Square,
+                    },
+                    new Avatar
+                    {
+                        Source = _avatarPhoto,
+                        Size = Avatar.AvatarSize.Lg,
+                        Shape = AvatarShape.Square,
+                    }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
                 "Image content",
                 """
                 new Avatar { Source = photo, Size = Avatar.AvatarSize.Sm }

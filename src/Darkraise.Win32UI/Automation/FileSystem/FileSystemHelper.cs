@@ -1,9 +1,12 @@
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+
 namespace Darkraise.Win32UI.Automation.FileSystem;
 
 /// <summary>
 /// File system operations with retry and convenience methods.
 /// </summary>
-public static class FileSystemHelper
+public static partial class FileSystemHelper
 {
     /// <summary>Copies a file with retry on IO errors.</summary>
     public static void CopyWithRetry(string source, string destination, bool overwrite = true, int retries = 3, int delayMs = 100)
@@ -203,6 +206,57 @@ public static class FileSystemHelper
         var option = recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly;
         return Directory.GetDirectories(directory, searchPattern, option);
     }
+
+    /// <summary>
+    /// Moves a file or directory to the Recycle Bin without showing progress. It asks only when the Recycle Bin cannot take
+    /// the item (a network share, a disabled or full bin), which would otherwise delete it for good.
+    /// </summary>
+    /// <exception cref="FileNotFoundException">Nothing exists at <paramref name="path"/>.</exception>
+    /// <exception cref="IOException">The shell could not move it, or the move was aborted.</exception>
+    public static unsafe void MoveToRecycleBin(string path)
+    {
+        var full = Path.GetFullPath(path);
+        if (!Exists(full))
+            throw new FileNotFoundException($"'{full}' does not exist.", full);
+        // pFrom is a list of paths ended by an empty one, so it needs a second terminating null.
+        var from = full + "\0\0";
+        fixed (char* pFrom = from)
+        {
+            var op = new ShFileOpStruct
+            {
+                wFunc = FoDelete,
+                pFrom = pFrom,
+                fFlags = FofAllowUndo | FofNoConfirmation | FofSilent | FofNoErrorUi | FofWantNukeWarning,
+            };
+            var result = SHFileOperationW(&op);
+            if (result != 0)
+                throw new IOException($"Could not move '{full}' to the Recycle Bin: {new Win32Exception(result).Message}");
+            if (op.fAnyOperationsAborted != 0)
+                throw new IOException($"Moving '{full}' to the Recycle Bin was aborted.");
+        }
+    }
+
+    const uint FoDelete = 3;
+    const ushort FofSilent = 0x4;
+    const ushort FofNoConfirmation = 0x10;
+    const ushort FofAllowUndo = 0x40;
+    const ushort FofNoErrorUi = 0x400;
+    const ushort FofWantNukeWarning = 0x4000;
+
+    unsafe struct ShFileOpStruct
+    {
+        public nint hwnd;
+        public uint wFunc;
+        public char* pFrom;
+        public char* pTo;
+        public ushort fFlags;
+        public int fAnyOperationsAborted;
+        public nint hNameMappings;
+        public char* lpszProgressTitle;
+    }
+
+    [LibraryImport("shell32.dll")]
+    private static unsafe partial int SHFileOperationW(ShFileOpStruct* op);
 
     static bool IsFileUnlocked(string path)
     {

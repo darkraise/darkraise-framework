@@ -51,7 +51,7 @@ public sealed class ThemeState
         return new ThemeState
         {
             Mode = config.Theme == AppTheme.Dark ? ThemeMode.Dark : ThemeMode.Light,
-            Preset = ThemePreset.Default,
+            Preset = config.Preset,
             Accent = config.Accent,
             Surface = config.Surface,
             Radius = config.Radius,

@@ -41,7 +41,7 @@ public sealed class PropertiesFooterWiringTests
         );
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ForANewAdjustmentLayer_TheFootersLayerButtonsAreLive()
     {
         await using var h = new EditorTestHost();
@@ -53,7 +53,7 @@ public sealed class PropertiesFooterWiringTests
         Assert.True(FooterButton(workspace, "ClipToBelow")!.Enabled);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheVisibilityButton_HidesTheShownLayer()
     {
         await using var h = new EditorTestHost();
@@ -66,7 +66,7 @@ public sealed class PropertiesFooterWiringTests
         await UntilAsync(() => FooterButton(workspace, "Visibility")!.Icon == IconKind.EyeOff);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheDeleteButton_RemovesTheShownLayer()
     {
         await using var h = new EditorTestHost();
@@ -77,7 +77,7 @@ public sealed class PropertiesFooterWiringTests
         await UntilAsync(() => document.Surface.Layers.Rows.All(r => r.Adjustment != AdjustmentKind.Curves));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task WithoutLayerClipping_TheFooterHasNoClipButton()
     {
         await using var h = new EditorTestHost(
@@ -88,7 +88,7 @@ public sealed class PropertiesFooterWiringTests
         Assert.Null(FooterButton(workspace, "ClipToBelow"));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AfterADocumentSwitch_TheFooterActsOnTheIncomingDocument()
     {
         await using var h = new EditorTestHost();
@@ -115,7 +115,7 @@ public sealed class PropertiesFooterWiringTests
         return handlers?.GetInvocationList().Count(d => d.Target?.GetType().DeclaringType == typeof(PropertiesPanelView)) ?? 0;
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheFooterStopsListeningToTheOutgoingDocument_AndToEveryDocumentOnTeardown()
     {
         await using var h = new EditorTestHost();
@@ -133,7 +133,7 @@ public sealed class PropertiesFooterWiringTests
         Assert.Equal(0, PropertiesListeners(second));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheClipButton_ClipsTheShownLayerToTheOneBelow()
     {
         await using var h = new EditorTestHost();

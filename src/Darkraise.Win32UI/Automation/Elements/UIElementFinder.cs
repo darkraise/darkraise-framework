@@ -9,7 +9,7 @@ namespace Darkraise.Win32UI.Automation.Elements;
 /// <para>The search walks the window's client tree top-down, reads each element's role, name and state once, and gives
 /// every element it returns a <see cref="UIElement.Path"/>. An element whose role, state or name cannot be read is
 /// skipped with everything under it, and so, unless <see cref="VisibleOnly"/> is off, is an invisible or offscreen one.
-/// <see cref="FindAll"/> returns every match in tree order, matches below matches included.</para>
+/// <see cref="FindAll(CancellationToken)"/> returns every match in tree order, matches below matches included.</para>
 /// <para>Searches accept a <see cref="CancellationToken"/>, checked between the calls into the application, so a
 /// cancelled search ends with an <see cref="OperationCanceledException"/> instead of walking the rest of the tree. A
 /// single call into a hung application cannot be interrupted. Every element the search creates and does not return is
@@ -123,6 +123,21 @@ public sealed class UIElementFinder
         return FindAllFrom(root, cancellationToken);
     }
 
+    /// <summary>
+    /// Finds at most <paramref name="limit"/> matching elements, in tree order, ending the walk at the last one.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="limit"/> is less than 1.</exception>
+    public UIElement[] FindAll(int limit, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        cancellationToken.ThrowIfCancellationRequested();
+        var root = UIElement.FromWindow(_window);
+        if (root is null)
+            return [];
+
+        return FindAllFrom(root, cancellationToken, limit);
+    }
+
     /// <summary>Waits for a matching element to appear.</summary>
     public UIElement Wait(double timeoutSeconds, CancellationToken cancellationToken = default)
     {
@@ -154,7 +169,7 @@ public sealed class UIElementFinder
     }
 
     /// <summary>Collects the matches under <paramref name="root"/>, which this call owns and disposes unless it is returned.</summary>
-    internal UIElement[] FindAllFrom(UIElement root, CancellationToken cancellationToken)
+    internal UIElement[] FindAllFrom(UIElement root, CancellationToken cancellationToken, int limit = int.MaxValue)
     {
         var results = new List<UIElement>();
         UIElement? start = null;
@@ -169,7 +184,7 @@ public sealed class UIElementFinder
                 results.Add(origin);
                 start = null;
             }
-            CollectChildren(origin, 0, results, cancellationToken);
+            CollectChildren(origin, 0, results, limit, cancellationToken);
             return [.. results];
         }
         catch (Exception)
@@ -317,16 +332,16 @@ public sealed class UIElementFinder
     // A matching child joins results and is still searched below; a child that does not match is disposed once
     // searched. When something throws, the children not yet handed over are disposed here and results by FindAllFrom
     // (disposing twice is harmless).
-    void CollectChildren(UIElement parent, int depth, List<UIElement> results, CancellationToken cancellationToken)
+    void CollectChildren(UIElement parent, int depth, List<UIElement> results, int limit, CancellationToken cancellationToken)
     {
-        if (depth >= _maxDepth)
+        if (depth >= _maxDepth || results.Count >= limit)
             return;
         var children = parent.ReadChildren(cancellationToken);
         var next = 0;
         try
         {
             var occurrences = new Dictionary<(ElementRole, string), int>();
-            for (; next < children.Length; next++)
+            for (; next < children.Length && results.Count < limit; next++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var child = children[next];
@@ -338,7 +353,7 @@ public sealed class UIElementFinder
                 var matched = Matches(child, role, name, state);
                 if (matched)
                     results.Add(child);
-                CollectChildren(child, depth + 1, results, cancellationToken);
+                CollectChildren(child, depth + 1, results, limit, cancellationToken);
                 if (!matched)
                     child.Dispose();
             }

@@ -33,7 +33,7 @@ public sealed class ContentAwareFillCommandTests
         return (workspace, selection, inpaint);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ItGreysWithoutASelection_BecauseTheSelectionIsTheHole()
     {
         await using var h = new EditorTestHost();
@@ -46,7 +46,7 @@ public sealed class ContentAwareFillCommandTests
         Assert.True(workspace.Commands.CanExecute(CommandId.ContentAwareFill));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ItFillsTheSelectedLayer_WithoutOpeningTheDialog()
     {
         await using var h = new EditorTestHost();
@@ -62,7 +62,7 @@ public sealed class ContentAwareFillCommandTests
         Assert.Empty(h.Errors);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task WithoutTheFeature_TheIdIsNotRegistered()
     {
         await using var h = new EditorTestHost(features: FeatureExpectations.Without(EditorFeatures.ContentAwareFill));
@@ -72,7 +72,7 @@ public sealed class ContentAwareFillCommandTests
         Assert.True(workspace.Commands.IsRegistered(CommandId.Fill));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ItReusesTheSampleAllLayersTheFillDialogLastUsed()
     {
         await using var h = new EditorTestHost();
@@ -97,7 +97,7 @@ public sealed class ContentAwareFillCommandTests
         Assert.True(Assert.Single(inpaint.Requests).SampleAllLayers);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ItGreysInDevelop()
     {
         await using var h = new EditorTestHost();
@@ -112,7 +112,7 @@ public sealed class ContentAwareFillCommandTests
         Assert.False(workspace.Commands.CanExecute(CommandId.ContentAwareFill));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ItGreysWithSeveralLayersOrNoLayerSelected()
     {
         await using var h = new EditorTestHost();
@@ -139,7 +139,7 @@ public sealed class ContentAwareFillCommandTests
         Assert.False(workspace.Commands.CanExecute(CommandId.ContentAwareFill));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ItGreysWhileAFreeTransformIsLive()
     {
         await using var h = new EditorTestHost();
@@ -153,7 +153,7 @@ public sealed class ContentAwareFillCommandTests
         Assert.False(workspace.Commands.CanExecute(CommandId.ContentAwareFill));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ItGreysWhileAFillRunsOnTheDocument()
     {
         await using var h = new EditorTestHost();
@@ -175,7 +175,7 @@ public sealed class ContentAwareFillCommandTests
         Assert.True(workspace.Commands.CanExecute(CommandId.ContentAwareFill));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ItGreysInQuickMask()
     {
         await using var h = new EditorTestHost();

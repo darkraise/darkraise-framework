@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using Darkraise.Git.Execution;
 
@@ -86,16 +87,92 @@ internal sealed class GitTestEnvironment : IDisposable
             File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
     }
 
+    // A junction needs no Developer Mode on Windows, unlike a directory symbolic link.
+    internal static bool TryCreateDirectoryLink(string link, string target, out string error, bool symbolic = false)
+    {
+        link = Path.GetFullPath(link);
+        target = Path.GetFullPath(target);
+        error = "";
+        if (symbolic || !OperatingSystem.IsWindows())
+        {
+            try
+            {
+                Directory.CreateSymbolicLink(link, target);
+                return true;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                error = exception.Message;
+                return false;
+            }
+        }
+
+        var start = new ProcessStartInfo("cmd.exe")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        foreach (var argument in new[] { "/c", "mklink", "/J", link, target })
+            start.ArgumentList.Add(argument);
+        using var process = Process.Start(start);
+        if (process is null)
+        {
+            error = "cmd.exe did not start.";
+            return false;
+        }
+        var output = process.StandardOutput.ReadToEndAsync();
+        var errorOutput = process.StandardError.ReadToEndAsync();
+        if (!process.WaitForExit(10_000))
+        {
+            process.Kill(entireProcessTree: true);
+            error = "mklink did not finish.";
+            return false;
+        }
+        Task.WaitAll(output, errorOutput);
+        if (process.ExitCode != 0)
+        {
+            error = $"mklink failed: {errorOutput.Result}";
+            return false;
+        }
+        return true;
+    }
+
     public void Dispose() => DeleteDirectory(Root);
 
-    internal static void DeleteDirectory(string path)
-    {
-        if (!Directory.Exists(path))
-            return;
+    internal static void DeleteDirectory(string path) => DeleteDirectory(path, afterFailedAttempt: null);
 
-        // git writes object files read-only, and Directory.Delete refuses read-only files.
-        foreach (var file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
-            File.SetAttributes(file, FileAttributes.Normal);
-        Directory.Delete(path, recursive: true);
+    internal static void DeleteDirectory(string path, Action? afterFailedAttempt)
+    {
+        const int attempts = 5;
+        for (var attempt = 1; Directory.Exists(path); attempt++)
+        {
+            try
+            {
+                // git writes object files read-only, and Directory.Delete refuses read-only files.
+                ClearAttributes(Directory.GetFiles(path, "*", SearchOption.AllDirectories));
+                Directory.Delete(path, recursive: true);
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < attempts)
+            {
+                // A gpg-agent or a scanner may still hold a file or a socket for a moment after its test ends.
+                afterFailedAttempt?.Invoke();
+                Thread.Sleep(100);
+            }
+        }
+    }
+
+    internal static void ClearAttributes(IEnumerable<string> files)
+    {
+        foreach (var file in files)
+        {
+            try
+            {
+                File.SetAttributes(file, FileAttributes.Normal);
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { }
+        }
     }
 }

@@ -8,8 +8,9 @@ namespace Darkraise.Git.Log;
 
 public static class GitLog
 {
-    // One field per line; %s never contains a newline, so the subject is always the ninth line.
-    internal const string Format = "%H%n%P%n%aN%n%aE%n%aI%n%cN%n%cE%n%cI%n%s";
+    // One field per line; %s never contains a newline, so the subject is always the ninth line and the body (%b,
+    // which may span lines) is everything after it.
+    internal const string Format = "%H%n%P%n%aN%n%aE%n%aI%n%cN%n%cE%n%cI%n%s%n%b";
 
     public static async IAsyncEnumerable<CommitInfo> ReadAsync(
         GitRunner runner,
@@ -23,6 +24,23 @@ public static class GitLog
         ArgumentNullException.ThrowIfNull(query);
         if (query.Follow && query.Paths.Count != 1)
             throw new ArgumentException("Follow needs exactly one path.", nameof(query));
+        // A blank pathspec matches everything, so it would silently drop the path filter.
+        foreach (var path in query.Paths)
+        {
+            if (string.IsNullOrEmpty(path) || path.Contains('\0'))
+                throw new ArgumentException("Paths must be non-empty and must not contain NUL.", nameof(query));
+        }
+        // Revisions go before "--", so git would take any other option there, such as --output=<file>.
+        foreach (var revision in query.Revisions)
+        {
+            if (revision.StartsWith('-') && !IsRefSelection(revision))
+            {
+                throw new ArgumentException(
+                    "A revision must not start with '-' unless it is --all, --branches, --tags, --remotes or --glob=<pattern>.",
+                    nameof(query)
+                );
+            }
+        }
 
         if (query.Revisions.Count == 0)
             yield break;
@@ -50,6 +68,10 @@ public static class GitLog
         }
     }
 
+    private static bool IsRefSelection(string revision) =>
+        revision is "--all" or "--branches" or "--tags" or "--remotes"
+        || revision.StartsWith("--glob=", StringComparison.Ordinal);
+
     // Patterns are git basic regular expressions, matched case-insensitively; both together must match.
     // --no-follow and --basic-regexp keep log.follow and grep.patternType in the user's config from changing that.
     private static void AddFilters(List<string> arguments, LogQuery query)
@@ -74,8 +96,8 @@ internal static class CommitParser
     internal static CommitInfo Parse(byte[] record)
     {
         var text = Encoding.UTF8.GetString(record).TrimStart('\n');
-        var fields = text.Split('\n', 9);
-        if (fields.Length < 9)
+        var fields = text.Split('\n', 10);
+        if (fields.Length < 10)
             throw new FormatException($"Unexpected git log record: {text}");
 
         var parents = fields[1].Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -84,7 +106,8 @@ internal static class CommitParser
             parents,
             new GitSignature(fields[2], fields[3], ParseDate(fields[4])),
             new GitSignature(fields[5], fields[6], ParseDate(fields[7])),
-            fields[8].TrimEnd('\n')
+            fields[8],
+            !string.IsNullOrWhiteSpace(fields[9])
         );
     }
 

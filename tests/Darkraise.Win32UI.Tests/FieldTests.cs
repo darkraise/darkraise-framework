@@ -747,4 +747,45 @@ public class FieldTests
         var input = Assert.Single(field.Children);
         Assert.IsType<TextBox>(input);
     }
+
+    // ── Opt-in label trimming and tooltip ──
+
+    [Fact]
+    public void Default_ToolTip_IsNull_AndTrimLabel_IsFalse()
+    {
+        var field = new Field();
+
+        Assert.Null(field.ToolTip);
+        Assert.False(field.TrimLabel);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Horizontal_Label_PaintsWithTrim_OnlyWhenTrimLabelIsSet(bool trim)
+    {
+        var field = Hosted(
+            new Field
+            {
+                Orientation = Orientation.Horizontal,
+                LabelWidth = 40,
+                Label = "Label",
+                TrimLabel = trim,
+            }
+        );
+        var label = Assert.Single(Paint(field), x => x.Text == "Label");
+
+        Assert.Equal(trim, label.Trim);
+    }
+
+    [Fact]
+    public void ToolTip_SetThenCleared_IsNull()
+    {
+        var field = new Field { ToolTip = "Full label" };
+        Assert.Equal("Full label", field.ToolTip);
+
+        field.ToolTip = null;
+
+        Assert.Null(field.ToolTip);
+    }
 }

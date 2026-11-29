@@ -28,7 +28,7 @@ public sealed class PropertiesFollowHistoryTests
             parameters
         );
 
-    [Fact]
+    [EditorFact]
     public async Task AnUndoneAdjustmentEdit_ReachesTheOpenPropertiesPanel()
     {
         await using var h = new EditorTestHost();

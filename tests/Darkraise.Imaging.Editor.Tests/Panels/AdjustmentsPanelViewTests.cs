@@ -20,7 +20,7 @@ public sealed class AdjustmentsPanelViewTests
 {
     public AdjustmentsPanelViewTests() => ThemeInitializer.Initialize();
 
-    [Fact]
+    [EditorFact]
     public void EveryTileRestsWithAHairlineBorder()
     {
         var host = new Panel();
@@ -35,7 +35,7 @@ public sealed class AdjustmentsPanelViewTests
         }
     }
 
-    [Fact]
+    [EditorFact]
     public void BuildsOneButtonPerTier1Kind()
     {
         var host = new Panel();
@@ -52,7 +52,7 @@ public sealed class AdjustmentsPanelViewTests
     /// around it would give creation a second path with its own placement and selection behaviour, which
     /// is exactly the drift the shared command id exists to prevent.
     /// </summary>
-    [Fact]
+    [EditorFact]
     public async Task ClickingAButtonInvokesThatKindsCommandId()
     {
         var host = new Panel();
@@ -82,7 +82,7 @@ public sealed class AdjustmentsPanelViewTests
         Assert.Equal([AdjustmentCoordinator.CommandFor(AdjustmentKind.Curves)], invoked);
     }
 
-    [Fact]
+    [EditorFact]
     public void EveryTileShowsItsKindsGlyphOverItsLabel()
     {
         var host = new Panel();
@@ -101,7 +101,7 @@ public sealed class AdjustmentsPanelViewTests
         }
     }
 
-    [Fact]
+    [EditorFact]
     public void TheLongNamesAreShortened_AndTheRestAreTheKindsNames()
     {
         Assert.Equal("Hue/Sat", AdjustmentsPanelView.TileLabelFor(AdjustmentKind.HueSaturation));
@@ -111,7 +111,7 @@ public sealed class AdjustmentsPanelViewTests
         Assert.Equal("Curves", AdjustmentsPanelView.TileLabelFor(AdjustmentKind.Curves));
     }
 
-    [Fact]
+    [EditorFact]
     public void AtTheNarrowestColumn_TheTilesFillThreeEqualColumnsOfTheTileHeight()
     {
         var host = new Panel();
@@ -127,7 +127,7 @@ public sealed class AdjustmentsPanelViewTests
         Assert.All(tiles, t => Assert.Equal(EditorMetrics.AdjustmentTileHeight, t.Height));
     }
 
-    [Fact]
+    [EditorFact]
     public void EveryTileCarriesATooltipWithItsKindsFullName()
     {
         var host = new Panel();
@@ -146,7 +146,7 @@ public sealed class AdjustmentsPanelViewTests
         Assert.Equal("Black & White", tooltips.Single(t => t.Target!.Name == nameof(AdjustmentKind.BlackAndWhite)).Text);
     }
 
-    [Fact]
+    [EditorFact]
     public void InATallerGrid_TheTilesKeepTheTileHeight()
     {
         var host = new Panel();
@@ -192,7 +192,7 @@ public sealed class AdjustmentsPanelViewTests
         return (host, attachment, applied);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ThePresetRow_OpensUnderTheTiles_InAHostWithoutALayout()
     {
         var (host, attachment, _) = AttachWithPresets();
@@ -235,7 +235,7 @@ public sealed class AdjustmentsPanelViewTests
         return top;
     }
 
-    [Fact]
+    [EditorFact]
     public async Task RightClickingATile_ShowsThatKindsPresetsWithThumbnails()
     {
         var (host, attachment, _) = AttachWithPresets();
@@ -257,7 +257,7 @@ public sealed class AdjustmentsPanelViewTests
         Assert.All(tiles, t => Assert.Equal(EditorMetrics.PresetTileSmallW, t.Width));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task InTheRealWorkspace_RightClickingATile_RendersEveryPresetPreview()
     {
         await using var h = new EditorTestHost();
@@ -280,7 +280,7 @@ public sealed class AdjustmentsPanelViewTests
         Assert.Empty(h.Errors);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ARightReleaseOutsideATile_ShowsNoPresets()
     {
         var (host, attachment, _) = AttachWithPresets();
@@ -298,7 +298,7 @@ public sealed class AdjustmentsPanelViewTests
         Assert.True(AdjustmentsPanelView.PresetRowVisibleForTest(host));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task RightClickingAnotherTile_ReplacesTheRowWithThatKindsPresets()
     {
         var (host, attachment, _) = AttachWithPresets();
@@ -314,7 +314,7 @@ public sealed class AdjustmentsPanelViewTests
         Assert.Equal("Default", Assert.Single(AdjustmentsPanelView.PresetTooltipsForTest(attachment)).Text);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task EveryPresetTileCarriesATooltipWithThePresetsFullName()
     {
         var (host, attachment, _) = AttachWithPresets();
@@ -331,7 +331,7 @@ public sealed class AdjustmentsPanelViewTests
         Assert.Contains(tooltips, t => t.Text == "More Contrast");
     }
 
-    [Fact]
+    [EditorFact]
     public async Task EscapeFromTheTileThatOpenedTheRow_ClosesIt()
     {
         var (host, attachment, _) = AttachWithPresets();
@@ -345,7 +345,7 @@ public sealed class AdjustmentsPanelViewTests
         Assert.False(AdjustmentsPanelView.PresetRowVisibleForTest(host));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task EscapeFromAPresetTile_ClosesTheRow()
     {
         var (host, attachment, _) = AttachWithPresets();
@@ -358,7 +358,7 @@ public sealed class AdjustmentsPanelViewTests
         Assert.False(AdjustmentsPanelView.PresetRowVisibleForTest(host));
     }
 
-    [Fact]
+    [EditorFact]
     public void EscapeWithTheRowClosed_IsLeftForOthers()
     {
         var (host, attachment, _) = AttachWithPresets();
@@ -375,7 +375,7 @@ public sealed class AdjustmentsPanelViewTests
                 .GetMethod("BubbleKeyDown", BindingFlags.Static | BindingFlags.NonPublic)!
                 .Invoke(null, [focused, 0x1B])!;
 
-    [Fact]
+    [EditorFact]
     public async Task ThePictureIsAskedForAtTheRenderSize()
     {
         int asked = 0;
@@ -396,7 +396,7 @@ public sealed class AdjustmentsPanelViewTests
 
     /// <summary>A held press opens the row and swallows the click its release would otherwise deliver;
     /// the next ordinary click is a click again.</summary>
-    [Fact]
+    [EditorFact]
     public async Task LongPressingATile_ShowsThePresets_AndDoesNotAlsoCreateTheLayer()
     {
         var dispatcher = new CommandDispatcher();
@@ -427,7 +427,7 @@ public sealed class AdjustmentsPanelViewTests
         Assert.Equal(1, created);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ALongPressReleasedOffTheTile_LeavesTheNextKeyboardActivationAlone()
     {
         var dispatcher = new CommandDispatcher();
@@ -455,7 +455,7 @@ public sealed class AdjustmentsPanelViewTests
         Assert.Equal(1, created);
     }
 
-    [Fact]
+    [EditorFact]
     public void AShortPressDoesNotOpenTheRow()
     {
         var (host, attachment, _) = AttachWithPresets();
@@ -469,7 +469,7 @@ public sealed class AdjustmentsPanelViewTests
         Assert.False(AdjustmentsPanelView.PresetRowVisibleForTest(host));
     }
 
-    [Fact]
+    [EditorFact]
     public void AReleasedPressDoesNotCountTowardsLaterTicks()
     {
         var (host, attachment, _) = AttachWithPresets();
@@ -484,7 +484,7 @@ public sealed class AdjustmentsPanelViewTests
         Assert.False(AdjustmentsPanelView.PresetRowVisibleForTest(host));
     }
 
-    [Fact]
+    [EditorFact]
     public void LosingTheMouseCaptureEndsThePress()
     {
         var (host, attachment, _) = AttachWithPresets();
@@ -498,7 +498,7 @@ public sealed class AdjustmentsPanelViewTests
         Assert.False(AdjustmentsPanelView.PresetRowVisibleForTest(host));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ClickingAPreset_AppliesItAndClosesTheRow()
     {
         var (host, attachment, applied) = AttachWithPresets();
@@ -514,7 +514,7 @@ public sealed class AdjustmentsPanelViewTests
         Assert.False(AdjustmentsPanelView.PresetRowVisibleForTest(host));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AFaultingPresetApply_IsReportedWithItsKind()
     {
         var host = new Panel();
@@ -540,7 +540,7 @@ public sealed class AdjustmentsPanelViewTests
         Assert.False(AdjustmentsPanelView.PresetRowVisibleForTest(host));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task WithNoPicture_ThePresetsStillShowByName()
     {
         var (host, attachment, _) = AttachWithPresets((_, _) => Task.FromResult<ThumbnailBitmap?>(null));
@@ -554,7 +554,7 @@ public sealed class AdjustmentsPanelViewTests
         Assert.False(tile.HasPictureForTest);
     }
 
-    [Fact]
+    [EditorFact]
     public void WithoutPresetActions_ARightClickShowsNothing()
     {
         var host = new Panel();
@@ -565,7 +565,7 @@ public sealed class AdjustmentsPanelViewTests
         Assert.False(AdjustmentsPanelView.PresetRowVisibleForTest(host));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task DisposingCancelsAPictureStillLoading()
     {
         var started = new TaskCompletionSource<CancellationToken>();
@@ -585,7 +585,7 @@ public sealed class AdjustmentsPanelViewTests
         Assert.True(token.IsCancellationRequested);
     }
 
-    [Fact]
+    [EditorFact]
     public void AfterDisposing_TheTilesNoLongerAskForPresets()
     {
         int asked = 0;
@@ -604,7 +604,7 @@ public sealed class AdjustmentsPanelViewTests
         Assert.Equal(0, asked);
     }
 
-    [Fact]
+    [EditorFact]
     public void DisposingTakesThePanelOutOfItsHost()
     {
         var (host, attachment, _) = AttachWithPresets();
@@ -615,7 +615,7 @@ public sealed class AdjustmentsPanelViewTests
         Assert.Empty(host.Children);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task InAWorkspace_ChoosingAPreset_AddsThatKindWithThePresetsParameters()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -623,7 +623,6 @@ public sealed class AdjustmentsPanelViewTests
         var workspace = h.AddWorkspace();
         var document = await h.OpenAsync(MinimalHostTests.Fixture());
         var host = workspace.Panels.AdjustmentsHost;
-        var before = document.Surface.Layers.Rows.Length;
 
         AdjustmentsPanelView.TileForTest(host, AdjustmentKind.Exposure).RightClickForTest();
         var tiles = AdjustmentsPanelView.PresetTilesForTest(host);
@@ -633,16 +632,21 @@ public sealed class AdjustmentsPanelViewTests
 
         var preset = AdjustmentDefaults.PresetsFor(AdjustmentKind.Exposure)[1];
         tiles[1].ClickForTest();
-        for (int i = 0; i < 500 && document.Surface.Layers.Rows.Length == before; i++)
-            await Task.Delay(10, ct);
+        // The create's continuation, which selects the new layer and so rebuilds the Properties form, resumes on this
+        // test's UI thread while it awaits; awaiting the apply is the deterministic wait for that rebuild, teardown included.
+        await workspace.AdjustmentPresetApplyForTest.WaitAsync(TimeSpan.FromSeconds(5), ct);
 
+        Assert.Equal(
+            AdjustmentFormSpec.Fields(AdjustmentKind.Exposure).OfType<SliderField>().Count(),
+            PropertiesPanelView.RowsForTest(workspace.Panels.PropertiesHost).Count
+        );
         var created = document.Surface.Layers.Rows.Single(r => r.Adjustment == AdjustmentKind.Exposure);
         Assert.Equal(preset.Parameters, created.Parameters);
         Assert.False(AdjustmentsPanelView.PresetRowVisibleForTest(host));
         Assert.Empty(h.Errors);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task InAWorkspace_APresetThatFailsToApply_IsReportedUnderItsKindsName()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -661,7 +665,7 @@ public sealed class AdjustmentsPanelViewTests
         Assert.Equal("Couldn't finish Exposure: The disk is full.", Assert.Single(h.Errors));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task InAWorkspace_AnAdjustmentLayerBeingSelectedStillGivesAPicture()
     {
         var ct = TestContext.Current.CancellationToken;

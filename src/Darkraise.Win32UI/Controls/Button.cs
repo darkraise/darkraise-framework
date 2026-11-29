@@ -83,6 +83,14 @@ public class Button : Control, IFrameTickable
     /// </summary>
     public bool FullWidth { get; set; }
 
+    /// <summary>
+    /// A caption wider than the button ends with an ellipsis inside it instead of running past both edges.
+    /// Defaults to false.
+    /// </summary>
+    public bool TrimText { get; set; }
+
+    internal void PaintContentForTest(IDrawingContext ctx, Layout.Rectangle contentArea) => OnPaintContent(ctx, contentArea);
+
     /// <inheritdoc />
     protected internal override bool StretchesCrossAxis => FullWidth;
 
@@ -350,10 +358,41 @@ public class Button : Control, IFrameTickable
     private FocusRing ResolveFocusRing() =>
         Variant switch
         {
-            ButtonVariant.Destructive => FocusRing.ForColorSet(Tokens, Tokens.Destructive),
-            ButtonVariant.Warning => FocusRing.ForColorSet(Tokens, Tokens.Warning),
+            ButtonVariant.Destructive => FocusRing.ForColorSet(Tokens, Tokens.Destructive) with { InnerColor = null },
+            ButtonVariant.Warning => FocusRing.ForColorSet(Tokens, Tokens.Warning) with { InnerColor = null },
+            _ when RingFill is not null => FocusRing.Default(Tokens) with { InnerColor = null },
             _ => FocusRing.Default(Tokens),
         };
+
+    // A Primary, Destructive or Warning fill is its own ring colour, so the flush ring would vanish into it and leave
+    // only the faint halo; these take the on-colour inner ring instead.
+    private ColorSet? RingFill =>
+        CustomColors is not null
+            ? null
+            : Variant switch
+            {
+                ButtonVariant.Primary => Tokens.Primary,
+                ButtonVariant.Destructive => Tokens.Destructive,
+                ButtonVariant.Warning => Tokens.Warning,
+                _ => null,
+            };
+
+    // selection.md: on a Primary (or Destructive or Warning) fill the ring takes the label's on-colour one pixel inside the edge, framed by the fill
+    // on both sides, as the checked CheckBox does; the halo still comes from BoxStyle.FocusRing.
+    protected internal override void OnPaintForeground(IDrawingContext ctx, Layout.Rectangle contentArea)
+    {
+        base.OnPaintForeground(ctx, contentArea);
+        if (!IsFocusVisible || RingFill is not { } fill)
+            return;
+        var r = GroupRadius();
+        var inner = new CornerRadius(
+            Math.Max(0, r.TopLeft - 1),
+            Math.Max(0, r.TopRight - 1),
+            Math.Max(0, r.BottomRight - 1),
+            Math.Max(0, r.BottomLeft - 1)
+        );
+        ctx.DrawRoundedRect(1, 1, Width - 2, Height - 2, inner, fill.Foreground, 1f);
+    }
 
     [ThemeExempt(
         "the zeros square a grouped button's shared inner corners (First/Last round their outer caps only) — "
@@ -390,7 +429,7 @@ public class Button : Control, IFrameTickable
         if (!hasText && !hasIcon)
             return;
 
-        var (_, _, fontSize) = SizeMetrics();
+        var (_, padX, fontSize) = SizeMetrics();
         // Bold by intent, not a >= 600 threshold check — must stay equal to the weight
         // DrawText below actually renders (measure and draw share one style flag), or the
         // cached MeasureText width above undershoots and the glyph tail clips.
@@ -412,6 +451,16 @@ public class Button : Control, IFrameTickable
                 _measuredFor = (Text, fontSize, family);
             }
             (tw, th) = _textSize;
+            if (TrimText)
+            {
+                // The padding lives only in the measured width, so a button narrower than its label
+                // keeps it here, or the trimmed label would run from edge to edge.
+                float room =
+                    contentArea.Width
+                    - (padX * 2)
+                    - (IconPosition != IconPlacement.Above && hasIcon ? IconSize + Tokens.SpacingSm : 0f);
+                tw = MathF.Min(tw, MathF.Max(0f, room));
+            }
         }
 
         float iconX,
@@ -467,7 +516,8 @@ public class Button : Control, IFrameTickable
                 tw + 1,
                 th + 1,
                 hAlign: 0,
-                vAlign: 0
+                vAlign: 0,
+                trim: TrimText
             );
         }
     }

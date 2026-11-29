@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Text.Json;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Adjustments;
@@ -776,9 +777,18 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
     private static string ForWarning(string name)
     {
         const int MaxLength = 64;
-        string cut = name.Length > MaxLength ? name[..MaxLength] + "…" : name;
-        return string.Concat(cut.Select(c => char.IsControl(c) ? ' ' : c));
+        int kept = name.Length > MaxLength && char.IsHighSurrogate(name[MaxLength - 1]) ? MaxLength - 1 : MaxLength;
+        string cut = name.Length > MaxLength ? name[..kept] + "…" : name;
+        return string.Concat(cut.Select(c => BreaksALogLine(c) ? ' ' : c));
     }
+
+    // Format covers the bidi overrides, which could make a logged line read as something else.
+    private static bool BreaksALogLine(char c) =>
+        char.IsControl(c)
+        || char.GetUnicodeCategory(c)
+            is UnicodeCategory.LineSeparator
+                or UnicodeCategory.ParagraphSeparator
+                or UnicodeCategory.Format;
 
     // The develop section, read back (doc 15 §3.7). Everything that can go wrong here is a WARNING and
     // never a failed open: the picture is baked into the base layer, so the document is whole without the

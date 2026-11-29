@@ -371,6 +371,8 @@ public abstract partial class Control : IDisposable
 
     // ── Appearance ──
 
+    /// <summary>Whether the control is shown. Setting it lays the host out at once, re-entering a layout pass in
+    /// progress; framework code inside a layout pass calls <see cref="SetVisibleWithoutLayout"/> instead.</summary>
     public bool Visible
     {
         get => _visible;
@@ -478,7 +480,9 @@ public abstract partial class Control : IDisposable
     /// Used to pre-fill the back buffer so labels are "transparent" and rounded
     /// controls don't show black corners.
     /// </summary>
-    internal Color GetInheritedBackground() => Parent?.GetPaintedBackground() ?? GetPaintedBackground();
+    // With no parent the walk ends at the theme's background: asking this control's own GetPaintedBackground would
+    // never end for a container that defers to its parent.
+    internal Color GetInheritedBackground() => Parent?.GetPaintedBackground() ?? ThemeManager.Current.Background;
 
     // ── Host-surface resolution (design-system.md §3.1) ──
 
@@ -1124,6 +1128,9 @@ public abstract partial class Control : IDisposable
         _nativeWindow.DestroyHandle();
     }
 
+    /// <summary>Takes the subscription <see cref="CreateHandleCore"/> takes, without a handle.</summary>
+    internal void SubscribeHandleThemeForTest() => ThemeManager.TokensChanged += OnThemeChanged;
+
     protected virtual void OnHandleCreated() { }
 
     protected virtual void OnHandleDestroyed() { }
@@ -1747,6 +1754,49 @@ public abstract partial class Control : IDisposable
             _responsiveDepth--;
     }
 
+    [ThreadStatic]
+    private static int _hostLayoutBatchDepth;
+
+    [ThreadStatic]
+    private static List<ContainerControl>? _batchedHosts;
+
+    /// <summary>
+    /// Runs <paramref name="body"/> with host-layout requests coalesced: each distinct host requested
+    /// inside is laid out once, in request order, when the outermost batch ends. A tree-wide pass such as
+    /// theme propagation would otherwise relayout the whole window once per node that asks.
+    /// </summary>
+    internal static void BatchHostLayouts(Action body)
+    {
+        _hostLayoutBatchDepth++;
+        try
+        {
+            body();
+        }
+        finally
+        {
+            if (--_hostLayoutBatchDepth == 0 && _batchedHosts is { Count: > 0 } hosts)
+            {
+                var pending = hosts.ToArray();
+                hosts.Clear();
+                foreach (var host in pending)
+                    host.PerformLayout();
+            }
+        }
+    }
+
+    /// <summary>Lays <paramref name="host"/> out now, or once at the end of the current <see cref="BatchHostLayouts"/>.</summary>
+    internal static void LayoutHost(ContainerControl host)
+    {
+        if (_hostLayoutBatchDepth == 0)
+        {
+            host.PerformLayout();
+            return;
+        }
+        var hosts = _batchedHosts ??= [];
+        if (!hosts.Contains(host))
+            hosts.Add(host);
+    }
+
     protected void RequestHostLayout()
     {
         if (IsResolvingResponsive)
@@ -1758,12 +1808,13 @@ public abstract partial class Control : IDisposable
             if (!current.IsVisualNode)
             {
                 if (current is ContainerControl host)
-                    host.PerformLayout();
+                    LayoutHost(host);
                 return;
             }
             current = current.Parent;
         }
-        OwnerWindow?.PerformLayout();
+        if (OwnerWindow is { } window)
+            LayoutHost(window);
     }
 
     /// <summary>The active theme's tokens.</summary>

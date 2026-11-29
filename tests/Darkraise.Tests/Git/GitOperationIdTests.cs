@@ -37,6 +37,16 @@ public sealed class GitOperationIdTests : IDisposable
     }
 
     [Fact]
+    public async Task An_empty_operation_id_is_treated_as_absent()
+    {
+        var result = await _environment.Runner.RunAsync(PrintOperationId(""));
+
+        Assert.True(result.Success, result.StandardError);
+        Assert.False(string.IsNullOrEmpty(result.OperationId));
+        Assert.Equal(result.OperationId, result.OutputText);
+    }
+
+    [Fact]
     public async Task A_started_process_carries_its_operation_id_to_completion()
     {
         await using var process = _environment.Runner.Start(PrintOperationId("op-stream"));

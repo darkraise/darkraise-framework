@@ -5,6 +5,7 @@ using System.Globalization;
 using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Graphics.Direct2D;
 using Darkraise.Win32UI.Layout;
 
 /// <summary>
@@ -196,6 +197,9 @@ public class Textarea : TextBox, IScrollable
 
     internal float LineHeightOverrideForTest { get; set; }
 
+    // A never-shown EDIT keeps its native caret at 0,0 whatever the selection, so a headless test supplies the point.
+    internal POINT? CaretPointForTest { get; set; }
+
     internal void SetTextForTest(string s) => Text = s;
 
     internal bool EffectiveResizeEnabledForTest => Resize == TextareaResize.Vertical && !AutoGrow;
@@ -240,7 +244,7 @@ public class Textarea : TextBox, IScrollable
                 return LineHeightOverrideForTest;
             if (_lineHeight <= 0)
             {
-                float h = ThemeRenderer.MeasureText("Mg", Tokens.FontSizeMd).Height;
+                float h = ThemeRenderer.MeasureText("Mg", TextFontFamily, Tokens.FontSizeMd).Height;
                 _lineHeight = h > 0 ? h : Tokens.FontSizeMd * 1.4f;
             }
             return _lineHeight;
@@ -326,6 +330,13 @@ public class Textarea : TextBox, IScrollable
         RequestHostLayout();
     }
 
+    private protected override void OnTextFontChanged()
+    {
+        base.OnTextFontChanged();
+        _lineHeight = 0;
+        RequestHostLayout();
+    }
+
     internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
     {
         var result = base.HandleMessage(msg, wParam, lParam);
@@ -368,7 +379,7 @@ public class Textarea : TextBox, IScrollable
         if (edit == IntPtr.Zero)
         {
             // Pre-handle fallback: wrap the raw value so something sensible shows before the EDIT exists.
-            ctx.DrawText(Text, Tokens.FontFamily, fontSize, 0, Tokens.Foreground, tx, ty, tw, th, 0, 0, wordWrap: true);
+            ctx.DrawText(Text, TextFontFamily, fontSize, 0, Tokens.Foreground, tx, ty, tw, th, 0, 0, wordWrap: true);
             PaintCounter(ctx, contentArea);
             PaintResizeGrip(ctx, contentArea);
             return;
@@ -377,7 +388,7 @@ public class Textarea : TextBox, IScrollable
         int first = (int)NativeMethods.SendMessage(edit, NativeConstants.EM_GETFIRSTVISIBLELINE, IntPtr.Zero, IntPtr.Zero);
         int lineCount = LineCount;
 
-        // Selection — the caret rides the moving end (selEnd before normalisation).
+        // Selection — the caret rides the moving end.
         int selStart = 0,
             selEnd = 0;
         bool hasSel = false;
@@ -392,8 +403,8 @@ public class Textarea : TextBox, IScrollable
                 selStart = s;
                 selEnd = e;
             }
-            caretChar = selEnd;
             hasSel = selStart != selEnd;
+            caretChar = hasSel ? MovingSelectionEnd(edit, selStart, selEnd) : selEnd;
         }
         int lo = Math.Min(selStart, selEnd);
         int hi = Math.Max(selStart, selEnd);
@@ -414,9 +425,9 @@ public class Textarea : TextBox, IScrollable
             // Selection fill is a translucent rectangle drawn BEHIND the text in one pass — never
             // redraw a recolored substring on top (that double-draws the glyphs and ghosts).
             if (hasSel)
-                PaintLineSelection(ctx, line, lineStart, lineLen, lo, hi, tx, ly, lineH, fontSize);
+                PaintLineSelection(ctx, line, lineStart, lineLen, lo, hi, tx, ly, lineH, fontSize, TextFontFamily);
 
-            ctx.DrawText(line, Tokens.FontFamily, fontSize, 0, Tokens.Foreground, tx, ly, tw, lineH, 0, 0);
+            ctx.DrawText(line, TextFontFamily, fontSize, 0, Tokens.Foreground, tx, ly, tw, lineH, 0, 0);
         }
 
         // Caret. Its position is kept even while the blink hides it or a selection replaces it: the IME anchors there.
@@ -446,9 +457,11 @@ public class Textarea : TextBox, IScrollable
         float tx,
         float ly,
         float lineH,
-        float fontSize
+        float fontSize,
+        string? fontFamily = null
     )
     {
+        fontFamily ??= Tokens.FontFamily;
         int lineEnd = lineStart + lineLen;
         if (hi <= lineStart || lo > lineEnd)
             return;
@@ -456,14 +469,33 @@ public class Textarea : TextBox, IScrollable
         int s = Math.Clamp(lo - lineStart, 0, line.Length);
         int e = Math.Clamp(hi - lineStart, 0, line.Length);
 
-        float xs = s > 0 ? ctx.MeasureText(line[..s], Tokens.FontFamily, fontSize, 0).Width : 0;
-        float xe = e > 0 ? ctx.MeasureText(line[..e], Tokens.FontFamily, fontSize, 0).Width : 0;
+        float xs = s > 0 ? ctx.MeasureText(line[..s], fontFamily, fontSize, 0).Width : 0;
+        float xe = e > 0 ? ctx.MeasureText(line[..e], fontFamily, fontSize, 0).Width : 0;
         // When the selection continues past this display line, extend the highlight a touch to show
         // the wrap/newline is included.
         float extra = hi > lineEnd ? fontSize * 0.4f : 0f;
 
         ctx.FillRectangle(tx + xs, ly, xe - xs + extra, lineH, Tokens.SelectionFill);
     }
+
+    // EM_GETSEL reports the selection sorted, so only the native caret shows which end moved, and the EDIT has
+    // one only while it holds keyboard focus. Without it the higher end stands in.
+    private int MovingSelectionEnd(IntPtr edit, int selStart, int selEnd)
+    {
+        POINT pt;
+        if (CaretPointForTest is { } testPoint)
+            pt = testPoint;
+        else if (NativeMethods.GetFocus() != edit || !NativeMethods.GetCaretPos(out pt))
+            return selEnd;
+        var point = (IntPtr)(((pt.Y & 0xFFFF) << 16) | (pt.X & 0xFFFF));
+        int ch = (int)NativeMethods.SendMessage(edit, NativeConstants.EM_CHARFROMPOS, IntPtr.Zero, point) & 0xFFFF;
+        return PickMovingEnd(ch, selStart, selEnd);
+    }
+
+    // EM_CHARFROMPOS carries the character index in the low 16 bits only, so an index is compared by its low 16 bits
+    // and only a match with the lower end alone settles it; a collision with both ends falls back to the higher one.
+    internal static int PickMovingEnd(int charLow16, int selStart, int selEnd) =>
+        charLow16 == (selStart & 0xFFFF) && charLow16 != (selEnd & 0xFFFF) ? selStart : selEnd;
 
     private RectangleF? CaretRect(
         IDrawingContext ctx,
@@ -488,7 +520,7 @@ public class Textarea : TextBox, IScrollable
         int lineLen = (int)NativeMethods.SendMessage(edit, NativeConstants.EM_LINELENGTH, (IntPtr)lineStart, IntPtr.Zero);
         string line = GetEditLine(caretLine, lineLen);
         int col = Math.Clamp(caretChar - lineStart, 0, line.Length);
-        float cx = tx + (col > 0 ? ctx.MeasureText(line[..col], Tokens.FontFamily, fontSize, 0).Width : 0);
+        float cx = tx + (col > 0 ? ctx.MeasureText(line[..col], TextFontFamily, fontSize, 0).Width : 0);
         return new RectangleF(cx, cy, 1.5f, lineH);
     }
 
@@ -580,7 +612,8 @@ public class Textarea : TextBox, IScrollable
         string line = GetEditLine(row, lineLen);
 
         float clickX = x - tx;
-        int col = clickX <= 0 ? 0 : ThemeRenderer.HitTestPoint(line, clickX, 0f, Tokens.FontSizeMd);
+        int col =
+            clickX <= 0 ? 0 : DWriteTextMeasurer.Instance.HitTestPoint(line, TextFontFamily, Tokens.FontSizeMd, 0, clickX, 0f);
         col = Math.Clamp(col, 0, line.Length);
         return lineStart + col;
     }

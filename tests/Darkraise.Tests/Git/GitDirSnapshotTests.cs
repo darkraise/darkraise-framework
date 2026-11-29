@@ -180,5 +180,79 @@ public sealed class GitDirSnapshotTests : IDisposable
         Assert.True(ownHead.HasFlag(RepositoryChangeKind.Head), ownHead.ToString());
     }
 
+    [Fact]
+    public async Task A_lock_file_among_the_refs_does_not_move_the_fingerprint()
+    {
+        var layout = await LayoutAsync(await RepositoryAsync());
+        var heads = Path.Combine(layout.CommonDir, "refs", "heads");
+
+        var lockFile = await ChangedByAsync(layout, () => File.WriteAllTextAsync(Path.Combine(heads, "x.lock"), "locked\n"));
+        var branchFile = await ChangedByAsync(layout, () => File.WriteAllTextAsync(Path.Combine(heads, "x"), "ref\n"));
+
+        Assert.Equal(RepositoryChangeKind.None, lockFile);
+        Assert.Equal(RepositoryChangeKind.Refs, branchFile);
+    }
+
+    [Fact]
+    public async Task A_temporary_pack_file_does_not_move_the_fingerprint()
+    {
+        var layout = await LayoutAsync(await RepositoryAsync());
+        var packs = Path.Combine(layout.CommonDir, "objects", "pack");
+        Directory.CreateDirectory(packs);
+
+        var temporary = await ChangedByAsync(layout, () => File.WriteAllTextAsync(Path.Combine(packs, "tmp_pack_1"), "partial"));
+        var complete = await ChangedByAsync(layout, () => File.WriteAllTextAsync(Path.Combine(packs, "pack-1.pack"), "complete"));
+
+        Assert.Equal(RepositoryChangeKind.None, temporary);
+        Assert.Equal(RepositoryChangeKind.Objects, complete);
+    }
+
+    [Theory]
+    [InlineData("packed-refs")]
+    [InlineData("FETCH_HEAD")]
+    [InlineData("ORIG_HEAD")]
+    public async Task A_new_packed_refs_fetch_head_or_orig_head_file_moves_the_refs(string name)
+    {
+        var layout = await LayoutAsync(await RepositoryAsync());
+        var directory = name == "packed-refs" ? layout.CommonDir : layout.GitDir;
+
+        var changed = await ChangedByAsync(layout, () => File.WriteAllTextAsync(Path.Combine(directory, name), "written\n"));
+
+        Assert.Equal(RepositoryChangeKind.Refs, changed);
+    }
+
+    private static string FilledContent(int length, char fill) => "#" + new string(fill, length - 2) + "\n";
+
+    [Theory]
+    [InlineData(4096, RepositoryChangeKind.Config)]
+    [InlineData(4097, RepositoryChangeKind.None)]
+    public async Task Content_is_compared_only_for_files_up_to_four_kibibytes(int length, RepositoryChangeKind expected)
+    {
+        var layout = await LayoutAsync(await RepositoryAsync());
+        var config = Path.Combine(layout.CommonDir, "config");
+        await File.WriteAllTextAsync(config, FilledContent(length, 'a'), new UTF8Encoding(false));
+
+        var changed = await ChangedByAsync(layout, () => RewriteKeepingTimestampAsync(config, FilledContent(length, 'b')));
+
+        Assert.Equal(expected, changed);
+    }
+
+    [Fact]
+    public async Task A_file_that_cannot_be_read_during_a_capture_is_skipped_without_an_error()
+    {
+        Assert.SkipUnless(
+            OperatingSystem.IsWindows(),
+            "Only Windows sharing modes stop a read of a file another program holds open."
+        );
+        var layout = await LayoutAsync(await RepositoryAsync());
+        var unlocked = GitDirSnapshot.Capture(layout);
+        GitDirSnapshot locked;
+
+        using (new FileStream(Path.Combine(layout.GitDir, "HEAD"), FileMode.Open, FileAccess.Read, FileShare.None))
+            locked = GitDirSnapshot.Capture(layout);
+
+        Assert.Equal(RepositoryChangeKind.Head, unlocked.Compare(locked));
+    }
+
     public void Dispose() => _environment.Dispose();
 }

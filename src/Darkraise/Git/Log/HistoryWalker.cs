@@ -181,7 +181,8 @@ internal static class HistoryWalker
                     parents,
                     parsed.Author,
                     parsed.Committer,
-                    CommitObjectParser.ExtractSubject(parsed.Message)
+                    CommitObjectParser.ExtractSubject(parsed.Message),
+                    CommitObjectParser.HasBody(parsed.Message)
                 ),
             };
             Nodes.Add(sha, node);

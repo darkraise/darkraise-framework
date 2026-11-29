@@ -19,8 +19,9 @@ public sealed partial class MergeView
         base.OnMouseDown(button, x, y);
         if (button != MouseButton.Left || _resolution is null)
             return;
+        var content = Content;
         // A header scrolled partly under the caption row keeps buttons there that the caption hides.
-        if (y >= _rowHeight)
+        if (y >= content.Y + _rowHeight)
         {
             foreach (var (region, conflict, choice, left, top, width) in _buttons)
             {
@@ -39,7 +40,9 @@ public sealed partial class MergeView
                 CaptureMouse();
             return;
         }
-        var row = MergeLayout.RowAt(y - _rowHeight, _offset, _rowHeight, _rows.Count);
+        if (x < content.X || x >= content.X + content.Width || y >= content.Y + content.Height)
+            return;
+        var row = MergeLayout.RowAt(y - content.Y - _rowHeight, _offset, _rowHeight, _rows.Count);
         if (row >= 0 && _rows[row].Conflict >= 0)
             CurrentConflict = _rows[row].Conflict;
     }
@@ -59,6 +62,8 @@ public sealed partial class MergeView
     protected internal override void OnMouseUp(MouseButton button, int x, int y)
     {
         base.OnMouseUp(button, x, y);
+        if (button != MouseButton.Left)
+            return;
         if (!_scrollbar.IsDragging)
             return;
         _scrollbar.EndDrag();
@@ -141,7 +146,7 @@ public sealed partial class MergeView
 
     private bool ScrollTo(int offset)
     {
-        var clamped = MergeLayout.ClampOffset(offset, ContentHeight, Height);
+        var clamped = MergeLayout.ClampOffset(offset, ContentHeight, Content.Height);
         if (clamped == _offset)
             return false;
         _offset = clamped;

@@ -285,6 +285,78 @@ public class MessageLoopTests
         }
     }
 
+    // A UI thread that exits without stopping the pump takes the dispatcher window with it; the next
+    // UI thread must get a window of its own, or every BeginInvoke posts to a destroyed one.
+    [Fact]
+    public void SecondInitializeOnNewThread_ProcessesBeginInvoke()
+    {
+        MessageLoop.ResetForTest();
+        try
+        {
+            RunOnStaThread(MessageLoop.Initialize);
+            var ran = false;
+            RunOnStaThread(() =>
+            {
+                MessageLoop.Initialize();
+                MessageLoop.BeginInvoke(() =>
+                {
+                    ran = true;
+                    MessageLoop.Exit(0);
+                });
+                MessageLoop.Run();
+            });
+
+            Assert.True(ran);
+        }
+        finally
+        {
+            MessageLoop.Initialize();
+        }
+    }
+
+    // Windows may hand the dead dispatcher's HWND to another thread's window before the next Initialize.
+    [Fact]
+    public void Initialize_TreatsALiveHwndOwnedByAnotherThread_AsDead()
+    {
+        MessageLoop.ResetForTest();
+        try
+        {
+            RunOnStaThread(MessageLoop.Initialize);
+            MessageLoop.IsWindowForTest = _ => true;
+            MessageLoop.WindowThreadForTest = _ => uint.MaxValue;
+            var ran = false;
+            RunOnStaThread(() =>
+            {
+                MessageLoop.Initialize();
+                MessageLoop.BeginInvoke(() =>
+                {
+                    ran = true;
+                    MessageLoop.Exit(0);
+                });
+                MessageLoop.Run();
+            });
+
+            Assert.True(ran);
+        }
+        finally
+        {
+            MessageLoop.IsWindowForTest = null;
+            MessageLoop.WindowThreadForTest = null;
+            MessageLoop.Initialize();
+        }
+    }
+
+    // Background, so a pump that never sees its quit cannot outlive the test host.
+    private static void RunOnStaThread(Action action)
+    {
+        Exception? failure = null;
+        var thread = new Thread(() => failure = Record.Exception(action)) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        Assert.True(thread.Join(TimeSpan.FromSeconds(5)), "The STA thread did not finish within 5 s.");
+        Assert.Null(failure);
+    }
+
     // A dedicated thread, not Task.Run: blocking on an unstarted task can inline it onto the
     // blocking (UI) thread, where Invoke legitimately runs the action instead of throwing.
     private static Exception? InvokeFromBackgroundThread()

@@ -54,6 +54,7 @@ public sealed class ImageEditorWorkspace : IDisposable
     private readonly Func<LayersPanelViewModel?> _layersModel;
     private readonly Func<LayerId?> _targetLayer;
     private readonly Func<PropertiesPanelViewModel?> _propertiesModel;
+    private readonly IDisposable _adjustmentsPanelAttachment;
     private readonly Action<EditorDocument?> _showActiveDocument;
     private readonly Action _refreshAvailability;
     private readonly Func<EditorDocument?, DocumentHold> _hold;
@@ -583,6 +584,7 @@ public sealed class ImageEditorWorkspace : IDisposable
                         )
                     )
                     : new Attachment(() => { });
+            _adjustmentsPanelAttachment = adjustmentsPanelAttachment;
             undo.Push(adjustmentsPanelAttachment.Dispose);
 
             // Built once, like the Adjustments panel, but where that panel reads the active document only when a tile
@@ -3208,6 +3210,9 @@ public sealed class ImageEditorWorkspace : IDisposable
 
     /// <summary>The active document's Properties view-model, which exists while adjustment layers are on.</summary>
     internal PropertiesPanelViewModel? PropertiesModelForTest => _propertiesModel();
+
+    /// <summary>The Adjustments panel's last preset apply, through the selection it makes; needs adjustment layers on.</summary>
+    internal Task AdjustmentPresetApplyForTest => AdjustmentsPanelView.PresetApplyForTest(_adjustmentsPanelAttachment);
 
     /// <summary>The context bar this workspace floats under a selection (spec §7.6).</summary>
     internal ContextBar ContextBarForTest => _contextBar;

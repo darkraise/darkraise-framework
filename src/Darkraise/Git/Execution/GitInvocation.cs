@@ -10,7 +10,7 @@ public sealed record GitInvocation(string WorkingDirectory, IReadOnlyList<string
 
     public IProgress<GitProgress>? Progress { get; init; }
 
-    // Ties the run to its command-log entry and its askpass prompts; the runner generates one when null.
+    // Ties the run to its command-log entry and its askpass prompts; the runner generates one when null or empty.
     public string? OperationId { get; init; }
 
     // Sends git's editor requests to the runner's editor bridge. Without it git's editor is `true`, which accepts
@@ -18,7 +18,8 @@ public sealed record GitInvocation(string WorkingDirectory, IReadOnlyList<string
     public bool UseEditor { get; init; }
 
     // Expiry while git runs kills the process tree as cancellation does; Completion then throws TimeoutException. Until
-    // the GitProcess is disposed, expiry after git exited still kills a descendant holding its output open, and git
+    // the GitProcess is disposed, expiry after git exited still kills a descendant holding its output open, but only
+    // through a containment scope (GitRunnerOptions.Containment): an exited git's tree can no longer be walked. git
     // keeps its own result. Null means no limit.
     public TimeSpan? Timeout { get; init; }
 

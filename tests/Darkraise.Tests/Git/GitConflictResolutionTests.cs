@@ -78,6 +78,36 @@ public sealed class GitConflictResolutionTests : IDisposable
     }
 
     [Fact]
+    public async Task A_tracked_file_without_a_conflict_is_refused_and_left_alone()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "clean.txt", "clean\n", "clean");
+        await _environment.CommitFileAsync(repository, "f.txt", "base\n", "base");
+        await _environment.GitAsync(repository, "branch", "topic");
+        await _environment.CommitFileAsync(repository, "f.txt", "main\n", "main");
+        await _environment.GitAsync(repository, "checkout", "-q", "topic");
+        await _environment.CommitFileAsync(repository, "f.txt", "topic\n", "topic");
+        await _environment.GitAsync(repository, "checkout", "-q", "main");
+        await GitConflictsTests.MergeExpectingConflictAsync(_environment.Runner, repository);
+        var layout = await LayoutAsync(repository);
+        var staged = await _environment.GitAsync(repository, "ls-files", "-s", "--", "clean.txt");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            GitConflicts.TakeSideAsync(_environment.Runner, layout, "clean.txt", ours: true)
+        );
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            GitConflicts.TakeSideAsync(_environment.Runner, layout, "clean.txt", ours: false)
+        );
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            GitConflicts.ResolveAsync(_environment.Runner, layout, "clean.txt", "changed\n"u8.ToArray())
+        );
+
+        Assert.Equal("clean\n", await File.ReadAllTextAsync(Path.Combine(repository, "clean.txt")));
+        Assert.Equal(staged, await _environment.GitAsync(repository, "ls-files", "-s", "--", "clean.txt"));
+        Assert.NotEqual("", await UnmergedAsync(repository, "f.txt"));
+    }
+
+    [Fact]
     public async Task Resolved_content_is_written_and_staged()
     {
         var repository = await GitConflictsTests.ConflictedMergeAsync(_environment);

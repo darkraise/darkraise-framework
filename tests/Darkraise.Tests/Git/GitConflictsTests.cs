@@ -139,6 +139,61 @@ public sealed class GitConflictsTests : IDisposable
     }
 
     [Fact]
+    public async Task A_git_failure_while_reading_the_index_is_a_command_exception_from_every_reader()
+    {
+        var repository = await ConflictedMergeAsync(_environment);
+        var layout = await LayoutAsync(repository);
+        await File.WriteAllTextAsync(Path.Combine(layout.GitDir, "index"), "not an index");
+
+        await Assert.ThrowsAsync<GitCommandException>(() =>
+            GitConflicts.ReadStagesAsync(_environment.Runner, layout, "text.txt")
+        );
+        await Assert.ThrowsAsync<GitCommandException>(() =>
+            GitConflicts.BuildDocumentAsync(_environment.Runner, layout, "text.txt")
+        );
+        await Assert.ThrowsAsync<GitCommandException>(() =>
+            GitConflicts.ResolveAsync(_environment.Runner, layout, "text.txt", "x\n"u8.ToArray())
+        );
+        await Assert.ThrowsAsync<GitCommandException>(() =>
+            GitConflicts.TakeSideAsync(_environment.Runner, layout, "text.txt", ours: true)
+        );
+    }
+
+    [Fact]
+    public async Task Resolving_in_a_bare_repository_is_refused_for_having_no_work_tree()
+    {
+        var layout = await LayoutAsync(await _environment.InitRepositoryAsync("bare", "--bare"));
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            GitConflicts.ResolveAsync(_environment.Runner, layout, "f.txt", "x\n"u8.ToArray())
+        );
+
+        Assert.Null(layout.WorkTree);
+        Assert.Contains("bare", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Without_a_work_tree_the_line_ending_comes_from_the_stages()
+    {
+        var repository = await ConflictedMergeAsync(_environment);
+        var layout = await LayoutAsync(repository);
+        await WriteAsync(repository, "text.txt", "one\r\ntwo\r\nthree\r\n");
+
+        var withWorkTree = await GitConflicts.BuildDocumentAsync(_environment.Runner, layout, "text.txt");
+        var withoutWorkTree = await GitConflicts.BuildDocumentAsync(
+            _environment.Runner,
+            layout with
+            {
+                WorkTree = null,
+            },
+            "text.txt"
+        );
+
+        Assert.Equal("\r\n", withWorkTree.LineEnding);
+        Assert.Equal("\n", withoutWorkTree.LineEnding);
+    }
+
+    [Fact]
     public async Task A_text_conflict_becomes_common_and_conflict_regions()
     {
         var repository = await ConflictedMergeAsync(_environment);

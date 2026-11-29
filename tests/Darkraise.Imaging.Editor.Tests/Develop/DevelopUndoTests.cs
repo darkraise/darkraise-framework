@@ -9,7 +9,7 @@ namespace Darkraise.Imaging.Editor.Tests.Develop;
 /// <summary>D137: Develop's step-by-step undo, kept by the document's session, through the shell's Undo and Redo.</summary>
 public sealed class DevelopUndoTests
 {
-    [Fact]
+    [EditorFact]
     public async Task A12_ThreeSliders_SurviveATabSwitch_AndUndoAndRedoOneAtATime()
     {
         await using var h = new EditorTestHost();
@@ -46,7 +46,7 @@ public sealed class DevelopUndoTests
         Assert.Equal((1.0, 20.0, 0.0), (Model().ExposureEv, Model().Contrast, Model().Vibrance));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task A14_ApplyAfterDevelopUndoSteps_AddsOneHistoryEntry_AndLeavingWithNothingPendingAddsNone()
     {
         await using var h = new EditorTestHost();

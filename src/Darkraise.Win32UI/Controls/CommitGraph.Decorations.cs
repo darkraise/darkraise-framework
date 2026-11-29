@@ -5,8 +5,11 @@ using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 using static Darkraise.Win32UI.Controls.CommitGraphGeometry;
 
-/// <summary>A small badge at the trailing end of a row's subject column, such as a commit's signature status.</summary>
-public sealed record CommitGraphBadge(string Text, Color Color, string? ToolTip);
+/// <summary>
+/// A small badge at the trailing end of a row's subject column, such as a commit's signature status. With an
+/// <paramref name="Icon"/> only that icon paints, in <paramref name="Color"/>; the text is left to the tool tip.
+/// </summary>
+public sealed record CommitGraphBadge(string Text, Color Color, string? ToolTip, IconKind? Icon = null);
 
 /// <summary>
 /// Per-row decorations a host supplies after the rows exist: author avatars and a trailing badge. Both are asked for
@@ -112,12 +115,14 @@ public sealed partial class CommitGraph
     {
         if (Ask(_badge, row) is not { } badge)
             return right;
+        if (badge.Icon is { } icon)
+            return PaintTrailingIcon(ctx, badge, icon, index, left, textLeft, right, top);
         var width = BadgePadding * 2f + ThemeRenderer.MeasureText(ctx, badge.Text, fontSize, tokens.FontWeightNormal).Width;
         var x = right - width;
         if (x < textLeft)
             return right;
 
-        var y = top + (_rowHeight - BadgeHeight) / 2f;
+        var y = top + (RowHeight - BadgeHeight) / 2f;
         ctx.FillRoundedRectWithBorder(x, y, width, BadgeHeight, BadgeRadius, badge.Color.WithAlpha(28), badge.Color, 1f);
         ThemeRenderer.DrawText(
             ctx,
@@ -132,6 +137,27 @@ public sealed partial class CommitGraph
             vAlign: 1
         );
         _trailingBadges[index] = (x - left, width, badge.ToolTip);
+        return x - BadgeGap;
+    }
+
+    private float PaintTrailingIcon(
+        IDrawingContext ctx,
+        CommitGraphBadge badge,
+        IconKind icon,
+        int index,
+        float left,
+        float textLeft,
+        float right,
+        float top
+    )
+    {
+        var size = TrailingIconSizeFor(RowHeight);
+        var x = right - size;
+        if (x < textLeft)
+            return right;
+
+        ListBoxItemContext.DrawIcon(ctx, icon, x, top + (RowHeight - size) / 2f, size, badge.Color);
+        _trailingBadges[index] = (x - left, size, badge.ToolTip);
         return x - BadgeGap;
     }
 
@@ -157,7 +183,7 @@ public sealed partial class CommitGraph
         if (row < 0 || !_trailingBadges.TryGetValue(row, out var bounds) || string.IsNullOrEmpty(bounds.ToolTip))
             return -1;
         var content = Content;
-        var top = content.Y + row * _rowHeight - _offset + (_rowHeight - BadgeHeight) / 2f;
+        var top = content.Y + row * RowHeight - _offset + (RowHeight - BadgeHeight) / 2f;
         var left = content.X + bounds.X;
         var inside = y >= top && y < top + BadgeHeight && x >= left && x < left + bounds.Width;
         return inside ? row : -1;
@@ -182,12 +208,20 @@ public sealed partial class CommitGraph
         var content = Content;
         _badgeTooltip.AnchorRect = new Rectangle(
             (int)(content.X + bounds.X),
-            (int)(content.Y + target * _rowHeight - _offset + (_rowHeight - BadgeHeight) / 2f),
+            (int)(content.Y + target * RowHeight - _offset + (RowHeight - BadgeHeight) / 2f),
             (int)MathF.Ceiling(bounds.Width),
             (int)BadgeHeight
         );
         _badgeTooltip.Target = this;
         _badgeTooltip.IsOpen = true;
+    }
+
+    private void CloseBadgeTooltipIfBadgeGone()
+    {
+        if (_badgeTooltipRow < 0)
+            return;
+        if (!_trailingBadges.TryGetValue(_badgeTooltipRow, out var bounds) || string.IsNullOrEmpty(bounds.ToolTip))
+            CloseBadgeTooltip();
     }
 
     private void CloseBadgeTooltip()

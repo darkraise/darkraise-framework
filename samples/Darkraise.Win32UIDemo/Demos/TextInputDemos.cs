@@ -239,6 +239,36 @@ internal static class TextInputDemos
 
         stack.Add(
             Section(
+                "Mono",
+                """
+                new TextBox { Width = 240, Text = "Ctrl+S Enter", Mono = true }
+                new TextBox { Width = 240, Text = @"invoice (\d{4})-(\d+)", Mono = true }
+                """,
+                WrapRow(
+                    LabelOver(
+                        "Key string",
+                        new TextBox
+                        {
+                            Width = 240,
+                            Text = "Ctrl+S Enter",
+                            Mono = true,
+                        }
+                    ),
+                    LabelOver(
+                        "Pattern",
+                        new TextBox
+                        {
+                            Width = 240,
+                            Text = @"invoice (\d{4})-(\d+)",
+                            Mono = true,
+                        }
+                    )
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
                 "Heights",
                 """
                 new TextBox { Width = 200, Placeholder = "Auto height" }

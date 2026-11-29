@@ -21,6 +21,46 @@ using Darkraise.Win32UI.Theming;
 
 public partial class CodeDisplay
 {
+    /// <summary>
+    /// Counts the document's changes: every edit, undo, redo or replacement adds one, so a result computed for one
+    /// version can tell it is stale.
+    /// </summary>
+    public long DocumentVersion { get; private set; }
+
+    /// <summary>
+    /// Raised when the editor is <see cref="ReadOnly"/> and refuses an edit: a typed character, Backspace, Delete or
+    /// Enter with any modifier, or a chord bound to Paste or Cut. Tab moves focus and raises nothing.
+    /// </summary>
+    public event Action? EditRefused;
+
+    /// <summary>
+    /// Dims the editor through the shared read-only opacity layer. Separate from <see cref="ReadOnly"/>, so a
+    /// display-only editor stays undimmed while a host can grey out one it has locked.
+    /// </summary>
+    public bool ReadOnlyCue
+    {
+        get => _readOnlyCue;
+        set
+        {
+            if (_readOnlyCue == value)
+                return;
+            _readOnlyCue = value;
+            Invalidate();
+        }
+    }
+
+    private bool _readOnlyCue;
+
+    protected internal override bool IsReadOnlyVisual => _readOnlyCue;
+
+    private bool RefuseEdit()
+    {
+        if (!ReadOnly)
+            return false;
+        EditRefused?.Invoke();
+        return true;
+    }
+
     // ── Editing core (every mutation flows through ApplyEdit so undo/redo stays consistent) ──
 
     private enum EditKind
@@ -213,6 +253,75 @@ public partial class CodeDisplay
         RaiseStateChanged();
     }
 
+    /// <summary>
+    /// Replace the whole lines <c>[startLine, startLine + lineCount)</c> with <paramref name="lines"/> as one undoable
+    /// edit. A <paramref name="lineCount"/> of 0 inserts before <paramref name="startLine"/>, or appends when it equals
+    /// the line count. Works on a read-only editor, since the host, not the user, changes the text. The caret goes to
+    /// the start of the range.
+    /// </summary>
+    public void ReplaceLines(int startLine, int lineCount, IReadOnlyList<string> lines)
+    {
+        int total = _document.LineCount;
+        startLine = Math.Clamp(startLine, 0, total);
+        lineCount = Math.Clamp(lineCount, 0, total - startLine);
+        if (lineCount == 0 && lines.Count == 0)
+            return;
+        string joined = string.Join('\n', lines);
+        int sL,
+            sC,
+            eL,
+            eC;
+        string insert;
+        if (lineCount > 0 && lines.Count > 0)
+        {
+            // Within the lines, so the line breaks around the range stay where they are.
+            (sL, sC, eL, eC) = (startLine, 0, startLine + lineCount - 1, LineLength(startLine + lineCount - 1));
+            insert = joined;
+        }
+        else if (lineCount > 0 && startLine + lineCount < total)
+        {
+            (sL, sC, eL, eC) = (startLine, 0, startLine + lineCount, 0);
+            insert = "";
+        }
+        else if (lineCount > 0 && startLine > 0)
+        {
+            // Removing the last lines also removes the break before them.
+            (sL, sC, eL, eC) = (startLine - 1, LineLength(startLine - 1), total - 1, LineLength(total - 1));
+            insert = "";
+        }
+        else if (lineCount > 0)
+        {
+            (sL, sC, eL, eC) = (0, 0, total - 1, LineLength(total - 1));
+            insert = "";
+        }
+        else if (startLine < total)
+        {
+            (sL, sC, eL, eC) = (startLine, 0, startLine, 0);
+            insert = joined + "\n";
+        }
+        else
+        {
+            (sL, sC, eL, eC) = (total - 1, LineLength(total - 1), total - 1, LineLength(total - 1));
+            insert = "\n" + joined;
+        }
+
+        EnsureInputLayout();
+        _coalesceBroken = true;
+        _deferStateChanged = true;
+        try
+        {
+            ApplyEdit(sL, sC, eL, eC, insert, EditKind.Other);
+            MoveCaret(Math.Min(startLine, _document.LineCount - 1), 0, false);
+        }
+        finally
+        {
+            _deferStateChanged = false;
+        }
+        RaiseStateChanged();
+    }
+
+    private int LineLength(int line) => _document.GetLine(line).Length;
+
     private (int Line, int Col) ApplyEdit(int sL, int sC, int eL, int eC, string insert, EditKind kind)
     {
         // A normal single-caret edit collapses any multi-cursor state: commands that aren't multi-caret-aware
@@ -330,6 +439,7 @@ public partial class CodeDisplay
     {
         if (_snippetActive)
             EndSnippetSession(); // the snippet's live stop positions don't survive an undo
+        DismissCompletion(); // the list was for text the undo stack is about to change
         if (_undo.Count == 0)
             return;
         var r = _undo[^1];
@@ -371,6 +481,7 @@ public partial class CodeDisplay
     {
         if (_snippetActive)
             EndSnippetSession();
+        DismissCompletion(); // the list was for text the undo stack is about to change
         if (_redo.Count == 0)
             return;
         var r = _redo[^1];

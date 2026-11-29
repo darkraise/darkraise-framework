@@ -175,12 +175,34 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
     /// </summary>
     public bool ActivateOnClick { get; set; }
 
-    /// <summary>Custom item height. 0 = use theme default (ControlHeight).</summary>
+    /// <summary>
+    /// Custom item height. 0 = use the theme default: <see cref="ThemeTokens.ListRowHeight"/> when
+    /// <see cref="UseListRowHeight"/> is set, else <see cref="ThemeTokens.ControlHeight"/>.
+    /// </summary>
     public int ItemHeight
     {
-        get => _itemHeight > 0 ? _itemHeight : Tokens.ControlHeight;
+        get =>
+            _itemHeight > 0 ? _itemHeight
+            : UseListRowHeight ? Tokens.ListRowHeight
+            : Tokens.ControlHeight;
         set => _itemHeight = value;
     }
+
+    /// <summary>Rows without an explicit <see cref="ItemHeight"/> follow the theme's list row height. Defaults to false.</summary>
+    public bool UseListRowHeight { get; set; }
+
+    /// <summary>
+    /// False for a row the pointer should not light up, such as a group header: it gets no hover fill and no hand
+    /// cursor, and a click on it neither selects nor activates it. The keyboard can still select it, which stays the
+    /// host's to refuse. Null (the default) hovers every row.
+    /// </summary>
+    public Func<int, bool>? IsItemHoverable { get; set; }
+
+    /// <summary>
+    /// Rows drawn without an <see cref="ItemTemplate"/> or hosted control end a text too long for the row with an
+    /// ellipsis instead of cutting it at the row's edge. Defaults to false.
+    /// </summary>
+    public bool TrimItemText { get; set; }
 
     /// <summary>
     /// Custom item renderer. When set, replaces the default text rendering.
@@ -573,7 +595,8 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
                     Tokens.FontSizeMd,
                     Tokens.FontWeightNormal,
                     hAlign: 0,
-                    vAlign: 1
+                    vAlign: 1,
+                    trim: TrimItemText
                 );
             }
         }
@@ -705,6 +728,8 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
         var box = LocalContentBox();
         bool overRows = x >= box.X && x < box.X + box.Width;
         int newHovered = _scrollbar.IsHovered || !overRows ? -1 : ItemIndexAt(y);
+        if (newHovered >= 0 && IsItemHoverable is { } hoverable && !hoverable(newHovered))
+            newHovered = -1;
 
         Cursor =
             IsInsideRowEditor(x, y) ? CursorType.IBeam

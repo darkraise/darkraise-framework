@@ -18,7 +18,7 @@ public sealed class SlicesFeatureTests
 
     private static Slice S(uint id, string name, int x, int y, int w, int h) => new(new SliceId(id), name, new RectI(x, y, w, h));
 
-    [Fact]
+    [EditorFact]
     public async Task TheCanvasHasAnOverlayOnlyWithTheSlicesFlag()
     {
         await using (var with = new EditorTestHost(features: EditorFeatures.Slices))
@@ -28,7 +28,7 @@ public sealed class SlicesFeatureTests
         Assert.Null(without.AddWorkspace().Canvas.Slices);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheOverlayReadsTheActiveDocumentsSlices()
     {
         await using var h = new EditorTestHost(features: EditorFeatures.Slices);
@@ -42,7 +42,7 @@ public sealed class SlicesFeatureTests
         Assert.Equal("a", Assert.Single(overlay.Source()).Name);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ViewSlicesTogglesTheOverlay_AndIsCheckedWhileItIsOn()
     {
         await using var h = new EditorTestHost(features: EditorFeatures.Slices);
@@ -59,7 +59,7 @@ public sealed class SlicesFeatureTests
         Assert.False(overlay.Visible());
     }
 
-    [Fact]
+    [EditorFact]
     public void TheViewMenuHasASlicesRowRightAfterGrid_OnlyWithTheFlag()
     {
         static ImmutableArray<EditorMenuItem> View(EditorFeatures features) =>
@@ -77,7 +77,7 @@ public sealed class SlicesFeatureTests
         Assert.DoesNotContain(View(EditorFeatures.All & ~EditorFeatures.Slices), c => c.Command == CommandId.ToggleSlices);
     }
 
-    [Fact]
+    [EditorFact]
     public void AnOldSettingsFileLoadsWithTheOverlayOn()
     {
         var old = JsonSerializer.Deserialize<ViewSettings>("""{"RulerUnits":"Pixels"}""")!;
@@ -85,7 +85,7 @@ public sealed class SlicesFeatureTests
         Assert.True(old.SlicesVisible);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ThePaintedCanvasOutlinesTheDocumentsSlices()
     {
         await using var h = new EditorTestHost(features: EditorFeatures.Slices);

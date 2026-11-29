@@ -9,7 +9,7 @@ namespace Darkraise.Imaging.Editor.Tests;
 /// <summary>Spec §5.4: the saved layouts on screen, on Alt+1 to Alt+4, kept in step with the column.</summary>
 public sealed class LayoutCommandTests
 {
-    [Fact]
+    [EditorFact]
     public async Task AltTwo_PutsRetouchOnTheLiveColumn()
     {
         await using var h = new EditorTestHost();
@@ -23,7 +23,7 @@ public sealed class LayoutCommandTests
         Assert.False(workspace.Panels.ColorGroup.IsOpen);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AltTwo_InDevelop_KeepsTheDevelopColumn()
     {
         await using var h = new EditorTestHost();
@@ -43,7 +43,7 @@ public sealed class LayoutCommandTests
         Assert.False(workspace.Panels.AdjustmentsGroup.Visible);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AltFour_FoldsTheColumnIntoIcons_AndAltOneUnfoldsIt()
     {
         await using var h = new EditorTestHost();
@@ -60,7 +60,7 @@ public sealed class LayoutCommandTests
         Assert.Equal(LayoutLibrary.Painting, h.Settings.Current.ActiveLayout);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ApplyingALayout_IsNotWrittenBackAsAChange()
     {
         await using var h = new EditorTestHost();
@@ -71,7 +71,7 @@ public sealed class LayoutCommandTests
         Assert.False(h.Settings.Current.Layouts.ContainsKey(LayoutLibrary.Retouch));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ChangingAPanel_UpdatesTheActiveLayout()
     {
         await using var h = new EditorTestHost();
@@ -84,7 +84,7 @@ public sealed class LayoutCommandTests
         Assert.Same(h.Settings.Current.PanelLayout, painting.Panels);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task FoldingIntoIcons_UpdatesTheActiveLayout_ButCanvasOnlyDoesNot()
     {
         await using var h = new EditorTestHost();
@@ -99,7 +99,7 @@ public sealed class LayoutCommandTests
         Assert.True(h.Settings.Current.Layouts[LayoutLibrary.Painting].IconStrip);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ResettingTheActiveLayout_PutsItsShippedArrangementBackOnScreen()
     {
         await using var h = new EditorTestHost();
@@ -114,7 +114,7 @@ public sealed class LayoutCommandTests
         Assert.False(workspace.Panels.ColorGroup.IsOpen);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AnOwnLayout_IsSaved_Reapplied_AndDeletedBackToPainting()
     {
         await using var h = new EditorTestHost();
@@ -137,7 +137,7 @@ public sealed class LayoutCommandTests
         Assert.Equal(LayoutLibrary.Painting, h.Settings.Current.ActiveLayout);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ADraggedColumnWidth_SurvivesSwitchingAwayFromTheLayoutAndBack()
     {
         await using var h = new EditorTestHost();
@@ -151,7 +151,7 @@ public sealed class LayoutCommandTests
         Assert.Equal(dragged, workspace.Panels.Pane.Extent);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task SavingTheLayout_StoresTheDraggedColumnWidth()
     {
         await using var h = new EditorTestHost();
@@ -165,7 +165,7 @@ public sealed class LayoutCommandTests
         Assert.Equal(dragged, saved);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ResettingTheActiveLayout_AfterDraggingTheColumn_StillPutsTheShippedArrangementBack()
     {
         await using var h = new EditorTestHost();
@@ -181,7 +181,7 @@ public sealed class LayoutCommandTests
         Assert.Equal(ShippedWidth(workspace, LayoutLibrary.Retouch), workspace.Panels.Pane.Extent);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task DeletingTheActiveOwnLayout_AfterDraggingTheColumn_PutsPaintingBackUnchanged()
     {
         await using var h = new EditorTestHost();
@@ -205,7 +205,7 @@ public sealed class LayoutCommandTests
                     .Panels.Widths.GetValueOrDefault(PanelRegionView.RegionId, PanelRegionView.DefaultExtentPx)
             );
 
-    [Fact]
+    [EditorFact]
     public async Task WithNoFeatures_TheLayoutCommandsStillRun()
     {
         await using var h = new EditorTestHost(features: EditorFeatures.None);

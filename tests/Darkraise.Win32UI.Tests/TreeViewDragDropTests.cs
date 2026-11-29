@@ -59,6 +59,18 @@ public class TreeViewDragDropTests
         Assert.False(lostTree.IsDraggingForTest);
     }
 
+    [Fact]
+    public void A_hover_after_a_press_handed_to_a_popup_does_not_start_a_drag()
+    {
+        var (router, tree) = InWindow();
+
+        router.HandleMouseDown(MouseButton.Left, 50, 13);
+        router.NotifyCaptureHandedOff();
+        router.HandleMouseMove(50, 60);
+
+        Assert.False(tree.IsDraggingForTest);
+    }
+
     /// <summary>
     /// One pixel on each axis: the tolerance is the system's <c>SM_CXDRAG</c>/<c>SM_CYDRAG</c>
     /// halved, which a user can configure, and <c>SystemDragThreshold</c> only guarantees it is at

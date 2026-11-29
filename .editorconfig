@@ -4,10 +4,10 @@ root = true
 # C# files
 [*.cs]
 
-# DRUI020 (hardcoded theme literal, Darkraise.Win32UI.Generators): enforced at error since Task
-# 8.2b — every Controls/Builder theme literal either resolves from Tokens.*/a §3.6 named rule or
-# carries a reviewed [ThemeExempt("reason")] (design-system.md §12). A new hardcoded literal now
-# FAILS the build; this pin is explicit and authoritative regardless of TreatWarningsAsErrors.
+# DRUI020 (hardcoded theme literal, Darkraise.Win32UI.Generators): enforced at error here — every
+# Controls/Builder theme literal either resolves from Tokens.*/a §3.6 named rule or carries a
+# reviewed [ThemeExempt("reason")] (design-system.md §12). A new hardcoded literal fails the build,
+# whatever TreatWarningsAsErrors says.
 dotnet_diagnostic.DRUI020.severity = error
 
 #### Core EditorConfig Options ####

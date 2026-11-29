@@ -124,6 +124,9 @@ internal static partial class NativeMethods
     [LibraryImport("user32.dll")]
     internal static partial IntPtr SetFocus(IntPtr hWnd);
 
+    [LibraryImport("user32.dll")]
+    internal static partial IntPtr GetFocus();
+
     [LibraryImport("user32.dll", EntryPoint = "GetClassNameW", SetLastError = true)]
     internal static partial int GetClassNameW(IntPtr hWnd, IntPtr lpClassName, int nMaxCount);
 
@@ -161,6 +164,10 @@ internal static partial class NativeMethods
 
     [LibraryImport("user32.dll")]
     internal static partial uint GetCaretBlinkTime();
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool GetCaretPos(out POINT lpPoint);
 
     // Keyboard state
     [LibraryImport("user32.dll")]

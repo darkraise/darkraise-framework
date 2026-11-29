@@ -76,6 +76,28 @@ public class DialogInitialFocusTests
         Assert.Equal(expected, dialog.InitialFocusTarget()?.Text);
     }
 
+    [Theory]
+    [InlineData(true, "Save")]
+    [InlineData(false, "Cancel")]
+    public void ANominatedInitialFocusButton_WinsOverCancel_WhileItIsEnabled(bool saveEnabled, string expected)
+    {
+        var save = new Button { Text = "Save", Enabled = saveEnabled };
+        var cancel = new Button { Text = "Cancel" };
+        var row = new Panel();
+        row.Add(save);
+        row.Add(cancel);
+        var dialog = new WindowDialog
+        {
+            Buttons = null,
+            Footer = row,
+            DefaultButton = save,
+            CancelButton = cancel,
+            InitialFocusButton = save,
+        };
+
+        Assert.Equal(expected, dialog.InitialFocusTarget()?.Text);
+    }
+
     [Fact]
     public void AFooterAssignedAfterAPreset_DoesNotTargetTheDiscardedPresetButton()
     {

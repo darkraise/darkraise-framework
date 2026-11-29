@@ -121,8 +121,8 @@ public static class RebaseTodo
         return item.Action switch
         {
             RebaseAction.Pick or RebaseAction.Reword or RebaseAction.Edit or RebaseAction.Squash or RebaseAction.Drop =>
-                $"{name} {Require(item.Sha, item)}{Comment(item.Subject)}",
-            RebaseAction.Fixup => $"{name}{FixupFlag(item)} {Require(item.Sha, item)}{Comment(item.Subject)}",
+                $"{name} {RequireCommit(item)}{Comment(item.Subject)}",
+            RebaseAction.Fixup => $"{name}{FixupFlag(item)} {RequireCommit(item)}{Comment(item.Subject)}",
             RebaseAction.Exec or RebaseAction.Label or RebaseAction.UpdateRef => $"{name} {Require(item.Argument, item)}",
             RebaseAction.Break => name,
             RebaseAction.Reset => $"{name} {Require(item.Argument, item)}{Comment(item.Subject)}",
@@ -148,7 +148,7 @@ public static class RebaseTodo
             argument.StartsWith("-C ", StringComparison.Ordinal) || argument.StartsWith("-c ", StringComparison.Ordinal)
                 ? argument[3..]
                 : argument;
-        return $"{flag} {Require(item.Sha, item)} {labels}";
+        return $"{flag} {RequireCommit(item)} {labels}";
     }
 
     private static string Comment(string? subject) => subject is null ? "" : " # " + Clean(subject);
@@ -158,6 +158,15 @@ public static class RebaseTodo
         if (string.IsNullOrWhiteSpace(value))
             throw new ArgumentException($"A {Name(item.Action)} item is missing an operand: {item}.");
         return Clean(value);
+    }
+
+    // git ends the commit operand at the first blank and reads the rest as the subject, so another commit would run.
+    private static string RequireCommit(RebaseTodoItem item)
+    {
+        var sha = Require(item.Sha, item);
+        if (sha.Contains(' ') || sha.Contains('\t'))
+            throw new ArgumentException($"A {Name(item.Action)} item's commit cannot hold a space or a tab: {item}.");
+        return sha;
     }
 
     private static string Clean(string value) =>
