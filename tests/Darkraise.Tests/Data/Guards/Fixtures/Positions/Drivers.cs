@@ -132,6 +132,11 @@ internal sealed unsafe class FunctionPointerPosition
     internal delegate* <Thing, void> Value;
 }
 
+internal sealed unsafe class FunctionPointerReturnPosition
+{
+    internal delegate* <Thing> Value;
+}
+
 internal sealed class EmitFieldPosition
 {
     internal OpCode Value;
