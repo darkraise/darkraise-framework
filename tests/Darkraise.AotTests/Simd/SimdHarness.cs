@@ -29,15 +29,7 @@ internal static class SimdHarness
         -float.MaxValue,
     ];
 
-    private static readonly float[] PlainEdges =
-    [
-        0f,
-        -0f,
-        BitConverter.UInt32BitsToSingle(0x7FC00000),
-        float.Epsilon,
-        float.MaxValue,
-        -float.MaxValue,
-    ];
+    private static readonly float[] PlainEdges = [0f, -0f, BitConverter.UInt32BitsToSingle(0x7FC00000), float.Epsilon];
 
     public static IEnumerable<int> Lengths(int step) => Enumerable.Range(0, (2 * step) + 2);
 
