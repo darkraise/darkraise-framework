@@ -32,20 +32,47 @@ internal static class SuiteHost
             return 2;
         }
 
-        clock();
+        DateTimeOffset start = clock();
         List<SuiteResult> results = [];
+        string? resultsPath = parsed.ResultsPath;
+        bool writeFailed = false;
+
+        bool TryWrite(DateTimeOffset finish)
+        {
+            if (resultsPath is null || writeFailed)
+                return !writeFailed;
+            try
+            {
+                TrxReport.Write(resultsPath, start, finish, results);
+                return true;
+            }
+            catch (Exception exception)
+                when (exception is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+            {
+                error.Write($"darkraise-data-tests: cannot write {resultsPath}: {exception.Message}\n");
+                writeFailed = true;
+                return false;
+            }
+        }
+
+        if (!TryWrite(start))
+            return 1;
         output.Write(Invariant($"darkraise-data-tests: tests {tests.Count}, servers {announcement.Servers.Count}\n"));
 
         DateTimeOffset before = clock();
         (SuiteOutcome outcome, string? message) = AnnouncementOutcome(announcement);
-        results.Add(Report(output, new SuiteResult(AnnouncementName, outcome, clock() - before, message)));
+        DateTimeOffset after = clock();
+        results.Add(Report(output, new SuiteResult(AnnouncementName, outcome, after - before, message)));
+        TryWrite(after);
 
         foreach (BehaviourRow row in BehaviourRows.For(announcement, tests))
         {
             string name = row.Test == "-" ? SuiteName : $"{row.Test}({row.Server})";
             before = clock();
             (outcome, message) = await RowOutcomeAsync(row, announcement, tests, limit, cancellation).ConfigureAwait(false);
-            results.Add(Report(output, new SuiteResult(name, outcome, clock() - before, message)));
+            after = clock();
+            results.Add(Report(output, new SuiteResult(name, outcome, after - before, message)));
+            TryWrite(after);
         }
 
         int passed = results.Count(result => result.Outcome == SuiteOutcome.Passed);
@@ -55,7 +82,7 @@ internal static class SuiteHost
         bool tooFew = passed + failed < parsed.MinimumExpectedTests;
         if (tooFew)
             output.Write(Invariant($"ran {passed + failed} tests, expected at least {parsed.MinimumExpectedTests}\n"));
-        return failed > 0 || tooFew ? 1 : 0;
+        return failed > 0 || tooFew || writeFailed ? 1 : 0;
     }
 
     private static (SuiteOutcome, string?) AnnouncementOutcome(DatabaseAnnouncement announcement)

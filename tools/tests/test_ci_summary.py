@@ -129,5 +129,14 @@ class CiSummaryTests(unittest.TestCase):
             text,
         )
 
+    def test_the_native_data_results_file_is_read(self):
+        result, text = self.run_script("--suite", "data-aot=" + self.suite_dir("data-aot", "data-aot.trx"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = text.splitlines()
+        self.assertIn("| data-aot | 3 | 1 | 1 | 1 | 7 s |", lines)
+        self.assertIn("- `Server_answers_its_opening_exchange(mysql-8.4)`: mysql-8.4: no answer within 5000 ms", lines)
+        self.assertIn("- `Server_answers_its_opening_exchange(mysql-8.4)` 5.00 s", lines)
+        self.assertNotIn("second line", text)
+
 if __name__ == "__main__":
     unittest.main()
