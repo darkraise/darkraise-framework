@@ -1,9 +1,12 @@
+import contextlib
 import hashlib
 import importlib.util
+import io
 import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -67,9 +70,13 @@ STUB = textwrap.dedent(
         f.write(f"{SIDE} {row} cpus={cpus} passes={passes}\\n")
     behaviour = dict(config.get(SIDE, {}).get("default", {}))
     behaviour.update(config.get(SIDE, {}).get(row, {}))
+    if behaviour.get("stderrFirst"):
+        for line in behaviour.get("stderr", []):
+            print(line, file=sys.stderr, flush=True)
     time.sleep(behaviour.get("sleep", 0))
-    for line in behaviour.get("stderr", []):
-        print(line, file=sys.stderr)
+    if not behaviour.get("stderrFirst"):
+        for line in behaviour.get("stderr", []):
+            print(line, file=sys.stderr)
     if behaviour.get("exit", 0):
         sys.exit(behaviour["exit"])
     if "raw" in behaviour:
@@ -81,11 +88,11 @@ STUB = textwrap.dedent(
         return value
     encode = row.endswith("encode")
     result = {
-        "row": row if SIDE == "managed" else "png." + row,
-        "side": SIDE,
+        "row": behaviour.get("row", row if SIDE == "managed" else "png." + row),
+        "side": behaviour.get("side", SIDE),
         "passesMs": pick(behaviour.get("passesMs", [1.0] * passes)),
         "checksum": pick(behaviour.get("checksum", "1111111111111111")),
-        "bytesOut": behaviour.get("bytesOut", [10] * len(files) if encode else None),
+        "bytesOut": pick(behaviour.get("bytesOut", [10] * len(files) if encode else None)),
     }
     if SIDE == "managed":
         result["runtime"] = ".NET 10.0.0"
@@ -101,10 +108,20 @@ STUB = textwrap.dedent(
 )
 
 
+V3_FLAGS = ("avx2", "bmi1", "bmi2", "fma", "abm", "movbe")
+FIXTURE_CPU = "Fixture CPU"
+
+
+def cpuinfo_text(flags):
+    return f"processor\t: 0\nmodel name\t: {FIXTURE_CPU}\nflags\t\t: fpu sse2 {' '.join(flags)}\n"
+
+
 def environment(stub, overrides=None):
     # CI sets GITHUB_RUN_ATTEMPT in every job; a test that needs it passes it as an override.
     env = {k: v for k, v in os.environ.items() if k not in ("GITHUB_RUN_ID", "GITHUB_SHA", "GITHUB_RUN_ATTEMPT")}
     env["BENCH_STUB"] = stub
+    # The run reads the fixture's CPU file, never the host's, so a host without x86-64-v3 runs the tests too.
+    env["BENCH_CPUINFO"] = os.path.join(stub, "cpuinfo")
     env.update(overrides or {})
     return env
 
@@ -134,6 +151,9 @@ class Fixture:
         self.config = {"list": [row["id"] for row in self.table["rows"]]}
         self.out = os.path.join(self.dir, "report.json")
         self.calls = os.path.join(self.dir, "calls.log")
+        self.cpuinfo = os.path.join(self.dir, "cpuinfo")
+        with open(self.cpuinfo, "w") as f:
+            f.write(cpuinfo_text(V3_FLAGS))
 
     def pins(self):
         return [{"name": n, "size": len(d), "sha256": hashlib.sha256(d).hexdigest()} for n, d in sorted(self.files.items())]
@@ -168,6 +188,18 @@ class Fixture:
             args += ["--table", self.table_path]
         args += list(extra)
         return subprocess.run(args, capture_output=True, text=True, timeout=timeout, env=environment(self.dir, env))
+
+    def run_here(self, *extra, module=None):
+        """run.py's run() in this process: (exit code, stdout); patch the module before passing it."""
+        self.write_json(self.table_path, self.table)
+        self.write_json(os.path.join(self.dir, "config.json"), self.config)
+        module = module or load_run_module()
+        args = module.parse(["--managed", self.managed, "--out", self.out, "--assets-root", self.assets,
+                             "--table", self.table_path, *extra])
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, environment(self.dir), clear=True), contextlib.redirect_stdout(out):
+            code = module.run(args)
+        return code, out.getvalue()
 
     def report(self):
         with open(self.out) as f:
@@ -204,9 +236,6 @@ class RowTableTests(unittest.TestCase):
 
 
 class PreflightTests(unittest.TestCase):
-    def test_table_row_not_listed(self):
-        self.run_with_a_row_not_listed()
-
     def run_with_a_row_not_listed(self):
         fixture = Fixture(self)
         fixture.config["list"] = ["png.decode"]
@@ -409,6 +438,9 @@ class TableTypeTests(unittest.TestCase):
         self.assertEqual(proc.stdout, "")
 
 
+HOST_KEYS = {"hostname", "system", "cpu", "cpuinfoPath", "logicalCpus", "memTotalKb", "kernel", "os", "virtualization",
+             "pinnedCpu", "loadavgBefore", "loadavgAfter"}
+LINUX_ONLY = {"cpu", "cpuinfoPath", "memTotalKb", "os", "virtualization", "pinnedCpu", "loadavgBefore", "loadavgAfter"}
 SETTINGS = {"deflate": {"level": -1, "strategy": 0, "windowBits": 15, "memLevel": 8, "bufferSize": 1048576}}
 
 
@@ -595,9 +627,11 @@ class ReportTests(unittest.TestCase):
         )
         self.assertEqual(
             set(report["host"]),
-            {"hostname", "cpu", "logicalCpus", "memTotalKb", "kernel", "os", "virtualization", "pinnedCpu",
-             "loadavgBefore", "loadavgAfter"},
+            HOST_KEYS,
         )
+        self.assertEqual(report["host"]["system"], "Linux")
+        self.assertEqual(report["host"]["cpuinfoPath"], fixture.cpuinfo)
+        self.assertEqual(report["host"]["cpu"], FIXTURE_CPU)
         self.assertEqual(set(report["toolchain"]), {"cc", "runtime", "aot", "simd", "natives"})
         self.assertEqual(set(report["toolchain"]["natives"]), {"png"})
         self.assertEqual(set(report["toolchain"]["natives"]["png"]), {"library", "zlib"})
@@ -605,7 +639,7 @@ class ReportTests(unittest.TestCase):
         self.assertIs(report["toolchain"]["aot"], True)
         self.assertRegex(report["host"]["loadavgBefore"], r"^\d+\.\d+ \d+\.\d+ \d+\.\d+$")
         row_keys = {"id", "compare", "managedMs", "nativeMs", "ratio", "spread", "bar", "gated", "overBar", "sizeRatio",
-                    "nativeSettings", "bytesOut", "checksum", "passesMs", "error"}
+                    "nativeSettings", "bytesOut", "checksum", "passesMs", "stderr", "error"}
         for row in report["rows"]:
             self.assertEqual(set(row), row_keys, row["id"])
         self.assertEqual(fixture.row(report, "png.encode")["nativeSettings"], SETTINGS)
@@ -859,9 +893,6 @@ class LedgerTests(unittest.TestCase):
                     self.assertEqual(module.virtualization(), expected)
 
 
-V3_FLAGS = ("avx2", "bmi1", "bmi2", "fma", "abm", "movbe")
-
-
 def load_run_module():
     spec = importlib.util.spec_from_file_location("bench_run_under_test", RUN)
     module = importlib.util.module_from_spec(spec)
@@ -869,34 +900,55 @@ def load_run_module():
     return module
 
 
+def run_in_process(test, machine, cpuinfo_text, system=None, linux_calls=None):
+    """run() with the managed list failing; linux_calls, when given, collects every Linux-only read."""
+    fixture = Fixture(test)
+    fixture.write_json(fixture.table_path, fixture.table)
+    module = load_run_module()
+    with open(fixture.cpuinfo, "w") as f:
+        f.write(cpuinfo_text)
+    started = []
+    calls = linux_calls if linux_calls is not None else []
+    real_run = subprocess.run
+    real_open = open
+    real_affinity = os.sched_getaffinity
+
+    def fake_run(command, *args, **kwargs):
+        if list(command) == [fixture.managed, "list"]:
+            started.append(command)
+            return subprocess.CompletedProcess(command, 1, "", "")
+        if command[0] == "systemd-detect-virt":
+            calls.append(command[0])
+        return real_run(command, *args, **kwargs)
+
+    def recording_open(path, *args, **kwargs):
+        if str(path).startswith("/proc/") or path == fixture.cpuinfo:
+            calls.append(path)
+        return real_open(path, *args, **kwargs)
+
+    def recording_affinity(pid):
+        calls.append("sched_getaffinity")
+        return real_affinity(pid)
+
+    args = module.parse(["--managed", fixture.managed, "--out", fixture.out, "--assets-root", fixture.assets,
+                         "--table", fixture.table_path])
+    with contextlib.ExitStack() as stack:
+        stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
+        stack.enter_context(mock.patch.dict(os.environ, {"BENCH_CPUINFO": fixture.cpuinfo}))
+        stack.enter_context(mock.patch.object(module.platform, "machine", return_value=machine))
+        stack.enter_context(mock.patch.object(module.subprocess, "run", side_effect=fake_run))
+        stack.enter_context(mock.patch.object(module, "open", recording_open, create=True))
+        stack.enter_context(mock.patch.object(module.os, "sched_getaffinity", recording_affinity))
+        if system is not None:
+            stack.enter_context(mock.patch.object(module.platform, "system", return_value=system))
+        module.run(args)
+    return fixture.report(), started
+
+
 class InstructionSetTests(unittest.TestCase):
-    def run_in_process(self, machine, cpuinfo_text):
-        fixture = Fixture(self)
-        fixture.write_json(fixture.table_path, fixture.table)
-        module = load_run_module()
-        cpuinfo = os.path.join(fixture.dir, "cpuinfo")
-        with open(cpuinfo, "w") as f:
-            f.write(cpuinfo_text)
-        started = []
-        real_run = subprocess.run
-
-        def fake_run(command, *args, **kwargs):
-            if list(command) == [fixture.managed, "list"]:
-                started.append(command)
-                return subprocess.CompletedProcess(command, 1, "", "")
-            return real_run(command, *args, **kwargs)
-
-        args = module.parse(["--managed", fixture.managed, "--out", fixture.out, "--assets-root", fixture.assets,
-                             "--table", fixture.table_path])
-        with mock.patch.object(module.platform, "machine", return_value=machine), \
-                mock.patch.object(module, "CPUINFO", cpuinfo, create=True), \
-                mock.patch.object(module.subprocess, "run", side_effect=fake_run):
-            module.run(args)
-        return fixture.report(), started
-
     def test_v3_preflight_names_each_missing_flag(self):
         flags = "fpu sse2 ssse3 sse4_1 sse4_2 popcnt avx avx2 bmi1 fma abm f16c xsave"
-        report, started = self.run_in_process("x86_64", f"processor\t: 0\nflags\t\t: {flags}\n\nprocessor\t: 1\nflags\t\t: {flags} bmi2 movbe\n")
+        report, started = run_in_process(self, "x86_64", f"processor\t: 0\nflags\t\t: {flags}\n\nprocessor\t: 1\nflags\t\t: {flags} bmi2 movbe\n")
         self.assertEqual(started, [])
         self.assertEqual(len(report["errors"]), 1, report["errors"])
         error = report["errors"][0]
@@ -906,14 +958,14 @@ class InstructionSetTests(unittest.TestCase):
             self.assertNotIn(name, error)
 
     def test_v3_preflight_refuses_x86_64_flags_it_cannot_read(self):
-        report, started = self.run_in_process("x86_64", "processor\t: 0\nmodel name\t: unknown\n")
+        report, started = run_in_process(self, "x86_64", "processor\t: 0\nmodel name\t: unknown\n")
         self.assertEqual(started, [])
         self.assertEqual(len(report["errors"]), 1, report["errors"])
         self.assertIn("x86-64-v3", report["errors"][0])
         self.assertIn("none readable", report["errors"][0])
 
     def test_v3_preflight_skips_arm64(self):
-        report, started = self.run_in_process("aarch64", "processor\t: 0\nFeatures\t: fp asimd evtstrm aes crc32\n")
+        report, started = run_in_process(self, "aarch64", "processor\t: 0\nFeatures\t: fp asimd evtstrm aes crc32\n")
         self.assertEqual(len(started), 1)
         self.assertFalse(any(name in error for error in report["errors"] for name in V3_FLAGS), report["errors"])
         self.assertFalse(any("x86-64-v3" in error for error in report["errors"]), report["errors"])
@@ -930,6 +982,293 @@ class InstructionSetTests(unittest.TestCase):
         runtime_ids = {value for value in re.findall(r"'([^']*)'", condition) if not value.startswith("$(")}
         self.assertEqual(runtime_ids, {"linux-x64", "win-x64"}, condition)
         self.assertIn("$(RuntimeIdentifier)", condition)
+
+
+class HostTests(unittest.TestCase):
+    def test_fixture_runs_never_read_the_host_cpuinfo(self):
+        fixture = Fixture(self)
+        real_run = subprocess.run
+        envs = []
+
+        def recording(*args, **kwargs):
+            envs.append(kwargs.get("env"))
+            return real_run(*args, **kwargs)
+
+        with mock.patch.dict(os.environ, {"GITHUB_RUN_ATTEMPT": "7"}), mock.patch.object(subprocess, "run", recording):
+            fixture.run("--rows", "png.decode")
+            fixture.run("--rows", "png.decode", env={"GITHUB_RUN_ATTEMPT": "2"})
+        self.assertEqual(len(envs), 2)
+        for env in envs:
+            self.assertEqual(env["BENCH_CPUINFO"], fixture.cpuinfo)
+        self.assertNotIn("GITHUB_RUN_ATTEMPT", envs[0])
+        self.assertEqual(envs[1]["GITHUB_RUN_ATTEMPT"], "2")
+        self.assertEqual(fixture.report()["host"]["cpuinfoPath"], fixture.cpuinfo)
+
+        without_avx2 = os.path.join(fixture.dir, "cpuinfo-no-avx2")
+        with open(without_avx2, "w") as f:
+            f.write(cpuinfo_text([flag for flag in V3_FLAGS if flag != "avx2"]))
+        missing = os.path.join(fixture.dir, "no-such-cpuinfo")
+        for case, path, message in (
+            ("no avx2", without_avx2, "host lacks x86-64-v3 CPU flags: avx2"),
+            ("unreadable", missing, f"host lacks x86-64-v3 CPU flags: none readable from {missing}"),
+        ):
+            with self.subTest(case):
+                proc = fixture.run(env={"BENCH_CPUINFO": path})
+                self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+                report = fixture.report()
+                self.assertEqual(report["errors"], [message])
+                self.assertEqual(report["host"]["cpuinfoPath"], path)
+
+    def test_stopped_report_names_its_host(self):
+        fixture = Fixture(self)
+        with open(fixture.cpuinfo, "w") as f:
+            f.write(cpuinfo_text(["avx", "bmi1"]))
+        summary = os.path.join(fixture.dir, "summary.md")
+        proc = fixture.run("--summary", summary)
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        report = fixture.report()
+        self.assertEqual(len(report["errors"]), 1, report["errors"])
+        self.assertIn("x86-64-v3", report["errors"][0])
+        host = report["host"]
+        self.assertEqual(set(host), HOST_KEYS)
+        self.assertEqual(host["system"], "Linux")
+        self.assertEqual(host["cpu"], FIXTURE_CPU)
+        toolchain = report["toolchain"]
+        self.assertIn("cc", toolchain)
+        self.assertEqual({key: toolchain[key] for key in ("runtime", "aot", "simd", "natives")},
+                         {"runtime": None, "aot": None, "simd": None, "natives": {}})
+        with open(summary, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+        self.assertTrue(lines[0].startswith("Harness errors: host lacks x86-64-v3"), lines)
+        self.assertTrue(lines[-1].startswith(f"Host {host['hostname']}: {FIXTURE_CPU}, pinned CPU "), lines)
+
+        calls = []
+        darwin, started = run_in_process(self, "x86_64", cpuinfo_text(V3_FLAGS), "Darwin", calls)
+        self.assertEqual(started, [])
+        self.assertEqual(calls, [])
+        self.assertEqual(len(darwin["errors"]), 1, darwin["errors"])
+        self.assertIn("Darwin", darwin["errors"][0])
+        self.assertEqual(set(darwin["host"]), HOST_KEYS)
+        self.assertEqual(darwin["host"]["system"], "Darwin")
+        self.assertEqual(darwin["host"]["hostname"], socket.gethostname())
+        for key in LINUX_ONLY:
+            self.assertIsNone(darwin["host"][key], key)
+        module = load_run_module()
+        self.assertTrue(module.summary_lines(darwin)[-1].startswith("Host "), module.summary_lines(darwin))
+
+    def test_load_warning_and_unreadable_loadavg(self):
+        for case, value, warned in (("busy", "2.50 1.00 0.50", True), ("quiet", "0.50 2.50 2.50", False),
+                                    ("unreadable", None, False)):
+            with self.subTest(case):
+                fixture = Fixture(self)
+                module = load_run_module()
+                with mock.patch.object(module, "loadavg", return_value=value):
+                    code, stdout = fixture.run_here(module=module)
+                self.assertEqual(code, 0, stdout)
+                self.assertEqual(fixture.report()["host"]["loadavgAfter"], value)
+                warnings = [line for line in stdout.splitlines() if line.startswith("::warning::")]
+                self.assertEqual(len(warnings), 1 if warned else 0, stdout)
+        module = load_run_module()
+        with mock.patch.object(module, "open", side_effect=OSError("no /proc"), create=True):
+            self.assertIsNone(module.loadavg())
+
+
+class SummaryOutputTests(unittest.TestCase):
+    def test_summary_lines_also_on_stdout(self):
+        fixture = Fixture(self)
+        path = os.path.join(fixture.dir, "summary.md")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("existing\n")
+        proc = fixture.run("--summary", path)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        with open(path, encoding="utf-8") as f:
+            written = f.read().splitlines()[1:]
+        self.assertTrue(written[0].startswith("| Row |"), written)
+        self.assertIn("\n".join(written) + "\n", proc.stdout)
+
+    def test_summary_gated_text(self):
+        fixture = Fixture(self)
+        fixture.table["rows"][0]["gated"] = True
+        fixture.config["managed"] = {"default": {"passesMs": [3.0] * 5}}
+        fixture.config["native"] = {"default": {"passesMs": [1.0] * 5}}
+        path = os.path.join(fixture.dir, "summary.md")
+        proc = fixture.run("--summary", path)
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+        decode = next(line for line in lines if line.startswith("| png.decode |"))
+        encode = next(line for line in lines if line.startswith("| png.encode |"))
+        self.assertIn("| 3.00, over 2.0x (gated) |", decode)
+        self.assertIn("| 3.00, over 2.0x (not gated) |", encode)
+
+
+class ResultCheckTests(unittest.TestCase):
+    def test_row_keeps_stderr_tails(self):
+        with self.subTest("success keeps the last 20 lines per side"):
+            fixture = Fixture(self)
+            fixture.config["managed"] = {"default": {"stderr": [f"managed {i}" for i in range(1, 26)]}}
+            fixture.config["native"] = {"default": {"stderr": [f"native {i}" for i in range(1, 26)]}}
+            proc = fixture.run("--rows", "png.decode")
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            row = fixture.row(fixture.report(), "png.decode")
+            self.assertEqual(row["stderr"], {"managed": [f"managed {i}" for i in range(6, 26)],
+                                             "native": [f"native {i}" for i in range(6, 26)]})
+        with self.subTest("a timed-out process keeps its partial stderr"):
+            fixture = Fixture(self)
+            fixture.config["managed"] = {"png.decode": {"stderr": ["before the sleep"], "stderrFirst": True, "sleep": 5}}
+            proc = fixture.run("--rows", "png.decode", "--timeout", "1")
+            self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+            row = fixture.row(fixture.report(), "png.decode")
+            self.assertTrue(row["error"].startswith("managed process timed out after 1 s"), row["error"])
+            self.assertEqual(row["stderr"], {"managed": ["before the sleep"], "native": []})
+        with self.subTest("no output gives empty lists"):
+            fixture = Fixture(self)
+            proc = fixture.run("--rows", "png.decode")
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            self.assertEqual(fixture.row(fixture.report(), "png.decode")["stderr"], {"managed": [], "native": []})
+
+    def test_result_identity_and_stable_sizes(self):
+        cases = [
+            ("managed row", "png.decode", {"managed": {"png.decode": {"row": "png.encode"}}}, (),
+             "managed result names row 'png.encode', not png.decode"),
+            ("native row", "png.decode", {"native": {"decode": {"row": "decode"}}}, (),
+             "native result names row 'decode', not png.decode"),
+            ("side", "png.decode", {"managed": {"png.decode": {"side": "native"}}}, (),
+             "managed result names side 'native'"),
+            ("sizes between rounds", "png.encode", {"native": {"encode": {"bytesOut": [[10, 10], [10, 12]]}}},
+             ("--rounds", "2"), "native bytesOut differs between rounds for input 1: 10, 12"),
+        ]
+        for case, row_id, config, extra, message in cases:
+            with self.subTest(case):
+                fixture = Fixture(self)
+                fixture.config.update(config)
+                proc = fixture.run("--rows", row_id, *extra)
+                self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+                row = fixture.row(fixture.report(), row_id)
+                self.assertEqual(row["error"], message)
+                self.assertIsNone(row["ratio"])
+
+    def test_bytes_out_validation(self):
+        for case, sizes in (("two sizes for three inputs", [10, 10]), ("a zero size", [10, 0, 10])):
+            with self.subTest(case):
+                fixture = Fixture(self)
+                fixture.files["c.png"] = b"cc-png"
+                with open(os.path.join(fixture.images, "c.png"), "wb") as f:
+                    f.write(fixture.files["c.png"])
+                fixture.pin()
+                fixture.config["managed"] = {"png.encode": {"bytesOut": sizes}}
+                proc = fixture.run("--rows", "png.encode")
+                self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+                self.assertEqual(fixture.row(fixture.report(), "png.encode")["error"],
+                                 "managed returned an invalid bytesOut: expected 3 positive sizes")
+
+    def test_encode_row_alone_skips_cross_check(self):
+        fixture = Fixture(self)
+        fixture.config["managed"] = {"png.encode": {"checksum": "3333333333333333"}}
+        fixture.config["native"] = {"encode": {"checksum": "3333333333333333"}}
+        proc = fixture.run("--rows", "png.encode")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        report = fixture.report()
+        self.assertEqual(report["errors"], [])
+        self.assertEqual([row["id"] for row in report["rows"]], ["png.encode"])
+        self.assertIsNone(report["rows"][0]["error"])
+
+    def test_native_process_failures(self):
+        cases = [
+            ("exit", {"exit": 3, "stderr": ["native broke"]}, "native process exited 3"),
+            ("not json", {"raw": "not json"}, "native printed no single JSON object"),
+        ]
+        for case, behaviour, message in cases:
+            with self.subTest(case):
+                fixture = Fixture(self)
+                fixture.config["native"] = {"decode": behaviour}
+                proc = fixture.run("--rows", "png.decode")
+                self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+                row = fixture.row(fixture.report(), "png.decode")
+                self.assertEqual(row["error"].splitlines()[0], message)
+                if case == "exit":
+                    self.assertEqual(row["error"].splitlines()[1:], ["native broke"])
+                    self.assertEqual(row["stderr"]["native"], ["native broke"])
+
+    def test_os_error_paths(self):
+        with self.subTest("the pinned process cannot start"):
+            fixture = Fixture(self)
+            module = load_run_module()
+            real_run = subprocess.run
+
+            def no_taskset(command, *args, **kwargs):
+                if command[0] == "taskset":
+                    raise FileNotFoundError(2, "No such file or directory", "taskset")
+                return real_run(command, *args, **kwargs)
+
+            with mock.patch.object(module.subprocess, "run", side_effect=no_taskset):
+                code, stdout = fixture.run_here("--rows", "png.decode", module=module)
+            self.assertEqual(code, 1, stdout)
+            error = fixture.row(fixture.report(), "png.decode")["error"]
+            self.assertTrue(error.startswith("managed process could not start:"), error)
+        with self.subTest("the native build times out"):
+            fixture = Fixture(self)
+            fixture.table["natives"]["png"]["build"] = "exec sleep 5"
+            module = load_run_module()
+            with mock.patch.object(module, "BUILD_TIMEOUT", 0.1):
+                code, stdout = fixture.run_here("--rows", "png.decode", module=module)
+            self.assertEqual(code, 1, stdout)
+            error = fixture.row(fixture.report(), "png.decode")["error"]
+            self.assertTrue(error.startswith("native png failed to build: timed out after"), error)
+
+
+class ArgumentAndTableTests(unittest.TestCase):
+    def test_zero_and_negative_counts_refused(self):
+        for extra in (("--rounds", "0"), ("--passes", "0"), ("--warmup", "-1")):
+            with self.subTest(extra):
+                fixture = Fixture(self)
+                proc = fixture.run(*extra)
+                self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+                self.assertIn("--rounds and --passes must be at least 1, --warmup at least 0", proc.stderr)
+                self.assertFalse(os.path.exists(fixture.out))
+
+    def test_resolve_corpus_branches(self):
+        def other_glob(fixture):
+            register = os.path.join(fixture.assets, "register.json")
+            with open(register) as f:
+                value = json.load(f)
+            value["assets"][0]["pathGlob"] = "benchmark/png/*.png"
+            fixture.write_json(register, value)
+
+        cases = [
+            ("unknown corpus", lambda fixture: fixture.table["rows"][0].__setitem__("corpus", "nope"),
+             "unknown corpus nope"),
+            ("path glob", other_glob, "corpus benchmark.png has pathGlob benchmark/png/*.png, not <dir>/**"),
+        ]
+        for case, change, message in cases:
+            with self.subTest(case):
+                fixture = Fixture(self)
+                change(fixture)
+                proc = fixture.run("--rows", "png.decode")
+                self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+                self.assertEqual(fixture.row(fixture.report(), "png.decode")["error"], message)
+                self.assertEqual(fixture.call_lines(), [])
+
+    def test_malformed_tables(self):
+        def no_gated(table):
+            del table["rows"][0]["gated"]
+
+        def no_build(table):
+            del table["natives"]["png"]["build"]
+
+        cases = [
+            ("missing key", no_gated, "every row needs id, corpus, native, operation, compare, options, bar, gated"),
+            ("unknown native", set_row("native", "nope"), "row png.decode names an unknown native nope"),
+            ("native without build", no_build, "native png needs a source and a build"),
+        ]
+        for case, change, message in cases:
+            with self.subTest(case):
+                fixture = Fixture(self)
+                change(fixture.table)
+                proc = fixture.run()
+                self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+                self.assertEqual(fixture.report()["errors"], [f"cannot read the table: {message}"])
+                self.assertEqual(fixture.call_lines(), [])
 
 
 if __name__ == "__main__":
