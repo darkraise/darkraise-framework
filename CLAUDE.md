@@ -175,7 +175,7 @@ Modular .NET 10 framework. Zero third-party dependencies in core library, which 
 - **Documents/** - EPUB (`EpubReader`/`EpubWriter`, namespace `Darkraise.Documents.Epub`).
 - **IO/** - `IByteSource` and `ByteSource` (namespace `Darkraise.IO`): thread-safe reads at any offset over memory, files and streams.
 - **Imaging/** - the image engine (namespaces `Darkraise.Imaging.*`): documents, layers, history, compositing, colour, raw develop, `.dfp`/PSD formats, text, the text seams (`ITextBackend`, `IFontCatalog`) and recovery; the portable codec module (`Imaging/Pixels`, `Imaging/Codecs`: `PixelBuffer`, `IImageCodec`, `CodecRegistry`, the PNG, BMP and GIF codecs) references nothing else in the engine.
-- **Data/** - the data module (namespaces `Darkraise.Data.*`): it holds no types yet. Its layer table, driver contract direction and guard rules G1 to G7 are in `src/Darkraise/Data/README.md`; `tests/Darkraise.Tests/Data/Guards` enforces them from the first type added.
+- **Data/** - the data module (namespaces `Darkraise.Data.*`): it holds no types yet. Its layer table, driver contract direction and guard rules G1 to G8 are in `src/Darkraise/Data/README.md`; `tests/Darkraise.Tests/Data/Guards` enforces them: G8 (one `Darkraise.Data` namespace per source file) runs today, the others from the first type added.
 - Common utilities: `ActionResult<T>`, `OperationResult`, `PaginationData`, `PaginationParams`, `PaginationResult<T>`, `DebounceDispatcher`, `PauseToken`/`PauseTokenSource`, `InterruptionToken`/`InterruptionTokenSource`, `DarkraisePropertyChangedBase`, `IBuilder<T>`, `Reporter`, `ProgressStatus`, `Constants` (shared `JsonSerializerOptions`)
 
 ### Win32UI Framework (`Darkraise.Win32UI`)
