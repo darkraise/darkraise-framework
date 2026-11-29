@@ -75,8 +75,19 @@ static void on_error(png_structp png, png_const_charp message) {
     png_longjmp(png, 1);
 }
 
+/* Set during the timed passes, where a stderr write would be timed: their warnings are counted and the last one is
+   printed after the loop. */
+static int quiet_warnings = 0;
+static long quiet_count = 0;
+static char quiet_last[MESSAGE_SIZE];
+
 static void on_warning(png_structp png, png_const_charp message) {
     (void)png;
+    if (quiet_warnings) {
+        quiet_count++;
+        snprintf(quiet_last, MESSAGE_SIZE, "%s", message);
+        return;
+    }
     fprintf(stderr, "libpng warning: %s\n", message);
 }
 
@@ -306,6 +317,7 @@ int main(int argc, char **argv) {
     }
 
     double *times = allocate("png_bench", sizeof(double) * (size_t)passes);
+    quiet_warnings = 1;
     for (long pass = -warmup; pass < passes; pass++) {
         double start = now_ms();
         for (int i = 0; i < count; i++) {
@@ -320,6 +332,8 @@ int main(int argc, char **argv) {
         double elapsed = now_ms() - start;
         if (pass >= 0) times[pass] = elapsed;
     }
+    quiet_warnings = 0;
+    if (quiet_count > 0) fprintf(stderr, "libpng warning: %s (%ld during the timed passes)\n", quiet_last, quiet_count);
 
     if (encoding) {
         for (int i = 0; i < count; i++) {

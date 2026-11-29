@@ -188,9 +188,12 @@ class PngBenchBuildTests(unittest.TestCase):
         self.assertIn("repeated option --passes", run.stderr)
 
     def test_libpng_warnings_reach_stderr(self):
-        run = self.bench(self.normal, "decode", self.inputs["bad-text-crc"])
+        run = self.bench(self.normal, "decode", self.inputs["bad-text-crc"], passes="3")
         self.assertEqual(0, run.returncode, run.stderr)
-        self.assertIn("libpng warning", run.stderr)
+        warnings = [line for line in run.stderr.splitlines() if line.startswith("libpng warning: ")]
+        # The untimed decode prints its warning; the three timed passes print one count line after the loop.
+        self.assertEqual(2, len(warnings), run.stderr)
+        self.assertTrue(warnings[-1].endswith("(3 during the timed passes)"), run.stderr)
 
     def test_encode_settings_and_checksum_cover_the_encoded_output(self):
         encoded = self.result(self.normal, "encode", "rgba")
