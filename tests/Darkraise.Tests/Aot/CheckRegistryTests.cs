@@ -52,6 +52,9 @@ public sealed class CheckRegistryTests
         ("Imaging/Compositing", "simd CompositeKernels.OverNormalUniform"),
         ("Imaging/Develop/Pipeline", "simd CompiledDevelopPlan.FrontRow"),
         ("Imaging/Develop/Pipeline", "simd CompiledDevelopPlan.BackRow"),
+        ("Imaging/Develop/Pipeline/Spatial", "simd SpatialKernels.B3Smooth"),
+        ("Imaging/Develop/Pipeline/Spatial", "simd SpatialKernels.Gaussian"),
+        ("Imaging/Develop/Pipeline/Spatial", "simd SpatialKernels.Range3x3"),
     ];
 
     public static TheoryData<string, string> Checks()
