@@ -12,4 +12,4 @@
 | 5 | Untested ci-tool-check.sh branches: usage exit, still missing after install, continue past a missing tool | - | - | deferred | parked: Task 1 code; the three tested paths cover the contract the pool depends on |
 | 6 | Untested PamFile cases: trailing bytes, wrong magic, zero WIDTH | - | - | deferred | parked: the Contracts leave trailing-byte behaviour unspecified, so no test pins it |
 | 7 | Native_is_a_tolerance_basis duplicates other coverage | - | - | deferred | parked: a redundant test is not a defect and pins A2's basis by name |
-| 8 | Harden the A10, A12 and A17 tests to the spec's full statement: manifest library field, input-validation step run, multi-line imports | docs/dforge/specs/2026-11-29-register-sweep-2-design.md | - | doing | - |
+| 8 | Harden the A10, A12 and A17 tests to the spec's full statement: manifest library field, input-validation step run, multi-line imports | docs/dforge/plans/2026-11-29-register-sweep-2.md | A8-A10 | planned | - |
