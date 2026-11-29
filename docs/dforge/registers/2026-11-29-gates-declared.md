@@ -11,7 +11,7 @@
 | 4 | Per-folder build error (owner, 2026-11-29: CS1591 none for core, error for Imaging/Codecs, Imaging/Pixels, IO and each later epic's module folder) | docs/dforge/plans/2026-11-29-gates-declared.md | A14 | doing | - |
 | 5 | Add an R6 gate (owner, 2026-11-29: push-time scan of every origin header and its THIRD-PARTY-NOTICES.md entry) | docs/dforge/plans/2026-11-29-gates-declared.md | A15 | doing | - |
 | 6 | At patch releases (owner, 2026-11-29: publish.yml package validation for v2.<n>.<p>, p > 0, against v2.<n>.0) | docs/dforge/plans/2026-11-29-gates-declared.md | A16 | doing | - |
-| 7 | Package validation first runs on the v2.0.1 tag; no publish run is possible while hosted runners are refused (A16) | - | - | deferred | Fable spec review 1: verify the restore-time baseline fetch on the first patch tag |
+| 7 | Package validation first runs on the v2.0.1 tag; no publish run is possible while hosted runners are refused (A16) | - | - | deferred | publish.yml Pack step: restore fetches the 2.<n>.0 baseline, pack validates; first run on v2.0.1 |
 | 8 | Fix it in this epic (owner, 2026-11-29: PNG tbbn0g04 tRNS gray decode fixed, mark removed, conformance-corpora row 2 closed) | docs/dforge/plans/2026-11-29-gates-declared.md | A20 | doing | - |
 | 9 | Programme paths only (owner, 2026-11-29: fuzz-floor and push-run gates apply on programme paths only) | docs/dforge/plans/2026-11-29-gates-declared.md | A1 | doing | - |
 | 10 | Mark them Timing (owner, 2026-11-29: the eight tracked pool flakes carry Category=Timing) | docs/dforge/plans/2026-11-29-gates-declared.md | A21 | doing | - |

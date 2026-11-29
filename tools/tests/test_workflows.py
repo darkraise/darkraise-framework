@@ -296,6 +296,44 @@ class WorkflowTests(unittest.TestCase):
         self.assertFalse(any(re.match(r"^\s*(- )?name: Smoke\s*$", line) for step in job_steps for line in step))
 
 
+    def test_patch_tags_validate_the_package_api(self):
+        lines = read("publish.yml")
+        pack = [step for body in jobs(lines).values() for step in steps(body) if step[0].strip() == "- name: Pack"]
+        self.assertEqual(1, len(pack))
+        script = step_script(pack[0]).splitlines()
+        regex = r"^2\.(\d+)\.([1-9]\d*)(-.+)?$"
+        self.assertTrue(any("$env:VERSION -match" in line and f"'{regex}'" in line for line in script), script)
+
+        def block(opener):
+            start = next(i for i, line in enumerate(script) if line.strip().startswith(opener))
+            indent = len(script[start]) - len(script[start].lstrip())
+            body = []
+            for line in script[start + 1 :]:
+                if line.strip().startswith("}") and len(line) - len(line.lstrip()) == indent:
+                    break
+                body.append(line.strip())
+            return body
+
+        validation = ("-p:EnablePackageValidation=true", "-p:PackageValidationBaselineVersion=$baseline")
+        with_baseline = block("if ($baseline)")
+        restore = [i for i, line in enumerate(with_baseline) if line.startswith("dotnet restore $project")]
+        self.assertEqual(1, len(restore), with_baseline)
+        for prop in ("-p:Configuration=Release", *validation):
+            self.assertIn(prop, with_baseline[restore[0]].split())
+        packs = [line for line in with_baseline[restore[0] + 1 :] if line.startswith("dotnet pack $project --no-build")]
+        self.assertEqual(1, len(packs), with_baseline)
+        for prop in validation:
+            self.assertIn(prop, packs[0].split())
+
+        plain = [line for line in block("} else") if line.startswith("dotnet pack ")]
+        self.assertEqual(1, len(plain), script)
+        self.assertNotIn("EnablePackageValidation", plain[0])
+        self.assertNotIn("PackageValidationBaselineVersion", plain[0])
+
+        in_step = sum(line.count("EnablePackageValidation") for line in pack[0])
+        self.assertEqual(in_step, sum(line.count("EnablePackageValidation") for line in lines))
+        for name in ("ci.yml", "portable-tests.yml"):
+            self.assertFalse([line for line in read(name) if "EnablePackageValidation" in line], name)
 
 class FuzzJobTests(unittest.TestCase):
     def test_fuzz_job(self):

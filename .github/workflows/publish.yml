@@ -122,8 +122,16 @@ jobs:
             'src/Darkraise.Win32UI.Generators/Darkraise.Win32UI.Generators.csproj',
             'src/Darkraise.WpfEx/Darkraise.WpfEx.csproj'
           )
+          # A patch release is checked against its minor's 2.<n>.0 package; restore fetches that baseline, pack validates.
+          $baseline = if ($env:VERSION -match '^2\.(\d+)\.([1-9]\d*)(-.+)?$') { "2.$($Matches[1]).0" } else { $null }
           foreach ($project in $projects) {
-            dotnet pack $project --no-build -c Release -o packages -p:Version=$env:VERSION
+            if ($baseline) {
+              dotnet restore $project -p:Configuration=Release -p:EnablePackageValidation=true -p:PackageValidationBaselineVersion=$baseline
+              if ($LASTEXITCODE -ne 0) { throw "baseline restore failed for $project" }
+              dotnet pack $project --no-build -c Release -o packages -p:Version=$env:VERSION -p:EnablePackageValidation=true -p:PackageValidationBaselineVersion=$baseline
+            } else {
+              dotnet pack $project --no-build -c Release -o packages -p:Version=$env:VERSION
+            }
             if ($LASTEXITCODE -ne 0) { throw "pack failed for $project" }
           }
 
