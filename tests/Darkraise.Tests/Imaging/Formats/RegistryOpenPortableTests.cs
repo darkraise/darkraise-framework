@@ -97,7 +97,9 @@ public sealed class RegistryOpenPortableTests
             for (int py = 0; py < T && (ty * T) + py < size.Height; py++)
             {
                 int width = Math.Min(T, size.Width - (tx * T));
-                lease.Pixels.Slice(py * T * 4, width * 4).CopyTo(data.AsSpan(((((ty * T) + py) * size.Width) + (tx * T)) * 4));
+                lease
+                    .Pixels.Slice(py * T * 4, width * 4)
+                    .CopyTo(data.AsSpan(((((ty * T) + py) * size.Width) + (tx * T)) * 4));
             }
         }
         return data;

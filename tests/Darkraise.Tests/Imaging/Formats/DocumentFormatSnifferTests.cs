@@ -37,9 +37,7 @@ public sealed class DocumentFormatSnifferTests
             // Left to the registry, it is recognised as TIFF: a portable registry has no TIFF codec to decode it.
             using var source = ByteSource.FromFile(path);
             var ex = Assert.Throws<CodecUnavailableException>(() =>
-                global::Darkraise
-                    .Imaging.Codecs.CodecRegistry.CreateDefault()
-                    .DecodeToBuffer(source, extensionHint: Path.GetExtension(path))
+                global::Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault().DecodeToBuffer(source, extensionHint: Path.GetExtension(path))
             );
             Assert.Contains("tiff", ex.Message, StringComparison.Ordinal);
         }
@@ -85,9 +83,7 @@ public sealed class DocumentFormatSnifferTests
             // Left to the registry, it is recognised as TIFF: a portable registry has no TIFF codec to decode it.
             using var source = ByteSource.FromFile(path);
             var ex = Assert.Throws<CodecUnavailableException>(() =>
-                global::Darkraise
-                    .Imaging.Codecs.CodecRegistry.CreateDefault()
-                    .DecodeToBuffer(source, extensionHint: Path.GetExtension(path))
+                global::Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault().DecodeToBuffer(source, extensionHint: Path.GetExtension(path))
             );
             Assert.Contains("tiff", ex.Message, StringComparison.Ordinal);
         }
@@ -107,10 +103,7 @@ public sealed class DocumentFormatSnifferTests
         Assert.Equal(DocumentKind.Dfp, Sniff([0x50, 0x4B, 0x03, 0x04, 0x14, 0x00], ".dfp"));
         Assert.Equal(DocumentKind.Psd, Sniff([.. "8BPS"u8, 0x00, 0x01], ".psd"));
         var size = new SizeI(4, 4);
-        Assert.Equal(
-            DocumentKind.Other,
-            Sniff(TestPng.Encode(SyntheticImage.Bgra8(4, 4, seed: 2), size, TileFormat.Bgra8), ".png")
-        );
+        Assert.Equal(DocumentKind.Other, Sniff(TestPng.Encode(SyntheticImage.Bgra8(4, 4, seed: 2), size, TileFormat.Bgra8), ".png"));
 
         byte[] truncated = MinimalTiff(0x010F);
         BinaryPrimitives.WriteUInt16LittleEndian(truncated.AsSpan(8), 40); // forty entries declared, three present

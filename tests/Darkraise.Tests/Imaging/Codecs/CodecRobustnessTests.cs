@@ -105,10 +105,7 @@ public sealed class CodecRobustnessTests
                 [
                     ("file", () => ByteSource.FromFile(path)),
                     ("seekable stream", () => ByteSource.FromStream(new MemoryStream(file), long.MaxValue)),
-                    (
-                        "non-seekable stream",
-                        () => ByteSource.FromStream(new NonSeekableStream(new MemoryStream(file)), file.Length)
-                    ),
+                    ("non-seekable stream", () => ByteSource.FromStream(new NonSeekableStream(new MemoryStream(file)), file.Length)),
                 ];
                 foreach (var (kind, open) in sources)
                 {
@@ -187,10 +184,7 @@ public sealed class CodecRobustnessTests
     {
         uint[] bgra8888 = [0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000];
         yield return ("bmp 24-bit", BmpFixture.Build(40, W, H, 24, BiRgb, BmpFixture.Rows(W, H, 24, Colour24)));
-        yield return (
-            "bmp 24-bit top-down",
-            BmpFixture.Build(40, W, -H, 24, BiRgb, BmpFixture.Rows(W, H, 24, Colour24, topDown: true))
-        );
+        yield return ("bmp 24-bit top-down", BmpFixture.Build(40, W, -H, 24, BiRgb, BmpFixture.Rows(W, H, 24, Colour24, topDown: true)));
         yield return ("bmp 24-bit core header", BmpFixture.Build(12, W, H, 24, BiRgb, BmpFixture.Rows(W, H, 24, Colour24)));
         yield return ("bmp 32-bit rgb", BmpFixture.Build(40, W, H, 32, BiRgb, BmpFixture.Rows(W, H, 32, Colour32)));
         foreach (int headerSize in (int[])[108, 124])
@@ -225,15 +219,7 @@ public sealed class CodecRobustnessTests
         // end of bitmap.
         yield return (
             "bmp rle4",
-            BmpFixture.Build(
-                40,
-                W,
-                H,
-                4,
-                BiRle4,
-                [5, 0x12, 0, 3, 0x45, 0x60, 0, 0, 0, 2, 3, 0, 6, 0x9A, 0, 1],
-                BmpFixture.Palette(16, 4)
-            )
+            BmpFixture.Build(40, W, H, 4, BiRle4, [5, 0x12, 0, 3, 0x45, 0x60, 0, 0, 0, 2, 3, 0, 6, 0x9A, 0, 1], BmpFixture.Palette(16, 4))
         );
     }
 

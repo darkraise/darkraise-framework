@@ -24,12 +24,14 @@ public sealed class PngChunkReaderTests
     public void ManyEmptyImageDataChunks_AreNotRecorded_AndTheWalkIsCancellable()
     {
         byte[] empty = PngFixture.Chunk("IDAT", []);
-        byte[] file = PngFixture.File([
-            PngFixture.Ihdr(1, 1, 8, 0),
-            .. Enumerable.Repeat(empty, 20_000),
-            PngFixture.Chunk("IDAT", PngFixture.Zlib([0, 7])),
-            PngFixture.Iend(),
-        ]);
+        byte[] file = PngFixture.File(
+            [
+                PngFixture.Ihdr(1, 1, 8, 0),
+                .. Enumerable.Repeat(empty, 20_000),
+                PngFixture.Chunk("IDAT", PngFixture.Zlib([0, 7])),
+                PngFixture.Iend(),
+            ]
+        );
 
         Assert.Single(PngChunkReader.Read(ByteSource.FromMemory(file)).ImageData);
 
@@ -177,9 +179,7 @@ public sealed class PngChunkReaderTests
         var source = ByteSource.FromMemory(Rgba(PngFixture.ChunkWithBadCrc("IDAT", Data)));
         var png = PngChunkReader.Read(source);
 
-        var refused = Assert.Throws<MalformedFileException>(() =>
-            PngChunkReader.VerifyImageData(source, png, CancellationToken.None)
-        );
+        var refused = Assert.Throws<MalformedFileException>(() => PngChunkReader.VerifyImageData(source, png, CancellationToken.None));
 
         Assert.Equal("The PNG IDAT chunk fails its CRC check.", refused.Message);
     }
@@ -187,7 +187,9 @@ public sealed class PngChunkReaderTests
     [Fact]
     public void Read_AnAncillaryChunkWithABadCrc_IsSkipped()
     {
-        var png = Read(Rgba(PngFixture.ChunkWithBadCrc("tRNS", [0, 1]), PngFixture.ChunkWithBadCrc("eXIf", [4, 5]), Idat()));
+        var png = Read(
+            Rgba(PngFixture.ChunkWithBadCrc("tRNS", [0, 1]), PngFixture.ChunkWithBadCrc("eXIf", [4, 5]), Idat())
+        );
 
         Assert.Null(png.Transparency);
         Assert.Null(png.Exif);
@@ -304,14 +306,17 @@ public sealed class PngChunkReaderTests
     [Fact]
     public void Read_KeepsTransparencyAndExifAsWritten()
     {
-        var png = Read(Rgba(PngFixture.Chunk("tRNS", [0, 7]), PngFixture.Chunk("eXIf", [0x4D, 0x4D, 0, 42]), Idat()));
+        var png = Read(
+            Rgba(PngFixture.Chunk("tRNS", [0, 7]), PngFixture.Chunk("eXIf", [0x4D, 0x4D, 0, 42]), Idat())
+        );
 
         Assert.Equal(new byte[] { 0, 7 }, png.Transparency);
         Assert.Equal(new byte[] { 0x4D, 0x4D, 0, 42 }, png.Exif);
     }
 
     [Fact]
-    public void Read_AnEmptyExifChunk_IsNoExif() => Assert.Null(Read(Rgba(PngFixture.Chunk("eXIf", []), Idat())).Exif);
+    public void Read_AnEmptyExifChunk_IsNoExif() =>
+        Assert.Null(Read(Rgba(PngFixture.Chunk("eXIf", []), Idat())).Exif);
 
     [Fact]
     public void Read_InflatesTheIccProfile()
@@ -329,7 +334,9 @@ public sealed class PngChunkReaderTests
         Assert.Null(Read(Rgba(PngFixture.Iccp(profile, name: ""), Idat())).IccProfile);
         Assert.Null(Read(Rgba(PngFixture.Iccp(profile, name: new string('n', 80)), Idat())).IccProfile);
         Assert.Null(Read(Rgba(PngFixture.Iccp(profile, method: 1), Idat())).IccProfile);
-        Assert.Null(Read(Rgba(PngFixture.Chunk("iCCP", [(byte)'n', 0, 0, 0x78, 0x9C, 0xFF, 0xFF]), Idat())).IccProfile);
+        Assert.Null(
+            Read(Rgba(PngFixture.Chunk("iCCP", [(byte)'n', 0, 0, 0x78, 0x9C, 0xFF, 0xFF]), Idat())).IccProfile
+        );
         Assert.Null(Read(Rgba(PngFixture.Chunk("iCCP", [(byte)'n', 0, 0]), Idat())).IccProfile);
     }
 
@@ -346,7 +353,10 @@ public sealed class PngChunkReaderTests
     {
         byte[] stream = PngFixture.Zlib(Noise(4000, 42));
 
-        Assert.Null(Read(Rgba(PngFixture.Chunk("iCCP", [(byte)'n', 0, 0, .. stream[..(stream.Length / 2)]]), Idat())).IccProfile);
+        Assert.Null(
+            Read(Rgba(PngFixture.Chunk("iCCP", [(byte)'n', 0, 0, .. stream[..(stream.Length / 2)]]), Idat()))
+                .IccProfile
+        );
     }
 
     [Fact]
@@ -511,7 +521,9 @@ public sealed class PngChunkReaderTests
         Assert.Null(Read(Rgba(PngFixture.ItxtXmp(packet, keyword: "Comment"), Idat())).Xmp);
         Assert.Null(Read(Rgba(PngFixture.ItxtXmp([]), Idat())).Xmp);
         Assert.Null(Read(Rgba(PngFixture.Chunk("iTXt", [.. "XML:com.adobe.xmp"u8, 0, 0]), Idat())).Xmp);
-        Assert.Null(Read(Rgba(PngFixture.Chunk("iTXt", [.. "XML:com.adobe.xmp"u8, 0, 1, 0, 0, 0, 0xFF, 0xFF]), Idat())).Xmp);
+        Assert.Null(
+            Read(Rgba(PngFixture.Chunk("iTXt", [.. "XML:com.adobe.xmp"u8, 0, 1, 0, 0, 0, 0xFF, 0xFF]), Idat())).Xmp
+        );
     }
 
     [Fact]
