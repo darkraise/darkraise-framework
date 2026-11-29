@@ -446,7 +446,7 @@ class DatabaseServersTests(unittest.TestCase):
             r"\n  workflow_call:\n    inputs:\n(.*\n)*?      database:\s*\n(\s+\w.*\n)*?\s+type: boolean\s*\n\s+default: false",
         )
         self.assertIn("      database: true", jobs(read("ci.yml"))["portable"])
-        self.assertEqual([line for line in read("publish.yml") if re.match(r"^\s*database:", line)], [])
+        self.assertIn("      database: true", jobs(read("publish.yml"))["portable"])
 
         linux = self.named_steps(jobs(portable)["linux"])
         self.assertIn("Start database servers", linux)
