@@ -46,6 +46,15 @@ Asked in this epic's brainstorm (2026-11-29), with the owner's answers quoted:
 11. **Approach.** Offered A (the reference as a native tool of the harness), B (declare only; the do-less option)
     and C (a separate data harness or BenchmarkDotNet). Answer: **"A: reference tool as native (Recommended)"**.
 
+Asked at the spec review (2026-11-29), with the owner's answers quoted:
+
+12. **Driver use in the driver rows** (Fable undecided). Answer: **"As shipped (Recommended)"** — a new command per
+    unit of work on a pooled connection, typed getters, no explicit `PrepareAsync` (§3.1).
+13. **A pool miss of A12** (Fable undecided). Answer: **"Stop and ask (Recommended)"** — no ledger line, no merge;
+    the spreads go to the owner (§3.11).
+14. **Stability band** (A12). Answer: **"±10% band (Recommended)"**.
+15. **Timeout** (A16). Answer: **"Raise the timeout (Recommended)"** — set from the probe's both-sides projection.
+
 Recorded from standing owner rules, not asked:
 
 Finish: merge
@@ -56,6 +65,11 @@ Worktree: worktree
 
 (owner, 2026-11-29, `CLAUDE.md`: every data epic runs in the one worktree `../darkraise-framework-ef`; this branch
 is cut there and no other worktree is created.)
+
+Early CI: none
+
+(owner at the spec review, 2026-11-29: **"No early run (Recommended)"**; uncovered platforms: Windows and macOS.
+The spec was approved there with **"Approve and run unattended"**, and `Finish: merge` was confirmed.)
 
 ## 1. Goal
 
@@ -100,8 +114,9 @@ Row ids are `data.<provider>.<layer>.<op>` and the row's `operation` is `<layer>
 - **Units of work.** Options, model and data source or connection string are built once per process. A context is
   new per unit of work and is not pooled; connections come from the provider's default pool, opened and closed per
   unit of work. Asynchronous calls only (architecture decision 4).
-- **Driver use.** **Undecided — asked at the spec review:** whether the reference runs the vendor driver as
-  shipped (a new command per unit of work, typed getters, no `PrepareAsync`) or prepares where the driver allows.
+- **Driver use** (decision 12). The reference runs the vendor driver as shipped: a new command per unit of work on
+  a pooled connection, typed getters, no explicit `PrepareAsync`. The README says the Darkraise side may use its own
+  statement cache, since that is its default (R14).
 - **Untimed setup.** The insert rows empty `bench_insert` before each pass, outside the timing and the allocation
   count.
 
@@ -273,8 +288,8 @@ outputs. No data row is registered: each driver epic registers its own (§3.12).
   with ghr's per-runner Compose project (no `--project`; when pinning is kept the job passes `--compose-project
   "$COMPOSE_PROJECT_NAME"` and fails if it is unset); the Benchmark step with `--servers` and `--rows`; and
   `servers.py down --out "$RUNNER_TEMP/servers.json"` in an `if: always()` step.
-- **Timeout.** 45 minutes stays unless the probe's projection (§3.11) says otherwise; A16 asks the owner what to do
-  then.
+- **Timeout.** 45 minutes stays unless the probe's projection (§3.11) exceeds it; then the plan raises it to that
+  projection (decision 15).
 - The job still refuses combined inputs and runs alone.
 
 ### 3.11 Delivery and testing
@@ -302,8 +317,9 @@ and each operation's expected checksum, full pages).
 
 **End of the epic.** The branch is pushed; after its push run is green, `gh workflow run ci.yml --ref
 feat/data-benchmark-rows -f bench=true -f bench_rows='data.*'`; the report is downloaded and its ledger line is
-committed to `tests/Darkraise.Benchmarks/results.jsonl`. **Undecided — asked at the spec review:** what happens if
-that dispatch misses A12 on the pool.
+committed to `tests/Darkraise.Benchmarks/results.jsonl`. If that dispatch misses A12 on the pool (decision 13), no
+ledger line is committed, the branch is not merged, and the spreads go to the owner with the options: longer passes,
+another host, a wider band.
 
 ### 3.12 Handed to later epics
 
@@ -332,11 +348,11 @@ A8. [test, high] For an `orm.coldstart` row, each timed pass is the time from la
 A9. [test, high] A steady-state data row reports `allocBytesPerOp.native` as a positive number, and an `orm.coldstart` row reports it null.
 A10. [test, high] `--rows` accepts ids and `*`-suffixed prefixes; `data.postgres.*` selects exactly the ten PostgreSQL rows; an id or prefix matching no row exits 2; `--plan` prints the corpora and services of the selection.
 A11. [test, high] If pinning is built (§3.11): with a server row selected, `run.py` pins every container of the named project to CPUs excluding `host.pinnedCpu`, records the CPU set it read back, and a failed or differing update, or a mask of one CPU, is a harness error before any row.
-A12. [demo, medium] On the dev-host probe and on the end-of-epic dispatch, every steady-state data row's reference round medians lie within ±10% of their median, and each row's first-timed-pass median is within 5% of its last-timed-pass median. Q: is ±10% (with 5% for warm-up drift) the stability you want before a baseline is kept, or tighter (±5%) or looser?
+A12. [demo, confirmed] On the dev-host probe and on the end-of-epic dispatch, every steady-state data row's reference round medians lie within ±10% of their median, and each row's first-timed-pass median is within 5% of its last-timed-pass median.
 A13. [test, high] A seed failure for one provider fails every row of that provider with the seed's stderr kept, and the other providers' rows still run.
 A14. [test, high] The bench job runs `run.py --preflight` before the publish and the servers, takes the LFS corpora and services from `run.py --plan`, starts `servers.py up` only when a service is planned and without `--project`, runs `servers.py down` with the same `--out` in an `if: always()` step, passes `bench_rows` through `env:` with the pattern check, and has `bench_rows` in its concurrency group.
 A15. [test, neg, high] `tools/benchmarks/efcore/EfCoreBench.csproj` is not in `Darkraise Framework.slnx` and no project references it; `tests/Darkraise.Benchmarks/Darkraise.Benchmarks.csproj` and `src/Darkraise/Darkraise.csproj` have no `PackageReference`.
-A16. [demo, medium] The end-of-epic dispatch with `bench_rows='data.*'` finishes inside the bench job's timeout with every data row green and pending, each with a reference median, `allocBytesPerOp` and `versions`, and its ledger line is committed. Q: if the probe projects that a full run with both sides present exceeds 45 minutes, should the plan raise the timeout (Recommended) or split dispatches by provider?
+A16. [demo, confirmed] The end-of-epic dispatch with `bench_rows='data.*'` finishes inside the bench job's timeout with every data row green and pending, each with a reference median, `allocBytesPerOp` and `versions`, and its ledger line is committed; if the probe projects that a full run with both sides present exceeds 45 minutes, the plan raises the job's timeout to that projection (decision 15).
 A17. [demo, high] `tests/Darkraise.Benchmarks/README.md` documents data rows (connection file and TLS off, tables and store types, row checksum encoding, dataset check, cold-start timing with a warm page cache, warm-up floor, pending rows, `bench_rows`, the network path, the two steps of §3.12), and `CLAUDE.md`'s CI section names `bench_rows` and the servers in the bench job.
 A18. [test, high] Media benchmark register row 6 reads `done` with a note naming this epic, and data programme register row 9 names this spec.
 A19. [test, neg, high] `efcore-bench seed` issues no `CREATE DATABASE` or `DROP DATABASE`: it drops and creates only `bench_customer` and `bench_insert` (and for SQLite deletes only its own file), and the dev-host probe uses its own Compose project, never the worktree's default one.
@@ -366,10 +382,10 @@ Folded into Fable's round 1 (`.dforge/spec-review-2026-11-29-data-benchmark-rows
   fixed: §3.8, §3.11. `docker-proxy` path — fixed: §3.8 network path, §3.11. Fixed Compose project — fixed: §3.10.
   Job cannot learn corpora and services — fixed: `servers` map, `--plan`. Reference argv contradicts `run.py` —
   fixed: §3.3 Commands. Rows in prose, `page` a scan — fixed: §3.1 expressions, §3.2 index and full pages. Driver
-  use unstated — undecided, asked at the spec review. Killed run loses its report; host check late — fixed: §3.8
+  use unstated — owner, decision 12. Killed run loses its report; host check late — fixed: §3.8
   report per row, §3.10 `--preflight`. Setup overload uncalled and protocol duplicated — fixed: §3.4 `TimeAsync`
   linked. Allocation unit undefined — fixed: §3.4. SQLite on disk — fixed: §3.2 `/dev/shm`. Reference build
-  unstated — fixed: §3.3. Pool half of the risk has no outcome — undecided, asked at the spec review. Ledger fields
+  unstated — fixed: §3.3. Pool half of the risk has no outcome — owner, decision 13. Ledger fields
   unnamed — fixed: §3.8. `bench_rows` free string, cancels itself — fixed: §3.10. A2 passes today — fixed: A2.
   Cold-start failure cases open — fixed: §3.5.
 - [Nit] `docker` in the tool line; reference identity (`sqlite_version()`, reported server version); build servers
