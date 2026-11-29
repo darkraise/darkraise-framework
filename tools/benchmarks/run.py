@@ -20,6 +20,7 @@ KEPT_STDERR = 20
 ROW_KEYS = ("id", "corpus", "native", "operation", "compare", "options", "bar", "gated")
 BUILD_TIMEOUT = 600
 CPUINFO = "/proc/cpuinfo"
+PROVIDERS = ("postgres", "mysql", "sqlserver", "sqlite")
 V3_FLAGS = ("avx2", "bmi1", "bmi2", "fma", "abm", "movbe")
 
 
@@ -51,8 +52,10 @@ def parse(argv):
     parser.add_argument("--table", default=DEFAULT_TABLE)
     parser.add_argument("--assets-root", default=DEFAULT_ASSETS)
     parser.add_argument("--tools", action="store_true")
+    parser.add_argument("--plan", action="store_true")
+    parser.add_argument("--preflight", action="store_true")
     args = parser.parse_args(argv)
-    args.command = "tools" if args.tools else "run"
+    args.command = "tools" if args.tools else "plan" if args.plan else "preflight" if args.preflight else "run"
     if args.command == "run":
         if not args.managed or not args.out:
             raise BadArguments("--managed and --out are required")
@@ -77,8 +80,46 @@ def load_table(path):
             raise ValueError(f"duplicate row id {row['id']}")
         if row["native"] not in table["natives"]:
             raise ValueError(f"row {row['id']} names an unknown native {row['native']}")
+        check_data_keys(row, table.get("servers", {}))
         seen.add(row["id"])
     return table
+
+
+def check_data_keys(row, servers):
+    """A data row's optional keys: provider, managed, and a corpus that may be null only with a provider."""
+    provider = row.get("provider")
+    if provider is not None and provider not in PROVIDERS:
+        raise ValueError(f"row {row['id']} names an unknown provider {provider}")
+    if row["corpus"] is None and provider is None:
+        raise ValueError(f"row {row['id']} has no corpus and no provider")
+    if "managed" in row and row["managed"] != "pending":
+        raise ValueError(f"row {row['id']} has managed {row['managed']!r}; only \"pending\" is allowed")
+    if provider not in (None, "sqlite") and not isinstance(servers.get(provider), str):
+        raise ValueError(f"row {row['id']} names provider {provider}, which servers does not map")
+
+
+def select_rows(table_ids, spec):
+    """The ids --rows names, in its order: exact ids or *-suffixed prefixes; empty or absent selects every row."""
+    if not spec:
+        return list(table_ids)
+    selected = []
+    for item in spec.split(","):
+        if item.endswith("*"):
+            matches = [row_id for row_id in table_ids if row_id.startswith(item[:-1])]
+        else:
+            matches = [row_id for row_id in table_ids if row_id == item]
+        if not matches:
+            raise BadArguments(f"unknown row {item}")
+        selected += [row_id for row_id in matches if row_id not in selected]
+    return selected
+
+
+def plan_lines(table, selected):
+    rows = [row for row in table["rows"] if row["id"] in selected]
+    corpora = sorted({row["corpus"] for row in rows if row["corpus"] is not None})
+    servers = table.get("servers", {})
+    services = sorted({servers[row["provider"]] for row in rows if row.get("provider") in servers})
+    return [f"corpora: {' '.join(corpora)}", f"services: {' '.join(services)}"]
 
 
 def tools_line(table):
@@ -491,13 +532,11 @@ def run(args):
         report["errors"].append(f"cannot read the table: {e}")
         return finish(args, report)
     table_ids = [row["id"] for row in table["rows"]]
-    selected = table_ids
-    if args.rows:
-        selected = args.rows.split(",")
-        for row_id in selected:
-            if row_id not in table_ids:
-                print(f"unknown row {row_id}", file=sys.stderr)
-                return 2
+    try:
+        selected = select_rows(table_ids, args.rows)
+    except BadArguments as e:
+        print(e, file=sys.stderr)
+        return 2
 
     missing = missing_v3_flags()
     if missing:
@@ -578,6 +617,24 @@ def main(argv: list[str]) -> int:
             print(tools_line(load_table(args.table)))
         except (OSError, ValueError) as e:
             print(f"cannot read the table: {e}", file=sys.stderr)
+            return 1
+        return 0
+    if args.command == "plan":
+        try:
+            table = load_table(args.table)
+            selected = select_rows([row["id"] for row in table["rows"]], args.rows)
+        except (OSError, ValueError) as e:
+            print(f"cannot read the table: {e}", file=sys.stderr)
+            return 1
+        except BadArguments as e:
+            print(e, file=sys.stderr)
+            return 2
+        print("\n".join(plan_lines(table, selected)))
+        return 0
+    if args.command == "preflight":
+        missing = missing_v3_flags()
+        if missing:
+            print(f"host lacks x86-64-v3 CPU flags: {', '.join(missing)}")
             return 1
         return 0
     if args.command == "ledger":
