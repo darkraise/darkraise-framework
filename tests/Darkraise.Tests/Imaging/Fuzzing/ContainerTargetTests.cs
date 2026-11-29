@@ -19,10 +19,6 @@ public sealed class ContainerTargetTests
         "src/Darkraise/Imaging/Codecs/CodecBuffers.cs",
         "src/Darkraise/Imaging/FileFormatException.cs",
         "src/Darkraise/Imaging/ImagingException.cs",
-        "tests/Darkraise.Imaging.Testing/Fuzzing/ContractSink.cs",
-        "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzTarget.cs",
-        "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzOracle.cs",
-        "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzVerdict.cs",
     ];
 
     [Fact]
@@ -49,11 +45,6 @@ public sealed class ContainerTargetTests
                 "src/Darkraise/Imaging/Codecs/CodecBuffers.cs",
                 "src/Darkraise/Imaging/FileFormatException.cs",
                 "src/Darkraise/Imaging/ImagingException.cs",
-                "tests/Darkraise.Imaging.Testing/Fuzzing/TiffIfdTarget.cs",
-                "tests/Darkraise.Imaging.Testing/Fuzzing/ContractSink.cs",
-                "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzTarget.cs",
-                "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzOracle.cs",
-                "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzVerdict.cs",
             }
         )
         {
@@ -77,6 +68,7 @@ public sealed class ContainerTargetTests
                 $"{target.Id} does not hash {own}"
             );
             Assert.DoesNotContain(FuzzingFolder, target.SourcePaths);
+            Assert.DoesNotContain(target.SourcePaths, p => FuzzingFolder.StartsWith(p + "/", StringComparison.Ordinal));
         }
     }
 
