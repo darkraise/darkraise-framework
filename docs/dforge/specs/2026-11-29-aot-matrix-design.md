@@ -85,8 +85,10 @@ Out of scope:
   46 s and the scope's `memory.peak` was 3.4 GiB (page cache included, so an upper bound).
 - **`ISimdVector<TSelf, T>` is not public** in the .NET 10.0.15 reference assemblies (`System.Runtime.Intrinsics.dll`
   names no such type), so one generic body over `Vector128<T>` and `Vector256<T>` would need a wrapper of our own.
-- **Instruction sets are fixed at compile time.** Under NativeAOT `IsSupported` and `IsHardwareAccelerated` fold to the
-  build's `IlcInstructionSet`; a guarded path above it is removed from the binary. The x64 default is x86-64-v2
+- **Vector widths are fixed at compile time.** Under NativeAOT `Vector128.IsHardwareAccelerated` and
+  `Vector256.IsHardwareAccelerated` are fixed by the build's `IlcInstructionSet`, and a path guarded by them above it
+  is removed from the binary. (`IsSupported` of an instruction set above the baseline may still be a run-time check, so
+  the platform line can show `Avx2+` beside `Vector256-`; `--expect` reads only the two width flags.) The x64 default is x86-64-v2
   (Vector128 accelerated, Vector256 not); `-p:IlcInstructionSet=x86-64-v3` accelerates Vector256; arm64's default
   accelerates Vector128 through AdvSimd. A binary built for v3 refuses to start on a CPU without it.
 - **The pool has no AVX2** (portable benchmark register row 17: the VM reports `vector256=false`), so the v3 leg runs
@@ -96,7 +98,7 @@ Out of scope:
   `YCbCrMatrix` and `PixelConverter`; their A12 tests compare every width with scalar bit for bit.
   `KernelRunner` (`src/Darkraise/Imaging/Kernels/KernelDispatch.cs`) dispatches `IPixelRowKernel` kernels by the same
   level.
-- **Twelve engine files have only 256-bit and scalar paths**, with no `Vector128` reference (about 290 `Vector256`
+- **Twelve engine files have only 256-bit and scalar paths**, with no `Vector128` reference (268 `Vector256`
   uses): `Compositing/CompositeKernels.cs`, `Compositing/PyramidMath.cs`, `Develop/Pipeline/ColorRows.cs`,
   `Develop/Pipeline/CompiledDevelopPlan.cs` (`FrontRow`, `BackRow`), and in `Develop/Pipeline/Spatial/`:
   `SpatialKernels.cs` (`B3Smooth`, `Gaussian`, `Range3x3`), `Sharpening.cs`, `NoiseReduction.cs`, `PixelPack.cs`,
@@ -140,7 +142,7 @@ to `Darkraise Framework.slnx`. A console application with `PublishAot`, `IsAotCo
 | `CheckArguments` | parses the command line (§3.2) into the options, or a usage error | nothing |
 | `CheckHost` | prints the platform line, checks the expected widths, runs the selected checks in order, prints one line per result, decides the exit code | `CheckArguments`, `TrxReport` |
 | `CheckRegistry` | the list of every check, built by calling each module's `Register` method; no reflection | the module check classes |
-| `Check`, `CheckContext` | a check is `(string Module, string Name, Action<CheckContext> Run)`; `CheckContext.Require(bool, string)` fails the check with its message, and `Random(int seed)` gives a seeded generator | nothing |
+| `Check`, `CheckContext` | a check is `(string Module, string Name, Action<CheckContext> Run)`; `CheckContext.Require(bool, string)` fails the check with its message, `Random(int seed)` gives a seeded generator, and `CreateTempDirectory()` gives a fresh directory under `Path.GetTempPath()` that the context deletes after the check | nothing |
 | `Modules/*Checks.cs` | one static class per module (`IoChecks`, `CodecChecks`, `PixelChecks`, `EngineChecks`, `SimdChecks`) whose `Register` adds its checks | `Darkraise` |
 | `TrxReport` | writes the results file (§3.2) | nothing |
 
@@ -151,7 +153,10 @@ to `Darkraise Framework.slnx`. A console application with `PublishAot`, `IsAotCo
 `Failed` or `NotExecuted`, all three in one file, `TrxReport.cs`, namespace `Darkraise.Testing.Trx`, so the file can be
 compiled into either app as a linked file. If the data app is on `master` when this plan starts and its writer already
 takes this input, this project links its file; otherwise this epic writes `tests/Darkraise.AotTests/TrxReport.cs` to
-this contract and adds a register row asking the data epic to link it.
+this contract and adds a register row asking the data epic to link it. Either way the writer is tested once, by the
+epic that owns the file: `Darkraise.Tests` references both apps, so naming the internal `TrxReport` there would be
+ambiguous (CS0433), and this app's copy is reached only through `CheckHost` and the file it writes. The data spec's
+fixture is `tools/tests/fixtures/trx/data-aot.trx`.
 
 ### 3.2 The command line and its output
 
@@ -164,7 +169,8 @@ darkraise-aot [--module PREFIX]... [--expect WIDTHS] [--results FILE] [--minimum
   `Vector128.IsHardwareAccelerated` and `Vector256.IsHardwareAccelerated` are exactly the named set. This is how a CI
   leg proves it compiled the paths it claims to cover.
 - `--results FILE` writes the TRX file, creating its directory, once before the first result and again after every
-  result, so a killed run leaves the finished results.
+  result, each time to a temporary file in the same directory that then replaces `FILE`, so a killed run leaves the
+  finished results and never half a file.
 - `--minimum-expected-checks N` fails the run when fewer than `N` checks ran.
 
 An unknown option, a missing value, an unknown width or a negative `N` prints one usage line on standard error and
@@ -175,7 +181,7 @@ Standard output:
 
 ```
 darkraise-aot: linux-x64, Vector128+ Vector256-, Ssse3+ Sse41+ Avx2-, 41 checks
-pass Imaging/Codecs png-round-trip 0.03 s
+pass Imaging/Codecs/Png round-trip 0.03 s
 FAIL Imaging/Pixels simd PixelConverter.Rgba8ToBgra8 0.01 s
   V128 differs from Scalar at element 37: 0x3F800000 / 0x3F800001
 result: 40 passed, 1 failed
@@ -193,9 +199,15 @@ leaves its name as the last line of the step's log.
 
 ### 3.3 Module checks
 
-A check exercises its module in memory: no files, no network, no Git LFS, so a hosted runner needs only the checkout.
+A check reads no repository file, uses no network and needs no Git LFS, so a hosted runner needs only the checkout.
 Codec and engine checks use the public API; the `IO` types are internal, and their checks reach them through the
-`InternalsVisibleTo` of §3.1. Each check's expectations are self-contained (a round trip, an identity, or two
+`InternalsVisibleTo` of §3.1. The engine check is the one check that touches the file system, because the public
+`.dfp` save and open take a path (`DocumentManager.SaveAsync`, `OpenDfpAsync`) and every `EngineRuntime` creates a
+scratch file and a recovery session. It takes a fresh directory from `CheckContext.CreateTempDirectory()` (under
+`Path.GetTempPath()`), creates its runtime with `ScratchDirectory`, `Recovery.RecoveryDirectory` and its own
+`ApplicationName` all set inside that directory, saves and reopens there, disposes the runtime, and deletes the
+directory in `finally`; it never creates a runtime with default options, so no run writes into or sweeps the user's
+profile. Each check's expectations are self-contained (a round trip, an identity, or two
 paths agreeing); no check pins a digest of floating-point output, because `MathF` transcendental functions may differ
 between operating systems' math libraries.
 
@@ -205,7 +217,7 @@ between operating systems' math libraries.
 | `IO/Bits` | LSB and MSB bit writers then readers round-trip seeded values of every width 1 to 32 |
 | `IO/Compression` | `BoolEncoder`/`BoolDecoder` and `LzwEncoder`/`LzwDecoder` round-trip seeded data; `HuffmanCodeBuilder` codes decode through `HuffmanDecodeTable`; `QmDecoder` decodes the ITU-T T.81 Annex K.4 test sequence, as `QmDecoderTests` does |
 | `IO/Containers` | a TIFF IFD written by `TiffIfdWriter` reads back through `TiffReader`; a RIFF and an ISOBMFF/HEIF stream built in the check parse to the boxes and items they hold |
-| `Imaging/Codecs` | one check per codec, by capability. Encode and decode (PNG): each pixel format its encoder accepts round-trips a seeded synthetic image exactly through `Encode` and `DecodeToBuffer`, and `DecodeRegion` of a rectangle equals that rectangle of the full decode. Decode only (BMP): files the check builds in memory (24-bit, and 32-bit `BI_BITFIELDS`) decode to the pixels it wrote, and `DecodeRegion` as above. Encode only (GIF): an image of at most 256 colours encoded with dithering off is parsed in the check, its indices LZW-decoded with `LzwDecoder`, and the palette lookups equal the source |
+| `Imaging/Codecs/<Codec>` | one check per codec, its module the codec's folder (`Imaging/Codecs/Png`, `/Bmp`, `/Gif`), by capability. Encode and decode (PNG): each pixel format its encoder accepts round-trips a seeded synthetic image exactly through `Encode` and `DecodeToBuffer`, and `DecodeRegion` of a rectangle equals that rectangle of the full decode. Decode only (BMP): files the check builds in memory (24-bit, and 32-bit `BI_BITFIELDS` with a 108-byte header so the alpha mask is read) decode to the pixels it wrote, and `DecodeRegion` as above. Encode only (GIF): an image of at most 255 opaque colours (above that `GifQuantizer` reduces) encoded with dithering off is parsed in the check, its indices LZW-decoded with `LzwDecoder`, and the palette lookups equal the source. `Imaging/Codecs/Dct` is covered by its `SimdChecks` entries; `Imaging/Codecs` itself by a registry check (`CreateDefault()` resolves each codec by signature) |
 | `Imaging/Pixels` | every `PixelConverter` conversion pair the codecs use converts and, where lossless, converts back exactly; `PixelBuffer` rows and strides |
 | `Imaging` (engine) | a document with two pixel layers saved as `.dfp` and reopened has the same layers, names, blend modes and pixels; a composite render of the reopened document equals that of the original |
 
@@ -215,23 +227,34 @@ Each later epic's module folder adds its `*Checks` class and calls its `Register
 ### 3.4 SIMD checks
 
 `SimdChecks` registers one check per SIMD kernel (module = the kernel's folder, name = `simd <Type>.<Method>`). It is
-the one place a width comparison is written: the JIT theory of §4 runs it in the core suite, and the existing xUnit
-tests that only compare a vector path with scalar (`SpatialKernelsTests`' `*_VectorsAgreeWithScalarsBitForBit`,
-`SharpeningVectorTests`, `NoiseReductionVectorTests`, `PixelPackTests`' comparison, and the primitives' A12 width
-comparisons) move into it with their inputs and sizes. Tests of kernel-specific behaviour stay where they are.
+the one place a width comparison is written: the JIT theory of §4 runs it in the core suite. Every existing xUnit test
+that runs a kernel on two paths and compares them moves into it with its inputs and sizes; the plan derives that list
+from the code (today it includes `SpatialKernelsTests`, `SharpeningVectorTests`, `NoiseReductionVectorTests`,
+`PixelPackTests`, `CoarseRowTests`, `CompositeKernelParityTests`, `PyramidTests`, `CompiledDevelopPlanRowTests`,
+`ColorRowsTransferTests`, `ColorRowsTests.VectorApply_IsTheScalarApply_BitForBit` and the primitives' A12 width
+comparisons) and records it as a table of moved methods and where their inputs sit (A22). Tests that use a path as an
+oracle for other behaviour (`V036NoiseReductionOracle`, `SharpeningTests`) and tests of kernel-specific behaviour stay
+where they are.
 
 Each check runs the kernel at `Scalar`, `V128` and `V256`, whatever the build accelerates:
 
 - **Inputs:** at least 10,000 seeded inputs (elements, or blocks for a block kernel such as the 8×8 DCT), plus the edge
   inputs (floating-point: ±0, ±∞, NaN with two payloads, the smallest subnormal, the largest finite value; integer: the
   type's minimum and maximum).
-- **Lengths:** row and plane kernels run at lengths 0, 1, and every length from 8k − 1 to 8k + 9 for k = 1 and 4, so
-  every remainder of both lane counts (4 and 8 floats, 16 and 32 bytes) is reached.
+- **Lengths:** with `S` the largest number of elements one loop iteration of any width consumes, in the unit of the
+  kernel's own length parameter (for example 64 input bytes for the 2:1 downsamplers), a row kernel runs at every
+  length from 0 to 2`S` + 1, so every remainder follows at least one full iteration of each width. A plane kernel runs
+  every such width at heights 1, 2, 3 and one larger value.
 - **Bounds:** every source and destination sits inside a larger array with at least 64 guard bytes on each side,
   filled with a sentinel pattern; the check fails when a guard byte changed or a source changed.
-- **Equality:** every output of `V128` and `V256` equals `Scalar` bit for bit, with one exception fixed now: an output
-  lane whose inputs held two or more NaNs with different payloads need only be a NaN, because which payload an
-  operation keeps can follow operand order, which the compiler may commute differently in scalar and vector code.
+- **Equality:** every output of `V128` and `V256` equals `Scalar` bit for bit, with one exception fixed now and
+  defined per run by the scalar result: in a run whose inputs hold a NaN together with a second NaN bit pattern or an
+  infinity, a lane whose `Scalar` output is a NaN need only be a NaN in the other widths. Which payload survives an
+  operation with two NaN operands (one may come from ∞ − ∞ or 0 × ∞ inside the kernel) can follow operand order, which
+  the compiler may commute differently in scalar and vector code. Every other lane and every other run is bit for bit,
+  and kernels that only move or select values (`ColorRows.Max`, `Min`, `Clamp`, `Gather`, the `PixelConverter`
+  permutations, `PixelPack`) get no exception. The edge inputs are scheduled so that runs with a single NaN pattern and
+  no infinity, and mixed runs, both occur.
 
 A width the build does not accelerate still runs, through .NET's software fallback, so all three paths are compiled and
 executed on every leg; `--expect` (§3.2) proves which ones ran on hardware.
@@ -265,17 +288,26 @@ arm64 run the 128-bit paths.
   `Isa`/`Portable` pair as `SimdOps` does (`src/Darkraise/Imaging/Pixels/SimdOps.cs`).
 - **`ColorRows.Gather`** gains a `Vector128<int>` overload that loads the elements one by one on every target: the
   128-bit path runs on x64 only without AVX2, and arm64 has no gather instruction.
-- **Tests.** The width comparisons are `SimdChecks`' (§3.4). A dispatch test asserts that each kernel's default path
-  uses `SimdSupport.Detected`.
-- **Row 12.** `ColorRows.Max` and `Min` (both widths) and every scalar stage of the kernels that today calls
-  `Math.Max`/`Math.Min` on floats use one rule, written once as comparisons and selects in a scalar helper beside the
+- **Tests.** The width comparisons are `SimdChecks`' (§3.4). Dispatch is held by an IL test: no core method outside
+  `SimdSupport` reads `Vector128.IsHardwareAccelerated` or `Vector256.IsHardwareAccelerated` (seventeen call sites in
+  the twelve files do today, such as `CompositeKernels.cs:24` and `SpatialTileRenderer.cs:134`), so every default
+  path goes through `SimdSupport.Detected`.
+- **Row 12.** The step starts by reproducing the failure: on the dev host it prints, for each failing pair of
+  `ColorRowsTests.Specials`, the bits of `Math.Max`, of `ColorRows.Max` and of the rule below, and records them in the
+  register (the registers disagree on the cause: gates-declared row 12 blames a missing x86-64-v3 and says the pool
+  passes, while the pool has no AVX2). If the vector side departs from the rule, the step stops and reports. Then
+  `ColorRows.Max` and `Min` (both widths) and every scalar stage that today calls `Math.Max`/`Math.Min` on floats
+  (`CompiledDevelopPlan.cs:495-497`, `:648-650`, `:665-667`, `:988-992`; `CoarseOps.cs:29`, `:40-42`, `:110`,
+  `:116`) use one rule, written once as comparisons and selects in a scalar helper beside the
   vector ones (`ColorRows.MaxScalar`/`MinScalar`): IEEE 754:2019 maximum and minimum, returning one operand's bits
   unchanged: a NaN operand wins (`x` when both are NaN), and of `+0` and `-0` the maximum gives `+0` and the minimum
   `-0`, as the vector code's comments in `ColorRows.cs` state today. The scalar
   and vector paths then agree by construction on every host, whatever `Math.Max` does there.
   `ColorRowsTests.MaxAndMin_MirrorMathMaxAndMin` becomes a test of that rule at both widths and the scalar helper, over
   the same special values, and passes on the dev host, which lacks x86-64-v3 (A19). The narrower fix, testing only a
-  constant `0f` operand, does not hold: `CompiledDevelopPlan` also calls `Max(r, Max(g, b))`.
+  constant `0f` operand, does not hold: `CompiledDevelopPlan` also calls `Max(r, Max(g, b))`. The helper costs more
+  instructions than the `Math.Max` intrinsic in the scalar stages (row tails and single-pixel calls); their speed is not
+  gated in this epic, since the develop benchmark rows run only on Windows.
 
 The `src/Darkraise/Imaging/README.md` "Performance floor" section changes to say that every engine kernel has scalar,
 128-bit and 256-bit paths, that a NativeAOT consumer gets the 128-bit paths by default on x64 and arm64, and that x64
@@ -291,28 +323,35 @@ Two tests in the core suite (`tests/Darkraise.Tests/Aot/`), so a later epic cann
   module is that folder or one below it; `Imaging` is covered only by a check whose module is exactly `Imaging`, so the
   codec and pixel checks cannot stand in for the engine's. An allowlist entry needs a reason; today
   `Imaging/Codecs/Jpeg`, `Imaging/Codecs/Tiff` and `Imaging/Codecs/WebP` hold only encoder options ("options only;
-  the codec's epic removes the entry"). The test also fails for each non-abstract `IImageCodec` implementation in core
-  that the codec checks do not list.
+  the codec's epic removes the entry"). Should `src/Darkraise/Data` gain a CS1591 `.editorconfig`, it takes an entry
+  too ("the data module's own app", decision 4). The test also fails for each non-abstract `IImageCodec`
+  implementation in core that the codec checks do not list.
 - **Every SIMD kernel has an Arm path, two widths and a check.** Extending the IL scanner
-  (`tests/Darkraise.Tests/Imaging/Architecture/IlTypeReferences.cs`), the test lists every core type whose methods
-  reference `Vector256<T>`, `Vector128<T>` or a class of `System.Runtime.Intrinsics.X86` or `.Arm`, after folding each
-  compiler-generated nested type (closures, local functions, lambdas: `CompilerGeneratedAttribute`) into its outermost
-  declared type. It fails for each type that:
-  - references `Vector256<T>` but not `Vector128<T>`;
-  - has a method that calls a member of a `System.Runtime.Intrinsics.X86` class but no member of a
-    `System.Runtime.Intrinsics.Arm` class, so an SSE-plus-scalar kernel cannot pass as having an Arm path (this
-    holds per method: `SimdOps`' `Isa` methods call both, as the pattern requires);
-  - is absent from `SimdChecks`' inventory.
+  (`tests/Darkraise.Tests/Imaging/Architecture/IlTypeReferences.cs`, with its per-member `Members`), the test lists
+  every core type and method that references a generic vector type of `System.Runtime.Intrinsics`
+  (`Vector64<T>` to `Vector512<T>`), `System.Numerics.Vector<T>`, or a class of `System.Runtime.Intrinsics.X86` or
+  `.Arm`. It first folds each compiler-generated nested type (closures, lambdas: `CompilerGeneratedAttribute`) into its
+  outermost declared type, and counts each compiler-generated method (a local function, static or not) for the
+  declared method it is named after. It fails for each:
+  - type that references a width above 128 bits, or `Vector<T>`, but not `Vector128<T>`;
+  - method that calls a member of a `System.Runtime.Intrinsics.X86` class but no member of a
+    `System.Runtime.Intrinsics.Arm` class, so an SSE-plus-scalar kernel cannot pass as having an Arm path (`SimdOps`'
+    four `Isa` methods call both, as the pattern requires);
+  - method that is neither named by a `SimdChecks` entry nor listed under one as a helper it calls, so a kernel added
+    to a type that already has checks still needs its own.
 
-  An allowlist entry names a type, or a method for the second clause, with a reason. Today: `SimdSupport` and
-  `KernelDispatch`, which dispatch only; `ColorRows.Gather` (256-bit), whose `Avx2` branch has no Arm counterpart
+  An allowlist entry names a type or method with a reason. Today: `ColorRows.Gather` (256-bit), whose `Avx2` branch has
+  no Arm counterpart
   because arm64 has no gather instruction, and whose element-wise fallback is what arm64 runs. No other core file
-  calls an x86 intrinsic today: `SimdOps` calls both kinds, `ColorRows` only `Avx2` in `Gather`.
+  calls an x86 intrinsic today: `SimdOps` calls both kinds, `ColorRows` only `Avx2` in `Gather`. `SimdSupport`
+  reads only the static classes' `IsHardwareAccelerated`, which the scan does not list, and `KernelDispatch` names no
+  vector type, so neither needs an entry.
 
 ### 3.7 CI
 
-**Pool, every push** (`portable-tests.yml`, job `linux`), two steps after `Corpus tests` and before `Start database
-servers`, so the native compiler never holds memory beside the servers:
+**Pool, every push** (`portable-tests.yml`, job `linux`), two steps after `Corpus tests` and before the data epic's
+`Publish the data test app` and `Start database servers`, so the native compiler never holds memory beside the servers;
+the workflow test asserts that order, not adjacency:
 
 1. `Publish the AOT test app`, id `aot`, under `${{ !cancelled() && steps.build.outcome == 'success' }}`, with
    `timeout-minutes: 15` (the dev host's clean publish takes 46 s, §2, so a push gains about one to two minutes): checks
@@ -321,16 +360,17 @@ servers`, so the native compiler never holds memory beside the servers:
 2. `AOT tests (linux-x64)`, under `${{ !cancelled() && steps.aot.outcome == 'success' }}`, `timeout-minutes: 10`:
    `"$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks N --results
    "$GITHUB_WORKSPACE/test-results/aot/aot.trx"`, where `N` is the number of checks registered when this epic merges,
-   written into the workflow; a core-suite test (`AotWorkflowTests`) reads both workflow files and fails when any
-   leg's `--minimum-expected-checks` exceeds `CheckRegistry.All.Count`, and later epics raise `N` as they add
-   checks.
+   written into the workflow; a core-suite test (`AotWorkflowTests`) reads both workflow files and fails unless every
+   leg's `--minimum-expected-checks` equals `CheckRegistry.All.Count`, so an epic that adds checks raises `N` with
+   them.
 
 The `Summary` step adds `--suite aot=test-results/aot` whenever the publish step succeeded. A failed publish makes the
 job red and skips only step 2. `publish.yml` calls this workflow too, so its Linux gate gains the same two steps.
 
 **Hosted, on dispatch** (`ci.yml`): a boolean input `aot`, "Also publish and run the NativeAOT test app on win-x64,
-linux-arm64 and osx-arm64", and a job `aot` under `github.event_name == 'workflow_dispatch' && inputs.aot`, with a
-matrix of three legs and `timeout-minutes: 45`:
+linux-arm64 and osx-arm64", and a job `aot` under `github.event_name == 'workflow_dispatch' && inputs.aot &&
+inputs.references == '' && !inputs.bench && inputs.fuzz == ''` (the `portable` job's condition, so no hosted leg bills
+beside a refused dispatch), with a matrix of three legs and `timeout-minutes: 45`:
 
 | Leg | `runs-on` | Publishes and runs |
 |---|---|---|
@@ -338,14 +378,17 @@ matrix of three legs and `timeout-minutes: 45`:
 | linux-arm64 | `ubuntu-24.04-arm` | `-r linux-arm64`, `--expect v128`, step `AOT tests (linux-arm64)` |
 | osx-arm64 | `macos-latest` | `-r osx-arm64`, `--expect v128`, step `AOT tests (osx-arm64)` |
 
-Each run has its own publish directory (`$RUNNER_TEMP/aot-<rid>[-v3]`) and results file
-(`test-results/aot/<rid>[-v3].trx`), so the win-x64 leg's two runs keep both results. Each leg checks out without LFS,
-runs `./.github/actions/setup-dotnet`, publishes (step timeout 15 minutes), runs (step timeout 10 minutes), uploads
-`test-results/aot` as artifact `aot-<rid>`, writes the summary with one suite per run (`aot-win-x64`,
-`aot-win-x64-v3`, `aot-linux-arm64`, `aot-osx-arm64`), and shuts the build server down. The
-dispatch also runs the `portable` job, and with it the pool's `AOT tests (linux-x64)` step. The `bench`, `fuzz` and
-`references` dispatches refuse `aot` as they refuse the other inputs; `aot` combines with `windows`, `macos` and
-`corpus`. The concurrency group gains `inputs.aot`.
+Each run has its own publish directory (`$RUNNER_TEMP/aot-<rid>[-v3]`) and results directory
+(`test-results/aot/<rid>[-v3]/aot.trx`), since `tools/ci-summary.py --suite NAME=DIR` reads every `.trx` under a
+directory. Each leg checks out without LFS, sets up the SDK with `actions/setup-dotnet@v4` and `dotnet-version:
+10.0.x` as the existing hosted jobs do (the composite `./.github/actions/setup-dotnet` serves the pool's read-only tool
+cache and has never run on Windows or macOS), checks the link tools on linux-arm64 (`tools/ci-tool-check.sh clang`),
+publishes (step timeout 15 minutes), runs (step timeout 10 minutes), uploads `test-results/aot` as artifact
+`aot-<rid>`, writes the summary with one suite per run directory (`aot-win-x64`, `aot-win-x64-v3`, `aot-linux-arm64`,
+`aot-osx-arm64`), and shuts the build server down. The dispatch also runs the `portable` job, and with it the pool's
+`AOT tests (linux-x64)` step. The `bench` and `fuzz` dispatches add `inputs.aot` to their refusal lists; with
+`references` the job does not run; `aot` combines with `windows`, `macos` and `corpus`. The concurrency group gains
+`inputs.aot`.
 
 **`tools/ci-dispatch.sh`** takes `--expect-step` more than once; it exits 1 unless every named step concluded success
 in some job of the run. `tools/tests/test_workflows.py` and the script's own tests cover the new input, the job, the
@@ -367,7 +410,10 @@ Why: R58, the app passes on the four platforms with every width compiled; each p
   (gate 5).
 ```
 
-The gate's text is checked by the existing gates tests the way gates 5 and 6 are.
+The block above is wrapped for width only: in `gates.md` the `Command` is one line, as every other gate's is, because
+the manifest parser strips the backticks only when both are on the field's first line
+(`tools/tests/test_gates_manifest.py:42-43`). That test's `TITLES` list gains gate 9, and it checks the text the way it
+checks gates 5 and 6.
 
 ### 3.9 Documentation
 
@@ -382,8 +428,7 @@ Commands", and the `aot` input in "CI".
   runs native in the AOT step.
 - **Host logic.** `CheckArguments` (every option, every usage error, exit 2 with nothing run), `CheckHost` (pass, fail,
   a throwing check, `--expect` mismatch, the minimum, `--module` selection, the output lines of §3.2) with fake checks
-  and a fixed clock; `TrxReport` against the shared fixture (`tools/tests/fixtures/data-aot.trx` or this epic's own if
-  §3.1's second branch applies).
+  and a fixed clock; `TrxReport` once, by the epic that owns the file (§3.1).
 - **Engine kernels.** `SimdChecks` (§3.4) run under the JIT on the dev host (x64, no v3) and the pool, and native in
   every AOT leg, arm64 included. `SimdChecks` itself is tested with a deliberately wrong fake kernel per failure kind:
   a differing lane, a write one element past the destination, and a changed source are each reported.
@@ -407,28 +452,32 @@ Commands", and the `aot` input in "CI".
    with `ColorRows`.
 6. The two guards.
 7. The pool steps, the `aot` dispatch, `ci-dispatch.sh`, gate 9 and their tests.
-8. Documentation; then the push run (gate 5) and the final review. The `aot=true` dispatch and gate 9 wait for the
-   owner to restore hosted billing (decision 2).
+8. Documentation; then the gates that apply (`docs/dforge/gates.md`): 1 and 2; 4, settled on the branch by
+   `tools/gates/fuzz_floor.py` for any target whose source paths the epic touches (61 pool minutes each); 5, the push
+   run; and 6, the `corpus=true` dispatch, since the change edits `src/Darkraise/Imaging/` and `.github/workflows/`
+   (a second pool run, not a second push). Then the final review. The `aot=true` dispatch and gate 9 wait for the
+   owner to restore hosted billing (decision 2): the branch merges through gates 1 to 8 with A18 owed on this epic's
+   register row 3, which stays open until that dispatch is green, as shared-codec-primitives register row 5 does.
 
 ## Acceptance
 
 A1. [test, high] `tests/Darkraise.AotTests` publishes for linux-x64 with `PublishAot`, `TreatWarningsAsErrors` and `<TrimmerRootAssembly Include="Darkraise" />` and produces a binary; the publish prints no warning.
-A2. [test, neg, high] `tests/Darkraise.AotTests` has no `PackageReference`, references no project other than `src/Darkraise`, sets no `IlcInstructionSet`, and neither it nor `src/Darkraise` names an `IL2xxx` or `IL3xxx` code in `NoWarn` or `WarningsNotAsErrors` or sets `SuppressTrimAnalysisWarnings`, `EnableTrimAnalyzer`, `EnableAotAnalyzer` or `IlcTreatWarningsAsErrors`.
+A2. [test, neg, high] `tests/Darkraise.AotTests` has no `PackageReference`, references no project other than `src/Darkraise`, and sets no `IlcInstructionSet`; neither it, `src/Darkraise` nor a `Directory.Build.props` either imports names an `IL2xxx` or `IL3xxx` code in `NoWarn` or `WarningsNotAsErrors`, or sets `SuppressTrimAnalysisWarnings`, `EnableTrimAnalyzer`, `EnableAotAnalyzer`, `IlcTreatWarningsAsErrors` or `ILLinkTreatWarningsAsErrors`; and neither assembly carries an assembly- or module-level `UnconditionalSuppressMessage` (the clauses of the data app's A8).
 A3. [test, high] Every option of §3.2 behaves as stated: `--module` selects by prefix, `--expect` fails the run before any check when the acceleration flags differ from the named set, `--minimum-expected-checks` fails a run with fewer checks, and `--results` writes a TRX file that `tools/ci-summary.py --suite aot=<dir>` reads with the same totals.
 A4. [test, neg, high] An unknown option, a missing value, an unknown width or a negative minimum prints one usage line on standard error, exits 2, runs no check and writes no results file.
 A5. [test, high] A run whose checks all pass exits 0; a run with one failing or throwing check prints `FAIL`, the indented message and the result line, still runs the remaining checks, and exits 1; before every check, `start <module> <name>` is on standard error.
 A6. [test, high] Under the JIT in `Darkraise.Tests`, every registered check passes on the dev host and on the pool.
 A7. [test, high] The `IO`, `IO/Bits`, `IO/Compression`, `IO/Containers`, `Imaging/Codecs`, `Imaging/Pixels` and `Imaging` checks of §3.3 exist and pass: the PNG round trip for every pixel format its encoder accepts with `DecodeRegion`, the BMP decode of the two in-memory files, the GIF encode verified through `LzwDecoder`, and the `.dfp` document round trip.
-A8. [test, neg, high] No check reads a file, opens a socket or reads Git LFS content: an IL scan of the app's assembly finds no reference to `System.IO.File`, `FileStream`, `Directory`, `FileInfo`, `DirectoryInfo` or any `System.Net` type outside `TrxReport` and `Program`.
+A8. [test, neg, high] No check reads a repository file, opens a socket or reads Git LFS content: an IL scan of the app's assembly finds no reference to `System.IO.File`, `FileStream`, `Directory`, `FileInfo`, `DirectoryInfo` or any `System.Net` type outside `TrxReport`, `Program` and `CheckContext.CreateTempDirectory`; and no check constructs an `EngineRuntime` without `ScratchDirectory` and `Recovery.RecoveryDirectory` set.
 A9. [test, high] For every kernel listed in §3.4, the app's SIMD check compares `V128` and `V256` with `Scalar` over at least 10,000 seeded inputs plus the edge inputs and the lengths of §3.4, with the equality rule of §3.4, and passes under the JIT on the dev host and native in the pool's AOT step.
 A10. [test, high] Each kernel method of the twelve engine files of §2 has a `Vector128` path reachable through an internal `SimdWidth` entry point, and its `SimdChecks` entry passes.
 A21. [test, neg, high] A SIMD check fails when the kernel writes one element past its destination, changes its source, or differs from `Scalar` in one lane: shown with fake kernels.
-A22. [test, neg, high] No width comparison remains in an xUnit test outside `SimdChecks`: the tests named in §3.4 no longer compare a vector path with scalar themselves, and their inputs and sizes are among `SimdChecks`' cases.
-A11. [test, high] Each engine kernel's default overload dispatches on `SimdSupport.Detected`: on a host where `Vector256` is not accelerated and `Vector128` is, it runs the 128-bit path.
+A22. [demo, high] The plan's table lists every xUnit test method that compared a kernel on two paths, derived from the code, and where its inputs and sizes now sit in `SimdChecks`; none of those methods still compares two paths itself.
+A11. [test, neg, high] No core method outside `SimdSupport` reads `Vector128.IsHardwareAccelerated` or `Vector256.IsHardwareAccelerated` (IL test), so every engine kernel's default path dispatches on `SimdSupport.Detected`.
 A12. [test, neg, high] The module guard fails, naming the folder, when a folder holding a `.cs` file at or below a CS1591-error root (or `Imaging`) has no covering check and no allowlist entry, and names the type when a non-abstract `IImageCodec` in core is missing from the codec checks.
-A13. [test, neg, high] The SIMD guard fails, naming the type or method, when a core type references `Vector256<T>` without `Vector128<T>`, when a method calls an x86 intrinsic with no Arm intrinsic and no allowlist entry, or when a type using SIMD is absent from `SimdChecks`' inventory and the allowlist; a closure's use counts for its declaring type.
+A13. [test, neg, high] The SIMD guard fails, naming the type or method, when a core type references a width above 128 bits or `Vector<T>` without `Vector128<T>`, when a method calls an x86 intrinsic with no Arm intrinsic and no allowlist entry, or when a method using a vector type is named by no `SimdChecks` entry (a new kernel in an already-checked type included); a closure's or local function's use counts for its declaring type and method.
 A14. [test, high] On a push, the pool job publishes the app for linux-x64 and runs `AOT tests (linux-x64)` with `--expect v128`, and the summary table has an `aot` row; a failed publish makes the job red and skips only the run step.
-A15. [test, high] `ci.yml` has the boolean input `aot` and the job `aot` with the three legs, publishes and steps of §3.7; `bench`, `fuzz` and `references` refuse it; the concurrency group includes it.
+A15. [test, high] `ci.yml` has the boolean input `aot` and the job `aot` with the three legs, publishes, steps, results directories and suites of §3.7, under the `portable` job's condition; `bench` and `fuzz` refuse it, and with `references` the job does not run; the concurrency group includes it.
 A16. [test, high] `tools/ci-dispatch.sh` accepts repeated `--expect-step` and exits 1 when any named step did not conclude success in some job of the run.
 A17. [test, high] `docs/dforge/gates.md` declares gate 9 as §3.8 gives it, applying at a milestone close.
 A18. [demo, high] One `aot=true` dispatch on the branch is green on all five steps (`AOT tests (linux-x64)`, `(win-x64)`, `(win-x64, x86-64-v3)`, `(linux-arm64)`, `(osx-arm64)`), each platform line showing the widths its `--expect` named. Owed until the owner restores hosted billing (decision 2).
@@ -479,9 +528,9 @@ Architecture critic, one round (`.dforge/critic-2026-11-29-aot-matrix-design-rep
   and guard bytes; A9, A21.
 - [High] The guard cannot see an x86-only kernel, since SSE intrinsics use `Vector128<T>`. Fixed: §3.6's per-method
   clause (an x86 intrinsic call needs an Arm one, or an allowlist entry with a reason); A13.
-- [High] No arm64 hardware evidence for the engine's 128-bit bodies before the close. Answered: hosted arm64 is the
-  owner's choice (decision 2) and waits for billing; QEMU on the dev host would change the shared host's `binfmt`
-  registration, which this spec does not take on unasked. The NaN-payload outcome, the one known difference, is fixed
+- [High] No arm64 hardware evidence for the engine's 128-bit bodies before the close. Answered: the owner chose hardware
+  runners in decision 2, and an emulated pass is rejected under Alternatives considered; whether an early arm64
+  dispatch is allowed is asked at the spec review (Early CI). The NaN-payload outcome, the one known difference, is fixed
   now (§3.4), and the Riskiest assumption no longer claims the macOS run as AdvSimd evidence.
 - [High] Row 12's fallback compared with `Math.Max` again. Fixed: §3.5 writes the rule once as a scalar helper that
   the scalar stages call, so the paths agree by construction; the critic's narrower option (constant `0f` operand)
@@ -503,3 +552,26 @@ Architecture critic, one round (`.dforge/critic-2026-11-29-aot-matrix-design-rep
 - [Nit] IO checks use internal API. Fixed in §3.3.
 - [Nit] The shared `TrxReport` input was unnamed. Fixed: `TrxResult` and `TrxOutcome` in `Darkraise.Testing.Trx`
   (§3.1).
+
+## Review rulings
+
+Fable, round 1 (`.dforge/spec-review-2026-11-29-aot-matrix-design-1-report.md`): 33 rulings, 2 undecided, open
+1 High (its own), answered here; every ruling applied.
+
+- Decisions 1-7, Finish and Worktree honoured; rooting all of core is part of decision 6's recorded answer (register row 7).
+- Kept: the win-x64 v3 run, `publish.yml` picking up the pool steps, both guards, repeatable `--expect-step`, one place for width comparisons, `--expect` as an exact set, core's grant to `darkraise-aot`, no pinned float digests.
+- [High] Engine check and the file system — fixed: temporary directory with scratch and recovery directories set (§3.3), A8.
+- GIF at most 255 opaque colours; BMP 32-bit with a 108-byte header (§3.3).
+- Length rule per kernel from its widest iteration, 0 to 2S + 1 (§3.4).
+- NaN exception defined per run by the scalar result, none for move/select kernels (§3.4).
+- Row 12 reproduced and recorded before the rewrite, call sites listed, scalar speed not gated (§3.5).
+- SIMD guard keyed by method, sees `Vector64`-`Vector512` and `Vector<T>`, local functions count for their method; allowlist entries corrected (§3.6), A13.
+- Codec checks' modules are their codec folders; `Dct` covered by `SimdChecks` (§3.3).
+- One results directory per run (§3.7).
+- `TrxReport` tested once by its owning epic; fixture path corrected (§3.1).
+- A11 is an IL test; A22 is a demo over a derived table; A2 copies the data app's guard clauses.
+- Task 8 names gates 1, 2, 4, 5 and 6; register row 3 stays open for A18 (§5).
+- Gate 9's command on one line in `gates.md`, `TITLES` updated (§3.8).
+- `aot` job under `portable`'s condition; `bench`/`fuzz` refuse it (§3.7), A15.
+- Hosted legs use `actions/setup-dotnet@v4`; results replaced through a temporary file; pool steps ordered before the data app's publish; linux-arm64 checks `clang`; `N` must equal the registry count; `IsSupported` wording softened; 268 uses.
+- Undecided, for the spec review: A19 (absorb row 12; recommended: absorb) and Early CI (recommended: one `aot=true` dispatch after the first engine kernel family if billing is back).
