@@ -50,6 +50,35 @@ public sealed class TrxReportTests
         }
     }
 
+    [Fact]
+    public void Characters_xml_forbids_are_written_as_escapes()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "darkraise-trx-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            string path = Path.Combine(directory, "data-aot.trx");
+            DateTimeOffset start = new(2026, 11, 29, 12, 0, 0, TimeSpan.Zero);
+
+            TrxReport.Write(
+                path,
+                start,
+                start,
+                [new SuiteResult("Round_trip(\u0001)", SuiteOutcome.Failed, TimeSpan.Zero, "expected a\u0001b, actual 😀 \uD800")]
+            );
+
+            XNamespace trx = "http://microsoft.com/schemas/VisualStudio/TeamTest/2010";
+            XElement result = Assert.Single(XDocument.Load(path).Descendants(trx + "UnitTestResult"));
+            Assert.Equal("Round_trip(\\u0001)", (string?)result.Attribute("testName"));
+            Assert.Equal("expected a\\u0001b, actual 😀 \\uD800", result.Descendants(trx + "Message").Single().Value);
+            Assert.False(File.Exists(path + ".tmp"));
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private static string RepositoryRoot()
     {
         string? root = AppContext.BaseDirectory;
