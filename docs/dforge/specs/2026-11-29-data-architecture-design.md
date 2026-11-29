@@ -472,6 +472,12 @@ A file that adapts code from an origin starts with `// Ported from <project> <ve
 `THIRD-PARTY-NOTICES.md` gains that origin's notice in the same change (R6). The exact versions are named by the
 epic that ports; epic 8 turns the header rule into a gate.
 
+Note, 2026-11-29 (data gates spec): the header is the three lines `// Origin: <URL>`,
+`// Version: <project> <version>, adapted for Darkraise.Data.` and `// Licence: <licence> (THIRD-PARTY-NOTICES.md).`,
+in place of the one-line `// Ported from` form, which the origin-header scan convicts under `src/Darkraise/Data/`; an origin not on
+GitHub (SQLite, the MS-TDS specification) needs one stable URL per origin in `THIRD-PARTY-NOTICES.md`, as RFC 6386
+has, because the scan then requires the Origin line's whole first token there.
+
 ### 3.14 Lifetimes and ownership
 
 Ported code often builds an options object for every context (`new DbContextOptionsBuilder<T>().UseNpgsql(cs)` per

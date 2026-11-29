@@ -68,6 +68,20 @@ The three allow lists are edited in one place, `GuardRules.Production` in `tests
 - `InvokeAllowed` (G3), keyed by a type's full name. It is empty.
 - `SuppressAllowed` (G4), keyed by `<type's full name>.<member name>`, or by the type's full name for an attribute on the type. It is empty. An entry excuses every overload of that member name, a type's entry also covers the attribute on its nested types, and an assembly- or module-level suppression that names nothing or something under `Darkraise.Data` is keyed by its `Target` string.
 
+## Ports and review
+
+A file adapted from an origin opens with three lines, and the origin's link is added to `THIRD-PARTY-NOTICES.md` in the same change:
+
+```
+// Origin: https://github.com/npgsql/npgsql/blob/v10.0.0/src/Npgsql/Internal/NpgsqlReadBuffer.cs
+// Version: Npgsql 10.0.0, adapted for Darkraise.Data.
+// Licence: PostgreSQL License (THIRD-PARTY-NOTICES.md).
+```
+
+`PortedFileHeaderTests` checks the three lines and the notice, and convicts a file here that opens with the one-line `// Ported from` form.
+
+Gate 9, "Data review", of `docs/dforge/gates.md` asks the reviewer of every change under this folder for the TLS default mode and its certificate validation, that log calls, exception messages and `ToString` overrides carry no credential or parameter value unless an option opts in, that every query value becomes a parameter with only dialect-quoted identifiers spliced into SQL, and which files were adapted from which origin.
+
 ## Suppressions
 
 | Member | Rule id | Justification |

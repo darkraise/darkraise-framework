@@ -85,6 +85,8 @@ public sealed class GatesDeclaredAcceptance
                     continue;
                 scanned++;
                 string name = Path.GetRelativePath(repository, file);
+                if (name.Replace('\\', '/').StartsWith("src/Darkraise/Data/", StringComparison.Ordinal))
+                    continue;
                 Assert.True(lines.Length == 5, $"{name}: {lines.Length} lines");
                 Assert.StartsWith("// Version: ", lines[1], StringComparison.Ordinal);
                 Assert.StartsWith("// Licence: ", lines[2], StringComparison.Ordinal);
