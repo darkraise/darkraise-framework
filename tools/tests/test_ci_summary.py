@@ -160,6 +160,12 @@ class CiSummaryTests(unittest.TestCase):
         result, _ = self.run_same_counts(self.suite_dir("c", "failing.trx"), self.suite_dir("d", "outcomes.trx"))
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertEqual(result.stdout.splitlines()[-1], "different counts: data and data-aot")
+        result, _ = self.run_same_counts(self.suite_dir("e", "passing.trx"), self.suite_dir("f", "outcomes.trx"))
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(
+            result.stdout.splitlines(),
+            ["data: 4 total, 1 skipped", "data-aot: 3 total, 1 skipped", "different counts: data and data-aot"],
+        )
 
     def test_same_counts_fails_without_results_or_with_an_unreadable_file(self):
         result, _ = self.run_same_counts(self.suite_dir("a", "passing.trx"), self.suite_dir("b"))
