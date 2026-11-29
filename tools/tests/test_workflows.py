@@ -374,5 +374,46 @@ class FuzzJobTests(unittest.TestCase):
         self.assertFalse(any("spike.sh" in text for text in texts))
 
 
+class DatabaseServersTests(unittest.TestCase):
+    START_IF = "${{ !cancelled() && inputs.database && steps.build.outcome == 'success' }}"
+    STOP_IF = "${{ always() && inputs.database }}"
+    SERVERS_FILE = '--out "$RUNNER_TEMP/data-servers.json"'
+
+    @staticmethod
+    def named_steps(body):
+        """Map of step name to its position in the job and its lines."""
+        prefix = "      - name: "
+        return {step[0][len(prefix) :]: (i, step) for i, step in enumerate(steps(body)) if step[0].startswith(prefix)}
+
+    def test_servers_start_after_the_suites_and_always_stop(self):
+        portable = read("portable-tests.yml")
+        declared = "\n".join(top_level_block(portable, "on"))
+        self.assertRegex(
+            declared,
+            r"\n  workflow_call:\n    inputs:\n(.*\n)*?      database:\s*\n(\s+\w.*\n)*?\s+type: boolean\s*\n\s+default: false",
+        )
+        self.assertIn("      database: true", jobs(read("ci.yml"))["portable"])
+        self.assertEqual([line for line in read("publish.yml") if re.match(r"^\s*database:", line)], [])
+
+        linux = self.named_steps(jobs(portable)["linux"])
+        self.assertIn("Start database servers", linux)
+        self.assertIn("Stop database servers", linux)
+        start_at, start = linux["Start database servers"]
+        self.assertIn("        id: data-servers", start)
+        self.assertIn(f"        if: {self.START_IF}", start)
+        self.assertIn(f"        run: python3 tools/data/servers.py up {self.SERVERS_FILE}", start)
+        self.assertGreater(start_at, linux["Test"][0])
+        self.assertGreater(start_at, linux["Corpus tests"][0])
+
+        stop_at, stop = linux["Stop database servers"]
+        self.assertIn(f"        if: {self.STOP_IF}", stop)
+        self.assertIn(f"        run: python3 tools/data/servers.py down {self.SERVERS_FILE}", stop)
+        self.assertGreater(stop_at, start_at)
+
+        macos = self.named_steps(jobs(portable)["macos"])
+        self.assertNotIn("Start database servers", macos)
+        self.assertNotIn("Stop database servers", macos)
+
+
 if __name__ == "__main__":
     unittest.main()

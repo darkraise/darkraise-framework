@@ -18,6 +18,10 @@ on:
         description: Fetch every LFS asset and run every conformance gate, not only the commit gate.
         type: boolean
         default: false
+      database:
+        description: Start the database servers and run the Category=Database tests on Linux.
+        type: boolean
+        default: false
 
 jobs:
   linux:
@@ -78,6 +82,17 @@ jobs:
           dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll
           --no-ansi --filter-trait "Category=Corpus" --filter-not-trait "Category=Timing" --minimum-expected-tests 1
           --timeout 3600s --report-trx --results-directory "$GITHUB_WORKSPACE/test-results/corpus"
+
+      # After both suites, so the servers never hold memory beside them. The script takes ghr's per-runner compose
+      # project, which ghr removes when the runner ends, so a killed job leaves no server behind.
+      - name: Start database servers
+        id: data-servers
+        if: ${{ !cancelled() && inputs.database && steps.build.outcome == 'success' }}
+        run: python3 tools/data/servers.py up --out "$RUNNER_TEMP/data-servers.json"
+
+      - name: Stop database servers
+        if: ${{ always() && inputs.database }}
+        run: python3 tools/data/servers.py down --out "$RUNNER_TEMP/data-servers.json"
 
       - name: Summary
         if: always()
