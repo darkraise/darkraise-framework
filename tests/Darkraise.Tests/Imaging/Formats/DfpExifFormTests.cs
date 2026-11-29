@@ -58,5 +58,6 @@ public sealed class DfpExifFormTests
         }
     }
 
-    private static EngineRuntime NewEngine() => TestEngines.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() =>
+        TestEngines.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
 }
