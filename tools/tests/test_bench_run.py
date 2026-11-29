@@ -1,4 +1,6 @@
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import re
@@ -14,6 +16,19 @@ from unittest import mock
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 RUN = os.path.join(ROOT, "tools", "benchmarks", "run.py")
 REAL_TABLE = os.path.join(ROOT, "tests", "Darkraise.Benchmarks", "rows.json")
+DATA_PROVIDERS = ("postgres", "mysql", "sqlserver", "sqlite")
+DATA_OPTIONS = {
+    "orm.coldstart": {},
+    "orm.bykey": {"lookups": 1000},
+    "orm.list": {"rows": 1000, "queries": 20},
+    "orm.list-tracked": {"rows": 1000, "queries": 20},
+    "orm.page": {"pageSize": 50, "pages": 100},
+    "orm.projection": {"rows": 1000, "queries": 20},
+    "orm.insert": {"batch": 100, "batches": 10},
+    "driver.bykey": {"lookups": 1000},
+    "driver.list": {"rows": 1000, "queries": 20},
+    "driver.insert": {"batch": 100, "batches": 10},
+}
 BENCH_PROJECT = os.path.join(ROOT, "tests", "Darkraise.Benchmarks", "Darkraise.Benchmarks.csproj")
 
 SPEC_TABLE = {
@@ -178,9 +193,89 @@ class Fixture:
 
 
 class RowTableTests(unittest.TestCase):
-    def test_real_table_holds_the_two_png_rows(self):
+    def test_real_table_holds_the_png_and_data_rows(self):
         with open(REAL_TABLE, encoding="utf-8") as f:
-            self.assertEqual(json.load(f), SPEC_TABLE)
+            table = json.load(f)
+        self.assertEqual(table["natives"]["png"], SPEC_TABLE["natives"]["png"])
+        self.assertEqual(table["rows"][:2], SPEC_TABLE["rows"])
+        self.assertEqual(table["servers"], {"postgres": "postgres-18", "mysql": "mysql-8.4", "sqlserver": "sqlserver-2022"})
+        with open(os.path.join(ROOT, "tools", "data", "compose.yml"), encoding="utf-8") as f:
+            services = json.load(f)["services"]
+        for service in table["servers"].values():
+            self.assertIn(service, services)
+        self.assertEqual(table["natives"]["efcore"]["source"], "tools/benchmarks/efcore/EfCoreBench.csproj")
+        self.assertEqual(table["natives"]["efcore"]["tools"], [])
+        data = table["rows"][2:]
+        self.assertEqual([row["id"] for row in data], [f"data.{p}.{op}" for p in DATA_PROVIDERS for op in DATA_OPTIONS])
+        for row in data:
+            provider, operation = row["id"].split(".", 2)[1:]
+            self.assertEqual(row, {"id": row["id"], "corpus": None, "native": "efcore", "operation": operation,
+                                   "compare": "exact", "options": DATA_OPTIONS[operation],
+                                   "bar": 0.5 if operation == "orm.coldstart" else 1.2, "gated": False,
+                                   "provider": provider, "managed": "pending"})
+
+    def test_table_rejects_bad_data_rows(self):
+        module = load_run_module()
+        good = {"id": "data.sqlite.orm.bykey", "corpus": None, "native": "png", "operation": "orm.bykey",
+                "compare": "exact", "options": {}, "bar": 1.2, "gated": False, "provider": "sqlite", "managed": "pending"}
+        bad_rows = [
+            {k: v for k, v in good.items() if k != "provider"},
+            {**good, "provider": "oracle"},
+            {**good, "managed": "ready"},
+            {**good, "id": "data.postgres.orm.bykey", "provider": "postgres"},
+        ]
+        directory = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, directory, True)
+        path = os.path.join(directory, "rows.json")
+        for bad in [None, *bad_rows]:
+            table = json.loads(json.dumps(SPEC_TABLE))
+            table["rows"].append(good if bad is None else bad)
+            with open(path, "w") as f:
+                json.dump(table, f)
+            if bad is None:
+                module.load_table(path)
+            else:
+                with self.assertRaises(ValueError, msg=json.dumps(bad)):
+                    module.load_table(path)
+
+
+class SelectionTests(unittest.TestCase):
+    def plan(self, *extra):
+        return subprocess.run([sys.executable, RUN, "--plan", *extra], capture_output=True, text=True, timeout=120)
+
+    def test_prefix_selection(self):
+        module = load_run_module()
+        with open(REAL_TABLE, encoding="utf-8") as f:
+            ids = [row["id"] for row in json.load(f)["rows"]]
+        self.assertEqual(module.select_rows(ids, "data.postgres.*"), [f"data.postgres.{op}" for op in DATA_OPTIONS])
+        self.assertEqual(len(module.select_rows(ids, "png.decode,data.sqlite.orm.*")), 8)
+        self.assertEqual(module.select_rows(ids, ""), ids)
+        self.assertEqual(module.select_rows(ids, None), ids)
+        for spec in ("data.nope.*", "nope"):
+            with self.assertRaises(module.BadArguments):
+                module.select_rows(ids, spec)
+            fixture = Fixture(self)
+            proc = fixture.run("--rows", spec)
+            self.assertEqual(proc.returncode, 2, proc.stderr)
+            self.assertFalse(os.path.exists(fixture.out))
+        fixture = Fixture(self)
+        self.assertEqual(fixture.run().returncode, 0)
+        absent = [row["id"] for row in fixture.report()["rows"]]
+        self.assertEqual(fixture.run("--rows", "").returncode, 0)
+        self.assertEqual([row["id"] for row in fixture.report()["rows"]], absent)
+        self.assertEqual(self.plan("--rows", "").stdout, self.plan().stdout)
+
+    def test_plan_prints_corpora_and_services(self):
+        proc = self.plan("--rows", "data.postgres.*,data.sqlite.*")
+        self.assertEqual((proc.returncode, proc.stdout), (0, "corpora: \nservices: postgres-18\n"), proc.stderr)
+        proc = self.plan("--rows", "png.decode")
+        self.assertEqual((proc.returncode, proc.stdout), (0, "corpora: benchmark.png\nservices: \n"), proc.stderr)
+        proc = self.plan()
+        self.assertEqual(
+            (proc.returncode, proc.stdout),
+            (0, "corpora: benchmark.png\nservices: mysql-8.4 postgres-18 sqlserver-2022\n"),
+            proc.stderr,
+        )
 
     def test_tools_line(self):
         proc = subprocess.run([sys.executable, RUN, "--tools"], capture_output=True, text=True, timeout=120)
@@ -690,6 +785,24 @@ class InstructionSetTests(unittest.TestCase):
         self.assertEqual(len(report["errors"]), 1, report["errors"])
         self.assertIn("x86-64-v3", report["errors"][0])
         self.assertIn("none readable", report["errors"][0])
+
+    def test_preflight_mode(self):
+        module = load_run_module()
+        directory = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, directory, True)
+        cpuinfo = os.path.join(directory, "cpuinfo")
+        lacking = " ".join(flag for flag in V3_FLAGS if flag != "avx2")
+        for flags, expected_exit, expected_out in ((lacking, 1, "host lacks x86-64-v3 CPU flags: avx2\n"),
+                                                   (" ".join(V3_FLAGS), 0, "")):
+            with open(cpuinfo, "w") as f:
+                f.write(f"processor\t: 0\nflags\t\t: {flags}\n")
+            out = io.StringIO()
+            with mock.patch.object(module.platform, "machine", return_value="x86_64"), \
+                    mock.patch.object(module, "CPUINFO", cpuinfo, create=True), \
+                    mock.patch.object(module.subprocess, "run", side_effect=AssertionError("started a process")), \
+                    contextlib.redirect_stdout(out):
+                self.assertEqual(module.main(["--preflight"]), expected_exit)
+            self.assertEqual(out.getvalue(), expected_out)
 
     def test_v3_preflight_skips_arm64(self):
         report, started = self.run_in_process("aarch64", "processor\t: 0\nFeatures\t: fp asimd evtstrm aes crc32\n")
