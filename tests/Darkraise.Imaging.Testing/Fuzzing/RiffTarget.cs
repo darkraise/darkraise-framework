@@ -32,7 +32,11 @@ public static class RiffTarget
                 "src/Darkraise/Imaging/Codecs/CodecBuffers.cs",
                 "src/Darkraise/Imaging/FileFormatException.cs",
                 "src/Darkraise/Imaging/ImagingException.cs",
-                "tests/Darkraise.Imaging.Testing/Fuzzing",
+                "tests/Darkraise.Imaging.Testing/Fuzzing/RiffTarget.cs",
+                "tests/Darkraise.Imaging.Testing/Fuzzing/ContractSink.cs",
+                "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzTarget.cs",
+                "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzOracle.cs",
+                "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzVerdict.cs",
             ],
             new FuzzBudgets(
                 MaxRequest: 8_388_608,

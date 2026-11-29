@@ -19,7 +19,10 @@ public sealed class ContainerTargetTests
         "src/Darkraise/Imaging/Codecs/CodecBuffers.cs",
         "src/Darkraise/Imaging/FileFormatException.cs",
         "src/Darkraise/Imaging/ImagingException.cs",
-        "tests/Darkraise.Imaging.Testing/Fuzzing",
+        "tests/Darkraise.Imaging.Testing/Fuzzing/ContractSink.cs",
+        "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzTarget.cs",
+        "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzOracle.cs",
+        "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzVerdict.cs",
     ];
 
     [Fact]
@@ -46,12 +49,59 @@ public sealed class ContainerTargetTests
                 "src/Darkraise/Imaging/Codecs/CodecBuffers.cs",
                 "src/Darkraise/Imaging/FileFormatException.cs",
                 "src/Darkraise/Imaging/ImagingException.cs",
-                "tests/Darkraise.Imaging.Testing/Fuzzing",
+                "tests/Darkraise.Imaging.Testing/Fuzzing/TiffIfdTarget.cs",
+                "tests/Darkraise.Imaging.Testing/Fuzzing/ContractSink.cs",
+                "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzTarget.cs",
+                "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzOracle.cs",
+                "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzVerdict.cs",
             }
         )
         {
             Assert.Contains(path, target.SourcePaths);
         }
+    }
+
+    private const string FuzzingFolder = "tests/Darkraise.Imaging.Testing/Fuzzing";
+
+    [Fact]
+    public void Every_target_names_its_own_file_and_not_the_fuzzing_directory()
+    {
+        foreach (FuzzTarget target in FuzzTargets.All.Where(t => !t.SelfTest))
+        {
+            Type type = target.Run.Method.DeclaringType!;
+            while (type.DeclaringType is not null)
+                type = type.DeclaringType;
+            string own = $"{FuzzingFolder}/{type.Name}.cs";
+            Assert.True(
+                target.SourcePaths.Any(p => p == own || own.StartsWith(p + "/", StringComparison.Ordinal)),
+                $"{target.Id} does not hash {own}"
+            );
+            Assert.DoesNotContain(FuzzingFolder, target.SourcePaths);
+        }
+    }
+
+    [Theory]
+    [InlineData("png-decode", "PngDecodeTarget.cs", "PngCrcRepair.cs")]
+    [InlineData("tiff-ifd", "TiffIfdTarget.cs")]
+    [InlineData("riff", "RiffTarget.cs")]
+    [InlineData("isobmff", "IsoBmffTarget.cs")]
+    public void Each_target_hashes_exactly_its_harness_files(string id, params string[] ownFiles)
+    {
+        FuzzTarget target = FuzzTargets.Find(id)!;
+        string[] expected =
+        [
+            .. ownFiles
+                .Concat(["ContractSink.cs", "FuzzTarget.cs", "FuzzOracle.cs", "FuzzVerdict.cs"])
+                .Select(file => $"{FuzzingFolder}/{file}")
+                .Order(StringComparer.Ordinal),
+        ];
+        string[] actual =
+        [
+            .. target
+                .SourcePaths.Where(p => p.StartsWith(FuzzingFolder + "/", StringComparison.Ordinal))
+                .Order(StringComparer.Ordinal),
+        ];
+        Assert.Equal(expected, actual);
     }
 
     [Theory]
