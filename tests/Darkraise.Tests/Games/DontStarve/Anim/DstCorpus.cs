@@ -17,10 +17,15 @@ internal static class DstCorpus
             : null;
         if (missing is null)
             return install!;
+        SkipOrFail(missing);
+        return "";
+    }
+
+    internal static void SkipOrFail(string missing)
+    {
         if (Environment.GetEnvironmentVariable("DARKRAISE_REQUIRE_CORPUS") == "1")
             Assert.Fail($"no-corpus: {missing}");
         Assert.Skip($"no-corpus: {missing}");
-        return "";
     }
 
     public static string? Workshop(string install)

@@ -81,6 +81,7 @@ public sealed class Sourced11HardeningAcceptanceTests : IDisposable
     // Far longer than any step of the test, so "inside the grace window" never depends on scheduling.
     private static readonly TimeSpan LongGrace = TimeSpan.FromSeconds(30);
 
+    [Trait("Category", "Timing")]
     [Fact]
     public void A17_an_outside_work_tree_edit_inside_the_grace_window_after_an_index_only_write_is_reported()
     {

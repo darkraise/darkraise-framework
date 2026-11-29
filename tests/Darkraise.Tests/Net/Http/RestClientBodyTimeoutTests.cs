@@ -41,6 +41,7 @@ public sealed class RestClientBodyTimeoutTests
         }
     }
 
+    [Trait("Category", "Timing")]
     [Theory]
     [InlineData("Execute")]
     [InlineData("OpenResponse")]

@@ -30,6 +30,7 @@ public sealed class GitWriteSuppressionTests : IDisposable
         return (kinds, count);
     }
 
+    [Trait("Category", "Timing")]
     [Fact]
     public async Task A_queued_write_under_suppression_ends_in_one_full_refresh()
     {

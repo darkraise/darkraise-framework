@@ -1167,11 +1167,22 @@ public sealed class DstAnimScmlAcceptance(ITestOutputHelper output)
                 SearchOption.AllDirectories
             )
             .ToList();
+        static bool StartsAProcess(string file)
+        {
+            string text = File.ReadAllText(file);
+            // The needles are split so this file does not trip KraneOracleTests' own text scan.
+            return text.Contains("Process" + ".Start", StringComparison.Ordinal)
+                || text.Contains("Process" + "StartInfo", StringComparison.Ordinal);
+        }
+        Assert.True(files.Count >= 13, $"framework scan reached only {files.Count} files");
+        Assert.DoesNotContain(files, StartsAProcess);
+
         string? modder = Environment.GetEnvironmentVariable("DARKRAISE_MODDER_ROOT");
         if (string.IsNullOrEmpty(modder))
             modder = Path.GetFullPath(Path.Combine(frameworkRoot, "..", "darkraise-modder"));
         string modderSrc = Path.Combine(modder, "src", "DarkraiseModder");
-        Assert.True(Directory.Exists(modderSrc), $"modder source not found at {modderSrc}; set DARKRAISE_MODDER_ROOT");
+        if (!Directory.Exists(modderSrc))
+            DstCorpus.SkipOrFail($"modder source not found at {modderSrc}; set DARKRAISE_MODDER_ROOT");
         files.AddRange(
             Directory
                 .EnumerateFiles(modderSrc, "*.cs", SearchOption.AllDirectories)
@@ -1182,13 +1193,6 @@ public sealed class DstAnimScmlAcceptance(ITestOutputHelper output)
                 })
         );
         Assert.True(files.Count > 15, $"scan reached only {files.Count} files");
-        var offenders = files.Where(f =>
-        {
-            string text = File.ReadAllText(f);
-            // The needles are split so this file does not trip KraneOracleTests' own text scan.
-            return text.Contains("Process" + ".Start", StringComparison.Ordinal)
-                || text.Contains("Process" + "StartInfo", StringComparison.Ordinal);
-        });
-        Assert.Empty(offenders);
+        Assert.DoesNotContain(files, StartsAProcess);
     }
 }
