@@ -1,5 +1,6 @@
 using System.Runtime.Intrinsics;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Imaging.Develop;
 
@@ -87,8 +88,16 @@ internal static class Sharpening
             luma[i] = WorkingLuma.Of(er, eg, eb);
         }
 
-        SpatialKernels.Gaussian(luma, blur, scratch.Data, w, h, SpatialKernels.GaussianWeights(SigmaAt(s, level)), vectorize);
-        SpatialKernels.Range3x3(luma, w, h, lo, hi, vectorize);
+        SpatialKernels.Gaussian(
+            luma,
+            blur,
+            scratch.Data,
+            w,
+            h,
+            SpatialKernels.GaussianWeights(SigmaAt(s, level)),
+            vectorize ? SimdWidth.V256 : SimdWidth.Scalar
+        );
+        SpatialKernels.Range3x3(luma, w, h, lo, hi, vectorize ? SimdWidth.V256 : SimdWidth.Scalar);
 
         float amount = s.SharpenAmount / 100f;
         float detail = s.SharpenDetail / 100f;

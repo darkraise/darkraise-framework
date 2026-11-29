@@ -1,4 +1,5 @@
 using System.Runtime.Intrinsics;
+using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Imaging.Develop;
 
@@ -111,7 +112,7 @@ internal static class NoiseReduction
 
         for (int j = 0; j < scales; j++)
         {
-            SpatialKernels.B3Smooth(current, next, scratch.Data, w, h, 1 << j, vectorize);
+            SpatialKernels.B3Smooth(current, next, scratch.Data, w, h, 1 << j, vectorize ? SimdWidth.V256 : SimdWidth.Scalar);
             float t = strength * thresholds[j + level];
             AccumulateShrunk(current, next, total, n, t, vectorize);
             (current, next) = (next, current);
@@ -144,7 +145,7 @@ internal static class NoiseReduction
         float k = s.Texture / 100f;
         for (int j = 0; j < scales; j++)
         {
-            SpatialKernels.B3Smooth(current, next, scratch.Data, w, h, 1 << j, vectorize);
+            SpatialKernels.B3Smooth(current, next, scratch.Data, w, h, 1 << j, vectorize ? SimdWidth.V256 : SimdWidth.Scalar);
             int f = j + level;
             bool denoise = s.Luminance > 0 && f < LuminanceThresholds.Length;
             float t = denoise ? strength * LuminanceThresholds[f] * lambda : 0f;
@@ -183,7 +184,7 @@ internal static class NoiseReduction
 
         for (int j = 0; j < scales; j++)
         {
-            SpatialKernels.B3Smooth(current, next, scratch.Data, w, h, 1 << j, vectorize);
+            SpatialKernels.B3Smooth(current, next, scratch.Data, w, h, 1 << j, vectorize ? SimdWidth.V256 : SimdWidth.Scalar);
             int f = j + level;
             float t = strength * ColorThresholds[f] * (f < 2 ? detail : smoothness);
             AccumulateShrunk(current, next, total, n, t, vectorize);
