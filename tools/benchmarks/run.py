@@ -22,6 +22,7 @@ BUILD_TIMEOUT = 600
 CPUINFO = "/proc/cpuinfo"
 PROVIDERS = ("postgres", "mysql", "sqlserver", "sqlite")
 V3_FLAGS = ("avx2", "bmi1", "bmi2", "fma", "abm", "movbe")
+SQLITE_PATH = f"/dev/shm/darkraise-bench-{os.getpid()}.db"
 
 
 class BadArguments(Exception):
@@ -54,6 +55,7 @@ def parse(argv):
     parser.add_argument("--tools", action="store_true")
     parser.add_argument("--plan", action="store_true")
     parser.add_argument("--preflight", action="store_true")
+    parser.add_argument("--servers")
     args = parser.parse_args(argv)
     args.command = "tools" if args.tools else "plan" if args.plan else "preflight" if args.preflight else "run"
     if args.command == "run":
@@ -104,6 +106,50 @@ def is_data_row(spec):
 
 def is_pending(spec):
     return spec.get("managed") == "pending"
+
+
+def is_server_row(spec):
+    return spec.get("provider") not in (None, "sqlite")
+
+
+def read_servers(path):
+    with open(path, encoding="utf-8") as f:
+        servers = json.load(f)
+    if not isinstance(servers, list) or not all(isinstance(entry, dict) and "id" in entry for entry in servers):
+        raise ValueError("expected a list of servers with ids")
+    return {entry["id"]: entry for entry in servers}
+
+
+def write_connection(directory, provider, server):
+    """Writes a provider's connection file, readable by its owner only; returns its path."""
+    if server is None:
+        content = {"provider": "sqlite", "path": SQLITE_PATH}
+    else:
+        content = {key: server[key] for key in ("id", "provider", "host", "port", "user", "password", "database")}
+        content["provider"] = provider
+        content["tls"] = "off"
+    path = os.path.join(directory, f"connection-{provider}.json")
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(content, f)
+    return path
+
+
+def seed(binary, connection, args):
+    """Runs the reference tool's seed: (serverVersion, None), or (None, (message, stderr lines)) when it failed."""
+    try:
+        proc = subprocess.run([binary, "seed", connection], capture_output=True, text=True, timeout=args.timeout)
+    except subprocess.TimeoutExpired as e:
+        return None, [f"timed out after {args.timeout:g} s", *tail(as_text(e.stderr))]
+    except OSError as e:
+        return None, [f"could not start: {e}"]
+    try:
+        result = json.loads(proc.stdout.strip())
+    except ValueError:
+        result = None
+    if proc.returncode != 0 or not isinstance(result, dict) or not isinstance(result.get("serverVersion"), str):
+        return None, tail(proc.stderr)
+    return result["serverVersion"], None
 
 
 def select_rows(table_ids, spec):
@@ -386,7 +432,10 @@ def measure(row, natives, cpu, args, toolchain):
                 toolchain["aot"] = result.get("aot")
                 toolchain["simd"] = result.get("simd")
             if side == "native" and key not in toolchain["natives"]:
-                toolchain["natives"][key] = {"library": result.get("library"), "zlib": result.get("zlib")}
+                if is_data_row(row["spec"]):
+                    toolchain["natives"][key] = {"runtime": result.get("runtime"), "versions": result.get("versions")}
+                else:
+                    toolchain["natives"][key] = {"library": result.get("library"), "zlib": result.get("zlib")}
             problem = checksum_problem(results, side, result["checksum"])
             if problem is not None:
                 fail_row(row, "checksum", problem)
@@ -449,7 +498,19 @@ def report_row(row):
             out["sizeRatio"] = sum(bytes_out["managed"]) / sum(bytes_out["native"])
     if is_data_row(spec):
         out["pending"] = is_pending(spec)
+        out["allocBytesPerOp"] = {side: median_alloc(results[side]) for side in ("managed", "native")}
     return out
+
+
+def median_alloc(results):
+    values = [r.get("allocBytesPerOp") for r in results]
+    if not values or not all(is_number(v) for v in values):
+        return None
+    return statistics.median(values)
+
+
+def is_number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
 def flag(value):
@@ -522,6 +583,8 @@ def ledger(report_path, results_path):
         "protocol": report["protocol"],
         "rows": [ledger_row(row) for row in report["rows"]],
     }
+    if "servers" in host:
+        line["servers"] = host["servers"]
     with open(results_path, "a", encoding="utf-8") as f:
         f.write(json.dumps(line, separators=(",", ":")) + "\n")
     return None
@@ -529,8 +592,9 @@ def ledger(report_path, results_path):
 
 def ledger_row(row):
     out = {key: row[key] for key in ("id", "managedMs", "nativeMs", "ratio", "spread", "sizeRatio", "nativeSettings")}
-    if "pending" in row:
-        out["pending"] = row["pending"]
+    for key in ("pending", "allocBytesPerOp"):
+        if key in row:
+            out[key] = row[key]
     return out
 
 
@@ -587,17 +651,32 @@ def run(args):
     for row_id in listed:
         if row_id not in table_ids:
             report["errors"].append(f"row {row_id} is listed by darkraise-bench but not in the table")
+    specs = [spec for spec in table["rows"] if spec["id"] in selected]
+    servers = {}
+    server_rows = [spec["id"] for spec in specs if is_server_row(spec)]
+    if server_rows and not args.servers:
+        report["errors"] += [f"no --servers for server row {row_id}" for row_id in server_rows]
+    elif server_rows:
+        try:
+            servers = read_servers(args.servers)
+        except (OSError, ValueError) as e:
+            report["errors"].append(f"cannot read the servers file: {e}")
+        else:
+            for spec in specs:
+                service = table["servers"].get(spec.get("provider"))
+                if is_server_row(spec) and service not in servers:
+                    report["errors"].append(f"the servers file has no server {service} for row {spec['id']}")
     if report["errors"]:
         return finish(args, report)
 
     rows = []
-    for spec in table["rows"]:
-        if spec["id"] not in selected:
-            continue
+    for spec in specs:
         row = {"id": spec["id"], "error": None, "spec": spec, "results": {"managed": [], "native": []}}
         rows.append(row)
         if spec["compare"] not in COMPARE_MODES:
             fail_row(row, "table", f"compare mode {spec['compare']} is not implemented")
+            continue
+        if "provider" in spec:
             continue
         inputs, message = resolve_corpus(args.assets_root, spec["corpus"])
         if message is not None:
@@ -605,19 +684,51 @@ def run(args):
             continue
         row["inputs"] = inputs
 
-    with tempfile.TemporaryDirectory() as build_dir:
-        natives = build_natives(table, rows, build_dir)
-        cpu = max(os.sched_getaffinity(0))
-        report["host"] = host_block(cpu)
-        toolchain = {"cc": first_line(["cc", "--version"]), "runtime": None, "aot": None, "simd": None, "natives": {}}
-        report["toolchain"] = toolchain
-        for row in rows:
-            if row["error"] is None:
-                measure(row, natives, cpu, args, toolchain)
+    try:
+        with tempfile.TemporaryDirectory() as build_dir:
+            natives = build_natives(table, rows, build_dir)
+            cpu = max(os.sched_getaffinity(0))
+            report["host"] = host_block(cpu)
+            if any(is_data_row(spec) for spec in specs):
+                report["host"]["servers"] = []
+            toolchain = {"cc": first_line(["cc", "--version"]), "runtime": None, "aot": None, "simd": None, "natives": {}}
+            report["toolchain"] = toolchain
+            seeded = {}
+            for number, row in enumerate(rows):
+                provider = row["spec"].get("provider")
+                if row["error"] is None and provider is not None:
+                    if provider not in seeded:
+                        seeded[provider] = seed_provider(table, provider, servers, natives[row["spec"]["native"]],
+                                                         build_dir, args, report)
+                    connection, failure = seeded[provider]
+                    if failure is not None:
+                        fail_row(row, "seed", f"seed failed for {provider}", failure)
+                    else:
+                        row["inputs"] = [connection]
+                if row["error"] is None:
+                    measure(row, natives, cpu, args, toolchain)
+                write_report(args.out, dict(report, rows=[report_row(done) for done in rows[: number + 1]]))
+    finally:
+        if os.path.exists(SQLITE_PATH):
+            os.remove(SQLITE_PATH)
     check_encodes(rows)
     report["host"]["loadavgAfter"] = loadavg()
     report["rows"] = [report_row(row) for row in rows]
     return finish(args, report)
+
+
+def seed_provider(table, provider, servers, binary, directory, args, report):
+    """Writes the provider's connection file and seeds it: (connection path, None), or (None, stderr lines)."""
+    server = servers[table["servers"][provider]] if provider != "sqlite" else None
+    connection = write_connection(directory, provider, server)
+    version, failure = seed(binary, connection, args)
+    if server is not None:
+        report["host"]["servers"].append(
+            {"id": server["id"], "version": version, "address": f"{server['host']}:{server['port']}", "cpuset": None}
+        )
+    if failure is not None:
+        return None, failure
+    return connection, None
 
 
 def finish(args, report):
