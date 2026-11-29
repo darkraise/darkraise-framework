@@ -272,3 +272,7 @@ dotnet_style_qualification_for_field = false:silent
 dotnet_style_qualification_for_property = false:silent
 dotnet_style_qualification_for_method = false:silent
 dotnet_style_qualification_for_event = false:silent
+
+[src/Darkraise/**.cs]
+# Core is documented per module folder: each programme folder's own .editorconfig makes CS1591 an error.
+dotnet_diagnostic.CS1591.severity = none
