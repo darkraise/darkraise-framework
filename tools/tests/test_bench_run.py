@@ -860,6 +860,81 @@ class DataRunTests(unittest.TestCase):
                 self.assertFalse(os.path.exists(path))
 
 
+COLD_CHILD = textwrap.dedent(
+    """\
+    #!/usr/bin/env python3
+    import json, os, sys, time
+    stub = os.environ["BENCH_STUB"]
+    with open(os.path.join(stub, "config.json")) as f:
+        mode = json.load(f).get("cold", "ok")
+    args = sys.argv[1:]
+    if args[0] == "seed":
+        print(json.dumps({"serverVersion": "3.46"}))
+        sys.exit(0)
+    with open(os.path.join(stub, "calls.log"), "a") as f:
+        f.write(" ".join(args[:5]) + "\\n")
+    with open(os.path.join(stub, "pgid"), "w") as f:
+        f.write(str(os.getpgid(0)))
+    print(f"{mode} stderr", file=sys.stderr, flush=True)
+    if mode == "hang":
+        time.sleep(30)
+    time.sleep(0.05)
+    print("hello" if mode == "hello" else "first-row", flush=True)
+    if mode == "exit3":
+        sys.exit(3)
+    time.sleep(0.3)
+    print(json.dumps({"row": args[0], "side": "native", "passesMs": [], "checksum": "1111111111111111", "bytesOut": None,
+                      "runtime": ".NET 10.0.1", "aot": False, "simd": {}, "allocBytesPerOp": None, "versions": {}}))
+    """
+)
+
+
+def cold_fixture(test, mode):
+    fixture = data_fixture(test, [("sqlite", "orm.coldstart")])
+    child = os.path.join(fixture.dir, "cold_child.py")
+    with open(child, "w") as f:
+        f.write(COLD_CHILD)
+    os.chmod(child, 0o755)
+    fixture.table["natives"]["efcore"]["source"] = child
+    fixture.config["cold"] = mode
+    return fixture
+
+
+class ColdStartTests(unittest.TestCase):
+    def test_launch_timing(self):
+        fixture = cold_fixture(self, "ok")
+        proc = fixture.run("--rows", "data.*", "--rounds", "1", "--warmup", "1", "--passes", "3")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(fixture.call_lines(), ["orm.coldstart --warmup 0 --passes 1"] * 4)
+        row = fixture.row(fixture.report(), "data.sqlite.orm.coldstart")
+        self.assertIsNone(row["error"])
+        self.assertEqual(len(row["passesMs"]["native"]), 1)
+        times = row["passesMs"]["native"][0]
+        self.assertEqual(len(times), 3)
+        for value in times:
+            self.assertGreaterEqual(value, 50)
+            self.assertLess(value, 250)
+        self.assertIsNone(row["allocBytesPerOp"]["native"])
+
+    def test_launch_failures(self):
+        cases = [
+            ("first line", "hello", "native printed hello before first-row"),
+            ("exit after first-row", "exit3", "native process exited 3"),
+            ("hung", "hang", "native process timed out after 1 s"),
+        ]
+        for case, mode, message in cases:
+            with self.subTest(case):
+                fixture = cold_fixture(self, mode)
+                proc = fixture.run("--rows", "data.*", "--rounds", "1", "--timeout", "1")
+                self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+                row = fixture.row(fixture.report(), "data.sqlite.orm.coldstart")
+                self.assertEqual(row["error"], f"{message}\n{mode} stderr")
+                with open(os.path.join(fixture.dir, "pgid")) as f:
+                    pgid = int(f.read())
+                with self.assertRaises(ProcessLookupError):
+                    os.killpg(pgid, 0)
+
+
 class SummaryTests(unittest.TestCase):
     HEADER = [
         "| Row | Managed ms | Native ms | Ratio | Spread | Size ratio | Bar | Gated |",
