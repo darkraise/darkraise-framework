@@ -19,6 +19,7 @@ except ImportError:
 CASES = {"a.png": b"A-bytes", "b.png": b"B-bytes", "x.png": b"X-bytes"}
 PENDING = "docs/dforge/registers/r.md#3"
 TOOLS_LINE = "cc=gcc pkg-config=pkg-config pkg:libpng=libpng-dev python3 curl git-lfs"
+REFERENCE_FIELDS = {"library", "version", "compiler", "os", "canonical"}
 
 STUB = """#!{python}
 import os, sys
@@ -28,6 +29,7 @@ if sys.argv[1:] == ["--version"]:
 src, out = sys.argv[1], sys.argv[2]
 case = os.path.splitext(os.path.basename(src))[0]
 if case == os.environ.get("STUB_CRASH"):
+    sys.stderr.write("stub crashed\\n")
     sys.exit(139)
 if case == "x":
     sys.stderr.write("bad crc\\n")
@@ -131,6 +133,8 @@ class GenerateTests(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(out_dir, "references", "x.pam")))
         self.assertEqual(manifest["schemaVersion"], 1)
         self.assertEqual(manifest["toleranceId"], "conformance/fx")
+        self.assertEqual(set(manifest["reference"]), REFERENCE_FIELDS)
+        self.assertEqual(manifest["reference"]["library"], "none")
         self.assertEqual(manifest["reference"]["version"], "9.9.9")
         self.assertEqual(manifest["reference"]["canonical"], "rgba16")
         self.assertTrue(manifest["reference"]["compiler"])
@@ -163,7 +167,7 @@ class GenerateTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"STUB_CRASH": "b"}):
             out_dir, code, out, err = self.generate_into("out")
         self.assertEqual(code, 1, out + err)
-        self.assertIn("::error::reference tool failed on b: exit 139", out + err)
+        self.assertIn("::error::reference tool failed on b: exit 139: stub crashed", out + err)
         self.assertFalse(os.path.exists(out_dir))
 
     def test_falls_back_to_committed_cases(self):
@@ -209,6 +213,18 @@ class GenerateTests(unittest.TestCase):
         code, out, err = self.run_main("fx", "--verify", first, second)
         self.assertEqual(code, 1, out + err)
         self.assertIn("differs: references/a.pam", out.splitlines())
+
+        pam = os.path.join(second, "references", "b.pam")
+        with open(pam, "rb") as f:
+            data = bytearray(f.read())
+        data[-1] ^= 0xFF
+        with open(pam, "wb") as f:
+            f.write(data)
+        code, out, err = self.run_main("fx", "--verify", first, second)
+        self.assertEqual(code, 1, out + err)
+        lines = out.splitlines()
+        self.assertIn("differs: references/a.pam", lines)
+        self.assertIn("differs: references/b.pam", lines)
 
     def test_cache_is_keyed_by_hash(self):
         os.makedirs(self.cache)
