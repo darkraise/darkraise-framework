@@ -423,4 +423,35 @@ public sealed class ExportPresetStoreTests
         Assert.Equal(presetsBefore, File.ReadAllBytes(dir.Presets));
         Assert.Equal(backupBefore, File.ReadAllBytes(dir.Backup));
     }
+
+    private static readonly byte[] Utf8ByteOrderMark = [0xEF, 0xBB, 0xBF];
+
+    [Fact]
+    public void Load_FileWithUtf8ByteOrderMark_ReturnsEveryPreset_AndSaveWritesNoBackup()
+    {
+        using var dir = new PresetDir();
+        File.WriteAllBytes(dir.Presets, [.. Utf8ByteOrderMark, .. System.Text.Encoding.UTF8.GetBytes(WholeFile)]);
+        var store = new ExportPresetStore(dir.Presets);
+
+        var loaded = store.Load();
+
+        Assert.Equal(["a", "b"], loaded.Select(p => p.Name));
+        store.Save(loaded);
+        Assert.False(File.Exists(dir.Backup));
+    }
+
+    [Fact]
+    public void Load_ByteOrderMarkFollowedByNonJson_ReturnsNoPresets_AndSaveKeepsBackup()
+    {
+        using var dir = new PresetDir();
+        byte[] original = [.. Utf8ByteOrderMark, .. "not json"u8.ToArray()];
+        File.WriteAllBytes(dir.Presets, original);
+        var store = new ExportPresetStore(dir.Presets);
+
+        var loaded = store.Load();
+
+        Assert.Empty(loaded);
+        store.Save([PresetC]);
+        Assert.Equal(original, File.ReadAllBytes(dir.Backup));
+    }
 }

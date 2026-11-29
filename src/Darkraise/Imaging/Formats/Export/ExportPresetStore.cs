@@ -18,6 +18,8 @@ public sealed class ExportPresetStore(string? path = null)
     // The SHA-256 of the bytes on disk when every preset in them was read, or of the bytes this store last wrote.
     private byte[]? _wholeHash;
 
+    private static ReadOnlySpan<byte> Utf8ByteOrderMark => [0xEF, 0xBB, 0xBF];
+
     private static string DefaultPath() => ApplicationPaths.ExportPresetPath(ImagingProcess.ApplicationName);
 
     public ImmutableArray<ExportPreset> Load()
@@ -33,7 +35,7 @@ public sealed class ExportPresetStore(string? path = null)
         try
         {
             bytes = File.ReadAllBytes(_path);
-            document = JsonDocument.Parse(bytes);
+            document = JsonDocument.Parse(bytes.AsSpan().StartsWith(Utf8ByteOrderMark) ? bytes.AsMemory(3) : bytes);
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
