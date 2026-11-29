@@ -21,6 +21,7 @@ public static class BehaviourRunner
         }
         catch (Exception exception) when (IsTheLimit(exception, running, limited.Token) && !cancellation.IsCancellationRequested)
         {
+            await limited.CancelAsync().ConfigureAwait(false);
             string seconds = limit.TotalSeconds.ToString(CultureInfo.InvariantCulture);
             throw new BehaviourFailedException($"{test.Name} on {server.Id} did not finish within {seconds} s");
         }

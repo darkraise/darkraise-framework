@@ -565,6 +565,26 @@ class ServersDownTests(FakeDockerTestCase):
         self.assertEqual(result.stdout.splitlines(), ["servers: docker is not installed; nothing to stop"])
         self.assertEqual(self.calls(), [])
 
+    def test_a_terminated_down_leaves_compose_to_finish(self):
+        self.scenario(down={"default": {"sleep": 3}})
+        process = subprocess.Popen(
+            [sys.executable, SCRIPT, "down", "--project", "p1", "--out", self.out],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=self.environment(),
+        )
+        self.addCleanup(process.kill)
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline and not self.calls():
+            time.sleep(0.05)
+
+        process.send_signal(signal.SIGTERM)
+        _, errors = process.communicate(timeout=10)
+
+        self.assertEqual(process.returncode, -signal.SIGTERM, errors)
+        self.assertNotIn("servers: interrupted", errors)
+
 
 class ProjectNameTests(FakeDockerTestCase):
     def project_of(self, script=SCRIPT, **values):

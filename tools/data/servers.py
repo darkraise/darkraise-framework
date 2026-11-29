@@ -452,9 +452,10 @@ def main(argv=None):
     up_parser.add_argument("--timeout", type=int, default=180, help="seconds all servers have to become healthy (default: 180)")
     up_parser.add_argument("services", nargs="*", metavar="SERVICE", help="the services to start (default: all)")
     args = parser.parse_args(argv)
-    signal.signal(signal.SIGTERM, _interrupt)
     try:
         if args.command == "up":
+            # Only up: a terminated down leaves Compose, in its own session, to finish removing the project.
+            signal.signal(signal.SIGTERM, _interrupt)
             return up(args)
         if args.command == "down":
             return down(args)
