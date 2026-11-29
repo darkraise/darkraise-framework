@@ -39,6 +39,13 @@ Every clarifying question and approach choice, with the owner's answer (2026-11-
    spec, decision 8): CI runs once per epic, at its end; builds and tests may run on the dev host under a memory-capped
    scope (`systemd-run --scope -p MemoryMax=6G -p CPUQuota=800%`, `-m:2`, an explicit timeout, `dotnet build-server
    shutdown` afterwards).
+8. **Row 12.** Asked at the spec review whether this epic absorbs gates-declared register row 12. Answer: **"Absorb
+   row 12 (Recommended)"**: §3.5 fixes it and A19 closes that row.
+
+Early CI: first — consented 2026-11-29
+
+(Early CI: the owner chose "After first kernel family (Recommended)": one `aot=true` dispatch on the pushed branch
+after the first engine kernel family's 128-bit path, only if hosted billing has been restored by then; otherwise none.)
 
 Finish: keep
 
@@ -481,7 +488,7 @@ A15. [test, high] `ci.yml` has the boolean input `aot` and the job `aot` with th
 A16. [test, high] `tools/ci-dispatch.sh` accepts repeated `--expect-step` and exits 1 when any named step did not conclude success in some job of the run.
 A17. [test, high] `docs/dforge/gates.md` declares gate 9 as §3.8 gives it, applying at a milestone close.
 A18. [demo, high] One `aot=true` dispatch on the branch is green on all five steps (`AOT tests (linux-x64)`, `(win-x64)`, `(win-x64, x86-64-v3)`, `(linux-arm64)`, `(osx-arm64)`), each platform line showing the widths its `--expect` named. Owed until the owner restores hosted billing (decision 2).
-A19. [test, medium] `ColorRows`' scalar, 128-bit and 256-bit `Max` and `Min` follow §3.5's rule over the special values and agree bit for bit, the scalar stages call the scalar helper, and the test passes on the dev host, which lacks x86-64-v3, and on the pool (gates-declared register row 12 closed). Q: absorb gates-declared row 12 into this epic, since §3.5 rewrites `ColorRows.Max` and `Min` for the 128-bit path anyway?
+A19. [test, high] `ColorRows`' scalar, 128-bit and 256-bit `Max` and `Min` follow §3.5's rule over the special values and agree bit for bit, the scalar stages call the scalar helper, and the test passes on the dev host, which lacks x86-64-v3, and on the pool (gates-declared register row 12 closed).
 A20. [demo, high] `src/Darkraise/Imaging/README.md`'s performance floor, `tests/Darkraise.AotTests/README.md` and CLAUDE.md say what §3.5 and §3.9 give.
 
 ## Riskiest assumption
@@ -574,4 +581,4 @@ Fable, round 1 (`.dforge/spec-review-2026-11-29-aot-matrix-design-1-report.md`):
 - Gate 9's command on one line in `gates.md`, `TITLES` updated (§3.8).
 - `aot` job under `portable`'s condition; `bench`/`fuzz` refuse it (§3.7), A15.
 - Hosted legs use `actions/setup-dotnet@v4`; results replaced through a temporary file; pool steps ordered before the data app's publish; linux-arm64 checks `clang`; `N` must equal the registry count; `IsSupported` wording softened; 268 uses.
-- Undecided, for the spec review: A19 (absorb row 12; recommended: absorb) and Early CI (recommended: one `aot=true` dispatch after the first engine kernel family if billing is back).
+- Undecided, settled at the spec review: A19 absorbs row 12 (decision 8); Early CI after the first engine kernel family if billing is back.
