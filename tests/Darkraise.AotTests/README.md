@@ -71,7 +71,8 @@ The hosted legs, from an `aot=true` dispatch of `ci.yml`:
 | osx-arm64 | `-r osx-arm64` | `--expect v128` |
 
 Each leg publishes into `$RUNNER_TEMP/aot-<rid>[-v3]` and writes `test-results/aot/<rid>[-v3]/aot.trx`. On the dev
-host, publish under the memory cap and run with `--expect v128` (the host has no AVX2):
+host, publish under the memory cap and run with `--expect v128` (the default build uses 128-bit paths only; the dev
+host and both pool hosts have AVX2, which `-p:IlcInstructionSet=x86-64-v3` reaches):
 
 ```bash
 export AOT_OUT=$(mktemp -d)

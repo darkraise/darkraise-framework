@@ -19,7 +19,7 @@ pwsh -NoProfile -File tools/orphans.ps1  # list stray darkraise processes (-Kill
 csharpier format <files>                 # standalone CLI (printWidth 130). NOT `dotnet csharpier`: no tool manifest, it fails and silently skips
 tools/ci-dispatch.sh [--expect-step <name>]... <input>=<value>...  # dispatch ci.yml on the pushed branch at HEAD and wait for that run (refuses an unpushed HEAD or an ambiguous run); exits 1 unless every named step succeeded
 export AOT_OUT=$(mktemp -d); systemd-run --scope -q -p MemoryMax=6G -p CPUQuota=800% -- bash -c 'timeout 900 dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64 -o "$AOT_OUT" -m:2'; dotnet build-server shutdown  # NativeAOT publish of the check app
-"$AOT_OUT/darkraise-aot" --expect v128 [--module PREFIX]...  # run it (the dev host and the pool have no AVX2); tests/Darkraise.AotTests/README.md
+"$AOT_OUT/darkraise-aot" --expect v128 [--module PREFIX]...  # run it (the default build uses 128-bit paths only; the dev host and both pool hosts have AVX2, which `-p:IlcInstructionSet=x86-64-v3` reaches); tests/Darkraise.AotTests/README.md
 tools/gates/*.py                         # merge-gate checks of docs/dforge/gates.md: conformance_pending.py (gate 3), fuzz_floor.py (gate 4)
 ```
 
