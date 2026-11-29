@@ -1,0 +1,15 @@
+src/Darkraise.Api/Darkraise.Api.csproj
+src/Darkraise.DataProvider.EFCore.MySql/Darkraise.DataProvider.EFCore.MySql.csproj
+src/Darkraise.DataProvider.EFCore.Postgresql/Darkraise.DataProvider.EFCore.Postgresql.csproj
+src/Darkraise.DataProvider.EFCore.SqlServer/Darkraise.DataProvider.EFCore.SqlServer.csproj
+src/Darkraise.DataProvider.EFCore.Sqlite/Darkraise.DataProvider.EFCore.Sqlite.csproj
+src/Darkraise.DataProvider.EFCore/Darkraise.DataProvider.EFCore.csproj
+src/Darkraise.Imaging.Editor/Darkraise.Imaging.Editor.csproj
+src/Darkraise.Jobs.EFCore/Darkraise.Jobs.EFCore.csproj
+src/Darkraise.Logging.OpenTelemetry/Darkraise.Logging.OpenTelemetry.csproj
+src/Darkraise.Logging.Serilog/Darkraise.Logging.Serilog.csproj
+src/Darkraise.Win32UI.Generators/Darkraise.Win32UI.Generators.csproj
+src/Darkraise.Win32UI/Darkraise.Win32UI.csproj
+src/Darkraise.WpfEx.MaterialDesign/Darkraise.WpfEx.MaterialDesign.csproj
+src/Darkraise.WpfEx/Darkraise.WpfEx.csproj
+src/Darkraise/Darkraise.csproj
