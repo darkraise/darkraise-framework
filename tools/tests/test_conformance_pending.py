@@ -1,0 +1,121 @@
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+SCRIPT = os.path.join(ROOT, "tools", "gates", "conformance_pending.py")
+CONFORMANCE = os.path.join("tests", "assets", "verification", "conformance")
+CODECS = os.path.join("src", "Darkraise", "Imaging", "Codecs")
+GIT_ENV = {
+    "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_AUTHOR_NAME": "gates",
+    "GIT_AUTHOR_EMAIL": "gates@example.invalid",
+    "GIT_COMMITTER_NAME": "gates",
+    "GIT_COMMITTER_EMAIL": "gates@example.invalid",
+}
+
+
+class PendingFixture:
+    def __init__(self):
+        self.repo = tempfile.mkdtemp(prefix="conformance-pending-")
+        self.manifest("png", [{"id": "a", "pending": "reg#2"}, {"id": "b"}])
+        self.manifest("gif", [{"id": "c"}])
+        self.write(os.path.join(CODECS, "Png", "x.cs"), "// png\n")
+        self.write(os.path.join(CODECS, "Gif", "x.cs"), "// gif\n")
+        self.git("init", "-q", "-b", "master")
+        self.commit()
+        self.git("switch", "-q", "-c", "feat/x")
+
+    def close(self):
+        shutil.rmtree(self.repo, ignore_errors=True)
+
+    def git(self, *args):
+        subprocess.run(["git", "-C", self.repo, *args], check=True, capture_output=True, timeout=60,
+                       env={**os.environ, **GIT_ENV})
+
+    def commit(self):
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "fixture")
+
+    def write(self, relative, text):
+        path = os.path.join(self.repo, relative)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
+
+    def manifest(self, fmt, cases):
+        self.write(os.path.join(CONFORMANCE, fmt, "manifest.json"),
+                   json.dumps({"schemaVersion": 1, "format": fmt, "cases": cases}))
+
+    def run(self, *args, base=None):
+        env = {key: value for key, value in os.environ.items() if key != "GATES_BASE"}
+        if base is not None:
+            env["GATES_BASE"] = base
+        result = subprocess.run([sys.executable, SCRIPT, "--repo", self.repo, *args], capture_output=True, text=True,
+                                timeout=60, env={**env, **GIT_ENV})
+        return result.returncode, result.stdout.splitlines(), result.stderr
+
+
+class ConformancePendingTests(unittest.TestCase):
+    def fixture(self):
+        fixture = PendingFixture()
+        self.addCleanup(fixture.close)
+        return fixture
+
+    def test_touched_format_lists_pending_cases(self):
+        f = self.fixture()
+        f.write(os.path.join(CODECS, "Png", "x.cs"), "// png changed\n")
+        f.commit()
+        code, out, err = f.run()
+        self.assertEqual(1, code, err)
+        self.assertEqual(["png/a: reg#2"], out)
+
+    def test_untouched_pending_does_not_count(self):
+        f = self.fixture()
+        f.write(os.path.join(CODECS, "Gif", "x.cs"), "// gif changed\n")
+        f.commit()
+        code, out, err = f.run()
+        self.assertEqual(0, code, err)
+        self.assertEqual(["conformance pending: none (gif)"], out)
+
+    def test_every_format_checked(self):
+        for name, args, base, change in [
+            ("flag", ["--all"], None, True),
+            ("variable", [], "all", True),
+            ("head is master", [], None, False),
+        ]:
+            with self.subTest(name):
+                f = self.fixture()
+                if change:
+                    f.write(os.path.join(CODECS, "Gif", "x.cs"), "// gif changed\n")
+                    f.commit()
+                code, out, err = f.run(*args, base=base)
+                self.assertEqual(1, code, err)
+                self.assertEqual(["png/a: reg#2"], out)
+
+    def test_bad_input_exits_2(self):
+        def not_json(f):
+            f.write(os.path.join(CONFORMANCE, "gif", "manifest.json"), "{not json")
+            return os.path.join(CONFORMANCE, "gif", "manifest.json").replace(os.sep, "/")
+
+        def no_codec_folder(f):
+            f.manifest("jpeg", [{"id": "d"}])
+            return "jpeg"
+
+        for arrange in (not_json, no_codec_folder):
+            with self.subTest(arrange.__name__):
+                f = self.fixture()
+                named = arrange(f)
+                code, out, err = f.run("--all")
+                self.assertEqual(2, code, out)
+                self.assertTrue(err.startswith("conformance_pending: "), err)
+                self.assertIn(named, err)
+
+
+if __name__ == "__main__":
+    unittest.main()
