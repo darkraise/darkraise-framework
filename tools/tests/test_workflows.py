@@ -154,6 +154,40 @@ class WorkflowTests(unittest.TestCase):
             "no step validates the value against the pattern and its source.json directory",
         )
 
+    def test_references_validation_step_runs(self):
+        job_steps = steps(jobs(read("ci.yml"))["references"])
+        script = step_script(next(step for step in job_steps if "Validate the references value" in step[0]))
+        work = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, work)
+        source = os.path.join(work, "tests", "assets", "verification", "conformance", "png")
+        os.makedirs(source)
+        with open(os.path.join(source, "source.json"), "w", encoding="utf-8") as f:
+            f.write("{}\n")
+        output = os.path.join(work, "github-output")
+        for value, code, message in [
+            ("png", 0, None),
+            ("png:verify", 0, None),
+            ("PNG", 1, "bad references value"),
+            ("png;x", 1, "bad references value"),
+            ("png:verify:verify", 1, "bad references value"),
+            ("../png", 1, "bad references value"),
+            ("jpeg", 1, "source.json"),
+        ]:
+            with self.subTest(value=value):
+                open(output, "w").close()
+                env = dict(os.environ, REFERENCES=value, GITHUB_OUTPUT=output)
+                result = subprocess.run(
+                    ["bash", "-e", "-c", script], cwd=work, env=env, capture_output=True, text=True, timeout=60
+                )
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                with open(output, encoding="utf-8") as f:
+                    written = f.read()
+                if code == 0:
+                    self.assertEqual(written, "format=png\n")
+                else:
+                    self.assertEqual(written, "")
+                    self.assertIn(message, result.stdout)
+
     def test_references_uploads_before_it_verifies(self):
         job_steps = steps(jobs(read("ci.yml"))["references"])
         texts = ["\n".join(step) for step in job_steps]
