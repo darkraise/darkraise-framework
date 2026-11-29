@@ -16,11 +16,13 @@
 
 **Task check:** none — full suite every 3 tasks
 
-**Integration check:** `tools/test.sh --project core --exclude-trait Category=Corpus && python3 -m unittest discover -s tools/tests -v`
+**Integration check:** `systemd-run --scope -p MemoryMax=6G -p CPUQuota=800% timeout 1800 tools/test.sh --project core --exclude-trait Category=Corpus && timeout 600 python3 -m unittest discover -s tools/tests -v`
 
 **CI:** `.github/workflows/ci.yml .github/workflows/portable-tests.yml .github/workflows/publish.yml` — platforms: Windows Git Bash, macOS — local: `python3 -m unittest discover -s tools/tests -v`; `tools/test.sh --project core --exclude-trait Category=Corpus` — uncovered: Windows Git Bash, macOS
 
 **Worktree setup:** none
+
+**Plan review:** 2026-11-29 — dforge:judge-opus — executability 10 / coherence 14 / coverage 13 / assumptions 13 (round 1)
 
 ## Global Constraints
 
@@ -32,6 +34,7 @@
 - A run selecting only `png.decode` and `png.encode` writes today's report, summary and ledger fields exactly (A3): every new key appears only when a data row is selected.
 - Every data row stays `"gated": false`; bars 0.5 for `orm.coldstart`, 1.2 otherwise.
 - The data tests' servers are never touched: local runs use `servers.py up --project darkraise-bench --out <scratch>/servers.json` and `down` with the same flags; nothing issues `CREATE DATABASE` or `DROP DATABASE`.
+- `$SCRATCH` is `/tmp/claude-0/data-bench-scratch` (create it with `mkdir -p`; never inside the worktree).
 - Commits are local; `feat/data-benchmark-rows` may be pushed for CI with `ALLOW_PUSH=1` (Task 13 only); `master` and tags are never pushed.
 - C# style: file-scoped namespaces, nullable enabled, `TreatWarningsAsErrors`, `AnalysisLevel=latest-recommended`; format with `csharpier format <files>`.
 - Windows Git Bash (uncovered): a native program given a path built from `$PWD`, `$(pwd)` or `$TMPDIR` gets a POSIX form it cannot open — convert with `cygpath -m`.
@@ -65,6 +68,9 @@
 - The SQL Server login is `db_owner` of `darkraise_test` only (`tools/data/servers.py`, `_sqlserver_setup`, read 2026-11-29).
 - `tools/tests` runs on every push (`.github/workflows/portable-tests.yml`, `python3 -m unittest discover -s tools/tests -v`, read 2026-11-29).
 - Package versions: nuget.org flat-container index queried 2026-11-29 (newest stable 10.x as listed in Global Constraints; Pomelo's newest 9.0.0).
+- `MySql.EntityFrameworkCore` 10.0.12 resolves beside `Microsoft.EntityFrameworkCore` 10.0.15 without a downgrade: unverified — Task 3 verifies it (its build fails on a NU1605 downgrade).
+- `scripts/register` is dforge's script at `/root/.claude-alt/plugins/cache/darkraise/dforge/5.2.0/scripts/register`, not a repository path.
+- Plan review round 1 scored executability 10 (borderline 9-13): every Important finding was fixed in place (tests now pin spec bytes independently, decision rules are numeric, Task 11 names the existing tests it changes); no second round runs at depth standard.
 
 ## Task index
 
@@ -79,7 +85,7 @@
 9. Cold-start launches
 10. Container pinning and network path
 11. Bench job
-12. Documentation and registers
+12. Documentation
 13. End-of-epic dispatch and baseline
 
 ---
@@ -146,11 +152,11 @@ git commit -m "test(bench): add the data benchmark dataset"
 
 - [ ] **Step 1: Extend the test `tests/Darkraise.Tests/Benchmarks/BenchRowsTests.cs::RowChecksum`**
 
-- `BenchRowsTests.cs::Row_checksum_golden` (unit): a fixed sequence (null of each type, `long.MinValue`, `int` 7, `true`, `-0.25`, `1.50m`, `"ü€"`, a `DateTime` of ticks 638000000000000000, a fixed `Guid`) hashes to a pinned 16-hex value computed by hand from spec §3.5; fails today because `RowChecksum` does not exist.
+- `BenchRowsTests.cs::Row_checksum_matches_the_spec_bytes` (unit): for a fixed sequence (null of each type, `long.MinValue`, `int` 7, `true`, `-0.25`, `1.50m`, `"ü€"`, a `DateTime` of ticks 638000000000000000, a fixed `Guid`), the test writes the expected byte sequence of spec §3.5 as a literal `byte[]` per value, hashes the concatenation with an FNV-1a 64 written in the test itself (offset basis `0xcbf29ce484222325`, prime `0x100000001b3`), and asserts `RowChecksum`'s `ToHex()` equals that hash's 16 lowercase hex digits; fails today because `RowChecksum` does not exist.
 - `BenchRowsTests.cs::Row_checksum_is_value_canonical` (unit): `Add(1.5m)` and `Add(1.50m)` give equal hashes; the same ticks with `Kind` `Utc`, `Local` and `Unspecified` give equal hashes; `Add((long?)null)` differs from `Add(0L)`.
-- `BenchRowsTests.cs::Dataset_checksum_golden` (unit): `AddCustomer` over all 10,000 rows in id order equals a pinned value; `Expected(op, options)` for each of C5's ten operations with spec §3.1's options equals a pinned value (ten pins), and `Expected` for `orm.projection` differs from `orm.list`.
+- `BenchRowsTests.cs::Dataset_checksum_regression` (unit, regression pins taken from the first green run): `AddCustomer` over all 10,000 rows in id order equals a pinned value; `Expected(op, options)` for each of C5's ten operations with spec §3.1's options equals a pinned value (ten pins); `Expected("orm.projection", …)` differs from `Expected("orm.list", …)`, and `Expected("orm.bykey", …)` equals a checksum the test builds by calling `AddCustomer(Row(Key(i) - 1))` for `i` 0..999.
 - `BenchRowsTests.cs::Row_checksum_does_not_allocate` (unit): `GC.GetAllocatedBytesForCurrentThread()` is unchanged across 1,000 `AddCustomer` calls on a pre-built row.
-- `BenchRowsTests.cs::TimeAsync_counts_only_timed_passes` (unit): with `warmup 2, passes 3`, a setup that allocates 1 MB and a pass that allocates 1,000-byte arrays ten times, asserts 3 pass times, setup called 5 times, and `AllocatedBytes` between 30,000 and 40,000; with `warmupFloor` 200 ms and a 10 ms pass, asserts at least 200 ms elapsed before the first timed pass.
+- `BenchRowsTests.cs::TimeAsync_counts_only_timed_passes` (unit, in a new `[CollectionDefinition("BenchTiming", DisableParallelization = true)]` collection, as `ScmlBudgetTests` does): with `warmup 2, passes 3`, a setup that allocates 1 MB and a pass that allocates 1,000-byte arrays ten times, asserts 3 pass times, setup called 5 times, and `AllocatedBytes` at least 30,000 and below 1,000,000 (the setup's megabyte is absent); with `warmupFloor` 200 ms and a 10 ms pass, asserts at least 200 ms elapsed before the first timed pass.
 
 - [ ] **Step 2: Run test to verify it fails**
 
@@ -159,7 +165,7 @@ Expected: FAIL (compile error: `RowChecksum` not found)
 
 - [ ] **Step 3: Implement**
 
-1. `RowChecksum` per C3 and spec §3.5: FNV-1a 64 with `Checksum.Of`'s constants; `decimal` normalised (trailing zeros removed) then sign byte, scale byte, 96-bit integer big-endian from `decimal.GetBits(value, Span<int>)`; `DateTime` as `Ticks`; `Guid` via `TryWriteBytes(span, bigEndian: true, out _)`; strings as length plus UTF-8 through a stack buffer chunked so no heap allocation occurs.
+1. `RowChecksum` per C3 and spec §3.5: FNV-1a 64 with its own copies of the two constants (it references no other benchmark type, so it links into `efcore-bench`); `decimal` normalised (trailing zeros removed) then sign byte, scale byte, 96-bit integer big-endian from `decimal.GetBits(value, Span<int>)`; `DateTime` as `Ticks`; `Guid` via `TryWriteBytes(span, bigEndian: true, out _)`; strings as length plus UTF-8 through a stack buffer chunked so no heap allocation occurs.
 2. `Expected(operation, optionsJson)` reproduces what each operation of spec §3.1 reads (keys, starts, pages, projection columns, inserted batch rows) from `BenchDataset`, hashing in result order; `orm.coldstart` is the checksum of `Row(Key(0) - 1)`.
 3. `TimeAsync` per C4; `Time` is unchanged.
 
@@ -183,6 +189,7 @@ git commit -m "test(bench): add the row checksum and async timing"
 - Create: `tools/benchmarks/efcore/BenchContext.cs` (model with spec §3.2's pinned store types and index, seed)
 - Create: `tools/benchmarks/efcore/OrmRows.cs`
 - Create: `tools/benchmarks/efcore/DriverRows.cs`
+- Test: `tools/tests/test_data_bench_acceptance.py`
 
 **Interfaces:**
 - Consumes: C1, C2, C3, C4, C5, C6
@@ -192,12 +199,19 @@ git commit -m "test(bench): add the row checksum and async timing"
 **Depends on:** Task 2
 **Evaluation:** files 2 - spec 2 - coupling 1 - risk 1 = 6
 
-- [ ] **Step 1: No new test, because spec §3.11 gives `efcore-bench` no test project: its shared sources are tested by Tasks 1-2, and its behaviour is verified against live servers by Task 4's probe and Task 13's dispatch**
+- [ ] **Step 1: Write the failing test**
 
-- [ ] **Step 2: Build**
+`efcore-bench` has no test project (spec §3.11); its static acceptance items live in a `tools/tests` acceptance file, as `tools/tests/test_data_gates_acceptance.py` does for the data gates.
 
-Run: `cd tools/benchmarks/efcore && systemd-run --scope -p MemoryMax=6G -p CPUQuota=800% timeout 900 dotnet publish EfCoreBench.csproj -c Release -r linux-x64 -o "$SCRATCH/efcore-bench" -m:2 --disable-build-servers; dotnet build-server shutdown`
-Expected: build succeeds with 0 warnings.
+- `tools/tests/test_data_bench_acceptance.py::test_a15_reference_stays_out_of_the_solution` (unit): `Darkraise Framework.slnx` contains no `EfCoreBench`; no `*.csproj` outside `tools/benchmarks/efcore` contains `EfCoreBench`; `src/Darkraise/Darkraise.csproj` and `tests/Darkraise.Benchmarks/Darkraise.Benchmarks.csproj` contain no `PackageReference`; `tools/benchmarks/efcore/EfCoreBench.csproj` exists; fails today because the project does not exist.
+- `test_data_bench_acceptance.py::test_a19_seed_never_creates_or_drops_a_database` (unit): no file under `tools/benchmarks/efcore` contains (case-insensitive) `CREATE DATABASE`, `DROP DATABASE`, `EnsureCreated` or `EnsureDeleted`, and `BenchContext.cs` contains `CreateTablesAsync`.
+- `test_data_bench_acceptance.py::test_a20_reference_refuses_unknown_tls` (unit): `Program.cs` holds the exit-2 refusal for a `tls` other than `"off"` (the string `tls` and `return 2` within the connection-file parser); the run-time check is Step 4's smoke run.
+- `test_data_bench_acceptance.py::test_a18_media_row_6_closed` (unit): row 6 of `docs/dforge/registers/2026-11-27-portable-benchmark-harness.md` has state `done` and a note naming `data-benchmark-rows` (passes after Task 5).
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `timeout 600 python3 -m unittest discover -s tools/tests -p test_data_bench_acceptance.py -v`
+Expected: FAIL on the A15, A19 and A20 tests (A18 fails until Task 5)
 
 - [ ] **Step 3: Implement**
 
@@ -207,15 +221,15 @@ Expected: build succeeds with 0 warnings.
 4. `OrmRows`: each `orm.*` operation exactly as spec §3.1, a new context per unit of work, no pooling, async only, hashing every row inline with `RowChecksum`; insert rows empty `bench_insert` in `setup`, read it back ordered by key after each pass untimed; compare each pass's checksum with `RowChecksum.Expected` and exit 1 with C7's message on a difference; time through `TimeAsync` with the warm-up floor; `orm.coldstart` reads one entity, writes and flushes `first-row`, then prints the JSON with empty `passesMs`.
 5. `DriverRows`: `driver.*` as spec §3.1 through the provider's ADO.NET driver as shipped (decision 12): a new command per unit of work on a pooled connection, typed getters (`GetInt64`, `GetString`, `GetBoolean`, `GetInt32`, `GetDecimal`, `GetDouble`, `GetDateTime`, `GetGuid`, `IsDBNull`), no `PrepareAsync`; the dialect's limit form (`LIMIT 1000`, `TOP (1000)`); SQLite and MySQL `Guid`/`decimal`/`DateTime` read in the stored form of spec §3.2 and converted before hashing.
 
-- [ ] **Step 4: Smoke run against SQLite**
+- [ ] **Step 4: Build, smoke run and test**
 
-Run: `"$SCRATCH/efcore-bench/efcore-bench" seed <scratch>/sqlite.json && "$SCRATCH/efcore-bench/efcore-bench" orm.bykey --warmup 1 --passes 2 --options '{"lookups":1000}' <scratch>/sqlite.json` with `sqlite.json` = `{"provider":"sqlite","path":"/dev/shm/darkraise-bench.db"}`
-Expected: seed prints `{"serverVersion": "3...."}`; the run prints one JSON object with two `passesMs`, a checksum equal to `RowChecksum.Expected("orm.bykey", ...)` and a positive `allocBytesPerOp`.
+Run: `cd tools/benchmarks/efcore && systemd-run --scope -p MemoryMax=6G -p CPUQuota=800% timeout 900 dotnet publish EfCoreBench.csproj -c Release -r linux-x64 -o "$SCRATCH/efcore-bench" -m:2 --disable-build-servers; dotnet build-server shutdown`; then `"$SCRATCH/efcore-bench/efcore-bench" seed "$SCRATCH/sqlite.json" && "$SCRATCH/efcore-bench/efcore-bench" orm.bykey --warmup 1 --passes 2 --options '{"lookups":1000}' "$SCRATCH/sqlite.json"` with `sqlite.json` = `{"provider":"sqlite","path":"/dev/shm/darkraise-bench-probe.db"}`; then the same `orm.bykey` with a postgres-shaped file whose `tls` is `"on"`; then `timeout 600 python3 -m unittest discover -s tools/tests -p test_data_bench_acceptance.py -v`
+Expected: build with 0 warnings; seed prints `{"serverVersion": "3...."}`; the run prints one JSON object with two `passesMs`, a checksum equal to `RowChecksum.Expected("orm.bykey", …)` and a positive `allocBytesPerOp`; the `tls: "on"` run exits 2 before connecting; the A15, A19 and A20 tests pass.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add tools/benchmarks/efcore
+git add tools/benchmarks/efcore tools/tests/test_data_bench_acceptance.py
 git commit -m "feat(bench): add the EF Core reference tool"
 ```
 
@@ -227,7 +241,7 @@ git commit -m "feat(bench): add the EF Core reference tool"
 
 **Interfaces:**
 - Consumes: C6, C7
-- Produces: the probe record that Tasks 9, 10 and 11 read (register row 1 note: `probe: spread <max>%, drift <max>%, floor <ms>, pinning <needed|not needed>, bridge <needed|not needed>, full both-sides projection <min> min`)
+- Produces: the probe record that Tasks 10 and 11 read (register row 1 note: `probe: spread <max>%, drift <max>%, floor <ms>, pinning <needed|not needed>, bridge <needed|not needed>, full both-sides projection <min> min`)
 
 **Items:** 1
 **Depends on:** Task 3
@@ -243,15 +257,17 @@ Expected: prints the servers file path and three `started` lines; the worktree's
 - [ ] **Step 3: Measure**
 
 1. Write the three connection files (C6) from `$SCRATCH/servers.json` and one for SQLite under `/dev/shm`; seed each provider.
-2. For each of the 40 rows run 5 rounds of `efcore-bench <operation> --warmup 1 --passes 5`, pinned with `taskset -c <highest CPU>`; record per row the round medians' spread around their median and the median of each round's first timed pass against its last (A12: ±10% and 5%).
-3. If drift exceeds 5% anywhere, raise `warmupFloorMs` (and only then the pass sizes of spec §3.1) and repeat; record the final floor.
-4. Measure `orm.bykey` and `orm.insert` for postgres with containers unpinned and pinned (`docker update --cpuset-cpus` excluding the client CPU); measure `data.postgres.driver.bykey` through `127.0.0.1:<published port>` and through the container's bridge address (`docker inspect`); record SQL Server's insert spread alone.
-5. Record seconds per row and the projected wall time of a full run with both sides (twice the measuring time, plus set-up and floor).
+2. For each of the 36 steady-state rows run 5 rounds of `efcore-bench <operation> --warmup 1 --passes 5` under `systemd-run --scope -p MemoryMax=6G -p CPUQuota=800% timeout 900 taskset -c <highest CPU>`. Per row compute, from the five JSON results' `passesMs`: `m_r` = median of round r's passes; `M` = median of the `m_r`; **spread** = max over r of `|m_r - M| / M`; **drift** = `|median of the five first passes - median of the five last passes| / median of the five last passes`. A12 holds when spread ≤ 10% and drift ≤ 5%. Write this computation as `$SCRATCH/probe.py` (scratch, not committed) and use the same script in Task 13.
+3. For the 4 `orm.coldstart` rows, time 5 rounds of 5 launches as wall time from launch to the `first-row` line (the script reads stdout); record their spread the same way.
+4. If drift exceeds 5% anywhere, raise `warmupFloorMs` (and only then the pass sizes of spec §3.1) and repeat; record the final floor.
+5. Pinning: measure postgres `orm.bykey` and `orm.insert` with containers unpinned and pinned (`docker update --cpuset-cpus` excluding the client CPU). Record `pinning needed` when the unpinned spread misses 10% on either row while the pinned one meets it, or the pinned spread is at least 3 points lower on both rows; otherwise `pinning not needed`.
+6. Bridge: measure `data.postgres.driver.bykey` through `127.0.0.1:<published port>` and through the container's bridge address (`docker inspect`). Record `bridge needed` when the bridge address is reachable and its spread is at least 3 points lower or its median at least 10% lower; otherwise `bridge not needed`. Record SQL Server's insert spread alone.
+7. Record seconds per row and the projected wall time of a full run with both sides (twice the measuring time, plus set-up and floor).
 
 - [ ] **Step 4: Record and stop the servers**
 
-Run: `python3 tools/data/servers.py down --project darkraise-bench --out "$SCRATCH/servers.json"`; then write register row 1's note in the Produces form with `scripts/register set <register> 1 planned --note "<record>"`.
-Expected: the note holds every figure; if any spread or drift still misses A12 after step 3, the auto run's ruling ladder decides before Task 5.
+Run: `python3 tools/data/servers.py down --project darkraise-bench --out "$SCRATCH/servers.json"`; then write register row 1's note in the Produces form with `bash /root/.claude-alt/plugins/cache/darkraise/dforge/5.2.0/scripts/register set docs/dforge/registers/2026-11-29-data-benchmark-rows.md 1 planned --note "<record>"`.
+Expected: the note holds every figure. If any row still misses A12 after step 4's changes, stop the run for the owner with the spreads and the options (longer passes, another host, a wider band), as decision 13 does for the pool; Task 5 does not start.
 
 - [ ] **Step 5: Commit**
 
@@ -367,7 +383,7 @@ git commit -m "feat(bench): declare the data rows and select by prefix"
 
 - [ ] **Step 1: Write the failing test**
 
-- `tools/tests/test_bench_run.py::PendingTests::test_pending_row_runs_native_only` (unit): a fixture table with one PNG-style row and one pending row whose native is a fake tool, 3 rounds: the fake managed binary is never called with the pending id, the native runs 3 times, and the report row has `managedMs`, `ratio`, `spread` null and `pending: true`; fails today because pending rows are not handled.
+- `tools/tests/test_bench_run.py::PendingTests::test_pending_row_runs_native_only` (unit): a fixture table with one PNG-style row and one pending row (with the fixture's corpus and no `provider`, since data inputs arrive in Task 8) whose native is a fake tool, 3 rounds: the fake managed binary is never called with the pending id, the native runs 3 times, and the report row has `managedMs`, `ratio`, `spread` null and `pending: true`; fails today because pending rows are not handled.
 - `PendingTests::test_pending_row_listed_is_a_harness_error` (unit): when the fake `list` prints the pending id, the report's errors hold `row <id> is pending but darkraise-bench lists it` and no row runs.
 - `PendingTests::test_summary_shows_pending` (unit): the summary line of a pending row holds `pending` and the native median.
 - `LedgerTests::test_ledger_null_checks` (unit): `ledger` appends a report whose only null `managedMs`/`ratio`/`spread` are on pending rows, and refuses (file unchanged) one where a non-pending row has `ratio: null`.
@@ -415,7 +431,8 @@ git commit -m "feat(bench): run pending rows on the native side only"
 - `DataRunTests::test_missing_servers_is_a_harness_error` (unit): a selected postgres row without `--servers` reports `no --servers for server row data.postgres.orm.bykey` and runs nothing.
 - `DataRunTests::test_seed_once_per_provider_and_failure_scoped` (unit): selecting two postgres rows and one sqlite row seeds each provider once before its first row; when the fake seed for postgres exits 1, both postgres rows fail with `seed failed for postgres` and its stderr kept, and the sqlite row still runs (A13).
 - `DataRunTests::test_data_report_fields` (unit): a data row's report holds `allocBytesPerOp` `{"managed": null, "native": <the fake's value>}`, `toolchain.natives.efcore` `{"runtime", "versions"}` from the fake output, and `host.servers` `[{"id","version": <seed's serverVersion>,"address":"127.0.0.1:<port>","cpuset": null}]`; the ledger line carries `servers` and per row `pending` and `allocBytesPerOp`.
-- `DataRunTests::test_report_written_after_each_row` (unit): with two rows where the fake second native sleeps past `--timeout`, the report file exists with the first row complete after the first row finishes.
+- `DataRunTests::test_report_written_after_each_row` (unit): with two rows where the fake second native first copies the `--out` report file to a side file and then exits 0 with valid output, the side file holds the first row complete (its `nativeMs` set) and no second row; fails today because the report is written only in `finish`.
+- `DataRunTests::test_sqlite_file_removed` (unit): after a run with a sqlite row, the `/dev/shm` path named in its connection file no longer exists.
 - `ReportTests::test_png_only_report_unchanged` (unit): a PNG-only fixture run's report, summary and ledger line hold exactly today's key sets (no `servers`, `allocBytesPerOp`, `pending`, `versions`) (A3).
 
 - [ ] **Step 2: Run test to verify it fails**
@@ -428,7 +445,8 @@ Expected: FAIL on the new tests
 1. `--servers` per C9; for each provider of the selection write C6 into the run's temporary directory with `os.open(..., 0o600)`, mapping provider → service id through C8's `servers`; SQLite path `/dev/shm/darkraise-bench-<pid>.db`.
 2. Before a provider's first row run `<efcore> seed <connection.json>` (timeout `--timeout`); failure marks that provider's rows failed with C11's message and the kept stderr tail.
 3. Data rows pass the connection file as their single input; `allocBytesPerOp` medians per side; `versions` and `runtime` from the native's output into `toolchain.natives.efcore`; `host.servers` from the servers file and the seed's `serverVersion`.
-4. `finish`'s report write also runs after each row; ledger fields per C10, only when a data row is selected.
+4. After each row, write the report with `write_report` only (not `finish`, which also appends the summary and clears rows on errors); ledger fields per C10, only when a data row is selected.
+5. Remove the SQLite file when the run ends, success or failure.
 
 - [ ] **Step 4: Run test to verify it passes**
 
@@ -488,6 +506,7 @@ git commit -m "feat(bench): time cold starts from launch to first row"
 **Files:**
 - Modify: `tools/benchmarks/run.py` (`--compose-project`, pinning before the first data row, the connection address)
 - Test: `tools/tests/test_bench_run.py`
+- Modify: `docs/dforge/registers/2026-11-29-data-benchmark-rows.md` (row 8's note, for a branch not built)
 
 **Interfaces:**
 - Consumes: Task 4's probe record, C9, C10
@@ -499,11 +518,11 @@ git commit -m "feat(bench): time cold starts from launch to first row"
 
 - [ ] **Step 1: Write the failing test**
 
-When Task 4 recorded `pinning not needed` and `bridge not needed`, Step 1 to Step 4 are replaced by: register row 8's note gains `pinning and bridge address not built: probe <figures>`, and Task 12's README states the path includes Docker's userland proxy. Otherwise:
+Two independent branches, each read from Task 4's record. Both use `--compose-project <name>` (C9) to find containers: `docker ps -q --filter label=com.docker.compose.project=<name>`, and for one server the extra filter `label=com.docker.compose.service=<service id>`. A branch recorded `not needed` builds nothing: register row 8's note gains `<pinning|bridge address> not built: probe <figures>`, and Task 12's README says so (for the bridge: the path includes Docker's userland proxy). When both are `not needed`, `--compose-project` is not added either, and Steps 2 to 4 run only the existing suite.
 
-- `tools/tests/test_bench_run.py::PinningTests::test_pins_and_reads_back` (unit): with a fake `docker` on `PATH` listing two containers for label `com.docker.compose.project=p`, an affinity mask `0-3` and `pinnedCpu` 3, `--compose-project p` calls `docker update --cpuset-cpus 0-2` for both and records the `CpusetCpus` that `docker inspect` returns in `host.servers[].cpuset`; fails today because the flag does not exist.
-- `PinningTests::test_pinning_failures` (unit): a non-zero `docker update`, an inspected value differing from `0-2`, and a one-CPU mask each stop the run with a harness error carrying docker's stderr and no row runs.
-- `PinningTests::test_bridge_address` (unit, only if Task 4 recorded `bridge needed`): the connection file holds the container's inspected bridge IP and container port, and `host.servers[].address` matches.
+- Pinning branch, `tools/tests/test_bench_run.py::PinningTests::test_pins_and_reads_back` (unit): with a fake `docker` on `PATH` listing two containers for label `com.docker.compose.project=p`, an affinity mask `0-3` and `pinnedCpu` 3, `--compose-project p` calls `docker update --cpuset-cpus 0-2` for both and records the `CpusetCpus` that `docker inspect` returns in `host.servers[].cpuset`; fails today because the flag does not exist.
+- Pinning branch, `PinningTests::test_pinning_failures` (unit): a non-zero `docker update`, an inspected value differing from `0-2`, and a one-CPU mask each stop the run with a harness error carrying docker's stderr and no row runs.
+- Bridge branch, `PinningTests::test_bridge_address` (unit): with the fake `docker inspect` returning bridge IP `172.18.0.5` for service `postgres-18`, the postgres connection file holds host `172.18.0.5` and the container port `5432`, and `host.servers[].address` is `172.18.0.5:5432`; fails today because addresses come only from the servers file.
 
 - [ ] **Step 2: Run test to verify it fails**
 
@@ -512,8 +531,8 @@ Expected: FAIL on the new tests
 
 - [ ] **Step 3: Implement**
 
-1. `--compose-project` per C9 and spec §3.8: select containers by the label, update, read back, refuse per the failure rules; nothing restored.
-2. Bridge address only when the probe asked for it.
+1. Pinning branch: `--compose-project` per C9 and spec §3.8: select containers by the label, update, read back, refuse per the failure rules; nothing restored.
+2. Bridge branch: read each planned service's container by the two labels, take its bridge IP and container port from `docker inspect`, and write them into the connection file and `host.servers[].address`.
 
 - [ ] **Step 4: Run test to verify it passes**
 
@@ -543,9 +562,16 @@ git commit -m "feat(bench): pin database containers off the bench CPU"
 
 - [ ] **Step 1: Extend the test `tools/tests/test_workflows.py`**
 
-- `test_workflows.py::BenchJobTests::test_bench_rows_input` (unit): `ci.yml` declares input `bench_rows` (string, default `''`), the concurrency group contains `inputs.bench_rows`, and no `run:` line of the bench job contains `${{ inputs.bench_rows }}`; a step reads it through `env:` and checks it against `^[a-z0-9.*,-]*$`; fails today (no input).
-- `BenchJobTests::test_bench_step_order` (unit): the bench job's steps run, in order, checkout, a step running `run.py --preflight`, a step running `run.py --plan`, the LFS step (its `include` built from the plan's corpora, skipped when empty), .NET set-up, publish, `servers.py up` (with `--out "$RUNNER_TEMP/servers.json"`, the plan's services, no `--project`, guarded by a non-empty plan), Benchmark (passing `--rows` and `--servers`), upload, `servers.py down` with the same `--out` under `if: always()`, build-server shutdown.
-- `BenchJobTests::test_timeout` (unit): `timeout-minutes` equals 45, or Task 4's projection when it is larger.
+Existing tests this task changes, in `tools/tests/test_workflows.py`:
+
+- `CONCURRENCY_GROUP` becomes `"ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.fuzz != '' && github.run_id || '' }}"` (the term after `inputs.bench`), and `ci.yml`'s `group:` matches it.
+- `test_bench_job_runs_alone_on_the_pool`: its `timeout-minutes == "45"` assertion becomes 45, or Task 4's projected minutes when larger (decision 15); the refusal step stays the job's first step.
+- `test_bench_job_runs_the_harness_and_keeps_the_report`: its marker list becomes, in order: `"tools/ci-tool-check.sh $(python3 tools/benchmarks/run.py --tools)"`, `"python3 tools/benchmarks/run.py --preflight"`, `"python3 tools/benchmarks/run.py --plan"`, `"python3 tools/lfs-include.py --asset"`, `"uses: ./.github/actions/setup-dotnet"`, `"dotnet publish tests/Darkraise.Benchmarks/Darkraise.Benchmarks.csproj -c Release -r linux-x64"`, `"python3 tools/data/servers.py up"`, `"python3 tools/benchmarks/run.py --managed"`, `"actions/upload-artifact@v4"`, `"python3 tools/data/servers.py down"`, `"dotnet build-server shutdown"`; "in order" means these markers appear in this relative order, other steps may sit between them.
+
+New tests:
+
+- `test_workflows.py::BenchJobTests::test_bench_rows_input` (unit): `ci.yml` declares input `bench_rows` (string, default `''`); no `run:` line of the bench job contains `${{ inputs.bench_rows }}`; a step placed directly after checkout reads it through `env: BENCH_ROWS: ${{ inputs.bench_rows }}` and refuses a value outside `^[a-z0-9.*,-]*$` with `exit 1`; fails today (no input).
+- `BenchJobTests::test_bench_servers_steps` (unit): the `servers.py up` step has `--out "$RUNNER_TEMP/servers.json"`, no `--project`, and an `if:` on the plan step's non-empty services output; the `down` step has `if: always()` and the same `--out`; the Benchmark step passes `--rows "$BENCH_ROWS"` and `--servers "$RUNNER_TEMP/servers.json"`.
 
 - [ ] **Step 2: Run test to verify it fails**
 
@@ -554,7 +580,7 @@ Expected: FAIL on the new tests
 
 - [ ] **Step 3: Implement**
 
-1. Add the input, the concurrency term and the steps of spec §3.10 in that order; pass `--compose-project "$COMPOSE_PROJECT_NAME"` and fail when it is unset only if Task 10 built pinning.
+1. Add the input, the concurrency term and the steps of spec §3.10; the job's steps are, in order: the existing refusal, checkout, the `bench_rows` check, host check, tool check, preflight, plan (with an `id` whose outputs are `corpora` and `services`), LFS (pulling only the planned corpora; no pull when none), .NET set-up, publish, servers up, Benchmark, upload, servers down, build-server shutdown; pass `--compose-project "$COMPOSE_PROJECT_NAME"` and fail when it is unset only if Task 10 built pinning.
 2. Set `timeout-minutes` from Task 4's projection when it exceeds 45 (decision 15).
 
 - [ ] **Step 4: Run test to verify it passes**
@@ -569,7 +595,7 @@ git add .github/workflows/ci.yml tools/tests/test_workflows.py
 git commit -m "ci(bench): run data rows against database servers"
 ```
 
-### Task 12: Documentation and registers
+### Task 12: Documentation
 
 **Files:**
 - Modify: `tests/Darkraise.Benchmarks/README.md` (a `## Data rows` section)
@@ -628,7 +654,7 @@ Expected: every job of the push run green.
 - [ ] **Step 3: Dispatch the data rows**
 
 Run: `gh workflow run ci.yml --ref feat/data-benchmark-rows -f bench=true -f bench_rows='data.*'`, then `tools/ci-wait.sh --event workflow_dispatch`; on the host-without-AVX2 harness error, dispatch again (decision 10). Download with `gh run download <run id> -n bench-report -D "$SCRATCH/bench"`.
-Expected: all 40 data rows green and pending, each with a reference median, `allocBytesPerOp` and `versions`; every steady-state row's round medians within ±10% of their median and drift within 5% (A12).
+Expected: all 40 data rows green and pending, each with a reference median, `allocBytesPerOp` and `versions`; `$SCRATCH/probe.py` (Task 4's spread and drift computation, run over the report's raw native passes) shows every steady-state row with spread ≤ 10% and drift ≤ 5% (A12).
 
 - [ ] **Step 4: Record the baseline**
 
