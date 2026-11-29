@@ -227,7 +227,7 @@ jobs:
       - name: Refuse combined inputs
         if: ${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.fuzz != '' || inputs.aot }}
         run: |
-          echo "::error::bench runs alone: unset windows, macos, corpus, references and aot"
+          echo "::error::bench runs alone: unset windows, macos, corpus, references, aot and fuzz"
           exit 1
 
       - uses: actions/checkout@v4
