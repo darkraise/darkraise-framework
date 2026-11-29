@@ -50,7 +50,7 @@ public sealed class AnimationClockTests
         AnimationClock.Pin();
         try
         {
-            // The first tick after a cold start would pass one whole 8 ms frame on an unpinned clock.
+            // The first tick after a cold start would pass one whole frame on an unpinned clock.
             scheduler.Tick();
             scheduler.Tick();
             scheduler.Tick();
