@@ -78,7 +78,8 @@ A decode can also stream rows into an `IPixelSink` (`registry.Decode`), or decod
 
 Every SIMD kernel of the engine and of the codec primitives (bit coding, DCTs, colour and pixel conversion,
 compositing, the develop rows, the spatial, detail, coarse and packing kernels) has scalar, 128-bit and 256-bit paths,
-which agree bit for bit (2026-11-29). The default path is the widest one `SimdSupport.Detected` reports. A NativeAOT
+which agree bit for bit, except for the payload of a NaN when the inputs mix NaN patterns or infinities
+(2026-11-29). The default path is the widest one `SimdSupport.Detected` reports. A NativeAOT
 consumer gets the 128-bit paths by default on x64 and arm64, since NativeAOT compiles for the SDK's default instruction
 set; on x64 it reaches the 256-bit paths with `-p:IlcInstructionSet=x86-64-v3`, as darkfoto does. A JIT-compiled app
 picks the widest path the CPU supports at run time. `tests/Darkraise.AotTests` checks every path on each platform.

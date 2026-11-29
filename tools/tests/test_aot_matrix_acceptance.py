@@ -341,7 +341,7 @@ class HostedWorkflowAcceptance(unittest.TestCase):
         self.assertIn("matrix.os", str(self.job["runs-on"]))
 
     def test_a15_steps_per_leg_and_the_gates_step_names(self):
-        """A15: the rendered run-step names are the ones gate 9 expects, in the legs that publish them."""
+        """A15: the rendered run-step names are the ones gate 10 expects, in the legs that publish them."""
         win = self.rendered_steps("win-x64")
         self.assertIn("AOT tests (win-x64)", win)
         self.assertIn("AOT tests (win-x64, x86-64-v3)", win)
@@ -529,10 +529,10 @@ class GateAcceptance(unittest.TestCase):
         self.assertIn("four platforms", why)
         self.assertIn("(gate 5)", why)
 
-    def test_a17_the_gate_is_numbered_9(self):
-        """A17: the spec numbers the gate 9."""
+    def test_a17_the_gate_is_numbered_10(self):
+        """A17: the gate is number 10 (9 until the master merge gave 9 to the data review)."""
         number, _ = self.aot_gate()
-        self.assertEqual(9, number)
+        self.assertEqual(10, number)
 
 
 if __name__ == "__main__":
