@@ -26,30 +26,25 @@ Inherited, not asked again:
 
 Asked in this epic's brainstorm (2026-11-29), with the owner's answers quoted:
 
-5. **Scope with no driver yet.** Asked what the epic delivers while no Darkraise driver exists. Answer: **"All 4
-   providers, reference now (Recommended)"** — the harness is extended for data rows; R8's rows are declared for
-   PostgreSQL, MySQL, SQL Server and SQLite; the EF Core reference side of all four runs and is recorded now; the
-   Darkraise side of each row is `pending` and each driver epic fills it in.
-6. **Driver-level rows.** Asked whether to declare rows that compare the Darkraise driver with the vendor's ADO.NET
-   driver, no ORM on either side, so each driver epic measures early (programme risk "Driver speed"). Answer:
-   **"Yes, add driver rows (Recommended)"** — single row by key, a 1,000-row read and a 100-row batched insert, bar
-   1.2x.
+5. **Scope with no driver yet.** Answer: **"All 4 providers, reference now (Recommended)"** — the harness is
+   extended for data rows; R8's rows are declared for PostgreSQL, MySQL, SQL Server and SQLite; the EF Core
+   reference side of all four runs and is recorded now; the Darkraise side of each row is `pending` and each driver
+   epic fills it in.
+6. **Driver-level rows.** Answer: **"Yes, add driver rows (Recommended)"** — the Darkraise driver against the
+   vendor's ADO.NET driver, no ORM on either side: single row by key, a 1,000-row read and a 100-row batched insert,
+   bar 1.2x.
 7. **Projection row** (architecture §3.15, the owner's to add). Answer: **"Add a projection row (Recommended)"** —
-   the 1,000-row list projected to a three-column record through its constructor, the zero-warning form the
-   porting guide names.
-8. **Tracking.** Answer: **"No tracking, plus one tracked row (Recommended)"** — the list and page rows use
+   the 1,000-row list projected to a three-column record through its constructor.
+8. **Tracking.** Answer: **"No tracking, plus one tracked row (Recommended)"** — list and page rows use
    `AsNoTracking` on both sides; one 1,000-row tracked list row covers change tracking.
 9. **Shared harness code.** Answer: **"Fix row 6, extend in place (Recommended)"** — `BenchCommand`'s two parallel
-   lists become one row registry, which fixes media benchmark register row 6 (noted there as resolved by this
-   epic), and `run.py`'s table grows additively so the PNG rows and their reports are unchanged. The other open
-   media rows (4, 17 and the rest) stay with the media programme.
+   lists become one row registry, which fixes media benchmark register row 6; `run.py` grows additively so the PNG
+   rows and their reports are unchanged. The other open media rows stay with the media programme.
 10. **Bench host.** Answer: **"Same rule as PNG rows (Recommended)"** — data rows run in the same x86-64-v3 binary
     under the same host check; a dispatch on the host without AVX2 fails with the existing harness error and is
     dispatched again; the owner's ruling on media row 17 covers both programmes.
-11. **Approach.** Offered A (the reference as a native tool of the harness), B (declare only, nothing runs until
-    epic 10; the do-less option) and C (a separate data harness or BenchmarkDotNet). Answer: **"A: reference tool
-    as native (Recommended)"**. B fails decision 5's "recorded now"; C duplicates the statistics, report and ledger
-    code against decision 2, and BenchmarkDotNet cannot time a NativeAOT process against a JIT one.
+11. **Approach.** Offered A (the reference as a native tool of the harness), B (declare only; the do-less option)
+    and C (a separate data harness or BenchmarkDotNet). Answer: **"A: reference tool as native (Recommended)"**.
 
 Recorded from standing owner rules, not asked:
 
@@ -66,285 +61,349 @@ is cut there and no other worktree is created.)
 
 Every row R8 names, plus the driver, tracked-list and projection rows of decisions 6 to 8, exists for each of the
 four providers on the portable harness; a bench dispatch runs their EF Core reference side against the CI database
-servers on the pool and records a baseline in the ledger. When a driver epic lands, it adds the Darkraise side of
-its rows and the harness reports their ratio against the bars of programme §3 with no further harness work.
+servers on the pool, proves each result against the generated dataset, and records a baseline in the ledger. When a
+driver epic lands, it adds the Darkraise side of its rows and the harness reports their ratio against the bars of
+programme §3 with no further harness work.
 
 ## 2. Scope
 
-In:
+In: the 40 rows (§3.1); the dataset and the benchmark's own two tables (§3.2); the reference tool
+`tools/benchmarks/efcore` (§3.3); the data-row protocol, row checksum, cold-start timing and allocation column
+(§3.4, §3.5); `run.py` (§3.7, §3.8); `BenchCommand`'s registry (§3.9); the bench job (§3.10); the dev-host probe
+and one end-of-epic bench dispatch with its ledger line (§3.11).
 
-- 40 data rows in `tests/Darkraise.Benchmarks/rows.json` (§3.1), all with a `pending` Darkraise side.
-- A deterministic dataset and its schema (§3.2).
-- The reference tool `tools/benchmarks/efcore` (`efcore-bench`), a JIT console on EF Core 10 and the vendors'
-  drivers (§3.3).
-- The data-row protocol, the row checksum, cold-start timing and the allocation column (§3.4 to §3.6).
-- `run.py`: pending rows, data rows, seeding, server pinning, row selection by prefix, report, summary and ledger
-  fields (§3.7, §3.8).
-- `BenchCommand`'s row registry (§3.9).
-- The bench job: servers for the selected rows, a `bench_rows` input, LFS only for selected corpora (§3.10).
-- One end-of-epic bench dispatch of every data row and its ledger line.
-
-Out:
-
-- Any Darkraise data code: `src/Darkraise/Data` keeps no types. The Darkraise side of every data row is added by a
-  driver or ORM epic (§3.12).
-- The R25 SQL-cache row (epic 13's) and any further row.
-- Gating: every row stays `gated: false` (R42, D8).
-- Media rows 4, 17 and the other open rows of `docs/dforge/registers/2026-11-27-portable-benchmark-harness.md`,
-  except row 6 (decision 9).
-- More than one server version per provider: rows run on the versions of `tools/data/compose.yml` (PostgreSQL 18,
-  MySQL 8.4, SQL Server 2022).
-- Windows: the bench job is linux-x64 only, as today.
+Out: any Darkraise data code (`src/Darkraise/Data` keeps no types; §3.12 lists who adds each Darkraise side); the
+R25 SQL-cache row (epic 13's); gating (R42, D8); media rows other than 6; more than one server version per provider
+(PostgreSQL 18, MySQL 8.4, SQL Server 2022 from `tools/data/compose.yml`); Windows.
 
 ## 3. Design
 
 ### 3.1 The rows
 
-Row ids are `data.<provider>.<layer>.<operation>`, `<provider>` one of `postgres`, `mysql`, `sqlserver`,
-`sqlite`. Each provider has the same ten rows:
+Row ids are `data.<provider>.<layer>.<op>` and the row's `operation` is `<layer>.<op>`; `<provider>` is one of
+`postgres`, `mysql`, `sqlserver`, `sqlite`. Each provider has the same ten rows. `key`, `start`, `country` and
+`page` come from fixed sequences in `BenchDataset` (§3.2), captured locals on both sides; no compiled queries.
 
-| Operation | Layer | One pass | Options | Bar |
+| Operation | One pass (unit of work in brackets) | Options | Bar |
+|---|---|---|---|
+| `orm.coldstart` | one launch: build the model, open a connection, `AsNoTracking().FirstOrDefaultAsync(c => c.Id == key)`; timed to the first row (§3.5) | `{}` | 0.5 |
+| `orm.bykey` | 1,000 × [`AsNoTracking().FirstOrDefaultAsync(c => c.Id == key)`] | `{"lookups":1000}` | 1.2 |
+| `orm.list` | 20 × [`AsNoTracking().Where(c => c.Id >= start).OrderBy(c => c.Id).Take(1000).ToListAsync()`] | `{"rows":1000,"queries":20}` | 1.2 |
+| `orm.list-tracked` | as `orm.list` without `AsNoTracking` | `{"rows":1000,"queries":20}` | 1.2 |
+| `orm.page` | 100 × [`AsNoTracking().Where(c => c.Country == country && c.IsActive).OrderByDescending(c => c.Created).ThenBy(c => c.Id).Skip(page * 50).Take(50).ToListAsync()`] | `{"pageSize":50,"pages":100}` | 1.2 |
+| `orm.projection` | as `orm.list`, ending `.Select(c => new CustomerSummary(c.Id, c.Name, c.Balance)).ToListAsync()` | `{"rows":1000,"queries":20}` | 1.2 |
+| `orm.insert` | 10 × [`AddRange` of 100 new entities, `SaveChangesAsync`], into an emptied `bench_insert` | `{"batch":100,"batches":10}` | 1.2 |
+| `driver.bykey` | 1,000 × [`SELECT <11 columns> FROM bench_customer WHERE id = @id`, typed getters] | `{"lookups":1000}` | 1.2 |
+| `driver.list` | 20 × [`SELECT <11 columns> FROM bench_customer WHERE id >= @start ORDER BY id` limited to 1,000 in the dialect's form, typed getters] | `{"rows":1000,"queries":20}` | 1.2 |
+| `driver.insert` | 10 × [one `INSERT` of 100 parameterized rows (1,100 parameters, under SQL Server's 2,100)], into an emptied `bench_insert` | `{"batch":100,"batches":10}` | 1.2 |
+
+- **Units of work.** Options, model and data source or connection string are built once per process. A context is
+  new per unit of work and is not pooled; connections come from the provider's default pool, opened and closed per
+  unit of work. Asynchronous calls only (architecture decision 4).
+- **Driver use.** **Undecided — asked at the spec review:** whether the reference runs the vendor driver as
+  shipped (a new command per unit of work, typed getters, no `PrepareAsync`) or prepares where the driver allows.
+- **Untimed setup.** The insert rows empty `bench_insert` before each pass, outside the timing and the allocation
+  count.
+
+Every row carries `"provider"`, `"managed": "pending"` (§3.7), `"native": "efcore"`, `"corpus": null`,
+`"compare": "exact"` and `"gated": false`.
+
+### 3.2 Dataset and the benchmark's tables
+
+- **Generator.** `tests/Darkraise.Benchmarks/Data/BenchDataset.cs`: row *i* of 10,000 is a pure function of *i* and
+  a fixed seed through SplitMix64, and the file holds the fixed key, start, country and page sequences. Ten
+  countries; three quarters of rows active, so every country holds at least 15 full pages of 50 active rows, and a
+  test asserts every fixed page is full. Doubles are finite with no negative zero; strings are non-empty BMP text
+  with no leading or trailing space; `Created` is UTC at whole milliseconds; `Notes` is null on every third row.
+  The reference tool compiles this file as a linked source.
+- **The entity** `BenchCustomer`: `long Id` (key, `ValueGeneratedNever`), `string Name`, `string Email`, `string
+  Country`, `bool IsActive`, `int Visits`, `decimal Balance`, `double Score`, `DateTime Created`, `Guid ExternalId`,
+  `string? Notes`, all R15 types; `CustomerSummary(long Id, string Name, decimal Balance)` is the projection record.
+- **Tables.** `bench_customer` (10,000 rows) and `bench_insert` (same columns, emptied per insert pass), with an
+  index on `(country, created)` on `bench_customer`. Store types are pinned per provider, set in the reference model
+  with `HasColumnName`/`HasColumnType`, so no package default decides them:
+
+| Column | PostgreSQL | MySQL | SQL Server | SQLite |
 |---|---|---|---|---|
-| `coldstart` | orm | one process launch: build the model, open a connection, read one entity by key; timed from process start to the first row (§3.5) | `{}` | 0.5 |
-| `bykey` | orm | 1,000 single-entity reads by key, no tracking, a new context per read | `{"lookups":1000}` | 1.2 |
-| `list` | orm | 20 queries of 1,000 entities ordered by key, no tracking | `{"rows":1000,"queries":20}` | 1.2 |
-| `list-tracked` | orm | as `list`, tracked, a new context per query | `{"rows":1000,"queries":20}` | 1.2 |
-| `page` | orm | 100 pages of 50: `country = @c AND is_active`, ordered by `created` descending then key, `Skip`/`Take` | `{"pageSize":50,"pages":100}` | 1.2 |
-| `projection` | orm | as `list`, projected to `CustomerSummary(long Id, string Name, decimal Balance)` through its constructor | `{"rows":1000,"queries":20}` | 1.2 |
-| `insert` | orm | 10 batches of 100 new entities, one `SaveChangesAsync` per batch, into an emptied table | `{"batch":100,"batches":10}` | 1.2 |
-| `bykey` | driver | 1,000 parameterized single-row reads by key | `{"lookups":1000}` | 1.2 |
-| `list` | driver | 20 reads of 1,000 rows ordered by key | `{"rows":1000,"queries":20}` | 1.2 |
-| `insert` | driver | 10 multi-row `INSERT` statements of 100 parameterized rows (1,100 parameters, under SQL Server's 2,100) | `{"batch":100,"batches":10}` | 1.2 |
+| `id` | `bigint` | `bigint` | `bigint` | `INTEGER` |
+| `name` | `varchar(64)` | `varchar(64)` | `nvarchar(64)` | `TEXT` |
+| `email` | `varchar(128)` | `varchar(128)` | `nvarchar(128)` | `TEXT` |
+| `country` | `char(2)` | `char(2)` | `nchar(2)` | `TEXT` |
+| `is_active` | `boolean` | `tinyint(1)` | `bit` | `INTEGER` |
+| `visits` | `integer` | `int` | `int` | `INTEGER` |
+| `balance` | `numeric(18,2)` | `decimal(18,2)` | `decimal(18,2)` | `TEXT` |
+| `score` | `double precision` | `double` | `float` | `REAL` |
+| `created` | `timestamp with time zone` | `datetime(6)` | `datetime2` | `TEXT` |
+| `external_id` | `uuid` | `char(36)` | `uniqueidentifier` | `TEXT` |
+| `notes` | `varchar(256)` | `varchar(256)` | `nvarchar(256)` | `TEXT` |
 
-Shared rules for both sides:
-
-- **Asynchronous calls only** on both sides (architecture decision 4).
-- **Model and connections.** Options, model and data source or connection string are built once per process. A
-  unit of work is one read by key, one query or one batch. A context is new per unit of work and is not pooled. Connections come from the provider's default pool, opened and
-  closed per unit of work.
-- **Fixed inputs.** Keys, countries and page offsets come from fixed sequences in the dataset generator (§3.2), the
-  same on both sides.
-- **Untimed setup.** `insert` empties its table before each pass, untimed: `BenchProtocol.Time` gains a per-pass
-  setup action.
-
-Every row carries `"managed": "pending"` (§3.7), `"native": "efcore"`, `"corpus": null`, `"compare": "exact"` and
-`"gated": false`.
-
-### 3.2 Dataset and schema
-
-- **Tables.** `bench_customer` has 10,000 rows and `bench_insert` has the same columns and starts empty. The entity
-  `BenchCustomer` has eleven properties, all R15 types: `long Id` (key, not store-generated), `string Name`
-  (≤ 64), `string Email` (≤ 128), `string Country` (2), `bool IsActive`, `int Visits`, `decimal Balance` (18,2),
-  `double Score`, `DateTime Created` (UTC, whole milliseconds, so that every provider stores it exactly), `Guid
-  ExternalId` and `string? Notes` (null on every third row).
-- **Generator.** Row *i* is a pure function of *i* and the fixed seed, through SplitMix64.
-  `tests/Darkraise.Benchmarks/Data/BenchDataset.cs` holds the generator and the fixed key, country and offset
-  sequences; the reference tool compiles the same file as a linked source, so both sides agree by construction.
-- **Schema.** The schema is EF Core's own: the reference tool's `seed` command runs `EnsureDeletedAsync` and
-  `EnsureCreatedAsync` on the reference model with the provider's default mappings, then inserts the rows in
-  chunks of 1,000. The Darkraise side later reads those tables as they are.
-- **When seeding runs.** Once per provider per dispatch, untimed, before that provider's first row. A failed seed
-  fails every row of that provider and no other.
-- **SQLite** uses a database file in the job's temporary directory and no server.
+  The MySQL `Guid` and the SQLite `decimal`, `DateTime` and `Guid` forms are this spec's choice where the server has
+  no native type; epics 21 and 26 may change them with a new baseline.
+- **Seed.** `efcore-bench seed <connection.json>` never creates or drops a database: it drops the two tables if they
+  exist, creates them from a model holding only these two tables (EF Core's `IRelationalDatabaseCreator.
+  CreateTablesAsync`, or the model's generated script), inserts the rows in chunks of 1,000, and prints the
+  server's reported version (`sqlite_version()` for SQLite). For SQLite it first deletes the file. It runs once per
+  provider per dispatch, untimed, before that provider's first row; a failed seed fails every row of that provider
+  and no other.
+- **SQLite storage.** The file lives under `/dev/shm`, as the PostgreSQL and MySQL data directories are tmpfs
+  (`tools/data/compose.yml`); journal mode and `synchronous` are the engine defaults on both sides. SQL Server's data
+  is on the container layer, so the probe reports its insert rows' spread on its own.
 
 ### 3.3 The reference tool
 
-- **Project.** `tools/benchmarks/efcore/EfCoreBench.csproj` (`efcore-bench`, `net10.0`, JIT, Release). It is not in
-  `Darkraise Framework.slnx`, not packed, and references no Darkraise project. It compiles `BenchDataset.cs` and
-  `RowChecksum.cs` from `tests/Darkraise.Benchmarks/Data` as linked sources.
-- **Packages,** pinned exactly as found on nuget.org on 2026-11-29:
-
-  | Provider | Packages |
-  |---|---|
-  | all | `Microsoft.EntityFrameworkCore` 10.0.15 |
-  | PostgreSQL | `Npgsql.EntityFrameworkCore.PostgreSQL` 10.0.4 |
-  | MySQL | `MySql.EntityFrameworkCore` 10.0.12, Oracle's provider on Oracle's `MySql.Data`; Pomelo has no EF Core 10 release, its newest being 9.0.0 |
-  | SQL Server | `Microsoft.EntityFrameworkCore.SqlServer` 10.0.15 |
-  | SQLite | `Microsoft.EntityFrameworkCore.Sqlite` 10.0.15 |
-
-  The driver rows use the ADO.NET driver each provider package brings: Npgsql, MySql.Data, Microsoft.Data.SqlClient
-  and Microsoft.Data.Sqlite. No other driver is pinned.
-- **Commands.** `efcore-bench seed <connection.json>` and `efcore-bench run <row> --warmup <w> --passes <p> --options
-  <json> <connection.json>` (§3.4).
-- **Build.** The tool builds on the runner only, through `natives.efcore` in `rows.json`: `source` is the project,
-  and `build` is a `dotnet publish` to a directory with `{out}` linked to the tool's binary. Like libpng for
-  `png_bench`, the packages are a CI-time reference: no shipped project references them, and no notice is added to
-  `THIRD-PARTY-NOTICES.md`.
+- **Project.** `tools/benchmarks/efcore/EfCoreBench.csproj` (`efcore-bench`, `net10.0`). It is not in `Darkraise
+  Framework.slnx`, not packed, references no Darkraise project, and links `BenchDataset.cs`, `RowChecksum.cs` and
+  `BenchProtocol.cs` from `tests/Darkraise.Benchmarks`. The project file fixes its build: framework-dependent
+  `dotnet publish -c Release -r linux-x64`, no ReadyToRun, no trimming, tiered compilation and dynamic PGO at their
+  defaults, workstation GC, globalization on. ReadyToRun would lower the cold-start reference; the programme's bar
+  says "JIT", and the owner can revisit it at R42.
+- **Packages,** pinned exactly as found on nuget.org on 2026-11-29: `Microsoft.EntityFrameworkCore` 10.0.15;
+  `Npgsql.EntityFrameworkCore.PostgreSQL` 10.0.4; `MySql.EntityFrameworkCore` 10.0.12 (Oracle's provider on
+  Oracle's `MySql.Data`; Pomelo's newest is 9.0.0, with no EF Core 10 release); `Microsoft.EntityFrameworkCore.
+  SqlServer` 10.0.15; `Microsoft.EntityFrameworkCore.Sqlite` 10.0.15. The driver rows use the ADO.NET driver each
+  provider brings (Npgsql, MySql.Data, Microsoft.Data.SqlClient, Microsoft.Data.Sqlite). `MySql.Data` is GPL with
+  Oracle's exception and is not a porting source (programme constraint 4 names MySqlConnector); nothing built from
+  this tool is distributed, so no notice is added to `THIRD-PARTY-NOTICES.md`. Epic 20 may add MySqlConnector as an
+  unbarred row.
+- **Commands.** `efcore-bench <operation> --warmup <w> --passes <p> --options <json> <connection.json>`, the argv
+  `run.py` already builds for a native (`tools/benchmarks/run.py`, `side_command`), the provider taken from the
+  connection file; and `efcore-bench seed <connection.json>`.
+- **Warm-up.** The tool warms until both the `--warmup` passes and a wall-time floor have run. The floor is the
+  tool's own constant, set from the probe (§3.11), printed in its result and recorded in the report; it applies to
+  the reference only, since the NativeAOT side does not tier. No environment variable changes tiering.
+- **Build.** On the runner only, through `natives.efcore` in `rows.json`: `source` is the project, `build` a `dotnet
+  publish --disable-build-servers` into a directory with `{out}` linked to the binary, `tools` empty (the .NET set-up
+  step provides `dotnet`). No push run compiles it: an epic that changes a linked file dispatches its rows.
 
 ### 3.4 Data-row protocol
 
-A data row's input is one file, `connection.json`, which `run.py` writes per provider from the servers file of
-`tools/data/servers.py up`: `{"provider","host","port","user","password","database"}`, or
-`{"provider":"sqlite","path"}`. Both sides take it in the `<file>...` slot of the existing command line, and the
-row's `options` are passed to both sides unchanged.
-
-Both sides print the existing keys (`row`, `side`, `passesMs`, `checksum`, `bytesOut: null`, `runtime`, `aot`,
-`simd`) plus:
-
-- `allocBytesPerOp`: the change in `GC.GetTotalAllocatedBytes(precise: true)` over the timed passes, divided by the
-  operations they ran. It is null for `coldstart`.
-- On the reference side only, `versions`: each package's name and informational version, as read from the loaded
-  assemblies.
-
-The reference side's `aot` is false. `run.py` requires `aot: true` only of the managed side, as today.
+- **Connection file.** `run.py` writes one `connection.json` per provider, mode 0600 in its temporary directory,
+  from the servers file: `{"id","provider","host","port","user","password","database","tls"}`, or
+  `{"provider":"sqlite","path"}`. `tls` is `off` for all three servers (Npgsql `SSL Mode=Disable`; MySql.Data
+  `SslMode=Disabled` with `AllowPublicKeyRetrieval=true`; SqlClient `Encrypt=false`, which still encrypts the
+  login), so the rows measure the data path; a side that cannot honour the value exits 2. Both sides take the file
+  in the existing `<file>...` slot and the row's `options` unchanged.
+- **Output.** The existing keys (`row`, `side`, `passesMs`, `checksum`, `bytesOut: null`, `runtime`, `aot`, `simd`)
+  plus `allocBytesPerOp`, and on the reference side `versions` (each package's name and informational version, the
+  build settings of §3.3 and the warm-up floor). The reference's `aot` is false; `run.py` requires `aot: true` only
+  of the managed side, as today.
+- **Shared timing.** `BenchProtocol` gains `TimeAsync(warmup, passes, Func<Task>? setup, Func<Task> pass)`,
+  returning the pass times and the bytes allocated inside the timed passes; both sides call it and await throughout.
+- **Allocation column.** `allocBytesPerOp` is the sum over timed passes of the `GC.GetTotalAllocatedBytes(precise:
+  true)` difference around each pass (setup outside), divided by the units of work of §3.1. It is null for
+  `orm.coldstart`. The harness's own hashing allocates nothing, so R14 can read the column.
 
 ### 3.5 Same-work check and cold start
 
-- **Row checksum.** `RowChecksum` is FNV-1a 64, the same function as `Checksum.Of`. It runs over every row a pass
-  read, in result order, and over each column in declared order:
-  - null is byte `0x00`; a present value is `0x01` followed by its encoding;
-  - `long`, `int` and `bool` are an 8-byte big-endian `long`;
-  - `double` is its IEEE 754 bits, big-endian;
-  - `decimal` is its invariant `G` string;
-  - `string` is a 4-byte big-endian length and then its UTF-8 bytes;
-  - `DateTime` is its UTC ticks;
-  - `Guid` is its 16 bytes in RFC 9562 order.
-
-  The output is 16 lowercase hex digits. A read row checksums the last timed pass. An insert row reads its table
-  back ordered by key after the last pass and checksums that. The checksum must be equal across every result of a
-  row, both sides and every round. A difference fails the row (`compare: exact`).
-- **Cold start.** For `coldstart`, a pass is one process launch. `run.py` times it from `Popen` to the moment it
-  reads the line `first-row` on the child's stdout. After that line the child prints its JSON result, with an
-  empty `passesMs` and the checksum of the one row, and exits. That tail is not timed. `run.py` fills the row's
-  `passesMs` with its own launch times. `--warmup` launches are
-  untimed and `--passes` launches are timed, all under the same `taskset` pinning.
+- **Row checksum.** `RowChecksum` is FNV-1a 64 (the function of `Checksum.Of`) over every row a timed pass read, in
+  result order, each column in declared order, hashed inline without allocating. Null is `0x00`; a present value is
+  `0x01` and then: `long`, `int`, `bool` as an 8-byte big-endian `long`; `double` as its IEEE 754 bits big-endian;
+  `decimal` with trailing zeros removed, then a sign byte, a scale byte and the 96-bit integer big-endian
+  (`decimal.GetBits`); `string` as a 4-byte big-endian length and its UTF-8; `DateTime` as `Ticks`, 8 bytes
+  big-endian, `Kind` ignored and never converted; `Guid` through `TryWriteBytes(bigEndian: true)`. Output: 16
+  lowercase hex digits; the reported checksum is the last timed pass's.
+- **Against the dataset.** Each side computes the expected checksum of the row from `BenchDataset` in process,
+  untimed, and exits non-zero when a pass differs ("checksum differs from the dataset: expected …, got …"). An
+  insert row reads `bench_insert` back ordered by key after each pass, untimed, and expects the generated batch
+  rows. `run.py` still requires every result of a row, both sides and every round, to carry one checksum.
+- **Cold start.** `run.py` launches the child itself, `--warmup 0 --passes 1`, under the same `taskset` pinning, and
+  times from before `Popen` to reading the line `first-row`, which the child flushes at once. After it the child
+  prints its JSON result with an empty `passesMs` and exits; that tail is untimed, and `run.py` fills `passesMs`
+  with its launch times. `run.py` runs `--warmup` untimed and `--passes` timed launches, reads with a `--timeout`
+  deadline per launch and kills the process group when it passes. A first line other than `first-row`, a non-zero
+  exit after it, or no JSON object fails the row with its stderr kept. The `passesMs` length check gains a
+  cold-start branch that requires an empty list. The README says the page cache is warm.
 
 ### 3.6 Statistics
 
-The existing protocol is unchanged: rounds alternate which side runs first, a whole pass is timed, and the report
-gives medians, ratio and spread. A row with a pending side has no ratio. `allocBytesPerOp` is the median across a
-side's rounds.
+Unchanged: rounds alternate which side runs first, medians, ratio and spread as today. A pending row has no ratio;
+`allocBytesPerOp` is the median across a side's rounds.
 
 ### 3.7 Pending rows
 
-`managed` is a new optional row key, either `"pending"` or absent. For a pending row, `run.py`:
-
-- **List check.** Leaves it out of the table-against-`list` comparison. A pending row that `darkraise-bench list`
-  prints is a harness error ("row <id> is pending but darkraise-bench lists it"), so a driver epic cannot add a
-  Darkraise side without also removing the mark.
-- **Run.** Runs only the native side, for the same rounds.
-- **Report.** Reports `managedMs`, `ratio` and `spread` as null and `pending: true`.
-- **Summary and ledger.** The summary shows the row as `pending` beside its reference median. The ledger accepts a
-  report whose only nulls are pending rows'.
+`managed` is a new optional row key, `"pending"` or absent. For a pending row `run.py` leaves it out of the
+table-against-`list` comparison, and a pending row that `darkraise-bench list` prints is a harness error ("row <id>
+is pending but darkraise-bench lists it"), so a driver epic cannot add a Darkraise side without removing the mark.
+It runs only the native side, for the same rounds, and reports `managedMs`, `ratio` and `spread` null and
+`pending: true`. The summary shows `pending` beside the reference median. `ledger` gains a real check: it accepts
+nulls in those three fields only on pending rows.
 
 ### 3.8 `run.py`
 
-The change is additive, and a run that selects only the PNG rows writes the same report, summary and ledger fields
-as today. What it adds:
+Additive: a run selecting only PNG rows writes today's report, summary and ledger fields exactly.
 
-- **Table.**
-  - The schema version stays 1.
-  - A row may have `corpus: null` only when it names a `provider`.
-  - A natives entry may name a project, which `run.py` builds like a C source, through its recipe.
-- **Row selection.** `--rows` takes ids and prefixes ending in `*` (`data.postgres.*`). An unmatched id or prefix
-  is bad arguments, with exit 2.
-- **Servers.**
-  - `--servers <file>` names the servers file; a selected server row with no servers file is a harness error.
-  - `--compose-project <name>` names the Compose project of `tools/data/servers.py`. Before the first data row,
-    `run.py` pins every container of that project to the job's CPUs other than `host.pinnedCpu`
-    (`docker update --cpuset-cpus`), and records each server's id, version and CPU set under `host.servers`.
-  - `--tools` adds `docker` to the tool line only when the table has a server row.
-- **Seeding.** It runs §3.2's seed per provider of the selected rows.
-- **Cold start.** It times `coldstart` rows as in §3.5.
-- **Report.** Per row, `allocBytesPerOp {managed, native}` and `pending`. Per native, `versions`. For the host,
-  `servers`. All of these appear only when a data row is selected.
+- **Table.** Schema version 1. A row may have `corpus: null` only when it names a `provider`. A top-level `servers`
+  map names each provider's Compose service id (`postgres` → `postgres-18`, `mysql` → `mysql-8.4`, `sqlserver` →
+  `sqlserver-2022`), so a second version of a provider is a new map entry. A natives entry may name a project, built
+  through its recipe like a C source. `--tools` adds nothing for data rows.
+- **Modes.** `--preflight` runs the x86-64-v3 host check alone. `--plan --rows <selection>` prints the corpus asset
+  ids and the service ids the selection needs.
+- **Selection.** `--rows` takes ids and prefixes ending in `*` (`data.postgres.*`); an id or prefix matching no row is
+  bad arguments, exit 2.
+- **Servers.** `--servers <file>` names the servers file; a selected server row without one is a harness error.
+  The connection file of §3.4 is built from the servers-file entry whose id the `servers` map names.
+- **Pinning, only if the probe asks for it** (§3.11): `--compose-project <name>`; before the first data row `run.py`
+  runs `docker update --cpuset-cpus` on every container labelled `com.docker.compose.project=<name>` with the job's
+  CPUs other than `host.pinnedCpu`, reads `HostConfig.CpusetCpus` back with `docker inspect` and records what it
+  read; a non-zero exit, a different value, or an affinity mask of fewer than two CPUs is a harness error with
+  docker's stderr, and no row runs. Nothing is restored. Without pinning, `host.servers` records no CPU set.
+- **Network path, only if the probe asks for it** (§3.11): the container's bridge address and port in place of the
+  published `127.0.0.1` port, recorded in `host.servers`; otherwise the README says the path includes Docker's
+  userland proxy.
+- **Seeding and cold start** as §3.2 and §3.5.
+- **Report, written again after each row** so a job that times out still uploads what ran. Per row
+  `allocBytesPerOp {managed, native}` and `pending`; `toolchain.natives.efcore` is `{runtime, versions}`;
+  `host.servers` lists id, reported version, address and CPU set. The ledger line adds `pending` and
+  `allocBytesPerOp` per row and `servers`. All of these appear only when a data row is selected.
 
 ### 3.9 `BenchCommand`
 
-`BenchCommand` gets one registry, a table from row id to a runner that takes the parsed inputs, options, warmup and
-passes. `list` prints its keys and `run` dispatches through it, so an id that is not in the registry is "unknown
-row" (exit 2) and never runs `PngEncodeRow`. This is media row 6. The PNG rows keep their "takes no options" check
-and their outputs. No data row is registered: each driver epic registers its own (§3.12).
+One registry, from row id to a runner taking the parsed inputs, options, warmup and passes. `list` prints its keys
+and `run` dispatches through it, so a registered third row runs its own runner, never `PngEncodeRow`, and an id the
+registry lacks is "unknown row" (exit 2). This is media row 6. The PNG rows keep their "takes no options" check and
+outputs. No data row is registered: each driver epic registers its own (§3.12).
 
 ### 3.10 The bench job
 
-`ci.yml` gains the dispatch input `bench_rows` (a string; empty means every row), passed to `run.py --rows`. The
-job then does three things:
-
-- **LFS.** It fetches the corpus of each selected row that has one (through `tools/lfs-include.py --asset`), and
-  nothing when no selected row has a corpus.
-- **Servers.** When a selected row needs a server, it runs `python3 tools/data/servers.py up --project
-  darkraise-bench --out "$RUNNER_TEMP/servers.json"` with only those providers' services, before the Benchmark
-  step. It passes `--servers` and `--compose-project` to `run.py`. In an `if: always()` step it runs `servers.py
-  down --project darkraise-bench`.
-- **Timeout.** It keeps its 45-minute timeout unless the dev-host measurement of §3.11's first task shows that a
-  full run does not fit; the plan then sets the new value from that measurement.
-
-The job still refuses combined inputs and runs alone.
+- **Input.** `bench_rows` (string; empty means every row) reaches the shell only through `env:`, as `references`
+  and `fuzz` do; a step refuses a value outside `^[a-z0-9.*,-]*$`; `inputs.bench_rows` joins the concurrency group.
+- **Order.** Checkout; host check with `run.py --preflight` (so a host without AVX2 stops before anything expensive);
+  `run.py --plan`; LFS for the planned corpora only, nothing when there are none; .NET set-up and the NativeAOT
+  publish; then, when the plan names services, `tools/data/servers.py up <services> --out "$RUNNER_TEMP/servers.json"`
+  with ghr's per-runner Compose project (no `--project`; when pinning is kept the job passes `--compose-project
+  "$COMPOSE_PROJECT_NAME"` and fails if it is unset); the Benchmark step with `--servers` and `--rows`; and
+  `servers.py down --out "$RUNNER_TEMP/servers.json"` in an `if: always()` step.
+- **Timeout.** 45 minutes stays unless the probe's projection (§3.11) says otherwise; A16 asks the owner what to do
+  then.
+- The job still refuses combined inputs and runs alone.
 
 ### 3.11 Delivery and testing
 
 One plan on `feat/data-benchmark-rows` in `../darkraise-framework-ef`.
 
-**First task: the dev-host stability probe.** Before anything is wired into `run.py`, the first task builds the
-reference tool, brings up the three servers with `tools/data/servers.py`, and runs every row's reference side under
-the protocol on the dev host, under the memory cap. It records:
+**First task: the dev-host probe,** before `run.py` changes. It builds `efcore-bench`, starts the servers in a
+Compose project and servers file of its own (`servers.py up --project darkraise-bench --out <scratch>/servers.json`,
+then `down`), never the worktree's default project that the data tests use, and runs every row's reference side
+under the protocol, under the memory cap. It records: each row's round spread and the first-against-last timed pass
+medians (A12); the warm-up floor that settles them; `bykey` and `insert` with the containers unpinned and pinned;
+`data.postgres.driver.bykey` through the published port and through the bridge address; SQL Server's insert spread
+on its own; seconds per row, and the projected wall time of a full run with both sides present (twice the
+measuring time plus set-up and floor). Pinning, its flags, A11 and its tests are built only if pinned is tighter or
+unpinned misses A12; the bridge address only if it is reachable and tighter. If A12 is missed, warm-up floor and
+pass sizes may change, and nothing else in §3.1.
 
-- the round spread;
-- whether any timed pass trends down across a round (JIT tiering not settled after one warmup pass);
-- a full run's wall time.
+**Tests,** extending the existing files: `tools/tests/test_bench_run.py` (pending rows, data-row table checks,
+`servers` map, `--plan`, `--preflight`, prefix selection, connection files, seed failure, cold start through a fake
+child, pinning through a fake `docker` if built, report rewritten per row, new report and ledger fields, PNG-only
+report unchanged); `tools/tests/test_workflows.py` (input, validation, concurrency, step order, conditional servers
+and LFS, `down` in `if: always()`); `tests/Darkraise.Tests/Benchmarks/BenchCommandTests.cs` (the registry);
+`tests/Darkraise.Tests/Benchmarks/BenchRowsTests.cs` (the 40 rows' shape, goldens of `RowChecksum`, `BenchDataset`
+and each operation's expected checksum, full pages).
 
-If the spread or the trend misses A12, the warmup or the pass sizes of §3.1 change before the rest is built. A
-change in pass size is the only change to §3.1 that the plan may make.
-
-Tests, which extend the existing files:
-
-- `tools/tests/test_bench_run.py`: pending rows, data-row table checks, selection by prefix, connection files,
-  seed failure, cold-start timing through a fake child, container pinning through a fake `docker`, the new report,
-  summary and ledger fields, and that a PNG-only report is unchanged.
-- `tools/tests/test_workflows.py`: the `bench_rows` input, the conditional servers steps, `down` in `if: always()`,
-  and the LFS step skipped for corpus-less selections.
-- `tests/Darkraise.Tests/Benchmarks/BenchCommandTests.cs`: the registry (media row 6).
-- `tests/Darkraise.Tests/Benchmarks/BenchRowsTests.cs`: the 40 data rows' shape, and golden values of `RowChecksum`
-  and `BenchDataset` (the checksum of the 10,000 generated rows).
-
-`efcore-bench` has no test project of its own. Its shared sources are tested in the core suite, and the end-of-epic
-dispatch runs it.
-
-**End of the epic.** The branch is pushed. After its push run is green, `gh workflow run ci.yml --ref
-feat/data-benchmark-rows -f bench=true -f bench_rows='data.*'` runs every data row. Its report is downloaded, and
-its ledger line is committed to `tests/Darkraise.Benchmarks/results.jsonl`.
+**End of the epic.** The branch is pushed; after its push run is green, `gh workflow run ci.yml --ref
+feat/data-benchmark-rows -f bench=true -f bench_rows='data.*'`; the report is downloaded and its ledger line is
+committed to `tests/Darkraise.Benchmarks/results.jsonl`. **Undecided — asked at the spec review:** what happens if
+that dispatch misses A12 on the pool.
 
 ### 3.12 Handed to later epics
 
 | Epic | Adds the Darkraise side of |
 |---|---|
 | 10 (PostgreSQL driver) | `data.postgres.driver.*` |
-| 13 (basic LINQ), recorded at 15 (R28) | `data.postgres.orm.*` (`insert` needs epic 12) |
+| 13 (basic LINQ), recorded at 15 (R28) | `data.postgres.orm.*` (`orm.insert` needs epic 12) |
 | 20, 21 (MySQL) | `data.mysql.driver.*`, then `data.mysql.orm.*` |
 | 22, 23 (SQL Server) | `data.sqlserver.driver.*`, then `data.sqlserver.orm.*` |
 | 24 to 26 (SQLite) | `data.sqlite.driver.*`, then `data.sqlite.orm.*` |
 | 29 (R42) | `gated: true` on every data row, or the owner's ruling per miss |
 
-For each of its rows, an epic registers a runner in `BenchCommand` that reads the `connection.json` of §3.4, and
-removes the row's `managed` key. That is the whole harness change a driver epic makes.
+For each of its rows, an epic registers a runner in `BenchCommand` that reads §3.4's connection file and runs the
+row's query of §3.1 through `TimeAsync`, then removes the row's `managed` key.
 
 ## Acceptance
 
-A1. [test, high] `rows.json` declares exactly the 40 rows of §3.1: ten per provider for `postgres`, `mysql`, `sqlserver` and `sqlite`, each with its options, bar (0.5 for `coldstart`, 1.2 otherwise), `"managed": "pending"`, `"native": "efcore"`, `"corpus": null` and `"gated": false`.
-A2. [test, neg, high] `darkraise-bench run <id>` for an id that its registry does not hold exits 2 with "unknown row" and runs no row; `list` prints exactly the registry's ids (the two PNG rows today).
+A1. [test, high] `rows.json` declares exactly the 40 rows of §3.1, ten per provider, each with its `operation`, `provider`, options, bar (0.5 for `orm.coldstart`, 1.2 otherwise), `"managed": "pending"`, `"native": "efcore"`, `"corpus": null` and `"gated": false`, and the `servers` map names a Compose service of `tools/data/compose.yml` for each server provider.
+A2. [test, neg, high] With a registry holding a third row, `darkraise-bench run <third>` runs that row's runner and not `PngEncodeRow`; an id the registry does not hold exits 2 with "unknown row"; `list` prints exactly the registry's ids.
 A3. [test, neg, high] A run selecting only `png.decode` and `png.encode` writes a report, summary and ledger line with exactly today's fields; no `servers`, `allocBytesPerOp`, `pending` or `versions` key appears.
-A4. [test, high] For a pending row, `run.py` runs only the native side for every round and reports `managedMs`, `ratio` and `spread` null and `pending: true`; the ledger accepts the report.
+A4. [test, high] For a pending row, `run.py` runs only the native side for every round and reports `managedMs`, `ratio` and `spread` null and `pending: true`; the ledger accepts it, and refuses a report with those nulls on a row that is not pending.
 A5. [test, neg, high] A pending row that `darkraise-bench list` prints is a harness error naming the row, and no row runs.
-A6. [test, high] `RowChecksum` of a fixed set of rows covering null and every column type of §3.2 equals a golden value, and `BenchDataset`'s 10,000 rows checksum to a golden value; both values are pinned in `BenchRowsTests`.
-A7. [test, neg, high] Results of one row whose checksums differ (between rounds or between sides) fail that row with a checksum error, and the other rows still run.
-A8. [test, high] For a `coldstart` row, each timed pass is the time from launching the child to its `first-row` line; `--warmup` launches are untimed; the child's later output and exit are not in the time.
-A9. [test, high] A steady-state data row reports `allocBytesPerOp.native` as a positive number, and a `coldstart` row reports it null.
-A10. [test, high] `--rows` accepts ids and `*`-suffixed prefixes; `data.postgres.*` selects exactly the ten PostgreSQL rows; an id or prefix matching no row exits 2.
-A11. [test, high] With a server row selected, `run.py` pins every container of the named Compose project to CPUs that exclude `host.pinnedCpu` before the first data row, and the report's `host.servers` lists each server's id, version and CPU set; a server row with no `--servers` is a harness error.
-A12. [demo, medium] On the dev-host probe (§3.11) and on the end-of-epic dispatch, every steady-state data row's reference round medians lie within ±10% of their median, and no row's timed passes fall steadily within a round. Q: is ±10% the stability you want before a baseline is kept, or should it be tighter (±5%) or looser?
+A6. [test, high] Golden values in `BenchRowsTests`: `RowChecksum` of a fixed set of rows covering null and every column type of §3.2 (including `1.5` and `1.50`, which hash equal, and `DateTime` values of different `Kind`, which hash by ticks), the checksum of `BenchDataset`'s 10,000 rows, and each operation's expected checksum; every fixed page of `orm.page` holds 50 rows.
+A7. [test, neg, high] A row whose results carry different checksums (between rounds or sides) fails with a checksum error, and a side whose pass differs from the dataset's expectation exits non-zero and fails the row; the other rows still run.
+A8. [test, high] For an `orm.coldstart` row, each timed pass is the time from launching the child to reading its `first-row` line; warm-up launches are untimed; a child that prints another first line, exits non-zero after it, or outlives `--timeout` fails the row with its stderr kept and its process group killed.
+A9. [test, high] A steady-state data row reports `allocBytesPerOp.native` as a positive number, and an `orm.coldstart` row reports it null.
+A10. [test, high] `--rows` accepts ids and `*`-suffixed prefixes; `data.postgres.*` selects exactly the ten PostgreSQL rows; an id or prefix matching no row exits 2; `--plan` prints the corpora and services of the selection.
+A11. [test, high] If pinning is built (§3.11): with a server row selected, `run.py` pins every container of the named project to CPUs excluding `host.pinnedCpu`, records the CPU set it read back, and a failed or differing update, or a mask of one CPU, is a harness error before any row.
+A12. [demo, medium] On the dev-host probe and on the end-of-epic dispatch, every steady-state data row's reference round medians lie within ±10% of their median, and each row's first-timed-pass median is within 5% of its last-timed-pass median. Q: is ±10% (with 5% for warm-up drift) the stability you want before a baseline is kept, or tighter (±5%) or looser?
 A13. [test, high] A seed failure for one provider fails every row of that provider with the seed's stderr kept, and the other providers' rows still run.
-A14. [test, high] The bench job passes `bench_rows` to `run.py --rows`, starts `tools/data/servers.py up` only when a selected row needs a server and with only those services, runs `servers.py down` in an `if: always()` step, and skips the LFS pull when no selected row has a corpus.
-A15. [test, neg, high] No project in `Darkraise Framework.slnx` references `tools/benchmarks/efcore` or a package it adds, and `src/Darkraise/Darkraise.csproj` still has no `PackageReference`.
-A16. [demo, medium] The end-of-epic dispatch with `bench_rows='data.*'` finishes inside the bench job's timeout with every data row green and pending, each with a reference median, `allocBytesPerOp` and `versions`; its ledger line is committed. Q: if the probe shows a full data run takes longer than the 45-minute job timeout, should the plan raise the timeout (Recommended) or split the dispatch by provider?
-A17. [demo, high] `tests/Darkraise.Benchmarks/README.md` documents data rows: the connection file, the dataset, the row checksum's encoding, cold-start timing, pending rows, `bench_rows`, and the two steps a driver epic takes (§3.12).
+A14. [test, high] The bench job runs `run.py --preflight` before the publish and the servers, takes the LFS corpora and services from `run.py --plan`, starts `servers.py up` only when a service is planned and without `--project`, runs `servers.py down` with the same `--out` in an `if: always()` step, passes `bench_rows` through `env:` with the pattern check, and has `bench_rows` in its concurrency group.
+A15. [test, neg, high] `tools/benchmarks/efcore/EfCoreBench.csproj` is not in `Darkraise Framework.slnx` and no project references it; `tests/Darkraise.Benchmarks/Darkraise.Benchmarks.csproj` and `src/Darkraise/Darkraise.csproj` have no `PackageReference`.
+A16. [demo, medium] The end-of-epic dispatch with `bench_rows='data.*'` finishes inside the bench job's timeout with every data row green and pending, each with a reference median, `allocBytesPerOp` and `versions`, and its ledger line is committed. Q: if the probe projects that a full run with both sides present exceeds 45 minutes, should the plan raise the timeout (Recommended) or split dispatches by provider?
+A17. [demo, high] `tests/Darkraise.Benchmarks/README.md` documents data rows (connection file and TLS off, tables and store types, row checksum encoding, dataset check, cold-start timing with a warm page cache, warm-up floor, pending rows, `bench_rows`, the network path, the two steps of §3.12), and `CLAUDE.md`'s CI section names `bench_rows` and the servers in the bench job.
 A18. [test, high] Media benchmark register row 6 reads `done` with a note naming this epic, and data programme register row 9 names this spec.
+A19. [test, neg, high] `efcore-bench seed` issues no `CREATE DATABASE` or `DROP DATABASE`: it drops and creates only `bench_customer` and `bench_insert` (and for SQLite deletes only its own file), and the dev-host probe uses its own Compose project, never the worktree's default one.
+A20. [test, high] The connection file `run.py` writes is mode 0600, carries `id` and `tls: "off"` for each server provider, and a side given a `tls` it cannot honour exits 2.
 
 ## Riskiest assumption
 
 That a database row's timing on the pool is stable enough to compare against a 1.2x bar while the server runs on
-the same host, and that the JIT reference reaches steady state within one warmup pass. If either is wrong, the
-baselines this epic records measure noise or warm-up, and every later ratio inherits that. Evidence: none yet. The
-PNG rows' spreads (`tests/Darkraise.Benchmarks/results.jsonl`: 1.44 to 1.52 around 1.48) come from CPU-only work.
-**unverified — the plan's first task verifies it** on the dev host (§3.11) before `run.py` is changed, and the
-end-of-epic dispatch confirms it on the pool (A12).
+the same host, and that the JIT reference reaches steady state within its warm-up floor. If either is wrong, the
+baselines measure noise or warm-up, and every later ratio inherits that. Evidence: none yet; the PNG rows' spreads
+(`tests/Darkraise.Benchmarks/results.jsonl`: 1.44 to 1.52 around 1.48) come from CPU-only work. **unverified — the
+plan's first task verifies it** on the dev host (§3.11) before `run.py` changes, and the end-of-epic dispatch
+confirms it on the pool (A12).
+
+## Critic findings
+
+Folded into Fable's round 1 (`.dforge/spec-review-2026-11-29-data-benchmark-rows-design-1-report.md`): 1 Blocker,
+3 High, 18 Medium, 9 Nit; every finding is fixed in the text above by the ruling named.
+
+- [Blocker] Seed's `EnsureDeleted`/`EnsureCreated` cannot recreate the database on SQL Server and drops one other
+  work uses — fixed: §3.2 Seed and §3.11's own project (rulings "Seed scope", "Local runs' servers"; A19).
+- [High] Connection file has no transport-security setting — fixed: §3.4 `tls: off` (A20).
+- [High] Row checksum depends on representation and checks the reference only against itself — fixed: §3.5
+  canonical encoding and dataset check (A6, A7).
+- [High] A15 false on today's tree — fixed: A15 reworded.
+- [Medium] JIT warm-up by pass count — fixed: §3.3 warm-up floor. Pinning built before proven, failure undefined —
+  fixed: §3.8, §3.11. `docker-proxy` path — fixed: §3.8 network path, §3.11. Fixed Compose project — fixed: §3.10.
+  Job cannot learn corpora and services — fixed: `servers` map, `--plan`. Reference argv contradicts `run.py` —
+  fixed: §3.3 Commands. Rows in prose, `page` a scan — fixed: §3.1 expressions, §3.2 index and full pages. Driver
+  use unstated — undecided, asked at the spec review. Killed run loses its report; host check late — fixed: §3.8
+  report per row, §3.10 `--preflight`. Setup overload uncalled and protocol duplicated — fixed: §3.4 `TimeAsync`
+  linked. Allocation unit undefined — fixed: §3.4. SQLite on disk — fixed: §3.2 `/dev/shm`. Reference build
+  unstated — fixed: §3.3. Pool half of the risk has no outcome — undecided, asked at the spec review. Ledger fields
+  unnamed — fixed: §3.8. `bench_rows` free string, cancels itself — fixed: §3.10. A2 passes today — fixed: A2.
+  Cold-start failure cases open — fixed: §3.5.
+- [Nit] `docker` in the tool line; reference identity (`sqlite_version()`, reported server version); build servers
+  during measurement; column names and `Notes` bound; A17 README only; `down` without `--out`; register row 7's
+  acceptance; MySQL reference licence and strength; no push run compiles `efcore-bench` — each fixed in §3.2, §3.3,
+  §3.8, §3.10, A14 or A17; the last accepted as designed (§3.3 Build).
+
+## Review rulings
+
+Fable, spec review round 1 (2026-11-29), 26 rulings, applied above:
+
+- Seed scope: only the two tables, never a database (§3.2).
+- EF Core's schema is fair only with pinned store types per provider (§3.2 table).
+- Local runs use their own Compose project and servers file (§3.11).
+- The bench job takes ghr's per-runner project; `--compose-project "$COMPOSE_PROJECT_NAME"` only with pinning (§3.10).
+- `docker update` pinning by `run.py` is sound, built only if the probe shows it helps, with read-back and failure rules (§3.8).
+- Network path: probe published port against bridge address; use the bridge only if reachable and tighter (§3.8).
+- Cold start timed in `run.py` from `Popen` to `first-row`, with deadline, kill and failure rules (§3.5).
+- JIT warm-up: a wall-time floor in the reference tool, set from the probe, recorded (§3.3).
+- Reference build settings fixed in the project file; JIT without ReadyToRun (§3.3).
+- 40 rows fit 45 minutes reference-only by estimate; the probe projects the both-sides run (§3.11, A16).
+- One connection file per provider, with `id` and `tls`, mode 0600 (§3.4).
+- Value-canonical checksum encoding; hashing inline in every timed pass (§3.5).
+- Each side checks its result against the dataset's expected checksum (§3.5).
+- Allocation column per unit of work, setup excluded (§3.4).
+- Reference argv is the existing native argv with `operation` = `<layer>.<op>` (§3.3).
+- Exact LINQ and SQL per row, fixed sequences, ten countries, index on `(country, created)`, full pages (§3.1, §3.2).
+- SQLite on `/dev/shm`, engine defaults stated; SQL Server insert spread reported alone (§3.2).
+- `servers` map in `rows.json` and `run.py --plan` for corpora and services (§3.8).
+- `bench_rows` through `env:`, pattern-checked, in the concurrency group (§3.10).
+- No `docker` or `dotnet` in the tool line (§3.3, §3.8).
+- `BenchProtocol.cs` linked with `TimeAsync` (§3.4).
+- Ledger and report fields named; `ledger` checks nulls (§3.7, §3.8).
+- Report rewritten after each row; `--preflight` step first (§3.8, §3.10).
+- MySQL reference stays Oracle's; not a porting source (§3.3).
+- A15 reworded.
+- A2 reworded.
