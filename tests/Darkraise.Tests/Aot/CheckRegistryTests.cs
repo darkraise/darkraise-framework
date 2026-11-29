@@ -45,6 +45,11 @@ public sealed class CheckRegistryTests
         ("Imaging/Develop/Pipeline", "simd ColorRows.Max"),
         ("Imaging/Develop/Pipeline", "simd ColorRows.Min"),
         ("Imaging/Color", "simd Matrix3.Apply"),
+        ("Imaging/Compositing", "simd CompositeKernels.Quantize"),
+        ("Imaging/Compositing", "simd PyramidMath.Downsample2x2"),
+        ("Imaging/Compositing", "simd CompositeKernels.OverNormal8"),
+        ("Imaging/Compositing", "simd CompositeKernels.OverNormal16"),
+        ("Imaging/Compositing", "simd CompositeKernels.OverNormalUniform"),
     ];
 
     public static TheoryData<string, string> Checks()

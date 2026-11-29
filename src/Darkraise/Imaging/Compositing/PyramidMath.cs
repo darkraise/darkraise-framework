@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Compositing;
@@ -9,13 +10,21 @@ public static class PyramidMath
     // Box-average a 256² source tile into the 128² quadrant (qx,qy) of a 256² destination.
     // Deterministic — integer results are bit-identical across runs (doc 01 §Determinism), and the
     // wide 8-bit BGRA path below computes the same integer expression as the scalar loops here.
-    public static void Downsample2x2(ReadOnlySpan<byte> src, Span<byte> dst, int qx, int qy, TileFormat format)
+    public static void Downsample2x2(ReadOnlySpan<byte> src, Span<byte> dst, int qx, int qy, TileFormat format) =>
+        Downsample2x2(src, dst, qx, qy, format, SimdSupport.Detected);
+
+    internal static void Downsample2x2(ReadOnlySpan<byte> src, Span<byte> dst, int qx, int qy, TileFormat format, SimdWidth width)
     {
         const int S = TileFormat.TileSize; // 256
         int channels = format.Channels == TileChannels.Alpha ? 1 : 4;
-        if (channels == 4 && format.Depth != PixelDepth.Unorm16 && Vector256.IsHardwareAccelerated)
+        if (channels == 4 && format.Depth != PixelDepth.Unorm16 && width == SimdWidth.V256)
         {
             Downsample8Bgra(src, dst, qx, qy);
+            return;
+        }
+        if (channels == 4 && format.Depth != PixelDepth.Unorm16 && width == SimdWidth.V128)
+        {
+            Downsample8Bgra128(src, dst, qx, qy);
             return;
         }
         if (format.Depth == PixelDepth.Unorm16)
@@ -92,5 +101,39 @@ public static class PyramidMath
         var evens = Vector256.Create(left.GetLower(), right.GetLower()).AsUInt16();
         var odds = Vector256.Create(left.GetUpper(), right.GetUpper()).AsUInt16();
         return Vector256.ShiftRightLogical(evens + odds + two, 2);
+    }
+
+    // Four destination pixels per iteration from two 16-byte loads per source row.
+    private static void Downsample8Bgra128(ReadOnlySpan<byte> src, Span<byte> dst, int qx, int qy)
+    {
+        const int S = TileFormat.TileSize;
+        var two = Vector128.Create((ushort)2);
+        ref readonly byte s0 = ref MemoryMarshal.GetReference(src);
+        ref byte d0 = ref MemoryMarshal.GetReference(dst);
+        for (int dy = 0; dy < S / 2; dy++)
+        {
+            int rowA = 2 * dy * S * 4;
+            int rowB = rowA + (S * 4);
+            int outRow = ((((qy * (S / 2)) + dy) * S) + (qx * (S / 2))) * 4;
+            for (int dx = 0; dx < S / 2; dx += 4)
+            {
+                var lo = Box(in s0, rowA + (dx * 8), rowB + (dx * 8), two);
+                var hi = Box(in s0, rowA + (dx * 8) + 16, rowB + (dx * 8) + 16, two);
+                Vector128.Narrow(lo, hi).StoreUnsafe(ref d0, (nuint)(outRow + (dx * 4)));
+            }
+        }
+    }
+
+    // Two destination pixels: each widened half holds two source pixels, so the horizontal pairing
+    // is a split into the lower and upper 64 bits.
+    private static Vector128<ushort> Box(ref readonly byte src, int offsetA, int offsetB, Vector128<ushort> two)
+    {
+        var (a0, a1) = Vector128.Widen(Vector128.LoadUnsafe(in src, (nuint)offsetA));
+        var (b0, b1) = Vector128.Widen(Vector128.LoadUnsafe(in src, (nuint)offsetB));
+        var left = a0 + b0;
+        var right = a1 + b1;
+        var evens = Vector128.Create(left.GetLower(), right.GetLower());
+        var odds = Vector128.Create(left.GetUpper(), right.GetUpper());
+        return Vector128.ShiftRightLogical(evens + odds + two, 2);
     }
 }
