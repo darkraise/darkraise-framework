@@ -17,6 +17,8 @@ internal static class CodecChecks
     private const int Height = 23;
     private static readonly RectI Region = new(5, 3, 17, 11);
 
+    internal static IReadOnlyList<Type> Codecs { get; } = [typeof(PngCodec), typeof(BmpCodec), typeof(GifCodec)];
+
     private static readonly (string Name, PixelFormat Format)[] PngFormats =
     [
         ("Rgba8", PixelFormat.Rgba8),
@@ -173,10 +175,7 @@ internal static class CodecChecks
         CodecRegistry registry = CodecRegistry.CreateDefault();
         Type[] types = [.. registry.Codecs.Select(c => c.GetType())];
         context.Require(
-            types.Length == 3
-                && types.Contains(typeof(PngCodec))
-                && types.Contains(typeof(BmpCodec))
-                && types.Contains(typeof(GifCodec)),
+            types.Length == Codecs.Count && Codecs.All(types.Contains),
             "the default codecs are " + string.Join(", ", types.Select(t => t.Name))
         );
 
