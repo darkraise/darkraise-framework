@@ -36,6 +36,27 @@ internal static class ColorRows
             Vector256.ConditionalSelect(Vector256.Equals(x, x), Vector256.ConditionalSelect(Vector256.LessThan(x, y), x, y), x)
         );
 
+    // The scalar form of Max, select for select. Math.Max is not used: on a host without x86-64-v3 it returns y's NaN
+    // when both operands are NaN, which the vector forms do not.
+    internal static float MaxScalar(float x, float y)
+    {
+        if (x == y)
+            return BitConverter.SingleToInt32Bits(y) < 0 ? x : y;
+        if (float.IsNaN(x))
+            return x;
+        return y < x ? x : y;
+    }
+
+    // The scalar form of Min, select for select.
+    internal static float MinScalar(float x, float y)
+    {
+        if (x == y)
+            return BitConverter.SingleToInt32Bits(x) < 0 ? x : y;
+        if (float.IsNaN(x))
+            return x;
+        return x < y ? x : y;
+    }
+
     // Math.Clamp(float, float, float): -0 and NaN compare neither below min nor above max, so they pass through.
     internal static Vector256<float> Clamp(Vector256<float> v, Vector256<float> min, Vector256<float> max) =>
         Vector256.ConditionalSelect(

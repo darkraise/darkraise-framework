@@ -492,9 +492,9 @@ internal sealed class CompiledDevelopPlan
             // not only ahead of a HueSatMap: a profile may carry a LookTable alone, and nothing
             // between here and that table would pin the pixel for it -- BuildWhiteBalance returns
             // null for a camera source, and the exposure scale is positive.
-            wr = System.Math.Max(0f, wr);
-            wg = System.Math.Max(0f, wg);
-            wb = System.Math.Max(0f, wb);
+            wr = ColorRows.MaxScalar(0f, wr);
+            wg = ColorRows.MaxScalar(0f, wg);
+            wb = ColorRows.MaxScalar(0f, wb);
 
             if (_hueSatMap is { } hueSatMap)
                 hueSatMap.Apply(ref wr, ref wg, ref wb);
@@ -645,9 +645,9 @@ internal sealed class CompiledDevelopPlan
     )
     {
         // 4. encode the transfer: from here down the pipeline is display-referred
-        preEncodeR = System.Math.Max(0f, r);
-        preEncodeG = System.Math.Max(0f, g);
-        preEncodeB = System.Math.Max(0f, b);
+        preEncodeR = ColorRows.MaxScalar(0f, r);
+        preEncodeG = ColorRows.MaxScalar(0f, g);
+        preEncodeB = ColorRows.MaxScalar(0f, b);
         float dr = EncodeToDisplay(preEncodeR),
             dg = EncodeToDisplay(preEncodeG),
             db = EncodeToDisplay(preEncodeB);
@@ -662,9 +662,9 @@ internal sealed class CompiledDevelopPlan
             bg = Decode(dg),
             bb = Decode(db);
         _fromWorking.Apply(br, bg, bb, out float or_, out float og, out float ob);
-        r = System.Math.Clamp(Encode(System.Math.Max(0f, or_)), 0f, 1f);
-        g = System.Math.Clamp(Encode(System.Math.Max(0f, og)), 0f, 1f);
-        b = System.Math.Clamp(Encode(System.Math.Max(0f, ob)), 0f, 1f);
+        r = System.Math.Clamp(Encode(ColorRows.MaxScalar(0f, or_)), 0f, 1f);
+        g = System.Math.Clamp(Encode(ColorRows.MaxScalar(0f, og)), 0f, 1f);
+        b = System.Math.Clamp(Encode(ColorRows.MaxScalar(0f, ob)), 0f, 1f);
     }
 
     /// <summary><see cref="Back(ref float, ref float, ref float, float)"/> over a row of planar pixels, in
@@ -985,11 +985,11 @@ internal sealed class CompiledDevelopPlan
 
         // Vibrance and saturation, the FunctionalAdjustment.Vibrance semantics: vibrance protects
         // already-saturated pixels, saturation does not.
-        float mx = System.Math.Max(r, System.Math.Max(g, b));
-        float mn = System.Math.Min(r, System.Math.Min(g, b));
+        float mx = ColorRows.MaxScalar(r, ColorRows.MaxScalar(g, b));
+        float mn = ColorRows.MinScalar(r, ColorRows.MinScalar(g, b));
         float sat = mx <= 0f ? 0f : (mx - mn) / mx;
         float boost = _saturation + _vibrance * (1f - sat);
-        boost = System.Math.Max(-1f, boost);
+        boost = ColorRows.MaxScalar(-1f, boost);
 
         float pl = HslMath.Luma601(r, g, b);
         r = System.Math.Clamp(pl + (r - pl) * (1f + boost), 0f, 1f);
