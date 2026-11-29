@@ -54,9 +54,9 @@ class CiFixture:
                 "conclusion": conclusion, "jobs": jobs if jobs is not None else [job(f"job-{run_id}", conclusion)],
                 "log": log}
 
-    def scenario_with(self, runs, dispatch=()):
+    def scenario_with(self, runs, dispatch=(), late=()):
         with open(self.scenario, "w", encoding="utf-8") as handle:
-            json.dump({"repo": "owner/repo", "runs": list(runs), "dispatch": list(dispatch)}, handle)
+            json.dump({"repo": "owner/repo", "runs": list(runs), "dispatch": list(dispatch), "late": list(late)}, handle)
 
     def run(self, script, *args):
         env = {**os.environ, **GIT_ENV, "PATH": FAKE_GH + os.pathsep + os.environ["PATH"],
@@ -94,6 +94,28 @@ class CiWaitTests(unittest.TestCase):
         self.assertIn("job-11 | failure", out)
         self.assertIn("boom", out)
 
+    def test_red_run_without_failed_log_prints_the_failed_steps_job_log(self):
+        f = self.fixture()
+        corpus = job("corpus", "failure", steps=[
+            {"name": "Build", "conclusion": "success", "started_at": "2026-11-29T04:00:00Z",
+             "completed_at": "2026-11-29T04:00:59Z"},
+            {"name": "Corpus tests", "conclusion": "failure", "started_at": "2026-11-29T04:01:00Z",
+             "completed_at": "2026-11-29T04:02:05Z"},
+        ])
+        corpus["log"] = ("2026-11-29T04:00:30.1234567Z building\r\n"
+                         "2026-11-29T04:01:10.0000000Z failed row DownloadStream\r\n"
+                         "2026-11-29T04:02:05.9000000Z end of step\r\n"
+                         "2026-11-29T04:02:06.0000000Z post step\r\n")
+        f.scenario_with([f.run_record(11, "push", "failure", jobs=[corpus])])
+        code, out, err = f.run(CI_WAIT)
+        self.assertEqual(1, code, out + err)
+        self.assertIn("--- failed step: Corpus tests", out)
+        self.assertIn("failed row DownloadStream", out)
+        self.assertIn("end of step", out)
+        self.assertNotIn("building", out)
+        self.assertNotIn("post step", out)
+        self.assertNotIn("\r", out)
+
     def test_dispatch_waits_for_its_own_run(self):
         f = self.fixture()
         f.scenario_with(
@@ -122,6 +144,14 @@ class CiWaitTests(unittest.TestCase):
         code, out, err = f.run(CI_DISPATCH, "corpus=true")
         self.assertEqual(2, code, out + err)
         self.assertIn("ambiguous dispatch runs: 22 23", err)
+
+    def test_dispatch_refuses_a_run_listed_after_a_foreign_one(self):
+        f = self.fixture()
+        f.scenario_with([], [f.run_record(22, "workflow_dispatch")], [f.run_record(23, "workflow_dispatch")])
+        code, out, err = f.run(CI_DISPATCH, "corpus=true")
+        self.assertEqual(2, code, out + err)
+        self.assertIn("ambiguous dispatch runs: 22 23", err)
+        self.assertNotIn("job-22", out)
 
     def test_dispatch_refuses_unpushed_head(self):
         def detached(f):
