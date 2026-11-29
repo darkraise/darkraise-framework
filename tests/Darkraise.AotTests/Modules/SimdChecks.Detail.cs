@@ -119,7 +119,7 @@ internal static partial class SimdChecks
         var sweep = context.Random(sweepSeed);
         foreach ((string name, SpatialSettings look) in looks)
         {
-            foreach (int w in SimdHarness.Lengths(SpatialStep))
+            foreach (int w in SpatialWidths(1))
             {
                 foreach (int h in SpatialHeights)
                 {
