@@ -10,5 +10,6 @@ internal static partial class SimdChecks
         RegisterDevelopRows(checks);
         RegisterSpatial(checks);
         RegisterDetail(checks);
+        RegisterCoarse(checks);
     }
 }
