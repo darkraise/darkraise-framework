@@ -300,9 +300,23 @@ class WorkflowTests(unittest.TestCase):
         lines = read("publish.yml")
         pack = [step for body in jobs(lines).values() for step in steps(body) if step[0].strip() == "- name: Pack"]
         self.assertEqual(1, len(pack))
+        self.assertIn("REF: ${{ github.ref }}", [line.strip() for line in pack[0]])
         script = step_script(pack[0]).splitlines()
-        regex = r"^2\.(\d+)\.([1-9]\d*)(-.+)?$"
-        self.assertTrue(any("$env:VERSION -match" in line and f"'{regex}'" in line for line in script), script)
+        decision = [line for line in script if line.strip().startswith("$baseline = ")]
+        self.assertEqual(1, len(decision), script)
+        gate = re.fullmatch(
+            r"\$baseline = if \(\$env:REF -like 'refs/tags/v\*' -and \$env:VERSION -match '([^']+)'\) "
+            r"\{ \"2\.\$\(\$Matches\[1\]\)\.0\" \} else \{ \$null \}",
+            decision[0].strip(),
+        )
+        self.assertIsNotNone(gate, decision[0])
+        for version, baseline in (
+            ("2.0.1", "2.0.0"), ("2.3.12-rc.1", "2.3.0"), ("2.10.3", "2.10.0"),
+            ("2.0.0", None), ("2.1.0-preview.4", None), ("3.0.1", None), ("2.5", None),
+        ):
+            with self.subTest(version):
+                found = re.search(gate.group(1), version, re.IGNORECASE)
+                self.assertEqual(baseline, f"2.{found.group(1)}.0" if found else None)
 
         def block(opener):
             start = next(i for i, line in enumerate(script) if line.strip().startswith(opener))

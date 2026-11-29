@@ -113,6 +113,7 @@ jobs:
       - name: Pack
         shell: pwsh
         env:
+          REF: ${{ github.ref }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           $projects = @(
@@ -122,8 +123,9 @@ jobs:
             'src/Darkraise.Win32UI.Generators/Darkraise.Win32UI.Generators.csproj',
             'src/Darkraise.WpfEx/Darkraise.WpfEx.csproj'
           )
-          # A patch release is checked against its minor's 2.<n>.0 package; restore fetches that baseline, pack validates.
-          $baseline = if ($env:VERSION -match '^2\.(\d+)\.([1-9]\d*)(-.+)?$') { "2.$($Matches[1]).0" } else { $null }
+          # A patch release tag is checked against its minor's 2.<n>.0 package; a dispatch or a master push never is.
+          # Restore fetches that baseline, pack validates.
+          $baseline = if ($env:REF -like 'refs/tags/v*' -and $env:VERSION -match '^2\.(\d+)\.([1-9]\d*)(-.+)?$') { "2.$($Matches[1]).0" } else { $null }
           foreach ($project in $projects) {
             if ($baseline) {
               dotnet restore $project -p:Configuration=Release -p:EnablePackageValidation=true -p:PackageValidationBaselineVersion=$baseline
