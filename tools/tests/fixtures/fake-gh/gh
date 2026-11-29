@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""A fake gh for the CI script tests: answers from the JSON scenario named by FAKE_GH_SCENARIO, logs each argv as a
+JSON line to FAKE_GH_LOG, and applies --jq through a table of the exact filters the scripts pass (no jq binary)."""
+
+import json
+import os
+import re
+import sys
+
+
+def lines(values):
+    return "".join(f"{v}\n" for v in values)
+
+
+def job_line(job):
+    return f"{job['name']} | {job['conclusion']} | {job.get('runner_name') or '-'} | {','.join(job['labels'])}"
+
+
+FILTERS = {
+    ".nameWithOwner": lambda d: lines([d["nameWithOwner"]]),
+    ".[0].databaseId // empty": lambda d: lines([d[0]["databaseId"]] if d else []),
+    ".[].databaseId": lambda d: lines(r["databaseId"] for r in d),
+    ".status": lambda d: lines([d["status"]]),
+    ".event": lambda d: lines([d["event"]]),
+    '.jobs[] | select(.status == "in_progress") | .id': lambda d: lines(
+        j["id"] for j in d["jobs"] if j["status"] == "in_progress"),
+    '[.jobs[] | select(.status != "completed" or .conclusion == null)] | length': lambda d: lines(
+        [sum(1 for j in d["jobs"] if j["status"] != "completed" or j["conclusion"] is None)]),
+    '.jobs[] | "\\(.name) | \\(.conclusion) | \\(.runner_name // "-") | \\(.labels | join(","))"': lambda d: lines(
+        job_line(j) for j in d["jobs"]),
+    '[.jobs[] | select(.conclusion != "skipped" and ((.labels | index("self-hosted")) | not))] | length': lambda d: lines(
+        [sum(1 for j in d["jobs"] if j["conclusion"] != "skipped" and "self-hosted" not in j["labels"])]),
+    '[.jobs[] | select(.conclusion != "success" and .conclusion != "skipped")] | length': lambda d: lines(
+        [sum(1 for j in d["jobs"] if j["conclusion"] not in ("success", "skipped"))]),
+    ".jobs | length": lambda d: lines([len(d["jobs"])]),
+    '.jobs[].steps[]? | select(.conclusion == "success") | .name': lambda d: lines(
+        s["name"] for j in d["jobs"] for s in j.get("steps", []) if s["conclusion"] == "success"),
+}
+
+
+def option(args, name):
+    return args[args.index(name) + 1] if name in args else None
+
+
+def main(args):
+    with open(os.environ["FAKE_GH_LOG"], "a", encoding="utf-8") as log:
+        log.write(json.dumps(args) + "\n")
+    path = os.environ["FAKE_GH_SCENARIO"]
+    with open(path, encoding="utf-8") as handle:
+        scenario = json.load(handle)
+    runs = scenario["runs"]
+    jq = option(args, "--jq")
+
+    if args[:2] == ["repo", "view"]:
+        data = {"nameWithOwner": scenario["repo"]}
+    elif args[:2] == ["run", "list"]:
+        chosen = [r for r in runs
+                  if r["workflow"] == option(args, "--workflow")
+                  and r["headSha"] == option(args, "--commit")
+                  and option(args, "--event") in (None, r["event"])]
+        chosen.sort(key=lambda r: r["databaseId"], reverse=True)
+        if option(args, "--limit"):
+            chosen = chosen[:int(option(args, "--limit"))]
+        data = [{"databaseId": r["databaseId"]} for r in chosen]
+    elif args[:2] == ["run", "watch"]:
+        return 0
+    elif args[:2] == ["run", "view"] and "--log-failed" in args:
+        sys.stdout.write(next(r for r in runs if r["databaseId"] == int(args[2])).get("log", ""))
+        return 0
+    elif args[:2] == ["workflow", "run"]:
+        runs.extend(scenario.pop("dispatch", []))
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(scenario, handle)
+        return 0
+    elif args[0] == "api":
+        match = re.fullmatch(r"repos/[^/]+/[^/]+/actions/runs/(\d+)(/jobs(\?per_page=100)?)?", args[1])
+        if not match:
+            sys.stderr.write(f"fake gh: unknown api path {args[1]}\n")
+            return 99
+        run = next(r for r in runs if r["databaseId"] == int(match.group(1)))
+        data = {"jobs": run["jobs"]} if match.group(2) else run
+    else:
+        sys.stderr.write(f"fake gh: unknown command {args}\n")
+        return 99
+
+    if jq is None:
+        sys.stdout.write(json.dumps(data) + "\n")
+        return 0
+    if jq not in FILTERS:
+        sys.stderr.write(f"fake gh: filter not in the table: {jq}\n")
+        return 99
+    sys.stdout.write(FILTERS[jq](data))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
