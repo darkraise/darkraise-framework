@@ -750,7 +750,9 @@ public sealed partial class CrawlClientTests
         var client = new CrawlClient(transport);
         var policy = RobotsPolicy(timeoutMilliseconds: 150);
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(4));
-        using var safety = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+        // Only a guard against a hang: it starts counting here, before the timed waits below, so it must outlast them
+        // on a loaded host.
+        using var safety = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var first = client.FetchAsync(RobotsRequest("first"), policy, cancellation.Token);
         var second = client.FetchAsync(RobotsRequest("second"), policy, cancellation.Token);
         try

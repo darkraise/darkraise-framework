@@ -138,6 +138,7 @@ public sealed class LayerRuleTests
     [InlineData("ReturnAttributePosition", "Run", "attribute", "ThingAttribute")]
     [InlineData("GenericParameterAttributePosition`1", "", "attribute", "ThingAttribute")]
     [InlineData("FunctionPointerPosition", "Value", "field", "Thing")]
+    [InlineData("FunctionPointerReturnPosition", "Value", "field", "Thing")]
     public void Scan_ReportsAReferenceInEveryPosition(string source, string member, string position, string target)
     {
         IReadOnlyList<GuardViolation> found = GuardScanner.Scan(GuardFixtures.Assembly, GuardFixtures.Rules("Positions"));
