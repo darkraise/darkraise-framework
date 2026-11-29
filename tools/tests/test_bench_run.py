@@ -401,6 +401,7 @@ class TableTypeTests(unittest.TestCase):
         ("string bar", set_row("bar", "2.0"), "bar"),
         ("boolean bar", set_row("bar", True), "bar"),
         ("zero bar", set_row("bar", 0), "bar"),
+        ("infinite bar", set_row("bar", float("inf")), "bar"),
         ("list native", set_row("native", ["png"]), "native"),
         ("non-string operation", set_row("operation", 1), "operation"),
         ("non-string compare", set_row("compare", None), "compare"),
@@ -817,6 +818,18 @@ class LedgerTests(unittest.TestCase):
                 self.assertNotIn("Traceback", proc.stderr)
                 with open(ledger, encoding="utf-8") as f:
                     self.assertEqual(f.read(), text)
+
+    def test_unreadable_ledger_is_refused(self):
+        fixture = self.clean_report()
+        ledger = os.path.join(fixture.dir, "results.jsonl")
+        with open(ledger, "wb") as f:
+            f.write(b'{"runId": "1"}\n\xff\n')
+        proc = self.ledger(fixture.out, ledger)
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertIn("ledger refused: cannot read results.jsonl: ", proc.stderr)
+        self.assertNotIn("Traceback", proc.stderr)
+        with open(ledger, "rb") as f:
+            self.assertEqual(f.read(), b'{"runId": "1"}\n\xff\n')
 
     def test_run_attempts(self):
         fixture = self.clean_report()
