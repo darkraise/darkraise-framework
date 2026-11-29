@@ -68,7 +68,7 @@ internal static partial class SimdChecks
 
         var sweep = context.Random(73);
         foreach (int hole in SpatialHoles)
-            SpatialSweep(context, label, sweep, B3(hole), moveOrSelect: false);
+            SpatialSweep(context, label, sweep, B3(hole), 2 * hole, moveOrSelect: false);
         float[] large = SimdHarness.Floats(sweep, LargePlaneWidth * LargePlaneHeight, mixed: true);
         SpatialAtEveryWidth(context, label, large, LargePlaneWidth, LargePlaneHeight, B3(2), moveOrSelect: false);
     }
@@ -84,7 +84,14 @@ internal static partial class SimdChecks
 
         var sweep = context.Random(79);
         foreach (float sigma in SpatialSigmas)
-            SpatialSweep(context, label, sweep, Gaussian(sigma), moveOrSelect: false);
+            SpatialSweep(
+                context,
+                label,
+                sweep,
+                Gaussian(sigma),
+                SpatialKernels.GaussianWeights(sigma).Length / 2,
+                moveOrSelect: false
+            );
         float[] large = SimdHarness.Floats(sweep, LargePlaneWidth * LargePlaneHeight, mixed: true);
         SpatialAtEveryWidth(context, label, large, LargePlaneWidth, LargePlaneHeight, Gaussian(1.4f), moveOrSelect: false);
     }
@@ -103,7 +110,7 @@ internal static partial class SimdChecks
         }
 
         var sweep = context.Random(83);
-        SpatialSweep(context, label, sweep, range, moveOrSelect: true);
+        SpatialSweep(context, label, sweep, range, 1, moveOrSelect: true);
         float[] large = SimdHarness.Floats(sweep, LargePlaneWidth * LargePlaneHeight, mixed: true);
         SpatialAtEveryWidth(context, label, large, LargePlaneWidth, LargePlaneHeight, range, moveOrSelect: true);
     }
@@ -126,9 +133,20 @@ internal static partial class SimdChecks
         return values;
     }
 
-    private static void SpatialSweep(CheckContext context, string label, Random random, PlaneKernel kernel, bool moveOrSelect)
+    // A stencil's vector loops run between its margins, so a full iteration of each width needs the margins on top of
+    // the harness's lengths.
+    private static IEnumerable<int> SpatialWidths(int margin) => Enumerable.Range(0, (2 * margin) + (2 * SpatialStep) + 2);
+
+    private static void SpatialSweep(
+        CheckContext context,
+        string label,
+        Random random,
+        PlaneKernel kernel,
+        int margin,
+        bool moveOrSelect
+    )
     {
-        foreach (int w in SimdHarness.Lengths(SpatialStep))
+        foreach (int w in SpatialWidths(margin))
         {
             foreach (int h in SpatialHeights)
             {
