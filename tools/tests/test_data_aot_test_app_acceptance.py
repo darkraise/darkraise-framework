@@ -170,10 +170,9 @@ class PortableWorkflowTests(unittest.TestCase):
         for needle in ("data-aot", "AotTests", "same-counts", "DARKRAISE_DATA", "database", "Data tests"):
             self.assertNotIn(needle, text)
 
-    def test_A9_publish_yml_does_not_pass_database_and_no_other_workflow_sets_either_variable(self):
+    def test_A9_publish_yml_portable_passes_database_true_and_no_workflow_sets_either_variable(self):
         publish = workflow("publish.yml")
-        for job in publish["jobs"].values():
-            self.assertNotIn("database", job.get("with", {}))
+        self.assertIs(True, publish["jobs"]["portable"]["with"]["database"])
         for name in ("ci.yml", "publish.yml"):
             text = workflow_text(name)
             self.assertNotIn(SERVERS_VARIABLE, text, name)

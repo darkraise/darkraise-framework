@@ -424,6 +424,7 @@ The scanner is test code and may use reflection freely. It extends
   billing, so the win-x64 half cannot run until the owner restores them.
   Note, 2026-11-29 (data AOT test app spec): the Linux run is three steps of the portable Linux job, not a job of its own (that spec's decision 7).
 - **Epic 8** declares the data gates in `docs/dforge/gates.md`.
+  Note, 2026-11-29 (data gates spec): done; gates 7 and 8 cover both modules and gate 9, "Data review", is new.
 - **Epic 9** adds rows to `tests/Darkraise.Benchmarks`, and extends the harness to carry them: today a row runs a
   codec over an image corpus against a native C tool, and both sides prove equal work with a pixel checksum
   (`tests/Darkraise.Benchmarks/README.md`). A data row needs a database server in the bench job, an EF Core
@@ -523,7 +524,7 @@ What this spec and its critic fix as an obligation of a later epic's spec, in on
 | 7 | the proof that a one-provider publish holds no type of an unselected driver or provider namespace (§3.10) |
 | 8 | the origin-header gate (§3.13) |
 | 9 | the benchmark harness extension of §3.11; whether R8 gains a projection row (§3.6), which is the owner's to add |
-| 10 | the idle-connection rule and its five stress cases (§3.9); what the driver and pool log, and the pool-timeout message (§3.9); the fuzz buffer hook (§3.11); pool counters; how a parameter is typed on the wire when its column's store type is not the kind's default, since `ParameterWriter` has no store-type argument today |
+| 10 | the idle-connection rule and its five stress cases (§3.9); what the driver and pool log, and the pool-timeout message (§3.9); the fuzz buffer hook (§3.11); pool counters; how a parameter is typed on the wire when its column's store type is not the kind's default, since `ParameterWriter` has no store-type argument today; the default TLS mode of each driver, since data R5 asks validation on by default whenever TLS is used and R13 lists the modes without a default (Note, 2026-11-29, data gates spec) |
 | 11 | the startup failures of decisions 7 and 11; G3's entry for set discovery (§3.5); the failure for a set whose type is not in the closed model, and discovery reading only `TContext`'s properties (§3.5, §3.14); what one runtime type given options of different `TContext` does; that an operation on the building context from inside `OnModelCreating` or a set getter throws instead of waiting on its own build; the first task runs the named nullable enum binder under NativeAOT |
 | 12 | which entries a `DbUpdateException` carries, and how a failed statement of a batch maps to its entry; the tracker's state and store-generated values after a failed save; how a connection lost during `COMMIT`, whose outcome is unknown, is told apart from one lost before it, so that a caller does not retry it blindly; what a second command does while a streaming reader is open on the context; `OnConfiguring`, given that a context with no `DbContextOptions<TContext>` has no set discovery |
 | 13 | the two-level shape key, parameter delegates cached per shape, and the SQL cache beside the model (§3.6, §3.14); SQL cache counters |

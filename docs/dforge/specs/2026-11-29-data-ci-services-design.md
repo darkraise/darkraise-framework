@@ -323,6 +323,10 @@ dispatch that runs the portable job; `publish.yml` does not pass it (epic 8). In
 Steps 2 and 4 are added by task 3 and steps 1, 3 and 5 with the library (§3.8), so the early push has no step that
 needs a test which does not exist yet.
 
+Note, 2026-11-29 (data gates spec): `publish.yml`'s `portable` job now passes `database: true`, so a `master` or tag
+publish runs the Data tests, the NativeAOT data run and `Data runs agree` before `publish`, which needs `portable`,
+packs.
+
 The macOS leg and the Windows job are unchanged: no server is announced there and the two tests skip.
 `tools/tests/test_workflows.py` gains the checks of A10.
 

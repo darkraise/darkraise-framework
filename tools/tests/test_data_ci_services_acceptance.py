@@ -689,14 +689,16 @@ def step_if(step):
 
 
 class WorkflowTests(unittest.TestCase):
-    def test_A10_ci_passes_database_true_and_publish_does_not_pass_database(self):
+    def test_A10_ci_and_publish_pass_database_true(self):
         callers = jobs_calling(read_lines("ci.yml"), "portable-tests.yml")
-        publish = "\n".join(read_lines("publish.yml"))
 
         self.assertTrue(callers, "no job of ci.yml calls portable-tests.yml")
         for body in callers:
             self.assertRegex(body, r"(?m)^    with:\n(?:      .*\n)*?      database: true\s*$")
-        self.assertNotRegex(publish, r"\bdatabase\b")
+        publish_callers = jobs_calling(read_lines("publish.yml"), "portable-tests.yml")
+        self.assertTrue(publish_callers, "no job of publish.yml calls portable-tests.yml")
+        for body in publish_callers:
+            self.assertRegex(body, r"(?m)^    with:\n(?:      .*\n)*?      database: true\s*$")
 
     def test_A10_the_portable_workflow_declares_the_database_input(self):
         text = "\n".join(read_lines("portable-tests.yml"))
