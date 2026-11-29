@@ -10,7 +10,7 @@
 | 3 | I1 (supersedes the Task 5 park preflight-26): png_bench's timed decode applies no transforms while the managed decode expands, so palette, sub-8-bit and tRNS inputs pass the same-work check while timing unequal work; add a guard before any palette or sub-8-bit corpus row | - | - | open | - |
 | 4 | I3/T1: an encode row checksumming its inputs instead of its encoded outputs passes every check, and the C# encode bytesOut is never pinned to a value; add tests before an epic adds rows | - | - | open | - |
 | 5 | M1: the decode checksum covers a second RGBA decode, not the timed decode's output | - | - | open | - |
-| 6 | M3/C13: BenchCommand routes every non-decode row id to PngEncodeRow (RowIds and the ternary are two parallel registries) | - | - | open | - |
+| 6 | M3/C13: BenchCommand routes every non-decode row id to PngEncodeRow (RowIds and the ternary are two parallel registries) | - | - | done | fixed by data epic 9 (docs/dforge/specs/2026-11-29-data-benchmark-rows-design.md §3.9): one row registry |
 | 7 | M4: spec §3.3's build string lacks zlib; edit it to match rows.json (amendment A4) | - | - | open | - |
 | 8 | M6: the A2 job summary table was never read back | - | - | open | - |
 | 9 | M7 (rest): untested contract paths: timeout stderr kept, bytesOut validation, sizes from the last round, encode check skipped when only encode runs | - | - | open | - |

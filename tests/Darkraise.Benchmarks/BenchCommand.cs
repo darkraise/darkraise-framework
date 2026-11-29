@@ -12,33 +12,49 @@ internal static class BenchCommand
 {
     private const string Usage = "usage: darkraise-bench list | run <row> --warmup <w> --passes <p> --options <json> <file>...";
 
-    private static readonly string[] RowIds = [PngDecodeRow.Id, PngEncodeRow.Id];
+    private static readonly BenchRow[] DefaultRows =
+    [
+        new(
+            PngDecodeRow.Id,
+            (inputs, _, warmup, passes) => PngDecodeRow.Run(CodecRegistry.CreateDefault(), inputs, warmup, passes),
+            TakesOptions: false
+        ),
+        new(
+            PngEncodeRow.Id,
+            (inputs, _, warmup, passes) => PngEncodeRow.Run(CodecRegistry.CreateDefault(), inputs, warmup, passes),
+            TakesOptions: false
+        ),
+    ];
 
-    public static int Run(string[] args, TextWriter stdout, TextWriter stderr)
+    public static int Run(string[] args, TextWriter stdout, TextWriter stderr) => Run(args, stdout, stderr, DefaultRows);
+
+    internal static int Run(string[] args, TextWriter stdout, TextWriter stderr, IReadOnlyList<BenchRow> rows)
     {
+        ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(stdout);
         ArgumentNullException.ThrowIfNull(stderr);
         switch (args)
         {
             case ["list"]:
-                foreach (string id in RowIds)
+                foreach (BenchRow entry in rows)
                 {
-                    stdout.WriteLine(id);
+                    stdout.WriteLine(entry.Id);
                 }
 
                 return 0;
             case ["run", string row, .. var rest]:
-                return RunRow(row, rest, stdout, stderr);
+                return RunRow(rows, row, rest, stdout, stderr);
             default:
                 stderr.WriteLine(Usage);
                 return 2;
         }
     }
 
-    private static int RunRow(string row, string[] rest, TextWriter stdout, TextWriter stderr)
+    private static int RunRow(IReadOnlyList<BenchRow> rows, string row, string[] rest, TextWriter stdout, TextWriter stderr)
     {
-        if (Array.IndexOf(RowIds, row) < 0)
+        BenchRow? entry = rows.FirstOrDefault(r => r.Id == row);
+        if (entry is null)
         {
             stderr.WriteLine("unknown row " + row);
             return 2;
@@ -93,7 +109,7 @@ internal static class BenchCommand
             return 2;
         }
 
-        if (!IsEmptyObject(options))
+        if (!entry.TakesOptions && !IsEmptyObject(options))
         {
             stderr.WriteLine("row " + row + " takes no options");
             return 2;
@@ -127,11 +143,7 @@ internal static class BenchCommand
                 inputs.Add(File.ReadAllBytes(file));
             }
 
-            var registry = CodecRegistry.CreateDefault();
-            result =
-                row == PngDecodeRow.Id
-                    ? PngDecodeRow.Run(registry, inputs, warmup.Value, passes.Value)
-                    : PngEncodeRow.Run(registry, inputs, warmup.Value, passes.Value);
+            result = entry.Run(inputs, options, warmup.Value, passes.Value);
         }
         catch (Exception e)
         {
@@ -199,3 +211,7 @@ internal static class BenchCommand
         return Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
     }
 }
+
+internal delegate RowResult RowRunner(IReadOnlyList<byte[]> inputs, string options, int warmup, int passes);
+
+internal sealed record BenchRow(string Id, RowRunner Run, bool TakesOptions);
