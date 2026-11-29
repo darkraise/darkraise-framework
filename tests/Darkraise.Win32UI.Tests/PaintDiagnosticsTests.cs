@@ -147,6 +147,8 @@ public class PaintDiagnosticsSwitchTests
             Assert.Equal(2, counters.PartialPaints);
             Assert.Equal(1, counters.WholePaints);
             Assert.Equal(1, counters.WholePaintsByCause["pending"]);
+            Assert.Equal(0, counters.BlurEscalations);
+            Assert.False(window.PendingWholeWindowForTest);
             Assert.Equal(480000L + 5000 + 900, counters.PaintedArea);
             Assert.Equal(480000L, counters.ClientArea);
             Assert.Equal(culled, counters.CulledNodes);

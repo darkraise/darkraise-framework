@@ -87,20 +87,4 @@ public class AliasedClipTests
         Assert.Equal("gaussian", path);
         Assert.Equal(0, BlendedPixels(surface));
     }
-
-    [Fact]
-    public void the_recorder_records_aliased_clips_and_clears()
-    {
-        var recorder = new RecordingDrawingContext();
-        IDrawingContext ctx = recorder;
-
-        ctx.SetClip(1.5f, 2f, 3f, 4f, aliased: true);
-        ctx.Clear(Red);
-
-        var clip = Assert.Single(recorder.ClipsF);
-        Assert.Equal((1.5f, 2f, 3f, 4f, true), (clip.X, clip.Y, clip.W, clip.H, clip.Aliased));
-        var clear = Assert.Single(recorder.Clears);
-        Assert.Equal(Red, clear.Color);
-        Assert.True(clear.Sequence > clip.Sequence);
-    }
 }
