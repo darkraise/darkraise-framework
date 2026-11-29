@@ -46,6 +46,20 @@ class DataBenchAcceptance(unittest.TestCase):
         self.assertIn("tls", parser.group(0))
         self.assertIn("return 2", parser.group(0))
 
+    def test_a18_registers_closed(self):
+        media = register_row("docs/dforge/registers/2026-11-27-portable-benchmark-harness.md", "6")
+        self.assertEqual("done", media[4])
+        self.assertIn("data-benchmark-rows", media[5])
+        data = register_row("docs/dforge/registers/2026-11-28-data-programme.md", "9")
+        self.assertIn("docs/dforge/specs/2026-11-29-data-benchmark-rows-design.md", data[2])
+
+
+def register_row(path, number):
+    for line in read(os.path.join(ROOT, path)).splitlines():
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if line.startswith("|") and cells[0] == number:
+            return cells
+    raise AssertionError(f"{path} has no row {number}")
 
 if __name__ == "__main__":
     unittest.main()
