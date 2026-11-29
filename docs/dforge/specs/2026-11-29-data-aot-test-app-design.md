@@ -25,8 +25,10 @@ Asked in this epic's brainstorm (2026-11-29), with the owner's answers quoted:
 
 5. **Windows half.** Asked what the epic delivers for win-x64 while GitHub refuses hosted runners for billing and
    the Windows job cannot reach database servers (CI services register row 4). Answer: **"Dispatch job now
-   (Recommended)"** — the win-x64 dispatch job is added now; it publishes the app with NativeAOT and runs it with
-   no server announced. Its first green run, and the run against servers, are deferred register rows.
+   (Recommended)"** — the win-x64 dispatch steps are added now to the existing `windows` job; they publish the app
+   with NativeAOT and run it with no server announced. Its first green run, and the run against servers, are
+   deferred register rows. Asked at the spec review (2026-11-29) whether the steps live in that job or in a job
+   of their own. Answer: **"Steps in windows job (Recommended)"**.
 6. **R1's one-provider proof.** Asked when to build the proof that the app built with one provider is smaller than
    with four and holds no type of an unselected driver. Answer: **"With the first driver (Recommended)"** — this
    epic builds only the app and its CI run; the PostgreSQL driver epic (10) adds the per-provider build switch and
@@ -45,6 +47,10 @@ Finish: merge
 Worktree: worktree
 
 (`CLAUDE.md`: one worktree per body of work; the primary checkout stays on `master`.)
+
+Early CI: none
+
+(owner at the spec review, 2026-11-29: **"No early run (Recommended)"**; uncovered platforms: Windows and macOS.)
 
 ## 1. Goal
 
@@ -434,15 +440,16 @@ One round, `dforge:judge-opus`, 2026-11-29: 0 Blocker, 1 High, 4 Medium, 3 Nit. 
 ## Review rulings
 
 Fable's spec review, round 1, 2026-11-29 (`.dforge/spec-review-2026-11-29-data-aot-test-app-design-1-report.md`):
-53 rulings, 1 undecided (where the win-x64 steps live, asked at the spec review), no Blocker or High open, so no
-second round ran. Every ruling below is applied.
+53 rulings, 1 undecided (where the win-x64 steps live; the owner chose the steps in the `windows` job at the spec
+review, decision 5), no Blocker or High open, so no second round ran. Every ruling below is applied.
 
 - Decision 1 — sound as written; the spec takes no fast-mode shortcut.
 - Decision 2 — sound as written; `ci.yml` passes `database` for every push and dispatch of the portable job, and
   `publish.yml` passes none.
 - Decision 3 — sound as written; the app makes the same two calls as the xUnit host, and A8 refuses xUnit.
 - Decision 4 — carried out; §3.8 now names gates 2, 4 and 6, and gate 6's `corpus=true` dispatch after the push run.
-- Decision 5 — carried out in substance; whether "job" means steps in the `windows` job is the undecided item.
+- Decision 5 — carried out in substance; whether "job" means steps in the `windows` job was the undecided item,
+  answered by the owner: steps in the `windows` job.
 - Decision 6 — sound as written.
 - Decision 7 — sound as written; `Data runs agree` stays inside it.
 - `Finish: merge` — sound as written.
