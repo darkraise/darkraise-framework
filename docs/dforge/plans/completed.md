@@ -46,3 +46,4 @@
 - 2026-11-28 `docs/dforge/plans/2026-11-27-fuzz-harness.md` — merged into `master` at f81cf775
 - 2026-11-29 `docs/dforge/plans/2026-11-28-shared-codec-primitives.md` — merged into `master` at fdd823d7
 - 2026-11-29 `docs/dforge/plans/2026-11-29-data-architecture.md` — merged into `master` at ea97c737
+- 2026-11-29 `docs/dforge/plans/2026-11-29-data-ci-services.md` — merged into `master` at a7dbadb73

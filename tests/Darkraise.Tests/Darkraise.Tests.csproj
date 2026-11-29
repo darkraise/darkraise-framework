@@ -28,6 +28,7 @@
     <ProjectReference Include="../Darkraise.Tests.AskpassHost/Darkraise.Tests.AskpassHost.csproj" />
     <ProjectReference Include="../Darkraise.Benchmarks/Darkraise.Benchmarks.csproj" />
     <ProjectReference Include="../Darkraise.Imaging.Testing/Darkraise.Imaging.Testing.csproj" />
+    <ProjectReference Include="../Darkraise.Data.Testing/Darkraise.Data.Testing.csproj" />
   </ItemGroup>
 
   <ItemGroup>

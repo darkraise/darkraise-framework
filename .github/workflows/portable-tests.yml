@@ -6,7 +6,8 @@ name: Portable tests
 # macOS. Wall-clock gates (Category=Timing) stay out, and so do the LFS corpus tests (Category=Corpus) unless the
 # caller passes corpus, which adds them on Linux as a suite of their own. Each leg fetches only the commit gate's LFS
 # objects (register.json), into a host cache on the pool, unless the caller passes corpus; publish.yml inherits the
-# same fetch and gate. No build or test runs on the dev host: CI is where the suite runs.
+# same fetch and gate. The pool run is the gate; the dev host runs only filtered checks. With database, the Linux leg
+# then starts the database servers and runs the Category=Database tests as the suite data.
 on:
   workflow_call:
     inputs:
@@ -16,6 +17,10 @@ on:
         default: false
       corpus:
         description: Fetch every LFS asset and run every conformance gate, not only the commit gate.
+        type: boolean
+        default: false
+      database:
+        description: Start the database servers and run the Category=Database tests on Linux.
         type: boolean
         default: false
 
@@ -69,6 +74,7 @@ jobs:
         run: >-
           dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll
           --no-ansi --filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus"
+          ${{ inputs.database && '--filter-not-trait "Category=Database"' || '' }}
           --minimum-expected-tests 4000 --timeout 3600s --report-trx --results-directory "$GITHUB_WORKSPACE/test-results/core"
 
       # Runs after a red core suite too, so one corpus dispatch reports every corpus class.
@@ -79,6 +85,28 @@ jobs:
           --no-ansi --filter-trait "Category=Corpus" --filter-not-trait "Category=Timing" --minimum-expected-tests 1
           --timeout 3600s --report-trx --results-directory "$GITHUB_WORKSPACE/test-results/corpus"
 
+      # After both suites, so the servers never hold memory beside them. The script takes ghr's per-runner compose
+      # project, which ghr removes when the runner ends, so a killed job leaves no server behind.
+      - name: Start database servers
+        id: data-servers
+        if: ${{ !cancelled() && inputs.database && steps.build.outcome == 'success' }}
+        run: python3 tools/data/servers.py up --out "$RUNNER_TEMP/data-servers.json"
+
+      # The ids are written out here on purpose: a server missing from the file the script wrote fails the run.
+      - name: Data tests
+        if: ${{ !cancelled() && steps.data-servers.outcome == 'success' }}
+        env:
+          DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json
+          DARKRAISE_DATA_REQUIRE: postgres-18,mysql-8.4,sqlserver-2022
+        run: >-
+          dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll
+          --no-ansi --filter-trait "Category=Database" --minimum-expected-tests 4
+          --timeout 600s --report-trx --results-directory "$GITHUB_WORKSPACE/test-results/data"
+
+      - name: Stop database servers
+        if: ${{ always() && inputs.database }}
+        run: python3 tools/data/servers.py down --out "$RUNNER_TEMP/data-servers.json"
+
       - name: Summary
         if: always()
         continue-on-error: true
@@ -87,6 +115,7 @@ jobs:
         run: |
           suites=(--suite core=test-results/core)
           if [ -d test-results/corpus ]; then suites+=(--suite corpus=test-results/corpus); fi
+          if [ -d test-results/data ]; then suites+=(--suite data=test-results/data); fi
           python3 tools/ci-summary.py "${suites[@]}"
 
       - name: Shut down the build server
