@@ -412,6 +412,8 @@ R1's other halves are already enforced: no native import by `CorePortabilityTest
 build (`TreatWarningsAsErrors`, AOT and trim analyzers). That an unselected provider is absent from a published
 binary is proved by the test app of epic 7, not here.
 
+Note, 2026-11-29 (data AOT test app spec): R1's one-provider proof moved to epic 10 (that spec's decision 6).
+
 The scanner is test code and may use reflection freely. It extends
 `tests/Darkraise.Tests/Imaging/Architecture/IlTypeReferences.cs`, which the codec work merged.
 
@@ -420,6 +422,7 @@ The scanner is test code and may use reflection freely. It extends
 - **Epic 7** adds a CI job that publishes the data test app with NativeAOT for linux-x64 on the pool on every push,
   and for win-x64 on the hosted runner by dispatch. As of 2026-11-29 GitHub refuses hosted jobs on this account for
   billing, so the win-x64 half cannot run until the owner restores them.
+  Note, 2026-11-29 (data AOT test app spec): the Linux run is three steps of the portable Linux job, not a job of its own (that spec's decision 7).
 - **Epic 8** declares the data gates in `docs/dforge/gates.md`.
 - **Epic 9** adds rows to `tests/Darkraise.Benchmarks`, and extends the harness to carry them: today a row runs a
   codec over an image corpus against a native C tool, and both sides prove equal work with a pixel checksum
@@ -520,6 +523,8 @@ What this spec and its critic fix as an obligation of a later epic's spec, in on
 | 13 | the two-level shape key, parameter delegates cached per shape, and the SQL cache beside the model (§3.6, §3.14); SQL cache counters |
 | 15 | the porting guide: getter sets, named nullable enums, IL2026 on two projection forms, IL2091 on generic callers, the cost of constructor projections |
 | 21, 23 | how a collection parameter is sent where the server has no array parameter, and its element count in the shape key (§3.6) |
+
+Note, 2026-11-29 (data AOT test app spec): epic 7's row, R1's one-provider proof, moved to epic 10 (that spec's decision 6).
 
 ## Acceptance
 
