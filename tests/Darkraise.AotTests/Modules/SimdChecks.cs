@@ -2,6 +2,147 @@ namespace Darkraise.AotTests.Modules;
 
 internal static partial class SimdChecks
 {
+    // An entry stands only where its check's method reaches the helper in core's IL call graph (SimdGuardTests).
+    internal static IReadOnlyDictionary<string, IReadOnlyList<string>> Helpers { get; } =
+        new Dictionary<string, IReadOnlyList<string>>
+        {
+            ["simd CoefficientMap.SampleRow"] = ["CoefficientMap.Bilinear", "CoefficientMap.Lerp", "ColorRows.Store"],
+            ["simd ColorRows.Decode"] = ["ColorRows.Transfer"],
+            ["simd ColorRows.Encode"] = ["ColorRows.Transfer"],
+            ["simd ColorRows.Max"] = ["ColorRows.SignBit"],
+            ["simd ColorRows.Min"] = ["ColorRows.SignBit"],
+            ["simd CompiledDevelopPlan.BackRow"] =
+            [
+                "ColorRows.Load",
+                "ColorRows.Load128",
+                "ColorRows.SignBit",
+                "ColorRows.Store",
+                "ColorRows.Transfer",
+                "CompiledDevelopPlan.BackLanes",
+                "CompiledDevelopPlan.DecodeLanes",
+                "CompiledDevelopPlan.EncodeLanes",
+                "CompiledDevelopPlan.EncodeToDisplayLanes",
+                "CompiledDevelopPlan.Luma601",
+                "CompiledDevelopPlan.PerPixel",
+                "CompiledDevelopPlan.PresenceLanes",
+                "CompiledDevelopPlan.Reload",
+                "CompiledDevelopPlan.Spill",
+                "CompiledDevelopPlan.ToneLanes",
+                "CompiledDevelopPlan.VignetteLanes",
+            ],
+            ["simd CompiledDevelopPlan.FrontRow"] =
+            [
+                "ColorRows.Load",
+                "ColorRows.Load128",
+                "ColorRows.SignBit",
+                "ColorRows.Store",
+                "ColorRows.Transfer",
+                "CompiledDevelopPlan.DecodeLanes",
+                "CompiledDevelopPlan.FrontLanes",
+                "CompiledDevelopPlan.PerPixel",
+                "CompiledDevelopPlan.Reload",
+                "CompiledDevelopPlan.Spill",
+            ],
+            ["simd CompositeKernels.OverNormal16"] =
+            [
+                "CompositeKernels.Blend4",
+                "CompositeKernels.BlendOne",
+                "CompositeKernels.Over",
+                "CompositeKernels.Scale",
+            ],
+            ["simd CompositeKernels.OverNormal8"] =
+            [
+                "CompositeKernels.Blend4",
+                "CompositeKernels.BlendOne",
+                "CompositeKernels.Over",
+                "CompositeKernels.Scale",
+            ],
+            ["simd CompositeKernels.OverNormalUniform"] = ["CompositeKernels.Over"],
+            ["simd CompositeKernels.Quantize"] =
+            [
+                "CompositeKernels.Quantize16",
+                "CompositeKernels.Quantize8",
+                "CompositeKernels.Round",
+            ],
+            ["simd DehazeOp.ApplyRow"] =
+            [
+                "ColorRows.Load",
+                "ColorRows.Load128",
+                "ColorRows.SignBit",
+                "ColorRows.Store",
+                "ColorRows.Transfer",
+            ],
+            ["simd JpegColor.RgbToYCbCr"] = ["JpegColor.RgbToYcc", "JpegColor.Store"],
+            ["simd JpegColor.YCbCrToRgb"] = ["JpegColor.Load128", "JpegColor.Load256", "JpegColor.YccToRgb"],
+            ["simd JpegFdct.Islow8x8"] = ["JpegFdct.Butterfly"],
+            ["simd JpegFdct.Quantize"] = ["JpegFdct.Quantize128", "JpegFdct.Quantize256", "JpegFdct.ShiftRight"],
+            ["simd JpegIdct.Islow8x8"] = ["JpegIdct.Butterfly", "JpegIdct.Limit", "JpegIdct.Widen128", "JpegIdct.Widen256"],
+            ["simd JpegResample.DownsampleH2V2"] = ["JpegResample.PairSums128", "JpegResample.PairSums256"],
+            ["simd JpegResample.UpsampleH2V1Fancy"] = ["JpegResample.H2V1Pair"],
+            ["simd JpegResample.UpsampleH2V2Fancy"] =
+            [
+                "JpegResample.ColumnSums128",
+                "JpegResample.ColumnSums256",
+                "JpegResample.H2V2Pair",
+            ],
+            ["simd NoiseReduction.Apply"] =
+            [
+                "NoiseReduction.AccumulateLuma",
+                "NoiseReduction.AccumulateShrunk",
+                "NoiseReduction.AddInto",
+                "NoiseReduction.Load",
+                "NoiseReduction.Load128",
+                "NoiseReduction.SoftThreshold",
+                "NoiseReduction.Store",
+                "SpatialKernels.Load",
+                "SpatialKernels.Load128",
+                "SpatialKernels.Store",
+            ],
+            ["simd PixelConverter.ConvertRows"] =
+            [
+                "PixelConverter.Narrow128",
+                "PixelConverter.Narrow256",
+                "PixelConverter.Reduce",
+                "PixelConverter.Shuffle128",
+                "PixelConverter.Shuffle256",
+                "PixelConverter.ShufflePattern",
+                "PixelConverter.Widen128",
+                "PixelConverter.Widen256",
+                "SimdOps.ShuffleIsa",
+                "SimdOps.ShufflePortable",
+            ],
+            ["simd PixelPack.Bgra8"] = ["ColorRows.Load", "ColorRows.Load128", "PixelPack.Channel"],
+            ["simd PyramidMath.Downsample2x2"] =
+            [
+                "PyramidMath.Box",
+                "PyramidMath.Downsample8Bgra",
+                "PyramidMath.Downsample8Bgra128",
+            ],
+            ["simd Sharpening.Apply"] =
+            [
+                "ColorRows.Load",
+                "ColorRows.Load128",
+                "ColorRows.Store",
+                "ColorRows.Transfer",
+                "Sharpening.SmoothStep",
+                "SpatialKernels.Load",
+                "SpatialKernels.Load128",
+                "SpatialKernels.Store",
+            ],
+            ["simd SimdOps.MultiplyAddAdjacent"] = ["SimdOps.MultiplyAddAdjacentIsa", "SimdOps.MultiplyAddAdjacentPortable"],
+            ["simd SimdOps.Shuffle"] = ["SimdOps.ShuffleIsa", "SimdOps.ShufflePortable"],
+            ["simd SpatialKernels.B3Smooth"] = ["SpatialKernels.Load", "SpatialKernels.Load128", "SpatialKernels.Store"],
+            ["simd SpatialKernels.Gaussian"] = ["SpatialKernels.Load", "SpatialKernels.Load128", "SpatialKernels.Store"],
+            ["simd SpatialKernels.Range3x3"] = ["SpatialKernels.Load", "SpatialKernels.Load128", "SpatialKernels.Store"],
+            ["simd YCbCrMatrix.Convert"] =
+            [
+                "YCbCrMatrix.Pixels",
+                "YCbCrMatrix.Round",
+                "YCbCrMatrix.Vector128Path",
+                "YCbCrMatrix.Vector256Path",
+            ],
+        };
+
     internal static void Register(List<Check> checks)
     {
         RegisterPrimitives(checks);
