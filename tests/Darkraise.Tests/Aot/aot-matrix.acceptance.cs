@@ -545,6 +545,19 @@ public sealed class AotMatrixAcceptanceTests
         }
     }
 
+    [Fact(DisplayName = "A7: the PNG checks cover every pixel format the PNG encoder accepts")]
+    public void a7_png_checks_cover_every_encode_format()
+    {
+        PixelFormat[] formats = [.. new Darkraise.Imaging.Codecs.Png.PngCodec().EncodeFormats];
+        Assert.NotEmpty(formats);
+        string[] names = [.. CheckRegistry.All.Where(c => c.Module == "Imaging/Codecs/Png").Select(c => c.Name)];
+        foreach (PixelFormat format in formats)
+            Assert.True(
+                names.Any(n => n.StartsWith(format.ToString() + " ", StringComparison.Ordinal)),
+                $"no PNG check for {format}; checks: {string.Join("; ", names)}"
+            );
+    }
+
     // ---------------------------------------------------------------- A8
 
     private static readonly Dictionary<short, OpCode> OpCodeTable = typeof(OpCodes)
