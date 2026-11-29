@@ -2,21 +2,21 @@
 #
 # Dispatches ci.yml on the pushed branch at HEAD with the given inputs and waits for that run through ci-wait.sh.
 #
-#   tools/ci-dispatch.sh [--expect-step <name>] <input>=<value>...
+#   tools/ci-dispatch.sh [--expect-step <name>]... <input>=<value>...
 #
-# Exit: ci-wait.sh's code for the dispatched run, except 1 when --expect-step names a step that concluded success in
-# no job of it; 2 on bad usage, a detached HEAD, a branch whose origin copy is not HEAD, no new run within 300 s, or
+# Exit: ci-wait.sh's code for the dispatched run, except 1 when an --expect-step names a step that concluded success
+# in no job of it; 2 on bad usage, a detached HEAD, a branch whose origin copy is not HEAD, no new run within 300 s, or
 # more than one new run 10 s after the first appeared (a concurrent dispatch of the same commit cannot be told apart
 # from this one).
 set -euo pipefail
 
-usage() { echo "usage: tools/ci-dispatch.sh [--expect-step <name>] <input>=<value>..." >&2; exit 2; }
-expect=
-if [ "${1:-}" = --expect-step ]; then
+usage() { echo "usage: tools/ci-dispatch.sh [--expect-step <name>]... <input>=<value>..." >&2; exit 2; }
+expect=()
+while [ "${1:-}" = --expect-step ]; do
     [ $# -ge 2 ] || usage
-    expect=$2
+    expect+=("$2")
     shift 2
-fi
+done
 [ $# -ge 1 ] || usage
 fields=()
 for input in "$@"; do
@@ -54,13 +54,15 @@ esac
 
 rc=0
 "$(dirname "$0")/ci-wait.sh" --run "$new" "$sha" || rc=$?
-if [ "$rc" -eq 0 ] && [ -n "$expect" ]; then
+if [ "$rc" -eq 0 ] && [ ${#expect[@]} -gt 0 ]; then
     succeeded=$(gh api "repos/$repo/actions/runs/$new/jobs?per_page=100" \
         --jq '.jobs[].steps[]? | select(.conclusion == "success") | .name') ||
         { echo "could not read the jobs of run https://github.com/$repo/actions/runs/$new" >&2; exit 2; }
-    if ! grep -Fxq -- "$expect" <<<"$succeeded"; then
-        echo "step '$expect' concluded success in no job of run https://github.com/$repo/actions/runs/$new" >&2
-        exit 1
-    fi
+    for name in "${expect[@]}"; do
+        if ! grep -Fxq -- "$name" <<<"$succeeded"; then
+            echo "step '$name' concluded success in no job of run https://github.com/$repo/actions/runs/$new" >&2
+            exit 1
+        fi
+    done
 fi
 exit "$rc"

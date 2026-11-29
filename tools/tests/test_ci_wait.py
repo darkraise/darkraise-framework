@@ -138,6 +138,25 @@ class CiWaitTests(unittest.TestCase):
                 code, out, err = f.run(CI_DISPATCH, "--expect-step", "Corpus tests", "corpus=true")
                 self.assertEqual(expected, code, out + err)
 
+    def test_expect_step_repeats(self):
+        for step, expected in (("success", 0), ("skipped", 1)):
+            with self.subTest(step):
+                f = self.fixture()
+                linux = job("linux", steps=[{"name": "AOT tests (linux-x64)", "conclusion": "success"}])
+                osx = job("osx", steps=[{"name": "AOT tests (osx-arm64)", "conclusion": step}])
+                f.scenario_with([], [f.run_record(22, "workflow_dispatch", jobs=[linux, osx])])
+                code, out, err = f.run(CI_DISPATCH, "--expect-step", "AOT tests (linux-x64)",
+                                       "--expect-step", "AOT tests (osx-arm64)", "aot=true")
+                self.assertEqual(expected, code, out + err)
+                if expected:
+                    self.assertIn("AOT tests (osx-arm64)", err)
+                    self.assertNotIn("AOT tests (linux-x64)", err)
+        f = self.fixture()
+        f.scenario_with([], [f.run_record(22, "workflow_dispatch")])
+        code, out, err = f.run(CI_DISPATCH, "--expect-step")
+        self.assertEqual(2, code, out + err)
+        self.assertFalse([c for c in f.gh_calls() if c[:2] == ["workflow", "run"]])
+
     def test_dispatch_refuses_two_new_runs(self):
         f = self.fixture()
         f.scenario_with([], [f.run_record(22, "workflow_dispatch"), f.run_record(23, "workflow_dispatch")])
