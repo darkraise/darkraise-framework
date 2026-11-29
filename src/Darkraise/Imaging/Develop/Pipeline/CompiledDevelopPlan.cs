@@ -3,6 +3,7 @@ using Darkraise.Imaging.Adjustments;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Formats.Dcp;
 using Darkraise.Imaging.Formats.Raw;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Develop;
@@ -532,26 +533,42 @@ internal sealed class CompiledDevelopPlan
     }
 
     /// <summary><see cref="Front"/> over a row of planar pixels, in place.</summary>
-    internal void FrontRow(Span<float> r, Span<float> g, Span<float> b) => FrontRow(r, g, b, Vector256.IsHardwareAccelerated);
+    internal void FrontRow(Span<float> r, Span<float> g, Span<float> b) => FrontRow(r, g, b, SimdSupport.Detected);
 
-    // Every stage is pointwise, so running each block of eight pixels through the stages in Front's order
-    // gives every pixel Front's operations in Front's order; `vectorize` exists so the tests can compare
-    // the two. The last n mod 8 pixels take Front itself.
-    internal void FrontRow(Span<float> r, Span<float> g, Span<float> b, bool vectorize)
+    // Every stage is pointwise, so running each block of eight (or four) pixels through the stages in Front's
+    // order gives every pixel Front's operations in Front's order; `width` exists so the checks can compare
+    // the widths. The pixels after the last whole block take Front itself.
+    internal void FrontRow(Span<float> r, Span<float> g, Span<float> b, SimdWidth width)
     {
         int n = r.Length;
-        int body = vectorize ? n & ~(ColorRows.Lanes - 1) : 0;
-        for (int i = 0; i < body; i += ColorRows.Lanes)
+        int i = 0;
+        if (width == SimdWidth.V256)
         {
-            var vr = ColorRows.Load(r, i);
-            var vg = ColorRows.Load(g, i);
-            var vb = ColorRows.Load(b, i);
-            FrontLanes(ref vr, ref vg, ref vb);
-            ColorRows.Store(vr, r, i);
-            ColorRows.Store(vg, g, i);
-            ColorRows.Store(vb, b, i);
+            for (; i + ColorRows.Lanes <= n; i += ColorRows.Lanes)
+            {
+                var vr = ColorRows.Load(r, i);
+                var vg = ColorRows.Load(g, i);
+                var vb = ColorRows.Load(b, i);
+                FrontLanes(ref vr, ref vg, ref vb);
+                ColorRows.Store(vr, r, i);
+                ColorRows.Store(vg, g, i);
+                ColorRows.Store(vb, b, i);
+            }
         }
-        for (int i = body; i < n; i++)
+        else if (width == SimdWidth.V128)
+        {
+            for (; i + ColorRows.Lanes128 <= n; i += ColorRows.Lanes128)
+            {
+                var vr = ColorRows.Load128(r, i);
+                var vg = ColorRows.Load128(g, i);
+                var vb = ColorRows.Load128(b, i);
+                FrontLanes(ref vr, ref vg, ref vb);
+                ColorRows.Store(vr, r, i);
+                ColorRows.Store(vg, g, i);
+                ColorRows.Store(vb, b, i);
+            }
+        }
+        for (; i < n; i++)
             Front(ref r[i], ref g[i], ref b[i]);
     }
 
@@ -626,6 +643,76 @@ internal sealed class CompiledDevelopPlan
         b = ColorRows.Load(lanes, 2 * ColorRows.Lanes);
     }
 
+    private void FrontLanes(ref Vector128<float> r, ref Vector128<float> g, ref Vector128<float> b)
+    {
+        Vector128<float> wr,
+            wg,
+            wb;
+        if (_cameraGains is { } gains && _cameraToWorking is { } cameraToWorking)
+        {
+            cameraToWorking.Apply(
+                r * Vector128.Create(gains.R),
+                g * Vector128.Create(gains.G),
+                b * Vector128.Create(gains.B),
+                out wr,
+                out wg,
+                out wb
+            );
+            wr = ColorRows.Max(Vector128<float>.Zero, wr);
+            wg = ColorRows.Max(Vector128<float>.Zero, wg);
+            wb = ColorRows.Max(Vector128<float>.Zero, wb);
+            if (_hueSatMap is { } hueSatMap)
+                PerPixel(hueSatMap, ref wr, ref wg, ref wb);
+        }
+        else
+        {
+            _toWorking.Apply(DecodeLanes(r), DecodeLanes(g), DecodeLanes(b), out wr, out wg, out wb);
+        }
+
+        if (_whiteBalance is { } whiteBalance)
+            whiteBalance.Apply(wr, wg, wb, out wr, out wg, out wb);
+        var exposure = Vector128.Create(_exposureScale);
+        wr *= exposure;
+        wg *= exposure;
+        wb *= exposure;
+
+        if (_lookTable is { } lookTable)
+            PerPixel(lookTable, ref wr, ref wg, ref wb);
+
+        r = wr;
+        g = wg;
+        b = wb;
+    }
+
+    private Vector128<float> DecodeLanes(Vector128<float> e) =>
+        _exactTransfer ? ColorRows.PerLane(e, Srgb.Decode) : ColorRows.Decode(e);
+
+    private Vector128<float> EncodeLanes(Vector128<float> l) =>
+        _exactTransfer ? ColorRows.PerLane(l, Srgb.Encode) : ColorRows.Encode(l);
+
+    private static void PerPixel(DcpColorTable table, ref Vector128<float> r, ref Vector128<float> g, ref Vector128<float> b)
+    {
+        Span<float> lanes = stackalloc float[3 * ColorRows.Lanes128];
+        Spill(r, g, b, lanes);
+        for (int k = 0; k < ColorRows.Lanes128; k++)
+            table.Apply(ref lanes[k], ref lanes[ColorRows.Lanes128 + k], ref lanes[2 * ColorRows.Lanes128 + k]);
+        Reload(lanes, out r, out g, out b);
+    }
+
+    private static void Spill(Vector128<float> r, Vector128<float> g, Vector128<float> b, Span<float> lanes)
+    {
+        r.CopyTo(lanes);
+        g.CopyTo(lanes[ColorRows.Lanes128..]);
+        b.CopyTo(lanes[(2 * ColorRows.Lanes128)..]);
+    }
+
+    private static void Reload(ReadOnlySpan<float> lanes, out Vector128<float> r, out Vector128<float> g, out Vector128<float> b)
+    {
+        r = ColorRows.Load128(lanes, 0);
+        g = ColorRows.Load128(lanes, ColorRows.Lanes128);
+        b = ColorRows.Load128(lanes, 2 * ColorRows.Lanes128);
+    }
+
     /// <summary>Steps 4-7: the clamp at zero and the encode, the display-referred stages, and the
     /// conversion to the document space, ending in the [0, 1] clamp.</summary>
     internal void Back(ref float r, ref float g, ref float b) => Back(ref r, ref g, ref b, 0f, out _, out _, out _);
@@ -670,25 +757,41 @@ internal sealed class CompiledDevelopPlan
     /// <summary><see cref="Back(ref float, ref float, ref float, float)"/> over a row of planar pixels, in
     /// place, pixel i taking <paramref name="vignetteMask"/>[i]; an empty mask means no vignette.</summary>
     internal void BackRow(Span<float> r, Span<float> g, Span<float> b, ReadOnlySpan<float> vignetteMask) =>
-        BackRow(r, g, b, vignetteMask, Vector256.IsHardwareAccelerated);
+        BackRow(r, g, b, vignetteMask, SimdSupport.Detected);
 
-    // As FrontRow: each stage runs on eight lanes in Back's order, and the stages that stay scalar (HSL, the
-    // profile's tone table, the vignette) run lane by lane between the vectorised ones.
-    internal void BackRow(Span<float> r, Span<float> g, Span<float> b, ReadOnlySpan<float> vignetteMask, bool vectorize)
+    // As FrontRow: each stage runs on eight (or four) lanes in Back's order, and the stages that stay scalar
+    // (HSL, the profile's tone table, the vignette) run lane by lane between the vectorised ones.
+    internal void BackRow(Span<float> r, Span<float> g, Span<float> b, ReadOnlySpan<float> vignetteMask, SimdWidth width)
     {
         int n = r.Length;
-        int body = vectorize ? n & ~(ColorRows.Lanes - 1) : 0;
-        for (int i = 0; i < body; i += ColorRows.Lanes)
+        int i = 0;
+        if (width == SimdWidth.V256)
         {
-            var vr = ColorRows.Load(r, i);
-            var vg = ColorRows.Load(g, i);
-            var vb = ColorRows.Load(b, i);
-            BackLanes(ref vr, ref vg, ref vb, vignetteMask.IsEmpty ? default : vignetteMask.Slice(i, ColorRows.Lanes));
-            ColorRows.Store(vr, r, i);
-            ColorRows.Store(vg, g, i);
-            ColorRows.Store(vb, b, i);
+            for (; i + ColorRows.Lanes <= n; i += ColorRows.Lanes)
+            {
+                var vr = ColorRows.Load(r, i);
+                var vg = ColorRows.Load(g, i);
+                var vb = ColorRows.Load(b, i);
+                BackLanes(ref vr, ref vg, ref vb, vignetteMask.IsEmpty ? default : vignetteMask.Slice(i, ColorRows.Lanes));
+                ColorRows.Store(vr, r, i);
+                ColorRows.Store(vg, g, i);
+                ColorRows.Store(vb, b, i);
+            }
         }
-        for (int i = body; i < n; i++)
+        else if (width == SimdWidth.V128)
+        {
+            for (; i + ColorRows.Lanes128 <= n; i += ColorRows.Lanes128)
+            {
+                var vr = ColorRows.Load128(r, i);
+                var vg = ColorRows.Load128(g, i);
+                var vb = ColorRows.Load128(b, i);
+                BackLanes(ref vr, ref vg, ref vb, vignetteMask.IsEmpty ? default : vignetteMask.Slice(i, ColorRows.Lanes128));
+                ColorRows.Store(vr, r, i);
+                ColorRows.Store(vg, g, i);
+                ColorRows.Store(vb, b, i);
+            }
+        }
+        for (; i < n; i++)
             Back(ref r[i], ref g[i], ref b[i], vignetteMask.IsEmpty ? 0f : vignetteMask[i]);
     }
 
@@ -799,6 +902,113 @@ internal sealed class CompiledDevelopPlan
         Spill(r, g, b, lanes);
         for (int k = 0; k < ColorRows.Lanes; k++)
             hsl.Apply(ref lanes[k], ref lanes[ColorRows.Lanes + k], ref lanes[2 * ColorRows.Lanes + k]);
+        Reload(lanes, out r, out g, out b);
+    }
+
+    private void BackLanes(ref Vector128<float> r, ref Vector128<float> g, ref Vector128<float> b, ReadOnlySpan<float> mask)
+    {
+        var zero = Vector128<float>.Zero;
+        var one = Vector128.Create(1f);
+        var dr = EncodeToDisplayLanes(ColorRows.Max(zero, r));
+        var dg = EncodeToDisplayLanes(ColorRows.Max(zero, g));
+        var db = EncodeToDisplayLanes(ColorRows.Max(zero, b));
+
+        ToneLanes(ref dr, ref dg, ref db);
+        if (_redCurveLut is { } redCurve)
+            dr = ColorRows.SampleUnitLut(redCurve, dr);
+        if (_greenCurveLut is { } greenCurve)
+            dg = ColorRows.SampleUnitLut(greenCurve, dg);
+        if (_blueCurveLut is { } blueCurve)
+            db = ColorRows.SampleUnitLut(blueCurve, db);
+        if (_masterCurveLut is { } master)
+        {
+            dr = ColorRows.SampleUnitLut(master, dr);
+            dg = ColorRows.SampleUnitLut(master, dg);
+            db = ColorRows.SampleUnitLut(master, db);
+        }
+        if (_hsl is { } hsl)
+            PerPixel(hsl, ref dr, ref dg, ref db);
+        if (_hasPresence)
+            PresenceLanes(ref dr, ref dg, ref db);
+        if (_vignette is { } vignette && !mask.IsEmpty)
+            VignetteLanes(vignette, ref dr, ref dg, ref db, mask);
+
+        _fromWorking.Apply(DecodeLanes(dr), DecodeLanes(dg), DecodeLanes(db), out var or_, out var og, out var ob);
+        r = ColorRows.Clamp(EncodeLanes(ColorRows.Max(zero, or_)), zero, one);
+        g = ColorRows.Clamp(EncodeLanes(ColorRows.Max(zero, og)), zero, one);
+        b = ColorRows.Clamp(EncodeLanes(ColorRows.Max(zero, ob)), zero, one);
+    }
+
+    private Vector128<float> EncodeToDisplayLanes(Vector128<float> l)
+    {
+        if (_profileToneLut is null)
+            return EncodeLanes(l);
+        Span<float> lanes = stackalloc float[ColorRows.Lanes128];
+        l.CopyTo(lanes);
+        for (int k = 0; k < ColorRows.Lanes128; k++)
+            lanes[k] = EncodeToDisplay(lanes[k]);
+        return ColorRows.Load128(lanes, 0);
+    }
+
+    private void ToneLanes(ref Vector128<float> r, ref Vector128<float> g, ref Vector128<float> b)
+    {
+        var zero = Vector128<float>.Zero;
+        var one = Vector128.Create(1f);
+        var luma = Luma601(r, g, b);
+        var scale = ColorRows.SampleUnitLut(_toneLut, luma) / luma;
+        var lifted = Vector128.Create(SampleToneLut(0f));
+        var bright = Vector128.GreaterThan(luma, Vector128.Create(1e-6f));
+        r = ColorRows.Clamp(Vector128.ConditionalSelect(bright, r * scale, r + lifted), zero, one);
+        g = ColorRows.Clamp(Vector128.ConditionalSelect(bright, g * scale, g + lifted), zero, one);
+        b = ColorRows.Clamp(Vector128.ConditionalSelect(bright, b * scale, b + lifted), zero, one);
+    }
+
+    private void PresenceLanes(ref Vector128<float> r, ref Vector128<float> g, ref Vector128<float> b)
+    {
+        var zero = Vector128<float>.Zero;
+        var one = Vector128.Create(1f);
+        var mx = ColorRows.Max(r, ColorRows.Max(g, b));
+        var mn = ColorRows.Min(r, ColorRows.Min(g, b));
+        var sat = Vector128.ConditionalSelect(Vector128.LessThanOrEqual(mx, zero), zero, (mx - mn) / mx);
+        var boost = Vector128.Create(_saturation) + Vector128.Create(_vibrance) * (one - sat);
+        boost = ColorRows.Max(Vector128.Create(-1f), boost);
+        var pl = Luma601(r, g, b);
+        r = ColorRows.Clamp(pl + (r - pl) * (one + boost), zero, one);
+        g = ColorRows.Clamp(pl + (g - pl) * (one + boost), zero, one);
+        b = ColorRows.Clamp(pl + (b - pl) * (one + boost), zero, one);
+    }
+
+    private static Vector128<float> Luma601(Vector128<float> r, Vector128<float> g, Vector128<float> b) =>
+        Vector128.Create(0.299f) * r + Vector128.Create(0.587f) * g + Vector128.Create(0.114f) * b;
+
+    private void VignetteLanes(
+        VignetteStage vignette,
+        ref Vector128<float> r,
+        ref Vector128<float> g,
+        ref Vector128<float> b,
+        ReadOnlySpan<float> mask
+    )
+    {
+        Span<float> lanes = stackalloc float[3 * ColorRows.Lanes128];
+        Spill(r, g, b, lanes);
+        for (int k = 0; k < ColorRows.Lanes128; k++)
+            if (mask[k] > 0)
+                ApplyVignette(
+                    vignette,
+                    ref lanes[k],
+                    ref lanes[ColorRows.Lanes128 + k],
+                    ref lanes[2 * ColorRows.Lanes128 + k],
+                    mask[k]
+                );
+        Reload(lanes, out r, out g, out b);
+    }
+
+    private static void PerPixel(HslStage hsl, ref Vector128<float> r, ref Vector128<float> g, ref Vector128<float> b)
+    {
+        Span<float> lanes = stackalloc float[3 * ColorRows.Lanes128];
+        Spill(r, g, b, lanes);
+        for (int k = 0; k < ColorRows.Lanes128; k++)
+            hsl.Apply(ref lanes[k], ref lanes[ColorRows.Lanes128 + k], ref lanes[2 * ColorRows.Lanes128 + k]);
         Reload(lanes, out r, out g, out b);
     }
 
