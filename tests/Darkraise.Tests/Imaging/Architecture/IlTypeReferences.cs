@@ -63,13 +63,16 @@ internal static class IlTypeReferences
         found.Add(type);
     }
 
-    private static void Walk(MethodBase method, ISet<Type> found)
+    // The member each type, method, field and token operand of a method's body resolves to, in IL order.
+    public static IEnumerable<MemberInfo> Members(MethodBase method)
     {
         byte[]? il = method.GetMethodBody()?.GetILAsByteArray();
         if (il is null)
-            return;
+            yield break;
         Module module = method.Module;
-        Type[]? typeArguments = method.DeclaringType is { IsGenericType: true } declaring ? declaring.GetGenericArguments() : null;
+        Type[]? typeArguments = method.DeclaringType is { IsGenericType: true } declaring
+            ? declaring.GetGenericArguments()
+            : null;
         Type[]? methodArguments = method.IsGenericMethod ? method.GetGenericArguments() : null;
         int at = 0;
         while (at < il.Length)
@@ -78,7 +81,9 @@ internal static class IlTypeReferences
             if (il[at] == 0xFE)
             {
                 if (!TwoByteKnown[il[at + 1]])
-                    throw new InvalidOperationException($"Unknown opcode FE {il[at + 1]:X2} in {method.DeclaringType}.{method.Name}.");
+                    throw new InvalidOperationException(
+                        $"Unknown opcode FE {il[at + 1]:X2} in {method.DeclaringType}.{method.Name}."
+                    );
                 op = TwoByte[il[at + 1]];
                 at += 2;
             }
@@ -90,6 +95,7 @@ internal static class IlTypeReferences
                 at += 1;
             }
 
+            MemberInfo? member = null;
             switch (op.OperandType)
             {
                 case OperandType.InlineNone:
@@ -110,26 +116,35 @@ internal static class IlTypeReferences
                     at += 4 + (4 * BinaryPrimitives.ReadInt32LittleEndian(il.AsSpan(at)));
                     break;
                 case OperandType.InlineType:
-                    Add(module.ResolveType(Token(il, at), typeArguments, methodArguments), found);
+                    member = module.ResolveType(Token(il, at), typeArguments, methodArguments);
                     at += 4;
                     break;
                 case OperandType.InlineMethod:
-                    AddMember(module.ResolveMethod(Token(il, at), typeArguments, methodArguments), found);
+                    member = module.ResolveMethod(Token(il, at), typeArguments, methodArguments);
                     at += 4;
                     break;
                 case OperandType.InlineField:
-                    AddMember(module.ResolveField(Token(il, at), typeArguments, methodArguments), found);
+                    member = module.ResolveField(Token(il, at), typeArguments, methodArguments);
                     at += 4;
                     break;
                 case OperandType.InlineTok:
-                    AddMember(module.ResolveMember(Token(il, at), typeArguments, methodArguments), found);
+                    member = module.ResolveMember(Token(il, at), typeArguments, methodArguments);
                     at += 4;
                     break;
                 default:
                     at += 4;
                     break;
             }
+
+            if (member is not null)
+                yield return member;
         }
+    }
+
+    private static void Walk(MethodBase method, ISet<Type> found)
+    {
+        foreach (MemberInfo member in Members(method))
+            AddMember(member, found);
     }
 
     private static int Token(byte[] il, int at) => BinaryPrimitives.ReadInt32LittleEndian(il.AsSpan(at));
