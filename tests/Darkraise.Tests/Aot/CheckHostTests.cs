@@ -61,6 +61,11 @@ public sealed class CheckHostTests : IDisposable
         Assert.EndsWith(", 1 checks", output.Split('\n')[0], StringComparison.Ordinal);
         Assert.Equal("start Fake/B throws\n", error);
 
+        (_, string prefix, _) = Run(["--module", "Fake"], Fakes);
+        Assert.EndsWith(", 3 checks", prefix.Split('\n')[0], StringComparison.Ordinal);
+        (_, string inner, _) = Run(["--module", "ake"], Fakes);
+        Assert.EndsWith(", 0 checks", inner.Split('\n')[0], StringComparison.Ordinal);
+
         Check[] passing = [Passes, new("Fake/A", "also passes", _ => { })];
 
         (int below, string belowOutput, _) = Run(["--module", "Fake/A", "--minimum-expected-checks", "3"], passing);
@@ -97,6 +102,33 @@ public sealed class CheckHostTests : IDisposable
         Assert.True(XNode.DeepEquals(XDocument.Load(fixture), XDocument.Load(results)), File.ReadAllText(results));
         Assert.False(File.Exists(results + ".tmp"));
     }
+
+    [Fact]
+    public void The_results_file_is_rewritten_after_every_check_and_a_later_failure_exits_1()
+    {
+        string directory = Path.Combine(_temp, "out");
+        string results = Path.Combine(directory, "aot.trx");
+        int seen = -1;
+        Check reads = new("Fake/C", "reads", _ => seen = XDocument.Load(results).Descendants().Count(IsResult));
+        Check breaks = new(
+            "Fake/C",
+            "breaks",
+            _ =>
+            {
+                Directory.Delete(directory, recursive: true);
+                File.WriteAllText(directory, "x");
+            }
+        );
+
+        (int exit, string output, string error) = Run(["--results", results], [Passes, reads, breaks, Passes]);
+
+        Assert.Equal(1, seen);
+        Assert.Equal(1, exit);
+        Assert.Single(error.Split('\n'), line => line.StartsWith("darkraise-aot: cannot write ", StringComparison.Ordinal));
+        Assert.Equal("result: 4 passed, 0 failed", LastLine(output));
+    }
+
+    private static bool IsResult(XElement element) => element.Name.LocalName == "UnitTestResult";
 
     [Fact]
     public void An_unwritable_results_path_exits_1_before_any_check()
