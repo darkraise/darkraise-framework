@@ -35,8 +35,8 @@ class PendingFixture:
         shutil.rmtree(self.repo, ignore_errors=True)
 
     def git(self, *args):
-        subprocess.run(["git", "-C", self.repo, *args], check=True, capture_output=True, timeout=60,
-                       env={**os.environ, **GIT_ENV})
+        return subprocess.run(["git", "-C", self.repo, *args], check=True, capture_output=True, text=True, timeout=60,
+                              env={**os.environ, **GIT_ENV}).stdout
 
     def commit(self):
         self.git("add", "-A")
@@ -82,6 +82,35 @@ class ConformancePendingTests(unittest.TestCase):
         code, out, err = f.run()
         self.assertEqual(0, code, err)
         self.assertEqual(["conformance pending: none (gif)"], out)
+
+    def test_a_change_only_under_the_conformance_directory_touches_the_format(self):
+        f = self.fixture()
+        f.write(os.path.join(CONFORMANCE, "png", "notes.txt"), "png notes\n")
+        f.commit()
+        code, out, err = f.run()
+        self.assertEqual(1, code, err)
+        self.assertEqual(["png/a: reg#2"], out)
+
+    def test_a_named_base_replaces_the_merge_base(self):
+        for name, use_flag in (("flag", True), ("variable", False)):
+            with self.subTest(name):
+                f = self.fixture()
+                f.write(os.path.join(CODECS, "Png", "x.cs"), "// png changed\n")
+                f.commit()
+                after_png = f.git("rev-parse", "HEAD").strip()
+                f.write(os.path.join(CODECS, "Gif", "x.cs"), "// gif changed\n")
+                f.commit()
+                for base, code_expected, out_expected in (
+                    (after_png, 0, ["conformance pending: none (gif)"]),
+                    ("master", 1, ["png/a: reg#2"]),
+                ):
+                    sha = f.git("rev-parse", base).strip()
+                    if use_flag:
+                        code, out, err = f.run("--base", sha, base=after_png if base == "master" else "master")
+                    else:
+                        code, out, err = f.run(base=sha)
+                    self.assertEqual(code_expected, code, err)
+                    self.assertEqual(out_expected, out)
 
     def test_every_format_checked(self):
         for name, args, base, change in [
