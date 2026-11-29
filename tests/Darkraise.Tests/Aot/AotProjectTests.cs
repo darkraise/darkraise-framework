@@ -32,7 +32,7 @@ public sealed class AotProjectTests
         Assert.Contains(Elements(project, "TrimmerRootAssembly"), e => e.Attribute("Include")?.Value == "Darkraise");
 
         Assert.DoesNotContain(
-            typeof(Program).Assembly.GetReferencedAssemblies(),
+            typeof(Darkraise.AotTests.Program).Assembly.GetReferencedAssemblies(),
             name => name.Name!.StartsWith("xunit", StringComparison.OrdinalIgnoreCase)
         );
 

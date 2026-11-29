@@ -1,3 +1,5 @@
+using Darkraise.AotTests.Modules;
+
 namespace Darkraise.AotTests;
 
 internal static class CheckRegistry
@@ -7,6 +9,10 @@ internal static class CheckRegistry
     private static List<Check> Build()
     {
         List<Check> checks = [];
+        IoChecks.Register(checks);
+        CodecChecks.Register(checks);
+        PixelChecks.Register(checks);
+        EngineChecks.Register(checks);
         return checks;
     }
 }
