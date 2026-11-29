@@ -12,7 +12,7 @@
 | 5 | Owner, 2026-11-29: No tracking, plus one tracked row | docs/dforge/plans/2026-11-29-data-benchmark-rows.md | A1 | doing | - |
 | 6 | Owner, 2026-11-29: Fix row 6, extend in place (BenchCommand row registry; run.py additive; PNG reports unchanged) | docs/dforge/plans/2026-11-29-data-benchmark-rows.md | A2, A3, A18 | doing | - |
 | 7 | Owner, 2026-11-29: Same rule as PNG rows (x86-64-v3 binary and host check; media row 17 rules both) | docs/dforge/plans/2026-11-29-data-benchmark-rows.md | A14 | doing | - |
-| 8 | Owner, 2026-11-29: A: reference tool as native (efcore-bench built on the runner, same protocol) | docs/dforge/plans/2026-11-29-data-benchmark-rows.md | A11, A13, A14, A15, A17, A19, A20 | doing | - |
+| 8 | Owner, 2026-11-29: A: reference tool as native (efcore-bench built on the runner, same protocol) | docs/dforge/plans/2026-11-29-data-benchmark-rows.md | A11, A13, A14, A15, A17, A19, A20 | doing | pinning not built: probe postgres orm.bykey spread unpinned 2.0% / pinned 3.5%, orm.insert 10.0% / 8.3%; bridge address not built: probe driver.bykey published port median 133.3 ms spread 6.3%, bridge median 153.5 ms spread 3.5% (the path includes Docker's userland proxy) |
 | 9 | The Darkraise side of data.postgres.driver.* and data.postgres.orm.* | - | - | deferred | epic 10 (driver rows), epic 13 (ORM rows, insert after epic 12), recorded at epic 15 (R28); spec §3.12 |
 | 10 | The Darkraise side of data.mysql.*, data.sqlserver.* and data.sqlite.* | - | - | deferred | epics 20-21, 22-23 and 24-26; spec §3.12 |
 | 11 | Data rows gated against the bars of programme §3 | - | - | deferred | epic 29 (R42): gated true on every data row, or the owner's ruling per miss |
