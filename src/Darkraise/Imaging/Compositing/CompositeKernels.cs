@@ -307,9 +307,9 @@ internal static class CompositeKernels
     private static Vector256<float> Scale(Vector256<uint> raw, Vector256<float> scale) =>
         Vector256.Shuffle(Vector256.ConvertToSingle(raw) / scale, SwapRedBlue);
 
-    // The 256-bit Over's operations on one pixel, which fills a 128-bit vector. Its zero-backdrop shortcut tests one pixel instead of two; for
-    // the finite values the accumulator can hold the shortcut is an identity of the scalar formula, so
-    // taking it for more pixels keeps the bits.
+    // The 256-bit Over's operations on one pixel, which fills a 128-bit vector. Its zero-backdrop shortcut
+    // tests one pixel instead of two; for the finite values the accumulator can hold the shortcut is an
+    // identity of the scalar formula, so taking it for more pixels keeps the bits.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Vector128<float> Over(
         Vector128<float> backdrop,

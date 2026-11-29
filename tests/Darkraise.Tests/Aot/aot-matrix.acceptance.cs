@@ -468,7 +468,7 @@ public sealed class AotMatrixAcceptanceTests
         }
     }
 
-    [Fact(DisplayName = "A5: the real app exits 1 with FAIL lines unreachable and 0 for a passing module")]
+    [Fact(DisplayName = "A5: the real app exits 0 for a passing module and 1 when --expect none meets accelerated widths")]
     public void a5_real_app_exit_codes()
     {
         Outcome run = App(["--module", "IO/Bits"]);
