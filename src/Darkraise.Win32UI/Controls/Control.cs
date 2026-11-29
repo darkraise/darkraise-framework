@@ -2007,6 +2007,8 @@ public abstract partial class Control : IDisposable
     /// </summary>
     protected virtual bool InvalidatesWholeWindow => false;
 
+    internal bool PaintsBeyondOverscan => InvalidatesWholeWindow;
+
     /// <summary>
     /// Repaint the whole window hosting this control (its nearest non-visual ancestor, the walk
     /// starting here); any other HWND host repaints itself whole.
