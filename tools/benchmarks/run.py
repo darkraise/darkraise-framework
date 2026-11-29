@@ -446,7 +446,9 @@ def launch(command, side, timeout):
 
         start = time.perf_counter()
         try:
-            proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=err, text=True, start_new_session=True)
+            # Unbuffered bytes: a buffered readline can read past first-row and take the result line with it, which
+            # communicate() then never sees, since it reads the pipe itself.
+            proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=err, bufsize=0, start_new_session=True)
         except OSError as e:
             return None, None, (f"{side} process could not start: {e}", [])
         try:
@@ -457,15 +459,16 @@ def launch(command, side, timeout):
             elapsed = (time.perf_counter() - start) * 1000
             if reader.is_alive():
                 return failed(f"{side} process timed out after {timeout:g} s")
-            if first[0].rstrip("\n") != "first-row":
-                return failed(f"{side} printed {first[0].strip() or 'nothing'} before first-row")
+            line = first[0].decode("utf-8", "replace")
+            if line.rstrip("\n") != "first-row":
+                return failed(f"{side} printed {line.strip() or 'nothing'} before first-row")
             try:
                 rest, _ = proc.communicate(timeout=max(0.0, deadline - time.monotonic()))
             except subprocess.TimeoutExpired:
                 return failed(f"{side} process timed out after {timeout:g} s")
             if proc.returncode != 0:
                 return failed(f"{side} process exited {proc.returncode}")
-            return elapsed, rest, None
+            return elapsed, rest.decode("utf-8", "replace"), None
         finally:
             if proc.poll() is None:
                 try:

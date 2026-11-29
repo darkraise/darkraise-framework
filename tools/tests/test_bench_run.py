@@ -879,12 +879,17 @@ COLD_CHILD = textwrap.dedent(
     if mode == "hang":
         time.sleep(30)
     time.sleep(0.05)
+    result = {"row": args[0], "side": "native", "passesMs": [], "checksum": "1111111111111111", "bytesOut": None,
+              "runtime": ".NET 10.0.1", "aot": False, "simd": {}, "allocBytesPerOp": None, "versions": {}}
+    if mode == "together":
+        sys.stdout.write("first-row\\n" + json.dumps(result) + "\\n")
+        sys.stdout.flush()
+        sys.exit(0)
     print("hello" if mode == "hello" else "first-row", flush=True)
     if mode == "exit3":
         sys.exit(3)
     time.sleep(0.3)
-    print(json.dumps({"row": args[0], "side": "native", "passesMs": [], "checksum": "1111111111111111", "bytesOut": None,
-                      "runtime": ".NET 10.0.1", "aot": False, "simd": {}, "allocBytesPerOp": None, "versions": {}}))
+    print(json.dumps(result))
     """
 )
 
@@ -915,6 +920,14 @@ class ColdStartTests(unittest.TestCase):
             self.assertGreaterEqual(value, 50)
             self.assertLess(value, 250)
         self.assertIsNone(row["allocBytesPerOp"]["native"])
+
+    def test_result_written_with_first_row(self):
+        fixture = cold_fixture(self, "together")
+        proc = fixture.run("--rows", "data.*", "--rounds", "2", "--warmup", "1", "--passes", "3")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        row = fixture.row(fixture.report(), "data.sqlite.orm.coldstart")
+        self.assertIsNone(row["error"])
+        self.assertEqual([len(passes) for passes in row["passesMs"]["native"]], [3, 3])
 
     def test_launch_failures(self):
         cases = [
