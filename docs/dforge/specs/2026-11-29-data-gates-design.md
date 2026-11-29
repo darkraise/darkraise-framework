@@ -50,7 +50,12 @@ Finish: merge
 
 Worktree: worktree
 
-(`CLAUDE.md`: one worktree per body of work; the primary checkout stays on `master`.)
+(`CLAUDE.md`: one worktree per body of work; the primary checkout stays on `master`; confirmed at the spec review.)
+
+Early CI: none
+
+(owner at the spec review, 2026-11-29: **"No early run (Recommended)"**; uncovered platforms: Windows and macOS.
+The spec was approved there with **"Approve and run unattended"**, and `Finish: merge` was confirmed.)
 
 ## 1. Goal
 
