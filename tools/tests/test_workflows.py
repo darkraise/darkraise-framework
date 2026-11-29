@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import shutil
@@ -413,6 +414,41 @@ class DatabaseServersTests(unittest.TestCase):
         macos = self.named_steps(jobs(portable)["macos"])
         self.assertNotIn("Start database servers", macos)
         self.assertNotIn("Stop database servers", macos)
+
+    def test_data_tests_run_only_against_started_servers(self):
+        portable = read("portable-tests.yml")
+        linux = self.named_steps(jobs(portable)["linux"])
+        test = "\n".join(linux["Test"][1])
+        self.assertIn("""${{ inputs.database && '--filter-not-trait "Category=Database"' || '' }}""", test)
+        self.assertIn('--filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus"', test)
+        self.assertIn("--minimum-expected-tests 4000", test)
+
+        self.assertIn("Data tests", linux)
+        data_at, data_lines = linux["Data tests"]
+        data = "\n".join(data_lines) + "\n"
+        self.assertIn("        if: ${{ !cancelled() && steps.data-servers.outcome == 'success' }}", data_lines)
+        self.assertGreater(data_at, linux["Start database servers"][0])
+        self.assertLess(data_at, linux["Stop database servers"][0])
+        self.assertIn('--filter-trait "Category=Database"', data)
+        self.assertRegex(data, r"--minimum-expected-tests 4\s")
+        self.assertIn("--timeout 600s", data)
+        self.assertIn('--results-directory "$GITHUB_WORKSPACE/test-results/data"', data)
+        self.assertIn("          DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json", data_lines)
+        required = [m.group(1) for line in data_lines if (m := re.match(r"^          DARKRAISE_DATA_REQUIRE: (\S+)$", line))]
+        self.assertEqual(len(required), 1)
+        with open(os.path.join(ROOT, "tools", "data", "compose.yml"), encoding="utf-8") as f:
+            services = json.load(f)["services"]
+        self.assertEqual(sorted(required[0].split(",")), sorted(services))
+
+        for name in ("portable-tests.yml", "ci.yml"):
+            for body in jobs(read(name)).values():
+                for step in steps(body):
+                    if step != data_lines:
+                        self.assertNotIn("DARKRAISE_DATA_", "\n".join(step))
+
+        self.assertIn("--suite data=test-results/data", "\n".join(linux["Summary"][1]))
+        macos = self.named_steps(jobs(portable)["macos"])
+        self.assertNotIn("Category=Database", "\n".join(macos["Test"][1]))
 
 
 if __name__ == "__main__":
