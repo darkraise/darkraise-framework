@@ -144,6 +144,7 @@ Each `campaigns.jsonl` line has these fields:
   (`seconds * workers`).
 - `execs`, `featuresFinal` and `findings` (count, `unconfirmed` included).
 - `host` (CPU model only; no hostname is committed).
+- `sourcePaths` (the target's `SourcePaths` from `darkraise-fuzz list`, in order, that `codeHash` was taken over).
 
 A campaign gets no ledger line when its target is a self-test, when it was cancelled, when it ended in a harness
 error, when its target's source paths had uncommitted changes, or when libFuzzer reported no executions or no
@@ -151,3 +152,5 @@ features beyond those at `INITED` (the instrumented code fed it nothing).
 
 **R3's sum:** the fuzzing a target's current code has had is the sum of `cpuSeconds` over lines with `findings` 0
 whose `codeHash` equals the current one. Any change to a source path starts the sum again from zero.
+`tools/gates/fuzz_floor.py` (gate 4 in `docs/dforge/gates.md`) recomputes each line's hash over its own
+`sourcePaths` at HEAD and passes a target only when no such line has a finding and their `cpuSeconds` reach 3600.

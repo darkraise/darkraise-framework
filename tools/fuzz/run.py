@@ -411,6 +411,7 @@ def ledger_line(report):
         "featuresFinal": report["featuresFinal"],
         "findings": len(report["findings"]),
         "host": report["host"]["cpuModel"],
+        "sourcePaths": report["sourcePaths"],
     }
 
 
@@ -449,6 +450,7 @@ def new_report(target, repo):
         "runId": None,
         "commit": git(repo, "rev-parse", "HEAD").strip(),
         "codeHash": code_hash(repo, target["sourcePaths"]),
+        "sourcePaths": list(target["sourcePaths"]),
         "host": {"hostname": socket.gethostname(), "cpuModel": cpu_model(), "logicalCpus": os.cpu_count()},
         "startedAt": None,
         "seconds": None,

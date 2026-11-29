@@ -359,7 +359,7 @@ class RunPyAcceptance(unittest.TestCase):
         ledger = report["ledger"]
         self.assertEqual(
             sorted(["runId", "commit", "codeHash", "startedAt", "seconds", "workers", "cpuSeconds", "execs",
-                    "featuresFinal", "findings", "host"]),
+                    "featuresFinal", "findings", "host", "sourcePaths"]),
             sorted(ledger),
         )
         self.assertEqual(report["codeHash"], ledger["codeHash"])

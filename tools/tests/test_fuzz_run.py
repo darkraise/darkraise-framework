@@ -378,7 +378,7 @@ class ReportTests(FixtureTest):
               "libFuzzerSeconds", "workers", "execs", "featuresInit", "featuresFinal", "corpusUnits", "corpusIn",
               "corpusOut", "findings", "slowUnits", "versions", "libFuzzerExit", "mergeError", "cancelled", "ledger"]
     LEDGER = ["runId", "commit", "codeHash", "startedAt", "seconds", "workers", "cpuSeconds", "execs", "featuresFinal",
-              "findings", "host"]
+              "findings", "host", "sourcePaths"]
 
     def code_hash(self):
         ids = [subprocess.run(["git", "-C", self.fixture.repo, "rev-parse", f"HEAD:{path}"], check=True,
@@ -404,6 +404,7 @@ class ReportTests(FixtureTest):
         self.assertEqual(sorted(self.LEDGER), sorted(ledger))
         self.assertEqual(report["seconds"], ledger["cpuSeconds"])
         self.assertEqual(report["host"]["cpuModel"], ledger["host"])
+        self.assertEqual(SOURCES, ledger["sourcePaths"])
         self.assertNotIn(socket.gethostname(), json.dumps(ledger))
 
         with open(os.path.join(self.fixture.repo, SOURCES[0]), "a", encoding="utf-8") as handle:
