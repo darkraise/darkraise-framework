@@ -17,6 +17,7 @@ public sealed class RestClientBodyTimeoutTests
     [InlineData("OpenResponse", true)]
     [InlineData("DownloadStream", false)]
     [InlineData("DownloadStream", true)]
+    [Trait("Category", "Timing")]
     public async Task ResponseBody_StallObservesDefaultOrExplicitDeadline(string operation, bool explicitTimeout)
     {
         await using var server = new LocalServer(stallBody: true);
