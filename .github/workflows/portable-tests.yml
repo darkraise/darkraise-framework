@@ -98,7 +98,7 @@ jobs:
         if: ${{ !cancelled() && steps.aot.outcome == 'success' }}
         timeout-minutes: 10
         run: >-
-          "$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 43
+          "$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 52
           --results "$GITHUB_WORKSPACE/test-results/aot/aot.trx"
 
       # After both suites, so the servers never hold memory beside them. The script takes ghr's per-runner compose

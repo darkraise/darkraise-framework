@@ -5,5 +5,6 @@ internal static partial class SimdChecks
     internal static void Register(List<Check> checks)
     {
         RegisterPrimitives(checks);
+        RegisterColorRows(checks);
     }
 }

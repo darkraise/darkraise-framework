@@ -51,6 +51,20 @@ internal readonly struct Matrix3
         oz = Vector256.Create(_m20) * x + Vector256.Create(_m21) * y + Vector256.Create(_m22) * z;
     }
 
+    internal void Apply(
+        Vector128<float> x,
+        Vector128<float> y,
+        Vector128<float> z,
+        out Vector128<float> ox,
+        out Vector128<float> oy,
+        out Vector128<float> oz
+    )
+    {
+        ox = Vector128.Create(_m00) * x + Vector128.Create(_m01) * y + Vector128.Create(_m02) * z;
+        oy = Vector128.Create(_m10) * x + Vector128.Create(_m11) * y + Vector128.Create(_m12) * z;
+        oz = Vector128.Create(_m20) * x + Vector128.Create(_m21) * y + Vector128.Create(_m22) * z;
+    }
+
     public Matrix3 Multiply(in Matrix3 b) =>
         new(
             _m00 * b._m00 + _m01 * b._m10 + _m02 * b._m20,
