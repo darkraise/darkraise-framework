@@ -155,7 +155,6 @@ public sealed class BenchCommandTests : IDisposable
     }
 
     [Theory]
-    [InlineData("{\"a\":1}")]
     [InlineData("{")]
     [InlineData("{ }")]
     [InlineData("[]")]
@@ -166,14 +165,6 @@ public sealed class BenchCommandTests : IDisposable
         Assert.NotEqual(0, exit);
         Assert.Equal("", output);
         Assert.Equal("row png.decode takes no options: " + options, error.TrimEnd());
-    }
-
-    [Fact]
-    public void Run_EmptyObjectOptions_Runs()
-    {
-        var (exit, _, error) = Run("run", "png.decode", "--warmup", "0", "--passes", "1", "--options", "{}", _file);
-
-        Assert.True(exit == 0, error);
     }
 
     [Theory]

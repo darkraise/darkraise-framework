@@ -4,6 +4,7 @@ import importlib.util
 import io
 import json
 import os
+import platform
 import re
 import shutil
 import socket
@@ -110,6 +111,7 @@ STUB = textwrap.dedent(
 
 V3_FLAGS = ("avx2", "bmi1", "bmi2", "fma", "abm", "movbe")
 FIXTURE_CPU = "Fixture CPU"
+X86_HOST = platform.machine() in ("x86_64", "AMD64")
 
 
 def cpuinfo_text(flags):
@@ -316,13 +318,15 @@ class PreflightTests(unittest.TestCase):
     def test_corpus_sha256_mismatch_is_refused(self):
         cases = [
             ("same size, other bytes", None, "input does not match its sha256 pin: a.png"),
-            ("no hash", [{"name": n, "size": len(d)} for n, d in sorted({"a.png": b"aaaa-png", "b.png": b"bbbbbb-png"}.items())],
-             "input not pinned by hash: a.png"),
+            ("no hash", "sizes only", "input not pinned by hash: a.png"),
         ]
         for case, pins, message in cases:
             with self.subTest(case):
                 fixture = Fixture(self)
-                fixture.pin(pins)
+                if pins == "sizes only":
+                    fixture.pin([{"name": n, "size": len(d)} for n, d in sorted(fixture.files.items())])
+                else:
+                    fixture.pin(pins)
                 if pins is None:
                     with open(os.path.join(fixture.images, "a.png"), "wb") as f:
                         f.write(b"zzzz-png")
@@ -1026,12 +1030,15 @@ class HostTests(unittest.TestCase):
             ("unreadable", missing, f"host lacks x86-64-v3 CPU flags: none readable from {missing}"),
         ):
             with self.subTest(case):
+                if not X86_HOST:
+                    self.skipTest("run.py checks the x86-64-v3 flags only on an x86-64 host")
                 proc = fixture.run(env={"BENCH_CPUINFO": path})
                 self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
                 report = fixture.report()
                 self.assertEqual(report["errors"], [message])
                 self.assertEqual(report["host"]["cpuinfoPath"], path)
 
+    @unittest.skipUnless(X86_HOST, "run.py checks the x86-64-v3 flags only on an x86-64 host")
     def test_stopped_report_names_its_host(self):
         fixture = Fixture(self)
         with open(fixture.cpuinfo, "w") as f:
