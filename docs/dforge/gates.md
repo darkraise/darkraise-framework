@@ -65,8 +65,9 @@ Why: R5, the `Category=Corpus` tests and every conformance gate run only in this
 Command: `true`
 Green: for each such parser or decoder, the reviewer names the line where each declared size (dimensions, pixel
   count, frame count, decompressed size, nesting depth) is checked against a caller-settable cap before the
-  allocation it sizes, the `CancellationToken` check in each row, block or object loop, and that malformed input
-  fails only with a `FileFormatException` subclass; and gate 4 covered the target that reaches it
+  allocation it sizes, the `CancellationToken` check in each row, block or object loop (a check once per bounded
+  band of rows counts as the row loop's), and that malformed input fails only with a `FileFormatException`
+  subclass; and gate 4 covered the target that reaches it
 Evidence: judgment
 Applies: a parser or decoder of external input added or changed
 Why: R2's three clauses are not all machine-checked.
