@@ -29,6 +29,10 @@ on:
         description: Run the portable benchmark harness alone on the pool.
         type: boolean
         default: false
+      bench_rows:
+        description: The bench rows to run (ids or prefixes ending in *, comma-separated; empty runs every row).
+        type: string
+        default: ''
       fuzz:
         description: Run a fuzz campaign of this target alone on the pool.
         type: string
@@ -47,7 +51,7 @@ permissions:
 # generator dispatch and a corpus dispatch of one branch from cancelling each other. A fuzz dispatch adds its run id,
 # so a second campaign never cancels a running one.
 concurrency:
-  group: "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}-${{ inputs.fuzz }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
+  group: "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
   cancel-in-progress: true
 
 jobs:
@@ -230,6 +234,13 @@ jobs:
         with:
           lfs: false
 
+      # The value reaches the shell only through the environment, never as interpolated script text.
+      - name: Validate the bench rows value
+        env:
+          BENCH_ROWS: ${{ inputs.bench_rows }}
+        run: |
+          [[ "$BENCH_ROWS" =~ ^[a-z0-9.*,-]*$ ]] || { echo "::error::bench_rows must match ^[a-z0-9.*,-]*$"; exit 1; }
+
       - name: Host check
         run: tools/ci-host-check.sh --min-free-gb 10
 
@@ -238,7 +249,26 @@ jobs:
           # The tool list is one line of space-separated specs, split into arguments on purpose.
           tools/ci-tool-check.sh $(python3 tools/benchmarks/run.py --tools)
 
+      # A host without AVX2 stops here, before the LFS pull, the publish and the servers.
+      - name: Instruction set check
+        run: python3 tools/benchmarks/run.py --preflight
+
+      - name: Plan
+        id: plan
+        env:
+          BENCH_ROWS: ${{ inputs.bench_rows }}
+        run: |
+          plan="$(python3 tools/benchmarks/run.py --plan --rows "$BENCH_ROWS")"
+          echo "$plan"
+          {
+            echo "corpora=$(sed -n 's/^corpora: *//p' <<<"$plan")"
+            echo "services=$(sed -n 's/^services: *//p' <<<"$plan")"
+          } >> "$GITHUB_OUTPUT"
+
       - name: LFS objects
+        if: steps.plan.outputs.corpora != ''
+        env:
+          CORPORA: ${{ steps.plan.outputs.corpora }}
         run: |
           tools/ci-tool-check.sh git-lfs
           git lfs install --local --skip-smudge
@@ -246,8 +276,10 @@ jobs:
           mkdir -p "$cache"
           git config lfs.storage "$cache"
           before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
-          include="$(python3 tools/lfs-include.py --asset benchmark.png)"
-          if [ -n "$include" ]; then git lfs pull --include "$include"; fi
+          for asset in $CORPORA; do
+            include="$(python3 tools/lfs-include.py --asset "$asset")"
+            if [ -n "$include" ]; then git lfs pull --include "$include"; fi
+          done
           after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
           downloaded=$((after - before))
           echo "lfs: $downloaded objects downloaded into $cache on $(hostname)"
@@ -257,9 +289,20 @@ jobs:
       - name: Publish
         run: dotnet publish tests/Darkraise.Benchmarks/Darkraise.Benchmarks.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/bench"
 
-      - name: Benchmark
+      # ghr gives each runner its own Compose project, so no --project is passed.
+      - name: Start the database servers
+        if: steps.plan.outputs.services != ''
+        env:
+          SERVICES: ${{ steps.plan.outputs.services }}
         run: |
-          python3 tools/benchmarks/run.py --managed "$RUNNER_TEMP/bench/darkraise-bench" --out "$RUNNER_TEMP/bench-report.json" --summary "$GITHUB_STEP_SUMMARY"
+          # The service list is space-separated ids, split into arguments on purpose.
+          python3 tools/data/servers.py up $SERVICES --out "$RUNNER_TEMP/servers.json"
+
+      - name: Benchmark
+        env:
+          BENCH_ROWS: ${{ inputs.bench_rows }}
+        run: |
+          python3 tools/benchmarks/run.py --managed "$RUNNER_TEMP/bench/darkraise-bench" --out "$RUNNER_TEMP/bench-report.json" --summary "$GITHUB_STEP_SUMMARY" --rows "$BENCH_ROWS" --servers "$RUNNER_TEMP/servers.json"
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -268,6 +311,10 @@ jobs:
           path: ${{ runner.temp }}/bench-report.json
           retention-days: 90
           if-no-files-found: warn
+
+      - name: Stop the database servers
+        if: always()
+        run: python3 tools/data/servers.py down --out "$RUNNER_TEMP/servers.json"
 
       - name: Shut down the build server
         if: always()

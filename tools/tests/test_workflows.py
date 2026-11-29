@@ -12,7 +12,7 @@ WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
 HOSTED = ("ubuntu-latest", "windows-latest", "macos-latest")
 CONCURRENCY_GROUP = (
     "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}"
-    "-${{ inputs.fuzz }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
+    "-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
 )
 REFERENCES_IF = "github.event_name == 'workflow_dispatch' && inputs.references != ''"
 PORTABLE_SKIP = (
@@ -276,11 +276,15 @@ class WorkflowTests(unittest.TestCase):
         texts = ["\n".join(step) for step in job_steps]
         markers = [
             "tools/ci-tool-check.sh $(python3 tools/benchmarks/run.py --tools)",
-            "python3 tools/lfs-include.py --asset benchmark.png",
+            "python3 tools/benchmarks/run.py --preflight",
+            "python3 tools/benchmarks/run.py --plan",
+            "python3 tools/lfs-include.py --asset",
             "uses: ./.github/actions/setup-dotnet",
             "dotnet publish tests/Darkraise.Benchmarks/Darkraise.Benchmarks.csproj -c Release -r linux-x64",
+            "python3 tools/data/servers.py up",
             "python3 tools/benchmarks/run.py --managed",
             "actions/upload-artifact@v4",
+            "python3 tools/data/servers.py down",
             "dotnet build-server shutdown",
         ]
         positions = []
@@ -289,11 +293,11 @@ class WorkflowTests(unittest.TestCase):
             self.assertTrue(found, marker)
             positions.append(found[0])
         self.assertEqual(positions, sorted(positions), positions)
-        self.assertIn('--summary "$GITHUB_STEP_SUMMARY"', texts[positions[4]])
-        upload = [line.strip() for line in job_steps[positions[5]]]
+        self.assertIn('--summary "$GITHUB_STEP_SUMMARY"', texts[positions[7]])
+        upload = [line.strip() for line in job_steps[positions[8]]]
         for line in ("if: always()", "name: bench-report", "retention-days: 90", "if-no-files-found: warn"):
             self.assertIn(line, upload)
-        self.assertIn("if: always()", [line.strip() for line in job_steps[positions[6]]])
+        self.assertIn("if: always()", [line.strip() for line in job_steps[positions[10]]])
         self.assertFalse(any(re.match(r"^\s*(- )?name: Smoke\s*$", line) for step in job_steps for line in step))
 
 
@@ -349,6 +353,56 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(in_step, sum(line.count("EnablePackageValidation") for line in lines))
         for name in ("ci.yml", "portable-tests.yml"):
             self.assertFalse([line for line in read(name) if "EnablePackageValidation" in line], name)
+
+class BenchJobTests(unittest.TestCase):
+    def setUp(self):
+        self.steps = steps(jobs(read("ci.yml"))["bench"])
+        self.texts = ["\n".join(step) for step in self.steps]
+
+    def step_with(self, marker):
+        found = [step for step, text in zip(self.steps, self.texts) if marker in text]
+        self.assertEqual(len(found), 1, marker)
+        return found[0]
+
+    def test_bench_rows_input(self):
+        inputs = top_level_block(read("ci.yml"), "on")
+        text = "\n".join(inputs)
+        block = re.search(r"\n      bench_rows:\n((?:        .*\n)+)", text + "\n")
+        self.assertIsNotNone(block, text)
+        self.assertIn("type: string", block.group(1))
+        self.assertIn("default: ''", block.group(1))
+        for line in (line for step in self.steps for line in step):
+            if "inputs.bench_rows" in line:
+                self.assertEqual(line.strip(), "BENCH_ROWS: ${{ inputs.bench_rows }}")
+        checkout = next(i for i, text in enumerate(self.texts) if "uses: actions/checkout@v4" in text)
+        check = self.steps[checkout + 1]
+        self.assertIn("BENCH_ROWS: ${{ inputs.bench_rows }}", [line.strip() for line in check])
+        script = step_script(check)
+        self.assertIn("^[a-z0-9.*,-]*$", script)
+        self.assertIn("exit 1", script)
+        for value, ok in (("", True), ("data.*", True), ("png.decode,data.postgres.*", True), ("data.*;rm -rf /", False),
+                          ("$(id)", False), ("Data.*", False), ("a b", False)):
+            with self.subTest(value):
+                proc = subprocess.run(["bash", "-c", script], env={"BENCH_ROWS": value, "PATH": os.environ["PATH"]},
+                                      capture_output=True, text=True, timeout=30)
+                self.assertEqual(proc.returncode == 0, ok, proc.stdout + proc.stderr)
+
+    def test_bench_servers_steps(self):
+        plan = self.step_with("python3 tools/benchmarks/run.py --plan")
+        self.assertIn("id: plan", [line.strip() for line in plan])
+        up = self.step_with("python3 tools/data/servers.py up")
+        up_text = "\n".join(up)
+        self.assertIn('--out "$RUNNER_TEMP/servers.json"', up_text)
+        self.assertNotIn("--project", up_text)
+        self.assertIn("if: steps.plan.outputs.services != ''", [line.strip() for line in up])
+        down = self.step_with("python3 tools/data/servers.py down")
+        self.assertIn("if: always()", [line.strip() for line in down])
+        self.assertIn('--out "$RUNNER_TEMP/servers.json"', "\n".join(down))
+        bench = "\n".join(self.step_with("python3 tools/benchmarks/run.py --managed"))
+        self.assertIn('--rows "$BENCH_ROWS"', bench)
+        self.assertIn('--servers "$RUNNER_TEMP/servers.json"', bench)
+        self.assertNotIn("--compose-project", "\n".join(self.texts))
+
 
 class FuzzJobTests(unittest.TestCase):
     def test_fuzz_job(self):
