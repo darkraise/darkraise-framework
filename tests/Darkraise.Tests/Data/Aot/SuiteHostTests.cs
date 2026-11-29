@@ -1,3 +1,4 @@
+using System.Xml.Linq;
 using Darkraise.Data.AotTests;
 using Darkraise.Data.Testing;
 using Xunit;
@@ -188,6 +189,145 @@ public sealed class SuiteHostTests : IDisposable
             Assert.Empty(ran);
         }
     }
+
+    [Fact]
+    public Task The_results_file_holds_every_finished_result_as_the_run_goes() =>
+        InDirectoryAsync(async directory =>
+        {
+            string path = Path.Combine(directory, "nested", "run.trx");
+            List<int> counts = [];
+            string[] firstSaw = [];
+            string[] secondSaw = [];
+            BehaviourTest[] tests =
+            [
+                new(
+                    "First",
+                    (_, _) =>
+                    {
+                        firstSaw = Names(path);
+                        return Task.CompletedTask;
+                    },
+                    []
+                ),
+                new(
+                    "Second",
+                    (_, _) =>
+                    {
+                        secondSaw = Names(path);
+                        return Task.CompletedTask;
+                    },
+                    []
+                ),
+            ];
+
+            int exit = await SuiteHost.RunAsync(
+                ["--results", path],
+                new DatabaseAnnouncement(true, [P], []),
+                tests,
+                Limit,
+                output,
+                error,
+                () =>
+                {
+                    if (File.Exists(path))
+                        counts.Add(Names(path).Length);
+                    return now;
+                }
+            );
+
+            Assert.Equal(0, exit);
+            Assert.Equal(0, counts[0]);
+            Assert.Equal(["Announcement_is_usable"], firstSaw);
+            Assert.Equal(["Announcement_is_usable", "First(postgres-18)"], secondSaw);
+            XElement[] results =
+            [
+                .. XDocument.Load(path).Descendants().Where(element => element.Name.LocalName == "UnitTestResult"),
+            ];
+            Assert.Equal(
+                ["Announcement_is_usable", "First(postgres-18)", "Second(postgres-18)"],
+                results.Select(result => (string?)result.Attribute("testName"))
+            );
+            Assert.All(results, result => Assert.Equal("Passed", (string?)result.Attribute("outcome")));
+        });
+
+    [Fact]
+    public Task A_results_path_that_cannot_be_written_runs_nothing() =>
+        InDirectoryAsync(async directory =>
+        {
+            string file = Path.Combine(directory, "file");
+            await File.WriteAllTextAsync(file, "x");
+            string path = Path.Combine(file, "sub", "run.trx");
+
+            Assert.Equal(1, await RunAsync(new DatabaseAnnouncement(true, [P], []), [Recording("Works")], "--results", path));
+            Assert.Empty(output.ToString());
+            string line = Assert.Single(Lines(error));
+            Assert.StartsWith($"darkraise-data-tests: cannot write {path}: ", line, StringComparison.Ordinal);
+            Assert.Empty(ran);
+        });
+
+    [Fact]
+    public Task A_later_write_that_fails_is_reported_once_and_the_run_goes_on() =>
+        InDirectoryAsync(async directory =>
+        {
+            string path = Path.Combine(directory, "run.trx");
+            BehaviourTest first = new(
+                "First",
+                (server, _) =>
+                {
+                    ran.Add($"First({server.Id})");
+                    File.Delete(path);
+                    Directory.CreateDirectory(path);
+                    return Task.CompletedTask;
+                },
+                []
+            );
+
+            Assert.Equal(
+                1,
+                await RunAsync(new DatabaseAnnouncement(true, [P], []), [first, Recording("Second")], "--results", path)
+            );
+            Assert.Equal(["First(postgres-18)", "Second(postgres-18)"], ran);
+            string line = Assert.Single(Lines(error));
+            Assert.StartsWith("darkraise-data-tests: cannot write ", line, StringComparison.Ordinal);
+            Assert.Equal("result: 3 passed, 0 failed, 0 skipped", Lines(output)[^1]);
+        });
+
+    [Fact]
+    public Task A_usage_error_writes_no_results_file() =>
+        InDirectoryAsync(async directory =>
+        {
+            string path = Path.Combine(directory, "run.trx");
+
+            Assert.Equal(
+                2,
+                await RunAsync(new DatabaseAnnouncement(true, [P], []), [Recording("Works")], "--results", path, "--bogus")
+            );
+            Assert.False(File.Exists(path));
+            Assert.False(File.Exists(path + ".tmp"));
+        });
+
+    private static async Task InDirectoryAsync(Func<string, Task> body)
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "darkraise-suite-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            await body(directory);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    private static string[] Names(string path) =>
+        [
+            .. XDocument
+                .Load(path)
+                .Descendants()
+                .Where(element => element.Name.LocalName == "UnitTestResult")
+                .Select(element => (string)element.Attribute("testName")!),
+        ];
 
     private Task<int> RunAsync(
         DatabaseAnnouncement announcement,
