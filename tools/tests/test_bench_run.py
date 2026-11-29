@@ -611,6 +611,60 @@ class ReportTests(unittest.TestCase):
         self.assertIsNone(fixture.row(report, "png.decode")["nativeSettings"])
 
 
+PENDING_ROW = {"id": "data.fake.pending", "corpus": "benchmark.png", "native": "png", "operation": "orm.bykey",
+               "compare": "exact", "options": {}, "bar": 1.2, "gated": False, "managed": "pending"}
+
+
+def pending_fixture(test):
+    """One PNG-style row and one pending row whose native operation no PNG row shares."""
+    fixture = Fixture(test)
+    fixture.table["rows"] = [fixture.table["rows"][0], dict(PENDING_ROW)]
+    fixture.config["list"] = ["png.decode"]
+    return fixture
+
+
+class PendingTests(unittest.TestCase):
+    def test_pending_row_runs_native_only(self):
+        fixture = pending_fixture(self)
+        fixture.config["native"] = {"orm.bykey": {"passesMs": [[2, 4, 6], [4, 4, 4], [8, 8, 8]]}}
+        proc = fixture.run("--rounds", "3", "--passes", "3")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        calls = [line.split()[:2] for line in fixture.call_lines()]
+        self.assertNotIn(["managed", PENDING_ROW["id"]], calls)
+        self.assertEqual(calls.count(["native", "orm.bykey"]), 3)
+        self.assertEqual(calls.count(["managed", "png.decode"]), 3)
+        report = fixture.report()
+        row = fixture.row(report, PENDING_ROW["id"])
+        self.assertIs(row["pending"], True)
+        self.assertIsNone(row["managedMs"])
+        self.assertIsNone(row["ratio"])
+        self.assertIsNone(row["spread"])
+        self.assertIsNone(row["error"])
+        self.assertEqual(row["nativeMs"], 4.0)
+        self.assertEqual(row["passesMs"]["managed"], [])
+        self.assertNotIn("pending", fixture.row(report, "png.decode"))
+
+    def test_pending_row_listed_is_a_harness_error(self):
+        fixture = pending_fixture(self)
+        fixture.config["list"] = ["png.decode", PENDING_ROW["id"]]
+        proc = fixture.run()
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        report = fixture.report()
+        self.assertEqual(report["errors"], [f"row {PENDING_ROW['id']} is pending but darkraise-bench lists it"])
+        self.assertEqual(report["rows"], [])
+        self.assertEqual(fixture.call_lines(), [])
+
+    def test_summary_shows_pending(self):
+        fixture = pending_fixture(self)
+        fixture.config["native"] = {"orm.bykey": {"passesMs": [[3, 3, 3], [5, 5, 5]]}}
+        path = os.path.join(fixture.dir, "summary.md")
+        proc = fixture.run("--rounds", "2", "--passes", "3", "--summary", path)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        with open(path, encoding="utf-8") as f:
+            line = next(text for text in f.read().splitlines() if text.startswith(f"| {PENDING_ROW['id']} |"))
+        self.assertEqual(line, f"| {PENDING_ROW['id']} | - | 4.00 | pending | - | - | 1.2 | no |")
+
+
 class SummaryTests(unittest.TestCase):
     HEADER = [
         "| Row | Managed ms | Native ms | Ratio | Spread | Size ratio | Bar | Gated |",
@@ -724,6 +778,43 @@ class LedgerTests(unittest.TestCase):
                 if report is not None:
                     path = os.path.join(fixture.dir, "changed.json")
                     fixture.write_json(path, report)
+                with open(ledger, "rb") as f:
+                    before = f.read()
+                proc = self.ledger(path, ledger)
+                self.assertEqual(proc.returncode, 1, proc.stderr)
+                self.assertIn(message, proc.stderr)
+                with open(ledger, "rb") as f:
+                    self.assertEqual(f.read(), before)
+
+
+    def test_ledger_null_checks(self):
+        fixture = pending_fixture(self)
+        proc = fixture.run("--rounds", "2", "--passes", "2")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        ledger = os.path.join(fixture.dir, "results.jsonl")
+        proc = self.ledger(fixture.out, ledger)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        with open(ledger, encoding="utf-8") as f:
+            line = json.loads(f.read())
+        rows = {row["id"]: row for row in line["rows"]}
+        self.assertEqual(list(rows["png.decode"]), LEDGER_ROW_KEYS)
+        self.assertEqual(list(rows[PENDING_ROW["id"]]), LEDGER_ROW_KEYS + ["pending"])
+        self.assertIs(rows[PENDING_ROW["id"]]["pending"], True)
+        self.assertIsNone(rows[PENDING_ROW["id"]]["ratio"])
+
+        not_pending = fixture.report()
+        fixture.row(not_pending, PENDING_ROW["id"])["pending"] = False
+        null_ratio = fixture.report()
+        fixture.row(null_ratio, "png.decode")["ratio"] = None
+        cases = [
+            ("pending false", not_pending, f"ledger refused: row {PENDING_ROW['id']} is not pending but has a null managedMs"),
+            ("png row", null_ratio, "ledger refused: row png.decode is not pending but has a null ratio"),
+        ]
+        for case, report, message in cases:
+            with self.subTest(case):
+                report["runId"] = "other"
+                path = os.path.join(fixture.dir, "changed.json")
+                fixture.write_json(path, report)
                 with open(ledger, "rb") as f:
                     before = f.read()
                 proc = self.ledger(path, ledger)

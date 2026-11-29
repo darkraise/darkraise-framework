@@ -98,6 +98,14 @@ def check_data_keys(row, servers):
         raise ValueError(f"row {row['id']} names provider {provider}, which servers does not map")
 
 
+def is_data_row(spec):
+    return "provider" in spec or "managed" in spec
+
+
+def is_pending(spec):
+    return spec.get("managed") == "pending"
+
+
 def select_rows(table_ids, spec):
     """The ids --rows names, in its order: exact ids or *-suffixed prefixes; empty or absent selects every row."""
     if not spec:
@@ -363,8 +371,11 @@ def measure(row, natives, cpu, args, toolchain):
     """Runs the row's rounds, odd rounds managed first; stops at the row's first failure."""
     results = row["results"]
     key = row["spec"]["native"]
+    pending = is_pending(row["spec"])
     for number in range(1, args.rounds + 1):
         for side in ("managed", "native") if number % 2 == 1 else ("native", "managed"):
+            if pending and side == "managed":
+                continue
             result, failure = run_side(row, side, natives, cpu, args)
             if failure is not None:
                 fail_row(row, side, *failure)
@@ -423,7 +434,9 @@ def report_row(row):
         "passesMs": passes,
         "error": row["error"],
     }
-    if row["error"] is None:
+    if row["error"] is None and is_pending(spec):
+        out["nativeMs"] = float(statistics.median([v for p in passes["native"] for v in p]))
+    elif row["error"] is None:
         managed = float(statistics.median([v for p in passes["managed"] for v in p]))
         native = float(statistics.median([v for p in passes["native"] for v in p]))
         rounds = [statistics.median(m) / statistics.median(n) for m, n in zip(passes["managed"], passes["native"])]
@@ -434,6 +447,8 @@ def report_row(row):
         out["overBar"] = out["ratio"] > spec["bar"]
         if encode:
             out["sizeRatio"] = sum(bytes_out["managed"]) / sum(bytes_out["native"])
+    if is_data_row(spec):
+        out["pending"] = is_pending(spec)
     return out
 
 
@@ -452,6 +467,9 @@ def summary_lines(report):
         gated = "yes" if row["gated"] else "no"
         if row["error"] is not None:
             lines.append(f"| {row['id']} | error: {row['error'].splitlines()[0]} | | | | | {row['bar']:.1f} | {gated} |")
+            continue
+        if row.get("pending"):
+            lines.append(f"| {row['id']} | - | {row['nativeMs']:.2f} | pending | - | - | {row['bar']:.1f} | {gated} |")
             continue
         ratio = f"{row['ratio']:.2f}"
         if row["overBar"]:
@@ -480,6 +498,10 @@ def ledger(report_path, results_path):
     for row in report["rows"]:
         if row["error"] is not None:
             return f"row {row['id']} has an error"
+        if not row.get("pending"):
+            for key in ("managedMs", "ratio", "spread"):
+                if row[key] is None:
+                    return f"row {row['id']} is not pending but has a null {key}"
     if os.path.exists(results_path):
         with open(results_path, encoding="utf-8") as f:
             for text in f:
@@ -498,14 +520,18 @@ def ledger(report_path, results_path):
         "runtime": toolchain["runtime"],
         "simd": toolchain["simd"],
         "protocol": report["protocol"],
-        "rows": [
-            {key: row[key] for key in ("id", "managedMs", "nativeMs", "ratio", "spread", "sizeRatio", "nativeSettings")}
-            for row in report["rows"]
-        ],
+        "rows": [ledger_row(row) for row in report["rows"]],
     }
     with open(results_path, "a", encoding="utf-8") as f:
         f.write(json.dumps(line, separators=(",", ":")) + "\n")
     return None
+
+
+def ledger_row(row):
+    out = {key: row[key] for key in ("id", "managedMs", "nativeMs", "ratio", "spread", "sizeRatio", "nativeSettings")}
+    if "pending" in row:
+        out["pending"] = row["pending"]
+    return out
 
 
 def write_report(path, report):
@@ -552,9 +578,12 @@ def run(args):
         report["errors"].append(f"darkraise-bench list failed: exit {proc.returncode}")
         return finish(args, report)
     listed = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
-    for row_id in table_ids:
-        if row_id not in listed:
-            report["errors"].append(f"row {row_id} is in the table but darkraise-bench does not list it")
+    for spec in table["rows"]:
+        if is_pending(spec):
+            if spec["id"] in listed:
+                report["errors"].append(f"row {spec['id']} is pending but darkraise-bench lists it")
+        elif spec["id"] not in listed:
+            report["errors"].append(f"row {spec['id']} is in the table but darkraise-bench does not list it")
     for row_id in listed:
         if row_id not in table_ids:
             report["errors"].append(f"row {row_id} is listed by darkraise-bench but not in the table")
