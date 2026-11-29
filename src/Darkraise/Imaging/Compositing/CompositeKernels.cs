@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
+using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Imaging.Compositing;
 
@@ -21,11 +22,14 @@ namespace Darkraise.Imaging.Compositing;
 // Vector256.ConvertToInt32 was measured to agree with the C# (int) cast on NaN and both infinities.
 internal static class CompositeKernels
 {
-    internal static bool IsAccelerated => Vector256.IsHardwareAccelerated;
+    internal static bool IsAccelerated => SimdSupport.Detected != SimdWidth.Scalar;
 
     private static readonly Vector256<int> AlphaOfPixel = Vector256.Create(3, 3, 3, 3, 7, 7, 7, 7);
     private static readonly Vector256<int> AlphaLane = Vector256.Create(0, 0, 0, -1, 0, 0, 0, -1);
     private static readonly Vector256<int> SwapRedBlue = Vector256.Create(2, 1, 0, 3, 6, 5, 4, 7);
+    private static readonly Vector128<int> AlphaOfPixel128 = Vector128.Create(3, 3, 3, 3);
+    private static readonly Vector128<int> AlphaLane128 = Vector128.Create(0, 0, 0, -1);
+    private static readonly Vector128<int> SwapRedBlue128 = Vector128.Create(2, 1, 0, 3);
 
     /// <summary>
     /// Over(acc, src) for <paramref name="count"/> pixels under <see cref="BlendMode.Normal"/>, reading
@@ -33,13 +37,22 @@ internal static class CompositeKernels
     /// mask·opacity replicated across its four lanes. The unpack is fused into the blend so a source
     /// row is never materialized as floats.
     /// </summary>
-    internal static void OverNormal8(Span<float> acc, ReadOnlySpan<byte> src, ReadOnlySpan<float> cover, int count)
+    internal static void OverNormal8(Span<float> acc, ReadOnlySpan<byte> src, ReadOnlySpan<float> cover, int count) =>
+        OverNormal8(acc, src, cover, count, SimdSupport.Detected);
+
+    internal static void OverNormal8(
+        Span<float> acc,
+        ReadOnlySpan<byte> src,
+        ReadOnlySpan<float> cover,
+        int count,
+        SimdWidth width
+    )
     {
         ref float a = ref MemoryMarshal.GetReference(acc);
         ref readonly byte s = ref MemoryMarshal.GetReference(src);
         ref readonly float c = ref MemoryMarshal.GetReference(cover);
         int i = 0;
-        if (Vector256.IsHardwareAccelerated)
+        if (width == SimdWidth.V256)
         {
             var scale = Vector256.Create(255f);
             for (; i + 8 <= count; i += 8)
@@ -50,6 +63,17 @@ internal static class CompositeKernels
                 Blend4(ref a, in c, i * 4, q0, q1, q2, q3, scale);
             }
         }
+        else if (width == SimdWidth.V128)
+        {
+            var scale = Vector128.Create(255f);
+            for (; i + 4 <= count; i += 4)
+            {
+                var (low, high) = Vector128.Widen(Vector128.LoadUnsafe(in s, (nuint)(i * 4)));
+                var (q0, q1) = Vector128.Widen(low);
+                var (q2, q3) = Vector128.Widen(high);
+                Blend4(ref a, in c, i * 4, q0, q1, q2, q3, scale);
+            }
+        }
         for (; i < count; i++)
         {
             int o = i * 4;
@@ -57,20 +81,39 @@ internal static class CompositeKernels
         }
     }
 
-    /// <summary><see cref="OverNormal8"/> for a 16-bit-per-channel document.</summary>
-    internal static void OverNormal16(Span<float> acc, ReadOnlySpan<ushort> src, ReadOnlySpan<float> cover, int count)
+    /// <summary><see cref="OverNormal8(Span{float}, ReadOnlySpan{byte}, ReadOnlySpan{float}, int)"/> for a 16-bit-per-channel document.</summary>
+    internal static void OverNormal16(Span<float> acc, ReadOnlySpan<ushort> src, ReadOnlySpan<float> cover, int count) =>
+        OverNormal16(acc, src, cover, count, SimdSupport.Detected);
+
+    internal static void OverNormal16(
+        Span<float> acc,
+        ReadOnlySpan<ushort> src,
+        ReadOnlySpan<float> cover,
+        int count,
+        SimdWidth width
+    )
     {
         ref float a = ref MemoryMarshal.GetReference(acc);
         ref readonly ushort s = ref MemoryMarshal.GetReference(src);
         ref readonly float c = ref MemoryMarshal.GetReference(cover);
         int i = 0;
-        if (Vector256.IsHardwareAccelerated)
+        if (width == SimdWidth.V256)
         {
             var scale = Vector256.Create(65535f);
             for (; i + 8 <= count; i += 8)
             {
                 var (q0, q1) = Vector256.Widen(Vector256.LoadUnsafe(in s, (nuint)(i * 4)));
                 var (q2, q3) = Vector256.Widen(Vector256.LoadUnsafe(in s, (nuint)((i * 4) + 16)));
+                Blend4(ref a, in c, i * 4, q0, q1, q2, q3, scale);
+            }
+        }
+        else if (width == SimdWidth.V128)
+        {
+            var scale = Vector128.Create(65535f);
+            for (; i + 4 <= count; i += 4)
+            {
+                var (q0, q1) = Vector128.Widen(Vector128.LoadUnsafe(in s, (nuint)(i * 4)));
+                var (q2, q3) = Vector128.Widen(Vector128.LoadUnsafe(in s, (nuint)((i * 4) + 8)));
                 Blend4(ref a, in c, i * 4, q0, q1, q2, q3, scale);
             }
         }
@@ -106,6 +149,32 @@ internal static class CompositeKernels
         Over(backdrop, source, source, Vector256.LoadUnsafe(in cover, (nuint)offset)).StoreUnsafe(ref acc, (nuint)offset);
     }
 
+    // One pixel per vector.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void Blend4(
+        ref float acc,
+        ref readonly float cover,
+        int offset,
+        Vector128<uint> q0,
+        Vector128<uint> q1,
+        Vector128<uint> q2,
+        Vector128<uint> q3,
+        Vector128<float> scale
+    )
+    {
+        BlendOne(ref acc, in cover, offset, Scale(q0, scale));
+        BlendOne(ref acc, in cover, offset + 4, Scale(q1, scale));
+        BlendOne(ref acc, in cover, offset + 8, Scale(q2, scale));
+        BlendOne(ref acc, in cover, offset + 12, Scale(q3, scale));
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void BlendOne(ref float acc, ref readonly float cover, int offset, Vector128<float> source)
+    {
+        var backdrop = Vector128.LoadUnsafe(in acc, (nuint)offset);
+        Over(backdrop, source, source, Vector128.LoadUnsafe(in cover, (nuint)offset)).StoreUnsafe(ref acc, (nuint)offset);
+    }
+
     private static void OverOnePixel(Span<float> acc, int o, float sr, float sg, float sb, float sa, float cover) =>
         BlendMath.OverPixel(
             BlendMode.Normal,
@@ -136,19 +205,39 @@ internal static class CompositeKernels
         float sa,
         ReadOnlySpan<float> cover,
         int count
+    ) => OverNormalUniform(acc, sr, sg, sb, sa, cover, count, SimdSupport.Detected);
+
+    internal static void OverNormalUniform(
+        Span<float> acc,
+        float sr,
+        float sg,
+        float sb,
+        float sa,
+        ReadOnlySpan<float> cover,
+        int count,
+        SimdWidth width
     )
     {
         int n = count * 4;
         ref float a = ref MemoryMarshal.GetReference(acc);
         ref readonly float c = ref MemoryMarshal.GetReference(cover);
         int i = 0;
-        if (Vector256.IsHardwareAccelerated)
+        if (width == SimdWidth.V256)
         {
             var sv = Vector256.Create(sr, sg, sb, sa, sr, sg, sb, sa);
             for (; i + Vector256<float>.Count <= n; i += Vector256<float>.Count)
             {
                 var bv = Vector256.LoadUnsafe(in a, (nuint)i);
                 Over(bv, sv, sv, Vector256.LoadUnsafe(in c, (nuint)i)).StoreUnsafe(ref a, (nuint)i);
+            }
+        }
+        else if (width == SimdWidth.V128)
+        {
+            var sv = Vector128.Create(sr, sg, sb, sa);
+            for (; i + Vector128<float>.Count <= n; i += Vector128<float>.Count)
+            {
+                var bv = Vector128.LoadUnsafe(in a, (nuint)i);
+                Over(bv, sv, sv, Vector128.LoadUnsafe(in c, (nuint)i)).StoreUnsafe(ref a, (nuint)i);
             }
         }
         for (; i < n; i += 4)
@@ -218,25 +307,67 @@ internal static class CompositeKernels
     private static Vector256<float> Scale(Vector256<uint> raw, Vector256<float> scale) =>
         Vector256.Shuffle(Vector256.ConvertToSingle(raw) / scale, SwapRedBlue);
 
+    // The 256-bit Over for one pixel. Its zero-backdrop shortcut tests one pixel instead of two; for
+    // the finite values the accumulator can hold the shortcut is an identity of the scalar formula, so
+    // taking it for more pixels keeps the bits.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<float> Over(
+        Vector128<float> backdrop,
+        Vector128<float> source,
+        Vector128<float> blended,
+        Vector128<float> coverage
+    )
+    {
+        var alphaLane = AlphaLane128.AsSingle();
+        var one = Vector128<float>.One;
+        var sA = Vector128.Shuffle(source, AlphaOfPixel128);
+        var aS = sA * coverage;
+        Vector128<float> oA,
+            term;
+        if (backdrop == Vector128<float>.Zero)
+        {
+            oA = aS;
+            term = aS * source;
+        }
+        else
+        {
+            var bA = Vector128.Shuffle(backdrop, AlphaOfPixel128);
+            var notAS = one - aS;
+            oA = aS + (bA * notAS);
+            term = (((aS * (one - bA)) * source) + ((aS * bA) * blended)) + ((notAS * bA) * backdrop);
+        }
+        var result = term / oA;
+        var vanished = Vector128.LessThanOrEqual(oA, Vector128<float>.Zero);
+        return Vector128.ConditionalSelect(alphaLane, oA, Vector128.ConditionalSelect(vanished, Vector128<float>.Zero, result));
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<float> Scale(Vector128<uint> raw, Vector128<float> scale) =>
+        Vector128.Shuffle(Vector128.ConvertToSingle(raw) / scale, SwapRedBlue128);
+
     /// <summary>
     /// Quantizes straight-RGBA floats back to the document's BGRA depth, returning whether any pixel
     /// carried alpha — the "did this tile contribute anything" answer <c>CompositeRootTile</c> reports.
     /// </summary>
-    internal static bool Quantize(ReadOnlySpan<float> acc, Span<byte> dst, int count, bool is16)
+    internal static bool Quantize(ReadOnlySpan<float> acc, Span<byte> dst, int count, bool is16) =>
+        Quantize(acc, dst, count, is16, SimdSupport.Detected);
+
+    internal static bool Quantize(ReadOnlySpan<float> acc, Span<byte> dst, int count, bool is16, SimdWidth width)
     {
         if (is16)
-            return Quantize16(acc, MemoryMarshal.Cast<byte, ushort>(dst), count);
-        return Quantize8(acc, dst, count);
+            return Quantize16(acc, MemoryMarshal.Cast<byte, ushort>(dst), count, width);
+        return Quantize8(acc, dst, count, width);
     }
 
-    private static bool Quantize8(ReadOnlySpan<float> acc, Span<byte> dst, int count)
+    private static bool Quantize8(ReadOnlySpan<float> acc, Span<byte> dst, int count, SimdWidth width)
     {
         ref readonly float a = ref MemoryMarshal.GetReference(acc);
         ref byte d = ref MemoryMarshal.GetReference(dst);
         int i = 0;
-        var seen = Vector256<int>.Zero;
-        if (Vector256.IsHardwareAccelerated)
+        bool any = false;
+        if (width == SimdWidth.V256)
         {
+            var seen = Vector256<int>.Zero;
             var ceiling = Vector256.Create(255u);
             for (; i + 8 <= count; i += 8)
             {
@@ -246,8 +377,22 @@ internal static class CompositeKernels
                 var q3 = Round(in a, (i * 4) + 24, 255f, ceiling, ref seen);
                 Vector256.Narrow(Vector256.Narrow(q0, q1), Vector256.Narrow(q2, q3)).StoreUnsafe(ref d, (nuint)(i * 4));
             }
+            any = seen != Vector256<int>.Zero;
         }
-        bool any = seen != Vector256<int>.Zero;
+        else if (width == SimdWidth.V128)
+        {
+            var seen = Vector128<int>.Zero;
+            var ceiling = Vector128.Create(255u);
+            for (; i + 4 <= count; i += 4)
+            {
+                var q0 = Round(in a, (i * 4) + 0, 255f, ceiling, ref seen);
+                var q1 = Round(in a, (i * 4) + 4, 255f, ceiling, ref seen);
+                var q2 = Round(in a, (i * 4) + 8, 255f, ceiling, ref seen);
+                var q3 = Round(in a, (i * 4) + 12, 255f, ceiling, ref seen);
+                Vector128.Narrow(Vector128.Narrow(q0, q1), Vector128.Narrow(q2, q3)).StoreUnsafe(ref d, (nuint)(i * 4));
+            }
+            any = seen != Vector128<int>.Zero;
+        }
         for (; i < count; i++)
         {
             int o = i * 4;
@@ -261,14 +406,15 @@ internal static class CompositeKernels
         return any;
     }
 
-    private static bool Quantize16(ReadOnlySpan<float> acc, Span<ushort> dst, int count)
+    private static bool Quantize16(ReadOnlySpan<float> acc, Span<ushort> dst, int count, SimdWidth width)
     {
         ref readonly float a = ref MemoryMarshal.GetReference(acc);
         ref ushort d = ref MemoryMarshal.GetReference(dst);
         int i = 0;
-        var seen = Vector256<int>.Zero;
-        if (Vector256.IsHardwareAccelerated)
+        bool any = false;
+        if (width == SimdWidth.V256)
         {
+            var seen = Vector256<int>.Zero;
             var ceiling = Vector256.Create(65535u);
             for (; i + 8 <= count; i += 8)
             {
@@ -279,8 +425,23 @@ internal static class CompositeKernels
                 Vector256.Narrow(q0, q1).StoreUnsafe(ref d, (nuint)(i * 4));
                 Vector256.Narrow(q2, q3).StoreUnsafe(ref d, (nuint)((i * 4) + 16));
             }
+            any = seen != Vector256<int>.Zero;
         }
-        bool any = seen != Vector256<int>.Zero;
+        else if (width == SimdWidth.V128)
+        {
+            var seen = Vector128<int>.Zero;
+            var ceiling = Vector128.Create(65535u);
+            for (; i + 4 <= count; i += 4)
+            {
+                var q0 = Round(in a, (i * 4) + 0, 65535f, ceiling, ref seen);
+                var q1 = Round(in a, (i * 4) + 4, 65535f, ceiling, ref seen);
+                var q2 = Round(in a, (i * 4) + 8, 65535f, ceiling, ref seen);
+                var q3 = Round(in a, (i * 4) + 12, 65535f, ceiling, ref seen);
+                Vector128.Narrow(q0, q1).StoreUnsafe(ref d, (nuint)(i * 4));
+                Vector128.Narrow(q2, q3).StoreUnsafe(ref d, (nuint)((i * 4) + 8));
+            }
+            any = seen != Vector128<int>.Zero;
+        }
         for (; i < count; i++)
         {
             int o = i * 4;
@@ -310,5 +471,21 @@ internal static class CompositeKernels
         var scaled = (Vector256.Shuffle(v, SwapRedBlue) * Vector256.Create(max)) + Vector256.Create(0.5f);
         var whole = Vector256.ConvertToInt32(scaled);
         return Vector256.Min(Vector256.Max(whole, Vector256<int>.Zero).AsUInt32(), ceiling);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<uint> Round(
+        ref readonly float acc,
+        int offset,
+        float max,
+        Vector128<uint> ceiling,
+        ref Vector128<int> seen
+    )
+    {
+        var v = Vector128.LoadUnsafe(in acc, (nuint)offset);
+        seen |= Vector128.GreaterThan(v, Vector128<float>.Zero).AsInt32() & AlphaLane128;
+        var scaled = (Vector128.Shuffle(v, SwapRedBlue128) * Vector128.Create(max)) + Vector128.Create(0.5f);
+        var whole = Vector128.ConvertToInt32(scaled);
+        return Vector128.Min(Vector128.Max(whole, Vector128<int>.Zero).AsUInt32(), ceiling);
     }
 }
