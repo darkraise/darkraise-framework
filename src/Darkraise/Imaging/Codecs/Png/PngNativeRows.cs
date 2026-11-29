@@ -6,7 +6,7 @@ namespace Darkraise.Imaging.Codecs.Png;
 
 // Unpacks one unfiltered scanline into the PNG's native pixel format: low-bit gray scaled to 8 bits, 16-bit samples
 // in host byte order, a palette expanded to RGB(A), and a tRNS colour key turned into an alpha channel. A keyed
-// gray pixel of 8 bits or fewer becomes gray 0, alpha 0; keyed 16-bit gray and RGB keep their colour with alpha 0.
+// pixel keeps its colour with alpha 0 at every depth, as libpng gives it.
 // The key is compared at the stored depth, before any scaling.
 internal sealed class PngNativeRows
 {
@@ -75,7 +75,7 @@ internal sealed class PngNativeRows
                     }
                     else if (sample == _keyGray)
                     {
-                        destination[2 * x] = 0;
+                        destination[2 * x] = v;
                         destination[(2 * x) + 1] = 0;
                     }
                     else
@@ -161,7 +161,7 @@ internal sealed class PngNativeRows
                     int sample = depth == 8 ? row[x] : Sample(row, x, depth);
                     byte v = SampleDepth.ScaleToByte(sample, depth);
                     if (sample == _keyGray)
-                        Put8(destination, x, 0, 0, 0, 0);
+                        Put8(destination, x, v, v, v, 0);
                     else
                         Put8(destination, x, v, v, v, 255);
                 }
@@ -219,7 +219,14 @@ internal sealed class PngNativeRows
                 break;
             default:
                 for (int x = 0; x < width; x++)
-                    Put16(destination, x, Read16(row, (4 * x) + 2), Read16(row, (4 * x) + 1), Read16(row, 4 * x), Read16(row, (4 * x) + 3));
+                    Put16(
+                        destination,
+                        x,
+                        Read16(row, (4 * x) + 2),
+                        Read16(row, (4 * x) + 1),
+                        Read16(row, 4 * x),
+                        Read16(row, (4 * x) + 3)
+                    );
                 break;
         }
     }
@@ -229,7 +236,8 @@ internal sealed class PngNativeRows
     {
         var table = new uint[256];
         for (int i = 0; i < 256; i++)
-            table[i] = rgba[(i * 4) + 2] | ((uint)rgba[(i * 4) + 1] << 8) | ((uint)rgba[i * 4] << 16) | ((uint)rgba[(i * 4) + 3] << 24);
+            table[i] =
+                rgba[(i * 4) + 2] | ((uint)rgba[(i * 4) + 1] << 8) | ((uint)rgba[i * 4] << 16) | ((uint)rgba[(i * 4) + 3] << 24);
         return table;
     }
 
