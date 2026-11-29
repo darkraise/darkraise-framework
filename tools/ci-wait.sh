@@ -80,6 +80,20 @@ if [ "$event" = push ] && [ "$hosted" -gt 0 ]; then exit 3; fi
 jobs=$(gh api "repos/$repo/actions/runs/$run/jobs?per_page=100" --jq '.jobs | length')
 [ "$jobs" -gt 0 ] || { echo "run $url has no jobs" >&2; exit 1; }
 if [ "$failed" -ne 0 ]; then
-    gh run view "$run" --log-failed || true
+    log=$(gh run view "$run" --log-failed || true)
+    if [ -n "$log" ]; then
+        printf '%s\n' "$log"
+    else
+        # gh 2.46 prints nothing for some runs' --log-failed while the jobs API serves the job log, so each failed
+        # step's lines are cut from it by the step's start and end second.
+        gh api "repos/$repo/actions/runs/$run/jobs?per_page=100" \
+            --jq '.jobs[] | .id as $id | .steps[]? | select(.conclusion == "failure") | "\($id)\t\(.started_at)\t\(.completed_at)\t\(.name)"' |
+            while IFS=$'\t' read -r id start end name; do
+                echo "--- failed step: $name (job $id)"
+                gh api "repos/$repo/actions/jobs/$id/logs" | tr -d '\r' |
+                    START=${start:0:19} END=${end:0:19} awk \
+                        'substr($0, 1, 19) >= ENVIRON["START"] && substr($0, 1, 19) <= ENVIRON["END"]' | tail -n 200
+            done || true
+    fi
     exit 1
 fi
