@@ -2,14 +2,21 @@ import hashlib
 import json
 import os
 import re
+import shlex
+import shutil
+import struct
 import subprocess
+import tempfile
 import unittest
+import zlib
 import xml.etree.ElementTree as ElementTree
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PNG_BENCH = os.path.join(ROOT, "tools", "benchmarks", "png_bench.c")
 BENCHMARK = os.path.join(ROOT, "tests", "assets", "verification", "benchmark", "png")
 LFS_VERSION = "version https://git-lfs.github.com/spec/v1"
+ROWS = os.path.join(ROOT, "tests", "Darkraise.Benchmarks", "rows.json")
+CORRUPT = "PNG_BENCH_CORRUPT_ENCODE"
 
 
 def load_source():
@@ -84,6 +91,113 @@ class PngBenchSourceTests(unittest.TestCase):
         ):
             with self.subTest(pattern=pattern):
                 self.assertRegex(source, pattern)
+
+    def test_corrupt_define_is_never_built(self):
+        with open(PNG_BENCH, encoding="utf-8") as f:
+            self.assertIn(CORRUPT, f.read())
+        workflows = os.path.join(ROOT, ".github", "workflows")
+        paths = [ROWS, os.path.join(ROOT, "tools", "benchmarks", "run.py")]
+        paths += [os.path.join(workflows, name) for name in sorted(os.listdir(workflows))]
+        for path in paths:
+            with self.subTest(path=os.path.relpath(path, ROOT)):
+                with open(path, encoding="utf-8") as f:
+                    self.assertNotIn(CORRUPT, f.read())
+
+
+def chunk(kind, data, crc=None):
+    body = kind + data
+    return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) if crc is None else crc)
+
+
+def png(width, height, depth, colour, rows, before_idat=()):
+    header = struct.pack(">IIBBBBB", width, height, depth, colour, 0, 0, 0)
+    raw = b"".join(b"\x00" + row for row in rows)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + b"".join(before_idat)
+            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+
+def bench_tools():
+    if not (shutil.which("cc") and shutil.which("pkg-config")):
+        return False
+    return subprocess.run(["pkg-config", "--exists", "libpng", "zlib"], timeout=60).returncode == 0
+
+
+@unittest.skipUnless(bench_tools(), "needs cc, pkg-config and the libpng and zlib development files")
+class PngBenchBuildTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.mkdtemp(prefix="png-bench-")
+        with open(ROWS, encoding="utf-8") as f:
+            build = json.load(f)["natives"]["png"]["build"]
+        cls.normal = cls.build(build, "png_bench")
+        cls.corrupt = cls.build(build + " -D" + CORRUPT, "png_bench_corrupt")
+        cls.inputs = {}
+        for name, data in {
+            "palette": png(2, 2, 8, 3, [b"\x00\x01", b"\x01\x00"], [chunk(b"PLTE", b"\xff\x00\x00\x00\x00\xff")]),
+            "grey4": png(2, 2, 4, 0, [b"\x12", b"\x34"]),
+            "rgb-trns": png(2, 2, 8, 2, [bytes(range(6)), bytes(range(6, 12))], [chunk(b"tRNS", b"\x00\x00\x00\x01\x00\x02")]),
+            "grey": png(2, 2, 8, 0, [b"\x10\x20", b"\x30\x40"]),
+            "rgb": png(2, 2, 8, 2, [bytes(range(6)), bytes(range(6, 12))]),
+            "rgba": png(2, 2, 8, 6, [bytes(range(8)), bytes(range(8, 16))]),
+            "bad-text-crc": png(2, 2, 8, 6, [bytes(range(8)), bytes(range(8, 16))], [chunk(b"tEXt", b"Comment\x00hi", crc=0)]),
+        }.items():
+            cls.inputs[name] = os.path.join(cls.dir, name + ".png")
+            with open(cls.inputs[name], "wb") as f:
+                f.write(data)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    @classmethod
+    def build(cls, template, name):
+        out = os.path.join(cls.dir, name)
+        command = template.replace("{out}", shlex.quote(out)).replace("{source}", shlex.quote(PNG_BENCH))
+        result = subprocess.run(["bash", "-c", command], cwd=ROOT, capture_output=True, text=True, timeout=300)
+        if result.returncode != 0:
+            raise AssertionError(f"{command} exited {result.returncode}: {result.stderr}")
+        return out
+
+    def bench(self, binary, operation, *arguments, passes="1"):
+        argv = [binary, operation, "--warmup", "0", "--passes", passes, "--options", "{}", *arguments]
+        return subprocess.run(argv, capture_output=True, text=True, timeout=120)
+
+    def result(self, binary, operation, name):
+        run = self.bench(binary, operation, self.inputs[name])
+        self.assertEqual(0, run.returncode, run.stderr)
+        return json.loads(run.stdout)
+
+    def test_decode_refuses_inputs_the_timed_decode_would_not_expand(self):
+        for name, word in (("palette", "palette"), ("grey4", "bit depth"), ("rgb-trns", "tRNS")):
+            with self.subTest(name):
+                run = self.bench(self.normal, "decode", self.inputs[name])
+                self.assertNotEqual(0, run.returncode, run.stdout)
+                self.assertIn(word, run.stderr)
+        for name in ("grey", "rgb", "rgba"):
+            with self.subTest(name):
+                self.result(self.normal, "decode", name)
+
+    def test_arguments_are_refused_before_any_file_is_read(self):
+        missing = os.path.join(self.dir, "missing.png")
+        run = self.bench(self.normal, "decode", missing, passes="4611686018427387904")
+        self.assertNotEqual(0, run.returncode)
+        self.assertIn("--passes", run.stderr)
+        self.assertNotIn(missing, run.stderr)
+        run = self.bench(self.normal, "decode", "--passes", "2", self.inputs["rgba"])
+        self.assertNotEqual(0, run.returncode)
+        self.assertIn("repeated option --passes", run.stderr)
+
+    def test_libpng_warnings_reach_stderr(self):
+        run = self.bench(self.normal, "decode", self.inputs["bad-text-crc"])
+        self.assertEqual(0, run.returncode, run.stderr)
+        self.assertIn("libpng warning", run.stderr)
+
+    def test_encode_settings_and_checksum_cover_the_encoded_output(self):
+        encoded = self.result(self.normal, "encode", "rgba")
+        self.assertEqual({"level": -1, "strategy": 0, "windowBits": 15, "memLevel": 8, "bufferSize": 1048576},
+                         encoded["settings"]["deflate"])
+        self.assertEqual(self.result(self.normal, "decode", "rgba")["checksum"], encoded["checksum"])
+        self.assertNotEqual(encoded["checksum"], self.result(self.corrupt, "encode", "rgba")["checksum"])
 
 
 if __name__ == "__main__":

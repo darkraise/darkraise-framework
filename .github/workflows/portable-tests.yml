@@ -56,6 +56,10 @@ jobs:
           downloaded=$((after - before))
           echo "lfs: $downloaded objects downloaded into $cache on $(hostname)"
 
+      # PngBenchBuildTests skips without these; the pool must never skip it.
+      - name: Bench tools
+        run: tools/ci-tool-check.sh cc=gcc pkg-config pkg:libpng=libpng-dev pkg:zlib=zlib1g-dev
+
       - name: Tool tests
         run: python3 -m unittest discover -s tools/tests -v
 
