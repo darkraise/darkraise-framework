@@ -32,7 +32,7 @@ internal static class TrxReport
             foreach (SuiteResult result in results)
             {
                 writer.WriteStartElement("UnitTestResult", Namespace);
-                writer.WriteAttributeString("testName", result.Name);
+                writer.WriteAttributeString("testName", Text(result.Name));
                 writer.WriteAttributeString("outcome", Outcome(result.Outcome));
                 writer.WriteAttributeString(
                     "duration",
@@ -42,7 +42,7 @@ internal static class TrxReport
                 {
                     writer.WriteStartElement("Output", Namespace);
                     writer.WriteStartElement("ErrorInfo", Namespace);
-                    writer.WriteElementString("Message", Namespace, result.Message);
+                    writer.WriteElementString("Message", Namespace, Text(result.Message));
                     writer.WriteEndElement();
                     writer.WriteEndElement();
                 }
@@ -54,6 +54,30 @@ internal static class TrxReport
             writer.WriteEndDocument();
         }
         File.Move(temporary, path, overwrite: true);
+    }
+
+    // A message can carry bytes a server sent; XmlWriter throws on a character XML forbids, which would stop every later write.
+    private static string Text(string value)
+    {
+        StringBuilder? builder = null;
+        for (int i = 0; i < value.Length; i++)
+        {
+            char c = value[i];
+            if (XmlConvert.IsXmlChar(c))
+            {
+                builder?.Append(c);
+                continue;
+            }
+            if (i + 1 < value.Length && XmlConvert.IsXmlSurrogatePair(value[i + 1], c))
+            {
+                builder?.Append(c).Append(value[i + 1]);
+                i++;
+                continue;
+            }
+            builder ??= new StringBuilder(value.Length + 8).Append(value, 0, i);
+            builder.Append(CultureInfo.InvariantCulture, $"\\u{(int)c:X4}");
+        }
+        return builder?.ToString() ?? value;
     }
 
     private static string Time(DateTimeOffset value) =>
