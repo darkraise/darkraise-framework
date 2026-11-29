@@ -7,5 +7,6 @@ internal static partial class SimdChecks
         RegisterPrimitives(checks);
         RegisterColorRows(checks);
         RegisterCompositing(checks);
+        RegisterDevelopRows(checks);
     }
 }

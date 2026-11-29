@@ -50,6 +50,8 @@ public sealed class CheckRegistryTests
         ("Imaging/Compositing", "simd CompositeKernels.OverNormal8"),
         ("Imaging/Compositing", "simd CompositeKernels.OverNormal16"),
         ("Imaging/Compositing", "simd CompositeKernels.OverNormalUniform"),
+        ("Imaging/Develop/Pipeline", "simd CompiledDevelopPlan.FrontRow"),
+        ("Imaging/Develop/Pipeline", "simd CompiledDevelopPlan.BackRow"),
     ];
 
     public static TheoryData<string, string> Checks()
