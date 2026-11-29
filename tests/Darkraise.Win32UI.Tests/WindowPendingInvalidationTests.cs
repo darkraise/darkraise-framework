@@ -40,6 +40,17 @@ public class WindowPendingInvalidationTests
     }
 
     [Fact]
+    public void InvalidateRegion_wholly_outside_the_layout_size_records_nothing()
+    {
+        var window = WindowTreeFixture.Create();
+        window.TakePendingInvalidation();
+
+        window.InvalidateRegion(new Rectangle(900, 700, 10, 10));
+
+        Assert.Equal((null, false), window.TakePendingInvalidation());
+    }
+
+    [Fact]
     public void InvalidateVisual_sets_the_whole_window_flag_and_suppression_records_nothing()
     {
         var window = WindowTreeFixture.Create();
