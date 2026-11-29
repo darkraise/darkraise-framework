@@ -4,9 +4,12 @@ namespace Darkraise.Data.Testing;
 
 public static class BehaviourRunner
 {
+    public static TimeSpan DefaultLimit { get; } = TimeSpan.FromSeconds(60);
+
     /// <summary>
-    /// Runs the test against the server. At the limit the test's token is cancelled and the run fails, whether or not
-    /// the test observes that token.
+    /// Runs the test against the server on the thread pool, so a test that blocks before its first <c>await</c> is
+    /// bounded too. At the limit the test's token is cancelled and the run fails, whether or not the test observes that
+    /// token.
     /// </summary>
     public static async Task RunAsync(BehaviourTest test, DatabaseServer server, TimeSpan limit, CancellationToken cancellation)
     {
@@ -14,7 +17,7 @@ public static class BehaviourRunner
         ArgumentNullException.ThrowIfNull(server);
         using CancellationTokenSource limited = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         limited.CancelAfter(limit);
-        Task running = test.Run(server, limited.Token);
+        Task running = Task.Run(() => test.Run(server, limited.Token), CancellationToken.None);
         try
         {
             await running.WaitAsync(limit, cancellation).ConfigureAwait(false);

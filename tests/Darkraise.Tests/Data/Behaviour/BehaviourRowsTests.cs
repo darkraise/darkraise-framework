@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Reflection;
 using Darkraise.Data.Testing;
 using Xunit;
 
@@ -71,6 +72,56 @@ public sealed class BehaviourRowsTests
             CancellationToken.None
         );
         Assert.Same(S1, ran);
+    }
+
+    [Fact]
+    public async Task A_test_that_blocks_its_thread_fails_at_the_limit()
+    {
+        ManualResetEventSlim release = new();
+        Stopwatch elapsed = Stopwatch.StartNew();
+        try
+        {
+            BehaviourFailedException late = await Assert.ThrowsAsync<BehaviourFailedException>(() =>
+                BehaviourRunner.RunAsync(
+                    T1 with
+                    {
+                        Run = (_, _) =>
+                        {
+                            release.Wait(CancellationToken.None);
+                            return Task.CompletedTask;
+                        },
+                    },
+                    S1,
+                    TimeSpan.FromMilliseconds(200),
+                    CancellationToken.None
+                )
+            );
+
+            Assert.Equal("Works on postgres-18 did not finish within 0.2 s", late.Message);
+            Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(3), elapsed.Elapsed.ToString());
+        }
+        finally
+        {
+            release.Set();
+        }
+    }
+
+    [Fact]
+    public void Both_hosts_share_one_limit()
+    {
+        const BindingFlags declared =
+            BindingFlags.DeclaredOnly
+            | BindingFlags.Public
+            | BindingFlags.NonPublic
+            | BindingFlags.Static
+            | BindingFlags.Instance;
+
+        Assert.Equal(TimeSpan.FromSeconds(60), BehaviourRunner.DefaultLimit);
+        Assert.DoesNotContain(typeof(BehaviourSuiteTests).GetFields(declared), field => field.FieldType == typeof(TimeSpan));
+        Assert.DoesNotContain(
+            typeof(BehaviourSuiteTests).GetProperties(declared),
+            property => property.PropertyType == typeof(TimeSpan)
+        );
     }
 
     [Fact]
