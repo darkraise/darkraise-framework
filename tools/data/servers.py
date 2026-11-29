@@ -372,7 +372,7 @@ def up(args):
     except Failure as failure:
         print(f"servers: {failure}", file=sys.stderr)
         return 1
-    problem = pull_images(project, selected)
+    problem = pull_images(project, selected, args.pull_timeout)
     if problem:
         print(problem, file=sys.stderr)
         return 1
@@ -450,6 +450,7 @@ def main(argv=None):
         command.add_argument("--project", help="the Compose project (default: one per run in CI, one per checkout elsewhere)")
         command.add_argument("--out", default=DEFAULT_SERVERS_FILE, help="the servers file (default: %(default)s)")
     up_parser.add_argument("--timeout", type=int, default=180, help="seconds all servers have to become healthy (default: 180)")
+    up_parser.add_argument("--pull-timeout", type=int, default=600, help="seconds the image pull may take (default: 600)")
     up_parser.add_argument("services", nargs="*", metavar="SERVICE", help="the services to start (default: all)")
     args = parser.parse_args(argv)
     try:
