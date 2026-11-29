@@ -41,6 +41,8 @@ def read_json(path, what):
             return json.load(handle)
     except json.JSONDecodeError as error:
         raise GateError(f"{what} is not valid JSON: {error}") from error
+    except (OSError, UnicodeDecodeError) as error:
+        raise GateError(f"{what} cannot be read: {error}") from error
 
 
 def targets(repo):
@@ -56,14 +58,17 @@ def ledger_lines(repo, target):
     if not path.exists():
         return []
     lines = []
-    with open(path, encoding="utf-8") as handle:
-        for number, text in enumerate(handle, 1):
-            if not text.strip():
-                continue
-            try:
-                lines.append(json.loads(text))
-            except json.JSONDecodeError as error:
-                raise GateError(f"{path.relative_to(repo)} line {number} is not valid JSON: {error}") from error
+    try:
+        with open(path, encoding="utf-8") as handle:
+            for number, text in enumerate(handle, 1):
+                if not text.strip():
+                    continue
+                try:
+                    lines.append(json.loads(text))
+                except json.JSONDecodeError as error:
+                    raise GateError(f"{path.relative_to(repo)} line {number} is not valid JSON: {error}") from error
+    except (OSError, UnicodeDecodeError) as error:
+        raise GateError(f"{path.relative_to(repo)} cannot be read: {error}") from error
     return lines
 
 
