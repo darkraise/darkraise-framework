@@ -24,6 +24,8 @@
 
 **Worktree setup:** the plan, the spec and the registers are committed on `master` in the primary checkout (`git add -f`, done by the planning session; no push); then `git worktree add ../darkraise-framework-aot-matrix -b feat/aot-matrix master` (spec `Worktree: worktree`). Nothing is installed; the first Task check restores and builds. `clang` and `zlib1g-dev` are already on the dev host.
 
+**Plan review:** 2026-11-29 — dforge:judge-opus — executability 13 / coherence 14 / coverage 17 / assumptions 15 (round 1)
+
 ## Global Constraints
 
 - The project and its checks follow spec §3.1 to §3.4 exactly: no `PackageReference`, one project reference (`src/Darkraise`), no `IlcInstructionSet` in the project, `<TrimmerRootAssembly Include="Darkraise" />`, no reflection in the app, and no trim or AOT warning suppressed anywhere in this plan (A2).
@@ -128,7 +130,7 @@ second line</Message>
 
 1. Parse the arguments. Usage error: `CheckArguments.Usage` on `error`, return 2; nothing else happens (no output line, no results file).
 2. Select the checks whose `Module` starts (ordinal) with any `--module` prefix, all when none is given, keeping their order.
-3. Read the clock once for the run's start. With a results path, write the results file with no result. If that write throws `IOException`, `UnauthorizedAccessException`, `NotSupportedException` or `ArgumentException`: `darkraise-aot: cannot write <path>: <exception message>` on `error`, return 1, nothing on `output`, no check runs.
+3. Read the clock once for the run's start. With a results path, write the results file with no result, its finish equal to its start. If that write throws `IOException`, `UnauthorizedAccessException`, `NotSupportedException` or `ArgumentException`: `darkraise-aot: cannot write <path>: <exception message>` on `error`, return 1, nothing on `output`, no check runs.
 4. Print `platform.Describe(selected.Count)` on `output`.
 5. With `--expect`, when `(platform.Vector128, platform.Vector256)` differs from the expected set: `darkraise-aot: expected widths <expected>, found <found>` on `error` (both in `ExpectedWidths.ToString()` form), return 1; no check runs.
 6. For each selected check: write `start <Module> <Name>` on `error` and flush it; read the clock; run the check with a fresh `CheckContext`, disposed afterwards; read the clock; the duration is the difference. It passes when `Run` returns. It fails with the exception's `Message` when it throws `CheckFailedException`, and with `<exception.GetType().Name>: <Message>` for any other exception. Print `pass <Module> <Name> <seconds> s`, or `FAIL <Module> <Name> <seconds> s` followed by each line of the message (split on `\n`, a trailing `\r` removed) prefixed with two spaces. Rewrite the results file whole with the clock's last reading as its finish; a failing rewrite prints the cannot-write line once for the whole run, and the run goes on.
@@ -146,7 +148,7 @@ second line</Message>
 - `internal static class SimdHarness`:
   - `static readonly SimdWidth[] Widths = [SimdWidth.Scalar, SimdWidth.V128, SimdWidth.V256]`;
   - `static IEnumerable<int> Lengths(int step)` yields 0 to `2 * step + 1`;
-  - `static float[] Floats(Random random, int count, bool mixed)`: `count` seeded values (uniform in [-4, 4], one in eight in [0, 1]) into which the edge inputs are written at seeded positions: with `mixed`, ±0, ±∞, the NaNs `0x7FC00000` and `0x7FC12345`, `float.Epsilon` and ±`float.MaxValue`; without, the same with no infinity and only `0x7FC00000`;
+  - `static float[] Floats(Random random, int count, bool mixed)`: `count` seeded values (uniform in [-4, 4], one in eight in [0, 1]) into which the edge inputs are written at seeded, distinct positions: with `mixed`, in this order, `+0`, `-0`, `+∞`, `-∞`, the NaNs `0x7FC00000` and `0x7FC12345`, `float.Epsilon`, `float.MaxValue` and `-float.MaxValue` (nine); without, the same order with no infinity and only `0x7FC00000` (six). When `count` is below the number of edge inputs, the array is the first `count` edge inputs in that order and nothing is drawn;
   - `static T[] Integers<T>(Random random, int count) where T : unmanaged, IBinaryInteger<T>, IMinMaxValue<T>`: seeded values with `T.MinValue`, `T.MaxValue` and zero written at seeded positions;
   - `static NaNRule RuleFor(ReadOnlySpan<float> inputs, bool moveOrSelect)`: `BitExact` when `moveOrSelect`, or when the inputs hold no NaN, or a NaN with neither a second NaN bit pattern nor an infinity; else `NaNWhereScalarIsNaN`;
   - `static void Agree<T>(CheckContext context, string label, SimdWidth width, ReadOnlySpan<T> scalar, ReadOnlySpan<T> other, NaNRule rule) where T : unmanaged`: compares element by element as raw bits; under `NaNWhereScalarIsNaN` a `float` element whose scalar value is a NaN passes when the other is any NaN. The first difference fails the check with `<label>: <width> differs from Scalar at element <i>: 0x<scalar bits> / 0x<other bits>` (upper-case hex, two digits per byte; for example `V128 differs from Scalar at element 37: 0x3F800000 / 0x3F800001`);
@@ -166,11 +168,12 @@ second line</Message>
 - `tools/ci-summary.py` reads a `UnitTestResult` with no `TestDefinitions` entry by its `testName`, and its table row is `| <suite> | <total> | <passed> | <failed> | <skipped> | <n> s |` — `tools/ci-summary.py:23-32` and `:47-58`, read 2026-11-29.
 - xUnit's VSTest-syntax filter accepts `(A|B)&Category!=X` — `tools/test.sh:66-92` builds exactly that form.
 - The primitives already have separate `*Scalar`, `*V128` and `*V256` methods (for example `JpegFdct.Islow8x8Scalar`, `Islow8x8V128`, `Islow8x8V256`, `src/Darkraise/Imaging/Codecs/Dct/JpegFdct.cs:37-53`), so their checks call them directly; `InvertKernel` has `ProcessRow`, `ProcessRowV128`, `ProcessRowV256` (`src/Darkraise/Imaging/Kernels/InvertKernel.cs:11-28`).
-- The engine kernels that take whole arrays (`SpatialKernels.B3Smooth(float[] src, …)` and the other `float[]` kernels) index them from 0 through bounds-checked spans (`new ReadOnlySpan<float>(a, index, Lanes)`, `SpatialKernels.cs:99-101`), so a write before index 0 throws and fails the check; their buffers use `Guarded<T>.Trailing` (guard after the body only). `CompositeKernels` uses `MemoryMarshal.GetReference` refs over spans (`CompositeKernels.cs:38-40`), so its buffers are guarded on both sides. This narrows spec §3.4's "guard bytes on each side" to what each signature allows.
+- The engine kernels that take whole arrays (`SpatialKernels.B3Smooth(float[] src, …)` and the other `float[]` kernels) index them from 0 through bounds-checked spans (`new ReadOnlySpan<float>(a, index, Lanes)`, `SpatialKernels.cs:99-101`), so a write before index 0 throws and fails the check; their buffers use `Guarded<T>.Trailing` (guard after the body only). `CompositeKernels` uses `MemoryMarshal.GetReference` refs over spans (`CompositeKernels.cs:38-40`), so its buffers are guarded on both sides. Deviation from spec §3.4 ("at least 64 guard bytes on each side"), recorded here: a kernel that takes a whole array indexed from 0 gets the trailing guard only, because no array offset exists to put a leading guard in, and the runtime's bounds check already fails a write before index 0.
 - A8 also excludes `CheckContext.Dispose`, which deletes the directories `CreateTempDirectory` made; the spec's A8 names only `CreateTempDirectory`, and the deletion has to live somewhere outside the checks.
-- `EngineRuntime.Create(EngineOptions)` (`src/Darkraise/Imaging/EngineRuntime.cs:108`), `EngineOptions.ScratchDirectory`, `ApplicationName` and `Recovery` (`EngineOptions.cs:12-20`) and `RecoveryOptions.RecoveryDirectory` (`Recovery/RecoveryManager.cs:18`) exist. That `ApplicationPaths.Validate` accepts `darkraise-aot` is unverified — Task 3 verifies it.
+- `EngineRuntime.Create(EngineOptions)` (`src/Darkraise/Imaging/EngineRuntime.cs:108`), `EngineOptions.ScratchDirectory`, `ApplicationName` and `Recovery` (`EngineOptions.cs:12-20`) and `RecoveryOptions.RecoveryDirectory` (`Recovery/RecoveryManager.cs:18`) exist. `ApplicationPaths.Validate` accepts `darkraise-aot`: it allows ASCII letters, digits and `-` (`src/Darkraise/Imaging/ApplicationPaths.cs:18`, read 2026-11-29).
 - `tools/ci-tool-check.sh` takes `pkg:<module>=<apt package>` specs (`tools/ci-tool-check.sh:8`).
-- Whether hosted billing is back is known only by dispatching: the early run of Task 9 is itself the probe, and a billing refusal of its hosted legs ends the early-CI option without a second push — decision `Early CI: first`, consented 2026-11-29.
+- Hosted billing counts as restored only when the owner has said so (in the conversation, the ledger, or a register note): no command reads the account's billing state without an extra token scope, and the spec allows the early run "only if hosted billing has been restored by then; otherwise none" — decision `Early CI: first`, consented 2026-11-29. Task 9 step 6 applies it.
+- Plan review round 1 (judge-opus) scored executability 13, borderline: its six Important findings (helper rule, short `Floats`, the Task 9 count, the early-CI condition, Task 17's order, the red steps behind `&&`) were fixed in the plan; no second round runs, since it returned no Critical finding and no score of 8 or below.
 - Task check, rule 3: `docs/dforge/gates.md` has no gate with `Tier: task`, and the full suite is a pool run.
 
 ## Task index
@@ -238,7 +241,7 @@ Expected: the build fails with CS0234 or CS0246 for `Darkraise.AotTests` and CS0
 4. `AotProjectGuard.SettingProblems`: over every element of the document, by local name: a `NoWarn` or `WarningsNotAsErrors` whose value matches `\bIL[23]\d{3}\b` gives `<name>: <element> names <code>` for each code; an element named one of the five switches gives `<name>: sets <element>`. `AotProjectGuard.SourceProblems`: a match of `\[\s*(assembly|module)\s*:[^\]]*UnconditionalSuppressMessage` gives the one problem text of the test.
 5. Publish probe on the dev host (C2), with no other build running. Record each result in the ledger:
    - The publish succeeds and its log holds no warning; `"$AOT_OUT/darkraise-aot"` prints a line starting `darkraise-aot: linux-x64, Vector128+ Vector256-,` and exits 0. Record the publish's wall time and the scope's `memory.peak`.
-   - Warnings are errors: copy `Program.cs` to `$AOT_OUT/Program.cs.saved`, add to `Main` the statements `System.Linq.Expressions.Expression<Func<int, object>> projection = x => new { Value = x };` and `_ = projection;`, and publish into a second `mktemp -d` directory: the publish fails, its log names IL2026 as an error, and the directory holds no `darkraise-aot`. Copy the saved file back and confirm with `cmp` that the two are equal.
+   - Warnings are errors: copy `Program.cs` to `$AOT_OUT/Program.cs.saved`, add to `Main` the statement `_ = System.Text.Json.JsonSerializer.Serialize(new object());` (that overload carries `RequiresUnreferencedCode` and `RequiresDynamicCode`), and publish into a second `mktemp -d` directory: the publish fails, its log names IL2026 as an error, and the directory holds no `darkraise-aot`. Copy the saved file back and confirm with `cmp` that the two are equal.
    - If the first publish fails or warns, stop and debug with dforge:systematic-debugging before any later task: the design rests on it (spec `## Riskiest assumption`).
 
 - [ ] **Step 4: Run test to verify it passes**
@@ -261,6 +264,7 @@ git commit -m "feat(aot): add the native aot check app project"
 - Create: `tests/Darkraise.AotTests/CheckArguments.cs`
 - Create: `tests/Darkraise.AotTests/CheckHost.cs`
 - Create: `tests/Darkraise.AotTests/TrxReport.cs`
+- Create: `tests/Darkraise.AotTests/CheckRegistry.cs` (an empty `All` until Task 3)
 - Modify: `tests/Darkraise.AotTests/Program.cs`
 - Create: `tools/tests/fixtures/trx/aot.trx`
 - Test: `tests/Darkraise.Tests/Aot/CheckArgumentsTests.cs`, `tests/Darkraise.Tests/Aot/CheckHostTests.cs`, `tools/tests/test_ci_summary.py`
@@ -289,8 +293,8 @@ The host tests use three fake checks: `Check("Fake/A", "passes", _ => { })`, `Ch
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: the Task check.
-Expected: the build fails with CS0103 or CS0246 for `CheckArguments`, `CheckHost` and `Check`, and `test_reads_the_aot_fixture` errors on the missing fixture.
+Run: the Task check's two halves separately (its `&&` would stop at the Python failure): first `timeout 300 python3 -m unittest discover -s tools/tests`, then the rest of the Task check from `systemd-run`.
+Expected: `test_reads_the_aot_fixture` errors on the missing fixture; the build fails with CS0103 or CS0246 for `CheckArguments`, `CheckHost` and `Check`.
 
 - [ ] **Step 3: Implement**
 
@@ -318,7 +322,7 @@ git commit -m "feat(aot): add the check host and results file"
 ### Task 3: Module checks and the JIT runner
 
 **Files:**
-- Create: `tests/Darkraise.AotTests/CheckRegistry.cs` (replacing Task 2's stub)
+- Modify: `tests/Darkraise.AotTests/CheckRegistry.cs` (replacing Task 2's empty list)
 - Create: `tests/Darkraise.AotTests/Modules/IoChecks.cs`
 - Create: `tests/Darkraise.AotTests/Modules/CodecChecks.cs`
 - Create: `tests/Darkraise.AotTests/Modules/PixelChecks.cs`
@@ -352,7 +356,7 @@ Expected: the build fails with CS0103 for `CodecChecks` and `EngineChecks`.
 2. `IoChecks.Register` adds the checks of spec §3.3's `IO`, `IO/Bits`, `IO/Compression` and `IO/Containers` rows: `Crc32` of the ASCII bytes of `"123456789"` is `0xCBF43926`; `ByteSource` reads at offsets 0, 1, 4095, 4096 and the last byte agree between a memory source and a `MemoryStream` source of the same 10,000 seeded bytes; `LsbBitWriter`/`LsbBitReader` and `MsbBitWriter`/`MsbBitReader` round-trip 1,000 seeded values of every width 1 to 32; `BoolEncoder`/`BoolDecoder` and `LzwEncoder`/`LzwDecoder` round-trip 10,000 seeded bytes; codes built by `HuffmanCodeBuilder` from seeded symbol counts decode through `HuffmanDecodeTable` back to the symbols; `QmDecoder` decodes the ITU-T T.81 Annex K.4 test sequence exactly as `tests/Darkraise.Tests/IO/Compression/QmDecoderTests.cs` does (copy its input and expected bytes); a TIFF IFD written by `TiffIfdWriter` reads back through `TiffReader` with the same tags and values; a RIFF stream and an ISOBMFF/HEIF stream built in the check parse through `RiffReader` and `IsoBmffReader` to the chunks, boxes and items they hold. Use the same APIs the existing tests under `tests/Darkraise.Tests/IO/` use.
 3. `CodecChecks.Register` adds, per spec §3.3: `Imaging/Codecs/Png` (every pixel format `PngCodec` accepts round-trips a 37×23 seeded image exactly through `CodecRegistry.Encode` and `DecodeToBuffer`, and `DecodeRegion` of the rectangle (5, 3, 17, 11) equals that rectangle of the full decode; built on `RoundTrip`); `Imaging/Codecs/Bmp` (a 24-bit file and a 32-bit `BI_BITFIELDS` file with a 108-byte header, both built in memory, decode to the pixels written, alpha included, and `DecodeRegion` as above); `Imaging/Codecs/Gif` (an image of at most 255 opaque colours encoded with dithering off is parsed in the check, its LZW data decoded with `LzwDecoder`, and the palette lookups equal the source); `Imaging/Codecs` (`CodecRegistry.CreateDefault()` resolves each of the three codecs by signature, and its codec list is exactly `PngCodec`, `BmpCodec` and `GifCodec` by type).
 4. `PixelChecks.Register` adds `Imaging/Pixels` checks: every `PixelConverter` conversion pair the three codecs use converts a seeded row and, where lossless, converts back exactly; `PixelBuffer` rows and strides address the expected bytes for a buffer with padding.
-5. `EngineChecks`: `OptionsFor(string directory)` returns `EngineOptions` with `ScratchDirectory = <directory>/scratch`, `Recovery = new RecoveryOptions { RecoveryDirectory = <directory>/recovery }` and `ApplicationName = "darkraise-aot"`; `CreateRuntime(string directory)` returns `EngineRuntime.Create(OptionsFor(directory))`. The `Imaging` check takes `context.CreateTempDirectory()`, creates the runtime there, builds a 64×48 document with two seeded pixel layers (distinct names, the second with a non-normal blend mode), saves it as `.dfp` in the directory, reopens it, asserts the layers, names, blend modes and pixels are the same and that a composite render of the reopened document equals that of the original, and disposes both documents and the runtime in `finally`. If `ApplicationPaths.Validate` rejects `darkraise-aot`, use the nearest name it accepts and record the ruling in the ledger.
+5. `EngineChecks`: `OptionsFor(string directory)` returns `EngineOptions` with `ScratchDirectory = <directory>/scratch`, `Recovery = new RecoveryOptions { RecoveryDirectory = <directory>/recovery }` and `ApplicationName = "darkraise-aot"`; `CreateRuntime(string directory)` returns `EngineRuntime.Create(OptionsFor(directory))`. The `Imaging` check takes `context.CreateTempDirectory()`, creates the runtime there, builds a 64×48 document with two seeded pixel layers (distinct names, the second with a non-normal blend mode), saves it as `.dfp` in the directory, reopens it, asserts the layers, names, blend modes and pixels are the same and that a composite render of the reopened document equals that of the original, and disposes both documents and the runtime in `finally`.
 6. Raise nothing in the workflows yet: Task 6 adds the steps with the count at that time.
 
 - [ ] **Step 4: Run test to verify it passes**
@@ -391,7 +395,7 @@ Each fake kernel copies its source into its destination at every width, except w
 - `tests/Darkraise.Tests/Aot/SimdHarnessTests.cs::A_write_past_the_destination_is_reported` (unit): the fake's `V256` also writes `0f` to `Array[Offset + Body.Length]`; asserts exit 1 and the message `  fake: V256 wrote outside its destination`; and, for a `V256` that writes `Array[Offset - 1]`, the same message; fails today because `Guarded<T>` does not exist.
 - `tests/Darkraise.Tests/Aot/SimdHarnessTests.cs::A_changed_source_is_reported` (unit): the fake's `V128` writes `2f` into source element 3; asserts exit 1 and the message `  fake: V128 changed its source`; fails today because `SimdHarness` does not exist.
 - `tests/Darkraise.Tests/Aot/SimdHarnessTests.cs::The_nan_rule_relaxes_only_mixed_float_runs` (unit): asserts `RuleFor` is `BitExact` for `[1f, NaN(0x7FC00000)]`, for `[1f, 2f]`, and for `[NaN(0x7FC00000), NaN(0x7FC12345)]` with `moveOrSelect: true`; `NaNWhereScalarIsNaN` for `[NaN(0x7FC00000), NaN(0x7FC12345)]` and for `[NaN(0x7FC00000), +∞]`; and that `Agree` under `NaNWhereScalarIsNaN` passes scalar `0x7FC00000` against other `0x7FC12345` but fails scalar `1f` against other `0x3F800001`, and under `BitExact` fails the NaN pair; fails today because `SimdHarness` does not exist.
-- `tests/Darkraise.Tests/Aot/SimdHarnessTests.cs::The_inputs_hold_the_edge_values_and_repeat_per_seed` (unit): asserts `Floats(new Random(1), 10_000, mixed: true)` holds the bit patterns of `+0`, `-0`, `+∞`, `-∞`, `0x7FC00000`, `0x7FC12345`, `float.Epsilon`, `float.MaxValue` and `-float.MaxValue`; with `mixed: false` it holds no infinity and no NaN pattern but `0x7FC00000`; two calls with `new Random(1)` give equal arrays; `Integers<short>(new Random(1), 100)` holds `short.MinValue`, `short.MaxValue` and `0`; and `Lengths(8)` is 0 to 17; fails today because `SimdHarness` does not exist.
+- `tests/Darkraise.Tests/Aot/SimdHarnessTests.cs::The_inputs_hold_the_edge_values_and_repeat_per_seed` (unit): asserts `Floats(new Random(1), 10_000, mixed: true)` holds the bit patterns of `+0`, `-0`, `+∞`, `-∞`, `0x7FC00000`, `0x7FC12345`, `float.Epsilon`, `float.MaxValue` and `-float.MaxValue`; with `mixed: false` it holds no infinity and no NaN pattern but `0x7FC00000`; two calls with `new Random(1)` give equal arrays; `Floats(new Random(1), 2, mixed: true)` is exactly the bits of `[+0, -0]`, `Floats(new Random(1), 0, mixed: false)` is empty, and `Floats(new Random(1), 9, mixed: true)` is the nine edge inputs in order; `Integers<short>(new Random(1), 100)` holds `short.MinValue`, `short.MaxValue` and `0`; and `Lengths(8)` is 0 to 17; fails today because `SimdHarness` does not exist.
 - `tests/Darkraise.Tests/Aot/SimdHarnessTests.cs::Guards_surround_the_body` (unit): asserts `Guarded<float>.Copy([1f, 2f, 3f])` has `Body` `[1, 2, 3]`, `Offset * 4 >= 64`, `(Array.Length - Offset - 3) * 4 >= 64`, every guard byte `0xA5` and `GuardsIntact`; that `GuardsIntact` turns false after a write to `Array[Offset - 1]` or `Array[Offset + 3]`; that `Guarded<byte>.Zeroed(5).Body` is five zeros; and that `Guarded<float>.Trailing([1f]).Offset` is 0 with at least 64 guard bytes after the body; fails today because `Guarded<T>` does not exist.
 
 - [ ] **Step 2: Run test to verify it fails**
@@ -460,7 +464,7 @@ Moved width comparisons (A22; paths are under `tests/Darkraise.Tests/Imaging/`).
 
 - [ ] **Step 1: Extend the test `tests/Darkraise.Tests/Aot/CheckRegistryTests.cs::The_module_checks_exist`**
 
-- `tests/Darkraise.Tests/Aot/CheckRegistryTests.cs::The_module_checks_exist` (unit): add that `CheckRegistry.All` holds exactly the checks of the table's second column (fourteen names: `simd JpegIdct.Islow8x8`, `simd JpegFdct.Islow8x8`, `simd JpegFdct.Quantize`, the two `JpegColor`, the four `JpegResample`, `simd YCbCrMatrix.Convert`, `simd PixelConverter.ConvertRows`, the two `SimdOps` and `simd InvertKernel.ProcessRow`) with those modules; `Every_check_passes_under_the_jit` then gets one row for each; fails today because no SIMD check is registered.
+- `tests/Darkraise.Tests/Aot/CheckRegistryTests.cs::The_module_checks_exist` (unit): add that `CheckRegistry.All` contains the checks of the table's second column (fourteen names: `simd JpegIdct.Islow8x8`, `simd JpegFdct.Islow8x8`, `simd JpegFdct.Quantize`, the two `JpegColor`, the four `JpegResample`, `simd YCbCrMatrix.Convert`, `simd PixelConverter.ConvertRows`, the two `SimdOps` and `simd InvertKernel.ProcessRow`) with those modules; `Every_check_passes_under_the_jit` then gets one row for each; fails today because no SIMD check is registered.
 
 - [ ] **Step 2: Run test to verify it fails**
 
@@ -505,15 +509,15 @@ git commit -m "feat(aot): move the primitives' width checks"
 
 - [ ] **Step 1: Write the failing test**
 
-- `tools/tests/test_workflows.py::WorkflowTests::test_pool_publishes_and_runs_the_aot_app` (unit): in `portable-tests.yml` job `linux`, asserts a step `Publish the AOT test app` with id `aot`, `if` `${{ !cancelled() && steps.build.outcome == 'success' }}`, `timeout-minutes` 15, whose `run` holds `tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev` and `dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/aot" -m:2`; a step `AOT tests (linux-x64)` with `if` `${{ !cancelled() && steps.aot.outcome == 'success' }}`, `timeout-minutes` 10, whose `run` holds `"$RUNNER_TEMP/aot/darkraise-aot"`, `--expect v128`, `--minimum-expected-checks` and `--results "$GITHUB_WORKSPACE/test-results/aot/aot.trx"`; that both come after `Corpus tests` and before `Start database servers` (order, not adjacency); and that the `Summary` step adds `--suite aot=test-results/aot` under `steps.aot.outcome == 'success'`; fails today because neither step exists.
+- `tools/tests/test_workflows.py::WorkflowTests::test_pool_publishes_and_runs_the_aot_app` (unit): in `portable-tests.yml` job `linux`, asserts a step `Publish the AOT test app` with id `aot`, `if` `${{ !cancelled() && steps.build.outcome == 'success' }}`, `timeout-minutes` 15, whose `run` holds `tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev` and `dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/aot" -m:2`; a step `AOT tests (linux-x64)` with `if` `${{ !cancelled() && steps.aot.outcome == 'success' }}`, `timeout-minutes` 10, whose `run` holds `"$RUNNER_TEMP/aot/darkraise-aot"`, `--expect v128`, `--minimum-expected-checks` and `--results "$GITHUB_WORKSPACE/test-results/aot/aot.trx"`; that both come after `Corpus tests` and before `Start database servers`, and before `Publish the data test app` when the data epic has added that step (order, not adjacency); and that the `Summary` step's `run` holds `[ "${{ steps.aot.outcome }}" = success ]` and `--suite aot=test-results/aot`; fails today because neither step exists.
 - `tools/tests/test_workflows.py::WorkflowTests::test_aot_dispatch_runs_three_hosted_legs` (unit): in `ci.yml`, asserts the boolean input `aot` with description `Also publish and run the NativeAOT test app on win-x64, linux-arm64 and osx-arm64` and default `false`; a job `aot` whose `if` is `github.event_name == 'workflow_dispatch' && inputs.aot && inputs.references == '' && !inputs.bench && inputs.fuzz == ''`, `timeout-minutes` 45, a matrix of exactly the legs `win-x64` on `windows-latest`, `linux-arm64` on `ubuntu-24.04-arm` and `osx-arm64` on `macos-latest`; checkout with `lfs: false`; `actions/setup-dotnet@v4` with `dotnet-version: 10.0.x`; a `tools/ci-tool-check.sh clang` step only on `linux-arm64`; the run steps `AOT tests (${{ matrix.rid }})` with `--expect v128` and `AOT tests (win-x64, x86-64-v3)` (win-x64 only) whose publish passes `-p:IlcInstructionSet=x86-64-v3` and whose run passes `--expect v128,v256`; publish directories `$RUNNER_TEMP/aot-${{ matrix.rid }}` and `$RUNNER_TEMP/aot-win-x64-v3`; results under `test-results/aot/${{ matrix.rid }}/aot.trx` and `test-results/aot/win-x64-v3/aot.trx`; an `actions/upload-artifact@v4` step named for `aot-${{ matrix.rid }}` with path `test-results/aot`; a summary with `--suite aot-${{ matrix.rid }}=` (and `aot-win-x64-v3=` on win-x64); and a `dotnet build-server shutdown` step under `always()`; fails today because the input and job do not exist.
 - `tools/tests/test_workflows.py::WorkflowTests::test_aot_is_refused_beside_bench_and_fuzz` (unit): asserts the `bench` job's refusal condition and the `fuzz` job's `COMBINED` both include `inputs.aot`, their error texts name `aot`, the concurrency group contains `${{ inputs.aot }}`, and the `aot` job's condition holds `inputs.references == ''`; fails today because none mentions `aot`.
 - `tests/Darkraise.Tests/Aot/AotWorkflowTests.cs::Every_leg_expects_every_registered_check` (unit): reads `.github/workflows/portable-tests.yml` and `.github/workflows/ci.yml` from the repository root, collects every `--minimum-expected-checks (\d+)`, and asserts at least one in the first file and at least two in the second, each equal to `CheckRegistry.All.Count`; fails today because neither file names the option.
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: the Task check.
-Expected: the three workflow tests and `Every_leg_expects_every_registered_check` fail.
+Run: the Task check's two halves separately (its `&&` would stop at the Python failure): first `timeout 300 python3 -m unittest discover -s tools/tests`, then the rest of the Task check from `systemd-run`.
+Expected: the three workflow tests fail; `Every_leg_expects_every_registered_check` fails.
 
 - [ ] **Step 3: Implement**
 
@@ -551,7 +555,7 @@ git commit -m "ci(aot): publish and run the check app"
 
 - [ ] **Step 1: Write the failing test**
 
-- `tools/tests/test_ci_wait.py::CiWaitTests::test_expect_step_repeats` (unit, beside `test_expect_step`, same fixture): a run whose job holds steps `AOT tests (linux-x64)` (success) and `AOT tests (osx-arm64)` (conclusion given per subtest); asserts `ci-dispatch.sh --expect-step "AOT tests (linux-x64)" --expect-step "AOT tests (osx-arm64)" aot=true` exits 0 when both succeeded, and exits 1 with standard error naming `AOT tests (osx-arm64)` when it was `skipped`; and that `--expect-step` with no name before the inputs exits 2; fails today because the script reads only the first `--expect-step`.
+- `tools/tests/test_ci_wait.py::CiWaitTests::test_expect_step_repeats` (unit, beside `test_expect_step`, same fixture): a run whose job holds steps `AOT tests (linux-x64)` (success) and `AOT tests (osx-arm64)` (conclusion given per subtest); asserts `ci-dispatch.sh --expect-step "AOT tests (linux-x64)" --expect-step "AOT tests (osx-arm64)" aot=true` exits 0 when both succeeded, and exits 1 with standard error naming `AOT tests (osx-arm64)` when it was `skipped`; and that the argument list `--expect-step` alone (no name, no input) exits 2; fails today because the script reads only the first `--expect-step`.
 - `tools/tests/test_gates_manifest.py::GatesManifestTests::test_manifest_shape` (extended): `TITLES` gains `NativeAOT matrix`, so the test fails until gate 9 exists; fails today because `gates.md` has eight gates.
 - `tools/tests/test_gates_manifest.py::GatesManifestTests::test_gate_9_runs_every_aot_leg_at_a_close` (unit): asserts gate 9's `Command` is exactly `tools/ci-dispatch.sh --expect-step "AOT tests (linux-x64)" --expect-step "AOT tests (win-x64)" --expect-step "AOT tests (win-x64, x86-64-v3)" --expect-step "AOT tests (linux-arm64)" --expect-step "AOT tests (osx-arm64)" aot=true`, `Green` is `exit 0`, `Evidence` is `exit`, `Applies` holds `milestone close` and `GATES_BASE=all`, and `Why` names `R58`; fails today because gate 9 does not exist.
 
@@ -596,14 +600,14 @@ git commit -m "ci(gates): add the nativeaot matrix gate"
 
 - [ ] **Step 1: Extend the test `tests/Darkraise.Tests/Imaging/Develop/ColorRowsTests.cs::MaxAndMin_MirrorMathMaxAndMin`**
 
-First reproduce: on the dev host run the Task check with the filter text `ColorRowsTests`; record in the ledger, for each failing pair of `Specials`, the bits of `Math.Max`, of `ColorRows.Max` and of the rule below, and copy them to the note of gates-declared register row 12. If the vector side departs from the rule anywhere, stop and report: spec §3.5 rests on the vector code following it.
+First reproduce: on the dev host run the Task check with its `--filter` expression replaced by `FullyQualifiedName~ColorRowsTests`; record in the ledger, for each failing pair of `Specials`, the bits of `Math.Max`, of `ColorRows.Max` and of the rule below, and copy them to the note of gates-declared register row 12. If the vector side departs from the rule anywhere, stop and report: spec §3.5 rests on the vector code following it.
 
 - `tests/Darkraise.Tests/Imaging/Develop/ColorRowsTests.cs::MaxAndMin_FollowTheIeeeMaximumAndMinimum` (unit, the renamed method): over the 256 pairs of `Specials` × `Specials`, asserts the bits of `ColorRows.MaxScalar(x, y)` and of every lane of the 256-bit `ColorRows.Max` equal the rule's: when `x` is a NaN, `x`'s bits; else when `y` is a NaN, `y`'s bits; else for `+0` and `-0` in either order `+0`; else the larger operand's bits unchanged; and `MinScalar`/`Min` the same with `-0` and the smaller operand; fails today because `MaxScalar` does not exist.
 - `tests/Darkraise.Tests/Imaging/Develop/ColorRowsTests.cs::The_scalar_stages_use_the_rule` (unit): with `IlTypeReferences.Members`, asserts that no method of `CompiledDevelopPlan` or of `CoarseOps.cs`'s types calls `Math.Max(float, float)`, `Math.Min(float, float)`, `MathF.Max` or `MathF.Min`; fails today because they do (`CompiledDevelopPlan.cs:495-497`, `:648-650`, `:665-667`, `:988-992`; `CoarseOps.cs:29`, `:40-42`, `:110`, `:116`).
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: the Task check with `ColorRowsTests` as the filter text.
+Run: the Task check with its `--filter` expression replaced by `FullyQualifiedName~ColorRowsTests`.
 Expected: the build fails with CS0117 for `MaxScalar`.
 
 - [ ] **Step 3: Implement**
@@ -662,7 +666,7 @@ Moved width comparisons (A22; under `tests/Darkraise.Tests/Imaging/Develop/`). F
 
 - [ ] **Step 1: Extend the test `tests/Darkraise.Tests/Aot/CheckRegistryTests.cs::The_module_checks_exist`**
 
-- `tests/Darkraise.Tests/Aot/CheckRegistryTests.cs::The_module_checks_exist` (unit): add that the eight checks of the table's second column exist with those modules, so the JIT theory gets their rows; fails today because they are not registered.
+- `tests/Darkraise.Tests/Aot/CheckRegistryTests.cs::The_module_checks_exist` (unit): add that the nine checks of the table's second column (`simd ColorRows.Clamp`, `Gather`, `SampleUnitLut`, `PerLane`, `Decode`, `Encode`, `Max`, `Min` with module `Imaging/Develop/Pipeline`, and `simd Matrix3.Apply` with module `Imaging/Color`) exist with those modules, so the JIT theory gets their rows; fails today because they are not registered.
 - `tests/Darkraise.Tests/Imaging/Develop/ColorRowsTests.cs::MaxAndMin_FollowTheIeeeMaximumAndMinimum` (extended): the same assertion for every lane of the `Vector128<float>` `Max` and `Min`; fails today because those overloads do not exist.
 
 - [ ] **Step 2: Run test to verify it fails**
@@ -692,7 +696,7 @@ git commit -m "feat(imaging): add 128-bit color row helpers"
 
 - [ ] **Step 6: Early CI (spec `Early CI: first`)**
 
-Ask nothing. Push and dispatch once: `ALLOW_PUSH=1 git push origin HEAD:feat/aot-matrix`, then `tools/ci-dispatch.sh --expect-step "AOT tests (linux-x64)" --expect-step "AOT tests (win-x64)" --expect-step "AOT tests (win-x64, x86-64-v3)" --expect-step "AOT tests (linux-arm64)" --expect-step "AOT tests (osx-arm64)" aot=true` as a background task, waited on with the Monitor tool. Record the run id and each leg's result in the ledger and in the note of aot-matrix register row 3. If the hosted legs are refused for billing, record that and go on: the refusal is the evidence that billing is not back, and no second early run follows. A failing hosted leg is a bug in the 128-bit helpers or the app: debug it with dforge:systematic-debugging before Task 10.
+Ask nothing. First decide whether hosted billing has been restored: it has only when the owner has said so in this conversation, in the ledger, or in the note of aot-matrix register row 3 or shared-codec-primitives register row 5. If not, record `early CI skipped: hosted billing not reported restored` in the ledger and go on to Task 10, with no push. If it has, push and dispatch once: `ALLOW_PUSH=1 git push origin HEAD:feat/aot-matrix`, then `tools/ci-dispatch.sh --expect-step "AOT tests (linux-x64)" --expect-step "AOT tests (win-x64)" --expect-step "AOT tests (win-x64, x86-64-v3)" --expect-step "AOT tests (linux-arm64)" --expect-step "AOT tests (osx-arm64)" aot=true` as a background task, waited on with the Monitor tool. Record the run id and each leg's result in the ledger and in the note of aot-matrix register row 3. If the hosted legs are still refused for billing, record that and go on: no second early run follows. A failing hosted leg is a bug in the 128-bit helpers or the app: debug it with dforge:systematic-debugging before Task 10.
 
 ### Task 10: Compositing kernels' 128-bit paths
 
@@ -992,7 +996,7 @@ git commit -m "feat(imaging): add 128-bit coarse and pack kernels"
 - Produces: nothing other tasks consume.
 
 **Items:** 2026-11-29-aot-matrix#5, 2026-11-29-aot-matrix#1
-**Depends on:** Task 3
+**Depends on:** Task 5
 **Evaluation:** files 1 - spec 2 - coupling 1 - risk 0 = 4
 
 `ModuleGuard` (test project, `internal static`, namespace `Darkraise.Tests.Aot`) holds three pure functions: `IReadOnlyList<string> Folders(string sourceRoot)` (every folder, `/`-separated relative to `src/Darkraise`, at or below a folder whose `.editorconfig` sets `dotnet_diagnostic.CS1591.severity = error` and that holds a `.cs` file, plus `Imaging`), `IReadOnlyList<string> Problems(IReadOnlyList<string> folders, IReadOnlyList<string> checkModules, IReadOnlyDictionary<string, string> allowlist)` and `IReadOnlyList<string> UnlistedCodecs(IEnumerable<Type> codecTypes, IReadOnlyList<Type> listed)`. The allowlist, in `ModuleGuardTests`: `Imaging/Codecs/Jpeg`, `Imaging/Codecs/Tiff` and `Imaging/Codecs/WebP` with the reason `options only; the codec's epic removes the entry`, and `Data` with `the data module's own app` (an entry covers its folder and every folder below it).
@@ -1032,6 +1036,7 @@ git commit -m "test(aot): guard that every module has a check"
 - Create: `tests/Darkraise.Tests/Aot/SimdGuard.cs`
 - Modify: `tests/Darkraise.Tests/Imaging/Architecture/IlTypeReferences.cs` (only if the scan needs a member the guard reads, such as field and local types)
 - Modify: `tests/Darkraise.AotTests/Modules/SimdChecks.cs` (`internal static IReadOnlyDictionary<string, IReadOnlyList<string>> Helpers`)
+- Modify (only when Step 3 adds a check): `src/Darkraise/Imaging/Pixels/SimdOps.cs`, a `tests/Darkraise.AotTests/Modules/SimdChecks.*.cs` file, and the minimum in `.github/workflows/portable-tests.yml` and `.github/workflows/ci.yml`
 - Test: `tests/Darkraise.Tests/Aot/SimdGuardTests.cs`
 
 **Interfaces:**
@@ -1042,13 +1047,13 @@ git commit -m "test(aot): guard that every module has a check"
 **Depends on:** Task 14
 **Evaluation:** files 1 - spec 2 - coupling 1 - risk 1 = 5
 
-`SimdGuard` (test project, `internal static`, namespace `Darkraise.Tests.Aot`): `IReadOnlyList<SimdUse> Inventory(IEnumerable<Type> types)`, where `SimdUse(string Type, string Method, bool Above128, bool Has128, bool CallsX86, bool CallsArm)` records, per declared method (`<outermost declared type name>.<method name>`, overloads merged), whether its signature, locals, fields read or members called reference a `Vector64<T>`, `Vector128<T>`, `Vector256<T>`, `Vector512<T>` or `System.Numerics.Vector<T>`, and whether it calls a member of a class in `System.Runtime.Intrinsics.X86` or `System.Runtime.Intrinsics.Arm`; a compiler-generated nested type (`CompilerGeneratedAttribute`) counts for its outermost declared type, and a compiler-generated method (`<Name>g__…`, `<Name>b__…`) for the declared method it is named after. `IReadOnlyList<string> Problems(IReadOnlyList<SimdUse> uses, IReadOnlySet<string> checked, IReadOnlyDictionary<string, string> allowlist)`, where `checked` holds the `<Type>.<Method>` of every SIMD check name and every helper. The allowlist: `ColorRows.Gather` with the reason `the 256-bit Avx2 gather has no Arm counterpart; arm64 runs the element-wise fallback`.
+`SimdGuard` (test project, `internal static`, namespace `Darkraise.Tests.Aot`): `IReadOnlyList<SimdUse> Inventory(IEnumerable<Type> types)`, where `SimdUse(string Type, string Method, bool Above128, bool Has128, bool CallsX86, bool CallsArm)` records, per declared method (`<outermost declared type name>.<method name>`, overloads merged), whether its signature, locals, fields read or members called reference a `Vector64<T>`, `Vector128<T>`, `Vector256<T>`, `Vector512<T>` or `System.Numerics.Vector<T>`, and whether it calls a member of a class in `System.Runtime.Intrinsics.X86` or `System.Runtime.Intrinsics.Arm`; a compiler-generated nested type (`CompilerGeneratedAttribute`) counts for its outermost declared type, and a compiler-generated method (`<Name>g__…`, `<Name>b__…`) for the declared method it is named after. `IReadOnlyList<string> Problems(IReadOnlyList<SimdUse> uses, IReadOnlySet<string> checked, IReadOnlyDictionary<string, string> allowlist)`, where `checked` holds the `<Type>.<Method>` of every SIMD check name, each also standing for `<Type>.<Method>Scalar`, `<Type>.<Method>V128` and `<Type>.<Method>V256`, and every helper. `IReadOnlyList<string> UnreachedHelpers(IReadOnlyDictionary<string, IReadOnlyList<string>> helpers, Func<string, IReadOnlySet<string>> callees)`: a helper entry is valid only when the IL call graph inside core (`callees` gives the `<Type>.<Method>` names a method calls, compiler-generated members folded in as above) reaches it from the method its check names (or that method's `Scalar`/`V128`/`V256` forms), directly or transitively; each other entry gives `<helper>: listed under <check> but not reached from <Type>.<Method>`. So a new kernel that no checked kernel calls can never pass as a helper. The allowlist: `ColorRows.Gather` with the reason `the 256-bit Avx2 gather has no Arm counterpart; arm64 runs the element-wise fallback`.
 
 - [ ] **Step 1: Write the failing test**
 
-- `tests/Darkraise.Tests/Aot/SimdGuardTests.cs::Every_kernel_has_an_arm_path_two_widths_and_a_check` (unit): over every type of `typeof(SimdSupport).Assembly`, `Problems` against the checks and `SimdChecks.Helpers` and the allowlist is empty; and the inventory holds `JpegIdct.Islow8x8V128`, `CompositeKernels.OverNormal8` and `SpatialKernels.B3Smooth` (so the scan sees the kernels); fails today because `SimdGuard` and `SimdChecks.Helpers` do not exist.
-- `tests/Darkraise.Tests/Aot/SimdGuardTests.cs::Each_kind_of_gap_is_named` (unit): over fake types declared in the test file, asserts exactly `WideOnly: references a vector above 128 bits but no Vector128<T>` for a type whose only vector use is a `Vector256<float>` method; `X86Only.Add: calls an x86 intrinsic and no Arm intrinsic` for a method calling `Sse41.Add` with no Arm call; `Unchecked.Run: no SIMD check names this method` for a `Vector128<float>` method absent from `checked`; that a lambda's `Vector256<float>` use inside `Holder.Run` is reported as `Holder` and `Holder.Run`; and that an allowlisted method is not reported; fails today because `SimdGuard` does not exist.
-- `tests/Darkraise.Tests/Aot/SimdGuardTests.cs::Only_SimdSupport_reads_the_acceleration_flags` (unit, A11): over every method of `typeof(SimdSupport).Assembly`, compiler-generated members folded into their declaring method, asserts that the only declaring type whose IL calls `Vector128.get_IsHardwareAccelerated` or `Vector256.get_IsHardwareAccelerated` is `SimdSupport`; and that a fake type reading `Vector256.IsHardwareAccelerated` is named; fails today because `SimdGuard` does not exist (and, before Tasks 10 to 14, because of the seventeen call sites).
+- `tests/Darkraise.Tests/Aot/SimdGuardTests.cs::Every_kernel_has_an_arm_path_two_widths_and_a_check` (unit): over every type of `typeof(SimdSupport).Assembly`, `Problems` against the checks and `SimdChecks.Helpers` and the allowlist is empty, and `UnreachedHelpers(SimdChecks.Helpers, <core's IL call graph>)` is empty; and the inventory holds `JpegIdct.Islow8x8V128`, `CompositeKernels.OverNormal8` and `SpatialKernels.B3Smooth` (so the scan sees the kernels); fails today because `SimdGuard` and `SimdChecks.Helpers` do not exist.
+- `tests/Darkraise.Tests/Aot/SimdGuardTests.cs::Each_kind_of_gap_is_named` (unit): over fake types declared in the test file, asserts exactly `WideOnly: references a vector above 128 bits but no Vector128<T>` for a type whose only vector use is a `Vector256<float>` method; `X86Only.Add: calls an x86 intrinsic and no Arm intrinsic` for a method calling `Sse41.Add` with no Arm call; `Unchecked.Run: no SIMD check names this method` for a `Vector128<float>` method absent from `checked`; that a lambda's `Vector256<float>` use inside `Holder.Run` is reported as `Holder` and `Holder.Run`; and that an allowlisted method is not reported; that `Wide.RunV128` and `Wide.RunScalar` are covered by a check named `simd Wide.Run`; and that `UnreachedHelpers({"simd Holder.Run": ["Holder.Stray"]}, <a call graph in which Holder.Run calls only Holder.Load>)` is exactly `["Holder.Stray: listed under simd Holder.Run but not reached from Holder.Run"]` while `Holder.Load` under it passes; fails today because `SimdGuard` does not exist.
+- `tests/Darkraise.Tests/Aot/SimdGuardTests.cs::Only_SimdSupport_reads_the_acceleration_flags` (unit, A11): over every method of `typeof(SimdSupport).Assembly`, compiler-generated members folded into their declaring method, asserts that the only declaring type whose IL calls `Vector128.get_IsHardwareAccelerated` or `Vector256.get_IsHardwareAccelerated` is `SimdSupport`; and that a fake type reading `Vector256.IsHardwareAccelerated` is named; fails today because `SimdGuard` does not exist (and, before Tasks 10 to 14, because of the sixteen reads outside `SimdSupport`).
 
 - [ ] **Step 2: Run test to verify it fails**
 
@@ -1058,7 +1063,7 @@ Expected: the build fails with CS0103 for `SimdGuard`.
 - [ ] **Step 3: Implement**
 
 1. `SimdGuard` over `IlTypeReferences.Members` and the method signatures and local types (`MethodBody.LocalVariables`); extend `IlTypeReferences` only if a field or local type is not reachable otherwise.
-2. `SimdChecks.Helpers`: for each SIMD check, the vector helpers it exercises (for example `simd ColorRows.Clamp` lists `ColorRows.Load`, `ColorRows.Store`; `simd CompositeKernels.OverNormal8` lists `CompositeKernels.BlendOne`, `Over`, `Scale`, `Round`), derived from the guard's first run: every method it reports as unchecked is either a helper of a check that exercises it, added here, or a kernel without a check, which is a bug in Tasks 5 or 9 to 14 to fix here.
+2. `SimdChecks.Helpers`: for each SIMD check, the vector helpers it exercises (for example `simd ColorRows.Clamp` lists `ColorRows.Load`, `ColorRows.Store`; `simd CompositeKernels.OverNormal8` lists `CompositeKernels.BlendOne`, `Over`, `Scale`, `Round`), listed from the guard's first run under this rule: a method the guard reports as unchecked goes under a check only when that check's named method reaches it in the call graph (`UnreachedHelpers` enforces it); a reported method no checked kernel reaches is a kernel without a check, a gap in Tasks 5 or 9 to 14 that gets its check here.
 3. A method the guard reports as x86-only, other than `ColorRows.Gather`, gets its Arm path through an `Isa`/`Portable` pair in `SimdOps` (spec §3.5), with a check.
 
 - [ ] **Step 4: Run test to verify it passes**
@@ -1098,21 +1103,28 @@ git commit -m "test(aot): guard every simd kernel and its dispatch"
 2. `tests/Darkraise.AotTests/README.md`: what the app proves (spec §1), the command line of C5 and the output of C7, how a module adds its checks (a `*Checks` class whose `Register` `CheckRegistry` calls; a SIMD kernel's check in a `SimdChecks.<Family>.cs` file and its helpers in `SimdChecks.Helpers`; the guards that fail until it does), the minimum in both workflows, and the publish command of each leg (the pool's, and spec §3.7's three hosted legs).
 3. `CLAUDE.md`: `Darkraise.AotTests` in "Tests & Samples"; in "Build Commands" the dev-host publish and run (C2 and `darkraise-aot --expect v128`) and `tools/ci-dispatch.sh [--expect-step <name>]... <input>=<value>...`; in "CI" the pool's two AOT steps and the `aot=true` dispatch input.
 
-- [ ] **Step 3: Registers and gates**
-
-1. `bash <plugin-root>/scripts/register set docs/dforge/registers/2026-11-29-gates-declared.md 12 done --note "fixed by docs/dforge/plans/2026-11-29-aot-matrix.md Task 8; MaxAndMin_FollowTheIeeeMaximumAndMinimum passes on the dev host and the pool"` once the Integration check's push run is green.
-2. Aot-matrix row 3 stays open: `bash <plugin-root>/scripts/register set docs/dforge/registers/2026-11-29-aot-matrix.md 3 doing --note "A18 owed: one aot=true dispatch green on all five steps once hosted billing is restored; gate 9 at the M1 close"`.
-3. After the Integration check, run the gates that apply through dforge:running-gates (`docs/dforge/gates.md`): 1 and 2; 4 (`tools/gates/fuzz_floor.py`; a target whose source paths the epic touches needs a 61-minute fuzz dispatch on the branch); 5, the push run; 6, `tools/ci-dispatch.sh --expect-step "Corpus tests" corpus=true` (the change edits `src/Darkraise/Imaging/` and `.github/workflows/`; a second pool run, not a second push). Gate 9 waits for hosted billing (decision 2).
-
-- [ ] **Step 4: Run the checks**
+- [ ] **Step 3: Run the checks**
 
 Run: the Task check, then `timeout 300 python3 -m unittest tools.tests.test_gates_manifest -v`.
-Expected: both pass; `bash <plugin-root>/scripts/register check` reports 0 errors on both registers.
+Expected: both pass.
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 4: Commit the documentation and register row 3**
+
+Aot-matrix row 3 stays open: `bash <plugin-root>/scripts/register set docs/dforge/registers/2026-11-29-aot-matrix.md 3 doing --note "A18 owed: one aot=true dispatch green on all five steps once hosted billing is restored; gate 9 at the M1 close"`; `bash <plugin-root>/scripts/register check docs/dforge/registers/2026-11-29-aot-matrix.md` reports 0 errors.
 
 ```bash
 git add src/Darkraise/Imaging/README.md tests/Darkraise.AotTests/README.md CLAUDE.md
-git add -f docs/dforge/registers/2026-11-29-aot-matrix.md docs/dforge/registers/2026-11-29-gates-declared.md
+git add -f docs/dforge/registers/2026-11-29-aot-matrix.md
 git commit -m "docs(aot): document the nativeaot check app"
+```
+
+- [ ] **Step 5: Integration check, gates and row 12**
+
+1. Run the Integration check (push the branch with every commit, wait for the push run). `HEAD` is now the pushed commit, so `tools/ci-dispatch.sh` accepts it.
+2. Run the gates that apply through dforge:running-gates (`docs/dforge/gates.md`): 1 and 2; 4 (`tools/gates/fuzz_floor.py`; a target whose source paths the epic touches needs a 61-minute fuzz dispatch on the branch); 5, the push run; 6, `tools/ci-dispatch.sh --expect-step "Corpus tests" corpus=true` (the change edits `src/Darkraise/Imaging/` and `.github/workflows/`; a second pool run, not a second push). Gate 9 waits for hosted billing (decision 2). A gate that needs a fix commit is pushed again before the next dispatch.
+3. Once the push run is green: `bash <plugin-root>/scripts/register set docs/dforge/registers/2026-11-29-gates-declared.md 12 done --note "fixed by docs/dforge/plans/2026-11-29-aot-matrix.md Task 8; MaxAndMin_FollowTheIeeeMaximumAndMinimum passes on the dev host and the pool"`; `bash <plugin-root>/scripts/register check docs/dforge/registers/2026-11-29-gates-declared.md` reports 0 errors. This last commit is local only, after every dispatch:
+
+```bash
+git add -f docs/dforge/registers/2026-11-29-gates-declared.md
+git commit -m "docs(registers): close the max and min row"
 ```
