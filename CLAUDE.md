@@ -67,7 +67,7 @@ doment keeps one framework worktree inside each doment checkout, at `external/da
 - **Trust the test run, not the build summary.** The printed error list can omit CS1061-class errors, and MSBuild double-emits every diagnostic (raw counts are 2x). `tools/build.sh` deduplicates and never filters.
 - Kill a running demo before rebuilding it: it locks the output DLL, the copy fails silently and the stale binary keeps running.
 - After any `dotnet build`/`test`, run `dotnet build-server shutdown` (the scripts do).
-- Suite size is ~19,600 tests across three suites (core 5,390 including 3,235 engine tests, Win32UI 12,218, editor 2,015 in 11 shards); run `--project all` in the background with a timeout, and a namespace filter while iterating.
+- Suite size is ~28,700 tests across three suites (core 9,707, Win32UI 14,505, editor 4,515 in 11 shards); run `--project all` in the background with a timeout, and a namespace filter while iterating.
 - **All three suites are Microsoft Testing Platform executables** (xUnit v3): `tools/test.sh` runs `tests/<Suite>/bin/<Configuration>/<tfm>/<Suite>.exe`, and there is no `testhost`. xUnit's VSTest-syntax `--filter` cannot be combined with any other filter option (`--filter-namespace`, `--filter-trait`, `--filter-not-trait`): put everything into the one expression, or use only the simple options.
 - **Test traits:** `Category=Corpus` marks the classes that read the Git LFS corpus (`tests/assets/verification/corpus`), `Category=SystemFontDependent` the goldens pinned from a Windows font, `Category=Timing` the wall-clock gates; the portable CI jobs exclude Timing and Corpus. `Category=Conformance` marks the conformance theory over `tests/assets/verification/conformance` and its guards, which run on every push; `DARKRAISE_CONFORMANCE_GATES` (comma-separated `commit`, `nightly`, `milestone`; unset runs every gate and skips unfetched LFS files) selects which corpora's rows run (`tests/assets/verification/conformance/README.md`). Test assets live in `tests/assets/verification` and are reached only through `VerificationAssets.Path`. `Category=Database` marks the tests that need a database server. Only `BehaviourSuiteTests` may carry it (a guard enforces it), because CI compares that run's counts with the NativeAOT app's. `DARKRAISE_DATA_SERVERS` names the servers file `tools/data/servers.py up` writes and `DARKRAISE_DATA_REQUIRE` the server ids that must be in it; with neither set the tests skip, and a set variable with a missing or wrong file fails instead of skipping. Image digests in `tools/data/compose.yml` are refreshed with `docker buildx imagetools inspect <image> --format '{{json .Manifest}}'`, one refresh per commit.
 
@@ -443,9 +443,9 @@ throws for a file or directory that is missing, locked or access-denied: `TryRea
 `false`, and `Check` treats it as absent too, except that an unreadable `packed-refs` or `refs/replace` reports
 `ReplaceRefs`. A session is not thread-safe: use one session per batch. `TryRead` returns the whole object in one array,
 so a valid object costs at least its full size in memory (a corrupt declared size allocates nothing large): read blobs
-you expect to be huge with `git cat-file` instead. After an `InvalidDataException` fall back to the CLI for the whole session,
-not for that object alone, because one bad pack makes every later `TryRead` throw, loose objects included. Dispose
-the session first:
+you expect to be huge with `git cat-file` instead. After an `InvalidDataException` fall back to the CLI for the whole
+session, not for that object alone, because one bad pack makes every later `TryRead` throw, loose objects included.
+Dispose the session first:
 
 ```csharp
 GitObject? obj = null;
@@ -459,10 +459,11 @@ if (ObjectStoreSupport.Check(open.Layout) == ObjectStoreUnsupportedReason.None)
 // obj is null: the session is disposed, so read the object with git instead
 ```
 
-`GitHistory.ReadAsync` reads history without git (refs, commit-graph, multi-pack-index, objects) and yields exactly
-what `git log --topo-order` would; it falls back to `GitLog` by itself when `GitHistory.Resolve` says `Git` or the
-walk cannot finish, and `LogSource.Git` forces git. `tests/Darkraise.Tests/Git/CrossCheck/` holds the harness that
-enforces the equality; set `DARKRAISE_GIT_CROSSCHECK_REPOS` to `;`-separated repository paths to check real ones.
+`GitHistory.ReadAsync` reads history without `git log` (refs, commit-graph, multi-pack-index, objects) and reads its
+settings with one `git config` call; it yields exactly what `git log --topo-order` would; it falls back to `GitLog` by
+itself when `GitHistory.Resolve` says `Git` or the walk cannot finish, and `LogSource.Git` forces git.
+`tests/Darkraise.Tests/Git/CrossCheck/` holds the harness that enforces the equality; set
+`DARKRAISE_GIT_CROSSCHECK_REPOS` to `;`-separated repository paths to check real ones.
 
 Namespaces: `Darkraise.Git.Execution`, `.Layout`, `.Refs`, `.Log`, `.Graph`, `.Objects`, `.Watching`, `.Diff`, `.Blame`, `.Trees`, `.Listing`, `.State`, `.Scanning`, `.Status`, `.Staging`, `.Commits`, `.Remotes`, `.Credentials`, `.Errors`, `.Writing`, `.Branching`, `.Stash`, `.Reflog`, `.Editing`, `.Rebase`, `.Conflicts`, `.Bisect`, `.Undo`, `.Worktrees`, `.Submodules`, `.Lfs`, `.Signing`, `.Flow`, `.Cleaning`, `.Archiving`, `.Patches`, `.Config`, `.Maintenance`. Reads set `GIT_OPTIONAL_LOCKS=0`;
 pass `IsRead = false` on a `GitInvocation` that writes. Tests use `GitRunnerOptions.Isolation` so they never read the
@@ -500,7 +501,8 @@ A host that edits git's to-do lists and messages runs an `EditorServer` with its
 `EditorClient.Run(args)` from `Main` when `EditorClient.IsHelperInvocation()` — checked before
 `AskpassClient.IsHelperInvocation()`, since git starts the editor as `<exe> --darkraise-editor <file>` with the
 askpass variables inherited. Only a `GitInvocation` with `UseEditor` reaches the bridge; every other write keeps git's
-`true` editor. `GitInteractiveRebase.StartAsync`/`ContinueAsync` opt in; `RebaseTodo` parses and formats the to-do list. `GitConflicts` lists unmerged paths, builds a `ConflictDocument` from `git merge-file --diff3`, and
+`true` editor. `GitInteractiveRebase.StartAsync`/`ContinueAsync`/`SkipAsync` opt in; `RebaseTodo` parses and formats the
+to-do list. `GitConflicts` lists unmerged paths, builds a `ConflictDocument` from `git merge-file --diff3`, and
 resolves by content or side; `GitBisect` wraps `git bisect`; `GitUndo` lists reflog steps and undoes them with
 `reset --keep`, `switch` or `branch --force`, refusing when the ref has moved since the step (`UndoEntry.ResultSha`).
 

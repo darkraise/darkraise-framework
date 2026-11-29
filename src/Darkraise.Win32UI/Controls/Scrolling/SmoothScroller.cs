@@ -29,6 +29,10 @@ internal sealed class SmoothScroller
     /// <summary>Test seam — overrides the monotonic clock driving the ease.</summary>
     internal static Func<long>? ClockForTests;
 
+    /// <summary>Called after the target or the anchor moves (a snap, a nudge, a re-clamp) and on each frame tick of an
+    /// ease, so a host can tell when the painted offset may have changed.</summary>
+    public Action? Moved { get; set; }
+
     private static long Now => ClockForTests?.Invoke() ?? Environment.TickCount64;
 
     // Raw eased value sampled from the clock (un-snapped).
@@ -73,16 +77,46 @@ internal sealed class SmoothScroller
         if (maxScroll <= 0)
             return false;
 
-        double cur = Eased();
+        double cur = DropReversedMomentum(scrollingUp: wheelPixels > 0);
+        return MoveTarget(Math.Clamp(_target - wheelPixels, 0, maxScroll), cur);
+    }
 
-        // Reversal snap: drop stale momentum when the new nudge opposes the in-flight
-        // direction so the reversal isn't sluggish.
-        bool scrollingUp = wheelPixels > 0;
+    /// <summary>
+    /// <see cref="ScrollByPixels"/> in whole lines of <paramref name="lineHeight"/> (positive scrolls toward 0). The
+    /// target lands on a multiple of the line height: a target between lines first moves to the line boundary in the
+    /// direction of travel, which counts as one of the lines. Only the extent clamp can end between lines.
+    /// </summary>
+    public bool ScrollByLines(int lines, int lineHeight, int maxScroll)
+    {
+        if (maxScroll <= 0 || lines == 0 || lineHeight <= 0)
+            return false;
+
+        double cur = DropReversedMomentum(scrollingUp: lines > 0);
+        // The eased offset only approaches its target, so a target re-anchored on it sits a hair off its line; the
+        // offset is painted rounded, so within half a pixel counts as on the line.
+        double line = _target / lineHeight;
+        if (Math.Abs(line - Math.Round(line)) * lineHeight < 0.5)
+            line = Math.Round(line);
+        double boundary = lines > 0 ? Math.Ceiling(line) : Math.Floor(line);
+        return MoveTarget(Math.Clamp((boundary - lines) * lineHeight, 0, maxScroll), cur);
+    }
+
+    /// <summary>The offset the current ease is heading to (the rest offset once it settles).</summary>
+    public double Target => _target;
+
+    // Reversal snap: drop stale momentum when the new nudge opposes the in-flight direction so the reversal isn't
+    // sluggish. Returns the current sampled offset.
+    private double DropReversedMomentum(bool scrollingUp)
+    {
+        double cur = Eased();
         bool animatingDown = _target > cur + 1;
         if (_animating && scrollingUp == animatingDown)
             _target = cur;
+        return cur;
+    }
 
-        double newTarget = Math.Clamp(_target - wheelPixels, 0, maxScroll);
+    private bool MoveTarget(double newTarget, double cur)
+    {
         if (Math.Abs(newTarget - _target) < 0.5)
             return false;
 
@@ -92,6 +126,7 @@ internal sealed class SmoothScroller
         _startTick = Now;
         _target = newTarget;
         _animating = true;
+        Moved?.Invoke();
         return true;
     }
 
@@ -113,6 +148,7 @@ internal sealed class SmoothScroller
             _start = _target;
             _animating = false;
         }
+        Moved?.Invoke();
         return _animating;
     }
 
@@ -122,6 +158,7 @@ internal sealed class SmoothScroller
         _start = offset;
         _target = offset;
         _animating = false;
+        Moved?.Invoke();
     }
 
     /// <summary>Re-clamp into range; call when content shrinks. No-op while in range.</summary>
@@ -138,5 +175,6 @@ internal sealed class SmoothScroller
         _target = Math.Clamp(_target, 0, max);
         if (Math.Abs(_target - clampedCur) < SettleThreshold)
             _animating = false;
+        Moved?.Invoke();
     }
 }

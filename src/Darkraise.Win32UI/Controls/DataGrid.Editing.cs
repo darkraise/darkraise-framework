@@ -552,7 +552,9 @@ public partial class DataGrid
             ? _itemsSource[SourceIndex(displayRow)]
             : null;
 
-    protected internal override bool WantsTabKey => _editing || _comboOpen || _dateOpen || _focusRow >= 0;
+    // A grid with nothing to edit is one Tab stop (data.md): a focused row alone must not keep Tab.
+    protected internal override bool WantsTabKey =>
+        _editing || _comboOpen || _dateOpen || (_focusRow >= 0 && HasAnyEditableColumn());
 
     private void TabToNextEditable(bool forward)
     {

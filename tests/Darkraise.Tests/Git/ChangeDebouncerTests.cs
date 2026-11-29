@@ -325,4 +325,79 @@ public sealed class ChangeDebouncerTests
         recorder.AssertQuiet(TimeSpan.FromMilliseconds(300));
         Assert.Throws<ObjectDisposedException>(() => recorder.Debouncer.Suppress());
     }
+
+    [Fact]
+    public void A_stream_that_keeps_arriving_inside_the_interval_is_reported_only_once_it_is_quiet()
+    {
+        using var recorder = new Recorder(TimeSpan.FromMilliseconds(400));
+
+        for (var i = 0; i < 12; i++)
+        {
+            recorder.Debouncer.Add(RepositoryChangeKind.WorkingTree);
+            recorder.Clock.Advance(TimeSpan.FromMilliseconds(100));
+        }
+
+        Assert.Empty(recorder.Reports);
+        Assert.Equal(RepositoryChangeKind.WorkingTree, recorder.Next());
+        recorder.AssertQuiet(TimeSpan.FromMilliseconds(800));
+    }
+
+    private static void AwaitFull(Recorder recorder)
+    {
+        var limit = recorder.Clock.Elapsed + TimeSpan.FromSeconds(5);
+        while (!recorder.Next().HasFlag(RepositoryChangeKind.Full))
+            Assert.True(recorder.Clock.Elapsed < limit, "no Full report after a write");
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    [InlineData(30_000)]
+    public void Concurrent_adds_around_repeated_writes_leave_one_full_report_each_and_none_after_dispose(int graceMilliseconds)
+    {
+        const int Writes = 40;
+        using var recorder = new Recorder(TimeSpan.FromMilliseconds(5), TimeSpan.FromMilliseconds(graceMilliseconds));
+        var stop = false;
+        var adders = Enumerable
+            .Range(0, 4)
+            .Select(index => new Thread(() =>
+            {
+                var kinds =
+                    index % 2 == 0 ? RepositoryChangeKind.Refs | RepositoryChangeKind.Index : RepositoryChangeKind.WorkingTree;
+                while (!Volatile.Read(ref stop))
+                {
+                    recorder.Debouncer.Add(kinds);
+                    Thread.Yield();
+                }
+            })
+            {
+                IsBackground = true,
+            })
+            .ToList();
+        foreach (var adder in adders)
+            adder.Start();
+
+        try
+        {
+            for (var write = 0; write < Writes; write++)
+            {
+                using (recorder.Debouncer.Suppress())
+                    recorder.Clock.Advance(TimeSpan.FromMilliseconds(1));
+                AwaitFull(recorder);
+            }
+
+            recorder.Dispose();
+            while (recorder.Reports.TryTake(out var late))
+                Assert.False(late.Kinds.HasFlag(RepositoryChangeKind.Full), "A write produced a second Full report.");
+        }
+        finally
+        {
+            Volatile.Write(ref stop, true);
+            foreach (var adder in adders)
+                adder.Join(Wait);
+        }
+
+        recorder.Clock.Advance(TimeSpan.FromMilliseconds(100));
+        Assert.Empty(recorder.Reports);
+    }
 }

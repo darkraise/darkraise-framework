@@ -75,6 +75,40 @@ public sealed class ConflictDocumentBuilderTests
     }
 
     [Fact]
+    public void Empty_output_has_no_regions()
+    {
+        Assert.Empty(ConflictDocumentBuilder.ParseMerged("", 7));
+    }
+
+    [Fact]
+    public void Conflicts_with_nothing_between_them_have_no_common_region_between()
+    {
+        const string merged =
+            "<<<<<<< ours\na\n||||||| base\nb\n=======\nc\n>>>>>>> theirs\n"
+            + "<<<<<<< ours\nd\n||||||| base\ne\n=======\nf\n>>>>>>> theirs\n";
+
+        var regions = ConflictDocumentBuilder.ParseMerged(merged, 7);
+
+        Assert.Equal(
+            new[] { (ConflictRegionKind.Conflict, "a", "b", "c"), (ConflictRegionKind.Conflict, "d", "e", "f") },
+            Shape(regions)
+        );
+    }
+
+    [Fact]
+    public void A_conflict_at_the_very_end_has_no_common_region_after_it()
+    {
+        const string merged = "keep\n<<<<<<< ours\na\n||||||| base\nb\n=======\nc\n>>>>>>> theirs\n";
+
+        var regions = ConflictDocumentBuilder.ParseMerged(merged, 7);
+
+        Assert.Equal(
+            new[] { (ConflictRegionKind.Common, "keep", "keep", "keep"), (ConflictRegionKind.Conflict, "a", "b", "c") },
+            Shape(regions)
+        );
+    }
+
+    [Fact]
     public void The_marker_is_longer_than_every_line_and_at_least_seven()
     {
         var stages = new ConflictStages(Bytes("short\n"), Bytes(new string('=', 40) + "\r\nx"), null);

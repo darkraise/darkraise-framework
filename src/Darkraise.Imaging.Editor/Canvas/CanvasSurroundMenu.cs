@@ -119,6 +119,7 @@ public static class CanvasSurroundMenu
         {
             Title = "Surround Color",
             Dismissible = true,
+            ScrimCloses = () => false,
             ShowCloseButton = true,
         };
         var picker = new ColorPicker

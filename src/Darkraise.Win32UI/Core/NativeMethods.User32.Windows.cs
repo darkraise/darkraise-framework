@@ -73,6 +73,9 @@ internal static partial class NativeMethods
     internal static extern nint RealChildWindowFromPoint(nint hwndParent, POINT ptParentClientCoords);
 
     [DllImport("user32.dll")]
+    internal static extern nint WindowFromPoint(POINT point);
+
+    [DllImport("user32.dll")]
     internal static extern nint ChildWindowFromPointEx(nint hWndParent, POINT pt, uint uFlags);
 
     // Input

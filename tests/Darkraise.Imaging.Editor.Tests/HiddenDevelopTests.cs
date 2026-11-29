@@ -23,7 +23,7 @@ public sealed class HiddenDevelopTests
     private static EditorFeatures Features(bool showDevelop) =>
         showDevelop ? EditorFeatures.All : EditorFeatures.All & ~EditorFeatures.Develop;
 
-    [Fact]
+    [EditorFact]
     public async Task WithDevelopHidden_TheWorkspaceBuildsNoDevelop()
     {
         await using var h = new EditorTestHost(features: Features(showDevelop: false));
@@ -37,7 +37,7 @@ public sealed class HiddenDevelopTests
         Assert.DoesNotContain(workspace.Panels.Groups.Children, c => ReferenceEquals(c, workspace.Panels.DevelopGroup));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task WithDevelopShown_TheWorkspaceRegistersEveryDevelopCommand()
     {
         await using var h = new EditorTestHost();
@@ -81,7 +81,7 @@ public sealed class HiddenDevelopTests
         0x00,
     ];
 
-    [Theory]
+    [EditorTheory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task PastingACameraRawFile_SaysDevelopIsNotShown_OnlyWhenItIsHidden(bool showDevelop)
@@ -102,7 +102,7 @@ public sealed class HiddenDevelopTests
             Assert.Equal(ImageEditorWorkspace.DevelopHiddenRawMessage, workspace.Status.Message);
     }
 
-    [Theory]
+    [EditorTheory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task TheOptionsBarCarriesTheLayersDevelopSwitch_OnlyWhenDevelopIsShown(bool showDevelop)
@@ -118,7 +118,7 @@ public sealed class HiddenDevelopTests
         Assert.Equal(showDevelop, commits.Any());
     }
 
-    [Fact]
+    [EditorFact]
     public async Task WithDevelopHidden_UndoAndToolChordsStillWork()
     {
         var ct = TestContext.Current.CancellationToken;

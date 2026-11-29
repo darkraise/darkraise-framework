@@ -236,15 +236,33 @@ public class CheckBox : Control, IFrameTickable
 
     protected internal override bool IsReadOnlyVisual => _isReadOnly;
 
-    protected override BoxStyle ComputeBoxStyle() =>
-        new BoxStyle
-        {
-            FocusRing = IsFocusVisible
-                ? _hasError
-                    ? FocusRing.ForColorSet(Tokens, Tokens.Destructive)
-                    : FocusRing.Default(Tokens)
-                : null,
-        };
+    protected override BoxStyle ComputeBoxStyle() => new BoxStyle();
+
+    // selection.md CheckBox: "1px BorderFocus + 3px accent halo at 25% alpha around the indicator only, not the
+    // label" — so the ring is painted here around the indicator instead of through BoxStyle.FocusRing, which would
+    // wrap the whole labeled box. OnPaintForeground runs after the child clip is released, so the outside halo isn't
+    // clipped.
+    protected internal override void OnPaintForeground(IDrawingContext ctx, Layout.Rectangle contentArea)
+    {
+        base.OnPaintForeground(ctx, contentArea);
+        if (!IsFocusVisible)
+            return;
+
+        var ring = _hasError ? FocusRing.ForColorSet(Tokens, Tokens.Destructive) : FocusRing.Default(Tokens);
+        float s = IndicatorSize;
+        float x = contentArea.X;
+        float y = contentArea.Y + (contentArea.Height - s) / 2f;
+        // A filled box's Primary fill is the BorderFocus colour, so the flush stroke would vanish into it and leave
+        // only the faint halo. The ring takes the glyph's on-colour instead (as StatusBarItem rings its accent band),
+        // one pixel inside the edge so the fill frames it on both sides; drawn after the halo so it is not tinted.
+        // An invalid filled box keeps its red halo; its red stroke sits outside the fill (DrawIndicator).
+        bool filled = !_isBusy && (_isChecked || _isIndeterminate);
+        if (filled)
+            ring = ring with { InnerColor = null };
+        VisualTreeRenderer.PaintFocusRingAt(ctx, x, y, s, s, new CornerRadius(Tokens.RadiusSm), ring, ring.Width);
+        if (filled)
+            ctx.DrawRoundedRect(x + 1, y + 1, s - 2, s - 2, Math.Max(0, Tokens.RadiusSm - 1), Tokens.Primary.Foreground, 1f);
+    }
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
@@ -334,6 +352,10 @@ public class CheckBox : Control, IFrameTickable
         ctx.FillRoundedRect(x, y, s, s, radius, Color.Lerp(uncheckedFill, checkedFill, t));
         if (t < 1f)
             ctx.DrawRoundedRect(x, y, s, s, radius, border.WithAlpha((byte)((1f - t) * 255f)), 1f);
+        // Red on the Primary fill is about 1.3:1, so an invalid checked box strokes outside the fill instead, past a
+        // 1 px gap of the surface behind it, where the stroke meets the background.
+        if (_hasError)
+            ctx.DrawRoundedRect(x - 2, y - 2, s + 4, s + 4, radius + 2, Tokens.Destructive.Base.WithAlpha((byte)(t * 255f)), 1f);
 
         var mark = Tokens.Primary.Foreground;
         float scale = s / 18f;

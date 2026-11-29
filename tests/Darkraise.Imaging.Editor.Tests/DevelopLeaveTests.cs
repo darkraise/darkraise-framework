@@ -47,7 +47,7 @@ public sealed class DevelopLeaveTests
         return asked;
     }
 
-    [Theory]
+    [EditorTheory]
     [InlineData(DevelopLeaveChoice.Cancel)]
     [InlineData(DevelopLeaveChoice.Discard)]
     [InlineData(DevelopLeaveChoice.Apply)]
@@ -71,7 +71,7 @@ public sealed class DevelopLeaveTests
             Assert.Equal(DocumentViewMode.Develop, document.ViewMode);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ConfirmLeave_WithNothingPending_AsksNothing()
     {
         await using var h = new EditorTestHost();
@@ -84,7 +84,7 @@ public sealed class DevelopLeaveTests
         Assert.Empty(asked);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task A9_SaveInDevelopWithPendingEdits_AsksToApplyFirst_AndCancelAppliesNothing()
     {
         await using var h = new EditorTestHost();
@@ -101,7 +101,7 @@ public sealed class DevelopLeaveTests
         Assert.Equal(DocumentViewMode.Develop, document.ViewMode);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task A9_ApplyAndSave_AppliesFirst_AndThenLetsTheSaveRun()
     {
         await using var h = new EditorTestHost();
@@ -116,7 +116,7 @@ public sealed class DevelopLeaveTests
         Assert.Equal(DocumentViewMode.Layers, document.ViewMode);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task DevelopedValue_IsWhatTheSessionWouldBake_AndNullOutsideDevelop()
     {
         await using var h = new EditorTestHost();
@@ -137,7 +137,7 @@ public sealed class DevelopLeaveTests
         Assert.Equal(DevelopCrop.SnapInward(model.Crop.Frame), inCropMode.Crop.Frame);
     }
 
-    [Theory]
+    [EditorTheory]
     [InlineData(DevelopLeaveChoice.Cancel)]
     [InlineData(DevelopLeaveChoice.Discard)]
     [InlineData(DevelopLeaveChoice.Apply)]
@@ -168,7 +168,7 @@ public sealed class DevelopLeaveTests
         }
     }
 
-    [Fact]
+    [EditorFact]
     public async Task LeavingWithNothingPending_AsksNothing()
     {
         await using var h = new EditorTestHost();
@@ -182,7 +182,7 @@ public sealed class DevelopLeaveTests
         Assert.Equal(DocumentViewMode.Layers, document.ViewMode);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task A6_TheQuestionIsTheEditorsDialog_AndItsCancelStaysInDevelop()
     {
         await using var h = new EditorTestHost();
@@ -200,7 +200,7 @@ public sealed class DevelopLeaveTests
         Assert.True(document.IsDirty);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task A6_ASecondExitWhileTheQuestionIsOpen_DoesNotStackAnotherQuestion()
     {
         await using var h = new EditorTestHost();

@@ -53,7 +53,7 @@ public static class MessageLoop
     /// <summary>
     /// Initialize the message loop's dispatcher window (called during app startup).
     /// Idempotent; a second call on the same thread is a no-op, and calling again after the
-    /// pump stopped re-arms marshaling for the calling thread.
+    /// pump stopped, or after the UI thread exited, re-arms marshaling for the calling thread.
     /// </summary>
     internal static void Initialize()
     {
@@ -65,7 +65,9 @@ public static class MessageLoop
                 "Darkraise.Win32UI requires a 64-bit process (x64 or ARM64). Remove PlatformTarget=x86 / Prefer32Bit from the application project."
             );
 
-        if (IsInitialized && !_stopped)
+        // A thread's windows are destroyed when it exits, so a dead dispatcher window means a dead UI thread. Windows may
+        // already have reused that HWND for another thread's window, so a live one counts only when this thread owns it.
+        if (IsInitialized && !_stopped && IsLiveWindow(_dispatcherHwnd) && OwnedByCallingThread(_dispatcherHwnd))
             return;
 
         _uiThreadId = Environment.CurrentManagedThreadId;
@@ -76,7 +78,9 @@ public static class MessageLoop
 
         SynchronizationContext.SetSynchronizationContext(new Win32UISynchronizationContext());
 
-        if (_dispatcherHwnd != IntPtr.Zero)
+        // Posted messages go to the window's own thread; one owned by another thread is abandoned, as a
+        // window cannot be destroyed from outside its thread.
+        if (_dispatcherHwnd != IntPtr.Zero && OwnedByCallingThread(_dispatcherHwnd))
             return;
 
         NativeMethods.SetProcessDpiAwarenessContext(NativeConstants.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -103,6 +107,15 @@ public static class MessageLoop
             IntPtr.Zero
         );
     }
+
+    internal static Func<IntPtr, bool>? IsWindowForTest;
+    internal static Func<IntPtr, uint>? WindowThreadForTest;
+
+    private static bool IsLiveWindow(IntPtr hwnd) => IsWindowForTest?.Invoke(hwnd) ?? NativeMethods.IsWindow(hwnd);
+
+    private static bool OwnedByCallingThread(IntPtr hwnd) =>
+        (WindowThreadForTest?.Invoke(hwnd) ?? NativeMethods.GetWindowThreadProcessId(hwnd, out _))
+        == NativeMethods.GetCurrentThreadId();
 
     // Test seam: clears the UI-thread id and the stopped flag, which nothing in production can do, so a
     // test of the Initialize lifecycle holds whichever test ran before it. The dispatcher HWND and the

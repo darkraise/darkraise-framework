@@ -181,6 +181,55 @@ public class Field : Panel
         }
     }
 
+    private bool _trimLabel;
+
+    /// <summary>
+    /// When true, a label wider than its <see cref="Orientation.Horizontal"/> column ends in an ellipsis instead of
+    /// being clipped. Default false. Ignored in <see cref="Orientation.Vertical"/> mode.
+    /// </summary>
+    public bool TrimLabel
+    {
+        get => _trimLabel;
+        set
+        {
+            if (_trimLabel == value)
+                return;
+            _trimLabel = value;
+            Invalidate();
+        }
+    }
+
+    private Tooltip? _tooltip;
+
+    /// <summary>Text shown in a tooltip over the field. Null (the default) or empty shows none.</summary>
+    public string? ToolTip
+    {
+        get => _tooltip?.Text;
+        set
+        {
+            if (string.IsNullOrEmpty(value))
+            {
+                if (_tooltip is null)
+                    return;
+                _tooltip.Target = null;
+                _tooltip.Dispose();
+                _tooltip = null;
+                return;
+            }
+            if (_tooltip is null)
+                _tooltip = new Tooltip { Target = this, Text = value };
+            else
+                _tooltip.Text = value;
+        }
+    }
+
+    protected override void OnDisposing()
+    {
+        _tooltip?.Dispose();
+        _tooltip = null;
+        base.OnDisposing();
+    }
+
     // Height of the painted label strip reserved above the input in Vertical mode.
     private const int LabelStrip = 22;
 
@@ -405,7 +454,8 @@ public class Field : Panel
                     columnWidth,
                     bandHeight,
                     hAlign: hAlign,
-                    vAlign: vAlign
+                    vAlign: vAlign,
+                    trim: TrimLabel
                 );
             }
             else

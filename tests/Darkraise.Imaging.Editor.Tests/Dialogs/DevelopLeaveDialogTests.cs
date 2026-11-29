@@ -8,7 +8,7 @@ namespace Darkraise.Imaging.Editor.Tests.Dialogs;
 /// <summary>Develop's question about edits not yet applied, in the shape of the host's unsaved-changes prompt (D133).</summary>
 public sealed class DevelopLeaveDialogTests
 {
-    [Theory]
+    [EditorTheory]
     [InlineData(false, new[] { "Discard", "Cancel", "Apply" })]
     [InlineData(true, new[] { "Cancel", "Apply and Save" })]
     public async Task TheButtonsReadInThePromptsOrder_AndTheLastOneApplies(bool saving, string[] labels)
@@ -30,7 +30,7 @@ public sealed class DevelopLeaveDialogTests
         Assert.DoesNotContain(dialog, h.Window.Children);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ACancelledToken_ClosesTheQuestion_AnsweringCancel()
     {
         await using var h = new EditorTestHost();

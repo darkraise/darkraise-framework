@@ -35,7 +35,7 @@ public sealed class SlicesPanelSeamTests
         return (host, workspace, document);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task WithTheFlagOn_TheSlicesGroupIsShownOpenByDefault_AboveLayers()
     {
         var (host, workspace, _) = await OpenAsync(EditorFeatures.Slices | EditorFeatures.LayersPanel);
@@ -51,7 +51,7 @@ public sealed class SlicesPanelSeamTests
         Assert.InRange(slices, 0, layers - 1);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task WithTheFlagOff_TheSeamsReadAsAnUnboundPanel()
     {
         var (host, workspace, document) = await OpenAsync(EditorFeatures.None);
@@ -65,7 +65,7 @@ public sealed class SlicesPanelSeamTests
         Assert.Equal("", workspace.SlicesPanel.FilterText);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ADocumentWithNoSlicesShowsTheEmptyStateAndNoRows_AndLosesTheStateWhenOneArrives()
     {
         var (host, workspace, document) = await OpenAsync(EditorFeatures.Slices);
@@ -81,7 +81,7 @@ public sealed class SlicesPanelSeamTests
         Assert.Equal(["s0"], workspace.SlicesPanel.RowTexts);
     }
 
-    [Theory]
+    [EditorTheory]
     [InlineData(1, "1 region")]
     [InlineData(2, "2 regions")]
     [InlineData(999, "999 regions")]
@@ -97,7 +97,7 @@ public sealed class SlicesPanelSeamTests
         Assert.Equal(count, workspace.SlicesPanel.RowTexts.Count);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheFilterNarrowsTheRows_AndTheCountHeaderTakesTheFilteredForm()
     {
         var (host, workspace, document) = await OpenAsync(EditorFeatures.Slices);

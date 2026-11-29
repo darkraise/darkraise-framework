@@ -1,4 +1,6 @@
+using System.ComponentModel;
 using System.Diagnostics;
+using System.Security;
 using System.Text;
 using Darkraise.Git.Execution;
 using Darkraise.Win32UI.Core;
@@ -165,6 +167,143 @@ public sealed class WindowsProcessLauncherTests : IDisposable
         Assert.Throws<ArgumentException>(() =>
             WindowsProcessLauncher.Launch(shell, job.Handle, WindowsProcessLauncher.ProcessStartLock.Value!)
         );
+    }
+
+    [Theory]
+    [InlineData("UserName")]
+    [InlineData("Domain")]
+    [InlineData("Password")]
+    [InlineData("PasswordInClearText")]
+    [InlineData("LoadUserProfile")]
+    public void A_start_info_naming_another_account_is_refused(string field)
+    {
+        var info = Info("--version");
+        using var password = new SecureString();
+        switch (field)
+        {
+            case "UserName":
+                info.UserName = "someone";
+                break;
+            case "Domain":
+                info.Domain = "WORKGROUP";
+                break;
+            case "Password":
+                password.AppendChar('x');
+                info.Password = password;
+                break;
+            case "PasswordInClearText":
+                info.PasswordInClearText = "secret";
+                break;
+            default:
+                info.LoadUserProfile = true;
+                break;
+        }
+        using var job = new JobObject();
+
+        Assert.Throws<ArgumentException>(() =>
+            WindowsProcessLauncher.Launch(info, job.Handle, WindowsProcessLauncher.ProcessStartLock.Value!)
+        );
+    }
+
+    [Theory]
+    [InlineData("UseShellExecute")]
+    [InlineData("RedirectStandardInput")]
+    [InlineData("RedirectStandardOutput")]
+    [InlineData("Arguments")]
+    public void Each_start_info_setting_the_launcher_cannot_honour_is_refused(string setting)
+    {
+        var info = Info("--version");
+        switch (setting)
+        {
+            case "UseShellExecute":
+                info.UseShellExecute = true;
+                break;
+            case "RedirectStandardInput":
+                info.RedirectStandardInput = false;
+                break;
+            case "RedirectStandardOutput":
+                info.RedirectStandardOutput = false;
+                break;
+            default:
+                info.ArgumentList.Clear();
+                info.Arguments = "--version";
+                break;
+        }
+        using var job = new JobObject();
+
+        Assert.Throws<ArgumentException>(() =>
+            WindowsProcessLauncher.Launch(info, job.Handle, WindowsProcessLauncher.ProcessStartLock.Value!)
+        );
+    }
+
+    [Fact]
+    public void The_environment_block_is_sorted_without_case_and_leaves_out_null_values()
+    {
+        var block = WindowsProcessLauncher.EnvironmentBlock(
+            new Dictionary<string, string?>
+            {
+                ["b"] = "2",
+                ["A"] = "1",
+                ["Gone"] = null,
+                ["c"] = "3",
+            }
+        );
+        var empty = WindowsProcessLauncher.EnvironmentBlock(new Dictionary<string, string?>());
+
+        Assert.Equal("A=1\0b=2\0c=3\0\0\0", new string(block));
+        Assert.Equal("\0\0", new string(empty));
+    }
+
+    [Fact]
+    public async Task A_child_started_meanwhile_does_not_hold_a_launched_processs_output_open()
+    {
+        // Each child sleeps far longer than the bound below; a child that inherited a launch's output pipe would keep
+        // that launch's output open, and reading it to its end would wait for the child.
+        // Children keep starting for as long as the launches run (up to 200), so Process.Start overlaps every launch.
+        var children = new List<Process>();
+        var firstChild = new TaskCompletionSource();
+        using var stop = new CancellationTokenSource();
+        var starter = Task.Run(() =>
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                lock (children)
+                {
+                    if (children.Count >= 200)
+                        break;
+                }
+                var child = Process.Start(Info("-c", "alias.wait=!sleep 60", "wait"))!;
+                lock (children)
+                    children.Add(child);
+                firstChild.TrySetResult();
+            }
+        });
+        try
+        {
+            await firstChild.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            var clock = Stopwatch.StartNew();
+            for (var i = 0; i < 20; i++)
+                Assert.Equal(0, (await LaunchAsync(Info("--version"))).ExitCode);
+
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"20 launches took {clock.Elapsed}");
+        }
+        finally
+        {
+            stop.Cancel();
+            await starter;
+            lock (children)
+            {
+                foreach (var child in children)
+                {
+                    try
+                    {
+                        child.Kill(entireProcessTree: true);
+                    }
+                    catch (Exception exception) when (exception is InvalidOperationException or Win32Exception) { }
+                    child.Dispose();
+                }
+            }
+        }
     }
 
     public void Dispose()

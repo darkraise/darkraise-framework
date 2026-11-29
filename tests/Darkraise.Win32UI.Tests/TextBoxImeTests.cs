@@ -59,6 +59,18 @@ public sealed class TextBoxImeTests
     }
 
     [Fact]
+    public void A_backward_selection_records_the_caret_at_its_moving_end()
+    {
+        var box = new TextBox { Text = "abcdef", SelectionOverrideForTest = (4, 1) };
+        box.OnGotFocus();
+        var fontSize = ThemeManager.Current.FontSizeMd;
+
+        box.OnPaintContent(new RecordingDrawingContext(), new Rectangle(0, 0, 200, 32));
+
+        Assert.Equal(TextBox.InnerTextPadding + 1 * fontSize * 0.6f, box.ImeCaretForTest!.Value.X, 0.01);
+    }
+
+    [Fact]
     public void An_unfocused_paint_records_no_caret()
     {
         var box = new TextBox { Text = "abc", SelectionOverrideForTest = (3, 3) };

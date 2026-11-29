@@ -310,7 +310,7 @@ public class ThemeSettings : Panel
     /// </para>
     /// </summary>
     /// <param name="axis">Exactly one axis flag. <see cref="ThemeAxis.Preset"/> has no editor
-    /// (Default is the only preset).</param>
+    /// (the application chooses its preset).</param>
     /// <exception cref="ArgumentException">Zero or multiple flags, or an axis with no editor.</exception>
     public Control CreateAxisEditor(ThemeAxis axis)
     {
@@ -342,7 +342,7 @@ public class ThemeSettings : Panel
             ),
             ThemeAxis.AccentTitleBar => CreateToggle(() => ThemeManager.AccentTitleBar, ThemeManager.SetAccentTitleBar, syncs),
             ThemeAxis.Preset => throw new ArgumentException(
-                "ThemeAxis.Preset has no editor — Default is the only preset.",
+                "ThemeAxis.Preset has no editor — the application chooses its preset.",
                 nameof(axis)
             ),
             _ => throw new ArgumentException($"CreateAxisEditor requires exactly one axis flag, got '{axis}'.", nameof(axis)),
@@ -432,7 +432,7 @@ public class ThemeSettings : Panel
 
         if (IsAxisVisible(ThemeAxis.Mode))
             Add(BuildModeRow());
-        // No preset row: Default is the only preset, so there is nothing to choose.
+        // No preset row: the application chooses its preset, so there is nothing to choose here.
         if (IsAxisVisible(ThemeAxis.Background))
             Add(BuildBackgroundRow());
         if (IsAxisVisible(ThemeAxis.Accent))

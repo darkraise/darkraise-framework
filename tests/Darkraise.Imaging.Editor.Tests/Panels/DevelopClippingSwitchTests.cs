@@ -16,7 +16,7 @@ public sealed class DevelopClippingSwitchTests
 {
     public DevelopClippingSwitchTests() => ThemeInitializer.Initialize();
 
-    [Fact]
+    [EditorFact]
     public void EitherTriangle_RaisesTheSwitch_AndTheRestOfThePlotDoesNot()
     {
         var view = new DevelopHistogramView { Width = EditorMetrics.PanelWidth };
@@ -32,7 +32,7 @@ public sealed class DevelopClippingSwitchTests
     }
 
     /// <summary>A lit triangle names the colour the overlay paints: blue at the shadow end, red at the highlight end.</summary>
-    [Fact]
+    [EditorFact]
     public void ALitTriangle_TakesTheOverlaysInk()
     {
         var view = new DevelopHistogramView { Width = EditorMetrics.PanelWidth };
@@ -52,7 +52,7 @@ public sealed class DevelopClippingSwitchTests
         Assert.DoesNotContain(ctx.Paths, p => p.Color.Equals(ClippingPixels.HighInk));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task InDevelop_TheCanvasAnalysesForTheTriangles_AndTheHistogramHeadsTheHost()
     {
         await using var h = new EditorTestHost();
@@ -64,7 +64,7 @@ public sealed class DevelopClippingSwitchTests
         Assert.False(Histogram(workspace).OverlayOn);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task O_AndTheTriangles_SwitchTheOverlay_AndTheAltMapWinsWhileHeld()
     {
         await using var h = new EditorTestHost();
@@ -88,7 +88,7 @@ public sealed class DevelopClippingSwitchTests
         Assert.Equal(ClippingDisplayMode.Stats, workspace.Canvas.ClippingDisplay);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task LeavingDevelop_TurnsTheDisplayOff()
     {
         await using var h = new EditorTestHost();
@@ -103,7 +103,7 @@ public sealed class DevelopClippingSwitchTests
         Assert.Equal(ClippingDisplayMode.Off, workspace.Canvas.ClippingDisplay);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AfterLeaving_TheOverlayFlag_DoesNotSwitchTheDisplayBackOn()
     {
         await using var h = new EditorTestHost();
@@ -118,7 +118,7 @@ public sealed class DevelopClippingSwitchTests
         Assert.Equal(FrameAnalysisRequest.None, workspace.Canvas.ClippingAnalysis);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AfterLeaving_AStaleAltMap_DoesNotSwitchTheDisplayBackOn()
     {
         await using var h = new EditorTestHost();
@@ -133,7 +133,7 @@ public sealed class DevelopClippingSwitchTests
         Assert.Equal(FrameAnalysisRequest.None, workspace.Canvas.ClippingAnalysis);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ReenteringDevelop_RestoresTheDocumentsOverlay()
     {
         await using var h = new EditorTestHost();
@@ -155,7 +155,7 @@ public sealed class DevelopClippingSwitchTests
         await workspace.DevelopSessions.DrainForTest();
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AnAnalysedFrame_LightsTheHighlightTriangle()
     {
         await using var h = new EditorTestHost();

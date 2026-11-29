@@ -83,6 +83,7 @@ public static partial class ExportAsDialog
         {
             Title = "Export As",
             Dismissible = true,
+            ScrimCloses = () => false,
             ShowCloseButton = true,
             CardWidth = 440,
         };
@@ -319,7 +320,7 @@ public static partial class ExportAsDialog
             SyncAll();
         };
 
-        var body = new Panel { Layout = new StackLayout(Orientation.Vertical, ThemeManager.Current.SpacingMd) };
+        var body = new Panel { Layout = new StackLayout(Orientation.Vertical, ThemeManager.Current.SpacingSm) };
         body.Add(new Field { Label = "Preset", Input = presetCombo });
         // Labelled since v0.32: the tour found an unlabelled box here. A name prompt over this dialog
         // (spec §3.4) would be the first modal over a modal in darkfoto; recorded as a finding.
@@ -327,10 +328,15 @@ public static partial class ExportAsDialog
         var presetButtons = new Inline { Gap = StackGap.Sm, Padding = new Padding(ThemeManager.Current.SpacingSm, 0, 0, 0) };
         presetButtons.Add(savePresetButton);
         presetButtons.Add(deletePresetButton);
-        var presetActions = new DockPanel { LastChildFill = true };
-        presetActions.Add(presetButtons);
-        presetActions.SetDock(presetButtons, DockPosition.Right);
+        // The name box is added first so Tab reaches it before Save.
+        var presetActions = new GridPanel();
+        presetActions.AddRow(GridDefinition.Auto);
+        presetActions.AddColumn(GridDefinition.Star());
+        presetActions.AddColumn(GridDefinition.Auto);
         presetActions.Add(presetNameInput);
+        presetActions.SetCell(presetNameInput, 0, 0);
+        presetActions.Add(presetButtons);
+        presetActions.SetCell(presetButtons, 0, 1);
         body.Add(new Field { Label = "Preset name", Input = presetActions });
         body.Add(new Field { Label = "Format", Input = formatCombo });
         body.Add(optionsHost);

@@ -16,7 +16,7 @@ public sealed class SlicesPanelWiringTests
     private static Slice S(uint id, string name, int x = 0, int y = 0, int w = 2, int h = 2) =>
         new(new SliceId(id), name, new RectI(x, y, w, h));
 
-    [Fact]
+    [EditorFact]
     public async Task TheSlicesGroupSitsAboveLayers_AndHasItsPanelOnlyWithTheFlag()
     {
         await using (var on = new EditorTestHost(features: EditorFeatures.Slices | EditorFeatures.LayersPanel))
@@ -39,7 +39,7 @@ public sealed class SlicesPanelWiringTests
         Assert.Empty(without.Panels.SlicesHost.Children);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TogglePanelSlicesShowsAndHidesTheGroup_AndTheRowIsCheckedWhileItShows()
     {
         await using var h = new EditorTestHost(features: EditorFeatures.Slices);
@@ -60,7 +60,7 @@ public sealed class SlicesPanelWiringTests
         Assert.True(group.IsOpen);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task HostActionsReachTheToolbar_BeforeAndAfterTheDocumentOpens()
     {
         await using var h = new EditorTestHost(features: EditorFeatures.Slices);
@@ -77,7 +77,7 @@ public sealed class SlicesPanelWiringTests
         Assert.Equal(["Add from PNG…", "Repack…", "Rename", "Remove"], Toolbar().Children.OfType<Button>().Select(b => b.Text));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheListFollowsTheActiveDocumentsSlices()
     {
         await using var h = new EditorTestHost(features: EditorFeatures.Slices);
@@ -91,7 +91,7 @@ public sealed class SlicesPanelWiringTests
         Assert.Equal(["hat.tex", "belt.tex"], Tree().Nodes.Select(n => n.Text));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ADrawnSlicesRenameRequestOpensTheInlineRename()
     {
         await using var h = new EditorTestHost(features: EditorFeatures.Slices);
@@ -104,7 +104,7 @@ public sealed class SlicesPanelWiringTests
         Assert.True(workspace.Panels.SlicesHost.Children.OfType<SlicesTreeView>().Single().IsRenaming);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ZoomToSliceReframesTheCanvasOnTheSlice_AndAnUnknownIdDoesNothing()
     {
         await using var h = new EditorTestHost(features: EditorFeatures.Slices);

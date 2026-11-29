@@ -617,6 +617,19 @@ public sealed class DiffViewTests
         Assert.Contains(recorder.Rectangles, r => r == (104f, 40f, 6f, 20f, Colors.AddedWord));
     }
 
+    [Fact]
+    public void An_empty_empty_text_paints_no_visible_text()
+    {
+        var view = Arranged(null);
+        view.EmptyText = "shown";
+        var withText = Painted(view);
+
+        view.EmptyText = "";
+
+        Assert.Contains("shown", withText);
+        Assert.All(Painted(view), text => Assert.Equal("", text));
+    }
+
     private static IReadOnlyList<string> Painted(DiffView view)
     {
         var (context, recorder) = CommitGraphRecorder.Create();

@@ -15,7 +15,7 @@ public sealed class CanvasReadoutPaintTests
     private const int LogicalWidth = 800;
     private const int LogicalHeight = 600;
 
-    [Fact]
+    [EditorFact]
     public void AReadoutIsPaintedAfterThePointerHasMoved()
     {
         using var canvas = NewCanvas();
@@ -32,7 +32,7 @@ public sealed class CanvasReadoutPaintTests
         Assert.All(ctx.Texts, t => Assert.True(t.X >= 100 + ReadoutPlate.CursorGap));
     }
 
-    [Fact]
+    [EditorFact]
     public void NoPlateIsPaintedWhileTheToolHasNothingToSay()
     {
         using var canvas = NewCanvas();
@@ -45,7 +45,7 @@ public sealed class CanvasReadoutPaintTests
         Assert.Empty(ctx.Texts);
     }
 
-    [Fact]
+    [EditorFact]
     public void NoPlateIsPaintedOnceThePointerHasLeft()
     {
         using var canvas = NewCanvas();
@@ -59,7 +59,7 @@ public sealed class CanvasReadoutPaintTests
         Assert.Empty(ctx.Texts);
     }
 
-    [Fact]
+    [EditorFact]
     public void AMoveRepaints_WhenTheToolHasAReadoutButNoOverlay()
     {
         using var canvas = NewCanvas();
@@ -72,7 +72,7 @@ public sealed class CanvasReadoutPaintTests
         Assert.Equal(before + 1, canvas.OverlayRepaintCount);
     }
 
-    [Fact]
+    [EditorFact]
     public void AMoveStillDoesNotRepaint_ForAToolWithNeitherOverlayNorReadout()
     {
         using var canvas = NewCanvas();
@@ -84,7 +84,7 @@ public sealed class CanvasReadoutPaintTests
         Assert.Equal(before, canvas.OverlayRepaintCount);
     }
 
-    [Fact]
+    [EditorFact]
     public void AReadoutThatEndsWithTheGestureIsRepaintedAway()
     {
         using var canvas = NewCanvas();
@@ -99,7 +99,7 @@ public sealed class CanvasReadoutPaintTests
         Assert.True(canvas.OverlayRepaintCount > before);
     }
 
-    [Fact]
+    [EditorFact]
     public void LeavingRepaints_WhenTheToolHasAReadoutButNoOverlay()
     {
         using var canvas = NewCanvas();
@@ -112,7 +112,7 @@ public sealed class CanvasReadoutPaintTests
         Assert.Equal(before + 1, canvas.OverlayRepaintCount);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheWorkspaceHandsToolsTheRulerUnitAndTheDocumentsPpi()
     {
         await using var h = new EditorTestHost(settings =>

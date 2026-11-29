@@ -103,5 +103,33 @@ public sealed class DeltaBaseCacheTests : IDisposable
         Assert.False(cache.TryGet(pack, 100, out _, out _));
     }
 
+    [Fact]
+    public async Task Entries_of_two_packs_age_out_together_and_clear_together()
+    {
+        using var first = PackFile.TryOpen(await IndexPathAsync("first", seed: 1))!;
+        using var second = PackFile.TryOpen(await IndexPathAsync("second", seed: 2))!;
+        var cache = new DeltaBaseCache(limit: 30);
+        cache.Add(first, 100, GitObjectType.Blob, Payload(1, 10));
+        cache.Add(second, 100, GitObjectType.Blob, Payload(2, 10));
+        cache.Add(first, 200, GitObjectType.Blob, Payload(3, 10));
+
+        cache.Add(second, 200, GitObjectType.Blob, Payload(4, 10));
+
+        Assert.False(cache.TryGet(first, 100, out _, out _));
+        Assert.True(cache.TryGet(second, 100, out _, out var secondFirst));
+        Assert.Equal(Payload(2, 10), secondFirst);
+        Assert.True(cache.TryGet(first, 200, out _, out var firstSecond));
+        Assert.Equal(Payload(3, 10), firstSecond);
+        Assert.True(cache.TryGet(second, 200, out _, out _));
+        Assert.Equal((30, 3), (cache.Size, cache.Count));
+
+        cache.Clear();
+
+        Assert.Equal((0, 0), (cache.Size, cache.Count));
+        Assert.False(cache.TryGet(first, 200, out _, out _));
+        Assert.False(cache.TryGet(second, 100, out _, out _));
+        Assert.False(cache.TryGet(second, 200, out _, out _));
+    }
+
     public void Dispose() => _environment.Dispose();
 }

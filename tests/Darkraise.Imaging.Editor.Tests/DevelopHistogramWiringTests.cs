@@ -9,7 +9,7 @@ namespace Darkraise.Imaging.Editor.Tests;
 
 public sealed class DevelopHistogramWiringTests
 {
-    [Fact]
+    [EditorFact]
     public async Task EnteringDevelop_PutsTheHistogramAboveThePanel_AndLeavingRemovesIt()
     {
         await using var h = new EditorTestHost();
@@ -30,7 +30,7 @@ public sealed class DevelopHistogramWiringTests
         Assert.DoesNotContain(host.Children, c => c is DevelopHistogramView);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task EnteringAndLeavingDevelop_WithTheColumnHistogramOpen_KeepsTheHistogramMeasured()
     {
         await using var h = new EditorTestHost();
@@ -51,7 +51,7 @@ public sealed class DevelopHistogramWiringTests
         Assert.True(workspace.Canvas.Analysis.HasFlag(FrameAnalysisRequest.Histogram));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task WithTheColumnHistogramCollapsed_LeavingDevelopStopsTheMeasure()
     {
         await using var h = new EditorTestHost();
@@ -82,7 +82,7 @@ public sealed class DevelopHistogramWiringTests
             .Count(d => d.Target is DevelopSessionCoordinator)
         ?? 0;
 
-    [Fact]
+    [EditorFact]
     public async Task LeavingDevelop_StopsTheCoordinatorListeningForAnalyses()
     {
         await using var h = new EditorTestHost();

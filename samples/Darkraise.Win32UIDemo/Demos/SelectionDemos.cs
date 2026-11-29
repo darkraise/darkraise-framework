@@ -930,6 +930,26 @@ internal static class SelectionDemos
             )
         );
 
+        var grouped = new ListBox
+        {
+            Width = 240,
+            Height = 160,
+            IsItemHoverable = index => index is not (0 or 3),
+        };
+        grouped.Items.AddRange(["Fruit", "Apple", "Pear", "Vegetables", "Leek", "Onion"]);
+        grouped.SelectedIndex = 1;
+        stack.Add(
+            Section(
+                "Rows the pointer skips (group headers)",
+                """
+                var list = new ListBox { Width = 240, Height = 160, IsItemHoverable = index => index is not (0 or 3) };
+                list.Items.AddRange(["Fruit", "Apple", "Pear", "Vegetables", "Leek", "Onion"]);
+                list.SelectedIndex = 1;
+                """,
+                grouped
+            )
+        );
+
         var tall = new ListBox
         {
             Width = 280,

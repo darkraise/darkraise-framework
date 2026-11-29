@@ -21,6 +21,8 @@ public sealed class TextareaImeTests
     private const uint EsMultiline = 0x0004;
     private const uint EsAutoVScroll = 0x0040;
     private const uint EmSetSel = 0x00B1;
+    private const uint EmLineIndex = 0x00BB;
+    private const uint EmPosFromChar = 0x00D6;
     private const uint EmLineScroll = 0x00B6;
     private const uint EmGetFirstVisibleLine = 0x00CE;
     private static readonly IntPtr HwndMessage = new(-3);
@@ -31,21 +33,31 @@ public sealed class TextareaImeTests
         CreateWindowExW(0, "Static", null, 0, 0, 0, 0, 0, HwndMessage, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
 
     // One line high, so EM_LINESCROLL can move the first visible line.
-    private static IntPtr CreateEdit(IntPtr parent) =>
+    private static IntPtr CreateEdit(IntPtr parent, string text = "alpha\r\nbeta\r\ngamma\r\ndelta", int height = 20) =>
         CreateWindowExW(
             0,
             "EDIT",
-            "alpha\r\nbeta\r\ngamma\r\ndelta",
+            text,
             WsChild | EsMultiline | EsAutoVScroll,
             0,
             0,
             300,
-            20,
+            height,
             parent,
             IntPtr.Zero,
             IntPtr.Zero,
             IntPtr.Zero
         );
+
+    // Tall enough to hold the caret's row: an EDIT answers EM_CHARFROMPOS with -1 for a point outside its client area.
+    private static IntPtr CreateTallEdit(IntPtr parent, string text) => CreateEdit(parent, text, height: 100);
+
+    // Where the EDIT places a character, which is where a shown EDIT puts its caret at that index.
+    private static Darkraise.Win32UI.Core.POINT CaretAt(IntPtr edit, int index)
+    {
+        var packed = (int)SendMessageW(edit, EmPosFromChar, index, 0);
+        return new Darkraise.Win32UI.Core.POINT((short)(packed & 0xFFFF), (short)(packed >> 16));
+    }
 
     private static Textarea Attach(IntPtr edit)
     {
@@ -169,6 +181,177 @@ public sealed class TextareaImeTests
         }
     }
 
+    [Fact]
+    public void A_backward_selection_records_the_caret_at_its_moving_end()
+    {
+        var parent = IntPtr.Zero;
+        var edit = IntPtr.Zero;
+        Textarea? textarea = null;
+        try
+        {
+            parent = CreateParent();
+            Assert.NotEqual(IntPtr.Zero, parent);
+            edit = CreateEdit(parent);
+            Assert.NotEqual(IntPtr.Zero, edit);
+            textarea = Attach(edit);
+            SetFocus(edit);
+            Assert.SkipUnless(
+                GetFocus() == edit,
+                "A message-only EDIT cannot take focus here, so a backward selection's moving end is unreachable headlessly."
+            );
+            // A never-shown EDIT keeps its native caret at 0,0, so this passes because the moving end is index 0; the live
+            // GetCaretPos path at any other moving end cannot be reached headlessly.
+            // Anchor after "alp", caret moved back to the start of the line.
+            SendMessageW(edit, EmSetSel, 3, 0);
+
+            var ctx = Paint(textarea);
+
+            var alpha = Line(ctx, "alpha");
+            var caret = Assert.IsType<RectangleF>(textarea.ImeCaretForTest);
+            Assert.Equal(alpha.X, caret.X, 0.01);
+        }
+        finally
+        {
+            textarea?.AttachEditForTest(IntPtr.Zero);
+            DestroyAndAssert(parent, edit);
+        }
+    }
+
+    [Fact]
+    public void A_forward_selection_records_the_caret_at_its_higher_end()
+    {
+        var parent = IntPtr.Zero;
+        var edit = IntPtr.Zero;
+        Textarea? textarea = null;
+        try
+        {
+            parent = CreateParent();
+            Assert.NotEqual(IntPtr.Zero, parent);
+            edit = CreateEdit(parent);
+            Assert.NotEqual(IntPtr.Zero, edit);
+            textarea = Attach(edit);
+            SendMessageW(edit, EmSetSel, 0, 3);
+            // The EDIT is never focused: its native caret would sit at 0,0, so the seam supplies the caret point.
+            textarea.CaretPointForTest = CaretAt(edit, 3);
+
+            var ctx = Paint(textarea);
+
+            var alpha = Line(ctx, "alpha");
+            var caret = Assert.IsType<RectangleF>(textarea.ImeCaretForTest);
+            Assert.Equal(alpha.X + 3 * ThemeManager.Current.FontSizeMd * 0.6f, caret.X, 0.01);
+        }
+        finally
+        {
+            textarea?.AttachEditForTest(IntPtr.Zero);
+            DestroyAndAssert(parent, edit);
+        }
+    }
+
+    [Fact]
+    public void A_backward_selection_ending_at_a_line_end_records_the_caret_there()
+    {
+        var parent = IntPtr.Zero;
+        var edit = IntPtr.Zero;
+        Textarea? textarea = null;
+        try
+        {
+            parent = CreateParent();
+            Assert.NotEqual(IntPtr.Zero, parent);
+            edit = CreateEdit(parent);
+            Assert.NotEqual(IntPtr.Zero, edit);
+            textarea = Attach(edit);
+            // Anchor inside "beta" (index 9), caret moved back to the end of "alpha" (index 5).
+            SendMessageW(edit, EmSetSel, 9, 5);
+            textarea.CaretPointForTest = CaretAt(edit, 5);
+
+            var ctx = Paint(textarea);
+
+            var alpha = Line(ctx, "alpha");
+            var caret = Assert.IsType<RectangleF>(textarea.ImeCaretForTest);
+            Assert.Equal(alpha.Y, caret.Y, 0.01);
+            Assert.Equal(alpha.X + 5 * ThemeManager.Current.FontSizeMd * 0.6f, caret.X, 0.01);
+        }
+        finally
+        {
+            textarea?.AttachEditForTest(IntPtr.Zero);
+            DestroyAndAssert(parent, edit);
+        }
+    }
+
+    [Fact]
+    public void A_backward_selection_ending_at_a_soft_wrap_records_the_caret_on_the_wrapped_row()
+    {
+        var parent = IntPtr.Zero;
+        var edit = IntPtr.Zero;
+        Textarea? textarea = null;
+        try
+        {
+            parent = CreateParent();
+            Assert.NotEqual(IntPtr.Zero, parent);
+            edit = CreateTallEdit(parent, string.Join(" ", Enumerable.Repeat("wrapword", 40)));
+            Assert.NotEqual(IntPtr.Zero, edit);
+            textarea = Attach(edit);
+            var wrap = (int)SendMessageW(edit, EmLineIndex, 1, 0);
+            var anchor = (int)SendMessageW(edit, EmLineIndex, 2, 0) + 1;
+            Assert.True(wrap > 0 && anchor > wrap + 1, $"the text must wrap at least twice (wrap {wrap}, anchor {anchor})");
+            // Anchor just inside the third row, caret moved back to the start of the second row.
+            SendMessageW(edit, EmSetSel, anchor, wrap);
+            textarea.CaretPointForTest = CaretAt(edit, wrap);
+
+            var ctx = Paint(textarea);
+
+            var secondRow = ctx.Texts[1];
+            var caret = Assert.IsType<RectangleF>(textarea.ImeCaretForTest);
+            Assert.Equal(secondRow.Y, caret.Y, 0.01);
+            Assert.Equal(secondRow.X, caret.X, 0.01);
+        }
+        finally
+        {
+            textarea?.AttachEditForTest(IntPtr.Zero);
+            DestroyAndAssert(parent, edit);
+        }
+    }
+
+    [Fact]
+    public void A_backward_selection_ending_at_the_end_of_the_row_before_a_soft_wrap_records_the_wrapped_index()
+    {
+        var parent = IntPtr.Zero;
+        var edit = IntPtr.Zero;
+        Textarea? textarea = null;
+        try
+        {
+            parent = CreateParent();
+            Assert.NotEqual(IntPtr.Zero, parent);
+            edit = CreateTallEdit(parent, string.Join(" ", Enumerable.Repeat("wrapword", 40)));
+            Assert.NotEqual(IntPtr.Zero, edit);
+            textarea = Attach(edit);
+            var wrap = (int)SendMessageW(edit, EmLineIndex, 1, 0);
+            var anchor = (int)SendMessageW(edit, EmLineIndex, 2, 0) + 1;
+            Assert.True(wrap > 0 && anchor > wrap + 1, $"the text must wrap at least twice (wrap {wrap}, anchor {anchor})");
+            // Anchor just inside the third row, caret moved back with End to the end of the first row: the wrap index
+            // drawn just past the row's trailing space instead of at the start of the next row.
+            SendMessageW(edit, EmSetSel, anchor, wrap);
+            var trailingSpace = CaretAt(edit, wrap - 1);
+            var spaceWidth = CaretAt(edit, wrap + 9).X - CaretAt(edit, wrap + 8).X;
+            Assert.True(spaceWidth > 0, $"a space must have a width (got {spaceWidth})");
+            var rowEnd = new Darkraise.Win32UI.Core.POINT(trailingSpace.X + spaceWidth, trailingSpace.Y);
+            Assert.NotEqual(CaretAt(edit, wrap), rowEnd);
+            textarea.CaretPointForTest = rowEnd;
+
+            var ctx = Paint(textarea);
+
+            var secondRow = ctx.Texts[1];
+            var caret = Assert.IsType<RectangleF>(textarea.ImeCaretForTest);
+            Assert.Equal(secondRow.Y, caret.Y, 0.01);
+            Assert.Equal(secondRow.X, caret.X, 0.01);
+        }
+        finally
+        {
+            textarea?.AttachEditForTest(IntPtr.Zero);
+            DestroyAndAssert(parent, edit);
+        }
+    }
+
     private readonly record struct SizeF(float Width, float Height);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -193,4 +376,10 @@ public sealed class TextareaImeTests
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool DestroyWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SetFocus(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetFocus();
 }

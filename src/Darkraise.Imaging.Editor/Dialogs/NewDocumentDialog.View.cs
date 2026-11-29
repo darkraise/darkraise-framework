@@ -65,6 +65,7 @@ public static partial class NewDocumentDialog
         {
             Title = "New Document",
             Dismissible = true,
+            ScrimCloses = () => false,
             ShowCloseButton = true,
             CardWidth = 480,
         };

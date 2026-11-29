@@ -27,6 +27,24 @@ public static class ThemeBootstrap
         ApplicationConfiguration config
     ) => ThemeManager.Apply(ResolveStartupTheme(store, themeSection, config), notify: false);
 
+    /// <summary>Seed the theme from configuration alone, the start path of an app that does not persist its
+    /// theme. Raises no <see cref="ThemeManager.TokensChanged"/>, like the persisted path.</summary>
+    public static void InitializeFromConfiguration(ApplicationConfiguration config)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        ThemeManager.Initialize(
+            config.Theme,
+            config.Accent,
+            config.Surface,
+            config.Radius,
+            config.BackgroundStyle,
+            preset: config.Preset,
+            windowBorderIntensity: config.WindowBorderIntensity,
+            accentTitleBar: config.AccentTitleBar,
+            density: config.Density
+        );
+    }
+
     /// <summary>Copy the live theme into the section instance IN PLACE (its <c>Settings</c> is get-only).</summary>
     public static void CaptureInto(IApplicationSettings<ThemeState> themeSection) =>
         themeSection.Settings.CopyFrom(ThemeManager.CaptureState());

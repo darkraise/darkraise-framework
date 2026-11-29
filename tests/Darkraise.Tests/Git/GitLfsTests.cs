@@ -1,4 +1,6 @@
 using System.Runtime.CompilerServices;
+using System.Text;
+using Darkraise.Git.Execution;
 using Darkraise.Git.Layout;
 using Darkraise.Git.Lfs;
 
@@ -69,6 +71,82 @@ public sealed class GitLfsTests : IDisposable
         Assert.Empty((await GitLfs.StatusAsync(_environment.Runner, bare)).TrackedPatterns);
     }
 
+    [Fact]
+    public async Task A_hook_that_only_mentions_git_lfs_in_a_comment_does_not_enable_lfs()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        var layout = await LayoutAsync(repository);
+        await _environment.GitAsync(repository, "config", "filter.lfs.process", "git-lfs filter-process");
+        var hooks = _environment.CreateDirectory("custom hooks");
+        await File.WriteAllTextAsync(Path.Combine(hooks, "pre-push"), "#!/bin/sh\n# git-lfs is not used\nexit 0\n");
+        await _environment.GitAsync(repository, "config", "core.hooksPath", hooks);
+
+        Assert.False((await GitLfs.StatusAsync(_environment.Runner, layout)).Enabled);
+    }
+
+    [Theory]
+    [InlineData("#!/bin/sh\ngit lfs pre-push \"$@\"\n", true)]
+    [InlineData("#!/bin/sh\ngit-lfs pre-push \"$@\"\n", true)]
+    [InlineData("#!/bin/sh\nexec git lfs pre-push \"$@\"\n", true)]
+    [InlineData("#!/bin/sh\ncommand -v git-lfs >/dev/null 2>&1 && git lfs pre-push \"$@\"\n", true)]
+    [InlineData(
+        "#!/bin/sh\ncommand -v git-lfs >/dev/null 2>&1 || { printf >&2 \"\\n%s\\n\\n\" \"'git-lfs' was not found on your path.\"; exit 2; }\ngit lfs pre-push \"$@\"\n",
+        true
+    )]
+    [InlineData("#!/bin/sh\necho \"run git lfs pre-push before pushing\"\n", false)]
+    [InlineData("#!/bin/sh\nexit 0 # git lfs pre-push is not used here\n", false)]
+    [InlineData("#!/bin/sh\n  # git-lfs pre-push\n", false)]
+    [InlineData("#!/bin/sh\nif command -v git-lfs >/dev/null; then git lfs pre-push \"$@\"; fi\n", true)]
+    [InlineData("#!/bin/sh\nfor i in 1; do git lfs pre-push \"$@\"; done\n", true)]
+    [InlineData("#!/bin/sh\nif false; then exit 0; else git-lfs pre-push \"$@\"; fi\n", true)]
+    [InlineData("#!/bin/sh\n! git lfs pre-push \"$@\" && exit 1\n", true)]
+    [InlineData("#!/bin/sh\ntime git lfs pre-push \"$@\"\n", true)]
+    [InlineData("#!/bin/sh\nGIT_TRACE=1 git lfs pre-push \"$@\"\n", true)]
+    [InlineData("#!/bin/sh\n/usr/bin/git lfs pre-push \"$@\"\n", true)]
+    [InlineData("#!/bin/sh\n/usr/local/bin/git-lfs pre-push \"$@\"\n", true)]
+    [InlineData("#!/bin/sh\ngit lfs pre-pushed\n", false)]
+    [InlineData("#!/bin/sh\necho \"x; git lfs pre-push $@\"\n", false)]
+    [InlineData("#!/bin/sh\necho \" #\"; git lfs pre-push \"$@\"\n", true)]
+    [InlineData("#!/bin/sh\n\"git\" lfs pre-push \"$@\"\n", true)]
+    [InlineData("#!/bin/sh\n'git-lfs' pre-push \"$@\"\n", true)]
+    [InlineData("#!/bin/sh\nif true; then GIT_TRACE=1 git lfs pre-push \"$@\"; fi\n", true)]
+    [InlineData("#!/bin/sh\n\\git lfs pre-push \"$@\"\n", true)]
+    [InlineData("#!/bin/sh\necho 'x; git lfs pre-push; y'\n", false)]
+    [InlineData("#!/bin/sh\necho \"a\\\"; git lfs pre-push\"\n", false)]
+    [InlineData("#!/bin/sh\n\"then\" git lfs pre-push \"$@\"\n", false)]
+    [InlineData("#!/bin/sh\n'GIT_TRACE=1' git lfs pre-push \"$@\"\n", false)]
+    [InlineData("#!/bin/sh\nGIT_TRACE=\"1\" git lfs pre-push \"$@\"\n", true)]
+    [InlineData("#!/bin/sh\n\"exec\" git lfs pre-push \"$@\"\n", true)]
+    [InlineData("#!/bin/sh\nsleep 1 & git lfs pre-push \"$@\"\n", true)]
+    [InlineData("#!/bin/sh\necho >&git lfs pre-push\n", false)]
+    [InlineData("#!/bin/sh\ncat <&git lfs pre-push\n", false)]
+    [InlineData("#!/bin/sh\necho a\\>&git lfs pre-push \"$@\"\n", true)]
+    [InlineData("#!/bin/sh\n&git lfs pre-push \"$@\"\n", true)]
+    [InlineData("#!/bin/sh\n\\then git lfs pre-push \"$@\"\n", false)]
+    [InlineData("#!/bin/sh\n\\GIT_TRACE=1 git lfs pre-push \"$@\"\n", false)]
+    [InlineData("#!/bin/sh\necho x >| git lfs pre-push\n", false)]
+    [InlineData("#!/bin/sh\necho x >|git lfs pre-push\n", false)]
+    [InlineData("#!/bin/sh\necho a\\>| git lfs pre-push \"$@\"\n", true)]
+    [InlineData("#!/bin/sh\n\"time\" git lfs pre-push \"$@\"\n", true)]
+    [InlineData("#!/bin/sh\n'time' git-lfs pre-push \"$@\"\n", true)]
+    [InlineData("#!/bin/sh\n\\time git lfs pre-push \"$@\"\n", true)]
+    [InlineData("#!/bin/sh\ntime -p git lfs pre-push \"$@\"\n", true)]
+    [InlineData("#!/bin/sh\n\"time\" -p git lfs pre-push \"$@\"\n", true)]
+    [InlineData("#!/bin/sh\ntime -p echo git lfs pre-push\n", false)]
+    public void A_hook_counts_only_when_a_command_runs_the_lfs_pre_push(string hook, bool expected)
+    {
+        Assert.Equal(expected, GitLfs.IsLfsHook(hook));
+    }
+
+    [Fact]
+    public void A_pointer_whose_size_overflows_a_64_bit_integer_is_not_a_pointer()
+    {
+        var text =
+            "version https://git-lfs.github.com/spec/v1\noid sha256:" + new string('a', 64) + "\nsize 99999999999999999999\n";
+
+        Assert.False(GitLfs.IsPointer(Encoding.ASCII.GetBytes(text)));
+    }
+
     [LfsFact]
     public async Task Install_track_and_untrack_edit_the_repository_setup()
     {
@@ -126,6 +204,31 @@ public sealed class GitLfsTests : IDisposable
         Assert.True(pulled.Success, pulled.Run.StandardError);
         Assert.Equal("hello lfs\n", await File.ReadAllTextAsync(file));
         Assert.Equal("", await _environment.GitAsync(clone, "status", "--porcelain"));
+    }
+
+    [Fact]
+    public async Task A_config_git_cannot_read_fails_the_lfs_status()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        var layout = await LayoutAsync(repository);
+        await File.WriteAllTextAsync(Path.Combine(repository, ".git", "config"), "[unterminated\n");
+
+        await Assert.ThrowsAsync<GitCommandException>(() => GitLfs.StatusAsync(_environment.Runner, layout));
+    }
+
+    [Fact]
+    public async Task An_empty_track_or_untrack_pattern_is_refused_before_git_runs()
+    {
+        var layout = await LayoutAsync(await _environment.InitRepositoryAsync("repo"));
+
+        Assert.Throws<ArgumentException>(() =>
+        {
+            _ = GitLfs.TrackAsync(_environment.Runner, layout, "");
+        });
+        Assert.Throws<ArgumentException>(() =>
+        {
+            _ = GitLfs.UntrackAsync(_environment.Runner, layout, "");
+        });
     }
 
     public void Dispose() => _environment.Dispose();

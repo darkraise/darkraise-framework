@@ -135,6 +135,7 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     private bool _hbar;
     private int _maxScrollX;
     private int _maxScrollY;
+    private (int Width, int Height) _layoutSize;
 
     // Selection (raw line/column).
     private int _anchorLine,
@@ -230,6 +231,9 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     // read opens the clipboard, which is a lock other processes contend for.
     internal Func<bool> ClipboardHasText { get; set; } = CodeClipboard.HasText;
     internal Func<string, bool> ClipboardSet { get; set; }
+
+    // The layout the UI thread types with, indirected so key tests can answer for a layout they load.
+    internal Func<nint> KeyboardLayout { get; set; }
 
     // Search state. Matches are line-local (the query never contains a newline) and kept sorted by
     // (line, col); they are recomputed on every document change while a query is active.
@@ -351,7 +355,10 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
         _fontSize = Tokens.FontSizeBody;
         _fontWeight = Tokens.FontWeightNormal;
         _document.Changed += OnDocumentChanged;
+        _vScroller.Moved = OnScrollerMoved;
+        _hScroller.Moved = OnScrollerMoved;
         ClipboardSet = text => CodeClipboard.SetText(text, ClipboardOwnerHandle());
+        KeyboardLayout = () => NativeMethods.GetKeyboardLayout(0);
     }
 
     // A clipboard write needs a real, thread-owned HWND as owner (a NULL owner makes SetClipboardData
@@ -369,7 +376,64 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
 
     /// <summary>The vertical scroll offset in pixels, as painted, for a host that keeps a document's view across a
     /// refresh.</summary>
-    public int VerticalScrollOffset => _vScroller.Offset;
+    public int VerticalScrollOffset
+    {
+        get => _vScroller.Offset;
+        set
+        {
+            EnsureInputLayout();
+            int clamped = Math.Clamp(value, 0, _maxScrollY);
+            if (clamped == _vScroller.Offset && !_vScroller.IsAnimating)
+                return;
+            _vScroller.SnapTo(clamped);
+            Invalidate();
+        }
+    }
+
+    /// <summary>The horizontal scroll offset in pixels, as painted; setting it clamps to the scrollable width.</summary>
+    public int HorizontalScrollOffset
+    {
+        get => _hScroller.Offset;
+        set
+        {
+            EnsureInputLayout();
+            int clamped = Math.Clamp(value, 0, _maxScrollX);
+            if (clamped == _hScroller.Offset && !_hScroller.IsAnimating)
+                return;
+            _hScroller.SnapTo(clamped);
+            Invalidate();
+        }
+    }
+
+    /// <summary>Raised when either scroll offset changes — a setter, the wheel, keys, a scrollbar drag, the caret
+    /// pulling the view along — once per change, and on each frame of an eased scroll.</summary>
+    public event Action? ScrollChanged;
+
+    /// <summary>A background colour per document line, painted behind the text (not the gutter); null leaves a line
+    /// untinted. The current-line band and the selection paint over it.</summary>
+    public Func<int, Color?>? LineBackground
+    {
+        get => _lineBackground;
+        set
+        {
+            _lineBackground = value;
+            Invalidate();
+        }
+    }
+
+    private Func<int, Color?>? _lineBackground;
+
+    // Offsets and targets as last reported; the scrollers call back on every move, an unchanged pair is not news.
+    private (int V, int H, double VTarget, double HTarget) _reportedScroll;
+
+    private void OnScrollerMoved()
+    {
+        var now = (_vScroller.Offset, _hScroller.Offset, _vScroller.Target, _hScroller.Target);
+        if (now == _reportedScroll)
+            return;
+        _reportedScroll = now;
+        ScrollChanged?.Invoke();
+    }
 
     /// <summary>
     /// Replace the whole text as one undoable edit, for a host refreshing a document from disk. Unlike setting
@@ -815,6 +879,8 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
 
     // ── Box model ──
 
+    public override Color GetPaintedBackground() => Tokens.SurfaceSunken;
+
     protected override BoxStyle ComputeBoxStyle() =>
         new()
         {
@@ -881,6 +947,7 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     private void UpdateLayout(Rectangle content)
     {
         _contentRect = content;
+        _layoutSize = (Width, Height);
         _gutterW = GutterWidth();
         _textX = content.X + _gutterW + TextLeftPad;
         int breadcrumbBar = _showBreadcrumbs ? BreadcrumbHeight : 0; // reserve a strip at the top for breadcrumbs
@@ -961,6 +1028,10 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
 
     private void OnDocumentChanged(TextChange change)
     {
+        DocumentVersion++;
+        // An edit off the word's line moves what the asynchronous providers were asked about.
+        if (_asyncRequest is { } asked && (!_editing || change.IsReset || !IsOneLineChangeOn(asked.Line, change)))
+            CancelAsyncCompletion();
         DismissHover(); // any edit can move/remove the hovered word — drop a stale or pending hover
         DismissPeek();
         DismissSymbolPicker();
@@ -1017,7 +1088,12 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
         // path (Code/SetText, _editing == false) notifies from here.
         if (!_editing)
             RaiseStateChanged();
+        TextChanged?.Invoke(change);
     }
+
+    /// <summary>Raised after each change to the document — typing, paste, each edit of a multi-caret group, undo,
+    /// redo, <see cref="ReplaceLines"/> — and as a reset when <see cref="Code"/> is set.</summary>
+    public event Action<TextChange>? TextChanged;
 
     protected internal override void OnResize()
     {
@@ -1028,6 +1104,10 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     protected override void OnDisposing()
     {
         _document.Changed -= OnDocumentChanged;
+        CancelAsyncCompletion();
+        CancelAsyncHover();
+        CancelAsyncSignature();
+        CancelAsyncDefinition();
         CancelPendingPrefix(); // also the arbiter subscription an armed prefix holds
         // Make BlinkTick a no-op for any callback already queued (via BeginInvoke) before disposal: its
         // gate checks _caretBlink first, so clearing it here is reliable even though IsFocused may not be

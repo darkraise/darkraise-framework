@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Unicode;
 
@@ -46,7 +47,7 @@ public static partial class GitLfs
             }
             else if (key == "size")
             {
-                if (!value.All(char.IsAsciiDigit))
+                if (!long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out _))
                     return false;
                 hasSize = true;
             }
@@ -73,7 +74,153 @@ public static partial class GitLfs
     }
 
     internal static bool IsLfsHook(string hook) =>
-        hook.Contains("git lfs", StringComparison.Ordinal) || hook.Contains("git-lfs", StringComparison.Ordinal);
+        hook.Split('\n').SelectMany(ReadCommands).Select(StripCommandPrefixes).Any(IsLfsPrePush);
+
+    // FirstQuoted is the index in Text of the first character that came from quotes or a backslash escape, or -1.
+    private readonly record struct Word(string Text, int FirstQuoted);
+
+    // Splits a line into commands of words the way sh does: quotes group text and are removed, and ; && || | & { }
+    // end a command and # starts a comment only outside them. A lone & ends a command unless it follows an unquoted,
+    // unescaped > or <, as in 2>&1. A | right after such a > is the >| clobber redirection, not a pipe. A hook that
+    // echoes "x; git lfs pre-push" runs no such command.
+    private static IEnumerable<List<Word>> ReadCommands(string line)
+    {
+        var words = new List<Word>();
+        var word = new StringBuilder();
+        var inWord = false;
+        var firstQuoted = -1;
+        var afterRedirect = false;
+        for (var i = 0; i < line.Length; i++)
+        {
+            var character = line[i];
+            var followsRedirect = afterRedirect;
+            afterRedirect = false;
+            if (character == '\'')
+            {
+                inWord = true;
+                if (firstQuoted < 0)
+                    firstQuoted = word.Length;
+                var close = line.IndexOf('\'', i + 1);
+                var end = close < 0 ? line.Length : close;
+                word.Append(line, i + 1, end - i - 1);
+                i = end;
+            }
+            else if (character == '"')
+            {
+                inWord = true;
+                if (firstQuoted < 0)
+                    firstQuoted = word.Length;
+                for (i++; i < line.Length && line[i] != '"'; i++)
+                {
+                    if (line[i] == '\\' && i + 1 < line.Length && line[i + 1] is '"' or '\\' or '$' or '`')
+                        i++;
+                    word.Append(line[i]);
+                }
+            }
+            else if (character == '\\')
+            {
+                inWord = true;
+                if (firstQuoted < 0)
+                    firstQuoted = word.Length;
+                if (i + 1 < line.Length)
+                    word.Append(line[++i]);
+            }
+            else if (character == '#' && !inWord)
+            {
+                break;
+            }
+            else if (char.IsWhiteSpace(character) || IsCommandEnd(line, i, followsRedirect))
+            {
+                if (inWord)
+                {
+                    words.Add(new Word(word.ToString(), firstQuoted));
+                    word.Clear();
+                    inWord = false;
+                    firstQuoted = -1;
+                }
+                if (!char.IsWhiteSpace(character))
+                {
+                    if (character is '&' or '|' && i + 1 < line.Length && line[i + 1] == character)
+                        i++;
+                    if (words.Count > 0)
+                    {
+                        yield return words;
+                        words = [];
+                    }
+                }
+            }
+            else
+            {
+                inWord = true;
+                afterRedirect = character is '>' or '<';
+                word.Append(character);
+            }
+        }
+        if (inWord)
+            words.Add(new Word(word.ToString(), firstQuoted));
+        if (words.Count > 0)
+            yield return words;
+    }
+
+    // followsRedirect is true only for a > or < that sh reads as a redirection: unquoted and not escaped.
+    private static bool IsCommandEnd(string line, int index, bool followsRedirect) =>
+        line[index] is ';' or '{' or '}'
+        || (line[index] == '|' && !(followsRedirect && index > 0 && line[index - 1] == '>'))
+        || (line[index] == '&' && ((index + 1 < line.Length && line[index + 1] == '&') || !followsRedirect));
+
+    // Words that may stand before the command itself: a shell keyword ("then git lfs pre-push"), exec, or an
+    // environment assignment such as GIT_TRACE=1. A quoted keyword or a quoted assignment is an ordinary word;
+    // exec and time are prefixes either way: sh runs a quoted time as the time program, which runs the rest as its
+    // command. Options right after time (time -p) belong to time, not to the command it runs.
+    private static List<Word> StripCommandPrefixes(List<Word> command)
+    {
+        var skip = 0;
+        while (skip < command.Count && IsPrefix(command[skip]))
+        {
+            var afterTime = command[skip].Text == "time";
+            skip++;
+            while (afterTime && skip < command.Count && command[skip].Text.StartsWith('-'))
+                skip++;
+        }
+        return command.GetRange(skip, command.Count - skip);
+    }
+
+    private static bool IsPrefix(Word word)
+    {
+        if (word.Text is "exec" or "time")
+            return true;
+        if (word.Text is "then" or "do" or "else" or "!")
+            return word.FirstQuoted < 0;
+        return IsAssignment(word.Text) && (word.FirstQuoted < 0 || word.Text.IndexOf('=') < word.FirstQuoted);
+    }
+
+    private static bool IsAssignment(string word)
+    {
+        var equals = word.IndexOf('=');
+        if (equals <= 0 || char.IsAsciiDigit(word[0]))
+            return false;
+        foreach (var character in word.AsSpan(0, equals))
+        {
+            if (!(char.IsAsciiLetterOrDigit(character) || character == '_'))
+                return false;
+        }
+        return true;
+    }
+
+    // The program may be named by a path such as /usr/bin/git.
+    private static bool IsLfsPrePush(List<Word> words)
+    {
+        if (words.Count == 0)
+            return false;
+        var command = words.ConvertAll(word => word.Text);
+        var program = command[0];
+        return program[(program.LastIndexOf('/') + 1)..] switch
+        {
+            "git" => command.Count >= 3 && command[1] == "lfs" && command[2] == "pre-push",
+            "git-lfs" => command.Count >= 2 && command[1] == "pre-push",
+            _ => false,
+        };
+    }
 
     internal static bool IsLfsVersion(string output) => output.StartsWith("git-lfs/", StringComparison.Ordinal);
 

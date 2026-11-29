@@ -96,6 +96,21 @@ public sealed class ObjectDirectoriesTests : IDisposable
     }
 
     [Fact]
+    public async Task Alternates_differing_only_in_case_both_resolve_on_a_case_sensitive_volume()
+    {
+        if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS())
+            Assert.Skip("This volume does not tell paths apart by case.");
+        var main = await _environment.InitRepositoryAsync("main");
+        var lower = _environment.CreateDirectory("store/objects");
+        var upper = _environment.CreateDirectory("STORE/objects");
+        await File.WriteAllTextAsync(Path.Combine(main, ".git", "objects", "info", "alternates"), $"{lower}\n{upper}\n");
+
+        var directories = ObjectDirectories.Resolve(Path.Combine(main, ".git", "objects"));
+
+        Assert.Equal(3, directories.Count);
+    }
+
+    [Fact]
     public async Task Comments_blank_lines_missing_stores_and_quoted_paths_follow_git()
     {
         var main = await _environment.InitRepositoryAsync("main.git", "--bare");
@@ -162,6 +177,23 @@ public sealed class ObjectDirectoriesTests : IDisposable
     public void TryUnquote_rejects_malformed_input(string quoted)
     {
         Assert.False(ObjectDirectories.TryUnquote(quoted, out _));
+    }
+
+    [Fact]
+    public async Task Alternates_differing_only_in_case_resolve_once_on_a_case_insensitive_volume()
+    {
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS())
+            Assert.Skip("This volume tells paths apart by case.");
+        var main = await _environment.InitRepositoryAsync("main");
+        var store = _environment.CreateDirectory("store/objects");
+        await File.WriteAllTextAsync(
+            Path.Combine(main, ".git", "objects", "info", "alternates"),
+            $"{store}\n{store.ToUpperInvariant()}\n"
+        );
+
+        var directories = ObjectDirectories.Resolve(Path.Combine(main, ".git", "objects"));
+
+        Assert.Equal(2, directories.Count);
     }
 
     public void Dispose() => _environment.Dispose();

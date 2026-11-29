@@ -25,7 +25,7 @@ public sealed class LayersWithoutPanelTests
         return Assert.Single(model.Rows.Select(r => r.Id), id => !before.Contains(id));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task WithoutTheLayersPanel_TheTopLayerIsTheTargetOnOpen_AndNoThumbnailIsRendered()
     {
         await using var h = new EditorTestHost(features: EditorFeatures.None);
@@ -40,7 +40,7 @@ public sealed class LayersWithoutPanelTests
         Assert.Empty(workspace.Panels.LayersHost.Children);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task WithTheLayersPanel_TheViewModelRendersThumbnails()
     {
         await using var h = new EditorTestHost(features: EditorFeatures.LayersPanel);
@@ -50,7 +50,7 @@ public sealed class LayersWithoutPanelTests
         Assert.True(workspace.LayersModelForTest!.RendersThumbnails);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task WithoutTheLayersPanel_APastedLayerBecomesTheTarget()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -66,7 +66,7 @@ public sealed class LayersWithoutPanelTests
         Assert.Empty(h.Errors);
     }
 
-    [Theory]
+    [EditorTheory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task AMovePressRetargetsToTheTopmostLayerUnderIt_OnlyWithoutTheLayersPanel(bool layersPanel)
@@ -92,7 +92,7 @@ public sealed class LayersWithoutPanelTests
         Assert.Empty(h.Errors);
     }
 
-    [Theory]
+    [EditorTheory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task TheMoveStripOffersAutoSelect_OnlyWithTheLayersPanel(bool layersPanel)

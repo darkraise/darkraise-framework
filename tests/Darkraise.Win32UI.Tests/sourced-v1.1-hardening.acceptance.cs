@@ -8,7 +8,8 @@ namespace Darkraise.Win32UI.Tests;
 
 /// <summary>
 /// Acceptance tests for the Win32UI statements of the Sourced v1.1 hardening spec (A9 launcher job membership,
-/// A16 row #131). Expectations come from the spec text and the public surface only.
+/// A16 row #131). Expectations come from the spec text and the public surface only;
+/// <c>InLaunchersScope</c> reads the internal <c>JobObject.Handle</c>, the one internal use.
 /// </summary>
 public sealed partial class SourcedV11HardeningAcceptance : IDisposable
 {

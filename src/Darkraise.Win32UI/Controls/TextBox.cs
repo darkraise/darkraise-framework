@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Controls.CodeHighlighting;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Graphics.Direct2D;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -239,8 +240,7 @@ public partial class TextBox : Control, IFrameTickable
             }
             else if (vk == VkTab)
             {
-                bool shift = InputState.IsKeyDown(VkShift);
-                if (owner.TabMovesFocus(shift) && owner.HandleTabForward(InputState.IsKeyDown(VkControl), shift))
+                if (owner.HandleTabKeyDown(InputState.IsKeyDown(VkControl), InputState.IsKeyDown(VkShift)))
                     return IntPtr.Zero;
             }
             else if (IsInterceptableVk(vk) && owner.KeyInterceptor is { } intercept && intercept(vk))
@@ -565,6 +565,33 @@ public partial class TextBox : Control, IFrameTickable
 
     public char PasswordChar { get; set; } = '●';
 
+    private bool _mono;
+
+    /// <summary>
+    /// Renders and edits the text in the theme's monospace family (<see cref="ThemeTokens.FontFamilyMono"/>)
+    /// instead of the UI font — for code, key strings and patterns. The placeholder keeps the UI font.
+    /// </summary>
+    public bool Mono
+    {
+        get => _mono;
+        set
+        {
+            if (_mono == value)
+                return;
+            _mono = value;
+            OnTextFontChanged();
+        }
+    }
+
+    /// <summary>The family the field's text is painted, measured and hit-tested in.</summary>
+    private protected string TextFontFamily => _mono ? ThemeTokens.FontFamilyMono : Tokens.FontFamily;
+
+    private protected virtual void OnTextFontChanged()
+    {
+        UpdateEditFont();
+        Invalidate();
+    }
+
     private bool _hasError;
 
     public bool HasError
@@ -728,6 +755,19 @@ public partial class TextBox : Control, IFrameTickable
     /// </summary>
     internal bool HandleTabForward(bool ctrl, bool shift) =>
         (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.HandleTabKey(ctrl, shift) == true;
+
+    /// <summary>
+    /// The VK_TAB key-down branch of <see cref="EditSubclassProc"/>, extracted so it runs without a live EDIT. True means
+    /// the key was handled and the EDIT does not see it. Ctrl+Tab and Ctrl+Shift+Tab bubble from this field as they do
+    /// from any visual control, so an enclosing TabControl cycles its pages; <see cref="Control.WantsTabKey"/> claims
+    /// plain Tab only, as in the router. A chord nothing claims stays with the EDIT.
+    /// </summary>
+    internal bool HandleTabKeyDown(bool ctrl, bool shift)
+    {
+        if (!ctrl)
+            return TabMovesFocus(shift) && HandleTabForward(ctrl: false, shift);
+        return HandleTabForward(ctrl: true, shift) || InputRouter.BubbleKeyDown(this, VkTab);
+    }
 
     /// <summary>Raised when the field gains focus (lets a wrapper show a focus-within ring).</summary>
     public event Action? FocusGained;
@@ -911,7 +951,8 @@ public partial class TextBox : Control, IFrameTickable
             0,
             NativeConstants.CLEARTYPE_QUALITY,
             0,
-            Tokens.FontFamily
+            // GDI has no fallback for a missing face, so the EDIT asks for the one DirectWrite paints.
+            FontRegistry.ResolveMonoFallback(TextFontFamily)
         );
 
         NativeMethods.SendMessage(_editHandle, NativeConstants.WM_SETFONT, _editFont, (IntPtr)1);
@@ -1092,7 +1133,7 @@ public partial class TextBox : Control, IFrameTickable
         if (hasSelection && selStart > selEnd)
             (selStart, selEnd) = (selEnd, selStart);
 
-        float lineH = ctx.MeasureText("M", Tokens.FontFamily, fontSize, 0, textW).Height;
+        float lineH = ctx.MeasureText("M", TextFontFamily, fontSize, 0, textW).Height;
         float textY = contentArea.Y + (contentArea.Height - lineH) / 2f;
 
         const float caretW = 1.5f;
@@ -1100,7 +1141,7 @@ public partial class TextBox : Control, IFrameTickable
         if (_editHasFocus && !string.IsNullOrEmpty(displayText) && caretPos > 0)
         {
             string beforeCaret = displayText[..Math.Min(caretPos, displayText.Length)];
-            caretOffset = ctx.MeasureText(beforeCaret, Tokens.FontFamily, fontSize, 0, textW).Width;
+            caretOffset = ctx.MeasureText(beforeCaret, TextFontFamily, fontSize, 0, textW).Width;
         }
 
         // Horizontal scroll keeps the caret inside the visible content area; the offset shifts
@@ -1112,7 +1153,7 @@ public partial class TextBox : Control, IFrameTickable
         }
         else
         {
-            float fullW = ctx.MeasureText(displayText, Tokens.FontFamily, fontSize, 0, textW).Width;
+            float fullW = ctx.MeasureText(displayText, TextFontFamily, fontSize, 0, textW).Width;
             if (caretOffset - _scrollX > textW - caretW)
                 _scrollX = caretOffset - (textW - caretW);
             else if (caretOffset < _scrollX)
@@ -1140,8 +1181,8 @@ public partial class TextBox : Control, IFrameTickable
                 string before = displayText[..Math.Min(selStart, displayText.Length)];
                 string selected = displayText[Math.Min(selStart, displayText.Length)..Math.Min(selEnd, displayText.Length)];
 
-                float beforeW = before.Length > 0 ? ctx.MeasureText(before, Tokens.FontFamily, fontSize, 0, textW).Width : 0;
-                float selectedW = ctx.MeasureText(selected, Tokens.FontFamily, fontSize, 0, textW).Width;
+                float beforeW = before.Length > 0 ? ctx.MeasureText(before, TextFontFamily, fontSize, 0, textW).Width : 0;
+                float selectedW = ctx.MeasureText(selected, TextFontFamily, fontSize, 0, textW).Width;
 
                 ctx.FillRectangle(drawX + beforeW, textY, selectedW, lineH, Tokens.TextSelectionFill);
             }
@@ -1152,7 +1193,7 @@ public partial class TextBox : Control, IFrameTickable
             // trailing glyph.
             ctx.DrawText(
                 displayText,
-                Tokens.FontFamily,
+                TextFontFamily,
                 fontSize,
                 0,
                 Tokens.Foreground,
@@ -1564,7 +1605,7 @@ public partial class TextBox : Control, IFrameTickable
         // DWrite's HitTestPoint resolves the click in a single layout pass —
         // replacing the prior O(N²) per-character substring measurement loop.
         string display = IsPassword ? new string(PasswordChar, _text.Length) : _text;
-        return ThemeRenderer.HitTestPoint(display, clickX, 0f, Tokens.FontSizeMd);
+        return DWriteTextMeasurer.Instance.HitTestPoint(display, TextFontFamily, Tokens.FontSizeMd, 0, clickX, 0f);
     }
 
     public override Size MeasureOverride(Size available)

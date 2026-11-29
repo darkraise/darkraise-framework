@@ -183,5 +183,96 @@ public sealed class StructureListingTests : IDisposable
         Assert.Equal(("main", false), (worktrees[1].Branch, worktrees[1].IsBare));
     }
 
+    [Fact]
+    public async Task A_gitlink_with_no_gitmodules_entry_does_not_fail_the_listing()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "a.txt", "a", "first");
+        var head = await _environment.GitAsync(repository, "rev-parse", "HEAD");
+        await _environment.GitAsync(repository, "update-index", "--add", "--cacheinfo", $"160000,{head},declared");
+        await _environment.GitAsync(repository, "update-index", "--add", "--cacheinfo", $"160000,{head},stray");
+        await _environment.CommitFileAsync(
+            repository,
+            ".gitmodules",
+            "[submodule \"x\"]\n\tpath = declared\n\turl = u\n",
+            "modules"
+        );
+        var layout = await LayoutAsync(repository);
+
+        var submodules = await GitListing.SubmodulesAsync(_environment.Runner, layout);
+
+        Assert.Equal(new[] { "declared" }, submodules.Select(submodule => submodule.Path));
+    }
+
+    [Fact]
+    public void A_status_fragment_from_a_path_holding_a_newline_is_skipped()
+    {
+        var sha = new string('a', 40);
+        var output = $" {sha} declared (heads/main)\ntail of a path\n";
+
+        var submodules = GitListing.ParseSubmoduleStatus(output, Declared("declared"));
+
+        Assert.Equal(new[] { "declared" }, submodules.Select(submodule => submodule.Path));
+    }
+
+    [Fact]
+    public void Fragments_after_an_unmatched_status_line_are_skipped_with_it()
+    {
+        var undeclared = new string('a', 40);
+        var current = new string('c', 40);
+        var output = $"+{undeclared} undeclared\nfrag one\nfrag two\n {current} other\n";
+
+        var submodules = GitListing.ParseSubmoduleStatus(output, Declared("other"));
+
+        var only = Assert.Single(submodules);
+        Assert.Equal("other", only.Path);
+        Assert.Equal(SubmoduleState.Current, only.State);
+    }
+
+    [Fact]
+    public void A_declared_path_holding_a_newline_is_matched_across_its_status_lines()
+    {
+        var modified = new string('b', 40);
+        var current = new string('c', 40);
+        var output = $"+{modified} sub\nline (heads/main)\n {current} other\n";
+        IReadOnlyList<(string Name, string Path, string? Url)> declared = [("n", "sub\nline", "u"), ("o", "other", null)];
+
+        var submodules = GitListing.ParseSubmoduleStatus(output, declared);
+
+        Assert.Equal(
+            new[]
+            {
+                new SubmoduleInfo("sub\nline", "n", "u", modified, SubmoduleState.Modified),
+                new SubmoduleInfo("other", "o", null, current, SubmoduleState.Current),
+            },
+            submodules
+        );
+    }
+
+    private static IReadOnlyList<(string Name, string Path, string? Url)> Declared(string path) => [("x", path, "u")];
+
+    [Fact]
+    public void A_status_line_with_a_64_character_object_id_is_read()
+    {
+        var sha = new string('d', 64);
+
+        var submodule = Assert.Single(GitListing.ParseSubmoduleStatus($"-{sha} declared\n", Declared("declared")));
+
+        Assert.Equal((sha, SubmoduleState.NotInitialized), (submodule.Sha, submodule.State));
+    }
+
+    [Fact]
+    public async Task A_gitlink_nested_under_a_declared_directory_does_not_fail_the_listing()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "dir/a.txt", "a", "first");
+        var head = await _environment.GitAsync(repository, "rev-parse", "HEAD");
+        await _environment.GitAsync(repository, "update-index", "--add", "--cacheinfo", $"160000,{head},dir/inner");
+        await _environment.CommitFileAsync(repository, ".gitmodules", "[submodule \"x\"]\n\tpath = dir\n\turl = u\n", "modules");
+        var layout = await LayoutAsync(repository);
+
+        Assert.Empty(await GitListing.SubmodulesAsync(_environment.Runner, layout));
+    }
+
     public void Dispose() => _environment.Dispose();
 }

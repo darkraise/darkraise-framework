@@ -45,6 +45,7 @@ public static class GradientEditorDialog
         {
             Title = "Gradient Editor",
             Dismissible = true,
+            ScrimCloses = () => false,
             ShowCloseButton = true,
             CardWidth = 420,
         };

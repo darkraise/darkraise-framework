@@ -32,7 +32,7 @@ public sealed class DevelopPendingEditsTests
         return (document, surface);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task A5_ASliderMovedFromItsOpeningValue_MarksTheDocument_AndMovingItBackClearsIt()
     {
         await using var h = new EditorTestHost();
@@ -50,7 +50,7 @@ public sealed class DevelopPendingEditsTests
         Assert.False(document.IsDirty);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task A36_ABackgroundDocument_KeepsItsPendingEdits_AndIsCommittedByName()
     {
         await using var h = new EditorTestHost();
@@ -74,7 +74,7 @@ public sealed class DevelopPendingEditsTests
         Assert.False(a.HasPendingDevelopEdits);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task DiscardAsync_EndsTheNamedSession_AndClearsItsMark()
     {
         await using var h = new EditorTestHost();
@@ -90,7 +90,7 @@ public sealed class DevelopPendingEditsTests
         Assert.False(document.IsDirty);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task PendingEditsChanged_IsRaisedOnEachFlip_AndTheHoldEdgeWithIt()
     {
         await using var h = new EditorTestHost();

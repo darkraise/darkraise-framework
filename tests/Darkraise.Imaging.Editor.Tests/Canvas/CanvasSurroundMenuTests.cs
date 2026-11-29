@@ -32,7 +32,7 @@ public sealed class CanvasSurroundMenuTests
         );
     }
 
-    [Fact]
+    [EditorFact]
     public void TheMenuOffersTheSurroundsWithACheck_ThenTheToggles()
     {
         var menu = Build(new ViewSettings(), [], toggleRulers: () => { });
@@ -47,7 +47,7 @@ public sealed class CanvasSurroundMenuTests
         Assert.True(menu.Items[8].IsChecked);
     }
 
-    [Fact]
+    [EditorFact]
     public void PickingASurround_WritesIt()
     {
         var written = new List<ViewSettings>();
@@ -58,7 +58,7 @@ public sealed class CanvasSurroundMenuTests
         Assert.Equal(CanvasSurround.Black, Assert.Single(written).Surround);
     }
 
-    [Fact]
+    [EditorFact]
     public void ThePixelGridRow_TogglesIt()
     {
         var written = new List<ViewSettings>();
@@ -69,7 +69,7 @@ public sealed class CanvasSurroundMenuTests
         Assert.False(Assert.Single(written).PixelGrid);
     }
 
-    [Fact]
+    [EditorFact]
     public void TheCustomRow_AsksForAColor_AndIsCheckedWhileACustomSurroundShows()
     {
         int asked = 0;
@@ -83,7 +83,7 @@ public sealed class CanvasSurroundMenuTests
         Assert.False(menu.Items[0].IsChecked);
     }
 
-    [Fact]
+    [EditorFact]
     public void WithoutRulers_TheRowIsLeftOut()
     {
         var menu = Build(new ViewSettings(), []);
@@ -92,7 +92,7 @@ public sealed class CanvasSurroundMenuTests
         Assert.Equal(CanvasSurroundMenu.PixelGridText, menu.Items[^1].Text);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ARightClickOnTheSurround_OpensTheMenuOnRelease_AndOneOnTheDocumentDoesNot()
     {
         using var canvas = new CanvasControl(post: _ => { }) { Width = 800, Height = 600 };
@@ -121,7 +121,7 @@ public sealed class CanvasSurroundMenuTests
         Assert.Equal(1, opened);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AStrandedSurroundPress_DoesNotEatTheNextRightReleaseOnTheDocument()
     {
         using var canvas = new CanvasControl(post: _ => { }) { Width = 800, Height = 600 };
@@ -143,7 +143,7 @@ public sealed class CanvasSurroundMenuTests
         Assert.Equal(0, opened);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheWorkspace_PaintsTheCanvasFromTheHostsViewSettings_AndGivesItTheMenu()
     {
         await using var h = new EditorTestHost();
@@ -161,7 +161,7 @@ public sealed class CanvasSurroundMenuTests
     private static EditorDocument NewDocument() =>
         new(new FakeDocumentSurface { CanvasSize = new SizeI(400, 300) }, "photo.jpg", post: action => action());
 
-    [Fact]
+    [EditorFact]
     public async Task AModalGesture_KeepsTheRightButton_OnTheSurround()
     {
         using var canvas = NewCanvas();
@@ -181,7 +181,7 @@ public sealed class CanvasSurroundMenuTests
         Assert.Equal(PointerButton.Right, Assert.Single(gesture.Ups).Button);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task WithoutASurroundMenu_ARightClickOnTheSurround_ReachesTheTool()
     {
         using var canvas = NewCanvas();
@@ -198,7 +198,7 @@ public sealed class CanvasSurroundMenuTests
         Assert.Equal(PointerButton.Right, Assert.Single(tool.Ups).Button);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task LosingFocusBetweenThePressAndTheRelease_DisarmsTheSurroundMenu()
     {
         using var canvas = NewCanvas();
@@ -215,7 +215,7 @@ public sealed class CanvasSurroundMenuTests
         Assert.Equal(0, opened);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AViewSettingsWrite_RepaintsTheWorkspacesCanvas()
     {
         await using var h = new EditorTestHost();

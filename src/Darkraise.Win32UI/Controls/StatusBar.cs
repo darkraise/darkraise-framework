@@ -18,7 +18,13 @@ public class StatusBar : Panel
     public const string RestingMessage = "Ready";
 
     private readonly Inline _cells = new() { Gap = StackGap.Sm };
-    private readonly Inline _messageZone = new();
+
+    // A vertical stack stretches its one occupant to the zone's width and centres it, so a long message is cut
+    // with "…" where the cells begin; a horizontal stack arranged the label at its whole text width, under the cells.
+    private readonly Panel _messageZone = new()
+    {
+        Layout = new StackLayout(Orientation.Vertical) { Justify = StackJustify.Center },
+    };
     private readonly Label _message = MutedLabel(RestingMessage);
     private Control? _leading;
     private StatusBarTone _tone;

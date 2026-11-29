@@ -44,7 +44,7 @@ public sealed class EditorTooltipSitesTests
         return manager;
     }
 
-    [Fact]
+    [EditorFact]
     public void EveryRailSlotNamesItsToolInARichTooltip()
     {
         var manager = NewManager();
@@ -60,7 +60,7 @@ public sealed class EditorTooltipSitesTests
         }
     }
 
-    [Fact]
+    [EditorFact]
     public void ChoosingAVariant_RetargetsTheSlotsRichTooltip()
     {
         var manager = NewManager();
@@ -75,7 +75,7 @@ public sealed class EditorTooltipSitesTests
         Assert.Equal("Elliptical Marquee", EditorTooltips.For(rail.Slots[group.Key])!.Title);
     }
 
-    [Fact]
+    [EditorFact]
     public void TheCloneStampSlotCarriesADrawing()
     {
         var manager = NewManager();
@@ -85,7 +85,7 @@ public sealed class EditorTooltipSitesTests
         Assert.True(EditorTooltips.For(rail.Slots[group.Key])!.HasIllustration);
     }
 
-    [Fact]
+    [EditorFact]
     public void TheLayersFooterButtonsCarryRichTooltips()
     {
         var tree = new FakeLayerTreeSource();
@@ -120,7 +120,7 @@ public sealed class EditorTooltipSitesTests
         Assert.Contains("Delete Layer", RichTitles(host));
     }
 
-    [Fact]
+    [EditorFact]
     public void TheCurvesFooterButtonsCarryRichTooltips()
     {
         var model = new PropertiesPanelViewModel(new FakeScrubPort(), new FakeHistogramPort());
@@ -132,7 +132,7 @@ public sealed class EditorTooltipSitesTests
         Assert.Superset(new HashSet<string> { "Clip to Layer Below", "Visibility", "Reset", "Delete Layer" }, RichTitles(host));
     }
 
-    [Fact]
+    [EditorFact]
     public void TheContextBarsActionsCarryRichTooltips_AndContentAwareFillADrawing()
     {
         var bar = new ContextBar(new CommandDispatcher(), EditorFeatures.All);
@@ -145,7 +145,7 @@ public sealed class EditorTooltipSitesTests
         Assert.NotNull(EditorTooltips.For(bar.MoreButton!));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task EveryButtonOnTheCanvasOverlay_ButTheProgressCapsulesCancel_CarriesARichTooltip()
     {
         await using var h = new EditorTestHost();
@@ -168,7 +168,7 @@ public sealed class EditorTooltipSitesTests
         );
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheStripsLayoutButtonCarriesARichTooltip()
     {
         await using var h = new EditorTestHost();
@@ -177,7 +177,7 @@ public sealed class EditorTooltipSitesTests
         Assert.Contains("Panel layouts", RichTitles(workspace.Options.Root));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheDevelopStripsTogglesCarryRichTooltips()
     {
         await using var h = new EditorTestHost();

@@ -89,6 +89,64 @@ public class CodeDisplayPopupChromeTests
         AssertPopupChrome(ctx, ThemeManager.Current.RadiusMd, "hover");
     }
 
+    private sealed class FixedHoverProvider(HoverInfo info) : IHoverProvider
+    {
+        public HoverInfo? GetHover(HoverContext c) => info;
+    }
+
+    [Fact]
+    public void Hover_ProseContent_DrawsTheUiFont_WithBoldSpans_AndNoMarkers()
+    {
+        var cd = Editor("foo bar");
+        cd.AddHoverProvider(
+            new FixedHoverProvider(
+                new HoverInfo
+                {
+                    Title = "string? FlowVars.FileName",
+                    Content = "Flow variable **fileName** (text).",
+                    ProseContent = true,
+                }
+            )
+        );
+        cd.DebugShowHover(0, 1);
+        var ctx = Render(cd);
+        var tokens = ThemeManager.Current;
+
+        var title = Assert.Single(ctx.Texts, t => t.Text == "string? FlowVars.FileName");
+        Assert.Equal(cd.FontFamily, title.FontFamily);
+        var name = Assert.Single(ctx.Texts, t => t.Text == "fileName");
+        Assert.Equal(1, name.FontStyle & 1);
+        Assert.Equal(tokens.FontFamily, name.FontFamily);
+        var before = Assert.Single(ctx.Texts, t => t.Text == "Flow variable ");
+        Assert.Equal(0, before.FontStyle & 1);
+        Assert.Equal(tokens.ForegroundMuted, before.Color);
+        Assert.True(name.X > before.X);
+        Assert.DoesNotContain(ctx.Texts, t => t.Text.Contains("**"));
+    }
+
+    [Fact]
+    public void Hover_WithAnErrorSeverity_DrawsADestructiveBorder_AndForegroundText()
+    {
+        var cd = Editor("foo bar");
+        cd.AddHoverProvider(
+            new FixedHoverProvider(
+                new HoverInfo
+                {
+                    Content = "**CS0103** bad",
+                    ProseContent = true,
+                    Severity = DiagnosticSeverity.Error,
+                }
+            )
+        );
+        cd.DebugShowHover(0, 1);
+        var ctx = Render(cd);
+        var tokens = ThemeManager.Current;
+
+        var chrome = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRectWithBorder" && r.Color == tokens.SurfaceOverlay);
+        Assert.Equal(tokens.Destructive.Base, chrome.BorderColor);
+        Assert.Equal(tokens.Foreground, Assert.Single(ctx.Texts, t => t.Text == " bad").Color);
+    }
+
     // ── Signature help: RadiusMd ──
 
     private sealed class SubstringSigProvider : ISignatureHelpProvider
@@ -117,6 +175,23 @@ public class CodeDisplayPopupChromeTests
         Assert.True(cd.DebugSignatureActive);
         var ctx = Render(cd);
         AssertPopupChrome(ctx, ThemeManager.Current.RadiusMd, "signature help");
+    }
+
+    // Register row 62 (v0.5 row 42): the active parameter is bold as well as in the keyword colour; bit 1 of
+    // DrawText's fontStyle is bold (Direct2DDrawingContext reads (fontStyle & 1) != 0).
+    [Fact]
+    public void Signature_DrawsTheActiveParameterBold()
+    {
+        var cd = Editor("Substring");
+        cd.AddSignatureHelpProvider(new SubstringSigProvider());
+        cd.HandleKey(End, false, false);
+        cd.OnChar('(');
+        Assert.True(cd.DebugSignatureActive);
+        var ctx = Render(cd);
+        var active = Assert.Single(ctx.Texts, text => text.Text == "int start");
+        Assert.NotEqual(0, active.FontStyle & 1);
+        var label = Assert.Single(ctx.Texts, text => text.Text == "Substring(int start, int length)");
+        Assert.Equal(0, label.FontStyle & 1);
     }
 
     // ── Code-action menu: code.md is silent on this popup's radius -> RadiusMd ──

@@ -52,6 +52,27 @@ public sealed class GitPatchesTests : IDisposable
     }
 
     [Fact]
+    public async Task A_case_variant_of_an_id_does_not_reorder_the_patches()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        var first = await _environment.CommitFileAsync(repository, "a.txt", "a", "first");
+        var second = await _environment.CommitFileAsync(repository, "b.txt", "b", "second");
+        var layout = await LayoutAsync(repository);
+        var output = Path.Combine(_environment.Root, "out");
+
+        var (result, files) = await GitPatches.FormatAsync(
+            _environment.Runner,
+            layout,
+            [first, second, first.ToUpperInvariant()],
+            output
+        );
+
+        Assert.True(result.Success, result.Run.StandardError);
+        Assert.Equal(2, files.Count);
+        Assert.Contains("Subject: [PATCH 1/2] first", await File.ReadAllTextAsync(files[0]));
+    }
+
+    [Fact]
     public async Task Merge_commits_produce_no_patch_and_unknown_commits_fail()
     {
         var repository = await _environment.InitRepositoryAsync("repo");
