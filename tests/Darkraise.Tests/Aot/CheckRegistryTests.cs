@@ -55,6 +55,8 @@ public sealed class CheckRegistryTests
         ("Imaging/Develop/Pipeline/Spatial", "simd SpatialKernels.B3Smooth"),
         ("Imaging/Develop/Pipeline/Spatial", "simd SpatialKernels.Gaussian"),
         ("Imaging/Develop/Pipeline/Spatial", "simd SpatialKernels.Range3x3"),
+        ("Imaging/Develop/Pipeline/Spatial", "simd Sharpening.Apply"),
+        ("Imaging/Develop/Pipeline/Spatial", "simd NoiseReduction.Apply"),
     ];
 
     public static TheoryData<string, string> Checks()
