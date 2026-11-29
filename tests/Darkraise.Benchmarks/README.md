@@ -86,3 +86,102 @@ portable suite. Download the report with `gh run download <run id> -n bench-repo
    storage `lfs` and gate `milestone` (so no push fetches it), holding `benchmark/<dir>/source.json` (each file's
    `name`, `url`, `size` and `sha256`) and the files in `benchmark/<dir>/images/`; the bench job fetches it with
    `tools/lfs-include.py --asset <id>`. A new source needs its notice in `THIRD-PARTY-NOTICES.md`.
+
+## Data rows
+
+The 40 `data.<provider>.<operation>` rows (providers `postgres`, `mysql`, `sqlserver`, `sqlite`; ten operations each,
+`orm.coldstart`, `orm.bykey`, `orm.list`, `orm.list-tracked`, `orm.page`, `orm.projection`, `orm.insert`,
+`driver.bykey`, `driver.list`, `driver.insert`) time the data module against EF Core 10 and each provider's ADO.NET
+driver on the same server. Their options and units of work are in the data benchmark rows spec
+(`docs/dforge/specs/2026-11-29-data-benchmark-rows-design.md`, §3.1). Every data row is `"gated": false`, with a bar
+of 0.5 for `orm.coldstart` and 1.2 otherwise.
+
+**Reference tool.** `tools/benchmarks/efcore` (`efcore-bench`) is the native of every data row (`natives.efcore` in
+`rows.json`). It is not in the solution, not packed, references no Darkraise project and links `BenchDataset.cs`,
+`RowChecksum.cs` and `BenchProtocol.cs` from this project. `run.py` builds it on the runner with a framework-dependent
+`dotnet publish -c Release -r linux-x64`: JIT on purpose, with no ReadyToRun, no trimming, tiered compilation and
+dynamic PGO at their defaults, workstation GC and globalization on. Packages are pinned exactly in its project file.
+Its MySQL side is Oracle's `MySql.EntityFrameworkCore` on `MySql.Data`, which is GPL with Oracle's exception: it is a
+reference to measure against, never a source to port from.
+
+**Connection file.** For each provider of the selection, `run.py` writes one `connection-<provider>.json` (mode 0600)
+into its temporary directory from the servers file `tools/data/servers.py up` wrote:
+`{"id","provider","host","port","user","password","database","tls"}`, or `{"provider":"sqlite","path"}` for SQLite,
+whose file is `/dev/shm/darkraise-bench-<pid>.db` and is removed when the run ends. `tls` is `off` for every server
+(Npgsql `SSL Mode=Disable`; MySql.Data `SslMode=Disabled` with `AllowPublicKeyRetrieval=true`; SqlClient
+`Encrypt=false`, which still encrypts the login), so the rows measure the data path; a side that cannot honour the
+value exits 2. Both sides take the file as their single input and the row's `options` unchanged.
+
+**Tables.** `efcore-bench seed <connection.json>` runs once per provider per dispatch, untimed, before that provider's
+first row. It never creates or drops a database: it drops and recreates `bench_customer` (10,000 rows from
+`BenchDataset`, indexed on `(country, created)`) and `bench_insert` (the same columns, emptied before each insert
+pass), and prints the server's reported version, which the report records in `host.servers`. A failed seed fails
+every row of that provider and no other. Store types are pinned per provider in the reference model:
+
+| Column | PostgreSQL | MySQL | SQL Server | SQLite |
+|---|---|---|---|---|
+| `id` | `bigint` | `bigint` | `bigint` | `INTEGER` |
+| `name` | `varchar(64)` | `varchar(64)` | `nvarchar(64)` | `TEXT` |
+| `email` | `varchar(128)` | `varchar(128)` | `nvarchar(128)` | `TEXT` |
+| `country` | `char(2)` | `char(2)` | `nchar(2)` | `TEXT` |
+| `is_active` | `boolean` | `tinyint(1)` | `bit` | `INTEGER` |
+| `visits` | `integer` | `int` | `int` | `INTEGER` |
+| `balance` | `numeric(18,2)` | `decimal(18,2)` | `decimal(18,2)` | `TEXT` |
+| `score` | `double precision` | `double` | `float` | `REAL` |
+| `created` | `timestamp with time zone` | `datetime(6)` | `datetime2` | `TEXT` |
+| `external_id` | `uuid` | `char(36)` | `uniqueidentifier` | `TEXT` |
+| `notes` | `varchar(256)` | `varchar(256)` | `nvarchar(256)` | `TEXT` |
+
+**Row checksum.** `RowChecksum` is FNV-1a 64 over every row a timed pass read, in result order, each column in
+declared order. Null is `0x00`; a present value is `0x01` and then: `long`, `int` and `bool` as an 8-byte big-endian
+`long`; `double` as its IEEE 754 bits big-endian; `decimal` with trailing zeros removed, then a sign byte, a scale byte
+and the 96-bit integer big-endian; `string` as a 4-byte big-endian length and its UTF-8; `DateTime` as its `Ticks`,
+8 bytes big-endian, `Kind` ignored; `Guid` in big-endian byte order. The reported checksum is the last timed pass's.
+Each side also computes the expected checksum from `BenchDataset` in process, untimed, and exits 1 with
+`checksum differs from the dataset: expected <x>, got <y>` when a pass differs; an insert row reads `bench_insert`
+back ordered by key after each pass and expects the generated batch.
+
+**Warm-up floor.** `efcore-bench` warms until both the `--warmup` passes and a 3,000 ms wall-time floor have run, so
+the JIT reaches steady state; the floor is printed in its `versions` and recorded in the report. It applies only to
+the reference: the NativeAOT side does not tier.
+
+**Cold start.** For `orm.coldstart`, `run.py` launches the child itself under the same `taskset` pinning, in its own
+session, with `--warmup 0 --passes 1`: `--warmup` untimed launches, then `--passes` timed ones, each timed from
+before `Popen` to reading the line `first-row`. The child prints its JSON result with an empty `passesMs` after that
+line; `run.py` fills `passesMs` with its launch times and kills the process group of a launch that passes
+`--timeout`. The page cache is warm: the timing covers process start, the model and the first query, not disk reads
+of the binaries. Its `allocBytesPerOp` is null.
+
+**Allocations.** `allocBytesPerOp` is the bytes `GC.GetTotalAllocatedBytes(precise: true)` counts inside the timed
+passes, divided by the row's units of work, as the median across a side's rounds. The harness's own hashing
+allocates nothing.
+
+**Pending rows.** A row with `"managed": "pending"` has no Darkraise side yet: `run.py` leaves it out of the comparison
+with `darkraise-bench list`, runs only the native side for every round, and reports `managedMs`, `ratio` and `spread`
+null with `pending: true`; the summary prints `pending` beside the reference median. A pending row that `list` prints
+is a harness error (`row <id> is pending but darkraise-bench lists it`), and `ledger` accepts those nulls only on
+pending rows. Every data row is pending today.
+
+**Network path.** Connections use the port each container publishes on `127.0.0.1`, so the path includes Docker's
+userland proxy. The probe found neither the container's bridge address (lower spread at a higher median) nor pinning
+the containers off the bench CPU worth building (register row 8 of
+`docs/dforge/registers/2026-11-29-data-benchmark-rows.md` holds its figures); `host.servers[].cpuset` is null.
+
+**Selecting rows.** The dispatch input `bench_rows` takes ids and prefixes ending in `*`, comma-separated; empty runs
+every row. A selection with server rows starts only the database servers it needs (`run.py --plan` names them) and
+stops them afterwards:
+
+```bash
+gh workflow run ci.yml --ref <branch> -f bench=true -f bench_rows='data.*'
+gh workflow run ci.yml --ref <branch> -f bench=true -f bench_rows='data.postgres.*,png.decode'
+```
+
+Locally, start servers under their own Compose project so the data tests' servers are left alone:
+`python3 tools/data/servers.py up --project darkraise-bench --out <scratch>/servers.json`, then
+`run.py --rows 'data.sqlite.*,data.postgres.*' --servers <scratch>/servers.json ...`, then `down` with the same
+flags.
+
+**Adding the Darkraise side.** Each driver epic takes two steps for each of its rows (spec §3.12): register a runner
+in `BenchCommand` that reads the connection file and runs the row's query through `BenchProtocol.TimeAsync`, then
+remove the row's `managed` key from `rows.json`. The Darkraise side may use its own statement cache, since that is
+its default; the reference runs the vendor driver as shipped, with no explicit `PrepareAsync`.
