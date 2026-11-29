@@ -41,6 +41,17 @@ Every clarifying question and approach choice, with the owner's answer (2026-11-
    under a memory-capped scope (`systemd-run --scope -p MemoryMax=6G -p CPUQuota=800%`, `dotnet build -m:2`, an
    explicit timeout, `dotnet build-server shutdown` afterwards). Programme constraint 3's wording predates it.
 
+Asked at the spec review (2026-11-29):
+
+9. **PNG `tbbn0g04`.** Asked: fix it in this epic, leave it to M2, or a per-case waiver. Answer: **"Fix it in this epic
+   (Recommended)"** (§3.3).
+10. **Gate scope.** Asked: the fuzz-floor and push-run gates apply on programme paths only, or on every branch. Answer:
+    **"Programme paths only (Recommended)"** (§3.1).
+11. **Pool flakes.** Asked: mark the eight tracked flakes `Category=Timing`, or keep them as `Known-flaky` with a rerun.
+    Answer: **"Mark them Timing (Recommended)"** (§3.1).
+12. **A16.** Asked whether a workflow-text test is acceptable until the `v2.0.1` tag runs package validation. Answer:
+    **"Right"**.
+
 Finish: keep
 
 Worktree: worktree
@@ -62,8 +73,8 @@ In scope: the manifest; `tools/gates/fuzz_floor.py`, `tools/gates/conformance_pe
 `tools/gates/src-projects.txt`; `tools/ci-dispatch.sh`, and `--event`, `--run` and the failed-log print on
 `tools/ci-wait.sh`; `sourcePaths` in fuzz ledger lines and narrower `SourcePaths` on the four targets; the CS1591
 configuration; the R6 header scan; package validation in `publish.yml`; the `a16` fix without which the corpus gate
-cannot pass (§3.7); the four targets brought to the floor (§3.4); a CLAUDE.md line for the new scripts. Pending the spec
-review: the PNG `tbbn0g04` fix (§3.3) and the pool flakes moved to `Category=Timing` (§3.1).
+cannot pass (§3.7); the PNG `tbbn0g04` fix (§3.3); the eight pool flakes moved to `Category=Timing` (§3.1); the four
+targets brought to the floor (§3.4); a CLAUDE.md line for the new scripts.
 
 Out of scope: the full R3 campaigns, R4 and complete R7 documentation (M13); the NativeAOT test app (epic #8, R58); the
 hosted Windows and macOS legs, refused for billing since 2026-11-25 (`2026-11-25-ci-on-ghr.md` row 3), so no gate needs
@@ -111,7 +122,7 @@ Gates 1 to 4 read git and files only. Gate 2's `Why` says that a new line in `sr
 ruling under constraint 1 (a module that needs a specific environment or a third-party library may live elsewhere),
 recorded in the epic's register; a unit test pins the file's sort order.
 
-**Programme paths** (gates 4 and 5; pending the spec review): changes under `src/Darkraise/`, `tests/`, `tools/`,
+**Programme paths** (gates 4 and 5; decision 10): changes under `src/Darkraise/`, `tests/`, `tools/`,
 `.github/` or the root build files (`Directory.Build.props`, `Directory.Packages.props`, `global.json`,
 `.editorconfig`, `Darkraise Framework.slnx`). A branch outside those, such as a Win32UI-only one, skips them.
 
@@ -122,7 +133,7 @@ them), `tools/conformance/`, `tools/lfs-include.py` and `.github/workflows/`.
 
 Gate 5's `Why` lists what the push run enforces: the core build at zero warnings with CS1591 an error in the documented
 folders (R1, R7), `CorePortabilityTests` (R1), the fuzz replay rows (R2, R3), the commit-gate conformance rows (R5) and
-the header scan (R6). **Flakes** (pending the spec review): the eight pool timing flakes the registers track
+the header scan (R6). **Flakes** (decision 11): the eight pool timing flakes the registers track
 (`RestClientBodyTimeoutTests` streaming body and header stall, `AskpassServerTests` pipe-creation retry,
 `GitWriteSuppressionTests.A_queued_write_under_suppression_ends_in_one_full_refresh`,
 `TileJobsTests.PreCancelledToken_ThrowsOceWithoutHanging`, the `EditorServerTests` pipe-instance test, the Sourced11
@@ -156,12 +167,13 @@ exits 0. Exit 2 for a manifest that does not parse, or a format directory with n
 `IO/Compression/`, `Pixels/`) touches no format and is covered by gates 5 and 6; the epic that first breaks the naming
 convention extends the mapping.
 
-### 3.3 PNG `tbbn0g04` (pending the spec review)
+### 3.3 PNG `tbbn0g04`
 
 PNG's `tbbn0g04` case is pending (`conformance-corpora.md` row 2): a tRNS-keyed gray pixel of 8 bits or fewer decodes
 as gray 0, alpha 0, where libpng keeps its gray value under alpha 0. Gate 3 is red for it at M1's close
-(`GATES_BASE=all`) and on any branch touching `Imaging/Codecs/Png/`, which this epic's CS1591 work may. Recommended:
-fix it in this epic, remove the mark and close the row, so M1 closes with gate 3 green.
+(`GATES_BASE=all`) and on any branch touching `Imaging/Codecs/Png/`, which this epic's CS1591 work may. This epic fixes
+the decode (decision 9): a pixel that matches the tRNS key keeps its gray value with alpha 0, as libpng gives it. The
+mark is removed and the row closed, and since `png-decode`'s source paths change, the fix lands before its campaign.
 
 ### 3.4 Fuzz floor
 
@@ -272,9 +284,11 @@ A12. [test, high] `tools/ci-dispatch.sh corpus=true` waits for the run it starte
 A13. [test, neg, high] `tools/ci-dispatch.sh` exits 2 without dispatching on a detached HEAD or when HEAD is not its branch's remote tip.
 A14. [demo, high] A probe build on the dev host with one undocumented public member under `src/Darkraise/IO` and one under `src/Darkraise/Imaging/Formats` reports exactly one CS1591, at the `IO` path.
 A15. [test, high] The header scan passes every current origin header and fails, naming the file, a header with a missing or reordered line or an origin whose project link `THIRD-PARTY-NOTICES.md` lacks or carries only as a prefix of a longer link.
-A16. [test, medium] The `publish.yml` text sets package validation against `2.<n>.0` on the restore of a `v2.<n>.<p>` tag with `p > 0`, prerelease suffix or not, and on no other tag or dispatch. Q: accept that this is proven only by the workflow text until the `v2.0.1` tag runs it?
+A16. [test, confirmed] The `publish.yml` text sets package validation against `2.<n>.0` on the restore of a `v2.<n>.<p>` tag with `p > 0`, prerelease suffix or not, and on no other tag or dispatch.
 A17. [demo, neg, high] On the epic's corpus dispatch, `DstAnimScmlAcceptance.a16` runs its framework-file scan and is skipped, not failed, without the modder source.
 A18. [test, high] `tools/gates/src-projects.txt` lists every `src/*.csproj` tracked at the epic's head, sorted.
+A20. [test, high] PNG's `tbbn0g04` decodes equal to its libpng reference under the PNG tolerance row, and `conformance/png/manifest.json` carries no `pending` mark.
+A21. [test, high] The eight tracked pool flakes of §3.1 carry `Category=Timing`.
 A19. [demo, high] At this epic's head, the four current fuzz targets meet the floor, and running-gates reports gates 1 to 6 green and gates 7 and 8 judged, or skipped with the reason their `Applies` does not hold.
 
 ## Riskiest assumption
@@ -302,8 +316,7 @@ Fable, spec review round 1 (2026-11-29; report `.dforge/spec-review-2026-11-29-g
 - Gate "No new project" compares with a committed `tools/gates/src-projects.txt`.
 - `GATES_BASE` carries a caller-named base; base equal to HEAD checks every format.
 - `conformance_pending.py` exits 2 on a format without a same-named codec folder.
-- Flakes: every tracked pool flake named, rerun procedure, failed log printed (superseded by `Category=Timing` if the
-  owner picks it).
+- Flakes: every tracked pool flake named and the failed log printed; the owner chose `Category=Timing` (decision 11).
 - `ci-dispatch.sh` identifies its run without the local clock, gains `--expect-step`, checks the tip with `ls-remote`.
 - Gate 6 `Applies` widened to every corpus path.
 - Header scan widened to `tests/`, `samples/` and C/C++ headers; link must end at a segment boundary.
@@ -327,14 +340,14 @@ Folded into Fable's round 1: 0 Blocker, 2 High (both fixed), 13 Medium, 8 Nit.
   list).
 - [Medium] A caller-named base cannot reach the scripts — fixed (`GATES_BASE`).
 - [Medium] Format-to-code mapping unenforced — fixed (exit 2; limit stated in `Why`).
-- [Medium] Three flakes named of eight; gate 4's retry reread the same run — fixed (§3.1, §3.5), owner question open.
+- [Medium] Three flakes named of eight; gate 4's retry reread the same run — fixed (§3.1, §3.5; decision 11).
 - [Medium] `ci-dispatch.sh` used the local clock and accepted any dispatch — fixed (§3.5).
 - [Medium] CI gates cannot run on master; nothing ties them to the merged tree — fixed (gate 1, milestone procedure).
 - [Medium] Gate 6 skipped for corpus-only changes — fixed (corpus paths).
 - [Medium] Package validation at pack only, unexercisable before the release — fixed (restore) and recorded (A16).
 - [Medium] Task-verification rule contradicted the owner's 2026-11-29 decision — fixed (decision 8).
-- [Medium] Manifest designed only for programme epics — answered by programme paths, owner question open.
-- [Medium] PNG `tbbn0g04` makes gate 3 red at M1's close — owner question open (§3.3).
+- [Medium] Manifest designed only for programme epics — fixed (programme paths, decision 10).
+- [Medium] PNG `tbbn0g04` makes gate 3 red at M1's close — fixed (§3.3, decision 9).
 - [Nit] "Its own file is among its `SourcePaths`" uncheckable — fixed (A10).
 - [Nit] Header scan narrower than decision 5; substring link match — fixed (§3.6).
 - [Nit] Skipping all of `a16` dropped its framework half — fixed (§3.7).
