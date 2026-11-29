@@ -139,4 +139,31 @@ public class WholeWindowInvalidationTests
         Assert.Equal(new Rectangle(68, 68, 264, 164), window.PendingDirtyForTest);
         Assert.False(window.PendingWholeWindowForTest);
     }
+
+    [Fact]
+    public void A2_a_code_popup_repaints_whole_until_a_paint_has_erased_it()
+    {
+        var window = WindowTreeFixture.Create();
+        var code = new CodeDisplay { Language = Controls.CodeHighlighting.CodeLanguage.CSharp };
+        window.Add(code);
+        (code.X, code.Y, code.Width, code.Height) = (100, 100, 400, 60);
+        code.Code = "class C\n{\n    void M() { }\n    void N() { }\n}";
+        window.RenderRegionForTest(new RecordingDrawingContext(), 800, 600, null);
+        window.TakePendingInvalidation();
+
+        code.ShowGoToSymbol();
+        Assert.True(code.DebugSymbolPickerActive);
+        Assert.True(window.TakePendingInvalidation().WholeWindow);
+        window.RenderRegionForTest(new RecordingDrawingContext(), 800, 600, null);
+
+        code.HandleKey(0x1B, ctrl: false, shift: false);
+        code.TickFrameForTest(1000f);
+        window.TakePendingInvalidation();
+        code.Invalidate();
+        Assert.True(window.TakePendingInvalidation().WholeWindow, "the picker the last paint drew is erased whole");
+
+        window.RenderRegionForTest(new RecordingDrawingContext(), 800, 600, null);
+        code.Invalidate();
+        Assert.False(window.TakePendingInvalidation().WholeWindow);
+    }
 }

@@ -1014,7 +1014,15 @@ public partial class CodeDisplay
     /// all seven visually identical apart from size/radius. The six intelligence popups (not the rename
     /// box, which stays instant) wrap this call in <see cref="ApplyPopupMotion"/> for the §7 Pop fade/scale.
     /// </summary>
-    private static void PaintPopupChrome(IDrawingContext ctx, float x, float y, float w, float h, float radius, Color? border = null)
+    private static void PaintPopupChrome(
+        IDrawingContext ctx,
+        float x,
+        float y,
+        float w,
+        float h,
+        float radius,
+        Color? border = null
+    )
     {
         var shadows = Tokens.Raise2.Span;
         for (int i = shadows.Length - 1; i >= 0; i--)
@@ -1044,8 +1052,20 @@ public partial class CodeDisplay
         ctx.Translate(wx, wy);
     }
 
+    private bool _popupPaintedLastFrame;
+
+    private bool AnyPopupShown() =>
+        _diffPeekMotion.IsVisible
+        || _hoverMotion.IsVisible
+        || _signatureMotion.IsVisible
+        || _completionMotion.IsVisible
+        || _codeActionMotion.IsVisible
+        || _renameActive
+        || _symbolPickerMotion.IsVisible;
+
     protected internal override void OnPaintForeground(IDrawingContext ctx, Rectangle contentArea)
     {
+        _popupPaintedLastFrame = AnyPopupShown();
         if (_showMinimap)
             PaintMinimap(ctx);
         if (_vbar)

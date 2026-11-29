@@ -297,9 +297,11 @@ public partial class CodeDisplay
     internal Rectangle FindBarRestRectForTest => _findBarRestRect;
     internal bool FindBarMotionAnimatingForTest => _findBarMotion.IsAnimating;
 
-    // The sliding bar starts a full bar height above the content box and paints unclipped in the
-    // foreground pass, so the slide reaches past this control's dirty extent.
-    protected override bool InvalidatesWholeWindow => _findBarMotion.IsAnimating;
+    // The sliding bar starts a full bar height above the content box, and the popups size themselves
+    // from their content, not from this control's height; both paint unclipped in the foreground pass,
+    // so they reach past this control's dirty extent. A popup the last paint drew needs one more whole
+    // repaint to be erased once it has gone.
+    protected override bool InvalidatesWholeWindow => _findBarMotion.IsAnimating || AnyPopupShown() || _popupPaintedLastFrame;
 
     /// <summary>Advance the shared popup/find-bar motion clock — mirrors Carousel.TickForTests.</summary>
     internal void TickFrameForTest(float deltaMs) => ((IFrameTickable)this).OnFrameTick(deltaMs);
