@@ -1,6 +1,8 @@
+using System.Reflection;
 using System.Runtime.Intrinsics;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Develop;
+using Darkraise.Imaging.Tests.Architecture;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Develop;
@@ -61,8 +63,23 @@ public sealed class ColorRowsTests
         return output;
     }
 
+    // IEEE 754:2019 maximum and minimum returning one operand's bits unchanged: a NaN wins, x when both are; of
+    // +0 and -0 the maximum is +0 and the minimum -0.
+    private static float Rule(float x, float y, bool max)
+    {
+        if (float.IsNaN(x))
+            return x;
+        if (float.IsNaN(y))
+            return y;
+        if (x == 0f && y == 0f && Bits(x) != Bits(y))
+            return max ? 0f : -0f;
+        if (max)
+            return y > x ? y : x;
+        return y < x ? y : x;
+    }
+
     [Fact]
-    public void MaxAndMin_MirrorMathMaxAndMin()
+    public void MaxAndMin_FollowTheIeeeMaximumAndMinimum()
     {
         var xs = Specials.SelectMany(x => Specials.Select(_ => x)).ToArray();
         var ys = Specials.SelectMany(_ => Specials).ToArray();
@@ -70,16 +87,41 @@ public sealed class ColorRowsTests
         var min = Pairwise(xs, ys, ColorRows.Min);
         for (int i = 0; i < xs.Length; i++)
         {
-            Assert.True(
-                Bits(Math.Max(xs[i], ys[i])) == Bits(max[i]),
-                $"Max(0x{Bits(xs[i]):X8}, 0x{Bits(ys[i]):X8}) gave 0x{Bits(max[i]):X8}"
-            );
-            Assert.True(
-                Bits(Math.Min(xs[i], ys[i])) == Bits(min[i]),
-                $"Min(0x{Bits(xs[i]):X8}, 0x{Bits(ys[i]):X8}) gave 0x{Bits(min[i]):X8}"
-            );
+            string pair = $"(0x{Bits(xs[i]):X8}, 0x{Bits(ys[i]):X8})";
+            int expectedMax = Bits(Rule(xs[i], ys[i], max: true));
+            int expectedMin = Bits(Rule(xs[i], ys[i], max: false));
+            Assert.True(expectedMax == Bits(ColorRows.MaxScalar(xs[i], ys[i])), $"MaxScalar{pair}");
+            Assert.True(expectedMax == Bits(max[i]), $"Max{pair} gave 0x{Bits(max[i]):X8}");
+            Assert.True(expectedMin == Bits(ColorRows.MinScalar(xs[i], ys[i])), $"MinScalar{pair}");
+            Assert.True(expectedMin == Bits(min[i]), $"Min{pair} gave 0x{Bits(min[i]):X8}");
         }
     }
+
+    [Fact]
+    public void The_scalar_stages_use_the_rule()
+    {
+        MethodInfo[] forbidden =
+        [
+            typeof(Math).GetMethod(nameof(Math.Max), [typeof(float), typeof(float)])!,
+            typeof(Math).GetMethod(nameof(Math.Min), [typeof(float), typeof(float)])!,
+            typeof(MathF).GetMethod(nameof(MathF.Max), [typeof(float), typeof(float)])!,
+            typeof(MathF).GetMethod(nameof(MathF.Min), [typeof(float), typeof(float)])!,
+        ];
+        Type[] owners = [typeof(CompiledDevelopPlan), typeof(DehazeOp), typeof(ClarityOp)];
+        List<string> calls = [];
+        foreach (Type owner in owners.SelectMany(WithNested))
+        foreach (MethodBase method in owner.GetMethods(Declared).Cast<MethodBase>().Concat(owner.GetConstructors(Declared)))
+        foreach (MemberInfo member in IlTypeReferences.Members(method))
+            if (member is MethodInfo called && forbidden.Contains(called))
+                calls.Add($"{owner.Name}.{method.Name} calls {called.DeclaringType!.Name}.{called.Name}");
+        Assert.True(calls.Count == 0, string.Join("\n", calls));
+    }
+
+    private const BindingFlags Declared =
+        BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+
+    private static IEnumerable<Type> WithNested(Type type) =>
+        type.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic).SelectMany(WithNested).Prepend(type);
 
     [Fact]
     public void Clamp_MirrorsMathClamp()

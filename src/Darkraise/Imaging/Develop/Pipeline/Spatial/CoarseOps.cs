@@ -26,7 +26,7 @@ internal static class DehazeOp
         float t = Math.Clamp(a * Guide(r, g, b) + b0, 0f, 1f);
         if (positive)
         {
-            float d = 1f / Math.Max(t, MinTransmission);
+            float d = 1f / ColorRows.MaxScalar(t, MinTransmission);
             r = (r - haze.R) * d + haze.R;
             g = (g - haze.G) * d + haze.G;
             b = (b - haze.B) * d + haze.B;
@@ -37,9 +37,9 @@ internal static class DehazeOp
             g = g * t + haze.G * (1f - t);
             b = b * t + haze.B * (1f - t);
         }
-        r = Math.Max(0f, r);
-        g = Math.Max(0f, g);
-        b = Math.Max(0f, b);
+        r = ColorRows.MaxScalar(0f, r);
+        g = ColorRows.MaxScalar(0f, g);
+        b = ColorRows.MaxScalar(0f, b);
     }
 
     /// <summary><see cref="Apply"/> for <paramref name="count"/> pixels from <paramref name="start"/>, with
@@ -107,13 +107,14 @@ internal static class ClarityOp
 {
     private const float LogFloor = 1f / 65536f;
 
-    internal static float Log(float r, float g, float b) => MathF.Log2(Math.Max(0f, WorkingLuma.Of(r, g, b)) + LogFloor);
+    internal static float Log(float r, float g, float b) =>
+        MathF.Log2(ColorRows.MaxScalar(0f, WorkingLuma.Of(r, g, b)) + LogFloor);
 
     internal static float Gain(float clarity) => clarity >= 0f ? 0.6f * clarity / 100f : 0.9f * clarity / 100f;
 
     internal static void Apply(ref float r, ref float g, ref float b, float a, float b0, float gain)
     {
-        float luminance = Math.Max(0f, WorkingLuma.Of(r, g, b));
+        float luminance = ColorRows.MaxScalar(0f, WorkingLuma.Of(r, g, b));
         float l = MathF.Log2(luminance + LogFloor);
         float detail = l - (a * l + b0);
         float e = Math.Clamp(SrgbTransfer.Encode(luminance), 0f, 1f);
