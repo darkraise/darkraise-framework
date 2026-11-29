@@ -50,3 +50,4 @@
 - 2026-11-29 `docs/dforge/plans/2026-11-29-gates-declared.md` — merged into `master` at 7bb38dcf8
 - 2026-11-29 `docs/dforge/plans/2026-11-29-data-aot-test-app.md` — merged into `master` at 3cee9a41c
 - 2026-11-27 `docs/dforge/plans/2026-11-27-many-cards-render-cost.md` — merged into `darkunel/main` at 7ed7cba4, into `master` at d5dcdc09
+- 2026-11-29 `docs/dforge/plans/2026-11-29-data-gates.md` — merged into `master` at 11e9f87ef
