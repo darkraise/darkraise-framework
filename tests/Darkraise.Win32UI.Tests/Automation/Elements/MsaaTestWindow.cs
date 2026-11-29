@@ -106,6 +106,24 @@ internal sealed unsafe class MsaaTestWindow : IDisposable
     /// <summary>The mouse button messages (<c>WM_LBUTTONDOWN</c> to <c>WM_MBUTTONDBLCLK</c>) the window and its child controls have received.</summary>
     public int ButtonMessages => Volatile.Read(ref _buttonMessages);
 
+    readonly ConcurrentQueue<string> _buttonLog = new();
+
+    /// <summary>One line per counted button message: which message, which window, when, and where it came from.</summary>
+    public string ButtonLog => string.Join("; ", _buttonLog);
+
+    // A stray message's origin is the open question: InSendMessageEx tells a cross-thread or cross-process send from a
+    // posted or input-queue message, the extra info carries an injector's tag, and the position is the cursor's.
+    void Record(nint hwnd, uint msg)
+    {
+        Interlocked.Increment(ref _buttonMessages);
+        var position = GetMessagePos();
+        _buttonLog.Enqueue(
+            $"0x{msg:X4} hwnd=0x{hwnd:X} tick={Environment.TickCount64} send=0x{InSendMessageEx(0):X} "
+                + $"extra=0x{GetMessageExtraInfo():X} pos=({(short)(position & 0xFFFF)},{(short)(position >> 16)}) "
+                + $"msgTime={GetMessageTime()}"
+        );
+    }
+
     /// <summary>Whether the button with <paramref name="controlId"/> reports a click within <paramref name="timeout"/>.</summary>
     public bool WaitForClick(int controlId, TimeSpan timeout)
     {
@@ -224,7 +242,7 @@ internal sealed unsafe class MsaaTestWindow : IDisposable
     static nint WindowProc(nint hwnd, uint msg, nint wParam, nint lParam)
     {
         if (msg is >= WM_LBUTTONDOWN and <= WM_MBUTTONDBLCLK && s_windows.TryGetValue(hwnd, out var target))
-            Interlocked.Increment(ref target._buttonMessages);
+            target.Record(hwnd, msg);
         if (msg == WM_COMMAND && (int)((wParam >> 16) & 0xFFFF) == BN_CLICKED && s_windows.TryGetValue(hwnd, out var window))
             window._clicks.AddOrUpdate((int)(wParam & 0xFFFF), 1, (_, count) => count + 1);
         return DefWindowProcW(hwnd, msg, wParam, lParam);
@@ -236,7 +254,7 @@ internal sealed unsafe class MsaaTestWindow : IDisposable
         if (!s_children.TryGetValue(hwnd, out var child))
             return DefWindowProcW(hwnd, msg, wParam, lParam);
         if (msg is >= WM_LBUTTONDOWN and <= WM_MBUTTONDBLCLK)
-            Interlocked.Increment(ref child.Owner._buttonMessages);
+            child.Owner.Record(hwnd, msg);
         return CallWindowProcW(child.Previous, hwnd, msg, wParam, lParam);
     }
 
@@ -326,4 +344,16 @@ internal sealed unsafe class MsaaTestWindow : IDisposable
 
     [DllImport("kernel32.dll")]
     static extern uint GetCurrentThreadId();
+
+    [DllImport("user32.dll")]
+    static extern uint InSendMessageEx(nint reserved);
+
+    [DllImport("user32.dll")]
+    static extern nint GetMessageExtraInfo();
+
+    [DllImport("user32.dll")]
+    static extern uint GetMessagePos();
+
+    [DllImport("user32.dll")]
+    static extern int GetMessageTime();
 }

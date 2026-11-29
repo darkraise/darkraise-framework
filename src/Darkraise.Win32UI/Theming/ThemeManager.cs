@@ -24,7 +24,7 @@ public static class ThemeManager
     public static AccentPreset Accent { get; private set; }
     public static SurfacePalette Surface { get; private set; }
 
-    /// <summary>Active visual preset (currently only Default).</summary>
+    /// <summary>Active visual preset (Default or Flat).</summary>
     public static ThemePreset Preset { get; private set; } = ThemePreset.Default;
 
     /// <summary>Active UI density — scales spacing, control heights, paddings and font sizes.</summary>
@@ -384,7 +384,7 @@ public static class ThemeManager
             Theme == AppTheme.Dark ? new Color(0x3F, 0xB9, 0x50) : new Color(0x15, 0x80, 0x3D)
         );
         var warning = AccentColor.BuildColorSet(
-            Theme == AppTheme.Dark ? new Color(0xF5, 0xA6, 0x23) : new Color(0xB4, 0x53, 0x09)
+            Theme == AppTheme.Dark ? new Color(0xF5, 0xA6, 0x23) : new Color(0xA4, 0x4C, 0x08)
         );
         var info = AccentColor.BuildColorSet(Theme == AppTheme.Dark ? new Color(0x4C, 0x9A, 0xFF) : new Color(0x25, 0x63, 0xEB));
 
@@ -498,6 +498,7 @@ public static class ThemeManager
             ControlHeight = metrics.Cell,
             ControlHeightSm = metrics.CellSm,
             ControlHeightLg = metrics.CellLg,
+            ListRowHeight = 22,
         };
 
         if (def.PostProcess is { } postProcess)

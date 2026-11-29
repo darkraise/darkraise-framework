@@ -8,9 +8,11 @@ using Darkraise.Tests.Git.CrossCheck;
 namespace Darkraise.Tests.Git;
 
 // First-screen latency on one large pack, with and without git's .rev reverse index. Open is the first TryRead of
-// the tip (it reads the pack index); batch is TryReadMany of the first screen's 500 commits. Every pass opens a fresh
-// ObjectDatabase, so no pass reuses another's parsed index or sorted offsets. Wall-clock timings mean nothing under
-// the full suite's parallel load, so this runs only on request, like ManagedGraphBenchmarkTests.
+// the tip (it reads the pack index); batch is TryReadMany of the first screen's 500 commits. The ReverseIndex arm
+// times a second batch, against a delta-base cache the first one warmed, so its batch figures are not comparable with
+// the other arms'. Every pass opens a fresh ObjectDatabase, so no pass reuses another's parsed index or sorted
+// offsets. Wall-clock timings mean nothing under the full suite's parallel load, so this runs only on request, like
+// ManagedGraphBenchmarkTests.
 public sealed class PackReverseIndexBenchmarkTests(ITestOutputHelper output) : IDisposable
 {
     private const int BatchCommits = 1_000_000;
@@ -100,8 +102,15 @@ public sealed class PackReverseIndexBenchmarkTests(ITestOutputHelper output) : I
             session.SortedOffsetsLimit = int.MaxValue;
         Assert.True(session.TryRead(tip, out _));
         var open = stopwatch.Elapsed;
+        var start = open;
+        // A first batch over the sorted offsets limit declines the .rev file, so the timed batch is the second.
+        if (arm == Arm.ReverseIndex)
+        {
+            session.TryReadMany(screen);
+            start = stopwatch.Elapsed;
+        }
         var objects = session.TryReadMany(screen);
-        var batch = stopwatch.Elapsed - open;
+        var batch = stopwatch.Elapsed - start;
 
         Assert.All(objects, read => Assert.NotNull(read));
         var index = Assert.Single(session.Packs).Index;

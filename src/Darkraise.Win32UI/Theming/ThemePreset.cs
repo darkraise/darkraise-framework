@@ -9,4 +9,10 @@ public enum ThemePreset
 {
     /// <summary>Clean, flat surfaces with soft neutral shadows. The baseline look.</summary>
     Default,
+
+    /// <summary>
+    /// Fork-style flat look: no shadows, subtle corners, type two pixels larger at every step, and list rows
+    /// sized from the cell. The Radius axis has no effect under Flat, because its radius override wins.
+    /// </summary>
+    Flat,
 }

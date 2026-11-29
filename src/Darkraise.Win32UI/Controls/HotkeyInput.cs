@@ -49,6 +49,13 @@ public sealed class HotkeyInput : Control, IFrameTickable
     /// </summary>
     public event Action? ValueChanged;
 
+    /// <summary>
+    /// Raised after each recording that committed, with the shortcut it recorded, after <see cref="ValueChanged"/>.
+    /// Unlike <see cref="ValueChanged"/> it is raised when the shortcut equals the previous <see cref="Value"/>, so a
+    /// consumer that collects each pressed shortcut can show the last one and still hear it pressed again.
+    /// </summary>
+    public event Action<KeySequence>? Recorded;
+
     /// <summary>The recorded shortcut, or null when none is set. Setting it checks <see cref="ConflictCheck"/>.</summary>
     public KeySequence? Value
     {
@@ -258,6 +265,8 @@ public sealed class HotkeyInput : Control, IFrameTickable
                 var committed = _recorder.Result;
                 StopTicking();
                 SetValue(committed);
+                if (committed is { } sequence)
+                    Recorded?.Invoke(sequence);
                 break;
             case HotkeyRecordResult.Cancelled:
                 StopTicking();

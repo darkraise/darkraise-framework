@@ -6,7 +6,7 @@ namespace Darkraise.Imaging.Editor.Tests;
 /// <summary>Spec §7.5: CreateView's status line carries the running operation with a 120 px bar.</summary>
 public sealed class OperationProgressStatusLineTests
 {
-    [Fact]
+    [EditorFact]
     public async Task CreateView_PutsTheProgressCellInTheStatusLine()
     {
         await using var h = new EditorTestHost();
@@ -25,7 +25,7 @@ public sealed class OperationProgressStatusLineTests
         Assert.Equal(EditorMetrics.ProgressBarWidth, cell.Bar.Width);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task DisposingTheWorkspace_StopsTheCellFollowingTheSession()
     {
         await using var h = new EditorTestHost();
@@ -38,7 +38,7 @@ public sealed class OperationProgressStatusLineTests
         Assert.False(cell.Visible);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task DisposingAWorkspaceWithoutAView_DoesNotThrow()
     {
         await using var h = new EditorTestHost();
@@ -47,7 +47,7 @@ public sealed class OperationProgressStatusLineTests
         workspace.Dispose();
     }
 
-    [Fact]
+    [EditorFact]
     public async Task DisposingTheWorkspace_StopsTheCellsSourceFollowingTheTracker()
     {
         await using var h = new EditorTestHost();
@@ -61,7 +61,7 @@ public sealed class OperationProgressStatusLineTests
         Assert.Equal(0, OperationProgressWiringTests.TrackerFollowers(h.Session.Operations));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task WhenTheHostDrawsItsOwnProgress_CreateViewAddsNoProgressCell()
     {
         await using var h = new EditorTestHost(drawOperationProgress: false);

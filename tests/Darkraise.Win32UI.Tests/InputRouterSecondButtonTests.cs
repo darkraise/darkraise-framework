@@ -57,12 +57,43 @@ public class InputRouterSecondButtonTests
         router.HandleMouseDown(MouseButton.Right, 10, 10);
         router.HandleMouseUp(MouseButton.Right, 10, 10);
         var pressedAfterRight = probe.IsPressed;
+        var gestureAfterRight = router.GestureInProgress;
         router.HandleMouseUp(MouseButton.Left, 10, 10);
 
         Assert.True(pressedAfterRight);
+        Assert.True(gestureAfterRight);
         Assert.Equal(new[] { "down Left", "down Right", "up Right", "up Left", "click" }, probe.Calls);
         Assert.False(probe.IsPressed);
         Assert.False(router.GestureInProgress);
+    }
+
+    [Fact]
+    public void A_middle_button_during_a_left_press_leaves_the_press_armed()
+    {
+        var (router, probe) = Arrange();
+
+        router.HandleMouseDown(MouseButton.Left, 10, 10);
+        router.HandleMouseDown(MouseButton.Middle, 10, 10);
+        router.HandleMouseUp(MouseButton.Middle, 10, 10);
+
+        Assert.Equal(new[] { "down Left", "down Middle", "up Middle" }, probe.Calls);
+        Assert.True(probe.IsPressed);
+        Assert.True(router.GestureInProgress);
+    }
+
+    [Fact]
+    public void A_second_buttons_release_goes_to_the_capturing_control()
+    {
+        var (router, probe) = Arrange();
+        var other = new Probe();
+
+        router.HandleMouseDown(MouseButton.Left, 10, 10);
+        router.Capture(other);
+        router.HandleMouseUp(MouseButton.Right, 10, 10);
+
+        Assert.Equal(new[] { "down Left" }, probe.Calls);
+        Assert.Equal(new[] { "up Right" }, other.Calls);
+        Assert.True(router.IsCapturedBy(other));
     }
 
     [Fact]

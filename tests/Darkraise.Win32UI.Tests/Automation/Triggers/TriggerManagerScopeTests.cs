@@ -54,6 +54,35 @@ public class TriggerManagerScopeTests
     }
 
     [Fact]
+    public void AForegroundChangeWithNoWinEvent_IsSeenByTheNextWakeOfTheLoop()
+    {
+        var hooks = new FakeHooks();
+        nint foreground = 0;
+        using var manager = new TriggerManager(
+            new TriggerOptions(),
+            new TriggerEnvironment
+            {
+                KeyboardHook = hooks.Keyboard,
+                MouseHook = hooks.Mouse,
+                WinEventHook = hooks.WinEvent,
+                Modifiers = () => ModifierKeys.Ctrl,
+                Foreground = () => Volatile.Read(ref foreground),
+            }
+        );
+        manager.RunAsync();
+        manager.AddHotkey(KeyCode.S, ModifierKeys.Ctrl, () => { }, DesktopScope());
+        Assert.False(manager.OnKeyboardEvent(KeyDown(KeyCode.S)));
+
+        // Windows does not always raise EVENT_SYSTEM_FOREGROUND; the wake a key's own hook message causes stands in here.
+        Volatile.Write(ref foreground, Desktop);
+        var woke = new ManualResetEventSlim();
+        manager.EnqueueForTest(woke.Set);
+        Assert.True(woke.Wait(TimeSpan.FromSeconds(10)));
+
+        Assert.True(manager.OnKeyboardEvent(KeyDown(KeyCode.S)));
+    }
+
+    [Fact]
     public void AHotkey_NeedsExactlyItsModifiers()
     {
         using var manager = NewManager();

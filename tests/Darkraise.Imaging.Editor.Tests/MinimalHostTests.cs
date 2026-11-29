@@ -14,7 +14,7 @@ public sealed class MinimalHostTests
 {
     internal static string Fixture() => Path.Combine(AppContext.BaseDirectory, "fixtures", "source.png");
 
-    [Fact]
+    [EditorFact]
     public async Task AHostOfTestDoublesOpensPaintsUndoesSwitchesAndSaves()
     {
         var ct = TestContext.Current.CancellationToken;

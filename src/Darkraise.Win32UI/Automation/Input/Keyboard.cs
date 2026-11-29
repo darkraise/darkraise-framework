@@ -421,7 +421,7 @@ public static class Keyboard
         if (Enum.TryParse<KeyCode>(name, true, out var parsed))
             return parsed;
 
-        throw new ArgumentException($"Unknown key name: '{name}'");
+        throw new ArgumentException($"Unknown key name: '{name}'") { Data = { ["KeyName"] = name } };
     }
 
     static Dictionary<string, KeyCode> BuildKeyNameMap() =>

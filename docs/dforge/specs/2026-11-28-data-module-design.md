@@ -3,8 +3,9 @@
 **Written 2026-11-28** from a discovery conversation with the owner (questions and answers in §11).
 darkraise-framework at `bdd6206d`. **Approved by the owner 2026-11-29.**
 
-**Execution strategy:** parallel tracks beside the portable media programme — one framework worktree and branch per
-epic, built and tested only on the ghr runner pool through CI (§7). The programme is tracked by its own register
+**Execution strategy:** parallel tracks beside the portable media programme — one branch per epic, all in the one
+framework worktree `../darkraise-framework-ef` (owner rule 2026-11-29, `CLAUDE.md`), built and tested only on the
+ghr runner pool through CI (§7). The programme is tracked by its own register
 (`docs/dforge/registers/2026-11-28-data-programme.md`), not by rows in `docs/dforge/roadmap.md`: that file holds one
 programme whose milestones close strictly in order, so data stages placed after M14 could not close while the media
 milestones are open.
@@ -271,8 +272,9 @@ To be fixed by the architecture epic (R9); the direction known so far:
 - **Verification:** drivers and the ORM are tested against real servers in CI. SQLite's managed engine is checked
   against the reference `sqlite3` tool, which, like the media programme's native references, runs only in CI and
   is never a dependency of any project.
-- **Parallel tracks:** each epic is one worktree `../darkraise-framework-<slug>` on branch `feat/<slug>`, pushed
-  for CI on ghr, merged into `master` in the primary checkout.
+- **Parallel tracks:** each epic is one branch `feat/data-<slug>`, cut in the single data worktree
+  `../darkraise-framework-ef` from a fresh `master` (owner rule 2026-11-29; epics 4, 6, 7 and 8 ran in their own
+  worktrees before it), pushed for CI on ghr, merged into `master` in the primary checkout.
 
 ## 8. Epics
 
@@ -394,6 +396,8 @@ Each run builds the app, publishes it with NativeAOT, and runs both builds.
 **Windows is not verified.** The dispatched `spike-windows` run 46171327543 never started: GitHub refused the hosted
 runner ("recent account payments have failed or your spending limit needs to be increased"). R10's Windows half
 stays open until a hosted Windows job can run.
+
+Note, 2026-11-29 (data AOT test app spec): R10's Windows half closes with a win-x64 run of the data test app at or after epic 11.
 
 ### What holds under NativeAOT (linux-x64)
 

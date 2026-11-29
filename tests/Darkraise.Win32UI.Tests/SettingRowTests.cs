@@ -67,6 +67,28 @@ public class SettingRowTests
     }
 
     [Fact]
+    public void ATitleLongerThanItsRoom_Wraps_InsteadOfBeingCut()
+    {
+        const string text = "Quick-capture hotkey (default Ctrl+Shift+Q) and a few more words";
+        var row = new SettingRow
+        {
+            Title = text,
+            Content = new Button { Text = "A wide button for the row" },
+        };
+        Lay(row, 320);
+
+        var title = LabelWith(row, text);
+        Assert.True(title.Wrap);
+        var oneLine = new Label
+        {
+            Text = text,
+            FontSizeKind = FontSize.Body,
+            FontWeight = 600,
+        }.Measure(new Size(10_000, 1_000));
+        Assert.True(title.Height >= oneLine.Height * 1.5f, $"{title.Height} px against one line's {oneLine.Height} px");
+    }
+
+    [Fact]
     public void Padding_IsSpacingMdTopAndBottom()
     {
         var row = new SettingRow { Title = "T", Description = "D" };

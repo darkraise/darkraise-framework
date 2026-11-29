@@ -24,9 +24,11 @@ public static partial class GitListing
     private const string LocalPrefix = "refs/heads/";
     private const string RemotePrefix = "refs/remotes/";
 
-    // Fields are NUL-separated; ref names cannot contain a newline, so each branch is one line.
+    // Every field ends with NUL: a worktree path may hold a newline, so the records cannot be split on lines.
     private const string BranchFormat =
-        "--format=%(refname)%00%(objectname)%00%(HEAD)%00%(upstream)%00%(upstream:track,nobracket)%00%(worktreepath)%00%(symref)";
+        "--format=%(refname)%00%(objectname)%00%(HEAD)%00%(upstream)%00%(upstream:track,nobracket)%00%(worktreepath)%00%(symref)%00";
+
+    private const int BranchFieldCount = 7;
 
     public static async Task<IReadOnlyList<BranchInfo>> BranchesAsync(
         GitRunner runner,
@@ -63,16 +65,27 @@ public static partial class GitListing
     internal static IReadOnlyList<BranchInfo> ParseBranches(string output)
     {
         var branches = new List<BranchInfo>();
-        foreach (var line in output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        if (output.Length == 0)
+            return branches;
+
+        // The NUL ending the last field is the separator; the newline for-each-ref adds after a record leads the
+        // next record's first field, so the output ends with a group that is only that newline.
+        var parts = output.Split('\0');
+        for (var start = 0; start < parts.Length; start += BranchFieldCount)
         {
-            var fields = line.Split('\0');
-            if (fields.Length < 7)
-                throw new FormatException($"Unexpected for-each-ref line: {line}");
+            var fields = parts.AsSpan(start);
+            if (fields.Length < BranchFieldCount)
+            {
+                if (fields.Length == 1 && fields[0] == "\n")
+                    break;
+                throw new FormatException($"Unexpected for-each-ref output: {string.Join('\0', fields.ToArray())}");
+            }
+
             // A symbolic ref such as refs/remotes/origin/HEAD only points at another branch.
             if (fields[6].Length > 0)
                 continue;
 
-            var fullName = fields[0];
+            var fullName = fields[0].StartsWith('\n') ? fields[0][1..] : fields[0];
             var isRemote = fullName.StartsWith(RemotePrefix, StringComparison.Ordinal);
             var (ahead, behind, gone) = ParseTrack(fields[4]);
             branches.Add(
@@ -102,7 +115,7 @@ public static partial class GitListing
         var behind = 0;
         foreach (var part in track.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            var space = part.IndexOf(' ', StringComparison.Ordinal);
+            var space = part.IndexOf(' ');
             if (
                 space < 0
                 || !int.TryParse(part.AsSpan(space + 1), NumberStyles.None, CultureInfo.InvariantCulture, out var count)
@@ -124,7 +137,7 @@ public static partial class GitListing
         var push = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var line in output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
         {
-            var tab = line.IndexOf('\t', StringComparison.Ordinal);
+            var tab = line.IndexOf('\t');
             var name = tab < 0 ? line : line[..tab];
             if (!names.Contains(name))
                 names.Add(name);

@@ -319,6 +319,31 @@ public class ComboBox : Control, IFrameTickable
         };
     }
 
+    private const float ChevronSize = 16f;
+
+    // The 2 px the text and the chevron each keep from the content box's edge.
+    private const int EdgeInset = 2;
+
+    private const int BorderSides = 2;
+
+    // What the closed box's content area spends on anything but its text: the padding before the text, between the text
+    // and the chevron and after the chevron, the two edge insets and the chevron itself.
+    private static float TextChrome(ThemeTokens tokens) => 3 * tokens.SpacingSm + 2 * EdgeInset + ChevronSize;
+
+    /// <summary>
+    /// The box width at which the closed box paints the widest of <paramref name="items"/> whole, with the current theme's
+    /// tokens. A box sized by its content still measures at most 200 DIPs; this is for a host that sizes the box itself.
+    /// </summary>
+    public static int FitWidth(IEnumerable<string> items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        var tokens = ThemeManager.Current;
+        float widest = 0;
+        foreach (var item in items)
+            widest = MathF.Max(widest, ThemeRenderer.MeasureText(item, tokens.FontSizeMd).Width);
+        return (int)MathF.Ceiling(widest) + (int)MathF.Ceiling(TextChrome(tokens)) + BorderSides;
+    }
+
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
         var w = contentArea.Width;
@@ -327,8 +352,8 @@ public class ComboBox : Control, IFrameTickable
 
         // Dropdown chevron — rotates from down (closed) to up (open); while busy the same slot
         // holds the 16px spinner instead (selection.md Busy row), in the chevron's own muted ink.
-        float iconSize = 16f;
-        float iconX = contentArea.X + w - padding - 2 - iconSize;
+        float iconSize = ChevronSize;
+        float iconX = contentArea.X + w - padding - EdgeInset - iconSize;
         float iconY = contentArea.Y + (h - iconSize) / 2f;
         if (_isBusy)
         {
@@ -349,9 +374,8 @@ public class ComboBox : Control, IFrameTickable
         }
 
         // Text
-        var textRight = iconX - padding;
-        var textX = contentArea.X + padding + 2;
-        var textW = textRight - textX;
+        var textX = contentArea.X + padding + EdgeInset;
+        var textW = w - TextChrome(Tokens);
 
         if (IsFiltering)
         {

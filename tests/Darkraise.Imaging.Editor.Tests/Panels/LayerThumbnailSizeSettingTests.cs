@@ -34,13 +34,13 @@ public sealed class LayerThumbnailSizeSettingTests
         }
     }
 
-    [Fact]
+    [EditorFact]
     public void TheDefaultIsMedium()
     {
         Assert.Equal(LayerThumbnailSize.Medium, new InMemoryEditorSettingsStore().Current.LayerThumbnailSize);
     }
 
-    [Fact]
+    [EditorFact]
     public void ASettingsFileWithoutTheMember_ReadsAsMedium()
     {
         var settings = JsonSerializer.Deserialize<EditorSettings>("{}")!;
@@ -48,7 +48,7 @@ public sealed class LayerThumbnailSizeSettingTests
         Assert.Equal(LayerThumbnailSize.Medium, settings.LayerThumbnailSize);
     }
 
-    [Fact]
+    [EditorFact]
     public void TheSizeIsWrittenAndReadByName()
     {
         var settings = new InMemoryEditorSettingsStore().Current with { LayerThumbnailSize = LayerThumbnailSize.Large };
@@ -62,7 +62,7 @@ public sealed class LayerThumbnailSizeSettingTests
         );
     }
 
-    [Fact]
+    [EditorFact]
     public void AnUnknownName_DoesNotFailTheFile()
     {
         var settings = JsonSerializer.Deserialize<EditorSettings>("""{"LayerThumbnailSize":"Huge"}""")!;
@@ -70,7 +70,7 @@ public sealed class LayerThumbnailSizeSettingTests
         Assert.Equal(LayerThumbnailSize.Small, settings.LayerThumbnailSize);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheOpenDocumentsRows_FollowTheSetting()
     {
         await using var h = new EditorTestHost(settings =>
@@ -87,7 +87,7 @@ public sealed class LayerThumbnailSizeSettingTests
         Assert.Equal(EditorMetrics.ThumbRenderLarge, workspace.LayersModelForTest!.ThumbnailMaxSize);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ADocumentOpenedUnderALargeSetting_StartsAtTheLargeSize()
     {
         await using var h = new EditorTestHost(settings =>
@@ -100,7 +100,7 @@ public sealed class LayerThumbnailSizeSettingTests
         Assert.Equal(EditorMetrics.ThumbRenderLarge, workspace.LayersModelForTest!.ThumbnailMaxSize);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task PickingASizeFromTheLayersMenu_WritesTheSetting()
     {
         await using var h = new EditorTestHost();
@@ -115,7 +115,7 @@ public sealed class LayerThumbnailSizeSettingTests
         Assert.Equal(EditorMetrics.LayerRowSmall, LayersPanelView.NodeHeightForTest(workspace.Panels.LayersHost));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task DisposingTheWorkspace_DetachesTheSettingsSubscriptionAndPostsNothingAfterwards()
     {
         var settings = new CountingSettingsStore();
@@ -137,7 +137,7 @@ public sealed class LayerThumbnailSizeSettingTests
         Assert.Empty(posted);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task OnlyAChangedSize_IsPostedToTheUiThread()
     {
         var settings = new CountingSettingsStore();
@@ -197,7 +197,7 @@ public sealed class LayerThumbnailSizeSettingTests
         return (engine, window, session);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task PostsLandingInEitherOrder_LeaveTheRowsAtTheCurrentSize()
     {
         var settings = new CountingSettingsStore();

@@ -1,3 +1,4 @@
+using Darkraise.Git.Layout;
 using Darkraise.Git.Log;
 using Darkraise.Tests.Git.CrossCheck;
 
@@ -33,6 +34,14 @@ public sealed class GitHistoryEnvironmentTests : IDisposable
         {
             Environment.SetEnvironmentVariable(name, null);
         }
+    }
+
+    private async Task<List<string>> ReadRecordsAsync(RepositoryLayout layout, LogQuery query)
+    {
+        var records = new List<string>();
+        await foreach (var commit in GitHistory.ReadAsync(_environment.Runner, layout, query))
+            records.Add(CrossCheckHarness.FormatRecord(commit));
+        return records;
     }
 
     [Theory]
@@ -76,9 +85,7 @@ public sealed class GitHistoryEnvironmentTests : IDisposable
                 var expected = await CrossCheckHarness.GitRecordsAsync(_environment.Runner, layout, query);
                 Assert.Single(expected);
 
-                var records = new List<string>();
-                await foreach (var commit in GitHistory.ReadAsync(_environment.Runner, layout, query))
-                    records.Add(CrossCheckHarness.FormatRecord(commit));
+                var records = await ReadRecordsAsync(layout, query);
 
                 CrossCheckHarness.AssertSameRecords(expected, records);
             }
@@ -107,9 +114,7 @@ public sealed class GitHistoryEnvironmentTests : IDisposable
                 // git now ignores the replacement, so it reports the original history.
                 Assert.NotEqual(replaced, expected);
 
-                var records = new List<string>();
-                await foreach (var commit in GitHistory.ReadAsync(_environment.Runner, layout, query))
-                    records.Add(CrossCheckHarness.FormatRecord(commit));
+                var records = await ReadRecordsAsync(layout, query);
 
                 CrossCheckHarness.AssertSameRecords(expected, records);
             }

@@ -46,6 +46,8 @@ public class LogView : Control, IScrollable, IFrameTickable
 
     private int _selectedIndex = -1;
     private int _hoveredIndex = -1;
+    private Tooltip? _lineTooltip;
+    private float _textWidth;
     private bool _followTail = true;
     private bool _suppressClick;
     private bool _pendingHoverRefresh;
@@ -65,6 +67,9 @@ public class LogView : Control, IScrollable, IFrameTickable
 
     /// <summary>A line was clicked, or Enter was pressed with a line selected.</summary>
     public event EventHandler<LogViewLineEventArgs>? LineActivated;
+
+    /// <summary>A line was selected, by the keyboard or by a click.</summary>
+    public event EventHandler<LogViewLineEventArgs>? LineSelected;
 
     /// <summary>The number of lines held.</summary>
     public int Count => _count;
@@ -112,6 +117,7 @@ public class LogView : Control, IScrollable, IFrameTickable
         _count = 0;
         _selectedIndex = -1;
         _hoveredIndex = -1;
+        SyncLineTooltip(-1);
         _followTail = true;
         _scroller.SnapTo(0);
         Invalidate();
@@ -237,6 +243,7 @@ public class LogView : Control, IScrollable, IFrameTickable
         var reserve = overflowing ? ScrollbarPainter.StripWidth : 0;
         var rowWidth = Math.Max(0, contentArea.Width - reserve);
         var textWidth = Math.Max(0, rowWidth - padding * 2);
+        _textWidth = textWidth;
 
         var state = ctx.SaveState();
         ctx.SetClip(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height);
@@ -410,6 +417,7 @@ public class LogView : Control, IScrollable, IFrameTickable
             return;
         _selectedIndex = _hoveredIndex;
         Invalidate();
+        RaiseSelected(_selectedIndex);
         Activate(_selectedIndex);
     }
 
@@ -418,8 +426,53 @@ public class LogView : Control, IScrollable, IFrameTickable
         if (index == _hoveredIndex)
             return;
         _hoveredIndex = index;
+        SyncLineTooltip(index);
         Invalidate();
     }
+
+    /// <summary>
+    /// Whether the view, at its current size, draws <paramref name="line"/>'s text cut: the row's text width as paint
+    /// sets it (the scrollbar reserve and row padding taken off), against the line's mono measure. False while the view
+    /// has no width.
+    /// </summary>
+    public bool IsLineTrimmed(LogViewLine line)
+    {
+        int width = Width - Padding.Horizontal;
+        if (width <= 0)
+            return false;
+        int reserve = ContentHeight > Height - Padding.Vertical ? ScrollbarPainter.StripWidth : 0;
+        int textWidth = Math.Max(0, width - reserve - Tokens.SpacingSm * 2);
+        return ThemeRenderer.MeasureText(line.Text, ThemeTokens.FontFamilyMono, Tokens.FontSizeSm).Width > textWidth;
+    }
+
+    /// <summary>
+    /// A line trimmed to the row's width shows its whole text as a tooltip while hovered; one that fits shows none.
+    /// Only the text changes between lines, as DataGrid's cell tooltip does: re-targeting would cancel the dwell.
+    /// </summary>
+    private void SyncLineTooltip(int index)
+    {
+        string? text = index >= 0 && index < _count ? LineAt(index).Text : null;
+        if (
+            text is null
+            || _textWidth <= 0
+            || ThemeRenderer.MeasureText(text, ThemeTokens.FontFamilyMono, Tokens.FontSizeSm).Width <= _textWidth
+        )
+        {
+            if (_lineTooltip is not null)
+                _lineTooltip.Target = null;
+            return;
+        }
+
+        _lineTooltip ??= new Tooltip { MaxWidth = 560 };
+        _lineTooltip.Text = text;
+        if (!ReferenceEquals(_lineTooltip.Target, this))
+        {
+            _lineTooltip.Target = this;
+            _lineTooltip.BeginHover(); // attached under the pointer: its MouseEntered has already passed
+        }
+    }
+
+    internal Tooltip? LineTooltipForTest => _lineTooltip;
 
     // ── Keyboard ──
 
@@ -451,7 +504,10 @@ public class LogView : Control, IScrollable, IFrameTickable
         _selectedIndex = index;
         EnsureVisible(index);
         Invalidate();
+        RaiseSelected(index);
     }
+
+    private void RaiseSelected(int index) => LineSelected?.Invoke(this, new LogViewLineEventArgs(LineAt(index)));
 
     private void EnsureVisible(int index)
     {

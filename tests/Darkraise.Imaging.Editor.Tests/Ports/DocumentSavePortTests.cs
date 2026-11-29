@@ -28,7 +28,7 @@ public sealed class DocumentSavePortTests
     private static DfpSaveOptions Writing(Func<FlattenedImage, CancellationToken, string?> write) =>
         new() { WriteFlattened = write };
 
-    [Fact]
+    [EditorFact]
     public async Task ASaveWithAFlattenedCopy_IsSaved_AndClearsTheDirtyFlag()
     {
         await using var h = new EditorTestHost();
@@ -58,7 +58,7 @@ public sealed class DocumentSavePortTests
         Assert.Equal("fp", (await h.Engine.Documents.OpenDfpAsync(path, ct: Ct)).Document.SourceFingerprint);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ARefusedCallback_MapsToRefused_WithItsReason_AndLeavesTheDocumentDirty()
     {
         await using var h = new EditorTestHost();
@@ -79,7 +79,7 @@ public sealed class DocumentSavePortTests
         Assert.False(File.Exists(path));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AnIOExceptionFromTheCallback_MapsToRefused()
     {
         await using var h = new EditorTestHost();
@@ -98,7 +98,7 @@ public sealed class DocumentSavePortTests
         Assert.False(File.Exists(path));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ACancelledCallback_MapsToCancelled()
     {
         await using var h = new EditorTestHost();
@@ -119,7 +119,7 @@ public sealed class DocumentSavePortTests
         Assert.False(File.Exists(path));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AFailingDfpWrite_AfterTheCallbackSucceeded_MapsToRefused_AndLeavesTheDocumentDirty()
     {
         await using var h = new EditorTestHost();
@@ -155,7 +155,7 @@ public sealed class DocumentSavePortTests
         }
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ThePlainMember_StillWritesNoFingerprint()
     {
         await using var h = new EditorTestHost();
@@ -168,7 +168,7 @@ public sealed class DocumentSavePortTests
         Assert.Null((await h.Engine.Documents.OpenDfpAsync(path, ct: Ct)).Document.SourceFingerprint);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheFakePort_RecordsTheOptionsOfEveryCall()
     {
         var fake = new FakeSavePort();
@@ -184,7 +184,7 @@ public sealed class DocumentSavePortTests
 
     // A host opens a sidecar through the open port and builds its EditorDocument over the game file's
     // path (spec §3.2): the fingerprint reaches it through the surface, and the path is whatever it says.
-    [Fact]
+    [EditorFact]
     public async Task AReopenedSidecar_ExposesItsFingerprint_ThroughTheSurface_WhateverPathTheHostGivesIt()
     {
         await using var h = new EditorTestHost();

@@ -28,6 +28,9 @@ public class ApplicationConfiguration
     /// <summary>Initial UI density axis — scales spacing, control heights, paddings and font sizes.</summary>
     public Density Density { get; set; } = Density.Comfortable;
 
+    /// <summary>Initial visual preset. A saved theme, when <see cref="PersistTheme"/> is on, wins over it.</summary>
+    public ThemePreset Preset { get; set; } = ThemePreset.Default;
+
     /// <summary>When true, the configured theme persists to (and loads from) a settings file across restarts.</summary>
     public bool PersistTheme { get; set; }
 

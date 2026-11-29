@@ -249,4 +249,23 @@ public class WindowClosingTests
         Assert.Equal(0, raised);
         Assert.Equal(baseline, ThemeManager.TokensChangedHandlerCount);
     }
+
+    // ── WM_DESTROY alone: the owner cascade ──
+
+    [Fact]
+    public void WM_DESTROY_WithoutWM_CLOSE_DropsEveryThemeSubscription()
+    {
+        // An owner's destruction destroys its owned windows (a tool window owned by another) with
+        // WM_DESTROY alone, so DestroyHandle — which drops the subscription CreateHandle took — never
+        // runs for them, and the static event would keep the whole owned window graph alive.
+        int baseline = ThemeManager.TokensChangedHandlerCount;
+        var window = new WindowDialog { IsModal = false };
+        window.SubscribeToAmbientChangesForTest();
+        window.SubscribeHandleThemeForTest();
+        Assert.Equal(baseline + 2, ThemeManager.TokensChangedHandlerCount);
+
+        window.HandleMessage(NativeConstants.WM_DESTROY, IntPtr.Zero, IntPtr.Zero);
+
+        Assert.Equal(baseline, ThemeManager.TokensChangedHandlerCount);
+    }
 }

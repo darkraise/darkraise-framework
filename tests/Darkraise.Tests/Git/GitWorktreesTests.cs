@@ -335,5 +335,89 @@ public sealed class GitWorktreesTests : IDisposable
         );
     }
 
+    [Fact]
+    public async Task A_relative_worktree_path_resolves_against_the_command_directory()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "a.txt", "1\n", "first");
+        var layout = await LayoutAsync(repository);
+        const string relative = "../wt rel";
+        var absolute = Path.GetFullPath(relative, layout.CommandDirectory);
+
+        var added = await GitWorktrees.AddAsync(_environment.Runner, layout, relative, null, null, false);
+        Assert.True(added.Success, added.Run.StandardError);
+        await _environment.CommitFileAsync(absolute, "w.txt", "w\n", "detached work");
+
+        Assert.True((await WorktreeAsync(layout, absolute)).IsDetached);
+        Assert.True(await GitWorktrees.HasUnreachableHeadAsync(_environment.Runner, layout, relative));
+    }
+
+    [Fact]
+    public async Task A_detached_worktree_with_an_empty_head_reflog_is_judged_by_its_head_alone()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "a.txt", "1\n", "first");
+        var layout = await LayoutAsync(repository);
+        var work = Sibling(layout, "wt empty log");
+        Assert.True((await GitWorktrees.AddAsync(_environment.Runner, layout, work, null, null, false)).Success);
+        var orphan = await _environment.CommitFileAsync(work, "w.txt", "w\n", "detached work");
+        var reflog = Path.Combine(
+            Assert.Single(Directory.GetDirectories(Path.Combine(layout.CommonDir, "worktrees"))),
+            "logs",
+            "HEAD"
+        );
+        Assert.True(File.Exists(reflog));
+        await File.WriteAllTextAsync(reflog, "");
+
+        var unreachable = await GitWorktrees.HasUnreachableHeadAsync(_environment.Runner, layout, work);
+        await _environment.GitAsync(repository, "branch", "keep", orphan);
+        var reachable = await GitWorktrees.HasUnreachableHeadAsync(_environment.Runner, layout, work);
+
+        Assert.True(unreachable);
+        Assert.False(reachable);
+    }
+
+    [Fact]
+    public async Task Work_that_only_another_worktrees_head_names_is_not_reported()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        var first = await _environment.CommitFileAsync(repository, "a.txt", "1\n", "first");
+        var layout = await LayoutAsync(repository);
+        var moved = Sibling(layout, "wt moved");
+        var holder = Sibling(layout, "wt holder");
+        Assert.True((await GitWorktrees.AddAsync(_environment.Runner, layout, moved, null, null, false)).Success);
+        var orphan = await _environment.CommitFileAsync(moved, "w.txt", "w\n", "detached work");
+        await _environment.GitAsync(moved, "switch", "-q", "--detach", first);
+
+        var namedByReflogOnly = await GitWorktrees.HasUnreachableHeadAsync(_environment.Runner, layout, moved);
+        Assert.True((await GitWorktrees.AddAsync(_environment.Runner, layout, holder, null, orphan, false)).Success);
+        var namedByAnotherHead = await GitWorktrees.HasUnreachableHeadAsync(_environment.Runner, layout, moved);
+        var holderItself = await GitWorktrees.HasUnreachableHeadAsync(_environment.Runner, layout, holder);
+
+        Assert.True(namedByReflogOnly);
+        Assert.False(namedByAnotherHead);
+        Assert.True(holderItself);
+    }
+
+    [Theory]
+    [InlineData("@")]
+    [InlineData("a@{b")]
+    [InlineData("a\u007fb")]
+    public async Task An_administrative_directory_that_cannot_be_a_ref_component_is_not_used_as_a_reflog_name(string name)
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "a.txt", "1\n", "first");
+        var layout = await LayoutAsync(repository);
+        var work = Sibling(layout, "wt odd");
+        Assert.True((await GitWorktrees.AddAsync(_environment.Runner, layout, work, null, null, false)).Success);
+        var administrative = Path.Combine(layout.CommonDir, "worktrees");
+        var directory = Assert.Single(Directory.GetDirectories(administrative));
+        Directory.Move(directory, Path.Combine(administrative, name));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            GitWorktrees.HasUnreachableHeadAsync(_environment.Runner, layout, work)
+        );
+    }
+
     public void Dispose() => _environment.Dispose();
 }

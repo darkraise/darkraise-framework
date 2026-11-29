@@ -9,7 +9,7 @@ namespace Darkraise.Imaging.Editor.Tests;
 /// <summary>Spec §2: what a session with no features has.</summary>
 public sealed class BaselineSessionTests
 {
-    [Fact]
+    [EditorFact]
     public async Task WithNoFeatures_TheRailHasTheFourBaselineTools()
     {
         await using var h = new EditorTestHost(features: EditorFeatures.None);
@@ -29,7 +29,7 @@ public sealed class BaselineSessionTests
     private static void BindTheBrushToCtrlShiftB(IEditorSettingsStore settings) =>
         settings.Update(s => s with { Shortcuts = s.Shortcuts.SetItem(nameof(CommandId.ToolBrush), "Ctrl+Shift+B") });
 
-    [Fact]
+    [EditorFact]
     public async Task WithNoFeatures_TheShortcutMapHoldsOnlyBaselineCommands()
     {
         await using var h = new EditorTestHost(features: EditorFeatures.None);
@@ -53,7 +53,7 @@ public sealed class BaselineSessionTests
         Assert.All(bound, id => Assert.Contains(id, FeatureExpectations.BaselineCommands));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ASavedOverrideForADisabledCommand_StaysInTheSettings_AndItsChordIsNotHandled()
     {
         await using var h = new EditorTestHost(BindTheBrushToCtrlShiftB, EditorFeatures.None);
@@ -67,7 +67,7 @@ public sealed class BaselineSessionTests
         Assert.Equal("Ctrl+Shift+B", h.Settings.Current.Shortcuts[nameof(CommandId.ToolBrush)]);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task WithNoFeatures_ADocumentOpensCropsUndoesPastesAndFlattens()
     {
         var ct = TestContext.Current.CancellationToken;

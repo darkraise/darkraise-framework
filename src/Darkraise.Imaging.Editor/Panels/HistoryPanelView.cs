@@ -179,7 +179,7 @@ public static class HistoryPanelView
         /// <c>ListBox.ItemActivatedForTest</c> seam is unreachable from here. This reaches the same
         /// private handler a real click reaches, from inside <c>Darkfoto.App</c> instead, which does
         /// grant <c>Darkfoto.App.Tests</c> access. Only safe to call for an activation that will not
-        /// warn: <see cref="ThemedDialogs.Confirm"/> is a real, blocking modal with no test seam of its
+        /// warn: <see cref="ThemedDialogs.Confirm(string, string?)"/> is a real, blocking modal with no test seam of its
         /// own, so a caller that drives a warn-worthy activation through here would hang.
         /// </summary>
         internal void ActivateForTest(int index) => OnItemActivated(index);

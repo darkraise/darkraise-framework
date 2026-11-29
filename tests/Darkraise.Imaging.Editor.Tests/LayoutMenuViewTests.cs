@@ -21,7 +21,7 @@ public sealed class LayoutMenuViewTests
         return null;
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheMenuListsTheLayoutsWithTheActiveChecked_ThenItsActions()
     {
         await using var h = new EditorTestHost();
@@ -48,7 +48,7 @@ public sealed class LayoutMenuViewTests
         Assert.False(menu.Items[^1].IsEnabled);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task PickingALayout_PutsItOnScreen()
     {
         await using var h = new EditorTestHost();
@@ -61,7 +61,7 @@ public sealed class LayoutMenuViewTests
         Assert.Same(workspace.Panels.LayersGroup, workspace.Panels.Groups.Children[1]);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AnOwnLayout_FollowsTheBuiltInsWithoutAChord_AndOffersNoReset()
     {
         await using var h = new EditorTestHost();
@@ -78,7 +78,7 @@ public sealed class LayoutMenuViewTests
         Assert.True(menu.Items[^1].IsEnabled);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ResetNamesTheActiveBuiltIn_AndRestoresIt()
     {
         await using var h = new EditorTestHost();
@@ -93,7 +93,7 @@ public sealed class LayoutMenuViewTests
         Assert.False(workspace.Panels.ColorGroup.IsOpen);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AReboundLayoutKey_IsTheOneTheMenuShows()
     {
         await using var h = new EditorTestHost();
@@ -104,7 +104,7 @@ public sealed class LayoutMenuViewTests
         Assert.Equal("Ctrl+Alt+2", LayoutMenuView.BuildMenu(workspace).Items[1].ShortcutText);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheManageList_DeletesAnOwnLayout_AndSaysWhenNoneAreLeft()
     {
         await using var h = new EditorTestHost();
@@ -121,7 +121,7 @@ public sealed class LayoutMenuViewTests
         Assert.Equal(LayoutMenuView.NoLayoutsText, empty.Text);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheManageList_RenamesAnOwnLayout_ThroughThePrompt()
     {
         await using var h = new EditorTestHost();
@@ -150,7 +150,7 @@ public sealed class LayoutMenuViewTests
         Assert.Null(Find<Button>(list, LayoutMenuView.RenameButtonName("Mine")));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ACancelledRenamePrompt_LeavesTheLayoutAsItWas()
     {
         await using var h = new EditorTestHost();
@@ -172,7 +172,7 @@ public sealed class LayoutMenuViewTests
         Assert.NotNull(Find<Button>(list, LayoutMenuView.RenameButtonName("Mine")));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task TheOptionsStripCarriesASquareLayoutButton_ThroughEveryRebuild()
     {
         await using var h = new EditorTestHost();

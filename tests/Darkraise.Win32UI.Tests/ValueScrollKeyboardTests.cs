@@ -444,6 +444,19 @@ public class ValueScrollKeyboardTests
     public void ScrollViewer_OverflowingContent_IsFocusable() => Assert.True(CreateVerticalOverflowViewer(out _).Focusable);
 
     [Fact]
+    public void ScrollViewer_OverflowingContent_WithoutAScrollTabStop_IsNotFocusable()
+    {
+        var viewer = new ScrollViewer { TabStopWhenScrollable = false };
+        viewer.Add(new Panel { Height = 600 });
+        viewer.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(viewer);
+
+        viewer.ArrangeOverride(new Rectangle(0, 0, 200, 150));
+
+        Assert.False(viewer.Focusable);
+    }
+
+    [Fact]
     public void ScrollViewer_ContentShorterThanViewport_IsNotFocusable() =>
         Assert.False(CreateNonOverflowingViewer(out _).Focusable);
 

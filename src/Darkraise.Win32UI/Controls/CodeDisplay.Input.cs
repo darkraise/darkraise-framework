@@ -2,6 +2,7 @@
 
 using System.Text;
 using System.Text.RegularExpressions;
+using Darkraise.Win32UI.Automation.Triggers;
 using Darkraise.Win32UI.Controls.CodeActions;
 using Darkraise.Win32UI.Controls.CodeHighlighting;
 using Darkraise.Win32UI.Controls.CodeLenses;
@@ -22,6 +23,9 @@ using Darkraise.Win32UI.Theming;
 public partial class CodeDisplay
 {
     // ── Input ──
+
+    /// <summary>Raised with the line when a <see cref="GutterMarkers"/> marker is clicked.</summary>
+    public event Action<int>? GutterMarkerClicked;
 
     private void EnsureInputLayout()
     {
@@ -110,7 +114,7 @@ public partial class CodeDisplay
 
         // Hover tooltips: arm a dwell timer over the word under the pointer (only in the text area).
         if (
-            (_hoverProviders.Count > 0 || _diagnostics.Count > 0 || _inlayProviders.Count > 0)
+            (HasHoverSources || _inlayProviders.Count > 0)
             && !_completionActive
             && x >= _textX
             && x < _textX + _viewTextW
@@ -241,6 +245,12 @@ public partial class CodeDisplay
                 Math.Max(0, VisibleRowCount() - 1)
             );
             int gutterLine = RowToLine(gutterRow);
+            // A tick marker takes the press before the peek and fold checks: it neither folds nor moves the caret.
+            if (button == MouseButton.Left && GutterMarkerRect(gutterLine) is { } marker && Contains(marker, x, y))
+            {
+                GutterMarkerClicked?.Invoke(gutterLine);
+                return;
+            }
             // Click the change bar (left edge) to peek the original text of that change.
             if (
                 _baseline is not null
@@ -734,7 +744,7 @@ public partial class CodeDisplay
             RenameTypeChar(c); // type into the rename box, not the document
             return;
         }
-        if (ReadOnly)
+        if (RefuseEdit())
             return;
         // Typing at an active snippet stop is mirrored across its linked placeholders; if the caret has left
         // the stop, end the session and type normally.
@@ -781,7 +791,7 @@ public partial class CodeDisplay
                 RenameTypeChar(unit);
             return;
         }
-        if (ReadOnly)
+        if (RefuseEdit())
             return;
         if (_snippetActive && !HasMultipleCarets)
             EndSnippetSession();
@@ -804,6 +814,37 @@ public partial class CodeDisplay
         bool shift = InputState.IsKeyDown(0x10);
         bool alt = InputState.IsKeyDown(0x12);
         return HandleKey(keyCode, ctrl, shift, alt);
+    }
+
+    /// <summary>Whether <paramref name="chord"/> would run Paste or Cut were the editor editable: the installed
+    /// keymap's binding for it, or under the Current preset the first shipped row it matches.</summary>
+    private bool WouldPasteOrCut(KeyChord chord)
+    {
+        if (_singleStrokes.TryGetValue(chord, out var bound))
+            return bound is CodeEditorCommand.Paste or CodeEditorCommand.Cut;
+        if (Preset != CodeEditorPreset.Current)
+            return false;
+        if (chord.Ctrl && chord.Alt && TypedCharResolver.AltGrTypes(chord.KeyCode, chord.Shift, KeyboardLayout()))
+            return false;
+        // The shipped rows carry their ReadOnly guard inside the match, so they are asked with the guard lifted;
+        // ReadOnly is a plain flag and nothing observes it while the predicates run.
+        var readOnly = ReadOnly;
+        ReadOnly = false;
+        try
+        {
+            foreach (var binding in LegacyBindings)
+            {
+                if (_overriddenCommands.Contains(binding.Command))
+                    continue;
+                if (binding.Matches(this, chord.KeyCode, chord.Ctrl, chord.Shift, chord.Alt))
+                    return binding.Command is CodeEditorCommand.Paste or CodeEditorCommand.Cut;
+            }
+            return false;
+        }
+        finally
+        {
+            ReadOnly = readOnly;
+        }
     }
 
     /// <summary>Key handling split from the Win32 modifier read so navigation and editing are unit-testable.
@@ -947,6 +988,9 @@ public partial class CodeDisplay
         // and selection, which are the editor's behaviour rather than its commands.
         if (TryHandleKeymap(new KeyChord(keyCode, ctrl, shift, alt)))
             return true;
+
+        if (keyCode is 0x08 or 0x2E or 0x0D || (ReadOnly && WouldPasteOrCut(new KeyChord(keyCode, ctrl, shift, alt))))
+            RefuseEdit();
 
         switch (keyCode)
         {
@@ -1276,6 +1320,9 @@ public partial class CodeDisplay
         // Skip until a real layout exists; the first paint computes the viewport and re-checks.
         if (_lineHeight <= 0 || _charWidth <= 0 || _viewTextW <= 0 || _viewTextH <= 0)
             return;
+        // Layout runs on paint, so a resize since the last one leaves the view size stale until the next paint.
+        if (_layoutSize != (Width, Height))
+            UpdateLayout(LocalContentBox());
 
         int top = LineColToRow(_caretLine, _caretCol) * _lineHeight;
         if (top < _scrollY)

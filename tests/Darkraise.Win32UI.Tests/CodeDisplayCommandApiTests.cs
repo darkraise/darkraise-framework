@@ -91,6 +91,15 @@ public class CodeDisplayCommandApiTests
         Assert.Equal("    x", cd.Code); // one indent unit removed
     }
 
+    [Fact]
+    public void Outdent_OfAnUnindentedLine_RecordsNoEdit()
+    {
+        var cd = Editor("x");
+        var version = cd.DocumentVersion;
+        cd.Outdent();
+        Assert.Equal(("x", version, false), (cd.Code, cd.DocumentVersion, cd.CanUndo));
+    }
+
     // ── Line operations ──
 
     [Fact]

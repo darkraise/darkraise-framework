@@ -23,9 +23,9 @@ internal sealed class ElementLookup : IDisposable
     readonly TimeSpan _budget;
     readonly TimeSpan _pickTimeout;
 
-    // Qualified: the enclosing namespace Darkraise.Win32UI.Automation has a Timer of its own.
-    readonly System.Threading.Timer _budgetTimer;
-    System.Threading.Timer? _pickTimer;
+    readonly TimeProvider _time;
+    readonly ITimer _budgetTimer;
+    ITimer? _pickTimer;
 
     // Cleared on Dispose: an abandoned worker still blocked in a lookup keeps this object alive, and these delegates
     // and the Found and NotResponding subscribers reach the overlay and its snapshot of the whole screen.
@@ -45,9 +45,11 @@ internal sealed class ElementLookup : IDisposable
         Action<Action> post,
         Func<nint, string> describe,
         TimeSpan? budget = null,
-        TimeSpan? pickTimeout = null
+        TimeSpan? pickTimeout = null,
+        TimeProvider? time = null
     )
     {
+        _time = time ?? TimeProvider.System;
         _lookup = lookup;
         _post = post;
         _describe = describe;
@@ -55,7 +57,7 @@ internal sealed class ElementLookup : IDisposable
         _pickTimeout = pickTimeout ?? PickTimeout;
         _worker = new Worker(this);
         var tick = TimeSpan.FromMilliseconds(Math.Max(10, _budget.TotalMilliseconds / 5));
-        _budgetTimer = new System.Threading.Timer(_ => PostBudgetCheck(), null, tick, tick);
+        _budgetTimer = _time.CreateTimer(_ => PostBudgetCheck(), null, tick, tick);
     }
 
     /// <summary>The element the newest hover found; null when there is none at that point or its lookup failed.</summary>
@@ -88,7 +90,7 @@ internal sealed class ElementLookup : IDisposable
         _pickRequestId = id;
         _pick = new PendingPick(id, window, point, picked, failed);
         _pickTimer?.Dispose();
-        _pickTimer = new System.Threading.Timer(_ => _post(() => TimedOut(id)), null, _pickTimeout, Timeout.InfiniteTimeSpan);
+        _pickTimer = _time.CreateTimer(_ => _post(() => TimedOut(id)), null, _pickTimeout, Timeout.InfiniteTimeSpan);
     }
 
     public void Dispose()
@@ -128,7 +130,7 @@ internal sealed class ElementLookup : IDisposable
         // so there is nothing left to free its worker for.
         if (running.Id == _pickRequestId)
             return;
-        if (Environment.TickCount64 - since < (long)_budget.TotalMilliseconds)
+        if (_time.GetElapsedTime(since) < _budget)
             return;
         NotResponding?.Invoke();
         if (AbandonedWorkers >= MaxAbandonedWorkers)
@@ -304,7 +306,7 @@ internal sealed class ElementLookup : IDisposable
                     request = _pending!;
                     _pending = null;
                     _running = request;
-                    _runningSince = Environment.TickCount64;
+                    _runningSince = _owner._time.GetTimestamp();
                 }
                 PickedElement? element = null;
                 Exception? error = null;

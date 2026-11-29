@@ -5,9 +5,9 @@ using Xunit;
 namespace Darkraise.Imaging.Editor.Tests.Input;
 
 /// <summary>
-/// The trap FR-UI-11's rebinding walks straight into. <see cref="ShortcutManager.Process"/> has no modal
-/// guard, so a chord pressed while the Preferences dialog is open still reaches the dispatcher — which
-/// means a "press the new chord" capture field would RUN the chord it is trying to record.
+/// The trap FR-UI-11's rebinding walks straight into. On a manager with no modal query,
+/// <see cref="ShortcutManager.Process"/> lets a Global chord through to the dispatcher — which means a
+/// "press the new chord" capture field would RUN the chord it is trying to record.
 ///
 /// <para>
 /// <b>Every test here uses Ctrl+Z, and that is not incidental.</b> Only bindings carrying

@@ -55,6 +55,7 @@ public static partial class CanvasSizeDialog
         {
             Title = "Canvas Size",
             Dismissible = true,
+            ScrimCloses = () => false,
             ShowCloseButton = true,
             CardWidth = 480,
         };

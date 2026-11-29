@@ -265,4 +265,17 @@ public sealed class PartialPatchBuilderTests
             patch
         );
     }
+
+    [Fact]
+    public void The_no_newline_marker_does_not_count_toward_the_line_limit()
+    {
+        var added = string.Concat(Enumerable.Range(1, 10).Select(i => $"+line {i}\n"));
+        var patch =
+            $"diff --git a/f b/f\nnew file mode 100644\n--- /dev/null\n+++ b/f\n@@ -0,0 +1,10 @@\n{added}\\ No newline at end of file\n";
+
+        var file = Assert.Single(UnifiedDiffParser.Parse(Encoding.UTF8.GetBytes(patch), new DiffOptions { MaxLines = 10 }, 1252));
+
+        Assert.False(file.IsTruncated);
+        Assert.Equal(10, file.Hunks.Single().Lines.Count(line => line.Kind == DiffLineKind.Added));
+    }
 }

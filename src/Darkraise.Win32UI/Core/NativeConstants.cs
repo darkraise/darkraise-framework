@@ -353,6 +353,7 @@ internal static class NativeConstants
     internal const int DashCapRound = 2;
 
     // DWM window attributes
+    internal const int DWMWA_TRANSITIONS_FORCEDISABLED = 3;
     internal const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
     internal const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
     internal const int DWMWA_BORDER_COLOR = 34;
@@ -388,6 +389,8 @@ internal static class NativeConstants
     // SystemParametersInfo actions (reduced motion, M-27)
     internal const uint SPI_GETCLIENTAREAANIMATION = 0x1042;
     internal const uint SPI_GETICONTITLELOGFONT = 0x001F;
+    internal const uint SPI_GETWHEELSCROLLLINES = 0x0068;
+    internal const int WHEEL_PAGESCROLL = -1; // UINT_MAX read as int: one screen per notch
 
     // Window Messages
     internal const int WM_NULL = 0x0000;

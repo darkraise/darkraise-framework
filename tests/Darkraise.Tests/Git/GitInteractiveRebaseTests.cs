@@ -326,6 +326,14 @@ public sealed class GitInteractiveRebaseTests : IDisposable
         Assert.Contains(new RebaseTodoItem(RebaseAction.UpdateRef, null, null, "refs/heads/stack"), items);
     }
 
+    [Theory]
+    [InlineData("ab cd")]
+    [InlineData("ab\tcd")]
+    public void A_commit_operand_holding_whitespace_is_refused(string sha)
+    {
+        Assert.Throws<ArgumentException>(() => RebaseTodo.Format([new RebaseTodoItem(RebaseAction.Pick, sha, "subject", null)]));
+    }
+
     // git's command lines in the form Format writes. git 2.47 writes "pick <sha> <subject>" and git 2.53
     // "pick <sha> # <subject>"; Format always writes the second, which every git reads.
     private const string BareSubject = @"^((?:pick|reword|edit|squash|drop|fixup(?: -[Cc])?) [0-9a-f]+ )(?!#)";

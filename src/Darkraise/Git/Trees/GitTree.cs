@@ -42,7 +42,7 @@ public static class GitTree
         if (!string.IsNullOrEmpty(directory))
         {
             arguments.Add("--");
-            arguments.Add(directory + "/");
+            arguments.Add(":(literal)" + directory + "/");
         }
 
         var result = await runner

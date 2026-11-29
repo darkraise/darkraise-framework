@@ -87,21 +87,48 @@ public sealed partial class CrawlClientTests
     [Fact]
     public async Task FetchAsync_UsesTheLargerRobotsDelayForSameHostRequests()
     {
-        var transport = new RecordingTransport()
-            .Add("https://isach.info/robots.txt", 200, "text/plain", "User-agent: *\nAllow: /\nCrawl-delay: 0.1")
-            .Add("https://isach.info/search/story_result.php?search=first", 200, "text/html", "<html>first</html>")
-            .Add("https://isach.info/search/story_result.php?search=second", 200, "text/html", "<html>second</html>");
-        var client = new CrawlClient(transport, TimeProvider.System);
-        var policy = Policy();
-
-        await client.FetchAsync(SearchRequest("first"), policy);
-        var elapsed = Stopwatch.StartNew();
-        await client.FetchAsync(SearchRequest("second"), policy);
-
-        Assert.True(
-            elapsed.Elapsed >= TimeSpan.FromMilliseconds(85),
-            $"The second request was delayed only {elapsed.Elapsed.TotalMilliseconds:N0} ms."
+        var clock = new ManualClock();
+        var opened = new Dictionary<string, DateTimeOffset>();
+        var transport = new DelegateTransport(
+            (uri, _) =>
+            {
+                opened[uri.AbsolutePath] = clock.GetUtcNow();
+                return Task.FromResult(
+                    uri.AbsolutePath == "/robots.txt"
+                        ? Response(uri, new MemoryStream("User-agent: *\nAllow: /\nCrawl-delay: 0.1"u8.ToArray()))
+                        : Response(uri)
+                );
+            }
         );
+        var client = new CrawlClient(transport, clock);
+        using var safety = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+
+        // The delay counts from the previous request's start, so a stopwatch started after the first fetch returned
+        // came up short whenever that fetch was slow; both starts are read off the injected clock instead.
+        Assert.Equal(
+            "healthy",
+            (await AdvanceUntilDoneAsync(clock, client.FetchAsync(RobotsRequest("first"), RobotsPolicy(), safety.Token))).Body
+        );
+        Assert.Equal(
+            "healthy",
+            (await AdvanceUntilDoneAsync(clock, client.FetchAsync(RobotsRequest("second"), RobotsPolicy(), safety.Token))).Body
+        );
+
+        var gap = opened["/second"] - opened["/first"];
+        Assert.True(
+            gap >= TimeSpan.FromMilliseconds(100),
+            $"The second request started {gap.TotalMilliseconds:N0} ms after the first."
+        );
+    }
+
+    private static async Task<CrawlFetchResult> AdvanceUntilDoneAsync(ManualClock clock, Task<CrawlFetchResult> fetch)
+    {
+        while (!fetch.IsCompleted)
+        {
+            clock.Advance(TimeSpan.FromMilliseconds(5));
+            await Task.Delay(1);
+        }
+        return await fetch;
     }
 
     [Fact]

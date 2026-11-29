@@ -23,7 +23,8 @@ public sealed record CommitGraphRow(
     DateTimeOffset When,
     GraphRow Graph,
     IReadOnlyList<RefBadge> Refs,
-    bool IsHead
+    bool IsHead,
+    bool HasBody = false
 );
 
 public sealed class CommitGraphRowEventArgs(int index) : EventArgs

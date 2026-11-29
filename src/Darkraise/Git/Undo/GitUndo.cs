@@ -138,9 +138,9 @@ public static partial class GitUndo
     // Moves entry.Reference back to entry.RestoreTarget with the command Arguments picks. reset --keep and switch
     // change nothing when a local change (staged, unstaged, or an untracked file in the way) would be overwritten,
     // and git's refusal comes back as the failed result; branch --force leaves the work tree alone. Refused without
-    // running git, as a failed result with empty arguments: an operation in progress, a detached-HEAD entry once HEAD
-    // is on a branch again, and a Reference that no longer exists or no longer points at ResultSha (undoing it would
-    // discard later work).
+    // running git, as a failed result with empty arguments: an operation in progress, an unborn HEAD, a detached-HEAD
+    // entry once HEAD is on a branch again, and a Reference that no longer exists or no longer points at ResultSha
+    // (undoing it would discard later work).
     public static async Task<GitOperationResult> UndoAsync(
         GitRunner runner,
         RepositoryLayout layout,
@@ -159,6 +159,8 @@ public static partial class GitUndo
 
         var refs = await RefStore.ReadAsync(runner, layout, cancellationToken).ConfigureAwait(false);
         var head = refs.Head;
+        if (head.IsUnborn)
+            return Refused("HEAD is unborn; there is nothing to undo.");
         if (entry.Kind != UndoKind.Checkout && entry.Reference == "HEAD" && !head.IsDetached)
             return Refused($"HEAD is on branch '{head.Branch}' now; this entry undoes a change made on a detached HEAD.");
         var arguments = Arguments(entry, head);
@@ -195,7 +197,7 @@ public static partial class GitUndo
         }
         if (entry.Reference == "HEAD")
             return ["reset", "--keep", "--end-of-options", target];
-        if (!entry.Reference.StartsWith(HeadsPrefix, StringComparison.Ordinal))
+        if (!entry.Reference.StartsWith(HeadsPrefix, StringComparison.Ordinal) || entry.Reference.Length == HeadsPrefix.Length)
             throw new ArgumentException($"'{entry.Reference}' is neither HEAD nor a local branch.", nameof(entry));
 
         var name = entry.Reference[HeadsPrefix.Length..];

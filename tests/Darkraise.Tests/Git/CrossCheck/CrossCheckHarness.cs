@@ -11,7 +11,7 @@ namespace Darkraise.Tests.Git.CrossCheck;
 // set, parents, author and committer identity after mailmap, timestamps and subjects.
 internal static class CrossCheckHarness
 {
-    internal const string Format = "%H%n%P%n%aN%n%aE%n%aI%n%cN%n%cE%n%cI%n%s";
+    internal const string Format = "%H%n%P%n%aN%n%aE%n%aI%n%cN%n%cE%n%cI%n%s%n%b";
 
     public static async Task<RepositoryLayout> LayoutAsync(GitTestEnvironment environment, string path)
     {
@@ -46,7 +46,20 @@ internal static class CrossCheckHarness
 
         var result = await runner.RunAsync(new GitInvocation(layout.CommandDirectory, arguments));
         Assert.True(result.Success, result.StandardError);
-        return Encoding.UTF8.GetString(result.StandardOutput).Split('\0', StringSplitOptions.RemoveEmptyEntries).ToList();
+        return Encoding
+            .UTF8.GetString(result.StandardOutput)
+            .Split('\0', StringSplitOptions.RemoveEmptyEntries)
+            .Select(BodyAsFlag)
+            .ToList();
+    }
+
+    // The managed readers report only whether git's %b is non-blank, so git's tenth field is reduced to that.
+    private static string BodyAsFlag(string record)
+    {
+        var fields = record.Split('\n', 10);
+        Assert.Equal(10, fields.Length);
+        fields[9] = BodyFlag(!string.IsNullOrWhiteSpace(fields[9]));
+        return string.Join('\n', fields);
     }
 
     public static async Task<List<string>> ManagedRecordsAsync(GitRunner runner, RepositoryLayout layout, LogQuery query)
@@ -68,8 +81,11 @@ internal static class CrossCheckHarness
             commit.Committer.Name,
             commit.Committer.Email,
             Iso(commit.Committer.When),
-            commit.Subject
+            commit.Subject,
+            BodyFlag(commit.HasBody)
         );
+
+    private static string BodyFlag(bool hasBody) => hasBody ? "body" : "no body";
 
     // git's %aI: strict ISO 8601, with Z for a zero offset.
     public static string Iso(DateTimeOffset when) =>

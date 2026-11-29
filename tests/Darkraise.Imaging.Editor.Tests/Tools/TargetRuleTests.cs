@@ -31,7 +31,7 @@ public sealed class TargetRuleTests
         return (workspace, surface);
     }
 
-    [Fact]
+    [EditorFact]
     public void TheGradient_DrawsOnTheTargetTheContextNames()
     {
         var port = new FakeGradientPort();
@@ -53,7 +53,7 @@ public sealed class TargetRuleTests
         Assert.Contains("target:LayerMask", port.Log);
     }
 
-    [Theory]
+    [EditorTheory]
     [InlineData(ToolId.Brush)]
     [InlineData(ToolId.Eraser)]
     [InlineData(ToolId.PaintBucket)]
@@ -70,7 +70,7 @@ public sealed class TargetRuleTests
         Assert.Contains("is hidden", workspace.Status.Message);
     }
 
-    [Theory]
+    [EditorTheory]
     [InlineData(ToolId.Clone)]
     [InlineData(ToolId.HealingBrush)]
     [InlineData(ToolId.SpotHeal)]
@@ -85,7 +85,7 @@ public sealed class TargetRuleTests
         Assert.Contains("mask", workspace.Status.Message);
     }
 
-    [Theory]
+    [EditorTheory]
     [InlineData(ToolId.Gradient)]
     [InlineData(ToolId.PaintBucket)]
     [InlineData(ToolId.Brush)]
@@ -98,7 +98,7 @@ public sealed class TargetRuleTests
         Assert.False(workspace.Canvas.RefusePointerDown!(tool));
     }
 
-    [Fact]
+    [EditorFact]
     public void TheBucket_FillsTheTargetTheContextNames()
     {
         var edit = new FakeLayerEditPort();
@@ -124,7 +124,7 @@ public sealed class TargetRuleTests
         Assert.Equal(PaintTargetKind.LayerMask, target.GetValue(command));
     }
 
-    [Fact]
+    [EditorFact]
     public async Task CutWithNothingSelected_IsGreyed_AndSaysWhy()
     {
         await using var h = new EditorTestHost();

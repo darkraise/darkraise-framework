@@ -95,6 +95,13 @@ internal sealed class FileBrowserView : ContainerControl
     // Left nav shortcuts (Quick access + drives), tracked so Refresh can mark the active one.
     private readonly List<NavItem> _navItems = [];
     private readonly List<string> _navPaths = [];
+    private readonly IDriveProbe _driveProbe;
+    private readonly Action<Action> _postToUi;
+
+    // Drive probes in flight, by drive name, with every result handler waiting on each; touched only on the UI thread.
+    private readonly Dictionary<string, List<Action<DriveFacts?>>> _probes = [];
+    private readonly Func<IReadOnlyList<(string Label, string Path)>> _quickAccess;
+    private Panel _navPane = null!;
 
     public string? Result { get; private set; }
     public event Action<string>? Confirmed;
@@ -116,17 +123,31 @@ internal sealed class FileBrowserView : ContainerControl
         string? defaultName,
         bool multiSelect = false
     )
+        : this(mode, filter, initialDir, defaultName, multiSelect, SystemDriveProbe.Instance, MessageLoop.BeginInvoke) { }
+
+    internal FileBrowserView(
+        FileBrowserMode mode,
+        string? filter,
+        string? initialDir,
+        string? defaultName,
+        bool multiSelect,
+        IDriveProbe driveProbe,
+        Action<Action> postToUi,
+        Func<IReadOnlyList<(string Label, string Path)>>? quickAccess = null
+    )
     {
+        _driveProbe = driveProbe;
+        _postToUi = postToUi;
+        _quickAccess = quickAccess ?? FileBrowserLogic.BuildQuickAccess;
         _mode = mode;
         _multiSelect = multiSelect && mode == FileBrowserMode.Open;
         _filters = FileBrowserLogic.ParseFilter(filter);
         _currentDir =
             initialDir is not null && Directory.Exists(initialDir) ? initialDir
             // Folder mode only: default to a nav shortcut (not the CWD) so the left-nav highlight
-            // matches what's actually listed — see FileBrowserLogic.DefaultFolderModeDirectory.
-            : mode == FileBrowserMode.Folder
-                ? FileBrowserLogic.DefaultFolderModeDirectory(FileBrowserLogic.BuildQuickAccess(), FileBrowserLogic.BuildDrives)
-                    ?? Directory.GetCurrentDirectory()
+            // matches what's actually listed — see FileBrowserLogic.DefaultFolderModeDirectory. With no
+            // shortcut it opens on This PC (null), which lists the drives without probing them on this thread.
+            : mode == FileBrowserMode.Folder ? FileBrowserLogic.DefaultFolderModeDirectory(_quickAccess())
             : Directory.GetCurrentDirectory();
         Build(defaultName);
         Refresh();
@@ -888,27 +909,83 @@ internal sealed class FileBrowserView : ContainerControl
         }
 
         Section("Quick access");
-        foreach (var (label, path) in FileBrowserLogic.BuildQuickAccess())
+        foreach (var (label, path) in _quickAccess())
             Shortcut(IconKind.Folder, label, path);
 
         Section("This PC");
-        foreach (var d in DriveInfo.GetDrives())
+        foreach (var name in _driveProbe.Names())
         {
-            if (!d.IsReady)
-                continue;
-            try
-            {
-                string label = string.IsNullOrWhiteSpace(d.VolumeLabel) ? d.Name : $"{d.Name.TrimEnd('\\')} ({d.VolumeLabel})";
-                double used = FileBrowserLogic.UsedFraction(d.TotalSize, d.AvailableFreeSpace);
-                Shortcut(IconKind.HardDrive, label, d.Name, used);
-            }
-            catch
-            {
-                // Drive capacity unavailable (e.g. transient I/O) — skip the bar for this drive.
-            }
+            Shortcut(IconKind.HardDrive, FileBrowserLogic.CheckingDriveLabel(name), name);
+            var item = _navItems[^1];
+            ProbeDrive(name, facts => ApplyDrive(item, name, facts));
         }
 
+        _navPane = pane;
         return pane;
+    }
+
+    // A dead network share or an empty optical drive can hold a probe for many seconds, so each drive gets its own
+    // thread rather than a pool thread, and the dialog opens with every drive listed as checking. A refresh while a
+    // drive's probe is still in flight joins it instead of starting another thread that would hang the same way.
+    private void ProbeDrive(string name, Action<DriveFacts?> apply)
+    {
+        if (_probes.TryGetValue(name, out var waiting))
+        {
+            waiting.Add(apply);
+            return;
+        }
+        List<Action<DriveFacts?>> applies = [apply];
+        _probes[name] = applies;
+        Task.Factory.StartNew(
+            () =>
+            {
+                DriveFacts? facts = null;
+                bool answered = false;
+                try
+                {
+                    facts = _driveProbe.Probe(name);
+                    answered = true;
+                }
+                finally
+                {
+                    _postToUi(() =>
+                    {
+                        _probes.Remove(name);
+                        if (answered)
+                            foreach (var each in applies)
+                                each(facts);
+                    });
+                }
+            },
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default
+        );
+    }
+
+    private void ApplyDrive(NavItem item, string name, DriveFacts? facts)
+    {
+        var index = _navItems.IndexOf(item);
+        if (IsDisposed || index < 0)
+            return;
+        if (facts is { Ready: true })
+        {
+            double? used = facts.Total is { } total && facts.Free is { } free ? FileBrowserLogic.UsedFraction(total, free) : null;
+            item.Update(FileBrowserLogic.DriveLabel(name, facts.Label), used);
+            return;
+        }
+        _navItems.RemoveAt(index);
+        _navPaths.RemoveAt(index);
+        _navPane.Remove(item);
+        item.Dispose();
+        MarkActiveNav();
+    }
+
+    private void MarkActiveNav()
+    {
+        int navSel = FileBrowserLogic.SelectedNavIndex(_currentDir, _navPaths);
+        for (int i = 0; i < _navItems.Count; i++)
+            _navItems[i].IsSelected = i == navSel;
     }
 
     private Panel BuildPreviewPane()
@@ -1265,9 +1342,14 @@ internal sealed class FileBrowserView : ContainerControl
 
         if (_currentDir is null)
         {
-            foreach (var (label, path) in FileBrowserLogic.BuildDrives())
-                if (FileBrowserLogic.MatchesSearch(label, _search))
-                    _entries.Add(new FileEntry(label, path, IsDir: true, IsDrive: true, IsParent: false));
+            // This PC: every drive at once as checking, each filled in or removed as its own probe answers.
+            int listing = _refreshCount;
+            foreach (var name in _driveProbe.Names())
+            {
+                var checking = FileBrowserLogic.CheckingDriveLabel(name);
+                _entries.Add(new FileEntry(checking, name, IsDir: true, IsDrive: true, IsParent: false));
+                ProbeDrive(name, facts => ApplyListedDrive(listing, name, facts));
+            }
         }
         else
         {
@@ -1341,6 +1423,45 @@ internal sealed class FileBrowserView : ContainerControl
         _list.ScrollToTop();
         _list.RefreshItems();
 
+        UpdateListingStatus();
+
+        _newFolderButton.Enabled = _currentDir is not null;
+        MarkActiveNav();
+        UpdatePreview(null);
+        RebuildBreadcrumb();
+    }
+
+    // A probe answering after the listing was rebuilt (navigation, search, a new filter) finds no row of its own.
+    private void ApplyListedDrive(int listing, string name, DriveFacts? facts)
+    {
+        if (IsDisposed || listing != _refreshCount)
+            return;
+        int index = _entries.FindIndex(entry => entry.IsDrive && entry.FullPath == name);
+        if (index < 0)
+            return;
+        string? label = facts is { Ready: true } ? FileBrowserLogic.DriveLabel(name, facts.Label) : null;
+        if (label is not null && FileBrowserLogic.MatchesSearch(label, _search))
+        {
+            _entries[index] = _entries[index] with { Name = label };
+            _list.Items[index] = label;
+        }
+        else
+        {
+            _entries.RemoveAt(index);
+            _list.Items.RemoveAt(index);
+            // Selected rows at or past the removed one would now name a different drive.
+            if (_list.SelectedIndex >= index || _list.SelectedIndices.Any(i => i >= index))
+            {
+                _list.ClearMultiSelection();
+                _list.SelectedIndex = -1;
+            }
+        }
+        _list.RefreshItems();
+        UpdateListingStatus();
+    }
+
+    private void UpdateListingStatus()
+    {
         // Status bar + empty-state overlay (count excludes the "..": parent entry).
         int count = _entries.Count(e => !e.IsParent);
         _statusBar.Message = count == 1 ? "1 item" : $"{count} items";
@@ -1352,13 +1473,6 @@ internal sealed class FileBrowserView : ContainerControl
             _emptyIcon.Kind = searching ? IconKind.Search : IconKind.Inbox;
             _emptyLabel.Text = searching ? "No items match your search" : "This folder is empty";
         }
-
-        _newFolderButton.Enabled = _currentDir is not null;
-        int navSel = FileBrowserLogic.SelectedNavIndex(_currentDir, _navPaths);
-        for (int i = 0; i < _navItems.Count; i++)
-            _navItems[i].IsSelected = i == navSel;
-        UpdatePreview(null);
-        RebuildBreadcrumb();
     }
 
     private void RebuildBreadcrumb() => _breadcrumb.SetSegments(FileBrowserLogic.BuildBreadcrumb(_currentDir));
@@ -1633,6 +1747,15 @@ internal sealed class FileBrowserView : ContainerControl
 
     internal IReadOnlyList<string> NavPathsForTest => _navPaths;
 
+    internal IReadOnlyList<string> NavRowsForTest() => [.. _navItems.Select(item => item.Label)];
+
+    internal static FileBrowserView CreateForTest(
+        IDriveProbe driveProbe,
+        Action<Action> postToUi,
+        FileBrowserMode mode = FileBrowserMode.Open,
+        IReadOnlyList<(string Label, string Path)>? quickAccess = null
+    ) => new(mode, null, null, null, multiSelect: false, driveProbe, postToUi, quickAccess is null ? null : () => quickAccess);
+
     internal string? CurrentDirForTest => _currentDir;
 
     internal int SelectedNavIndexForTest()
@@ -1657,7 +1780,7 @@ internal sealed class FileBrowserView : ContainerControl
 
     internal bool PendingMoveForTest => _pendingMovePaths is not null;
 
-    /// <summary>Test-only substitute for the blocking Yes/No <see cref="ThemedDialogs.Confirm"/>
+    /// <summary>Test-only substitute for the blocking Yes/No <see cref="ThemedDialogs.Confirm(string, string?)"/>
     /// DeleteSelection would otherwise show, so its call/skip decision is verifiable without a real
     /// native dialog. Null (the default) leaves production behaviour unchanged.</summary>
     internal Func<string, string, bool>? ConfirmOverrideForTest { get; set; }

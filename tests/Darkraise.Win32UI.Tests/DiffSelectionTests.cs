@@ -162,4 +162,23 @@ public sealed class DiffSelectionTests
 
         Assert.Equal(expected, DiffLayout.LabelLines(actions, right, 0f, text => text.Length * 6f, selected));
     }
+
+    [Fact]
+    public void A_row_too_narrow_for_any_button_keeps_none()
+    {
+        var buttons = DiffLayout.ActionButtons([DiffHunkAction.Stage, DiffHunkAction.Discard], 20f, text => text.Length * 6f);
+
+        Assert.Empty(buttons);
+    }
+
+    [Fact]
+    public void A_button_that_exactly_fits_is_kept_and_one_pixel_less_drops_it()
+    {
+        // "Stage hunk" is 60 px of text plus 8 px padding a side: 76 px, after a 4 px gap from the right edge.
+        var exact = DiffLayout.ActionButtons([DiffHunkAction.Stage], 500f, text => text.Length * 6f, left: 420f);
+        var short1 = DiffLayout.ActionButtons([DiffHunkAction.Stage], 500f, text => text.Length * 6f, left: 421f);
+
+        Assert.Equal((DiffHunkAction.Stage, 420f, 76f), Assert.Single(exact));
+        Assert.Empty(short1);
+    }
 }

@@ -26,7 +26,8 @@ public sealed class GitReflogContractTests : IDisposable
         Assert.Equal((first, second, "reset: moving to HEAD~1"), (head[0].Sha, head[0].PreviousSha, head[0].Message));
         Assert.Equal((second, first, "commit: second"), (head[1].Sha, head[1].PreviousSha, head[1].Message));
         Assert.Equal((first, "commit (initial): first"), (head[2].Sha, head[2].Message));
-        Assert.True(DateTimeOffset.Now - head[0].When < TimeSpan.FromMinutes(5), head[0].When.ToString("O"));
+        var now = DateTimeOffset.Now;
+        Assert.InRange(head[0].When, now - TimeSpan.FromMinutes(5), now + TimeSpan.FromMinutes(1));
         Assert.Equal(
             head.Select(entry => (entry.Sha, entry.PreviousSha, entry.Message)),
             branch.Select(entry => (entry.Sha, entry.PreviousSha, entry.Message))

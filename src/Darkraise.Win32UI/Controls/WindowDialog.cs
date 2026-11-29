@@ -26,6 +26,42 @@ public enum DialogStartPosition
 {
     CenterOwner,
     CenterScreen,
+
+    /// <summary>At <see cref="WindowDialog.ManualPosition"/>, kept inside the work area; without one, as <see cref="CenterOwner"/>.</summary>
+    Manual,
+}
+
+/// <summary>Where a <see cref="WindowDialog"/> shows its title.</summary>
+public enum DialogHeaderStyle
+{
+    /// <summary>In the caption bar, with the title icon.</summary>
+    Caption,
+
+    /// <summary>In a header row at the top of the body: the header image, then the title over the subtitle.</summary>
+    Body,
+
+    /// <summary>Nowhere visible; the title still names the window to the taskbar and assistive tools.</summary>
+    None,
+}
+
+/// <summary>Which windows a modal <see cref="WindowDialog"/> disables while it is open.</summary>
+public enum DialogModalScope
+{
+    /// <summary>Only the owner.</summary>
+    Owner,
+
+    /// <summary>Every enabled window of the application, so tool windows beside the owner wait too.</summary>
+    Application,
+}
+
+/// <summary>The order of a <see cref="WindowDialog"/>'s preset footer buttons.</summary>
+public enum DialogButtonOrder
+{
+    /// <summary>The safe exit first and the primary affirmative last.</summary>
+    Default,
+
+    /// <summary>The outlined affirmative first, then No, then Cancel.</summary>
+    CancelLast,
 }
 
 /// <summary>
@@ -87,11 +123,15 @@ public class WindowDialog : Window, IFrameTickable
     )]
     private Padding RootPadding() => new(0, _contentPadding.Top, 0, 0);
 
+    [ThemeExempt("structural zero — _root's own top padding already supplies the gap below the title bar, as for the body host")]
+    private Padding HeaderRowPadding() => new(_contentPadding.Left, 0, _contentPadding.Right, Tokens.SpacingMd);
+
     [ThemeExempt(
         "structural zero — the body host never carries its own top inset; _root's own padding already supplies "
             + "the gap below the title bar, so stacking a second one here would double it"
     )]
-    private Padding BodyHostPadding() => new(_contentPadding.Left, 0, _contentPadding.Right, _contentPadding.Bottom);
+    private Padding BodyHostPadding() =>
+        new(_contentPadding.Left + HeaderIndent, 0, _contentPadding.Right, _contentPadding.Bottom);
 
     // DockLayout body so the Content FILLS the dialog (and reflows on resize) rather than being
     // pinned to its natural/explicit size by a StackLayout. Padding sits on the container, so the
@@ -129,6 +169,60 @@ public class WindowDialog : Window, IFrameTickable
     }
 
     // ── Content (Title is the inherited Window.Title) ──
+    private DialogHeaderStyle _headerStyle = DialogHeaderStyle.Caption;
+
+    /// <summary>Where the title is shown (default <see cref="DialogHeaderStyle.Caption"/>).</summary>
+    public DialogHeaderStyle HeaderStyle
+    {
+        get => _headerStyle;
+        set
+        {
+            _headerStyle = value;
+            BuildContent();
+        }
+    }
+
+    private string? _subtitle;
+
+    /// <summary>One muted line under the title in a <see cref="DialogHeaderStyle.Body"/> header.</summary>
+    public string? Subtitle
+    {
+        get => _subtitle;
+        set
+        {
+            _subtitle = value;
+            BuildContent();
+        }
+    }
+
+    private AppIcon? _headerImage;
+
+    /// <summary>The image left of the title in a <see cref="DialogHeaderStyle.Body"/> header; it replaces the
+    /// message body's variant glyph.</summary>
+    public AppIcon? HeaderImage
+    {
+        get => _headerImage;
+        set
+        {
+            _headerImage = value;
+            BuildContent();
+        }
+    }
+
+    private Panel? _headerRow;
+
+    internal WindowTitleBar BarForTest => _bar;
+
+    internal Panel? HeaderRowForTest => _headerRow;
+
+    private bool HasHeaderImage => HeaderStyle == DialogHeaderStyle.Body && HeaderImage is not null;
+
+    // The header image's square size and the gap after it; the body is indented by both so content lines up
+    // with the title.
+    private static int HeaderImageSize => Tokens.Cell + 20;
+
+    private int HeaderIndent => HasHeaderImage ? HeaderImageSize + Tokens.SpacingMd : 0;
+
     private IconKind? _titleIcon;
     public IconKind? TitleIcon
     {
@@ -172,6 +266,32 @@ public class WindowDialog : Window, IFrameTickable
             BuildContent();
         }
     }
+
+    private Control? _footerStatus;
+
+    /// <summary>
+    /// A status line in the footer band, left of the buttons (see <see cref="StatusLine"/>); it gets the width the
+    /// buttons leave. Changing it swaps the control in place, so a status that follows typing never rebuilds the
+    /// body or moves focus. Default null.
+    /// </summary>
+    public Control? FooterStatus
+    {
+        get => _footerStatus;
+        set
+        {
+            if (ReferenceEquals(_footerStatus, value))
+                return;
+            var old = _footerStatus;
+            _footerStatus = value;
+            SwapFooterStatus(old);
+        }
+    }
+
+    // The footer band's left slot holding FooterStatus, the gap between it and the buttons, and the button row it
+    // sits beside; all null while there is no status.
+    private Panel? _statusSlot;
+    private Panel? _statusGap;
+    private Control? _footerRow;
 
     private bool _showFooterDivider = true;
 
@@ -243,6 +363,34 @@ public class WindowDialog : Window, IFrameTickable
         }
     }
 
+    private DialogButtonOrder _buttonOrder;
+
+    /// <summary>The order of the preset footer buttons. Initial focus stays on the safe exit in either order.</summary>
+    public DialogButtonOrder ButtonOrder
+    {
+        get => _buttonOrder;
+        set
+        {
+            _buttonOrder = value;
+            BuildContent();
+        }
+    }
+
+    private bool _defaultButtonEnabled = true;
+
+    /// <summary>Whether the preset's affirmative button can be used. While false it is disabled and Enter does
+    /// nothing; Escape still cancels. Changing it does not rebuild the dialog.</summary>
+    public bool DefaultButtonEnabled
+    {
+        get => _defaultButtonEnabled;
+        set
+        {
+            _defaultButtonEnabled = value;
+            if (_defaultButton is not null)
+                _defaultButton.Enabled = value;
+        }
+    }
+
     public DialogSize Size { get; set; } = DialogSize.Medium;
 
     /// <summary>When true the window is user-resizable, with the minimum size pinned to its
@@ -289,6 +437,11 @@ public class WindowDialog : Window, IFrameTickable
     /// without one, Escape asks to close with <see cref="DialogResult.Cancel"/>.</summary>
     public Button? CancelButton { get; set; }
 
+    /// <summary>A footer button that takes the initial focus in place of the safest one, for a dialog
+    /// whose default is the expected answer (Save on an unsaved-changes prompt). A focused button keeps
+    /// its own Enter, so without it Enter would activate Cancel.</summary>
+    public Button? InitialFocusButton { get; set; }
+
     private bool _isBusy;
     private Button? _defaultButton;
     private Button? _cancelButton;
@@ -319,6 +472,34 @@ public class WindowDialog : Window, IFrameTickable
     public DialogStartPosition StartPosition { get; set; } = DialogStartPosition.CenterOwner;
     public DialogResult Result { get; private set; } = DialogResult.None;
 
+    /// <summary>Logical size a <see cref="Resizable"/> dialog opens at instead of its measured size, clamped
+    /// to the work area. Ignored when not resizable. Default null.</summary>
+    public Size? InitialSize { get; set; }
+
+    /// <summary>Logical minimum a <see cref="Resizable"/> dialog can be resized to, instead of its measured
+    /// size. Default null.</summary>
+    public Size? MinimumSize { get; set; }
+
+    /// <summary>Logical screen position used under <see cref="DialogStartPosition.Manual"/>.</summary>
+    public (int X, int Y)? ManualPosition { get; set; }
+
+    private double? _maxHeightFraction;
+
+    /// <summary>The share of the work area's height the dialog may grow to; taller content scrolls. Default
+    /// null: the whole work area.</summary>
+    public double? MaxHeightFraction
+    {
+        get => _maxHeightFraction;
+        set
+        {
+            _maxHeightFraction = value;
+            BuildContent();
+        }
+    }
+
+    // A custom Content wrapped so it scrolls once the dialog reaches its MaxHeightFraction cap.
+    private ScrollViewer? _contentScroll;
+
     /// <summary>Body + footer host. Exposed for headless layout/footer tests.</summary>
     internal Panel ContentRoot => _root;
 
@@ -347,6 +528,10 @@ public class WindowDialog : Window, IFrameTickable
             oldBand.Detach(keepFooter);
         if (_bodyHost is { } oldBodyHost && Content is { } keepContent && oldBodyHost.Children.Contains(keepContent))
             oldBodyHost.Detach(keepContent);
+        if (_contentScroll is { } oldScroll && Content is { } scrolled && oldScroll.Children.Contains(scrolled))
+            oldScroll.Detach(scrolled);
+        if (_statusSlot is { } oldSlot && FooterStatus is { } keepStatus && oldSlot.Children.Contains(keepStatus))
+            oldSlot.Detach(keepStatus);
 
         // Detach (NOT Remove) so a caller-supplied Content/Footer is never disposed on rebuild.
         foreach (var child in _root.Children.ToArray())
@@ -356,7 +541,8 @@ public class WindowDialog : Window, IFrameTickable
         // the band/body host below so the footer hairline can bleed to the dialog's own edge.
         _root.Padding = RootPadding();
 
-        _bar.Title = Title;
+        // Body and None keep Title (the taskbar and assistive tools read it) but draw none in the caption.
+        _bar.Title = HeaderStyle == DialogHeaderStyle.Caption ? Title : "";
         _bar.ShowClose = Dismissible;
 
         // DockLayout: the footer band docked Bottom (added first so it claims the bottom strip), then
@@ -369,29 +555,20 @@ public class WindowDialog : Window, IFrameTickable
             _defaultButton = _cancelButton = null;
         var footer = Footer ?? BuildPresetFooter();
         _footerBand = null;
-        if (footer is not null)
+        _statusSlot = null;
+        _statusGap = null;
+        _footerRow = footer;
+        if (footer is not null || FooterStatus is not null)
         {
-            // Panel consumes BorderThickness before Padding (Panel.BorderLayoutInset), so the hairline's
-            // own 1px would otherwise stack on top of the 12px padding and push the button row to 13px
-            // below the band's top edge against 12px above the bottom. Fold the hairline's width out of
-            // the top padding so the arranged gap stays a true 12/12 with the divider either on or off.
-            int hairline = ShowFooterDivider ? 1 : 0;
-            var band = new Panel
-            {
-                Padding = new Padding(_contentPadding.Left, FooterBandAir - hairline, _contentPadding.Right, FooterBandAir),
-                Layout = new DockLayout(),
-            };
-            if (ShowFooterDivider)
-            {
-                band.BorderThickness = new BorderThickness(0, hairline, 0, 0);
-                band.BorderColor = Tokens.Border;
-            }
-            ((DockLayout)band.Layout!).SetDockPosition(footer, DockPosition.Fill);
-            band.Add(footer);
-            _footerBand = band;
-
+            var band = BuildFooterBand();
             dock.SetDockPosition(band, DockPosition.Bottom);
             _root.Add(band);
+        }
+        _headerRow = HeaderStyle == DialogHeaderStyle.Body ? BuildHeaderRow() : null;
+        if (_headerRow is not null)
+        {
+            dock.SetDockPosition(_headerRow, DockPosition.Top);
+            _root.Add(_headerRow);
         }
         var body = BuildBody();
         var bodyHost = new Panel { Padding = BodyHostPadding(), Layout = new DockLayout() };
@@ -402,17 +579,148 @@ public class WindowDialog : Window, IFrameTickable
         _root.Add(bodyHost);
 
         var ti = TitleIcon ?? IconForVariant(Variant);
-        _bar.Icon = ti is { } tik
-            ? new Icon
-            {
-                Kind = tik,
-                IconSize = 18,
-                Width = 18,
-                Height = 18,
-            }
-            : null;
+        _bar.Icon =
+            HeaderStyle == DialogHeaderStyle.Caption && ti is { } tik
+                ? new Icon
+                {
+                    Kind = tik,
+                    IconSize = 18,
+                    Width = 18,
+                    Height = 18,
+                }
+                : null;
 
         ApplyVariant();
+    }
+
+    // The band under the body: the hairline, the button row (_footerRow) and, with a FooterStatus, its slot.
+    private Panel BuildFooterBand()
+    {
+        // Panel consumes BorderThickness before Padding (Panel.BorderLayoutInset), so the hairline's
+        // own 1px would otherwise stack on top of the 12px padding and push the button row to 13px
+        // below the band's top edge against 12px above the bottom. Fold the hairline's width out of
+        // the top padding so the arranged gap stays a true 12/12 with the divider either on or off.
+        int hairline = ShowFooterDivider ? 1 : 0;
+        var band = new Panel
+        {
+            Padding = new Padding(_contentPadding.Left, FooterBandAir - hairline, _contentPadding.Right, FooterBandAir),
+            Layout = new DockLayout(),
+        };
+        if (ShowFooterDivider)
+        {
+            band.BorderThickness = new BorderThickness(0, hairline, 0, 0);
+            band.BorderColor = Tokens.Border;
+        }
+        if (_footerRow is not null)
+        {
+            ((DockLayout)band.Layout!).SetDockPosition(_footerRow, DockPosition.Fill);
+            band.Add(_footerRow);
+        }
+        _footerBand = band;
+        if (FooterStatus is not null)
+            AttachStatusSlot();
+        return band;
+    }
+
+    // The button row moves to the right edge at its natural width and the status fills what it leaves.
+    private void AttachStatusSlot()
+    {
+        var band = _footerBand!;
+        var bandDock = (DockLayout)band.Layout!;
+        if (_footerRow is not null)
+        {
+            bandDock.SetDockPosition(_footerRow, DockPosition.Right);
+            _statusGap = new Panel { Width = Tokens.SpacingMd };
+            bandDock.SetDockPosition(_statusGap, DockPosition.Right);
+            band.Add(_statusGap);
+        }
+        var slot = new Panel { Layout = new DockLayout() };
+        ((DockLayout)slot.Layout!).SetDockPosition(FooterStatus!, DockPosition.Fill);
+        slot.Add(FooterStatus!);
+        bandDock.SetDockPosition(slot, DockPosition.Fill);
+        band.Add(slot);
+        _statusSlot = slot;
+    }
+
+    // In place, never through BuildContent: the status follows typing, and a rebuild would re-parent the body and
+    // take focus from the field.
+    private void SwapFooterStatus(Control? old)
+    {
+        if (_statusSlot is { } slot && old is not null && slot.Children.Contains(old))
+            slot.Detach(old);
+
+        if (FooterStatus is null)
+        {
+            if (_footerBand is { } band && _statusSlot is not null)
+            {
+                band.Detach(_statusSlot);
+                if (_statusGap is not null)
+                    band.Detach(_statusGap);
+                _statusSlot = null;
+                _statusGap = null;
+                if (_footerRow is not null)
+                    ((DockLayout)band.Layout!).SetDockPosition(_footerRow, DockPosition.Fill);
+                else
+                {
+                    _root.Detach(band);
+                    _footerBand = null;
+                }
+            }
+        }
+        else if (_statusSlot is not null)
+        {
+            ((DockLayout)_statusSlot.Layout!).SetDockPosition(FooterStatus, DockPosition.Fill);
+            _statusSlot.Add(FooterStatus);
+        }
+        else if (_footerBand is null)
+        {
+            var band = BuildFooterBand();
+            ((DockLayout)_root.Layout!).SetDockPosition(band, DockPosition.Bottom);
+            // First, so the bottom dock claims its strip before the header row and the body.
+            _root.Insert(0, band);
+        }
+        else
+            AttachStatusSlot();
+
+        RequestHostLayout();
+    }
+
+    // The header image, then the title over the subtitle, inset like the body below it. The text fills a dock rather
+    // than a horizontal stack, which would offer it unbounded width and leave a long subtitle one clipped line.
+    private Panel BuildHeaderRow()
+    {
+        var dock = new DockLayout();
+        var row = new Panel { Padding = HeaderRowPadding(), Layout = dock };
+        var text = new Panel { Layout = new StackLayout(Orientation.Vertical, Tokens.SpacingXs) };
+        if (HasHeaderImage)
+        {
+            var image = HeaderImage!.CreateControl(HeaderImageSize);
+            image.Width = HeaderImageSize;
+            image.Height = HeaderImageSize;
+            dock.SetDockPosition(image, DockPosition.Left);
+            row.Add(image);
+            text.Padding = Padding.Zero with { Left = Tokens.SpacingMd };
+        }
+        dock.SetDockPosition(text, DockPosition.Fill);
+        text.Add(
+            new Label
+            {
+                Text = Title,
+                FontSizeKind = FontSize.Title,
+                FontWeight = Tokens.FontWeightBold,
+            }
+        );
+        if (!string.IsNullOrEmpty(Subtitle))
+            text.Add(
+                new Label
+                {
+                    Text = Subtitle,
+                    TextColor = ThemeColor.Muted,
+                    Wrap = true,
+                }
+            );
+        row.Add(text);
+        return row;
     }
 
     private Control BuildBody()
@@ -420,8 +728,16 @@ public class WindowDialog : Window, IFrameTickable
         _bodyIcon = null;
         _bodyScroll = null;
         _messageContent = null;
+        _contentScroll = null;
         if (Content is not null)
-            return Content; // padding comes from the body host; Content fills the padded region
+        {
+            if (MaxHeightFraction is null || Content is ScrollViewer)
+                return Content; // padding comes from the body host; Content fills the padded region
+            var contentScroll = new ScrollViewer();
+            contentScroll.Add(Content);
+            _contentScroll = contentScroll;
+            return contentScroll;
+        }
 
         // DockLayout body: the semantic glyph docks Left at its natural width; the message Label FILLS the
         // remaining BOUNDED width so it wraps. (The old horizontal StackLayout offered the label
@@ -430,7 +746,7 @@ public class WindowDialog : Window, IFrameTickable
         var dock = (DockLayout)row.Layout!;
         var label = new Label { Text = Message, Wrap = true };
 
-        if (IconForVariant(Variant) is { } k)
+        if (!HasHeaderImage && IconForVariant(Variant) is { } k)
         {
             _bodyIcon = new Icon
             {
@@ -474,6 +790,22 @@ public class WindowDialog : Window, IFrameTickable
 
         // Justify.End right-aligns the buttons within the full-width footer row.
         var row = new Panel { Layout = new StackLayout(Orientation.Horizontal, ButtonSpacing) { Justify = StackJustify.End } };
+        if (ButtonOrder == DialogButtonOrder.CancelLast)
+        {
+            bool yesNo = preset is DialogButtons.YesNo or DialogButtons.YesNoCancel;
+            row.Add(
+                MakeButton(
+                    ConfirmText ?? (yesNo ? "Yes" : "OK"),
+                    yesNo ? DialogResult.Yes : DialogResult.OK,
+                    ButtonVariant.Outline
+                )
+            );
+            if (yesNo)
+                row.Add(MakeButton("No", DialogResult.No, ButtonVariant.Secondary));
+            if (preset is DialogButtons.OKCancel or DialogButtons.YesNoCancel)
+                row.Add(MakeButton(CancelText ?? "Cancel", DialogResult.Cancel, ButtonVariant.Secondary));
+            return row;
+        }
         switch (preset)
         {
             case DialogButtons.OK:
@@ -497,10 +829,11 @@ public class WindowDialog : Window, IFrameTickable
     }
 
     /// <summary>modals.md: initial focus on the safest button — Cancel where present, else the
-    /// default. A nominated footer button wins over a preset's own.</summary>
+    /// default — unless <see cref="InitialFocusButton"/> names one. A nominated footer button wins
+    /// over a preset's own.</summary>
     internal Button? InitialFocusTarget()
     {
-        Button?[] candidates = [CancelButton, _cancelButton, DefaultButton, _defaultButton];
+        Button?[] candidates = [InitialFocusButton, CancelButton, _cancelButton, DefaultButton, _defaultButton];
         foreach (var candidate in candidates)
             if (candidate is { Enabled: true, Visible: true })
                 return candidate;
@@ -529,6 +862,7 @@ public class WindowDialog : Window, IFrameTickable
         {
             _defaultButton = button; // the Enter-default carries the busy spinner (modals.md Busy row)
             button.IsBusy = _isBusy; // content rebuilds must not drop an in-flight busy state
+            button.Enabled = _defaultButtonEnabled;
         }
         if (result == DialogResult.Cancel)
             _cancelButton = button;
@@ -636,6 +970,16 @@ public class WindowDialog : Window, IFrameTickable
             );
             return new Size(inner.Width + pad.Horizontal, Math.Min(inner.Height, MaxBodyHeight) + pad.Vertical);
         }
+        // A wrapped custom Content is measured at its natural height too; MeasureDialog's work-area clamp,
+        // not MaxBodyHeight, is what caps it.
+        if (child == _bodyHost && _contentScroll is not null && Content is not null)
+        {
+            var pad = _bodyHost!.Padding;
+            var inner = Content.Measure(
+                new Size(Math.Max(available.Width - pad.Horizontal, 0), Math.Max(available.Height - pad.Vertical, 0))
+            );
+            return new Size(inner.Width + pad.Horizontal, inner.Height + pad.Vertical);
+        }
         return child.Measure(available);
     }
 
@@ -706,13 +1050,95 @@ public class WindowDialog : Window, IFrameTickable
         // the MINIMUM ShowCore pins under Resizable, and a minimum larger than the screen is one the
         // user can never resize back down to. The monitor asked is the one LayoutDpi resolves against
         // — the owner's — because an owned window opens there rather than on the primary.
-        var workArea = WorkAreaForTest;
-        if (workArea is null)
+        var workArea = WorkArea();
+        if (MaxHeightFraction is { } fraction)
+            workArea = new Size(workArea.Width, (int)(workArea.Height * fraction));
+        return ClampToWorkArea(new Size(width, height), workArea, LayoutUiScale);
+    }
+
+    private Size WorkArea()
+    {
+        if (WorkAreaForTest is { } test)
+            return test;
+        var work = ScreenArea.GetWorkArea(Handle != IntPtr.Zero ? Handle : OwnerHandle);
+        return new Size(work.Width, work.Height);
+    }
+
+    // What ShowCore applies: the measured size as its own minimum, or, when resizable, InitialSize (clamped to
+    // the work area) over MinimumSize.
+    private (Size Size, Size Minimum) InitialMetrics()
+    {
+        var measured = MeasureDialog();
+        if (!Resizable)
+            return (measured, measured);
+        var size = InitialSize is { } initial ? ClampToWorkArea(initial, WorkArea(), LayoutUiScale) : measured;
+        return (size, MinimumSize ?? measured);
+    }
+
+    internal (Size Size, Size Minimum) InitialMetricsForTest() => InitialMetrics();
+
+    /// <summary>The floor a resizable dialog keeps across a zoom change.</summary>
+    internal Size ZoomMinimum(Size measured) => MinimumSize ?? measured;
+
+    /// <summary>
+    /// The physical top-left for a window of <paramref name="physical"/> size placed at the logical point
+    /// <paramref name="logical"/>, moved so it lies wholly inside <paramref name="workArea"/>; the left and top
+    /// edges win when the window is larger than the work area.
+    /// </summary>
+    internal static (int X, int Y) ManualPlacement((int X, int Y) logical, float uiScale, RECT workArea, Size physical) =>
+        ManualPlacement(logical, uiScale, (_, _) => workArea, physical);
+
+    /// <summary>
+    /// As above, inside the work area <paramref name="workAreaAt"/> gives for the placed window's centre (physical
+    /// screen pixels): the monitor the position lands on, not the one the window first opened on, so a position
+    /// saved on another monitor stays there.
+    /// </summary>
+    internal static (int X, int Y) ManualPlacement(
+        (int X, int Y) logical,
+        float uiScale,
+        Func<int, int, RECT> workAreaAt,
+        Size physical
+    )
+    {
+        int x = (int)Math.Round(logical.X * (double)uiScale);
+        int y = (int)Math.Round(logical.Y * (double)uiScale);
+        var workArea = workAreaAt(x + physical.Width / 2, y + physical.Height / 2);
+        x = Math.Max(workArea.Left, Math.Min(x, workArea.Right - physical.Width));
+        y = Math.Max(workArea.Top, Math.Min(y, workArea.Bottom - physical.Height));
+        return (x, y);
+    }
+
+    /// <summary>Re-measures the dialog after its content changed and resizes it about its centre, up to the
+    /// <see cref="MaxHeightFraction"/> cap.</summary>
+    public void ResizeToContent()
+    {
+        var size = MeasureDialog();
+        if (Handle == IntPtr.Zero)
         {
-            var work = ScreenArea.GetWorkArea(Handle != IntPtr.Zero ? Handle : OwnerHandle);
-            workArea = new Size(work.Width, work.Height);
+            Width = size.Width;
+            Height = size.Height;
+            return;
         }
-        return ClampToWorkArea(new Size(width, height), workArea.Value, LayoutUiScale);
+        ResizeAboutCentre(size);
+    }
+
+    private void ResizeAboutCentre(Size logical)
+    {
+        if (!NativeMethods.GetWindowRect(Handle, out var current))
+            return;
+        var physical = new Size(DpiUtil.ToPhysical(logical.Width, DpiScale), DpiUtil.ToPhysical(logical.Height, DpiScale));
+        var (x, y, w, h) = CentredResize(current, physical);
+        // SetWindowPos, never the X/Y/Width/Height setters: those are logical and BoundsScale would
+        // scale them a second time on the way out.
+        NativeMethods.SetWindowPos(
+            Handle,
+            IntPtr.Zero,
+            x,
+            y,
+            w,
+            h,
+            NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE
+        );
     }
 
     /// <summary>
@@ -765,11 +1191,42 @@ public class WindowDialog : Window, IFrameTickable
     private bool _ownerDisabled;
 
     // The owner as a live Window (when shown via the Window overload), so the blocked-owner-click
-    // attention hook can be wired onto it; null when shown by bare HWND. _prevOwnerHandler preserves
-    // any handler already on the owner so restore is exact (stacked dialogs disable distinct owners,
-    // but this keeps it correct even if an owner is reused).
+    // attention hook can be wired onto it; null when shown by bare HWND.
     private Window? _ownerWindow;
-    private Action? _prevOwnerHandler;
+
+    // The windows this dialog disabled, each with the BlockedInteractionHandler it replaced, so restore
+    // re-enables exactly these and puts each handler back. Empty on the bare-HWND owner path.
+    private readonly List<(Window Window, Action? Previous)> _disabledWindows = [];
+
+    /// <summary>
+    /// Whether showing over an owner disables (and so dims) the owner until this dialog closes (default
+    /// <c>true</c>). <c>false</c> leaves the owner usable, for a tool window that works beside it.
+    /// </summary>
+    public bool IsModal { get; set; } = true;
+
+    internal bool DisablesOwner(bool ownerExists) => IsModal && ownerExists;
+
+    /// <summary>Which windows a modal disables while open (default <see cref="DialogModalScope.Owner"/>).</summary>
+    public DialogModalScope ModalScope { get; set; } = DialogModalScope.Owner;
+
+    /// <summary>
+    /// The windows a modal shown over <paramref name="owner"/> disables: under <see cref="DialogModalScope.Owner"/>
+    /// the owner whenever there is one, enabled or not; under <see cref="DialogModalScope.Application"/> every
+    /// enabled live window except <paramref name="self"/>, so a stacked modal leaves alone what the one below
+    /// already disabled.
+    /// </summary>
+    internal static IReadOnlyList<Window> ModalTargets(
+        IReadOnlyList<Window> live,
+        Window self,
+        Window? owner,
+        DialogModalScope scope,
+        Func<Window, bool> isEnabled
+    ) =>
+        scope == DialogModalScope.Owner
+            ? owner is null
+                ? []
+                : [owner]
+            : [.. live.Where(w => !ReferenceEquals(w, self) && isEnabled(w))];
 
     public void Show(Window owner)
     {
@@ -813,17 +1270,17 @@ public class WindowDialog : Window, IFrameTickable
     private void ShowCore()
     {
         BuildContent();
-        var size = MeasureDialog();
+        var (size, minimum) = InitialMetrics();
         Width = size.Width;
         Height = size.Height;
         if (Resizable)
         {
-            // Resizable, with the minimum pinned to the measured (default) size, and a maximize box.
+            // Resizable, with the minimum pinned to MinimumSize or the measured (default) size, and a maximize box.
             CanResize = true;
             CanMaximize = true;
             _bar.ShowMaximize = true; // the title bar hides max by default; reveal it when resizable
-            MinWidth = size.Width;
-            MinHeight = size.Height;
+            MinWidth = minimum.Width;
+            MinHeight = minimum.Height;
         }
         Show(); // base Window.Show() — creates the owned HWND, FrameScheduler, D2D, input router
         PlaceInitialFocus(); // before any onShown callback, so a consumer's own focus call wins
@@ -838,18 +1295,36 @@ public class WindowDialog : Window, IFrameTickable
         // native Windows behavior. Stacking a dialog on a dialog disables that dialog
         // in turn. The owner is re-enabled + reactivated on close (RestoreOwner). This
         // is input-only modality (no nested message loop), so the caller is not blocked.
-        if (OwnerHandle != IntPtr.Zero && NativeMethods.IsWindow(OwnerHandle))
+        bool ownerExists = OwnerHandle != IntPtr.Zero && NativeMethods.IsWindow(OwnerHandle);
+        if (_ownerWindow is null && ModalScope == DialogModalScope.Owner)
         {
-            NativeMethods.EnableWindow(OwnerHandle, false);
-            _ownerDisabled = true;
-
-            // Arm the blocked-owner-click cue: while the owner is disabled, a click on it surfaces as a
-            // WM_NCACTIVATE the owner forwards here, flashing this dialog for attention.
-            if (_ownerWindow is not null)
+            // Shown over a bare HWND with no Window object: disable that handle alone.
+            if (DisablesOwner(ownerExists))
             {
-                _prevOwnerHandler = _ownerWindow.BlockedInteractionHandler;
-                _ownerWindow.BlockedInteractionHandler = FlashAttention;
+                NativeMethods.EnableWindow(OwnerHandle, false);
+                _ownerDisabled = true;
             }
+        }
+        else if (IsModal)
+        {
+            var targets = ModalTargets(
+                Window.LiveWindows,
+                this,
+                ownerExists ? _ownerWindow : null,
+                ModalScope,
+                w => w.Handle != IntPtr.Zero && NativeMethods.IsWindowEnabled(w.Handle)
+            );
+            foreach (var target in targets)
+            {
+                if (target.Handle == IntPtr.Zero || !NativeMethods.IsWindow(target.Handle))
+                    continue;
+                NativeMethods.EnableWindow(target.Handle, false);
+                // Arm the blocked-window cue: while disabled, a click on the window surfaces as a
+                // WM_NCACTIVATE it forwards here, flashing this dialog for attention.
+                _disabledWindows.Add((target, target.BlockedInteractionHandler));
+                target.BlockedInteractionHandler = FlashAttention;
+            }
+            _ownerDisabled = _disabledWindows.Count > 0;
         }
     }
 
@@ -860,16 +1335,19 @@ public class WindowDialog : Window, IFrameTickable
         if (!_ownerDisabled)
             return;
         _ownerDisabled = false;
-        // Disarm the blocked-owner cue BEFORE re-enabling + reactivating, so the WM_NCACTIVATE the
+        // Disarm the blocked-window cue BEFORE re-enabling + reactivating, so the WM_NCACTIVATE the
         // owner receives when SetForegroundWindow reactivates it does not fire a stale flash.
-        if (_ownerWindow is not null)
-        {
-            _ownerWindow.BlockedInteractionHandler = _prevOwnerHandler;
-            _prevOwnerHandler = null;
-        }
+        foreach (var (window, previous) in _disabledWindows)
+            window.BlockedInteractionHandler = previous;
+        bool handleOnly = _disabledWindows.Count == 0;
+        foreach (var (window, _) in _disabledWindows)
+            if (window.Handle != IntPtr.Zero && NativeMethods.IsWindow(window.Handle))
+                NativeMethods.EnableWindow(window.Handle, true);
+        _disabledWindows.Clear();
         if (OwnerHandle != IntPtr.Zero && NativeMethods.IsWindow(OwnerHandle))
         {
-            NativeMethods.EnableWindow(OwnerHandle, true);
+            if (handleOnly)
+                NativeMethods.EnableWindow(OwnerHandle, true);
             NativeMethods.SetForegroundWindow(OwnerHandle);
         }
     }
@@ -888,7 +1366,14 @@ public class WindowDialog : Window, IFrameTickable
     /// but the re-measure still matters: the work-area clamp bites at high zoom, and wrapped text can
     /// change the height.
     /// </summary>
-    private protected override void ResizeForZoom()
+    private protected override void ResizeForZoom() => FitToContent();
+
+    /// <summary>
+    /// Re-sizes a shown dialog to its content, about its centre, as a zoom change does: call it after
+    /// revealing or hiding part of <see cref="Content"/>, such as a validation message, which the window
+    /// otherwise leaves overflowing onto the footer. A resizable dialog only raises its minimum size.
+    /// </summary>
+    public void FitToContent()
     {
         if (Handle == IntPtr.Zero)
             return;
@@ -899,26 +1384,13 @@ public class WindowDialog : Window, IFrameTickable
         {
             // Keep the bounds the user chose; only the floor moves. These two setters request a
             // layout and never touch the window, so the dialog stays where it was put.
-            MinWidth = size.Width;
-            MinHeight = size.Height;
+            var minimum = ZoomMinimum(size);
+            MinWidth = minimum.Width;
+            MinHeight = minimum.Height;
             return;
         }
 
-        if (!NativeMethods.GetWindowRect(Handle, out var current))
-            return;
-        var physical = new Size(DpiUtil.ToPhysical(size.Width, DpiScale), DpiUtil.ToPhysical(size.Height, DpiScale));
-        var (x, y, w, h) = CentredResize(current, physical);
-        // SetWindowPos, never the X/Y/Width/Height setters: those are logical and BoundsScale would
-        // scale them a second time on the way out.
-        NativeMethods.SetWindowPos(
-            Handle,
-            IntPtr.Zero,
-            x,
-            y,
-            w,
-            h,
-            NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE
-        );
+        ResizeAboutCentre(size);
     }
 
     private void PositionOnOwner()
@@ -936,8 +1408,12 @@ public class WindowDialog : Window, IFrameTickable
         }
         int cx,
             cy;
-        if (
-            StartPosition == DialogStartPosition.CenterOwner
+        if (StartPosition == DialogStartPosition.Manual && ManualPosition is { } logical)
+        {
+            (cx, cy) = ManualPlacement(logical, DpiScale, ScreenArea.GetWorkAreaAt, new Size(w, h));
+        }
+        else if (
+            (StartPosition == DialogStartPosition.CenterOwner || StartPosition == DialogStartPosition.Manual)
             && OwnerHandle != IntPtr.Zero
             && NativeMethods.IsWindow(OwnerHandle)
             && NativeMethods.GetWindowRect(OwnerHandle, out var o)
@@ -1049,7 +1525,7 @@ public class WindowDialog : Window, IFrameTickable
                 defaultButton.OnClick();
                 return true;
             }
-            return DefaultResult != DialogResult.None && RequestClose(DefaultResult);
+            return DefaultResult != DialogResult.None && DefaultButtonEnabled && RequestClose(DefaultResult);
         }
 
         if (keyCode == VirtualKeys.Escape && Dismissible)

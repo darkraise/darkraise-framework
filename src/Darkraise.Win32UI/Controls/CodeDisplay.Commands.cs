@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Controls;
 
 using System.Collections.Generic;
+using Darkraise.Win32UI.Automation.Triggers;
 
 /// <summary>
 /// The command registry: one place that says what every <see cref="CodeEditorCommand"/> does and
@@ -56,6 +57,7 @@ public partial class CodeDisplay
     private static readonly Dictionary<CodeEditorCommand, CommandEntry> Commands = new()
     {
         [CodeEditorCommand.ShowSignatureHelp] = new(Always, static e => e.ShowSignatureHelp()),
+        [CodeEditorCommand.ShowHoverAtCaret] = new(Always, static e => e.ShowHoverAtCaret()),
         [CodeEditorCommand.ShowGoToSymbol] = new(Always, static e => e.RequestGoToSymbol()),
         [CodeEditorCommand.GoToDefinition] = new(Always, static e => e.GoToDefinition()),
         [CodeEditorCommand.NextDiagnostic] = new(Always, static e => e.NextDiagnostic()),
@@ -151,6 +153,9 @@ public partial class CodeDisplay
     /// Order is meaning: Ctrl+F2 must be tried before plain F2, and Ctrl+Alt+Up before Alt+Up, or the
     /// broader binding swallows the narrower one.
     /// </para>
+    /// <para>
+    /// A Ctrl+Alt press the active layout types a character for is AltGr text and skips this table.
+    /// </para>
     /// </summary>
     private static readonly LegacyBinding[] LegacyBindings =
     [
@@ -223,6 +228,9 @@ public partial class CodeDisplay
         // Another preset is a different keymap, not this one with additions: its exact chords are the
         // whole of it, and a command it leaves unbound stays unbound.
         if (Preset != CodeEditorPreset.Current)
+            return false;
+
+        if (ctrl && alt && TypedCharResolver.AltGrTypes(keyCode, shift, KeyboardLayout()))
             return false;
 
         foreach (var binding in LegacyBindings)

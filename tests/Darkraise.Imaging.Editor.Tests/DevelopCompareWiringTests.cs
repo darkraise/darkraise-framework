@@ -14,7 +14,7 @@ public sealed class DevelopCompareWiringTests
     // Large enough that the first-display fit lands below 100%, where a frame is the canvas's own 800 x 600.
     private static FakeDocumentSurface NewSurface() => new() { CanvasSize = new SizeI(1600, 1200) };
 
-    [Fact]
+    [EditorFact]
     public async Task ChoosingSplit_StartsACaptureTheBadgeDoesNotReport_AndSingleEndsIt()
     {
         await using var h = new EditorTestHost();
@@ -39,7 +39,7 @@ public sealed class DevelopCompareWiringTests
         Assert.Equal(DevelopCompareMode.Off, surface.DevelopPort.CompareMode);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task Backslash_SettlesACaptureFirst_ThenShowsThePersonsBefore()
     {
         await using var h = new EditorTestHost();
@@ -60,7 +60,7 @@ public sealed class DevelopCompareWiringTests
         Assert.Equal("Before", workspace.Canvas.CompareBadge!());
     }
 
-    [Fact]
+    [EditorFact]
     public async Task BackslashOff_LetsTheCaptureRunAgain_OncePresentingHasResumed()
     {
         await using var h = new EditorTestHost();
@@ -85,7 +85,7 @@ public sealed class DevelopCompareWiringTests
         Assert.Null(workspace.Canvas.CompareBadge!());
     }
 
-    [Fact]
+    [EditorFact]
     public async Task EditInEditor_SettlesACaptureBeforeTheBakeStarts()
     {
         await using var h = new EditorTestHost();
@@ -110,7 +110,7 @@ public sealed class DevelopCompareWiringTests
         Assert.Null(workspace.Canvas.CompareCapture);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task EditInEditor_WaitsForTheCapturesOffBeforeTheBakeStarts()
     {
         await using var h = new EditorTestHost();
@@ -128,7 +128,9 @@ public sealed class DevelopCompareWiringTests
         Assert.True(port.CompareIsPending);
         Assert.Equal(0, port.CommitCount);
 
-        port.CompleteCompare();
+        // Completed off the UI thread, the held gate lets its awaiter finish inline, so whatever it updates or posts
+        // to this test's UI thread is done or queued before the test resumes.
+        await Task.Run(port.CompleteCompare, TestContext.Current.CancellationToken);
 
         Assert.Equal(1, port.CommitCount);
         Assert.Equal(DevelopCompareMode.Off, port.CompareMode);
@@ -137,7 +139,7 @@ public sealed class DevelopCompareWiringTests
         await commit;
     }
 
-    [Fact]
+    [EditorFact]
     public async Task LeavingDevelop_TakesTheCaptureAndTheBadgeOffTheCanvas()
     {
         await using var h = new EditorTestHost();
@@ -155,7 +157,7 @@ public sealed class DevelopCompareWiringTests
         Assert.Equal(DevelopCompareMode.Off, surface.DevelopPort.CompareMode);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task SwitchingTheActiveDocument_TakesTheCaptureOffTheCanvas_AndTheOtherDocumentsFramesPass()
     {
         await using var h = new EditorTestHost();
@@ -184,7 +186,7 @@ public sealed class DevelopCompareWiringTests
         Assert.NotEqual(new PointD(0, 0), workspace.Canvas.PendingPanOffset);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ComingBackToADevelopingDocument_GivesItAFreshCapture_FollowingItsCompareView()
     {
         await using var h = new EditorTestHost();
@@ -206,7 +208,7 @@ public sealed class DevelopCompareWiringTests
         Assert.Equal(CompareCapturePhase.Capturing, second.Phase);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ASliderMove_RearmsACaptureInFlight_ButLeavesAFinishedCacheCurrent()
     {
         await using var h = new EditorTestHost();
@@ -233,7 +235,7 @@ public sealed class DevelopCompareWiringTests
         Assert.True(capture.IsCurrent);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ACropMove_MarksAFinishedCacheStale()
     {
         await using var h = new EditorTestHost();
@@ -255,7 +257,7 @@ public sealed class DevelopCompareWiringTests
         Assert.False(capture.IsCurrent);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task AnotherDocumentsCompareView_DoesNotSwitchTheShownCapture()
     {
         await using var h = new EditorTestHost();
@@ -272,7 +274,7 @@ public sealed class DevelopCompareWiringTests
         Assert.Equal(CompareCapturePhase.Idle, capture.Phase);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task WhileACommitBakes_ACropMoveStartsNoCapture()
     {
         await using var h = new EditorTestHost();
@@ -299,7 +301,7 @@ public sealed class DevelopCompareWiringTests
         await commit;
     }
 
-    [Fact]
+    [EditorFact]
     public async Task WhileThePersonsBeforeIsUp_ChoosingSplitStartsNoCapture()
     {
         await using var h = new EditorTestHost();
@@ -319,7 +321,7 @@ public sealed class DevelopCompareWiringTests
         Assert.Equal("Before", workspace.Canvas.CompareBadge!());
     }
 
-    [Fact]
+    [EditorFact]
     public async Task ComingBackWhileThePersonsBeforeIsUp_TheFreshCaptureArmsNoDebounce()
     {
         await using var h = new EditorTestHost();
@@ -344,7 +346,7 @@ public sealed class DevelopCompareWiringTests
         Assert.Equal("Before", workspace.Canvas.CompareBadge!());
     }
 
-    [Fact]
+    [EditorFact]
     public async Task WhileTheCaptureHoldsBefore_PresetHoverIsWithheld_AndReleasedWhenItEnds()
     {
         await using var h = new EditorTestHost();

@@ -673,7 +673,17 @@ internal static class VisualTreeRenderer
             return;
         }
 
-        PaintFocusRingAt(ctx, 0, 0, w, h, style.EffectiveRadius, ring, style.EffectiveFocusRingWidth);
+        var inset = ring.Inset;
+        PaintFocusRingAt(
+            ctx,
+            inset,
+            inset,
+            w - inset * 2,
+            h - inset * 2,
+            style.EffectiveRadius,
+            ring,
+            style.EffectiveFocusRingWidth
+        );
     }
 
     /// <summary>

@@ -111,7 +111,7 @@ near-black on mid and bright bases such as dark-theme blue or amber. The **subtl
 |---------------|-----------------------------|-----------|------------|---------------|
 | `Primary`     | Interactive, selected, current (default preset: Raise Teal) | `#14B8A6` | `#0D9488` | `#0A0A0A` both themes |
 | `Destructive` | Irreversible / dangerous    | `#F0564A` | `#DC2626`  | `#0A0A0A` dark / `#FAFAFA` light |
-| `Warning`     | Caution, at-risk            | `#F5A623` | `#B45309`  | `#0A0A0A` dark / `#FAFAFA` light |
+| `Warning`     | Caution, at-risk            | `#F5A623` | `#A44C08`  | `#0A0A0A` dark / `#FAFAFA` light |
 | `Success`     | Completed, valid            | `#3FB950` | `#15803D`  | `#0A0A0A` dark / `#FAFAFA` light |
 | `Info`        | Neutral information         | `#4C9AFF` | `#2563EB`  | `#0A0A0A` dark / `#FAFAFA` light |
 

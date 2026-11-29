@@ -1,5 +1,6 @@
 using Darkraise.Git.Branching;
 using Darkraise.Git.Errors;
+using Darkraise.Git.Layout;
 
 namespace Darkraise.Tests.Git;
 
@@ -167,7 +168,21 @@ public sealed class GitBranchCommandTests : IDisposable
         Assert.Contains("the requested upstream branch 'origin/no-such-branch' does not exist", missing.Run.StandardError);
     }
 
-    public void Dispose() => _environment.Dispose();
+    [Fact]
+    public async Task A_sha256_repository_reports_the_full_tip_of_a_deleted_branch()
+    {
+        var repository = await _environment.InitRepositoryAsync("sha256", "--object-format=sha256");
+        var head = await _environment.CommitFileAsync(repository, "a.txt", "a\n", "first");
+        await _environment.GitAsync(repository, "branch", "topic");
+        var open = await RepositoryLocator.OpenAsync(_environment.Runner, repository);
+        Assert.True(open.Success, open.Message);
+
+        var (deleted, tip) = await GitBranching.DeleteBranchAsync(_environment.Runner, open.Layout, "topic", force: false);
+
+        Assert.True(deleted.Success, deleted.Run.StandardError);
+        Assert.Equal(64, head.Length);
+        Assert.Equal(head, tip);
+    }
 
     [Theory]
     [InlineData(
@@ -186,4 +201,6 @@ public sealed class GitBranchCommandTests : IDisposable
     [InlineData("", null)]
     public void The_deleted_tip_is_read_from_gits_report(string output, string? expected) =>
         Assert.Equal(expected, GitBranching.DeletedTip(output));
+
+    public void Dispose() => _environment.Dispose();
 }

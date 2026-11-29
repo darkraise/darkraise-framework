@@ -272,4 +272,235 @@ public sealed class CommitGraphDecorationsTests
 
         Assert.Null(graph.BadgeTooltipForTest);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_repaint_that_removes_the_hovered_badge_or_its_tool_tip_text_closes_the_tool_tip(bool keepBadge)
+    {
+        var graph = Arranged();
+        graph.HwndFreeTooltipForTest = true;
+        var badged = true;
+        graph.Badge = _ =>
+            badged ? new CommitGraphBadge("Verified", Green, "Good signature")
+            : keepBadge ? new CommitGraphBadge("Verified", Green, null)
+            : null;
+        graph.PaintForTest(new RecordingDrawingContext());
+        graph.MouseMoveForTest((int)(SubjectRight - BadgeWidth("Verified") / 2f), 11);
+        var tip = graph.BadgeTooltipForTest!;
+        var openBefore = tip.IsOpen;
+
+        badged = false;
+        graph.InvalidateDecorations();
+        graph.PaintForTest(new RecordingDrawingContext());
+
+        Assert.True(openBefore);
+        Assert.False(tip.IsOpen);
+    }
+
+    [Fact]
+    public void Padding_moves_the_trailing_badge_hit_test_with_the_painted_badge()
+    {
+        var graph = new CommitGraph { Rows = Enumerable.Range(0, 3).Select(Row).ToArray(), Padding = new Padding(10) };
+        graph.ArrangeOverride(new Rectangle(0, 0, 800, 220));
+        graph.Badge = _ => new CommitGraphBadge("Verified", Green, "Good signature");
+        var ctx = new RecordingDrawingContext();
+        graph.PaintForTest(ctx);
+        var badge = ctx.Rects.Where(rect => rect.Op == "FillRoundedRectWithBorder").OrderBy(rect => rect.Y).First();
+        var (x, y) = (badge.X + badge.W / 2f, badge.Y + badge.H / 2f);
+
+        Assert.Equal(0, graph.TrailingBadgeRowAt(0, x, y));
+        Assert.Equal(-1, graph.TrailingBadgeRowAt(0, x, y - 10f));
+    }
+
+    [Fact]
+    public void Rows_badges_and_avatars_scale_with_ListRowHeight()
+    {
+        ThemeManager.Initialize(preset: ThemePreset.Flat, density: Density.Compact);
+        try
+        {
+            var rows = Enumerable.Range(0, 3).Select(Row).ToArray();
+            rows[1] = rows[1] with { Refs = [new RefBadge("main", RefBadgeKind.LocalBranch, 0)] };
+            var graph = new CommitGraph { Rows = rows, SelectedIndex = 1 };
+            graph.ArrangeOverride(new Rectangle(0, 0, 800, 220));
+            var ctx = new RecordingDrawingContext();
+
+            graph.PaintForTest(ctx);
+
+            var t = ThemeManager.Current;
+            Assert.Contains(ctx.Rects, r => r.Op == "FillRectangle" && r.Y == 25f && r.H == 25f && r.Color == t.SelectionFill);
+            var badge = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRectWithBorder" && r.Y >= 25f && r.Y < 50f);
+            Assert.Equal(19f, badge.H, 0.01);
+            Assert.Equal(28f, badge.Y, 0.01);
+            var avatar = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Y >= 25f && r.Y < 50f);
+            Assert.Equal(17f, avatar.W, 0.01);
+            Assert.Equal(17f, avatar.H, 0.01);
+        }
+        finally
+        {
+            ThemeManager.Initialize();
+        }
+    }
+
+    [Fact]
+    public void MeasureColumns_widens_the_columns_to_their_text()
+    {
+        ThemeManager.Initialize(preset: ThemePreset.Flat, density: Density.Compact);
+        try
+        {
+            // RecordingDrawingContext measures 0.6 em per character; the columns paint at FontSizeSmall (13 px).
+            var em = ThemeManager.Current.FontSizeSmall * 0.6f;
+            float author = MathF.Max(130f, 17f + 6f + "Margaret Hamilton".Length * em + 10f);
+            float sha = MathF.Max(74f, 8 * em);
+            float date = MathF.Max(120f, "28 Dec 2026 23:58".Length * em);
+
+            Assert.Equal(800f - 10f - date - sha - author - 10f, SubjectEnd(measure: true), 0.5);
+            Assert.Equal(800f - 10f - 120f - 74f - 130f - 10f, SubjectEnd(measure: false), 0.5);
+        }
+        finally
+        {
+            ThemeManager.Initialize();
+        }
+
+        static float SubjectEnd(bool measure)
+        {
+            var graph = new CommitGraph { Rows = [Row(0)], MeasureColumns = measure };
+            graph.ArrangeOverride(new Rectangle(0, 0, 800, 220));
+            var ctx = new RecordingDrawingContext();
+            graph.PaintForTest(ctx);
+            var subject = Assert.Single(ctx.Texts, text => text.Text == "plain subject 0");
+            return subject.X + subject.W;
+        }
+    }
+
+    [Fact]
+    public void MeasureColumns_paints_an_author_as_long_as_the_sample_untrimmed()
+    {
+        ThemeManager.Initialize(preset: ThemePreset.Flat, density: Density.Compact);
+        try
+        {
+            var graph = new CommitGraph { Rows = [Row(0) with { Author = "Margaret Hamilton" }], MeasureColumns = true };
+            graph.ArrangeOverride(new Rectangle(0, 0, 800, 220));
+            var ctx = new RecordingDrawingContext();
+
+            graph.PaintForTest(ctx);
+
+            var name = Assert.Single(ctx.Texts, text => text.Text == "Margaret Hamilton");
+            Assert.True(name.W >= name.Text.Length * name.FontSize * 0.6f, $"{name.W} px for the name");
+        }
+        finally
+        {
+            ThemeManager.Initialize();
+        }
+    }
+
+    [Theory]
+    [InlineData(AppTheme.Dark)]
+    [InlineData(AppTheme.Light)]
+    public void Solid_chips_blend_their_lane_colour_and_keep_their_text_readable(AppTheme theme)
+    {
+        ThemeManager.Initialize(theme);
+        var t = ThemeManager.Current;
+        (RefBadgeKind Kind, float Ratio)[] kinds =
+        [
+            (RefBadgeKind.CurrentBranch, 0.55f),
+            (RefBadgeKind.Head, 0.55f),
+            (RefBadgeKind.LocalBranch, 0.35f),
+            (RefBadgeKind.Worktree, 0.35f),
+            (RefBadgeKind.RemoteBranch, 0.22f),
+            (RefBadgeKind.Tag, 0.22f),
+            (RefBadgeKind.Stash, 0.22f),
+        ];
+        Assert.Equal(ChipFill.Tinted, new CommitGraph().ChipFill);
+
+        for (var lane = 0; lane < t.ChartColors.Length; lane++)
+            foreach (var (kind, ratio) in kinds)
+            {
+                var graph = new CommitGraph
+                {
+                    Rows = [Row(0) with { Refs = [new RefBadge("ref", kind, lane)] }],
+                    ChipFill = ChipFill.Solid,
+                };
+                graph.ArrangeOverride(new Rectangle(0, 0, 800, 220));
+                var ctx = new RecordingDrawingContext();
+
+                graph.PaintForTest(ctx);
+
+                var fill = Color.Lerp(t.SurfaceBase, t.ChartColors[lane], ratio);
+                var chip = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == fill);
+                Assert.Equal(255, chip.Color.A);
+                var text = Assert.Single(ctx.Texts, x => x.Text == "ref");
+                Assert.Equal(CommitGraph.SolidChipColors(t.ChartColors[lane], kind, t), (fill, text.Color));
+                var contrast = ColorHelper.GetContrastRatio(ColorHelper.GetLuminance(text.Color), ColorHelper.GetLuminance(fill));
+                Assert.True(contrast >= 4.5, $"{kind} on lane {lane}: {contrast:F2}");
+            }
+    }
+
+    public static TheoryData<bool, string, bool> HasBodyCases =>
+        new()
+        {
+            { true, "short subject", true },
+            { false, "short subject", false },
+            { true, new string('x', 200), false },
+        };
+
+    [Theory]
+    [MemberData(nameof(HasBodyCases))]
+    public void The_has_body_icon_follows_a_whole_subject(bool hasBody, string subject, bool shown)
+    {
+        var graph = new CommitGraph { Rows = [Row(0) with { Subject = subject, HasBody = hasBody }] };
+        graph.ArrangeOverride(new Rectangle(0, 0, 800, 220));
+        var ctx = new RecordingDrawingContext();
+
+        graph.PaintForTest(ctx);
+
+        var muted = ThemeManager.Current.ForegroundMuted;
+        Assert.Equal(shown ? 1 : 0, ctx.Rects.Count(r => r.Op == "StrokePath" && r.Color == muted));
+    }
+
+    [Fact]
+    public void An_icon_badge_paints_its_icon_without_text_or_frame()
+    {
+        var graph = Arranged();
+        graph.Badge = row =>
+            row.Sha == Row(0).Sha ? new CommitGraphBadge("Verified", Green, "Good signature", IconKind.ShieldCheck) : null;
+        var ctx = new RecordingDrawingContext();
+
+        graph.PaintForTest(ctx);
+
+        Assert.DoesNotContain(ctx.Texts, x => x.Text == "Verified");
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRoundedRectWithBorder" && r.BorderColor == Green);
+        Assert.Single(ctx.Rects, r => r.Op == "StrokePath" && r.Color == Green);
+        var subject = Assert.Single(ctx.Texts, x => x.Text == "plain subject 0");
+        Assert.True(subject.X + subject.W <= SubjectRight - 14f, "the subject stops before the icon");
+    }
+
+    [Fact]
+    public void An_icon_badge_answers_the_pointer_over_its_icon_only()
+    {
+        var graph = Arranged();
+        graph.Badge = row =>
+            row.Sha == Row(0).Sha ? new CommitGraphBadge("Verified", Green, "Good signature", IconKind.ShieldCheck) : null;
+        graph.PaintForTest(new RecordingDrawingContext());
+        var size = CommitGraphGeometry.TrailingIconSizeFor(graph.RowHeight);
+        var middle = graph.RowHeight / 2f;
+
+        Assert.Equal(0, graph.TrailingBadgeRowAt(0, SubjectRight - size / 2f, middle));
+        Assert.Equal(-1, graph.TrailingBadgeRowAt(0, SubjectRight - size - 2f, middle));
+    }
+
+    [Fact]
+    public void MinSubjectEms_keeps_that_much_subject_beside_a_row_full_of_refs()
+    {
+        // Short chips pack the column tightly, so without the reserve less than one chip of room is left.
+        var refs = Enumerable.Range(0, 30).Select(i => new RefBadge($"r{i:00}", RefBadgeKind.LocalBranch, 0)).ToArray();
+        var graph = new CommitGraph { Rows = [Row(0) with { Refs = refs }], MinSubjectEms = 6 };
+        graph.ArrangeOverride(new Rectangle(0, 0, 800, 220));
+        var ctx = new RecordingDrawingContext();
+
+        graph.PaintForTest(ctx);
+
+        var subject = Assert.Single(ctx.Texts, x => x.Text == "plain subject 0");
+        Assert.True(subject.W >= 6 * subject.FontSize, $"{subject.W} px of subject");
+    }
 }

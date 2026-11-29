@@ -13,6 +13,8 @@ tools/capture.sh <page label|index>...   # headless PNG of demo pages (--mode da
 tools/app.sh demo|modder start|stop|log  # run the Win32UI demo or the modder with a recorded PID
 python3 tools/data/servers.py up|down|list [--project NAME] [--out FILE] [SERVICE...]  # start or stop the PostgreSQL, MySQL and SQL Server test containers of tools/data/compose.yml; up prints the servers file's path
 DARKRAISE_DATA_SERVERS=<that path> dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll --filter-trait "Category=Database"
+dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj -c Release -r linux-x64 -o <dir>  # the NativeAOT data test app; a trim or AOT warning fails the publish
+DARKRAISE_DATA_SERVERS=<that path> <dir>/darkraise-data-tests [--results FILE] [--minimum-expected-tests N]  # the behaviour suite as a native binary; no variable set: two skipped results, exit 0
 pwsh -NoProfile -File tools/orphans.ps1  # list stray darkraise processes (-Kill only when the owner asks)
 csharpier format <files>                 # standalone CLI (printWidth 130). NOT `dotnet csharpier`: no tool manifest, it fails and silently skips
 tools/ci-dispatch.sh [--expect-step <name>]... <input>=<value>...  # dispatch ci.yml on the pushed branch at HEAD and wait for that run (refuses an unpushed HEAD or an ambiguous run); exits 1 unless every named step succeeded
@@ -26,7 +28,7 @@ Prefer the scripts: they encode the gotchas listed under "Testing & Build Gotcha
 
 ## CI
 
-Pushes to `feat/**` run the portable suite on the ghr pool (`[self-hosted, homelab, darkraise-linux]`), one job per runner at a time, and a newer push to the same branch cancels its older run. Windows (core, Win32UI, editor) and macOS run only from `ci.yml`'s `workflow_dispatch` inputs `windows` and `macos`; `publish.yml` gates master and tags on Linux and macOS. Builds and filtered test runs on the dev host run under the memory cap (`systemd-run --scope -p MemoryMax=6G -p CPUQuota=800%`, `-m:2`, an explicit timeout, then `dotnet build-server shutdown`); CI runs once per epic, pushed at its end (owner rule 2026-11-29). An epic merges through `docs/dforge/gates.md`, whose CI gates run on the pushed branch at its end. On the dev host, data work also runs the database containers (`tools/data/servers.py`). After the corpus tests the Linux job publishes the NativeAOT check app (step `Publish the AOT test app`) and runs it (`AOT tests (linux-x64)`, `--expect v128`); the `ci.yml` dispatch input `aot=true` runs it on win-x64 (twice, the second with `-p:IlcInstructionSet=x86-64-v3` and `--expect v128,v256`), linux-arm64 and osx-arm64 on hosted runners. On a push the Linux job then starts PostgreSQL 18, MySQL 8.4 and SQL Server 2022 with `tools/data/servers.py up`, runs the `Category=Database` tests against them as the suite `data`, and stops them; `publish.yml` does not. `tools/ci-wait.sh [--until-started] [--event <push|workflow_dispatch>] [--run <id>] [<sha>]` waits for a pushed commit's run and prints each job's conclusion, runner and labels; each job's Summary step log holds the per-suite results table. The pool is two hosts with different git versions, so a host-dependent failure shows only on the runs that land on it. Each pool job fetches only the commit gate's LFS objects (the `storage: lfs` assets of `tests/assets/verification/register.json`, through `tools/lfs-include.py`) into the host cache `${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}`. Two more `ci.yml` dispatch inputs run on the pool: `references=<format>` generates a conformance corpus with its native reference and uploads artifact `conformance-<format>` (`<format>:verify` fails on any strict difference from the committed corpus), and `corpus=true` fetches every LFS asset, runs every conformance gate and adds the `Category=Corpus` tests as their own suite. `bench=true` runs only the bench job on the pool (refusing any other input), publishes `darkraise-bench` with NativeAOT, runs `tools/benchmarks/run.py` against libpng and uploads artifact `bench-report`; kept baselines go to `tests/Darkraise.Benchmarks/results.jsonl`.
+Pushes to `feat/**` run the portable suite on the ghr pool (`[self-hosted, homelab, darkraise-linux]`), one job per runner at a time, and a newer push to the same branch cancels its older run. Windows (core, Win32UI, editor) and macOS run only from `ci.yml`'s `workflow_dispatch` inputs `windows` and `macos`; `publish.yml` gates master and tags on Linux and macOS. Builds and filtered test runs on the dev host run under the memory cap (`systemd-run --scope -p MemoryMax=6G -p CPUQuota=800%`, `-m:2`, an explicit timeout, then `dotnet build-server shutdown`); CI runs once per epic, pushed at its end (owner rule 2026-11-29). An epic merges through `docs/dforge/gates.md`, whose CI gates run on the pushed branch at its end. On the dev host, data work also runs the database containers (`tools/data/servers.py`). After the corpus tests the Linux job publishes the NativeAOT check app (step `Publish the AOT test app`) and runs it (`AOT tests (linux-x64)`, `--expect v128`); the `ci.yml` dispatch input `aot=true` runs it on win-x64 (twice, the second with `-p:IlcInstructionSet=x86-64-v3` and `--expect v128,v256`), linux-arm64 and osx-arm64 on hosted runners. On a push the Linux job then starts PostgreSQL 18, MySQL 8.4 and SQL Server 2022 with `tools/data/servers.py up`, runs the `Category=Database` tests against them as the suite `data`, and stops them; `publish.yml` does too. The Linux job publishes the data test app (`tests/Darkraise.Data.AotTests`) with NativeAOT before the servers start, runs it against the same servers after the data tests as the suite `data-aot`, and fails in its `Data runs agree` step unless both runs have the same total and skipped counts (`tools/ci-summary.py --same-counts`). The Windows dispatch publishes the app for win-x64 and runs it with no server announced. `tools/ci-wait.sh [--until-started] [--event <push|workflow_dispatch>] [--run <id>] [<sha>]` waits for a pushed commit's run and prints each job's conclusion, runner and labels; each job's Summary step log holds the per-suite results table. The pool is two hosts with different git versions, so a host-dependent failure shows only on the runs that land on it. Each pool job fetches only the commit gate's LFS objects (the `storage: lfs` assets of `tests/assets/verification/register.json`, through `tools/lfs-include.py`) into the host cache `${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}`. Two more `ci.yml` dispatch inputs run on the pool: `references=<format>` generates a conformance corpus with its native reference and uploads artifact `conformance-<format>` (`<format>:verify` fails on any strict difference from the committed corpus), and `corpus=true` fetches every LFS asset, runs every conformance gate and adds the `Category=Corpus` tests as their own suite. `bench=true` runs only the bench job on the pool (refusing any other input), publishes `darkraise-bench` with NativeAOT, runs `tools/benchmarks/run.py` against libpng and uploads artifact `bench-report`; kept baselines go to `tests/Darkraise.Benchmarks/results.jsonl`.
 
 ## Git Workflow
 
@@ -44,6 +46,14 @@ fixed comes back.
 `master` and is only where branches are merged into `master`: never switch it to another
 branch or cut a branch there, because that changes what the other projects see.
 doment keeps one framework worktree inside each doment checkout, at `external/darkraise-framework`, managed by doment's `tools/framework.sh`.
+
+**Data module and Entity Framework work has one worktree: `../darkraise-framework-ef`** (owner rule
+2026-11-29). It covers `src/Darkraise/Data`, its test projects (`Darkraise.Data.*`, `tests/Darkraise.Tests/Data`),
+`Darkraise.DataProvider.EFCore*` and `Darkraise.Jobs.EFCore`, and every plan and epic of the data programme. Never
+create another worktree for this work, however the plan or skill would place it. Each epic is a `feat/data-<slug>`
+branch cut in that worktree from a fresh `git switch --detach master`; after it is merged into `master` in the
+primary checkout, the worktree goes back to `git switch --detach master` (a branch checked out there cannot be
+deleted) and idles detached at `master` until the next epic.
 
 ## Standing Rules (owner decisions, not derivable from the code)
 
@@ -67,9 +77,9 @@ doment keeps one framework worktree inside each doment checkout, at `external/da
 - **Trust the test run, not the build summary.** The printed error list can omit CS1061-class errors, and MSBuild double-emits every diagnostic (raw counts are 2x). `tools/build.sh` deduplicates and never filters.
 - Kill a running demo before rebuilding it: it locks the output DLL, the copy fails silently and the stale binary keeps running.
 - After any `dotnet build`/`test`, run `dotnet build-server shutdown` (the scripts do).
-- Suite size is ~19,600 tests across three suites (core 5,390 including 3,235 engine tests, Win32UI 12,218, editor 2,015 in 11 shards); run `--project all` in the background with a timeout, and a namespace filter while iterating.
+- Suite size is ~28,700 tests across three suites (core 9,707, Win32UI 14,505, editor 4,515 in 11 shards); run `--project all` in the background with a timeout, and a namespace filter while iterating.
 - **All three suites are Microsoft Testing Platform executables** (xUnit v3): `tools/test.sh` runs `tests/<Suite>/bin/<Configuration>/<tfm>/<Suite>.exe`, and there is no `testhost`. xUnit's VSTest-syntax `--filter` cannot be combined with any other filter option (`--filter-namespace`, `--filter-trait`, `--filter-not-trait`): put everything into the one expression, or use only the simple options.
-- **Test traits:** `Category=Corpus` marks the classes that read the Git LFS corpus (`tests/assets/verification/corpus`), `Category=SystemFontDependent` the goldens pinned from a Windows font, `Category=Timing` the wall-clock gates; the portable CI jobs exclude Timing and Corpus. `Category=Conformance` marks the conformance theory over `tests/assets/verification/conformance` and its guards, which run on every push; `DARKRAISE_CONFORMANCE_GATES` (comma-separated `commit`, `nightly`, `milestone`; unset runs every gate and skips unfetched LFS files) selects which corpora's rows run (`tests/assets/verification/conformance/README.md`). Test assets live in `tests/assets/verification` and are reached only through `VerificationAssets.Path`. `Category=Database` marks the tests that need a database server. `DARKRAISE_DATA_SERVERS` names the servers file `tools/data/servers.py up` writes and `DARKRAISE_DATA_REQUIRE` the server ids that must be in it; with neither set the tests skip, and a set variable with a missing or wrong file fails instead of skipping. Image digests in `tools/data/compose.yml` are refreshed with `docker buildx imagetools inspect <image> --format '{{json .Manifest}}'`, one refresh per commit.
+- **Test traits:** `Category=Corpus` marks the classes that read the Git LFS corpus (`tests/assets/verification/corpus`), `Category=SystemFontDependent` the goldens pinned from a Windows font, `Category=Timing` the wall-clock gates; the portable CI jobs exclude Timing and Corpus. `Category=Conformance` marks the conformance theory over `tests/assets/verification/conformance` and its guards, which run on every push; `DARKRAISE_CONFORMANCE_GATES` (comma-separated `commit`, `nightly`, `milestone`; unset runs every gate and skips unfetched LFS files) selects which corpora's rows run (`tests/assets/verification/conformance/README.md`). Test assets live in `tests/assets/verification` and are reached only through `VerificationAssets.Path`. `Category=Database` marks the tests that need a database server. Only `BehaviourSuiteTests` may carry it (a guard enforces it), because CI compares that run's counts with the NativeAOT app's. `DARKRAISE_DATA_SERVERS` names the servers file `tools/data/servers.py up` writes and `DARKRAISE_DATA_REQUIRE` the server ids that must be in it; with neither set the tests skip, and a set variable with a missing or wrong file fails instead of skipping. Image digests in `tools/data/compose.yml` are refreshed with `docker buildx imagetools inspect <image> --format '{{json .Manifest}}'`, one refresh per commit.
 
 ## Win32UI Contracts (the recurring bug classes)
 
@@ -175,7 +185,7 @@ Modular .NET 10 framework. Zero third-party dependencies in core library, which 
 - **Documents/** - EPUB (`EpubReader`/`EpubWriter`, namespace `Darkraise.Documents.Epub`).
 - **IO/** - `IByteSource` and `ByteSource` (namespace `Darkraise.IO`): thread-safe reads at any offset over memory, files and streams.
 - **Imaging/** - the image engine (namespaces `Darkraise.Imaging.*`): documents, layers, history, compositing, colour, raw develop, `.dfp`/PSD formats, text, the text seams (`ITextBackend`, `IFontCatalog`) and recovery; the portable codec module (`Imaging/Pixels`, `Imaging/Codecs`: `PixelBuffer`, `IImageCodec`, `CodecRegistry`, the PNG, BMP and GIF codecs) references nothing else in the engine.
-- **Data/** - the data module (namespaces `Darkraise.Data.*`): it holds no types yet. Its layer table, driver contract direction and guard rules G1 to G7 are in `src/Darkraise/Data/README.md`; `tests/Darkraise.Tests/Data/Guards` enforces them from the first type added.
+- **Data/** - the data module (namespaces `Darkraise.Data.*`): it holds no types yet. Its layer table, driver contract direction and guard rules G1 to G8 are in `src/Darkraise/Data/README.md`; `tests/Darkraise.Tests/Data/Guards` enforces them: G8 (one `Darkraise.Data` namespace per source file) runs today, the others from the first type added.
 - Common utilities: `ActionResult<T>`, `OperationResult`, `PaginationData`, `PaginationParams`, `PaginationResult<T>`, `DebounceDispatcher`, `PauseToken`/`PauseTokenSource`, `InterruptionToken`/`InterruptionTokenSource`, `DarkraisePropertyChangedBase`, `IBuilder<T>`, `Reporter`, `ProgressStatus`, `Constants` (shared `JsonSerializerOptions`)
 
 ### Win32UI Framework (`Darkraise.Win32UI`)
@@ -243,6 +253,7 @@ Pure Win32/Direct2D desktop UI framework — zero WPF/WinForms dependencies, Nat
 - **Darkraise.Imaging.Testing** - the engine's test support (`net10.0`, core only): image comparison, tolerance tables, asset registers, `VerificationAssets`, `TestEngines` (portable, with `FakeTextBackend`; a Windows test host registers the Windows backends with `TestEngines.Use`) and shared fixtures. Not packed.
 - **Darkraise.AotTests** - the NativeAOT check app (`net10.0`, `darkraise-aot`, no test framework): every programme module of core and every SIMD kernel at the scalar, 128-bit and 256-bit widths, run natively on the pool and the `aot=true` legs and under the JIT by `Darkraise.Tests.Aot.CheckRegistryTests`; `ModuleGuardTests` and `SimdGuardTests` fail until a new module or kernel has its check (`tests/Darkraise.AotTests/README.md`). Not packed.
 - **Darkraise.Data.Testing** - the data module's behaviour suite (`net10.0`, no test framework and no package, AOT-compatible): `DatabaseServers` reads the announced servers, `BehaviourSuite.All` lists the behaviour tests written once for every provider, and the core suite runs them through `Darkraise.Tests.Data.Behaviour.BehaviourSuiteTests`. Not packed.
+- **Darkraise.Data.AotTests** - the NativeAOT host of the behaviour suite (`net10.0`, console app `darkraise-data-tests`, no package): `SuiteHost` runs `BehaviourSuite.All` against the announced servers, prints one line per result and writes a TRX subset `tools/ci-summary.py` reads; the core suite tests it through internals (`tests/Darkraise.Tests/Data/Aot`). Not packed.
 - **Darkraise.ThemeDemo** - WPF theming and UI component showcase (fonts, colors, typography, buttons, text input, selection, lists, containers, range, menus, icons, animation, dialogs, misc)
 - **Darkraise.Win32UIDemo** - Win32UI framework demo app (inputs, theming, shell navigation)
 - **Darkraise.AutomationHelper** - Automation companion tool (Window Finder, Element Inspector, Screen Capture, Color Picker, Input Recorder)
@@ -443,9 +454,9 @@ throws for a file or directory that is missing, locked or access-denied: `TryRea
 `false`, and `Check` treats it as absent too, except that an unreadable `packed-refs` or `refs/replace` reports
 `ReplaceRefs`. A session is not thread-safe: use one session per batch. `TryRead` returns the whole object in one array,
 so a valid object costs at least its full size in memory (a corrupt declared size allocates nothing large): read blobs
-you expect to be huge with `git cat-file` instead. After an `InvalidDataException` fall back to the CLI for the whole session,
-not for that object alone, because one bad pack makes every later `TryRead` throw, loose objects included. Dispose
-the session first:
+you expect to be huge with `git cat-file` instead. After an `InvalidDataException` fall back to the CLI for the whole
+session, not for that object alone, because one bad pack makes every later `TryRead` throw, loose objects included.
+Dispose the session first:
 
 ```csharp
 GitObject? obj = null;
@@ -459,10 +470,11 @@ if (ObjectStoreSupport.Check(open.Layout) == ObjectStoreUnsupportedReason.None)
 // obj is null: the session is disposed, so read the object with git instead
 ```
 
-`GitHistory.ReadAsync` reads history without git (refs, commit-graph, multi-pack-index, objects) and yields exactly
-what `git log --topo-order` would; it falls back to `GitLog` by itself when `GitHistory.Resolve` says `Git` or the
-walk cannot finish, and `LogSource.Git` forces git. `tests/Darkraise.Tests/Git/CrossCheck/` holds the harness that
-enforces the equality; set `DARKRAISE_GIT_CROSSCHECK_REPOS` to `;`-separated repository paths to check real ones.
+`GitHistory.ReadAsync` reads history without `git log` (refs, commit-graph, multi-pack-index, objects) and reads its
+settings with one `git config` call; it yields exactly what `git log --topo-order` would; it falls back to `GitLog` by
+itself when `GitHistory.Resolve` says `Git` or the walk cannot finish, and `LogSource.Git` forces git.
+`tests/Darkraise.Tests/Git/CrossCheck/` holds the harness that enforces the equality; set
+`DARKRAISE_GIT_CROSSCHECK_REPOS` to `;`-separated repository paths to check real ones.
 
 Namespaces: `Darkraise.Git.Execution`, `.Layout`, `.Refs`, `.Log`, `.Graph`, `.Objects`, `.Watching`, `.Diff`, `.Blame`, `.Trees`, `.Listing`, `.State`, `.Scanning`, `.Status`, `.Staging`, `.Commits`, `.Remotes`, `.Credentials`, `.Errors`, `.Writing`, `.Branching`, `.Stash`, `.Reflog`, `.Editing`, `.Rebase`, `.Conflicts`, `.Bisect`, `.Undo`, `.Worktrees`, `.Submodules`, `.Lfs`, `.Signing`, `.Flow`, `.Cleaning`, `.Archiving`, `.Patches`, `.Config`, `.Maintenance`. Reads set `GIT_OPTIONAL_LOCKS=0`;
 pass `IsRead = false` on a `GitInvocation` that writes. Tests use `GitRunnerOptions.Isolation` so they never read the
@@ -500,7 +512,8 @@ A host that edits git's to-do lists and messages runs an `EditorServer` with its
 `EditorClient.Run(args)` from `Main` when `EditorClient.IsHelperInvocation()` — checked before
 `AskpassClient.IsHelperInvocation()`, since git starts the editor as `<exe> --darkraise-editor <file>` with the
 askpass variables inherited. Only a `GitInvocation` with `UseEditor` reaches the bridge; every other write keeps git's
-`true` editor. `GitInteractiveRebase.StartAsync`/`ContinueAsync` opt in; `RebaseTodo` parses and formats the to-do list. `GitConflicts` lists unmerged paths, builds a `ConflictDocument` from `git merge-file --diff3`, and
+`true` editor. `GitInteractiveRebase.StartAsync`/`ContinueAsync`/`SkipAsync` opt in; `RebaseTodo` parses and formats the
+to-do list. `GitConflicts` lists unmerged paths, builds a `ConflictDocument` from `git merge-file --diff3`, and
 resolves by content or side; `GitBisect` wraps `git bisect`; `GitUndo` lists reflog steps and undoes them with
 `reset --keep`, `switch` or `branch --force`, refusing when the ref has moved since the step (`UndoEntry.ResultSha`).
 

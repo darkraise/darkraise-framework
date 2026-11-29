@@ -14,7 +14,7 @@ public sealed class GuidesAndGridFeatureTests
             }
         );
 
-    [Fact]
+    [EditorFact]
     public async Task WithNoFeatures_RulersGuidesAndGridAreAbsent_WhateverTheSettingsHold()
     {
         await using var h = new EditorTestHost(EverythingVisible, EditorFeatures.None);
@@ -35,7 +35,7 @@ public sealed class GuidesAndGridFeatureTests
         Assert.True(h.Settings.Current.View.GridVisible);
     }
 
-    [Theory]
+    [EditorTheory]
     [InlineData(EditorFeatures.Rulers, true, false, false)]
     [InlineData(EditorFeatures.Guides, true, true, false)]
     [InlineData(EditorFeatures.Grid, false, false, true)]
@@ -52,7 +52,7 @@ public sealed class GuidesAndGridFeatureTests
         Assert.Equal(grid, workspace.Canvas.Grid is not null);
     }
 
-    [Fact]
+    [EditorFact]
     public async Task WithRulers_ASettingsWriteStillHidesAndShowsThem()
     {
         await using var h = new EditorTestHost(EverythingVisible, EditorFeatures.Rulers);
@@ -66,7 +66,7 @@ public sealed class GuidesAndGridFeatureTests
         Assert.True(workspace.RulerLeft.Visible);
     }
 
-    [Theory]
+    [EditorTheory]
     [InlineData(EditorFeatures.None, 101, 101)]
     [InlineData(EditorFeatures.Grid, 100, 100)]
     public async Task SnappingToTheGridNeedsTheGridFlag(EditorFeatures features, double x, double y)

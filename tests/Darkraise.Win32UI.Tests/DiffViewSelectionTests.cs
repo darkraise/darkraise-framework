@@ -237,4 +237,16 @@ public sealed class DiffViewSelectionTests
         Assert.Equal([L(1)], held);
         Assert.Empty(view.SelectedLines);
     }
+
+    [Fact]
+    public void A_right_button_release_does_not_end_a_selection_drag()
+    {
+        var view = Selectable();
+
+        view.MouseDownForTest(MouseButton.Left, 100, 45);
+        view.MouseUpForTest(MouseButton.Right, 100, 45);
+        view.MouseMoveForTest(100, 125);
+
+        Assert.Equal([L(1), L(2), L(4), L(5)], Sorted(view.SelectedLines));
+    }
 }

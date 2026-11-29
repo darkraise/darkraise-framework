@@ -73,12 +73,7 @@ public sealed class RepositoryWatcher : IDisposable
             if (UsesPolling)
             {
                 _snapshot = GitDirSnapshot.Capture(_layout);
-                _pollTimer = new Timer(
-                    static state => ((RepositoryWatcher)state!).Poll(),
-                    this,
-                    _options.PollingInterval,
-                    _options.PollingInterval
-                );
+                _pollTimer = CreatePollTimer();
                 _started = true;
                 return;
             }
@@ -104,18 +99,20 @@ public sealed class RepositoryWatcher : IDisposable
     {
         lock (_gate)
         {
-            if (_disposed)
-                return;
-            _disposed = true;
-            foreach (var watcher in _watchers)
+            if (!_disposed)
             {
-                watcher.EnableRaisingEvents = false;
-                watcher.Dispose();
+                _disposed = true;
+                foreach (var watcher in _watchers)
+                {
+                    watcher.EnableRaisingEvents = false;
+                    watcher.Dispose();
+                }
+                _watchers.Clear();
+                _pollTimer?.Dispose();
+                _pollTimer = null;
             }
-            _watchers.Clear();
-            _pollTimer?.Dispose();
-            _pollTimer = null;
         }
+        // Every call, not only the first, waits here for a running report, so no Dispose returns before it ends.
         _debouncer.Dispose();
     }
 
@@ -217,21 +214,31 @@ public sealed class RepositoryWatcher : IDisposable
             catch (Exception exception)
             {
                 // This runs on a thread-pool thread, where an escaping exception would end the process. A root
-                // that cannot be watched again (the repository was deleted, the share dropped) stays unwatched.
+                // that cannot be watched again (the repository was deleted, the share dropped, the system ran
+                // out of watches) is polled from now on; Capture swallows read errors, so nothing escapes here.
                 _watchers.RemoveAt(index);
                 Trace.TraceWarning($"RepositoryWatcher: could not restart the watcher for {root}: {exception}");
+                _snapshot ??= GitDirSnapshot.Capture(_layout);
+                _pollTimer ??= CreatePollTimer();
             }
             return true;
         }
     }
 
-    // Network locations cannot report work-tree edits cheaply, so every poll asks for a status refresh too.
+    private Timer CreatePollTimer() =>
+        new(static state => ((RepositoryWatcher)state!).Poll(), this, _options.PollingInterval, _options.PollingInterval);
+
+    // Network locations and roots that lost their watcher cannot report work-tree edits cheaply, so every poll
+    // asks for a status refresh too.
     private void Poll()
     {
         if (Interlocked.Exchange(ref _polling, 1) == 1)
             return;
         try
         {
+            // A deleted repository stays quiet: its watcher, if it had one, already asked for its one Full.
+            if (!Directory.Exists(_layout.GitDir))
+                return;
             GitDirSnapshot? previous;
             lock (_gate)
             {

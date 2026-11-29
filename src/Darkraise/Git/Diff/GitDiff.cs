@@ -190,7 +190,17 @@ public static class GitDiff
         ArgumentNullException.ThrowIfNull(options);
 
         var workTree = layout.WorkTree ?? throw new InvalidOperationException("A bare repository has no untracked files.");
-        var file = new FileInfo(Path.Combine(workTree, path));
+        var root = Path.GetFullPath(workTree);
+        if (!Path.EndsInDirectorySeparator(root))
+            root += Path.DirectorySeparatorChar;
+        // Path.Combine takes an absolute path as is, and ".." can climb out, so a caller's path could name any file.
+        var fullPath = Path.GetFullPath(Path.Combine(root, path));
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (!fullPath.StartsWith(root, comparison))
+            return null;
+        if (!StaysInWorkTree(root, fullPath))
+            return null;
+        var file = new FileInfo(fullPath);
         if (!file.Exists)
             return null;
         if (file.Length > options.MaxBytes)
@@ -224,6 +234,36 @@ public static class GitDiff
                 return diff;
         }
         return stopped ? TruncatedUntracked(path) : null;
+    }
+
+    // The repository's own files are not untracked content, and a linked directory below the work tree can lead
+    // anywhere. The work tree itself and its ancestors may be links, so only the directories under it are checked; a
+    // link as the file itself is left to git, which shows its target path rather than the file it points to.
+    // A nested repository's .git is refused too, and in any letter case since macOS and Windows volumes usually ignore
+    // case. On Windows Path.GetFullPath has already expanded an 8.3 short name such as GIT~1 and trimmed trailing dots,
+    // but ".git::$INDEX_ALLOCATION" still opens the directory, so no segment may name an NTFS stream.
+    private static bool StaysInWorkTree(string root, string fullPath)
+    {
+        var segments = fullPath[root.Length..]
+            .Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Length == 0)
+            return false;
+        foreach (var segment in segments)
+        {
+            if (string.Equals(segment, ".git", StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (OperatingSystem.IsWindows() && segment.Contains(':'))
+                return false;
+        }
+        var directory = root;
+        for (var i = 0; i < segments.Length - 1; i++)
+        {
+            directory = Path.Combine(directory, segments[i]);
+            var info = new DirectoryInfo(directory);
+            if (!info.Exists || info.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                return false;
+        }
+        return true;
     }
 
     // A change is found by its path; with matchRenameSource a rename is also found by its old path, so a caller

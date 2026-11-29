@@ -157,35 +157,21 @@ internal sealed class PackFile : IDisposable
         }
     }
 
-    public byte[] Inflate(long dataOffset, long size)
-    {
-        if (size > Array.MaxLength)
-            throw new InvalidDataException($"Entry of {size} bytes in '{PackPath}' is too large.");
-
-        using var zlib = OpenEntryData(dataOffset);
-        return InflateBuffer.Read(
-            zlib,
-            (int)size,
-            () => OpenEntryData(dataOffset),
-            $"Entry data at {dataOffset} in '{PackPath}'"
-        );
-    }
+    public byte[] Inflate(long dataOffset, long size) => Inflate(() => OpenEntryData(dataOffset), dataOffset, size);
 
     private ZLibStream OpenEntryData(long dataOffset) =>
         new(new PositionedReadStream(_handle, dataOffset, _dataEnd), CompressionMode.Decompress);
 
-    internal byte[] Inflate(byte[] source, int start, int length, long dataOffset, long size)
+    internal byte[] Inflate(byte[] source, int start, int length, long dataOffset, long size) =>
+        Inflate(() => OpenBuffered(source, start, length), dataOffset, size);
+
+    private byte[] Inflate(Func<Stream> open, long dataOffset, long size)
     {
         if (size > Array.MaxLength)
             throw new InvalidDataException($"Entry of {size} bytes in '{PackPath}' is too large.");
 
-        using var zlib = OpenBuffered(source, start, length);
-        return InflateBuffer.Read(
-            zlib,
-            (int)size,
-            () => OpenBuffered(source, start, length),
-            $"Entry data at {dataOffset} in '{PackPath}'"
-        );
+        using var zlib = open();
+        return InflateBuffer.Read(zlib, (int)size, open, $"Entry data at {dataOffset} in '{PackPath}'");
     }
 
     private static ZLibStream OpenBuffered(byte[] source, int start, int length) =>

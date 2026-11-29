@@ -42,10 +42,8 @@ public sealed class GitReflogTests : IDisposable
             },
             head.Select(entry => (entry.Sha, entry.PreviousSha, entry.Selector, entry.Message))
         );
-        Assert.All(
-            head,
-            entry => Assert.True(DateTimeOffset.Now - entry.When < TimeSpan.FromMinutes(5), entry.When.ToString("O"))
-        );
+        var now = DateTimeOffset.Now;
+        Assert.All(head, entry => Assert.InRange(entry.When, now - TimeSpan.FromMinutes(5), now + TimeSpan.FromMinutes(1)));
         Assert.Equal(
             new[] { "refs/heads/main@{0}", "refs/heads/main@{1}", "refs/heads/main@{2}" },
             branch.Select(entry => entry.Selector)

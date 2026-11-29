@@ -36,6 +36,7 @@ public static class RotateArbitraryDialog
         {
             Title = "Rotate Canvas",
             Dismissible = true,
+            ScrimCloses = () => false,
             ShowCloseButton = true,
         };
 
