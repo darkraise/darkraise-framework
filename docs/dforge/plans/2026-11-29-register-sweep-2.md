@@ -14,13 +14,15 @@
 
 **Parallelism:** sequential — inline execution
 
-**Task check:** `python3 -m unittest discover -s tools/tests && systemd-run --scope -q -p MemoryMax=6G -p CPUQuota=800% -- bash -c 'set -o pipefail; dotnet build tests/Darkraise.Tests/Darkraise.Tests.csproj -c Release -m:2 && timeout 1500 dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll --no-ansi --filter "(FullyQualifiedName~Darkraise.Tests.Benchmarks.|FullyQualifiedName~Darkraise.Tests.Imaging.Fuzzing.|FullyQualifiedName~Darkraise.Tests.Imaging.Formats.)&Category!=Corpus&Category!=Timing"'; rc=$?; dotnet build-server shutdown; exit $rc` — rule 3: the tool tests (last passed in 51 s) and a namespace filter on the suite's own dll, on the dev host under the memory cap (spec Decision 7)
+**Task check:** `python3 -m unittest discover -s tools/tests && systemd-run --scope -q -p MemoryMax=6G -p CPUQuota=800% -- bash -c 'set -o pipefail; dotnet build tests/Darkraise.Tests/Darkraise.Tests.csproj -c Release -m:2 && timeout 1500 dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll --no-ansi --filter "(FullyQualifiedName~Darkraise.Tests.Benchmarks.|FullyQualifiedName~Darkraise.Imaging.Tests.Fuzzing.|FullyQualifiedName~Darkraise.Imaging.Tests.Formats.)&Category!=Corpus&Category!=Timing"'; rc=$?; dotnet build-server shutdown; exit $rc` — rule 3: the tool tests (last passed in 51 s) and a namespace filter on the suite's own dll, on the dev host under the memory cap (spec Decision 7)
 
 **Integration check:** `ALLOW_PUSH=1 git push origin HEAD:feat/register-sweep-2 && tools/ci-wait.sh --event push`
 
 **CI:** `.github/workflows/ci.yml .github/workflows/portable-tests.yml .github/workflows/publish.yml` — platforms: Windows Git Bash, macOS — local: `python3 -m unittest discover -s tools/tests -v`; `dotnet build tests/Darkraise.Tests/Darkraise.Tests.csproj -c Release -m:2` — uncovered: Windows Git Bash, macOS
 
 **Worktree setup:** none — the run works in place in `../darkraise-framework-aot-matrix` on `feat/register-sweep-2` (spec `Worktree: in-place`), where the spec and registers are committed (`fb2f9a6c2`); the first Task check restores and builds. The dev host has no `cc` or `pkg-config`, so `png_bench` compiles first on the pool (Task 10).
+
+**Plan review:** 2026-11-30 — dforge:judge-opus — executability 15 / coherence 18 / coverage 18 / assumptions 15 (round 2)
 
 ## Global Constraints
 
@@ -40,13 +42,13 @@
 
 ## Contracts
 
-- **Tool-spec part pattern** (Tasks 7, 5): each part of a tool spec (command, apt package, pkg-config module) must `re.fullmatch` / match `^[A-Za-z0-9][A-Za-z0-9.+_-]*$`; `tools/ci-tool-check.sh` exits 2 otherwise; `load_table` reports it as a harness error.
+- **Tool-spec part pattern** (Task 7; Task 5's workflow step passes conforming specs): each part of a tool spec (command, apt package, pkg-config module) must `re.fullmatch` / match `^[A-Za-z0-9][A-Za-z0-9.+_-]*$`; `tools/ci-tool-check.sh` exits 2 otherwise; `load_table` reports it as a harness error.
 - **Natives key pattern** (Task 7): `^[A-Za-z0-9][A-Za-z0-9._-]*$`.
 - **Bench report fields** (Tasks 7, 8, 9): `runAttempt` (positive integer or null, from `GITHUB_RUN_ATTEMPT`; missing or null counts as 1), copied into the ledger line; `host.cpuinfoPath` (the path the CPU flags and model name were read from); `host.system` (`platform.system()`, always present; Linux-only host keys null off Linux); per row `stderr: {"managed": [...], "native": [...]}` (last 20 non-empty lines of that side's round-one process).
 - **`BENCH_CPUINFO`** (Tasks 8, 9): when set, `run.py` reads the CPU flags and model name from that file instead of `/proc/cpuinfo`; an unreadable file is the existing "none readable" refusal.
 - **Bench messages** (Tasks 7, 8): `input not pinned by hash: <name>`; `cannot read the report: <reason>`; load warning `::warning::` when `loadavgAfter`'s one-minute figure is above 2.0.
-- **`PNG_BENCH_CORRUPT_ENCODE`** (Tasks 5, 9): a test-only C define; `encode_body` writes one row from an altered copy (one byte XORed with 0xFF), `image->pixels` unchanged; the token occurs in none of `tests/Darkraise.Benchmarks/rows.json`, `tools/benchmarks/run.py`, `.github/workflows/*`.
-- **Fuzz warning** (Tasks 2, 9): a finding-free campaign whose `featuresFinal == featuresInit` prints a `::warning::` line containing `no new coverage` to stderr and the job summary.
+- **`PNG_BENCH_CORRUPT_ENCODE`** (Task 5): a test-only C define; `encode_body` writes one row from an altered copy (one byte XORed with 0xFF), `image->pixels` unchanged; the token occurs in none of `tests/Darkraise.Benchmarks/rows.json`, `tools/benchmarks/run.py`, `.github/workflows/*`.
+- **Fuzz warning** (Task 2): a finding-free campaign whose `featuresFinal == featuresInit` prints a `::warning::` line containing `no new coverage` to stderr and the job summary.
 
 ## Assumptions (evidence)
 
@@ -54,6 +56,7 @@
 - The dev host has no C compiler (`cc` absent, checked 2026-11-29), so Task 5's compile-and-run test skips locally and runs first on the pool push; a red push is fixed and pushed again (spec Decision 7).
 - `JsonDocument.Parse(byte[])` rejects a UTF-8 BOM (`'0xEF' is an invalid start of a value`, probe 2026-11-29), which Task 1's test reproduces.
 - The fuzz `ledger_line` needs only `seconds`, `workers` and the finding count, and `tools/gates/fuzz_floor.py` reads only `runId`, `codeHash`, `cpuSeconds`, `findings`, `sourcePaths` (Fable round 1, `run.py:401-415`, `fuzz_floor.py:79-115`).
+- The suite's namespaces: `Darkraise.Imaging.Tests.Fuzzing` (`FuzzReplayTests.cs:5`, `fuzz-harness.acceptance.cs:11`), `Darkraise.Imaging.Tests.Formats` (`ExportPresetStoreTests.cs:11`) and `Darkraise.Tests.Benchmarks` (`BenchCommandTests.cs:8`), read 2026-11-30; the Task check's filter names these three.
 - `png_bench` prints `png.<operation>` as its result's `row` (`png_bench.c:299`); the test stub does the same (`tools/tests/test_bench_run.py:83`).
 
 ## Task index
@@ -125,7 +128,7 @@ Run the same command. Expected: PASS, and the rest of `ExportPresetStoreTests` s
 
 - [ ] **Step 1: Write the failing test**
 
-- `test_fuzz_run.py` (the test at `:426-433` that pins the growth rule, rewritten) (unit): given a finding-free log ending on the Done line with `execs > 0` and `featuresFinal == featuresInit > 0`, asserts the report has a ledger line and stderr holds `no new coverage`; fails today because the growth rule withholds the line.
+- `test_fuzz_run.py::test_flat_features_get_a_ledger_line_and_a_warning` (unit; replaces the test at `:426-433` that pins the growth rule): given a finding-free log ending on the Done line with `execs > 0` and `featuresFinal == featuresInit > 0`, run with `--summary <file>` the way `test_summary` (`:416-423`) does, asserts the report has a ledger line, stderr holds `::warning::run.py: no new coverage` and the summary file holds `no new coverage`; fails today because the growth rule withholds the line.
 - `test_fuzz_run.py::test_finding_without_feature_figures_gets_a_ledger_line` (unit): given a log with a crash artifact and no `INITED` or `ft:` line, asserts the report's ledger line exists with null `execs`/`featuresFinal` fields allowed and `run.py take` on that report exits 0 and appends the line; fails today with "the report has no ledger line".
 - `test_fuzz_run.py::test_finding_with_flat_features_gets_a_ledger_line` (unit): a finding with `featuresFinal == featuresInit` gets its line; fails today.
 - `test_fuzz_run.py::test_finding_free_campaign_without_executions_gets_no_ledger_line` (unit): table of `execs` 0, `featuresFinal` null and 0, each with no finding: no ledger line; passes today and pins A5.
@@ -199,9 +202,9 @@ Run the Task check. Expected: PASS; `git status --short tests/assets` prints not
 
 - [ ] **Step 1: Write the failing test**
 
-- `test_conformance_generate.py` (the A10 manifest test) (unit): asserts `set(manifest["reference"]) == REFERENCE_FIELDS` and `manifest["reference"]["library"] == "none"`; the stub's crash path writes `stub crashed` to stderr and the abort test asserts the case, the status and `stub crashed`; a `--verify` case with two strict differences asserts both case names are listed. The stderr part fails today because the stub writes none.
+- `test_conformance_generate.py` (unit; extends `test_writes_a_sorted_manifest`, `test_aborts_on_an_unexpected_exit` and `test_verify_reports_strict_and_notice_differences`): the manifest test asserts `set(manifest["reference"]) == REFERENCE_FIELDS` and `manifest["reference"]["library"] == "none"`; the stub's crash path writes `stub crashed` to stderr and the abort test asserts the case, the status and `stub crashed`; the verify test gains a case with two strict differences and asserts both case names are listed. The stderr part fails today because the stub writes none.
 - `test_workflows.py::test_references_validation_step_runs` (integration): runs the "Validate the references value" step's script from `ci.yml` under `bash -e` in a temporary directory holding `conformance/png/source.json` and a `GITHUB_OUTPUT` file, the way `run_verify_step` runs the verify step; `png` and `png:verify` exit 0 and write `format=png`; `PNG`, `png;x`, `png:verify:verify`, `../png` exit 1 with `bad references value`; `jpeg` exits 1 naming `source.json`; new.
-- `test_native_references.py` (unit): the scan matches `\b(?:DllImport|LibraryImport)\s*\(([^)]*)\)` over whole files and flags `png` in the argument; a `"libpng` literal is flagged only outside `tests/` or in a file holding an import; table cases: a two-line import naming `libpng16` is flagged, a `"libpng` literal in a file under `tests/` without imports is not, the current tree passes. The two-line case fails today because the scan is line by line.
+- `test_native_references.py` (unit): a module function `offenders(path, text) -> list[str]` returns `"<path>:<line>"` for each match of `\b(?:DllImport|LibraryImport)\s*\(([^)]*)\)` over the whole text whose argument holds `png` (case-insensitive; the line of the attribute's first character), plus each `"libpng` literal when `path` is outside `tests/` or `text` holds an import; `test_no_project_names_libpng` calls it for every tracked `.cs` file and still asserts `[]`. Table cases on synthetic text: `src/A.cs` with `[DllImport(\n    "libpng16")]` on lines 3-4 gives `["src/A.cs:3"]`; `src/B.cs` holding `var n = "libpng";` on line 2 gives `["src/B.cs:2"]`; `tests/C.cs` holding the same literal and no import gives `[]`; `tests/D.cs` holding an import of `kernel32` and a `"libpng` literal on line 5 gives `["tests/D.cs:5"]`. Fails today because `offenders` does not exist and the scan is line by line.
 
 - [ ] **Step 2: Run test to verify it fails**
 
@@ -224,10 +227,10 @@ Run: `python3 -m unittest discover -s tools/tests`. Expected: PASS.
 **Files:**
 - Modify: `tools/benchmarks/png_bench.c` (argument parsing, the decode pre-pass, `encode_body`, the libpng warning callback, `message` buffers)
 - Modify: `.github/workflows/portable-tests.yml` (a step before "Tool tests")
-- Test: `tools/tests/test_benchmark_corpus.py` (`PngBenchSourceTests` and a new compile-and-run class)
+- Test: `tools/tests/test_benchmark_corpus.py` (`PngBenchSourceTests` and a new compile-and-run class), `tools/tests/test_workflows.py`
 
 **Interfaces:**
-- Consumes: Contracts "Tool-spec part pattern"
+- Consumes: none (the new step passes specs that already match Contracts "Tool-spec part pattern", which Task 7 enforces)
 - Produces: Contracts "`PNG_BENCH_CORRUPT_ENCODE`"
 
 **Items:** 2026-11-27-portable-benchmark-harness#3, 2026-11-27-portable-benchmark-harness#4, 2026-11-27-portable-benchmark-harness#12, 2026-11-27-portable-benchmark-harness#13, 2026-11-27-portable-benchmark-harness#15, 2026-11-27-portable-benchmark-harness#16
@@ -236,7 +239,7 @@ Run: `python3 -m unittest discover -s tools/tests`. Expected: PASS.
 
 - [ ] **Step 1: Write the failing test**
 
-- `test_benchmark_corpus.py::PngBenchBuildTests` (integration, skipped unless `cc` and `pkg-config --exists libpng zlib`): builds `png_bench.c` with the `rows.json` build string (placeholders substituted by the test) into a temporary directory, and a second binary with ` -DPNG_BENCH_CORRUPT_ENCODE` appended. Cases: decode of a palette, a 4-bit grey and an 8-bit RGB with `tRNS` PNG (built in Python) exits non-zero with a message naming the reason; decode of 8-bit grey, RGB and RGBA exits 0; `--passes 4611686018427387904` exits non-zero before reading any file; a repeated `--passes` exits non-zero; an ancillary chunk with a bad CRC puts a libpng warning on stderr; the encode result's `settings.deflate` is level -1, strategy 0, window bits 15, memory level 8, buffer size 1048576; the normal binary's encode checksum of an 8-bit RGBA input equals its decode checksum; the corrupt binary's encode checksum differs. Fails today (no refusals, no define) on a host with the tools; skips on the dev host.
+- `test_benchmark_corpus.py::PngBenchBuildTests` (integration, skipped unless `cc` and `pkg-config --exists libpng zlib`): builds `png_bench.c` with the `rows.json` build string (placeholders substituted by the test) into a temporary directory, and a second binary with ` -DPNG_BENCH_CORRUPT_ENCODE` appended. Cases: decode of a palette, a 4-bit grey and an 8-bit RGB with `tRNS` PNG (built in Python) each exits non-zero with stderr holding `palette`, `bit depth` and `tRNS` respectively; decode of 8-bit grey, RGB and RGBA exits 0; `--passes 4611686018427387904` with a nonexistent input path exits non-zero with stderr naming `--passes` and not the path; `--passes 1 --passes 2` exits non-zero with stderr holding `repeated option --passes`; an ancillary chunk with a bad CRC puts a libpng warning on stderr; the encode result's `settings.deflate` is level -1, strategy 0, window bits 15, memory level 8, buffer size 1048576; the normal binary's encode checksum of an 8-bit RGBA input equals its decode checksum; the corrupt binary's encode checksum differs. Fails today (no refusals, no define) on a host with the tools; skips on the dev host.
 - `test_benchmark_corpus.py::PngBenchSourceTests::test_corrupt_define_is_never_built` (unit, never skipped): the token `PNG_BENCH_CORRUPT_ENCODE` occurs in `png_bench.c` and in none of `tests/Darkraise.Benchmarks/rows.json`, `tools/benchmarks/run.py`, `.github/workflows/*`; fails today because the source lacks it.
 - `test_workflows.py::test_portable_linux_job_checks_bench_tools_before_tool_tests` (unit): the Linux job of `portable-tests.yml` has a step running `tools/ci-tool-check.sh cc=gcc pkg-config pkg:libpng=libpng-dev pkg:zlib=zlib1g-dev` immediately before "Tool tests"; fails today.
 
@@ -246,7 +249,8 @@ Run: `python3 -m unittest tools/tests/test_benchmark_corpus.py tools/tests/test_
 
 - [ ] **Step 3: Implement**
 
-1. Argument parsing: refuse `--passes` above `SIZE_MAX / sizeof(double)` and any repeated option, before any file is read.
+1. Argument parsing: refuse `--passes` above `SIZE_MAX / sizeof(double)` (message naming `--passes`) and any repeated option (`repeated option <name>`), before any file is read.
+   The decode refusals' messages hold `palette`, `bit depth` or `tRNS`.
 2. The decode operation's pre-pass checks colour type, bit depth and `tRNS` after `png_read_info` (a flag on the header read), before warmup; the encode operation, which decodes in RGBA mode, is unchanged.
 3. `message` buffers written between `setjmp` and `longjmp` become `static`; the warning callback prints `libpng warning: <text>` to stderr.
 4. Under `#ifdef PNG_BENCH_CORRUPT_ENCODE`, `encode_body` writes its first row from a copy with one byte XORed with 0xFF.
@@ -276,11 +280,11 @@ Run: `python3 -m unittest discover -s tools/tests`. Expected: PASS, `PngBenchBui
 
 - [ ] **Step 1: Write the failing test**
 
-- `BenchCommandTests.cs::Run_EveryListedId_RoutesToItsOwnRow` (unit, theory over `list`'s ids): `bytesOut` is null exactly for the ids whose `rows.json` operation is `decode`, and an id not in `list` exits non-zero naming it; fails today for the unknown id (it runs the encode row).
+- `BenchCommandTests.cs::Run_EveryListedId_RoutesToItsOwnRow` (unit, theory over `list`'s ids): `bytesOut` is null exactly for the ids whose `rows.json` operation is `decode`, and an id not in `list` exits 2 with `unknown row <id>`; passes today and pins the routing, because a new id added to `list` today falls through to the encode row.
 - `BenchCommandTests.cs::Run_OptionsOtherThanEmptyObject_AreRefused` (unit): `--options '{"a":1}'` and `--options '{'` each exit non-zero with a message quoting the value; `--options '{}'` runs; fails today for `{"a":1}` parsed as JSON.
-- `BenchCommandTests.cs::Run_RepeatedOption_IsRefused` (unit): `--passes 1 --passes 2` exits non-zero; fails today (last wins).
+- `BenchCommandTests.cs::Run_RepeatedOption_IsRefused` (unit): `--passes 1 --passes 2` exits 2 with stderr holding `repeated option --passes`; fails today (last wins).
 - `BenchCommandTests.cs::Run_Failure_NamesTheExceptionType` (unit): a corrupt PNG input prints a message starting with the exception's type name; fails today.
-- `BenchCommandTests.cs::Run_ErrorInputs_ExitNonZero` (unit, table): an option without its value, `--passes x`, a missing required option, `run` without a row.
+- `BenchCommandTests.cs::Run_ErrorInputs_ExitNonZero` (unit, table): an option without its value, a missing required option and `run` without a row each exit 2 with stderr starting `usage: darkraise-bench`; `--passes x` exits 2 with stderr `--passes is not an integer: x`, not starting `usage:`; the first three pass today and pin the parser through the rewrite, and the `--passes x` row fails today (it prints the usage line).
 - `BenchRowsTests.cs::Encode_DifferentEncoder_GivesDifferentChecksum` (unit): the internal `PngEncodeRow.Run` overload with an encoder that writes different valid pixels gives a checksum different from the default encoder's; `bytesOut` equals the length of an independent `registry.Encode` of the same pixels; fails today to compile (no overload).
 - `BenchRowsTests.cs` fixtures: colour type 2 and grey inputs from `tests/Darkraise.Imaging.Testing/PngFixture.cs`; expected checksums computed by the test's own FNV-1a helper over literal pixel bytes, not by `Checksum` from the code under test.
 
@@ -290,9 +294,9 @@ Run the Task check with the filter narrowed to `FullyQualifiedName~Darkraise.Tes
 
 - [ ] **Step 3: Implement**
 
-1. One `(string Id, Func<...> Run)` array serves `list` and `run`; an unknown id is an error.
-2. `--options` must equal `{}` literally; a repeated option is refused; the `catch` prints `<ExceptionType>: <message>`.
-3. `PngEncodeRow` gains `internal static ... Run(..., Action<PixelBuffer, Stream> encode)`; the public path calls it with the registry encoder.
+1. One `(string Id, Func<CodecRegistry, IReadOnlyList<byte[]>, int, int, RowResult> Run)` array serves `list` and `run`; an unknown id prints `unknown row <id>` and exits 2.
+2. `--options` must equal `{}` literally; a repeated option prints `repeated option <name>` and exits 2; a non-integer count prints `<name> is not an integer: <value>` and exits 2; the `catch` prints `<ExceptionType>: <message>`.
+3. `PngEncodeRow` gains `internal static RowResult Run(CodecRegistry registry, IReadOnlyList<byte[]> inputs, int warmup, int passes, Action<PixelBuffer, Stream> encode)`; the existing `Run(CodecRegistry registry, IReadOnlyList<byte[]> inputs, int warmup, int passes)` calls it with the registry encoder.
 4. Format the four files with `csharpier format`.
 
 - [ ] **Step 4: Run test to verify it passes**
@@ -324,6 +328,7 @@ Run the same command. Expected: PASS.
 - `test_bench_run.py::test_build_paths_are_quoted` (integration): a stub source in a directory named `with space $x` builds and runs; fails today (the shell splits the path).
 - `test_bench_run.py::test_corpus_sha256_mismatch_is_refused` (unit): a same-size corpus file with different bytes is refused naming the file, and a pin without `sha256` is refused with `input not pinned by hash: <name>`; the fixture's `pin()` writes hashes; fails today.
 - `test_bench_run.py::LedgerTests` (unit, table; each report written with the four host facts): a missing report, a non-JSON report and a report without `rows` each print `cannot read the report: ...` and exit non-zero without a traceback; a commit of `""` or `None` (git failing, timing out or missing, by patching the git call), a run id `local` or empty, a null `hostname`, `cpu`, `pinnedCpu` or `virtualization`, and a corrupt `results.jsonl` line are each refused; a second `runAttempt` of a kept run id is accepted, the same attempt twice refused, and a line without `runAttempt` counts as attempt 1. Fails today on most rows.
+- `test_bench_run.py::test_run_attempt_recorded` (unit, table): a run with `GITHUB_RUN_ATTEMPT=2` gives a report with `runAttempt == 2` and a `ledger` line with `runAttempt == 2`; `GITHUB_RUN_ATTEMPT` of `0`, `x` and unset each give `runAttempt` null in the report; fails today (no field).
 - `test_bench_run.py::test_virtualization_unknown_is_none` (unit): with `systemd-detect-virt` missing or printing nothing, `virtualization()` returns `None`; fails today (`"unknown"`).
 - `test_ci_tool_check.py` (unit, table): `-x`, `a=-x`, `pkg:-x=y`, `pkg:x=-y`, `pkg:x*=y` each exit 2 before any install; `cc=gcc pkg-config pkg:libpng=libpng-dev pkg:zlib=zlib1g-dev` passes the usage check; fails today for the first four and the glob.
 
@@ -367,12 +372,21 @@ Run: `python3 -m unittest discover -s tools/tests`. Expected: PASS.
 - [ ] **Step 1: Write the failing test**
 
 - `test_bench_run.py::test_fixture_runs_never_read_the_host_cpuinfo` (unit): every subprocess `Fixture` starts has `BENCH_CPUINFO` set and `GITHUB_RUN_ATTEMPT` removed; a run whose `BENCH_CPUINFO` file lacks `avx2` ends with the x86-64-v3 harness error; an unreadable `BENCH_CPUINFO` is refused; the report's `host.cpuinfoPath` is the path given. Fails today (no variable).
-- `test_bench_run.py::test_stopped_report_names_its_host` (unit): the x86-64-v3 refusal's report has a host block with `system`, a toolchain holding only `cc`, and the summary prints the host line after the harness errors; a run with `platform.system` patched to `Darwin` is refused with the same host keys, Linux-only ones null; fails today (host null).
+- `test_bench_run.py::test_stopped_report_names_its_host` (unit): the x86-64-v3 refusal's report has a host block with `system`, a toolchain holding only `cc`, and the summary prints the host line after the harness errors; a run in process through `run_in_process` (extended with a `system` argument) with `platform.system` patched to `Darwin` is refused with a harness error, its host block has the same keys with the Linux-only ones null, `system == "Darwin"` and the hostname set, and patched readers of `/proc/cpuinfo`, `/proc/loadavg`, `os.sched_getaffinity` and `systemd-detect-virt` record no call; fails today (host null).
 - `test_bench_run.py::test_summary_lines_also_on_stdout` (unit): `--summary` appends lines to the file and prints the same lines to stdout; fails today.
-- `test_bench_run.py::test_row_keeps_stderr_tails` (unit): a successful row whose stub prints 25 stderr lines keeps the last 20 per side under `stderr.managed` and `stderr.native`; a timed-out stub that prints before sleeping keeps its partial stderr; fails today.
+- `test_bench_run.py::test_row_keeps_stderr_tails` (unit): a successful row whose stub prints 25 stderr lines keeps the last 20 per side under `stderr.managed` and `stderr.native`; a timed-out stub that prints before sleeping keeps its partial stderr; a stub that prints nothing to stderr gives `stderr == {"managed": [], "native": []}`; fails today.
 - `test_bench_run.py::test_load_warning_and_unreadable_loadavg` (unit, in process with `loadavg()` patched): `loadavgAfter` one-minute 2.5 prints `::warning::` and the exit code is unchanged; `loadavg()` returning `None` does not fail the run; fails today (raises, never judged).
 - `test_bench_run.py::test_result_identity_and_stable_sizes` (unit, table): a managed result with another `row`, a native result whose `row` is not `png.<operation>`, a result with the wrong `side`, and an encode stub whose `bytesOut` differs between rounds on one side (error names the side, input index and both sizes) are each refused; fails today.
-- `test_bench_run.py` gaps (unit): `bytesOut` validation; `--rows png.encode` alone skips the encode cross-check; zero `--rounds`/`--passes` and negative `--warmup` refused; the four `resolve_corpus` branches; native-side process failures; the OSError paths of the run and the build; missing-key, unknown-native and malformed-natives tables; the `(gated)` summary text; `BUILD_TIMEOUT`. Delete `test_table_row_not_listed`.
+- `test_bench_run.py` gap tests (unit; each passes today and pins an untested path through the rewrite):
+  - `test_bytes_out_validation` (table): an encode stub printing two sizes for three inputs, and one printing a zero size, each give the row error `managed returned an invalid bytesOut: expected 3 positive sizes`.
+  - `test_encode_row_alone_skips_cross_check`: `--rows png.encode` ends with the row's `error` null and no harness error.
+  - `test_zero_and_negative_counts_refused` (table): `--rounds 0`, `--passes 0` and `--warmup -1` each exit 2 with stderr holding `--rounds and --passes must be at least 1, --warmup at least 0`.
+  - `test_resolve_corpus_branches` (table): an unknown corpus id gives `unknown corpus <id>`; a `pathGlob` not ending `/**` gives `has pathGlob <glob>, not <dir>/**` (the read-error and size branches are already pinned by `test_input_checks` and `test_malformed_results_and_corpus_fail_the_row_and_keep_the_report`).
+  - `test_native_process_failures` (table): a native stub exiting 3 gives the row error `native process exited 3` with its stderr tail kept; one printing `not json` gives `native printed no single JSON object`.
+  - `test_os_error_paths`: a `--managed` path that does not exist gives the row error starting `managed process could not start:`; in process with `BUILD_TIMEOUT` patched to 0.1 and a build that sleeps 5 s, the native's error starts `native png failed to build: timed out after`.
+  - `test_malformed_tables` (table): a row missing `gated` gives `every row needs id, corpus, native, operation, compare, options, bar, gated`; a row naming native `nope` gives `names an unknown native nope`; a native without `build` gives `needs a source and a build`.
+  - `test_summary_gated_text`: a gated row over its bar prints `(gated)` in its summary line and an ungated row over its bar prints `(not gated)`.
+  - Delete `test_table_row_not_listed`.
 
 - [ ] **Step 2: Run test to verify it fails**
 
@@ -400,7 +414,7 @@ Run: `python3 -m unittest discover -s tools/tests`. Expected: PASS.
 - Modify: `docs/dforge/specs/2026-11-27-portable-benchmark-harness-design.md` (§2, §3.3, §3.7), `tests/Darkraise.Benchmarks/README.md`, `CLAUDE.md` (the AOT command line), `tests/Darkraise.AotTests/README.md` (`:74`)
 
 **Interfaces:**
-- Consumes: Contracts "Bench report fields", "`BENCH_CPUINFO`", "Bench messages", "`PNG_BENCH_CORRUPT_ENCODE`", "Fuzz warning"
+- Consumes: Contracts "Bench report fields", "`BENCH_CPUINFO`", "Bench messages"
 - Produces: none
 
 **Items:** 2026-11-27-portable-benchmark-harness#5, 2026-11-27-portable-benchmark-harness#7, 2026-11-27-portable-benchmark-harness#10, 2026-11-27-portable-benchmark-harness#11
@@ -452,7 +466,7 @@ Run: `tools/ci-dispatch.sh --expect-step "Benchmark" bench=true`. Expected: exit
 
 - [ ] **Step 4: Record**
 
-Write the summary lines into bench #8's note; give each closed row a note naming, per sub-finding, its task or the spec's Decision 6 ruling (A24).
+Write the summary lines into bench #8's note; give each closed row a note naming, per sub-finding, its spec unit (U1-U10) or the spec's Decision 6 ruling (A24).
 
 - [ ] **Step 5: Commit**
 
