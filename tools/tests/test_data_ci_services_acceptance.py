@@ -4,7 +4,6 @@ Written from the spec's text. The expected outcomes are literals here; the only 
 what the spec tells a test to compare with (the compose file's own services and the workflow files).
 """
 
-import importlib.util
 import json
 import os
 import re
@@ -73,7 +72,11 @@ FAKE_DOCKER = textwrap.dedent(
         service = rest[0]
         print(config["port_output"][service])
     elif sub == "logs":
-        print(config["log"].replace("SERVICE", service))
+        lines = config["log"].replace("SERVICE", service).split("\\n")
+        tail = next((arg[len("--tail="):] for arg in rest if arg.startswith("--tail=")), None)
+        if tail is None and "--tail" in rest:
+            tail = rest[rest.index("--tail") + 1]
+        print("\\n".join(lines[-int(tail):] if tail else lines))
     elif sub == "down":
         save([])
     else:
@@ -284,17 +287,18 @@ class UpTests(unittest.TestCase):
     def test_A2_a_service_that_is_not_healthy_prints_its_log_probe_and_state_and_is_removed(self):
         h = Harness(self)
         h.config["unhealthy"] = ["mysql-8.4"]
+        h.config["log"] = "\n".join(f"LOGLINE-{number:02d}-SERVICE" for number in range(1, 61))
 
         result = h.run("up", "--project", "acc-a2-health", "--out", h.out, "--timeout", "5")
 
         self.assert_failed_and_cleaned_up(h, result, "acc-a2-health")
         self.assertIn("mysql-8.4", result.stderr)
-        self.assertIn("LOGTAIL-MARKER-mysql-8.4", result.stderr)
+        printed = re.findall(r"LOGLINE-(\d\d)-mysql-8\.4", result.stderr)
+        self.assertEqual([f"{number:02d}" for number in range(21, 61)], printed)
         self.assertIn("PROBE-OUTPUT-MARKER", result.stderr)
         self.assertIn("exited", result.stderr)
         self.assertIn("137", result.stderr)
-        tails = [call for call in h.compose_calls("logs")]
-        self.assertTrue(any("--tail" in call for call in tails))
+        self.assertRegex(result.stderr, r"OOMKilled\W{0,3}[Tt]rue")
 
     def test_A2_a_server_that_reports_another_version_fails_the_same_way(self):
         h = Harness(self)
@@ -331,20 +335,13 @@ class UpTests(unittest.TestCase):
     def test_A2_a_slow_image_pull_is_reported_as_a_pull_failure(self):
         h = Harness(self)
         h.config["pull_sleep"] = 30
-        with open(os.path.join(h.state, "config.json"), "w", encoding="utf-8") as f:
-            json.dump(h.config, f)
-        spec = importlib.util.spec_from_file_location("servers_under_test", SERVERS)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        saved = {name: os.environ.get(name) for name in ("PATH", "FAKE_DOCKER_DIR")}
-        os.environ["PATH"] = h.bin
-        os.environ["FAKE_DOCKER_DIR"] = h.state
-        self.addCleanup(lambda: [os.environ.__setitem__(k, v) if v is not None else os.environ.pop(k, None) for k, v in saved.items()])
 
-        problem = module.pull_images("acc-a2-slow", ["postgres-18"], 1)
+        result = h.run("up", "--project", "acc-a2-slow", "--out", h.out, "--pull-timeout", "1", timeout=20)
 
-        self.assertIsNotNone(problem)
-        self.assertRegex(problem.lower(), r"pull")
+        self.assertEqual(1, result.returncode, result.stderr)
+        self.assertRegex(result.stderr.lower(), r"pull")
+        self.assertEqual([], h.compose_calls("up"))
+        self.assertFalse(os.path.exists(h.out))
 
     def test_A2_too_little_memory_is_reported_as_that_before_anything_starts(self):
         h = Harness(self)
@@ -653,6 +650,21 @@ def read_lines(name):
         return f.read().splitlines()
 
 
+def jobs_calling(lines, workflow):
+    """The body of each job of a workflow file that calls the reusable workflow, cut at the next job."""
+    bodies, current = [], None
+    for line in lines[lines.index("jobs:") + 1 :]:
+        if re.match(r"^\S", line):
+            break
+        if re.match(r"^  [\w-]+:", line):
+            current = []
+            bodies.append(current)
+        elif current is not None:
+            current.append(line)
+    uses = re.compile(rf"^    uses: \./\.github/workflows/{re.escape(workflow)}\s*$")
+    return ["\n".join(body) for body in bodies if any(uses.match(line) for line in body)]
+
+
 def linux_steps():
     lines = read_lines("portable-tests.yml")
     start = lines.index("  linux:")
@@ -678,10 +690,12 @@ def step_if(step):
 
 class WorkflowTests(unittest.TestCase):
     def test_A10_ci_passes_database_true_and_publish_does_not_pass_database(self):
-        ci = "\n".join(read_lines("ci.yml"))
+        callers = jobs_calling(read_lines("ci.yml"), "portable-tests.yml")
         publish = "\n".join(read_lines("publish.yml"))
 
-        self.assertRegex(ci, r"uses: \./\.github/workflows/portable-tests\.yml\s+with:(?:\n\s+.+)*\n\s+database: true\s*(?:\n|$)")
+        self.assertTrue(callers, "no job of ci.yml calls portable-tests.yml")
+        for body in callers:
+            self.assertRegex(body, r"(?m)^    with:\n(?:      .*\n)*?      database: true\s*$")
         self.assertNotRegex(publish, r"\bdatabase\b")
 
     def test_A10_the_portable_workflow_declares_the_database_input(self):
