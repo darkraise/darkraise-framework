@@ -50,7 +50,12 @@ public static class PngDecodeTarget
                 "src/Darkraise/IO/AllocationHook.cs",
                 "src/Darkraise/Imaging/FileFormatException.cs",
                 "src/Darkraise/Imaging/ImagingException.cs",
-                "tests/Darkraise.Imaging.Testing/Fuzzing",
+                "tests/Darkraise.Imaging.Testing/Fuzzing/PngDecodeTarget.cs",
+                "tests/Darkraise.Imaging.Testing/Fuzzing/PngCrcRepair.cs",
+                "tests/Darkraise.Imaging.Testing/Fuzzing/ContractSink.cs",
+                "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzTarget.cs",
+                "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzOracle.cs",
+                "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzVerdict.cs",
             ],
             new FuzzBudgets(
                 MaxRequest: 33_554_432,

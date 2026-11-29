@@ -34,7 +34,11 @@ public static class TiffIfdTarget
                 "src/Darkraise/Imaging/Codecs/CodecBuffers.cs",
                 "src/Darkraise/Imaging/FileFormatException.cs",
                 "src/Darkraise/Imaging/ImagingException.cs",
-                "tests/Darkraise.Imaging.Testing/Fuzzing",
+                "tests/Darkraise.Imaging.Testing/Fuzzing/TiffIfdTarget.cs",
+                "tests/Darkraise.Imaging.Testing/Fuzzing/ContractSink.cs",
+                "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzTarget.cs",
+                "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzOracle.cs",
+                "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzVerdict.cs",
             ],
             new FuzzBudgets(
                 MaxRequest: 8_388_608,

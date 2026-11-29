@@ -51,8 +51,10 @@ the replay's stderr.
 1. Write the target's `Run` action in `Fuzzing/`, next to `PngDecodeTarget`, and add it to `FuzzTargets.All`.
    - `InstrumentPrefixes` are the namespaces SharpFuzz instruments.
    - `SourcePaths` are the repository-relative files and directories whose git object ids make `codeHash`: the
-     codec, the shared code it uses, and the target and oracle files. Keep the list complete, or a ledger line
-     outlives the code it measured.
+     codec, the shared code it uses, the target's own file and the harness files it runs (`ContractSink.cs`,
+     `FuzzTarget.cs`, `FuzzOracle.cs`, `FuzzVerdict.cs`, plus any repair it calls). Name each file, never the
+     `Fuzzing` directory, so adding a target leaves the other targets' hashes unchanged. Keep the list complete, or
+     a ledger line outlives the code it measured.
    - `Budgets` are the four figures above, taken from the format's spec and measured by a peak-input test.
    - `Dictionary` is the store file name, or null.
 2. Read the selector byte, if the target has one; a container target reads the whole input as the file. The
