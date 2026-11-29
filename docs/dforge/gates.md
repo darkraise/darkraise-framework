@@ -80,3 +80,11 @@ Green: each new public type is in a folder whose `.editorconfig` makes CS1591 an
 Evidence: judgment
 Applies: a public type added under `src/`
 Why: R7.
+
+## 9. NativeAOT matrix
+Command: `tools/ci-dispatch.sh --expect-step "AOT tests (linux-x64)" --expect-step "AOT tests (win-x64)" --expect-step "AOT tests (win-x64, x86-64-v3)" --expect-step "AOT tests (linux-arm64)" --expect-step "AOT tests (osx-arm64)" aot=true`
+Green: exit 0
+Evidence: exit
+Applies: a milestone close (`GATES_BASE=all`)
+Why: R58, the app passes on the four platforms with every width compiled; each push already runs the linux-x64 leg
+  (gate 5).

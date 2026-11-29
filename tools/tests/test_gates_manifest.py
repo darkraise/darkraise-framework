@@ -15,7 +15,13 @@ TITLES = [
     "Full corpus",
     "Untrusted-input contract",
     "Documentation",
+    "NativeAOT matrix",
 ]
+AOT_COMMAND = (
+    'tools/ci-dispatch.sh --expect-step "AOT tests (linux-x64)" --expect-step "AOT tests (win-x64)"'
+    ' --expect-step "AOT tests (win-x64, x86-64-v3)" --expect-step "AOT tests (linux-arm64)"'
+    ' --expect-step "AOT tests (osx-arm64)" aot=true'
+)
 FIELDS = {"Command", "Green", "Applies", "Evidence", "Repo", "Setup", "Teardown", "Known-flaky", "Why", "Tier", "Budget"}
 
 
@@ -73,6 +79,19 @@ class GatesManifestTests(unittest.TestCase):
                 whys.append(fields.get("Why", ""))
         for requirement in ("R1", "R2", "R3", "R5", "R6", "R7"):
             self.assertTrue(any(re.search(rf"\b{requirement}\b", why) for why in whys), requirement)
+
+    def test_gate_9_runs_every_aot_leg_at_a_close(self):
+        with open(MANIFEST, encoding="utf-8") as handle:
+            gates = {number: (title, fields) for number, title, fields in parse(handle.read())}
+        self.assertIn(9, gates)
+        title, fields = gates[9]
+        self.assertEqual("NativeAOT matrix", title)
+        self.assertEqual(AOT_COMMAND, fields["Command"])
+        self.assertEqual("exit 0", fields["Green"])
+        self.assertEqual("exit", fields["Evidence"])
+        self.assertIn("milestone close", fields["Applies"])
+        self.assertIn("GATES_BASE=all", fields["Applies"])
+        self.assertRegex(fields["Why"], r"\bR58\b")
 
     def test_manifest_is_tracked(self):
         result = git("ls-files", "--error-unmatch", "docs/dforge/gates.md")
