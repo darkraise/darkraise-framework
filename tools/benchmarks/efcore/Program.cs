@@ -16,7 +16,7 @@ internal static class Program
         "usage: efcore-bench <operation> --warmup <w> --passes <p> --options <json> <connection.json> | seed <connection.json>";
 
     // The probe sets this (spec 3.11): the reference warms for at least this long, the NativeAOT side does not tier.
-    public const int WarmupFloorMs = 1000;
+    public const int WarmupFloorMs = 3000;
 
     private static readonly string[] Operations =
     [
