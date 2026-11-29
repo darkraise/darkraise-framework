@@ -154,6 +154,16 @@ class WorkflowTests(unittest.TestCase):
             "no step validates the value against the pattern and its source.json directory",
         )
 
+    def test_portable_linux_job_checks_bench_tools_before_tool_tests(self):
+        job_steps = steps(jobs(read("portable-tests.yml"))["linux"])
+        names = [re.sub(r"^\s*- (name|uses): ", "", step[0]) for step in job_steps]
+        index = names.index("Tool tests")
+        self.assertRegex(
+            "\n".join(job_steps[index - 1]),
+            r"(?m)^\s+run: tools/ci-tool-check\.sh cc=gcc pkg-config pkg:libpng=libpng-dev pkg:zlib=zlib1g-dev$",
+            names[index - 1],
+        )
+
     def test_references_validation_step_runs(self):
         job_steps = steps(jobs(read("ci.yml"))["references"])
         script = step_script(next(step for step in job_steps if "Validate the references value" in step[0]))
@@ -256,7 +266,7 @@ class WorkflowTests(unittest.TestCase):
                     names = [re.sub(r"^\s*- (name|uses): ", "", step[0]) for step in job_steps]
                     lfs_index = texts.index(lfs)
                     self.assertEqual(names[lfs_index - 1], "Host check")
-                    self.assertEqual(names[lfs_index + 1], "Tool tests")
+                    self.assertEqual(names[lfs_index + 1 : lfs_index + 3], ["Bench tools", "Tool tests"])
                 test = next(text for text in texts if text.startswith("      - name: Test\n"))
                 self.assertIn(f"DARKRAISE_CONFORMANCE_GATES: {POOL_GATES}", test)
                 self.assertIn('--filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus"', test)
