@@ -45,6 +45,14 @@ fixed comes back.
 branch or cut a branch there, because that changes what the other projects see.
 doment keeps one framework worktree inside each doment checkout, at `external/darkraise-framework`, managed by doment's `tools/framework.sh`.
 
+**Data module and Entity Framework work has one worktree: `../darkraise-framework-ef`** (owner rule
+2026-11-29). It covers `src/Darkraise/Data`, its test projects (`Darkraise.Data.*`, `tests/Darkraise.Tests/Data`),
+`Darkraise.DataProvider.EFCore*` and `Darkraise.Jobs.EFCore`, and every plan and epic of the data programme. Never
+create another worktree for this work, however the plan or skill would place it. Each epic is a `feat/data-<slug>`
+branch cut in that worktree from a fresh `git switch --detach master`; after it is merged into `master` in the
+primary checkout, the worktree goes back to `git switch --detach master` (a branch checked out there cannot be
+deleted) and idles detached at `master` until the next epic.
+
 ## Standing Rules (owner decisions, not derivable from the code)
 
 - **Commits are local only. The owner pushes.** A hook denies `git push`; prefix `ALLOW_PUSH=1` only when the owner asked for a push in this conversation. Exception (programme spec §5.3): a `feat/**` branch may be pushed for CI with `ALLOW_PUSH=1`; `master` and tags stay the owner's.
