@@ -5,9 +5,9 @@ using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.IO;
+using Xunit;
 using PixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
 using RectI = Darkraise.Imaging.Primitives.RectI;
-using Xunit;
 
 namespace Darkraise.Imaging.Tests.Codecs;
 
@@ -64,10 +64,22 @@ public sealed class RegionDecodeTests
         byte[] file = Small("rgba8");
 
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            Codec.DecodeRegion(ByteSource.FromMemory(file), 0, new RectI(30, 20, 10, 10), DecodeLimits.Default, CancellationToken.None)
+            Codec.DecodeRegion(
+                ByteSource.FromMemory(file),
+                0,
+                new RectI(30, 20, 10, 10),
+                DecodeLimits.Default,
+                CancellationToken.None
+            )
         );
         Assert.Throws<ArgumentException>(() =>
-            Codec.DecodeRegion(ByteSource.FromMemory(file), 0, new RectI(3, 3, 0, 5), DecodeLimits.Default, CancellationToken.None)
+            Codec.DecodeRegion(
+                ByteSource.FromMemory(file),
+                0,
+                new RectI(3, 3, 0, 5),
+                DecodeLimits.Default,
+                CancellationToken.None
+            )
         );
     }
 

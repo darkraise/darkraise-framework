@@ -58,7 +58,11 @@ public sealed class ExportServiceTests
     {
         var ct = TestContext.Current.CancellationToken;
         var (_, revision) = TestDocs.TwoLayerRgb8(px: 64);
-        var svc = new ExportService(global::Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault(), new ColorEngine(), text: null);
+        var svc = new ExportService(
+            global::Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault(),
+            new ColorEngine(),
+            text: null
+        );
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.png");
         try
         {

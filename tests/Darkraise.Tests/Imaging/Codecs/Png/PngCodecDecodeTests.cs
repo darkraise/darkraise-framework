@@ -31,7 +31,12 @@ public sealed class PngCodecDecodeTests
     {
         var sink = new MemoryPixelSink();
 
-        ImageInfo info = Codec.Decode(Source(colorType, depth, interlaced, kind), new DecodeRequest(), sink, CancellationToken.None);
+        ImageInfo info = Codec.Decode(
+            Source(colorType, depth, interlaced, kind),
+            new DecodeRequest(),
+            sink,
+            CancellationToken.None
+        );
 
         PixelFormat expected = ExpectedFormat(colorType, depth, kind != "none");
         Assert.Equal(expected, sink.Header!.Format);
@@ -72,7 +77,16 @@ public sealed class PngCodecDecodeTests
         PixelFormat to = from.SampleType == SampleType.UInt16 ? PixelFormat.Bgra16 : PixelFormat.Bgra8;
         int width = native.Header.Extent.Width;
         var converted = new byte[to.MinStride(0, width) * H];
-        PixelConverter.ConvertRows(from, native.Pixels, from.MinStride(0, width), to, converted, to.MinStride(0, width), width, H);
+        PixelConverter.ConvertRows(
+            from,
+            native.Pixels,
+            from.MinStride(0, width),
+            to,
+            converted,
+            to.MinStride(0, width),
+            width,
+            H
+        );
         Assert.Equal(Expected(W, H, depth, colorType, samples, palette, transparency), converted);
     }
 
@@ -82,7 +96,12 @@ public sealed class PngCodecDecodeTests
         const int Size = 16_000;
         byte[] icc = [.. Enumerable.Range(0, 20_000).Select(i => (byte)(i * 7))];
         byte[] exif = [.. "MM\0*"u8, .. Enumerable.Range(0, 4_000).Select(i => (byte)i)];
-        byte[] xmp = [.. "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">"u8, .. Enumerable.Repeat((byte)' ', 10_000), .. "</x:xmpmeta>"u8];
+        byte[] xmp =
+        [
+            .. "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">"u8,
+            .. Enumerable.Repeat((byte)' ', 10_000),
+            .. "</x:xmpmeta>"u8,
+        ];
         byte[] scanlines = new byte[Size * (1 + ((Size + 7) / 8))];
         byte[] file = PngFixture.File(
             PngFixture.Ihdr(Size, Size, 1, 0),
@@ -227,7 +246,12 @@ public sealed class PngCodecDecodeTests
         );
 
         ImageInfo identified = Codec.Identify(ByteSource.FromMemory(file), DecodeLimits.Default, CancellationToken.None);
-        ImageInfo decoded = Codec.Decode(ByteSource.FromMemory(file), new DecodeRequest(), new MemoryPixelSink(), CancellationToken.None);
+        ImageInfo decoded = Codec.Decode(
+            ByteSource.FromMemory(file),
+            new DecodeRequest(),
+            new MemoryPixelSink(),
+            CancellationToken.None
+        );
 
         Assert.Null(identified.IccProfile);
         Assert.Null(decoded.IccProfile);
@@ -321,7 +345,16 @@ public sealed class PngCodecDecodeTests
         int[] samples = PngFixture.Samples(W, H, depth, colorType);
         byte[]? palette = PngFixture.PaletteFor(colorType, depth);
         byte[]? transparency = kind == "none" ? null : PngFixture.Transparency(colorType, kind, samples, palette);
-        byte[] file = PngFixture.Encode(W, H, depth, colorType, interlaced, samples, palette: palette, transparency: transparency);
+        byte[] file = PngFixture.Encode(
+            W,
+            H,
+            depth,
+            colorType,
+            interlaced,
+            samples,
+            palette: palette,
+            transparency: transparency
+        );
         return (file, samples, palette, transparency);
     }
 
@@ -330,7 +363,11 @@ public sealed class PngCodecDecodeTests
     [InlineData(4_000, 4_000, typeof(MalformedFileException))]
     public void A_refused_size_reads_no_image_data(int width, int height, Type refusal)
     {
-        byte[] file = PngFixture.File(PngFixture.Ihdr(width, height, 8, 6), PngFixture.Chunk("IDAT", new byte[1_000]), PngFixture.Iend());
+        byte[] file = PngFixture.File(
+            PngFixture.Ihdr(width, height, 8, 6),
+            PngFixture.Chunk("IDAT", new byte[1_000]),
+            PngFixture.Iend()
+        );
         var source = new RecordingSource(file);
 
         Assert.Throws(refusal, () => Codec.Decode(source, new DecodeRequest(), new MemoryPixelSink(), CancellationToken.None));
@@ -338,7 +375,10 @@ public sealed class PngCodecDecodeTests
         var payloads = IdatPayloads(file);
         Assert.DoesNotContain(
             source.Reads,
-            read => payloads.Any(payload => read.Offset < payload.Offset + payload.Length && payload.Offset < read.Offset + read.Length)
+            read =>
+                payloads.Any(payload =>
+                    read.Offset < payload.Offset + payload.Length && payload.Offset < read.Offset + read.Length
+                )
         );
     }
 
@@ -379,13 +419,11 @@ public sealed class PngCodecDecodeTests
         var data = new byte[DataBytes];
         new Random(5).NextBytes(data);
         int segment = DataBytes / segments;
-        byte[] file = PngFixture.File(
-            [
-                PngFixture.Ihdr(1024, 1024, 8, 6),
-                .. Enumerable.Range(0, segments).Select(i => PngFixture.Chunk("IDAT", data[(i * segment)..((i + 1) * segment)])),
-                PngFixture.Iend(),
-            ]
-        );
+        byte[] file = PngFixture.File([
+            PngFixture.Ihdr(1024, 1024, 8, 6),
+            .. Enumerable.Range(0, segments).Select(i => PngFixture.Chunk("IDAT", data[(i * segment)..((i + 1) * segment)])),
+            PngFixture.Iend(),
+        ]);
         using var cts = new CancellationTokenSource();
         var source = new CancelPastPayload(file, IdatPayloads(file), 2 * 1024 * 1024, cts);
         var sink = new MemoryPixelSink();
@@ -393,7 +431,10 @@ public sealed class PngCodecDecodeTests
         Assert.ThrowsAny<OperationCanceledException>(() => Codec.Decode(source, new DecodeRequest(), sink, cts.Token));
 
         Assert.Null(sink.Header);
-        Assert.True(source.FurthestPayloadByte <= (3 * 1024 * 1024) + 65_536, $"read {source.FurthestPayloadByte} bytes of image data");
+        Assert.True(
+            source.FurthestPayloadByte <= (3 * 1024 * 1024) + 65_536,
+            $"read {source.FurthestPayloadByte} bytes of image data"
+        );
     }
 
     // The IDAT payloads of a well-formed file, as (offset, length) ranges.
@@ -428,8 +469,12 @@ public sealed class PngCodecDecodeTests
     }
 
     // Cancels once a read reaches past the given count of image-data bytes, counted across IDAT segments.
-    private sealed class CancelPastPayload(byte[] file, List<(long Offset, int Length)> payloads, long cancelPast, CancellationTokenSource cts)
-        : IByteSource
+    private sealed class CancelPastPayload(
+        byte[] file,
+        List<(long Offset, int Length)> payloads,
+        long cancelPast,
+        CancellationTokenSource cts
+    ) : IByteSource
     {
         private readonly IByteSource _inner = ByteSource.FromMemory(file);
 

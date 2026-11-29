@@ -141,8 +141,7 @@ public sealed class CodecRegistryResolutionTests
         Func<byte[], bool>? sniff = null,
         Func<byte[], string, bool>? sniffWithHint = null,
         int sniffLength = 4
-    )
-        : IImageCodec
+    ) : IImageCodec
     {
         public ImageFormatInfo Format { get; } = new(id, id.ToUpperInvariant(), [$"image/x-{id}"], [$".{id}"]);
         public CodecCapabilities Capabilities => CodecCapabilities.Decode | CodecCapabilities.Encode;

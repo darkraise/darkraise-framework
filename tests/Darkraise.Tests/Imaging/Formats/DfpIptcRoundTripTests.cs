@@ -53,8 +53,7 @@ public sealed class DfpIptcRoundTripTests
         }
     }
 
-    private static EngineRuntime NewEngine() =>
-        TestEngines.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
+    private static EngineRuntime NewEngine() => TestEngines.Create(new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off });
 
     [Fact]
     public async Task An_iptc_block_over_the_cap_is_refused()
@@ -82,7 +81,9 @@ public sealed class DfpIptcRoundTripTests
                 var opened = reopened.Document.CurrentRevision.Metadata.IptcBlock;
                 Assert.Equal(FormatCaps.IptcBlockBytes, opened.Length);
                 Assert.True(opened.Span.SequenceEqual(block.AsSpan(0, (int)FormatCaps.IptcBlockBytes)));
-                var refused = await Assert.ThrowsAnyAsync<MalformedFileException>(() => engine.Documents.OpenAsync(overCap, ct: Ct));
+                var refused = await Assert.ThrowsAnyAsync<MalformedFileException>(() =>
+                    engine.Documents.OpenAsync(overCap, ct: Ct)
+                );
                 Assert.Contains("metadata/iptc.bin", refused.Message, StringComparison.Ordinal);
             }
         }
