@@ -123,7 +123,10 @@ measurements (the pool is linux-x64; R58's platform matrix is M1 epic #8).
   target: null)` decodes to the codec's native format (`Rgb8` for an 8-bit colour-type-2 PNG, `PngNativeRows.cs:55`),
   and `Encode("png", frames, stream, options)` encodes (`CodecRegistry.cs:128-215`).
 - The pool hosts run Debian 13 (trixie) with `cc (Debian 14.2.0-19) 14.2.0` and libpng 1.6.48 (the conformance
-  manifest's `reference` block, `tests/assets/verification/conformance/png/manifest.json`). Whether clang and zlib's
+  manifest's `reference` block, `tests/assets/verification/conformance/png/manifest.json`). The libpng version differs
+  by host (amended 2026-11-29, register sweep 2): bench runs have shown libpng 1.6.57 on one pool host and 1.6.48 on
+  the other, so no version is assumed and each report records the one its native tool printed
+  (`toolchain.natives.<key>.library`). Whether clang and zlib's
   headers, which NativeAOT's Linux linker step needs, are installed is unknown, and so is whether a job can `sudo`
   (`tools/ci-tool-check.sh` installs only when `sudo -n true` succeeds).
 - `Darkraise.Tests` already references one executable project, `Darkraise.Tests.AskpassHost`, which does not set
@@ -197,7 +200,7 @@ notice with the same wording and source (Decision 7).
 { "schemaVersion": 1,
   "natives": {
     "png": { "source": "tools/benchmarks/png_bench.c",
-             "build": "cc -O2 -o {out} {source} $(pkg-config --cflags --libs libpng)",
+             "build": "cc -O2 -o {out} {source} $(pkg-config --cflags --libs libpng zlib)",
              "tools": ["cc=gcc", "pkg-config=pkg-config", "pkg:libpng=libpng-dev"] } },
   "rows": [
     { "id": "png.decode", "corpus": "benchmark.png", "native": "png", "operation": "decode", "compare": "exact",
@@ -209,7 +212,10 @@ notice with the same wording and source (Decision 7).
 
 `corpus` is a register asset id; the orchestrator passes every file under `<dir>/images/`, sorted by name. `native`
 keys `natives`: `build` is a `bash -c` command with `{source}` and `{out}` substituted, `tools` the
-`tools/ci-tool-check.sh` specs it needs. `operation` is the tool's first argument. `compare` is the same-work mode
+`tools/ci-tool-check.sh` specs it needs. (Amended 2026-11-29, register sweep 2: the build string names `zlib`, as
+`rows.json` does, per review amendment A4; `{source}` and `{out}` are substituted already `shlex.quote`d, so a recipe
+writes them bare; `load_table` checks every key's type, a natives key matches `^[A-Za-z0-9][A-Za-z0-9._-]*$`, and
+each part of a `tools` spec matches `^[A-Za-z0-9][A-Za-z0-9.+_-]*$`, a bad table being a harness error.) `operation` is the tool's first argument. `compare` is the same-work mode
 (§3.6): `exact` is the only value M1 implements, and any other value is refused naming it; a lossy codec, a PDF
 renderer or OCR adds its mode (a `tolerance:<tolerances.json key>` mode, as R5 resolves tolerances, or an
 output-specific one) in its own epic. `options` is passed to both sides verbatim as one `--options <json>` argument
@@ -304,7 +310,12 @@ Commands:
 - `run.py --tools [--table <path>]` prints the tool-check line: every `natives` entry's `tools`, then the harness's own
   (`clang pkg:zlib=zlib1g-dev python3 git-lfs taskset=util-linux`), deduplicated, space-separated.
 - `run.py ledger <report.json> <results.jsonl>` appends one compact line and refuses, without writing, a report with
-  a non-empty `errors`, any row `error`, or a `runId` already in the ledger.
+  a non-empty `errors`, any row `error`, or a `runId` already in the ledger. Amended 2026-11-29, register sweep 2: the
+  ledger dedupes on run id plus `runAttempt` (a missing or null attempt, in a report or a line, counts as 1), since a
+  re-run attempt is a new measurement; and it also refuses, each with a message and no traceback, a report that is
+  missing, is not JSON or lacks a key (`cannot read the report: ...`), a commit that is not 40 lowercase hex digits, a
+  run id that is `local` or empty, a `runAttempt` that is neither null nor a positive integer, a null `hostname`,
+  `cpu`, `pinnedCpu` or `virtualization`, and a `results.jsonl` line that is not a JSON object.
 
 Per row: `managedMs` and `nativeMs` are the medians of all timed passes of that side across its rounds; `ratio` is
 `managedMs / nativeMs`; a round's ratio is the median of that round's managed passes over the median of the same
@@ -314,8 +325,9 @@ shows above 1. It is reported, not bounded, as ratios are in M1. The report:
 
 ```json
 { "schemaVersion": 1, "commit": "<GITHUB_SHA, or git rev-parse HEAD when unset>",
-  "runId": "<GITHUB_RUN_ID or local>", "startedUtc": "<ISO 8601>",
-  "host": { "hostname": "", "cpu": "<model name>", "logicalCpus": 0, "memTotalKb": 0, "kernel": "", "os": "",
+  "runId": "<GITHUB_RUN_ID or local>", "runAttempt": 1, "startedUtc": "<ISO 8601>",
+  "host": { "hostname": "", "system": "Linux", "cpu": "<model name>", "cpuinfoPath": "/proc/cpuinfo",
+            "logicalCpus": 0, "memTotalKb": 0, "kernel": "", "os": "",
             "virtualization": "<systemd-detect-virt>", "pinnedCpu": 0, "loadavgBefore": "", "loadavgAfter": "" },
   "toolchain": { "cc": "", "runtime": "", "aot": true, "simd": { "vector128": true, "vector256": false },
                  "natives": { "png": { "library": "libpng 1.6.48", "zlib": "" } } },
@@ -327,13 +339,37 @@ shows above 1. It is reported, not bounded, as ratios are in M1. The report:
                                                "bufferSize": 1048576 } },
               "bytesOut": { "managed": [], "native": [] }, "checksum": "",
               "passesMs": { "managed": [[], [], [], [], []], "native": [[], [], [], [], []] },
+              "stderr": { "managed": [], "native": [] },
               "error": null } ] }
 ```
 
 `passesMs` holds one list per round, each of `p` values, for each side. `nativeSettings` is the native side's
 `settings` copied verbatim, or null.
 
-**Ledger line**: commit, run id, date, host name, CPU, pinned CPU, virtualisation, `toolchain.natives`, runtime,
+Amended 2026-11-29, register sweep 2:
+
+- `runAttempt` is `GITHUB_RUN_ATTEMPT` as a positive integer, or null when it is unset or not one.
+- `host.system` is `platform.system()` and is always present. `host.cpuinfoPath` is the file the CPU flags and model
+  name were read from: `BENCH_CPUINFO` when that variable is set (tests point it at a fixture file), else
+  `/proc/cpuinfo`; a `BENCH_CPUINFO` naming an unreadable file is the x86-64-v3 refusal's "none readable" case. `commit`
+  is null when git fails, times out or is missing, and `virtualization` is null when `systemd-detect-virt` is missing,
+  times out or prints nothing; `loadavgBefore` and `loadavgAfter` are null when `/proc/loadavg` cannot be read.
+- The host block and the toolchain are filled right after the report is created, so a report stopped by a harness
+  error, the x86-64-v3 refusal included, still names its host; its toolchain then holds `cc` only, since `runtime`,
+  `aot`, `simd` and `natives` come from processes that never ran. A host whose `system` is not `Linux` is refused with
+  a harness error before any Linux-only call; its host block has the same keys, with `cpu`, `cpuinfoPath`,
+  `memTotalKb`, `os`, `virtualization`, `pinnedCpu` and the load averages null.
+- A row's `stderr` holds, for each side, the last 20 non-empty stderr lines of its round-one process (partial output
+  when it timed out), empty lists when it printed nothing or never ran, on success as on failure.
+- Each result's `side` must be the side that printed it, a managed result's `row` the row id, and a native result's
+  `row` `<native key>.<operation>`; an encode row's `bytesOut` must be equal across rounds for each side, else the
+  error names the side, the input index and both sizes, and the report's `bytesOut` is round one's.
+- `read_corpus` checks each file's sha256 against its pin, refusing a pin without `sha256` ("input not pinned by hash:
+  <name>") and a mismatch ("input does not match its sha256 pin: <name>").
+- When `loadavgAfter`'s one-minute figure is above 2.0 (the harness's own pinned process plus one more), `run.py`
+  prints a `::warning::` line; the exit code does not change.
+
+**Ledger line**: commit, run id, run attempt (amended 2026-11-29, register sweep 2), date, host name, CPU, pinned CPU, virtualisation, `toolchain.natives`, runtime,
 `simd`, the `protocol` block, and per row `managedMs`, `nativeMs`, `ratio`, `spread`, `sizeRatio` and
 `nativeSettings`. `results.jsonl` gets a line for the A2 and A16 dispatches, and afterwards for every dispatch a
 session keeps as a baseline (the README says when: a codec change, a host upgrade, a gate decision). A session commits
@@ -347,7 +383,9 @@ written in every case.
 
 `--summary` appends a Markdown table (row, managed ms, native ms, ratio, spread, size ratio, bar, gated) and a line
 naming the host, CPU, pinned CPU, virtualisation and the managed side's `simd` flags to the file, which the job points
-at `$GITHUB_STEP_SUMMARY`. Exit codes: 0 when every row ran and agreed and no gated row is over its bar; 1 on a
+at `$GITHUB_STEP_SUMMARY`. Amended 2026-11-29, register sweep 2: a report with harness errors gets the errors line and
+then the host line (a null fact prints as `unknown`), and `--summary` also prints the lines it appends to stdout, so
+the job log holds them. Exit codes: 0 when every row ran and agreed and no gated row is over its bar; 1 on a
 harness failure (§4) or a gated row over its bar; 2 on bad arguments.
 
 ### 3.8 CI
@@ -431,7 +469,7 @@ A4. [test, neg, high] `run.py` exits 1 with "not a NativeAOT build" when the man
 A5. [test, high] A gated row over its bar makes `run.py` exit 1 with the report written; an ungated row over its bar exits 0 and the summary marks it "over 2.0x (not gated)".
 A6. [test, high] `managedMs` and `nativeMs` are the medians of all timed passes per side, `ratio` is their quotient, `spread` is the smallest and largest per-round ratio, an encode row's `sizeRatio` is the managed total `bytesOut` over the native one, `passesMs` holds one list of `p` values per round per side, the processes run managed-first in odd rounds and native-first in even rounds for the round count asked, and every process runs under `taskset -c` on the same CPU, which the report records.
 A7. [test, neg, high] `run.py` exits 1 naming the row and side when a process exits non-zero, passes its timeout, prints anything but one JSON object, or returns other than `p` positive pass times, printing the last 20 lines of that process's stderr as `::error::` lines and storing them in the row's `error`, and still runs the remaining rows; and before starting any process when an input is missing or is still an LFS pointer.
-A8. [test, high] The report holds `schemaVersion`, `commit`, `runId`, `startedUtc`, the `host` block (hostname, CPU model, logical CPUs, memory, kernel, OS, virtualisation, pinned CPU, load average before and after), the `toolchain` block (cc, runtime, `aot`, `simd`, and `natives` with each tool's library and zlib), the `protocol` block, `errors`, and per row the fields of §3.7, `nativeSettings` included.
+A8. [test, high] The report holds `schemaVersion`, `commit`, `runId`, `runAttempt`, `startedUtc`, the `host` block (hostname, system, CPU model, the CPU-info path, logical CPUs, memory, kernel, OS, virtualisation, pinned CPU, load average before and after), the `toolchain` block (cc, runtime, `aot`, `simd`, and `natives` with each tool's library and zlib), the `protocol` block, `errors`, and per row the fields of §3.7, `nativeSettings` and `stderr` included (amended 2026-11-29, register sweep 2).
 A9. [test, high] `BenchRowsTests`: over two generated PNGs, `PngDecodeRow` returns `p` positive pass times and the §3.6 checksum of the registry's RGBA 8-bit decode, and `PngEncodeRow` returns a checksum equal to that decode checksum.
 A10. [test, neg, high] The workflow tests assert that the `bench` job runs only from a dispatch with `bench` true, only on `[self-hosted, homelab, darkraise-linux]`, has as its first step the refusal that fails with the "bench runs alone" error when `windows`, `macos`, `corpus` or `references` is also set, names `inputs.references` on no line outside an `if:`, and uploads `bench-report` with `retention-days: 90` even on failure; that `PORTABLE_SKIP` is `github.event_name != 'workflow_dispatch' || (inputs.references == '' && !inputs.bench)` and the concurrency group ends in `-${{ inputs.bench }}`; and that a push still runs the portable suite with its Timing and Corpus exclusions unchanged.
 A11. [test, high] `tests/Darkraise.Tests/Darkraise.Tests.csproj` references `tests/Darkraise.Benchmarks`, so the push-triggered portable build compiles the harness and a change that breaks it fails a push.
@@ -441,7 +479,7 @@ A14. [demo, neg, high] `git diff master -- tests/Darkraise.Imaging.Benchmarks to
 A15. [demo, confirmed] `tests/Darkraise.Benchmarks/README.md` gives the steps to add a row; `CLAUDE.md` names the `bench` input and the harness; `THIRD-PARTY-NOTICES.md` and `source.json` carry the Kodak suite's notice as "released by the Eastman Kodak Company for unrestricted usage", with `source.json` recording that the wording comes from secondary citation (Decision 7).
 A16. [demo, high] Two `bench=true` dispatches of the same commit, run one after the other (the concurrency group cancels an overlapping one) under §3.8's dispatch conditions, whose reports name the same `host.hostname` (dispatch again until two do, at most four dispatches in all), give for each row two `ratio` values whose larger is at most 1.15 times the smaller. Both ledger lines are committed. If four dispatches give no same-host pair, or the bound is missed, the session stops and brings the ratios and spreads to the owner; it does not change the bound, the rounds or the passes on its own.
 A17. [test, high] `png_bench encode` sets the deflate strategy, window bits, memory level and buffer size explicitly and reports them in its `settings.deflate` field as level -1, strategy 0, window bits 15, memory level 8 and buffer size 1048576; `run.py` copies them into the row's `nativeSettings`. (A `tools/tests` check reads `png_bench.c` for the five `png_set_compression_*` calls; the dispatch shows the reported values.)
-A18. [test, high] `run.py ledger` appends exactly one JSON line holding the §3.7 ledger fields to the ledger file and refuses, without writing, a report with a non-empty `errors`, any row `error`, or a `runId` already in the ledger.
+A18. [test, high] `run.py ledger` appends exactly one JSON line holding the §3.7 ledger fields to the ledger file and refuses, without writing, a report with a non-empty `errors`, any row `error`, a `runId` and `runAttempt` already in the ledger, or any other report or ledger line §3.7 lists as refused (amended 2026-11-29, register sweep 2).
 A19. [demo, confirmed] One `windows=true macos=true` dispatch of the branch is green at the end of the plan; if GitHub-hosted runners still refuse to start (billing), A19 becomes a deferred register row tied to codec register row #3 and the branch still finishes (Decision 9).
 
 ## Riskiest assumption
