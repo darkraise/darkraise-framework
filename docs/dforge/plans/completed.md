@@ -48,3 +48,4 @@
 - 2026-11-29 `docs/dforge/plans/2026-11-29-data-architecture.md` — merged into `master` at ea97c737
 - 2026-11-29 `docs/dforge/plans/2026-11-29-data-ci-services.md` — merged into `master` at a7dbadb73
 - 2026-11-29 `docs/dforge/plans/2026-11-29-gates-declared.md` — merged into `master` at 7bb38dcf8
+- 2026-11-29 `docs/dforge/plans/2026-11-29-data-aot-test-app.md` — merged into `master` at 3cee9a41c
