@@ -5,11 +5,14 @@ import datetime
 import json
 import os
 import platform
+import signal
 import socket
 import statistics
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DEFAULT_TABLE = os.path.join(ROOT, "tests", "Darkraise.Benchmarks", "rows.json")
@@ -22,6 +25,7 @@ BUILD_TIMEOUT = 600
 CPUINFO = "/proc/cpuinfo"
 PROVIDERS = ("postgres", "mysql", "sqlserver", "sqlite")
 V3_FLAGS = ("avx2", "bmi1", "bmi2", "fma", "abm", "movbe")
+COLD_START = "orm.coldstart"
 SQLITE_PATH = f"/dev/shm/darkraise-bench-{os.getpid()}.db"
 
 
@@ -371,6 +375,8 @@ def side_command(row, side, natives, args):
 
 def run_side(row, side, natives, cpu, args):
     """One process of one side pinned to cpu: (result, None), or (None, (message, stderr lines)) when it failed."""
+    if row["spec"]["operation"] == COLD_START:
+        return cold_start(row, side, natives, cpu, args)
     command = ["taskset", "-c", str(cpu), *side_command(row, side, natives, args)]
     try:
         proc = subprocess.run(command, capture_output=True, text=True, timeout=args.timeout)
@@ -382,15 +388,22 @@ def run_side(row, side, natives, cpu, args):
     lines = tail(proc.stderr)
     if proc.returncode != 0:
         return None, (f"{side} process exited {proc.returncode}", lines)
+    return check_result(row, side, proc.stdout, lines, args.passes)
+
+
+def check_result(row, side, stdout, lines, expected_passes):
+    """The side's parsed result, or the failure that refuses it; a cold-start child reports no passes of its own."""
     try:
-        result = json.loads(proc.stdout.strip())
+        result = json.loads(stdout.strip())
     except ValueError:
         result = None
     if not isinstance(result, dict):
         return None, (f"{side} printed no single JSON object", lines)
     passes = result.get("passesMs")
-    if not isinstance(passes, list) or len(passes) != args.passes or not all(is_positive(v) for v in passes):
-        return None, (f"{side} returned an invalid passesMs: expected {args.passes} positive values", lines)
+    if not isinstance(passes, list) or len(passes) != expected_passes or not all(is_positive(v) for v in passes):
+        if expected_passes == 0:
+            return None, (f"{side} returned an invalid passesMs: a cold-start child reports an empty list", lines)
+        return None, (f"{side} returned an invalid passesMs: expected {expected_passes} positive values", lines)
     if row["spec"]["operation"] == "encode":
         sizes = result.get("bytesOut")
         count = len(row["inputs"])
@@ -401,6 +414,66 @@ def run_side(row, side, natives, cpu, args):
     if side == "managed" and result.get("aot") is not True:
         return None, ("not a NativeAOT build", lines)
     return result, None
+
+
+def cold_start(row, side, natives, cpu, args):
+    """Times --warmup untimed and --passes timed launches of a child from Popen to its first-row line."""
+    launch_args = argparse.Namespace(**dict(vars(args), warmup=0, passes=1))
+    command = ["taskset", "-c", str(cpu), *side_command(row, side, natives, launch_args)]
+    times = []
+    result = None
+    for number in range(args.warmup + args.passes):
+        elapsed, stdout, failure = launch(command, side, args.timeout)
+        if failure is not None:
+            return None, failure
+        result, failure = check_result(row, side, stdout, [], 0)
+        if failure is not None:
+            return None, failure
+        if number >= args.warmup:
+            times.append(elapsed)
+    result["passesMs"] = times
+    return result, None
+
+
+def launch(command, side, timeout):
+    """One launch in its own session: (ms to first-row, the rest of stdout, None), or a failure; a late group is killed."""
+    deadline = time.monotonic() + timeout
+    with tempfile.TemporaryFile("w+", encoding="utf-8") as err:
+
+        def failed(message):
+            err.seek(0)
+            return None, None, (message, tail(err.read()))
+
+        start = time.perf_counter()
+        try:
+            proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=err, text=True, start_new_session=True)
+        except OSError as e:
+            return None, None, (f"{side} process could not start: {e}", [])
+        try:
+            first = []
+            reader = threading.Thread(target=lambda: first.append(proc.stdout.readline()), daemon=True)
+            reader.start()
+            reader.join(max(0.0, deadline - time.monotonic()))
+            elapsed = (time.perf_counter() - start) * 1000
+            if reader.is_alive():
+                return failed(f"{side} process timed out after {timeout:g} s")
+            if first[0].rstrip("\n") != "first-row":
+                return failed(f"{side} printed {first[0].strip() or 'nothing'} before first-row")
+            try:
+                rest, _ = proc.communicate(timeout=max(0.0, deadline - time.monotonic()))
+            except subprocess.TimeoutExpired:
+                return failed(f"{side} process timed out after {timeout:g} s")
+            if proc.returncode != 0:
+                return failed(f"{side} process exited {proc.returncode}")
+            return elapsed, rest, None
+        finally:
+            if proc.poll() is None:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            proc.wait()
+            proc.stdout.close()
 
 
 def checksum_problem(results, side, checksum):
