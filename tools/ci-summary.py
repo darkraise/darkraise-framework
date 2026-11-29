@@ -2,6 +2,10 @@
 """Turn TRX files into a per-suite Markdown summary for a GitHub Actions job.
 
 Usage: ci-summary.py --suite <name>=<dir> [--suite ...]
+       ci-summary.py --same-counts <name>=<dir> <name>=<dir>
+
+With --same-counts it prints each suite's total and skipped counts and exits 1 unless both suites have readable
+results with equal counts; it writes no summary.
 
 The Markdown is appended to $GITHUB_STEP_SUMMARY when that is set and always printed to stdout, since no gh
 command or documented API returns a job summary: the Summary step's log is how a session reads it.
@@ -147,16 +151,50 @@ def render(suites):
     return "\n".join(lines)
 
 
-def main():
-    parser = argparse.ArgumentParser(description="Summarise TRX results per suite.")
-    parser.add_argument("--suite", action="append", required=True, metavar="NAME=DIR")
-    args = parser.parse_args()
+def split_pairs(parser, option, values):
     pairs = []
-    for value in args.suite:
+    for value in values:
         name, sep, directory = value.partition("=")
         if not sep or not name or not directory:
-            parser.error(f"--suite expects <name>=<dir>, got {value!r}")
+            parser.error(f"{option} expects <name>=<dir>, got {value!r}")
         pairs.append((name, directory))
+    return pairs
+
+
+def count_line(name, suite):
+    if suite is None:
+        return f"{name}: no results"
+    if suite["unreadable"]:
+        return f"{name}: unreadable"
+    return f"{name}: {suite['total']} total, {suite['skipped']} skipped"
+
+
+def same_counts(pairs):
+    suites = [(name, read_suite(directory)) for name, directory in pairs]
+    for name, suite in suites:
+        print(count_line(name, suite))
+    (first, a), (second, b) = suites
+    same = (
+        a is not None
+        and b is not None
+        and not a["unreadable"]
+        and not b["unreadable"]
+        and (a["total"], a["skipped"]) == (b["total"], b["skipped"])
+    )
+    print(f"{'same' if same else 'different'} counts: {first} and {second}")
+    return 0 if same else 1
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Summarise TRX results per suite.")
+    parser.add_argument("--suite", action="append", metavar="NAME=DIR")
+    parser.add_argument("--same-counts", nargs=2, metavar="NAME=DIR")
+    args = parser.parse_args()
+    if (args.suite is None) == (args.same_counts is None):
+        parser.error("give either --suite or --same-counts")
+    if args.same_counts is not None:
+        return same_counts(split_pairs(parser, "--same-counts", args.same_counts))
+    pairs = split_pairs(parser, "--suite", args.suite)
     text = render([(name, read_suite(directory)) for name, directory in pairs])
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
