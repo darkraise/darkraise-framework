@@ -4,8 +4,8 @@ using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.IO;
-using Xunit;
 using PixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
+using Xunit;
 
 namespace Darkraise.Imaging.Tests.Codecs.Png;
 
@@ -92,7 +92,10 @@ public sealed class PngEncoderTests
     {
         byte[] pixels = SyntheticImage.BgraWithAlpha(64, 48);
 
-        Assert.Equal(Encode(pixels, new SizeI(64, 48), PixelFormat.Bgra8), Encode(pixels, new SizeI(64, 48), PixelFormat.Bgra8));
+        Assert.Equal(
+            Encode(pixels, new SizeI(64, 48), PixelFormat.Bgra8),
+            Encode(pixels, new SizeI(64, 48), PixelFormat.Bgra8)
+        );
     }
 
     [Fact]
@@ -133,8 +136,7 @@ public sealed class PngEncoderTests
     public void Encode_AnEmptySize_IsRefused(int width, int height, string parameter) =>
         Assert.Equal(
             parameter,
-            Assert
-                .Throws<ArgumentOutOfRangeException>(() => Encode(new byte[64], new SizeI(width, height), PixelFormat.Bgra8))
+            Assert.Throws<ArgumentOutOfRangeException>(() => Encode(new byte[64], new SizeI(width, height), PixelFormat.Bgra8))
                 .ParamName
         );
 
@@ -142,8 +144,7 @@ public sealed class PngEncoderTests
     public void Encode_ABufferShorterThanTheImage_IsRefused() =>
         Assert.Equal(
             "memory",
-            Assert
-                .Throws<ArgumentException>(() => Encode(new byte[(4 * 4 * 4) - 1], new SizeI(4, 4), PixelFormat.Bgra8))
+            Assert.Throws<ArgumentException>(() => Encode(new byte[(4 * 4 * 4) - 1], new SizeI(4, 4), PixelFormat.Bgra8))
                 .ParamName
         );
 }
