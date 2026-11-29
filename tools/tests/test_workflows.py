@@ -492,15 +492,118 @@ class DatabaseServersTests(unittest.TestCase):
             services = json.load(f)["services"]
         self.assertEqual(sorted(required[0].split(",")), sorted(services))
 
+        holders = (data_lines, linux["Data tests (NativeAOT)"][1])
         for name in ("portable-tests.yml", "ci.yml"):
             for body in jobs(read(name)).values():
                 for step in steps(body):
-                    if step != data_lines:
+                    if step not in holders:
                         self.assertNotIn("DARKRAISE_DATA_", "\n".join(step))
 
         self.assertIn("--suite data=test-results/data", "\n".join(linux["Summary"][1]))
         macos = self.named_steps(jobs(portable)["macos"])
         self.assertNotIn("Category=Database", "\n".join(macos["Test"][1]))
+
+
+class DataAotStepsTests(unittest.TestCase):
+    AOT_IF = "${{ !cancelled() && steps.data-servers.outcome == 'success' && steps.data-aot.outcome == 'success' }}"
+    PUBLISH = (
+        "dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj"
+        ' -c Release -r linux-x64 -o "$RUNNER_TEMP/data-aot" -m:2'
+    )
+    NAMES = ("Publish the data test app", "Data tests (NativeAOT)", "Data runs agree")
+
+    def linux(self):
+        return DatabaseServersTests.named_steps(jobs(read("portable-tests.yml"))["linux"])
+
+    @staticmethod
+    def data_variable_lines(step):
+        return [line for line in step if "DARKRAISE_DATA_" in line]
+
+    def test_linux_publishes_before_the_servers_start(self):
+        linux = self.linux()
+        self.assertIn("Publish the data test app", linux)
+        at, step = linux["Publish the data test app"]
+        self.assertIn("        id: data-aot", step)
+        self.assertIn("        if: ${{ !cancelled() && inputs.database && steps.build.outcome == 'success' }}", step)
+        self.assertGreater(at, linux["Corpus tests"][0])
+        self.assertLess(at, linux["Start database servers"][0])
+        self.assertEqual(
+            step_script(step).splitlines()[:2],
+            ["tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev", self.PUBLISH],
+        )
+
+    def test_linux_runs_the_app_against_the_same_servers(self):
+        linux = self.linux()
+        self.assertIn("Data tests (NativeAOT)", linux)
+        at, step = linux["Data tests (NativeAOT)"]
+        text = "\n".join(step)
+        self.assertGreater(at, linux["Data tests"][0])
+        self.assertLess(at, linux["Stop database servers"][0])
+        self.assertIn(f"        if: {self.AOT_IF}", step)
+        self.assertIn("        timeout-minutes: 10", step)
+        self.assertRegex(text, r"--minimum-expected-tests 4(\s|$)")
+        self.assertIn('--results "$GITHUB_WORKSPACE/test-results/data-aot/data-aot.trx"', text)
+        for body in jobs(read("portable-tests.yml")).values():
+            for other in steps(body):
+                if other != step:
+                    self.assertNotRegex("\n".join(other), r"test-results/data-aot/[\w.]")
+
+        data = linux["Data tests"][1]
+        self.assertEqual(self.data_variable_lines(data), self.data_variable_lines(step))
+        required = [m.group(1) for line in step if (m := re.match(r"^          DARKRAISE_DATA_REQUIRE: (\S+)$", line))]
+        with open(os.path.join(ROOT, "tools", "data", "compose.yml"), encoding="utf-8") as f:
+            services = json.load(f)["services"]
+        self.assertEqual(len(required), 1)
+        self.assertEqual(sorted(required[0].split(",")), sorted(services))
+
+        for name in ("portable-tests.yml", "ci.yml", "publish.yml"):
+            for body in jobs(read(name)).values():
+                for other in steps(body):
+                    if other not in (data, step):
+                        self.assertNotIn("DARKRAISE_DATA_", "\n".join(other), name)
+
+    def test_the_runs_are_compared_and_the_summary_follows_the_publish_step(self):
+        linux = self.linux()
+        self.assertIn("Data runs agree", linux)
+        at, step = linux["Data runs agree"]
+        self.assertEqual(at, linux["Data tests (NativeAOT)"][0] + 1)
+        self.assertIn(f"        if: {self.AOT_IF}", step)
+        self.assertIn(
+            "        run: python3 tools/ci-summary.py --same-counts data=test-results/data data-aot=test-results/data-aot",
+            step,
+        )
+        summary = [line.strip() for line in linux["Summary"][1]]
+        self.assertIn(
+            'if [ "${{ steps.data-aot.outcome }}" = "success" ]; then suites+=(--suite data-aot=test-results/data-aot); fi',
+            summary,
+        )
+        self.assertFalse([line for line in summary if "-d test-results/data-aot" in line], summary)
+        macos = DatabaseServersTests.named_steps(jobs(read("portable-tests.yml"))["macos"])
+        for name in self.NAMES:
+            self.assertNotIn(name, macos)
+
+    def test_windows_publishes_and_starts_the_app_with_no_server(self):
+        body = jobs(read("ci.yml"))["windows"]
+        windows = DatabaseServersTests.named_steps(body)
+        self.assertIn("Publish the data test app", windows)
+        self.assertIn("Data test app (no server)", windows)
+        publish_at, publish = windows["Publish the data test app"]
+        run_at, run = windows["Data test app (no server)"]
+        self.assertGreater(publish_at, windows["Imaging editor tests"][0])
+        self.assertLess(publish_at, run_at)
+        self.assertLess(run_at, windows["Summary"][0])
+        self.assertIn("        id: data-aot", publish)
+        self.assertIn("        if: ${{ !cancelled() && steps.build.outcome == 'success' }}", publish)
+        self.assertTrue([line for line in publish if line.startswith("        run:") and "-r win-x64" in line], publish)
+        self.assertIn("        if: ${{ !cancelled() && steps.data-aot.outcome == 'success' }}", run)
+        self.assertIn("        timeout-minutes: 10", run)
+        run_lines = [line for line in run if line.startswith("        run:")]
+        self.assertEqual(len(run_lines), 1)
+        self.assertIn("darkraise-data-tests.exe", run_lines[0])
+        self.assertIn("--results", run_lines[0])
+        for step in steps(body):
+            self.assertNotIn("DARKRAISE_DATA_", "\n".join(step))
+        self.assertIn('--suite data-aot="$GITHUB_WORKSPACE/test-results/data-aot"', "\n".join(windows["Summary"][1]))
 
 
 if __name__ == "__main__":

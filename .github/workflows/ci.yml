@@ -90,6 +90,17 @@ jobs:
         shell: bash
         run: tools/test.sh --project editor --no-build -c Release --exclude-trait Category=Timing --trx "$GITHUB_WORKSPACE/test-results/editor"
 
+      - name: Publish the data test app
+        id: data-aot
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj -c Release -r win-x64 -o "${{ runner.temp }}/data-aot"
+
+      # No database server is reachable from this job, so the app reports its two skipped results.
+      - name: Data test app (no server)
+        if: ${{ !cancelled() && steps.data-aot.outcome == 'success' }}
+        timeout-minutes: 10
+        run: '& "${{ runner.temp }}/data-aot/darkraise-data-tests.exe" --results "${{ github.workspace }}/test-results/data-aot/data-aot.trx"'
+
       - name: Summary
         if: always()
         continue-on-error: true
@@ -101,6 +112,7 @@ jobs:
           --suite core="$GITHUB_WORKSPACE/test-results/core"
           --suite win32ui="$GITHUB_WORKSPACE/test-results/win32ui"
           --suite editor="$GITHUB_WORKSPACE/test-results/editor"
+          --suite data-aot="$GITHUB_WORKSPACE/test-results/data-aot"
 
       - name: Upload test results
         # Only a failed run needs its results kept, and a full storage quota must not fail the run.
