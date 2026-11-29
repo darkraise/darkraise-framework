@@ -528,6 +528,9 @@ public sealed class DataArchitectureAcceptanceTests
 
     // A9
 
+    // The tests run against the assembly this project file built, so a build that these settings govern and that
+    // produced it had no warning: warnings are errors without exception, the AOT and trim analyzers are on, and no
+    // analyzer warning is switched off.
     [Fact]
     public void a9_the_core_project_turns_warnings_into_errors()
     {
@@ -538,10 +541,25 @@ public sealed class DataArchitectureAcceptanceTests
 
         XDocument project = XDocument.Load(Path.Combine(directory, "src", "Darkraise", "Darkraise.csproj"));
 
-        Assert.Contains(
-            project.Descendants("TreatWarningsAsErrors"),
-            element => string.Equals(element.Value.Trim(), "true", StringComparison.OrdinalIgnoreCase)
-        );
+        Assert.Equal("true", Unconditional(project, "TreatWarningsAsErrors"), ignoreCase: true);
+        Assert.Equal("true", Unconditional(project, "IsAotCompatible"), ignoreCase: true);
+        Assert.Equal("latest-recommended", Unconditional(project, "AnalysisLevel"), ignoreCase: true);
+        Assert.Empty(project.Descendants("WarningsNotAsErrors"));
+        IEnumerable<string> silenced =
+            from element in project.Descendants("NoWarn")
+            from code in element.Value.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            where code != "$(NoWarn)" && code != "CS1591"
+            select code;
+        Assert.Empty(silenced);
+    }
+
+    // The value of a property the project sets exactly once, with no condition on it or on its group.
+    private static string Unconditional(XDocument project, string property)
+    {
+        XElement element = Assert.Single(project.Descendants(property));
+        Assert.Null(element.Attribute("Condition"));
+        Assert.Null(element.Parent!.Attribute("Condition"));
+        return element.Value.Trim();
     }
 
     // A11

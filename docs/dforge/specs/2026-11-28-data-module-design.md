@@ -488,5 +488,9 @@ quoted.
 
 - R10 asks for a publish with zero warnings. The module's own code has none; the 7 that remain are item 1's, in the
   application's projection lambdas. Whether applications are told to prefer constructor projections, to suppress
-  IL2026 on those lambdas, or both, is asked in the architecture epic.
-- The Windows run (above).
+  IL2026 on those lambdas, or both, is asked in the architecture epic. Answered there (decision 3): every
+  projection form is supported, and the porting guide names constructor and record projections as the
+  zero-warning form.
+- The Windows run (above). A second dispatch on 2026-11-29 (46209387834) was refused the same way. The Windows
+  half of R10 is carried by the win-x64 job of the NativeAOT data test app (epic 7); the spike branch stays on
+  `origin` should the owner want the spike itself run on Windows once hosted runners are restored.

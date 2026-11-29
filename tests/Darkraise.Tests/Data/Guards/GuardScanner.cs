@@ -85,8 +85,10 @@ internal static class GuardScanner
             string target =
                 attribute.NamedArguments.FirstOrDefault(argument => argument.MemberName == "Target").TypedValue.Value as string
                 ?? string.Empty;
-            // A documentation id starts with its kind and a colon: "M:Namespace.Type.Member".
-            string named = target.Length > 1 && target[1] == ':' ? target[2..] : target;
+            // A documentation id starts with its kind and a colon, "M:Namespace.Type.Member", and Roslyn's global
+            // suppression files write a '~' before it.
+            string id = target.TrimStart('~');
+            string named = id.Length > 1 && id[1] == ':' ? id[2..] : id;
             if ((named.Length == 0 || InRoot(named, rules.Root)) && !rules.SuppressAllowed.ContainsKey(target))
                 found.Add(new GuardViolation("G4", string.Empty, string.Empty, "attribute", CheckId(attribute)));
         }
