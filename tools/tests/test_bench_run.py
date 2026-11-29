@@ -1,3 +1,4 @@
+import hashlib
 import importlib.util
 import json
 import os
@@ -100,9 +101,11 @@ STUB = textwrap.dedent(
 )
 
 
-def environment(stub):
-    env = {k: v for k, v in os.environ.items() if k not in ("GITHUB_RUN_ID", "GITHUB_SHA")}
+def environment(stub, overrides=None):
+    # CI sets GITHUB_RUN_ATTEMPT in every job; a test that needs it passes it as an override.
+    env = {k: v for k, v in os.environ.items() if k not in ("GITHUB_RUN_ID", "GITHUB_SHA", "GITHUB_RUN_ATTEMPT")}
     env["BENCH_STUB"] = stub
+    env.update(overrides or {})
     return env
 
 
@@ -132,8 +135,11 @@ class Fixture:
         self.out = os.path.join(self.dir, "report.json")
         self.calls = os.path.join(self.dir, "calls.log")
 
+    def pins(self):
+        return [{"name": n, "size": len(d), "sha256": hashlib.sha256(d).hexdigest()} for n, d in sorted(self.files.items())]
+
     def pin(self, files=None):
-        files = files if files is not None else [{"name": n, "size": len(d)} for n, d in sorted(self.files.items())]
+        files = files if files is not None else self.pins()
         self.write_json(os.path.join(self.assets, "benchmark", "png", "source.json"), {"schemaVersion": 1, "files": files})
 
     def stub(self, side):
@@ -148,7 +154,7 @@ class Fixture:
         with open(path, "w") as f:
             json.dump(value, f)
 
-    def run(self, *extra, managed=True, table=True, raw_table=None, timeout=120):
+    def run(self, *extra, managed=True, table=True, raw_table=None, timeout=120, env=None):
         if raw_table is None:
             self.write_json(self.table_path, self.table)
         else:
@@ -161,7 +167,7 @@ class Fixture:
         if table:
             args += ["--table", self.table_path]
         args += list(extra)
-        return subprocess.run(args, capture_output=True, text=True, timeout=timeout, env=environment(self.dir))
+        return subprocess.run(args, capture_output=True, text=True, timeout=timeout, env=environment(self.dir, env))
 
     def report(self):
         with open(self.out) as f:
@@ -260,9 +266,9 @@ class PreflightTests(unittest.TestCase):
         for case, message in cases:
             with self.subTest(case):
                 fixture = Fixture(self)
-                pins = [{"name": n, "size": len(d)} for n, d in sorted(fixture.files.items())]
+                pins = fixture.pins()
                 if case == "missing":
-                    pins.append({"name": "c.png", "size": 3})
+                    pins.append({"name": "c.png", "size": 3, "sha256": "0" * 64})
                 elif case == "short":
                     pins[1]["size"] += 3
                 else:
@@ -277,6 +283,38 @@ class PreflightTests(unittest.TestCase):
                     self.assertIsNotNone(error)
                     self.assertTrue(error.startswith(message), error)
                 self.assertEqual(fixture.call_lines(), [])
+
+    def test_corpus_sha256_mismatch_is_refused(self):
+        cases = [
+            ("same size, other bytes", None, "input does not match its sha256 pin: a.png"),
+            ("no hash", [{"name": n, "size": len(d)} for n, d in sorted({"a.png": b"aaaa-png", "b.png": b"bbbbbb-png"}.items())],
+             "input not pinned by hash: a.png"),
+        ]
+        for case, pins, message in cases:
+            with self.subTest(case):
+                fixture = Fixture(self)
+                fixture.pin(pins)
+                if pins is None:
+                    with open(os.path.join(fixture.images, "a.png"), "wb") as f:
+                        f.write(b"zzzz-png")
+                proc = fixture.run()
+                self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+                report = fixture.report()
+                for row_id in ("png.decode", "png.encode"):
+                    self.assertEqual(fixture.row(report, row_id)["error"], message)
+                self.assertEqual(fixture.call_lines(), [])
+
+    def test_build_paths_are_quoted(self):
+        fixture = Fixture(self)
+        spaced = os.path.join(fixture.dir, "with space $x")
+        os.makedirs(spaced)
+        source = os.path.join(spaced, "native_stub.py")
+        shutil.copy(fixture.table["natives"]["png"]["source"], source)
+        fixture.table["natives"]["png"]["source"] = source
+        proc = fixture.run("--rows", "png.decode")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIsNone(fixture.row(fixture.report(), "png.decode")["error"])
+        self.assertTrue(any(line.startswith("native decode ") for line in fixture.call_lines()), fixture.call_lines())
 
     def test_native_build_failure_keeps_stderr(self):
         fixture = Fixture(self)
@@ -311,6 +349,64 @@ class PreflightTests(unittest.TestCase):
         self.assertRegex(report["commit"], r"^[0-9a-f]{40}$")
         self.assertTrue(report["startedUtc"].endswith("Z"), report["startedUtc"])
         self.assertTrue(re.match(r"^\d{4}-\d\d-\d\dT", report["startedUtc"]), report["startedUtc"])
+
+
+def set_row(key, value):
+    return lambda table: table["rows"][0].__setitem__(key, value)
+
+
+def set_native(key, value):
+    return lambda table: table["natives"]["png"].__setitem__(key, value)
+
+
+def rename_native(table):
+    table["natives"]["../x"] = table["natives"].pop("png")
+    for row in table["rows"]:
+        row["native"] = "../x"
+
+
+class TableTypeTests(unittest.TestCase):
+    CASES = [
+        ("list id", set_row("id", ["png.decode"]), "id"),
+        ("non-string corpus", set_row("corpus", 5), "corpus"),
+        ("string bar", set_row("bar", "2.0"), "bar"),
+        ("boolean bar", set_row("bar", True), "bar"),
+        ("zero bar", set_row("bar", 0), "bar"),
+        ("list native", set_row("native", ["png"]), "native"),
+        ("non-string operation", set_row("operation", 1), "operation"),
+        ("non-string compare", set_row("compare", None), "compare"),
+        ("string tools", set_native("tools", "cc=gcc"), "tools"),
+        ("non-boolean gated", set_row("gated", "no"), "gated"),
+        ("non-object options", set_row("options", []), "options"),
+        ("non-string source", set_native("source", 1), "source"),
+        ("non-string build", set_native("build", ["cp"]), "build"),
+        ("natives key ../x", rename_native, "../x"),
+    ] + [(f"tool spec {spec}", set_native("tools", ["cc=gcc", spec]), spec)
+         for spec in ("-x", "a=-x", "pkg:-x=y", "pkg:x=-y", "pkg:x*=y")]
+
+    def test_bad_types_are_harness_errors(self):
+        for case, change, key in self.CASES:
+            with self.subTest(case):
+                fixture = Fixture(self)
+                change(fixture.table)
+                proc = fixture.run()
+                self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+                self.assertNotIn("Traceback", proc.stderr)
+                report = fixture.report()
+                self.assertEqual(len(report["errors"]), 1, report["errors"])
+                self.assertTrue(report["errors"][0].startswith("cannot read the table: "), report["errors"])
+                self.assertIn(key, report["errors"][0])
+                self.assertEqual(report["rows"], [])
+                self.assertEqual(fixture.call_lines(), [])
+
+    def test_tools_refuses_a_bad_tool_spec(self):
+        fixture = Fixture(self)
+        fixture.table["natives"]["png"]["tools"] = ["-x"]
+        proc = fixture.run("--tools", managed=False)
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertNotIn("Traceback", proc.stderr)
+        self.assertIn("-x", proc.stderr)
+        self.assertEqual(proc.stdout, "")
 
 
 SETTINGS = {"deflate": {"level": -1, "strategy": 0, "windowBits": 15, "memLevel": 8, "bufferSize": 1048576}}
@@ -495,7 +591,7 @@ class ReportTests(unittest.TestCase):
         report = fixture.report()
         self.assertEqual(
             set(report),
-            {"schemaVersion", "commit", "runId", "startedUtc", "host", "toolchain", "protocol", "errors", "rows"},
+            {"schemaVersion", "commit", "runId", "runAttempt", "startedUtc", "host", "toolchain", "protocol", "errors", "rows"},
         )
         self.assertEqual(
             set(report["host"]),
@@ -572,16 +668,23 @@ class SummaryTests(unittest.TestCase):
         )
 
 
-LEDGER_KEYS = ["commit", "runId", "startedUtc", "hostname", "cpu", "pinnedCpu", "virtualization", "natives", "runtime", "simd",
-               "protocol", "rows"]
+LEDGER_KEYS = ["commit", "runId", "runAttempt", "startedUtc", "hostname", "cpu", "pinnedCpu", "virtualization", "natives",
+               "runtime", "simd", "protocol", "rows"]
 LEDGER_ROW_KEYS = ["id", "managedMs", "nativeMs", "ratio", "spread", "sizeRatio", "nativeSettings"]
+HOST_FACTS = {"hostname": "pool-host", "cpu": "Test CPU", "pinnedCpu": 3, "virtualization": "kvm"}
+
+
+def with_host_facts(report):
+    report["host"].update(HOST_FACTS)
+    return report
 
 
 class LedgerTests(unittest.TestCase):
-    def clean_report(self):
+    def clean_report(self, env=None):
         fixture = Fixture(self)
-        proc = fixture.run()
+        proc = fixture.run(env={"GITHUB_RUN_ID": "4242", **(env or {})})
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        fixture.write_json(fixture.out, with_host_facts(fixture.report()))
         return fixture
 
     @staticmethod
@@ -589,19 +692,25 @@ class LedgerTests(unittest.TestCase):
         return subprocess.run([sys.executable, RUN, "ledger", report_path, ledger_path], capture_output=True, text=True,
                               timeout=120)
 
+    @staticmethod
+    def lines(path):
+        with open(path, encoding="utf-8") as f:
+            return [json.loads(line) for line in f.read().splitlines()]
+
     def test_appends_one_line(self):
         fixture = self.clean_report()
         ledger = os.path.join(fixture.dir, "results.jsonl")
         proc = self.ledger(fixture.out, ledger)
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        with open(ledger, encoding="utf-8") as f:
-            lines = f.read().splitlines()
+        lines = self.lines(ledger)
         self.assertEqual(len(lines), 1)
-        line = json.loads(lines[0])
+        line = lines[0]
         self.assertEqual(list(line), LEDGER_KEYS)
         report = fixture.report()
-        self.assertEqual(line["runId"], report["runId"])
-        self.assertEqual(line["pinnedCpu"], report["host"]["pinnedCpu"])
+        self.assertEqual(line["runId"], "4242")
+        self.assertIsNone(line["runAttempt"])
+        for key, value in HOST_FACTS.items():
+            self.assertEqual(line[key], value, key)
         self.assertEqual(line["natives"], report["toolchain"]["natives"])
         self.assertEqual(line["protocol"], report["protocol"])
         self.assertEqual(len(line["rows"]), 2)
@@ -614,28 +723,140 @@ class LedgerTests(unittest.TestCase):
         fixture = self.clean_report()
         ledger = os.path.join(fixture.dir, "results.jsonl")
         self.assertEqual(self.ledger(fixture.out, ledger).returncode, 0)
-        with_errors = fixture.report()
-        with_errors["errors"] = ["x"]
-        with_row_error = fixture.report()
-        fixture.row(with_row_error, "png.decode")["error"] = "boom"
+
+        def changed(change):
+            report = fixture.report()
+            change(report)
+            return report
+
         cases = [
-            ("duplicate run", None, "ledger refused: run local is already in the ledger"),
-            ("report errors", with_errors, "ledger refused: the report has errors"),
-            ("row error", with_row_error, "ledger refused: row png.decode has an error"),
+            ("duplicate run", fixture.report(), "ledger refused: run 4242 attempt 1 is already in the ledger"),
+            ("report errors", changed(lambda r: r.__setitem__("errors", ["x"])), "ledger refused: the report has errors"),
+            ("row error", changed(lambda r: r["rows"][0].__setitem__("error", "boom")),
+             "ledger refused: row png.decode has an error"),
+            ("missing report", None, "ledger refused: cannot read the report: "),
+            ("not JSON", "{", "ledger refused: cannot read the report: "),
+            ("no rows", changed(lambda r: r.pop("rows")), "ledger refused: cannot read the report: "),
+            ("no host", changed(lambda r: r.__setitem__("host", None)), "ledger refused: cannot read the report: "),
+            ("empty commit", changed(lambda r: r.__setitem__("commit", "")), "ledger refused: commit '' is not 40 hex digits"),
+            ("null commit", changed(lambda r: r.__setitem__("commit", None)),
+             "ledger refused: commit None is not 40 hex digits"),
+            ("local run id", changed(lambda r: r.__setitem__("runId", "local")),
+             "ledger refused: run id 'local' is not a CI run id"),
+            ("empty run id", changed(lambda r: r.__setitem__("runId", "")), "ledger refused: run id '' is not a CI run id"),
+            ("bad run attempt", changed(lambda r: r.__setitem__("runAttempt", 0)),
+             "ledger refused: run attempt 0 is not a positive integer"),
+        ] + [
+            (f"null {key}", changed(lambda r, key=key: r["host"].__setitem__(key, None)), f"ledger refused: host {key} is null")
+            for key in HOST_FACTS
         ]
         for case, report, message in cases:
             with self.subTest(case):
-                path = fixture.out
-                if report is not None:
-                    path = os.path.join(fixture.dir, "changed.json")
+                path = os.path.join(fixture.dir, "changed.json")
+                if os.path.exists(path):
+                    os.remove(path)
+                if isinstance(report, dict):
                     fixture.write_json(path, report)
+                elif isinstance(report, str):
+                    with open(path, "w", encoding="utf-8") as f:
+                        f.write(report)
                 with open(ledger, "rb") as f:
                     before = f.read()
                 proc = self.ledger(path, ledger)
                 self.assertEqual(proc.returncode, 1, proc.stderr)
                 self.assertIn(message, proc.stderr)
+                self.assertNotIn("Traceback", proc.stderr)
                 with open(ledger, "rb") as f:
                     self.assertEqual(f.read(), before)
+
+    def test_corrupt_ledger_line_is_refused(self):
+        fixture = self.clean_report()
+        ledger = os.path.join(fixture.dir, "results.jsonl")
+        for case, text in (("not JSON", '{"runId": "1"}\n{\n'), ("not an object", '[1]\n')):
+            with self.subTest(case):
+                with open(ledger, "w", encoding="utf-8") as f:
+                    f.write(text)
+                proc = self.ledger(fixture.out, ledger)
+                self.assertEqual(proc.returncode, 1, proc.stderr)
+                self.assertIn("ledger refused: results.jsonl line ", proc.stderr)
+                self.assertIn(" is corrupt", proc.stderr)
+                self.assertNotIn("Traceback", proc.stderr)
+                with open(ledger, encoding="utf-8") as f:
+                    self.assertEqual(f.read(), text)
+
+    def test_run_attempts(self):
+        fixture = self.clean_report()
+        ledger = os.path.join(fixture.dir, "results.jsonl")
+        report = fixture.report()
+
+        def attempt(value):
+            path = os.path.join(fixture.dir, f"attempt-{value}.json")
+            fixture.write_json(path, dict(report, runAttempt=value))
+            return self.ledger(path, ledger)
+
+        with open(ledger, "w", encoding="utf-8") as f:
+            f.write(json.dumps({"runId": "4242"}) + "\n")
+        for value in (None, 1):
+            with self.subTest(f"a line without runAttempt is attempt 1, against {value}"):
+                proc = attempt(value)
+                self.assertEqual(proc.returncode, 1, proc.stderr)
+                self.assertIn("ledger refused: run 4242 attempt 1 is already in the ledger", proc.stderr)
+        with self.subTest("a second attempt is a new measurement"):
+            proc = attempt(2)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual([line.get("runAttempt") for line in self.lines(ledger)], [None, 2])
+        with self.subTest("the same attempt twice"):
+            proc = attempt(2)
+            self.assertEqual(proc.returncode, 1, proc.stderr)
+            self.assertIn("ledger refused: run 4242 attempt 2 is already in the ledger", proc.stderr)
+            self.assertEqual(len(self.lines(ledger)), 2)
+
+    def test_run_attempt_recorded(self):
+        cases = [("2", 2), ("0", None), ("x", None), (None, None)]
+        for value, expected in cases:
+            with self.subTest(value):
+                fixture = self.clean_report(env={} if value is None else {"GITHUB_RUN_ATTEMPT": value})
+                self.assertEqual(fixture.report()["runAttempt"], expected)
+                if expected is not None:
+                    ledger = os.path.join(fixture.dir, "results.jsonl")
+                    proc = self.ledger(fixture.out, ledger)
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+                    self.assertEqual(self.lines(ledger)[0]["runAttempt"], expected)
+
+    def test_commit_is_none_when_git_fails(self):
+        module = load_run_module()
+
+        def timeout(command, *args, **kwargs):
+            raise subprocess.TimeoutExpired(command, 60)
+
+        cases = [
+            ("git fails", lambda command, *a, **k: subprocess.CompletedProcess(command, 128, "", "fatal: not a git repository")),
+            ("git prints nothing", lambda command, *a, **k: subprocess.CompletedProcess(command, 0, "", "")),
+            ("git times out", timeout),
+            ("git missing", mock.Mock(side_effect=FileNotFoundError("git"))),
+        ]
+        for case, fake in cases:
+            with self.subTest(case):
+                with mock.patch.dict(os.environ), mock.patch.object(module.subprocess, "run", side_effect=fake):
+                    os.environ.pop("GITHUB_SHA", None)
+                    self.assertIsNone(module.commit())
+
+    def test_virtualization_unknown_is_none(self):
+        module = load_run_module()
+
+        def timeout(command, *args, **kwargs):
+            raise subprocess.TimeoutExpired(command, 30)
+
+        cases = [
+            ("missing", mock.Mock(side_effect=FileNotFoundError("systemd-detect-virt")), None),
+            ("times out", timeout, None),
+            ("prints nothing", lambda command, *a, **k: subprocess.CompletedProcess(command, 1, "", ""), None),
+            ("prints a value", lambda command, *a, **k: subprocess.CompletedProcess(command, 0, "kvm\n", ""), "kvm"),
+        ]
+        for case, fake, expected in cases:
+            with self.subTest(case):
+                with mock.patch.object(module.subprocess, "run", side_effect=fake):
+                    self.assertEqual(module.virtualization(), expected)
 
 
 V3_FLAGS = ("avx2", "bmi1", "bmi2", "fma", "abm", "movbe")

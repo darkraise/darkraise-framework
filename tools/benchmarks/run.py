@@ -2,9 +2,12 @@
 """Runs the benchmark rows of tests/Darkraise.Benchmarks/rows.json: managed against native, on one pinned CPU."""
 import argparse
 import datetime
+import hashlib
 import json
 import os
 import platform
+import re
+import shlex
 import socket
 import statistics
 import subprocess
@@ -21,6 +24,11 @@ ROW_KEYS = ("id", "corpus", "native", "operation", "compare", "options", "bar", 
 BUILD_TIMEOUT = 600
 CPUINFO = "/proc/cpuinfo"
 V3_FLAGS = ("avx2", "bmi1", "bmi2", "fma", "abm", "movbe")
+# A tool-spec part reaches apt and pkg-config through an unquoted expansion, and a natives key names a build output.
+TOOL_PART = re.compile(r"[A-Za-z0-9][A-Za-z0-9.+_-]*")
+NATIVE_KEY = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+ROW_STRINGS = ("id", "corpus", "native", "operation", "compare")
+HOST_FACTS = ("hostname", "cpu", "pinnedCpu", "virtualization")
 
 
 class BadArguments(Exception):
@@ -61,18 +69,51 @@ def parse(argv):
     return args
 
 
+def is_tool_spec(spec):
+    """<command>, <command>=<apt package> or pkg:<module>=<apt package>, each part matching TOOL_PART."""
+    if not isinstance(spec, str):
+        return False
+    if spec.startswith("pkg:"):
+        module, sep, package = spec[len("pkg:"):].partition("=")
+        parts = [module, package] if sep else [None]
+    else:
+        name, sep, package = spec.partition("=")
+        parts = [name, package] if sep else [name]
+    return all(part is not None and TOOL_PART.fullmatch(part) for part in parts)
+
+
 def load_table(path):
     with open(path, encoding="utf-8") as f:
         table = json.load(f)
     if not isinstance(table, dict) or not isinstance(table.get("rows"), list) or not isinstance(table.get("natives"), dict):
         raise ValueError("expected an object with rows and natives")
     for key, native in table["natives"].items():
+        if not NATIVE_KEY.fullmatch(key):
+            raise ValueError(f"native key {key} must match ^{NATIVE_KEY.pattern}$")
         if not isinstance(native, dict) or not all(isinstance(native.get(k), str) for k in ("source", "build")):
             raise ValueError(f"native {key} needs a source and a build")
+        tools = native.get("tools", [])
+        if not isinstance(tools, list):
+            raise ValueError(f"native {key} tools must be a list of tool specs")
+        for spec in tools:
+            if not is_tool_spec(spec):
+                raise ValueError(
+                    f"native {key} tools: {spec} is not <command>[=<apt package>] or pkg:<module>=<apt package> "
+                    f"with each part matching ^{TOOL_PART.pattern}$"
+                )
     seen = set()
-    for row in table["rows"]:
+    for index, row in enumerate(table["rows"]):
         if not isinstance(row, dict) or any(k not in row for k in ROW_KEYS):
             raise ValueError(f"every row needs {', '.join(ROW_KEYS)}")
+        for key in ROW_STRINGS:
+            if not isinstance(row[key], str):
+                raise ValueError(f"rows[{index}].{key} must be a string")
+        if not is_positive(row["bar"]):
+            raise ValueError(f"rows[{index}].bar must be a number above zero")
+        if not isinstance(row["gated"], bool):
+            raise ValueError(f"rows[{index}].gated must be true or false")
+        if not isinstance(row["options"], dict):
+            raise ValueError(f"rows[{index}].options must be an object")
         if row["id"] in seen:
             raise ValueError(f"duplicate row id {row['id']}")
         if row["native"] not in table["natives"]:
@@ -97,8 +138,20 @@ def commit():
     sha = os.environ.get("GITHUB_SHA")
     if sha:
         return sha
-    proc = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, timeout=60)
-    return proc.stdout.strip()
+    try:
+        proc = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if proc.returncode != 0:
+        return None
+    return proc.stdout.strip() or None
+
+
+def run_attempt():
+    value = os.environ.get("GITHUB_RUN_ATTEMPT", "")
+    if re.fullmatch(r"[0-9]+", value) and int(value) > 0:
+        return int(value)
+    return None
 
 
 def utc_now():
@@ -137,20 +190,40 @@ def read_corpus(assets_root, corpus):
     images = os.path.join(directory, "images")
     try:
         with open(os.path.join(directory, "source.json"), encoding="utf-8") as f:
-            pins = {entry["name"]: entry["size"] for entry in json.load(f)["files"]}
+            pins = {entry["name"]: entry for entry in json.load(f)["files"]}
     except OSError:
         return None, "input missing: source.json"
+    for name in sorted(pins):
+        if not isinstance(pins[name].get("sha256"), str):
+            return None, f"input not pinned by hash: {name}"
     present = sorted(os.listdir(images)) if os.path.isdir(images) else []
     for name in sorted(pins):
         if name not in present:
             return None, f"input missing: {name}"
     for name in sorted(pins):
-        if os.path.getsize(os.path.join(images, name)) != pins[name]:
+        if os.path.getsize(os.path.join(images, name)) != pins[name]["size"]:
             return None, f"input not fetched (LFS pointer or wrong size): {name}"
+    for name in sorted(pins):
+        if sha256(os.path.join(images, name)) != pins[name]["sha256"].lower():
+            return None, f"input does not match its sha256 pin: {name}"
     for name in present:
         if name not in pins:
             return None, f"input not pinned in source.json: {name}"
     return [os.path.join(images, name) for name in present], None
+
+
+def sha256(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def build_command(template, source, out):
+    """The build line with every {source} and {out} replaced by its value, quoted for bash."""
+    values = {"source": shlex.quote(source), "out": shlex.quote(out)}
+    return re.sub(r"\{(source|out)\}", lambda match: values[match.group(1)], template)
 
 
 def build_natives(table, rows, build_dir):
@@ -167,7 +240,7 @@ def build_natives(table, rows, build_dir):
             if not os.path.isabs(source):
                 source = os.path.join(ROOT, source)
             out = os.path.join(build_dir, key)
-            command = native["build"].replace("{source}", source).replace("{out}", out)
+            command = build_command(native["build"], source, out)
             try:
                 proc = subprocess.run(["bash", "-c", command], cwd=ROOT, capture_output=True, text=True, timeout=BUILD_TIMEOUT)
             except subprocess.TimeoutExpired as e:
@@ -221,8 +294,8 @@ def virtualization():
     try:
         proc = subprocess.run(["systemd-detect-virt"], capture_output=True, text=True, timeout=30)
     except (OSError, subprocess.TimeoutExpired):
-        return "unknown"
-    return proc.stdout.strip() or "unknown"
+        return None
+    return proc.stdout.strip() or None
 
 
 def loadavg():
@@ -431,23 +504,13 @@ def summary_lines(report):
     return lines
 
 
-def ledger(report_path, results_path):
-    with open(report_path, encoding="utf-8") as f:
-        report = json.load(f)
-    if report["errors"]:
-        return "the report has errors"
-    for row in report["rows"]:
-        if row["error"] is not None:
-            return f"row {row['id']} has an error"
-    if os.path.exists(results_path):
-        with open(results_path, encoding="utf-8") as f:
-            for text in f:
-                if text.strip() and json.loads(text).get("runId") == report["runId"]:
-                    return f"run {report['runId']} is already in the ledger"
+def ledger_line(report):
+    """The ledger line of a report; raises KeyError, TypeError or AttributeError when the report lacks a key."""
     host, toolchain = report["host"], report["toolchain"]
-    line = {
+    return {
         "commit": report["commit"],
         "runId": report["runId"],
+        "runAttempt": report.get("runAttempt"),
         "startedUtc": report["startedUtc"],
         "hostname": host["hostname"],
         "cpu": host["cpu"],
@@ -462,6 +525,50 @@ def ledger(report_path, results_path):
             for row in report["rows"]
         ],
     }
+
+
+def ledger(report_path, results_path):
+    try:
+        with open(report_path, encoding="utf-8") as f:
+            report = json.load(f)
+        errors = list(report["errors"])
+        row_errors = [(row["id"], row["error"]) for row in report["rows"]]
+        line = ledger_line(report)
+    except OSError as e:
+        return f"cannot read the report: {e}"
+    except ValueError as e:
+        return f"cannot read the report: not JSON: {e}"
+    except (KeyError, TypeError, AttributeError) as e:
+        return f"cannot read the report: missing or malformed {e}"
+    if errors:
+        return "the report has errors"
+    for row_id, error in row_errors:
+        if error is not None:
+            return f"row {row_id} has an error"
+    if not isinstance(line["commit"], str) or not re.fullmatch(r"[0-9a-f]{40}", line["commit"]):
+        return f"commit {line['commit']!r} is not 40 hex digits"
+    if not isinstance(line["runId"], str) or line["runId"] in ("", "local"):
+        return f"run id {line['runId']!r} is not a CI run id"
+    attempt = line["runAttempt"]
+    if attempt is not None and not (isinstance(attempt, int) and not isinstance(attempt, bool) and attempt > 0):
+        return f"run attempt {attempt!r} is not a positive integer"
+    for key in HOST_FACTS:
+        if line[key] is None:
+            return f"host {key} is null"
+    attempt = attempt or 1
+    if os.path.exists(results_path):
+        with open(results_path, encoding="utf-8") as f:
+            for number, text in enumerate(f, 1):
+                if not text.strip():
+                    continue
+                try:
+                    kept = json.loads(text)
+                except ValueError:
+                    kept = None
+                if not isinstance(kept, dict):
+                    return f"{os.path.basename(results_path)} line {number} is corrupt"
+                if kept.get("runId") == line["runId"] and (kept.get("runAttempt") or 1) == attempt:
+                    return f"run {line['runId']} attempt {attempt} is already in the ledger"
     with open(results_path, "a", encoding="utf-8") as f:
         f.write(json.dumps(line, separators=(",", ":")) + "\n")
     return None
@@ -478,6 +585,7 @@ def run(args):
         "schemaVersion": 1,
         "commit": commit(),
         "runId": os.environ.get("GITHUB_RUN_ID") or "local",
+        "runAttempt": run_attempt(),
         "startedUtc": utc_now(),
         "host": None,
         "toolchain": None,
