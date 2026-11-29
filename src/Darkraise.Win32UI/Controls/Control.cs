@@ -1988,7 +1988,18 @@ public abstract partial class Control : IDisposable
     /// <summary>The overscan the renderer last painted this node's box model with.</summary>
     internal PartialRepaint.Overscan LastPaintedOverscan { get; set; }
 
+    /// <summary>The box, in the parent's coordinates, the renderer last painted this node's box model at.</summary>
+    internal Rectangle? LastPaintedBox { get; private set; }
+
+    internal void RecordPaintedBox(Rectangle box)
+    {
+        LastPaintedBox = box;
+        // The paint covered every pending dirty rectangle, the last dirtied box included.
+        _lastDirtiedBox = null;
+    }
+
     private PartialRepaint.Overscan _lastDirtiedOverscan;
+    private Rectangle? _lastDirtiedBox;
 
     /// <summary>
     /// When true, any invalidation of this control or a descendant repaints the whole window: for a
@@ -2049,9 +2060,9 @@ public abstract partial class Control : IDisposable
     }
 
     /// <summary>
-    /// This node's box inflated by the larger of its current, last dirtied and last painted overscan,
-    /// in <paramref name="window"/>'s coordinates and cut to every clipping ancestor; null when nothing
-    /// of it can be on screen.
+    /// The union of this node's current, last dirtied and last painted box, inflated by the larger of
+    /// its current, last dirtied and last painted overscan, in <paramref name="window"/>'s coordinates
+    /// and cut to every clipping ancestor; null when nothing of it can be on screen.
     /// </summary>
     private Rectangle? ComputeDirtyExtent(Window window)
     {
@@ -2063,18 +2074,29 @@ public abstract partial class Control : IDisposable
         // What this repaint leaves on screen is the current style's reach, not the maximum.
         _lastDirtiedOverscan = current;
 
-        int left = -overscan.Left,
-            top = -overscan.Top,
-            right = Width + overscan.Right,
-            bottom = Height + overscan.Bottom;
+        // A silent mover (SetPositionOnly) leaves the old box's pixels behind, so they are dirtied too.
+        int left = X,
+            top = Y,
+            right = X + Width,
+            bottom = Y + Height;
+        foreach (var box in (ReadOnlySpan<Rectangle?>)[_lastDirtiedBox, LastPaintedBox])
+        {
+            if (box is not { } b)
+                continue;
+            left = Math.Min(left, b.X);
+            top = Math.Min(top, b.Y);
+            right = Math.Max(right, b.X + b.Width);
+            bottom = Math.Max(bottom, b.Y + b.Height);
+        }
+        _lastDirtiedBox = new Rectangle(X, Y, Width, Height);
+
+        left -= overscan.Left;
+        top -= overscan.Top;
+        right += overscan.Right;
+        bottom += overscan.Bottom;
         Control node = this;
         while (true)
         {
-            left += node.X;
-            right += node.X;
-            top += node.Y;
-            bottom += node.Y;
-
             var parent = node.Parent;
             if (parent is null)
                 return null;
@@ -2092,6 +2114,10 @@ public abstract partial class Control : IDisposable
                 right = Math.Min(right, parent.Width - (int)MathF.Floor(border.Right));
                 bottom = Math.Min(bottom, parent.Height - (int)MathF.Floor(border.Bottom));
             }
+            left += parent.X;
+            right += parent.X;
+            top += parent.Y;
+            bottom += parent.Y;
             node = parent;
         }
 
