@@ -32,7 +32,7 @@ from test_fuzz_run import (
 WORKFLOW = os.path.join(ROOT, ".github", "workflows", "ci.yml")
 CONCURRENCY_GROUP = (
     "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}"
-    "-${{ inputs.fuzz }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
+    "-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
 )
 PORTABLE_IF = (
     "github.event_name != 'workflow_dispatch' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '')"
