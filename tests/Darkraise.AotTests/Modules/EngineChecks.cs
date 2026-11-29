@@ -38,6 +38,13 @@ internal static class EngineChecks
         Task.Run(() => RoundTripAsync(context, directory, bottomPixels, topPixels)).GetAwaiter().GetResult();
     }
 
+    // A failed command reports through its result, not an exception, and an empty layer still round-trips.
+    private static async Task ExecuteAsync(CheckContext context, Document document, string step, DocumentCommand command)
+    {
+        CommandResult result = await document.ExecuteAsync(command);
+        context.Require(result.Succeeded, $"{step} failed: {result.Failure?.Code} {result.Failure?.Message}");
+    }
+
     private static async Task RoundTripAsync(CheckContext context, string directory, byte[] bottomPixels, byte[] topPixels)
     {
         EngineRuntime runtime = CreateRuntime(directory);
@@ -54,12 +61,20 @@ internal static class EngineChecks
                 BackgroundFill.Transparent
             );
             LayerId bottom = original.CurrentRevision.Root.Children[0].Id;
-            await original.ExecuteAsync(new WriteRectCommand(bottom, canvas, bottomPixels));
-            await original.ExecuteAsync(new SetLayerPropertiesCommand(bottom, new LayerPropertyChanges(Name: "bottom")));
-            await original.ExecuteAsync(new AddEmptyLayerCommand("top"));
+            await ExecuteAsync(context, original, "write the bottom layer", new WriteRectCommand(bottom, canvas, bottomPixels));
+            await ExecuteAsync(
+                context,
+                original,
+                "name the bottom layer",
+                new SetLayerPropertiesCommand(bottom, new LayerPropertyChanges(Name: "bottom"))
+            );
+            await ExecuteAsync(context, original, "add the top layer", new AddEmptyLayerCommand("top"));
             LayerId top = original.CurrentRevision.Root.Children.Single(c => c.Id != bottom).Id;
-            await original.ExecuteAsync(new WriteRectCommand(top, canvas, topPixels));
-            await original.ExecuteAsync(
+            await ExecuteAsync(context, original, "write the top layer", new WriteRectCommand(top, canvas, topPixels));
+            await ExecuteAsync(
+                context,
+                original,
+                "blend the top layer",
                 new SetLayerPropertiesCommand(top, new LayerPropertyChanges(BlendMode: BlendMode.Multiply))
             );
 
