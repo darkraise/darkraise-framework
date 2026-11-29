@@ -395,6 +395,8 @@ Each run builds the app, publishes it with NativeAOT, and runs both builds.
 runner ("recent account payments have failed or your spending limit needs to be increased"). R10's Windows half
 stays open until a hosted Windows job can run.
 
+Note, 2026-11-29 (data AOT test app spec): R10's Windows half closes with a win-x64 run of the data test app at or after epic 11.
+
 ### What holds under NativeAOT (linux-x64)
 
 - The code compiled on its first run with zero build warnings (AOT and trim analyzers on), and the last two runs pass
