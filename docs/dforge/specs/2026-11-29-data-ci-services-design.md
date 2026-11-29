@@ -18,7 +18,7 @@ Every clarifying question and approach choice, with the owner's answer (2026-11-
 2. **Merging.** Asked who merges a finished data branch whose pool run is green into local `master`. Answer:
    **"Claude merges locally (Recommended)"** — in the primary checkout, with no push of `master` or tags.
 
-Proposed by the author, to be answered by the owner at the spec review:
+Proposed by the author and answered by the owner at the spec review (2026-11-29):
 
 3. **Where the servers run** (§3.1): in containers the CI job itself starts with Docker Compose and removes when it
    ends, from one compose file in the repository; the dev host uses the same file. The alternative is servers the
@@ -26,35 +26,42 @@ Proposed by the author, to be answered by the owner at the spec review:
    each run creates and drops its own database. Containers need nothing set up or kept running, give every run a
    server nobody else has touched, and work the same on the dev host. The pool supports it as installed: ghr runs
    jobs natively on a host that has Docker, as a user in the `docker` group, and removes a job's compose projects
-   when its runner ends (`/root/repositories/ghr/README.md:21`, `:28`, `:83`; `docs/toolchains.md:52`).
+   when its runner ends (`/root/repositories/ghr/README.md:21`, `:28`, `:83`; `docs/toolchains.md:52`). Answer:
+   **"Containers per job (Recommended)"**.
 4. **The Windows half of R11 is deferred** (§2): R11 also asks that the servers be reachable from the Windows job.
    GitHub refuses hosted jobs on this account for billing (dispatch 46209387834, 2026-11-29), a hosted Windows
    runner cannot run Linux containers, and nothing written for it could be run. It becomes a deferred register row,
    picked up when hosted runners are restored. Until then the `Category=Database` tests skip on Windows, as on macOS.
    The route stays open: the Windows job will start servers installed natively on the runner and write the servers
    file of §3.3, which is the only thing tests read; `DatabaseServers` therefore assumes nothing about the host
-   address or about ids being compose service names.
+   address or about ids being compose service names. Answer: **"Defer it (Recommended)"**.
 5. **Shape of the behaviour suite** (§3.4): the tests live in a library that references no test framework, and the
    core suite runs each of them through one xUnit theory. R3 has a NativeAOT-published app run the same suite
    (epic 7); a suite written as xUnit tests could only run there if xUnit v3 4.0 runs under NativeAOT, which is
-   unverified, and a second copy of the tests for the app would break "written once" (R11).
+   unverified, and a second copy of the tests for the app would break "written once" (R11). Answer:
+   **"Framework-free library (Recommended)"**.
 6. **R11's wording** (§3.5): "a suite of `tools/test.sh` marked `Category=Database`" is read as: the data tests are
    part of the core suite, carry `Category=Database`, and skip where no server is announced. No `data` suite is
-   added to `tools/test.sh`, which is a Windows tool this epic cannot run.
+   added to `tools/test.sh`, which is a Windows tool this epic cannot run. Answer: **"Reword R11 (Recommended)"**.
 7. **Server versions** (§3.1): one version per provider now, the newest the programme names — PostgreSQL 18,
    MySQL 8.4, SQL Server 2022. PostgreSQL 14 to 17, MySQL 8.0 and SQL Server 2019 are each one more service in the
    compose file, added by the epic whose requirement names them (R13, D4, D5), together with whatever keeps the
-   push run short.
+   push run short. Answer: **"Newest only (Recommended)"**.
 8. **A second push for CI** (§3.8): programme constraint 5 has an epic's branch pushed once, at its end. This epic
    pushes once more, early, after the task that adds the Start and Stop steps (task 3 of §3.8), so that a pool that
    cannot run the servers is known before the library is built on them. The alternative is no early push: the pool
-   is first tried at the end of the epic, and a failure there costs the epic's whole verification round.
+   is first tried at the end of the epic, and a failure there costs the epic's whole verification round. Answer:
+   **"After task 3 (Recommended)"**, which is the consent for that push.
 9. **Servers on the dev host, outside the memory cap** (§3.8): constraint 5 runs builds and filtered tests under
    `systemd-run … MemoryMax=6G`. The containers run under Docker's own cgroup, so during a server check the dev host
    carries up to 4.5 GB beside that cap, guarded by `up`'s memory precheck and stopped as soon as the check ends.
    The alternatives are one server at a time on the dev host (`up SERVICE`, at most 2.5 GB), with the three together
    left to the pool, or no servers on the dev host at all, which removes every local check of §3.1 to §3.5 against
-   a real server.
+   a real server. Answer: **"Allow all three (Recommended)"**.
+10. **Approval.** Asked at the spec review: approve and run unattended, approve and keep the normal stops, or
+    changes needed. Answer: **"Approve and run unattended"**.
+
+Early CI: after task 3 — consented 2026-11-29
 
 Finish: merge
 
@@ -425,8 +432,8 @@ Not yet shown:
   available.
 
 unverified — tasks 1 to 3 of the plan verify it (§3.8): the compose file proved on the dev host, the script, and
-the Start and Stop steps, before the library. The branch is pushed once at that point if the owner consents
-(decision 8), so that a pool that cannot run the servers is known before the suite is built on them.
+the Start and Stop steps, before the library. The branch is pushed once at that point (decision 8, consented
+2026-11-29), so that a pool that cannot run the servers is known before the suite is built on them.
 
 ## Critic findings
 

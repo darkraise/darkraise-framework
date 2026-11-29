@@ -132,10 +132,11 @@ Every requirement belongs to exactly one epic (§8).
   reflection, and measures projections (anonymous types, DTOs). Its result decides how user-defined enums and
   structs are handled, how projections are materialized and whether a generator row is added, and is recorded
   before D2 starts. Result: §12.
-- **R11** PostgreSQL, MySQL and SQL Server servers are reachable from CI jobs on the pool and from the Windows job,
-  each run using its own database. The data tests are a suite of `tools/test.sh` marked `Category=Database`, so
-  the portable suite still passes where no server exists. The ORM's behaviour tests are written once and run
-  against every provider.
+- **R11** PostgreSQL, MySQL and SQL Server servers are reachable from CI jobs on the pool, each run using its own
+  servers; reaching them from the Windows job is deferred (register `2026-11-29-data-ci-services`, row 4). The data
+  tests are part of the core suite, are marked `Category=Database`, and skip where no server is announced, so the
+  portable suite still passes where no server exists. The ORM's behaviour tests are written once and run against
+  every provider.
 - **R12** The gates every data epic passes before merge are declared: R1, R2, R4 with its fuzz target, R5, R6, R7
   and the R3 run.
 
