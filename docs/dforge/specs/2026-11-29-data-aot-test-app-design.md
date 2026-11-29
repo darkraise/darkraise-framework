@@ -96,9 +96,11 @@ measures nothing.
 **Zero warnings is the publish itself.** With `TreatWarningsAsErrors`, a trim or AOT warning that only the native
 compiler reports is an error and no binary is produced (Riskiest assumption, item 2). The CI steps therefore need
 no warning scan. What could silently undo that is a project setting, so the project guard (§3.8) refuses, in the
-app's project and in the library's, a `NoWarn` or `WarningsNotAsErrors` that names an `IL2xxx` or `IL3xxx` code
+app's project, in the library's and in the two `Directory.Build.props` files they import, a `NoWarn` or
+`WarningsNotAsErrors` that names an `IL2xxx` or `IL3xxx` code
 and any of `SuppressTrimAnalysisWarnings`, `EnableTrimAnalyzer`, `EnableAotAnalyzer`, `IlcTreatWarningsAsErrors`
-and `ILLinkTreatWarningsAsErrors`. A suppression on one method, with its justification, stays the only route
+and `ILLinkTreatWarningsAsErrors`. It also refuses an `UnconditionalSuppressMessage` on the assembly or the module
+of either. A suppression on one method, with its justification, stays the only route
 (architecture decision 3 needs one in epic 13).
 
 | Unit | What it does | Depends on |
@@ -124,11 +126,14 @@ darkraise-data-tests [--results FILE] [--minimum-expected-tests N]
   nothing to do must not pass.
 
 An unknown option, an option without its value, or an N that is not a non-negative integer prints one usage line
-on standard error and exits 2; nothing runs and no results file is written.
+on standard error and exits 2; nothing runs and no results file is written. An option given twice is a usage
+error.
 
 Exit codes: 0 when every result passed or was skipped; 1 when a result failed, when fewer than the minimum ran, or
 when the results file cannot be written (the line names the path and the reason, and no test runs: the first
-write comes before the first result); 2 for a usage error.
+write comes before the first result); 2 for a usage error. The line for a results file that cannot be written
+goes to standard error, before the run's first line. A later rewrite that fails prints that line once, the run
+goes on, and the exit code is 1.
 
 ### 3.3 What a run does
 
@@ -146,16 +151,16 @@ compared number for number: one result named `Announcement_is_usable`, then one 
 Rows run one after another, in the row source's order: servers in the file's order, tests in the suite's order.
 Each runs through `BehaviourRunner.RunAsync` under the limit of §3.5. A row fails when the test throws anything:
 its message is the exception's message for `BehaviourFailedException`, and `<exception type>: <message>` for any
-other. A failed row does not stop the run.
+other. A failed row does not stop the run. The problems of `Announcement_is_usable` are joined with a line feed.
 
-Standard output, one line per result and nothing else between them:
+Standard output, one line per result, each failure's message lines directly after its line, and nothing else:
 
 ```
 darkraise-data-tests: tests 1, servers 3
 pass Announcement_is_usable 0.00 s
 pass Server_answers_its_opening_exchange(postgres-18) 0.01 s
 FAIL Server_answers_its_opening_exchange(mysql-8.4) 5.00 s
-  mysql-8.4: no answer within 5 s
+  mysql-8.4: no answer within 5000 ms
 skip Behaviour_suite no database server announced (DARKRAISE_DATA_SERVERS)
 result: 2 passed, 1 failed, 0 skipped
 ```
@@ -163,7 +168,8 @@ result: 2 passed, 1 failed, 0 skipped
 (The example shows every line form; one run prints either `skip` lines, for both results, or the others.) The
 first line counts the suite's tests and the usable servers. A failure's message
 follows its line, each of its lines indented two spaces. Seconds are printed with two decimals in the invariant
-culture. When fewer than the minimum ran, the last line is `ran <n> tests, expected at least <N>`.
+culture. When fewer than the minimum ran, the line `ran <n> tests, expected at least <N>` follows the `result:`
+line on standard output.
 
 The app handles no signal. Every test is bounded by the limit, which §3.5 makes true for a test that blocks before
 its first `await`, and the CI step has a timeout of its own.
@@ -177,10 +183,11 @@ The file holds the subset of TRX that `tools/ci-summary.py` reads, so the summar
 `TestDefinitions`: the summary then takes each name from `testName`.
 
 It is written with `XmlWriter`, which needs no reflection: once before the first result, with no result in it, and
-again, whole, after every result. A run that hangs or is killed therefore leaves the finished results on disk, and
+again, whole, after every result, each time into a temporary file beside it that then replaces it, so a killed run
+never leaves half a file. A run that hangs or is killed therefore leaves the finished results on disk, and
 a run that dies before its first result leaves a file that reads as zero results.
 
-One committed file ties the two sides together: `tools/tests/fixtures/data-aot.trx`. The core suite's test builds
+One committed file ties the two sides together: `tools/tests/fixtures/trx/data-aot.trx`. The core suite's test builds
 the same results (one passed, one failed with a two-line message, one skipped, fixed times), finds that file from
 the repository root as the library's project guard finds its project file, and compares what `TrxReport` writes
 with it as XML documents, element for element and attribute for attribute; a byte comparison would fail on a
@@ -205,11 +212,11 @@ in both hosts.
 
 ### 3.6 CI
 
-**Linux** (`portable-tests.yml`, job `linux`), two steps under the `database` input:
+**Linux** (`portable-tests.yml`, job `linux`), three steps under the `database` input:
 
 1. `Publish the data test app`, id `data-aot`, after `Corpus tests` and before `Start database servers`, under the
    Start step's own condition, `${{ !cancelled() && inputs.database && steps.build.outcome == 'success' }}`. It
-   checks the link tools the way the bench job does (`tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev`) and runs
+   checks the two link tools of the bench job's list (`tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev`) and runs
    `dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj -c Release -r linux-x64 -o
    "$RUNNER_TEMP/data-aot" -m:2`. It comes before the servers so the native compiler never holds memory beside
    them; on the dev host the publish of this app takes about 5 s.
@@ -223,6 +230,13 @@ in both hosts.
    data=test-results/data data-aot=test-results/data-aot`. The new mode of the summary script prints each suite's
    total and skipped counts and exits 1 unless both suites have results and the two pairs are equal. This is what
    keeps "the same suite on both hosts" true on every push once the suite grows: the fixed minimum of 4 cannot.
+   The mode takes exactly two `NAME=DIR` values, cannot be combined with `--suite`, prints one line per suite
+   (`<name>: <total> total, <skipped> skipped`) and one verdict line to standard output, and writes nothing to
+   `$GITHUB_STEP_SUMMARY`.
+
+The comparison holds only while every `Category=Database` test belongs to the behaviour host. A guard in the core
+suite fails when a test outside `BehaviourSuiteTests` carries that trait; an epic that needs a server test outside
+the behaviour library gives it another trait and its own step in its spec.
 
 A failed publish makes the job red and skips only steps 2 and 3: the servers still start and the xUnit data tests
 still run. The `Summary` step adds `--suite data-aot=test-results/data-aot` whenever the publish step succeeded,
@@ -233,20 +247,20 @@ vanishing from the table.
 Today's one test keeps no state. From epic 10 on, a behaviour test must pass when the suite has already run once
 against the server in the same job: it leaves the server as it found it, or names what it creates so that a second
 run cannot collide. Otherwise leftover rows would fail the second host and look like a NativeAOT fault, which is
-the one signal this epic exists to give; a dev-host check would not show it, since `servers.py up` starts fresh
-servers. Epic 10 designs its tests that way (a deferred register row and a note on the programme register's
-row 10); the per-test isolation of epic 12 then replaces the rule.
+the one signal this epic exists to give; a dev-host check shows it only when both hosts run against the same
+servers in the job's order, which is how §3.8 runs them. Epic 10 designs its tests that way (a deferred register
+row and a note on the programme register's row 10); the per-test isolation of epic 12 then replaces the rule.
 
-The required ids are written out in both steps, as the CI services spec decided for the first ("a server missing
-from the file the script wrote fails the run"); a workflow test holds the two lists equal to each other and to the
-compose file's services.
+The required ids are written out in both steps, as the CI services spec decided for the first (its §3.6, step 3;
+the workflow's comment gives the reason: "a server missing from the file the script wrote fails the run"); a
+workflow test holds the two lists equal to each other and to the compose file's services.
 
 **This amends one clause of the CI services spec's A10**, "is the only step that sets the two variables": the two
 variables are set by the `Data tests` step and the `Data tests (NativeAOT)` step, with equal values, and by no
 other step of any workflow. The two existing tests that pin the old clause
 (`tools/tests/test_data_ci_services_acceptance.py`, `tools/tests/test_workflows.py`) are changed to the new one.
 
-`publish.yml` calls the workflow without `database`, so neither step runs there. The macOS job gains nothing.
+`publish.yml` calls the workflow without `database`, so none of the three runs there. The macOS job gains nothing.
 
 **Windows** (`ci.yml`, job `windows`, dispatch only), two steps after `Imaging editor tests` and before `Summary`:
 
@@ -268,13 +282,20 @@ the CI section, that the Linux job publishes the app before the servers start an
 suite `data-aot`, and that the Windows dispatch publishes it and runs it with no server; a `Darkraise.Data.AotTests`
 entry under Tests & Samples.
 
-The architecture spec gains a dated note at its §3.10 ("proved by the test app of epic 7") and at the epic 7 row
-of its hand-off table: R1's one-provider proof moved to epic 10 (decision 6 of this spec).
+The architecture spec gains dated notes in three places: at its §3.10 ("proved by the test app of epic 7") and at
+the epic 7 row of §3.15, that R1's one-provider proof moved to epic 10 (decision 6 of this spec); and at the epic 7
+bullet of §3.11, that the Linux run is steps of the portable job (decision 7). The CI services spec gains a dated
+note at step 3 of its §3.6 and at its A10: the two variables are set by the `Data tests` and `Data tests
+(NativeAOT)` steps. The programme spec's §12 gains a dated note that R10's Windows half closes with a win-x64 run of
+the app at or after epic 11.
 
 Registers: this epic's register (`docs/dforge/registers/2026-11-29-data-aot-test-app.md`) holds seven deferred
-rows: A15 (the first green Windows dispatch run) and the six deferred items of §2. The programme register's row 10 (PostgreSQL driver) gains a note naming R1's proof (decision 6), and
-its row 5 (the spike) a note that the Windows half of R10 closes with a win-x64 run of this app at or after
-epic 11.
+rows: A15 (the first green Windows dispatch run) and the six deferred items of §2. The programme register's row 10
+(PostgreSQL driver) gains a note naming this register's rows 7, 8 and 10: R1's proof (decision 6), the second-run
+rule of §3.6, and the one-test filter; its row 5 (the spike) a note that the Windows half of R10 closes with a
+win-x64 run of this app at or after epic 11; its row 13 a note naming this register's row 9, and its row 11 a note
+naming row 6. The programme register's row 7 note is corrected: R3 on win-x64 and R10's Windows half are this
+register's rows 4 to 6.
 
 ### 3.8 Delivery and testing
 
@@ -282,22 +303,25 @@ One plan on `feat/data-aot-test-app` in the worktree `../darkraise-framework-dat
 
 Task order, so that the real project repeats the probe before anything is built on it:
 
-1. The project with a `Program` that only prints the suite's test names; published for linux-x64 on the dev host
+1. The project, its entry in the solution, the `Darkraise.Tests` reference and the project guard, with a `Program`
+   that only prints the suite's test names; published for linux-x64 on the dev host
    and run. This repeats items 1 and 2 of the Riskiest assumption in the real project.
-2. `SuiteArguments`, `SuiteHost` and their tests; the library's shared limit.
+2. `SuiteArguments`, `SuiteHost` and their tests; the library's two changes (§3.5).
 3. `TrxReport`, the committed results file and the two tests that read it.
-4. The Linux and Windows steps and the workflow tests, the two amended ones included.
+4. The summary script's `--same-counts` mode and its tests; the Linux and Windows steps and the workflow tests, the
+   two amended ones included.
 5. `CLAUDE.md` and the registers.
 
 Each task is verified on the dev host under the memory cap: the Python tool tests, a run of the core suite's dll
-filtered to the `Darkraise.Tests.Data` namespace, and, from task 2 on, the published app against the three local
-servers (`servers.py up`, the run, `servers.py down`), stopped as soon as the check ends.
+filtered to the `Darkraise.Tests.Data` namespace, and, from task 2 on, the xUnit `Category=Database` run and then
+the published app against the same three local servers (`servers.py up`, the two runs, `ci-summary.py
+--same-counts` over their results once task 4 has added it, `servers.py down`), stopped as soon as the check ends.
 
 Tests, and the fault each catches:
 
 - `SuiteHost` over fake tests and announcement objects (core suite): a wrong exit code, a failed row that stops the
-  run, a problem that hides usable servers, a skipped result counted towards the minimum, a line format the CI log
-  reader would not recognise, a results file that holds nothing until the run ends.
+  run, a problem that hides usable servers, a skipped result counted towards the minimum, a line that departs from the
+  forms of §3.3, a results file that holds nothing until the run ends.
 - `BehaviourRunner` (core suite): a test that blocks before its first `await` and is never failed.
 - `SuiteArguments` (core suite): an option silently ignored.
 - `TrxReport` against the committed file, and the summary script against the same file: a results file the summary
@@ -305,14 +329,19 @@ Tests, and the fault each catches:
 - A project guard (core suite), beside the library's: a `PackageReference`, a missing `PublishAot`,
   `IsAotCompatible` or `TreatWarningsAsErrors`, a project reference other than `Darkraise.Data.Testing` or
   `Darkraise`, a reference to an xUnit assembly, or one of the settings of §3.1 that switch trim and AOT warnings
-  off, in either project.
+  off, in either project or in the two `Directory.Build.props` files they import, or an assembly-level or
+  module-level `UnconditionalSuppressMessage` in either.
+- A trait guard (core suite): a `Category=Database` test outside `BehaviourSuiteTests`, which would make the two
+  runs' counts differ for a reason that is not a fault.
 - The summary script's `--same-counts` mode (tool tests): two runs of different size passing as the same suite.
 - Workflow tests (tool tests): a step moved to where the native compiler runs beside the servers, a wrong
   condition, the two variables set anywhere else or with different values, a summary suite that depends on the
   results directory existing, a missing agreement step, the Windows steps setting a variable or running unbounded.
 
 The branch is pushed for the pool run once, at the epic's end. The gates of `docs/dforge/gates.md` run before the
-final review; the change adds no project under `src/` and touches no fuzz target's source path.
+final review; the change adds no project under `src/` (gate 2) and touches no fuzz target's source path (gate 4);
+gate 6 applies because the change edits `.github/workflows/`, so one `corpus=true` dispatch of the pushed branch
+follows the push run. That is a second pool run, not a second push.
 
 ### 3.9 Approaches considered
 
@@ -335,17 +364,18 @@ A3. [test, neg, high] An announcement with problems prints `FAIL Announcement_is
 A4. [test, high] With nothing announced the host prints `skip` lines for `Announcement_is_usable` and `Behaviour_suite` carrying "no database server announced (DARKRAISE_DATA_SERVERS)", runs no test, and returns 0.
 A5. [test, neg, high] With `--minimum-expected-tests N`, a run in which fewer than N results passed or failed returns 1 and ends with `ran <n> tests, expected at least <N>`; skipped results do not count, and a run of exactly N passes.
 A6. [test, neg, high] An unknown option, `--results` or `--minimum-expected-tests` without a value, and a minimum that is not a non-negative integer each print one usage line on standard error, return 2, run no test and write no results file.
-A7. [test, high] `--results FILE` creates the file's directory and writes a file from which `tools/ci-summary.py` reports the run's total, passed, failed and skipped counts, the first line of each failure's message and the run's duration; the writer's output for the fixed results equals `tools/tests/fixtures/data-aot.trx` as an XML document, and the summary script's test reads that same file; the file exists with no result before the first result and holds every finished result after each one; a path that cannot be written returns 1 with a line naming the path and runs no test.
-A8. [test, neg, high] `tests/Darkraise.Data.AotTests` has no `PackageReference`; sets `PublishAot`, `IsAotCompatible` and `TreatWarningsAsErrors` to true; references no project other than `Darkraise.Data.Testing` and `Darkraise`; and its assembly references no xUnit assembly. Neither it nor `tests/Darkraise.Data.Testing` names an `IL2xxx` or `IL3xxx` code in `NoWarn` or `WarningsNotAsErrors` or sets `SuppressTrimAnalysisWarnings`, `EnableTrimAnalyzer`, `EnableAotAnalyzer`, `IlcTreatWarningsAsErrors` or `ILLinkTreatWarningsAsErrors`.
-A9. [test, high] In `portable-tests.yml` the Linux job publishes the app for linux-x64 in a step with an id, after `Corpus tests` and before `Start database servers`, under `${{ !cancelled() && inputs.database && steps.build.outcome == 'success' }}`; runs it in a step after `Data tests` and before `Stop database servers` under `${{ !cancelled() && steps.<start step id>.outcome == 'success' && steps.<publish step id>.outcome == 'success' }}` with a step timeout, `--results` into a directory no other step writes and `--minimum-expected-tests 4`; the two variables are set by exactly the `Data tests` step and that step, with equal values whose ids are the compose file's services; a step after it, under the same condition, runs `tools/ci-summary.py --same-counts` over the `data` and `data-aot` results; the Summary step adds the `data-aot` suite under the publish step's success and not under the directory's existence; the macOS job has none of these steps, and `publish.yml` does not pass `database`.
+A7. [test, high] `--results FILE` creates the file's directory and writes a file from which `tools/ci-summary.py` reports the run's total, passed, failed and skipped counts, the first line of each failure's message and the run's duration; the writer's output for the fixed results equals `tools/tests/fixtures/trx/data-aot.trx` as an XML document, and the summary script's test reads that same file; the file exists with no result before the first result and holds every finished result after each one; a path that cannot be written returns 1 with a line naming the path and runs no test.
+A8. [test, neg, high] `tests/Darkraise.Data.AotTests` has no `PackageReference`; sets `PublishAot`, `IsAotCompatible` and `TreatWarningsAsErrors` to true; references no project other than `Darkraise.Data.Testing` and `Darkraise`; and its assembly references no xUnit assembly. Neither it, nor `tests/Darkraise.Data.Testing`, nor `tests/Directory.Build.props`, nor the root `Directory.Build.props` names an `IL2xxx` or `IL3xxx` code in `NoWarn` or `WarningsNotAsErrors` or sets `SuppressTrimAnalysisWarnings`, `EnableTrimAnalyzer`, `EnableAotAnalyzer`, `IlcTreatWarningsAsErrors` or `ILLinkTreatWarningsAsErrors`; neither assembly carries an assembly-level or module-level `UnconditionalSuppressMessage`; the project is in `Darkraise Framework.slnx`.
+A9. [test, high] In `portable-tests.yml` the Linux job publishes the app for linux-x64 in a step with an id, after `Corpus tests` and before `Start database servers`, under `${{ !cancelled() && inputs.database && steps.build.outcome == 'success' }}`; runs it in a step after `Data tests` and before `Stop database servers` under `${{ !cancelled() && steps.<start step id>.outcome == 'success' && steps.<publish step id>.outcome == 'success' }}` with a step timeout, `--results` into a directory no other step writes and `--minimum-expected-tests 4`; the two variables are set by exactly the `Data tests` step and that step, with equal values whose ids are the compose file's services; a step after it, under the same condition, runs `tools/ci-summary.py --same-counts` over the `data` and `data-aot` results; the Summary step adds the `data-aot` suite under the publish step's success and not under the directory's existence; the macOS job has none of these steps, and `publish.yml` does not pass `database`; the publish step runs `tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev` before the publish; and no step of `ci.yml` or `publish.yml` sets either variable.
 A10. [test, high] In `ci.yml` the `windows` job publishes the app for win-x64 after the three suites' steps under `${{ !cancelled() && steps.build.outcome == 'success' }}`, runs it under the publish step's success with a step timeout, with `--results` and with neither variable set in any step of that job, and its Summary step adds the `data-aot` suite.
 A11. [test, high] On the pool's push run of the branch's last commit the publish step is green and the `Data tests (NativeAOT)` step runs the behaviour suite against PostgreSQL 18, MySQL 8.4 and SQL Server 2022 and passes; the Summary step's table has a `data-aot` row with 4 total, 4 passed, 0 failed and 0 skipped, equal to the `data` row's counts, and the `Data runs agree` step is green.
 A12. [demo, neg, high] On the dev host, publishing the app for linux-x64 with one lambda added to `Program` that projects an anonymous type through an expression tree fails with IL2026 reported as an error and produces no binary; without the lambda the publish prints no warning.
-A13. [demo, high] On the dev host the app published for linux-x64 runs against the three servers `servers.py up` started and prints 4 passed; run with neither variable set it prints the two `skip` lines and exits 0; `servers.py down` leaves no container of that project.
-A14. [demo, high] `CLAUDE.md` names the project, the publish command, the run command, the Linux steps and the Windows dispatch steps as §3.7 gives them; the architecture spec carries its dated note in both places; the epic's register holds the seven deferred rows of §3.7, and the programme register's rows 5 and 10 carry their notes.
+A13. [demo, high] On the dev host, against the three servers `servers.py up` started, the xUnit `Category=Database` run and then the app published for linux-x64 each report 4 passed, and `tools/ci-summary.py --same-counts` over their two results directories exits 0; run with neither variable set the app prints the two `skip` lines and exits 0; `servers.py down` leaves no container of that project.
+A14. [demo, high] `CLAUDE.md` names the project, the publish command, the run command, the Linux steps and the Windows dispatch steps as §3.7 gives them; the architecture spec carries its dated notes in three places, and the CI services spec and the programme spec carry theirs; the epic's register holds the seven deferred rows of §3.7, and the programme register's rows 5, 7, 10, 11 and 13 carry their notes.
 A15. deferred — register row 4
 A16. [test, neg, high] `tools/ci-summary.py --same-counts A=<dir> B=<dir>` prints each suite's total and skipped counts and exits 0 when both suites have results and the counts are equal; it exits 1 when a total or a skipped count differs, and when either suite has no results or an unreadable file.
-A17. [test, neg, high] A behaviour test that blocks its calling thread without awaiting fails at the limit with the same message as one that awaits past it, and the caller of `BehaviourRunner.RunAsync` gets control back at the limit.
+A17. [test, neg, high] A behaviour test that blocks its calling thread without awaiting fails at the limit with the same message as one that awaits past it, and the caller of `BehaviourRunner.RunAsync` gets control back at the limit; `BehaviourRunner.DefaultLimit` is 60 s and the xUnit host declares no limit of its own.
+A18. [test, neg, high] A test of the core suite that carries `Category=Database` outside `BehaviourSuiteTests` is reported by a guard.
 
 ## Riskiest assumption
 
@@ -400,3 +430,77 @@ One round, `dforge:judge-opus`, 2026-11-29: 0 Blocker, 1 High, 4 Medium, 3 Nit. 
 - [Nit] The `Darkraise.Tests` project reference was implied — stated in §3.1.
 - [Nit] The Windows run step had no timeout — `timeout-minutes: 10` (§3.6, A10).
 - [Nit] The architecture spec still gave epic 7 the R1 proof — a dated note in both places (§3.7, A14).
+
+## Review rulings
+
+Fable's spec review, round 1, 2026-11-29 (`.dforge/spec-review-2026-11-29-data-aot-test-app-design-1-report.md`):
+53 rulings, 1 undecided (where the win-x64 steps live, asked at the spec review), no Blocker or High open, so no
+second round ran. Every ruling below is applied.
+
+- Decision 1 — sound as written; the spec takes no fast-mode shortcut.
+- Decision 2 — sound as written; `ci.yml` passes `database` for every push and dispatch of the portable job, and
+  `publish.yml` passes none.
+- Decision 3 — sound as written; the app makes the same two calls as the xUnit host, and A8 refuses xUnit.
+- Decision 4 — carried out; §3.8 now names gates 2, 4 and 6, and gate 6's `corpus=true` dispatch after the push run.
+- Decision 5 — carried out in substance; whether "job" means steps in the `windows` job is the undecided item.
+- Decision 6 — sound as written.
+- Decision 7 — sound as written; `Data runs agree` stays inside it.
+- `Finish: merge` — sound as written.
+- `Worktree: worktree` — sound as written.
+- Critic High (second run meets the first run's state) — closed; programme row 10's note names rows 7, 8 and 10
+  (§3.7), the dev-host check runs both hosts against the same servers (§3.6, §3.8), and register row 8 says so.
+- Critic Medium (results at the end, vanished row, unbounded blocking test) — closed; each rewrite goes through a
+  temporary file that replaces the results file (§3.4).
+- Critic Medium (counts not compared per push) — closed.
+- Critic Medium (guard missed the settings that undo warnings as errors) — closed as asked; see Fable's Medium.
+- Critic Medium (two deferrals without a row) — closed; programme rows 13 and 11 gain notes naming register rows 9
+  and 6 (§3.7, A14).
+- Critic Nit (`Darkraise.Tests` reference implied) — closed.
+- Critic Nit (Windows run step without a timeout) — closed.
+- Critic Nit (architecture spec still gave epic 7 the R1 proof) — closed.
+- Repository facts (runner, limit, row source's message, step ids, conditions and order, bench build, compose
+  services, the two pinning tests, the spike's pool hosts) — confirmed by opening the files.
+- §3.4's account of `tools/ci-summary.py` — confirmed.
+- §3.6 step 1 — reworded: the step checks the two link tools of the bench job's list.
+- §3.6, reason for writing the ids out — attributed to the CI services spec's §3.6 step 3 and the workflow's comment.
+- §3.3, example output — the probe's message is in milliseconds; the sentence above it allows a failure's message
+  lines.
+- §3.4 and A7 — the fixture is `tools/tests/fixtures/trx/data-aot.trx`.
+- §3.8, fuzz paths — confirmed for the campaign ledgers; `fuzz_floor.py` settles it on the branch.
+- Riskiest assumption, evidence 1 to 4 — not verifiable (the probe was never committed); taken as reported, and
+  task 1, A7, A12 and A13 repeat it.
+- A1 to A4 and A6 — verifiable as tagged.
+- A5 — verifiable; the minimum's line follows the `result:` line (§3.3).
+- A7 — verifiable as tagged.
+- A8 — verifiable; gains the guard clauses and the solution clause.
+- A9 and A10 — verifiable; the workflow test must not match `test-results/data` as a prefix of
+  `test-results/data-aot`.
+- A11 — sound.
+- A12 — sound.
+- A13 — replaced: both hosts against the same servers, and `--same-counts` exits 0.
+- A14 — sound; note lists updated.
+- A15 — matches register row 4; the row's dispatch names a ref on `origin` that contains the epic.
+- A16 — verifiable; §3.6 step 3 states the mode's arguments and output.
+- A17 — verifiable as tagged.
+- Promises without a statement — A8 gains the solution entry, A9 the tool check and "no step of `ci.yml` or
+  `publish.yml` sets either variable", A17 the shared limit.
+- Register — sound; every deferred item of §2 has a row.
+- §3.6, step count — three steps.
+- §3.8, task list — task 1 names the solution entry, the reference and the guard; task 2 the library's two
+  changes; task 4 the `--same-counts` mode.
+- §3.8, "CI log reader" — no such reader exists; reworded.
+- Amended specs — §3.7 and A14 give the dated notes in the architecture spec (three places), the CI services spec
+  and the programme spec.
+- R10's Windows half at or after epic 11 — sound; programme row 7's note is corrected (§3.7).
+- R3's wording — no reword needed; decision 5 is the consent.
+- §3.2 and §3.3 — a repeated option is a usage error; the unwritable-file line goes to standard error; a failed
+  later rewrite prints once and exits 1; announcement problems are joined with a line feed.
+- §3.6, Summary when the servers fail to start — sound as written.
+- Remaining sections against the inherited specs — no contradiction beyond the amendments above.
+- [Medium] `Data runs agree` compares every `Category=Database` result — a guard keeps the trait inside
+  `BehaviourSuiteTests` (§3.6, §3.8, A18, register row 1).
+- [Medium] Guard read only the two project files — it also reads the two `Directory.Build.props` files and refuses
+  an assembly-level or module-level `UnconditionalSuppressMessage` (§3.1, A8).
+- Riskiest assumption — the right one; no early push is needed.
+- §3.9 — sound.
+- Blockers and Highs of Fable's own — none.
