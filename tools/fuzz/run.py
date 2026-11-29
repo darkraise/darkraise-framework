@@ -415,7 +415,7 @@ def ledger_line(report):
     }
 
 
-def write_summary(path, report):
+def write_summary(path, report, notes=()):
     lines = [
         f"### Fuzz campaign: {report['target']}",
         "",
@@ -427,6 +427,7 @@ def write_summary(path, report):
     ]
     for finding in report["findings"]:
         lines.append(f"- `{finding['file']}`: {finding['kind'] or finding['artifactKind']}")
+    lines.extend(notes)
     with open(path, "a", encoding="utf-8") as handle:
         handle.write("\n".join(lines) + "\n")
 
@@ -533,18 +534,24 @@ def run_steps(args, target, minutes, repo, work, clean, report):
     report.update(figures, seconds=seconds, libFuzzerExit=status)
     report["findings"], report["slowUnits"] = classify(args.published, target["id"], work, log_text)
 
-    ended = figures["libFuzzerSeconds"] is not None or bool(report["findings"])
-    # Without executions or new features the instrumented code fed libFuzzer nothing, so the time is not fuzzing.
-    fed = bool(figures["execs"]) and None not in (figures["featuresInit"], figures["featuresFinal"]) \
-        and figures["featuresFinal"] > figures["featuresInit"]
+    found = bool(report["findings"])
+    ended = figures["libFuzzerSeconds"] is not None or found
+    # A finding is evidence the instrumented code ran, whatever the log's figures say. Without one, time with no
+    # executions or no features is not fuzzing. Flat features are kept: a corpus can already reach every feature.
+    fed = found or (bool(figures["execs"]) and bool(figures["featuresFinal"]))
+    notes = []
     if ended and not fed:
         print(f"run.py: no coverage feedback (execs {figures['execs']}, ft {figures['featuresInit']} -> "
               f"{figures['featuresFinal']}); no ledger line", file=sys.stderr)
+    if ended and not found and figures["featuresFinal"] is not None \
+            and figures["featuresFinal"] == figures["featuresInit"]:
+        notes.append(f"::warning::run.py: no new coverage (ft {figures['featuresFinal']})")
+        print(notes[-1], file=sys.stderr)
     if ended and fed and not self_test and clean:
         report["ledger"] = ledger_line(report)
     write_report(work, report)
     if args.summary:
-        write_summary(args.summary, report)
+        write_summary(args.summary, report, notes)
     if not ended:
         raise HarnessError(f"libFuzzer exited {status} with no finding and no Done line")
 

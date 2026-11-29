@@ -423,14 +423,70 @@ class ReportTests(FixtureTest):
         self.assertIn("| png-decode | 121.5 | 500 | 40 | 95 | 0 |", text)
 
 
-    def test_no_coverage_feedback_gets_no_ledger_line(self):
-        flat = CANNED.replace("ft: 70", "ft: 40").replace("ft: 95", "ft: 40")
+    FLAT = CANNED.replace("ft: 70", "ft: 40").replace("ft: 95", "ft: 40")
+
+    def can(self, text):
         with open(os.path.join(self.fixture.dir, "canned.txt"), "w", encoding="utf-8") as handle:
-            handle.write(flat)
-        code, _, stderr = self.fixture.run(clock=[1000.0, 1004.0, 1125.5])
+            handle.write(text)
+
+    def take(self):
+        store = os.path.join(self.fixture.dir, "store")
+        campaigns = os.path.join(store, "png-decode", "campaigns.jsonl")
+        os.makedirs(os.path.join(store, "png-decode", "corpus"), exist_ok=True)
+        open(campaigns, "w").close()
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr), contextlib.redirect_stdout(io.StringIO()):
+            code = load_run().main(["take", self.fixture.out, "--store", store])
+        with open(campaigns, encoding="utf-8") as handle:
+            return code, stderr.getvalue(), [json.loads(line) for line in handle if line.strip()]
+
+    def test_flat_features_get_a_ledger_line_and_a_warning(self):
+        self.can(self.FLAT)
+        summary = os.path.join(self.fixture.dir, "summary.md")
+        code, _, stderr = self.fixture.run("--summary", summary, clock=[1000.0, 1004.0, 1125.5])
         self.assertEqual(0, code, stderr)
-        self.assertIsNone(self.fixture.report()["ledger"])
-        self.assertIn("no coverage feedback", stderr)
+        self.assertIsNotNone(self.fixture.report()["ledger"])
+        self.assertIn("::warning::run.py: no new coverage", stderr)
+        with open(summary, encoding="utf-8") as handle:
+            self.assertIn("no new coverage", handle.read())
+
+    def test_finding_without_feature_figures_gets_a_ledger_line(self):
+        self.can("INFO: Seed: 1\n==1== ERROR: libFuzzer: deadly signal\n")
+        code, _, stderr = self.fixture.run(env={"FAKE_FINDINGS": "crash-a"}, clock=[1000.0, 1004.0, 1125.5])
+        self.assertEqual(1, code, stderr)
+        report = self.fixture.report()
+        self.assertIsNone(report["featuresFinal"])
+        ledger = report["ledger"]
+        self.assertIsNotNone(ledger)
+        self.assertEqual(1, ledger["findings"])
+        self.assertIsNone(ledger["featuresFinal"])
+        code, stderr, lines = self.take()
+        self.assertEqual(0, code, stderr)
+        self.assertEqual([ledger], lines)
+
+    def test_finding_with_flat_features_gets_a_ledger_line(self):
+        self.can(self.FLAT)
+        code, _, stderr = self.fixture.run(env={"FAKE_FINDINGS": "crash-a"}, clock=[1000.0, 1004.0, 1125.5])
+        self.assertEqual(1, code, stderr)
+        ledger = self.fixture.report()["ledger"]
+        self.assertIsNotNone(ledger)
+        self.assertEqual(40, ledger["featuresFinal"])
+        self.assertNotIn("no new coverage", stderr)
+        code, stderr, lines = self.take()
+        self.assertEqual(0, code, stderr)
+        self.assertEqual([ledger], lines)
+
+    def test_finding_free_campaign_without_executions_gets_no_ledger_line(self):
+        cases = (("execs 0", CANNED.replace("Done 500 runs", "Done 0 runs")),
+                 ("featuresFinal null", "".join(line for line in CANNED.splitlines(True) if "ft: " not in line)),
+                 ("featuresFinal 0", CANNED.replace("ft: 40", "ft: 0").replace("ft: 70", "ft: 0").replace("ft: 95", "ft: 0")))
+        for name, text in cases:
+            with self.subTest(name):
+                self.can(text)
+                code, _, stderr = self.fixture.run(clock=[1000.0, 1004.0, 1125.5])
+                self.assertEqual(0, code, stderr)
+                self.assertIsNone(self.fixture.report()["ledger"])
+                self.assertIn("no coverage feedback", stderr)
 
     def test_an_unexpected_failure_is_a_harness_error(self):
         with open(os.path.join(self.fixture.dir, "list.json"), "w", encoding="utf-8") as handle:

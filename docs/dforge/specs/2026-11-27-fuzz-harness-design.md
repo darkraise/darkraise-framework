@@ -293,6 +293,15 @@ and oracle changes.
 `featuresFinal`, `findings` (count, `unconfirmed` included), `host` (CPU model only; no hostname in a committed file).
 R3's sum, for M13, is the `cpuSeconds` of lines with no findings whose `codeHash` equals the current one.
 
+Which ended campaigns get the line (amended 2026-11-29, register sweep 2): a clean, non-self-test campaign with a
+finding always gets it, and its `execs` and `featuresFinal` may be null when the log has no `INITED`, `Done` or `ft:`
+line. A campaign with no finding needs the `Done` line, `execs > 0` and a non-null `featuresFinal > 0`. Growth over
+`featuresInit` is not required, since a corpus can already reach every feature; a finding-free campaign whose
+`featuresFinal` equals `featuresInit` prints `::warning::run.py: no new coverage (ft <n>)` to stderr and the step
+summary, and still gets its line. Instrumentation that did not happen is caught before the campaign instead: §3.4
+step 3 refuses a `Darkraise.dll` that `sharpfuzz` left byte-identical, and the fuzz project pins `PublishTrimmed` and
+`PublishReadyToRun` to `false` (a tool test guards both).
+
 Artifact `fuzz-<target>`: `fuzz-report.json`, `corpus/` (minimised), `findings/`, `libfuzzer.log`; retention 90 days.
 
 ### 3.6 Store and replay theory
