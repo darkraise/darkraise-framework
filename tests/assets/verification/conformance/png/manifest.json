@@ -1023,8 +1023,7 @@
       "input": "cases/tbbn0g04.png",
       "sha256": "c5e7eeaffa677bfac002ee968a0423e0fea3be7701d39ccd6a015df1d2d85e40",
       "outcome": "decode",
-      "reference": "references/tbbn0g04.pam",
-      "pending": "docs/dforge/registers/2026-11-27-conformance-corpora.md#2"
+      "reference": "references/tbbn0g04.pam"
     },
     {
       "id": "tbbn2c16",
