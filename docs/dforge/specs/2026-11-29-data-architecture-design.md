@@ -380,8 +380,9 @@ Counters (`System.Diagnostics.Metrics`) for the pool and the SQL cache are epic 
 
 ### 3.10 Guard tests
 
-`tests/Darkraise.Tests/Data/Guards`. A scanner reads an assembly with `System.Reflection.Metadata` (every position
-G5 lists) and reports violations of the rules below for the types a namespace filter selects. Two sets of tests use it:
+`tests/Darkraise.Tests/Data/Guards`. A scanner reads an assembly through reflection (every position G5 lists),
+extending the codec work's `IlTypeReferences` helper with a member-level walk, and reports violations of the rules
+below for the types a namespace filter selects. Two sets of tests use it:
 
 - over `Darkraise.dll`, filtered to `Darkraise.Data` and `Darkraise.Data.*`: zero violations. Vacuous today, binding
   for every later epic;
@@ -411,8 +412,8 @@ R1's other halves are already enforced: no native import by `CorePortabilityTest
 build (`TreatWarningsAsErrors`, AOT and trim analyzers). That an unselected provider is absent from a published
 binary is proved by the test app of epic 7, not here.
 
-The scanner is test code and may use reflection freely. If `feat/codec-architecture` has merged its architecture
-test helper by the time the plan runs, the scanner extends that helper instead of duplicating it.
+The scanner is test code and may use reflection freely. It extends
+`tests/Darkraise.Tests/Imaging/Architecture/IlTypeReferences.cs`, which the codec work merged.
 
 ### 3.11 What decision 5 means for the later D1 epics
 
