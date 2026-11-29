@@ -1,4 +1,6 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using System.Reflection.Emit;
 using Darkraise.DependencyInjection;
 using Xunit;
 
@@ -32,6 +34,64 @@ public sealed class ModuleGuardTests
 
         Assert.Equal([new GuardViolation("G4", "", "", "attribute", "IL2026")], GuardScanner.Scan(GuardFixtures.Assembly, rules));
         Assert.Empty(GuardScanner.Scan(GuardFixtures.Assembly, allowing));
+    }
+
+    // A suppression with no Target covers the whole module, so it cannot be planted in this assembly without every
+    // other fixture scan reporting it: each case builds an assembly that holds only the attribute.
+    [Theory]
+    [InlineData(false, null, true)]
+    [InlineData(true, null, true)]
+    [InlineData(true, "M:Fixture.Root.Type.Run", true)]
+    [InlineData(false, "T:Fixture.Root.Type", true)]
+    [InlineData(false, "~M:Fixture.Root.Type.Run", true)]
+    [InlineData(true, "~T:Fixture.Root.Type", true)]
+    [InlineData(false, "M:Fixture.RootOther.Type.Run", false)]
+    [InlineData(false, "~M:Fixture.RootOther.Type.Run", false)]
+    [InlineData(true, "~T:Elsewhere.Type", false)]
+    public void Scan_ReportsAGlobalSuppressionThatNamesNothingOrTheRoot(bool onModule, string? target, bool reported)
+    {
+        Assembly assembly = AssemblyWithSuppression(onModule, target);
+        GuardRules rules = GuardFixtures.Rules("Global") with { Root = "Fixture.Root" };
+
+        IReadOnlyList<GuardViolation> found = GuardScanner.Scan(assembly, rules);
+
+        Assert.Equal(reported ? [new GuardViolation("G4", "", "", "attribute", "IL2026")] : [], found);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("~M:Fixture.Root.Type.Run")]
+    public void Scan_AllowsAGlobalSuppressionByItsTargetAsWritten(string target)
+    {
+        Assembly assembly = AssemblyWithSuppression(onModule: false, target.Length == 0 ? null : target);
+        GuardRules rules = GuardFixtures.Rules("Global") with
+        {
+            Root = "Fixture.Root",
+            SuppressAllowed = new Dictionary<string, string> { [target] = "fixture" },
+        };
+
+        Assert.Empty(GuardScanner.Scan(assembly, rules));
+    }
+
+    private static AssemblyBuilder AssemblyWithSuppression(bool onModule, string? target)
+    {
+        AssemblyBuilder assembly = AssemblyBuilder.DefineDynamicAssembly(
+            new AssemblyName("GuardSuppressionFixture"),
+            AssemblyBuilderAccess.Run
+        );
+        ModuleBuilder module = assembly.DefineDynamicModule("GuardSuppressionFixture");
+        Type suppression = typeof(UnconditionalSuppressMessageAttribute);
+        var attribute = new CustomAttributeBuilder(
+            suppression.GetConstructor([typeof(string), typeof(string)])!,
+            ["Trimming", "IL2026"],
+            target is null ? [] : [suppression.GetProperty(nameof(UnconditionalSuppressMessageAttribute.Target))!],
+            target is null ? [] : [target]
+        );
+        if (onModule)
+            module.SetCustomAttribute(attribute);
+        else
+            assembly.SetCustomAttribute(attribute);
+        return assembly;
     }
 
     [Fact]
