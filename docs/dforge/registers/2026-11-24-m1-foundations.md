@@ -12,4 +12,4 @@
 | 5 | Fuzz harness | docs/dforge/specs/2026-11-27-fuzz-harness-design.md | R11 | doing | - |
 | 6 | Shared codec primitives | docs/dforge/specs/2026-11-28-shared-codec-primitives-design.md | R12 | doing | - |
 | 7 | Gates declared | docs/dforge/specs/2026-11-29-gates-declared-design.md | R14 | doing | - |
-| 8 | NativeAOT platform matrix | docs/dforge/specs/2026-11-29-aot-matrix-design.md | R58 | doing | - |
+| 8 | NativeAOT platform matrix | docs/dforge/specs/2026-11-29-aot-matrix-design.md | R58 | verify | built; owner confirms at the milestone audit |
