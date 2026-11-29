@@ -13,6 +13,7 @@ internal static class CheckRegistry
         CodecChecks.Register(checks);
         PixelChecks.Register(checks);
         EngineChecks.Register(checks);
+        SimdChecks.Register(checks);
         return checks;
     }
 }

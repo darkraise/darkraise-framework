@@ -20,6 +20,24 @@ public sealed class CheckRegistryTests
         "Imaging",
     ];
 
+    private static readonly (string Module, string Name)[] PrimitiveSimdChecks =
+    [
+        ("Imaging/Codecs/Dct", "simd JpegIdct.Islow8x8"),
+        ("Imaging/Codecs/Dct", "simd JpegFdct.Islow8x8"),
+        ("Imaging/Codecs/Dct", "simd JpegFdct.Quantize"),
+        ("Imaging/Pixels", "simd JpegColor.YCbCrToRgb"),
+        ("Imaging/Pixels", "simd JpegColor.RgbToYCbCr"),
+        ("Imaging/Pixels", "simd JpegResample.UpsampleH2V1Fancy"),
+        ("Imaging/Pixels", "simd JpegResample.UpsampleH2V2Fancy"),
+        ("Imaging/Pixels", "simd JpegResample.DownsampleH2V1"),
+        ("Imaging/Pixels", "simd JpegResample.DownsampleH2V2"),
+        ("Imaging/Pixels", "simd YCbCrMatrix.Convert"),
+        ("Imaging/Pixels", "simd PixelConverter.ConvertRows"),
+        ("Imaging/Pixels", "simd SimdOps.MultiplyAddAdjacent"),
+        ("Imaging/Pixels", "simd SimdOps.Shuffle"),
+        ("Imaging/Kernels", "simd InvertKernel.ProcessRow"),
+    ];
+
     public static TheoryData<string, string> Checks()
     {
         TheoryData<string, string> data = [];
@@ -46,6 +64,9 @@ public sealed class CheckRegistryTests
     {
         foreach (string module in RequiredModules)
             Assert.Contains(CheckRegistry.All, c => c.Module == module);
+
+        foreach ((string module, string name) in PrimitiveSimdChecks)
+            Assert.True(CheckRegistry.All.Any(c => c.Module == module && c.Name == name), $"no check {module} {name}");
 
         Assert.Equal(CheckRegistry.All.Count, CheckRegistry.All.Select(c => (c.Module, c.Name)).Distinct().Count());
 

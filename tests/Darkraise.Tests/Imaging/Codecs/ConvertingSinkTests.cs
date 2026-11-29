@@ -34,10 +34,7 @@ public sealed class ConvertingSinkTests
     public void DifferentFormats_ConvertRows()
     {
         var recorder = new RecordingSink();
-        var sink = new ConvertingSink(
-            recorder,
-            f => f.SampleType == SampleType.UInt16 ? PixelFormat.Bgra16 : PixelFormat.Bgra8
-        );
+        var sink = new ConvertingSink(recorder, f => f.SampleType == SampleType.UInt16 ? PixelFormat.Bgra16 : PixelFormat.Bgra8);
         ImageHeader header = Header(PixelFormat.Gray16) with { Orientation = 6, IccProfile = [1, 2, 3] };
         ushort[] samples = [0, 257, 32768, 65535, 1, 4096];
         byte[] rows = MemoryMarshal.AsBytes(samples.AsSpan()).ToArray();
@@ -48,7 +45,16 @@ public sealed class ConvertingSinkTests
         Assert.Equal(header with { Format = PixelFormat.Bgra16 }, recorder.Header);
         int targetStride = PixelFormat.Bgra16.MinStride(0, Width);
         byte[] expected = new byte[targetStride * Height];
-        PixelConverter.ConvertRows(PixelFormat.Gray16, rows, Width * 2, PixelFormat.Bgra16, expected, targetStride, Width, Height);
+        PixelConverter.ConvertRows(
+            PixelFormat.Gray16,
+            rows,
+            Width * 2,
+            PixelFormat.Bgra16,
+            expected,
+            targetStride,
+            Width,
+            Height
+        );
         WriteCall call = Assert.Single(recorder.Calls);
         Assert.Equal(targetStride, call.Stride);
         Assert.Equal(Height, call.RowCount);
@@ -61,7 +67,9 @@ public sealed class ConvertingSinkTests
         var recorder = new RecordingSink();
         var sink = new ConvertingSink(recorder, PixelFormat.Bgra8);
 
-        CodecUnavailableException error = Assert.Throws<CodecUnavailableException>(() => sink.Begin(Header(PixelFormat.YCbCr420Planar8)));
+        CodecUnavailableException error = Assert.Throws<CodecUnavailableException>(() =>
+            sink.Begin(Header(PixelFormat.YCbCr420Planar8))
+        );
 
         Assert.Contains("YCbCr420Planar8", error.Message, StringComparison.Ordinal);
         Assert.Contains("Bgra8", error.Message, StringComparison.Ordinal);

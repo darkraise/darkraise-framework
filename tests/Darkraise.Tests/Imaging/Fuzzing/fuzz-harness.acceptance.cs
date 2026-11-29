@@ -613,7 +613,7 @@ public sealed class FuzzHarnessAcceptanceTests
     public void a7_mode_1_reaches_the_bgra_unpack_and_mode_2_the_region_decode()
     {
         byte[] rgba = Rgba8(4, 4);
-                Assert.Equal(PixelFormat.Bgra8, EvaluatePng(WithSelector(1, rgba)).Sink?.ChosenFormat);
+        Assert.Equal(PixelFormat.Bgra8, EvaluatePng(WithSelector(1, rgba)).Sink?.ChosenFormat);
         Assert.Equal(PixelFormat.Bgra8, EvaluatePng(WithSelector(4, rgba)).Sink?.ChosenFormat);
 
         byte[] tall = Rgba8(8, 1024);
@@ -855,15 +855,7 @@ public sealed class FuzzHarnessAcceptanceTests
             t => t.Name == "Category" && t.Value == "Fuzz"
         );
         string workflow = File.ReadAllText(
-            Path.Combine(
-                VerificationAssets.LocateRoot(),
-                "..",
-                "..",
-                "..",
-                ".github",
-                "workflows",
-                "portable-tests.yml"
-            )
+            Path.Combine(VerificationAssets.LocateRoot(), "..", "..", "..", ".github", "workflows", "portable-tests.yml")
         );
         Assert.DoesNotContain("--filter-not-trait \"Category=Fuzz\"", workflow, StringComparison.Ordinal);
     }

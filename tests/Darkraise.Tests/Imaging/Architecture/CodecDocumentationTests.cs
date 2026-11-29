@@ -13,7 +13,8 @@ namespace Darkraise.Imaging.Tests.Architecture;
 
 public sealed class CodecDocumentationTests
 {
-    private const BindingFlags PublicDeclared = BindingFlags.DeclaredOnly | BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
+    private const BindingFlags PublicDeclared =
+        BindingFlags.DeclaredOnly | BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
 
     private static readonly Assembly Core = typeof(ImagingException).Assembly;
 
@@ -70,7 +71,10 @@ public sealed class CodecDocumentationTests
         Assert.Equal(PixelFormat.Rgba8, decoded.Format);
         Assert.Equal((buffer.Width, buffer.Height), (decoded.Width, decoded.Height));
         for (int y = 0; y < buffer.Height; y++)
-            Assert.True(buffer.GetRow(0, y)[..(buffer.Width * 4)].SequenceEqual(decoded.GetRow(0, y)[..(decoded.Width * 4)]), $"row {y} differs");
+            Assert.True(
+                buffer.GetRow(0, y)[..(buffer.Width * 4)].SequenceEqual(decoded.GetRow(0, y)[..(decoded.Width * 4)]),
+                $"row {y} differs"
+            );
     }
 
     private static bool InModule(Type type) =>
@@ -100,7 +104,11 @@ public sealed class CodecDocumentationTests
         foreach (FieldInfo field in type.GetFields(PublicDeclared))
             if (!field.IsSpecialName)
                 yield return $"F:{typeId}.{field.Name}";
-        foreach (ConstructorInfo constructor in type.GetConstructors(BindingFlags.DeclaredOnly | BindingFlags.Public | BindingFlags.Instance))
+        foreach (
+            ConstructorInfo constructor in type.GetConstructors(
+                BindingFlags.DeclaredOnly | BindingFlags.Public | BindingFlags.Instance
+            )
+        )
             if (!Synthesised(constructor))
                 yield return $"M:{typeId}.#ctor{Parameters(constructor.GetParameters())}";
         foreach (MethodInfo method in type.GetMethods(PublicDeclared))
@@ -127,7 +135,8 @@ public sealed class CodecDocumentationTests
         if (type.IsPointer)
             return TypeRef(type.GetElementType()!) + "*";
         if (type.IsArray)
-            return TypeRef(type.GetElementType()!) + (type.GetArrayRank() == 1 ? "[]" : $"[{string.Join(",", Enumerable.Repeat("0:", type.GetArrayRank()))}]");
+            return TypeRef(type.GetElementType()!)
+                + (type.GetArrayRank() == 1 ? "[]" : $"[{string.Join(",", Enumerable.Repeat("0:", type.GetArrayRank()))}]");
         if (type.IsGenericParameter)
             return (type.DeclaringMethod is null ? "`" : "``") + type.GenericParameterPosition;
         if (type.IsGenericType)

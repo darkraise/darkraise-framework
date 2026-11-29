@@ -171,10 +171,19 @@ public sealed class WebPAnimationWriterTests
         public ImageInfo Identify(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
-        public ImageInfo Decode(IByteSource source, DecodeRequest request, IPixelSink sink, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
+        public ImageInfo Decode(
+            IByteSource source,
+            DecodeRequest request,
+            IPixelSink sink,
+            CancellationToken cancellationToken
+        ) => throw new NotSupportedException();
 
-        public void Encode(IEnumerable<EncodeFrame> frames, Stream output, EncoderOptions options, CancellationToken cancellationToken)
+        public void Encode(
+            IEnumerable<EncodeFrame> frames,
+            Stream output,
+            EncoderOptions options,
+            CancellationToken cancellationToken
+        )
         {
             var buffer = Assert.Single(frames).Buffer;
             var size = new SizeI(buffer.Width, buffer.Height);

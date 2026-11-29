@@ -192,13 +192,7 @@ public sealed class ExportServiceGifWebPTests
         using var pin = document.PinForComposite();
 
         var ex = await Assert.ThrowsAsync<CodecUnavailableException>(() =>
-            engine.Export.ExportAsync(
-                pin.Revision,
-                TempPath(".webp"),
-                Settings("webp", new WebPOptions(true, 90)),
-                null,
-                Ct
-            )
+            engine.Export.ExportAsync(pin.Revision, TempPath(".webp"), Settings("webp", new WebPOptions(true, 90)), null, Ct)
         );
 
         Assert.Equal("WebP needs libwebp.dll, which did not load: gone.", ex.Message);
@@ -212,7 +206,11 @@ public sealed class ExportServiceGifWebPTests
             {
                 WorkerThreads = 2,
                 Gpu = GpuMode.Off,
-                Codecs = global::Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault().ToBuilder().Add(new FixtureWebPCodec()).Build(),
+                Codecs = global::Darkraise
+                    .Imaging.Codecs.CodecRegistry.CreateDefault()
+                    .ToBuilder()
+                    .Add(new FixtureWebPCodec())
+                    .Build(),
             }
         );
         await using var without = TestEngines.Create(
@@ -220,14 +218,21 @@ public sealed class ExportServiceGifWebPTests
             {
                 WorkerThreads = 2,
                 Gpu = GpuMode.Off,
-                Codecs = global::Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault()
+                Codecs = global::Darkraise
+                    .Imaging.Codecs.CodecRegistry.CreateDefault()
                     .ToBuilder()
                     .Add(new FixtureWebPCodec { EncodeEnabled = false })
                     .Build(),
             }
         );
 
-        Assert.NotNull(with.Documents.Codecs.Find("webp", global::Darkraise.Imaging.Codecs.CodecCapabilities.Decode | global::Darkraise.Imaging.Codecs.CodecCapabilities.Encode));
+        Assert.NotNull(
+            with.Documents.Codecs.Find(
+                "webp",
+                global::Darkraise.Imaging.Codecs.CodecCapabilities.Decode
+                    | global::Darkraise.Imaging.Codecs.CodecCapabilities.Encode
+            )
+        );
         Assert.NotNull(without.Documents.Codecs.Find("webp", global::Darkraise.Imaging.Codecs.CodecCapabilities.Decode));
         Assert.Null(without.Documents.Codecs.Find("webp", global::Darkraise.Imaging.Codecs.CodecCapabilities.Encode)); // export follows the codec's Encode capability
     }
