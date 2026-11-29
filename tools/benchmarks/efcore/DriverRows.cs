@@ -218,7 +218,8 @@ internal static class DriverRows
         }
     }
 
-    // Hashes the 11 columns in declared order, converting SQLite's and MySQL's stored forms (spec 3.2) first.
+    // Hashes the 11 columns in declared order, converting SQLite's TEXT forms (spec 3.2) first; MySql.Data already
+    // reads a char(36) column as a Guid.
     private static void Hash(string provider, DbDataReader reader, PassState state)
     {
         bool sqlite = provider == "sqlite";
@@ -235,7 +236,7 @@ internal static class DriverRows
                 ? DateTime.ParseExact(reader.GetString(8), SqliteDateTime, CultureInfo.InvariantCulture)
                 : reader.GetDateTime(8)
         );
-        state.Checksum.Add(sqlite || provider == "mysql" ? Guid.Parse(reader.GetString(9)) : reader.GetGuid(9));
+        state.Checksum.Add(sqlite ? Guid.Parse(reader.GetString(9)) : reader.GetGuid(9));
         state.Checksum.Add(reader.IsDBNull(10) ? null : reader.GetString(10));
     }
 
