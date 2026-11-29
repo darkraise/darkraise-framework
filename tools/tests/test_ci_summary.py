@@ -138,5 +138,58 @@ class CiSummaryTests(unittest.TestCase):
         self.assertIn("- `Server_answers_its_opening_exchange(mysql-8.4)` 5.00 s", lines)
         self.assertNotIn("second line", text)
 
+    def run_same_counts(self, first, second):
+        return self.run_script("--same-counts", "data=" + first, "data-aot=" + second)
+
+    def test_same_counts_passes_for_equal_totals_and_skips(self):
+        result, _ = self.run_same_counts(self.suite_dir("data", "outcomes.trx"), self.suite_dir("data-aot", "data-aot.trx"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            result.stdout.splitlines(),
+            ["data: 3 total, 1 skipped", "data-aot: 3 total, 1 skipped", "same counts: data and data-aot"],
+        )
+        self.assertFalse(os.path.exists(self.summary))
+
+    def test_same_counts_fails_when_a_total_or_a_skipped_count_differs(self):
+        result, _ = self.run_same_counts(self.suite_dir("a", "passing.trx"), self.suite_dir("b", "failing.trx"))
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(
+            result.stdout.splitlines(),
+            ["data: 4 total, 1 skipped", "data-aot: 3 total, 0 skipped", "different counts: data and data-aot"],
+        )
+        result, _ = self.run_same_counts(self.suite_dir("c", "failing.trx"), self.suite_dir("d", "outcomes.trx"))
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(result.stdout.splitlines()[-1], "different counts: data and data-aot")
+
+    def test_same_counts_fails_without_results_or_with_an_unreadable_file(self):
+        result, _ = self.run_same_counts(self.suite_dir("a", "passing.trx"), self.suite_dir("b"))
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(
+            result.stdout.splitlines(),
+            ["data: 4 total, 1 skipped", "data-aot: no results", "different counts: data and data-aot"],
+        )
+        cut = self.suite_dir("d", "passing.trx")
+        with open(os.path.join(cut, "cut.trx"), "w", encoding="utf-8") as f:
+            f.write("<TestRun><Results>")
+        result, _ = self.run_same_counts(self.suite_dir("c", "passing.trx"), cut)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("data-aot: unreadable", result.stdout.splitlines())
+
+    def test_same_counts_usage_errors_exit_two(self):
+        cases = [
+            ["--same-counts", "data=x"],
+            ["--same-counts", "data", "x=y"],
+            ["--same-counts", "a=x", "b=y", "--suite", "c=z"],
+            [],
+        ]
+        for args in cases:
+            with self.subTest(args=args):
+                result, _ = self.run_script(*args)
+                self.assertEqual(result.returncode, 2, result.stdout)
+                error_line = [line for line in result.stderr.splitlines() if line.strip()][-1]
+                self.assertIn("--same-counts", error_line)
+                if args == ["--same-counts", "data", "x=y"]:
+                    self.assertNotIn("--suite", error_line)
+
 if __name__ == "__main__":
     unittest.main()
