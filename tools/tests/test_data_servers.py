@@ -5,6 +5,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -423,6 +424,20 @@ class ServersUpTests(FakeDockerTestCase):
                 [f"servers: postgres-18 refuses a connection from the host on 127.0.0.1:{closed_port}"],
                 True,
             ),
+            (
+                "sqlserver setup fails",
+                8388608,
+                {"exec": {"sqlserver-2022": {"exit": 1, "stderr": "Login failed\n"}}},
+                ["servers: sqlserver-2022: setup failed"],
+                True,
+            ),
+            (
+                "docker cannot list the services",
+                8388608,
+                {"ps": {"default": {"exit": 1, "stderr": "daemon down\n"}}},
+                ["servers: docker compose cannot list the services of p1: daemon down"],
+                False,
+            ),
         ]
         for name, kilobytes, changes, expected, started in rows:
             with self.subTest(name):
@@ -483,6 +498,46 @@ class ServersUpTests(FakeDockerTestCase):
                 self.assertEqual(result.stderr.splitlines(), [expected])
         self.assertFalse(os.path.exists(self.log))
         self.assertFalse(os.path.exists(self.out))
+
+    def test_a_start_that_outlives_the_deadline_is_not_healthy(self):
+        self.scenario(up={"mysql-8.4": {"sleep": 30}})
+        servers = load_script()
+        service = servers.load_compose()["services"]["mysql-8.4"]
+
+        with mock.patch.dict(os.environ, self.environment(), clear=True), mock.patch.object(servers, "COMMAND_SECONDS", 0):
+            started = time.monotonic()
+            with self.assertRaises(servers.Failure) as raised:
+                servers._start("p1", "mysql-8.4", service, started + 1, 1)
+            elapsed = time.monotonic() - started
+
+        self.assertEqual(str(raised.exception), "mysql-8.4 is not healthy after 1 s")
+        self.assertEqual(raised.exception.service, "mysql-8.4")
+        self.assertLess(elapsed, 5)
+
+    def test_an_interrupted_up_stops_what_it_started(self):
+        for interrupt in (signal.SIGINT, signal.SIGTERM):
+            with self.subTest(interrupt.name):
+                self.scenario(up={"postgres-18": {"sleep": 30}})
+                self.available(8388608)
+                process = subprocess.Popen(
+                    [sys.executable, SCRIPT, "up", "--project", "p1", "--out", self.out],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    env=self.environment(),
+                )
+                self.addCleanup(process.kill)
+                deadline = time.monotonic() + 20
+                while time.monotonic() < deadline and not any(call[0] == "up" for call in self.calls()):
+                    time.sleep(0.05)
+
+                process.send_signal(interrupt)
+                _, errors = process.communicate(timeout=10)
+
+                self.assertEqual(process.returncode, 130, errors)
+                self.assertIn("servers: interrupted", errors.splitlines())
+                self.assertEqual(self.calls().count(["down", "-v"]), 1)
+                self.assertFalse(os.path.exists(self.out))
 
 
 class ServersDownTests(FakeDockerTestCase):

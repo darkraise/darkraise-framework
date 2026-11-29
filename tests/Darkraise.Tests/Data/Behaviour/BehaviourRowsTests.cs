@@ -72,4 +72,29 @@ public sealed class BehaviourRowsTests
         );
         Assert.Same(S1, ran);
     }
+
+    [Fact]
+    public async Task A_test_past_its_limit_is_told_to_stop()
+    {
+        CancellationToken seen = default;
+
+        BehaviourFailedException late = await Assert.ThrowsAsync<BehaviourFailedException>(() =>
+            BehaviourRunner.RunAsync(
+                T1 with
+                {
+                    Run = (_, token) =>
+                    {
+                        seen = token;
+                        return Task.Delay(Timeout.Infinite, token);
+                    },
+                },
+                S1,
+                TimeSpan.FromMilliseconds(200),
+                CancellationToken.None
+            )
+        );
+
+        Assert.Equal("Works on postgres-18 did not finish within 0.2 s", late.Message);
+        Assert.True(seen.IsCancellationRequested);
+    }
 }

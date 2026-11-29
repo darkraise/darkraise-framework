@@ -83,6 +83,8 @@ public sealed class DatabaseServersTests
                 []
             },
             { "port as text", ServersFile(Postgres.Replace("49160", "\"49160\"")), NotAServersFile + "entry 0: port", [] },
+            { "port above 65535", ServersFile(Postgres.Replace("49160", "70000")), NotAServersFile + "entry 0: port", [] },
+            { "port zero", ServersFile(Postgres, MySql.Replace("49161", "0")), NotAServersFile + "entry 1: port", [] },
             { "no entry", "[]", P + ": lists no server", [] },
             {
                 "repeated id",

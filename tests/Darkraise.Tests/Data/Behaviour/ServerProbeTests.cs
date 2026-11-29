@@ -165,6 +165,105 @@ public sealed class ServerProbeTests
         );
     }
 
+    [Theory]
+    [InlineData("postgres")]
+    [InlineData("mysql")]
+    [InlineData("sqlserver")]
+    public async Task A_wrong_peer_is_named_by_what_it_sent(string provider)
+    {
+        Func<int, Task<BehaviourFailedException>> probe = port =>
+            Assert.ThrowsAsync<BehaviourFailedException>(() =>
+                ServerProbe.OpenAsync(Server(provider, port), TimeSpan.FromMilliseconds(500), CancellationToken.None)
+            );
+
+        BehaviourFailedException webServer = await WithPeerAsync(
+            async stream =>
+            {
+                await stream.WriteAsync("HTTP/1.1 400 Bad"u8.ToArray());
+                await Task.Delay(Timeout.Infinite, TestContext.Current.CancellationToken);
+            },
+            probe
+        );
+        Assert.Contains("received 48545450", webServer.Message, StringComparison.Ordinal);
+
+        BehaviourFailedException silent = await WithPeerAsync(
+            _ => Task.Delay(Timeout.Infinite, TestContext.Current.CancellationToken),
+            probe
+        );
+        Assert.Equal($"{provider}-test: no answer within 500 ms", silent.Message);
+    }
+
+    [Fact]
+    public async Task A_mysql_peer_that_is_not_a_handshake_is_named_by_what_it_sent()
+    {
+        Func<int, Task<BehaviourFailedException>> probe = port =>
+            Assert.ThrowsAsync<BehaviourFailedException>(() =>
+                ServerProbe.OpenAsync(Server("mysql", port), TimeSpan.FromMilliseconds(500), CancellationToken.None)
+            );
+        byte[] error = MySqlPacket([0xFF, 0x10, 0x04, .. "Too many connections"u8]);
+
+        BehaviourFailedException refused = await WithPeerAsync(stream => stream.WriteAsync(error).AsTask(), probe);
+        Assert.Contains("not a MySQL protocol 10 handshake", refused.Message, StringComparison.Ordinal);
+        Assert.Contains($"received {Convert.ToHexString(error[..16])}", refused.Message, StringComparison.Ordinal);
+
+        BehaviourFailedException stalled = await WithPeerAsync(
+            async stream =>
+            {
+                await stream.WriteAsync(MySqlHandshake.AsMemory(0, 4));
+                await Task.Delay(Timeout.Infinite, TestContext.Current.CancellationToken);
+            },
+            probe
+        );
+        Assert.Equal(
+            $"mysql-test: no answer within 500 ms; received {Convert.ToHexString(MySqlHandshake[..4])}",
+            stalled.Message
+        );
+    }
+
+    [Fact]
+    public async Task An_answer_that_arrives_in_two_parts_is_read_whole()
+    {
+        static Func<NetworkStream, Task> InTwoParts(byte[] answer, int first) =>
+            async stream =>
+            {
+                await stream.WriteAsync(answer.AsMemory(0, first));
+                await stream.FlushAsync();
+                await Task.Delay(100);
+                await stream.WriteAsync(answer.AsMemory(first));
+            };
+
+        string? mySql = await WithPeerAsync(
+            InTwoParts(MySqlHandshake, 3),
+            port => ServerProbe.OpenAsync(Server("mysql", port), CancellationToken.None)
+        );
+        Assert.Equal("8.4.7", mySql);
+
+        string? sqlServer = await WithPeerAsync(
+            async stream =>
+            {
+                await stream.ReadExactlyAsync(new byte[26]);
+                await InTwoParts(PreloginResponse, 5)(stream);
+            },
+            port => ServerProbe.OpenAsync(Server("sqlserver", port), CancellationToken.None)
+        );
+        Assert.Equal("16.0", sqlServer);
+    }
+
+    [Fact]
+    public async Task Cancelling_while_the_probe_waits_is_the_callers_cancellation()
+    {
+        using CancellationTokenSource caller = new();
+        caller.CancelAfter(TimeSpan.FromMilliseconds(100));
+
+        await WithPeerAsync(
+            _ => Task.Delay(Timeout.Infinite, TestContext.Current.CancellationToken),
+            port =>
+                Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                    ServerProbe.OpenAsync(Server("mysql", port), TimeSpan.FromSeconds(5), caller.Token)
+                )
+        );
+    }
+
     // Runs the probe against a loopback listener that serves one connection with `peer`; a null peer is a port that
     // was listening a moment ago and is closed now.
     private static async Task<T> WithPeerAsync<T>(Func<NetworkStream, Task>? peer, Func<int, Task<T>> probe)

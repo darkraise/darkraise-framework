@@ -97,7 +97,8 @@ public static class ServerProbe
         }
         catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
         {
-            throw new BehaviourFailedException($"{server.Id}: no answer within {limit.TotalMilliseconds:0} ms");
+            string arrived = received > 0 ? $"; received {Convert.ToHexString(answer, 0, Math.Min(16, received))}" : "";
+            throw new BehaviourFailedException($"{server.Id}: no answer within {limit.TotalMilliseconds:0} ms{arrived}");
         }
         catch (SocketException exception)
         {
