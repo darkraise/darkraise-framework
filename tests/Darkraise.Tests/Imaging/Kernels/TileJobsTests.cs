@@ -85,6 +85,7 @@ public sealed class TileJobsTests
     // the bool return is needed for the diagnostic assert. xUnit1051 would push the cancelled job
     // token into the call under test, changing what it exercises (same rationale as WorkerPoolTests).
 #pragma warning disable xUnit1031, xUnit1051
+    [Trait("Category", "Timing")]
     [Fact]
     public void PreCancelledToken_ThrowsOceWithoutHanging()
     {
