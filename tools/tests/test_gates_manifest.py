@@ -15,6 +15,7 @@ TITLES = [
     "Full corpus",
     "Untrusted-input contract",
     "Documentation",
+    "Data review",
 ]
 FIELDS = {"Command", "Green", "Applies", "Evidence", "Repo", "Setup", "Teardown", "Known-flaky", "Why", "Tier", "Budget"}
 
@@ -72,7 +73,18 @@ class GatesManifestTests(unittest.TestCase):
                     self.assertTrue(os.path.exists(os.path.join(ROOT, path)), path)
                 whys.append(fields.get("Why", ""))
         for requirement in ("R1", "R2", "R3", "R5", "R6", "R7"):
-            self.assertTrue(any(re.search(rf"\b{requirement}\b", why) for why in whys), requirement)
+            self.assertTrue(any(re.search(rf"(?<!data )\b{requirement}\b", why) for why in whys), requirement)
+
+    def test_each_data_requirement_is_named_with_its_prefix(self):
+        with open(MANIFEST, encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertIn(
+            "Requirement numbers without a prefix are the portable media stack spec's", text[len("# Gates\n") :]
+        )
+        whys = [fields.get("Why", "") for _, _, fields in parse(text)]
+        for n in range(1, 8):
+            pattern = rf"(?<![A-Za-z0-9-])data R{n}(?![0-9])"
+            self.assertTrue(any(re.search(pattern, why) for why in whys), f"data R{n}")
 
     def test_manifest_is_tracked(self):
         result = git("ls-files", "--error-unmatch", "docs/dforge/gates.md")
