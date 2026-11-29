@@ -39,6 +39,9 @@ internal static class VisualTreeRenderer
 
     private static bool Misses(Control node, Cull cull)
     {
+        // Its box and overscan do not bound what it paints, so a dirty rectangle on its overflow must reach it.
+        if (node.PaintsBeyondOverscan)
+            return false;
         var o = PartialRepaint.OverscanOf(node.CurrentBoxStyle);
         var area = node.AllowsPaintCulling ? cull.Clip : cull.Dirty;
         return node.X + node.Width + o.Right <= area.X

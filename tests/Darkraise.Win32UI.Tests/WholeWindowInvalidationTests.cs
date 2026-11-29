@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Tests;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -165,5 +166,33 @@ public class WholeWindowInvalidationTests
         window.RenderRegionForTest(new RecordingDrawingContext(), 800, 600, null);
         code.Invalidate();
         Assert.False(window.TakePendingInvalidation().WholeWindow);
+    }
+
+    [Fact]
+    public void A3_a_partial_paint_on_a_popups_overflow_is_not_culled()
+    {
+        var window = WindowTreeFixture.Create();
+        var below = new Panel { BackgroundColor = new Color(10, 20, 30) };
+        window.Add(below);
+        var code = new CodeDisplay { Language = Controls.CodeHighlighting.CodeLanguage.CSharp };
+        window.Add(code);
+        (below.X, below.Y, below.Width, below.Height) = (100, 220, 400, 200);
+        (code.X, code.Y, code.Width, code.Height) = (100, 100, 400, 60);
+        code.Code = "class C\n{\n" + string.Concat(Enumerable.Range(0, 10).Select(i => $"    void M{i}() {{ }}\n")) + "}";
+        window.RenderRegionForTest(new RecordingDrawingContext(), 800, 600, null);
+        // 240 lies past the editor's box plus 32 px (100 + 60 + 32 = 192).
+        var dirty = new Rectangle(150, 240, 50, 20);
+        window.RenderRegionForTest(new RecordingDrawingContext(), 800, 600, dirty);
+        int hidden = VisualTreeRenderer.CulledNodeCountForTest;
+
+        code.ShowGoToSymbol();
+        Assert.True(code.DebugSymbolPickerActive);
+        window.RenderRegionForTest(new RecordingDrawingContext(), 800, 600, null);
+        window.RenderRegionForTest(new RecordingDrawingContext(), 800, 600, dirty);
+
+        Assert.True(
+            VisualTreeRenderer.CulledNodeCountForTest == hidden - 1,
+            "the editor whose picker overflows the dirty rectangle is not culled"
+        );
     }
 }
