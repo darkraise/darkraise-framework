@@ -173,6 +173,15 @@ class ComposeRulesTests(unittest.TestCase):
             ],
         )
 
+    def test_servers_bound_their_log_growth(self):
+        services = load_script().load_compose()["services"]
+
+        self.assertEqual(
+            services["postgres-18"]["command"],
+            ["postgres", "-c", "max_wal_size=48MB", "-c", "min_wal_size=32MB"],
+        )
+        self.assertEqual(services["mysql-8.4"]["command"], ["--disable-log-bin"])
+
     def test_each_broken_rule_is_reported(self):
         servers = load_script()
         committed = servers.load_compose()
