@@ -92,8 +92,9 @@ public static class DatabaseServers
                     !entry.TryGetProperty("port", out JsonElement number)
                     || number.ValueKind != JsonValueKind.Number
                     || !number.TryGetInt32(out port)
+                    || port is < 1 or > 65535
                 )
-                    missing = $"entry {index}: port is missing or not a whole number";
+                    missing = $"entry {index}: port is missing or not a number from 1 to 65535";
                 DatabaseServer server = new(
                     Text("id"),
                     Text("provider"),

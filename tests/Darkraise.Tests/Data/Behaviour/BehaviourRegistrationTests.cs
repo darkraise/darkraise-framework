@@ -11,8 +11,16 @@ public sealed class BehaviourRegistrationTests
     {
         MethodInfo[] methods = [.. BehaviourRegistration.BehaviourMethods(typeof(BehaviourSuite).Assembly)];
 
-        Assert.Equal(["Server_answers_its_opening_exchange"], methods.Select(method => method.Name));
+        Assert.NotEmpty(methods);
         Assert.Empty(BehaviourRegistration.Problems(methods, BehaviourSuite.All));
+    }
+
+    [Fact]
+    public void The_skeleton_suite_holds_only_the_opening_exchange_for_every_provider()
+    {
+        MethodInfo[] methods = [.. BehaviourRegistration.BehaviourMethods(typeof(BehaviourSuite).Assembly)];
+
+        Assert.Equal(["Server_answers_its_opening_exchange"], methods.Select(method => method.Name));
         BehaviourTest only = Assert.Single(BehaviourSuite.All);
         Assert.Equal("Server_answers_its_opening_exchange", only.Name);
         Assert.Empty(only.Providers);

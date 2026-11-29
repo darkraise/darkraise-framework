@@ -158,11 +158,11 @@ def version_matches(provider, label, reported):
 
 
 def _run(command, seconds, **options):
-    # Docker runs Compose as a child process, so a timeout has to kill the group.
+    # Docker runs Compose as a child process in a session of its own, so a timeout or an interrupt has to kill the group.
     process = subprocess.Popen(command, start_new_session=True, **options)
     try:
         stdout, stderr = process.communicate(timeout=seconds)
-    except subprocess.TimeoutExpired:
+    except BaseException:
         try:
             os.killpg(process.pid, signal.SIGKILL)
         except (AttributeError, OSError):
@@ -408,6 +408,9 @@ def up(args):
             _describe(project, failure.service)
         _remove(project, out)
         return 1
+    except KeyboardInterrupt:
+        _remove(project, out)
+        raise
 
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out, "w", encoding="utf-8") as f:
@@ -433,6 +436,10 @@ def down(args):
     return 0 if _remove(project, out) == 0 else 1
 
 
+def _interrupt(signum, frame):
+    raise KeyboardInterrupt
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="The database servers the data tests run against.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -445,11 +452,16 @@ def main(argv=None):
     up_parser.add_argument("--timeout", type=int, default=180, help="seconds all servers have to become healthy (default: 180)")
     up_parser.add_argument("services", nargs="*", metavar="SERVICE", help="the services to start (default: all)")
     args = parser.parse_args(argv)
-    if args.command == "up":
-        return up(args)
-    if args.command == "down":
-        return down(args)
-    return list_services(load_compose())
+    signal.signal(signal.SIGTERM, _interrupt)
+    try:
+        if args.command == "up":
+            return up(args)
+        if args.command == "down":
+            return down(args)
+        return list_services(load_compose())
+    except KeyboardInterrupt:
+        print("servers: interrupted", file=sys.stderr)
+        return 130
 
 
 if __name__ == "__main__":
