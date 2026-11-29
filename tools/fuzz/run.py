@@ -543,8 +543,7 @@ def run_steps(args, target, minutes, repo, work, clean, report):
     if ended and not fed:
         print(f"run.py: no coverage feedback (execs {figures['execs']}, ft {figures['featuresInit']} -> "
               f"{figures['featuresFinal']}); no ledger line", file=sys.stderr)
-    if ended and not found and figures["featuresFinal"] is not None \
-            and figures["featuresFinal"] == figures["featuresInit"]:
+    if ended and fed and not found and figures["featuresFinal"] == figures["featuresInit"]:
         notes.append(f"::warning::run.py: no new coverage (ft {figures['featuresFinal']})")
         print(notes[-1], file=sys.stderr)
     if ended and fed and not self_test and clean:
