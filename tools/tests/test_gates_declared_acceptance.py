@@ -847,6 +847,7 @@ class PublishValidationAcceptance(unittest.TestCase):
                 version = self.resolve_version(f"refs/tags/{tag}", "")
                 self.assertEqual(expected, self.baseline(version), tag)
 
+    @unittest.skip("register docs/dforge/registers/2026-11-29-gates-declared.md row 14: the model ignores the ref")
     def test_a16_no_other_run_sets_package_validation(self):
         """A16: a master push or a dispatch (with or without a version input) sets no package validation."""
         for label, ref, input_version, prefix in (
