@@ -4,6 +4,7 @@ import argparse
 import datetime
 import hashlib
 import json
+import math
 import os
 import platform
 import re
@@ -359,7 +360,7 @@ def as_text(value):
 
 
 def is_positive(value):
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value > 0
 
 
 def side_command(row, side, natives, args):
@@ -621,18 +622,22 @@ def ledger(report_path, results_path):
             return f"host {key} is null"
     attempt = attempt or 1
     if os.path.exists(results_path):
-        with open(results_path, encoding="utf-8") as f:
-            for number, text in enumerate(f, 1):
-                if not text.strip():
-                    continue
-                try:
-                    kept = json.loads(text)
-                except ValueError:
-                    kept = None
-                if not isinstance(kept, dict):
-                    return f"{os.path.basename(results_path)} line {number} is corrupt"
-                if kept.get("runId") == line["runId"] and (kept.get("runAttempt") or 1) == attempt:
-                    return f"run {line['runId']} attempt {attempt} is already in the ledger"
+        try:
+            with open(results_path, encoding="utf-8") as f:
+                kept_lines = list(enumerate(f, 1))
+        except (OSError, UnicodeDecodeError) as e:
+            return f"cannot read {os.path.basename(results_path)}: {e}"
+        for number, text in kept_lines:
+            if not text.strip():
+                continue
+            try:
+                kept = json.loads(text)
+            except ValueError:
+                kept = None
+            if not isinstance(kept, dict):
+                return f"{os.path.basename(results_path)} line {number} is corrupt"
+            if kept.get("runId") == line["runId"] and (kept.get("runAttempt") or 1) == attempt:
+                return f"run {line['runId']} attempt {attempt} is already in the ledger"
     with open(results_path, "a", encoding="utf-8") as f:
         f.write(json.dumps(line, separators=(",", ":")) + "\n")
     return None
