@@ -4,7 +4,7 @@ import subprocess
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-IMPORT = re.compile(r"\b(?:DllImport|LibraryImport)\s*\(([^)]*)\)")
+IMPORT = re.compile(r"\b(?:DllImport|LibraryImport)\s*\(((?:[^()]|\([^()]*\))*)\)")
 LITERAL = re.compile(r'"libpng', re.IGNORECASE)
 
 
@@ -54,6 +54,7 @@ class NativeReferenceTests(unittest.TestCase):
             ("tests/C.cs", 'class C {\n    var n = "libpng";\n}\n', []),
             ("tests/D.cs", '[DllImport("kernel32")]\nstatic extern void G();\n\nclass D {\n    var n = "libpng";\n}\n',
              ["tests/D.cs:5"]),
+            ("src/E.cs", '[DllImport(nameof(Lib), EntryPoint = "png_read")]\nstatic extern void H();\n', ["src/E.cs:1"]),
         ]
         for path, text, expected in cases:
             with self.subTest(path=path):
