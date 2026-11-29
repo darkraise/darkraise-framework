@@ -1,6 +1,6 @@
 using System.Buffers.Binary;
-using System.Runtime.Intrinsics;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Develop;
@@ -131,15 +131,15 @@ internal static class SpatialTileRenderer
         int count = w - 2 * inset;
         var a = new float[count];
         var b0 = new float[count];
-        bool vectorize = Vector256.IsHardwareAccelerated;
+        SimdWidth width = SimdSupport.Detected;
 
         if (dehaze is not null)
         {
             bool positive = s.Dehaze > 0;
             for (int j = inset; j < h - inset; j++)
             {
-                dehaze.SampleRow(level, ox + inset, oy + j, count, a, b0, vectorize);
-                DehazeOp.ApplyRow(rd, gd, bd, j * w + inset, count, a, b0, coarse.Haze, positive, vectorize);
+                dehaze.SampleRow(level, ox + inset, oy + j, count, a, b0, width);
+                DehazeOp.ApplyRow(rd, gd, bd, j * w + inset, count, a, b0, coarse.Haze, positive, width);
             }
             trace?.Invoke("dehaze");
         }
@@ -149,7 +149,7 @@ internal static class SpatialTileRenderer
             float gain = ClarityOp.Gain(s.Clarity);
             for (int j = inset; j < h - inset; j++)
             {
-                clarity.SampleRow(level, ox + inset, oy + j, count, a, b0, vectorize);
+                clarity.SampleRow(level, ox + inset, oy + j, count, a, b0, width);
                 int row = j * w + inset;
                 for (int i = 0; i < count; i++)
                     ClarityOp.Apply(ref rd[row + i], ref gd[row + i], ref bd[row + i], a[i], b0[i], gain);
@@ -206,7 +206,7 @@ internal static class SpatialTileRenderer
                         pixels.Run(x, sourceRow, run),
                         dst.Slice(j * dstStride + packed * bpp, run * bpp),
                         run,
-                        Vector256.IsHardwareAccelerated
+                        SimdSupport.Detected
                     );
                     packed += run;
                 }

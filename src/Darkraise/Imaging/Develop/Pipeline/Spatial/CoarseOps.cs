@@ -1,5 +1,6 @@
 using System.Runtime.Intrinsics;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Imaging.Develop;
 
@@ -54,11 +55,11 @@ internal static class DehazeOp
         float[] b0,
         (float R, float G, float B) haze,
         bool positive,
-        bool vectorize
+        SimdWidth width
     )
     {
         int k = 0;
-        if (vectorize)
+        if (width == SimdWidth.V256)
         {
             var wr = Vector256.Create(WorkingLuma.R);
             var wg = Vector256.Create(WorkingLuma.G);
@@ -77,6 +78,44 @@ internal static class DehazeOp
                 var pb = ColorRows.Load(b, i);
                 var guide = ColorRows.Encode(wr * pr + wg * pg + wb * pb);
                 var t = ColorRows.Clamp(ColorRows.Load(a, k) * guide + ColorRows.Load(b0, k), zero, one);
+                if (positive)
+                {
+                    var d = one / ColorRows.Max(t, floor);
+                    pr = (pr - hr) * d + hr;
+                    pg = (pg - hg) * d + hg;
+                    pb = (pb - hb) * d + hb;
+                }
+                else
+                {
+                    var inverse = one - t;
+                    pr = pr * t + hr * inverse;
+                    pg = pg * t + hg * inverse;
+                    pb = pb * t + hb * inverse;
+                }
+                ColorRows.Store(ColorRows.Max(zero, pr), r, i);
+                ColorRows.Store(ColorRows.Max(zero, pg), g, i);
+                ColorRows.Store(ColorRows.Max(zero, pb), b, i);
+            }
+        }
+        else if (width == SimdWidth.V128)
+        {
+            var wr = Vector128.Create(WorkingLuma.R);
+            var wg = Vector128.Create(WorkingLuma.G);
+            var wb = Vector128.Create(WorkingLuma.B);
+            var zero = Vector128<float>.Zero;
+            var one = Vector128.Create(1f);
+            var floor = Vector128.Create(MinTransmission);
+            var hr = Vector128.Create(haze.R);
+            var hg = Vector128.Create(haze.G);
+            var hb = Vector128.Create(haze.B);
+            for (; k + ColorRows.Lanes128 <= count; k += ColorRows.Lanes128)
+            {
+                int i = start + k;
+                var pr = ColorRows.Load128(r, i);
+                var pg = ColorRows.Load128(g, i);
+                var pb = ColorRows.Load128(b, i);
+                var guide = ColorRows.Encode(wr * pr + wg * pg + wb * pb);
+                var t = ColorRows.Clamp(ColorRows.Load128(a, k) * guide + ColorRows.Load128(b0, k), zero, one);
                 if (positive)
                 {
                     var d = one / ColorRows.Max(t, floor);
