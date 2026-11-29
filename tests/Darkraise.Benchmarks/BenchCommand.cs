@@ -12,7 +12,11 @@ internal static class BenchCommand
 {
     private const string Usage = "usage: darkraise-bench list | run <row> --warmup <w> --passes <p> --options <json> <file>...";
 
-    private static readonly string[] RowIds = [PngDecodeRow.Id, PngEncodeRow.Id];
+    private static readonly (string Id, Func<CodecRegistry, IReadOnlyList<byte[]>, int, int, RowResult> Run)[] Rows =
+    [
+        (PngDecodeRow.Id, PngDecodeRow.Run),
+        (PngEncodeRow.Id, PngEncodeRow.Run),
+    ];
 
     public static int Run(string[] args, TextWriter stdout, TextWriter stderr)
     {
@@ -22,7 +26,7 @@ internal static class BenchCommand
         switch (args)
         {
             case ["list"]:
-                foreach (string id in RowIds)
+                foreach (var (id, _) in Rows)
                 {
                     stdout.WriteLine(id);
                 }
@@ -38,7 +42,8 @@ internal static class BenchCommand
 
     private static int RunRow(string row, string[] rest, TextWriter stdout, TextWriter stderr)
     {
-        if (Array.IndexOf(RowIds, row) < 0)
+        int rowIndex = Array.FindIndex(Rows, candidate => candidate.Id == row);
+        if (rowIndex < 0)
         {
             stderr.WriteLine("unknown row " + row);
             return 2;
@@ -47,6 +52,7 @@ internal static class BenchCommand
         int? warmup = null;
         int? passes = null;
         string? options = null;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         int index = 0;
         while (index < rest.Length && rest[index].StartsWith("--", StringComparison.Ordinal))
         {
@@ -54,6 +60,12 @@ internal static class BenchCommand
             if (name is not ("--warmup" or "--passes" or "--options"))
             {
                 stderr.WriteLine("unknown option " + name);
+                return 2;
+            }
+
+            if (!seen.Add(name))
+            {
+                stderr.WriteLine("repeated option " + name);
                 return 2;
             }
 
@@ -73,7 +85,7 @@ internal static class BenchCommand
 
             if (!int.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int number))
             {
-                stderr.WriteLine(Usage);
+                stderr.WriteLine(name + " is not an integer: " + value);
                 return 2;
             }
 
@@ -93,9 +105,9 @@ internal static class BenchCommand
             return 2;
         }
 
-        if (!IsEmptyObject(options))
+        if (options != "{}")
         {
-            stderr.WriteLine("row " + row + " takes no options");
+            stderr.WriteLine("row " + row + " takes no options: " + options);
             return 2;
         }
 
@@ -128,32 +140,16 @@ internal static class BenchCommand
             }
 
             var registry = CodecRegistry.CreateDefault();
-            result =
-                row == PngDecodeRow.Id
-                    ? PngDecodeRow.Run(registry, inputs, warmup.Value, passes.Value)
-                    : PngEncodeRow.Run(registry, inputs, warmup.Value, passes.Value);
+            result = Rows[rowIndex].Run(registry, inputs, warmup.Value, passes.Value);
         }
         catch (Exception e)
         {
-            stderr.WriteLine(e.Message);
+            stderr.WriteLine(e.GetType().Name + ": " + e.Message);
             return 1;
         }
 
         stdout.WriteLine(ToJson(row, result));
         return 0;
-    }
-
-    private static bool IsEmptyObject(string json)
-    {
-        try
-        {
-            using JsonDocument document = JsonDocument.Parse(json);
-            return document.RootElement.ValueKind == JsonValueKind.Object && !document.RootElement.EnumerateObject().Any();
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
     }
 
     private static string ToJson(string row, RowResult result)
