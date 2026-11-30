@@ -1,0 +1,359 @@
+using System.Buffers.Text;
+using System.Diagnostics.CodeAnalysis;
+using Darkraise.Data.Drivers.Postgres.Authentication;
+using Darkraise.Data.Drivers.Postgres.Protocol;
+using Darkraise.Data.Drivers.Postgres.Types;
+
+namespace Darkraise.Data.Drivers.Postgres;
+
+// Reads one command's result from the connection's read buffer. ReadAsync completes synchronously while whole rows
+// are buffered, and the getters decode straight from the buffer, so a row costs no allocation beyond the values
+// returned. A getter's failure names the column, its server type and the getter, never the value.
+[Experimental("DRDATA001")]
+internal sealed class PostgresRowReader : RowReader
+{
+    private readonly PostgresConnection _connection;
+    private readonly MessageReader _messages;
+    private ColumnDescription[] _columns = [];
+    private State _state;
+    private long _recordsAffected = -1;
+    private bool _disposed;
+
+    internal PostgresRowReader(PostgresConnection connection, MessageReader messages)
+    {
+        _connection = connection;
+        _messages = messages;
+    }
+
+    private enum State
+    {
+        BeforeRow,
+        OnRow,
+        ResultDone,
+        Finished,
+    }
+
+    public override int FieldCount => _columns.Length;
+
+    public override long RecordsAffected => _recordsAffected;
+
+    // Reads ParseComplete, BindComplete and the portal's RowDescription or NoData.
+    internal async ValueTask StartAsync(CancellationToken cancellationToken)
+    {
+        Expect(await NextAsync(cancellationToken).ConfigureAwait(false), (byte)'1');
+        Expect(await NextAsync(cancellationToken).ConfigureAwait(false), (byte)'2');
+        BackendMessage description = await NextAsync(cancellationToken).ConfigureAwait(false);
+        if (description.Type == (byte)'T')
+        {
+            _columns = description.ReadRowDescription(_connection.Options.Limits);
+        }
+        else
+        {
+            Expect(description, (byte)'n');
+        }
+    }
+
+    public override ValueTask<bool> ReadAsync(CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_state is not (State.BeforeRow or State.OnRow))
+        {
+            return new ValueTask<bool>(false);
+        }
+
+        ValueTask<BackendMessage> next = NextAsync(cancellationToken);
+        return next.IsCompletedSuccessfully ? new ValueTask<bool>(OnMessage(next.Result)) : ReadSlowAsync(next);
+    }
+
+    public override async ValueTask<bool> NextResultAsync(CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        while (_state is State.BeforeRow or State.OnRow)
+        {
+            await ReadAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (_state == State.ResultDone)
+        {
+            BackendMessage ready = await NextAsync(cancellationToken).ConfigureAwait(false);
+            Expect(ready, (byte)'Z');
+            Finish(ready);
+        }
+
+        return false;
+    }
+
+    public override string GetFieldName(int ordinal) => _columns[CheckOrdinal(ordinal)].Name;
+
+    [SuppressMessage(
+        "Usage",
+        "CA2201",
+        Justification = "RowReader.GetOrdinal documents IndexOutOfRangeException, as ADO.NET does."
+    )]
+    public override int GetOrdinal(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        for (int i = 0; i < _columns.Length; i++)
+        {
+            if (string.Equals(_columns[i].Name, name, StringComparison.Ordinal))
+            {
+                return i;
+            }
+        }
+
+        for (int i = 0; i < _columns.Length; i++)
+        {
+            if (string.Equals(_columns[i].Name, name, StringComparison.OrdinalIgnoreCase))
+            {
+                return i;
+            }
+        }
+
+        throw new IndexOutOfRangeException($"The result has no column named {name}.");
+    }
+
+    public override bool IsNull(int ordinal)
+    {
+        CheckOrdinal(ordinal);
+        CheckRow();
+        return _messages.IsNull(ordinal);
+    }
+
+    public override bool GetBoolean(int ordinal) => throw NotReadable(ordinal, nameof(GetBoolean));
+
+    public override short GetInt16(int ordinal)
+    {
+        long value = ReadInteger(ordinal, nameof(GetInt16));
+        return value is >= short.MinValue and <= short.MaxValue ? (short)value : throw OutOfRange(ordinal, nameof(GetInt16));
+    }
+
+    public override int GetInt32(int ordinal)
+    {
+        ReadOnlySpan<byte> data = Value(ordinal, nameof(GetInt32), out uint oid);
+        if (!Int64Codec.Reads(oid))
+        {
+            throw Mismatch(ordinal, nameof(GetInt32));
+        }
+
+        return Int32Codec.TryRead(data, oid, out int value) ? value : throw OutOfRange(ordinal, nameof(GetInt32));
+    }
+
+    public override long GetInt64(int ordinal) => ReadInteger(ordinal, nameof(GetInt64));
+
+    public override float GetSingle(int ordinal) => throw NotReadable(ordinal, nameof(GetSingle));
+
+    public override double GetDouble(int ordinal) => throw NotReadable(ordinal, nameof(GetDouble));
+
+    public override decimal GetDecimal(int ordinal) => throw NotReadable(ordinal, nameof(GetDecimal));
+
+    public override string GetString(int ordinal)
+    {
+        ReadOnlySpan<byte> data = Value(ordinal, nameof(GetString), out uint oid);
+        return TextCodec.Reads(oid) ? TextCodec.Read(data) : throw Mismatch(ordinal, nameof(GetString));
+    }
+
+    public override byte[] GetBytes(int ordinal) => throw NotReadable(ordinal, nameof(GetBytes));
+
+    public override Guid GetGuid(int ordinal) => throw NotReadable(ordinal, nameof(GetGuid));
+
+    public override DateOnly GetDateOnly(int ordinal) => throw NotReadable(ordinal, nameof(GetDateOnly));
+
+    public override TimeOnly GetTimeOnly(int ordinal) => throw NotReadable(ordinal, nameof(GetTimeOnly));
+
+    public override DateTime GetDateTime(int ordinal) => throw NotReadable(ordinal, nameof(GetDateTime));
+
+    public override DateTimeOffset GetDateTimeOffset(int ordinal) => throw NotReadable(ordinal, nameof(GetDateTimeOffset));
+
+    public override TimeSpan GetTimeSpan(int ordinal) => throw NotReadable(ordinal, nameof(GetTimeSpan));
+
+    // Reads what remains of the result, so the connection is ready for the next command. A server error read there
+    // is not rethrown: the caller abandoned the result, and the connection is consistent after ReadyForQuery.
+    public override async ValueTask DisposeAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        try
+        {
+            if (_state != State.Finished && !_connection.IsBroken)
+            {
+                await NextResultAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+        }
+        catch (DatabaseException)
+        {
+            // A broken connection is marked so by now; a server error left it ready.
+        }
+        finally
+        {
+            _disposed = true;
+            _connection.ReaderClosed(this);
+        }
+    }
+
+    // Records affected is the tag's last number ("SELECT 2", "INSERT 0 5"); a tag without one affected no rows.
+    private static long RecordsFrom(ReadOnlySpan<byte> body)
+    {
+        if (body.IsEmpty || body[^1] != 0)
+        {
+            throw new DatabaseProtocolException("The server sent a malformed CommandComplete: its tag is not terminated.");
+        }
+
+        ReadOnlySpan<byte> tag = body[..^1];
+        ReadOnlySpan<byte> last = tag[(tag.LastIndexOf((byte)' ') + 1)..];
+        return Utf8Parser.TryParse(last, out long count, out int consumed) && consumed == last.Length && count >= 0 ? count : 0;
+    }
+
+    private async ValueTask<bool> ReadSlowAsync(ValueTask<BackendMessage> next) => OnMessage(await next.ConfigureAwait(false));
+
+    private bool OnMessage(BackendMessage message)
+    {
+        switch (message.Type)
+        {
+            case (byte)'D':
+                if (_messages.FieldCount != _columns.Length)
+                {
+                    _connection.Break();
+                    throw new DatabaseProtocolException(
+                        "The server sent a DataRow whose field count differs from its RowDescription."
+                    );
+                }
+
+                _state = State.OnRow;
+                return true;
+            case (byte)'C':
+                _recordsAffected = RecordsFrom(message.Body);
+                _state = State.ResultDone;
+                return false;
+            case (byte)'I':
+                _recordsAffected = 0;
+                _state = State.ResultDone;
+                return false;
+            default:
+                throw Unexpected(message);
+        }
+    }
+
+    // The next message, a server error turned into its exception once the connection is ready again.
+    private ValueTask<BackendMessage> NextAsync(CancellationToken cancellationToken)
+    {
+        ValueTask<BackendMessage> next = _connection.ReadMessageAsync(cancellationToken);
+        if (!next.IsCompletedSuccessfully)
+        {
+            return NextSlowAsync(next, cancellationToken);
+        }
+
+        BackendMessage message = next.Result;
+        return message.Type == (byte)'E' ? FailAsync(message, cancellationToken) : new ValueTask<BackendMessage>(message);
+    }
+
+    private async ValueTask<BackendMessage> NextSlowAsync(ValueTask<BackendMessage> next, CancellationToken cancellationToken)
+    {
+        BackendMessage message = await next.ConfigureAwait(false);
+        return message.Type == (byte)'E' ? await FailAsync(message, cancellationToken).ConfigureAwait(false) : message;
+    }
+
+    private async ValueTask<BackendMessage> FailAsync(BackendMessage error, CancellationToken cancellationToken)
+    {
+        ErrorFields fields = error.ReadErrorFields();
+        string severity = fields.SeverityInvariant ?? fields.Severity;
+        bool fatal = severity is "FATAL" or "PANIC";
+        DatabaseServerException exception = Authenticator.ServerException(
+            fields,
+            _connection.Options,
+            isTransient: !fatal && fields.Code is "40001" or "40P01",
+            outcomeUnknown: fatal
+        );
+        if (fatal)
+        {
+            _state = State.Finished;
+            _connection.Break();
+            throw exception;
+        }
+
+        BackendMessage message;
+        do
+        {
+            message = await _connection.ReadMessageAsync(cancellationToken).ConfigureAwait(false);
+        } while (message.Type != (byte)'Z');
+
+        Finish(message);
+        throw exception;
+    }
+
+    private void Finish(BackendMessage ready)
+    {
+        _state = State.Finished;
+        _columns = [];
+        _connection.ReaderFinished(ready.TransactionStatus());
+    }
+
+    private void Expect(BackendMessage message, byte type)
+    {
+        if (message.Type != type)
+        {
+            throw Unexpected(message);
+        }
+    }
+
+    private DatabaseProtocolException Unexpected(BackendMessage message)
+    {
+        _connection.Break();
+        return new DatabaseProtocolException($"The server sent {message.Name} where the driver did not expect it.");
+    }
+
+    private int CheckOrdinal(int ordinal)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(ordinal);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(ordinal, _columns.Length);
+        return ordinal;
+    }
+
+    private void CheckRow()
+    {
+        if (_state != State.OnRow)
+        {
+            throw new InvalidOperationException("No row is current; ReadAsync must return true first.");
+        }
+    }
+
+    private ReadOnlySpan<byte> Value(int ordinal, string getter, out uint oid)
+    {
+        CheckOrdinal(ordinal);
+        CheckRow();
+        oid = _columns[ordinal].TypeOid;
+        if (_messages.IsNull(ordinal))
+        {
+            throw new InvalidCastException(
+                $"Column {_columns[ordinal].Name} ({TypeOids.Describe(oid)}) is NULL; {getter} cannot read it. Check IsNull first."
+            );
+        }
+
+        return _messages.GetField(ordinal);
+    }
+
+    private long ReadInteger(int ordinal, string getter)
+    {
+        ReadOnlySpan<byte> data = Value(ordinal, getter, out uint oid);
+        return Int64Codec.Reads(oid) ? Int64Codec.Read(data, oid) : throw Mismatch(ordinal, getter);
+    }
+
+    // The kinds whose codecs arrive in a later task: no column type is readable by them yet.
+    private InvalidCastException NotReadable(int ordinal, string getter)
+    {
+        Value(ordinal, getter, out _);
+        return Mismatch(ordinal, getter);
+    }
+
+    private InvalidCastException Mismatch(int ordinal, string getter) =>
+        new(
+            $"Column {_columns[ordinal].Name} has the server type {TypeOids.Describe(_columns[ordinal].TypeOid)}, which {getter} does not read."
+        );
+
+    private InvalidCastException OutOfRange(int ordinal, string getter) =>
+        new(
+            $"Column {_columns[ordinal].Name} ({TypeOids.Describe(_columns[ordinal].TypeOid)}) holds a value outside the range {getter} returns."
+        );
+}
