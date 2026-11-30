@@ -896,10 +896,6 @@ class DataAotStepsTests(unittest.TestCase):
         self.assertIn('--suite data-aot="$GITHUB_WORKSPACE/test-results/data-aot"', "\n".join(windows["Summary"][1]))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class FrameworkTestsStepsTests(unittest.TestCase):
     DLL = "tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll"
     MINIMUM = re.compile(r"--minimum-expected-tests (\d+)")
@@ -999,9 +995,12 @@ class FrameworkTestsStepsTests(unittest.TestCase):
 
         self.assertGreater(linux["Summary"][0], at)
         summary = step_script(linux["Summary"][1])
+        # A suite whose host was built is listed even with no report, so the table shows it as `no results`.
         for suite in ("core-tests", "core-tests-aot"):
             self.assertIn(
-                f"if [ -d test-results/{suite} ]; then suites+=(--suite {suite}=test-results/{suite}); fi", summary
+                f'if [ "${{{{ steps.{suite}.outcome }}}}" = success ]; then'
+                f" suites+=(--suite {suite}=test-results/{suite}); fi",
+                summary,
             )
 
     def test_macos_runs_the_framework_tests_under_the_jit(self):
@@ -1015,8 +1014,16 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         self.assertIn('--results "$GITHUB_WORKSPACE/test-results/core-tests/core-tests.trx"', jit)
         self.assertIn("--journal ", jit)
         self.assertEqual(self.minimum(jit), self.minimum(self.text(self.named("linux"), "Framework tests (JIT)")))
-        self.assertLess(macos["Framework tests (JIT)"][0], macos["Summary"][0])
-        self.assertIn("--suite core-tests=test-results/core-tests", self.text(macos, "Summary"))
+        rebuild = self.text(macos, "Rebuild reports from journals")
+        self.assertIn("steps.core-tests.outcome == 'success'", rebuild)
+        self.assertIn('journal="$RUNNER_TEMP/core-tests.journal" report="test-results/core-tests/core-tests.trx"', rebuild)
+        self.assertIn(f'{self.DLL} --report-from "$journal" --results "$report" || true', rebuild)
+        self.assertLess(macos["Framework tests (JIT)"][0], macos["Rebuild reports from journals"][0])
+        self.assertLess(macos["Rebuild reports from journals"][0], macos["Summary"][0])
+        self.assertIn(
+            'if [ "${{ steps.core-tests.outcome }}" = success ]; then suites+=(--suite core-tests=test-results/core-tests); fi',
+            self.text(macos, "Summary"),
+        )
 
     def test_aot_dispatch_legs_publish_and_run_the_framework_tests(self):
         body = jobs(read("ci.yml"))["aot"]
@@ -1058,9 +1065,22 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         self.assertIn("--journal ", run)
         self.assertEqual(self.minimum(run), self.minimum(self.text(self.named("linux"), "Framework tests (JIT)")))
 
+        # The check app's journals are rebuilt even when the framework publish failed, by the JIT host.
         rebuild = self.text(named, "Rebuild reports from journals")
-        self.assertIn("steps.core-tests-publish.outcome == 'success'", rebuild)
-        self.assertIn('"$RUNNER_TEMP/core-tests-${{ matrix.rid }}/${{ matrix.tests_exe }}" --report-from', rebuild)
+        self.assertIn("        if: ${{ !cancelled() }}\n", rebuild)
+        self.assertIn('if [ "${{ steps.core-tests-publish.outcome }}" = success ]; then', rebuild)
+        self.assertIn('"$RUNNER_TEMP/core-tests-${{ matrix.rid }}/${{ matrix.tests_exe }}" "$@"', rebuild)
+        self.assertIn('dotnet run --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -- "$@"', rebuild)
+        self.assertIn('rebuild --report-from "$journal" --results "$report" || true', rebuild)
+
+        framework_upload = self.text(named, "Upload framework test results")
+        self.assertIn("        if: always()", framework_upload)
+        self.assertIn("name: core-tests-aot-${{ matrix.rid }}", framework_upload)
+        self.assertIn("path: test-results/core-tests-aot", framework_upload)
+        self.assertIn(
+            'if [ "${{ steps.core-tests-publish.outcome }}" = success ]; then suites+=(--suite core-tests-aot-',
+            self.text(named, "Summary"),
+        )
 
     def test_the_windows_job_runs_both_core_hosts(self):
         windows = self.named("windows", "ci.yml")
@@ -1068,3 +1088,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         self.assertIn("tools/test.sh --project core", core)
         self.assertIn('--trx "$GITHUB_WORKSPACE/test-results/core"', core)
         self.assertIn('--suite core="$GITHUB_WORKSPACE/test-results/core"', self.text(windows, "Summary"))
+
+
+if __name__ == "__main__":
+    unittest.main()

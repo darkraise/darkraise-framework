@@ -558,16 +558,25 @@ jobs:
           --journal "$RUNNER_TEMP/core-tests-aot-${{ matrix.rid }}.journal"
 
       # A host that crashed leaves a journal and no report; a failed rebuild never fails the job.
+      # Without the published host (its publish failed), the JIT host rebuilds the check app's reports.
       - name: Rebuild reports from journals
-        if: ${{ !cancelled() && steps.core-tests-publish.outcome == 'success' }}
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
         shell: bash
         run: |
+          rebuild() {
+            if [ "${{ steps.core-tests-publish.outcome }}" = success ]; then
+              "$RUNNER_TEMP/core-tests-${{ matrix.rid }}/${{ matrix.tests_exe }}" "$@"
+            else
+              dotnet run --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -- "$@"
+            fi
+          }
           journals=("test-results/aot/${{ matrix.rid }}/aot.trx.journal" "test-results/aot/win-x64-v3/aot.trx.journal" "$RUNNER_TEMP/core-tests-aot-${{ matrix.rid }}.journal")
           reports=("test-results/aot/${{ matrix.rid }}/aot.trx" "test-results/aot/win-x64-v3/aot.trx" "test-results/core-tests-aot/${{ matrix.rid }}/core-tests-aot.trx")
           for i in "${!journals[@]}"; do
             journal="${journals[$i]}" report="${reports[$i]}"
             if [ -f "$journal" ] && [ ! -f "$report" ]; then
-              "$RUNNER_TEMP/core-tests-${{ matrix.rid }}/${{ matrix.tests_exe }}" --report-from "$journal" --results "$report" || true
+              rebuild --report-from "$journal" --results "$report" || true
             fi
           done
 
@@ -581,6 +590,16 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Upload framework test results
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: core-tests-aot-${{ matrix.rid }}
+          path: test-results/core-tests-aot
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Summary
         if: always()
         continue-on-error: true
@@ -590,7 +609,7 @@ jobs:
         run: |
           suites=(--suite aot-${{ matrix.rid }}=test-results/aot/${{ matrix.rid }})
           if [ "${{ matrix.rid }}" = win-x64 ]; then suites+=(--suite aot-win-x64-v3=test-results/aot/win-x64-v3); fi
-          if [ -d test-results/core-tests-aot/${{ matrix.rid }} ]; then suites+=(--suite core-tests-aot-${{ matrix.rid }}=test-results/core-tests-aot/${{ matrix.rid }}); fi
+          if [ "${{ steps.core-tests-publish.outcome }}" = success ]; then suites+=(--suite core-tests-aot-${{ matrix.rid }}=test-results/core-tests-aot/${{ matrix.rid }}); fi
           ${{ matrix.python }} tools/ci-summary.py "${suites[@]}"
 
       - name: Shut down the build server
