@@ -358,7 +358,7 @@ class RunPyAcceptance(unittest.TestCase):
         report = self.fixture.report()
         ledger = report["ledger"]
         self.assertEqual(
-            sorted(["runId", "commit", "codeHash", "startedAt", "seconds", "workers", "cpuSeconds", "execs",
+            sorted(["runId", "runAttempt", "commit", "codeHash", "startedAt", "seconds", "workers", "cpuSeconds", "execs",
                     "featuresFinal", "findings", "host", "sourcePaths"]),
             sorted(ledger),
         )
