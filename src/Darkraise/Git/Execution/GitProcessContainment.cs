@@ -15,7 +15,9 @@ public interface IGitProcessScope : IDisposable
 }
 
 // A host that can start git already inside its containment implements this beside IGitProcessContainment; the runner
-// then never calls Contain for a process it launched, so nothing git starts can run outside the containment.
+// then never calls Contain for a process it launched, so nothing git starts can run outside the containment. The scope
+// a launched process returns must end, in Terminate, every process the launched one started: the runner then never
+// walks the process table for it.
 public interface IGitProcessLauncher
 {
     // Starts the process with every standard stream redirected. Null when the host cannot launch that way; the runner
