@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 
 namespace Darkraise.Git.Execution;
 
@@ -18,6 +19,9 @@ public sealed class GitProcessScheduler
 
     // Static initializers run in text order: everything an instance constructor reads is declared before Shared.
     public static readonly TimeSpan DefaultLongWait = TimeSpan.FromSeconds(10);
+
+    // The longest due time TimeProvider.System's timer accepts.
+    private static readonly TimeSpan MaxLongWait = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
 
     private static readonly StringComparer KeyComparer = OperatingSystem.IsWindows()
         ? StringComparer.OrdinalIgnoreCase
@@ -74,6 +78,7 @@ public sealed class GitProcessScheduler
         ArgumentOutOfRangeException.ThrowIfLessThan(globalLimit, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(repositoryLimit, 1);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(longWait, TimeSpan.Zero);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(longWait, MaxLongWait);
         ArgumentNullException.ThrowIfNull(time);
         GlobalLimit = globalLimit;
         RepositoryLimit = repositoryLimit;
@@ -189,7 +194,7 @@ public sealed class GitProcessScheduler
 
         var key = NormalizeKey(request.Repository);
         var priority = request.Priority ?? request.Lane!();
-        if (FlowSlot.Value is { IsReleased: false })
+        if (FlowSlot.Value is { IsReleased: false } held && held.Scheduler == this)
             return Task.FromResult(AdmitInFlow(request, key, priority));
 
         var waiter = new Waiter(this, request, key, priority, cancellationToken);
@@ -205,18 +210,50 @@ public sealed class GitProcessScheduler
             }
         }
         HandOut();
+        Exception? timerFailure = null;
         lock (_gate)
         {
             // Created only for a waiter still queued; admission and cancellation dispose it under the same lock order.
             if (waiter.State == WaiterState.Queued)
-                waiter.Timer = _time.CreateTimer(
-                    static state => ((Waiter)state!).Owner.OnLongWait((Waiter)state!),
-                    waiter,
-                    _longWait,
-                    Timeout.InfiniteTimeSpan
-                );
+            {
+                try
+                {
+                    waiter.Timer = CreateLongWaitTimer(waiter);
+                }
+                catch (Exception exception)
+                {
+                    // A waiter left queued would be admitted to a task nobody awaits, and its slot never freed.
+                    waiter.State = WaiterState.Cancelled;
+                    _waiters.Remove(waiter);
+                    timerFailure = exception;
+                }
+            }
+        }
+        if (timerFailure is not null)
+        {
+            waiter.Registration.Dispose();
+            HandOut();
+            ExceptionDispatchInfo.Throw(timerFailure);
         }
         return waiter.Completion.Task;
+    }
+
+    // TimeProvider.System's timer captures the execution context, which would run LongWait handlers, and any git they
+    // start, under the queued caller's Prioritize scope.
+    private ITimer CreateLongWaitTimer(Waiter waiter)
+    {
+        if (ExecutionContext.IsFlowSuppressed())
+            return Create();
+        using (ExecutionContext.SuppressFlow())
+            return Create();
+
+        ITimer Create() =>
+            _time.CreateTimer(
+                static state => ((Waiter)state!).Owner.OnLongWait((Waiter)state!),
+                waiter,
+                _longWait,
+                Timeout.InfiniteTimeSpan
+            );
     }
 
     // A run started inside an admitted run is part of it: queuing it behind its own holder could deadlock the flow.
@@ -228,7 +265,7 @@ public sealed class GitProcessScheduler
             slot = new GitSlot(this, request, key, priority, _time.GetUtcNow(), admittedInFlow: true);
             Count(slot, 1);
         }
-        Trace.TraceWarning(
+        TraceWarning(
             $"git scheduler: {Describe(request.OperationId, CommandLabel(request.Arguments), key)} asked for a slot inside an admitted run and was admitted at once"
         );
         return slot;
@@ -274,22 +311,36 @@ public sealed class GitProcessScheduler
                     .ToList()
             );
         }
-        try
+        foreach (var handler in LongWait?.GetInvocationList() ?? [])
         {
-            LongWait?.Invoke(wait);
+            try
+            {
+                ((Action<GitSchedulerWait>)handler)(wait);
+            }
+            catch (Exception)
+            {
+                // A host's handler must not break the scheduler's timer or the handlers after it.
+            }
         }
-        catch (Exception)
-        {
-            // A host's handler must not break the scheduler's timer.
-        }
-        var seconds = (long)(_time.GetUtcNow() - wait.Waiter.Since).TotalSeconds;
+        // A real timer can fire a little before the clock reads the full wait.
+        var seconds = (long)Math.Max((_time.GetUtcNow() - wait.Waiter.Since).TotalSeconds, _longWait.TotalSeconds);
         var holders =
             wait.Holders.Count == 0
                 ? "none"
                 : string.Join("; ", wait.Holders.Select(run => Describe(run.OperationId, run.Command, run.Repository)));
-        Trace.TraceWarning(
+        TraceWarning(
             $"git scheduler: {Describe(wait.Waiter.OperationId, wait.Waiter.Command, wait.Waiter.Repository)} has waited {seconds} s for a slot; holders: {holders}"
         );
+    }
+
+    // A host's trace listener that throws must not strand a counted slot or crash the timer thread.
+    private static void TraceWarning(string message)
+    {
+        try
+        {
+            Trace.TraceWarning(message);
+        }
+        catch (Exception) { }
     }
 
     private static string Describe(string operationId, string command, string repository) =>
@@ -300,7 +351,8 @@ public sealed class GitProcessScheduler
         List<(Waiter Waiter, GitSlot Slot)>? admitted = null;
         lock (_gate)
         {
-            foreach (var waiter in _waiters)
+            // A copy: a lane that calls back into the scheduler, against its contract, must not break this loop.
+            foreach (var waiter in _waiters.ToArray())
             {
                 if (waiter.Request.Lane is not { } lane)
                     continue;
@@ -483,6 +535,8 @@ internal sealed class GitSlot : IDisposable
     internal bool AdmittedInFlow { get; }
 
     internal bool IsReleased => Volatile.Read(ref _released) == 1;
+
+    internal GitProcessScheduler Scheduler => _scheduler;
 
     // Requests from this async flow are admitted at once while this slot is held.
     internal void MarkFlow() => GitProcessScheduler.MarkFlow(this);

@@ -196,6 +196,26 @@ public sealed class GitProcessSchedulerTests
     }
 
     [Fact]
+    public async Task A23_a_lane_that_turns_visible_is_admitted_on_release_ahead_of_an_earlier_background_waiter()
+    {
+        var scheduler = new GitProcessScheduler(1, 1);
+        var holder = await HeldAsync(scheduler, Repo("r"), GitPriority.Visible);
+        var background = scheduler.AcquireAsync(Request(Repo("r"), GitPriority.Background), CancellationToken.None);
+        var value = GitPriority.Background;
+        var lane = scheduler.AcquireAsync(LaneRequest(Repo("r"), () => value), CancellationToken.None);
+
+        value = GitPriority.Visible;
+        holder.Dispose();
+
+        Assert.True(lane.IsCompletedSuccessfully);
+        Assert.False(background.IsCompleted);
+        var slot = await lane;
+        Assert.Equal(GitPriority.Visible, slot.Priority);
+        slot.Dispose();
+        (await background).Dispose();
+    }
+
+    [Fact]
     public async Task A11_a_cancel_racing_an_admission_never_strands_a_slot()
     {
         var scheduler = new GitProcessScheduler(1, 1);
@@ -309,6 +329,50 @@ public sealed class GitProcessSchedulerTests
             new GitSlotRequest("id", Repo("r"), ["status"], GitPriority.Visible, () => GitPriority.Visible)
         );
         Assert.Throws<ArgumentException>(() => new GitSlotRequest("id", Repo("r"), ["status"], null, null));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new GitProcessScheduler(8, 4, TimeSpan.MaxValue, TimeProvider.System));
+        _ = new GitProcessScheduler(8, 4, TimeSpan.FromMilliseconds(uint.MaxValue - 1), TimeProvider.System);
+    }
+
+    [Fact]
+    public void The_shared_scheduler_keys_repositories_as_a_new_one_does()
+    {
+        var repositories = typeof(GitProcessScheduler).GetField(
+            "_repositories",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance
+        )!;
+        var shared = (System.Collections.IDictionary)repositories.GetValue(GitProcessScheduler.Shared)!;
+        var comparer = (IEqualityComparer<string>)shared.GetType().GetProperty("Comparer")!.GetValue(shared)!;
+
+        Assert.Equal(OperatingSystem.IsWindows(), comparer.Equals(Repo("repo"), Repo("REPO")));
+    }
+
+    [Fact]
+    public async Task A_throwing_long_wait_handler_skips_no_other_handler_and_the_wait_is_still_traced()
+    {
+        var prefix = Guid.NewGuid().ToString("N");
+        var recorder = new TraceRecorder(prefix);
+        Trace.Listeners.Add(recorder);
+        try
+        {
+            var time = new ManualClock();
+            var scheduler = new GitProcessScheduler(1, 1, TimeSpan.FromSeconds(3), time);
+            var waits = new List<GitSchedulerWait>();
+            scheduler.LongWait += _ => throw new InvalidOperationException("handler failed");
+            scheduler.LongWait += waits.Add;
+            var holder = await scheduler.AcquireAsync(Named(prefix + "-h", Repo("r"), ["fetch"], GitPriority.Visible), default);
+            var waiter = scheduler.AcquireAsync(Named(prefix + "-w", Repo("r"), ["status"], GitPriority.Visible), default);
+
+            time.Advance(TimeSpan.FromSeconds(3));
+
+            Assert.Single(waits);
+            Assert.Single(recorder.Lines);
+            holder.Dispose();
+            (await waiter).Dispose();
+        }
+        finally
+        {
+            Trace.Listeners.Remove(recorder);
+        }
     }
 
     private static GitSlotRequest Named(string id, string repository, string[] arguments, GitPriority priority) =>
@@ -346,40 +410,6 @@ public sealed class GitProcessSchedulerTests
                 lock (Lines)
                     Lines.Add(message);
             }
-        }
-    }
-
-    private sealed class FakeTimer(TimerCallback callback, object? state, TimeSpan due, TimeSpan period) : ITimer
-    {
-        public TimeSpan Due { get; } = due;
-        public TimeSpan Period { get; } = period;
-        public bool Disposed { get; private set; }
-
-        public void Fire() => callback(state);
-
-        public bool Change(TimeSpan dueTime, TimeSpan period) => true;
-
-        public void Dispose() => Disposed = true;
-
-        public ValueTask DisposeAsync()
-        {
-            Disposed = true;
-            return default;
-        }
-    }
-
-    private sealed class FakeTime : TimeProvider
-    {
-        public DateTimeOffset Now = new(2026, 11, 30, 12, 0, 0, TimeSpan.Zero);
-        public readonly List<FakeTimer> Timers = [];
-
-        public override DateTimeOffset GetUtcNow() => Now;
-
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
-        {
-            var timer = new FakeTimer(callback, state, dueTime, period);
-            Timers.Add(timer);
-            return timer;
         }
     }
 
@@ -573,19 +603,19 @@ public sealed class GitProcessSchedulerTests
     [Fact]
     public async Task A25_the_snapshot_lists_holders_and_waiters()
     {
-        var time = new FakeTime();
+        var time = new ManualClock();
         var scheduler = new GitProcessScheduler(1, 1, TimeSpan.FromSeconds(10), time);
         var repository = Repo("r");
         var key = GitProcessScheduler.NormalizeKey(repository);
         string[] fetch = ["-c", "x=y", "fetch", "https://u:p@host/r"];
         var holder = await scheduler.AcquireAsync(Named("h", repository, fetch, GitPriority.Visible), default);
-        var heldSince = time.Now;
-        time.Now += TimeSpan.FromSeconds(1);
+        var heldSince = time.GetUtcNow();
+        time.Advance(TimeSpan.FromSeconds(1));
         var visible = scheduler.AcquireAsync(Named("w1", repository, ["status"], GitPriority.Visible), default);
-        var visibleSince = time.Now;
-        time.Now += TimeSpan.FromSeconds(1);
+        var visibleSince = time.GetUtcNow();
+        time.Advance(TimeSpan.FromSeconds(1));
         var interactive = scheduler.AcquireAsync(Named("w2", repository, ["log"], GitPriority.Interactive), default);
-        var interactiveSince = time.Now;
+        var interactiveSince = time.GetUtcNow();
 
         var snapshot = scheduler.Snapshot();
 
@@ -606,7 +636,7 @@ public sealed class GitProcessSchedulerTests
         Trace.Listeners.Add(recorder);
         try
         {
-            var time = new FakeTime();
+            var time = new ManualClock();
             var scheduler = new GitProcessScheduler(1, 1, TimeSpan.FromSeconds(3), time);
             var waits = new List<GitSchedulerWait>();
             scheduler.LongWait += waits.Add;
@@ -616,18 +646,14 @@ public sealed class GitProcessSchedulerTests
                 Named(prefix + "-h", repository, ["-c", "x=y", "fetch", "https://u:p@host/r"], GitPriority.Visible),
                 default
             );
-            var heldSince = time.Now;
-            time.Now += TimeSpan.FromSeconds(1);
-            var queuedAt = time.Now;
+            var heldSince = time.GetUtcNow();
+            time.Advance(TimeSpan.FromSeconds(1));
+            var queuedAt = time.GetUtcNow();
             var waiter = scheduler.AcquireAsync(Named(prefix + "-w1", repository, ["status"], GitPriority.Visible), default);
-            var timer = Assert.Single(time.Timers);
-            Assert.Equal(TimeSpan.FromSeconds(3), timer.Due);
-            Assert.Equal(Timeout.InfiniteTimeSpan, timer.Period);
 
-            time.Now = queuedAt + TimeSpan.FromSeconds(2);
+            time.Advance(TimeSpan.FromSeconds(2.9));
             Assert.Empty(waits);
-            time.Now = queuedAt + TimeSpan.FromSeconds(3);
-            timer.Fire();
+            time.Advance(TimeSpan.FromSeconds(0.1));
 
             var wait = Assert.Single(waits);
             Assert.Equal(new GitSchedulerRun(prefix + "-w1", "status", key, GitPriority.Visible, queuedAt), wait.Waiter);
@@ -640,8 +666,7 @@ public sealed class GitProcessSchedulerTests
             Assert.DoesNotContain("https://u:p@host/r", line);
             Assert.DoesNotContain("x=y", line);
 
-            time.Now = queuedAt + TimeSpan.FromSeconds(6);
-            timer.Fire();
+            time.Advance(TimeSpan.FromSeconds(3));
             Assert.Single(waits);
             Assert.Single(recorder.Lines);
 
@@ -654,24 +679,18 @@ public sealed class GitProcessSchedulerTests
                 Named(prefix + "-w2", repository, ["status"], GitPriority.Interactive),
                 default
             );
-            var cancelledTimer = time.Timers[1];
-            var admittedTimer = time.Timers[2];
             cancellation.Cancel();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelled);
             holder.Dispose();
             Assert.True(admitted.IsCompletedSuccessfully);
-            cancelledTimer.Fire();
-            admittedTimer.Fire();
+            time.Advance(TimeSpan.FromSeconds(10));
 
             Assert.Single(waits);
             Assert.Single(recorder.Lines);
-            Assert.True(cancelledTimer.Disposed);
-            Assert.True(admittedTimer.Disposed);
             Assert.Null(typeof(GitSchedulerRun).GetProperty("Arguments"));
             Assert.Null(typeof(GitSchedulerWait).GetProperty("Arguments"));
             (await admitted).Dispose();
             (await waiter).Dispose();
-            Assert.True(timer.Disposed);
         }
         finally
         {
