@@ -1323,7 +1323,8 @@ class LedgerTests(unittest.TestCase):
     def test_corrupt_ledger_line_is_refused(self):
         fixture = self.clean_report()
         ledger = os.path.join(fixture.dir, "results.jsonl")
-        for case, text in (("not JSON", '{"runId": "1"}\n{\n'), ("not an object", '[1]\n')):
+        cases = (("not JSON", '{"runId": "1"}\n{\n'), ("not an object", '[1]\n'), ("nested too deeply", "[" * 100000 + "\n"))
+        for case, text in cases:
             with self.subTest(case):
                 with open(ledger, "w", encoding="utf-8") as f:
                     f.write(text)
