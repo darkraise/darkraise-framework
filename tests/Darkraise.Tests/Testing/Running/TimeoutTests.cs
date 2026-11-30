@@ -361,6 +361,66 @@ public sealed class TimeoutTests
         Assert.Equal(TestOutcome.Passed, summary.Results[0].Outcome);
     }
 
+    [Fact]
+    public async Task A_failed_run_stops_its_cases_and_writes_nothing_after_the_failure()
+    {
+        TaskCompletionSource entered = NewSignal();
+        TaskCompletionSource cancelled = NewSignal();
+        TestCase[] cases =
+        [
+            new()
+            {
+                Id = "running",
+                Body = async context =>
+                {
+                    entered.TrySetResult();
+                    try
+                    {
+                        await Task.Delay(Timeout.Infinite, context.CancellationToken);
+                    }
+                    finally
+                    {
+                        cancelled.TrySetResult();
+                    }
+                },
+            },
+            Passing("second"),
+        ];
+        StringWriter output = new();
+        StartFailingWriter error = new("start second\n", entered.Task);
+
+        await Assert.ThrowsAsync<IOException>(() =>
+            TestRunner
+                .RunAsync(
+                    cases,
+                    new TestRunOptions { Workers = 2, DefaultTimeout = TimeSpan.Zero },
+                    output,
+                    error,
+                    TimeProvider.System,
+                    default
+                )
+                .WaitAsync(RunProbe.Limit)
+        );
+        await cancelled.Task.WaitAsync(RunProbe.Limit);
+        await Task.Delay(200);
+
+        Assert.Equal("", output.ToString());
+        Assert.Equal("start running\n", error.ToString());
+    }
+
+    private sealed class StartFailingWriter(string line, Task after) : StringWriter
+    {
+        public override void Write(string? value)
+        {
+            if (value == line)
+            {
+                after.Wait(RunProbe.Limit);
+                throw new IOException("the error stream is gone");
+            }
+            base.Write(value);
+        }
+    }
+
     private sealed class FailingWriter : StringWriter
     {
         public override void Write(string? value)
