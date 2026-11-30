@@ -431,6 +431,43 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('[ "${{ steps.aot.outcome }}" = success ]', summary)
         self.assertIn("--suite aot=test-results/aot", summary)
 
+        self.assertIn("Publish the AOT test app (x86-64-v3)", linux)
+        self.assertIn("AOT tests (linux-x64, x86-64-v3)", linux)
+        v3_publish_at, v3_publish = linux["Publish the AOT test app (x86-64-v3)"]
+        self.assertIn("        id: aot-v3", v3_publish)
+        self.assertIn("        if: ${{ !cancelled() && steps.build.outcome == 'success' }}", v3_publish)
+        self.assertIn("        timeout-minutes: 15", v3_publish)
+        v3_script = step_script(v3_publish)
+        self.assertIsNotNone(v3_script, v3_publish)
+        self.assertIn("tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev", v3_script)
+        self.assertIn(
+            "dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64"
+            ' -p:IlcInstructionSet=x86-64-v3 -o "$RUNNER_TEMP/aot-v3" -m:2',
+            v3_script,
+        )
+
+        v3_run_at, v3_run = linux["AOT tests (linux-x64, x86-64-v3)"]
+        self.assertIn("        if: ${{ !cancelled() && steps.aot-v3.outcome == 'success' }}", v3_run)
+        self.assertIn("        timeout-minutes: 10", v3_run)
+        v3_text = "\n".join(v3_run)
+        for part in (
+            '"$RUNNER_TEMP/aot-v3/darkraise-aot"',
+            "--expect v128,v256 ",
+            "--minimum-expected-checks",
+            '--results "$GITHUB_WORKSPACE/test-results/aot-v3/aot.trx"',
+        ):
+            self.assertIn(part, v3_text)
+
+        self.assertGreater(v3_publish_at, run_at)
+        self.assertGreater(v3_run_at, v3_publish_at)
+        if "Publish the data test app" in linux:
+            self.assertLess(v3_run_at, linux["Publish the data test app"][0])
+        self.assertIn(
+            'if [ "${{ steps.aot-v3.outcome }}" = success ]; then suites+=(--suite aot-v3=test-results/aot-v3); fi', summary
+        )
+        writers = [name for name, (_, step) in linux.items() if any("test-results/aot/" in line for line in step)]
+        self.assertEqual(["AOT tests (linux-x64)"], writers)
+
     def test_aot_dispatch_runs_three_hosted_legs(self):
         ci = read("ci.yml")
         dispatch = "\n".join(top_level_block(ci, "on"))
@@ -610,7 +647,7 @@ class FuzzJobTests(unittest.TestCase):
                 self.assertEqual(line.strip(), seeds)
         self.assertIn('--summary "$GITHUB_STEP_SUMMARY"', campaign)
         upload = [line.strip() for line in job_steps[positions[6]]]
-        for line in ("if: always()", "name: fuzz-${{ inputs.fuzz }}", "retention-days: 90"):
+        for line in ("if: always()", "name: fuzz-${{ inputs.fuzz }}-${{ github.run_attempt }}", "retention-days: 90"):
             self.assertIn(line, upload)
         check = job_steps[positions[7]]
         self.assertIn("if: always()", [line.strip() for line in check])
