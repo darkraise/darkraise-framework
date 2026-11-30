@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Runtime.ExceptionServices;
 using System.Text;
+using Darkraise.Testing.Reporting;
 
 namespace Darkraise.Testing.Running;
 
@@ -108,6 +109,10 @@ public static class TestRunner
                 writer.CloseJournal();
             }
             DateTimeOffset endedAt = timeProvider.GetUtcNow();
+            if (options.ResultsPath is { } resultsPath)
+                WriteReport(resultsPath, () => TrxWriter.Write(resultsPath, startedAt, endedAt, snapshot));
+            if (options.JUnitPath is { } junitPath)
+                WriteReport(junitPath, () => JUnitWriter.Write(junitPath, options.ProgramName, startedAt, endedAt, snapshot));
 
             int passed = snapshot.Count(result => result.Outcome == TestOutcome.Passed);
             int failed = snapshot.Count(result => result.Outcome == TestOutcome.Failed);
@@ -115,6 +120,18 @@ public static class TestRunner
             int notRun = snapshot.Count(result => result.Outcome == TestOutcome.NotRun);
             writer.Result(passed, failed, skipped, notRun);
             return new TestRunSummary(passed, failed, skipped, notRun, snapshot, endedEarly, writer.WriteFailed);
+        }
+
+        private void WriteReport(string path, Action write)
+        {
+            try
+            {
+                write();
+            }
+            catch (Exception exception) when (RunWriter.IsWriteFailure(exception))
+            {
+                writer.ReportWriteFailure(path, exception);
+            }
         }
 
         private void Work()
