@@ -279,6 +279,20 @@ public sealed class MessageReaderTests
     }
 
     [Fact]
+    public async Task Reports_a_failed_adopted_read_ahead_as_a_connection_failure()
+    {
+        using var reader = new MessageReader(new ScriptedStream(Backend.Message('Z', [(byte)'I'])), new DatabaseLimits());
+        reader.Adopt(Task.FromException<int>(new IOException("Connection reset by peer")));
+
+        DatabaseConnectionException failure = await Assert.ThrowsAsync<DatabaseConnectionException>(async () =>
+            await reader.ReadAsync(CancellationToken.None)
+        );
+
+        Assert.True(failure.OutcomeUnknown);
+        Assert.IsType<IOException>(failure.InnerException);
+    }
+
+    [Fact]
     public async Task Checks_the_token_once_per_message()
     {
         byte[] stream = Backend.Join(Backend.Message('1'), Backend.Message('2'), Backend.Message('3'));
