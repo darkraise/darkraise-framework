@@ -1005,8 +1005,13 @@ public sealed class TestingFrameworkProcessAcceptanceTests : IDisposable
         Assert.Equal(first, second);
         Assert.Equal(cases.Select(c => c.Id), first.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.Trim()));
 
-        string dll = Path.Combine(QaFramework.Root(), "tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll");
-        Assert.True(File.Exists(dll), "darkraise-core-tests is not built in Release");
+        // bin/<configuration>/<tfm>/ of this assembly; tools/test.sh builds both core hosts in one configuration.
+        string configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
+        string dll = Path.Combine(
+            QaFramework.Root(),
+            $"tests/Darkraise.Core.Tests/bin/{configuration}/net10.0/darkraise-core-tests.dll"
+        );
+        Assert.True(File.Exists(dll), $"darkraise-core-tests is not built in {configuration}");
         string Listing()
         {
             ProcessStartInfo start = new("dotnet") { RedirectStandardOutput = true, UseShellExecute = false };
