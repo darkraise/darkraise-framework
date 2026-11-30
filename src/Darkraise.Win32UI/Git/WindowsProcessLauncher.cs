@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Security.Principal;
 using System.Text;
 using Darkraise.Win32UI.Core;
 using Microsoft.Win32.SafeHandles;
@@ -33,10 +34,17 @@ internal static unsafe class WindowsProcessLauncher
         }
     }
 
+    private const uint PipeBufferBytes = 65536;
+
+    private static int s_pipeCounter;
+
+    // The parent ends are overlapped named-pipe servers, so their reads and writes wait on the I/O completion port
+    // instead of holding a thread-pool thread; git gets ordinary synchronous client ends, as with anonymous pipes.
     internal static (Process Process, Stream StandardInput, Stream StandardOutput, Stream StandardError) Launch(
         ProcessStartInfo startInfo,
         nint job,
-        object startLock
+        object startLock,
+        Func<string>? pipeName = null
     )
     {
         ArgumentNullException.ThrowIfNull(startInfo);
@@ -66,6 +74,7 @@ internal static unsafe class WindowsProcessLauncher
             | NativeMethods.EXTENDED_STARTUPINFO_PRESENT
             | (startInfo.CreateNoWindow ? NativeMethods.CREATE_NO_WINDOW : 0);
         var directory = string.IsNullOrEmpty(startInfo.WorkingDirectory) ? null : startInfo.WorkingDirectory;
+        pipeName ??= DefaultPipeName;
 
         // CreateProcess reads the attribute values when it runs, so they must live until it returns.
         var values = stackalloc nint[4];
@@ -75,47 +84,57 @@ internal static unsafe class WindowsProcessLauncher
             outWrite = 0,
             errRead = 0,
             errWrite = 0,
-            attributes = 0;
+            attributes = 0,
+            descriptor = 0;
         var info = default(PROCESS_INFORMATION);
         var created = false;
         try
         {
+            descriptor = CurrentUserDescriptor();
             lock (startLock)
             {
-                CreatePipe(out inRead, out inWrite, inheritRead: true);
-                CreatePipe(out outRead, out outWrite, inheritRead: false);
-                CreatePipe(out errRead, out errWrite, inheritRead: false);
-                attributes = AttributeList(values, inRead, outWrite, errWrite, job);
-
-                var startup = new STARTUPINFOEXW();
-                startup.StartupInfo.Cb = (uint)sizeof(STARTUPINFOEXW);
-                startup.StartupInfo.Flags = NativeMethods.STARTF_USESTDHANDLES;
-                startup.StartupInfo.StdInput = inRead;
-                startup.StartupInfo.StdOutput = outWrite;
-                startup.StartupInfo.StdError = errWrite;
-                startup.AttributeList = attributes;
-                fixed (char* block = environment)
+                try
                 {
-                    if (
-                        !NativeMethods.CreateProcessW(
-                            null,
-                            commandLine,
-                            0,
-                            0,
-                            true,
-                            flags,
-                            (nint)block,
-                            directory,
-                            ref startup,
-                            out info
+                    CreateOverlappedPipe(pipeName(), inbound: false, descriptor, ref inWrite, ref inRead);
+                    CreateOverlappedPipe(pipeName(), inbound: true, descriptor, ref outRead, ref outWrite);
+                    CreateOverlappedPipe(pipeName(), inbound: true, descriptor, ref errRead, ref errWrite);
+                    attributes = AttributeList(values, inRead, outWrite, errWrite, job);
+
+                    var startup = new STARTUPINFOEXW();
+                    startup.StartupInfo.Cb = (uint)sizeof(STARTUPINFOEXW);
+                    startup.StartupInfo.Flags = NativeMethods.STARTF_USESTDHANDLES;
+                    startup.StartupInfo.StdInput = inRead;
+                    startup.StartupInfo.StdOutput = outWrite;
+                    startup.StartupInfo.StdError = errWrite;
+                    startup.AttributeList = attributes;
+                    fixed (char* block = environment)
+                    {
+                        if (
+                            !NativeMethods.CreateProcessW(
+                                null,
+                                commandLine,
+                                0,
+                                0,
+                                true,
+                                flags,
+                                (nint)block,
+                                directory,
+                                ref startup,
+                                out info
+                            )
                         )
-                    )
-                        throw new Win32Exception(Marshal.GetLastPInvokeError());
+                            throw new Win32Exception(Marshal.GetLastPInvokeError());
+                    }
+                    created = true;
                 }
-                created = true;
-                Close(ref inRead);
-                Close(ref outWrite);
-                Close(ref errWrite);
+                finally
+                {
+                    // Inheritable, so they are closed before the lock is released: a concurrent Process.Start must
+                    // never inherit them.
+                    Close(ref inRead);
+                    Close(ref outWrite);
+                    Close(ref errWrite);
+                }
             }
 
             // Still suspended, so it cannot have exited: GetProcessById throws for a process that is gone, and the
@@ -167,18 +186,80 @@ internal static unsafe class WindowsProcessLauncher
                 NativeMethods.DeleteProcThreadAttributeList(attributes);
                 Marshal.FreeHGlobal(attributes);
             }
+            if (descriptor != 0)
+                _ = NativeMethods.LocalFree(descriptor);
         }
     }
 
-    // Both ends start non-inheritable; only the child's end is made inheritable.
-    private static void CreatePipe(out nint read, out nint write, bool inheritRead)
+    private static string DefaultPipeName() =>
+        $@"\\.\pipe\darkraise-git-{Environment.ProcessId}-{Interlocked.Increment(ref s_pipeCounter)}";
+
+    // Only the current user may open the pipes; other accounts are outside the trust boundary.
+    private static nint CurrentUserDescriptor()
     {
-        if (!NativeMethods.CreatePipe(out read, out write, 0, 0))
+        using var identity = WindowsIdentity.GetCurrent();
+        var sid = identity.User?.Value ?? throw new InvalidOperationException("The current user has no SID.");
+        if (
+            !NativeMethods.ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                $"D:P(A;;GA;;;{sid})",
+                NativeMethods.SDDL_REVISION_1,
+                out var descriptor,
+                0
+            )
+        )
             throw new Win32Exception(Marshal.GetLastPInvokeError());
-        var child = inheritRead ? read : write;
+        return descriptor;
+    }
+
+    // One instance, created first: opening the client end here proves no other process holds it, so a launch whose
+    // client open fails (ERROR_PIPE_BUSY included) fails closed. A handle is stored the moment it exists, and only
+    // when valid, so the caller's cleanup closes exactly what was opened.
+    private static void CreateOverlappedPipe(string name, bool inbound, nint descriptor, ref nint parent, ref nint child)
+    {
+        var security = new SECURITY_ATTRIBUTES
+        {
+            Length = (uint)sizeof(SECURITY_ATTRIBUTES),
+            SecurityDescriptor = descriptor,
+            InheritHandle = 0,
+        };
+        var server = NativeMethods.CreateNamedPipeW(
+            name,
+            (inbound ? NativeMethods.PIPE_ACCESS_INBOUND : NativeMethods.PIPE_ACCESS_OUTBOUND)
+                | NativeMethods.FILE_FLAG_OVERLAPPED
+                | NativeMethods.FILE_FLAG_FIRST_PIPE_INSTANCE,
+            NativeMethods.PIPE_TYPE_BYTE
+                | NativeMethods.PIPE_READMODE_BYTE
+                | NativeMethods.PIPE_WAIT
+                | NativeMethods.PIPE_REJECT_REMOTE_CLIENTS,
+            1,
+            PipeBufferBytes,
+            PipeBufferBytes,
+            0,
+            (nint)(&security)
+        );
+        if (!IsValid(server))
+            throw new Win32Exception(Marshal.GetLastPInvokeError());
+        parent = server;
+
+        var client = NativeMethods.CreateFileW(
+            name,
+            inbound
+                ? NativeMethods.GENERIC_WRITE | NativeMethods.FILE_READ_ATTRIBUTES
+                : NativeMethods.GENERIC_READ | NativeMethods.FILE_WRITE_ATTRIBUTES,
+            0,
+            0,
+            NativeMethods.OPEN_EXISTING,
+            0,
+            0
+        );
+        if (!IsValid(client))
+            throw new Win32Exception(Marshal.GetLastPInvokeError());
+        child = client;
         if (!NativeMethods.SetHandleInformation(child, NativeMethods.HANDLE_FLAG_INHERIT, NativeMethods.HANDLE_FLAG_INHERIT))
             throw new Win32Exception(Marshal.GetLastPInvokeError());
     }
+
+    private static bool IsValid(nint handle) => handle != 0 && handle != NativeMethods.INVALID_HANDLE_VALUE;
 
     private static nint AttributeList(nint* values, nint standardInput, nint standardOutput, nint standardError, nint job)
     {
@@ -231,7 +312,7 @@ internal static unsafe class WindowsProcessLauncher
         handle = 0;
         try
         {
-            return new FileStream(owner, access, bufferSize, isAsync: false);
+            return new FileStream(owner, access, bufferSize, isAsync: true);
         }
         catch
         {
