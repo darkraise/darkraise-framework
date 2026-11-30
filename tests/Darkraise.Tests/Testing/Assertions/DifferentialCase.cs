@@ -31,7 +31,8 @@ internal static class Differential
 
 internal static partial class DifferentialCases
 {
-    public static IReadOnlyList<DifferentialCase> All => field ??= [.. Basic, .. Equality, .. Collections];
+    public static IReadOnlyList<DifferentialCase> All =>
+        field ??= [.. Basic, .. Equality, .. Collections, .. Strings, .. Ranges, .. Types, .. Exceptions];
 
     private static DifferentialCase Case(string overload, string name, bool expectPass, Action xunit, Action framework) =>
         new(overload, name, expectPass, xunit, framework);
