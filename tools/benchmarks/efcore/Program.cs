@@ -82,7 +82,7 @@ internal static class Program
         {
             expected = RowChecksum.Expected(operation, options);
         }
-        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException)
+        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
         {
             await Console.Error.WriteLineAsync("bad options " + options + ": " + e.Message).ConfigureAwait(false);
             return 2;
