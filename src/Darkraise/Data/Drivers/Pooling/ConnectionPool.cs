@@ -1,0 +1,447 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Diagnostics.Metrics;
+using System.Globalization;
+using System.Net.Sockets;
+using Darkraise.Logging;
+
+namespace Darkraise.Data.Drivers.Pooling;
+
+// PoolName is host:port/database. Null times take the defaults of spec §3.4: idle lifetime 300 s, pruning every 10 s, a
+// wait bounded by 15 s (the source's connect Timeout).
+[Experimental("DRDATA001")]
+internal sealed record ConnectionPoolOptions(
+    string PoolName,
+    int MinimumSize = 0,
+    int MaximumSize = 100,
+    TimeSpan? IdleLifetime = null,
+    TimeSpan? PruningInterval = null,
+    TimeSpan? WaitTimeout = null,
+    ISimpleLogger? Logger = null,
+    TimeProvider? Time = null
+);
+
+// The one pool of a source (architecture §3.9, spec §3.4). Every count changes under one lock: _open counts the
+// connections open or being opened, _inUse those rented or being opened, reset or closed for a renter. A slot freed
+// while callers wait goes to the first of them, as a connection or as the right to open one, so waiters are served
+// first come, first served and never wait on a free slot. Whoever removes a waiter from the queue completes it, so a
+// hand-off and the waiter's timeout or token never both complete it: a connection handed over goes to the renter, and
+// a waiter that expired first leaves the connection to the next waiter or the idle list.
+[Experimental("DRDATA001")]
+internal sealed class ConnectionPool<TConnection> : IAsyncDisposable
+    where TConnection : class
+{
+    private readonly Lock _gate = new();
+    private readonly PooledConnectionDriver<TConnection> _driver;
+    private readonly string _name;
+    private readonly int _minimum;
+    private readonly int _maximum;
+    private readonly TimeSpan _idleLifetime;
+    private readonly TimeSpan _waitTimeout;
+    private readonly ISimpleLogger? _logger;
+    private readonly TimeProvider _time;
+
+    // Oldest return first; a rent takes the newest, so pruning finds the connections idle longest at the front.
+    private readonly List<(TConnection Connection, long ReturnedAt)> _idle = [];
+    private readonly LinkedList<Waiter> _waiters = new();
+    private readonly ITimer _pruning;
+    private readonly PoolMetrics _metrics;
+    private int _open;
+    private int _inUse;
+    private bool _disposed;
+
+    public ConnectionPool(ConnectionPoolOptions options, PooledConnectionDriver<TConnection> driver)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(driver);
+        ArgumentOutOfRangeException.ThrowIfLessThan(options.MaximumSize, 1, nameof(options.MaximumSize));
+        ArgumentOutOfRangeException.ThrowIfNegative(options.MinimumSize, nameof(options.MinimumSize));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(options.MinimumSize, options.MaximumSize, nameof(options.MinimumSize));
+        TimeSpan pruning = Positive(options.PruningInterval ?? TimeSpan.FromSeconds(10), nameof(options.PruningInterval));
+        _driver = driver;
+        _name = options.PoolName;
+        _minimum = options.MinimumSize;
+        _maximum = options.MaximumSize;
+        _idleLifetime = Positive(options.IdleLifetime ?? TimeSpan.FromSeconds(300), nameof(options.IdleLifetime));
+        _waitTimeout = Positive(options.WaitTimeout ?? TimeSpan.FromSeconds(15), nameof(options.WaitTimeout));
+        _logger = options.Logger;
+        _time = options.Time ?? TimeProvider.System;
+        _metrics = new PoolMetrics(_name, Counts, () => Waiting);
+        _pruning = _time.CreateTimer(static state => ((ConnectionPool<TConnection>)state!).Prune(), this, pruning, pruning);
+    }
+
+    internal Meter Meter => _metrics.Meter;
+
+    internal int Open => Read(() => _open);
+
+    internal int InUse => Read(() => _inUse);
+
+    internal int Idle => Read(() => _idle.Count);
+
+    internal int Waiting => Read(() => _waiters.Count);
+
+    public async ValueTask<TConnection> RentAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        long start = _time.GetTimestamp();
+        TConnection connection = await AcquireAsync(cancellationToken).ConfigureAwait(false);
+        _metrics.Waited(_time.GetElapsedTime(start));
+        return connection;
+    }
+
+    // Takes back a rented connection: an idle one goes to the first waiter or the idle list, one that is not idle is
+    // brought to idle by its driver or closed, and a broken one is closed (the idle rule).
+    public void Return(TConnection connection)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        if (_driver.IsBroken(connection, out string? reason))
+        {
+            _ = EvictAsync(connection, reason);
+        }
+        else if (!_driver.IsIdle(connection))
+        {
+            _ = BringToIdleAsync(connection);
+        }
+        else
+        {
+            Release(connection);
+        }
+    }
+
+    // Closes the idle connections and fails the waiters; rented connections are closed as they come back.
+    public async ValueTask DisposeAsync()
+    {
+        List<(TConnection Connection, long ReturnedAt)> idle;
+        List<Waiter> waiters;
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            idle = [.. _idle];
+            _idle.Clear();
+            waiters = [.. _waiters];
+            _waiters.Clear();
+        }
+
+        await _pruning.DisposeAsync().ConfigureAwait(false);
+        foreach (Waiter waiter in waiters)
+        {
+            waiter.TrySetException(new ObjectDisposedException(nameof(ConnectionPool<TConnection>)));
+        }
+
+        foreach ((TConnection connection, _) in idle)
+        {
+            await CloseAsync(connection, rented: false).ConfigureAwait(false);
+        }
+
+        _metrics.Dispose();
+    }
+
+    private async ValueTask<TConnection> AcquireAsync(CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            TConnection? candidate = null;
+            Waiter? waiter = null;
+            lock (_gate)
+            {
+                ObjectDisposedException.ThrowIf(_disposed, this);
+                _inUse++;
+                if (_idle.Count > 0)
+                {
+                    candidate = _idle[^1].Connection;
+                    _idle.RemoveAt(_idle.Count - 1);
+                }
+                else if (_open < _maximum)
+                {
+                    _open++;
+                }
+                else
+                {
+                    _inUse--;
+                    waiter = new Waiter(this);
+                    waiter.Node = _waiters.AddLast(waiter);
+                }
+            }
+
+            if (candidate is not null)
+            {
+                // An idle connection is checked without a round trip before it is handed out (spec §3.4).
+                if (!_driver.IsBroken(candidate, out string? reason))
+                {
+                    return candidate;
+                }
+
+                await EvictAsync(candidate, reason).ConfigureAwait(false);
+                continue;
+            }
+
+            if (waiter is not null && await WaitAsync(waiter, cancellationToken).ConfigureAwait(false) is { } handed)
+            {
+                return handed;
+            }
+
+            return await OpenAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    // A null result is a slot handed over: the waiter opens the connection itself, under its own token.
+    private async Task<TConnection?> WaitAsync(Waiter waiter, CancellationToken cancellationToken)
+    {
+        using var timeout = new CancellationTokenSource(_waitTimeout, _time);
+        using CancellationTokenRegistration timedOut = timeout.Token.UnsafeRegister(
+            static state => ((Waiter)state!).Expire(cancellation: null),
+            waiter
+        );
+        using CancellationTokenRegistration cancelled = cancellationToken.UnsafeRegister(
+            static (state, token) => ((Waiter)state!).Expire(token),
+            waiter
+        );
+        return await waiter.Task.ConfigureAwait(false);
+    }
+
+    private async ValueTask<TConnection> OpenAsync(CancellationToken cancellationToken)
+    {
+        TConnection connection;
+        try
+        {
+            connection = await _driver.OpenAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            FreeSlot(rented: true);
+            throw;
+        }
+
+        Log(LogLevel.Debug, $"Opened a pooled connection to {_name}.");
+        return connection;
+    }
+
+    private void Release(TConnection connection)
+    {
+        Waiter? waiter = null;
+        lock (_gate)
+        {
+            if (!_disposed)
+            {
+                if (_waiters.First is { } first)
+                {
+                    // The connection stays rented: it passes from the returning caller to the waiter.
+                    _waiters.RemoveFirst();
+                    waiter = first.Value;
+                }
+                else
+                {
+                    _inUse--;
+                    _idle.Add((connection, _time.GetTimestamp()));
+                    return;
+                }
+            }
+        }
+
+        if (waiter is null)
+        {
+            _ = CloseAsync(connection, rented: true);
+            return;
+        }
+
+        waiter.TrySetResult(connection);
+    }
+
+    private async Task BringToIdleAsync(TConnection connection)
+    {
+        bool idle;
+        try
+        {
+            idle = await _driver.ResetAsync(connection).ConfigureAwait(false);
+        }
+        catch (Exception e)
+            when (e
+                    is DatabaseException
+                        or IOException
+                        or SocketException
+                        or ObjectDisposedException
+                        or OperationCanceledException
+            )
+        {
+            idle = false;
+        }
+
+        if (!idle)
+        {
+            await EvictAsync(connection, "it could not be brought to idle").ConfigureAwait(false);
+        }
+        else if (_driver.IsBroken(connection, out string? reason))
+        {
+            await EvictAsync(connection, reason).ConfigureAwait(false);
+        }
+        else
+        {
+            Release(connection);
+        }
+    }
+
+    // Evicts a rented connection (one being handed out counts as rented).
+    private async Task EvictAsync(TConnection connection, string reason)
+    {
+        Log(LogLevel.Information, $"Evicted a pooled connection to {_name}: {reason}.");
+        await CloseAsync(connection, rented: true, logged: true).ConfigureAwait(false);
+    }
+
+    // Closes before the slot is freed, so no more than the maximum is ever open, even for a moment.
+    private async Task CloseAsync(TConnection connection, bool rented, bool logged = false)
+    {
+        try
+        {
+            await _driver.CloseAsync(connection).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is DatabaseException or IOException or SocketException or ObjectDisposedException)
+        {
+            Log(LogLevel.Warning, $"Closing a pooled connection to {_name} failed: {e.GetType().Name}.");
+        }
+        finally
+        {
+            FreeSlot(rented);
+        }
+
+        if (!logged)
+        {
+            Log(LogLevel.Debug, $"Closed a pooled connection to {_name}.");
+        }
+    }
+
+    private void FreeSlot(bool rented)
+    {
+        Waiter? waiter = null;
+        lock (_gate)
+        {
+            _open--;
+            if (rented)
+            {
+                _inUse--;
+            }
+
+            if (!_disposed && _waiters.First is { } first)
+            {
+                _waiters.RemoveFirst();
+                waiter = first.Value;
+                _open++;
+                _inUse++;
+            }
+        }
+
+        waiter?.TrySetResult(null);
+    }
+
+    // Closes the connections idle for the idle lifetime, oldest first, down to the minimum size.
+    private void Prune()
+    {
+        List<TConnection>? expired = null;
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            long now = _time.GetTimestamp();
+            int keep = _open;
+            while (_idle.Count > 0 && keep > _minimum && _time.GetElapsedTime(_idle[0].ReturnedAt, now) >= _idleLifetime)
+            {
+                (expired ??= []).Add(_idle[0].Connection);
+                _idle.RemoveAt(0);
+                keep--;
+            }
+        }
+
+        if (expired is not null)
+        {
+            _ = CloseAllAsync(expired);
+        }
+    }
+
+    private async Task CloseAllAsync(List<TConnection> connections)
+    {
+        foreach (TConnection connection in connections)
+        {
+            await CloseAsync(connection, rented: false).ConfigureAwait(false);
+        }
+    }
+
+    private void Expire(Waiter waiter, CancellationToken? cancellation)
+    {
+        DatabaseTimeoutException? failure = null;
+        lock (_gate)
+        {
+            if (waiter.Node?.List is null)
+            {
+                return;
+            }
+
+            if (cancellation is null)
+            {
+                failure = new DatabaseTimeoutException(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"The pool had no free connection within {_waitTimeout.TotalSeconds:0.###} s: {_name}, maximum size {_maximum}, {_inUse} in use, {_waiters.Count} waiting."
+                    ),
+                    isTransient: true,
+                    outcomeUnknown: false
+                );
+            }
+
+            _waiters.Remove(waiter.Node);
+        }
+
+        if (failure is null)
+        {
+            waiter.TrySetCanceled(cancellation!.Value);
+            return;
+        }
+
+        _metrics.TimedOut();
+        Log(LogLevel.Warning, failure.Message);
+        waiter.TrySetException(failure);
+    }
+
+    private (int Idle, int Used) Counts()
+    {
+        lock (_gate)
+        {
+            return (_idle.Count, _inUse);
+        }
+    }
+
+    private int Read(Func<int> value)
+    {
+        lock (_gate)
+        {
+            return value();
+        }
+    }
+
+    private void Log(LogLevel level, string message)
+    {
+        if (_logger is { } logger && logger.IsEnabled(level))
+        {
+            logger.Log(level, message);
+        }
+    }
+
+    private static TimeSpan Positive(TimeSpan value, string name)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(value, TimeSpan.Zero, name);
+        return value;
+    }
+
+    private sealed class Waiter(ConnectionPool<TConnection> pool)
+        : TaskCompletionSource<TConnection?>(TaskCreationOptions.RunContinuationsAsynchronously)
+    {
+        public LinkedListNode<Waiter>? Node;
+
+        public void Expire(CancellationToken? cancellation) => pool.Expire(this, cancellation);
+    }
+}
