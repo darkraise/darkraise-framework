@@ -1,7 +1,6 @@
 using System.Buffers.Binary;
 using Darkraise.IO;
 using Darkraise.IO.Containers;
-using Xunit;
 
 namespace Darkraise.Tests.IO.Containers;
 

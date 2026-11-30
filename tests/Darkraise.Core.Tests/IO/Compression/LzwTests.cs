@@ -2,7 +2,6 @@ using System.Buffers;
 using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.IO.Bits;
 using Darkraise.IO.Compression;
-using Xunit;
 
 namespace Darkraise.Tests.IO.Compression;
 

@@ -2,7 +2,6 @@ using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
 using Darkraise.IO;
 using Darkraise.IO.Containers;
-using Xunit;
 
 namespace Darkraise.Tests.IO.Containers;
 

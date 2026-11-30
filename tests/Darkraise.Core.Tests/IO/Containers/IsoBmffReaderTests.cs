@@ -3,7 +3,6 @@ using System.Text;
 using Darkraise.Imaging;
 using Darkraise.IO;
 using Darkraise.IO.Containers;
-using Xunit;
 
 namespace Darkraise.Tests.IO.Containers;
 

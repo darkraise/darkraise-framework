@@ -1,5 +1,4 @@
 using Darkraise.IO.Compression;
-using Xunit;
 
 namespace Darkraise.Tests.IO.Compression;
 
