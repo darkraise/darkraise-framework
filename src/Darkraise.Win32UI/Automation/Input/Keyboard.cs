@@ -103,6 +103,8 @@ public static class Keyboard
 
         var opts = AutomationSettings.Keyboard;
 
+        // Before the switch, so a refused Paste never writes the clipboard.
+        InputSink.ThrowIfRefused();
         switch (opts.TextSendMethod)
         {
             case TextSendMethod.Paste:
@@ -210,6 +212,7 @@ public static class Keyboard
             if (!sink.IsKeyDown((int)key))
                 continue;
             var (_, up, data) = Mouse.GetButtonFlags(button);
+            InputSink.ThrowIfRefused();
             sink.SendInput([
                 new INPUT
                 {
@@ -258,6 +261,7 @@ public static class Keyboard
 
     static void SendKey(KeyCode key, bool keyUp)
     {
+        InputSink.ThrowIfRefused();
         uint flags = keyUp ? NativeConstants.KEYEVENTF_KEYUP : 0;
 
         // Extended keys need the extended flag
