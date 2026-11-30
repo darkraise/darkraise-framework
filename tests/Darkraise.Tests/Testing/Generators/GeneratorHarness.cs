@@ -101,7 +101,8 @@ internal static class GeneratorHarness
         ImmutableArray<Diagnostic> compilationDiagnostics = output.GetDiagnostics();
         List<(string, string)> generated = [.. result.GeneratedSources.Select(s => (s.HintName, s.SourceText.ToString()))];
 
-        if (result.Diagnostics.Concat(compilationDiagnostics).Any(d => d.Severity == DiagnosticSeverity.Error))
+        // The generator's own errors do not stop the compilation, so its registry is still loaded and checked.
+        if (compilationDiagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
             return new GeneratorRun(result.Diagnostics, compilationDiagnostics, generated, output, null, null);
 
         using MemoryStream image = new();
@@ -115,7 +116,91 @@ internal static class GeneratorHarness
         List<TestCase>? cases = assembly.GetType("DarkraiseTestRegistry") is { } registry
             ? (List<TestCase>)registry.GetMethod("Build")!.Invoke(null, null)!
             : null;
+        IReadOnlyList<string> dropped = Dropped(output, cases ?? [], result.Diagnostics);
+        if (dropped.Count > 0)
+            throw new InvalidOperationException(
+                "The generator built no case and reported no diagnostic for " + string.Join(", ", dropped)
+            );
         return new GeneratorRun(result.Diagnostics, compilationDiagnostics, generated, output, assembly, cases);
+    }
+
+    // Every test method of a concrete class (inherited ones per class) with no case and no DRTEST diagnostic located
+    // inside the method's declaration, its declaring class's or the concrete class's.
+    public static IReadOnlyList<string> Dropped(
+        Compilation compilation,
+        IReadOnlyList<TestCase> cases,
+        IReadOnlyList<Diagnostic> diagnostics
+    )
+    {
+        if (compilation.GetTypeByMetadataName("Darkraise.Testing.FactAttribute") is not { } fact)
+            return [];
+        Diagnostic[] reported = [.. diagnostics.Where(d => d.Id.StartsWith("DRTEST", StringComparison.Ordinal))];
+        List<string> dropped = [];
+        foreach (INamedTypeSymbol type in Classes(compilation.Assembly.GlobalNamespace))
+        {
+            if (type.IsAbstract)
+                continue;
+            string className = FullName(type);
+            for (INamedTypeSymbol? declaring = type; declaring is not null; declaring = declaring.BaseType)
+            {
+                foreach (IMethodSymbol method in declaring.GetMembers().OfType<IMethodSymbol>())
+                {
+                    if (!method.GetAttributes().Any(attribute => DerivesFrom(attribute.AttributeClass, fact)))
+                        continue;
+                    string id = className + "." + method.Name;
+                    if (cases.Any(c => c.Id == id || c.Id.StartsWith(id + "[", StringComparison.Ordinal)))
+                        continue;
+                    if (reported.Any(d => Inside(d, method) || Inside(d, declaring) || Inside(d, type)))
+                        continue;
+                    dropped.Add(id);
+                }
+            }
+        }
+        return dropped;
+    }
+
+    private static IEnumerable<INamedTypeSymbol> Classes(INamespaceOrTypeSymbol container)
+    {
+        foreach (ISymbol member in container.GetMembers())
+        {
+            if (member is INamespaceSymbol ns)
+            {
+                foreach (INamedTypeSymbol type in Classes(ns))
+                    yield return type;
+            }
+            else if (member is INamedTypeSymbol { TypeKind: TypeKind.Class } type)
+            {
+                yield return type;
+                foreach (INamedTypeSymbol nested in Classes(type))
+                    yield return nested;
+            }
+        }
+    }
+
+    private static bool Inside(Diagnostic diagnostic, ISymbol symbol)
+    {
+        string path = diagnostic.Location.GetLineSpan().Path;
+        return symbol.DeclaringSyntaxReferences.Any(reference =>
+            reference.SyntaxTree.FilePath == path && reference.Span.Contains(diagnostic.Location.SourceSpan)
+        );
+    }
+
+    private static bool DerivesFrom(INamedTypeSymbol? type, INamedTypeSymbol baseType)
+    {
+        for (INamedTypeSymbol? current = type; current is not null; current = current.BaseType)
+        {
+            if (SymbolEqualityComparer.Default.Equals(current, baseType))
+                return true;
+        }
+        return false;
+    }
+
+    private static string FullName(INamedTypeSymbol type)
+    {
+        string name = type.Name;
+        for (INamedTypeSymbol? outer = type.ContainingType; outer is not null; outer = outer.ContainingType)
+            name = outer.Name + "." + name;
+        return type.ContainingNamespace.IsGlobalNamespace ? name : type.ContainingNamespace.ToDisplayString() + "." + name;
     }
 
     public static Task<TestRunSummary> Execute(IReadOnlyList<TestCase> cases) =>
