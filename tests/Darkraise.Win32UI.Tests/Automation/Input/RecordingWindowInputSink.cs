@@ -5,9 +5,9 @@ using Darkraise.Win32UI.Automation.Types;
 namespace Darkraise.Win32UI.Tests.Automation.Input;
 
 /// <summary>
-/// Replaces <see cref="WindowInputSink.Current"/> with a scripted window tree and records every post and wait in one
-/// ordered list. <see cref="Dispose"/> restores the previous sink and mouse and keyboard options. Use only from tests
-/// in the <c>"InputSink"</c> collection.
+/// Replaces <see cref="WindowInputSink.Current"/> with a scripted window tree and records every post, wait, attach,
+/// key-state read and write and round trip in one ordered list. <see cref="Dispose"/> restores the previous sink and
+/// mouse and keyboard options. Use only from tests in the <c>"InputSink"</c> collection.
 /// </summary>
 internal sealed class RecordingWindowInputSink : WindowInputSink, IDisposable
 {
@@ -43,6 +43,26 @@ internal sealed class RecordingWindowInputSink : WindowInputSink, IDisposable
     public Dictionary<int, int> PostResults { get; } = [];
 
     public nint Focus { get; set; }
+
+    /// <summary>The thread <see cref="ThreadOf"/> answers for every window.</summary>
+    public uint TargetThread { get; set; } = 7;
+
+    public uint ForegroundThreadId { get; set; } = 99;
+
+    public bool AttachResult { get; set; } = true;
+
+    /// <summary>The state <see cref="GetKeyState"/> answers a copy of; null makes the read fail.</summary>
+    public byte[]? KeyState { get; set; } = new byte[256];
+
+    public bool SetKeyStateResult { get; set; } = true;
+
+    /// <summary>A copy of every state passed to <see cref="SetKeyState"/>, in order.</summary>
+    public List<byte[]> WrittenStates { get; } = [];
+
+    /// <summary>What <see cref="RoundTrip"/> answers, by the index of the round trip among all round trips.</summary>
+    public Dictionary<int, bool> RoundTripResults { get; } = [];
+
+    int _roundTrips;
 
     (int CallIndex, CancellationTokenSource Source)? _cancel;
 
@@ -95,6 +115,35 @@ internal sealed class RecordingWindowInputSink : WindowInputSink, IDisposable
     public override nint FocusWindow(nint top) => Focus;
 
     public override nint Parent(nint hwnd) => _nodes.FirstOrDefault(n => n.Handle == hwnd)?.Parent ?? 0;
+
+    public override bool Attach(nint top, bool attach)
+    {
+        Record(nameof(Attach), top, 0, attach ? 1 : 0, 0, 0);
+        return AttachResult;
+    }
+
+    public override byte[]? GetKeyState()
+    {
+        Record(nameof(GetKeyState), 0, 0, 0, 0, 0);
+        return KeyState is null ? null : (byte[])KeyState.Clone();
+    }
+
+    public override bool SetKeyState(byte[] state)
+    {
+        Record(nameof(SetKeyState), 0, 0, 0, 0, 0);
+        WrittenStates.Add((byte[])state.Clone());
+        return SetKeyStateResult;
+    }
+
+    public override uint ForegroundThread() => ForegroundThreadId;
+
+    public override uint ThreadOf(nint hwnd) => TargetThread;
+
+    public override bool RoundTrip(nint hwnd, int timeoutMs)
+    {
+        Record(nameof(RoundTrip), hwnd, 0, 0, 0, timeoutMs);
+        return RoundTripResults.GetValueOrDefault(_roundTrips++, true);
+    }
 
     public override void Wait(int ms, CancellationToken cancellationToken)
     {

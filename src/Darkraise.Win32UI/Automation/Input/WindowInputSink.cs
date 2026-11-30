@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Darkraise.Win32UI.Automation.Capture;
 using Darkraise.Win32UI.Automation.Types;
 using Darkraise.Win32UI.Automation.Windows;
 using Darkraise.Win32UI.Core;
@@ -53,6 +54,51 @@ internal class WindowInputSink
 
     /// <summary>The parent of a child window, or the desktop or 0 for a top-level one (never its owner).</summary>
     public virtual nint Parent(nint hwnd) => NativeMethods.GetAncestor(hwnd, NativeMethods.GA_PARENT);
+
+    /// <summary>Attaches the calling thread's input to <paramref name="top"/>'s thread, or detaches it.</summary>
+    public virtual bool Attach(nint top, bool attach)
+    {
+        // A thread has no message queue until it calls a USER function, and AttachThreadInput fails without one.
+        NativeMethods.PeekMessageW(out _, 0, 0, 0, NativeConstants.PM_NOREMOVE);
+        return CaptureNative.AttachThreadInput(NativeMethods.GetCurrentThreadId(), ThreadOf(top), attach);
+    }
+
+    /// <summary>
+    /// The calling thread's 256-byte key state, shared with an attached thread, or null when it cannot be read.
+    /// </summary>
+    public virtual unsafe byte[]? GetKeyState()
+    {
+        var state = new byte[256];
+        fixed (byte* pointer = state)
+            return NativeMethods.GetKeyboardState(pointer) ? state : null;
+    }
+
+    public virtual unsafe bool SetKeyState(byte[] state)
+    {
+        fixed (byte* pointer = state)
+            return NativeMethods.SetKeyboardState(pointer);
+    }
+
+    /// <summary>The thread of the foreground window, or 0 when there is none.</summary>
+    public virtual uint ForegroundThread()
+    {
+        var foreground = NativeMethods.GetForegroundWindow();
+        return foreground == 0 ? 0 : NativeMethods.GetWindowThreadProcessId(foreground, out _);
+    }
+
+    public virtual uint ThreadOf(nint hwnd) => NativeMethods.GetWindowThreadProcessId(hwnd, out _);
+
+    /// <summary>Sends <c>WM_NULL</c> and waits for the window's thread to answer; false on a timeout or a hung window.</summary>
+    public virtual bool RoundTrip(nint hwnd, int timeoutMs) =>
+        NativeMethods.SendMessageTimeoutW(
+            hwnd,
+            NativeConstants.WM_NULL,
+            0,
+            0,
+            NativeConstants.SMTO_ABORTIFHUNG,
+            (uint)timeoutMs,
+            out _
+        ) != 0;
 
     public virtual void Wait(int ms, CancellationToken cancellationToken) => AutomationWait.Ms(ms, cancellationToken);
 }
