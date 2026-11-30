@@ -17,7 +17,8 @@
 #   tools/test.sh --raw                            also print the untouched test output
 #
 # core and win32ui run whole, in Debug, so Debug-only facts keep running; editor runs in Release, one process per
-# namespace. The imaging corpus tests (Category=Corpus) read Git LFS fixtures and fail on a checkout without them:
+# namespace. core then runs tests/Darkraise.Core.Tests, the framework's own host (darkraise-core-tests.exe), with
+# the same filter text and excluded traits; its reports are core-native.trx and core-native.xml. The imaging corpus tests (Category=Corpus) read Git LFS fixtures and fail on a checkout without them:
 # --exclude-trait Category=Corpus leaves them out. win32ui and editor share the desktop, so a run waits for any other
 # worktree's run of them to finish (a machine-wide lock, held until this run exits).
 # A suite in which the filter matched nothing prints "<suite>: no match", never "passed".
@@ -41,7 +42,7 @@ while [ $# -gt 0 ]; do
     --junit) needs_value "$@"; JUNIT_DIR="$2"; shift 2 ;;
     --no-build) NOBUILD=1; shift ;;
     --raw) RAW=1; shift ;;
-    -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,26p' "$0"; exit 0 ;;
     -*) bad_arguments "unknown option '$1'" ;;
     *) [ -z "$TEXT" ] || bad_arguments "one filter text at most: '$TEXT' and '$1'"; TEXT="$1"; shift ;;
   esac
@@ -70,6 +71,9 @@ done
 # expression. Its syntax needs a backslash before each of \ ( ) & | = ! ~
 escape_filter() { printf '%s' "$1" | sed -E 's/[\\()&|=!~]/\\&/g'; }
 SIMPLE=(); EXPRESSION=""
+# The framework host matches each --filter as an id substring and takes --not-trait next to it.
+NATIVE_ARGS=()
+for trait in ${EXCLUDES[@]+"${EXCLUDES[@]}"}; do NATIVE_ARGS+=(--not-trait "$trait"); done
 if [ -n "$TEXT" ]; then
   # Not read -a: it drops a trailing empty field, and "A|" must be refused.
   rest=$TEXT; ALTS=()
@@ -77,6 +81,7 @@ if [ -n "$TEXT" ]; then
     alt=${rest%%|*}; alt=${alt#FullyQualifiedName~}
     [ -n "$alt" ] || bad_arguments "an empty alternative in the filter text '$TEXT'"
     ALTS+=("FullyQualifiedName~$(escape_filter "$alt")")
+    NATIVE_ARGS+=(--filter "$alt")
     case "$rest" in *"|"*) rest=${rest#*|} ;; *) break ;; esac
   done
   EXPRESSION=$(IFS='|'; printf '%s' "${ALTS[*]}")
@@ -154,6 +159,53 @@ no_tests() {
   echo "$1: no tests ran"; return 1
 }
 
+# Runs the framework host and prints its totals as run_process does, from its "result:" line. $1: the
+# executable. Sets RAN and returns 0 passed, 1 failed, 3 no test matched (the host's code for an empty selection).
+run_native() {
+  local exe=$1 out rc result passed failed skipped notrun
+  local args=(${NATIVE_ARGS[@]+"${NATIVE_ARGS[@]}"})
+  [ -n "$TRX_DIR" ] && args+=(--results "$TRX_DIR/core-native.trx")
+  [ -n "$JUNIT_DIR" ] && args+=(--junit "$JUNIT_DIR/core-native.xml")
+  out=$(timeout "$TIMEOUT" "$exe" ${args[@]+"${args[@]}"} 2>&1); rc=$?
+  out=$(printf '%s\n' "$out" | tr -d '\r')
+  printf '%s\n' "$out" >>"$LOG"
+  [ -n "$RAW" ] && printf '%s\n' "$out"
+  result=$(printf '%s\n' "$out" | grep -E '^result: ' | tail -1)
+  passed=$(printf '%s' "$result" | sed -nE 's/^result: ([0-9]+) passed.*/\1/p')
+  failed=$(printf '%s' "$result" | sed -nE 's/.* ([0-9]+) failed.*/\1/p')
+  skipped=$(printf '%s' "$result" | sed -nE 's/.* ([0-9]+) skipped.*/\1/p')
+  notrun=$(printf '%s' "$result" | sed -nE 's/.* ([0-9]+) not run.*/\1/p')
+  if [ -n "$passed" ]; then
+    RAN=$((passed + ${failed:-0} + ${skipped:-0} + ${notrun:-0}))
+    printf '%-60s total %5s  failed %s  succeeded %s  skipped %s\n' "core (framework host)" "$RAN" "${failed:-0}" \
+      "$passed" "${skipped:-0}"
+  else
+    RAN=0
+    printf '%-60s total %5s  failed %s  succeeded %s  skipped %s\n' "core (framework host)" "?" "?" "?" "?"
+  fi
+  [ "${notrun:-0}" != 0 ] && echo "  $notrun not run"
+  printf '%s\n' "$out" | grep -E '^skip ' | sed 's/^/  /' | head -60
+  [ $rc -eq 3 ] && return 3
+  [ $rc -eq 0 ] && return 0
+  [ $rc -eq 124 ] && echo "  TIMED OUT after ${TIMEOUT}s"
+  printf '%s\n' "$out" | awk '/^FAIL / { print; message = 1; next } message && /^  / { print; next } { message = 0 }' | head -100
+  echo "  exit $rc"
+  return 1
+}
+
+# core is two processes: the xUnit suite, then the framework host. The suite ran a test when either did, and it
+# fails when either failed.
+run_core() {
+  local exe=$1 native=$2 xunit native_rc
+  build_filter "" "" || return 1
+  run_process core core.trx "$exe" ${FILTER_ARGS[@]+"${FILTER_ARGS[@]}"}; xunit=$?
+  if [ ! -x "$native" ]; then echo "core: framework host not found: $(winpath "$native")"; return 1; fi
+  run_native "$native"; native_rc=$?
+  if [ $xunit -eq 1 ] || [ $native_rc -eq 1 ]; then return 1; fi
+  if [ $xunit -eq 8 ] && [ $native_rc -eq 3 ]; then NO_MATCH=1; no_tests core; return; fi
+  return 0
+}
+
 run_whole() {
   local suite=$1 exe=$2
   build_filter "" "" || return 1
@@ -213,6 +265,7 @@ IMAGES=""
 for suite in "${SUITES[@]}"; do
   suite_info "$suite"
   IMAGES+="${IMAGES:+|}${SUITE_ASM//./\\.}"
+  [ "$suite" = core ] && IMAGES+="|darkraise-core-tests"
 done
 
 # Runs on every exit, an interrupt included: bash runs it once the command in flight returns.
@@ -245,11 +298,18 @@ for suite in "${SUITES[@]}"; do
       grep -E ": error " "$LOG" | sed -E 's/ \[[^]]*\]$//' | awk '!seen[$0]++' | head -50
       echo "$suite: build failed"; OVERALL=1; continue
     fi
+    if [ "$suite" = core ] && ! timeout 900 dotnet build "$ROOT/tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj" "${BUILD_FLAGS[@]}" -c "$config" -v q -nologo >>"$LOG" 2>&1; then
+      echo "--- $suite: build errors"
+      grep -E ": error " "$LOG" | sed -E 's/ \[[^]]*\]$//' | awk '!seen[$0]++' | head -50
+      echo "$suite: build failed"; OVERALL=1; continue
+    fi
   fi
   if [ ! -x "$exe" ]; then echo "$suite: test executable not found: $(winpath "$exe")"; OVERALL=1; continue; fi
   if [ "$suite" != core ] && ! acquire_desktop_lock; then echo "$suite: FAILED"; OVERALL=1; continue; fi
 
-  if [ "$SUITE_MODE" = sharded ]; then run_sharded "$suite" "$exe"; else run_whole "$suite" "$exe"; fi
+  if [ "$SUITE_MODE" = sharded ]; then run_sharded "$suite" "$exe"
+  elif [ "$suite" = core ]; then run_core "$exe" "$ROOT/tests/Darkraise.Core.Tests/bin/$config/net10.0/darkraise-core-tests.exe"
+  else run_whole "$suite" "$exe"; fi
   if [ $? -ne 0 ]; then echo "$suite: FAILED"; OVERALL=1
   elif [ "$NO_MATCH" -eq 0 ]; then echo "$suite: passed"; ANY_RAN=1; fi
 done

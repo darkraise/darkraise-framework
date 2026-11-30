@@ -469,8 +469,14 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn(
             'if [ "${{ steps.aot-v3.outcome }}" = success ]; then suites+=(--suite aot-v3=test-results/aot-v3); fi', summary
         )
+        # The rebuild step names the default run's own report, which it writes only when that run left a journal alone.
         writers = [name for name, (_, step) in linux.items() if any("test-results/aot/" in line for line in step)]
-        self.assertEqual(["AOT tests (linux-x64)"], writers)
+        self.assertEqual(["AOT tests (linux-x64)", "Rebuild reports from journals"], writers)
+        rebuild = "\n".join(linux["Rebuild reports from journals"][1])
+        self.assertEqual(
+            ["test-results/aot/aot.trx.journal", "test-results/aot/aot.trx"],
+            re.findall(r'test-results/aot/[^"\s]*', rebuild),
+        )
 
     def test_aot_dispatch_runs_three_hosted_legs(self):
         ci = read("ci.yml")
@@ -952,6 +958,200 @@ class DataAotStepsTests(unittest.TestCase):
         for step in steps(body):
             self.assertNotIn("DARKRAISE_DATA_", "\n".join(step))
         self.assertIn('--suite data-aot="$GITHUB_WORKSPACE/test-results/data-aot"', "\n".join(windows["Summary"][1]))
+
+
+class FrameworkTestsStepsTests(unittest.TestCase):
+    DLL = "tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll"
+    MINIMUM = re.compile(r"--minimum-expected-tests (\d+)")
+
+    @staticmethod
+    def named(job, name="portable-tests.yml"):
+        return DatabaseServersTests.named_steps(jobs(read(name))[job])
+
+    def text(self, steps_by_name, name):
+        self.assertIn(name, steps_by_name)
+        return "\n".join(steps_by_name[name][1])
+
+    def minimum(self, text):
+        found = self.MINIMUM.findall(text)
+        self.assertEqual(len(found), 1, text)
+        return found[0]
+
+    def test_pool_builds_runs_publishes_and_compares_the_framework_tests(self):
+        linux = self.named("linux")
+        order = [
+            "Build the framework tests",
+            "Framework tests (JIT)",
+            "Publish the framework tests",
+            "Framework tests (linux-x64)",
+            "Framework runs agree",
+        ]
+        positions = [linux[name][0] for name in order if name in linux]
+        self.assertEqual(len(positions), len(order), sorted(linux))
+        self.assertEqual(positions, sorted(positions))
+        self.assertGreater(positions[0], linux["AOT tests (linux-x64)"][0])
+        self.assertLess(positions[-1], linux["Publish the data test app"][0])
+
+        build = self.text(linux, "Build the framework tests")
+        self.assertIn("        id: core-tests", build)
+        self.assertIn("if: ${{ !cancelled() && steps.build.outcome == 'success' }}", build)
+        self.assertIn("dotnet build tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -m:2", build)
+
+        jit = self.text(linux, "Framework tests (JIT)")
+        self.assertIn("if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}", jit)
+        self.assertIn(self.DLL, jit)
+        self.assertIn('--results "$GITHUB_WORKSPACE/test-results/core-tests/core-tests.trx"', jit)
+        self.assertIn('--journal "$RUNNER_TEMP/core-tests.journal"', jit)
+        self.assertRegex(jit, r'--list > "\$RUNNER_TEMP/core-tests.list"')
+
+        publish = self.text(linux, "Publish the framework tests")
+        self.assertIn("        id: core-tests-aot", publish)
+        self.assertIn("        timeout-minutes: 15", publish)
+        self.assertIn("if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}", publish)
+        self.assertIn(
+            'dotnet publish tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -r linux-x64'
+            ' -o "$RUNNER_TEMP/core-tests-aot" -m:2',
+            publish,
+        )
+
+        native = self.text(linux, "Framework tests (linux-x64)")
+        self.assertIn("if: ${{ !cancelled() && steps.core-tests-aot.outcome == 'success' }}", native)
+        self.assertIn("        timeout-minutes: 10", native)
+        self.assertIn('"$RUNNER_TEMP/core-tests-aot/darkraise-core-tests"', native)
+        self.assertIn('--results "$GITHUB_WORKSPACE/test-results/core-tests-aot/core-tests-aot.trx"', native)
+        self.assertIn('--journal "$RUNNER_TEMP/core-tests-aot.journal"', native)
+        self.assertRegex(native, r'--list > "\$RUNNER_TEMP/core-tests-aot.list"')
+        self.assertEqual(self.minimum(jit), self.minimum(native))
+
+        agree = self.text(linux, "Framework runs agree")
+        self.assertIn("!cancelled()", agree)
+        self.assertIn("steps.core-tests.outcome == 'success'", agree)
+        self.assertIn("steps.core-tests-aot.outcome == 'success'", agree)
+        self.assertIn(
+            "python3 tools/ci-summary.py --same-counts core-tests=test-results/core-tests"
+            " core-tests-aot=test-results/core-tests-aot",
+            agree,
+        )
+        self.assertIn('cmp "$RUNNER_TEMP/core-tests.list" "$RUNNER_TEMP/core-tests-aot.list"', agree)
+
+    def test_a_crashed_run_gets_its_report_from_the_journal(self):
+        linux = self.named("linux")
+        self.assertIn("Rebuild reports from journals", linux)
+        at, step = linux["Rebuild reports from journals"]
+        self.assertGreater(at, linux["Framework runs agree"][0])
+        self.assertIn("        if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}", step)
+        self.assertNotIn("continue-on-error", "\n".join(step))
+        script = step_script(step)
+        for journal, report in (
+            ("test-results/aot/aot.trx.journal", "test-results/aot/aot.trx"),
+            ("test-results/aot-v3/aot.trx.journal", "test-results/aot-v3/aot.trx"),
+            ("$RUNNER_TEMP/core-tests.journal", "test-results/core-tests/core-tests.trx"),
+            ("$RUNNER_TEMP/core-tests-aot.journal", "test-results/core-tests-aot/core-tests-aot.trx"),
+        ):
+            self.assertIn(f'"{journal}"', script)
+            self.assertIn(f'"{report}"', script)
+        self.assertIn(self.DLL, script)
+        self.assertIn('--report-from "$journal" --results "$report" || true', script)
+        self.assertIn('[ -f "$journal" ] && [ ! -f "$report" ]', script)
+        for line in script.splitlines():
+            if "--report-from" in line:
+                self.assertTrue(line.rstrip().endswith("|| true"), line)
+
+        self.assertGreater(linux["Summary"][0], at)
+        summary = step_script(linux["Summary"][1])
+        # A suite whose host was built is listed even with no report, so the table shows it as `no results`.
+        for suite in ("core-tests", "core-tests-aot"):
+            self.assertIn(
+                f'if [ "${{{{ steps.{suite}.outcome }}}}" = success ]; then'
+                f" suites+=(--suite {suite}=test-results/{suite}); fi",
+                summary,
+            )
+
+    def test_macos_runs_the_framework_tests_under_the_jit(self):
+        macos = self.named("macos")
+        build = self.text(macos, "Build the framework tests")
+        self.assertIn("dotnet build tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -m:2", build)
+        self.assertIn("!cancelled()", build)
+        jit = self.text(macos, "Framework tests (JIT)")
+        self.assertIn("steps.core-tests.outcome == 'success'", jit)
+        self.assertIn(self.DLL, jit)
+        self.assertIn('--results "$GITHUB_WORKSPACE/test-results/core-tests/core-tests.trx"', jit)
+        self.assertIn("--journal ", jit)
+        self.assertEqual(self.minimum(jit), self.minimum(self.text(self.named("linux"), "Framework tests (JIT)")))
+        rebuild = self.text(macos, "Rebuild reports from journals")
+        self.assertIn("steps.core-tests.outcome == 'success'", rebuild)
+        self.assertIn('journal="$RUNNER_TEMP/core-tests.journal" report="test-results/core-tests/core-tests.trx"', rebuild)
+        self.assertIn(f'{self.DLL} --report-from "$journal" --results "$report" || true', rebuild)
+        self.assertLess(macos["Framework tests (JIT)"][0], macos["Rebuild reports from journals"][0])
+        self.assertLess(macos["Rebuild reports from journals"][0], macos["Summary"][0])
+        self.assertIn(
+            'if [ "${{ steps.core-tests.outcome }}" = success ]; then suites+=(--suite core-tests=test-results/core-tests); fi',
+            self.text(macos, "Summary"),
+        )
+
+    def test_aot_dispatch_legs_publish_and_run_the_framework_tests(self):
+        body = jobs(read("ci.yml"))["aot"]
+        legs = re.findall(r"- rid: (\S+)\n(?:\s+\w+: \S+\n)*?\s+tests_exe: (\S+)", "\n".join(body) + "\n")
+        self.assertEqual(
+            legs,
+            [
+                ("win-x64", "darkraise-core-tests.exe"),
+                ("linux-arm64", "darkraise-core-tests"),
+                ("osx-arm64", "darkraise-core-tests"),
+            ],
+        )
+        named = DatabaseServersTests.named_steps(body)
+        upload = next(i for i, step in enumerate(steps(body)) if "uses: actions/upload-artifact@v4" in "\n".join(step))
+        order = ["Publish the framework tests", "Framework tests (${{ matrix.rid }})", "Rebuild reports from journals"]
+        positions = [named[name][0] for name in order if name in named]
+        self.assertEqual(len(positions), len(order), sorted(named))
+        self.assertEqual(positions, sorted(positions))
+        self.assertGreater(positions[0], named["AOT tests (win-x64, x86-64-v3)"][0])
+        self.assertLess(positions[-1], upload)
+        for name in order:
+            self.assertIn("        shell: bash", named[name][1], name)
+
+        publish = self.text(named, "Publish the framework tests")
+        self.assertIn("        id: core-tests-publish", publish)
+        self.assertIn("        timeout-minutes: 15", publish)
+        self.assertIn("!cancelled()", publish)
+        self.assertIn(
+            "dotnet publish tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -r ${{ matrix.rid }}"
+            ' -o "$RUNNER_TEMP/core-tests-${{ matrix.rid }}" -m:2',
+            publish,
+        )
+
+        run = self.text(named, "Framework tests (${{ matrix.rid }})")
+        self.assertIn("if: ${{ !cancelled() && steps.core-tests-publish.outcome == 'success' }}", run)
+        self.assertIn("        timeout-minutes: 10", run)
+        self.assertIn('"$RUNNER_TEMP/core-tests-${{ matrix.rid }}/${{ matrix.tests_exe }}"', run)
+        self.assertIn('--results "$GITHUB_WORKSPACE/test-results/core-tests-aot/${{ matrix.rid }}/core-tests-aot.trx"', run)
+        self.assertIn("--journal ", run)
+        self.assertEqual(self.minimum(run), self.minimum(self.text(self.named("linux"), "Framework tests (JIT)")))
+
+        # The check app's journals are rebuilt even when the framework publish failed, by the JIT host.
+        rebuild = self.text(named, "Rebuild reports from journals")
+        self.assertIn("        if: ${{ !cancelled() }}\n", rebuild)
+        self.assertIn('if [ "${{ steps.core-tests-publish.outcome }}" = success ]; then', rebuild)
+        self.assertIn('"$RUNNER_TEMP/core-tests-${{ matrix.rid }}/${{ matrix.tests_exe }}" "$@"', rebuild)
+        self.assertIn('dotnet run --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -- "$@"', rebuild)
+        self.assertIn('rebuild --report-from "$journal" --results "$report" || true', rebuild)
+
+        framework_upload = self.text(named, "Upload framework test results")
+        self.assertIn("        if: always()", framework_upload)
+        self.assertIn("name: core-tests-aot-${{ matrix.rid }}", framework_upload)
+        self.assertIn("path: test-results/core-tests-aot", framework_upload)
+        self.assertIn(
+            'if [ "${{ steps.core-tests-publish.outcome }}" = success ]; then suites+=(--suite core-tests-aot-',
+            self.text(named, "Summary"),
+        )
+
+    def test_the_windows_job_runs_both_core_hosts(self):
+        windows = self.named("windows", "ci.yml")
+        core = self.text(windows, "Core tests")
+        self.assertIn("tools/test.sh --project core", core)
+        self.assertIn('--trx "$GITHUB_WORKSPACE/test-results/core"', core)
+        self.assertIn('--suite core="$GITHUB_WORKSPACE/test-results/core"', self.text(windows, "Summary"))
 
 
 if __name__ == "__main__":
