@@ -4,7 +4,6 @@ using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using System.Text;
 using System.Text.Json;
-using Darkraise.Benchmarks.Data;
 using Darkraise.Imaging.Codecs;
 
 namespace Darkraise.Benchmarks;

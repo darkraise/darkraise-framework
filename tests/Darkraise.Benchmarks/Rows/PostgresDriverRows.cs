@@ -1,8 +1,9 @@
 using System.Text.Json;
+using Darkraise.Benchmarks.Data;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Drivers.Postgres;
 
-namespace Darkraise.Benchmarks.Data;
+namespace Darkraise.Benchmarks;
 
 // The Darkraise side of the PostgreSQL driver rows: the reference's units of work and SQL
 // (tools/benchmarks/efcore/DriverRows.cs), each unit on a newly opened connection, every column read with its getter.
