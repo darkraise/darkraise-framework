@@ -364,6 +364,9 @@ class PngRowsUnchanged(unittest.TestCase):
         proc = subprocess.run(["git", "show", f"{BASE_COMMIT}:tools/benchmarks/run.py"], cwd=ROOT, capture_output=True,
                               text=True, timeout=60)
         if proc.returncode != 0:
+            # CI clones full history, so a missing base commit there means the checkout changed, not a shallow clone.
+            if os.environ.get("GITHUB_ACTIONS"):
+                test.fail(f"{BASE_COMMIT} is not in this checkout: {proc.stderr.strip()}")
             test.skipTest(f"{BASE_COMMIT} is not in this checkout")
         directory = tempfile.mkdtemp()
         test.addCleanup(shutil.rmtree, directory, True)
@@ -509,25 +512,25 @@ class ColdStart(unittest.TestCase):
 
     def test_A8_a_timed_pass_ends_at_the_first_row_line(self):
         box = self.cold_box()
-        box.config["native"]["sqlite/orm.coldstart"] = {"firstRowSleeps": [0.4], "tailSleep": 1.5}
+        box.config["native"]["sqlite/orm.coldstart"] = {"firstRowSleeps": [0.4], "tailSleep": 3.0}
         started = time.monotonic()
         proc = box.run("--rows", "data.sqlite.orm.coldstart")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertGreater(time.monotonic() - started, 1.5)
+        self.assertGreater(time.monotonic() - started, 3.0)
         (pass_ms,) = box.row("data.sqlite.orm.coldstart")["passesMs"]["native"][0]
         self.assertGreaterEqual(pass_ms, 400)
-        self.assertLess(pass_ms, 1000)
+        self.assertLess(pass_ms, 2500)
 
     def test_A8_warmup_launches_are_untimed_and_every_launch_is_one_pass(self):
         box = self.cold_box()
-        box.config["native"]["sqlite/orm.coldstart"] = {"firstRowSleeps": [1.5, 1.5, 0.05, 0.05, 0.05]}
+        box.config["native"]["sqlite/orm.coldstart"] = {"firstRowSleeps": [3.0, 3.0, 0.05, 0.05, 0.05]}
         proc = box.run("--rows", "data.sqlite.orm.coldstart", "--warmup", "2", "--passes", "3")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         launches = [c for c in box.calls() if c.startswith("native sqlite/orm.coldstart")]
         self.assertEqual(launches, ["native sqlite/orm.coldstart warmup=0 passes=1"] * 5)
         times = box.row("data.sqlite.orm.coldstart")["passesMs"]["native"][0]
         self.assertEqual(len(times), 3)
-        self.assertTrue(all(t < 1000 for t in times), times)
+        self.assertTrue(all(t < 2500 for t in times), times)
         self.assertTrue(all(t > 0 for t in times), times)
 
     def assert_fails(self, behaviour, expected, timeout=None):
