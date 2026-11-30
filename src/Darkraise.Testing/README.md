@@ -28,25 +28,25 @@ The census was taken on 2026-11-30 at commit 34e361ce2: every `Xunit.Assert` and
 | `Assert.Empty(string)` | 5 | 0 | pending |
 | `Assert.EndsWith(string, string)` | 22 | 0 | pending |
 | `Assert.EndsWith(string, string, System.StringComparison)` | 10 | 0 | pending |
-| `Assert.Equal(System.DateTime, System.DateTime)` | 12 | 0 | pending |
-| `Assert.Equal(System.DateTimeOffset, System.DateTimeOffset)` | 7 | 0 | pending |
-| `Assert.Equal(double, double, double)` | 61 | 0 | pending |
-| `Assert.Equal(double, double, int)` | 71 | 0 | pending |
-| `Assert.Equal(float, float, float)` | 49 | 0 | pending |
-| `Assert.Equal(float, float, int)` | 137 | 0 | pending |
-| `Assert.Equal(string, string)` | 2509 | 252 | pending |
-| `Assert.Equal(string, string, bool, bool, bool, bool)` | 8 | 0 | pending |
+| `Assert.Equal(System.DateTime, System.DateTime)` | 12 | 0 | implemented |
+| `Assert.Equal(System.DateTimeOffset, System.DateTimeOffset)` | 7 | 0 | implemented |
+| `Assert.Equal(double, double, double)` | 61 | 0 | implemented |
+| `Assert.Equal(double, double, int)` | 71 | 0 | implemented |
+| `Assert.Equal(float, float, float)` | 49 | 0 | implemented |
+| `Assert.Equal(float, float, int)` | 137 | 0 | implemented |
+| `Assert.Equal(string, string)` | 2509 | 252 | implemented |
+| `Assert.Equal(string, string, bool, bool, bool, bool)` | 8 | 0 | implemented |
 | `Assert.Equal<T>(System.Collections.Generic.IEnumerable<T>, System.Collections.Generic.IEnumerable<T>)` | 383 | 19 | pending |
 | `Assert.Equal<T>(System.ReadOnlySpan<T>, System.ReadOnlySpan<T>)` | 1 | 0 | pending |
 | `Assert.Equal<T>(System.ReadOnlySpan<T>, T[])` | 61 | 3 | pending |
-| `Assert.Equal<T>(T, T)` | 6246 | 288 | pending |
-| `Assert.Equal<T>(T, T, System.Collections.Generic.IEqualityComparer<T>)` | 1 | 0 | pending |
+| `Assert.Equal<T>(T, T)` | 6246 | 288 | implemented |
+| `Assert.Equal<T>(T, T, System.Collections.Generic.IEqualityComparer<T>)` | 1 | 0 | implemented |
 | `Assert.Equal<T>(T[], T[])` | 789 | 49 | pending |
 | `Assert.Equivalent(object, object, bool)` | 1 | 0 | excluded: not in the surface of spec §3.3 |
-| `Assert.Fail(string)` | 32 | 0 | pending |
-| `Assert.False(bool)` | 831 | 40 | pending |
-| `Assert.False(bool, string)` | 67 | 0 | pending |
-| `Assert.False(bool?)` | 3 | 0 | pending |
+| `Assert.Fail(string)` | 32 | 0 | implemented |
+| `Assert.False(bool)` | 831 | 40 | implemented |
+| `Assert.False(bool, string)` | 67 | 0 | implemented |
+| `Assert.False(bool?)` | 3 | 0 | implemented |
 | `Assert.InRange<T>(T, T, T)` | 243 | 3 | pending |
 | `Assert.IsAssignableFrom<T>(object)` | 14 | 0 | pending |
 | `Assert.IsType<T>(object)` | 327 | 15 | pending |
@@ -54,19 +54,19 @@ The census was taken on 2026-11-30 at commit 34e361ce2: every `Xunit.Assert` and
 | `Assert.Matches(System.Text.RegularExpressions.Regex, string)` | 1 | 0 | pending |
 | `Assert.Matches(string, string)` | 34 | 0 | pending |
 | `Assert.NotEmpty(System.Collections.IEnumerable)` | 73 | 4 | pending |
-| `Assert.NotEqual<T>(T, T)` | 142 | 2 | pending |
+| `Assert.NotEqual<T>(T, T)` | 142 | 2 | implemented |
 | `Assert.NotEqual<T>(T[], T[])` | 24 | 0 | pending |
 | `Assert.NotInRange<T>(T, T, T)` | 1 | 0 | pending |
-| `Assert.NotNull(object)` | 440 | 106 | pending |
-| `Assert.NotNull<T>(T?)` | 45 | 0 | pending |
-| `Assert.NotSame(object, object)` | 41 | 4 | pending |
-| `Assert.Null(object)` | 625 | 56 | pending |
-| `Assert.Null<T>(T?)` | 76 | 1 | pending |
-| `Assert.Same(object, object)` | 387 | 111 | pending |
+| `Assert.NotNull(object)` | 440 | 106 | implemented |
+| `Assert.NotNull<T>(T?)` | 45 | 0 | implemented |
+| `Assert.NotSame(object, object)` | 41 | 4 | implemented |
+| `Assert.Null(object)` | 625 | 56 | implemented |
+| `Assert.Null<T>(T?)` | 76 | 1 | implemented |
+| `Assert.Same(object, object)` | 387 | 111 | implemented |
 | `Assert.Single<T>(System.Collections.Generic.IEnumerable<T>)` | 565 | 46 | pending |
 | `Assert.Single<T>(System.Collections.Generic.IEnumerable<T>, System.Predicate<T>)` | 50 | 0 | pending |
-| `Assert.Skip(string)` | 15 | 0 | pending |
-| `Assert.SkipUnless(bool, string)` | 36 | 0 | pending |
+| `Assert.Skip(string)` | 15 | 0 | implemented |
+| `Assert.SkipUnless(bool, string)` | 36 | 0 | implemented |
 | `Assert.StartsWith(string, string)` | 43 | 0 | pending |
 | `Assert.StartsWith(string, string, System.StringComparison)` | 31 | 0 | pending |
 | `Assert.Throws(System.Type, System.Func<object>)` | 1 | 0 | pending |
@@ -76,9 +76,9 @@ The census was taken on 2026-11-30 at commit 34e361ce2: every `Xunit.Assert` and
 | `Assert.ThrowsAny<T>(System.Func<object>)` | 50 | 12 | pending |
 | `Assert.ThrowsAnyAsync<T>(System.Func<System.Threading.Tasks.Task>)` | 64 | 0 | pending |
 | `Assert.ThrowsAsync<T>(System.Func<System.Threading.Tasks.Task>)` | 241 | 1 | pending |
-| `Assert.True(bool)` | 1744 | 73 | pending |
-| `Assert.True(bool, string)` | 1171 | 8 | pending |
-| `Assert.True(bool?)` | 7 | 0 | pending |
+| `Assert.True(bool)` | 1744 | 73 | implemented |
+| `Assert.True(bool, string)` | 1171 | 8 | implemented |
+| `Assert.True(bool?)` | 7 | 0 | implemented |
 | `Record.Exception(System.Action)` | 10 | 2 | pending |
 | `Record.Exception(System.Func<object>)` | 1 | 1 | pending |
 | `Record.ExceptionAsync(System.Func<System.Threading.Tasks.Task>)` | 10 | 0 | pending |
