@@ -121,7 +121,7 @@ jobs:
         if: ${{ !cancelled() && steps.data-servers.outcome == 'success' }}
         env:
           DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json
-          DARKRAISE_DATA_REQUIRE: postgres-18,mysql-8.4,sqlserver-2022
+          DARKRAISE_DATA_REQUIRE: postgres-14,postgres-18,mysql-8.4,sqlserver-2022
         run: >-
           dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll
           --no-ansi --filter-trait "Category=Database" --minimum-expected-tests 4
@@ -133,7 +133,7 @@ jobs:
         timeout-minutes: 10
         env:
           DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json
-          DARKRAISE_DATA_REQUIRE: postgres-18,mysql-8.4,sqlserver-2022
+          DARKRAISE_DATA_REQUIRE: postgres-14,postgres-18,mysql-8.4,sqlserver-2022
         run: >-
           "$RUNNER_TEMP/data-aot/darkraise-data-tests"
           --results "$GITHUB_WORKSPACE/test-results/data-aot/data-aot.trx" --minimum-expected-tests 4
