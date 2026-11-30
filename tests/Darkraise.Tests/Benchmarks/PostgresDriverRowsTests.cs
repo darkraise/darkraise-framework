@@ -1,7 +1,6 @@
 using System.Text;
 using System.Text.Json;
 using Darkraise.Benchmarks;
-using Darkraise.Benchmarks.Data;
 using Darkraise.Data.Drivers.Postgres;
 
 namespace Darkraise.Tests.Benchmarks;
