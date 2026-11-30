@@ -1,0 +1,320 @@
+using System.Globalization;
+using Darkraise.Testing.Running;
+
+namespace Darkraise.Tests.Testing.Running;
+
+public sealed class TimeoutTests
+{
+    [Fact]
+    public async Task A_cooperative_body_fails_at_its_limit_and_the_run_goes_on()
+    {
+        ManualTimeProvider clock = new();
+        TaskCompletionSource entered = NewSignal();
+        TestCase[] cases = [Cooperative("limited", entered, TimeSpan.FromSeconds(30)), Passing("after")];
+
+        Task<TestRunSummary> run = Start(cases, new TestRunOptions { Workers = 1 }, clock);
+        await entered.Task.WaitAsync(RunProbe.Limit);
+        clock.Advance(TimeSpan.FromSeconds(30));
+        TestRunSummary summary = await run.WaitAsync(RunProbe.Limit);
+
+        Assert.Equal((TestOutcome.Failed, "timed out after 30 s"), (summary.Results[0].Outcome, summary.Results[0].Message));
+        Assert.Equal(TestOutcome.Passed, summary.Results[1].Outcome);
+        Assert.False(summary.EndedEarly);
+    }
+
+    [Fact]
+    public async Task The_default_limit_is_600_seconds_and_zero_removes_it()
+    {
+        ManualTimeProvider clock = new();
+        TaskCompletionSource entered = NewSignal();
+        Task<TestRunSummary> run = Start([Cooperative("default", entered, null)], new TestRunOptions(), clock);
+        await entered.Task.WaitAsync(RunProbe.Limit);
+        clock.Advance(TimeSpan.FromSeconds(599));
+        await Task.Delay(100);
+        Assert.False(run.IsCompleted);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        TestRunSummary limited = await run.WaitAsync(RunProbe.Limit);
+
+        ManualTimeProvider unlimitedClock = new();
+        TaskCompletionSource started = NewSignal();
+        TaskCompletionSource release = NewSignal();
+        TestCase unlimited = new()
+        {
+            Id = "unlimited",
+            Body = async context =>
+            {
+                started.TrySetResult();
+                await release.Task.WaitAsync(context.CancellationToken);
+            },
+        };
+        Task<TestRunSummary> second = Start([unlimited], new TestRunOptions { DefaultTimeout = TimeSpan.Zero }, unlimitedClock);
+        await started.Task.WaitAsync(RunProbe.Limit);
+        unlimitedClock.Advance(TimeSpan.FromSeconds(100_000));
+        await Task.Delay(100);
+        Assert.False(second.IsCompleted);
+        release.TrySetResult();
+        TestRunSummary free = await second.WaitAsync(RunProbe.Limit);
+
+        Assert.Equal((TestOutcome.Failed, "timed out after 600 s"), (limited.Results[0].Outcome, limited.Results[0].Message));
+        Assert.Equal(TestOutcome.Passed, free.Results[0].Outcome);
+    }
+
+    [Fact]
+    public async Task A_fractional_limit_is_printed_in_the_invariant_culture()
+    {
+        CultureInfo culture = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+        try
+        {
+            ManualTimeProvider clock = new();
+            TaskCompletionSource entered = NewSignal();
+            Task<TestRunSummary> run = Start(
+                [Cooperative("fraction", entered, TimeSpan.FromMilliseconds(1500))],
+                new TestRunOptions(),
+                clock
+            );
+            await entered.Task.WaitAsync(RunProbe.Limit);
+            clock.Advance(TimeSpan.FromMilliseconds(1500));
+            TestRunSummary summary = await run.WaitAsync(RunProbe.Limit);
+
+            Assert.Equal("timed out after 1.5 s", summary.Results[0].Message);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = culture;
+        }
+    }
+
+    [Fact]
+    public async Task A_body_that_will_not_stop_ends_the_run()
+    {
+        ManualResetEventSlim gate = new();
+        StringWriter error = new();
+        TestCase[] cases =
+        [
+            new()
+            {
+                Id = "blocked",
+                Group = "g1",
+                Timeout = TimeSpan.FromMilliseconds(100),
+                Body = _ => Block(gate),
+            },
+            new()
+            {
+                Id = "stuck",
+                Group = "g2",
+                Body = _ => Block(gate),
+            },
+            new()
+            {
+                Id = "polite",
+                Group = "g3",
+                Body = async context => await Task.Delay(Timeout.Infinite, context.CancellationToken),
+            },
+            Passing("later1", "g4"),
+            Passing("later2", "g5"),
+        ];
+        TestRunOptions options = new()
+        {
+            Workers = 3,
+            GracePeriod = TimeSpan.FromMilliseconds(100),
+            DefaultTimeout = TimeSpan.Zero,
+        };
+
+        TestRunSummary summary;
+        try
+        {
+            summary = await TestRunner
+                .RunAsync(cases, options, new StringWriter(), error, TimeProvider.System, default)
+                .WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        finally
+        {
+            gate.Set();
+        }
+
+        const string Reason = "the run ended: blocked did not stop after its timeout";
+        Assert.True(summary.EndedEarly);
+        Assert.Equal(
+            [
+                (TestOutcome.Failed, "timed out after 0.1 s"),
+                (TestOutcome.Failed, "the run ended while this test was running"),
+                (TestOutcome.NotRun, Reason),
+                (TestOutcome.NotRun, Reason),
+                (TestOutcome.NotRun, Reason),
+            ],
+            summary.Results.Select(r => (r.Outcome, r.Message))
+        );
+        Assert.Equal(
+            ["start blocked", "start polite", "start stuck"],
+            error.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal)
+        );
+        Assert.Equal((0, 2, 0, 3), (summary.Passed, summary.Failed, summary.Skipped, summary.NotRun));
+
+        // The released bodies return on threads the run abandoned; the process must survive them.
+        await Task.Delay(200);
+        Assert.Equal(TestOutcome.Failed, summary.Results[1].Outcome);
+    }
+
+    [Fact]
+    public async Task Cancelling_the_run_ends_it_early()
+    {
+        using CancellationTokenSource cancel = new();
+        TestCase[] cases =
+        [
+            new()
+            {
+                Id = "cancels",
+                Body = _ =>
+                {
+                    cancel.Cancel();
+                    return ValueTask.CompletedTask;
+                },
+            },
+            Passing("second"),
+            Passing("third"),
+        ];
+        StringWriter output = new();
+
+        TestRunSummary summary = await TestRunner
+            .RunAsync(cases, new TestRunOptions { Workers = 1 }, output, new StringWriter(), TimeProvider.System, cancel.Token)
+            .WaitAsync(RunProbe.Limit);
+
+        Assert.True(summary.EndedEarly);
+        Assert.Equal(
+            [
+                (TestOutcome.Passed, (string?)null),
+                (TestOutcome.NotRun, "the run was cancelled"),
+                (TestOutcome.NotRun, "the run was cancelled"),
+            ],
+            summary.Results.Select(r => (r.Outcome, r.Message))
+        );
+        Assert.EndsWith("result: 1 passed, 0 failed, 2 not run\n", output.ToString());
+    }
+
+    [Theory]
+    [InlineData(false, TestOutcome.NotRun, "the run was cancelled")]
+    [InlineData(true, TestOutcome.Passed, null)]
+    public async Task A_case_cancelled_by_the_run_is_not_run(bool returnsNormally, TestOutcome outcome, string? message)
+    {
+        using CancellationTokenSource cancel = new();
+        TaskCompletionSource entered = NewSignal();
+        TestCase[] cases =
+        [
+            new()
+            {
+                Id = "awaits",
+                Body = async context =>
+                {
+                    entered.TrySetResult();
+                    try
+                    {
+                        await Task.Delay(Timeout.Infinite, context.CancellationToken);
+                    }
+                    catch (OperationCanceledException) when (returnsNormally) { }
+                },
+            },
+        ];
+
+        Task<TestRunSummary> run = TestRunner.RunAsync(
+            cases,
+            new TestRunOptions(),
+            new StringWriter(),
+            new StringWriter(),
+            TimeProvider.System,
+            cancel.Token
+        );
+        await entered.Task.WaitAsync(RunProbe.Limit);
+        await cancel.CancelAsync();
+        TestRunSummary summary = await run.WaitAsync(RunProbe.Limit);
+
+        Assert.True(summary.EndedEarly);
+        Assert.Equal((outcome, message), (summary.Results[0].Outcome, summary.Results[0].Message));
+    }
+
+    [Fact]
+    public async Task A_timed_out_group_is_released_only_when_its_body_returns()
+    {
+        ManualTimeProvider clock = new();
+        TaskCompletionSource entered = NewSignal();
+        TaskCompletionSource release = NewSignal();
+        List<string> events = [];
+        TestCase[] cases =
+        [
+            new()
+            {
+                Id = "first",
+                Group = "g",
+                Timeout = TimeSpan.FromSeconds(10),
+                Body = async context =>
+                {
+                    entered.TrySetResult();
+                    try
+                    {
+                        await Task.Delay(Timeout.Infinite, context.CancellationToken);
+                    }
+                    catch (OperationCanceledException) { }
+                    await release.Task.WaitAsync(RunProbe.Limit);
+                    lock (events)
+                        events.Add("first returned");
+                },
+            },
+            new()
+            {
+                Id = "second",
+                Group = "g",
+                Body = _ =>
+                {
+                    lock (events)
+                        events.Add("second started");
+                    return ValueTask.CompletedTask;
+                },
+            },
+        ];
+
+        Task<TestRunSummary> run = Start(cases, new TestRunOptions { Workers = 2 }, clock);
+        await entered.Task.WaitAsync(RunProbe.Limit);
+        clock.Advance(TimeSpan.FromSeconds(10));
+        await Task.Delay(200);
+        lock (events)
+            Assert.Empty(events);
+        release.TrySetResult();
+        TestRunSummary summary = await run.WaitAsync(RunProbe.Limit);
+
+        Assert.Equal(["first returned", "second started"], events);
+        Assert.Equal((TestOutcome.Failed, "timed out after 10 s"), (summary.Results[0].Outcome, summary.Results[0].Message));
+        Assert.Equal(TestOutcome.Passed, summary.Results[1].Outcome);
+        Assert.False(summary.EndedEarly);
+    }
+
+    private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    private static ValueTask Block(ManualResetEventSlim gate)
+    {
+        gate.Wait();
+        return ValueTask.CompletedTask;
+    }
+
+    private static TestCase Passing(string id, string? group = null) =>
+        new()
+        {
+            Id = id,
+            Group = group,
+            Body = _ => ValueTask.CompletedTask,
+        };
+
+    private static TestCase Cooperative(string id, TaskCompletionSource entered, TimeSpan? limit) =>
+        new()
+        {
+            Id = id,
+            Timeout = limit,
+            Body = async context =>
+            {
+                entered.TrySetResult();
+                await Task.Delay(Timeout.Infinite, context.CancellationToken);
+            },
+        };
+
+    private static Task<TestRunSummary> Start(IReadOnlyList<TestCase> cases, TestRunOptions options, TimeProvider clock) =>
+        TestRunner.RunAsync(cases, options, new StringWriter(), new StringWriter(), clock, default);
+}
