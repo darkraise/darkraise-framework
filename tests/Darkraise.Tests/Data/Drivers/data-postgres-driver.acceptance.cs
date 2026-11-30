@@ -2631,7 +2631,14 @@ public sealed class DataPostgresDriverAcceptance
             string app = Path.Combine(scratch, "app");
             CopyDirectory(AppContext.BaseDirectory, app);
             string dll = Path.Combine(app, "Darkraise.Tests.dll");
-            string[] arguments = ["--filter-class", "*.DriverFuzzGuardTests", "--no-ansi", "--progress", "off"];
+            string[] arguments =
+            [
+                "--filter-method",
+                "*.Every_driver_namespace_has_a_fuzz_target",
+                "--no-ansi",
+                "--progress",
+                "off",
+            ];
 
             JsonNode register = JsonNode.Parse(File.ReadAllText(Path.Combine(verification, "register.json")))!;
             File.WriteAllText(Path.Combine(assets, "register.json"), register.ToJsonString());
