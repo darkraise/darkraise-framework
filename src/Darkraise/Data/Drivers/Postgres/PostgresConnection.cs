@@ -22,6 +22,10 @@ internal sealed class PostgresConnection : DatabaseConnection
     private readonly MessageReader _reader;
     private readonly MessageWriter _writer;
     private readonly WritePump _pump;
+    private readonly PreparedStatements _statements;
+    private readonly List<StatementPlan> _plans = [];
+    private uint[] _types = new uint[16];
+    private long _pipeline;
     private readonly Dictionary<string, string> _serverParameters = new(StringComparer.Ordinal);
     private int _disposed;
     private PostgresRowReader? _activeReader;
@@ -35,9 +39,15 @@ internal sealed class PostgresConnection : DatabaseConnection
         _reader = new MessageReader(_stream, options.Limits);
         _writer = new MessageWriter();
         _pump = new WritePump(_stream, _reader, options, Break);
+        _statements = new PreparedStatements(options.MaxAutoPrepare, options.AutoPrepareMinUsages);
     }
 
     internal PostgresSourceOptions Options => _options;
+
+    internal PreparedStatements Statements => _statements;
+
+    // How each statement of the pipeline in flight was sent, in order.
+    internal List<StatementPlan> Plans => _plans;
 
     internal bool IsBroken => _broken;
 
@@ -196,18 +206,7 @@ internal sealed class PostgresConnection : DatabaseConnection
         CheckReady();
         TimeSpan bound = CommandTimeout(timeout);
         DriverLog.Executing(_options, sql, parameters);
-        try
-        {
-            WriteStatement(sql, parameters);
-            _writer.WriteSync();
-        }
-        catch
-        {
-            _writer.Clear();
-            throw;
-        }
-
-        return await RunAsync(1, batch: false, bound, cancellationToken).ConfigureAwait(false);
+        return await RunAsync(sql, parameters, statements: null, bound, cancellationToken).ConfigureAwait(false);
     }
 
     // Parse, Bind, Describe and Execute per statement and one Sync, in one pipeline: PostgreSQL runs the statements in
@@ -225,24 +224,12 @@ internal sealed class PostgresConnection : DatabaseConnection
         }
 
         TimeSpan bound = CommandTimeout(timeout);
-        try
+        for (int i = 0; i < statements.Count; i++)
         {
-            for (int i = 0; i < statements.Count; i++)
-            {
-                (string sql, PostgresParameterWriter parameters) = statements[i];
-                DriverLog.Executing(_options, sql, parameters);
-                WriteStatement(sql, parameters);
-            }
-
-            _writer.WriteSync();
-        }
-        catch
-        {
-            _writer.Clear();
-            throw;
+            DriverLog.Executing(_options, statements[i].Sql, statements[i].Parameters);
         }
 
-        return await RunAsync(statements.Count, batch: true, bound, cancellationToken).ConfigureAwait(false);
+        return await RunAsync(null, null, statements, bound, cancellationToken).ConfigureAwait(false);
     }
 
     // Ends a COPY FROM STDIN the server started: it ignores the pipeline's Sync while it waits for data, so CopyFail
@@ -285,6 +272,7 @@ internal sealed class PostgresConnection : DatabaseConnection
     internal void ReaderFinished(byte transactionStatus)
     {
         TransactionStatus = transactionStatus;
+        AbandonPending();
         _reader.Reset();
     }
 
@@ -365,40 +353,128 @@ internal sealed class PostgresConnection : DatabaseConnection
         }
     }
 
+    // Sends the command (sql and parameters) or the batch (statements) and reads up to its first result. A statement
+    // the server no longer runs as prepared fails before anything reached the caller; outside an explicit transaction
+    // the pipeline is then sent once more, unprepared.
     private async ValueTask<PostgresRowReader> RunAsync(
-        int statements,
-        bool batch,
+        string? sql,
+        PostgresParameterWriter? parameters,
+        IReadOnlyList<(string Sql, PostgresParameterWriter Parameters)>? statements,
         TimeSpan timeout,
         CancellationToken cancellationToken
     )
     {
-        await SendAsync(timeout, cancellationToken).ConfigureAwait(false);
-        var reader = new PostgresRowReader(this, _reader, statements, batch);
-        _activeReader = reader;
+        for (bool prepare = true; ; prepare = false)
+        {
+            int count = WritePipeline(sql, parameters, statements, prepare);
+            await SendAsync(timeout, cancellationToken).ConfigureAwait(false);
+            var reader = new PostgresRowReader(this, _reader, count, batch: statements is not null);
+            _activeReader = reader;
+            try
+            {
+                await reader.StartAsync(cancellationToken).ConfigureAwait(false);
+                return reader;
+            }
+            catch (DatabaseServerException) when (prepare && reader.StaleStatement)
+            {
+                _activeReader = null;
+            }
+            catch
+            {
+                // The caller never sees this reader, so it cannot dispose it.
+                _activeReader = null;
+                throw;
+            }
+        }
+    }
+
+    // Plans every statement first, so the Closes the plans need lead the pipeline.
+    private int WritePipeline(
+        string? sql,
+        PostgresParameterWriter? parameters,
+        IReadOnlyList<(string Sql, PostgresParameterWriter Parameters)>? statements,
+        bool prepare
+    )
+    {
+        int count = statements?.Count ?? 1;
+        _plans.Clear();
+        _pipeline++;
         try
         {
-            await reader.StartAsync(cancellationToken).ConfigureAwait(false);
+            for (int i = 0; i < count; i++)
+            {
+                (string text, PostgresParameterWriter values) = statements is null ? (sql!, parameters!) : statements[i];
+                _plans.Add(prepare ? _statements.Plan(text, Types(values), _pipeline) : default);
+            }
+
+            foreach (string name in _statements.Closes)
+            {
+                _writer.WriteClose((byte)'S', name);
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                (string text, PostgresParameterWriter values) = statements is null ? (sql!, parameters!) : statements[i];
+                WriteStatement(text, values, _plans[i]);
+            }
+
+            _writer.WriteSync();
+            _statements.ClosesWritten();
         }
         catch
         {
-            // The caller never sees this reader, so it cannot dispose it.
-            _activeReader = null;
+            _writer.Clear();
+            AbandonPending();
             throw;
         }
 
-        return reader;
+        return count;
     }
 
-    private void WriteStatement(string sql, PostgresParameterWriter parameters)
+    private ReadOnlySpan<uint> Types(PostgresParameterWriter parameters)
+    {
+        if (_types.Length < parameters.Count)
+        {
+            _types = new uint[parameters.Count];
+        }
+
+        Span<uint> types = _types.AsSpan(0, parameters.Count);
+        parameters.WriteTypes(types);
+        return types;
+    }
+
+    private void AbandonPending()
+    {
+        foreach (StatementPlan plan in _plans)
+        {
+            if (plan.Kind == StatementPlanKind.Prepare)
+            {
+                _statements.Abandon(plan.Statement!);
+            }
+        }
+    }
+
+    private void WriteStatement(string sql, PostgresParameterWriter parameters, StatementPlan plan)
     {
         int count = parameters.Count;
-        Span<uint> types = count <= 64 ? stackalloc uint[count] : new uint[count];
-        parameters.WriteTypes(types);
-        _writer.WriteParse("", sql, types);
-        _writer.BeginBind("", "", count == 0 ? [] : [1], count);
+        string statement = plan.Statement?.Name ?? "";
+        if (plan.Kind != StatementPlanKind.Prepared)
+        {
+            _writer.WriteParse(statement, sql, Types(parameters));
+            if (plan.Kind == StatementPlanKind.Prepare)
+            {
+                _writer.WriteDescribe((byte)'S', statement);
+            }
+        }
+
+        _writer.BeginBind("", statement, count == 0 ? [] : [1], count);
         parameters.WriteValues(_writer);
         _writer.EndBind([1]);
-        _writer.WriteDescribe((byte)'P', "");
+        if (plan.Kind == StatementPlanKind.Unnamed)
+        {
+            _writer.WriteDescribe((byte)'P', "");
+        }
+
         _writer.WriteExecute("", 0);
     }
 

@@ -20,6 +20,7 @@ internal sealed class PostgresRowReader : RowReader
     private State _state;
     private long _recordsAffected = -1;
     private int _completed;
+    private bool _started;
     private bool _disposed;
 
     internal PostgresRowReader(PostgresConnection connection, MessageReader messages, int statements, bool batch)
@@ -42,9 +43,22 @@ internal sealed class PostgresRowReader : RowReader
 
     public override long RecordsAffected => _recordsAffected;
 
-    // Reads the first statement's ParseComplete, BindComplete and its portal's RowDescription or NoData.
-    internal async ValueTask StartAsync(CancellationToken cancellationToken) =>
-        await DescribeAsync(await NextAsync(cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+    // The command failed on a statement the server no longer runs as prepared, before anything reached the caller and
+    // outside an explicit transaction, so it may be sent again unprepared.
+    internal bool StaleStatement { get; private set; }
+
+    // Reads the CloseComplete messages that lead the pipeline, then the first statement's description.
+    internal async ValueTask StartAsync(CancellationToken cancellationToken)
+    {
+        BackendMessage first;
+        do
+        {
+            first = await NextAsync(cancellationToken).ConfigureAwait(false);
+        } while (first.Type == (byte)'3');
+
+        await DescribeAsync(first, cancellationToken).ConfigureAwait(false);
+        _started = true;
+    }
 
     public override ValueTask<bool> ReadAsync(CancellationToken cancellationToken = default)
     {
@@ -314,24 +328,47 @@ internal sealed class PostgresRowReader : RowReader
         return message.Type == (byte)'G' ? await RefuseCopyAsync(cancellationToken).ConfigureAwait(false) : OnMessage(message);
     }
 
-    // parseComplete is the statement's first message, already read.
-    private async ValueTask DescribeAsync(BackendMessage parseComplete, CancellationToken cancellationToken)
+    // Reads the statement's ParseComplete, BindComplete and description in the order its plan sent them: an unnamed
+    // statement is described as a portal, a statement being prepared as a statement (its description is cached), and a
+    // prepared one is only bound, with the cached description. first is the statement's first message, already read.
+    private async ValueTask DescribeAsync(BackendMessage first, CancellationToken cancellationToken)
     {
-        Expect(parseComplete, (byte)'1');
-        Expect(await NextAsync(cancellationToken).ConfigureAwait(false), (byte)'2');
-        BackendMessage description = await NextAsync(cancellationToken).ConfigureAwait(false);
-        if (description.Type == (byte)'T')
+        StatementPlan plan = _connection.Plans[_completed];
+        switch (plan.Kind)
         {
-            _columns = description.ReadRowDescription(_connection.Options.Limits);
-        }
-        else
-        {
-            Expect(description, (byte)'n');
-            _columns = [];
+            case StatementPlanKind.Prepared:
+                Expect(first, (byte)'2');
+                _columns = plan.Statement!.Columns;
+                break;
+            case StatementPlanKind.Prepare:
+                Expect(first, (byte)'1');
+                PreparedStatements.Confirm(plan.Statement!);
+                Expect(await NextAsync(cancellationToken).ConfigureAwait(false), (byte)'t');
+                _columns = await ReadDescriptionAsync(cancellationToken).ConfigureAwait(false);
+                plan.Statement!.Columns = _columns;
+                Expect(await NextAsync(cancellationToken).ConfigureAwait(false), (byte)'2');
+                break;
+            default:
+                Expect(first, (byte)'1');
+                Expect(await NextAsync(cancellationToken).ConfigureAwait(false), (byte)'2');
+                _columns = await ReadDescriptionAsync(cancellationToken).ConfigureAwait(false);
+                break;
         }
 
         _state = State.BeforeRow;
         _recordsAffected = -1;
+    }
+
+    private async ValueTask<ColumnDescription[]> ReadDescriptionAsync(CancellationToken cancellationToken)
+    {
+        BackendMessage description = await NextAsync(cancellationToken).ConfigureAwait(false);
+        if (description.Type == (byte)'T')
+        {
+            return description.ReadRowDescription(_connection.Options.Limits);
+        }
+
+        Expect(description, (byte)'n');
+        return [];
     }
 
     // A COPY FROM STDIN waits for data no command sends. The server ignores the pipeline's Sync during the copy, so the
@@ -420,6 +457,12 @@ internal sealed class PostgresRowReader : RowReader
     {
         ErrorFields fields = error.ReadErrorFields();
         DatabaseServerException exception = ServerErrors.ToException(fields, _connection.Options, _batch ? _completed : null);
+        PreparedStatement? stale = StaleEntry(fields);
+        if (stale is not null)
+        {
+            _connection.Statements.Drop(stale);
+        }
+
         bool fatal = ServerErrors.IsFatal(fields);
         if (fatal)
         {
@@ -435,7 +478,25 @@ internal sealed class PostgresRowReader : RowReader
         } while (message.Type != (byte)'Z');
 
         Finish(message);
+        StaleStatement = stale is not null && !_started && message.TransactionStatus() == (byte)'I';
         throw exception;
+    }
+
+    // The prepared entry of the failing statement when the server no longer runs it as prepared: 26000 (statement
+    // unknown, as after DEALLOCATE) or 0A000 raised by RevalidateCachedQuery (its result type changed). The routine
+    // field, not the message, which lc_messages translates, tells this 0A000 from the others.
+    private PreparedStatement? StaleEntry(ErrorFields fields)
+    {
+        if (_completed >= _connection.Plans.Count)
+        {
+            return null;
+        }
+
+        StatementPlan plan = _connection.Plans[_completed];
+        bool stale =
+            fields.Code == "26000"
+            || (fields.Code == "0A000" && string.Equals(fields.Routine, "RevalidateCachedQuery", StringComparison.Ordinal));
+        return stale && plan.Kind == StatementPlanKind.Prepared ? plan.Statement : null;
     }
 
     private void Finish(BackendMessage ready)

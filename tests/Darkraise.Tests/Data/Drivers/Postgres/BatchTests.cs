@@ -53,6 +53,9 @@ public sealed class BatchTests
         // server reading while the batch is written.
         PostgresSourceOptions options = Options(server.Port);
         options.SocketBufferSize = 8192;
+
+        // The script answers every statement as an unnamed one; the batch repeats one statement, which would be prepared.
+        options.MaxAutoPrepare = 0;
         await using var source = new PostgresSource(options);
         DatabaseConnection connection = await source.OpenConnectionAsync(timeout.Token);
         await using (connection)
