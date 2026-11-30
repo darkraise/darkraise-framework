@@ -45,6 +45,18 @@ public static class Batches
             Check.Equal("23505", failure.SqlState, "the failing statement's SQLSTATE");
             Check.Equal((int?)1, failure.StatementIndex, "the failing statement's index");
             Check.Equal(6L, await CountAsync(connection, cancellation).ConfigureAwait(false), "rows after the failed batch");
+
+            RowReader early = await Inserts(connection, 7, 8, 9).ExecuteReaderAsync(cancellation).ConfigureAwait(false);
+            await using (early.ConfigureAwait(false))
+            {
+                Check.True(!await early.ReadAsync(cancellation).ConfigureAwait(false), "an insert returns no rows");
+            }
+
+            Check.Equal(
+                9L,
+                await CountAsync(connection, cancellation).ConfigureAwait(false),
+                "rows after a reader disposed early"
+            );
         }
     }
 
@@ -62,6 +74,17 @@ public static class Batches
                 )
                 .ConfigureAwait(false);
             Check.Equal(0L, await CountAsync(connection, cancellation).ConfigureAwait(false), "rows after a refused COPY");
+
+            DatabaseBatch copyLast = connection.CreateBatch();
+            copyLast.Add("INSERT INTO drt_batch VALUES (1, 'a')");
+            copyLast.Add("COPY drt_batch FROM STDIN");
+            RowReader early = await copyLast.ExecuteReaderAsync(cancellation).ConfigureAwait(false);
+            await early.DisposeAsync().ConfigureAwait(false);
+            Check.Equal(
+                0L,
+                await CountAsync(connection, cancellation).ConfigureAwait(false),
+                "rows after disposing a batch reader before its COPY"
+            );
 
             await Check
                 .ThrowsAsync<DatabaseProtocolException>(

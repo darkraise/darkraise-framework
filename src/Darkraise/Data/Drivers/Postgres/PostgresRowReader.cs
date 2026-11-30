@@ -277,14 +277,16 @@ internal sealed class PostgresRowReader : RowReader
 
         try
         {
-            if (_state != State.Finished && !_connection.IsBroken)
-            {
-                await NextResultAsync(CancellationToken.None).ConfigureAwait(false);
-            }
+            // Every remaining statement's answer is read through to ReadyForQuery, so the next command starts in step.
+            while (
+                _state != State.Finished
+                && !_connection.IsBroken
+                && await NextResultAsync(CancellationToken.None).ConfigureAwait(false)
+            ) { }
         }
-        catch (DatabaseException)
+        catch (Exception e) when (e is DatabaseException or NotSupportedException)
         {
-            // A broken connection is marked so by now; a server error left it ready.
+            // A broken connection is marked so by now; a server error or a refused COPY left it ready.
         }
         finally
         {
