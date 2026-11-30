@@ -261,5 +261,32 @@ class AotApp(unittest.TestCase):
             self.assertNotRegex(text, r"PosixSignalRegistration|CancelKeyPress|AppDomain\.CurrentDomain\.ProcessExit|SIGTERM|SIGINT", file)
 
 
+class ReadmeSamples(unittest.TestCase):
+    def test_a27_each_readme_sample_equals_the_fixture_body_between_its_markers(self):
+        readme = read("src/Darkraise.Testing/README.md")
+        samples = dict(re.findall(r"<!-- sample: ([\w-]+) -->\n```csharp\n(.*?)\n```", readme, re.S))
+        self.assertTrue(samples, "the README has no samples")
+        source = read("tests/Darkraise.Testing.Fixture/ReadmeSamples.cs").splitlines()
+        bodies = {}
+        name = None
+        for line in source:
+            marker = re.match(r"\s*// README:([\w-]+)\s*$", line)
+            if marker and marker.group(1) != "end":
+                name, bodies[name] = marker.group(1), []
+            elif marker:
+                name = None
+            elif name is not None:
+                bodies[name].append(line)
+
+        def normal(lines):
+            text = "\n".join(lines).strip("\n")
+            indent = min((len(l) - len(l.lstrip()) for l in text.splitlines() if l.strip()), default=0)
+            return "\n".join(l[indent:].rstrip() for l in text.splitlines())
+
+        self.assertEqual(sorted(samples), sorted(bodies))
+        for key, text in samples.items():
+            self.assertEqual(normal(text.splitlines()), normal(bodies[key]), key)
+
+
 if __name__ == "__main__":
     unittest.main()
