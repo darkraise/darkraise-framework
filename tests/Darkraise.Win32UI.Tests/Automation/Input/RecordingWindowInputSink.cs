@@ -1,0 +1,120 @@
+using Darkraise.Win32UI.Automation;
+using Darkraise.Win32UI.Automation.Input;
+using Darkraise.Win32UI.Automation.Types;
+
+namespace Darkraise.Win32UI.Tests.Automation.Input;
+
+/// <summary>
+/// Replaces <see cref="WindowInputSink.Current"/> with a scripted window tree and records every post and wait in one
+/// ordered list. <see cref="Dispose"/> restores the previous sink and mouse and keyboard options. Use only from tests
+/// in the <c>"InputSink"</c> collection.
+/// </summary>
+internal sealed class RecordingWindowInputSink : WindowInputSink, IDisposable
+{
+    readonly WindowInputSink _previousSink;
+    readonly MouseOptions _previousMouse;
+    readonly KeyboardOptions _previousKeyboard;
+    readonly List<Node> _nodes = [];
+    int _posts;
+
+    public RecordingWindowInputSink()
+    {
+        _previousSink = Current;
+        _previousMouse = AutomationSettings.Mouse;
+        _previousKeyboard = AutomationSettings.Keyboard;
+        AutomationSettings.Mouse = new MouseOptions();
+        AutomationSettings.Keyboard = new KeyboardOptions();
+        Current = this;
+    }
+
+    public sealed record Node(nint Handle, nint Parent, AutoRect ClientOnScreen, uint ClassStyle, bool Visible, bool Enabled);
+
+    public List<(string Member, nint Hwnd, uint Message, nint WParam, nint LParam, int Ms)> Calls { get; } = [];
+
+    public IEnumerable<(string Member, nint Hwnd, uint Message, nint WParam, nint LParam, int Ms)> Posts =>
+        Calls.Where(c => c.Member == nameof(Post));
+
+    public HashSet<nint> Destroyed { get; } = [];
+    public HashSet<nint> Minimized { get; } = [];
+    public HashSet<nint> Hung { get; } = [];
+    public HashSet<nint> Scaled { get; } = [];
+
+    /// <summary>The Win32 error <see cref="Post"/> answers, by the index of the post among all posts.</summary>
+    public Dictionary<int, int> PostResults { get; } = [];
+
+    public nint Focus { get; set; }
+
+    (int CallIndex, CancellationTokenSource Source)? _cancel;
+
+    /// <summary>Cancels <paramref name="source"/> once the call at <paramref name="callIndex"/> has been recorded.</summary>
+    public void CancelAfter(int callIndex, CancellationTokenSource source) => _cancel = (callIndex, source);
+
+    public Node Add(
+        nint handle,
+        nint parent,
+        AutoRect clientOnScreen,
+        uint classStyle = 0,
+        bool visible = true,
+        bool enabled = true
+    )
+    {
+        var node = new Node(handle, parent, clientOnScreen, classStyle, visible, enabled);
+        _nodes.Add(node);
+        return node;
+    }
+
+    public override int Post(nint hwnd, uint message, nint wParam, nint lParam)
+    {
+        Record(nameof(Post), hwnd, message, wParam, lParam, 0);
+        return PostResults.GetValueOrDefault(_posts++);
+    }
+
+    public override nint ChildAt(nint parent, AutoPoint clientPoint)
+    {
+        var parentRect = Find(parent).ClientOnScreen;
+        var x = parentRect.Left + clientPoint.X;
+        var y = parentRect.Top + clientPoint.Y;
+        if (!Contains(parentRect, x, y))
+            return 0;
+        var child = _nodes.FirstOrDefault(n => n.Parent == parent && n.Visible && n.Enabled && Contains(n.ClientOnScreen, x, y));
+        return child?.Handle ?? parent;
+    }
+
+    public override uint ClassStyle(nint hwnd) => Find(hwnd).ClassStyle;
+
+    public override bool Exists(nint hwnd) => _nodes.Any(n => n.Handle == hwnd) && !Destroyed.Contains(hwnd);
+
+    public override bool IsMinimized(nint hwnd) => Minimized.Contains(hwnd);
+
+    public override bool IsHung(nint hwnd) => Hung.Contains(hwnd);
+
+    public override bool IsScaled(nint hwnd) => Scaled.Contains(hwnd);
+
+    public override AutoRect ClientRectOnScreen(nint hwnd) => Find(hwnd).ClientOnScreen;
+
+    public override nint FocusWindow(nint top) => Focus;
+
+    public override void Wait(int ms, CancellationToken cancellationToken)
+    {
+        Record(nameof(Wait), 0, 0, 0, 0, ms);
+        cancellationToken.ThrowIfCancellationRequested();
+    }
+
+    public void Dispose()
+    {
+        Current = _previousSink;
+        AutomationSettings.Mouse = _previousMouse;
+        AutomationSettings.Keyboard = _previousKeyboard;
+    }
+
+    void Record(string member, nint hwnd, uint message, nint wParam, nint lParam, int ms)
+    {
+        Calls.Add((member, hwnd, message, wParam, lParam, ms));
+        if (_cancel is { } cancel && cancel.CallIndex == Calls.Count - 1)
+            cancel.Source.Cancel();
+    }
+
+    Node Find(nint hwnd) => _nodes.First(n => n.Handle == hwnd);
+
+    static bool Contains(AutoRect rect, int x, int y) => x >= rect.Left && x < rect.Right && y >= rect.Top && y < rect.Bottom;
+}
