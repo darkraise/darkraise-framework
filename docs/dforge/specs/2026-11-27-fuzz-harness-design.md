@@ -319,17 +319,17 @@ dictionary it names or its register asset, when one of its `SourcePaths` does no
 `ci.yml` gains dispatch inputs `fuzz` (string, default empty) and `fuzz_minutes` (number, default 60). Exact strings,
 which `tools/tests/test_workflows.py` pins:
 
-- concurrency group: `ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}-${{ inputs.fuzz }}-${{ inputs.fuzz != '' && github.run_id || '' }}`,
+- concurrency group: `ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.aot }}-${{ inputs.fuzz != '' && github.run_id || '' }}`,
   so a second campaign never cancels a running one;
 - `portable` job: `github.event_name != 'workflow_dispatch' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '')`;
-- `bench` job's refusal: `${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.fuzz != '' }}`;
+- `bench` job's refusal: `${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.fuzz != '' || inputs.aot }}`;
 - `fuzz` job: `github.event_name == 'workflow_dispatch' && inputs.fuzz != ''`.
 
 Job `fuzz` runs on `[self-hosted, homelab, darkraise-linux]` with `timeout-minutes: 360`:
 
-1. Refuse combined inputs (`windows`, `macos`, `corpus`, `references`, `bench`); the `fuzz` and `fuzz_minutes` values
-   reach the shell only through `env`; `fuzz` must match `^[a-z0-9-]+$` and `fuzz_minutes` must be an integer in
-   1-300.
+1. Refuse combined inputs (`windows`, `macos`, `corpus`, `references`, `bench`, `aot`); the `fuzz` and `fuzz_minutes`
+   values reach the shell only through `env`; `fuzz` must match `^[a-z0-9-]+$` and `fuzz_minutes` must be an integer
+   in 1-300.
 2. Host check; `tools/ci-tool-check.sh $(python3 tools/fuzz/run.py --tools)`; then compile a one-line fuzz target
    with `clang -fsanitize=fuzzer`. When that does not link, fetch `libclang-rt-<N>-dev` without root (`apt-get
    download`, then `dpkg-deb -x` into a cache beside the LFS cache) and compose a resource directory from the host
