@@ -17,6 +17,7 @@
   <ItemGroup>
     <PackageReference Include="xunit.v3" Version="$(XunitV3Version)" />
     <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" Version="$(TestingPlatformVersion)" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="$(RoslynTestVersion)" />
   </ItemGroup>
 
   <ItemGroup>
