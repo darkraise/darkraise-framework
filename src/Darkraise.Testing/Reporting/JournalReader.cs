@@ -4,8 +4,11 @@ using Darkraise.Testing.Running;
 
 namespace Darkraise.Testing.Reporting;
 
-/// <summary>The cases a journal's header lists and one result per case, in the header's order.</summary>
-internal sealed record JournalContents(IReadOnlyList<TestCase> Cases, IReadOnlyList<TestResult> Results);
+/// <summary>
+/// The cases a journal's header lists and one result per case, in the header's order; <c>Complete</c> is false when
+/// a case has no <c>end</c> line.
+/// </summary>
+internal sealed record JournalContents(IReadOnlyList<TestCase> Cases, IReadOnlyList<TestResult> Results, bool Complete);
 
 internal static class JournalReader
 {
@@ -74,7 +77,7 @@ internal static class JournalReader
                         : new(cases[i], TestOutcome.NotRun, TimeSpan.Zero, "the process ended before this test started", "")
                 );
         }
-        return new JournalContents(cases, results);
+        return new JournalContents(cases, results, Array.TrueForAll(ended, result => result is not null));
 
         int IndexOf(string id, int line) =>
             indexes.TryGetValue(id, out int index)
