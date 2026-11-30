@@ -33,7 +33,15 @@ public sealed class BenchCommandTests : IDisposable
         var (exit, output, _) = Run("list");
 
         Assert.Equal(0, exit);
-        Assert.Equal($"png.decode{Environment.NewLine}png.encode{Environment.NewLine}", output);
+        string[] ids =
+        [
+            "png.decode",
+            "png.encode",
+            "data.postgres.driver.bykey",
+            "data.postgres.driver.list",
+            "data.postgres.driver.insert",
+        ];
+        Assert.Equal(string.Concat(ids.Select(id => id + Environment.NewLine)), output);
     }
 
     [Fact]
@@ -135,6 +143,15 @@ public sealed class BenchCommandTests : IDisposable
         {
             Assert.Equal(2, exit);
             Assert.Equal("unknown row " + id, error.TrimEnd());
+            return;
+        }
+
+        if (operation.StartsWith("driver.", StringComparison.Ordinal))
+        {
+            // A driver row needs its options and a server's connection file, so an empty object reaches only the
+            // row's own option check, which names one of the options rows.json gives it.
+            Assert.Equal(2, exit);
+            Assert.Contains(error.TrimEnd(), RowOptionNames(id).Select(name => $"option {name} must be a positive integer"));
             return;
         }
 
@@ -241,15 +258,28 @@ public sealed class BenchCommandTests : IDisposable
         return [.. args];
     }
 
-    private static Dictionary<string, string> RowOperations()
+    private static string[] RowOptionNames(string id)
+    {
+        using JsonDocument rows = RowsJson();
+        JsonElement row = rows
+            .RootElement.GetProperty("rows")
+            .EnumerateArray()
+            .Single(r => r.GetProperty("id").GetString() == id);
+        return [.. row.GetProperty("options").EnumerateObject().Select(option => option.Name)];
+    }
+
+    private static JsonDocument RowsJson()
     {
         string? root = AppContext.BaseDirectory;
         while (root is not null && !File.Exists(Path.Combine(root, "src", "Darkraise", "Darkraise.csproj")))
             root = Path.GetDirectoryName(root);
         Assert.NotNull(root);
-        using JsonDocument rows = JsonDocument.Parse(
-            File.ReadAllBytes(Path.Combine(root, "tests", "Darkraise.Benchmarks", "rows.json"))
-        );
+        return JsonDocument.Parse(File.ReadAllBytes(Path.Combine(root, "tests", "Darkraise.Benchmarks", "rows.json")));
+    }
+
+    private static Dictionary<string, string> RowOperations()
+    {
+        using JsonDocument rows = RowsJson();
         return rows
             .RootElement.GetProperty("rows")
             .EnumerateArray()

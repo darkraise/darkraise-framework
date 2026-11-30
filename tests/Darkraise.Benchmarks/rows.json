@@ -149,8 +149,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "postgres",
-      "managed": "pending"
+      "provider": "postgres"
     },
     {
       "id": "data.postgres.driver.list",
@@ -164,8 +163,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "postgres",
-      "managed": "pending"
+      "provider": "postgres"
     },
     {
       "id": "data.postgres.driver.insert",
@@ -179,8 +177,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "postgres",
-      "managed": "pending"
+      "provider": "postgres"
     },
     {
       "id": "data.mysql.orm.coldstart",

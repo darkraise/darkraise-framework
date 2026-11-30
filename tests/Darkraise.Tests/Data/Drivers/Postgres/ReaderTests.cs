@@ -1,0 +1,259 @@
+using System.Text;
+using Darkraise.Data.Drivers;
+using Darkraise.Data.Drivers.Postgres;
+
+namespace Darkraise.Tests.Data.Drivers.Postgres;
+
+public sealed class ReaderTests
+{
+    private const int Int4 = 23;
+    private const int Int8 = 20;
+    private const int Text = 25;
+
+    [Fact]
+    public async Task Decodes_int4_int8_and_text_from_scripted_rows()
+    {
+        byte[] answer = Backend.Join(
+            Prologue(("a", Int4, 4), ("b", Int8, 8), ("c", Text, -1)),
+            Row(Backend.Int32(7), Int64Bytes(9_000_000_000), Encoding.UTF8.GetBytes("é")),
+            Row(Backend.Int32(8), Int64Bytes(1), Encoding.UTF8.GetBytes("x")),
+            Complete("SELECT 2")
+        );
+        int writes = 0;
+        await using PostgresConnection connection = Connect(answer, () => writes++, out ScriptedStream stream);
+
+        await using RowReader reader = await connection.CreateCommand("SELECT a, b, c FROM t").ExecuteReaderAsync();
+        Assert.Equal(3, reader.FieldCount);
+        Assert.Equal(-1, reader.RecordsAffected);
+        Assert.True(await reader.ReadAsync());
+        Assert.Equal(7, reader.GetInt32(0));
+        Assert.Equal(9_000_000_000, reader.GetInt64(1));
+        Assert.Equal("é", reader.GetString(2));
+        Assert.Equal(7L, reader.GetInt64(0));
+        Assert.True(await reader.ReadAsync());
+        Assert.Equal(8, reader.GetInt32(0));
+        Assert.False(await reader.ReadAsync());
+        Assert.Equal(2, reader.RecordsAffected);
+        Assert.False(await reader.NextResultAsync());
+
+        Assert.Equal(1, writes);
+        Assert.Equal((byte)'P', stream.Written[0]);
+    }
+
+    [Fact]
+    public async Task Getter_mismatches_and_nulls_throw_invalid_cast()
+    {
+        byte[] answer = Backend.Join(
+            Prologue(("a", Int4, 4), ("b", Int4, 4)),
+            Row(Backend.Int32(70000), null),
+            Complete("SELECT 1")
+        );
+        await using PostgresConnection connection = Connect(answer, null, out _);
+        await using RowReader reader = await connection.CreateCommand("SELECT a, b FROM t").ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+
+        var mismatch = Assert.Throws<InvalidCastException>(() => reader.GetString(0));
+        Assert.Contains("a", mismatch.Message, StringComparison.Ordinal);
+        Assert.Contains("int4", mismatch.Message, StringComparison.Ordinal);
+        Assert.Contains("GetString", mismatch.Message, StringComparison.Ordinal);
+        Assert.True(reader.IsNull(1));
+        Assert.Throws<InvalidCastException>(() => reader.GetInt32(1));
+        var range = Assert.Throws<InvalidCastException>(() => reader.GetInt16(0));
+        Assert.DoesNotContain("70000", range.Message, StringComparison.Ordinal);
+        Assert.Equal(70000, reader.GetInt32(0));
+    }
+
+    [Fact]
+    public async Task Starting_a_command_while_a_reader_is_open_throws()
+    {
+        await using PostgresConnection connection = Connect(
+            Backend.Join(Prologue(("a", Int4, 4)), Row(Backend.Int32(1)), Complete("SELECT 1")),
+            null,
+            out _
+        );
+        await using RowReader reader = await connection.CreateCommand("SELECT 1").ExecuteReaderAsync();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            connection.CreateCommand("SELECT 2").ExecuteReaderAsync().AsTask()
+        );
+    }
+
+    [Fact]
+    public async Task Reading_rows_allocates_nothing_per_row()
+    {
+        const int rows = 1000;
+        byte[][] parts = new byte[rows + 2][];
+        parts[0] = Prologue(("a", Int4, 4), ("b", Int4, 4), ("c", Int4, 4));
+        for (int i = 0; i < rows; i++)
+        {
+            parts[i + 1] = Row(Backend.Int32(i), Backend.Int32(i + 1), Backend.Int32(i + 2));
+        }
+
+        parts[^1] = Complete("SELECT 1000");
+        var stream = new ScriptedStream(Backend.Join(parts), maxRead: 4096);
+        await using PostgresConnection connection = PostgresConnection.ForStream(stream, Options(null));
+        await using RowReader reader = await connection.CreateCommand("SELECT a, b, c FROM t").ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        long sum = reader.GetInt32(0) + reader.GetInt32(1) + reader.GetInt32(2);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        int read = 1;
+        while (await reader.ReadAsync())
+        {
+            sum += reader.GetInt32(0) + reader.GetInt32(1) + reader.GetInt32(2);
+            read++;
+        }
+
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(rows, read);
+        Assert.Equal(3L * rows * (rows + 1) / 2, sum);
+        Assert.Equal(0, allocated);
+    }
+
+    [Fact]
+    public async Task Strings_are_strict_both_ways()
+    {
+        int writes = 0;
+        await using PostgresConnection connection = Connect(
+            Backend.Join(Prologue(("c", Text, -1)), Row(new byte[] { 0xC3, 0x28 }), Complete("SELECT 1")),
+            () => writes++,
+            out _
+        );
+        DatabaseCommand bad = connection.CreateCommand("SELECT $1");
+        string loneSurrogate = "a" + (char)0xD800;
+        Assert.Throws<ArgumentException>(() => bad.Parameters.Add(loneSurrogate));
+        Assert.Equal(0, writes);
+
+        await using RowReader reader = await connection.CreateCommand("SELECT c FROM t").ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        Assert.Throws<DatabaseProtocolException>(() => reader.GetString(0));
+    }
+
+    [Fact]
+    public async Task A_server_error_leaves_the_connection_ready()
+    {
+        byte[] failed = Backend.Join(
+            Backend.Message('E', Backend.Fields(('S', "ERROR"), ('V', "ERROR"), ('C', "42P01"), ('M', "no such table"))),
+            Backend.Message('Z', [(byte)'I'])
+        );
+        byte[] answer = Backend.Join(failed, Prologue(("a", Int4, 4)), Row(Backend.Int32(5)), Complete("SELECT 1"));
+        await using PostgresConnection connection = Connect(answer, null, out _);
+
+        var error = await Assert.ThrowsAsync<DatabaseServerException>(() =>
+            connection.CreateCommand("SELECT * FROM missing").ExecuteReaderAsync().AsTask()
+        );
+        Assert.Equal("42P01", error.SqlState);
+        Assert.False(error.IsTransient);
+        Assert.Null(error.Detail);
+        DatabaseCommand next = connection.CreateCommand("SELECT 5");
+        await using RowReader reader = await next.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        Assert.Equal(5, reader.GetInt32(0));
+    }
+
+    [Fact]
+    public async Task Dispose_throws_a_server_error_read_after_every_result()
+    {
+        byte[] answer = Backend.Join(
+            Prologue(("id", Int4, 4)),
+            Row(Backend.Int32(1)),
+            Backend.Message('C', Backend.CString("INSERT 0 1")),
+            Backend.Message('E', Backend.Fields(('S', "ERROR"), ('V', "ERROR"), ('C', "23505"), ('M', "duplicate key"))),
+            Backend.Message('Z', [(byte)'I']),
+            Prologue(("a", Int4, 4)),
+            Row(Backend.Int32(5)),
+            Complete("SELECT 1")
+        );
+        await using PostgresConnection connection = Connect(answer, null, out _);
+        RowReader reader = await connection.CreateCommand("INSERT INTO t VALUES (1) RETURNING id").ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        Assert.False(await reader.ReadAsync());
+
+        var error = await Assert.ThrowsAsync<DatabaseServerException>(() => reader.DisposeAsync().AsTask());
+
+        Assert.Equal("23505", error.SqlState);
+        await using RowReader next = await connection.CreateCommand("SELECT 5").ExecuteReaderAsync();
+        Assert.True(await next.ReadAsync());
+        Assert.Equal(5, next.GetInt32(0));
+    }
+
+    [Fact]
+    public async Task Dispose_does_not_throw_a_server_error_in_an_abandoned_result()
+    {
+        byte[] answer = Backend.Join(
+            Prologue(("id", Int4, 4)),
+            Row(Backend.Int32(1)),
+            Row(Backend.Int32(2)),
+            Backend.Message('E', Backend.Fields(('S', "ERROR"), ('V', "ERROR"), ('C', "22012"), ('M', "division by zero"))),
+            Backend.Message('Z', [(byte)'I'])
+        );
+        await using PostgresConnection connection = Connect(answer, null, out _);
+        RowReader reader = await connection.CreateCommand("SELECT 1 / (2 - id) FROM t").ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+
+        await reader.DisposeAsync();
+
+        Assert.False(connection.IsBroken);
+    }
+
+    [Fact]
+    public async Task A_drain_that_fails_unexpectedly_breaks_the_connection()
+    {
+        byte[] answer = Backend.Join(
+            Prologue(("id", Int4, 4)),
+            Row(Backend.Int32(1)),
+            Row(Backend.Int32(2)),
+            Complete("SELECT 2")
+        );
+        await using PostgresConnection connection = Connect(answer, null, out _);
+        RowReader reader = await connection.CreateCommand("SELECT id FROM t").ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        // Validate refuses this value; set behind its back, CancelAfter throws before the drain reads anything.
+        connection.Options.CancellationTimeout = TimeSpan.FromDays(60);
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => reader.DisposeAsync().AsTask());
+
+        Assert.True(connection.IsBroken);
+    }
+
+    private static PostgresConnection Connect(byte[] answer, Action? onWrite, out ScriptedStream stream)
+    {
+        stream = new ScriptedStream(answer);
+        return PostgresConnection.ForStream(stream, Options(onWrite));
+    }
+
+    private static PostgresSourceOptions Options(Action? onWrite) =>
+        new()
+        {
+            Host = "127.0.0.1",
+            Username = "user",
+            SslMode = PostgresSslMode.Disable,
+            WriteObserver = onWrite is null ? null : _ => onWrite(),
+        };
+
+    private static byte[] Prologue(params (string Name, int Oid, short Size)[] columns) =>
+        Backend.Join(
+            Backend.Message('1'),
+            Backend.Message('2'),
+            Backend.Message('T', [Backend.Int16(columns.Length), .. columns.Select(c => Backend.Column(c.Name, c.Oid, c.Size))])
+        );
+
+    private static byte[] Row(params byte[]?[] fields) =>
+        Backend.Message(
+            'D',
+            [
+                Backend.Int16(fields.Length),
+                .. fields.Select(f => f is null ? Backend.Int32(-1) : Backend.Join(Backend.Int32(f.Length), f)),
+            ]
+        );
+
+    private static byte[] Complete(string tag) =>
+        Backend.Join(Backend.Message('C', Backend.CString(tag)), Backend.Message('Z', [(byte)'I']));
+
+    private static byte[] Int64Bytes(long value)
+    {
+        byte[] bytes = new byte[8];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt64BigEndian(bytes, value);
+        return bytes;
+    }
+}

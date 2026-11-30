@@ -1,6 +1,6 @@
 # Darkraise.Data
 
-The data module: an object-relational mapper with its own database drivers, in the core library, with no package reference and no native import. It holds no types yet; every public type added to it carries `[Experimental("DRDATA001")]`.
+The data module: an object-relational mapper with its own database drivers, in the core library, with no package reference and no native import. Today it holds the driver contract (`Darkraise.Data.Drivers`) and the PostgreSQL driver (`Darkraise.Data.Drivers.Postgres`); every public type carries `[Experimental("DRDATA001")]`, so a consumer adds `DRDATA001` to its `NoWarn`.
 
 ## Layers
 
@@ -67,6 +67,76 @@ The three allow lists are edited in one place, `GuardRules.Production` in `tests
 - `CompileAllowed` (G2), keyed by a type's full name. It holds `Darkraise.Data.Query.ParameterEvaluator`.
 - `InvokeAllowed` (G3), keyed by a type's full name. It is empty.
 - `SuppressAllowed` (G4), keyed by `<type's full name>.<member name>`, or by the type's full name for an attribute on the type. It is empty. An entry excuses every overload of that member name, a type's entry also covers the attribute on its nested types, and an assembly- or module-level suppression that names nothing or something under `Darkraise.Data` is keyed by its `Target` string.
+
+## PostgreSQL driver
+
+`PostgresSource` is built from `PostgresSourceOptions`, from an Npgsql-style keyword string (`Host=db;Username=app;Password=…;SSL Mode=VerifyFull`) or from a libpq URI (`postgresql://app:…@db:5432/shop?sslmode=verify-full`). It pools its connections; disposing the source closes them. Parameters are positional (`$1`, `$2`, …) and binary; `Command.Timeout` overrides `Command Timeout` (30 s), and `TimeSpan.Zero` means none.
+
+```csharp
+await using var source = new PostgresSource(options);
+DatabaseConnection connection = await source.OpenConnectionAsync(cancellation);
+await using (connection)
+{
+    await connection
+        .CreateCommand("CREATE TEMP TABLE drt_notes (id int PRIMARY KEY, body text)")
+        .ExecuteAsync(cancellation);
+
+    DatabaseCommand insert = connection.CreateCommand("INSERT INTO drt_notes VALUES ($1, $2), ($3, $4)");
+    insert.Parameters.Add(1);
+    insert.Parameters.Add("first");
+    insert.Parameters.Add(2);
+    insert.Parameters.Add("second");
+    inserted = await insert.ExecuteAsync(cancellation);
+
+    DatabaseCommand select = connection.CreateCommand("SELECT id, body FROM drt_notes WHERE id = ANY($1) ORDER BY id");
+    select.Parameters.AddArray<int>([1, 2]);
+    RowReader reader = await select.ExecuteReaderAsync(cancellation);
+    await using (reader)
+    {
+        while (await reader.ReadAsync(cancellation))
+            notes.Add($"{reader.GetInt32(0)}: {reader.GetString(1)}");
+    }
+
+    try
+    {
+        await connection.CreateCommand("SELECT * FROM drt_missing").ExecuteAsync(cancellation);
+    }
+    catch (DatabaseServerException error)
+    {
+        // error.Message: "The server reported 42P01 (undefined_table), severity ERROR."
+        // error.MessageText: the server's own text, "relation \"drt_missing\" does not exist".
+        missing = error;
+    }
+}
+```
+
+**TLS.** The default mode is `Require`: TLS or fail, with the chain and the host name validated against the system trust store, or against the PEM file of `Root Certificate`, which then replaces the store. `VerifyFull` validates the same, `VerifyCA` the chain only, `Prefer` uses TLS when the server accepts it (validated) and plaintext when it refuses, `Disable` never asks. `Trust Server Certificate=true` turns validation off, and together with `VerifyCA` or `VerifyFull` it throws `ArgumentException`. Certificate revocation is not checked. A cleartext password is sent only over TLS.
+
+**Limits.** Everything the server declares is checked against `DatabaseLimits` (on `PostgresSourceOptions.Limits`) before the allocation or work it sizes; a violation throws `DatabaseProtocolException` (an iteration count `DatabaseConnectionException`), names the property, and the connection is evicted.
+
+| Limit | Default | Bounds |
+|---|---|---|
+| `MaxMessageBytes` | 65 MiB | one message from the server |
+| `MaxRowBytes` | 65 MiB | one data row, so a field at its cap fits |
+| `MaxFieldBytes` | 64 MiB | one field value |
+| `MaxColumns` | 1,664 | the columns of a row description (the server's own limit) |
+| `MaxArrayLength` | 10,000,000 | the elements of an array parameter (`ArgumentException` before any I/O) |
+| `MaxDrainBytes` | 16 MiB | what returning a connection reads to finish an unread result before it sends a cancel |
+| `MaxScramIterations` | 100,000 | the server's SCRAM iteration count (PostgreSQL uses 4,096); a server whose `scram_iterations` is higher needs it raised |
+
+Worst-case read-buffer memory of one source is `Maximum Pool Size` × `MaxRowBytes`: 100 × 65 MiB, about 6.3 GiB, at the defaults. Lower `MaxRowBytes` (and the field and message caps with it) where rows are known to be small.
+
+**Errors.** A server error is a `DatabaseServerException` with `SqlState`, `Severity`, `MessageText`, `Detail`, `Hint`, `Position`, the schema, table, column and constraint names and, in a batch, `StatementIndex`. By default (`Include Error Detail=false`) `Message` holds only the SQLSTATE, its condition name, the severity and those names, because the server's text can quote a parameter or row value: "relation does not exist" reads as `42P01 (undefined_table)`, and `MessageText` holds the server's text, except for SQLSTATE class 22 (data exceptions), where it is null; `Detail` and `Hint` are null. `Include Error Detail=true` fills them all and appends the text to `Message`. `IsTransient` is true only when the work was not applied and the cause can clear by itself (a socket-level connect failure, a pool timeout, a write that failed before the command was sent, 40001, 40P01, and at connect 53300, 57P01, 57P03); `OutcomeUnknown` is true when the connection broke after the command was written, so the work may have run.
+
+**Pooling and state.** A rented connection is reset before its next use, not when it returns: the next command is preceded, in the same write, by `SET SESSION AUTHORIZATION DEFAULT; RESET ALL; CLOSE ALL; UNLISTEN *; SELECT pg_advisory_unlock_all(); DISCARD SEQUENCES; DISCARD TEMP`. As in Npgsql, an idle connection therefore keeps what its last session left (session advisory locks, temporary tables, a changed role) until its next use or its close. A reset that fails breaks the connection, and the command that travelled with it fails with `DatabaseConnectionException`, `OutcomeUnknown` true: the server may still have run that command, and committed it under autocommit, with the previous renter's role and settings, since the reset is not a separate round trip. `No Reset On Close=true` skips the reset. Prepared statements survive it.
+
+**Cancellation.** A command timeout or a cancelled token sends a `CancelRequest` on a second connection. Inside an explicit transaction a cancel that lands aborts the transaction, so the next command in it fails with SQLSTATE 25P02 (`in_failed_sql_transaction`) until the transaction is rolled back.
+
+**Prepared statements.** A statement run `Auto Prepare Min Usages` times (default 2) is prepared on its connection, up to `Max Auto Prepare` (default 64) per connection, least recently used closed first. Npgsql's defaults are 0 and 5: Npgsql prepares nothing automatically unless asked. Set `Max Auto Prepare=0` behind a transaction-pooling proxy such as PgBouncer in transaction mode, where a prepared statement does not follow the client from one server connection to the next.
+
+**Connection strings.** Keywords and their aliases are Npgsql 10.0's, matched case-insensitively with spaces ignored; the driver has no keyword of its own. A keyword Npgsql has that the driver does not support (`Multiplexing`, `Load Balance Hosts`, a host list, `Kerberos Service Name`, …) or one nobody has throws `ArgumentException` naming it; so does a `Host` starting with `/` or `@` (no Unix-domain sockets). A URI's query takes `sslmode`, `sslrootcert`, `application_name` and `connect_timeout`. No message quotes the string, the URI or a value, and `ToString` prints `Password=***`. The driver reads no environment variable and no password file.
+
+**Password normalisation.** SCRAM asks for SASLprep. An ASCII password is sent as it is; a non-ASCII one is normalised to NFKC when the runtime can, and sent unchanged when it cannot (a NativeAOT app with `InvariantGlobalization`), as the server falls back to the unnormalised password too.
 
 ## Ports and review
 
