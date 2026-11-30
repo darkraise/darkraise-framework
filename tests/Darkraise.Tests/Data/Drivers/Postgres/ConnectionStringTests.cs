@@ -154,6 +154,9 @@ public sealed class ConnectionStringTests
     [InlineData("Host=h;Username=u;Password=S3c;Database=d;r3t!=x", true)]
     [InlineData("Host=h;Username=u;Password==S3cr3t!", false)]
     [InlineData("Host=h;Username=u;Password==S3cr3t!=x", true)]
+    [InlineData("jdbc:postgresql://u:S3cr3t!@h/db?ssl=true", false)]
+    [InlineData("postgresql+asyncpg://u:S3cr3t!@h/db", false)]
+    [InlineData("u:S3cr3t!@h/db=x", false)]
     public void A_password_split_by_a_separator_is_not_echoed(string connectionString, bool namesPassword)
     {
         var refused = Assert.Throws<ArgumentException>(() => PostgresSourceOptions.Parse(connectionString));
