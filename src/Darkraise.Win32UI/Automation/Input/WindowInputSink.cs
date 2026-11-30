@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Automation.Capture;
 using Darkraise.Win32UI.Automation.Types;
@@ -120,4 +121,45 @@ internal class WindowInputSink
         ) != 0;
 
     public virtual void Wait(int ms, CancellationToken cancellationToken) => AutomationWait.Ms(ms, cancellationToken);
+
+    /// <summary>
+    /// Takes the session-wide lock on <paramref name="thread"/>'s key state, so two senders, in this process or another,
+    /// never mark and restore it at once. Dispose the result on the calling thread to release it.
+    /// </summary>
+    public virtual IDisposable LockKeyState(uint thread, CancellationToken cancellationToken)
+    {
+        var mutex = new Mutex(false, @"Local\Darkraise.WindowInput.KeyState." + thread.ToString(CultureInfo.InvariantCulture));
+        try
+        {
+            while (true)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                try
+                {
+                    if (mutex.WaitOne(50))
+                        break;
+                }
+                // A sender that ended while holding it gives the lock to the next waiter.
+                catch (AbandonedMutexException)
+                {
+                    break;
+                }
+            }
+        }
+        catch
+        {
+            mutex.Dispose();
+            throw;
+        }
+        return new KeyStateLock(mutex);
+    }
+
+    sealed class KeyStateLock(Mutex mutex) : IDisposable
+    {
+        public void Dispose()
+        {
+            mutex.ReleaseMutex();
+            mutex.Dispose();
+        }
+    }
 }

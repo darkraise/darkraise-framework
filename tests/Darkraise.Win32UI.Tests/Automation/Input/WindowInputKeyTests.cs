@@ -161,6 +161,38 @@ public sealed class WindowInputKeyTests : IDisposable
         Assert.Single(_sink.Posts);
     }
 
+    [Fact]
+    public void KeyUpThatFails_Throws()
+    {
+        _sink.PostResults[1] = NativeMethods.ERROR_INVALID_WINDOW_HANDLE;
+
+        var error = Assert.Throws<WindowInputException>(() => WindowInput.SendKeys(_window, "Enter"));
+
+        Assert.Equal(WindowInputFailure.Destroyed, error.Reason);
+        Assert.Equal(2, _sink.Posts.Count());
+    }
+
+    [Fact]
+    public void SendText_EachCharacterIsAnsweredBeforeTheNext()
+    {
+        WindowInput.SendText(_window, "ab");
+
+        Assert.Equal(["Post", "RoundTrip", "Wait", "Post", "RoundTrip", "Wait"], _sink.Calls.Select(c => c.Member));
+        Assert.All(_sink.Calls.Where(c => c.Member == "RoundTrip"), c => Assert.Equal(Edit, c.Hwnd));
+        Assert.All(_sink.Calls.Where(c => c.Member == "Wait"), c => Assert.True(c.Ms >= 10, $"{c.Ms} ms"));
+    }
+
+    [Fact]
+    public void SendText_CharacterNotAnswered_FailsAsNotResponding()
+    {
+        _sink.RoundTripResults[0] = false;
+
+        var error = Assert.Throws<WindowInputException>(() => WindowInput.SendText(_window, "ab"));
+
+        Assert.Equal(WindowInputFailure.NotResponding, error.Reason);
+        Assert.Single(_sink.Posts);
+    }
+
     IEnumerable<int> Chars(nint hwnd) =>
         _sink.Posts.Where(p => p.Hwnd == hwnd && p.Message == NativeConstants.WM_CHAR).Select(p => (int)p.WParam);
 
