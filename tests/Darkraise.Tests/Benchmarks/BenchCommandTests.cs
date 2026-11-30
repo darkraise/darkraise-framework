@@ -253,7 +253,126 @@ public sealed class BenchCommandTests : IDisposable
         return rows
             .RootElement.GetProperty("rows")
             .EnumerateArray()
+            // A pending row has no managed side, so darkraise-bench does not list it.
+            .Where(row => !(row.TryGetProperty("managed", out JsonElement managed) && managed.GetString() == "pending"))
             .ToDictionary(row => row.GetProperty("id").GetString()!, row => row.GetProperty("operation").GetString()!);
+    }
+
+    [Fact]
+    public void A_registered_third_row_runs_its_own_runner()
+    {
+        var calls = new List<string>();
+        var (exit, output, error) = RunWith(
+            ThreeRows(
+                calls,
+                (inputs, options, warmup, passes) =>
+                {
+                    calls.Add($"third {inputs.Count} {options} {warmup} {passes}");
+                    return new RowResult([1.0], "0000000000000000", null);
+                }
+            ),
+            "run",
+            "test.third",
+            "--warmup",
+            "0",
+            "--passes",
+            "1",
+            "--options",
+            "{}",
+            _file
+        );
+
+        Assert.Equal(0, exit);
+        Assert.Equal("", error);
+        Assert.Equal(["third 1 {} 0 1"], calls);
+        using JsonDocument json = SingleObject(output);
+        Assert.Equal("test.third", json.RootElement.GetProperty("row").GetString());
+    }
+
+    [Fact]
+    public void An_async_row_writes_through_the_given_output_and_reports_allocations()
+    {
+        BenchRow row = new(
+            "test.async",
+            async (inputs, options, warmup, passes, output) =>
+            {
+                await Task.Yield();
+                await output.WriteLineAsync("first-row");
+                return new RowResult([], "00000000000000aa", null, AllocBytesPerOp: 12.5);
+            },
+            TakesOptions: true
+        );
+
+        var (exit, output, error) = RunWith(
+            [row],
+            "run",
+            "test.async",
+            "--warmup",
+            "0",
+            "--passes",
+            "1",
+            "--options",
+            "{}",
+            _file
+        );
+
+        Assert.Equal(0, exit);
+        Assert.Equal("", error);
+        string[] lines = output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(2, lines.Length);
+        Assert.Equal("first-row", lines[0]);
+        using JsonDocument json = JsonDocument.Parse(lines[1]);
+        Assert.Equal(12.5, json.RootElement.GetProperty("allocBytesPerOp").GetDouble());
+        Assert.Equal(0, json.RootElement.GetProperty("passesMs").GetArrayLength());
+    }
+
+    [Fact]
+    public void A_row_without_allocations_prints_no_allocation_key()
+    {
+        var (exit, output, _) = Run("run", "png.decode", "--warmup", "0", "--passes", "1", "--options", "{}", _file);
+
+        Assert.Equal(0, exit);
+        using JsonDocument json = SingleObject(output);
+        Assert.False(json.RootElement.TryGetProperty("allocBytesPerOp", out _));
+    }
+
+    [Fact]
+    public void Unknown_row_exits_2()
+    {
+        var calls = new List<string>();
+        IReadOnlyList<BenchRow> rows = ThreeRows(calls, (_, _, _, _) => throw new InvalidOperationException("ran"));
+
+        var (exit, output, error) = RunWith(rows, "run", "nope", "--warmup", "0", "--passes", "1", "--options", "{}", _file);
+
+        Assert.Equal(2, exit);
+        Assert.Equal("", output);
+        Assert.Equal("unknown row nope" + Environment.NewLine, error);
+        Assert.Empty(calls);
+        var (listExit, list, _) = RunWith(rows, "list");
+        Assert.Equal(0, listExit);
+        Assert.Equal(string.Concat(rows.Select(r => r.Id + Environment.NewLine)), list);
+        Assert.Equal(["png.decode", "png.encode", "test.third"], rows.Select(r => r.Id));
+    }
+
+    private static IReadOnlyList<BenchRow> ThreeRows(List<string> calls, RowRunner third) =>
+        [
+            new BenchRow("png.decode", (_, _, _, _) => Record(calls, "decode"), TakesOptions: false),
+            new BenchRow("png.encode", (_, _, _, _) => Record(calls, "encode"), TakesOptions: false),
+            new BenchRow("test.third", third, TakesOptions: true),
+        ];
+
+    private static RowResult Record(List<string> calls, string name)
+    {
+        calls.Add(name);
+        return new RowResult([1.0], "0000000000000000", null);
+    }
+
+    private static (int Exit, string Output, string Error) RunWith(IReadOnlyList<BenchRow> rows, params string[] args)
+    {
+        using var stdout = new StringWriter(CultureInfo.InvariantCulture);
+        using var stderr = new StringWriter(CultureInfo.InvariantCulture);
+        int exit = BenchCommand.Run(args, stdout, stderr, rows);
+        return (exit, stdout.ToString(), stderr.ToString());
     }
 
     private static (int Exit, string Output, string Error) Run(params string[] args)

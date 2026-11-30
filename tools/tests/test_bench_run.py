@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+import time
 import unittest
 import xml.etree.ElementTree as ET
 from unittest import mock
@@ -19,6 +20,19 @@ from unittest import mock
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 RUN = os.path.join(ROOT, "tools", "benchmarks", "run.py")
 REAL_TABLE = os.path.join(ROOT, "tests", "Darkraise.Benchmarks", "rows.json")
+DATA_PROVIDERS = ("postgres", "mysql", "sqlserver", "sqlite")
+DATA_OPTIONS = {
+    "orm.coldstart": {},
+    "orm.bykey": {"lookups": 1000},
+    "orm.list": {"rows": 1000, "queries": 20},
+    "orm.list-tracked": {"rows": 1000, "queries": 20},
+    "orm.page": {"pageSize": 50, "pages": 100},
+    "orm.projection": {"rows": 1000, "queries": 20},
+    "orm.insert": {"batch": 100, "batches": 10},
+    "driver.bykey": {"lookups": 1000},
+    "driver.list": {"rows": 1000, "queries": 20},
+    "driver.insert": {"batch": 100, "batches": 10},
+}
 BENCH_PROJECT = os.path.join(ROOT, "tests", "Darkraise.Benchmarks", "Darkraise.Benchmarks.csproj")
 
 SPEC_TABLE = {
@@ -53,6 +67,25 @@ STUB = textwrap.dedent(
         for line in config.get("list", []):
             print(line)
         sys.exit(config.get("listExit", 0))
+    if SIDE == "native" and args[:1] == ["seed"]:
+        with open(args[1]) as f:
+            connection = json.load(f)
+        provider = connection["provider"]
+        with open(os.path.join(stub, "calls.log"), "a") as f:
+            f.write(f"native seed {provider}\\n")
+        behaviour = dict(config.get("seed", {}).get("default", {}))
+        behaviour.update(config.get("seed", {}).get(provider, {}))
+        if "path" in connection:
+            with open(connection["path"], "w") as f:
+                f.write("db")
+            with open(os.path.join(stub, "seeded-paths.log"), "a") as f:
+                f.write(f"{connection['path']} {os.path.exists(connection['path'])}\\n")
+        for line in behaviour.get("stderr", []):
+            print(line, file=sys.stderr)
+        if behaviour.get("exit", 0):
+            sys.exit(behaviour["exit"])
+        print(json.dumps({"serverVersion": behaviour.get("serverVersion", "1.0 " + provider)}))
+        sys.exit(0)
     if SIDE == "managed":
         row, rest = args[1], args[2:]
     else:
@@ -68,12 +101,23 @@ STUB = textwrap.dedent(
     call = previous.count([SIDE, row])
     with open(log, "a") as f:
         cpus = ",".join(str(c) for c in sorted(os.sched_getaffinity(0)))
-        f.write(f"{SIDE} {row} cpus={cpus} passes={passes}\\n")
+        names = ",".join(os.path.basename(p) for p in files)
+        f.write(f"{SIDE} {row} cpus={cpus} passes={passes} files={names}\\n")
     behaviour = dict(config.get(SIDE, {}).get("default", {}))
     behaviour.update(config.get(SIDE, {}).get(row, {}))
     if behaviour.get("stderrFirst"):
         for line in behaviour.get("stderr", []):
             print(line, file=sys.stderr, flush=True)
+    if behaviour.get("recordInputs"):
+        record = []
+        for path in files:
+            with open(path) as f:
+                record.append({"name": os.path.basename(path), "mode": os.stat(path).st_mode & 0o777, "content": json.load(f)})
+        with open(os.path.join(stub, "inputs.jsonl"), "a") as f:
+            f.write(json.dumps(record) + "\\n")
+    if "copyFile" in behaviour:
+        import shutil
+        shutil.copyfile(*behaviour["copyFile"])
     time.sleep(behaviour.get("sleep", 0))
     if not behaviour.get("stderrFirst"):
         for line in behaviour.get("stderr", []):
@@ -88,8 +132,13 @@ STUB = textwrap.dedent(
             return value[call %% len(value)]
         return value
     encode = row.endswith("encode")
+    named = row if SIDE == "managed" else "png." + row
+    for path in files:
+        if os.path.basename(path).startswith("connection-"):
+            with open(path) as f:
+                named = "data." + json.load(f)["provider"] + "." + row
     result = {
-        "row": behaviour.get("row", row if SIDE == "managed" else "png." + row),
+        "row": behaviour.get("row", named),
         "side": behaviour.get("side", SIDE),
         "passesMs": pick(behaviour.get("passesMs", [1.0] * passes)),
         "checksum": pick(behaviour.get("checksum", "1111111111111111")),
@@ -104,6 +153,13 @@ STUB = textwrap.dedent(
         result["zlib"] = "1.0"
         if "settings" in behaviour:
             result["settings"] = behaviour["settings"]
+    if SIDE == "native":
+        result["allocBytesPerOp"] = 64
+    if "alloc" in behaviour:
+        result["allocBytesPerOp"] = behaviour["alloc"][call %% len(behaviour["alloc"])]
+    if behaviour.get("noAlloc"):
+        del result["allocBytesPerOp"]
+    result.update(behaviour.get("extra", {}))
     print(json.dumps(result))
     '''
 )
@@ -218,9 +274,89 @@ class Fixture:
 
 
 class RowTableTests(unittest.TestCase):
-    def test_real_table_holds_the_two_png_rows(self):
+    def test_real_table_holds_the_png_and_data_rows(self):
         with open(REAL_TABLE, encoding="utf-8") as f:
-            self.assertEqual(json.load(f), SPEC_TABLE)
+            table = json.load(f)
+        self.assertEqual(table["natives"]["png"], SPEC_TABLE["natives"]["png"])
+        self.assertEqual(table["rows"][:2], SPEC_TABLE["rows"])
+        self.assertEqual(table["servers"], {"postgres": "postgres-18", "mysql": "mysql-8.4", "sqlserver": "sqlserver-2022"})
+        with open(os.path.join(ROOT, "tools", "data", "compose.yml"), encoding="utf-8") as f:
+            services = json.load(f)["services"]
+        for service in table["servers"].values():
+            self.assertIn(service, services)
+        self.assertEqual(table["natives"]["efcore"]["source"], "tools/benchmarks/efcore/EfCoreBench.csproj")
+        self.assertEqual(table["natives"]["efcore"]["tools"], [])
+        data = table["rows"][2:]
+        self.assertEqual([row["id"] for row in data], [f"data.{p}.{op}" for p in DATA_PROVIDERS for op in DATA_OPTIONS])
+        for row in data:
+            provider, operation = row["id"].split(".", 2)[1:]
+            self.assertEqual(row, {"id": row["id"], "corpus": None, "native": "efcore", "operation": operation,
+                                   "compare": "exact", "options": DATA_OPTIONS[operation],
+                                   "bar": 0.5 if operation == "orm.coldstart" else 1.2, "gated": False,
+                                   "provider": provider, "managed": "pending"})
+
+    def test_table_rejects_bad_data_rows(self):
+        module = load_run_module()
+        good = {"id": "data.sqlite.orm.bykey", "corpus": None, "native": "png", "operation": "orm.bykey",
+                "compare": "exact", "options": {}, "bar": 1.2, "gated": False, "provider": "sqlite", "managed": "pending"}
+        bad_rows = [
+            {k: v for k, v in good.items() if k != "provider"},
+            {**good, "provider": "oracle"},
+            {**good, "managed": "ready"},
+            {**good, "id": "data.postgres.orm.bykey", "provider": "postgres"},
+        ]
+        directory = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, directory, True)
+        path = os.path.join(directory, "rows.json")
+        for bad in [None, *bad_rows]:
+            table = json.loads(json.dumps(SPEC_TABLE))
+            table["rows"].append(good if bad is None else bad)
+            with open(path, "w") as f:
+                json.dump(table, f)
+            if bad is None:
+                module.load_table(path)
+            else:
+                with self.assertRaises(ValueError, msg=json.dumps(bad)):
+                    module.load_table(path)
+
+
+class SelectionTests(unittest.TestCase):
+    def plan(self, *extra):
+        return subprocess.run([sys.executable, RUN, "--plan", *extra], capture_output=True, text=True, timeout=120)
+
+    def test_prefix_selection(self):
+        module = load_run_module()
+        with open(REAL_TABLE, encoding="utf-8") as f:
+            ids = [row["id"] for row in json.load(f)["rows"]]
+        self.assertEqual(module.select_rows(ids, "data.postgres.*"), [f"data.postgres.{op}" for op in DATA_OPTIONS])
+        self.assertEqual(len(module.select_rows(ids, "png.decode,data.sqlite.orm.*")), 8)
+        self.assertEqual(module.select_rows(ids, ""), ids)
+        self.assertEqual(module.select_rows(ids, None), ids)
+        for spec in ("data.nope.*", "nope"):
+            with self.assertRaises(module.BadArguments):
+                module.select_rows(ids, spec)
+            fixture = Fixture(self)
+            proc = fixture.run("--rows", spec)
+            self.assertEqual(proc.returncode, 2, proc.stderr)
+            self.assertFalse(os.path.exists(fixture.out))
+        fixture = Fixture(self)
+        self.assertEqual(fixture.run().returncode, 0)
+        absent = [row["id"] for row in fixture.report()["rows"]]
+        self.assertEqual(fixture.run("--rows", "").returncode, 0)
+        self.assertEqual([row["id"] for row in fixture.report()["rows"]], absent)
+        self.assertEqual(self.plan("--rows", "").stdout, self.plan().stdout)
+
+    def test_plan_prints_corpora_and_services(self):
+        proc = self.plan("--rows", "data.postgres.*,data.sqlite.*")
+        self.assertEqual((proc.returncode, proc.stdout), (0, "corpora: \nservices: postgres-18\n"), proc.stderr)
+        proc = self.plan("--rows", "png.decode")
+        self.assertEqual((proc.returncode, proc.stdout), (0, "corpora: benchmark.png\nservices: \n"), proc.stderr)
+        proc = self.plan()
+        self.assertEqual(
+            (proc.returncode, proc.stdout),
+            (0, "corpora: benchmark.png\nservices: mysql-8.4 postgres-18 sqlserver-2022\n"),
+            proc.stderr,
+        )
 
     def test_tools_line(self):
         proc = subprocess.run([sys.executable, RUN, "--tools"], capture_output=True, text=True, timeout=120)
@@ -651,6 +787,380 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(fixture.row(report, "png.encode")["nativeSettings"], SETTINGS)
         self.assertIsNone(fixture.row(report, "png.decode")["nativeSettings"])
 
+    def test_png_only_report_unchanged(self):
+        fixture = data_fixture(self, [("postgres", "orm.bykey"), ("sqlite", "orm.bykey")])
+        summary = os.path.join(fixture.dir, "summary.md")
+        proc = fixture.run("--summary", summary, "--rows", "png.decode,png.encode")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        report = fixture.report()
+        self.assertEqual(
+            set(report["host"]),
+            {"hostname", "system", "cpu", "cpuinfoPath", "logicalCpus", "memTotalKb", "kernel", "os", "virtualization",
+             "pinnedCpu", "loadavgBefore", "loadavgAfter"},
+        )
+        self.assertEqual(report["toolchain"]["natives"], {"png": {"library": "libpng 1.6.0", "zlib": "1.0"}})
+        for row in report["rows"]:
+            self.assertEqual(set(row), {"id", "compare", "managedMs", "nativeMs", "ratio", "spread", "bar", "gated",
+                                        "overBar", "sizeRatio", "nativeSettings", "bytesOut", "checksum", "passesMs",
+                                        "stderr", "error"})
+        text = read_lines(summary)
+        self.assertEqual(text[:2], SummaryTests.HEADER)
+        self.assertFalse([line for line in text if "pending" in line])
+        fixture.write_json(fixture.out, dict(with_host_facts(report), runId="4242"))
+        ledger = os.path.join(fixture.dir, "results.jsonl")
+        self.assertEqual(LedgerTests.ledger(fixture.out, ledger).returncode, 0)
+        line = json.loads(read_lines(ledger)[0])
+        self.assertEqual(list(line), LEDGER_KEYS)
+        for row in line["rows"]:
+            self.assertEqual(list(row), LEDGER_ROW_KEYS)
+        for key in ("servers", "allocBytesPerOp", "pending", "versions"):
+            self.assertNotIn(f'"{key}"', json.dumps(report) + json.dumps(line))
+
+
+PENDING_ROW = {"id": "data.fake.pending", "corpus": "benchmark.png", "native": "png", "operation": "orm.bykey",
+               "compare": "exact", "options": {}, "bar": 1.2, "gated": False, "managed": "pending"}
+
+
+def pending_fixture(test):
+    """One PNG-style row and one pending row whose native operation no PNG row shares."""
+    fixture = Fixture(test)
+    fixture.table["rows"] = [fixture.table["rows"][0], dict(PENDING_ROW)]
+    fixture.config["list"] = ["png.decode"]
+    return fixture
+
+
+class PendingTests(unittest.TestCase):
+    def test_pending_row_runs_native_only(self):
+        fixture = pending_fixture(self)
+        fixture.config["native"] = {"orm.bykey": {"passesMs": [[2, 4, 6], [4, 4, 4], [8, 8, 8]]}}
+        proc = fixture.run("--rounds", "3", "--passes", "3")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        calls = [line.split()[:2] for line in fixture.call_lines()]
+        self.assertNotIn(["managed", PENDING_ROW["id"]], calls)
+        self.assertEqual(calls.count(["native", "orm.bykey"]), 3)
+        self.assertEqual(calls.count(["managed", "png.decode"]), 3)
+        report = fixture.report()
+        row = fixture.row(report, PENDING_ROW["id"])
+        self.assertIs(row["pending"], True)
+        self.assertIsNone(row["managedMs"])
+        self.assertIsNone(row["ratio"])
+        self.assertIsNone(row["spread"])
+        self.assertIsNone(row["error"])
+        self.assertEqual(row["nativeMs"], 4.0)
+        self.assertEqual(row["passesMs"]["managed"], [])
+        self.assertNotIn("pending", fixture.row(report, "png.decode"))
+
+    def test_pending_row_listed_is_a_harness_error(self):
+        fixture = pending_fixture(self)
+        fixture.config["list"] = ["png.decode", PENDING_ROW["id"]]
+        proc = fixture.run()
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        report = fixture.report()
+        self.assertEqual(report["errors"], [f"row {PENDING_ROW['id']} is pending but darkraise-bench lists it"])
+        self.assertEqual(report["rows"], [])
+        self.assertEqual(fixture.call_lines(), [])
+
+    def test_summary_shows_pending(self):
+        fixture = pending_fixture(self)
+        fixture.config["native"] = {"orm.bykey": {"passesMs": [[3, 3, 3], [5, 5, 5]]}}
+        path = os.path.join(fixture.dir, "summary.md")
+        proc = fixture.run("--rounds", "2", "--passes", "3", "--summary", path)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        with open(path, encoding="utf-8") as f:
+            line = next(text for text in f.read().splitlines() if text.startswith(f"| {PENDING_ROW['id']} |"))
+        self.assertEqual(line, f"| {PENDING_ROW['id']} | - | 4.00 | pending | - | - | 1.2 | no |")
+
+
+SERVERS = [{"id": "postgres-18", "provider": "postgres", "version": "18", "host": "127.0.0.1", "port": 55432,
+            "user": "bench", "password": "secret", "database": "darkraise_test"}]
+
+
+def data_row(provider, operation):
+    return {"id": f"data.{provider}.{operation}", "corpus": None, "native": "efcore", "operation": operation,
+            "compare": "exact", "options": {}, "bar": 1.2, "gated": False, "provider": provider, "managed": "pending"}
+
+
+def data_fixture(test, rows):
+    """The PNG fixture plus an efcore native, the servers map, a servers file and the given data rows."""
+    fixture = Fixture(test)
+    fixture.table["natives"]["efcore"] = dict(fixture.table["natives"]["png"], tools=[])
+    fixture.table["servers"] = {"postgres": "postgres-18", "mysql": "mysql-8.4", "sqlserver": "sqlserver-2022"}
+    fixture.table["rows"] += [data_row(*row) for row in rows]
+    fixture.servers = os.path.join(fixture.dir, "servers.json")
+    fixture.write_json(fixture.servers, SERVERS)
+    return fixture
+
+
+def read_lines(path):
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding="utf-8") as f:
+        return f.read().splitlines()
+
+
+class DataRunTests(unittest.TestCase):
+    def test_connection_files(self):
+        fixture = data_fixture(self, [("postgres", "orm.bykey"), ("sqlite", "orm.bykey")])
+        fixture.config["native"] = {"default": {"recordInputs": True}}
+        proc = fixture.run("--rows", "data.*", "--rounds", "1", "--servers", fixture.servers)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        records = [json.loads(line) for line in read_lines(os.path.join(fixture.dir, "inputs.jsonl"))]
+        self.assertEqual(len(records), 2)
+        for record in records:
+            self.assertEqual(len(record), 1, record)
+            self.assertEqual(record[0]["mode"], 0o600)
+        postgres, sqlite = (record[0]["content"] for record in records)
+        self.assertEqual(postgres, {"id": "postgres-18", "provider": "postgres", "host": "127.0.0.1", "port": 55432,
+                                    "user": "bench", "password": "secret", "database": "darkraise_test", "tls": "off"})
+        self.assertEqual(list(postgres), ["id", "provider", "host", "port", "user", "password", "database", "tls"])
+        self.assertEqual(set(sqlite), {"provider", "path"})
+        self.assertEqual(sqlite["provider"], "sqlite")
+        self.assertTrue(sqlite["path"].startswith("/dev/shm/"), sqlite["path"])
+        servers = fixture.report()["host"]["servers"]
+        self.assertEqual([server["id"] for server in servers], ["postgres-18", "sqlite"])
+        self.assertEqual(servers[1], {"id": "sqlite", "version": "1.0 sqlite", "address": sqlite["path"], "cpuset": None})
+
+    def test_missing_servers_is_a_harness_error(self):
+        fixture = data_fixture(self, [("postgres", "orm.bykey"), ("sqlite", "orm.bykey")])
+        proc = fixture.run("--rows", "data.*")
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        report = fixture.report()
+        self.assertEqual(report["errors"], ["no --servers for server row data.postgres.orm.bykey"])
+        self.assertEqual(report["rows"], [])
+        self.assertEqual(fixture.call_lines(), [])
+
+    def test_seed_once_per_provider_and_failure_scoped(self):
+        rows = [("postgres", "orm.bykey"), ("postgres", "orm.list"), ("sqlite", "orm.bykey")]
+        fixture = data_fixture(self, rows)
+        proc = fixture.run("--rows", "data.*", "--rounds", "2", "--servers", fixture.servers)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        calls = [line.split() for line in fixture.call_lines()]
+        seeds = [call[2] for call in calls if call[1] == "seed"]
+        self.assertEqual(seeds, ["postgres", "sqlite"])
+        files = [call[-1] for call in calls]
+        first_postgres = next(i for i, call in enumerate(calls) if call[1] != "seed" and "postgres" in call[-1])
+        first_sqlite = next(i for i, call in enumerate(calls) if call[1] != "seed" and "sqlite" in call[-1])
+        self.assertLess(calls.index(["native", "seed", "postgres"]), first_postgres, files)
+        self.assertLess(calls.index(["native", "seed", "sqlite"]), first_sqlite, files)
+        self.assertLess(first_postgres, calls.index(["native", "seed", "sqlite"]), files)
+
+        fixture = data_fixture(self, rows)
+        fixture.config["seed"] = {"postgres": {"exit": 1, "stderr": ["connection refused"]}}
+        proc = fixture.run("--rows", "data.*", "--rounds", "2", "--servers", fixture.servers)
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        report = fixture.report()
+        for row_id in ("data.postgres.orm.bykey", "data.postgres.orm.list"):
+            self.assertEqual(fixture.row(report, row_id)["error"], "seed failed for postgres\nconnection refused")
+        sqlite = fixture.row(report, "data.sqlite.orm.bykey")
+        self.assertIsNone(sqlite["error"])
+        self.assertIsNotNone(sqlite["nativeMs"])
+        calls = [line.split() for line in fixture.call_lines()]
+        self.assertEqual([call[2] for call in calls if call[1] == "seed"], ["postgres", "sqlite"])
+        self.assertFalse([call for call in calls if call[1] != "seed" and "postgres" in call[-1]])
+
+    def test_data_report_fields(self):
+        fixture = data_fixture(self, [("postgres", "orm.bykey")])
+        versions = {"packages": {"Microsoft.EntityFrameworkCore": "10.0.15"}, "build": {"tiered": True}, "warmupFloorMs": 3000}
+        fixture.config["native"] = {"orm.bykey": {"alloc": [100, 300, 200],
+                                                  "extra": {"runtime": ".NET 10.0.1", "versions": versions, "aot": False}}}
+        fixture.config["seed"] = {"postgres": {"serverVersion": "PostgreSQL 18.1"}}
+        proc = fixture.run("--rows", "data.*", "--rounds", "3", "--servers", fixture.servers)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        report = fixture.report()
+        row = fixture.row(report, "data.postgres.orm.bykey")
+        self.assertEqual(row["allocBytesPerOp"], {"managed": None, "native": 200})
+        fixture.write_json(fixture.out, dict(with_host_facts(report), runId="4242"))
+        self.assertEqual(report["toolchain"]["natives"]["efcore"], {"runtime": ".NET 10.0.1", "versions": versions})
+        self.assertEqual(report["host"]["servers"],
+                         [{"id": "postgres-18", "version": "PostgreSQL 18.1", "address": "127.0.0.1:55432", "cpuset": None}])
+        ledger = os.path.join(fixture.dir, "results.jsonl")
+        proc = LedgerTests.ledger(fixture.out, ledger)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        line = json.loads(read_lines(ledger)[0])
+        self.assertEqual(list(line), LEDGER_KEYS + ["servers"])
+        self.assertEqual(line["servers"], report["host"]["servers"])
+        self.assertEqual(line["rows"][0]["pending"], True)
+        self.assertEqual(line["rows"][0]["allocBytesPerOp"], {"managed": None, "native": 200})
+
+    def test_steady_row_requires_allocations(self):
+        for case, extra in (("missing", {"noAlloc": True}), ("null", {"extra": {"allocBytesPerOp": None}}), ("text", {"extra": {"allocBytesPerOp": "1"}}),
+                            ("negative", {"extra": {"allocBytesPerOp": -1}}), ("bool", {"extra": {"allocBytesPerOp": True}}),
+                            ("nan", {"extra": {"allocBytesPerOp": float("nan")}})):
+            with self.subTest(case):
+                fixture = data_fixture(self, [("sqlite", "orm.bykey")])
+                fixture.config["native"] = {"orm.bykey": extra}
+                proc = fixture.run("--rows", "data.*", "--rounds", "1")
+                self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+                row = fixture.row(fixture.report(), "data.sqlite.orm.bykey")
+                self.assertEqual(row["error"], "native returned an invalid allocBytesPerOp: expected a number of bytes")
+
+    def test_report_written_after_each_row(self):
+        fixture = Fixture(self)
+        side = os.path.join(fixture.dir, "partial.json")
+        fixture.config["native"] = {"encode": {"copyFile": [fixture.out, side]}}
+        proc = fixture.run("--rounds", "1")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        with open(side) as f:
+            partial = json.load(f)
+        self.assertEqual([row["id"] for row in partial["rows"]], ["png.decode"])
+        self.assertIsNotNone(partial["rows"][0]["nativeMs"])
+        self.assertEqual(partial["errors"], [])
+
+    def test_sqlite_file_removed(self):
+        for case, native in (("row succeeds", {}), ("native fails", {"orm.bykey": {"exit": 1}})):
+            with self.subTest(case):
+                fixture = data_fixture(self, [("sqlite", "orm.bykey")])
+                fixture.config["native"] = native
+                proc = fixture.run("--rows", "data.*", "--rounds", "1")
+                self.assertEqual(proc.returncode, 1 if native else 0, proc.stdout + proc.stderr)
+                seeded = [line.split() for line in read_lines(os.path.join(fixture.dir, "seeded-paths.log"))]
+                self.assertEqual(len(seeded), 1)
+                path, existed = seeded[0]
+                self.assertTrue(path.startswith("/dev/shm/"), path)
+                self.assertEqual(existed, "True")
+                self.assertFalse(os.path.exists(path))
+
+
+COLD_CHILD = textwrap.dedent(
+    """\
+    #!/usr/bin/env python3
+    import json, os, sys, time
+    stub = os.environ["BENCH_STUB"]
+    with open(os.path.join(stub, "config.json")) as f:
+        mode = json.load(f).get("cold", "ok")
+    args = sys.argv[1:]
+    if args[0] == "seed":
+        print(json.dumps({"serverVersion": "3.46"}))
+        sys.exit(0)
+    with open(os.path.join(stub, "calls.log"), "a") as f:
+        f.write(" ".join(args[:5]) + "\\n")
+    with open(os.path.join(stub, "pgid"), "w") as f:
+        f.write(str(os.getpgid(0)))
+    print(f"{mode} stderr", file=sys.stderr, flush=True)
+    if mode == "hang":
+        time.sleep(30)
+    time.sleep(0.05)
+    with open(args[-1]) as f:
+        provider = json.load(f)["provider"]
+    result = {"row": f"data.{provider}.{args[0]}", "side": "native", "passesMs": [], "checksum": "1111111111111111", "bytesOut": None,
+              "runtime": ".NET 10.0.1", "aot": False, "simd": {}, "allocBytesPerOp": None, "versions": {}}
+    if mode == "orphan":
+        import subprocess
+        grandchild = subprocess.Popen(["sleep", "30"])
+        with open(os.path.join(stub, "grandchild"), "w") as f:
+            f.write(str(grandchild.pid))
+        print("first-row", flush=True)
+        sys.exit(0)
+    if mode == "badjson":
+        print("first-row", flush=True)
+        print("badjson detail", file=sys.stderr, flush=True)
+        print("not json")
+        sys.exit(0)
+    if mode == "coldalloc":
+        result["allocBytesPerOp"] = 5
+    if mode == "drift":
+        with open(os.path.join(stub, "calls.log")) as f:
+            result["checksum"] = "%016x" % len(f.read().splitlines())
+    if mode == "together":
+        sys.stdout.write("first-row\\n" + json.dumps(result) + "\\n")
+        sys.stdout.flush()
+        sys.exit(0)
+    print("hello" if mode == "hello" else "first-row", flush=True)
+    if mode == "exit3":
+        sys.exit(3)
+    time.sleep(1.0)
+    print(json.dumps(result))
+    """
+)
+
+
+def cold_fixture(test, mode):
+    fixture = data_fixture(test, [("sqlite", "orm.coldstart")])
+    child = os.path.join(fixture.dir, "cold_child.py")
+    with open(child, "w") as f:
+        f.write(COLD_CHILD)
+    os.chmod(child, 0o755)
+    fixture.table["natives"]["efcore"]["source"] = child
+    fixture.config["cold"] = mode
+    return fixture
+
+
+class ColdStartTests(unittest.TestCase):
+    def test_launch_timing(self):
+        fixture = cold_fixture(self, "ok")
+        proc = fixture.run("--rows", "data.*", "--rounds", "1", "--warmup", "1", "--passes", "3")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(fixture.call_lines(), ["orm.coldstart --warmup 0 --passes 1"] * 4)
+        row = fixture.row(fixture.report(), "data.sqlite.orm.coldstart")
+        self.assertIsNone(row["error"])
+        self.assertEqual(len(row["passesMs"]["native"]), 1)
+        times = row["passesMs"]["native"][0]
+        self.assertEqual(len(times), 3)
+        for value in times:
+            self.assertGreaterEqual(value, 50)
+            self.assertLess(value, 1000)
+        self.assertIsNone(row["allocBytesPerOp"]["native"])
+
+    def test_result_written_with_first_row(self):
+        fixture = cold_fixture(self, "together")
+        proc = fixture.run("--rows", "data.*", "--rounds", "2", "--warmup", "1", "--passes", "3")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        row = fixture.row(fixture.report(), "data.sqlite.orm.coldstart")
+        self.assertIsNone(row["error"])
+        self.assertEqual([len(passes) for passes in row["passesMs"]["native"]], [3, 3])
+
+    def test_launch_problems_keep_stderr(self):
+        cases = [
+            ("no JSON", "badjson", "native printed no single JSON object\nbadjson stderr\nbadjson detail"),
+            ("allocations on a cold start", "coldalloc",
+             "native returned an allocBytesPerOp for a cold start, which has none\ncoldalloc stderr"),
+            ("launches differ", "drift", "native checksums differ between launches: 0000000000000001, 0000000000000002\ndrift stderr"),
+        ]
+        for case, mode, message in cases:
+            with self.subTest(case):
+                fixture = cold_fixture(self, mode)
+                proc = fixture.run("--rows", "data.*", "--rounds", "1", "--warmup", "0", "--passes", "2")
+                self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+                self.assertEqual(fixture.row(fixture.report(), "data.sqlite.orm.coldstart")["error"], message)
+
+    def test_descendant_holding_stdout_is_killed(self):
+        fixture = cold_fixture(self, "orphan")
+        proc = fixture.run("--rows", "data.*", "--rounds", "1", "--timeout", "1")
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertTrue(fixture.row(fixture.report(), "data.sqlite.orm.coldstart")["error"].startswith(
+            "native process timed out after 1 s"))
+        with open(os.path.join(fixture.dir, "grandchild")) as f:
+            pid = int(f.read())
+        for _ in range(50):
+            try:
+                with open(f"/proc/{pid}/stat") as f:
+                    state = f.read().rsplit(")", 1)[1].split()[0]
+            except FileNotFoundError:
+                break
+            if state == "Z":
+                break
+            time.sleep(0.1)
+        else:
+            self.fail(f"grandchild {pid} still running")
+
+    def test_launch_failures(self):
+        cases = [
+            ("first line", "hello", "native printed hello before first-row"),
+            ("exit after first-row", "exit3", "native process exited 3"),
+            ("hung", "hang", "native process timed out after 1 s"),
+        ]
+        for case, mode, message in cases:
+            with self.subTest(case):
+                fixture = cold_fixture(self, mode)
+                proc = fixture.run("--rows", "data.*", "--rounds", "1", "--timeout", "1")
+                self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+                row = fixture.row(fixture.report(), "data.sqlite.orm.coldstart")
+                self.assertEqual(row["error"], f"{message}\n{mode} stderr")
+                with open(os.path.join(fixture.dir, "pgid")) as f:
+                    pgid = int(f.read())
+                with self.assertRaises(ProcessLookupError):
+                    os.killpg(pgid, 0)
+
 
 class SummaryTests(unittest.TestCase):
     HEADER = [
@@ -910,6 +1420,44 @@ class LedgerTests(unittest.TestCase):
                 with mock.patch.object(module.subprocess, "run", side_effect=fake):
                     self.assertEqual(module.virtualization(), expected)
 
+    def test_ledger_null_checks(self):
+        fixture = pending_fixture(self)
+        proc = fixture.run("--rounds", "2", "--passes", "2", env={"GITHUB_RUN_ID": "4242"})
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        fixture.write_json(fixture.out, with_host_facts(fixture.report()))
+        ledger = os.path.join(fixture.dir, "results.jsonl")
+        proc = self.ledger(fixture.out, ledger)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        with open(ledger, encoding="utf-8") as f:
+            line = json.loads(f.read())
+        rows = {row["id"]: row for row in line["rows"]}
+        self.assertEqual(list(rows["png.decode"]), LEDGER_ROW_KEYS)
+        self.assertEqual(list(rows[PENDING_ROW["id"]]), LEDGER_ROW_KEYS + ["pending", "allocBytesPerOp"])
+        self.assertIs(rows[PENDING_ROW["id"]]["pending"], True)
+        self.assertIsNone(rows[PENDING_ROW["id"]]["ratio"])
+
+        not_pending = fixture.report()
+        fixture.row(not_pending, PENDING_ROW["id"])["pending"] = False
+        null_ratio = fixture.report()
+        fixture.row(null_ratio, "png.decode")["ratio"] = None
+        cases = [
+            ("pending false", not_pending, f"ledger refused: row {PENDING_ROW['id']} is not pending but has a null managedMs"),
+            ("png row", null_ratio, "ledger refused: row png.decode is not pending but has a null ratio"),
+        ]
+        for case, report, message in cases:
+            with self.subTest(case):
+                report["runId"] = "other"
+                path = os.path.join(fixture.dir, "changed.json")
+                fixture.write_json(path, report)
+                with open(ledger, "rb") as f:
+                    before = f.read()
+                proc = self.ledger(path, ledger)
+                self.assertEqual(proc.returncode, 1, proc.stderr)
+                self.assertIn(message, proc.stderr)
+                with open(ledger, "rb") as f:
+                    self.assertEqual(f.read(), before)
+
+
 
 def load_run_module():
     spec = importlib.util.spec_from_file_location("bench_run_under_test", RUN)
@@ -981,6 +1529,24 @@ class InstructionSetTests(unittest.TestCase):
         self.assertEqual(len(report["errors"]), 1, report["errors"])
         self.assertIn("x86-64-v3", report["errors"][0])
         self.assertIn("none readable", report["errors"][0])
+
+    def test_preflight_mode(self):
+        module = load_run_module()
+        directory = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, directory, True)
+        cpuinfo = os.path.join(directory, "cpuinfo")
+        lacking = " ".join(flag for flag in V3_FLAGS if flag != "avx2")
+        for flags, expected_exit, expected_out in ((lacking, 1, "host lacks x86-64-v3 CPU flags: avx2\n"),
+                                                   (" ".join(V3_FLAGS), 0, "")):
+            with open(cpuinfo, "w") as f:
+                f.write(f"processor\t: 0\nflags\t\t: {flags}\n")
+            out = io.StringIO()
+            with mock.patch.object(module.platform, "machine", return_value="x86_64"), \
+                    mock.patch.object(module, "CPUINFO", cpuinfo, create=True), \
+                    mock.patch.object(module.subprocess, "run", side_effect=AssertionError("started a process")), \
+                    contextlib.redirect_stdout(out):
+                self.assertEqual(module.main(["--preflight"]), expected_exit)
+            self.assertEqual(out.getvalue(), expected_out)
 
     def test_v3_preflight_skips_arm64(self):
         report, started = run_in_process(self, "aarch64", "processor\t: 0\nFeatures\t: fp asimd evtstrm aes crc32\n")
