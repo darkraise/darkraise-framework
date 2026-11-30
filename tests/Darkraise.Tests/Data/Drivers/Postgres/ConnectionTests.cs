@@ -1,0 +1,288 @@
+using System.Buffers.Binary;
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using Darkraise.Data.Drivers;
+using Darkraise.Data.Drivers.Postgres;
+
+namespace Darkraise.Tests.Data.Drivers.Postgres;
+
+public sealed class ConnectionTests
+{
+    private const string Password = "S3cr3t-connect";
+
+    [Fact]
+    public async Task Startup_sends_protocol_3_0_and_the_session_settings()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await using ScriptedServer server = await ScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                await session.ReadStartupAsync(cancellation);
+                await session.SendAuthenticationOkAsync(cancellation);
+                await session.SendAsync(
+                    (byte)'S',
+                    Backend.Join(Backend.CString("server_version"), Backend.CString("18.1")),
+                    cancellation
+                );
+                await session.SendAsync((byte)'K', Backend.Join(Backend.Int32(42), [1, 2, 3, 4]), cancellation);
+                await session.SendReadyForQueryAsync((byte)'I', cancellation);
+                await session.ReadMessageAsync(cancellation);
+            }
+        );
+        PostgresSourceOptions options = Options(server.Port);
+        options.ApplicationName = "app";
+        options.SearchPath = "s";
+
+        await using (var source = new PostgresSource(options))
+        {
+            var connection = (PostgresConnection)await source.OpenConnectionAsync(timeout.Token);
+            Assert.Equal(42, connection.ProcessId);
+            Assert.Equal([1, 2, 3, 4], connection.SecretKey);
+            Assert.Equal((byte)'I', connection.TransactionStatus);
+            Assert.Equal("18.1", connection.ServerParameters["server_version"]);
+            await connection.DisposeAsync();
+        }
+
+        await server.WhenScriptsCompleteAsync().WaitAsync(timeout.Token);
+        IReadOnlyList<ReceivedMessage> received = Assert.Single(server.Sessions).Received;
+        Assert.Equal(0, received[0].Type);
+        Assert.Equal(196608, BinaryPrimitives.ReadInt32BigEndian(received[0].Body));
+        Assert.Equal(
+            [
+                ("user", "user"),
+                ("database", "db"),
+                ("client_encoding", "UTF8"),
+                ("DateStyle", "ISO, MDY"),
+                ("application_name", "app"),
+                ("search_path", "s"),
+            ],
+            StartupPairs(received[0].Body)
+        );
+        Assert.Equal((byte)'X', received[^1].Type);
+    }
+
+    [Theory]
+    [InlineData("28P01", false, false)]
+    [InlineData("53300", false, true)]
+    [InlineData("57P01", false, true)]
+    [InlineData("57P03", false, true)]
+    [InlineData("3D000", true, false)]
+    public async Task A_server_error_before_ready_is_a_connection_exception(string code, bool afterOk, bool transient)
+    {
+        Exception? error = await OpenAgainstAsync(
+            async (session, cancellation) =>
+            {
+                await session.ReadStartupAsync(cancellation);
+                if (afterOk)
+                {
+                    await session.SendAuthenticationOkAsync(cancellation);
+                }
+
+                await session.SendErrorAsync(
+                    new Dictionary<char, string>
+                    {
+                        ['S'] = "FATAL",
+                        ['V'] = "FATAL",
+                        ['C'] = code,
+                        ['M'] = $"text of {Password}",
+                    },
+                    cancellation
+                );
+                await session.CloseAsync();
+            }
+        );
+
+        var connection = Assert.IsType<DatabaseConnectionException>(error);
+        Assert.Equal(transient, connection.IsTransient);
+        Assert.False(connection.OutcomeUnknown);
+        var inner = Assert.IsType<DatabaseServerException>(connection.InnerException);
+        Assert.Equal(code, inner.SqlState);
+        Assert.DoesNotContain(Password, connection.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NegotiateProtocolVersion_is_a_protocol_error(bool afterOk)
+    {
+        Exception? error = await OpenAgainstAsync(
+            async (session, cancellation) =>
+            {
+                await session.ReadStartupAsync(cancellation);
+                if (afterOk)
+                {
+                    await session.SendAuthenticationOkAsync(cancellation);
+                }
+
+                await session.SendAsync(
+                    (byte)'v',
+                    Backend.Join(Backend.Int32(0), Backend.Int32(1), Backend.CString("_pq_.unknown")),
+                    cancellation
+                );
+                await session.ReadMessageAsync(cancellation);
+            }
+        );
+
+        var protocol = Assert.IsType<DatabaseProtocolException>(error);
+        Assert.Contains("NegotiateProtocolVersion", protocol.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("_pq_.unknown", protocol.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Every_resolved_address_is_tried_in_order()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await using ScriptedServer server = await ScriptedServer.StartAsync(ReadyScript);
+        var resolved = new List<string>();
+        await using var source = new PostgresSource(Options(server.Port, host: "db.invalid"))
+        {
+            Resolver = (host, _) =>
+            {
+                resolved.Add(host);
+                return Task.FromResult(new[] { IPAddress.IPv6Loopback, IPAddress.Loopback });
+            },
+        };
+
+        DatabaseConnection connection = await source.OpenConnectionAsync(timeout.Token);
+        await connection.DisposeAsync();
+
+        await server.WhenScriptsCompleteAsync().WaitAsync(timeout.Token);
+        Assert.Equal(["db.invalid"], resolved);
+        Assert.Single(server.Sessions);
+    }
+
+    [Fact]
+    public async Task Dns_failure_and_connect_timeout_are_transient()
+    {
+        await using (
+            var source = new PostgresSource(Options(5432, host: "db.invalid"))
+            {
+                Resolver = (_, _) => throw new SocketException((int)SocketError.HostNotFound),
+            }
+        )
+        {
+            var clock = Stopwatch.StartNew();
+            var dns = await Assert.ThrowsAsync<DatabaseConnectionException>(() => source.OpenConnectionAsync().AsTask());
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2), clock.Elapsed.ToString());
+            Assert.True(dns.IsTransient);
+            Assert.Contains("db.invalid", dns.Message, StringComparison.Ordinal);
+        }
+
+        await using ScriptedServer silent = await ScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                await session.ReadStartupAsync(cancellation);
+                await session.ReadMessageAsync(cancellation);
+            }
+        );
+        PostgresSourceOptions options = Options(silent.Port);
+        options.Timeout = TimeSpan.FromMilliseconds(200);
+        await using (var source = new PostgresSource(options))
+        {
+            var clock = Stopwatch.StartNew();
+            var timedOut = await Assert.ThrowsAsync<DatabaseConnectionException>(() => source.OpenConnectionAsync().AsTask());
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2), clock.Elapsed.ToString());
+            Assert.True(timedOut.IsTransient);
+            Assert.False(timedOut.OutcomeUnknown);
+            Assert.Contains("Timeout", timedOut.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task A_refused_connect_is_transient()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+
+        await using var source = new PostgresSource(Options(port));
+        var refused = await Assert.ThrowsAsync<DatabaseConnectionException>(() => source.OpenConnectionAsync().AsTask());
+
+        Assert.True(refused.IsTransient);
+        Assert.Contains($"127.0.0.1:{port}", refused.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(Password, refused.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_cancelled_open_is_not_wrapped()
+    {
+        await using ScriptedServer silent = await ScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                await session.ReadStartupAsync(cancellation);
+                await session.ReadMessageAsync(cancellation);
+            }
+        );
+        using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
+        await using var source = new PostgresSource(Options(silent.Port));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => source.OpenConnectionAsync(cancel.Token).AsTask());
+    }
+
+    private static async Task ReadyScript(ScriptedSession session, CancellationToken cancellation)
+    {
+        await session.ReadStartupAsync(cancellation);
+        await session.SendAuthenticationOkAsync(cancellation);
+        await session.SendAsync((byte)'K', Backend.Join(Backend.Int32(7), [9, 9, 9, 9]), cancellation);
+        await session.SendReadyForQueryAsync((byte)'I', cancellation);
+        await session.ReadMessageAsync(cancellation);
+    }
+
+    private static async Task<Exception?> OpenAgainstAsync(Func<ScriptedSession, CancellationToken, Task> script)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await using ScriptedServer server = await ScriptedServer.StartAsync(script);
+        Exception? error = null;
+        await using (var source = new PostgresSource(Options(server.Port)))
+        {
+            try
+            {
+                DatabaseConnection connection = await source.OpenConnectionAsync(timeout.Token);
+                await connection.DisposeAsync();
+            }
+            catch (Exception e)
+            {
+                error = e;
+            }
+        }
+
+        await server.WhenScriptsCompleteAsync().WaitAsync(timeout.Token);
+        return error;
+    }
+
+    private static PostgresSourceOptions Options(int port, string host = "127.0.0.1") =>
+        new()
+        {
+            Host = host,
+            Port = port,
+            Database = "db",
+            Username = "user",
+            Password = Password,
+            SslMode = PostgresSslMode.Disable,
+        };
+
+    private static List<(string, string)> StartupPairs(byte[] body)
+    {
+        var pairs = new List<(string, string)>();
+        int position = 4;
+        while (body[position] != 0)
+        {
+            string key = CString(body, ref position);
+            pairs.Add((key, CString(body, ref position)));
+        }
+
+        Assert.Equal(body.Length - 1, position);
+        return pairs;
+    }
+
+    private static string CString(byte[] body, ref int position)
+    {
+        int end = Array.IndexOf(body, (byte)0, position);
+        string text = Encoding.UTF8.GetString(body, position, end - position);
+        position = end + 1;
+        return text;
+    }
+}

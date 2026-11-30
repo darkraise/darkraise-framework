@@ -171,6 +171,8 @@ internal static class Authenticator
                     continue;
                 case (byte)'E':
                     throw ServerError(message.ReadErrorFields(), options);
+                case (byte)'v':
+                    throw NegotiationRefused(message);
                 default:
                     throw Refused($"The server sent {message.Name} during authentication.");
             }
@@ -217,13 +219,14 @@ internal static class Authenticator
         }
     }
 
-    private static DatabaseConnectionException ServerError(ErrorFields fields, PostgresSourceOptions options)
+    // A server error read before the first ReadyForQuery: the outer message names only the SQLSTATE.
+    internal static DatabaseConnectionException ServerError(ErrorFields fields, PostgresSourceOptions options)
     {
         string severity = fields.SeverityInvariant ?? fields.Severity;
         bool transient = fields.Code is "53300" or "57P01" or "57P03";
         string text = fields.Code.StartsWith("28", StringComparison.Ordinal)
             ? $"Authentication failed: the server reported SQLSTATE {fields.Code}."
-            : $"The server refused the connection during authentication: SQLSTATE {fields.Code}.";
+            : $"The server refused the connection: SQLSTATE {fields.Code}.";
         var server = new DatabaseServerException(
             $"The server reported SQLSTATE {fields.Code} ({severity}).",
             fields.Code,
@@ -240,6 +243,15 @@ internal static class Authenticator
         );
         return new DatabaseConnectionException(text, isTransient: transient, outcomeUnknown: false, server);
     }
+
+    // The driver asks for protocol 3.0 and supports no extension; the server's option names are not repeated.
+    internal static DatabaseProtocolException NegotiationRefused(BackendMessage message) =>
+        new(
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"The server answered with NegotiateProtocolVersion (newest minor version {message.ReadNegotiateProtocolVersion().NewestMinorVersion}); the driver speaks protocol 3.0 only."
+            )
+        );
 
     // Server-sent names, shown only when they look like mechanism names.
     private static string Describe(string[] mechanisms)
