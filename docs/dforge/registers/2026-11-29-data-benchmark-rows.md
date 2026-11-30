@@ -16,3 +16,4 @@
 | 9 | The Darkraise side of data.postgres.driver.* and data.postgres.orm.* | - | - | deferred | epic 10 (driver rows), epic 13 (ORM rows, insert after epic 12), recorded at epic 15 (R28); spec §3.12 |
 | 10 | The Darkraise side of data.mysql.*, data.sqlserver.* and data.sqlite.* | - | - | deferred | epics 20-21, 22-23 and 24-26; spec §3.12 |
 | 11 | Data rows gated against the bars of programme §3 | - | - | deferred | epic 29 (R42): gated true on every data row, or the owner's ruling per miss |
+| 12 | Data-row stability: the reference rows meet A12 (spread <= 10%, drift <= 5%) on the pool | - | - | deferred | owner accepted the miss 2026-11-30 (answer (e)); the baseline in results.jsonl (run 46326536191) misses on 29 of 36 steady rows; remedies to rule on before epic 29 gates any data row (R42): longer passes, another host, a wider band, or container pinning off the bench CPU |
