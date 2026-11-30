@@ -842,7 +842,9 @@ class DataRunTests(unittest.TestCase):
         self.assertEqual(line["rows"][0]["allocBytesPerOp"], {"managed": None, "native": 200})
 
     def test_steady_row_requires_allocations(self):
-        for case, extra in (("missing", {"noAlloc": True}), ("null", {"extra": {"allocBytesPerOp": None}}), ("text", {"extra": {"allocBytesPerOp": "1"}})):
+        for case, extra in (("missing", {"noAlloc": True}), ("null", {"extra": {"allocBytesPerOp": None}}), ("text", {"extra": {"allocBytesPerOp": "1"}}),
+                            ("negative", {"extra": {"allocBytesPerOp": -1}}), ("bool", {"extra": {"allocBytesPerOp": True}}),
+                            ("nan", {"extra": {"allocBytesPerOp": float("nan")}})):
             with self.subTest(case):
                 fixture = data_fixture(self, [("sqlite", "orm.bykey")])
                 fixture.config["native"] = {"orm.bykey": extra}
@@ -911,6 +913,8 @@ COLD_CHILD = textwrap.dedent(
         print("badjson detail", file=sys.stderr, flush=True)
         print("not json")
         sys.exit(0)
+    if mode == "coldalloc":
+        result["allocBytesPerOp"] = 5
     if mode == "drift":
         with open(os.path.join(stub, "calls.log")) as f:
             result["checksum"] = "%016x" % len(f.read().splitlines())
@@ -965,6 +969,8 @@ class ColdStartTests(unittest.TestCase):
     def test_launch_problems_keep_stderr(self):
         cases = [
             ("no JSON", "badjson", "native printed no single JSON object\nbadjson stderr\nbadjson detail"),
+            ("allocations on a cold start", "coldalloc",
+             "native returned an allocBytesPerOp for a cold start, which has none\ncoldalloc stderr"),
             ("launches differ", "drift", "native checksums differ between launches: 0000000000000001, 0000000000000002\ndrift stderr"),
         ]
         for case, mode, message in cases:
