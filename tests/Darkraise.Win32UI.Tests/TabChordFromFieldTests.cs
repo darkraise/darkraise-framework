@@ -147,7 +147,14 @@ public class TabChordFromFieldTests
     private static DataGrid GridWithRows()
     {
         var grid = new DataGrid { Width = 300, Height = 400 };
-        grid.Columns.Add(new DataGridColumn { Header = "Name", Flex = 1, ValueGetter = o => ((Row)o!).Name });
+        grid.Columns.Add(
+            new DataGridColumn
+            {
+                Header = "Name",
+                Flex = 1,
+                ValueGetter = o => ((Row)o!).Name,
+            }
+        );
         grid.ItemsSource = Enumerable.Range(0, 5).Select(i => new Row($"Run {i}")).ToList();
         return grid;
     }

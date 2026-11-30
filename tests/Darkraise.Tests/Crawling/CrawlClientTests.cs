@@ -577,6 +577,7 @@ public sealed partial class CrawlClientTests
         }
     }
 
+    [Trait("Category", "Timing")]
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -776,7 +777,9 @@ public sealed partial class CrawlClientTests
         var client = new CrawlClient(transport);
         var policy = RobotsPolicy(timeoutMilliseconds: 150);
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(4));
-        using var safety = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+        // Only a guard against a hang: it starts counting here, before the timed waits below, so it must outlast them
+        // on a loaded host.
+        using var safety = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var first = client.FetchAsync(RobotsRequest("first"), policy, cancellation.Token);
         var second = client.FetchAsync(RobotsRequest("second"), policy, cancellation.Token);
         try
@@ -871,6 +874,7 @@ public sealed partial class CrawlClientTests
         }
     }
 
+    [Trait("Category", "Timing")]
     [Fact]
     public async Task RobotsLoad_QueuedAdmissionAndSchedulingRetainFullTransportBudget()
     {
@@ -982,72 +986,6 @@ public sealed partial class CrawlClientTests
 
     private static CrawlPolicy Policy(int maxBodyBytes = 1_048_576) =>
         CrawlPolicy.Create(["isach.info"], "Darkbrary/1.0", maxBodyBytes: maxBodyBytes, minimumHostInterval: TimeSpan.Zero);
-
-    private sealed class ManualClock : TimeProvider
-    {
-        private readonly object _gate = new();
-        private readonly List<ManualTimer> _timers = [];
-        private DateTimeOffset _now = new(2026, 10, 16, 0, 0, 0, TimeSpan.Zero);
-
-        public override DateTimeOffset GetUtcNow()
-        {
-            lock (_gate)
-                return _now;
-        }
-
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
-        {
-            var timer = new ManualTimer(this, callback, state);
-            timer.Change(dueTime, period);
-            return timer;
-        }
-
-        public void Advance(TimeSpan duration)
-        {
-            ManualTimer[] due;
-            lock (_gate)
-            {
-                _now += duration;
-                due = _timers.Where(timer => timer.DueUtc <= _now).ToArray();
-                foreach (var timer in due)
-                    _timers.Remove(timer);
-            }
-            foreach (var timer in due)
-                timer.Fire();
-        }
-
-        private sealed class ManualTimer(ManualClock clock, TimerCallback callback, object? state) : ITimer
-        {
-            public DateTimeOffset DueUtc { get; private set; }
-
-            public bool Change(TimeSpan dueTime, TimeSpan period)
-            {
-                lock (clock._gate)
-                {
-                    clock._timers.Remove(this);
-                    if (dueTime == Timeout.InfiniteTimeSpan)
-                        return true;
-                    DueUtc = clock._now + dueTime;
-                    clock._timers.Add(this);
-                }
-                return true;
-            }
-
-            public void Fire() => callback(state);
-
-            public void Dispose()
-            {
-                lock (clock._gate)
-                    clock._timers.Remove(this);
-            }
-
-            public ValueTask DisposeAsync()
-            {
-                Dispose();
-                return ValueTask.CompletedTask;
-            }
-        }
-    }
 
     private sealed class RecordingTransport : ICrawlTransport
     {

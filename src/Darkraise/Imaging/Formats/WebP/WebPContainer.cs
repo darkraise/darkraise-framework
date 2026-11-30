@@ -1,5 +1,7 @@
 using System.Buffers.Binary;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
+using Darkraise.IO.Containers;
 
 namespace Darkraise.Imaging.Formats.WebP;
 
@@ -20,6 +22,8 @@ public static class WebPContainer
     internal const byte AnimationFlag = 0x02;
     internal const byte AlphaFlag = 0x10;
 
+    private static readonly uint WebPForm = FourCc("WEBP"u8);
+
     internal static readonly uint Vp8xId = FourCc("VP8X"u8);
     internal static readonly uint AnimId = FourCc("ANIM"u8);
     internal static readonly uint AnmfId = FourCc("ANMF"u8);
@@ -29,64 +33,113 @@ public static class WebPContainer
 
     private const int AnmfHeaderBytes = 16;
 
-    public static WebPContainerInfo Read(ReadOnlySpan<byte> file)
+    // Two levels hold the top-level chunks and ANMF's sub-chunks, the only nesting WebP has. The byte caps refuse
+    // nothing: the file is already in memory and chunk data is sliced from it, never read through ReadData. The
+    // chunk count is not capped either, as a long animation has more chunks than the default allows.
+    private static readonly ContainerLimits Limits = new(
+        MaxNestingDepth: 2,
+        MaxChainLength: 1,
+        MaxValueBytes: long.MaxValue,
+        MaxTotalBytes: long.MaxValue,
+        MaxEntries: int.MaxValue
+    );
+
+    public static WebPContainerInfo Read(ReadOnlySpan<byte> file) => Read(new ReadOnlyMemory<byte>(file.ToArray()));
+
+    internal static WebPContainerInfo Read(ReadOnlyMemory<byte> memory)
     {
-        List<RiffChunk> chunks = TopLevelChunks(file);
+        using IByteSource source = ByteSource.FromMemory(memory);
+        RiffReader reader = Open(source);
+        List<RiffChunk> chunks = [.. reader.Chunks()];
+        ReadOnlySpan<byte> file = memory.Span;
         byte flags = 0;
         SizeI? declaredCanvas = null;
         if (First(chunks, Vp8xId) is { } vp8x)
         {
-            if (vp8x.Length < 10)
+            if (vp8x.Size < 10)
                 throw new MalformedFileException("The WebP VP8X chunk is too short.");
-            ReadOnlySpan<byte> p = file.Slice(vp8x.Offset, vp8x.Length);
+            ReadOnlySpan<byte> p = Data(file, vp8x);
             flags = p[0];
             declaredCanvas = new SizeI(ReadU24(p[4..]) + 1, ReadU24(p[7..]) + 1);
         }
 
         if ((flags & AnimationFlag) != 0)
-            return ReadAnimated(file, chunks, declaredCanvas!.Value);
+            return ReadAnimated(file, reader, chunks, declaredCanvas!.Value);
 
         RiffChunk image = First(chunks, Vp8lId, Vp8Id) ?? throw new MalformedFileException("The WebP file has no image chunk.");
-        SizeI canvas = declaredCanvas ?? BitstreamSize(file.Slice(image.Offset, image.Length), image.Id);
+        SizeI canvas = declaredCanvas ?? BitstreamSize(Data(file, image), image.Id);
         return new WebPContainerInfo(canvas, false, 0, [new WebPFrame(0, 0, canvas, 0, file.ToArray())]);
     }
 
     /// <summary>Checks the RIFF/WEBP header and lists the chunks inside the declared RIFF size.</summary>
-    internal static List<RiffChunk> TopLevelChunks(ReadOnlySpan<byte> file)
+    internal static List<RiffChunk> TopLevelChunks(ReadOnlySpan<byte> file) =>
+        TopLevelChunks(new ReadOnlyMemory<byte>(file.ToArray()));
+
+    internal static List<RiffChunk> TopLevelChunks(ReadOnlyMemory<byte> memory)
     {
-        if (file.Length < 12 || !file[..4].SequenceEqual("RIFF"u8) || !file[8..12].SequenceEqual("WEBP"u8))
-            throw new MalformedFileException("The file is not a RIFF/WEBP file.");
-        uint riffSize = BinaryPrimitives.ReadUInt32LittleEndian(file[4..]);
-        if (riffSize < 4 || riffSize > (uint)(file.Length - 8))
-            throw new MalformedFileException("The WebP RIFF size runs past the end of the file.");
-        return Walk(file, 12, 8 + (int)riffSize);
+        using IByteSource source = ByteSource.FromMemory(memory);
+        return [.. Open(source).Chunks()];
     }
 
-    internal static int PaddedSize(RiffChunk chunk) => 8 + chunk.Length + (chunk.Length & 1);
+    internal static int PaddedSize(RiffChunk chunk) => 8 + checked((int)chunk.Size) + (int)(chunk.Size & 1);
 
-    private static WebPContainerInfo ReadAnimated(ReadOnlySpan<byte> file, List<RiffChunk> chunks, SizeI canvas)
+    internal static ReadOnlySpan<byte> Data(ReadOnlySpan<byte> file, RiffChunk chunk) =>
+        file.Slice(checked((int)chunk.DataOffset), checked((int)chunk.Size));
+
+    private static RiffReader Open(IByteSource source)
+    {
+        RiffReader reader;
+        try
+        {
+            reader = RiffReader.Open(source, Limits);
+        }
+        catch (UnsupportedFormatException)
+        {
+            throw NotWebP();
+        }
+        catch (MalformedFileException)
+        {
+            throw NotWebP();
+        }
+
+        if (reader.FormType != WebPForm)
+            throw NotWebP();
+        if (reader.IsTruncated)
+            throw new MalformedFileException("The WebP RIFF size runs past the end of the file.");
+        return reader;
+    }
+
+    private static MalformedFileException NotWebP() => new("The file is not a RIFF/WEBP file.");
+
+    private static WebPContainerInfo ReadAnimated(
+        ReadOnlySpan<byte> file,
+        RiffReader reader,
+        List<RiffChunk> chunks,
+        SizeI canvas
+    )
     {
         int loopCount = 0;
         if (First(chunks, AnimId) is { } anim)
         {
-            if (anim.Length < 6)
+            if (anim.Size < 6)
                 throw new MalformedFileException("The WebP ANIM chunk is too short.");
-            loopCount = BinaryPrimitives.ReadUInt16LittleEndian(file[(anim.Offset + 4)..]);
+            loopCount = BinaryPrimitives.ReadUInt16LittleEndian(Data(file, anim)[4..]);
         }
 
         var frames = new List<WebPFrame>();
         foreach (RiffChunk chunk in chunks)
         {
             if (chunk.Id == AnmfId)
-                frames.Add(ReadFrame(file.Slice(chunk.Offset, chunk.Length)));
+                frames.Add(ReadFrame(file, reader, chunk));
         }
         if (frames.Count == 0)
             throw new MalformedFileException("The animated WebP file has no frames.");
         return new WebPContainerInfo(canvas, true, loopCount, frames);
     }
 
-    private static WebPFrame ReadFrame(ReadOnlySpan<byte> anmf)
+    private static WebPFrame ReadFrame(ReadOnlySpan<byte> file, RiffReader reader, RiffChunk frame)
     {
+        ReadOnlySpan<byte> anmf = Data(file, frame);
         if (anmf.Length < AnmfHeaderBytes)
             throw new MalformedFileException("A WebP ANMF chunk is too short.");
         int x = ReadU24(anmf) * 2;
@@ -95,14 +148,15 @@ public static class WebPContainer
         int duration = ReadU24(anmf[12..]);
 
         RiffChunk? alph = null;
-        foreach (RiffChunk chunk in Walk(anmf, AnmfHeaderBytes, anmf.Length))
+        List<RiffChunk> inner = [.. reader.ChunksIn(frame.DataOffset + AnmfHeaderBytes, frame.Size - AnmfHeaderBytes)];
+        foreach (RiffChunk chunk in inner)
         {
             if (chunk.Id == AlphId)
                 alph ??= chunk;
             else if (chunk.Id == Vp8lId)
-                return new WebPFrame(x, y, size, duration, StillFile(anmf, null, chunk, size));
+                return new WebPFrame(x, y, size, duration, StillFile(file, null, chunk, size));
             else if (chunk.Id == Vp8Id)
-                return new WebPFrame(x, y, size, duration, StillFile(anmf, alph, chunk, size));
+                return new WebPFrame(x, y, size, duration, StillFile(file, alph, chunk, size));
         }
         throw new MalformedFileException("A WebP ANMF chunk holds no image data.");
     }
@@ -134,8 +188,8 @@ public static class WebPContainer
     private static int CopyChunk(ReadOnlySpan<byte> source, RiffChunk chunk, byte[] destination, int pos)
     {
         BinaryPrimitives.WriteUInt32LittleEndian(destination.AsSpan(pos), chunk.Id);
-        BinaryPrimitives.WriteUInt32LittleEndian(destination.AsSpan(pos + 4), (uint)chunk.Length);
-        source.Slice(chunk.Offset, chunk.Length).CopyTo(destination.AsSpan(pos + 8));
+        BinaryPrimitives.WriteUInt32LittleEndian(destination.AsSpan(pos + 4), (uint)chunk.Size);
+        Data(source, chunk).CopyTo(destination.AsSpan(pos + 8));
         return pos + PaddedSize(chunk);
     }
 
@@ -156,25 +210,6 @@ public static class WebPContainer
         if (width == 0 || height == 0)
             throw new MalformedFileException("The WebP VP8 key frame header has a zero size.");
         return new SizeI(width, height);
-    }
-
-    private static List<RiffChunk> Walk(ReadOnlySpan<byte> data, int start, int end)
-    {
-        var chunks = new List<RiffChunk>();
-        int pos = start;
-        while (pos < end)
-        {
-            if (end - pos < 8)
-                throw new MalformedFileException("A WebP chunk header runs past the end of the file.");
-            uint id = BinaryPrimitives.ReadUInt32LittleEndian(data[pos..]);
-            uint size = BinaryPrimitives.ReadUInt32LittleEndian(data[(pos + 4)..]);
-            if (size > (uint)(end - pos - 8))
-                throw new MalformedFileException("A WebP chunk runs past the end of the file.");
-            chunks.Add(new RiffChunk(id, pos + 8, (int)size));
-            // A missing pad byte after the last chunk is tolerated.
-            pos = (int)Math.Min((long)pos + 8 + size + (size & 1), end);
-        }
-        return chunks;
     }
 
     private static RiffChunk? First(List<RiffChunk> chunks, uint id, uint orId = 0)
@@ -198,6 +233,3 @@ public static class WebPContainer
         p[2] = (byte)(value >> 16);
     }
 }
-
-/// <summary>A RIFF chunk: its four-character id read little-endian, and where its payload sits.</summary>
-internal readonly record struct RiffChunk(uint Id, int Offset, int Length);

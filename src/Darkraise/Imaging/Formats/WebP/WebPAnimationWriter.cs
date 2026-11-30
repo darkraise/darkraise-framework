@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.IO.Containers;
 
 namespace Darkraise.Imaging.Formats.WebP;
 
@@ -70,7 +71,7 @@ public sealed class WebPAnimationWriter : IDisposable
         WebPContainerInfo info;
         try
         {
-            info = WebPContainer.Read(still);
+            info = WebPContainer.Read((ReadOnlyMemory<byte>)still);
         }
         catch (MalformedFileException e)
         {
@@ -80,7 +81,7 @@ public sealed class WebPAnimationWriter : IDisposable
             throw new InvalidOperationException("The WebP encoder did not return a still image of the canvas size.");
 
         var kept = WebPContainer
-            .TopLevelChunks(still)
+            .TopLevelChunks((ReadOnlyMemory<byte>)still)
             .FindAll(c => c.Id == WebPContainer.AlphId || c.Id == WebPContainer.Vp8Id || c.Id == WebPContainer.Vp8lId);
         int payload = 16;
         foreach (RiffChunk chunk in kept)
@@ -96,8 +97,8 @@ public sealed class WebPAnimationWriter : IDisposable
         _output.Write(anmf);
         foreach (RiffChunk chunk in kept)
         {
-            _output.Write(still.AsSpan(chunk.Offset - 8, 8 + chunk.Length));
-            if ((chunk.Length & 1) != 0)
+            _output.Write(still.AsSpan(checked((int)chunk.DataOffset - 8), checked(8 + (int)chunk.Size)));
+            if ((chunk.Size & 1) != 0)
                 _output.WriteByte(0);
         }
         _frames++;

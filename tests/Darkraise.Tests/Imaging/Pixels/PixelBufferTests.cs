@@ -1,3 +1,4 @@
+using System.Buffers;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Pixels;
 using Xunit;
@@ -66,5 +67,19 @@ public sealed class PixelBufferTests
         }
 
         Assert.Empty(acquired);
+    }
+
+    [Fact]
+    public void An_allocated_plane_is_cleared()
+    {
+        const int Width = 64;
+        const int Height = 64;
+        byte[] dirty = ArrayPool<byte>.Shared.Rent(Width * Height * 4);
+        dirty.AsSpan().Fill(0xAB);
+        ArrayPool<byte>.Shared.Return(dirty);
+
+        using var buffer = PixelBuffer.Allocate(Width, Height, PixelFormat.Rgba8);
+
+        Assert.True(buffer.GetPlane(0).Span.IndexOfAnyExcept((byte)0) < 0, "The plane holds a byte the pool left in it.");
     }
 }

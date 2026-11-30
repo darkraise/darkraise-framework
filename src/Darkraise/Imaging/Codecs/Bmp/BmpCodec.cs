@@ -107,9 +107,18 @@ public sealed class BmpCodec : IImageCodec
             Width = bmp.Width,
             Height = bmp.Height,
             PixelFormat = PixelFormat.Bgra8,
-            BitsPerSample = 8,
+            BitsPerSample = StoredBitDepth(bmp),
             FrameCount = 1,
         };
+
+    // A palette image reports its index depth; direct colour the widest of its red, green and blue masks.
+    private static int StoredBitDepth(BmpHeader bmp)
+    {
+        if (bmp.BitCount <= 8)
+            return bmp.BitCount;
+        int widest = Math.Max(bmp.Masks.Red.Bits, Math.Max(bmp.Masks.Green.Bits, bmp.Masks.Blue.Bits));
+        return widest == 0 ? 1 : widest;
+    }
 
     private static BmpHeader ReadHeader(IByteSource source, DecodeLimits limits)
     {
@@ -517,6 +526,8 @@ public sealed class BmpCodec : IImageCodec
         }
 
         public bool IsEmpty => _bits == 0;
+
+        public int Bits => _bits;
 
         public byte Extract(uint value)
         {

@@ -17,6 +17,7 @@ public sealed class TabItem
     /// <see cref="TabBadgeStyle.Dot"/> shows only a small dot (an unsaved marker), ignoring the text.
     /// </summary>
     public TabBadgeStyle BadgeStyle { get; set; } = TabBadgeStyle.Pill;
+
     /// <summary>Shown while the pointer rests on the tab. Settable, like <see cref="Header"/>, so it can
     /// follow a header that changes; it is read each time a tab comes under the pointer.</summary>
     public string? Tooltip { get; set; }

@@ -290,7 +290,12 @@ public class WindowDialogTests
         body.Add(new Label { Text = "Name" });
         body.Add(new TextBox());
         body.Add(message);
-        var d = new WindowDialog { Title = "Rename", Content = body, Buttons = DialogButtons.OKCancel };
+        var d = new WindowDialog
+        {
+            Title = "Rename",
+            Content = body,
+            Buttons = DialogButtons.OKCancel,
+        };
         var before = d.MeasureDialog().Height;
 
         message.Visible = true;

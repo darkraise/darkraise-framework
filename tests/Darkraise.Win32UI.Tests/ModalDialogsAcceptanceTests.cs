@@ -236,7 +236,12 @@ public class ModalDialogsAcceptanceTests
         static ContainerControl Build(bool withDialog, bool panel)
         {
             ContainerControl host = panel
-                ? new Panel { IsVisualNode = true, Layout = new StackLayout(Orientation.Vertical, 3), Padding = new Padding(4) }
+                ? new Panel
+                {
+                    IsVisualNode = true,
+                    Layout = new StackLayout(Orientation.Vertical, 3),
+                    Padding = new Padding(4),
+                }
                 : new ContainerControl { IsVisualNode = true, Layout = new StackLayout(Orientation.Vertical, 3) };
             host.Add(new Slot(120, 30));
             host.Add(new Slot(90, 45));

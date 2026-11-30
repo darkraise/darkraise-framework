@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Testing;
 using Darkraise.IO;
@@ -32,11 +33,11 @@ public sealed class PngChunkReaderTests
             ]
         );
 
-        Assert.Single(PngChunkReader.Read(ByteSource.FromMemory(file), readImageData: true).ImageData);
+        Assert.Single(PngChunkReader.Read(ByteSource.FromMemory(file)).ImageData);
 
         using var cts = new CancellationTokenSource();
         var source = new CancelAfterReads(ByteSource.FromMemory(file), 1_000, cts);
-        Assert.Throws<OperationCanceledException>(() => PngChunkReader.Read(source, readImageData: false, cts.Token));
+        Assert.Throws<OperationCanceledException>(() => PngChunkReader.Read(source, cts.Token));
     }
 
     private sealed class CancelAfterReads(IByteSource inner, int reads, CancellationTokenSource cts) : IByteSource
@@ -55,7 +56,7 @@ public sealed class PngChunkReaderTests
         public void Dispose() => inner.Dispose();
     }
 
-    private static PngFile Read(ReadOnlyMemory<byte> file) => PngChunkReader.Read(ByteSource.FromMemory(file), readImageData: true);
+    private static PngFile Read(ReadOnlyMemory<byte> file) => PngChunkReader.Read(ByteSource.FromMemory(file));
 
     private static byte[][] Segments(byte[] file, PngFile png) =>
         [.. png.ImageData.Select(range => file.AsSpan((int)range.Offset, range.Length).ToArray())];
@@ -169,10 +170,18 @@ public sealed class PngChunkReaderTests
     public void Read_ASecondIhdr_IsMalformed() => AssertMalformed(Rgba(PngFixture.Ihdr(3, 2, 8, 6), Idat()));
 
     [Fact]
-    public void Read_ACriticalChunkWithABadCrc_IsMalformed()
-    {
-        AssertMalformed(Rgba(PngFixture.ChunkWithBadCrc("IDAT", Data)));
+    public void Read_ACriticalChunkWithABadCrc_IsMalformed() =>
         AssertMalformed(PngFixture.File(PngFixture.ChunkWithBadCrc("IHDR", new byte[13]), Idat(), PngFixture.Iend()));
+
+    [Fact]
+    public void VerifyImageData_refuses_a_bad_IDAT_CRC()
+    {
+        var source = ByteSource.FromMemory(Rgba(PngFixture.ChunkWithBadCrc("IDAT", Data)));
+        var png = PngChunkReader.Read(source);
+
+        var refused = Assert.Throws<MalformedFileException>(() => PngChunkReader.VerifyImageData(source, png, CancellationToken.None));
+
+        Assert.Equal("The PNG IDAT chunk fails its CRC check.", refused.Message);
     }
 
     [Fact]
@@ -245,13 +254,13 @@ public sealed class PngChunkReaderTests
         );
         using var source = new CountingSource(file);
 
-        var png = PngChunkReader.Read(source, readImageData: false);
+        var png = PngChunkReader.Read(source);
 
         Assert.Equal(new PngHeader(3, 2, 8, PngColorType.Rgba, Interlaced: false), png.Header);
         Assert.Equal(profile, png.IccProfile);
         Assert.True(source.BytesRequested < 2_000, $"Read requested {source.BytesRequested} bytes.");
 
-        var withData = PngChunkReader.Read(ByteSource.FromMemory(file), readImageData: true);
+        var withData = PngChunkReader.Read(ByteSource.FromMemory(file));
         Assert.Equal(3, withData.ImageData.Count);
         Assert.Equal(120_000, withData.ImageData.Sum(range => range.Length));
     }
@@ -385,6 +394,65 @@ public sealed class PngChunkReaderTests
         Assert.Null(Read(file).IccProfile);
     }
 
+    private static (PngFile Png, List<int> Requests) ReadRecordingBuffers(byte[] file)
+    {
+        var requests = new List<int>();
+        CodecBuffers.AcquiredForTests = requests.Add;
+        try
+        {
+            return (Read(file), requests);
+        }
+        finally
+        {
+            CodecBuffers.AcquiredForTests = null;
+        }
+    }
+
+    [Theory]
+    [InlineData("iCCP")]
+    [InlineData("iTXt")]
+    public void Metadata_inflate_acquires_its_buffers_through_CodecBuffers(string chunk)
+    {
+        const int Scratch = 81_920;
+        byte[] metadata = [.. Enumerable.Range(0, 300_000).Select(i => (byte)(i * 7))];
+        byte[] file = Rgba(chunk == "iCCP" ? PngFixture.Iccp(metadata) : PngFixture.ItxtXmp(metadata, compressed: true), Idat());
+
+        var (png, requests) = ReadRecordingBuffers(file);
+
+        Assert.Equal(metadata, chunk == "iCCP" ? png.IccProfile : png.Xmp);
+        int scratch = requests.IndexOf(Scratch);
+        Assert.True(scratch >= 0, $"No scratch request among [{string.Join(", ", requests)}].");
+        int result = requests.IndexOf(metadata.Length, scratch + 1);
+        Assert.True(result >= 0, $"No result request after the scratch among [{string.Join(", ", requests)}].");
+        var growth = requests[(scratch + 1)..result];
+        Assert.True(growth.Count >= 2, $"Growth requests: [{string.Join(", ", growth)}].");
+        Assert.True(growth[0] <= Scratch, $"The first growth request is {growth[0]} bytes.");
+        Assert.All(requests, length => Assert.True(length <= PngChunkReader.MaxMetadataBytes + Scratch));
+    }
+
+    [Fact]
+    public void A_metadata_stream_past_the_cap_yields_nothing()
+    {
+        byte[] file = Rgba(PngFixture.Iccp(new byte[PngChunkReader.MaxMetadataBytes + 1]), Idat());
+
+        var (png, requests) = ReadRecordingBuffers(file);
+
+        Assert.Null(png.IccProfile);
+        Assert.Contains(PngChunkReader.MaxMetadataBytes, requests);
+        Assert.All(requests, length => Assert.True(length <= PngChunkReader.MaxMetadataBytes));
+    }
+
+    [Fact]
+    public void An_uncompressed_XMP_packet_is_allocated_through_CodecBuffers()
+    {
+        byte[] packet = [.. Enumerable.Range(0, 100_000).Select(i => (byte)('a' + i % 26))];
+
+        var (png, requests) = ReadRecordingBuffers(Rgba(PngFixture.ItxtXmp(packet), Idat()));
+
+        Assert.Equal(packet, png.Xmp);
+        Assert.Single(requests, length => length == packet.Length);
+    }
+
     [Fact]
     [Trait("Category", "Timing")]
     public void Read_RepeatedOversizedIccChunks_AreInflatedOnlyOnce()
@@ -507,5 +575,54 @@ public sealed class PngChunkReaderTests
         }
 
         public void Dispose() => _inner.Dispose();
+    }
+
+    [Fact]
+    public void Read_checks_a_large_unknown_critical_chunk_in_slices()
+    {
+        byte[] file = Rgba(PngFixture.Chunk("CUST", Noise(200_000, 5)), Idat());
+        var requests = new List<int>();
+        CodecBuffers.AcquiredForTests = requests.Add;
+        MalformedFileException refused;
+        try
+        {
+            refused = Assert.Throws<MalformedFileException>(() => Read(file));
+        }
+        finally
+        {
+            CodecBuffers.AcquiredForTests = null;
+        }
+
+        Assert.Equal("The PNG file has an unknown critical chunk CUST.", refused.Message);
+        Assert.NotEmpty(requests);
+        Assert.All(requests, length => Assert.True(length <= 65_536, $"A buffer of {length} bytes was acquired."));
+    }
+
+    [Fact]
+    public void VerifyImageData_folds_a_large_IDAT_in_slices()
+    {
+        byte[] payload = Noise(200_000, 3);
+        byte[] good = Rgba(PngFixture.Chunk("IDAT", payload));
+        byte[] bad = Rgba(PngFixture.ChunkWithBadCrc("IDAT", payload));
+        using var source = ByteSource.FromMemory(good);
+        var png = PngChunkReader.Read(source);
+        var requests = new List<int>();
+        CodecBuffers.AcquiredForTests = requests.Add;
+        try
+        {
+            PngChunkReader.VerifyImageData(source, png, CancellationToken.None);
+        }
+        finally
+        {
+            CodecBuffers.AcquiredForTests = null;
+        }
+
+        Assert.NotEmpty(requests);
+        Assert.All(requests, length => Assert.True(length <= 65_536, $"A buffer of {length} bytes was acquired."));
+        using var badSource = ByteSource.FromMemory(bad);
+        var refused = Assert.Throws<MalformedFileException>(() =>
+            PngChunkReader.VerifyImageData(badSource, PngChunkReader.Read(badSource), CancellationToken.None)
+        );
+        Assert.Equal("The PNG IDAT chunk fails its CRC check.", refused.Message);
     }
 }

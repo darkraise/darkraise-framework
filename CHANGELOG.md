@@ -77,8 +77,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (`PixelFormat`, an open descriptor covering gray, RGB, CMYK, YCbCr and Lab, 8/16-bit, half and float samples,
   interleaved or planar; `PixelBuffer`; `PixelConverter`) and `Darkraise.Imaging.Codecs` (`IImageCodec` with identify,
   sink decode, region decode and encode; `BufferSink`, `RegionSink`, `ConvertingSink`; `DecodeLimits`; `CodecRegistry`
-  and `CodecRegistryBuilder`, which detect by content, take an extension only as a hint, enforce the limits and wrap a
-  codec's unexpected failure as `CodecFaultException`). Codecs: `PngCodec` (decode and encode, 8 and 16 bits),
+  and `CodecRegistryBuilder`, which detect by content, take an extension only as a hint, decode with the codec whose content check matched,
+  enforce the limits and wrap a codec's unexpected failure as `CodecFaultException`). Codecs: `PngCodec` (decode and encode, 8 and 16 bits),
   `BmpCodec` (decode) and `GifCodec` (multi-frame encode), all in `CodecRegistry.CreateDefault()`.
   `Darkraise.Win32UI.Imaging` adds `WicJpegCodec`, `WicTiffCodec` (decode and encode, EXIF, XMP and IPTC) and
   `WicGifCodec` (decode) through `CodecRegistryBuilder.AddWindowsCodecs()`, and `WindowsCodecStore.Query()` reports

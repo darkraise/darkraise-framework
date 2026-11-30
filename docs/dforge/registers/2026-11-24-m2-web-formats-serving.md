@@ -14,3 +14,4 @@
 | 7 | Image metadata | Image metadata | R34 | open | - |
 | 8 | Serving pipeline | Serving pipeline | R33 | open | - |
 | 9 | darkcloud off ImageSharp and MetadataExtractor | darkcloud off ImageSharp and MetadataExtractor | R51 | open | - |
+| 10 | PNG epic exit: no `pending` mark left in `conformance/png/manifest.json` | - | - | open | - |

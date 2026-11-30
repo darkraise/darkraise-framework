@@ -13,7 +13,8 @@ public class ForkViewsMergePanesAcceptanceTests
 {
     private const string Marker = "--- Merge Conflict ---";
 
-    public ForkViewsMergePanesAcceptanceTests() => ThemeManager.Initialize(AppTheme.Dark, AccentPreset.Blue, SurfacePalette.Neutral);
+    public ForkViewsMergePanesAcceptanceTests() =>
+        ThemeManager.Initialize(AppTheme.Dark, AccentPreset.Blue, SurfacePalette.Neutral);
 
     private static MergePanes Panes(ConflictDocument document)
     {
@@ -45,7 +46,10 @@ public class ForkViewsMergePanesAcceptanceTests
         await panes.ToggleTickAsync(0, theirs: true);
 
         Assert.Equal(ConflictChoice.OursThenTheirs, panes.Choices[0]);
-        Assert.Equal("a\nb1\nb2\nb3\nc\n", panes.ResultPane.Code[..panes.ResultPane.Code.IndexOf(Marker, StringComparison.Ordinal)]);
+        Assert.Equal(
+            "a\nb1\nb2\nb3\nc\n",
+            panes.ResultPane.Code[..panes.ResultPane.Code.IndexOf(Marker, StringComparison.Ordinal)]
+        );
     }
 
     [Fact]
@@ -65,7 +69,10 @@ public class ForkViewsMergePanesAcceptanceTests
     {
         var panes = Panes(Sample());
 
-        var item = Assert.Single(panes.ConflictMenu(0), i => i.Text?.Contains("base", StringComparison.OrdinalIgnoreCase) == true);
+        var item = Assert.Single(
+            panes.ConflictMenu(0),
+            i => i.Text?.Contains("base", StringComparison.OrdinalIgnoreCase) == true
+        );
         item.Command!.Execute(null);
 
         Assert.Equal(ConflictChoice.Base, panes.Choices[0]);

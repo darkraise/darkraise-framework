@@ -217,6 +217,81 @@
       "gate": "commit",
       "provenance": "self-basis: CompiledDevelopPlan chain output (white balance + exposure + tone-range + presence, doc 15 pipeline steps 2-6) over a synthetic 64x64 gradient-and-swatch fixture, bootstrapped on first run under the Release gate; bit-exact CPU (doc 06 issue-2 basis)",
       "passCriteriaRef": "develop/*"
+    },
+    {
+      "id": "conformance.png",
+      "kind": "corpus",
+      "requirementIds": [
+        "R5",
+        "R9"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/png/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "PngSuite 2017-07-19, Willem van Schaik",
+      "passCriteriaRef": "conformance/png"
+    },
+    {
+      "id": "benchmark.png",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4",
+        "R10"
+      ],
+      "owningDoc": "tests/Darkraise.Benchmarks/README.md",
+      "pathGlob": "benchmark/png/**",
+      "storage": "lfs",
+      "gate": "milestone",
+      "provenance": "Kodak Lossless True Color Image Suite, via r0k.us"
+    },
+    {
+      "id": "fuzz.png-decode",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/png-decode/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.tiff-ifd",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/tiff-ifd/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.riff",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/riff/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.isobmff",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/isobmff/**",
+      "storage": "git",
+      "gate": "commit"
     }
   ]
 }

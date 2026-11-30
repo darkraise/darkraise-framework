@@ -27,10 +27,23 @@ public class FocusMovementTests
     public void KeyboardFocusRightOfTheView_ScrollsItIntoViewHorizontally()
     {
         var row = new Panel { Layout = new StackLayout(Orientation.Horizontal, 0) };
-        var buttons = Enumerable.Range(0, 10).Select(i => new Button { Text = $"B{i}", Width = 120, Height = 32 }).ToArray();
+        var buttons = Enumerable
+            .Range(0, 10)
+            .Select(i => new Button
+            {
+                Text = $"B{i}",
+                Width = 120,
+                Height = 32,
+            })
+            .ToArray();
         foreach (var button in buttons)
             row.Add(button);
-        var viewer = new ScrollViewer { Width = 300, Height = 60, Overflow = ScrollOverflow.Both };
+        var viewer = new ScrollViewer
+        {
+            Width = 300,
+            Height = 60,
+            Overflow = ScrollOverflow.Both,
+        };
         viewer.Add(row);
         var (_, router) = Hosted(viewer, 300, 60);
 
@@ -43,8 +56,18 @@ public class FocusMovementTests
     [Fact]
     public void AWindowShortcutAfterAClick_FocusesWithTheRing()
     {
-        var first = new Button { Text = "First", Width = 100, Height = 32 };
-        var second = new Button { Text = "Second", Width = 100, Height = 32 };
+        var first = new Button
+        {
+            Text = "First",
+            Width = 100,
+            Height = 32,
+        };
+        var second = new Button
+        {
+            Text = "Second",
+            Width = 100,
+            Height = 32,
+        };
         var panel = new Panel { Layout = new StackLayout(Orientation.Horizontal, 0) };
         panel.Add(first);
         panel.Add(second);

@@ -11,10 +11,10 @@ namespace Darkraise.Imaging.Tests.Codecs.Gif;
 
 public sealed class GifCodecTests
 {
-    private const int W = 9;
-    private const int H = 7;
+    internal const int W = 9;
+    internal const int H = 7;
 
-    private static readonly GifCodec Codec = new();
+    internal static readonly GifCodec Codec = new();
 
     [Theory]
     [InlineData(true)]
@@ -88,7 +88,7 @@ public sealed class GifCodecTests
         Assert.Contains("Bgra8", ex.Message, StringComparison.Ordinal);
     }
 
-    private static byte[] Bgra(int w, int h, Func<int, int, (byte B, byte G, byte R, byte A)> pixel)
+    internal static byte[] Bgra(int w, int h, Func<int, int, (byte B, byte G, byte R, byte A)> pixel)
     {
         var bytes = new byte[w * h * 4];
         for (int y = 0; y < h; y++)
@@ -106,7 +106,7 @@ public sealed class GifCodecTests
         return bytes;
     }
 
-    private static (byte B, byte G, byte R, byte A) Colour(int k, byte alpha = 255) =>
+    internal static (byte B, byte G, byte R, byte A) Colour(int k, byte alpha = 255) =>
         ((byte)k, (byte)(255 - k), (byte)(k * 7), alpha);
 
     // What a GIF can hold: alpha >= 128 is opaque with its own colour, anything else is the transparent index.
@@ -125,7 +125,7 @@ public sealed class GifCodecTests
         return expected;
     }
 
-    private static byte[] Write(SizeI size, bool loopForever, bool dither, params (byte[] Pixels, int DelayCs)[] frames)
+    internal static byte[] Write(SizeI size, bool loopForever, bool dither, params (byte[] Pixels, int DelayCs)[] frames)
     {
         using var output = new MemoryStream();
         Codec.Encode(
@@ -140,7 +140,7 @@ public sealed class GifCodecTests
         return output.ToArray();
     }
 
-    private static EncodeFrame FrameOf(int width, int height, TimeSpan delay = default) =>
+    internal static EncodeFrame FrameOf(int width, int height, TimeSpan delay = default) =>
         new(PixelBuffer.Wrap(new byte[width * height * 4], width, height, PixelFormat.Bgra8, width * 4), delay);
 
     [Fact]
@@ -245,17 +245,29 @@ public sealed class GifCodecTests
     public void Encode_RefusesANegativeOrOversizedDelay()
     {
         Assert.Throws<ArgumentException>(() =>
-            Codec.Encode([FrameOf(1, 1, TimeSpan.FromMilliseconds(-10))], new MemoryStream(), new GifEncoderOptions(), CancellationToken.None)
+            Codec.Encode(
+                [FrameOf(1, 1, TimeSpan.FromMilliseconds(-10))],
+                new MemoryStream(),
+                new GifEncoderOptions(),
+                CancellationToken.None
+            )
         );
         Assert.Throws<ArgumentException>(() =>
-            Codec.Encode([FrameOf(1, 1, TimeSpan.FromMilliseconds(655_360))], new MemoryStream(), new GifEncoderOptions(), CancellationToken.None)
+            Codec.Encode(
+                [FrameOf(1, 1, TimeSpan.FromMilliseconds(655_360))],
+                new MemoryStream(),
+                new GifEncoderOptions(),
+                CancellationToken.None
+            )
         );
     }
 
     [Fact]
     public void Encode_WithoutAFrame_Throws()
     {
-        Assert.Throws<ArgumentException>(() => Codec.Encode([], new MemoryStream(), new GifEncoderOptions(), CancellationToken.None));
+        Assert.Throws<ArgumentException>(() =>
+            Codec.Encode([], new MemoryStream(), new GifEncoderOptions(), CancellationToken.None)
+        );
     }
 
     [Fact]
@@ -289,12 +301,65 @@ public sealed class GifCodecTests
         previous?.Dispose();
     }
 
-    private static byte[] Frame(int seed)
+    internal static byte[] Frame(int seed)
     {
         var bytes = new byte[W * H * 4];
         new Random(seed).NextBytes(bytes);
         for (int i = 3; i < bytes.Length; i += 4)
             bytes[i] = (byte)(i % 3 == 0 ? 0 : 255);
         return bytes;
+    }
+
+    [Fact]
+    public void Cancelling_before_LZW_stops_the_frame()
+    {
+        using var cts = new CancellationTokenSource();
+        using var output = new CancelOnGraphicControl(cts);
+
+        Assert.ThrowsAny<OperationCanceledException>(() =>
+            Codec.Encode([FrameOf(64, 64)], output, new GifEncoderOptions(), cts.Token)
+        );
+
+        byte[] written = output.ToArray();
+        int descriptor = output.GraphicControlAt + 8;
+        Assert.True(output.GraphicControlAt >= 0 && written.Length > descriptor + 9, $"{written.Length} bytes were written.");
+        Assert.Equal(0x2C, written[descriptor]);
+        int tableBytes = 3 << ((written[descriptor + 9] & 7) + 1);
+        Assert.Equal(descriptor + 10 + tableBytes, written.Length);
+    }
+
+    // Cancels the token as soon as a graphic-control extension (21 F9) has been written to it.
+    private sealed class CancelOnGraphicControl(CancellationTokenSource cts) : MemoryStream
+    {
+        public int GraphicControlAt { get; private set; } = -1;
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            base.Write(buffer, offset, count);
+            Check();
+        }
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            base.Write(buffer);
+            Check();
+        }
+
+        public override void WriteByte(byte value)
+        {
+            base.WriteByte(value);
+            Check();
+        }
+
+        private void Check()
+        {
+            if (GraphicControlAt >= 0)
+                return;
+            int at = GetBuffer().AsSpan(0, (int)Length).IndexOf((ReadOnlySpan<byte>)[0x21, 0xF9]);
+            if (at < 0)
+                return;
+            GraphicControlAt = at;
+            cts.Cancel();
+        }
     }
 }

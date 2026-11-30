@@ -54,7 +54,7 @@ public sealed class CodecRegistry
     public ImageFormatInfo? Detect(IByteSource source, string? extensionHint = null)
     {
         ArgumentNullException.ThrowIfNull(source);
-        return DetectIn(ReadHeader(source, MaxDecoderSniffLength()), extensionHint);
+        return DetectIn(ReadHeader(source, MaxDecoderSniffLength()), extensionHint)?.Format;
     }
 
     /// <summary>Reads the description of the image in <paramref name="source"/> without decoding its pixels.</summary>
@@ -173,7 +173,11 @@ public sealed class CodecRegistry
         if (region.IsEmpty)
             throw new ArgumentException($"The region {region} is empty.", nameof(region));
         if (region.X < 0 || region.Y < 0 || region.Right > info.Width || region.Bottom > info.Height)
-            throw new ArgumentOutOfRangeException(nameof(region), region, $"The region is not inside the {info.Width}x{info.Height} image.");
+            throw new ArgumentOutOfRangeException(
+                nameof(region),
+                region,
+                $"The region is not inside the {info.Width}x{info.Height} image."
+            );
         return Invoke(codec, () => codec.DecodeRegion(source, frame, region, checkedLimits, cancellationToken));
     }
 
@@ -199,7 +203,8 @@ public sealed class CodecRegistry
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(options);
         IImageCodec codec =
-            Find(formatId, CodecCapabilities.Encode) ?? throw new CodecUnavailableException($"No codec encodes {formatId} in this registry.");
+            Find(formatId, CodecCapabilities.Encode)
+            ?? throw new CodecUnavailableException($"No codec encodes {formatId} in this registry.");
         var guarded = new FrameGuard(frames, (codec.Capabilities & CodecCapabilities.MultiFrameEncode) != 0);
         Invoke(
             codec,
@@ -231,35 +236,41 @@ public sealed class CodecRegistry
         if (source.Length > limits.MaxInputBytes)
             throw new ImageLimitExceededException($"The source is {source.Length} bytes; the limit is {limits.MaxInputBytes}.");
         byte[] header = ReadHeader(source, Math.Max(MaxDecoderSniffLength(), KnownSignatures.Length));
-        ImageFormatInfo? format = DetectIn(header, extensionHint);
-        if (format is null)
+        // The codec that recognised the content decodes it: a higher-priority codec of the same id that declined may
+        // not read this variant at all.
+        IImageCodec? codec = DetectIn(header, extensionHint);
+        if (codec is null)
         {
             string? known = KnownSignatures.Match(header);
             throw known is null
                 ? new UnsupportedFormatException("No codec in this registry recognises the content.")
                 : new CodecUnavailableException($"No codec decodes {known} in this registry.");
         }
-        IImageCodec codec =
-            Find(format.Id, CodecCapabilities.Decode) ?? throw new CodecUnavailableException($"No codec decodes {format.Id} in this registry.");
         ArgumentOutOfRangeException.ThrowIfNegative(frame);
         if (frame >= limits.MaxFrames)
             throw new ImageLimitExceededException($"Frame {frame} is past the limit of {limits.MaxFrames} frames.");
         if (frame > 0 && (codec.Capabilities & CodecCapabilities.MultiFrameDecode) == 0)
-            throw new ArgumentException($"The '{format.Id}' codec decodes frame 0 only; frame {frame} was requested.", nameof(frame));
+            throw new ArgumentException(
+                $"The '{codec.Format.Id}' codec decodes frame 0 only; frame {frame} was requested.",
+                nameof(frame)
+            );
         return codec;
     }
 
-    private ImageFormatInfo? DetectIn(byte[] header, string? extensionHint)
+    private IImageCodec? DetectIn(byte[] header, string? extensionHint)
     {
         foreach (var codec in _codecs)
             if ((codec.Capabilities & CodecCapabilities.Decode) != 0 && Invoke(codec, () => codec.Sniff(Prefix(header, codec))))
-                return codec.Format;
+                return codec;
         if (extensionHint is null)
             return null;
         string extension = extensionHint.ToLowerInvariant();
         foreach (var codec in _codecs)
-            if ((codec.Capabilities & CodecCapabilities.Decode) != 0 && Invoke(codec, () => codec.SniffWithHint(Prefix(header, codec), extension)))
-                return codec.Format;
+            if (
+                (codec.Capabilities & CodecCapabilities.Decode) != 0
+                && Invoke(codec, () => codec.SniffWithHint(Prefix(header, codec), extension))
+            )
+                return codec;
         return null;
     }
 
@@ -290,7 +301,8 @@ public sealed class CodecRegistry
         }
         catch (Exception ex)
             when (ex is not (OperationCanceledException or FileFormatException or IOException or OutOfMemoryException)
-                && !ReferenceEquals(ex, guard?.Thrown))
+                && !ReferenceEquals(ex, guard?.Thrown)
+            )
         {
             throw new CodecFaultException(codec.Format.Id, ex);
         }

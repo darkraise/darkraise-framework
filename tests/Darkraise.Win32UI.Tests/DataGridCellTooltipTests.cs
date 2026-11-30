@@ -24,7 +24,14 @@ public class DataGridCellTooltipTests
                 TooltipGetter = item => "full " + (string)item,
             }
         );
-        grid.Columns.Add(new DataGridColumn { Header = "Other", Flex = 1, ValueGetter = _ => "x" });
+        grid.Columns.Add(
+            new DataGridColumn
+            {
+                Header = "Other",
+                Flex = 1,
+                ValueGetter = _ => "x",
+            }
+        );
         grid.ItemsSource = new List<object> { "a", "b" };
         grid.PaintContentForTest(new RecordingDrawingContext(), new Rectangle(1, 1, 298, 198));
         return grid;
@@ -40,7 +47,10 @@ public class DataGridCellTooltipTests
         grid.RouteMouseMoveForTest(20, RowY(grid, 0));
         Assert.Equal("full a", grid.CellTooltipForTest?.Text);
         Assert.Same(grid, grid.CellTooltipForTest!.Target);
-        Assert.True(grid.CellTooltipForTest.IsHoverPendingForTest || grid.CellTooltipForTest.IsOpen, "the pointer is already in the grid, so the dwell must start now");
+        Assert.True(
+            grid.CellTooltipForTest.IsHoverPendingForTest || grid.CellTooltipForTest.IsOpen,
+            "the pointer is already in the grid, so the dwell must start now"
+        );
 
         grid.RouteMouseMoveForTest(20, RowY(grid, 1));
         Assert.Equal("full b", grid.CellTooltipForTest.Text);
