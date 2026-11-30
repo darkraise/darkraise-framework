@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using Darkraise.Git.Execution;
+using Darkraise.Git.Layout;
+using Darkraise.Git.Trees;
 
 namespace Darkraise.Tests.Git;
 
@@ -174,6 +176,27 @@ public sealed class GitRunnerOutputAllocationTests : IDisposable
 
     [Fact]
     public Task A14_an_unhinted_read_allocates_at_most_twice() => AssertAllocatesAtMostAsync(hinted: false, copies: 2.1);
+
+    [Fact]
+    public async Task A14_the_hinted_blob_overload_allocates_the_blob_once()
+    {
+        var (repository, blob) = await GitRunnerOutputTests.CommitBlobAsync(_environment, BlobBytes);
+        var open = await RepositoryLocator.OpenAsync(_environment.Runner, repository);
+        Assert.True(open.Success, open.Message);
+        var runner = _environment.Runner;
+        Assert.Equal(
+            blob.Length,
+            (await GitTree.ReadBlobAsync(runner, open.Layout, "HEAD", "blob.bin", BlobBytes, CancellationToken.None)).Length
+        );
+
+        GC.Collect();
+        var before = GC.GetTotalAllocatedBytes(precise: true);
+        var read = await GitTree.ReadBlobAsync(runner, open.Layout, "HEAD", "blob.bin", BlobBytes, CancellationToken.None);
+        var allocated = GC.GetTotalAllocatedBytes(precise: true) - before;
+
+        Assert.Equal(blob.Length, read.Length);
+        Assert.True(allocated <= 1.1 * BlobBytes, $"allocated {allocated} bytes for a {BlobBytes}-byte blob");
+    }
 
     private async Task AssertAllocatesAtMostAsync(bool hinted, double copies)
     {
