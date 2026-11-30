@@ -56,6 +56,10 @@ jobs:
           downloaded=$((after - before))
           echo "lfs: $downloaded objects downloaded into $cache on $(hostname)"
 
+      # PngBenchBuildTests skips without these; the pool must never skip it.
+      - name: Bench tools
+        run: tools/ci-tool-check.sh cc=gcc pkg-config pkg:libpng=libpng-dev pkg:zlib=zlib1g-dev
+
       - name: Tool tests
         run: python3 -m unittest discover -s tools/tests -v
 
@@ -101,6 +105,22 @@ jobs:
           "$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 67
           --results "$GITHUB_WORKSPACE/test-results/aot/aot.trx"
 
+      # Gated on the build alone, not on the default publish, so one red leg does not hide the other.
+      - name: Publish the AOT test app (x86-64-v3)
+        id: aot-v3
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 15
+        run: |
+          tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev
+          dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64 -p:IlcInstructionSet=x86-64-v3 -o "$RUNNER_TEMP/aot-v3" -m:2
+
+      - name: AOT tests (linux-x64, x86-64-v3)
+        if: ${{ !cancelled() && steps.aot-v3.outcome == 'success' }}
+        timeout-minutes: 10
+        run: >-
+          "$RUNNER_TEMP/aot-v3/darkraise-aot" --expect v128,v256 --minimum-expected-checks 67
+          --results "$GITHUB_WORKSPACE/test-results/aot-v3/aot.trx"
+
       - name: Build the framework tests
         id: core-tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
@@ -142,8 +162,8 @@ jobs:
       - name: Rebuild reports from journals
         if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
         run: |
-          journals=("test-results/aot/aot.trx.journal" "$RUNNER_TEMP/core-tests.journal" "$RUNNER_TEMP/core-tests-aot.journal")
-          reports=("test-results/aot/aot.trx" "test-results/core-tests/core-tests.trx" "test-results/core-tests-aot/core-tests-aot.trx")
+          journals=("test-results/aot/aot.trx.journal" "test-results/aot-v3/aot.trx.journal" "$RUNNER_TEMP/core-tests.journal" "$RUNNER_TEMP/core-tests-aot.journal")
+          reports=("test-results/aot/aot.trx" "test-results/aot-v3/aot.trx" "test-results/core-tests/core-tests.trx" "test-results/core-tests-aot/core-tests-aot.trx")
           for i in "${!journals[@]}"; do
             journal="${journals[$i]}" report="${reports[$i]}"
             if [ -f "$journal" ] && [ ! -f "$report" ]; then
@@ -207,6 +227,7 @@ jobs:
           if [ -d test-results/corpus ]; then suites+=(--suite corpus=test-results/corpus); fi
           if [ -d test-results/data ]; then suites+=(--suite data=test-results/data); fi
           if [ "${{ steps.aot.outcome }}" = success ]; then suites+=(--suite aot=test-results/aot); fi
+          if [ "${{ steps.aot-v3.outcome }}" = success ]; then suites+=(--suite aot-v3=test-results/aot-v3); fi
           if [ "${{ steps.data-aot.outcome }}" = "success" ]; then suites+=(--suite data-aot=test-results/data-aot); fi
           if [ -d test-results/core-tests ]; then suites+=(--suite core-tests=test-results/core-tests); fi
           if [ -d test-results/core-tests-aot ]; then suites+=(--suite core-tests-aot=test-results/core-tests-aot); fi

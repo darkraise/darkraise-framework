@@ -260,23 +260,8 @@ public sealed class DataBenchmarkRowsAcceptance : IDisposable
     public void a6_a_fixed_row_of_every_type_hashes_to_its_golden_in_both_encoders()
     {
         const long ticks = 638000000000000000;
-        string actual = Of((ref RowChecksum c) =>
-        {
-            c.Add(7L);
-            c.Add("x");
-            c.Add((string?)null);
-            c.Add(true);
-            c.Add(12.30m);
-            c.Add(2.25);
-            c.Add(new DateTime(ticks, DateTimeKind.Utc));
-            c.Add(Fixed);
-            c.Add(-3);
-            c.Add((Guid?)null);
-        });
-        Assert.Equal("3f73c1bdc59e7f9c", actual);
-        string twice = Of((ref RowChecksum c) =>
-        {
-            for (int i = 0; i < 2; i++)
+        string actual = Of(
+            (ref RowChecksum c) =>
             {
                 c.Add(7L);
                 c.Add("x");
@@ -289,7 +274,26 @@ public sealed class DataBenchmarkRowsAcceptance : IDisposable
                 c.Add(-3);
                 c.Add((Guid?)null);
             }
-        });
+        );
+        Assert.Equal("3f73c1bdc59e7f9c", actual);
+        string twice = Of(
+            (ref RowChecksum c) =>
+            {
+                for (int i = 0; i < 2; i++)
+                {
+                    c.Add(7L);
+                    c.Add("x");
+                    c.Add((string?)null);
+                    c.Add(true);
+                    c.Add(12.30m);
+                    c.Add(2.25);
+                    c.Add(new DateTime(ticks, DateTimeKind.Utc));
+                    c.Add(Fixed);
+                    c.Add(-3);
+                    c.Add((Guid?)null);
+                }
+            }
+        );
         Assert.Equal("45f276a1cba664eb", twice);
         Assert.Equal("0923adc847373d1b", Of((ref RowChecksum c) => c.Add("héllo")));
     }

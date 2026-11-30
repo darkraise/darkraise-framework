@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Globalization;
 using Darkraise.Benchmarks;
@@ -6,6 +7,7 @@ using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Pixels;
 using Darkraise.IO;
+using PngFixture = Darkraise.Imaging.Testing.PngFixture;
 
 namespace Darkraise.Tests.Benchmarks;
 
@@ -101,6 +103,87 @@ public sealed class BenchRowsTests
 
         Assert.Equal("input 0: only 8-bit samples are supported", decode.Message);
         Assert.Equal("input 0: only 8-bit samples are supported", encode.Message);
+    }
+
+    [Fact]
+    public void Encode_DifferentEncoder_GivesDifferentChecksum()
+    {
+        var registry = CodecRegistry.CreateDefault();
+        byte[] rgb = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180];
+        byte[] grey = [5, 200, 77, 255];
+        List<byte[]> inputs = [Fixture(3, 2, colorType: 2, rgb), Fixture(2, 2, colorType: 0, grey)];
+        byte[] rgbAsRgba = [.. rgb.Chunk(3).SelectMany(p => new byte[] { p[0], p[1], p[2], 255 })];
+        byte[] greyAsRgba = [.. grey.SelectMany(g => new byte[] { g, g, g, 255 })];
+
+        RowResult plain = PngEncodeRow.Run(registry, inputs, 0, 1);
+        RowResult altered = PngEncodeRow.Run(
+            registry,
+            inputs,
+            0,
+            1,
+            (buffer, stream) =>
+            {
+                using PixelBuffer copy = Copy(buffer);
+                copy.GetRow(0, 0)[0] ^= 0xFF;
+                registry.Encode("png", [new EncodeFrame(copy)], stream, new PngEncoderOptions());
+            }
+        );
+
+        Assert.Equal(Fnv1a((3, 2, rgbAsRgba), (2, 2, greyAsRgba)), plain.Checksum);
+        Assert.Equal(Fnv1a((3, 2, Flipped(rgbAsRgba)), (2, 2, Flipped(greyAsRgba))), altered.Checksum);
+        Assert.NotEqual(plain.Checksum, altered.Checksum);
+        Assert.NotNull(plain.BytesOut);
+        Assert.Equal([.. inputs.Select(input => IndependentEncodeLength(registry, input))], plain.BytesOut);
+    }
+
+    private static byte[] Fixture(int width, int height, int colorType, byte[] samples)
+    {
+        int rowBytes = samples.Length / height;
+        byte[] raw = [.. Enumerable.Range(0, height).SelectMany(y => samples.Skip(y * rowBytes).Take(rowBytes).Prepend((byte)0))];
+        return PngFixture.File(
+            PngFixture.Ihdr(width, height, 8, colorType),
+            PngFixture.Chunk("IDAT", PngFixture.Zlib(raw)),
+            PngFixture.Iend()
+        );
+    }
+
+    private static byte[] Flipped(byte[] pixels)
+    {
+        byte[] copy = [.. pixels];
+        copy[0] ^= 0xFF;
+        return copy;
+    }
+
+    private static PixelBuffer Copy(PixelBuffer source)
+    {
+        var copy = PixelBuffer.Allocate(source.Width, source.Height, source.Format);
+        for (int y = 0; y < source.Height; y++)
+            source.GetRow(0, y)[..(source.Width * 4)].CopyTo(copy.GetRow(0, y));
+        return copy;
+    }
+
+    private static long IndependentEncodeLength(CodecRegistry registry, byte[] input)
+    {
+        using var source = ByteSource.FromMemory(input);
+        using PixelBuffer decoded = registry.DecodeToBuffer(source, target: PixelFormat.Rgba8);
+        using var stream = new MemoryStream();
+        registry.Encode("png", [new EncodeFrame(decoded)], stream, new PngEncoderOptions());
+        return stream.Length;
+    }
+
+    private static string Fnv1a(params (int Width, int Height, byte[] Rgba)[] images)
+    {
+        ulong hash = 0xcbf29ce484222325;
+        foreach ((int width, int height, byte[] rgba) in images)
+        {
+            byte[] header = new byte[8];
+            BinaryPrimitives.WriteInt32BigEndian(header, width);
+            BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(4), height);
+            foreach (byte b in header.Concat(rgba))
+                hash = unchecked((hash ^ b) * 0x100000001b3);
+        }
+
+        return hash.ToString("x16", CultureInfo.InvariantCulture);
     }
 
     [Fact]

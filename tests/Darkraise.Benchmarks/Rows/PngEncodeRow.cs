@@ -12,7 +12,26 @@ internal static class PngEncodeRow
     public static RowResult Run(CodecRegistry registry, IReadOnlyList<byte[]> inputs, int warmup, int passes)
     {
         ArgumentNullException.ThrowIfNull(registry);
+        return Run(
+            registry,
+            inputs,
+            warmup,
+            passes,
+            (buffer, stream) => registry.Encode("png", [new EncodeFrame(buffer)], stream, new PngEncoderOptions())
+        );
+    }
+
+    internal static RowResult Run(
+        CodecRegistry registry,
+        IReadOnlyList<byte[]> inputs,
+        int warmup,
+        int passes,
+        Action<PixelBuffer, Stream> encode
+    )
+    {
+        ArgumentNullException.ThrowIfNull(registry);
         ArgumentNullException.ThrowIfNull(inputs);
+        ArgumentNullException.ThrowIfNull(encode);
         var buffers = new List<PixelBuffer>(inputs.Count);
         var streams = new List<MemoryStream>(inputs.Count);
         var encoded = new List<IByteSource>(inputs.Count);
@@ -34,7 +53,7 @@ internal static class PngEncodeRow
                     for (int i = 0; i < buffers.Count; i++)
                     {
                         streams[i].SetLength(0);
-                        registry.Encode("png", [new EncodeFrame(buffers[i])], streams[i], new PngEncoderOptions());
+                        encode(buffers[i], streams[i]);
                     }
                 }
             );

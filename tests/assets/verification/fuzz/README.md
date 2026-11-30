@@ -88,7 +88,7 @@ gh workflow run ci.yml --ref <branch> -f fuzz=png-decode -f fuzz_minutes=60
 3. Install SharpFuzz 2.3.0 and publish `darkraise-fuzz`.
 4. Run `run.py`, which builds the driver, instruments `Darkraise.dll`, fuzzes, classifies, writes the report and
    minimises the corpus.
-5. Upload artifact `fuzz-<target>` (`fuzz-report.json`, `corpus/`, `findings/`, `libfuzzer.log`; kept 90 days).
+5. Upload artifact `fuzz-<target>-<attempt>` (`fuzz-report.json`, `corpus/`, `findings/`, `libfuzzer.log`; kept 90 days).
 
 A last step fails the job if any `darkraise-fuzz` process of the job is still running.
 
@@ -103,12 +103,14 @@ Exit codes of `run.py` (and so the job): 0 no finding; 1 at least one finding, w
 ## Taking a campaign back
 
 ```bash
-gh run download <run id> -n fuzz-<target> -D /tmp/fuzz-<target>
+gh run download <run id> -n fuzz-<target>-<attempt> -D /tmp/fuzz-<target>
 python3 tools/fuzz/run.py take /tmp/fuzz-<target> [--repros]
 ```
 
 `take` appends the report's ledger line to `fuzz/<target>/campaigns.jsonl`. It refuses a cancelled report, a
-self-test target, a report without a ledger line, and a `runId` already in the file. It also refuses, before writing
+self-test target, a report without a ledger line (naming its `harnessError` when it has one), a `runAttempt` that is
+not a positive integer, and a run id and attempt already in the file (a line without `runAttempt` counts as attempt
+1). It also refuses, before writing
 anything, a report whose target is not a target id, a finding whose kind is not a verdict kind or whose file is not in
 the artifact's `findings/`, and a `corpus/` entry that is a symlink or not a plain file. With `--repros` it copies each
 finding to `repros/<kind>-<sha256 first 12>`. It replaces `corpus/` with the artifact's minimised `corpus/` when
@@ -139,16 +141,30 @@ then shows the test host crashing, not a failed theory row.
 
 Each `campaigns.jsonl` line has these fields:
 
-- `runId`, `commit`, `codeHash` (SHA-256 of the target's `SourcePaths` object ids at the commit) and `startedAt`.
+- `runId`, `runAttempt` (GitHub's run attempt; null for a local run, and counted as 1 when absent), `commit`,
+  `codeHash` (SHA-256 of the target's `SourcePaths` object ids at the commit) and `startedAt`.
 - `seconds` (monotonic wall time from libFuzzer's `INITED` to its exit), `workers` (1) and `cpuSeconds`
   (`seconds * workers`).
-- `execs`, `featuresFinal` and `findings` (count, `unconfirmed` included).
+- `execs`, `featuresFinal` and `findings` (count, `unconfirmed` included). In a line with findings, `execs` and
+  `featuresFinal` may be null: a crash can end libFuzzer before it prints a `Done` or `ft:` line.
 - `host` (CPU model only; no hostname is committed).
 - `sourcePaths` (the target's `SourcePaths` from `darkraise-fuzz list`, in order, that `codeHash` was taken over).
 
-A campaign gets no ledger line when its target is a self-test, when it was cancelled, when it ended in a harness
-error, when its target's source paths had uncommitted changes, or when libFuzzer reported no executions or no
-features beyond those at `INITED` (the instrumented code fed it nothing).
+A campaign gets no ledger line when its target is a self-test, when it was cancelled, when a harness error stopped
+it before the campaign ended, or when its target's source paths had uncommitted changes. A campaign with a finding otherwise always gets
+one. A campaign with no finding also needs libFuzzer's `Done` line, `execs` above 0 and a `featuresFinal` above 0;
+without them the instrumented code fed libFuzzer nothing, and `run.py` says `no coverage feedback`.
+
+A harness error still writes the report, with the error in `harnessError` and the findings classified before it. Act
+on such a report when it has findings: re-run the job, whose new attempt is its own campaign and can be taken with
+`--repros`, or fix the finding from the artifact's `findings/`. Gate 4 does not see those findings, because the report
+has no ledger line.
+
+Features that did not grow past those at `INITED` do not withhold the line, since the corpus may already reach every
+feature. Such a finding-free campaign prints `::warning::run.py: no new coverage (ft <n>)` to stderr and the job
+summary. Instrumentation that never happened is caught earlier: `run.py` exits 2 when `sharpfuzz` leaves
+`Darkraise.dll` byte-identical, and `Darkraise.Fuzzing.csproj` pins `PublishTrimmed` and `PublishReadyToRun` to
+`false` (a tool test fails if either line goes), because precompiled code would run instead of the instrumented IL.
 
 **R3's sum:** the fuzzing a target's current code has had is the sum of `cpuSeconds` over lines with `findings` 0
 whose `codeHash` equals the current one. Any change to a source path starts the sum again from zero.
