@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 namespace Darkraise.Benchmarks;
 
-internal sealed record RowResult(double[] PassesMs, string Checksum, long[]? BytesOut);
+internal sealed record RowResult(double[] PassesMs, string Checksum, long[]? BytesOut, double? AllocBytesPerOp = null);
 
 internal static class BenchProtocol
 {

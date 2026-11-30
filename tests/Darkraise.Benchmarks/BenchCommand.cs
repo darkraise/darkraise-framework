@@ -143,7 +143,7 @@ internal static class BenchCommand
                 inputs.Add(File.ReadAllBytes(file));
             }
 
-            result = entry.Run(inputs, options, warmup.Value, passes.Value);
+            result = entry.RunAsync(inputs, options, warmup.Value, passes.Value, stdout).GetAwaiter().GetResult();
         }
         catch (Exception e)
         {
@@ -199,6 +199,11 @@ internal static class BenchCommand
                 json.WriteEndArray();
             }
 
+            if (result.AllocBytesPerOp is double alloc)
+            {
+                json.WriteNumber("allocBytesPerOp", alloc);
+            }
+
             json.WriteString("runtime", RuntimeInformation.FrameworkDescription);
             json.WriteBoolean("aot", !RuntimeFeature.IsDynamicCodeSupported);
             json.WriteStartObject("simd");
@@ -214,4 +219,18 @@ internal static class BenchCommand
 
 internal delegate RowResult RowRunner(IReadOnlyList<byte[]> inputs, string options, int warmup, int passes);
 
-internal sealed record BenchRow(string Id, RowRunner Run, bool TakesOptions);
+// A data row's runner awaits TimeAsync, and a cold-start runner writes its first-row line to the output it is given.
+internal delegate Task<RowResult> AsyncRowRunner(
+    IReadOnlyList<byte[]> inputs,
+    string options,
+    int warmup,
+    int passes,
+    TextWriter stdout
+);
+
+internal sealed record BenchRow(string Id, AsyncRowRunner RunAsync, bool TakesOptions)
+{
+    public BenchRow(string Id, RowRunner Run, bool TakesOptions)
+        : this(Id, (inputs, options, warmup, passes, _) => Task.FromResult(Run(inputs, options, warmup, passes)), TakesOptions)
+    { }
+}

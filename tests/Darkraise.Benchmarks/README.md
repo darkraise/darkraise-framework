@@ -183,5 +183,7 @@ flags.
 
 **Adding the Darkraise side.** Each driver epic takes two steps for each of its rows (spec §3.12): register a runner
 in `BenchCommand` that reads the connection file and runs the row's query through `BenchProtocol.TimeAsync`, then
-remove the row's `managed` key from `rows.json`. The Darkraise side may use its own statement cache, since that is
+remove the row's `managed` key from `rows.json`. The runner is an `AsyncRowRunner`: it receives the output writer, to
+which a cold-start runner writes `first-row`, and returns a `RowResult` whose `AllocBytesPerOp` is the timed passes'
+allocations per unit of work (`run.py` refuses a steady data row without one). The Darkraise side may use its own statement cache, since that is
 its default; the reference runs the vendor driver as shipped, with no explicit `PrepareAsync`.
