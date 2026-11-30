@@ -23,6 +23,7 @@ internal sealed class PostgresConnection : DatabaseConnection
     private readonly MessageWriter _writer;
     private readonly WritePump _pump;
     private readonly PreparedStatements _statements;
+    private readonly CommandCancellation _cancellation;
     private readonly List<StatementPlan> _plans = [];
     private uint[] _types = new uint[16];
     private long _pipeline;
@@ -44,6 +45,7 @@ internal sealed class PostgresConnection : DatabaseConnection
         _writer = new MessageWriter();
         _pump = new WritePump(_stream, _reader, options, Break);
         _statements = new PreparedStatements(options.MaxAutoPrepare, options.AutoPrepareMinUsages);
+        _cancellation = new CommandCancellation(this);
     }
 
     internal PostgresSourceOptions Options => _options;
@@ -56,6 +58,11 @@ internal sealed class PostgresConnection : DatabaseConnection
     internal bool IsBroken => _broken;
 
     internal bool IsClosed => Volatile.Read(ref _disposed) != 0;
+
+    internal CommandCancellation Cancellation => _cancellation;
+
+    // The address the socket connected to; a cancel request goes there, not to a new DNS answer. Null over a test stream.
+    internal EndPoint? RemoteEndPoint { get; private set; }
 
     // The transaction BeginTransactionAsync opened and nothing has ended yet. Whether the server holds it open is
     // TransactionStatus: T open, E failed, I none (its BEGIN failed, or a statement ended it).
@@ -126,7 +133,7 @@ internal sealed class PostgresConnection : DatabaseConnection
                 throw;
             }
 
-            var connection = new PostgresConnection(stream, options, usesTls);
+            var connection = new PostgresConnection(stream, options, usesTls) { RemoteEndPoint = socket.RemoteEndPoint };
             try
             {
                 await connection.StartAsync(timeout.Token).ConfigureAwait(false);
@@ -329,14 +336,15 @@ internal sealed class PostgresConnection : DatabaseConnection
     }
 
     // The next message of a command's answer; ParameterStatus, NoticeResponse and NotificationResponse are taken in
-    // between. Any failure but a server error leaves the protocol state unknown, so it breaks the connection.
+    // between. Any failure but a server error leaves the protocol state unknown, so it breaks the connection. Only a
+    // read that waits for the server arms the command's timeout and the caller's token.
     internal ValueTask<BackendMessage> ReadMessageAsync(CancellationToken cancellationToken)
     {
         try
         {
             while (true)
             {
-                ValueTask<BackendMessage> next = _reader.ReadAsync(cancellationToken);
+                ValueTask<BackendMessage> next = _reader.ReadAsync(CancellationToken.None);
                 if (!next.IsCompletedSuccessfully)
                 {
                     return ReadSlowAsync(next, cancellationToken);
@@ -361,6 +369,7 @@ internal sealed class PostgresConnection : DatabaseConnection
         TransactionStatus = transactionStatus;
         AbandonPending();
         _reader.Reset();
+        _cancellation.End();
     }
 
     internal void ReaderClosed(PostgresRowReader reader)
@@ -382,18 +391,42 @@ internal sealed class PostgresConnection : DatabaseConnection
     {
         try
         {
-            BackendMessage message = await next.ConfigureAwait(false);
+            BackendMessage message = await WaitAsync(next, cancellationToken).ConfigureAwait(false);
             while (TakeAsynchronous(message))
             {
-                message = await _reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+                message = await NextAsync(cancellationToken).ConfigureAwait(false);
             }
 
             return message;
         }
-        catch
+        catch (Exception e)
         {
             Break();
+            if (_cancellation.Failed(e) is { } cancelled)
+            {
+                throw cancelled;
+            }
+
             throw;
+        }
+    }
+
+    private ValueTask<BackendMessage> NextAsync(CancellationToken cancellationToken)
+    {
+        ValueTask<BackendMessage> next = _reader.ReadAsync(CancellationToken.None);
+        return next.IsCompletedSuccessfully ? next : WaitAsync(next, cancellationToken);
+    }
+
+    private async ValueTask<BackendMessage> WaitAsync(ValueTask<BackendMessage> next, CancellationToken cancellationToken)
+    {
+        _cancellation.Arm(cancellationToken);
+        try
+        {
+            return await next.ConfigureAwait(false);
+        }
+        finally
+        {
+            _cancellation.Disarm();
         }
     }
 
@@ -453,6 +486,8 @@ internal sealed class PostgresConnection : DatabaseConnection
     {
         for (bool prepare = true; ; prepare = false)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            _cancellation.Begin(timeout);
             bool begin = _begin is not null;
             int count = WritePipeline(sql, parameters, statements, prepare);
             _begin = null;
@@ -464,7 +499,7 @@ internal sealed class PostgresConnection : DatabaseConnection
                 await reader.StartAsync(cancellationToken).ConfigureAwait(false);
                 return reader;
             }
-            catch (DatabaseServerException) when (prepare && reader.StaleStatement)
+            catch (DatabaseServerException) when (prepare && reader.StaleStatement && !_broken)
             {
                 _activeReader = null;
             }
@@ -575,8 +610,10 @@ internal sealed class PostgresConnection : DatabaseConnection
     // Runs a statement without parameters as a simple Query and returns its CommandComplete tag.
     private async ValueTask<string> SimpleQueryAsync(string sql, CancellationToken cancellationToken)
     {
+        TimeSpan timeout = CommandTimeout(null);
+        _cancellation.Begin(timeout);
         _writer.WriteQuery(sql);
-        await SendAsync(expectedReady: 1, CommandTimeout(null), cancellationToken).ConfigureAwait(false);
+        await SendAsync(expectedReady: 1, timeout, cancellationToken).ConfigureAwait(false);
         string? tag = null;
         DatabaseServerException? failure = null;
         while (true)
@@ -600,9 +637,11 @@ internal sealed class PostgresConnection : DatabaseConnection
                 case (byte)'Z':
                     TransactionStatus = message.TransactionStatus();
                     _reader.Reset();
-                    if (failure is not null)
+                    Exception? thrown = failure is null ? null : await _cancellation.AnsweredAsync(failure).ConfigureAwait(false);
+                    _cancellation.End();
+                    if (thrown is not null)
                     {
-                        throw failure;
+                        throw thrown;
                     }
 
                     return tag ?? throw Unexpected(message);
@@ -801,6 +840,7 @@ internal sealed class PostgresConnection : DatabaseConnection
     private void Close()
     {
         Volatile.Write(ref _disposed, 1);
+        _cancellation.Dispose();
         _stream.Dispose();
         _reader.Dispose();
         _writer.Dispose();

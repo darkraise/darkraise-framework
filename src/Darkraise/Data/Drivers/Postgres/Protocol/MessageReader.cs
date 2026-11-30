@@ -49,6 +49,10 @@ internal sealed class MessageReader : IDisposable
         return length < 0 ? [] : _buffer.AsSpan(_messageStart + HeaderSize + _fieldOffsets[ordinal], length);
     }
 
+    // A read-ahead still running when its pipeline's write ended (WritePump); the next read waits for it first, so that
+    // wait is a wait for the server like any other.
+    private Task<int>? _pendingAhead;
+
     public ValueTask<BackendMessage> ReadAsync(CancellationToken cancellationToken) =>
         ReadAsync(long.MaxValue, cancellationToken);
 
@@ -68,7 +72,7 @@ internal sealed class MessageReader : IDisposable
 
         _fieldCount = 0;
         int available = _filled - _position;
-        if (available >= HeaderSize)
+        if (_pendingAhead is null && available >= HeaderSize)
         {
             byte type = _buffer[_position];
             int bodyLength = CheckHeader(type, BinaryPrimitives.ReadInt32BigEndian(_buffer.AsSpan(_position + 1)));
@@ -121,6 +125,9 @@ internal sealed class MessageReader : IDisposable
         return read;
     }
 
+    // Takes over a read-ahead the write no longer waits for; nothing else reads until it ends.
+    public void Adopt(Task<int> read) => _pendingAhead = read;
+
     // Returns an oversized buffer to the pool once the connection is idle.
     public void Reset()
     {
@@ -138,13 +145,29 @@ internal sealed class MessageReader : IDisposable
         if (!_disposed)
         {
             _disposed = true;
-            DatabaseBuffers.Return(_buffer);
+            if (_pendingAhead is { IsCompleted: false } pending)
+            {
+                // The read may still write into the buffer, so it does not go back to the pool.
+                _ = pending.ContinueWith(static t => _ = t.Exception, TaskScheduler.Default);
+            }
+            else
+            {
+                DatabaseBuffers.Return(_buffer);
+            }
+
+            _pendingAhead = null;
             _buffer = [];
         }
     }
 
     private async ValueTask<BackendMessage> ReadSlowAsync(CancellationToken cancellationToken)
     {
+        if (_pendingAhead is { } ahead)
+        {
+            _pendingAhead = null;
+            await ahead.ConfigureAwait(false);
+        }
+
         await EnsureAsync(HeaderSize, HeaderSize, cancellationToken).ConfigureAwait(false);
         byte type = _buffer[_position];
         int bodyLength = CheckHeader(type, BinaryPrimitives.ReadInt32BigEndian(_buffer.AsSpan(_position + 1)));

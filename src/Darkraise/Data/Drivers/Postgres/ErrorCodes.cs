@@ -13,6 +13,7 @@ internal static class ErrorCodes
     internal const string SerializationFailure = "40001";
     internal const string DeadlockDetected = "40P01";
     internal const string TooManyConnections = "53300";
+    internal const string QueryCanceled = "57014";
     internal const string AdminShutdown = "57P01";
     internal const string CannotConnectNow = "57P03";
 

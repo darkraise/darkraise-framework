@@ -23,6 +23,7 @@ public static class BehaviourSuite
         Test(Batches.Copy_is_refused, "postgres"),
         Test(Preparing.Deallocate_and_alter_table, "postgres"),
         Test(Transactions.Levels_rollback_and_dispose, "postgres"),
+        Test(Cancelling.Sleep_timeout_and_token, "postgres"),
     ];
 
     public static BehaviourTest Test(Func<DatabaseServer, CancellationToken, Task> method, params string[] providers)

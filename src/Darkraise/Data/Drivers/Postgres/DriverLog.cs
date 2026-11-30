@@ -44,6 +44,15 @@ internal static class DriverLog
         }
     }
 
+    // The exception's type only: a socket or TLS failure message can carry no secret, but its type is what helps.
+    internal static void CancelFailed(PostgresSourceOptions options, Exception exception)
+    {
+        if (Enabled(options, LogLevel.Warning, out ISimpleLogger? logger))
+        {
+            logger.Log(LogLevel.Warning, $"A cancel request to {Target(options)} failed: {exception.GetType().Name}.");
+        }
+    }
+
     internal static void PoolTimedOut(PostgresSourceOptions options, TimeSpan waited)
     {
         if (Enabled(options, LogLevel.Warning, out ISimpleLogger? logger))

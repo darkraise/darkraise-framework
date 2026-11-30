@@ -1,0 +1,327 @@
+using System.Buffers.Binary;
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using Darkraise.Data.Drivers;
+using Darkraise.Data.Drivers.Postgres;
+
+namespace Darkraise.Tests.Data.Drivers.Postgres;
+
+public sealed class CancellationTests
+{
+    private const int CancelCode = 80877102;
+    private const int Int4 = 23;
+    private static readonly byte[] Key = [1, 2, 3, 4];
+
+    [Fact]
+    public async Task Timeout_sends_cancel_to_the_same_endpoint()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var cancels = new ConcurrentQueue<(int ProcessId, byte[] Key)>();
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using ScriptedServer server = await ScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                if (await OpenAsync(session, () => 42, cancellation) is { } cancel)
+                {
+                    cancels.Enqueue(cancel);
+                    cancelled.TrySetResult();
+                    await session.CloseAsync();
+                    return;
+                }
+
+                await ReadPipelineAsync(session, cancellation);
+                await cancelled.Task.WaitAsync(cancellation);
+                await session.SendRawAsync(Backend.Join(Error("57014"), Ready('I')), cancellation);
+                await ReadPipelineAsync(session, cancellation);
+                await session.SendRawAsync(Selected(2), cancellation);
+                await session.ReadMessageAsync(cancellation);
+            }
+        );
+
+        await using var source = new PostgresSource(Options(server.Port));
+        await using DatabaseConnection connection = await source.OpenConnectionAsync(timeout.Token);
+        DatabaseCommand command = connection.CreateCommand("SELECT pg_sleep(10)");
+        command.Timeout = TimeSpan.FromMilliseconds(200);
+        DatabaseTimeoutException failure = await Assert.ThrowsAsync<DatabaseTimeoutException>(() =>
+            command.ExecuteAsync(timeout.Token).AsTask()
+        );
+
+        Assert.False(failure.IsTransient);
+        Assert.False(failure.OutcomeUnknown);
+        Assert.Equal("57014", Assert.IsType<DatabaseServerException>(failure.InnerException).SqlState);
+        (int processId, byte[] key) = Assert.Single(cancels);
+        Assert.Equal(42, processId);
+        Assert.Equal(Key, key);
+        Assert.Equal(2, await ValueAsync(connection, timeout.Token));
+    }
+
+    [Fact]
+    public async Task A_command_completing_despite_cancel_closes_its_connection()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var answered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using ScriptedServer server = await ScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                if (await OpenAsync(session, () => 7, cancellation) is not null)
+                {
+                    await session.CloseAsync();
+                    return;
+                }
+
+                await ReadPipelineAsync(session, cancellation);
+                await Task.Delay(400, cancellation);
+                await session.SendRawAsync(Selected(5), cancellation);
+                answered.TrySetResult();
+                await session.ReadMessageAsync(cancellation);
+            }
+        );
+
+        PostgresSourceOptions options = Options(server.Port);
+        options.BeforeCancelSend = async token =>
+        {
+            await answered.Task.WaitAsync(token);
+            await Task.Delay(200, token);
+        };
+        await using var source = new PostgresSource(options);
+        await using DatabaseConnection connection = await source.OpenConnectionAsync(timeout.Token);
+        DatabaseCommand command = connection.CreateCommand("SELECT a");
+        command.Timeout = TimeSpan.FromMilliseconds(200);
+
+        await using (RowReader reader = await command.ExecuteReaderAsync(timeout.Token))
+        {
+            Assert.True(await reader.ReadAsync(timeout.Token));
+            Assert.Equal(5, reader.GetInt32(0));
+            Assert.False(await reader.ReadAsync(timeout.Token));
+        }
+
+        Assert.True(((PostgresConnection)connection).IsBroken);
+        await Assert.ThrowsAsync<DatabaseConnectionException>(() => ValueAsync(connection, timeout.Token));
+    }
+
+    [Fact]
+    public async Task No_ready_within_cancellation_timeout_breaks()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await using ScriptedServer server = await ScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                if (await OpenAsync(session, () => 9, cancellation) is not null)
+                {
+                    await session.CloseAsync();
+                    return;
+                }
+
+                await ReadPipelineAsync(session, cancellation);
+                await session.ReadMessageAsync(cancellation);
+            }
+        );
+
+        PostgresSourceOptions options = Options(server.Port);
+        options.CancellationTimeout = TimeSpan.FromMilliseconds(300);
+        await using var source = new PostgresSource(options);
+
+        await using (DatabaseConnection connection = await source.OpenConnectionAsync(timeout.Token))
+        {
+            DatabaseCommand command = connection.CreateCommand("SELECT pg_sleep(10)");
+            command.Timeout = TimeSpan.FromMilliseconds(200);
+            var clock = Stopwatch.StartNew();
+            DatabaseTimeoutException failure = await Assert.ThrowsAsync<DatabaseTimeoutException>(() =>
+                command.ExecuteAsync(timeout.Token).AsTask()
+            );
+            Assert.True(clock.Elapsed >= TimeSpan.FromMilliseconds(450), clock.Elapsed.ToString());
+            Assert.True(failure.OutcomeUnknown);
+            Assert.False(failure.IsTransient);
+            Assert.True(((PostgresConnection)connection).IsBroken);
+        }
+
+        await using (DatabaseConnection connection = await source.OpenConnectionAsync(timeout.Token))
+        {
+            DatabaseCommand command = connection.CreateCommand("SELECT pg_sleep(10)");
+            command.Timeout = TimeSpan.Zero;
+            using var token = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+            token.CancelAfter(200);
+            OperationCanceledException failure = await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                command.ExecuteAsync(token.Token).AsTask()
+            );
+            var inner = Assert.IsType<DatabaseConnectionException>(failure.InnerException);
+            Assert.True(inner.OutcomeUnknown);
+            Assert.Equal(token.Token, failure.CancellationToken);
+            Assert.True(((PostgresConnection)connection).IsBroken);
+        }
+    }
+
+    [Fact]
+    public async Task A_faulted_cancel_send_still_breaks_after_cancellation_timeout()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await using ScriptedServer server = await ScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                await OpenAsync(session, () => 11, cancellation);
+                await ReadPipelineAsync(session, cancellation);
+                await session.ReadMessageAsync(cancellation);
+            }
+        );
+
+        PostgresSourceOptions options = Options(server.Port);
+        options.CancellationTimeout = TimeSpan.FromMilliseconds(300);
+        options.BeforeCancelSend = _ => throw new InvalidOperationException("seam failure");
+        await using var source = new PostgresSource(options);
+        await using DatabaseConnection connection = await source.OpenConnectionAsync(timeout.Token);
+        DatabaseCommand command = connection.CreateCommand("SELECT pg_sleep(10)");
+        command.Timeout = TimeSpan.FromMilliseconds(200);
+        DatabaseTimeoutException failure = await Assert.ThrowsAsync<DatabaseTimeoutException>(() =>
+            command.ExecuteAsync(timeout.Token).AsTask()
+        );
+
+        Assert.True(failure.OutcomeUnknown);
+        Assert.True(((PostgresConnection)connection).IsBroken);
+    }
+
+    [Fact]
+    public async Task No_cancel_after_the_command_ended()
+    {
+        const int commands = 1000;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        var cancels = new ConcurrentQueue<int>();
+        int next = 0;
+        await using ScriptedServer server = await ScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                if (await OpenAsync(session, () => Interlocked.Increment(ref next), cancellation) is { } cancel)
+                {
+                    cancels.Enqueue(cancel.ProcessId);
+                    await session.CloseAsync();
+                    return;
+                }
+
+                await ReadPipelineAsync(session, cancellation);
+                await Task.Delay(2, cancellation);
+                await session.SendRawAsync(Selected(1), cancellation);
+                await session.ReadMessageAsync(cancellation);
+            }
+        );
+
+        await using var source = new PostgresSource(Options(server.Port));
+        var closedAfter = new bool[commands + 1];
+        for (int i = 1; i <= commands; i++)
+        {
+            await using DatabaseConnection connection = await source.OpenConnectionAsync(timeout.Token);
+            DatabaseCommand command = connection.CreateCommand("SELECT a");
+            command.Timeout = TimeSpan.FromMilliseconds(2);
+            Assert.Equal(1L, await command.ExecuteAsync(timeout.Token));
+            closedAfter[i] = ((PostgresConnection)connection).IsBroken;
+        }
+
+        await Task.Delay(500, timeout.Token);
+        foreach (int processId in cancels)
+        {
+            Assert.True(closedAfter[processId], $"a cancel reached connection {processId}, which stayed open");
+        }
+    }
+
+    [Fact]
+    public async Task Timeout_bounds_each_wait_not_caller_pauses()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        int cancels = 0;
+        await using ScriptedServer server = await ScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                if (await OpenAsync(session, () => 3, cancellation) is not null)
+                {
+                    Interlocked.Increment(ref cancels);
+                    await session.CloseAsync();
+                    return;
+                }
+
+                await ReadPipelineAsync(session, cancellation);
+                await session.SendRawAsync(Selected(1, 2, 3), cancellation);
+                await session.ReadMessageAsync(cancellation);
+            }
+        );
+
+        await using var source = new PostgresSource(Options(server.Port));
+        await using DatabaseConnection connection = await source.OpenConnectionAsync(timeout.Token);
+        DatabaseCommand command = connection.CreateCommand("SELECT a");
+        command.Timeout = TimeSpan.FromSeconds(1);
+        var values = new List<int>();
+        await using (RowReader reader = await command.ExecuteReaderAsync(timeout.Token))
+        {
+            while (await reader.ReadAsync(timeout.Token))
+            {
+                values.Add(reader.GetInt32(0));
+                await Task.Delay(TimeSpan.FromSeconds(2), timeout.Token);
+            }
+        }
+
+        Assert.Equal([1, 2, 3], values);
+        Assert.Equal(0, Volatile.Read(ref cancels));
+        Assert.False(((PostgresConnection)connection).IsBroken);
+    }
+
+    // Answers a startup with AuthenticationOk, BackendKeyData and ReadyForQuery; returns a CancelRequest's contents.
+    private static async Task<(int ProcessId, byte[] Key)?> OpenAsync(
+        ScriptedSession session,
+        Func<int> processId,
+        CancellationToken cancellation
+    )
+    {
+        ReceivedMessage? startup = await session.ReadStartupAsync(cancellation);
+        byte[] body = startup!.Value.Body;
+        if (BinaryPrimitives.ReadInt32BigEndian(body) == CancelCode)
+        {
+            return (BinaryPrimitives.ReadInt32BigEndian(body.AsSpan(4)), body[8..]);
+        }
+
+        await session.SendAuthenticationOkAsync(cancellation);
+        await session.SendAsync((byte)'K', Backend.Join(Backend.Int32(processId()), Key), cancellation);
+        await session.SendReadyForQueryAsync((byte)'I', cancellation);
+        return null;
+    }
+
+    private static async Task ReadPipelineAsync(ScriptedSession session, CancellationToken cancellation)
+    {
+        ReceivedMessage? message;
+        do
+        {
+            message = await session.ReadMessageAsync(cancellation);
+        } while (message is { Type: not (byte)'S' });
+    }
+
+    private static async Task<int> ValueAsync(DatabaseConnection connection, CancellationToken cancellation)
+    {
+        await using RowReader reader = await connection.CreateCommand("SELECT 2").ExecuteReaderAsync(cancellation);
+        Assert.True(await reader.ReadAsync(cancellation));
+        return reader.GetInt32(0);
+    }
+
+    private static PostgresSourceOptions Options(int port) =>
+        new()
+        {
+            Host = "127.0.0.1",
+            Port = port,
+            Username = "user",
+            SslMode = PostgresSslMode.Disable,
+            MaxAutoPrepare = 0,
+        };
+
+    private static byte[] Selected(params int[] values) =>
+        Backend.Join([
+            Backend.Message('1'),
+            Backend.Message('2'),
+            Backend.Message('T', Backend.Int16(1), Backend.Column("a", Int4, 4)),
+            .. values.Select(v => Backend.Message('D', Backend.Int16(1), Backend.Int32(4), Backend.Int32(v))),
+            Backend.Message('C', Backend.CString($"SELECT {values.Length}")),
+            Ready('I'),
+        ]);
+
+    private static byte[] Ready(char status) => Backend.Message('Z', [(byte)status]);
+
+    private static byte[] Error(string code) =>
+        Backend.Message(
+            'E',
+            Backend.Fields(('S', "ERROR"), ('V', "ERROR"), ('C', code), ('M', "canceling statement due to user request"))
+        );
+}

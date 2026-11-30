@@ -145,10 +145,11 @@ internal sealed class WritePump(Stream stream, MessageReader reader, PostgresSou
 
         _sent = true;
 
-        // The pipeline is sent and the server still owes an answer, so this read ends.
+        // The pipeline is sent; the server's execution is not the send's to bound, so the reader takes this read over
+        // and waits for it under the command timeout.
         if (read is not null)
         {
-            await SettleAsync(read).ConfigureAwait(false);
+            reader.Adopt(read);
         }
     }
 

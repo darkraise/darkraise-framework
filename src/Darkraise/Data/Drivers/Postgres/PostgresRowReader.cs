@@ -530,9 +530,10 @@ internal sealed class PostgresRowReader : RowReader
             message = await _connection.ReadMessageAsync(cancellationToken).ConfigureAwait(false);
         } while (message.Type != (byte)'Z');
 
+        Exception thrown = await _connection.Cancellation.AnsweredAsync(exception).ConfigureAwait(false);
         Finish(message);
         StaleStatement = stale is not null && !_started && message.TransactionStatus() == (byte)'I';
-        throw exception;
+        throw thrown;
     }
 
     // The prepared entry of the failing statement when the server no longer runs it as prepared: 26000 (statement
