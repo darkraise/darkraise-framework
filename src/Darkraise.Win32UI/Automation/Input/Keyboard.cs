@@ -388,7 +388,7 @@ public static class Keyboard
         }
     }
 
-    static bool IsExtendedKey(KeyCode key) =>
+    internal static bool IsExtendedKey(KeyCode key) =>
         key
             is KeyCode.Insert
                 or KeyCode.Delete
