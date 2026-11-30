@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Darkraise.Git.Execution;
 
 namespace Darkraise.Tests.Git;
@@ -309,4 +310,384 @@ public sealed class GitProcessSchedulerTests
         );
         Assert.Throws<ArgumentException>(() => new GitSlotRequest("id", Repo("r"), ["status"], null, null));
     }
+
+    private static GitSlotRequest Named(string id, string repository, string[] arguments, GitPriority priority) =>
+        new(id, repository, arguments, priority, null);
+
+    private sealed class TraceRecorder(string prefix) : TraceListener
+    {
+        public readonly List<string> Lines = [];
+
+        public override void TraceEvent(
+            TraceEventCache? eventCache,
+            string source,
+            TraceEventType eventType,
+            int id,
+            string? message
+        ) => Record(message);
+
+        public override void TraceEvent(
+            TraceEventCache? eventCache,
+            string source,
+            TraceEventType eventType,
+            int id,
+            string? format,
+            params object?[]? args
+        ) => Record(args is null ? format : string.Format(System.Globalization.CultureInfo.InvariantCulture, format!, args));
+
+        public override void Write(string? message) { }
+
+        public override void WriteLine(string? message) { }
+
+        private void Record(string? message)
+        {
+            if (message is not null && message.Contains(prefix))
+            {
+                lock (Lines)
+                    Lines.Add(message);
+            }
+        }
+    }
+
+    private sealed class FakeTimer(TimerCallback callback, object? state, TimeSpan due, TimeSpan period) : ITimer
+    {
+        public TimeSpan Due { get; } = due;
+        public TimeSpan Period { get; } = period;
+        public bool Disposed { get; private set; }
+
+        public void Fire() => callback(state);
+
+        public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+
+        public void Dispose() => Disposed = true;
+
+        public ValueTask DisposeAsync()
+        {
+            Disposed = true;
+            return default;
+        }
+    }
+
+    private sealed class FakeTime : TimeProvider
+    {
+        public DateTimeOffset Now = new(2026, 11, 30, 12, 0, 0, TimeSpan.Zero);
+        public readonly List<FakeTimer> Timers = [];
+
+        public override DateTimeOffset GetUtcNow() => Now;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var timer = new FakeTimer(callback, state, dueTime, period);
+            Timers.Add(timer);
+            return timer;
+        }
+    }
+
+    [Theory]
+    [InlineData(null, true, false, false, "Visible")]
+    [InlineData(null, true, true, false, "Background")]
+    [InlineData(null, false, false, false, "Interactive")]
+    [InlineData(null, false, true, false, "Background")]
+    [InlineData(null, true, false, true, "lane")]
+    [InlineData(null, false, true, true, "lane")]
+    [InlineData("Interactive", true, true, true, "Interactive")]
+    [InlineData("Background", false, false, false, "Background")]
+    [InlineData("Interactive then none", true, false, false, "Visible")]
+    public void A10_priority_resolves_scope_then_write_then_lane_then_runner_kind(
+        string? scope,
+        bool isRead,
+        bool nonInteractive,
+        bool hasLane,
+        string expected
+    )
+    {
+        Func<GitPriority> lane = () => GitPriority.Background;
+        var outer = scope switch
+        {
+            "Background" => GitProcessScheduler.Prioritize(GitPriority.Background),
+            null => null,
+            _ => GitProcessScheduler.Prioritize(GitPriority.Interactive),
+        };
+        var inner = scope == "Interactive then none" ? GitProcessScheduler.Prioritize(null) : null;
+        try
+        {
+            var (priority, resolvedLane) = GitProcessScheduler.Resolve(isRead, nonInteractive, hasLane ? lane : null);
+
+            if (expected == "lane")
+            {
+                Assert.Null(priority);
+                Assert.Same(lane, resolvedLane);
+            }
+            else
+            {
+                Assert.Equal(Enum.Parse<GitPriority>(expected), priority);
+                Assert.Null(resolvedLane);
+            }
+            if (inner is not null)
+            {
+                inner.Dispose();
+                inner = null;
+                Assert.Equal(GitPriority.Interactive, GitProcessScheduler.Resolve(isRead, nonInteractive, null).Priority);
+            }
+        }
+        finally
+        {
+            inner?.Dispose();
+            outer?.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task The_ambient_scope_flows_into_awaited_work_and_nests()
+    {
+        static GitPriority? Resolved() => GitProcessScheduler.Resolve(isRead: true, nonInteractive: false, lane: null).Priority;
+
+        using (GitProcessScheduler.Prioritize(GitPriority.Interactive))
+        {
+            Assert.Equal(GitPriority.Interactive, await Task.Run(Resolved));
+            using (GitProcessScheduler.Prioritize(GitPriority.Background))
+                Assert.Equal(GitPriority.Background, await Task.Run(Resolved));
+        }
+
+        Assert.Equal(GitPriority.Visible, await Task.Run(Resolved));
+    }
+
+    [Fact]
+    public async Task A12_a_request_from_a_held_flow_is_admitted_at_once_and_traced_once()
+    {
+        var prefix = Guid.NewGuid().ToString("N");
+        var recorder = new TraceRecorder(prefix);
+        Trace.Listeners.Add(recorder);
+        try
+        {
+            var scheduler = new GitProcessScheduler(1, 1);
+            var repository = Repo("r");
+
+            async Task<(GitSlot Held, Task<GitSlot> InFlow)> HoldFlowAsync()
+            {
+                var held = await scheduler.AcquireAsync(
+                    Named(prefix + "-s", repository, ["status"], GitPriority.Visible),
+                    default
+                );
+                held.MarkFlow();
+                return (held, scheduler.AcquireAsync(Named(prefix + "-f", repository, ["status"], GitPriority.Visible), default));
+            }
+
+            var (held, inFlowTask) = await HoldFlowAsync();
+            Assert.True(inFlowTask.IsCompletedSuccessfully);
+            var inFlow = await inFlowTask;
+            var other = await Task.Run(() =>
+                Task.FromResult(
+                    scheduler.AcquireAsync(Named(prefix + "-o", repository, ["status"], GitPriority.Visible), default)
+                )
+            );
+
+            Assert.True(inFlow.AdmittedInFlow);
+            Assert.False(other.IsCompleted);
+            var line = Assert.Single(recorder.Lines);
+            Assert.Equal(
+                $"git scheduler: {prefix}-f (status, {GitProcessScheduler.NormalizeKey(repository)}) asked for a slot inside an admitted run and was admitted at once",
+                line
+            );
+            inFlow.Dispose();
+            Assert.False(other.IsCompleted);
+            held.Dispose();
+            (await other).Dispose();
+            var first = Acquire(scheduler, repository);
+            var second = Acquire(scheduler, repository);
+            Assert.True(first.IsCompletedSuccessfully);
+            Assert.False(second.IsCompleted);
+            (await first).Dispose();
+            (await second).Dispose();
+        }
+        finally
+        {
+            Trace.Listeners.Remove(recorder);
+        }
+    }
+
+    [Fact]
+    public async Task A12_a_captured_flow_is_in_flow_only_while_its_slot_is_held()
+    {
+        var scheduler = new GitProcessScheduler(1, 1);
+        var repository = Repo("r");
+        var firstGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        GitSlot? held = null;
+        Task<Task<GitSlot>>? first = null;
+        Task<Task<GitSlot>>? second = null;
+
+        async Task MarkAsync()
+        {
+            held = await Acquire(scheduler, repository);
+            held.MarkFlow();
+            first = Task.Run(async () =>
+            {
+                await firstGate.Task;
+                return scheduler.AcquireAsync(Named("first", repository, ["status"], GitPriority.Visible), default);
+            });
+            second = Task.Run(async () =>
+            {
+                await secondGate.Task;
+                return scheduler.AcquireAsync(Named("second", repository, ["status"], GitPriority.Visible), default);
+            });
+        }
+
+        await MarkAsync();
+        firstGate.SetResult();
+        var firstRequest = await first!.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.True(firstRequest.IsCompletedSuccessfully);
+        var inFlow = await firstRequest;
+        Assert.True(inFlow.AdmittedInFlow);
+        held!.Dispose();
+        inFlow.Dispose();
+        var holder = await HeldAsync(scheduler, repository, GitPriority.Visible);
+
+        secondGate.SetResult();
+        var secondRequest = await second!.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.False(secondRequest.IsCompleted);
+        Assert.Contains(scheduler.Snapshot().Waiters, entry => entry.OperationId == "second");
+        holder.Dispose();
+        var later = await secondRequest.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.False(later.AdmittedInFlow);
+        later.Dispose();
+    }
+
+    private static void AssertEntry(
+        GitSchedulerEntry entry,
+        string id,
+        string[] arguments,
+        string key,
+        GitPriority priority,
+        DateTimeOffset since
+    )
+    {
+        Assert.Equal(id, entry.OperationId);
+        Assert.Equal(arguments, entry.Arguments);
+        Assert.Equal(key, entry.Repository);
+        Assert.Equal(priority, entry.Priority);
+        Assert.Equal(since, entry.Since);
+    }
+
+    [Fact]
+    public async Task A25_the_snapshot_lists_holders_and_waiters()
+    {
+        var time = new FakeTime();
+        var scheduler = new GitProcessScheduler(1, 1, TimeSpan.FromSeconds(10), time);
+        var repository = Repo("r");
+        var key = GitProcessScheduler.NormalizeKey(repository);
+        string[] fetch = ["-c", "x=y", "fetch", "https://u:p@host/r"];
+        var holder = await scheduler.AcquireAsync(Named("h", repository, fetch, GitPriority.Visible), default);
+        var heldSince = time.Now;
+        time.Now += TimeSpan.FromSeconds(1);
+        var visible = scheduler.AcquireAsync(Named("w1", repository, ["status"], GitPriority.Visible), default);
+        var visibleSince = time.Now;
+        time.Now += TimeSpan.FromSeconds(1);
+        var interactive = scheduler.AcquireAsync(Named("w2", repository, ["log"], GitPriority.Interactive), default);
+        var interactiveSince = time.Now;
+
+        var snapshot = scheduler.Snapshot();
+
+        AssertEntry(Assert.Single(snapshot.Holders), "h", fetch, key, GitPriority.Visible, heldSince);
+        Assert.Equal(2, snapshot.Waiters.Count);
+        AssertEntry(snapshot.Waiters[0], "w2", ["log"], key, GitPriority.Interactive, interactiveSince);
+        AssertEntry(snapshot.Waiters[1], "w1", ["status"], key, GitPriority.Visible, visibleSince);
+        holder.Dispose();
+        (await interactive).Dispose();
+        (await visible).Dispose();
+    }
+
+    [Fact]
+    public async Task A25_a_long_wait_is_raised_and_traced_once_without_arguments()
+    {
+        var prefix = Guid.NewGuid().ToString("N");
+        var recorder = new TraceRecorder(prefix);
+        Trace.Listeners.Add(recorder);
+        try
+        {
+            var time = new FakeTime();
+            var scheduler = new GitProcessScheduler(1, 1, TimeSpan.FromSeconds(3), time);
+            var waits = new List<GitSchedulerWait>();
+            scheduler.LongWait += waits.Add;
+            var repository = Repo("r");
+            var key = GitProcessScheduler.NormalizeKey(repository);
+            var holder = await scheduler.AcquireAsync(
+                Named(prefix + "-h", repository, ["-c", "x=y", "fetch", "https://u:p@host/r"], GitPriority.Visible),
+                default
+            );
+            var heldSince = time.Now;
+            time.Now += TimeSpan.FromSeconds(1);
+            var queuedAt = time.Now;
+            var waiter = scheduler.AcquireAsync(Named(prefix + "-w1", repository, ["status"], GitPriority.Visible), default);
+            var timer = Assert.Single(time.Timers);
+            Assert.Equal(TimeSpan.FromSeconds(3), timer.Due);
+            Assert.Equal(Timeout.InfiniteTimeSpan, timer.Period);
+
+            time.Now = queuedAt + TimeSpan.FromSeconds(2);
+            Assert.Empty(waits);
+            time.Now = queuedAt + TimeSpan.FromSeconds(3);
+            timer.Fire();
+
+            var wait = Assert.Single(waits);
+            Assert.Equal(new GitSchedulerRun(prefix + "-w1", "status", key, GitPriority.Visible, queuedAt), wait.Waiter);
+            Assert.Equal([new GitSchedulerRun(prefix + "-h", "fetch", key, GitPriority.Visible, heldSince)], wait.Holders);
+            var line = Assert.Single(recorder.Lines);
+            Assert.Equal(
+                $"git scheduler: {prefix}-w1 (status, {key}) has waited 3 s for a slot; holders: {prefix}-h (fetch, {key})",
+                line
+            );
+            Assert.DoesNotContain("https://u:p@host/r", line);
+            Assert.DoesNotContain("x=y", line);
+
+            time.Now = queuedAt + TimeSpan.FromSeconds(6);
+            timer.Fire();
+            Assert.Single(waits);
+            Assert.Single(recorder.Lines);
+
+            using var cancellation = new CancellationTokenSource();
+            var cancelled = scheduler.AcquireAsync(
+                Named(prefix + "-w3", repository, ["status"], GitPriority.Visible),
+                cancellation.Token
+            );
+            var admitted = scheduler.AcquireAsync(
+                Named(prefix + "-w2", repository, ["status"], GitPriority.Interactive),
+                default
+            );
+            var cancelledTimer = time.Timers[1];
+            var admittedTimer = time.Timers[2];
+            cancellation.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelled);
+            holder.Dispose();
+            Assert.True(admitted.IsCompletedSuccessfully);
+            cancelledTimer.Fire();
+            admittedTimer.Fire();
+
+            Assert.Single(waits);
+            Assert.Single(recorder.Lines);
+            Assert.True(cancelledTimer.Disposed);
+            Assert.True(admittedTimer.Disposed);
+            Assert.Null(typeof(GitSchedulerRun).GetProperty("Arguments"));
+            Assert.Null(typeof(GitSchedulerWait).GetProperty("Arguments"));
+            (await admitted).Dispose();
+            (await waiter).Dispose();
+            Assert.True(timer.Disposed);
+        }
+        finally
+        {
+            Trace.Listeners.Remove(recorder);
+        }
+    }
+
+    [Theory]
+    [InlineData(new[] { "status" }, "status")]
+    [InlineData(new[] { "-c", "a=b", "fetch", "origin" }, "fetch")]
+    [InlineData(new[] { "--namespace", "n", "fetch", "https://u:p@h/r" }, "fetch")]
+    [InlineData(new[] { "--git-dir=x", "-C", "d", "log" }, "log")]
+    [InlineData(new[] { "--unknown", "https://u:p@h" }, "?")]
+    [InlineData(new[] { "https://u:p@h" }, "?")]
+    [InlineData(new string[0], "?")]
+    [InlineData(new[] { "-c" }, "?")]
+    public void CommandLabel_skips_global_options_and_hides_everything_else(string[] arguments, string label) =>
+        Assert.Equal(label, GitProcessScheduler.CommandLabel(arguments));
 }
