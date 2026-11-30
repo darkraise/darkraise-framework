@@ -27,8 +27,12 @@ public sealed class AotProjectTests
             Assert.Equal("true", element.Value.Trim());
         }
 
-        XElement reference = Assert.Single(Elements(project, "ProjectReference"));
-        Assert.Equal("Darkraise.csproj", Path.GetFileName(reference.Attribute("Include")!.Value.Replace('\\', '/')));
+        Assert.Equal(
+            ["Darkraise.csproj", "Darkraise.Testing.csproj"],
+            Elements(project, "ProjectReference")
+                .Select(e => Path.GetFileName(e.Attribute("Include")!.Value.Replace('\\', '/')))
+                .ToArray()
+        );
         Assert.Contains(Elements(project, "TrimmerRootAssembly"), e => e.Attribute("Include")?.Value == "Darkraise");
 
         Assert.DoesNotContain(
