@@ -101,10 +101,6 @@ internal static partial class NativeMethods
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool CreatePipe(out nint hReadPipe, out nint hWritePipe, nint lpPipeAttributes, uint nSize);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool SetHandleInformation(nint hObject, uint dwMask, uint dwFlags);
 
     [DllImport("kernel32.dll", SetLastError = true)]
@@ -133,6 +129,82 @@ internal static partial class NativeMethods
 
     [DllImport("kernel32.dll", SetLastError = true)]
     internal static extern uint ResumeThread(nint hThread);
+
+    internal const int JobObjectBasicAccountingInformation = 1;
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool QueryInformationJobObject(
+        nint hJob,
+        int jobObjectInformationClass,
+        ref JOBOBJECT_BASIC_ACCOUNTING_INFORMATION lpJobObjectInformation,
+        uint cbJobObjectInformationLength,
+        out uint lpReturnLength
+    );
+
+    internal const nint INVALID_HANDLE_VALUE = -1;
+    internal const int ERROR_FILE_NOT_FOUND = 2;
+    internal const int ERROR_PIPE_BUSY = 231;
+    internal const uint PIPE_ACCESS_INBOUND = 0x00000001;
+    internal const uint PIPE_ACCESS_OUTBOUND = 0x00000002;
+    internal const uint FILE_FLAG_OVERLAPPED = 0x40000000;
+    internal const uint FILE_FLAG_FIRST_PIPE_INSTANCE = 0x00080000;
+    internal const uint PIPE_TYPE_BYTE = 0x00000000;
+    internal const uint PIPE_READMODE_BYTE = 0x00000000;
+    internal const uint PIPE_WAIT = 0x00000000;
+    internal const uint PIPE_REJECT_REMOTE_CLIENTS = 0x00000008;
+    internal const uint GENERIC_READ = 0x80000000;
+    internal const uint GENERIC_WRITE = 0x40000000;
+    internal const uint FILE_READ_ATTRIBUTES = 0x00000080;
+    internal const uint FILE_WRITE_ATTRIBUTES = 0x00000100;
+    internal const uint OPEN_EXISTING = 3;
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    internal static extern nint CreateNamedPipeW(
+        string lpName,
+        uint dwOpenMode,
+        uint dwPipeMode,
+        uint nMaxInstances,
+        uint nOutBufferSize,
+        uint nInBufferSize,
+        uint nDefaultTimeOut,
+        nint lpSecurityAttributes
+    );
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    internal static extern nint CreateFileW(
+        string lpFileName,
+        uint dwDesiredAccess,
+        uint dwShareMode,
+        nint lpSecurityAttributes,
+        uint dwCreationDisposition,
+        uint dwFlagsAndAttributes,
+        nint hTemplateFile
+    );
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    internal static extern nint LocalFree(nint hMem);
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct SECURITY_ATTRIBUTES
+{
+    public uint Length;
+    public nint SecurityDescriptor;
+    public int InheritHandle;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct JOBOBJECT_BASIC_ACCOUNTING_INFORMATION
+{
+    public long TotalUserTime;
+    public long TotalKernelTime;
+    public long ThisPeriodTotalUserTime;
+    public long ThisPeriodTotalKernelTime;
+    public uint TotalPageFaultCount;
+    public uint TotalProcesses;
+    public uint ActiveProcesses;
+    public uint TotalTerminatedProcesses;
 }
 
 [StructLayout(LayoutKind.Sequential)]

@@ -44,8 +44,11 @@ public sealed class WindowsJobRunnerTests : IDisposable
 
         cancellation.Cancel();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => process.Completion.WaitAsync(TimeSpan.FromSeconds(10)));
-        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(10), $"took {stopwatch.Elapsed}");
+        // Completion waits for the stderr drain the backgrounded sleep inherited, so it ends only once that is gone.
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => process.Completion.WaitAsync(TimeSpan.FromSeconds(2)));
+        Assert.Equal("", await reader.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(2)));
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(4), $"took {stopwatch.Elapsed}");
+        Assert.Equal(0, process.TreeKillsForTest);
     }
 
     // sh backgrounds a 120-second sleep that inherits stdout and stderr and exits, so git exits 0 within moments while
@@ -104,6 +107,63 @@ public sealed class WindowsJobRunnerTests : IDisposable
             launched.Process.Dispose();
             launched.Scope.Dispose();
         }
+    }
+
+    [Fact]
+    public async Task A4a_stdin_is_piped_through_sh_and_cat_whole()
+    {
+        var (runner, repository) = await NewRunnerAsync();
+        var input = new byte[200 * 1024];
+        new Random(4).NextBytes(input);
+
+        var result = await runner
+            .RunAsync(new GitInvocation(repository, ["-c", "alias.through=!cat", "through"]) { StandardInput = input })
+            .WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(input, result.StandardOutput);
+    }
+
+    [Fact]
+    public async Task A4b_a_hooks_large_stdout_and_stderr_reach_standard_error_whole()
+    {
+        var (runner, repository) = await NewRunnerAsync();
+        var hooks = Path.Combine(repository, ".git", "hooks");
+        Directory.CreateDirectory(hooks);
+        File.WriteAllText(
+            Path.Combine(hooks, "pre-commit"),
+            "#!/bin/sh\nhead -c 100000 /dev/zero | tr '\\0' o\nhead -c 100000 /dev/zero | tr '\\0' e >&2\n"
+        );
+
+        var result = await runner
+            .RunAsync(new GitInvocation(repository, ["commit", "--allow-empty", "-m", "x"]) { IsRead = false })
+            .WaitAsync(TimeSpan.FromSeconds(60));
+
+        Assert.True(result.Success, result.StandardError);
+        Assert.Equal(100000, result.StandardError.Count(character => character == 'o'));
+        Assert.Equal(100000, result.StandardError.Count(character => character == 'e'));
+    }
+
+    [Fact]
+    public async Task A4c_a_fetch_from_a_local_repository_succeeds_through_upload_pack()
+    {
+        var (runner, repository) = await NewRunnerAsync();
+        var source = Path.Combine(_root, "source");
+        Directory.CreateDirectory(source);
+        Assert.True((await runner.RunAsync(new GitInvocation(source, ["init", "-q"]) { IsRead = false })).Success);
+        var commit = await runner.RunAsync(
+            new GitInvocation(source, ["commit", "--allow-empty", "-m", "one"]) { IsRead = false }
+        );
+        Assert.True(commit.Success, commit.StandardError);
+
+        var fetch = await runner
+            .RunAsync(new GitInvocation(repository, ["fetch", source, "HEAD"]) { IsRead = false })
+            .WaitAsync(TimeSpan.FromSeconds(60));
+
+        Assert.True(fetch.Success, fetch.StandardError);
+        var fetched = await runner.RunAsync(new GitInvocation(repository, ["rev-parse", "FETCH_HEAD"]));
+        var head = await runner.RunAsync(new GitInvocation(source, ["rev-parse", "HEAD"]));
+        Assert.Equal(head.OutputText.Trim(), fetched.OutputText.Trim());
     }
 
     public void Dispose()
