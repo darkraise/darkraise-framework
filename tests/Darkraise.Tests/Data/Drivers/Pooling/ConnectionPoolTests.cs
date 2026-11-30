@@ -154,6 +154,16 @@ public sealed class ConnectionPoolTests
         Assert.True(next.Closed);
         Assert.Equal(0, driver.Open);
         Assert.Equal(0, pool.Open);
+
+        FakeConnection throwing = await pool.RentAsync(CancellationToken.None);
+        throwing.Idle = false;
+        driver.ResetThrows = true;
+        pool.Return(throwing);
+        Assert.True(throwing.Closed);
+        Assert.Equal(0, pool.Open);
+        Assert.Equal(0, pool.InUse);
+        driver.ResetThrows = false;
+        pool.Return(await pool.RentAsync(CancellationToken.None));
     }
 
     [Fact]

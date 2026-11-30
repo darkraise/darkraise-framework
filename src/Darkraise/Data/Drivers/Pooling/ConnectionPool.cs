@@ -1,7 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Diagnostics.Metrics;
 using System.Globalization;
-using System.Net.Sockets;
 using Darkraise.Logging;
 
 namespace Darkraise.Data.Drivers.Pooling;
@@ -56,6 +55,11 @@ internal sealed class ConnectionPool<TConnection> : IAsyncDisposable
         ArgumentOutOfRangeException.ThrowIfLessThan(options.MaximumSize, 1, nameof(options.MaximumSize));
         ArgumentOutOfRangeException.ThrowIfNegative(options.MinimumSize, nameof(options.MinimumSize));
         ArgumentOutOfRangeException.ThrowIfGreaterThan(options.MinimumSize, options.MaximumSize, nameof(options.MinimumSize));
+        if (!string.Equals(driver.PoolName, options.PoolName, StringComparison.Ordinal))
+        {
+            throw new ArgumentException("The driver's pool name differs from the options' pool name.", nameof(driver));
+        }
+
         TimeSpan pruning = Positive(options.PruningInterval ?? TimeSpan.FromSeconds(10), nameof(options.PruningInterval));
         _driver = driver;
         _name = options.PoolName;
@@ -71,13 +75,49 @@ internal sealed class ConnectionPool<TConnection> : IAsyncDisposable
 
     internal Meter Meter => _metrics.Meter;
 
-    internal int Open => Read(() => _open);
+    internal int Open
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _open;
+            }
+        }
+    }
 
-    internal int InUse => Read(() => _inUse);
+    internal int InUse
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _inUse;
+            }
+        }
+    }
 
-    internal int Idle => Read(() => _idle.Count);
+    internal int Idle
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _idle.Count;
+            }
+        }
+    }
 
-    internal int Waiting => Read(() => _waiters.Count);
+    internal int Waiting
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _waiters.Count;
+            }
+        }
+    }
 
     public async ValueTask<TConnection> RentAsync(CancellationToken cancellationToken)
     {
@@ -251,36 +291,30 @@ internal sealed class ConnectionPool<TConnection> : IAsyncDisposable
         waiter.TrySetResult(connection);
     }
 
+    // Runs unobserved, so every failure ends in an eviction that frees the slot.
     private async Task BringToIdleAsync(TConnection connection)
     {
-        bool idle;
+        string? reason;
         try
         {
-            idle = await _driver.ResetAsync(connection).ConfigureAwait(false);
+            bool idle = await _driver.ResetAsync(connection).ConfigureAwait(false);
+            reason =
+                !idle ? "it could not be brought to idle"
+                : _driver.IsBroken(connection, out string? broken) ? broken
+                : null;
         }
         catch (Exception e)
-            when (e
-                    is DatabaseException
-                        or IOException
-                        or SocketException
-                        or ObjectDisposedException
-                        or OperationCanceledException
-            )
         {
-            idle = false;
+            reason = $"bringing it to idle failed with {e.GetType().Name}";
         }
 
-        if (!idle)
+        if (reason is null)
         {
-            await EvictAsync(connection, "it could not be brought to idle").ConfigureAwait(false);
-        }
-        else if (_driver.IsBroken(connection, out string? reason))
-        {
-            await EvictAsync(connection, reason).ConfigureAwait(false);
+            Release(connection);
         }
         else
         {
-            Release(connection);
+            await EvictAsync(connection, reason).ConfigureAwait(false);
         }
     }
 
@@ -298,7 +332,8 @@ internal sealed class ConnectionPool<TConnection> : IAsyncDisposable
         {
             await _driver.CloseAsync(connection).ConfigureAwait(false);
         }
-        catch (Exception e) when (e is DatabaseException or IOException or SocketException or ObjectDisposedException)
+        // Closes run unobserved: a failure is logged by type and the slot is freed all the same.
+        catch (Exception e)
         {
             Log(LogLevel.Warning, $"Closing a pooled connection to {_name} failed: {e.GetType().Name}.");
         }
@@ -412,14 +447,6 @@ internal sealed class ConnectionPool<TConnection> : IAsyncDisposable
         lock (_gate)
         {
             return (_idle.Count, _inUse);
-        }
-    }
-
-    private int Read(Func<int> value)
-    {
-        lock (_gate)
-        {
-            return value();
         }
     }
 
