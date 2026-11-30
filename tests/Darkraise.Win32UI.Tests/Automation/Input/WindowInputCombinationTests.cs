@@ -234,5 +234,55 @@ public sealed class WindowInputCombinationTests : IDisposable
         Assert.Equal(_saved, _sink.WrittenStates[^1]);
     }
 
+    [Fact]
+    public void Combination_HoldsTheTargetThreadsKeyStateLockFromBeforeAttachUntilAfterDetach()
+    {
+        WindowInput.SendKeys(_window, "Ctrl+S");
+
+        Assert.Equal([("lock", 7u, 0), ("unlock", 7u, _sink.Calls.Count)], _sink.KeyStateLocks);
+    }
+
+    [Fact]
+    public void Combination_KeyUpThatFails_ThrowsAfterRestoringAndDetaching()
+    {
+        _sink.PostResults[1] = NativeMethods.ERROR_INVALID_WINDOW_HANDLE;
+
+        var error = Assert.Throws<WindowInputException>(() => WindowInput.SendKeys(_window, "Ctrl+S"));
+
+        Assert.Equal(WindowInputFailure.Destroyed, error.Reason);
+        Assert.Equal([("SetKeyState", (nint)0), ("Attach", 0)], _sink.Calls.TakeLast(2).Select(c => (c.Member, c.WParam)));
+        Assert.Equal(_saved, _sink.WrittenStates[^1]);
+        Assert.Equal("unlock", _sink.KeyStateLocks[^1].Event);
+    }
+
+    [Fact]
+    public void KeyStateLock_ExcludesOnlyAnotherSenderToTheSameThread()
+    {
+        var sink = new WindowInputSink();
+        var thread = (uint)Environment.ProcessId << 8;
+        var first = sink.LockKeyState(thread, default);
+        using var taken = new ManualResetEventSlim();
+        // Threads, not tasks: a lock is released by the thread that took it.
+        var same = new Thread(() =>
+        {
+            using var second = sink.LockKeyState(thread, default);
+            taken.Set();
+        });
+        var other = new Thread(() => sink.LockKeyState(thread + 1, default).Dispose());
+        same.Start();
+        other.Start();
+
+        var otherThreadTaken = other.Join(TimeSpan.FromSeconds(5));
+        var takenWhileHeld = taken.Wait(TimeSpan.FromMilliseconds(300));
+        first.Dispose();
+
+        Assert.True(otherThreadTaken);
+        Assert.False(takenWhileHeld);
+        Assert.True(same.Join(TimeSpan.FromSeconds(5)));
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        Assert.ThrowsAny<OperationCanceledException>(() => sink.LockKeyState(thread, cancelled.Token));
+    }
+
     static long Bits(nint value, int shift, int width) => ((long)value >> shift) & ((1L << width) - 1);
 }

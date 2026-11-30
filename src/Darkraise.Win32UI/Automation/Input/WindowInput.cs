@@ -29,7 +29,9 @@ public static class WindowInput
     /// Clicks the deepest visible, enabled child of <paramref name="window"/> at <paramref name="clientPoint"/>.
     /// </summary>
     /// <returns>The window that received the messages.</returns>
-    /// <exception cref="WindowInputException">The window cannot take input; nothing was posted.</exception>
+    /// <exception cref="WindowInputException">
+    /// The window cannot take input: a failed check posts nothing, and a failed post comes after the posts before it.
+    /// </exception>
     public static WindowHandle Click(
         WindowHandle window,
         AutoPoint clientPoint,
@@ -56,14 +58,16 @@ public static class WindowInput
                 Pause(sink, AutomationSettings.Mouse.ClickSpeed, cancellationToken);
             var down = i % 2 == 1 && doubleClickClass ? flags.DoubleClick : flags.Down;
             PostOrThrow(sink, target, down, flags.WParam, position);
+            var up = 0;
             try
             {
                 sink.Wait(hold, cancellationToken);
             }
             finally
             {
-                sink.Post(target, flags.Up, flags.WParam & ~flags.KeyState, position);
+                up = sink.Post(target, flags.Up, flags.WParam & ~flags.KeyState, position);
             }
+            ThrowIfFailed(up);
         }
         return new WindowHandle(target);
     }
@@ -74,7 +78,9 @@ public static class WindowInput
     /// releases the button.
     /// </summary>
     /// <returns>The window that received the messages.</returns>
-    /// <exception cref="WindowInputException">The window cannot take input; nothing was posted.</exception>
+    /// <exception cref="WindowInputException">
+    /// The window cannot take input: a failed check posts nothing, and a failed post comes after the posts before it.
+    /// </exception>
     public static WindowHandle Drag(
         WindowHandle window,
         AutoPoint from,
@@ -95,6 +101,7 @@ public static class WindowInput
         var current = start;
 
         PostOrThrow(sink, target, flags.Down, flags.WParam, Pack(start.X, start.Y));
+        var up = 0;
         try
         {
             for (var k = 1; k <= DragSteps; k++)
@@ -109,8 +116,9 @@ public static class WindowInput
         }
         finally
         {
-            sink.Post(target, flags.Up, flags.WParam & ~flags.KeyState, Pack(current.X, current.Y));
+            up = sink.Post(target, flags.Up, flags.WParam & ~flags.KeyState, Pack(current.X, current.Y));
         }
+        ThrowIfFailed(up);
         return new WindowHandle(target);
     }
 
@@ -119,7 +127,9 @@ public static class WindowInput
     /// <param name="clientPoint">The point in <paramref name="window"/>'s client coordinates.</param>
     /// <param name="notches">Positive turns away from the user (scrolls up), negative towards.</param>
     /// <returns>The window that received the message.</returns>
-    /// <exception cref="WindowInputException">The window cannot take input; nothing was posted.</exception>
+    /// <exception cref="WindowInputException">
+    /// The window cannot take input: a failed check posts nothing, and a failed post comes after the posts before it.
+    /// </exception>
     public static WindowHandle Wheel(WindowHandle window, AutoPoint clientPoint, int notches)
     {
         var sink = WindowInputSink.Current;
@@ -140,12 +150,16 @@ public static class WindowInput
 
     /// <summary>
     /// Types <paramref name="text"/> into the key target: one <c>WM_CHAR</c> per UTF-16 code unit, every line break
-    /// (<c>\r\n</c>, <c>\n</c> or <c>\r</c>) as one return.
+    /// (<c>\r\n</c>, <c>\n</c> or <c>\r</c>) as one return. Each character is answered by the window's thread before
+    /// the next is posted.
     /// </summary>
     /// <returns>
     /// The key target: the focus window of the window's thread when it lies inside the window, else the window.
     /// </returns>
-    /// <exception cref="WindowInputException">The window cannot take input; nothing was posted.</exception>
+    /// <exception cref="WindowInputException">
+    /// The window cannot take input, and nothing was posted; or it stopped answering partway
+    /// (<see cref="WindowInputFailure.NotResponding"/>), after the characters before.
+    /// </exception>
     public static WindowHandle SendText(WindowHandle window, string text, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -234,9 +248,15 @@ public static class WindowInput
             else if (ch == '\n')
                 ch = '\r';
             PostOrThrow(sink, target, NativeConstants.WM_CHAR, ch, 1);
-            Pause(sink, speed, cancellationToken);
+            // An app that hands characters on to another thread as they arrive was seen to reorder a burst of them, so
+            // each one is answered, and a moment passes, before the next goes.
+            if (!sink.RoundTrip(target, RoundTripBudgetMilliseconds))
+                throw new WindowInputException(WindowInputFailure.NotResponding, "The window is not responding.");
+            Pause(sink, Math.Max(speed, MinimumCharGapMilliseconds), cancellationToken);
         }
     }
+
+    const int MinimumCharGapMilliseconds = 10;
 
     static void PressKey(WindowInputSink sink, nint target, KeyCode key, CancellationToken cancellationToken)
     {
@@ -244,14 +264,16 @@ public static class WindowInput
         var hold = Math.Max(AutomationSettings.Keyboard.KeySpeed, MinimumHoldMilliseconds);
         var down = KeyLParam(key);
         PostOrThrow(sink, target, NativeConstants.WM_KEYDOWN, (nint)key, down);
+        var up = 0;
         try
         {
             sink.Wait(hold, cancellationToken);
         }
         finally
         {
-            sink.Post(target, NativeConstants.WM_KEYUP, (nint)key, (nint)(down | KeyUpBits));
+            up = sink.Post(target, NativeConstants.WM_KEYUP, (nint)key, (nint)(down | KeyUpBits));
         }
+        ThrowIfFailed(up);
     }
 
     /// <summary>
@@ -270,6 +292,8 @@ public static class WindowInput
         cancellationToken.ThrowIfCancellationRequested();
         // Re-checked per combination: the owner may have moved into a window of the target's thread mid-sequence.
         CheckOtherThreadForeground(sink, window);
+        // Another sender restoring its own snapshot of this thread's key state would undo or leak these marks.
+        using var keyState = sink.LockKeyState(sink.ThreadOf(window), cancellationToken);
         if (!sink.Attach(window, true))
             throw KeysNotTaken("The window's thread could not be attached to set the modifier keys.");
 
@@ -292,6 +316,7 @@ public static class WindowInput
             var down = (nint)(KeyLParam(combination.Key) | (alt ? ContextBit : 0));
             var key = (nint)combination.Key;
             var posted = false;
+            var up = 0;
             try
             {
                 PostOrThrow(sink, target, system ? NativeConstants.WM_SYSKEYDOWN : NativeConstants.WM_KEYDOWN, key, down);
@@ -302,13 +327,14 @@ public static class WindowInput
             finally
             {
                 if (posted)
-                    sink.Post(
+                    up = sink.Post(
                         target,
                         system ? NativeConstants.WM_SYSKEYUP : NativeConstants.WM_KEYUP,
                         key,
                         (nint)(down | KeyUpBits)
                     );
             }
+            ThrowIfFailed(up);
         }
         finally
         {
@@ -421,9 +447,12 @@ public static class WindowInput
         }
     }
 
-    internal static void PostOrThrow(WindowInputSink sink, nint hwnd, uint message, nint wParam, nint lParam)
+    internal static void PostOrThrow(WindowInputSink sink, nint hwnd, uint message, nint wParam, nint lParam) =>
+        ThrowIfFailed(sink.Post(hwnd, message, wParam, lParam));
+
+    // A release is posted from a finally block and checked after it, so an exception already in flight wins.
+    static void ThrowIfFailed(int error)
     {
-        var error = sink.Post(hwnd, message, wParam, lParam);
         switch (error)
         {
             case 0:

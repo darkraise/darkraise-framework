@@ -156,6 +156,20 @@ internal sealed class RecordingWindowInputSink : WindowInputSink, IDisposable
         cancellationToken.ThrowIfCancellationRequested();
     }
 
+    /// <summary>Each key-state lock taken and released, with the thread and the count of <see cref="Calls"/> then.</summary>
+    public List<(string Event, uint Thread, int CallCount)> KeyStateLocks { get; } = [];
+
+    public override IDisposable LockKeyState(uint thread, CancellationToken cancellationToken)
+    {
+        KeyStateLocks.Add(("lock", thread, Calls.Count));
+        return new Released(() => KeyStateLocks.Add(("unlock", thread, Calls.Count)));
+    }
+
+    sealed class Released(Action release) : IDisposable
+    {
+        public void Dispose() => release();
+    }
+
     public void Dispose()
     {
         Current = _previousSink;

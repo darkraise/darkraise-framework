@@ -107,6 +107,23 @@ public sealed class WindowInputMouseTests : IDisposable
     }
 
     [Theory]
+    [InlineData("click", 2)]
+    [InlineData("drag", 21)]
+    public void ButtonUpThatFails_Throws(string gesture, int upPost)
+    {
+        _sink.PostResults[upPost] = NativeMethods.ERROR_NOT_ENOUGH_QUOTA;
+
+        var error = Assert.Throws<WindowInputException>(() =>
+            gesture == "click"
+                ? WindowInput.Click(_window, new AutoPoint(60, 30))
+                : WindowInput.Drag(_window, new AutoPoint(60, 30), new AutoPoint(70, 40))
+        );
+
+        Assert.Equal(WindowInputFailure.NotResponding, error.Reason);
+        Assert.Equal(NativeConstants.WM_LBUTTONUP, _sink.Posts.Last().Message);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void DoubleClick_FollowsTheClassStyle(bool doubleClicks)
