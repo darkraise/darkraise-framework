@@ -1,0 +1,1 @@
+Host=localhost;Port=5432;Database=app;Username=app;Password=example;SSL Mode=Require

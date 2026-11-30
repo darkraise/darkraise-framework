@@ -1,0 +1,1 @@
+postgresql://app:example@localhost:5432/app?sslmode=verify-full&application_name=fuzz

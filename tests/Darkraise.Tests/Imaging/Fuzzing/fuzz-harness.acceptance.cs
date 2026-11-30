@@ -23,6 +23,10 @@ public sealed class FuzzHarnessAcceptanceTests
         "tiff-ifd",
         "riff",
         "isobmff",
+        "data-postgres-messages",
+        "data-postgres-values",
+        "data-postgres-scram",
+        "data-postgres-connstring",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",
@@ -91,6 +95,14 @@ public sealed class FuzzHarnessAcceptanceTests
             if (id is "tiff-ifd" or "riff" or "isobmff")
             {
                 Assert.Equal(new[] { "Darkraise.IO" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // The data driver targets instrument the driver module.
+            if (id.StartsWith("data-", StringComparison.Ordinal))
+            {
+                Assert.Equal(new[] { "Darkraise.Data.Drivers" }, prefixes);
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }
