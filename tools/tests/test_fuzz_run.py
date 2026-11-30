@@ -852,6 +852,21 @@ class RunAttemptTests(FixtureTest):
                 self.assertEqual(before, self.ledger_text())
                 self.assertEqual([".gitkeep"], self.listing("repros"))
 
+    def test_take_refuses_a_store_line_with_an_invalid_attempt(self):
+        campaigns = os.path.join(self.target, "campaigns.jsonl")
+        artifact, _ = self.attempt_artifact("r1-store", "r1", 1)
+        for attempt, shown in (("1", "'1'"), ([1], "[1]"), (0, "0")):
+            with self.subTest(shown):
+                with open(campaigns, "w", encoding="utf-8") as handle:
+                    handle.write(json.dumps({"runId": "r0"}) + "\n\n")
+                    handle.write(json.dumps({"runId": "r1", "runAttempt": attempt}) + "\n")
+                before = self.ledger_text()
+                code, stderr = self.take(artifact)
+                self.assertEqual(2, code, stderr)
+                self.assertIn(f"{campaigns} line 3: runAttempt {shown} is not a positive integer", stderr)
+                self.assertNotIn("Traceback", stderr)
+                self.assertEqual(before, self.ledger_text())
+
 
 
 class HarnessErrorReportTests(FixtureTest):
