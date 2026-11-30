@@ -277,6 +277,7 @@ The generator reports these errors; a method with one builds no case, and the re
 | `DRTEST010` | a `[MemberData]` member that is missing, not static, not accessible or of an unsupported type |
 | `DRTEST011` | a return type other than `void`, `Task` or `ValueTask` |
 | `DRTEST012` | a `[Fact]` with parameters |
+| `DRTEST013` | a test method declared in a struct or record struct |
 
 ## Moving a file from xUnit
 

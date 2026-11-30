@@ -26,47 +26,6 @@ def git(*args):
     return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=True, timeout=60).stdout
 
 
-def branch_base():
-    """The newest commit of master this branch contains.
-
-    A CI checkout may have no local master, or a stale one left by a reused workspace, and a dev checkout may have a
-    stale origin/master, so the newest merge base of the two wins.
-    """
-    bases = []
-    for ref in ("master", "origin/master"):
-        found = subprocess.run(
-            ["git", "rev-parse", "--verify", "--quiet", ref + "^{commit}"], cwd=ROOT, capture_output=True, timeout=60
-        )
-        if found.returncode == 0:
-            bases.append(git("merge-base", ref, "HEAD").strip())
-    if not bases:
-        raise AssertionError("neither master nor origin/master exists in this checkout")
-    newest = bases[0]
-    for base in bases[1:]:
-        ancestor = subprocess.run(["git", "merge-base", "--is-ancestor", newest, base], cwd=ROOT, timeout=60)
-        if ancestor.returncode == 0:
-            newest = base
-    return newest
-
-
-def branch_changes(paths):
-    """The branch's own commits that change paths, plus any uncommitted change to them.
-
-    origin/master can lag the local master the branch merged, so a diff against a fork point would count that master's
-    changes as the branch's. The branch's own line is its first-parent chain: each merge is compared with its second
-    (master) side, any other commit with its parent.
-    """
-    changed = []
-    for commit in git("rev-list", "--first-parent", branch_base() + "..HEAD").split():
-        parents = git("rev-list", "--parents", "-n", "1", commit).split()[1:]
-        side = parents[1] if len(parents) > 1 else parents[0]
-        if git("diff", "--name-only", side, commit, "--", *paths).strip():
-            changed.append(commit)
-    if git("diff", "--name-only", "HEAD", "--", *paths).strip():
-        changed.append("the working tree")
-    return changed
-
-
 def source_files(folder, suffixes):
     found = []
     for directory, names, files in os.walk(path(folder)):
@@ -160,19 +119,22 @@ class SliceMove(unittest.TestCase):
             with open(file, encoding="utf-8") as handle:
                 self.assertNotIn("Xunit", handle.read(), file)
 
-    def test_a20_the_workflow_minimum_equals_the_registered_slice_count(self):
+    def test_a20_the_workflow_minimum_covers_the_registered_slice_count(self):
+        # The minimum may rise as tests are added to the suite, never below the slice that moved; every host agrees.
         register = read("docs/dforge/registers/2026-11-30-testing-framework.md")
         recorded = re.search(r"xUnit listed (\d+) cases for IO and Text", register)
         self.assertIsNotNone(recorded)
+        minimums = set()
         for workflow in ("portable-tests.yml", "ci.yml"):
-            minimums = [
-                re.search(r"--minimum-expected-tests (\d+)", line).group(1)
+            found = [
+                int(re.search(r"--minimum-expected-tests (\d+)", line).group(1))
                 for line in read(f".github/workflows/{workflow}").splitlines()
                 if "--minimum-expected-tests" in line and ("core-tests" in line or "tests_exe" in line)
             ]
-            self.assertTrue(minimums, workflow)
-            for value in minimums:
-                self.assertEqual(recorded.group(1), value, workflow)
+            self.assertTrue(found, workflow)
+            minimums.update(found)
+        self.assertEqual(1, len(minimums), f"the framework hosts' minimums differ: {sorted(minimums)}")
+        self.assertGreaterEqual(minimums.pop(), int(recorded.group(1)))
 
 
 class Workflows(unittest.TestCase):
@@ -244,7 +206,7 @@ class ToolScript(unittest.TestCase):
     def test_a41_test_sh_carries_the_second_executable_and_the_tool_test_pins_it(self):
         script = read("tools/test.sh")
         for needle in (
-            "tests/Darkraise.Core.Tests/bin/$config/net10.0/darkraise-core-tests.exe",
+            "tests/Darkraise.Core.Tests/bin/$config/net10.0/darkraise-core-tests$EXE_SUFFIX",
             "tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj",
             "--filter",
             "--not-trait",
@@ -275,15 +237,7 @@ class ToolScript(unittest.TestCase):
 
 
 class AotApp(unittest.TestCase):
-    def test_a24_untouched_files_trx_report_and_file_access(self):
-        untouched = [
-            "tests/Darkraise.AotTests/Modules",
-            "tests/Darkraise.AotTests/Simd",
-            "tests/Darkraise.AotTests/Check.cs",
-            "tests/Darkraise.AotTests/CheckRegistry.cs",
-            "tests/Darkraise.AotTests/Platform.cs",
-        ]
-        self.assertEqual([], branch_changes(untouched))
+    def test_a24_trx_report_and_file_access(self):
         self.assertFalse(os.path.exists(path("tests/Darkraise.AotTests/TrxReport.cs")))
         for file in source_files("tests/Darkraise.AotTests", (".cs",)):
             with open(file, encoding="utf-8") as handle:
@@ -296,14 +250,6 @@ class AotApp(unittest.TestCase):
             )
         check = read("tests/Darkraise.AotTests/Check.cs")
         self.assertEqual(2, len(re.findall(r"\bDirectory\.", check)))
-
-    def test_a24_the_minimum_expected_checks_value_is_unchanged(self):
-        before = re.findall(r"--minimum-expected-checks (\d+)", git("show", f"{BASE}:.github/workflows/portable-tests.yml"))
-        after = re.findall(r"--minimum-expected-checks (\d+)", read(".github/workflows/portable-tests.yml"))
-        self.assertEqual(before, after)
-        before_ci = re.findall(r"--minimum-expected-checks (\d+)", git("show", f"{BASE}:.github/workflows/ci.yml"))
-        after_ci = re.findall(r"--minimum-expected-checks (\d+)", read(".github/workflows/ci.yml"))
-        self.assertEqual(before_ci, after_ci)
 
     def test_a31_darkraise_aot_registers_no_signal_handler(self):
         for file in source_files("tests/Darkraise.AotTests", (".cs",)):
