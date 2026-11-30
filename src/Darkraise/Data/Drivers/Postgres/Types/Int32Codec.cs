@@ -1,6 +1,5 @@
 using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
-using Darkraise.Data.Drivers.Postgres.Protocol;
 
 namespace Darkraise.Data.Drivers.Postgres.Types;
 
@@ -8,14 +7,15 @@ namespace Darkraise.Data.Drivers.Postgres.Types;
 [Experimental("DRDATA001")]
 internal static class Int32Codec
 {
-    public static void Write(MessageWriter writer, int value) =>
-        BinaryPrimitives.WriteInt32BigEndian(writer.WriteBindValue(4), value);
+    public const int Size = 4;
+
+    public static void Write(Span<byte> destination, int value) => BinaryPrimitives.WriteInt32BigEndian(destination, value);
 
     // False when the column's value lies outside int's range.
     public static bool TryRead(ReadOnlySpan<byte> data, uint oid, out int value)
     {
-        long wide = Int64Codec.Read(data, oid);
+        bool fits = Int64Codec.TryRead(data, oid, int.MinValue, int.MaxValue, out long wide);
         value = (int)wide;
-        return wide is >= int.MinValue and <= int.MaxValue;
+        return fits;
     }
 }
