@@ -76,8 +76,8 @@ licensing ruling. A small change that is not an epic (a register sweep, a docs f
 branch cut from `master` with dforge's `plan-worktree cut` while no epic is being started. At most three imaging epics
 are in flight, with builds and tests in `darkraise-build.slice`: cap it once per boot with
 `systemctl set-property --runtime darkraise-build.slice MemoryMax=10G`, and run each command under
-`systemd-run --scope -q --slice=darkraise-build.slice -p MemoryMax=6G -p CPUQuota=800% -- …`. The sub-session pushes
-its branch for its one CI run (`ALLOW_PUSH=1`, the `feat/**` exception). Before the merge the sub-session merges
+`systemd-run --scope -q --slice=darkraise-build.slice -p MemoryMax=6G -p CPUQuota=800% -- …`. The epic session pushes
+its branch for its one CI run (`ALLOW_PUSH=1`, the `feat/**` exception). Before the merge the epic session merges
 `master` into its branch and reruns the gates of `docs/dforge/gates.md` that read changed paths when `master` moved.
 The home session merges it into local `master` in the primary checkout as soon as its gates pass, without asking (the
 owner's standing instruction, the "unless told" of the Standing Rules' end-of-plan rule), in completion order, then

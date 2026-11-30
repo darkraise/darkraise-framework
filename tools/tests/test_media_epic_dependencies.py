@@ -16,6 +16,7 @@ EPIC_MILESTONES = {f"M{n}" for n in range(2, 15)}
 EXPECTED_EPICS = 66
 NOT_A_NAME_PREFIXES = ("every", "tag ", "the ")
 EVERY_OTHER = re.compile(r"^every other (M\d+)(?: and (M\d+))? epic$")
+EVERY_RANGE = re.compile(r"^every M(\d+)(?:-M(\d+))? epic$")
 
 
 def section_lines(path, start_heading, end_prefix):
@@ -51,15 +52,23 @@ def epic_rows(records):
 
 
 def parse_waits_for(cell, names):
-    """Return (named epics, every-other milestones, errors) for one Waits for cell."""
+    """Return (named epics, every-other milestones, every-epic milestones, errors) for one Waits for cell."""
     if cell == "-":
-        return [], [], []
-    named, every_other, errors = [], [], []
+        return [], [], [], []
+    named, every_other, every_all, errors = [], [], [], []
     text = re.sub(r"\s*\([^)]*\)", "", cell)
     for part in (p.strip() for p in text.split(";")):
         match = EVERY_OTHER.match(part)
         if match:
             every_other.extend(m for m in match.groups() if m)
+            continue
+        match = EVERY_RANGE.match(part)
+        if match:
+            first, last = int(match.group(1)), int(match.group(2) or match.group(1))
+            every_all.extend(f"M{n}" for n in range(first, last + 1))
+            continue
+        if part.startswith("every"):
+            errors.append(f"cell {cell!r}: {part!r} is not an every-form this test understands")
             continue
         if not part or part.startswith(NOT_A_NAME_PREFIXES):
             continue
@@ -72,7 +81,7 @@ def parse_waits_for(cell, names):
                 break
             named.append(name)
             rest = rest[len(name) + 2:] if len(rest) > len(name) else ""
-    return named, every_other, errors
+    return named, every_other, every_all, errors
 
 
 class MediaEpicDependenciesTest(unittest.TestCase):
@@ -95,9 +104,9 @@ class MediaEpicDependenciesTest(unittest.TestCase):
         edges = {}
         for row in rows:
             epic = row["Epic"]
-            named, every_other, errors = parse_waits_for(row["Waits for"], names)
+            named, every_other, every_all, errors = parse_waits_for(row["Waits for"], names)
             self.assertEqual([], errors)
-            expanded = [n for n in names if n != epic and milestone[n] in every_other]
+            expanded = [n for n in names if n != epic and (milestone[n] in every_other or milestone[n] in every_all)]
             edges[epic] = set(named) | set(expanded)
             if waves[epic] == "last":
                 continue
@@ -119,6 +128,16 @@ class MediaEpicDependenciesTest(unittest.TestCase):
 
         for epic in sorted(edges):
             visit(epic, [])
+
+        numbered = {epic for epic, wave in waves.items() if wave != "last"}
+        for epic in (e for e, wave in waves.items() if wave == "last"):
+            reached, stack = set(), list(edges[epic])
+            while stack:
+                upstream = stack.pop()
+                if upstream not in reached:
+                    reached.add(upstream)
+                    stack.extend(edges[upstream])
+            self.assertEqual(set(), numbered - reached, f"{epic} (Wave last) does not wait for these epics")
 
     def test_cells_match_the_design_spec(self):
         _, _, programme = programme_table()

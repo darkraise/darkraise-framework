@@ -109,9 +109,10 @@ repository.
 
 "Waits for" lists the epics that must be merged into `master` before an epic starts. It is inferred from the
 requirements (§4 of the programme spec) and the layering of its §7; an epic session that finds a missing dependency
-adds it to the programme spec's §8 table and records the change as a ruling. "Wave" is the earliest round in which
-the epic can start when every epic takes one round: 1 + the highest wave it waits for. The programme spec's §8 table
-carries the same two columns.
+adds it to the programme spec's §8 table and to this table, recomputes the waves downstream of it, and records the
+change as a ruling (`tools/tests/test_media_epic_dependencies.py` holds the two tables equal). "Wave" is the
+earliest round in which the epic can start when every epic takes one round: 1 + the highest wave it waits for. The
+programme spec's §8 table carries the same two columns.
 
 | Epic | Milestone | Waits for | Wave |
 |---|---|---|---|

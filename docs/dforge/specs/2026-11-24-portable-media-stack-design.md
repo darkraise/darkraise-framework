@@ -340,8 +340,10 @@ Every requirement belongs to exactly one epic (§8).
 
 Waits for and Wave are defined as in the imaging parallel tracks design §4: Waits for lists the epics that must be
 merged into `master` before an epic starts, and Wave is 1 + the highest wave it waits for. A session that finds a
-missing dependency adds it here and records the change as a ruling. "Engine on managed codecs" covers the codecs
-merged by M5; AVIF, HEIC, JPEG XL, DNG and vendor raw each add their format to the engine in their own epic.
+missing dependency adds it here and to the design's §4 table, recomputes the waves downstream of it, and records the
+change as a ruling (`tools/tests/test_media_epic_dependencies.py` holds the two tables equal). "Engine on managed
+codecs" covers the codecs merged by M5; AVIF, HEIC, JPEG XL, DNG and vendor raw each add their format to the engine
+in their own epic.
 
 ## 9. Milestones
 
