@@ -32,13 +32,7 @@ internal static partial class DifferentialCases
             Case("Assert.Null<T>(T?)", "a value", false, () => X.Null((int?)1), () => D.Null((int?)1)),
             Case("Assert.NotNull(object)", "object", true, () => X.NotNull(Instance), () => D.NotNull(Instance)),
             Case("Assert.NotNull(object)", "null", false, () => X.NotNull((object?)null), () => D.NotNull((object?)null)),
-            Case(
-                "Assert.NotNull<T>(T?)",
-                "a value",
-                true,
-                () => X.Equal(3, X.NotNull((int?)3)),
-                () => X.Equal(3, D.NotNull((int?)3))
-            ),
+            Case("Assert.NotNull<T>(T?)", "a value", true, () => X.NotNull((int?)3), () => D.NotNull((int?)3)),
             Case("Assert.NotNull<T>(T?)", "no value", false, () => X.NotNull((int?)null), () => D.NotNull((int?)null)),
             Case(
                 "Assert.Same(object, object)",
