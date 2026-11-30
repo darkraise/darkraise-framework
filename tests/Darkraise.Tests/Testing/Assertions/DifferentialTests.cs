@@ -18,8 +18,11 @@ public sealed class DifferentialTests
     public void Every_case_agrees_with_xunit(int index)
     {
         DifferentialCase @case = DifferentialCases.All[index];
-        DifferentialOutcome expected = @case.ExpectPass ? DifferentialOutcome.Pass : DifferentialOutcome.Fail;
         DifferentialOutcome xunit = Differential.Outcome(@case.Xunit);
+        DifferentialOutcome expected =
+            @case.ExpectPass ? DifferentialOutcome.Pass
+            : xunit == DifferentialOutcome.Refused ? DifferentialOutcome.Refused
+            : DifferentialOutcome.Fail;
 
         X.Equal((@case.Overload, @case.Name, "xunit", expected), (@case.Overload, @case.Name, "xunit", xunit));
         X.Equal(

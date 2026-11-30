@@ -7,6 +7,13 @@ internal enum DifferentialOutcome
     Pass,
     Fail,
     Skip,
+
+    // A usage guard (ArgumentException and its subclasses, InvalidOperationException): a failing row may refuse its
+    // argument, and then both sides must refuse it.
+    Refused,
+
+    // Anything else thrown that is not an assertion failure: it never agrees with an expected outcome.
+    Crash,
 }
 
 internal static class Differential
@@ -22,9 +29,18 @@ internal static class Differential
         {
             return DifferentialOutcome.Skip;
         }
-        catch (Exception)
+        catch (Exception exception)
+            when (exception is Xunit.Sdk.IAssertionException or Darkraise.Testing.AssertionFailedException)
         {
             return DifferentialOutcome.Fail;
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+        {
+            return DifferentialOutcome.Refused;
+        }
+        catch (Exception)
+        {
+            return DifferentialOutcome.Crash;
         }
     }
 }
