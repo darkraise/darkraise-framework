@@ -485,14 +485,17 @@ jobs:
             os: windows-latest
             exe: darkraise-aot.exe
             python: python
+            tests_exe: darkraise-core-tests.exe
           - rid: linux-arm64
             os: ubuntu-24.04-arm
             exe: darkraise-aot
             python: python3
+            tests_exe: darkraise-core-tests
           - rid: osx-arm64
             os: macos-latest
             exe: darkraise-aot
             python: python3
+            tests_exe: darkraise-core-tests
     steps:
       - uses: actions/checkout@v4
         with:
@@ -537,6 +540,46 @@ jobs:
           "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 67
           --results "$GITHUB_WORKSPACE/test-results/aot/win-x64-v3/aot.trx"
 
+      # Runs whatever the check app's publishes did, so a red check app does not hide the framework tests.
+      - name: Publish the framework tests
+        id: core-tests-publish
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        shell: bash
+        run: dotnet publish tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -r ${{ matrix.rid }} -o "$RUNNER_TEMP/core-tests-${{ matrix.rid }}" -m:2
+
+      - name: Framework tests (${{ matrix.rid }})
+        if: ${{ !cancelled() && steps.core-tests-publish.outcome == 'success' }}
+        timeout-minutes: 10
+        shell: bash
+        run: >-
+          "$RUNNER_TEMP/core-tests-${{ matrix.rid }}/${{ matrix.tests_exe }}" --minimum-expected-tests 959
+          --results "$GITHUB_WORKSPACE/test-results/core-tests-aot/${{ matrix.rid }}/core-tests-aot.trx"
+          --journal "$RUNNER_TEMP/core-tests-aot-${{ matrix.rid }}.journal"
+
+      # A host that crashed leaves a journal and no report; a failed rebuild never fails the job.
+      # Without the published host (its publish failed), the JIT host rebuilds the check app's reports.
+      - name: Rebuild reports from journals
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          rebuild() {
+            if [ "${{ steps.core-tests-publish.outcome }}" = success ]; then
+              "$RUNNER_TEMP/core-tests-${{ matrix.rid }}/${{ matrix.tests_exe }}" "$@"
+            else
+              dotnet run --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -- "$@"
+            fi
+          }
+          journals=("test-results/aot/${{ matrix.rid }}/aot.trx.journal" "test-results/aot/win-x64-v3/aot.trx.journal" "$RUNNER_TEMP/core-tests-aot-${{ matrix.rid }}.journal")
+          reports=("test-results/aot/${{ matrix.rid }}/aot.trx" "test-results/aot/win-x64-v3/aot.trx" "test-results/core-tests-aot/${{ matrix.rid }}/core-tests-aot.trx")
+          for i in "${!journals[@]}"; do
+            journal="${journals[$i]}" report="${reports[$i]}"
+            if [ -f "$journal" ] && [ ! -f "$report" ]; then
+              rebuild --report-from "$journal" --results "$report" || true
+            fi
+          done
+
       - name: Upload test results
         if: always()
         continue-on-error: true
@@ -544,6 +587,16 @@ jobs:
         with:
           name: aot-${{ matrix.rid }}
           path: test-results/aot
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload framework test results
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: core-tests-aot-${{ matrix.rid }}
+          path: test-results/core-tests-aot
           if-no-files-found: ignore
           retention-days: 7
 
@@ -556,6 +609,7 @@ jobs:
         run: |
           suites=(--suite aot-${{ matrix.rid }}=test-results/aot/${{ matrix.rid }})
           if [ "${{ matrix.rid }}" = win-x64 ]; then suites+=(--suite aot-win-x64-v3=test-results/aot/win-x64-v3); fi
+          if [ "${{ steps.core-tests-publish.outcome }}" = success ]; then suites+=(--suite core-tests-aot-${{ matrix.rid }}=test-results/core-tests-aot/${{ matrix.rid }}); fi
           ${{ matrix.python }} tools/ci-summary.py "${suites[@]}"
 
       - name: Shut down the build server

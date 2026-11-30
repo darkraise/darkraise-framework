@@ -22,6 +22,7 @@ public sealed class ImagingAssemblyTests
         "Darkraise.Tests",
         "Darkraise.Win32UI.Tests",
         "darkraise-aot",
+        "darkraise-core-tests",
     ];
 
     // D-IM7

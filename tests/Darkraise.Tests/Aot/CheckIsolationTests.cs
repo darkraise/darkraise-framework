@@ -3,7 +3,6 @@ using Darkraise.AotTests;
 using Darkraise.AotTests.Modules;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Tests.Architecture;
-using Darkraise.Testing.Trx;
 
 namespace Darkraise.Tests.Aot;
 
@@ -26,7 +25,6 @@ public sealed class CheckIsolationTests
     {
         string[] allowed =
         [
-            nameof(TrxReport) + ".*",
             nameof(Program) + ".*",
             nameof(CheckContext) + "." + nameof(CheckContext.CreateTempDirectory),
             nameof(CheckContext) + "." + nameof(CheckContext.Dispose),

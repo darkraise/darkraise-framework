@@ -1,7 +1,7 @@
 # darkraise-aot
 
-`Darkraise.AotTests` publishes with NativeAOT as `darkraise-aot`, a console app with no test framework. It proves
-two things on every platform it runs on:
+`Darkraise.AotTests` publishes with NativeAOT as `darkraise-aot`, a console app on the `Darkraise.Testing` runner (no
+xUnit). It proves two things on every platform it runs on:
 
 - every programme module of core (`src/Darkraise/IO`, the codecs, the pixel module and the engine) works when
   trimmed and compiled ahead of time, with core rooted whole (`TrimmerRootAssembly`) and no trim or AOT warning;
@@ -20,11 +20,14 @@ darkraise-aot [--module PREFIX]... [--expect WIDTHS] [--results FILE] [--minimum
 - `--module` selects the checks whose module (a folder under `src/Darkraise`, such as `Imaging/Codecs/Png`) starts
   with the prefix; it may repeat, and with none every check runs.
 - `--expect none|v128|v256|v128,v256` fails the run before any check when the hardware-accelerated widths differ.
-- `--results` writes a TRX file, rewritten after each check.
+- `--results FILE` keeps a journal, `FILE.journal`, that gets a line after every check, and writes the TRX file
+  once, when the run ends; after a crash, `darkraise-core-tests --report-from FILE.journal --results FILE` rebuilds
+  the report from the journal.
 - `--minimum-expected-checks` fails the run when fewer checks ran.
 
-A usage error exits 2. Otherwise the exit code is 1 when a check failed, fewer than the minimum ran, or the results
-file could not be written, and 0 otherwise. The output:
+A usage error exits 2. Otherwise the exit code is 1 when a check failed, the run ended early, a check was left not run,
+fewer than the minimum ran, `--expect` named other widths than the host has, or the results file or its journal could
+not be written, and 0 otherwise. The output:
 
 ```
 darkraise-aot: linux-x64, Vector128+ Vector256-, Ssse3+ Sse41+ Avx2-, 67 checks

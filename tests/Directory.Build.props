@@ -4,6 +4,8 @@
   <PropertyGroup>
     <XunitV3Version>4.0.2</XunitV3Version>
     <TestingPlatformVersion>2.5.1</TestingPlatformVersion>
+    <!-- The SDK's compiler (Roslyn 5.9.0 in SDK 10.0.404): a test that binds overloads must resolve them as the build does. -->
+    <RoslynTestVersion>5.9.0</RoslynTestVersion>
     <!-- xUnit1051 asks every call to take TestContext.Current.CancellationToken; these tests finish in milliseconds. -->
     <NoWarn>$(NoWarn);xUnit1051</NoWarn>
     <!-- CA2027 flags Task.WhenAny with Task.Delay; in a test that is a bounded wait, and a timer left running is harmless. -->
