@@ -18,10 +18,7 @@ public sealed class TestRegistryGenerator : IIncrementalGenerator
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         IncrementalValueProvider<EquatableArray<TestClassModel>> classes = context
-            .SyntaxProvider.CreateSyntaxProvider(
-                static (node, _) => node is ClassDeclarationSyntax declaration && ModelBuilder.MayHoldTests(declaration),
-                ModelBuilder.Build
-            )
+            .SyntaxProvider.CreateSyntaxProvider(static (node, _) => ModelBuilder.MayHoldTests(node), ModelBuilder.Build)
             .Collect()
             .Select(static (models, _) => ModelBuilder.Merge(models));
 

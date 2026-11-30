@@ -1,5 +1,6 @@
 using Darkraise.Testing.Running;
 using Microsoft.CodeAnalysis;
+using TestResult = Darkraise.Testing.Running.TestResult;
 
 namespace Darkraise.Tests.Testing.Generators;
 
@@ -29,6 +30,64 @@ public sealed class MappingTests
         TestRunSummary summary = await GeneratorHarness.Execute(cases);
         Assert.All(summary.Results, r => Assert.Equal(TestOutcome.Passed, r.Outcome));
         Assert.Equal(["Int64 1 a", "Int64 2 null"], run.Log);
+    }
+
+    [Fact]
+    public async Task A_record_class_holds_tests()
+    {
+        GeneratorRun run = Library(
+            """
+            namespace N;
+
+            public record R
+            {
+                [Fact]
+                public void M() => Log.Add("record " + (this with { }).GetType().Name);
+            }
+            """
+        );
+
+        List<TestCase> cases = Loaded(run);
+        Assert.Equal(["N.R.M"], cases.Select(c => c.Id));
+
+        TestRunSummary summary = await GeneratorHarness.Execute(cases);
+        Assert.Equal(TestOutcome.Passed, Assert.Single(summary.Results).Outcome);
+        Assert.Equal(["record R"], run.Log);
+    }
+
+    [Theory]
+    [InlineData("[]", "No data found for N.C.M")]
+    [InlineData(
+        "[new object[] { 1, 2 }]",
+        "MemberData member N.C.Rows threw System.InvalidOperationException: a row holds 2 values for 1 parameters"
+    )]
+    public async Task A_member_with_no_row_or_a_row_of_another_length_fails_the_method(string rows, string failure)
+    {
+        GeneratorRun run = Library(
+            $$"""
+            using System.Collections.Generic;
+
+            namespace N;
+
+            public class C
+            {
+                public static IEnumerable<object[]> Rows => {{rows}};
+
+                [Theory]
+                [MemberData(nameof(Rows))]
+                public void M(int x) => Log.Add("ran");
+            }
+            """
+        );
+
+        List<TestCase> cases = Loaded(run);
+        Assert.Equal(["N.C.M"], cases.Select(c => c.Id));
+
+        TestRunSummary summary = await GeneratorHarness.Execute(cases);
+        TestResult result = Assert.Single(summary.Results);
+        Assert.Equal(TestOutcome.Failed, result.Outcome);
+        Assert.StartsWith(failure, result.Message, StringComparison.Ordinal);
+        Assert.Empty(run.Log);
     }
 
     [Fact]

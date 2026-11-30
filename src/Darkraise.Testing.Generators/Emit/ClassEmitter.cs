@@ -128,6 +128,16 @@ internal static class ClassEmitter
                     .Append(")(object)")
                     .Append(source.Member)
                     .Append(")\n");
+                text.Append(indent).Append("{\n");
+                // A row of another length is an error, as in xUnit: the catch below turns it into the method's failed case.
+                text.Append(indent)
+                    .Append("    if (values.Length != ")
+                    .Append(Number(method.ParameterTypes.Count))
+                    .Append(
+                        ") throw new global::System.InvalidOperationException(\"a row holds \" + values.Length + \" values for "
+                    )
+                    .Append(Number(method.ParameterTypes.Count))
+                    .Append(" parameters\");\n");
                 string arguments = string.Join(
                     ", ",
                     Enumerable
@@ -135,12 +145,23 @@ internal static class ClassEmitter
                         .Select(i => "(" + method.ParameterTypes[i] + ")values[" + Number(i) + "]!")
                 );
                 AppendRow(text, indent + "    ", target, id, "values", body, arguments);
+                text.Append(indent).Append("}\n");
             }
         }
 
         if (reads)
         {
             indent = indent.Substring(4);
+            // A theory whose members yield no row fails, as in xUnit, rather than vanishing from the run.
+            text.Append(indent).Append("    if (rows.Count == 0)\n");
+            text.Append(indent)
+                .Append("        cases.Add(Case(")
+                .Append(id)
+                .Append(
+                    ", name, null, 0, traits, _ => throw new global::Darkraise.Testing.Running.TestFailedException(\"No data found for \" + "
+                )
+                .Append(id)
+                .Append(")));\n");
             text.Append(indent).Append("    cases.AddRange(rows);\n");
             text.Append(indent).Append("}\n");
             text.Append(indent).Append("catch (global::System.Exception exception)\n").Append(indent).Append("{\n");
@@ -276,12 +297,22 @@ internal static class ClassEmitter
         string call = (constructs ? "instance" : model.TypeName) + "." + method.Name + "(" + parameters + ")";
         text.Append(indent).Append(method.Return == ReturnKind.Void ? "" : "await ").Append(call).Append(";\n");
 
+        // Not a finally: a Dispose that throws after the test failed would replace the test's own failure.
         if (dispose is not null)
         {
             indent = indent.Substring(4);
-            text.Append(indent).Append("}\n").Append(indent).Append("finally\n").Append(indent).Append("{\n");
-            text.Append(indent).Append("    ").Append(dispose).Append('\n');
+            string inner = indent + "    ";
             text.Append(indent).Append("}\n");
+            text.Append(indent).Append("catch (global::System.Exception failure)\n").Append(indent).Append("{\n");
+            text.Append(inner).Append("try\n").Append(inner).Append("{\n");
+            text.Append(inner).Append("    ").Append(dispose).Append('\n');
+            text.Append(inner).Append("}\n");
+            text.Append(inner).Append("catch (global::System.Exception disposal)\n").Append(inner).Append("{\n");
+            text.Append(inner).Append("    throw new global::System.AggregateException(failure, disposal);\n");
+            text.Append(inner).Append("}\n");
+            text.Append(inner).Append("throw;\n");
+            text.Append(indent).Append("}\n");
+            text.Append(indent).Append(dispose).Append('\n');
         }
         if (!isAsync)
             text.Append(indent).Append("return default;\n");
