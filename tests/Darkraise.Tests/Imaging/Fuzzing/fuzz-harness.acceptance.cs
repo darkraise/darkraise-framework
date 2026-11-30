@@ -625,8 +625,15 @@ public sealed class FuzzHarnessAcceptanceTests
     public void a7_mode_1_reaches_the_bgra_unpack_and_mode_2_the_region_decode()
     {
         byte[] rgba = Rgba8(4, 4);
-                Assert.Equal(PixelFormat.Bgra8, EvaluatePng(WithSelector(1, rgba)).Sink?.ChosenFormat);
-        Assert.Equal(PixelFormat.Bgra8, EvaluatePng(WithSelector(4, rgba)).Sink?.ChosenFormat);
+        foreach (byte selector in new byte[] { 1, 4 })
+        {
+            var (bgraVerdict, bgra) = EvaluatePng(WithSelector(selector, rgba));
+            Assert.Equal(FuzzKind.Pass, bgraVerdict.Kind);
+            Assert.NotNull(bgra);
+            Assert.Equal(PixelFormat.Bgra8, bgra.ChosenFormat);
+            Assert.True(bgra.BeginSeen);
+            Assert.Equal(4, bgra.RowsSeen[0]);
+        }
 
         byte[] tall = Rgba8(8, 1024);
         var (_, whole) = EvaluatePng(WithSelector(0, tall));
@@ -867,15 +874,7 @@ public sealed class FuzzHarnessAcceptanceTests
             t => t.Name == "Category" && t.Value == "Fuzz"
         );
         string workflow = File.ReadAllText(
-            Path.Combine(
-                VerificationAssets.LocateRoot(),
-                "..",
-                "..",
-                "..",
-                ".github",
-                "workflows",
-                "portable-tests.yml"
-            )
+            Path.Combine(VerificationAssets.LocateRoot(), "..", "..", "..", ".github", "workflows", "portable-tests.yml")
         );
         Assert.DoesNotContain("--filter-not-trait \"Category=Fuzz\"", workflow, StringComparison.Ordinal);
     }
@@ -883,29 +882,31 @@ public sealed class FuzzHarnessAcceptanceTests
     [Fact]
     public void a9_a_committed_input_that_does_not_pass_fails_its_row()
     {
-        string root = VerificationAssets.Path("fuzz/self-test-crash");
-        bool created = !Directory.Exists(root);
-        string repros = Path.Combine(root, "repros");
+        string store = Path.Combine(Path.GetTempPath(), $"fuzz-store-{Guid.NewGuid():N}");
+        string repros = Path.Combine(store, "self-test-crash", "repros");
+        FuzzTarget crash = FuzzTargets.Find("self-test-crash") ?? throw new InvalidOperationException("no self-test-crash");
+        FuzzTarget bare = FuzzTargets.All.First(t => t.SelfTest && t.Id != crash.Id);
         Directory.CreateDirectory(repros);
         try
         {
             File.WriteAllBytes(Path.Combine(repros, "empty"), []);
             File.WriteAllBytes(Path.Combine(repros, "crash-input"), [1, 2, 3]);
-            var theory = new FuzzReplayTests();
 
-            theory.Committed_inputs_pass("self-test-crash/repros/empty");
-            Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => theory.Committed_inputs_pass("self-test-crash/repros/crash-input"));
+            List<TheoryDataRow<string>> rows = [.. FuzzReplayTests.CommittedInputs(store, [crash, bare])];
+
+            Assert.Equal(
+                ["self-test-crash/repros/crash-input", "self-test-crash/repros/empty", bare.Id],
+                rows.Select(row => row.Data)
+            );
+            Assert.Equal([null, null, "no committed inputs"], rows.Select(row => row.Skip));
+            FuzzReplayTests.Replay(store, "self-test-crash/repros/empty");
+            Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => FuzzReplayTests.Replay(store, "self-test-crash/repros/crash-input"));
         }
         finally
         {
-            if (created)
-                Directory.Delete(root, recursive: true);
-            else
-            {
-                File.Delete(Path.Combine(repros, "empty"));
-                File.Delete(Path.Combine(repros, "crash-input"));
-            }
+            Directory.Delete(store, recursive: true);
         }
+        Assert.False(Directory.Exists(VerificationAssets.Path("fuzz/self-test-crash")));
     }
 
     // ---------------------------------------------------------------- A19

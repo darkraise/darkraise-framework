@@ -53,7 +53,7 @@ def targets(repo):
     return ids
 
 
-def ledger_lines(repo, target):
+def ledger_lines(repo, run, target):
     path = repo / STORE / target / "campaigns.jsonl"
     if not path.exists():
         return []
@@ -64,20 +64,25 @@ def ledger_lines(repo, target):
                 if not text.strip():
                     continue
                 try:
-                    lines.append(json.loads(text))
+                    line = json.loads(text)
                 except json.JSONDecodeError as error:
                     raise GateError(f"{path.relative_to(repo)} line {number} is not valid JSON: {error}") from error
+                if not run.valid_attempt(line.get("runAttempt")):
+                    raise GateError(f"{path.relative_to(repo)} line {number}: runAttempt {line.get('runAttempt')!r} "
+                                    "is not a positive integer")
+                lines.append(line)
     except (OSError, UnicodeDecodeError) as error:
         raise GateError(f"{path.relative_to(repo)} cannot be read: {error}") from error
     return lines
 
 
-def unique_runs(target, lines):
+def unique_runs(run, target, lines):
     runs = {}
     for line in lines:
-        seen = runs.setdefault(line["runId"], line)
+        attempt = run.attempt_of(line)
+        seen = runs.setdefault((line["runId"], attempt), line)
         if any(seen[key] != line[key] for key in ("codeHash", "cpuSeconds", "findings")):
-            raise GateError(f"{target}: two ledger lines for runId {line['runId']} disagree")
+            raise GateError(f"{target}: two ledger lines for runId {line['runId']} attempt {attempt} disagree")
     return list(runs.values())
 
 
@@ -88,8 +93,9 @@ def valid_lines(repo, run, target, lines, out):
         if not paths:
             continue
         missing = [p for p in paths if git(repo, "cat-file", "-e", f"HEAD:{p}").returncode != 0]
+        attempt = f" attempt {line['runAttempt']}" if line.get("runAttempt") is not None else ""
         for path in missing:
-            out.append(f"{target}: {path} missing at HEAD (line {line['runId']} not counted)")
+            out.append(f"{target}: {path} missing at HEAD (line {line['runId']}{attempt} not counted)")
         if not missing and run.code_hash(repo, paths) == line["codeHash"]:
             valid.append(line)
     return valid
@@ -129,7 +135,7 @@ def main(argv):
         run = load_run()
         ids = targets(repo)
         for target in ids:
-            valid = valid_lines(repo, run, target, unique_runs(target, ledger_lines(repo, target)), out)
+            valid = valid_lines(repo, run, target, unique_runs(run, target, ledger_lines(repo, run, target)), out)
             require_clean(repo, target, valid)
             ok, line = verdict(target, valid)
             met = met and ok
