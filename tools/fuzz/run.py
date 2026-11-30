@@ -621,7 +621,11 @@ def take(args):
     if not campaigns.is_file():
         raise HarnessError(f"no store for {target!r}: {campaigns} does not exist")
     with open(campaigns, encoding="utf-8") as handle:
-        lines = [json.loads(line) for line in handle if line.strip()]
+        numbered = [(number, json.loads(text)) for number, text in enumerate(handle, 1) if text.strip()]
+    for number, line in numbered:
+        if not valid_attempt(line.get("runAttempt")):
+            raise HarnessError(f"{campaigns} line {number}: runAttempt {line.get('runAttempt')!r} is not a positive integer")
+    lines = [line for _, line in numbered]
     taken = {(line.get("runId"), attempt_of(line)) for line in lines}
     if (ledger["runId"], attempt_of(ledger)) in taken:
         raise HarnessError(f"runId {ledger['runId']} attempt {attempt_of(ledger)} is already in {campaigns}")
