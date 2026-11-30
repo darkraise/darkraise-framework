@@ -216,7 +216,17 @@ class ToolScript(unittest.TestCase):
             self.assertIn(needle, script)
         self.assertRegex(script, r"\$rc -eq 3 \]\s*&&\s*return 3")
         pins = "".join(read(os.path.relpath(f, ROOT)) for f in source_files("tools/tests", (".py",)) if not f.endswith("_qa_acceptance.py"))
-        for needle in ("darkraise-core-tests.exe", "--not-trait", "core-native", "Darkraise.Core.Tests.csproj"):
+        for needle in (
+            "darkraise-core-tests.exe",
+            "--not-trait",
+            "core-native",
+            "Darkraise.Core.Tests.csproj",
+            "Publish the framework tests",
+            "Framework tests (linux-x64)",
+            "Framework tests (JIT)",
+            "Framework runs agree",
+            "Rebuild reports from journals",
+        ):
             self.assertIn(needle, pins)
 
     def test_a41_bash_syntax_of_test_sh_is_valid(self):
