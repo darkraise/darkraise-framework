@@ -142,7 +142,9 @@ public static class WindowInput
     /// Types <paramref name="text"/> into the key target: one <c>WM_CHAR</c> per UTF-16 code unit, every line break
     /// (<c>\r\n</c>, <c>\n</c> or <c>\r</c>) as one return.
     /// </summary>
-    /// <returns>The key target: the focus window of the window's thread when it lies inside the window, else the window.</returns>
+    /// <returns>
+    /// The key target: the focus window of the window's thread when it lies inside the window, else the window.
+    /// </returns>
     /// <exception cref="WindowInputException">The window cannot take input; nothing was posted.</exception>
     public static WindowHandle SendText(WindowHandle window, string text, CancellationToken cancellationToken = default)
     {
@@ -157,19 +159,32 @@ public static class WindowInput
 
     /// <summary>
     /// Sends a key-sequence expression, in the grammar of <see cref="Keyboard.SendKeys"/>, to the key target. Each key
-    /// is held for at least <see cref="MinimumHoldMilliseconds"/>; quoted text goes as <see cref="SendText"/>.
+    /// is held for at least <see cref="MinimumHoldMilliseconds"/>; quoted text goes as <see cref="SendText"/>. A Ctrl,
+    /// Shift or Alt combination marks its modifiers down in the target thread's key state around the posted key; an app
+    /// may still ignore it.
     /// </summary>
-    /// <returns>The key target: the focus window of the window's thread when it lies inside the window, else the window.</returns>
+    /// <returns>
+    /// The key target: the focus window of the window's thread when it lies inside the window, else the window.
+    /// </returns>
     /// <exception cref="ArgumentException">The expression is malformed; nothing was posted.</exception>
-    /// <exception cref="WindowInputException">The window cannot take input; nothing was posted.</exception>
+    /// <exception cref="NotSupportedException">The expression holds the Win key; nothing was posted.</exception>
+    /// <exception cref="WindowInputException">
+    /// The window cannot take input, or the foreground window belongs to its thread while the expression holds a
+    /// combination; nothing was posted. With <see cref="WindowInputFailure.KeysNotTaken"/>, the window did not take a
+    /// combination in time, or its thread's key state could not be set; the keys before it were posted.
+    /// </exception>
     public static WindowHandle SendKeys(WindowHandle window, string expression, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(expression);
         var actions = KeyExpression.ParseSequence(expression);
+        if (KeyExpressions.HoldsWin(actions))
+            throw new NotSupportedException("Windows-key combinations go to Windows, not to a window, and cannot be posted.");
         cancellationToken.ThrowIfCancellationRequested();
         var sink = WindowInputSink.Current;
         CheckWindow(sink, window.Handle);
         var target = KeyTarget(sink, window.Handle);
+        if (actions.Any(action => action is KeyComboAction { Modifiers: not ModifierKeys.None }))
+            CheckOtherThreadForeground(sink, window.Handle);
 
         foreach (var action in actions)
         {
@@ -178,8 +193,9 @@ public static class WindowInput
                 case KeyComboAction { Modifiers: ModifierKeys.None } key:
                     PressKey(sink, target, key.Key, cancellationToken);
                     break;
-                case KeyComboAction:
-                    throw new NotSupportedException("Key combinations are added in the next task.");
+                case KeyComboAction combination:
+                    PressCombination(sink, window.Handle, target, combination, cancellationToken);
+                    break;
                 case KeyPressAction press:
                     for (var i = 0; i < press.Count; i++)
                         PressKey(sink, target, press.Key, cancellationToken);
@@ -235,6 +251,114 @@ public static class WindowInput
             sink.Post(target, NativeConstants.WM_KEYUP, (nint)key, (nint)(down | KeyUpBits));
         }
     }
+
+    /// <summary>
+    /// Presses a Ctrl, Shift or Alt combination by marking the modifiers down in the target thread's key state around
+    /// the posted key. The state stays marked until two round trips after the key-down have returned, so the window
+    /// reads the modifiers while it handles the key; the state is restored and the thread detached on every path.
+    /// </summary>
+    static void PressCombination(
+        WindowInputSink sink,
+        nint window,
+        nint target,
+        KeyComboAction combination,
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        // Re-checked per combination: the owner may have moved into a window of the target's thread mid-sequence.
+        CheckOtherThreadForeground(sink, window);
+        if (!sink.Attach(window, true))
+            throw KeysNotTaken("The window's thread could not be attached to set the modifier keys.");
+
+        byte[]? saved = null;
+        try
+        {
+            saved = sink.GetKeyState() ?? throw KeysNotTaken("The key state of the window's thread could not be read.");
+            var marked = (byte[])saved.Clone();
+            MarkDown(marked, combination.Modifiers);
+            if (!sink.SetKeyState(marked))
+            {
+                saved = null;
+                throw KeysNotTaken("The modifier keys could not be set in the window's thread.");
+            }
+
+            var alt = combination.Modifiers.HasFlag(ModifierKeys.Alt);
+            // Windows sends system keys for Alt only while Ctrl is up; Ctrl+Alt (AltGr) keys arrive as plain keys.
+            var system = alt && !combination.Modifiers.HasFlag(ModifierKeys.Ctrl);
+            var down = (nint)(KeyLParam(combination.Key) | (alt ? ContextBit : 0));
+            var key = (nint)combination.Key;
+            var posted = false;
+            try
+            {
+                PostOrThrow(sink, target, system ? NativeConstants.WM_SYSKEYDOWN : NativeConstants.WM_KEYDOWN, key, down);
+                posted = true;
+                sink.Wait(Math.Max(AutomationSettings.Keyboard.KeySpeed, MinimumHoldMilliseconds), cancellationToken);
+                AwaitTwoRoundTrips(sink, target);
+            }
+            finally
+            {
+                if (posted)
+                    sink.Post(
+                        target,
+                        system ? NativeConstants.WM_SYSKEYUP : NativeConstants.WM_KEYUP,
+                        key,
+                        (nint)(down | KeyUpBits)
+                    );
+            }
+        }
+        finally
+        {
+            if (saved is not null)
+                sink.SetKeyState(saved);
+            sink.Attach(window, false);
+        }
+    }
+
+    // A thread retrieves sent messages before posted ones, so two answered round trips show the window came back to
+    // its message loop after the key-down: a heuristic, not proof it read the key.
+    static void AwaitTwoRoundTrips(WindowInputSink sink, nint target)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        if (!sink.RoundTrip(target, RoundTripBudgetMilliseconds))
+            throw KeysNotTaken("The window did not take the keys in time.");
+        var left = RoundTripBudgetMilliseconds - (int)clock.ElapsedMilliseconds;
+        if (left <= 0 || !sink.RoundTrip(target, left))
+            throw KeysNotTaken("The window did not take the keys in time.");
+    }
+
+    static void CheckOtherThreadForeground(WindowInputSink sink, nint window)
+    {
+        // Marking modifiers in a thread's key state would leak them into the owner's typing in a window of that thread.
+        if (sink.ForegroundThread() == sink.ThreadOf(window))
+            throw new WindowInputException(
+                WindowInputFailure.SameThreadCombination,
+                "A key combination cannot be sent while the foreground window belongs to the window's thread."
+            );
+    }
+
+    static void MarkDown(byte[] state, ModifierKeys modifiers)
+    {
+        // Both the generic and the left key: some frameworks read the sided keys.
+        if (modifiers.HasFlag(ModifierKeys.Ctrl))
+            MarkDown(state, KeyCode.Control, KeyCode.LControl);
+        if (modifiers.HasFlag(ModifierKeys.Shift))
+            MarkDown(state, KeyCode.Shift, KeyCode.LShift);
+        if (modifiers.HasFlag(ModifierKeys.Alt))
+            MarkDown(state, KeyCode.Alt, KeyCode.LAlt);
+    }
+
+    static void MarkDown(byte[] state, KeyCode generic, KeyCode left)
+    {
+        state[(int)generic] |= KeyDownBit;
+        state[(int)left] |= KeyDownBit;
+    }
+
+    static WindowInputException KeysNotTaken(string message) => new(WindowInputFailure.KeysNotTaken, message);
+
+    const int RoundTripBudgetMilliseconds = 2000;
+    const byte KeyDownBit = 0x80;
+    const long ContextBit = 1L << 29;
 
     /// <summary>Repeat count 1, the scan code in bits 16-23 and the extended bit 24.</summary>
     internal static nint KeyLParam(KeyCode key)
