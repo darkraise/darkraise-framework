@@ -97,7 +97,7 @@ def is_tool_spec(spec):
 
 def load_table(path):
     with open(path, encoding="utf-8") as f:
-        table = json.load(f)
+        table = parse_json(f.read())
     if not isinstance(table, dict) or not isinstance(table.get("rows"), list) or not isinstance(table.get("natives"), dict):
         raise ValueError("expected an object with rows and natives")
     for key, native in table["natives"].items():
@@ -164,7 +164,7 @@ def is_server_row(spec):
 
 def read_servers(path):
     with open(path, encoding="utf-8") as f:
-        servers = json.load(f)
+        servers = parse_json(f.read())
     if not isinstance(servers, list) or not all(isinstance(entry, dict) and "id" in entry for entry in servers):
         raise ValueError("expected a list of servers with ids")
     return {entry["id"]: entry for entry in servers}
@@ -194,7 +194,7 @@ def seed(binary, connection, args):
     except OSError as e:
         return None, [f"could not start: {e}"]
     try:
-        result = json.loads(proc.stdout.strip())
+        result = parse_json(proc.stdout.strip())
     except ValueError:
         result = None
     if proc.returncode != 0 or not isinstance(result, dict) or not isinstance(result.get("serverVersion"), str):
@@ -283,7 +283,7 @@ def resolve_corpus(assets_root, corpus):
 
 def read_corpus(assets_root, corpus):
     with open(os.path.join(assets_root, "register.json"), encoding="utf-8") as f:
-        register = json.load(f)
+        register = parse_json(f.read())
     asset = next((a for a in register.get("assets", []) if a.get("id") == corpus), None)
     if asset is None:
         return None, f"unknown corpus {corpus}"
@@ -294,7 +294,7 @@ def read_corpus(assets_root, corpus):
     images = os.path.join(directory, "images")
     try:
         with open(os.path.join(directory, "source.json"), encoding="utf-8") as f:
-            pins = {entry["name"]: entry for entry in json.load(f)["files"]}
+            pins = {entry["name"]: entry for entry in parse_json(f.read())["files"]}
     except OSError:
         return None, "input missing: source.json"
     for name in sorted(pins):
@@ -454,6 +454,13 @@ def host_block(system, cpuinfo):
     }
 
 
+def parse_json(text):
+    try:
+        return json.loads(text)
+    except RecursionError:
+        raise ValueError("JSON nested too deeply") from None
+
+
 def as_text(value):
     if isinstance(value, bytes):
         return value.decode("utf-8", "replace")
@@ -500,7 +507,7 @@ def check_result(row, side, stdout, lines, expected_passes):
     """(result, lines, None), or (None, lines, message) when the result is refused; a cold-start child reports no
     passes of its own."""
     try:
-        result = json.loads(stdout.strip())
+        result = parse_json(stdout.strip())
     except ValueError:
         result = None
     if not isinstance(result, dict):
@@ -817,7 +824,7 @@ def ledger_line(report):
 def ledger(report_path, results_path):
     try:
         with open(report_path, encoding="utf-8") as f:
-            report = json.load(f)
+            report = parse_json(f.read())
         errors = list(report["errors"])
         row_checks = [
             (row["id"], row["error"], [] if row.get("pending") else [k for k in NON_PENDING if row[k] is None])
@@ -858,7 +865,7 @@ def ledger(report_path, results_path):
             if not text.strip():
                 continue
             try:
-                kept = json.loads(text)
+                kept = parse_json(text)
             except ValueError:
                 kept = None
             if not isinstance(kept, dict):
