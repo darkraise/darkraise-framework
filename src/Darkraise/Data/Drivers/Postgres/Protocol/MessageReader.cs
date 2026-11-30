@@ -165,7 +165,19 @@ internal sealed class MessageReader : IDisposable
         if (_pendingAhead is { } ahead)
         {
             _pendingAhead = null;
-            await ahead.ConfigureAwait(false);
+            try
+            {
+                await ahead.ConfigureAwait(false);
+            }
+            catch (IOException e)
+            {
+                throw new DatabaseConnectionException(
+                    "The connection to the server broke while reading.",
+                    isTransient: false,
+                    outcomeUnknown: true,
+                    e
+                );
+            }
         }
 
         await EnsureAsync(HeaderSize, HeaderSize, cancellationToken).ConfigureAwait(false);
