@@ -1,7 +1,7 @@
 # NativeAOT platform matrix — requirements
 
 **Source:** programme spec (docs/dforge/specs/2026-11-24-portable-media-stack-design.md), M1 epic #8, R58; owner's answers of 2026-11-29 in this epic's brainstorm
-**Covers:** docs/dforge/specs/2026-11-29-aot-matrix-design.md
+**Covers:** docs/dforge/specs/2026-11-29-aot-matrix-design.md, docs/dforge/specs/2026-11-30-register-sweep-3-design.md
 
 | # | Item | Assigned | Acceptance | State | Note |
 |---|---|---|---|---|---|
@@ -16,3 +16,4 @@
 | 9 | Sharpening.Apply and Sharpening.Analyse throw ArgumentException (Math.Clamp min > max) when a pixel's whole clamped 3x3 luma neighbourhood is NaN | - | - | deferred | pre-existing, found in this epic's Task 13; the Sharpening SIMD check replaces NaN inputs with 0.5 until fixed; fix: clamp tolerating lo > hi as ColorRows.Clamp does, then drop the check's filter |
 | 10 | tools/tests/test_data_gates_acceptance.py: test_a1_manifest_declares_nine_gates_with_the_prefix_line_and_its_tool_tests_pass asserts ten gates since the NativeAOT matrix became gate 10; rename it | - | - | deferred | the data programme's file: this branch changed only the owner-approved counts and titles (2026-11-29); the data session renames the method |
 | 11 | 20 files under src/Darkraise/Imaging and tests/Darkraise.Tests (and Darkraise.Tests.csproj) are not csharpier-formatted on master; a folder-wide format rewrites them, so commits format per file until they are formatted in their own commit | - | - | deferred | Task 9 ruling: the drift is pre-existing and outside this epic (surgical changes); a formatting-only commit owns it |
+| 12 | Both pool hosts have AVX2 (found 2026-11-29; the v128-only results came from NativeAOT's default instruction set): add an x86-64-v3 publish and an --expect v128,v256 run of darkraise-aot to the pool push job, so the 256-bit kernel paths run natively on every push instead of only on the hosted win-x64 leg | docs/dforge/plans/2026-11-30-register-sweep-3.md | A9-A11,A13 | done | U3 (Task 1): A9, A10, A13 (Task 1 Step 0 results: default 67/67 at v128, x86-64-v3 67/67 at v128,v256); A11 met 2026-11-30: push run 46352921644 on feat/register-sweep-2 at 6a758c904, step AOT tests (linux-x64, x86-64-v3) 67 passed 0 failed with Vector256+ Avx2+ on ghr-darkraise-framework-e7b464 |

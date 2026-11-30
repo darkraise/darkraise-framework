@@ -15,3 +15,4 @@
 | 8 | Serving pipeline | Serving pipeline | R33 | open | - |
 | 9 | darkcloud off ImageSharp and MetadataExtractor | darkcloud off ImageSharp and MetadataExtractor | R51 | open | - |
 | 10 | PNG epic exit: no `pending` mark left in `conformance/png/manifest.json` | - | - | open | - |
+| 11 | Bench follow-ups for the first M2 epic that adds a benchmark row: bench #5's real fix (a checksum of the timed decode's own output on both sides, required to match) and #16 C17 (shared helpers on PngDecodeRow) | - | - | deferred | register sweep 2 Decision 6; docs/dforge/registers/2026-11-27-portable-benchmark-harness.md #5, #16 |

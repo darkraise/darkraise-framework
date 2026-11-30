@@ -358,7 +358,7 @@ class RunPyAcceptance(unittest.TestCase):
         report = self.fixture.report()
         ledger = report["ledger"]
         self.assertEqual(
-            sorted(["runId", "commit", "codeHash", "startedAt", "seconds", "workers", "cpuSeconds", "execs",
+            sorted(["runId", "runAttempt", "commit", "codeHash", "startedAt", "seconds", "workers", "cpuSeconds", "execs",
                     "featuresFinal", "findings", "host", "sourcePaths"]),
             sorted(ledger),
         )
@@ -670,6 +670,16 @@ class DependencyAcceptance(unittest.TestCase):
         self.assertRegex(header, r"\b[0-9a-f]{40}\b")
         for word in ("Origin", "Licence"):
             self.assertIn(word, header)
+
+    def test_fuzzing_project_pins_no_trim_and_no_ready_to_run(self):
+        listed = subprocess.run(["git", "-C", ROOT, "ls-files", "*Darkraise.Fuzzing.csproj"], check=True,
+                                capture_output=True, text=True, timeout=60).stdout.split()
+        self.assertEqual(1, len(listed), listed)
+        project = projects()[listed[0]]
+        for name in ("PublishTrimmed", "PublishReadyToRun"):
+            with self.subTest(name):
+                values = [element.text for element in project.iter() if element.tag.endswith(name)]
+                self.assertEqual(["false"], values)
 
 
 if __name__ == "__main__":

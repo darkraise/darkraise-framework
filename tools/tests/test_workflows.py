@@ -154,6 +154,50 @@ class WorkflowTests(unittest.TestCase):
             "no step validates the value against the pattern and its source.json directory",
         )
 
+    def test_portable_linux_job_checks_bench_tools_before_tool_tests(self):
+        job_steps = steps(jobs(read("portable-tests.yml"))["linux"])
+        names = [re.sub(r"^\s*- (name|uses): ", "", step[0]) for step in job_steps]
+        index = names.index("Tool tests")
+        self.assertRegex(
+            "\n".join(job_steps[index - 1]),
+            r"(?m)^\s+run: tools/ci-tool-check\.sh cc=gcc pkg-config pkg:libpng=libpng-dev pkg:zlib=zlib1g-dev$",
+            names[index - 1],
+        )
+
+    def test_references_validation_step_runs(self):
+        job_steps = steps(jobs(read("ci.yml"))["references"])
+        script = step_script(next(step for step in job_steps if "Validate the references value" in step[0]))
+        work = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, work)
+        source = os.path.join(work, "tests", "assets", "verification", "conformance", "png")
+        os.makedirs(source)
+        with open(os.path.join(source, "source.json"), "w", encoding="utf-8") as f:
+            f.write("{}\n")
+        output = os.path.join(work, "github-output")
+        for value, code, message in [
+            ("png", 0, None),
+            ("png:verify", 0, None),
+            ("PNG", 1, "bad references value"),
+            ("png;x", 1, "bad references value"),
+            ("png:verify:verify", 1, "bad references value"),
+            ("../png", 1, "bad references value"),
+            ("jpeg", 1, "source.json"),
+        ]:
+            with self.subTest(value=value):
+                open(output, "w").close()
+                env = dict(os.environ, REFERENCES=value, GITHUB_OUTPUT=output)
+                result = subprocess.run(
+                    ["bash", "-e", "-c", script], cwd=work, env=env, capture_output=True, text=True, timeout=60
+                )
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                with open(output, encoding="utf-8") as f:
+                    written = f.read()
+                if code == 0:
+                    self.assertEqual(written, "format=png\n")
+                else:
+                    self.assertEqual(written, "")
+                    self.assertIn(message, result.stdout)
+
     def test_references_uploads_before_it_verifies(self):
         job_steps = steps(jobs(read("ci.yml"))["references"])
         texts = ["\n".join(step) for step in job_steps]
@@ -222,7 +266,7 @@ class WorkflowTests(unittest.TestCase):
                     names = [re.sub(r"^\s*- (name|uses): ", "", step[0]) for step in job_steps]
                     lfs_index = texts.index(lfs)
                     self.assertEqual(names[lfs_index - 1], "Host check")
-                    self.assertEqual(names[lfs_index + 1], "Tool tests")
+                    self.assertEqual(names[lfs_index + 1 : lfs_index + 3], ["Bench tools", "Tool tests"])
                 test = next(text for text in texts if text.startswith("      - name: Test\n"))
                 self.assertIn(f"DARKRAISE_CONFORMANCE_GATES: {POOL_GATES}", test)
                 self.assertIn('--filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus"', test)
@@ -390,6 +434,49 @@ class WorkflowTests(unittest.TestCase):
         summary = "\n".join(linux["Summary"][1])
         self.assertIn('[ "${{ steps.aot.outcome }}" = success ]', summary)
         self.assertIn("--suite aot=test-results/aot", summary)
+
+        self.assertIn("Publish the AOT test app (x86-64-v3)", linux)
+        self.assertIn("AOT tests (linux-x64, x86-64-v3)", linux)
+        v3_publish_at, v3_publish = linux["Publish the AOT test app (x86-64-v3)"]
+        self.assertIn("        id: aot-v3", v3_publish)
+        self.assertIn("        if: ${{ !cancelled() && steps.build.outcome == 'success' }}", v3_publish)
+        self.assertIn("        timeout-minutes: 15", v3_publish)
+        v3_script = step_script(v3_publish)
+        self.assertIsNotNone(v3_script, v3_publish)
+        self.assertIn("tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev", v3_script)
+        self.assertIn(
+            "dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64"
+            ' -p:IlcInstructionSet=x86-64-v3 -o "$RUNNER_TEMP/aot-v3" -m:2',
+            v3_script,
+        )
+
+        v3_run_at, v3_run = linux["AOT tests (linux-x64, x86-64-v3)"]
+        self.assertIn("        if: ${{ !cancelled() && steps.aot-v3.outcome == 'success' }}", v3_run)
+        self.assertIn("        timeout-minutes: 10", v3_run)
+        v3_text = "\n".join(v3_run)
+        for part in (
+            '"$RUNNER_TEMP/aot-v3/darkraise-aot"',
+            "--expect v128,v256 ",
+            "--minimum-expected-checks",
+            '--results "$GITHUB_WORKSPACE/test-results/aot-v3/aot.trx"',
+        ):
+            self.assertIn(part, v3_text)
+
+        self.assertGreater(v3_publish_at, run_at)
+        self.assertGreater(v3_run_at, v3_publish_at)
+        if "Publish the data test app" in linux:
+            self.assertLess(v3_run_at, linux["Publish the data test app"][0])
+        self.assertIn(
+            'if [ "${{ steps.aot-v3.outcome }}" = success ]; then suites+=(--suite aot-v3=test-results/aot-v3); fi', summary
+        )
+        # The rebuild step names the default run's own report, which it writes only when that run left a journal alone.
+        writers = [name for name, (_, step) in linux.items() if any("test-results/aot/" in line for line in step)]
+        self.assertEqual(["AOT tests (linux-x64)", "Rebuild reports from journals"], writers)
+        rebuild = "\n".join(linux["Rebuild reports from journals"][1])
+        self.assertEqual(
+            ["test-results/aot/aot.trx.journal", "test-results/aot/aot.trx"],
+            re.findall(r'test-results/aot/[^"\s]*', rebuild),
+        )
 
     def test_aot_dispatch_runs_three_hosted_legs(self):
         ci = read("ci.yml")
@@ -621,7 +708,7 @@ class FuzzJobTests(unittest.TestCase):
                 self.assertEqual(line.strip(), seeds)
         self.assertIn('--summary "$GITHUB_STEP_SUMMARY"', campaign)
         upload = [line.strip() for line in job_steps[positions[6]]]
-        for line in ("if: always()", "name: fuzz-${{ inputs.fuzz }}", "retention-days: 90"):
+        for line in ("if: always()", "name: fuzz-${{ inputs.fuzz }}-${{ github.run_attempt }}", "retention-days: 90"):
             self.assertIn(line, upload)
         check = job_steps[positions[7]]
         self.assertIn("if: always()", [line.strip() for line in check])
@@ -897,6 +984,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         script = step_script(step)
         for journal, report in (
             ("test-results/aot/aot.trx.journal", "test-results/aot/aot.trx"),
+            ("test-results/aot-v3/aot.trx.journal", "test-results/aot-v3/aot.trx"),
             ("$RUNNER_TEMP/core-tests.journal", "test-results/core-tests/core-tests.trx"),
             ("$RUNNER_TEMP/core-tests-aot.journal", "test-results/core-tests-aot/core-tests-aot.trx"),
         ):

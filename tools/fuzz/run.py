@@ -143,6 +143,22 @@ def clock():
     return time.monotonic()
 
 
+def run_attempt():
+    value = os.environ.get("GITHUB_RUN_ATTEMPT", "")
+    if re.fullmatch(r"[0-9]+", value) and int(value) > 0:
+        return int(value)
+    return None
+
+
+def valid_attempt(value):
+    # type() rather than isinstance(): True and 1.0 are not attempts.
+    return value is None or (type(value) is int and value > 0)
+
+
+def attempt_of(line):
+    return line.get("runAttempt") or 1
+
+
 def utc_now():
     return datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
@@ -333,10 +349,9 @@ def status_text(status):
     return f"replay exited {status}"
 
 
-def classify(published, target_id, work, log_text):
-    """Replays each libFuzzer artifact uninstrumented; returns (findings, slow units)."""
+def classify(published, target_id, work, log_text, report):
+    """Replays each libFuzzer artifact uninstrumented, adding each to the report's findings or slow units at once."""
     executable = str(Path(published) / "darkraise-fuzz")
-    findings, slow_units = [], []
     for path in visible_files(work / "findings"):
         artifact = "slow-unit" if path.name.startswith("slow-unit-") else path.name.split("-", 1)[0]
         finding = {
@@ -356,7 +371,7 @@ def classify(published, target_id, work, log_text):
             finding.update(kind="hang", message=f"replay did not finish within {REPLAY_TIMEOUT} s")
         elif result.status == 0:
             if artifact == "slow-unit":
-                slow_units.append({"file": finding["file"], "sha256": finding["sha256"]})
+                report["slowUnits"].append({"file": finding["file"], "sha256": finding["sha256"]})
                 continue
             finding.update(kind="unconfirmed", message=last_exception_line(log_text) or "replay passed")
         elif result.status == 1:
@@ -372,8 +387,7 @@ def classify(published, target_id, work, log_text):
         else:
             finding.update(kind="crash", message=status_text(result.status),
                            stackTrace="\n".join(result.stderr.splitlines()[-40:]))
-        findings.append(finding)
-    return findings, slow_units
+        report["findings"].append(finding)
 
 
 def merge(driver, copy, target_id, work, directories):
@@ -401,6 +415,7 @@ def merge(driver, copy, target_id, work, directories):
 def ledger_line(report):
     return {
         "runId": report["runId"],
+        "runAttempt": report["runAttempt"],
         "commit": report["commit"],
         "codeHash": report["codeHash"],
         "startedAt": report["startedAt"],
@@ -415,7 +430,7 @@ def ledger_line(report):
     }
 
 
-def write_summary(path, report):
+def write_summary(path, report, notes=()):
     lines = [
         f"### Fuzz campaign: {report['target']}",
         "",
@@ -427,6 +442,7 @@ def write_summary(path, report):
     ]
     for finding in report["findings"]:
         lines.append(f"- `{finding['file']}`: {finding['kind'] or finding['artifactKind']}")
+    lines.extend(notes)
     with open(path, "a", encoding="utf-8") as handle:
         handle.write("\n".join(lines) + "\n")
 
@@ -448,6 +464,7 @@ def new_report(target, repo):
         "schemaVersion": 1,
         "target": target["id"],
         "runId": None,
+        "runAttempt": None,
         "commit": git(repo, "rev-parse", "HEAD").strip(),
         "codeHash": code_hash(repo, target["sourcePaths"]),
         "sourcePaths": list(target["sourcePaths"]),
@@ -471,6 +488,7 @@ def new_report(target, repo):
         },
         "libFuzzerExit": None,
         "mergeError": None,
+        "harnessError": None,
         "cancelled": False,
         "ledger": None,
     }
@@ -501,6 +519,14 @@ def campaign(args):
         write_report(work, report)
         print(f"run.py: cancelled by {cancel}; partial report written", file=sys.stderr)
         return 2
+    except Exception as error:
+        stop_all()
+        report["harnessError"] = str(error) if isinstance(error, HarnessError) else repr(error)
+        try:
+            write_report(work, report)
+        except OSError as write_error:
+            print(f"run.py: cannot write the report: {write_error}", file=sys.stderr)
+        raise
 
 
 def run_steps(args, target, minutes, repo, work, clean, report):
@@ -526,25 +552,31 @@ def run_steps(args, target, minutes, repo, work, clean, report):
 
     report["startedAt"] = utc_now()
     report["runId"] = os.environ.get("GITHUB_RUN_ID") or f"local-{report['startedAt']}"
+    report["runAttempt"] = run_attempt()
     argv = campaign_argv(driver, copy, target["id"], minutes, work, dictionary, directories)
     status, seconds = run_campaign(argv, work / "libfuzzer.log", minutes * 60 + CAMPAIGN_GRACE)
     log_text = (work / "libfuzzer.log").read_text(encoding="utf-8", errors="replace")
     figures = parse_log(log_text)
     report.update(figures, seconds=seconds, libFuzzerExit=status)
-    report["findings"], report["slowUnits"] = classify(args.published, target["id"], work, log_text)
+    classify(args.published, target["id"], work, log_text, report)
 
-    ended = figures["libFuzzerSeconds"] is not None or bool(report["findings"])
-    # Without executions or new features the instrumented code fed libFuzzer nothing, so the time is not fuzzing.
-    fed = bool(figures["execs"]) and None not in (figures["featuresInit"], figures["featuresFinal"]) \
-        and figures["featuresFinal"] > figures["featuresInit"]
+    found = bool(report["findings"])
+    ended = figures["libFuzzerSeconds"] is not None or found
+    # A finding is evidence the instrumented code ran, whatever the log's figures say. Without one, time with no
+    # executions or no features is not fuzzing. Flat features are kept: a corpus can already reach every feature.
+    fed = found or (bool(figures["execs"]) and bool(figures["featuresFinal"]))
+    notes = []
     if ended and not fed:
         print(f"run.py: no coverage feedback (execs {figures['execs']}, ft {figures['featuresInit']} -> "
               f"{figures['featuresFinal']}); no ledger line", file=sys.stderr)
+    if ended and fed and not found and figures["featuresFinal"] == figures["featuresInit"]:
+        notes.append(f"::warning::run.py: no new coverage (ft {figures['featuresFinal']})")
+        print(notes[-1], file=sys.stderr)
     if ended and fed and not self_test and clean:
         report["ledger"] = ledger_line(report)
     write_report(work, report)
     if args.summary:
-        write_summary(args.summary, report)
+        write_summary(args.summary, report, notes)
     if not ended:
         raise HarnessError(f"libFuzzer exited {status} with no finding and no Done line")
 
@@ -580,15 +612,23 @@ def take(args):
         raise HarnessError(f"{target} is a self-test target; its campaigns are not kept")
     ledger = report.get("ledger")
     if ledger is None:
-        raise HarnessError("the report has no ledger line")
+        error = report.get("harnessError")
+        raise HarnessError("the report has no ledger line" + (f" (harness error: {error})" if error else ""))
+    if not valid_attempt(ledger.get("runAttempt")):
+        raise HarnessError(f"runAttempt {ledger.get('runAttempt')!r} is not a positive integer")
     store = Path(args.store) / target
     campaigns = store / "campaigns.jsonl"
     if not campaigns.is_file():
         raise HarnessError(f"no store for {target!r}: {campaigns} does not exist")
     with open(campaigns, encoding="utf-8") as handle:
-        taken = [json.loads(line).get("runId") for line in handle if line.strip()]
-    if ledger["runId"] in taken:
-        raise HarnessError(f"runId {ledger['runId']} is already in {campaigns}")
+        numbered = [(number, json.loads(text)) for number, text in enumerate(handle, 1) if text.strip()]
+    for number, line in numbered:
+        if not valid_attempt(line.get("runAttempt")):
+            raise HarnessError(f"{campaigns} line {number}: runAttempt {line.get('runAttempt')!r} is not a positive integer")
+    lines = [line for _, line in numbered]
+    taken = {(line.get("runId"), attempt_of(line)) for line in lines}
+    if (ledger["runId"], attempt_of(ledger)) in taken:
+        raise HarnessError(f"runId {ledger['runId']} attempt {attempt_of(ledger)} is already in {campaigns}")
     findings_dir = (artifact / "findings").resolve()
     sources = []
     for finding in report["findings"] if args.repros else []:
@@ -606,7 +646,8 @@ def take(args):
 
     with open(campaigns, "a", encoding="utf-8") as handle:
         handle.write(json.dumps(ledger, separators=(",", ":")) + "\n")
-    print(f"run.py: appended {ledger['runId']} to {campaigns}", file=sys.stderr)
+    attempt = f" attempt {ledger['runAttempt']}" if ledger.get("runAttempt") is not None else ""
+    print(f"run.py: appended {ledger['runId']}{attempt} to {campaigns}", file=sys.stderr)
     for finding, source in zip(report["findings"], sources):
         repro = store / "repros" / f"{finding['kind']}-{sha256_of(source)[:12]}"
         shutil.copyfile(source, repro)

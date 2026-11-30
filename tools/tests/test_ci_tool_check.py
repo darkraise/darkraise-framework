@@ -50,6 +50,26 @@ class CiToolCheckTests(unittest.TestCase):
         with open(log, encoding="utf-8") as f:
             self.assertIn("apt-get install -y --no-install-recommends zz-pkg", f.read())
 
+    def test_bad_spec_parts_exit_two_before_any_install(self):
+        log = os.path.join(self.dir, "sudo.log")
+        self.stub("sudo", f'echo "$*" >> "{log}"\nexit 0')
+        for spec in ("-x", "a=-x", "pkg:-x=y", "pkg:x=-y", "pkg:x*=y", "a=b=c", "pkg:x", "a b"):
+            with self.subTest(spec):
+                result = self.run_check("cc=gcc", spec)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn("usage: tools/ci-tool-check.sh", result.stderr)
+                self.assertEqual(result.stdout, "")
+                self.assertFalse(os.path.exists(log), spec)
+
+    def test_bench_tool_specs_pass_the_usage_check(self):
+        self.stub("cc", "exit 0")
+        self.stub("pkg-config", 'case "$2" in libpng|zlib) exit 0;; esac\nexit 1')
+        result = self.run_check("cc=gcc", "pkg-config", "pkg:libpng=libpng-dev", "pkg:zlib=zlib1g-dev", "taskset=util-linux",
+                                "g++=g++", "libfoo1.2_x+y=libfoo")
+        self.assertNotEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("present: pkg-config", result.stdout.splitlines())
+        self.assertIn("present: zlib", result.stdout.splitlines())
+
 
 if __name__ == "__main__":
     unittest.main()

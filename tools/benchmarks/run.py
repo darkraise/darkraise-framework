@@ -2,10 +2,13 @@
 """Runs the benchmark rows of tests/Darkraise.Benchmarks/rows.json: managed against native, on one pinned CPU."""
 import argparse
 import datetime
+import hashlib
 import json
 import math
 import os
 import platform
+import re
+import shlex
 import signal
 import socket
 import statistics
@@ -26,6 +29,14 @@ BUILD_TIMEOUT = 600
 CPUINFO = "/proc/cpuinfo"
 PROVIDERS = ("postgres", "mysql", "sqlserver", "sqlite")
 V3_FLAGS = ("avx2", "bmi1", "bmi2", "fma", "abm", "movbe")
+# A tool-spec part reaches apt and pkg-config through an unquoted expansion, and a natives key names a build output.
+TOOL_PART = re.compile(r"[A-Za-z0-9][A-Za-z0-9.+_-]*")
+NATIVE_KEY = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+ROW_STRINGS = ("id", "corpus", "native", "operation", "compare")
+HOST_FACTS = ("hostname", "cpu", "pinnedCpu", "virtualization")
+NON_PENDING = ("managedMs", "ratio", "spread")
+# The harness's own pinned process plus one more.
+LOAD_LIMIT = 2.0
 COLD_START = "orm.coldstart"
 SQLITE_PATH = f"/dev/shm/darkraise-bench-{os.getpid()}.db"
 
@@ -71,18 +82,52 @@ def parse(argv):
     return args
 
 
+def is_tool_spec(spec):
+    """<command>, <command>=<apt package> or pkg:<module>=<apt package>, each part matching TOOL_PART."""
+    if not isinstance(spec, str):
+        return False
+    if spec.startswith("pkg:"):
+        module, sep, package = spec[len("pkg:"):].partition("=")
+        parts = [module, package] if sep else [None]
+    else:
+        name, sep, package = spec.partition("=")
+        parts = [name, package] if sep else [name]
+    return all(part is not None and TOOL_PART.fullmatch(part) for part in parts)
+
+
 def load_table(path):
     with open(path, encoding="utf-8") as f:
         table = json.load(f)
     if not isinstance(table, dict) or not isinstance(table.get("rows"), list) or not isinstance(table.get("natives"), dict):
         raise ValueError("expected an object with rows and natives")
     for key, native in table["natives"].items():
+        if not NATIVE_KEY.fullmatch(key):
+            raise ValueError(f"native key {key} must match ^{NATIVE_KEY.pattern}$")
         if not isinstance(native, dict) or not all(isinstance(native.get(k), str) for k in ("source", "build")):
             raise ValueError(f"native {key} needs a source and a build")
+        tools = native.get("tools", [])
+        if not isinstance(tools, list):
+            raise ValueError(f"native {key} tools must be a list of tool specs")
+        for spec in tools:
+            if not is_tool_spec(spec):
+                raise ValueError(
+                    f"native {key} tools: {spec} is not <command>[=<apt package>] or pkg:<module>=<apt package> "
+                    f"with each part matching ^{TOOL_PART.pattern}$"
+                )
     seen = set()
-    for row in table["rows"]:
+    for index, row in enumerate(table["rows"]):
         if not isinstance(row, dict) or any(k not in row for k in ROW_KEYS):
             raise ValueError(f"every row needs {', '.join(ROW_KEYS)}")
+        for key in ROW_STRINGS:
+            # check_data_keys allows a null corpus only on a provider row.
+            if not isinstance(row[key], str) and not (key == "corpus" and row[key] is None):
+                raise ValueError(f"rows[{index}].{key} must be a string")
+        if not is_positive(row["bar"]):
+            raise ValueError(f"rows[{index}].bar must be a number above zero")
+        if not isinstance(row["gated"], bool):
+            raise ValueError(f"rows[{index}].gated must be true or false")
+        if not isinstance(row["options"], dict):
+            raise ValueError(f"rows[{index}].options must be an object")
         if row["id"] in seen:
             raise ValueError(f"duplicate row id {row['id']}")
         if row["native"] not in table["natives"]:
@@ -141,7 +186,7 @@ def write_connection(directory, provider, server):
 
 
 def seed(binary, connection, args):
-    """Runs the reference tool's seed: (serverVersion, None), or (None, (message, stderr lines)) when it failed."""
+    """Runs the reference tool's seed: (serverVersion, None), or (None, stderr lines) when it failed."""
     try:
         proc = subprocess.run([binary, "seed", connection], capture_output=True, text=True, timeout=args.timeout)
     except subprocess.TimeoutExpired as e:
@@ -197,8 +242,20 @@ def commit():
     sha = os.environ.get("GITHUB_SHA")
     if sha:
         return sha
-    proc = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, timeout=60)
-    return proc.stdout.strip()
+    try:
+        proc = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if proc.returncode != 0:
+        return None
+    return proc.stdout.strip() or None
+
+
+def run_attempt():
+    value = os.environ.get("GITHUB_RUN_ATTEMPT", "")
+    if re.fullmatch(r"[0-9]+", value) and int(value) > 0:
+        return int(value)
+    return None
 
 
 def utc_now():
@@ -237,20 +294,40 @@ def read_corpus(assets_root, corpus):
     images = os.path.join(directory, "images")
     try:
         with open(os.path.join(directory, "source.json"), encoding="utf-8") as f:
-            pins = {entry["name"]: entry["size"] for entry in json.load(f)["files"]}
+            pins = {entry["name"]: entry for entry in json.load(f)["files"]}
     except OSError:
         return None, "input missing: source.json"
+    for name in sorted(pins):
+        if not isinstance(pins[name].get("sha256"), str):
+            return None, f"input not pinned by hash: {name}"
     present = sorted(os.listdir(images)) if os.path.isdir(images) else []
     for name in sorted(pins):
         if name not in present:
             return None, f"input missing: {name}"
     for name in sorted(pins):
-        if os.path.getsize(os.path.join(images, name)) != pins[name]:
+        if os.path.getsize(os.path.join(images, name)) != pins[name]["size"]:
             return None, f"input not fetched (LFS pointer or wrong size): {name}"
+    for name in sorted(pins):
+        if sha256(os.path.join(images, name)) != pins[name]["sha256"].lower():
+            return None, f"input does not match its sha256 pin: {name}"
     for name in present:
         if name not in pins:
             return None, f"input not pinned in source.json: {name}"
     return [os.path.join(images, name) for name in present], None
+
+
+def sha256(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def build_command(template, source, out):
+    """The build line with every {source} and {out} replaced by its value, quoted for bash."""
+    values = {"source": shlex.quote(source), "out": shlex.quote(out)}
+    return re.sub(r"\{(source|out)\}", lambda match: values[match.group(1)], template)
 
 
 def build_natives(table, rows, build_dir):
@@ -267,7 +344,7 @@ def build_natives(table, rows, build_dir):
             if not os.path.isabs(source):
                 source = os.path.join(ROOT, source)
             out = os.path.join(build_dir, key)
-            command = native["build"].replace("{source}", source).replace("{out}", out)
+            command = build_command(native["build"], source, out)
             try:
                 proc = subprocess.run(["bash", "-c", command], cwd=ROOT, capture_output=True, text=True, timeout=BUILD_TIMEOUT)
             except subprocess.TimeoutExpired as e:
@@ -283,13 +360,17 @@ def build_natives(table, rows, build_dir):
     return built
 
 
-def missing_v3_flags():
-    if platform.machine() not in ("x86_64", "AMD64") or not os.path.exists(CPUINFO):
+def cpuinfo_path():
+    return os.environ.get("BENCH_CPUINFO") or CPUINFO
+
+
+def missing_v3_flags(cpuinfo):
+    if platform.machine() not in ("x86_64", "AMD64"):
         return []
-    flags = proc_field(CPUINFO, "flags")
+    flags = proc_field(cpuinfo, "flags")
     if flags is None:
         # An x86_64 host whose flags cannot be read is refused: the binary is built for x86-64-v3.
-        return [f"none readable from {CPUINFO}"]
+        return [f"none readable from {cpuinfo}"]
     present = set(flags.split())
     return [name for name in V3_FLAGS if name not in present]
 
@@ -321,13 +402,27 @@ def virtualization():
     try:
         proc = subprocess.run(["systemd-detect-virt"], capture_output=True, text=True, timeout=30)
     except (OSError, subprocess.TimeoutExpired):
-        return "unknown"
-    return proc.stdout.strip() or "unknown"
+        return None
+    return proc.stdout.strip() or None
 
 
 def loadavg():
-    with open("/proc/loadavg", encoding="utf-8") as f:
-        return " ".join(f.read().split()[:3])
+    try:
+        with open("/proc/loadavg", encoding="utf-8") as f:
+            return " ".join(f.read().split()[:3])
+    except OSError:
+        return None
+
+
+def load_warning(load):
+    """Prints a warning when the one-minute load after the rows is above LOAD_LIMIT; never fails the run."""
+    try:
+        one_minute = float(load.split()[0])
+    except (AttributeError, IndexError, ValueError):
+        return
+    if one_minute > LOAD_LIMIT:
+        print(f"::warning::one-minute load average {one_minute:g} after the rows is above {LOAD_LIMIT:g}: "
+              "other work shared the host while it was measured")
 
 
 def first_line(command):
@@ -339,18 +434,22 @@ def first_line(command):
     return lines[0] if lines else None
 
 
-def host_block(cpu):
-    mem = proc_field("/proc/meminfo", "MemTotal")
+def host_block(system, cpuinfo):
+    """The same keys on every host; off Linux the Linux-only facts are null and nothing Linux-only is called."""
+    linux = system == "Linux"
+    mem = proc_field("/proc/meminfo", "MemTotal") if linux else None
     return {
         "hostname": socket.gethostname(),
-        "cpu": proc_field("/proc/cpuinfo", "model name"),
+        "system": system,
+        "cpu": proc_field(cpuinfo, "model name") if linux else None,
+        "cpuinfoPath": cpuinfo if linux else None,
         "logicalCpus": os.cpu_count(),
         "memTotalKb": int(mem.split()[0]) if mem else None,
         "kernel": platform.release(),
-        "os": os_name(),
-        "virtualization": virtualization(),
-        "pinnedCpu": cpu,
-        "loadavgBefore": loadavg(),
+        "os": os_name() if linux else None,
+        "virtualization": virtualization() if linux else None,
+        "pinnedCpu": max(os.sched_getaffinity(0)) if linux else None,
+        "loadavgBefore": loadavg() if linux else None,
         "loadavgAfter": None,
     }
 
@@ -362,7 +461,12 @@ def as_text(value):
 
 
 def is_positive(value):
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return False
+    try:
+        return math.isfinite(value) and value > 0
+    except OverflowError:
+        return False
 
 
 def side_command(row, side, natives, args):
@@ -375,7 +479,7 @@ def side_command(row, side, natives, args):
 
 
 def run_side(row, side, natives, cpu, args):
-    """One process of one side pinned to cpu: (result, None), or (None, (message, stderr lines)) when it failed."""
+    """One process of one side pinned to cpu: (result, stderr lines, None), or (None, lines, message) when it failed."""
     if row["spec"]["operation"] == COLD_START:
         return cold_start(row, side, natives, cpu, args)
     command = ["taskset", "-c", str(cpu), *side_command(row, side, natives, args)]
@@ -383,45 +487,61 @@ def run_side(row, side, natives, cpu, args):
         proc = subprocess.run(command, capture_output=True, text=True, timeout=args.timeout)
     except subprocess.TimeoutExpired as e:
         # TimeoutExpired can carry bytes even under text=True.
-        return None, (f"{side} process timed out after {args.timeout:g} s", tail(as_text(e.stderr)))
+        return None, tail(as_text(e.stderr)), f"{side} process timed out after {args.timeout:g} s"
     except OSError as e:
-        return None, (f"{side} process could not start: {e}", [])
+        return None, [], f"{side} process could not start: {e}"
     lines = tail(proc.stderr)
     if proc.returncode != 0:
-        return None, (f"{side} process exited {proc.returncode}", lines)
+        return None, lines, f"{side} process exited {proc.returncode}"
     return check_result(row, side, proc.stdout, lines, args.passes)
 
 
 def check_result(row, side, stdout, lines, expected_passes):
-    """The side's parsed result, or the failure that refuses it; a cold-start child reports no passes of its own."""
+    """(result, lines, None), or (None, lines, message) when the result is refused; a cold-start child reports no
+    passes of its own."""
     try:
         result = json.loads(stdout.strip())
     except ValueError:
         result = None
     if not isinstance(result, dict):
-        return None, (f"{side} printed no single JSON object", lines)
-    passes = result.get("passesMs")
-    if not isinstance(passes, list) or len(passes) != expected_passes or not all(is_positive(v) for v in passes):
-        if expected_passes == 0:
-            return None, (f"{side} returned an invalid passesMs: a cold-start child reports an empty list", lines)
-        return None, (f"{side} returned an invalid passesMs: expected {expected_passes} positive values", lines)
-    if is_data_row(row["spec"]):
+        return None, lines, f"{side} printed no single JSON object"
+    message = result_problem(row, side, result, expected_passes)
+    return (None, lines, message) if message is not None else (result, lines, None)
+
+
+def result_problem(row, side, result, passes):
+    """Why one side's JSON result is unusable, or None."""
+    spec = row["spec"]
+    times = result.get("passesMs")
+    if not isinstance(times, list) or len(times) != passes or not all(is_positive(v) for v in times):
+        if passes == 0:
+            return f"{side} returned an invalid passesMs: a cold-start child reports an empty list"
+        return f"{side} returned an invalid passesMs: expected {passes} positive values"
+    if is_data_row(spec):
         alloc = result.get("allocBytesPerOp")
-        if row["spec"]["operation"] == COLD_START:
+        if spec["operation"] == COLD_START:
             if alloc is not None:
-                return None, (f"{side} returned an allocBytesPerOp for a cold start, which has none", lines)
-        elif not is_number(alloc) or not math.isfinite(alloc) or alloc < 0:
-            return None, (f"{side} returned an invalid allocBytesPerOp: expected a number of bytes", lines)
-    if row["spec"]["operation"] == "encode":
+                return f"{side} returned an allocBytesPerOp for a cold start, which has none"
+        elif not is_number(alloc) or (alloc != 0 and not is_positive(alloc)):
+            return f"{side} returned an invalid allocBytesPerOp: expected a number of bytes"
+    if spec["operation"] == "encode":
         sizes = result.get("bytesOut")
         count = len(row["inputs"])
         if not isinstance(sizes, list) or len(sizes) != count or not all(is_positive(v) for v in sizes):
-            return None, (f"{side} returned an invalid bytesOut: expected {count} positive sizes", lines)
+            return f"{side} returned an invalid bytesOut: expected {count} positive sizes"
     if not isinstance(result.get("checksum"), str):
-        return None, (f"{side} returned no checksum", lines)
+        return f"{side} returned no checksum"
     if side == "managed" and result.get("aot") is not True:
-        return None, ("not a NativeAOT build", lines)
-    return result, None
+        return "not a NativeAOT build"
+    if result.get("side") != side:
+        return f"{side} result names side {result.get('side')!r}"
+    # A provider row's reference tool runs every provider's rows, so it names the provider too: data.<provider>.<op>,
+    # which is the row id.
+    by_id = side == "managed" or spec.get("provider") is not None
+    expected = spec["id"] if by_id else f"{spec['native']}.{spec['operation']}"
+    if result.get("row") != expected:
+        return f"{side} result names row {result.get('row')!r}, not {expected}"
+    return None
 
 
 def cold_start(row, side, natives, cpu, args):
@@ -430,20 +550,22 @@ def cold_start(row, side, natives, cpu, args):
     command = ["taskset", "-c", str(cpu), *side_command(row, side, natives, launch_args)]
     times = []
     result = None
+    lines = []
     for number in range(args.warmup + args.passes):
         elapsed, stdout, lines, failure = launch(command, side, args.timeout)
         if failure is not None:
-            return None, failure
+            message, lines = failure
+            return None, lines, message
         first = result
-        result, failure = check_result(row, side, stdout, lines, 0)
-        if failure is not None:
-            return None, failure
+        result, lines, message = check_result(row, side, stdout, lines, 0)
+        if message is not None:
+            return None, lines, message
         if first is not None and result["checksum"] != first["checksum"]:
-            return None, (f"{side} checksums differ between launches: {first['checksum']}, {result['checksum']}", lines)
+            return None, lines, f"{side} checksums differ between launches: {first['checksum']}, {result['checksum']}"
         if number >= args.warmup:
             times.append(elapsed)
     result["passesMs"] = times
-    return result, None
+    return result, lines, None
 
 
 def launch(command, side, timeout):
@@ -503,6 +625,15 @@ def checksum_problem(results, side, checksum):
     return f"checksum differs: managed {results['managed'][0]['checksum']}, native {results['native'][0]['checksum']}"
 
 
+def sizes_problem(results, side):
+    """The error for an encode result whose bytesOut differs from its side's round one, or None."""
+    first, last = results[side][0]["bytesOut"], results[side][-1]["bytesOut"]
+    for index, (a, b) in enumerate(zip(first, last)):
+        if a != b:
+            return f"{side} bytesOut differs between rounds for input {index}: {a}, {b}"
+    return None
+
+
 def measure(row, natives, cpu, args, toolchain):
     """Runs the row's rounds, odd rounds managed first; stops at the row's first failure."""
     results = row["results"]
@@ -512,9 +643,11 @@ def measure(row, natives, cpu, args, toolchain):
         for side in ("managed", "native") if number % 2 == 1 else ("native", "managed"):
             if pending and side == "managed":
                 continue
-            result, failure = run_side(row, side, natives, cpu, args)
-            if failure is not None:
-                fail_row(row, side, *failure)
+            result, lines, message = run_side(row, side, natives, cpu, args)
+            if number == 1:
+                row["stderr"][side] = lines
+            if message is not None:
+                fail_row(row, side, message, lines)
                 return
             results[side].append(result)
             if side == "managed" and toolchain["runtime"] is None:
@@ -530,6 +663,11 @@ def measure(row, natives, cpu, args, toolchain):
             if problem is not None:
                 fail_row(row, "checksum", problem)
                 return
+            if row["spec"]["operation"] == "encode":
+                problem = sizes_problem(results, side)
+                if problem is not None:
+                    fail_row(row, "bytesOut", problem)
+                    return
 
 
 def check_encodes(rows):
@@ -554,7 +692,7 @@ def report_row(row):
     encode = spec["operation"] == "encode"
     bytes_out = None
     if encode and results["managed"] and results["native"]:
-        bytes_out = {side: results[side][-1]["bytesOut"] for side in ("managed", "native")}
+        bytes_out = {side: results[side][0]["bytesOut"] for side in ("managed", "native")}
     first = (results["managed"] or results["native"] or [None])[0]
     out = {
         "id": spec["id"],
@@ -571,6 +709,7 @@ def report_row(row):
         "bytesOut": bytes_out,
         "checksum": first["checksum"] if first else None,
         "passesMs": passes,
+        "stderr": row["stderr"],
         "error": row["error"],
     }
     if row["error"] is None and is_pending(spec):
@@ -607,9 +746,26 @@ def flag(value):
     return "unknown" if value is None else str(value).lower()
 
 
+def fact(value):
+    return "unknown" if value is None else value
+
+
+def host_line(report):
+    host = report["host"]
+    simd = (report["toolchain"] or {}).get("simd") or {}
+    return (
+        f"Host {fact(host['hostname'])}: {fact(host['cpu'])}, pinned CPU {fact(host['pinnedCpu'])}, "
+        f"virtualization {fact(host['virtualization'])}; "
+        f"managed SIMD vector128 {flag(simd.get('vector128'))}, vector256 {flag(simd.get('vector256'))}"
+    )
+
+
 def summary_lines(report):
     if report["errors"]:
-        return ["Harness errors: " + "; ".join(report["errors"])]
+        lines = ["Harness errors: " + "; ".join(report["errors"])]
+        if report["host"]:
+            lines += ["", host_line(report)]
+        return lines
     lines = [
         "| Row | Managed ms | Native ms | Ratio | Spread | Size ratio | Bar | Gated |",
         "|---|---|---|---|---|---|---|---|",
@@ -631,37 +787,17 @@ def summary_lines(report):
             f"| {row['id']} | {row['managedMs']:.2f} | {row['nativeMs']:.2f} | {ratio} | {low:.2f}–{high:.2f} | {size} "
             f"| {row['bar']:.1f} | {gated} |"
         )
-    host = report["host"]
-    simd = report["toolchain"]["simd"] or {}
-    lines += [
-        "",
-        f"Host {host['hostname']}: {host['cpu']}, pinned CPU {host['pinnedCpu']}, virtualization {host['virtualization']}; "
-        f"managed SIMD vector128 {flag(simd.get('vector128'))}, vector256 {flag(simd.get('vector256'))}",
-    ]
+    lines += ["", host_line(report)]
     return lines
 
 
-def ledger(report_path, results_path):
-    with open(report_path, encoding="utf-8") as f:
-        report = json.load(f)
-    if report["errors"]:
-        return "the report has errors"
-    for row in report["rows"]:
-        if row["error"] is not None:
-            return f"row {row['id']} has an error"
-        if not row.get("pending"):
-            for key in ("managedMs", "ratio", "spread"):
-                if row[key] is None:
-                    return f"row {row['id']} is not pending but has a null {key}"
-    if os.path.exists(results_path):
-        with open(results_path, encoding="utf-8") as f:
-            for text in f:
-                if text.strip() and json.loads(text).get("runId") == report["runId"]:
-                    return f"run {report['runId']} is already in the ledger"
+def ledger_line(report):
+    """The ledger line of a report; raises KeyError, TypeError or AttributeError when the report lacks a key."""
     host, toolchain = report["host"], report["toolchain"]
     line = {
         "commit": report["commit"],
         "runId": report["runId"],
+        "runAttempt": report.get("runAttempt"),
         "startedUtc": report["startedUtc"],
         "hostname": host["hostname"],
         "cpu": host["cpu"],
@@ -675,6 +811,60 @@ def ledger(report_path, results_path):
     }
     if "servers" in host:
         line["servers"] = host["servers"]
+    return line
+
+
+def ledger(report_path, results_path):
+    try:
+        with open(report_path, encoding="utf-8") as f:
+            report = json.load(f)
+        errors = list(report["errors"])
+        row_checks = [
+            (row["id"], row["error"], [] if row.get("pending") else [k for k in NON_PENDING if row[k] is None])
+            for row in report["rows"]
+        ]
+        line = ledger_line(report)
+    except OSError as e:
+        return f"cannot read the report: {e}"
+    except ValueError as e:
+        return f"cannot read the report: not JSON: {e}"
+    except (KeyError, TypeError, AttributeError) as e:
+        return f"cannot read the report: missing or malformed {e}"
+    if errors:
+        return "the report has errors"
+    for row_id, error, nulls in row_checks:
+        if error is not None:
+            return f"row {row_id} has an error"
+        if nulls:
+            return f"row {row_id} is not pending but has a null {nulls[0]}"
+    if not isinstance(line["commit"], str) or not re.fullmatch(r"[0-9a-f]{40}", line["commit"]):
+        return f"commit {line['commit']!r} is not 40 hex digits"
+    if not isinstance(line["runId"], str) or line["runId"] in ("", "local"):
+        return f"run id {line['runId']!r} is not a CI run id"
+    attempt = line["runAttempt"]
+    if attempt is not None and not (isinstance(attempt, int) and not isinstance(attempt, bool) and attempt > 0):
+        return f"run attempt {attempt!r} is not a positive integer"
+    for key in HOST_FACTS:
+        if line[key] is None:
+            return f"host {key} is null"
+    attempt = attempt or 1
+    if os.path.exists(results_path):
+        try:
+            with open(results_path, encoding="utf-8") as f:
+                kept_lines = list(enumerate(f, 1))
+        except (OSError, UnicodeDecodeError) as e:
+            return f"cannot read {os.path.basename(results_path)}: {e}"
+        for number, text in kept_lines:
+            if not text.strip():
+                continue
+            try:
+                kept = json.loads(text)
+            except ValueError:
+                kept = None
+            if not isinstance(kept, dict):
+                return f"{os.path.basename(results_path)} line {number} is corrupt"
+            if kept.get("runId") == line["runId"] and (kept.get("runAttempt") or 1) == attempt:
+                return f"run {line['runId']} attempt {attempt} is already in the ledger"
     with open(results_path, "a", encoding="utf-8") as f:
         f.write(json.dumps(line, separators=(",", ":")) + "\n")
     return None
@@ -695,17 +885,24 @@ def write_report(path, report):
 
 
 def run(args):
+    system = platform.system()
+    cpuinfo = cpuinfo_path()
     report = {
         "schemaVersion": 1,
         "commit": commit(),
         "runId": os.environ.get("GITHUB_RUN_ID") or "local",
+        "runAttempt": run_attempt(),
         "startedUtc": utc_now(),
-        "host": None,
-        "toolchain": None,
+        "host": host_block(system, cpuinfo),
+        # runtime, simd and natives come from the measured processes; a run stopped before them keeps cc only.
+        "toolchain": {"cc": first_line(["cc", "--version"]), "runtime": None, "aot": None, "simd": None, "natives": {}},
         "protocol": {"rounds": args.rounds, "passes": args.passes, "warmup": args.warmup},
         "errors": [],
         "rows": [],
     }
+    if system != "Linux":
+        report["errors"].append(f"host system {system} is not Linux: the harness pins a CPU with taskset and reads /proc")
+        return finish(args, report)
     try:
         table = load_table(args.table)
     except (OSError, ValueError) as e:
@@ -718,7 +915,7 @@ def run(args):
         print(e, file=sys.stderr)
         return 2
 
-    missing = missing_v3_flags()
+    missing = missing_v3_flags(cpuinfo)
     if missing:
         report["errors"].append(f"host lacks x86-64-v3 CPU flags: {', '.join(missing)}")
         return finish(args, report)
@@ -761,7 +958,13 @@ def run(args):
 
     rows = []
     for spec in specs:
-        row = {"id": spec["id"], "error": None, "spec": spec, "results": {"managed": [], "native": []}}
+        row = {
+            "id": spec["id"],
+            "error": None,
+            "spec": spec,
+            "results": {"managed": [], "native": []},
+            "stderr": {"managed": [], "native": []},
+        }
         rows.append(row)
         if spec["compare"] not in COMPARE_MODES:
             fail_row(row, "table", f"compare mode {spec['compare']} is not implemented")
@@ -777,12 +980,10 @@ def run(args):
     try:
         with tempfile.TemporaryDirectory() as build_dir:
             natives = build_natives(table, rows, build_dir)
-            cpu = max(os.sched_getaffinity(0))
-            report["host"] = host_block(cpu)
+            cpu = report["host"]["pinnedCpu"]
             if any(is_data_row(spec) for spec in specs):
                 report["host"]["servers"] = []
-            toolchain = {"cc": first_line(["cc", "--version"]), "runtime": None, "aot": None, "simd": None, "natives": {}}
-            report["toolchain"] = toolchain
+            toolchain = report["toolchain"]
             seeded = {}
             for number, row in enumerate(rows):
                 provider = row["spec"].get("provider")
@@ -803,6 +1004,7 @@ def run(args):
             os.remove(SQLITE_PATH)
     check_encodes(rows)
     report["host"]["loadavgAfter"] = loadavg()
+    load_warning(report["host"]["loadavgAfter"])
     report["rows"] = [report_row(row) for row in rows]
     return finish(args, report)
 
@@ -830,8 +1032,11 @@ def finish(args, report):
             print(f"::error::{error}")
     write_report(args.out, report)
     if args.summary:
+        text = "\n".join(summary_lines(report)) + "\n"
         with open(args.summary, "a", encoding="utf-8") as f:
-            f.write("\n".join(summary_lines(report)) + "\n")
+            f.write(text)
+        # The job log keeps what the job summary shows.
+        print(text, end="")
     failed = bool(report["errors"]) or any(
         row["error"] is not None or (row["gated"] and row["overBar"]) for row in report["rows"]
     )
@@ -864,7 +1069,7 @@ def main(argv: list[str]) -> int:
         print("\n".join(plan_lines(table, selected)))
         return 0
     if args.command == "preflight":
-        missing = missing_v3_flags()
+        missing = missing_v3_flags(cpuinfo_path())
         if missing:
             print(f"host lacks x86-64-v3 CPU flags: {', '.join(missing)}")
             return 1

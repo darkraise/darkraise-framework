@@ -63,6 +63,7 @@ internal static class BenchCommand
         int? warmup = null;
         int? passes = null;
         string? options = null;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         int index = 0;
         while (index < rest.Length && rest[index].StartsWith("--", StringComparison.Ordinal))
         {
@@ -70,6 +71,12 @@ internal static class BenchCommand
             if (name is not ("--warmup" or "--passes" or "--options"))
             {
                 stderr.WriteLine("unknown option " + name);
+                return 2;
+            }
+
+            if (!seen.Add(name))
+            {
+                stderr.WriteLine("repeated option " + name);
                 return 2;
             }
 
@@ -89,7 +96,7 @@ internal static class BenchCommand
 
             if (!int.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int number))
             {
-                stderr.WriteLine(Usage);
+                stderr.WriteLine(name + " is not an integer: " + value);
                 return 2;
             }
 
@@ -109,9 +116,10 @@ internal static class BenchCommand
             return 2;
         }
 
-        if (!entry.TakesOptions && !IsEmptyObject(options))
+        // The native tools accept only the literal {}, so the managed side refuses every other spelling too.
+        if (!entry.TakesOptions && options != "{}")
         {
-            stderr.WriteLine("row " + row + " takes no options");
+            stderr.WriteLine("row " + row + " takes no options: " + options);
             return 2;
         }
 
@@ -147,25 +155,12 @@ internal static class BenchCommand
         }
         catch (Exception e)
         {
-            stderr.WriteLine(e.Message);
+            stderr.WriteLine(e.GetType().Name + ": " + e.Message);
             return 1;
         }
 
         stdout.WriteLine(ToJson(row, result));
         return 0;
-    }
-
-    private static bool IsEmptyObject(string json)
-    {
-        try
-        {
-            using JsonDocument document = JsonDocument.Parse(json);
-            return document.RootElement.ValueKind == JsonValueKind.Object && !document.RootElement.EnumerateObject().Any();
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
     }
 
     private static string ToJson(string row, RowResult result)
