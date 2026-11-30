@@ -81,6 +81,11 @@ class CompareTests(unittest.TestCase):
                 self.compare.compiled_sources(projects["framework"]), self.compare.compiled_sources(projects["xunit"])
             )
 
+    def test_a_kept_directory_with_special_characters_makes_a_well_formed_project(self):
+        text = self.compare.project_text("framework", "suite", "/tmp/a&b $(x);c")
+        compile_item = ET.fromstring(text).find("./ItemGroup/Compile")
+        self.assertEqual("/tmp/a&b %24(x)%3Bc/**/*.cs", compile_item.get("Include"))
+
     def test_the_median_of_five(self):
         self.assertEqual(3, self.compare.median([5, 1, 4, 2, 3]))
 

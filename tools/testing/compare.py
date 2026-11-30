@@ -68,6 +68,13 @@ def xunit_version():
     return props.find("./PropertyGroup/XunitV3Version").text
 
 
+def msbuild_path(path):
+    """A path as an MSBuild item attribute: MSBuild's special characters escaped, then XML's."""
+    for char in "%$@;'*?":
+        path = path.replace(char, "%{:02X}".format(ord(char)))
+    return path.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+
+
 def project_text(host, assembly_name, sources_dir):
     properties = [
         "<OutputType>Exe</OutputType>",
@@ -79,13 +86,13 @@ def project_text(host, assembly_name, sources_dir):
         "<AllowUnsafeBlocks>true</AllowUnsafeBlocks>",
         "<EnableDefaultCompileItems>false</EnableDefaultCompileItems>",
     ]
-    references = [f'<ProjectReference Include="{CORE}" />']
+    references = [f'<ProjectReference Include="{msbuild_path(CORE)}" />']
     if host == "framework":
         properties += ["<IsAotCompatible>true</IsAotCompatible>", "<PublishAot>true</PublishAot>"]
         using = "Darkraise.Testing"
         references += [
-            f'<ProjectReference Include="{TESTING}" />',
-            f'<ProjectReference Include="{GENERATORS}" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />',
+            f'<ProjectReference Include="{msbuild_path(TESTING)}" />',
+            f'<ProjectReference Include="{msbuild_path(GENERATORS)}" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />',
         ]
     else:
         properties += [
@@ -96,7 +103,7 @@ def project_text(host, assembly_name, sources_dir):
         references.append(f'<PackageReference Include="xunit.v3" Version="{xunit_version()}" />')
     lines = ['<Project Sdk="Microsoft.NET.Sdk">', "  <PropertyGroup>"]
     lines += [f"    {line}" for line in properties]
-    lines += ["  </PropertyGroup>", "  <ItemGroup>", f'    <Compile Include="{sources_dir}/**/*.cs" />', "  </ItemGroup>"]
+    lines += ["  </PropertyGroup>", "  <ItemGroup>", f'    <Compile Include="{msbuild_path(sources_dir)}/**/*.cs" />', "  </ItemGroup>"]
     lines += ["  <ItemGroup>", f'    <Using Include="{using}" />', "  </ItemGroup>", "  <ItemGroup>"]
     lines += [f"    {line}" for line in references]
     lines += ["  </ItemGroup>", "</Project>"]
