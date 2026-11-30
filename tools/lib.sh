@@ -8,7 +8,14 @@ SHOWCASE_PROJ="$ROOT/samples/Darkraise.Win32UIShowcase/Darkraise.Win32UIShowcase
 MODDER_ROOT="$(cd "$ROOT/.." && pwd)/darkraise-modder"
 MODDER_PROJ="$MODDER_ROOT/src/DarkraiseModder/DarkraiseModder.csproj"
 MODDER_EXE="$MODDER_ROOT/src/DarkraiseModder/bin/Debug/net10.0-windows/DarkraiseModder.exe"
-MODDER_LOG="$LOCALAPPDATA/Temp/darkraise-modder.log"
+# The modder runs on Windows only; elsewhere LOCALAPPDATA is unset and nothing reads this path.
+MODDER_LOG="${LOCALAPPDATA:-}/Temp/darkraise-modder.log"
+
+# Off Windows a .NET apphost has no suffix, and the desktop suites (net10.0-windows) cannot run.
+case "${OSTYPE:-}" in
+  msys* | cygwin* | win32) ON_WINDOWS=1; EXE_SUFFIX=.exe ;;
+  *) ON_WINDOWS=""; EXE_SUFFIX="" ;;
+esac
 
 winpath() { cygpath -w "$1" 2>/dev/null || printf '%s' "$1"; }
 
@@ -30,6 +37,7 @@ fi
 # and whose executable lies under this checkout's tests\ or samples\ folder. The path, not the word darkraise,
 # decides: a sibling worktree runs its own executables from its own folders, and they are never touched.
 kill_spawned_since() {
+  [ -n "$ON_WINDOWS" ] || { kill_spawned_since_linux "$@"; return; }
   local win; win=$(winpath "$ROOT")
   pwsh -NoProfile -Command "
     \$since = [DateTimeOffset]::FromUnixTimeSeconds($2).LocalDateTime
@@ -39,11 +47,26 @@ kill_spawned_since() {
       ForEach-Object { Write-Host \"killing leftover \$(\$_.Name) \$(\$_.ProcessId)\"; Stop-Process -Id \$_.ProcessId -Force -ErrorAction SilentlyContinue }"
 }
 
+# The same on Linux, where /proc names each process's executable and $1 is a bash regular expression.
+kill_spawned_since_linux() {
+  local now pid elapsed exe
+  now=$(date +%s)
+  while read -r pid elapsed; do
+    [ $((now - elapsed)) -ge "$2" ] || continue
+    exe=$(readlink "/proc/$pid/exe" 2>/dev/null) || continue
+    case "$exe" in "$ROOT/tests/"* | "$ROOT/samples/"*) ;; *) continue ;; esac
+    [[ "${exe##*/}" =~ $1 ]] || continue
+    echo "killing leftover ${exe##*/} $pid"
+    kill -9 "$pid" 2>/dev/null || true
+  done < <(ps -eo pid=,etimes=)
+}
+
 # The win32ui and editor suites drive the one desktop's real mouse, clipboard and topmost band, so two runs at once
 # break each other's tests whichever worktree they come from. They take turns through a lock directory (mkdir is
 # atomic) that names its holder by Windows process id and start time: a holder that died without releasing is seen
 # to be gone instead of blocking every later run, and a reused process id does not pass for it.
-DESKTOP_LOCK="$(cygpath -u "${LOCALAPPDATA:-$TEMP}" 2>/dev/null || printf '%s' "${LOCALAPPDATA:-$TEMP}")/darkraise/desktop-tests.lock"
+LOCK_BASE="${LOCALAPPDATA:-${TEMP:-${TMPDIR:-/tmp}}}"
+DESKTOP_LOCK="$(cygpath -u "$LOCK_BASE" 2>/dev/null || printf '%s' "$LOCK_BASE")/darkraise/desktop-tests.lock"
 DESKTOP_LOCK_HELD=""
 
 process_identity() {
