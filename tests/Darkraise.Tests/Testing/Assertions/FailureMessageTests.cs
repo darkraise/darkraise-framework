@@ -23,6 +23,46 @@ public sealed class FailureMessageTests
         X.Equal("Assert.Equal() Failure: Strings differ at index 2\nExpected: \"abcd\"\nActual:   \"abXd\"", failure.Message);
     }
 
+    [Fact]
+    public void Equal_over_sequences_names_the_first_differing_index()
+    {
+        var failure = X.Throws<Darkraise.Testing.AssertionFailedException>(() =>
+            D.Equal(new[] { 1, 2, 3, 4 }, new[] { 1, 2, 9, 4 })
+        );
+
+        X.Equal(
+            "Assert.Equal() Failure: Sequences differ at index 2\nExpected: [1, 2, 3, ...]\nActual:   [1, 2, 9, ...]",
+            failure.Message
+        );
+    }
+
+    [Fact]
+    public void Single_returns_its_element()
+    {
+        X.Equal(7, D.Single(new[] { 7 }));
+
+        var two = X.Throws<Darkraise.Testing.AssertionFailedException>(() => D.Single(new[] { 1, 2 }));
+        var none = X.Throws<Darkraise.Testing.AssertionFailedException>(() => D.Single(Array.Empty<int>()));
+
+        X.StartsWith("Assert.Single() Failure:", two.Message.Split('\n')[0]);
+        X.StartsWith("Assert.Single() Failure:", none.Message.Split('\n')[0]);
+    }
+
+    [Theory]
+    [InlineData(new[] { 1, 2 }, new[] { 1, 2, 3 }, true)]
+    [InlineData(new[] { 1, 2 }, new[] { 2, 1 }, true)]
+    [InlineData(new[] { 1, 4 }, new[] { 1, 2, 3 }, false)]
+    [InlineData(new int[0], new int[0], true)]
+    public void Superset_agrees_with_xunit(int[] subset, int[] superset, bool passes)
+    {
+        DifferentialOutcome expected = passes ? DifferentialOutcome.Pass : DifferentialOutcome.Fail;
+
+        X.Equal(expected, Differential.Outcome(() => X.Superset(new HashSet<int>(subset), new HashSet<int>(superset))));
+        X.Equal(expected, Differential.Outcome(() => D.Superset(new HashSet<int>(subset), new HashSet<int>(superset))));
+        X.Equal(DifferentialOutcome.Fail, Differential.Outcome(() => X.Superset(new HashSet<int>(subset), null)));
+        X.Equal(DifferentialOutcome.Fail, Differential.Outcome(() => D.Superset(new HashSet<int>(subset), null)));
+    }
+
     [Theory]
     [InlineData("null", "null")]
     [InlineData("string", "\"a\\\"b\\n\"")]
