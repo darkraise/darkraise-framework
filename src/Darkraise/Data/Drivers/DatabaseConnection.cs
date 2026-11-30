@@ -1,0 +1,42 @@
+using System.Data;
+using System.Diagnostics.CodeAnalysis;
+
+namespace Darkraise.Data.Drivers;
+
+/// <summary>
+/// An open connection to a database. It runs one command at a time; disposing it returns it to its source's pool.
+/// </summary>
+[Experimental("DRDATA001")]
+public abstract class DatabaseConnection : IAsyncDisposable
+{
+    private protected DatabaseConnection() { }
+
+    /// <summary>Creates a command for one statement.</summary>
+    /// <param name="sql">The statement in the server's own SQL and placeholder syntax; it is never rewritten.</param>
+    /// <returns>A command whose parameters are still to be added.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="sql"/> is null.</exception>
+    /// <exception cref="ObjectDisposedException">The connection was disposed.</exception>
+    public abstract DatabaseCommand CreateCommand(string sql);
+
+    /// <summary>Creates a batch: several statements sent in one round trip.</summary>
+    /// <returns>An empty batch.</returns>
+    /// <exception cref="ObjectDisposedException">The connection was disposed.</exception>
+    public abstract DatabaseBatch CreateBatch();
+
+    /// <summary>Starts a transaction at the given isolation level.</summary>
+    /// <param name="isolationLevel">The isolation level the server is asked for.</param>
+    /// <param name="cancellationToken">Cancels the start.</param>
+    /// <returns>The transaction; disposing it without a commit rolls it back.</returns>
+    /// <exception cref="NotSupportedException">The server has no such level; nothing was sent.</exception>
+    /// <exception cref="InvalidOperationException">A transaction is already open on this connection.</exception>
+    /// <exception cref="DatabaseException">The server or the connection failed.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public abstract ValueTask<DatabaseTransaction> BeginTransactionAsync(
+        IsolationLevel isolationLevel,
+        CancellationToken cancellationToken = default
+    );
+
+    /// <summary>Returns the connection to its pool, or closes it when the source does not pool.</summary>
+    /// <returns>A task that completes once the connection is returned or closed.</returns>
+    public abstract ValueTask DisposeAsync();
+}
