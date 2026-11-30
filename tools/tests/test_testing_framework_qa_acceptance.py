@@ -26,6 +26,17 @@ def git(*args):
     return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=True, timeout=60).stdout
 
 
+def branch_base():
+    """The commit this branch forked from; a CI checkout has origin/master and no local master."""
+    for ref in ("master", "origin/master"):
+        found = subprocess.run(
+            ["git", "rev-parse", "--verify", "--quiet", ref + "^{commit}"], cwd=ROOT, capture_output=True, timeout=60
+        )
+        if found.returncode == 0:
+            return git("merge-base", ref, "HEAD").strip()
+    raise AssertionError("neither master nor origin/master exists in this checkout")
+
+
 def source_files(folder, suffixes):
     found = []
     for directory, names, files in os.walk(path(folder)):
@@ -242,7 +253,7 @@ class AotApp(unittest.TestCase):
             "tests/Darkraise.AotTests/CheckRegistry.cs",
             "tests/Darkraise.AotTests/Platform.cs",
         ]
-        self.assertEqual("", git("diff", "master", "--", *untouched))
+        self.assertEqual("", git("diff", branch_base(), "--", *untouched))
         self.assertFalse(os.path.exists(path("tests/Darkraise.AotTests/TrxReport.cs")))
         for file in source_files("tests/Darkraise.AotTests", (".cs",)):
             with open(file, encoding="utf-8") as handle:
