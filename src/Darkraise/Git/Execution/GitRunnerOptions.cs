@@ -17,6 +17,9 @@ public sealed class GitRunnerOptions
 
     public IGitRunObserver? Observer { get; init; }
 
+    // Null: every run starts at once, unlimited.
+    public GitProcessScheduler? Scheduler { get; init; }
+
     // For background runs that must never open a sign-in window: Git Credential Manager's dialog ignores
     // GIT_TERMINAL_PROMPT, so the run also sets GCM_INTERACTIVE=never and credential.interactive=false, and empties
     // core.askPass.
@@ -33,8 +36,9 @@ public sealed record GitIsolation(string HomeDirectory)
     public IReadOnlyList<string> ExtraConfig { get; init; } = [];
 }
 
-// OnStarted runs on the thread that starts git; OnCompleted may run on any thread, so a UI observer marshals to its
-// own. Exceptions are swallowed.
+// OnStarted runs on the thread that launches git, which for a run that queued for a scheduler slot is a thread-pool
+// thread, not the caller's; OnCompleted may run on any thread, so a UI observer marshals to its own. Exceptions are
+// swallowed.
 public interface IGitRunObserver
 {
     void OnStarted(GitRunStarted run);
