@@ -127,12 +127,12 @@ carries the same two columns.
 | PDF parser and security | M4 | - | 1 |
 | PDF image filters: JBIG2, CCITT, JPEG 2000 | M4 | - | 1 |
 | PDF text extraction | M4 | PDF parser and security, Font parsing | 2 |
-| PDF renderer | M4 | PDF parser and security, PDF image filters, Vector canvas, Glyph rasterization, JPEG codec, Resampling and colour | 3 |
+| PDF renderer | M4 | PDF parser and security, PDF image filters: JBIG2, CCITT, JPEG 2000, Vector canvas, Glyph rasterization, JPEG codec, Resampling and colour | 3 |
 | darkcloud PDF on the framework | M4 | PDF renderer, PDF text extraction; tag v2.3.0 | 4 |
 | PDF writer | M5 | PDF parser and security, Portable text backend and subsetting | 4 |
 | PDF editing, forms and signatures | M5 | PDF writer; the CMS ruling (programme spec §10) | 5 |
-| TIFF codec | M5 | JPEG codec, PDF image filters | 2 |
-| Engine on managed codecs | M5 | JPEG codec, PNG and APNG, GIF codec, WebP codec, Simple formats: BMP, ICO, TGA, PNM, QOI, TIFF codec, PDF image filters | 3 |
+| TIFF codec | M5 | JPEG codec, PDF image filters: JBIG2, CCITT, JPEG 2000 | 2 |
+| Engine on managed codecs | M5 | JPEG codec, PNG and APNG, GIF codec, WebP codec, Simple formats: BMP, ICO, TGA, PNM, QOI, TIFF codec, PDF image filters: JBIG2, CCITT, JPEG 2000 | 3 |
 | EPUB polish | M6 | - | 1 |
 | Kindle formats | M6 | - | 1 |
 | FictionBook | M6 | - | 1 |
