@@ -13,7 +13,7 @@ public sealed class DatabaseServerException : DatabaseException
         string message,
         string sqlState,
         string severity,
-        string messageText,
+        string? messageText,
         bool isTransient = false,
         bool outcomeUnknown = false,
         string? detail = null,
@@ -47,8 +47,11 @@ public sealed class DatabaseServerException : DatabaseException
     /// <summary>The severity the server reported, such as <c>ERROR</c> or <c>FATAL</c>.</summary>
     public string Severity { get; }
 
-    /// <summary>The server's primary message.</summary>
-    public string MessageText { get; }
+    /// <summary>
+    /// The server's primary message. Unless the source opts in to error detail it is null for SQLSTATE class 22 (data
+    /// exceptions), whose message quotes the value that failed.
+    /// </summary>
+    public string? MessageText { get; }
 
     /// <summary>The server's detail message, when error detail is included.</summary>
     public string? Detail { get; }

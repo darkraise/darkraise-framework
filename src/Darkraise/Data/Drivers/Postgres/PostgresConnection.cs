@@ -61,6 +61,25 @@ internal sealed class PostgresConnection : DatabaseConnection
         CancellationToken cancellationToken
     )
     {
+        try
+        {
+            PostgresConnection connection = await OpenCoreAsync(options, resolver, cancellationToken).ConfigureAwait(false);
+            DriverLog.Opened(options, connection.UsesTls);
+            return connection;
+        }
+        catch (DatabaseException e)
+        {
+            DriverLog.OpenFailed(options, e);
+            throw;
+        }
+    }
+
+    private static async ValueTask<PostgresConnection> OpenCoreAsync(
+        PostgresSourceOptions options,
+        Func<string, CancellationToken, Task<IPAddress[]>> resolver,
+        CancellationToken cancellationToken
+    )
+    {
         string host = options.Host!;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         if (options.Timeout > TimeSpan.Zero)
@@ -136,6 +155,7 @@ internal sealed class PostgresConnection : DatabaseConnection
             return;
         }
 
+        DriverLog.Closed(_options);
         if (_broken)
         {
             Close();
@@ -180,6 +200,7 @@ internal sealed class PostgresConnection : DatabaseConnection
             );
         }
 
+        DriverLog.Executing(_options, sql, parameters);
         WriteCommand(sql, parameters);
         await SendAsync(cancellationToken).ConfigureAwait(false);
         var reader = new PostgresRowReader(this, _reader);
@@ -274,6 +295,8 @@ internal sealed class PostgresConnection : DatabaseConnection
                 RecordParameter(message.ReadParameterStatus());
                 return true;
             case (byte)'N':
+                DriverLog.Notice(_options, message);
+                return true;
             case (byte)'A':
                 return true;
             default:
@@ -429,9 +452,10 @@ internal sealed class PostgresConnection : DatabaseConnection
                     ReadKey(message);
                     break;
                 case (byte)'N':
+                    DriverLog.Notice(_options, message);
                     break;
                 case (byte)'E':
-                    throw Authenticator.ServerError(message.ReadErrorFields(), _options);
+                    throw ServerErrors.ConnectFailure(message.ReadErrorFields(), _options);
                 case (byte)'v':
                     throw Authenticator.NegotiationRefused(message);
                 case (byte)'Z':

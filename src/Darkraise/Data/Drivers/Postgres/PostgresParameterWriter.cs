@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Text;
 using Darkraise.Data.Drivers.Postgres.Protocol;
 using Darkraise.Data.Drivers.Postgres.Types;
 
@@ -322,6 +323,47 @@ internal sealed class PostgresParameterWriter(DatabaseLimits limits) : Parameter
                 // bytea, and an array encoded when it was added.
                 ByteaCodec.Write(value, (byte[])slot.Reference!);
                 break;
+        }
+    }
+
+    // Only for a log line under Log Parameters: each value as $n=value, bytea and arrays by type and size.
+    internal void AppendForLog(StringBuilder line)
+    {
+        CultureInfo invariant = CultureInfo.InvariantCulture;
+        for (int i = 0; i < _count; i++)
+        {
+            ref readonly Slot slot = ref _slots[i];
+            line.Append(invariant, $"{(i == 0 ? "" : ", ")}${i + 1}=");
+            if (slot.ByteCount < 0)
+            {
+                line.Append("NULL");
+                continue;
+            }
+
+            _ = slot.Oid switch
+            {
+                TypeOids.Bool => line.Append(slot.Integer != 0 ? "true" : "false"),
+                TypeOids.Int2 or TypeOids.Int4 or TypeOids.Int8 => line.Append(invariant, $"{slot.Integer}"),
+                TypeOids.Float4 => line.Append(invariant, $"{BitConverter.Int32BitsToSingle((int)slot.Integer)}"),
+                TypeOids.Float8 => line.Append(invariant, $"{BitConverter.Int64BitsToDouble(slot.Integer)}"),
+                TypeOids.Numeric => line.Append(invariant, $"{slot.Decimal}"),
+                TypeOids.Text => line.Append('\'').Append((string)slot.Reference!).Append('\''),
+                TypeOids.Uuid => line.Append(invariant, $"{slot.Guid}"),
+                TypeOids.Date => line.Append(
+                    invariant,
+                    $"{DateOnly.FromDayNumber(DateTimeCodecs.EpochDayNumber + (int)slot.Integer):yyyy-MM-dd}"
+                ),
+                TypeOids.Time => line.Append(
+                    invariant,
+                    $"{new TimeOnly(slot.Integer * TimeSpan.TicksPerMicrosecond):HH:mm:ss.ffffff}"
+                ),
+                TypeOids.Timestamp or TypeOids.Timestamptz => line.Append(
+                    invariant,
+                    $"{new DateTime(DateTimeCodecs.EpochTicks + slot.Integer * TimeSpan.TicksPerMicrosecond):yyyy-MM-dd HH:mm:ss.ffffff}{(slot.Oid == TypeOids.Timestamptz ? "Z" : "")}"
+                ),
+                TypeOids.Interval => line.Append(invariant, $"{new TimeSpan(slot.Integer)}"),
+                _ => line.Append(invariant, $"({TypeOids.Describe(slot.Oid)}, {slot.ByteCount} bytes)"),
+            };
         }
     }
 

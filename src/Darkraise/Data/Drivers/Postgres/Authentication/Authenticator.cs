@@ -168,9 +168,10 @@ internal static class Authenticator
                 case (byte)'R':
                     return message;
                 case (byte)'N':
+                    DriverLog.Notice(options, message);
                     continue;
                 case (byte)'E':
-                    throw ServerError(message.ReadErrorFields(), options);
+                    throw ServerErrors.ConnectFailure(message.ReadErrorFields(), options);
                 case (byte)'v':
                     throw NegotiationRefused(message);
                 default:
@@ -217,47 +218,6 @@ internal static class Authenticator
             MemoryMarshal.AsMemory(writer.Written).Span.Clear();
             writer.Clear();
         }
-    }
-
-    // A server error read before the first ReadyForQuery: the outer message names only the SQLSTATE.
-    internal static DatabaseConnectionException ServerError(ErrorFields fields, PostgresSourceOptions options)
-    {
-        bool transient = fields.Code is "53300" or "57P01" or "57P03";
-        string text = fields.Code.StartsWith("28", StringComparison.Ordinal)
-            ? $"Authentication failed: the server reported SQLSTATE {fields.Code}."
-            : $"The server refused the connection: SQLSTATE {fields.Code}.";
-        return new DatabaseConnectionException(
-            text,
-            isTransient: transient,
-            outcomeUnknown: false,
-            ServerException(fields, options, transient, outcomeUnknown: false)
-        );
-    }
-
-    // Detail and Hint only with Include Error Detail; the message holds the SQLSTATE and severity, never server text.
-    internal static DatabaseServerException ServerException(
-        ErrorFields fields,
-        PostgresSourceOptions options,
-        bool isTransient,
-        bool outcomeUnknown
-    )
-    {
-        string severity = fields.SeverityInvariant ?? fields.Severity;
-        return new DatabaseServerException(
-            $"The server reported SQLSTATE {fields.Code} ({severity}).",
-            fields.Code,
-            severity,
-            fields.Message,
-            isTransient: isTransient,
-            outcomeUnknown: outcomeUnknown,
-            detail: options.IncludeErrorDetail ? fields.Detail : null,
-            hint: options.IncludeErrorDetail ? fields.Hint : null,
-            position: fields.Position,
-            schemaName: fields.Schema,
-            tableName: fields.Table,
-            columnName: fields.Column,
-            constraintName: fields.Constraint
-        );
     }
 
     // The driver asks for protocol 3.0 and supports no extension; the server's option names are not repeated.

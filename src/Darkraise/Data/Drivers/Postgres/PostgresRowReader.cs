@@ -1,6 +1,5 @@
 using System.Buffers.Text;
 using System.Diagnostics.CodeAnalysis;
-using Darkraise.Data.Drivers.Postgres.Authentication;
 using Darkraise.Data.Drivers.Postgres.Protocol;
 using Darkraise.Data.Drivers.Postgres.Types;
 
@@ -348,14 +347,8 @@ internal sealed class PostgresRowReader : RowReader
     private async ValueTask<BackendMessage> FailAsync(BackendMessage error, CancellationToken cancellationToken)
     {
         ErrorFields fields = error.ReadErrorFields();
-        string severity = fields.SeverityInvariant ?? fields.Severity;
-        bool fatal = severity is "FATAL" or "PANIC";
-        DatabaseServerException exception = Authenticator.ServerException(
-            fields,
-            _connection.Options,
-            isTransient: !fatal && fields.Code is "40001" or "40P01",
-            outcomeUnknown: fatal
-        );
+        DatabaseServerException exception = ServerErrors.ToException(fields, _connection.Options, statementIndex: null);
+        bool fatal = ServerErrors.IsFatal(fields);
         if (fatal)
         {
             _state = State.Finished;
