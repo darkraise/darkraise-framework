@@ -143,6 +143,22 @@ def clock():
     return time.monotonic()
 
 
+def run_attempt():
+    value = os.environ.get("GITHUB_RUN_ATTEMPT", "")
+    if re.fullmatch(r"[0-9]+", value) and int(value) > 0:
+        return int(value)
+    return None
+
+
+def valid_attempt(value):
+    # type() rather than isinstance(): True and 1.0 are not attempts.
+    return value is None or (type(value) is int and value > 0)
+
+
+def attempt_of(line):
+    return line.get("runAttempt") or 1
+
+
 def utc_now():
     return datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
@@ -401,6 +417,7 @@ def merge(driver, copy, target_id, work, directories):
 def ledger_line(report):
     return {
         "runId": report["runId"],
+        "runAttempt": report["runAttempt"],
         "commit": report["commit"],
         "codeHash": report["codeHash"],
         "startedAt": report["startedAt"],
@@ -449,6 +466,7 @@ def new_report(target, repo):
         "schemaVersion": 1,
         "target": target["id"],
         "runId": None,
+        "runAttempt": None,
         "commit": git(repo, "rev-parse", "HEAD").strip(),
         "codeHash": code_hash(repo, target["sourcePaths"]),
         "sourcePaths": list(target["sourcePaths"]),
@@ -527,6 +545,7 @@ def run_steps(args, target, minutes, repo, work, clean, report):
 
     report["startedAt"] = utc_now()
     report["runId"] = os.environ.get("GITHUB_RUN_ID") or f"local-{report['startedAt']}"
+    report["runAttempt"] = run_attempt()
     argv = campaign_argv(driver, copy, target["id"], minutes, work, dictionary, directories)
     status, seconds = run_campaign(argv, work / "libfuzzer.log", minutes * 60 + CAMPAIGN_GRACE)
     log_text = (work / "libfuzzer.log").read_text(encoding="utf-8", errors="replace")
@@ -587,14 +606,17 @@ def take(args):
     ledger = report.get("ledger")
     if ledger is None:
         raise HarnessError("the report has no ledger line")
+    if not valid_attempt(ledger.get("runAttempt")):
+        raise HarnessError(f"runAttempt {ledger.get('runAttempt')!r} is not a positive integer")
     store = Path(args.store) / target
     campaigns = store / "campaigns.jsonl"
     if not campaigns.is_file():
         raise HarnessError(f"no store for {target!r}: {campaigns} does not exist")
     with open(campaigns, encoding="utf-8") as handle:
-        taken = [json.loads(line).get("runId") for line in handle if line.strip()]
-    if ledger["runId"] in taken:
-        raise HarnessError(f"runId {ledger['runId']} is already in {campaigns}")
+        lines = [json.loads(line) for line in handle if line.strip()]
+    taken = {(line.get("runId"), attempt_of(line)) for line in lines}
+    if (ledger["runId"], attempt_of(ledger)) in taken:
+        raise HarnessError(f"runId {ledger['runId']} attempt {attempt_of(ledger)} is already in {campaigns}")
     findings_dir = (artifact / "findings").resolve()
     sources = []
     for finding in report["findings"] if args.repros else []:
@@ -612,7 +634,8 @@ def take(args):
 
     with open(campaigns, "a", encoding="utf-8") as handle:
         handle.write(json.dumps(ledger, separators=(",", ":")) + "\n")
-    print(f"run.py: appended {ledger['runId']} to {campaigns}", file=sys.stderr)
+    attempt = f" attempt {ledger['runAttempt']}" if ledger.get("runAttempt") is not None else ""
+    print(f"run.py: appended {ledger['runId']}{attempt} to {campaigns}", file=sys.stderr)
     for finding, source in zip(report["findings"], sources):
         repro = store / "repros" / f"{finding['kind']}-{sha256_of(source)[:12]}"
         shutil.copyfile(source, repro)

@@ -269,6 +269,9 @@ sys.exit(int(os.environ.get("FAKE_SHARPFUZZ_EXIT", "0")))
             stack.enter_context(mock.patch.dict(os.environ, environment))
             if "FUZZ_RESOURCE_DIR" not in environment:
                 os.environ.pop("FUZZ_RESOURCE_DIR", None)
+            # CI sets GITHUB_RUN_ATTEMPT in every job; a test that needs it passes it in env.
+            if "GITHUB_RUN_ATTEMPT" not in environment:
+                os.environ.pop("GITHUB_RUN_ATTEMPT", None)
             if clock is not None:
                 stack.enter_context(mock.patch.object(run, "clock", side_effect=clock))
             stack.enter_context(contextlib.redirect_stdout(stdout))
@@ -374,10 +377,10 @@ class CampaignCommandTests(FixtureTest):
 
 
 class ReportTests(FixtureTest):
-    FIELDS = ["schemaVersion", "target", "runId", "commit", "codeHash", "host", "startedAt", "seconds",
+    FIELDS = ["schemaVersion", "target", "runId", "runAttempt", "commit", "codeHash", "host", "startedAt", "seconds",
               "libFuzzerSeconds", "workers", "execs", "featuresInit", "featuresFinal", "corpusUnits", "corpusIn",
               "corpusOut", "findings", "slowUnits", "versions", "libFuzzerExit", "mergeError", "cancelled", "ledger"]
-    LEDGER = ["runId", "commit", "codeHash", "startedAt", "seconds", "workers", "cpuSeconds", "execs", "featuresFinal",
+    LEDGER = ["runId", "runAttempt", "commit", "codeHash", "startedAt", "seconds", "workers", "cpuSeconds", "execs", "featuresFinal",
               "findings", "host", "sourcePaths"]
 
     def code_hash(self):
@@ -752,6 +755,82 @@ class TakeTests(unittest.TestCase):
             self.assertIn("link", stderr)
             self.assertEqual(before, self.ledger_text())
             self.assertEqual(corpus, self.listing("corpus"))
+
+
+
+class RunAttemptTests(FixtureTest):
+    setUp_take = TakeTests.setUp
+    artifact = TakeTests.artifact
+    take = TakeTests.take
+    ledger_text = TakeTests.ledger_text
+    listing = TakeTests.listing
+
+    def setUp(self):
+        super().setUp()
+        self.setUp_take()
+
+    def attempt_artifact(self, name, run_id, attempt):
+        artifact, report = self.artifact(name)
+        report["runId"] = report["ledger"]["runId"] = run_id
+        report["ledger"]["runAttempt"] = attempt
+        with open(os.path.join(artifact, "fuzz-report.json"), "w", encoding="utf-8") as handle:
+            json.dump(report, handle)
+        return artifact, report
+
+    def test_report_and_ledger_carry_the_attempt(self):
+        cases = (("2", {"GITHUB_RUN_ATTEMPT": "2"}, 2), ("unset", {}, None), ("0", {"GITHUB_RUN_ATTEMPT": "0"}, None),
+                 ("-1", {"GITHUB_RUN_ATTEMPT": "-1"}, None), ("x", {"GITHUB_RUN_ATTEMPT": "x"}, None))
+        for name, env, expected in cases:
+            with self.subTest(name):
+                code, _, stderr = self.fixture.run(env=env, clock=[1000.0, 1004.0, 1125.5])
+                self.assertEqual(0, code, stderr)
+                report = self.fixture.report()
+                ledger = report["ledger"]
+                self.assertIsNotNone(ledger)
+                for record in (report, ledger):
+                    self.assertEqual(expected, record["runAttempt"])
+                    self.assertIs(type(expected), type(record["runAttempt"]))
+                    keys = list(record)
+                    self.assertEqual(keys.index("runId") + 1, keys.index("runAttempt"))
+
+    def test_take_keys_on_run_id_and_attempt(self):
+        campaigns = os.path.join(self.target, "campaigns.jsonl")
+        with open(campaigns, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps({"runId": "r1", "commit": "c" * 40}) + "\n")
+
+        artifact, report = self.attempt_artifact("r1-attempt-2", "r1", 2)
+        code, stderr = self.take(artifact)
+        self.assertEqual(0, code, stderr)
+        self.assertIn(f"run.py: appended r1 attempt 2 to {campaigns}", stderr)
+        self.assertEqual(report["ledger"], json.loads(self.ledger_text().splitlines()[-1]))
+
+        artifact, report = self.attempt_artifact("r2-null", "r2", None)
+        code, stderr = self.take(artifact)
+        self.assertEqual(0, code, stderr)
+        self.assertIn(f"run.py: appended r2 to {campaigns}", stderr)
+        self.assertNotIn("attempt", stderr)
+        self.assertEqual(report["ledger"], json.loads(self.ledger_text().splitlines()[-1]))
+
+        for name, attempt in (("attempt 1", 1), ("null attempt", None)):
+            with self.subTest(name):
+                artifact, _ = self.attempt_artifact(f"r1-{name.replace(' ', '-')}", "r1", attempt)
+                before = self.ledger_text()
+                code, stderr = self.take(artifact)
+                self.assertEqual(2, code, stderr)
+                self.assertIn(f"runId r1 attempt 1 is already in {campaigns}", stderr)
+                self.assertEqual(before, self.ledger_text())
+
+    def test_take_refuses_an_invalid_attempt(self):
+        for attempt, shown in ((0, "0"), (-1, "-1"), ("2", "'2'"), (True, "True"), (1.0, "1.0")):
+            with self.subTest(shown):
+                artifact, _ = self.attempt_artifact(f"invalid-{len(shown)}-{type(attempt).__name__}", "r9", attempt)
+                before = self.ledger_text()
+                code, stderr = self.take(artifact, "--repros")
+                self.assertEqual(2, code, stderr)
+                self.assertIn(f"runAttempt {shown} is not a positive integer", stderr)
+                self.assertNotIn("Traceback", stderr)
+                self.assertEqual(before, self.ledger_text())
+                self.assertEqual([".gitkeep"], self.listing("repros"))
 
 
 if __name__ == "__main__":
