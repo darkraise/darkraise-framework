@@ -482,25 +482,33 @@ public sealed class WindowsProcessLauncherHandleTests : IDisposable
                 await WindowsProcessLauncherTests.CloseAsync(process, standardInput, standardOutput, standardError);
         }
 
+        // Repeated, so a launcher that leaks even one handle per failed launch clears the margin left for other threads.
+        const int launches = 10;
         var prefix = $@"\\.\pipe\darkraise-git-test-{Guid.NewGuid():N}";
-        string[] names = [$"{prefix}-1", $"{prefix}-2", $"{prefix}-3"];
-        var squatter = WindowsProcessLauncherTests.CreateServer(names[1]);
+        var squatters = Enumerable
+            .Range(0, launches)
+            .Select(launch => WindowsProcessLauncherTests.CreateServer($"{prefix}-{launch}-2"))
+            .ToArray();
         try
         {
+            using var job = new JobObject();
             int before;
             using (var self = Process.GetCurrentProcess())
                 before = self.HandleCount;
-            using var job = new JobObject();
-            var next = 0;
 
-            Assert.Throws<Win32Exception>(() =>
-                WindowsProcessLauncher.Launch(
-                    WindowsProcessLauncherTests.StartInfo(_git, _root, "--version"),
-                    job.Handle,
-                    startLock,
-                    () => names[next++]
-                )
-            );
+            for (var launch = 0; launch < launches; launch++)
+            {
+                var next = 0;
+                string[] names = [$"{prefix}-{launch}-1", $"{prefix}-{launch}-2", $"{prefix}-{launch}-3"];
+                Assert.Throws<Win32Exception>(() =>
+                    WindowsProcessLauncher.Launch(
+                        WindowsProcessLauncherTests.StartInfo(_git, _root, "--version"),
+                        job.Handle,
+                        startLock,
+                        () => names[next++]
+                    )
+                );
+            }
 
             var accounting = new JOBOBJECT_BASIC_ACCOUNTING_INFORMATION();
             Assert.True(
@@ -522,11 +530,12 @@ public sealed class WindowsProcessLauncherHandleTests : IDisposable
                     break;
                 await Task.Delay(100);
             }
-            Assert.True(after <= before + 2, $"handles before {before}, after {after}");
+            Assert.True(after <= before + 2, $"handles before {before}, after {launches} failed launches {after}");
         }
         finally
         {
-            _ = NativeMethods.CloseHandle(squatter);
+            foreach (var squatter in squatters)
+                _ = NativeMethods.CloseHandle(squatter);
         }
     }
 

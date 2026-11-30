@@ -192,7 +192,7 @@ internal static unsafe class WindowsProcessLauncher
     }
 
     private static string DefaultPipeName() =>
-        $@"\\.\pipe\darkraise-git-{Environment.ProcessId}-{Interlocked.Increment(ref s_pipeCounter)}";
+        $@"\\.\pipe\darkraise-git-{Environment.ProcessId}-{Interlocked.Increment(ref s_pipeCounter)}-{Guid.NewGuid():N}";
 
     // Only the current user may open the pipes; other accounts are outside the trust boundary.
     private static nint CurrentUserDescriptor()
