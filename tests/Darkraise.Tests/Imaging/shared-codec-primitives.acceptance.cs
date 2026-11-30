@@ -2988,7 +2988,7 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
         Assert.True(start >= 0);
         int end = source.IndexOf("\ndef ", start + 1, StringComparison.Ordinal);
         string body = end < 0 ? source[start..] : source[start..end];
-        int check = body.IndexOf("missing_v3_flags()", StringComparison.Ordinal);
+        int check = body.IndexOf("missing_v3_flags(", StringComparison.Ordinal);
         int list = body.IndexOf("\"list\"", StringComparison.Ordinal);
         Assert.True(check >= 0 && list >= 0 && check < list, "the flag check must precede darkraise-bench list");
         Assert.Contains("errors", body[check..list], StringComparison.Ordinal);

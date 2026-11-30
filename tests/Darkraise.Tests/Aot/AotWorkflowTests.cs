@@ -6,7 +6,7 @@ namespace Darkraise.Tests.Aot;
 public sealed class AotWorkflowTests
 {
     [Theory]
-    [InlineData("portable-tests.yml", 1)]
+    [InlineData("portable-tests.yml", 2)]
     [InlineData("ci.yml", 2)]
     public void Every_leg_expects_every_registered_check(string workflow, int legs)
     {

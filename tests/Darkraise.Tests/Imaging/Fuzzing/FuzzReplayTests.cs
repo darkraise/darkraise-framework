@@ -10,10 +10,12 @@ public sealed class FuzzReplayTests
 {
     private static readonly string[] Parts = ["corpus", "repros"];
 
-    public static IEnumerable<TheoryDataRow<string>> CommittedInputs()
+    public static IEnumerable<TheoryDataRow<string>> CommittedInputs() =>
+        CommittedInputs(VerificationAssets.Path("fuzz"), FuzzTargets.All.Where(t => !t.SelfTest));
+
+    internal static IEnumerable<TheoryDataRow<string>> CommittedInputs(string storeRoot, IEnumerable<FuzzTarget> targets)
     {
-        string storeRoot = VerificationAssets.Path("fuzz");
-        foreach (FuzzTarget target in FuzzTargets.All.Where(t => !t.SelfTest))
+        foreach (FuzzTarget target in targets)
         {
             var rows = new List<TheoryDataRow<string>>();
             foreach (string part in Parts)
@@ -42,11 +44,13 @@ public sealed class FuzzReplayTests
 
     [Theory]
     [MemberData(nameof(CommittedInputs))]
-    public void Committed_inputs_pass(string input)
+    public void Committed_inputs_pass(string input) => Replay(VerificationAssets.Path("fuzz"), input);
+
+    internal static void Replay(string storeRoot, string input)
     {
         string id = input.Split('/')[0];
         FuzzTarget target = FuzzTargets.Find(id) ?? throw new InvalidOperationException($"no target {id}");
-        byte[] bytes = File.ReadAllBytes(VerificationAssets.Path(Path.Combine("fuzz", input)));
+        byte[] bytes = File.ReadAllBytes(Path.Combine(storeRoot, input));
 
         using var oracle = new FuzzOracle();
         FuzzVerdict verdict = oracle.Evaluate(target, bytes, FuzzOracle.TheoryDeadline);

@@ -25,7 +25,8 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 RUN = os.path.join(ROOT, "tools", "benchmarks", "run.py")
 REAL_TABLE = os.path.join(ROOT, "tests", "Darkraise.Benchmarks", "rows.json")
-BASE_COMMIT = "f1de573c7"
+# The last run.py without data rows; it already holds register sweep 2's PNG changes.
+BASE_COMMIT = "a610755c9"
 PROVIDERS = ("postgres", "mysql", "sqlserver", "sqlite")
 # Rows whose Darkraise side darkraise-bench runs; every other data row is pending.
 MANAGED_ROWS = ("data.postgres.driver.bykey", "data.postgres.driver.list", "data.postgres.driver.insert")
@@ -136,7 +137,8 @@ STUB = textwrap.dedent(
     if passes_ms and isinstance(passes_ms[0], list):
         passes_ms = passes_ms[call % len(passes_ms)]
     result = {
-        "row": key,
+        # The real reference tool names a provider row data.<provider>.<operation>.
+        "row": key if provider is None else f"data.{provider}.{operation}",
         "side": SIDE,
         "passesMs": [] if cold else passes_ms,
         "checksum": pick(behaviour.get("checksum", "1111111111111111")),
@@ -210,7 +212,8 @@ class Sandbox:
         self.write(os.path.join(self.assets, "register.json"), {"schemaVersion": 1, "assets": [
             {"id": "benchmark.png", "kind": "corpus", "pathGlob": "benchmark/png/**", "storage": "lfs", "gate": "milestone"}]})
         self.write(os.path.join(self.assets, "benchmark", "png", "source.json"), {
-            "schemaVersion": 1, "files": [{"name": n, "size": len(d)} for n, d in sorted(files.items())]})
+            "schemaVersion": 1,
+            "files": [{"name": n, "size": len(d), "sha256": hashlib.sha256(d).hexdigest()} for n, d in sorted(files.items())]})
         self.managed = self.stub("managed")
         self.native = self.stub("native")
         stub = {"source": self.native, "build": "cp {source} {out}", "tools": []}
@@ -247,8 +250,8 @@ class Sandbox:
     def run(self, *extra, timeout=180):
         self.write(self.table_path, self.table)
         self.write(os.path.join(self.dir, "config.json"), self.config)
-        env = {k: v for k, v in os.environ.items() if k not in ("GITHUB_RUN_ID", "GITHUB_SHA")}
-        env.update(QA_STUB=self.dir, GITHUB_SHA="0" * 40)
+        env = {k: v for k, v in os.environ.items() if k not in ("GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "GITHUB_SHA")}
+        env.update(QA_STUB=self.dir, GITHUB_SHA="0" * 40, GITHUB_RUN_ID="4242")
         args = [sys.executable, self.script, "--managed", self.managed, "--out", self.out, "--summary", self.summary,
                 "--assets-root", self.assets, "--table", self.table_path, "--rounds", "1", "--passes", "1", "--warmup", "0"]
         return subprocess.run(args + list(extra), capture_output=True, text=True, timeout=timeout, env=env)

@@ -75,9 +75,20 @@ static void on_error(png_structp png, png_const_charp message) {
     png_longjmp(png, 1);
 }
 
+/* Set during the timed passes, where a stderr write would be timed: their warnings are counted and the last one is
+   printed after the loop. */
+static int quiet_warnings = 0;
+static long quiet_count = 0;
+static char quiet_last[MESSAGE_SIZE];
+
 static void on_warning(png_structp png, png_const_charp message) {
     (void)png;
-    (void)message;
+    if (quiet_warnings) {
+        quiet_count++;
+        snprintf(quiet_last, MESSAGE_SIZE, "%s", message);
+        return;
+    }
+    fprintf(stderr, "libpng warning: %s\n", message);
 }
 
 static void on_read(png_structp png, png_bytep out, size_t count) {
@@ -106,12 +117,19 @@ static void on_flush(png_structp png) {
 }
 
 /* Runs after setjmp, so the caller keeps no local that changes between setjmp and a longjmp. */
-static void decode_body(png_structp png, png_infop info, reader_t *reader, int rgba, image_t *image, const char *file) {
+static void decode_body(png_structp png, png_infop info, reader_t *reader, int rgba, int refuse, image_t *image,
+                        const char *file) {
     png_set_read_fn(png, reader, on_read);
     png_read_info(png, info);
     int depth = png_get_bit_depth(png, info);
     int type = png_get_color_type(png, info);
     if (depth > 8) fail(file, "only 8-bit samples are supported");
+    /* The timed decode applies no transforms while the managed decode expands, so the two would time unequal work. */
+    if (refuse) {
+        if (type == PNG_COLOR_TYPE_PALETTE) fail(file, "a palette input needs an expansion the timed decode skips");
+        if (depth < 8) fail(file, "a bit depth below 8 needs an expansion the timed decode skips");
+        if (png_get_valid(png, info, PNG_INFO_tRNS) != 0) fail(file, "a tRNS chunk needs an expansion the timed decode skips");
+    }
     if (rgba) {
         int has_trns = png_get_valid(png, info, PNG_INFO_tRNS) != 0;
         png_set_expand(png);
@@ -135,16 +153,20 @@ static void decode_body(png_structp png, png_infop info, reader_t *reader, int r
     image->pixels = pixels;
 }
 
-/* rgba 0: libpng's own output, no transforms (the timed decode); rgba 1: RGBA 8-bit for the checksum. */
-static void decode(const char *file, const unsigned char *data, size_t size, int rgba, image_t *image) {
-    char message[MESSAGE_SIZE] = "libpng error";
+/* rgba 0: libpng's own output, no transforms (the timed decode); rgba 1: RGBA 8-bit for the checksum.
+   refuse 1: fail on an input whose timed decode would skip an expansion the managed decode does. */
+static void decode(const char *file, const unsigned char *data, size_t size, int rgba, int refuse, image_t *image) {
+    /* Static, not a local: on_error writes it after setjmp, and a changed non-volatile local is indeterminate after
+       the longjmp. */
+    static char message[MESSAGE_SIZE];
+    snprintf(message, sizeof message, "libpng error");
     reader_t reader = {data, size, 0};
     png_structp png = png_create_read_struct(PNG_LIBPNG_VER_STRING, message, on_error, on_warning);
     if (png == NULL) fail(file, "cannot create the libpng read struct");
     png_infop info = png_create_info_struct(png);
     if (info == NULL) fail(file, "cannot create the libpng info struct");
     if (setjmp(png_jmpbuf(png))) fail(file, message);
-    decode_body(png, info, &reader, rgba, image, file);
+    decode_body(png, info, &reader, rgba, refuse, image, file);
     png_destroy_read_struct(&png, &info, NULL);
 }
 
@@ -160,12 +182,25 @@ static void encode_body(png_structp png, png_infop info, const image_t *image, b
                  PNG_COMPRESSION_TYPE_DEFAULT, PNG_FILTER_TYPE_DEFAULT);
     png_write_info(png, info);
     size_t row_bytes = (size_t)image->width * 4;
-    for (png_uint_32 y = 0; y < image->height; y++) png_write_row(png, image->pixels + (size_t)y * row_bytes);
+    png_uint_32 y = 0;
+#ifdef PNG_BENCH_CORRUPT_ENCODE
+    /* Test-only: an encode whose output differs from its input must change the checksum. */
+    if (image->height > 0 && row_bytes > 0) {
+        unsigned char *altered = allocate("png_bench", row_bytes);
+        memcpy(altered, image->pixels, row_bytes);
+        altered[0] ^= 0xFF;
+        png_write_row(png, altered);
+        free(altered);
+        y = 1;
+    }
+#endif
+    for (; y < image->height; y++) png_write_row(png, image->pixels + (size_t)y * row_bytes);
     png_write_end(png, NULL);
 }
 
 static void encode(const char *file, const image_t *image, buffer_t *out) {
-    char message[MESSAGE_SIZE] = "libpng error";
+    static char message[MESSAGE_SIZE];
+    snprintf(message, sizeof message, "libpng error");
     out->size = 0;
     png_structp png = png_create_write_struct(PNG_LIBPNG_VER_STRING, message, on_error, on_warning);
     if (png == NULL) fail(file, "cannot create the libpng write struct");
@@ -228,17 +263,27 @@ int main(int argc, char **argv) {
         const char *name = argv[index];
         if (index + 1 >= argc) usage("an option is missing its value");
         const char *value = argv[index + 1];
+        int repeated;
         if (strcmp(name, "--warmup") == 0) {
+            repeated = warmup != -1;
             warmup = parse_count(name, value);
             if (warmup < 0) usage("--warmup must be at least 0");
         } else if (strcmp(name, "--passes") == 0) {
+            repeated = passes != -1;
             passes = parse_count(name, value);
             if (passes < 1) usage("--passes must be at least 1");
+            if ((unsigned long)passes > SIZE_MAX / sizeof(double)) usage("--passes is too large to hold its times");
         } else if (strcmp(name, "--options") == 0) {
+            repeated = options != NULL;
             options = value;
         } else {
             char reason[MESSAGE_SIZE];
             snprintf(reason, sizeof reason, "unknown option %s", name);
+            usage(reason);
+        }
+        if (repeated) {
+            char reason[MESSAGE_SIZE];
+            snprintf(reason, sizeof reason, "repeated option %s", name);
             usage(reason);
         }
         index += 2;
@@ -259,19 +304,20 @@ int main(int argc, char **argv) {
         images = allocate("png_bench", sizeof(image_t) * (size_t)count);
         outputs = allocate("png_bench", sizeof(buffer_t) * (size_t)count);
         for (int i = 0; i < count; i++) {
-            decode(files[i], inputs[i].data, inputs[i].size, 1, &images[i]);
+            decode(files[i], inputs[i].data, inputs[i].size, 1, 0, &images[i]);
             outputs[i] = (buffer_t){NULL, 0, 0};
         }
     } else {
         for (int i = 0; i < count; i++) {
             image_t image;
-            decode(files[i], inputs[i].data, inputs[i].size, 1, &image);
+            decode(files[i], inputs[i].data, inputs[i].size, 1, 1, &image);
             hash = checksum_add(hash, &image);
             free(image.pixels);
         }
     }
 
     double *times = allocate("png_bench", sizeof(double) * (size_t)passes);
+    quiet_warnings = 1;
     for (long pass = -warmup; pass < passes; pass++) {
         double start = now_ms();
         for (int i = 0; i < count; i++) {
@@ -279,18 +325,20 @@ int main(int argc, char **argv) {
                 encode(files[i], &images[i], &outputs[i]);
             } else {
                 image_t image;
-                decode(files[i], inputs[i].data, inputs[i].size, 0, &image);
+                decode(files[i], inputs[i].data, inputs[i].size, 0, 0, &image);
                 free(image.pixels);
             }
         }
         double elapsed = now_ms() - start;
         if (pass >= 0) times[pass] = elapsed;
     }
+    quiet_warnings = 0;
+    if (quiet_count > 0) fprintf(stderr, "libpng warning: %s (%ld during the timed passes)\n", quiet_last, quiet_count);
 
     if (encoding) {
         for (int i = 0; i < count; i++) {
             image_t image;
-            decode(files[i], outputs[i].data, outputs[i].size, 1, &image);
+            decode(files[i], outputs[i].data, outputs[i].size, 1, 0, &image);
             hash = checksum_add(hash, &image);
             free(image.pixels);
         }
