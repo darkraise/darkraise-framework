@@ -47,6 +47,12 @@ public readonly partial struct WindowHandle
     /// <summary>Restores a minimized/maximized window.</summary>
     public void Restore() => NativeMethods.ShowWindow(_handle, NativeConstants.SW_RESTORE);
 
+    /// <summary>Minimizes the window without activating any window, so the foreground and focus stay where they are.</summary>
+    public void MinimizeNoActivate() => NativeMethods.ShowWindow(_handle, NativeConstants.SW_SHOWMINNOACTIVE);
+
+    /// <summary>Shows the window at its last size and position without activating it.</summary>
+    public void RestoreNoActivate() => NativeMethods.ShowWindow(_handle, NativeConstants.SW_SHOWNOACTIVATE);
+
     /// <summary>Moves the window to the specified position.</summary>
     /// <returns>False for a null handle or when Windows refuses the move, for example for a destroyed window or one of an elevated process.</returns>
     public bool Move(int x, int y) =>
