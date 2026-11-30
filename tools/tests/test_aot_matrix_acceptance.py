@@ -28,6 +28,8 @@ APP_DIR = os.path.join(ROOT, "tests", "Darkraise.AotTests")
 APP_PROJECT = os.path.join(APP_DIR, "Darkraise.AotTests.csproj")
 CORE_DIR = os.path.join(ROOT, "src", "Darkraise")
 CORE_PROJECT = os.path.join(CORE_DIR, "Darkraise.csproj")
+TESTING_DIR = os.path.join(ROOT, "src", "Darkraise.Testing")
+TESTING_PROJECT = os.path.join(TESTING_DIR, "Darkraise.Testing.csproj")
 PUBLISH_FLAG = "DARKRAISE_ACCEPTANCE_PUBLISH"
 
 
@@ -157,11 +159,11 @@ class ProjectAcceptance(unittest.TestCase):
         self.assertEqual([], warnings)
 
     def test_a2_no_package_no_other_project_no_instruction_set(self):
-        """A2: no PackageReference, one ProjectReference (src/Darkraise), no IlcInstructionSet anywhere it imports."""
+        """A2: no PackageReference, two ProjectReferences (src/Darkraise, src/Darkraise.Testing), no IlcInstructionSet anywhere it imports."""
         root = project_xml(APP_PROJECT)
         self.assertEqual([], elements(root, "PackageReference"))
         references = [os.path.normpath(os.path.join(APP_DIR, e.get("Include").replace("\\", "/"))) for e in elements(root, "ProjectReference")]
-        self.assertEqual([os.path.normpath(CORE_PROJECT)], references)
+        self.assertEqual([os.path.normpath(CORE_PROJECT), os.path.normpath(TESTING_PROJECT)], references)
         for file in msbuild_files(APP_PROJECT):
             with open(file, encoding="utf-8") as f:
                 self.assertNotIn("IlcInstructionSet", f.read(), file)
@@ -173,7 +175,7 @@ class ProjectAcceptance(unittest.TestCase):
             "SuppressTrimAnalysisWarnings", "EnableTrimAnalyzer", "EnableAotAnalyzer", "IlcTreatWarningsAsErrors",
             "ILLinkTreatWarningsAsErrors",
         )
-        files = set(msbuild_files(APP_PROJECT)) | set(msbuild_files(CORE_PROJECT))
+        files = set(msbuild_files(APP_PROJECT)) | set(msbuild_files(CORE_PROJECT)) | set(msbuild_files(TESTING_PROJECT))
         self.assertGreaterEqual(len(files), 3, files)
         for file in sorted(files):
             root = project_xml(file)
@@ -186,9 +188,9 @@ class ProjectAcceptance(unittest.TestCase):
                 self.assertNotIn("UnconditionalSuppressMessage", node.get("Include", ""), file)
 
     def test_a2_no_assembly_or_module_level_suppression_in_the_sources(self):
-        """A2: no [assembly: UnconditionalSuppressMessage] or [module: ...] in either project's sources."""
+        """A2: no [assembly: UnconditionalSuppressMessage] or [module: ...] in the sources of the app, src/Darkraise or src/Darkraise.Testing."""
         pattern = re.compile(r"\[\s*(?:assembly|module)\s*:")
-        for directory in (APP_DIR, CORE_DIR):
+        for directory in (APP_DIR, CORE_DIR, TESTING_DIR):
             for path in source_files(directory):
                 with open(path, encoding="utf-8-sig") as f:
                     text = f.read()

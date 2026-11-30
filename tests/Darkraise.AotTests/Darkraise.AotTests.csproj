@@ -16,6 +16,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Darkraise/Darkraise.csproj" />
+    <ProjectReference Include="../../src/Darkraise.Testing/Darkraise.Testing.csproj" />
     <TrimmerRootAssembly Include="Darkraise" />
   </ItemGroup>
   <ItemGroup>
