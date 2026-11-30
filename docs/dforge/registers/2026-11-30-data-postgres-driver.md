@@ -16,3 +16,6 @@
 | 9 | Architecture §3.15: how a parameter is typed on the wire when its column's store type is not the kind's default (ParameterWriter has no store-type argument) | - | - | open | - |
 | 10 | Architecture §3.15 and data gates: the driver's default TLS mode, with certificate validation on whenever TLS is used | - | - | open | - |
 | 11 | Data AOT test app decision 6: R1's one-provider proof — the per-provider build switch and the size and symbol-map check of the NativeAOT test app | - | - | open | - |
+| 12 | AOT app register row 8: a behaviour test passes when the suite has already run once against the same server in the same job (the NativeAOT run always follows the xUnit run) | - | - | open | - |
+| 13 | AOT app register row 10: a way to run one behaviour test, as a filter the row source applies so that the xUnit host and the NativeAOT app share it | - | - | open | - |
+| 14 | Gates register row 6: machine checks of R4 and R5 for the first driver: every driver namespace has a registered fuzz target, TLS validation is on by default, no log call carries a credential or parameter value without the opt-in | - | - | open | - |
