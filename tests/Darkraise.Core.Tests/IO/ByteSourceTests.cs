@@ -1,6 +1,5 @@
 using Darkraise.Imaging;
 using Darkraise.IO;
-using Xunit;
 
 namespace Darkraise.Tests.IO;
 

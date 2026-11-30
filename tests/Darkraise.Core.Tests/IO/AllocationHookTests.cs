@@ -1,6 +1,5 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.IO;
-using Xunit;
 
 namespace Darkraise.Tests.IO;
 

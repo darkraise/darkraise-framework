@@ -110,6 +110,7 @@ public sealed class AotProjectTests
             AppProjectPath(),
             Path.Combine(root, "src", "Darkraise", "Darkraise.csproj"),
             Path.Combine(root, "src", "Darkraise.Testing", "Darkraise.Testing.csproj"),
+            Path.Combine(root, "tests", "Darkraise.Core.Tests", "Darkraise.Core.Tests.csproj"),
             Path.Combine(root, "tests", "Directory.Build.props"),
             Path.Combine(root, "Directory.Build.props"),
         ];
@@ -122,6 +123,7 @@ public sealed class AotProjectTests
                 Path.Combine(root, "tests", "Darkraise.AotTests"),
                 Path.Combine(root, "src", "Darkraise"),
                 Path.Combine(root, "src", "Darkraise.Testing"),
+                Path.Combine(root, "tests", "Darkraise.Core.Tests"),
             }
         )
         {

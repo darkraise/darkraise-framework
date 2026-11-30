@@ -1,6 +1,5 @@
 using Darkraise.IO.Bits;
 using Darkraise.IO.Compression;
-using Xunit;
 
 namespace Darkraise.Tests.IO.Compression;
 
