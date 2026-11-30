@@ -945,6 +945,24 @@ class HarnessErrorReportTests(FixtureTest):
         self.assertIn("run.py: cannot write the report: disk full", stderr)
         self.assertIn("run.py: first", stderr)
 
+    def test_handler_stops_a_group_still_running(self):
+        # main does not stop groups on a HarnessError, so only the campaign handler can stop this one.
+        started = []
+
+        def leaves_a_group(run):
+            def build_driver(work):
+                started.append(run.start(["sleep", "60"]))
+                raise run.HarnessError("left running")
+
+            return {"build_driver": build_driver}
+
+        code, _, stderr = self.fixture.run(patch=leaves_a_group)
+        self.assertEqual(2, code, stderr)
+        self.addCleanup(ProcessTests.kill, started[0].pid)
+        self.assertEqual("left running", self.fixture.report()["harnessError"])
+        with self.assertRaises(ProcessLookupError):
+            os.killpg(started[0].pid, 0)
+
 
 if __name__ == "__main__":
     unittest.main()
