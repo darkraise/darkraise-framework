@@ -3,6 +3,7 @@
 import argparse
 import datetime
 import json
+import math
 import os
 import platform
 import signal
@@ -404,9 +405,12 @@ def check_result(row, side, stdout, lines, expected_passes):
         if expected_passes == 0:
             return None, (f"{side} returned an invalid passesMs: a cold-start child reports an empty list", lines)
         return None, (f"{side} returned an invalid passesMs: expected {expected_passes} positive values", lines)
-    if is_data_row(row["spec"]) and row["spec"]["operation"] != COLD_START:
+    if is_data_row(row["spec"]):
         alloc = result.get("allocBytesPerOp")
-        if not is_number(alloc) or alloc < 0:
+        if row["spec"]["operation"] == COLD_START:
+            if alloc is not None:
+                return None, (f"{side} returned an allocBytesPerOp for a cold start, which has none", lines)
+        elif not is_number(alloc) or not math.isfinite(alloc) or alloc < 0:
             return None, (f"{side} returned an invalid allocBytesPerOp: expected a number of bytes", lines)
     if row["spec"]["operation"] == "encode":
         sizes = result.get("bytesOut")
