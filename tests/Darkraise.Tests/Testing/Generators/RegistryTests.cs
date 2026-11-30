@@ -339,6 +339,41 @@ public sealed class RegistryTests
         Assert.Equal(TestOutcome.Passed, Assert.Single(summary.Results).Outcome);
     }
 
+    // Every registration is compiled when a host starts; a delegate cached per fact costs a static field and a
+    // class-initialization check each, which a suite of 20,000 facts pays for in its start time under the JIT.
+    [Fact]
+    public void A_fact_adds_no_cached_delegate_field()
+    {
+        static int DelegateFields(int facts)
+        {
+            string methods = string.Concat(Enumerable.Range(0, facts).Select(i => $"[Fact] public void M{i}() {{ }} "));
+            GeneratorRun run = GeneratorHarness.Run(
+                OutputKind.DynamicallyLinkedLibrary,
+                "namespace N; public class C { " + methods + "}"
+            );
+            Assert.Equal(facts, Loaded(run).Count);
+            Type registry = run.Assembly!.GetType("DarkraiseTestRegistry")!;
+            return Nested(registry)
+                .SelectMany(type =>
+                    type.GetFields(
+                        System.Reflection.BindingFlags.Static
+                            | System.Reflection.BindingFlags.Public
+                            | System.Reflection.BindingFlags.NonPublic
+                            | System.Reflection.BindingFlags.DeclaredOnly
+                    )
+                )
+                .Count(field => typeof(Delegate).IsAssignableFrom(field.FieldType));
+        }
+
+        static IEnumerable<Type> Nested(Type type) =>
+            new[] { type }.Concat(
+                type.GetNestedTypes(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)
+                    .SelectMany(Nested)
+            );
+
+        Assert.Equal(DelegateFields(1), DelegateFields(20));
+    }
+
     private static List<TestCase> Loaded(GeneratorRun run)
     {
         Assert.Empty(run.Errors);
