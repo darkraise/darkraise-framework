@@ -15,12 +15,23 @@ internal static class ModelBuilder
 {
     private const string Root = "Darkraise.Testing.";
 
-    // A class can hold tests through an attributed method of its own or one it inherits.
-    public static bool MayHoldTests(ClassDeclarationSyntax declaration) =>
-        declaration.BaseList is not null
-        || declaration.Members.Any(member => member is MethodDeclarationSyntax { AttributeLists.Count: > 0 });
+    // A class or record class can hold tests through an attributed method of its own or one it inherits.
+    public static bool MayHoldTests(SyntaxNode node) =>
+        AsClass(node) is { } declaration
+        && (
+            declaration.BaseList is not null
+            || declaration.Members.Any(member => member is MethodDeclarationSyntax { AttributeLists.Count: > 0 })
+        );
 
-    public static bool MayDefineCollection(SyntaxNode node) => node is ClassDeclarationSyntax { AttributeLists.Count: > 0 };
+    public static bool MayDefineCollection(SyntaxNode node) => AsClass(node) is { AttributeLists.Count: > 0 };
+
+    private static TypeDeclarationSyntax? AsClass(SyntaxNode node) =>
+        node switch
+        {
+            ClassDeclarationSyntax type => type,
+            RecordDeclarationSyntax record when !record.ClassOrStructKeyword.IsKind(SyntaxKind.StructKeyword) => record,
+            _ => null,
+        };
 
     // Null when neither the class nor a base type declares a method carrying a test attribute.
     public static TestClassModel? Build(GeneratorSyntaxContext context, CancellationToken cancellationToken)

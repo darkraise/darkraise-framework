@@ -149,6 +149,38 @@ public sealed class RegistryTests
     }
 
     [Fact]
+    public async Task A_dispose_that_throws_after_a_failed_test_keeps_both_failures()
+    {
+        GeneratorRun run = GeneratorHarness.Run(
+            OutputKind.DynamicallyLinkedLibrary,
+            """
+            namespace N;
+
+            public sealed class D : IDisposable
+            {
+                [Fact]
+                public void Fails() => throw new InvalidOperationException("the test failed");
+
+                [Fact]
+                public void Passes() { }
+
+                public void Dispose() => throw new InvalidOperationException("the dispose failed");
+            }
+            """
+        );
+
+        TestRunSummary summary = await GeneratorHarness.Execute(Loaded(run));
+
+        TestResult fails = summary.Results.Single(r => r.Case.Id == "N.D.Fails");
+        Assert.Equal(TestOutcome.Failed, fails.Outcome);
+        Assert.Contains("the test failed", fails.Message, StringComparison.Ordinal);
+        Assert.Contains("the dispose failed", fails.Message, StringComparison.Ordinal);
+        TestResult passes = summary.Results.Single(r => r.Case.Id == "N.D.Passes");
+        Assert.Equal(TestOutcome.Failed, passes.Outcome);
+        Assert.Contains("the dispose failed", passes.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Static_methods_need_no_instance()
     {
         GeneratorRun run = GeneratorHarness.Run(
