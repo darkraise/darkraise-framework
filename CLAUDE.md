@@ -41,8 +41,8 @@ silently disappears from the app the moment any other branch is checked out, and
 fixed comes back.
 
 **One worktree per project.** Several projects share this repository: the modder works in
-`../darkraise-framework-modder`, and sourced, automator and darkminal in their own
-`../darkraise-framework-*` worktrees. The primary checkout (`../darkraise-framework`) stays on
+`../darkraise-framework-modder`, sourced, automator and darkminal in their own
+`../darkraise-framework-*` worktrees, and imaging in `../darkraise-framework-imaging`. The primary checkout (`../darkraise-framework`) stays on
 `master` and is only where branches are merged into `master`: never switch it to another
 branch or cut a branch there, because that changes what the other projects see.
 doment keeps one framework worktree inside each doment checkout, at `external/darkraise-framework`, managed by doment's `tools/framework.sh`.
@@ -54,6 +54,35 @@ create another worktree for this work, however the plan or skill would place it.
 branch cut in that worktree from a fresh `git switch --detach master`; after it is merged into `master` in the
 primary checkout, the worktree goes back to `git switch --detach master` (a branch checked out there cannot be
 deleted) and idles detached at `master` until the next epic.
+
+**Imaging work has one worktree: `../darkraise-framework-imaging`** (owner rule 2026-11-30). It covers every plan and
+epic of the portable media stack roadmap M2-M14 and any change under `src/Darkraise/Imaging`,
+`src/Darkraise.Win32UI/Imaging`, `src/Darkraise.Imaging.Editor`, their test projects (`Darkraise.Imaging.*`,
+`tests/Darkraise.Tests/Imaging`, the Imaging folders of `Darkraise.Win32UI.Tests`) and the programme's tooling
+(`tools/conformance`, `tools/fuzz`, `tools/benchmarks`, `tests/Darkraise.Benchmarks`, `tests/Darkraise.Fuzzing`,
+`tests/Darkraise.AotTests`); not the data programme, the modder, sourced, automator and darkminal worktrees, or
+darkcloud. The home worktree idles detached at `master` and runs the orchestrating session. Each epic runs as a
+sub-session or sub-agent with the harness's worktree isolation, in the worktree the harness places under the primary
+checkout's `.claude/worktrees/` (`../darkraise-framework/.claude/worktrees/<name>`, git-ignored; the primary checkout
+itself stays on `master`), never as a sibling worktree beside the primary checkout. Sub-agents start with the
+harness's `isolation: "worktree"` and are the unattended default; sub-sessions start with `claude -w <name>`, and a
+headless one (`claude -p`) only after the owner has given sub-sessions a permission mode or allowlist, which a session
+never chooses itself. The harness bases the worktree on `origin/master` on a branch it names, so the epic session's
+first commands are `git branch -m feat/<slug>` and `git reset --keep master` (`git switch -c feat/<slug> master` when
+HEAD is detached), and it confirms `git rev-parse HEAD` equals `git rev-parse master` before any other work. An epic
+starts only when every epic in its Waits for cell (portable media stack spec §8) is merged into `master`; a darkcloud
+epic also needs the release tag it names (the owner pushes tags), and H.264, HEVC and AAC parts need the owner's
+licensing ruling. A small change that is not an epic (a register sweep, a docs fix) may run in the home worktree on a
+branch cut from `master` with dforge's `plan-worktree cut` while no epic is being started. At most three imaging epics
+are in flight, with builds and tests in `darkraise-build.slice`: cap it once per boot with
+`systemctl set-property --runtime darkraise-build.slice MemoryMax=10G`, and run each command under
+`systemd-run --scope -q --slice=darkraise-build.slice -p MemoryMax=6G -p CPUQuota=800% -- …`. The sub-session pushes
+its branch for its one CI run (`ALLOW_PUSH=1`, the `feat/**` exception). Before the merge the sub-session merges
+`master` into its branch and reruns the gates of `docs/dforge/gates.md` that read changed paths when `master` moved.
+The home session merges it into local `master` in the primary checkout as soon as its gates pass, without asking (the
+owner's standing instruction, the "unless told" of the Standing Rules' end-of-plan rule), in completion order, then
+runs `git worktree remove` (after `git worktree unlock` when the harness left it locked) and `git branch -d`.
+Milestones close in order through dforge:closing-a-milestone.
 
 ## Standing Rules (owner decisions, not derivable from the code)
 
