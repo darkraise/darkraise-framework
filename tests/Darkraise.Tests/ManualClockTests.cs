@@ -5,7 +5,11 @@ public sealed class ManualClockTests
     [Fact]
     public void The_test_assembly_has_one_manual_time_provider()
     {
-        var providers = typeof(ManualClockTests).Assembly.GetTypes().Where(t => t.IsSubclassOf(typeof(TimeProvider)));
+        // The testing framework's own tests check the runner's clock readings one by one, with clocks built for that.
+        var providers = typeof(ManualClockTests)
+            .Assembly.GetTypes()
+            .Where(t => t.IsSubclassOf(typeof(TimeProvider)))
+            .Where(t => t.Namespace?.StartsWith("Darkraise.Tests.Testing", StringComparison.Ordinal) != true);
 
         Assert.Equal(new[] { typeof(ManualClock) }, providers);
     }
