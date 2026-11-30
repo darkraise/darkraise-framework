@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Automation.Process;
+using Darkraise.Win32UI.Core;
 using SysProcess = global::System.Diagnostics.Process;
 
 namespace Darkraise.Win32UI.Tests.Automation.Processes;
@@ -127,6 +128,30 @@ public class DetachedProcessTests
         Assert.Throws<System.ComponentModel.Win32Exception>(() =>
             DetachedProcess.StartTracked(Path.Combine(Path.GetTempPath(), $"missing-{Guid.NewGuid():N}.exe"), [])
         );
+
+    [Fact]
+    public void StartTracked_NoActivate_AsksForShowNoActivate()
+    {
+        var noActivate = DetachedProcess.StartupInfo(ProcessShow.NoActivate);
+        Assert.Equal(NativeMethods.STARTF_USESHOWWINDOW, noActivate.Flags & NativeMethods.STARTF_USESHOWWINDOW);
+        Assert.Equal(NativeConstants.SW_SHOWNOACTIVATE, noActivate.ShowWindow);
+
+        var standard = DetachedProcess.StartupInfo(ProcessShow.Default);
+        Assert.Equal(0u, standard.Flags & NativeMethods.STARTF_USESHOWWINDOW);
+        Assert.Equal(0, standard.ShowWindow);
+    }
+
+    [Fact]
+    public void StartTracked_FourArguments_BehavesAsBefore()
+    {
+        // The four-argument overload starts with ProcessShow.Default, whose startup info must equal the bare one it
+        // filled before the show parameter existed.
+        Assert.Equal(
+            new STARTUPINFOW { Cb = (uint)Marshal.SizeOf<STARTUPINFOW>() },
+            DetachedProcess.StartupInfo(ProcessShow.Default)
+        );
+        Assert.Equal(ProcessShow.Default, default(ProcessShow));
+    }
 
     static string[] Parse(string commandLine)
     {

@@ -78,6 +78,7 @@ internal static partial class NativeMethods
     internal const uint CREATE_SUSPENDED = 0x00000004;
     internal const uint CREATE_UNICODE_ENVIRONMENT = 0x00000400;
     internal const uint EXTENDED_STARTUPINFO_PRESENT = 0x00080000;
+    internal const uint STARTF_USESHOWWINDOW = 0x00000001;
     internal const uint STARTF_USESTDHANDLES = 0x00000100;
     internal const uint HANDLE_FLAG_INHERIT = 0x00000001;
     internal const nint PROC_THREAD_ATTRIBUTE_HANDLE_LIST = 0x00020002;
