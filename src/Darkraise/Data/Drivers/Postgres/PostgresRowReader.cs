@@ -17,6 +17,7 @@ internal sealed class PostgresRowReader : RowReader
     private readonly int _statements;
     private readonly bool _batch;
     private readonly bool _begin;
+    private readonly bool _reset;
     private ColumnDescription[] _columns = [];
     private State _state;
     private long _recordsAffected = -1;
@@ -24,14 +25,27 @@ internal sealed class PostgresRowReader : RowReader
     private bool _started;
     private bool _disposed;
 
-    // begin: the pipeline opens with a transaction's BEGIN, whose answer comes first.
-    internal PostgresRowReader(PostgresConnection connection, MessageReader messages, int statements, bool batch, bool begin)
+    // Set while DisposeAsync drains: cancelled past MaxDrainBytes or Cancellation Timeout, which sends the cancel.
+    private CancellationTokenSource? _drain;
+    private long _drained;
+
+    // reset: the pipeline opens with the pool's state reset, whose answer comes first; begin: then with a transaction's
+    // BEGIN, whose answer comes next.
+    internal PostgresRowReader(
+        PostgresConnection connection,
+        MessageReader messages,
+        int statements,
+        bool batch,
+        bool begin,
+        bool reset
+    )
     {
         _connection = connection;
         _messages = messages;
         _statements = statements;
         _batch = batch;
         _begin = begin;
+        _reset = reset;
     }
 
     private enum State
@@ -50,11 +64,16 @@ internal sealed class PostgresRowReader : RowReader
     // outside an explicit transaction, so it may be sent again unprepared.
     internal bool StaleStatement { get; private set; }
 
-    // Reads the BEGIN's answer, then the CloseComplete messages that lead the pipeline, then the first statement's
-    // description. A failed BEGIN leaves the statements to run outside a transaction: their answer is read and dropped,
-    // and the BEGIN's error is what the caller sees.
+    // Reads the state reset's answer, the BEGIN's, then the CloseComplete messages that lead the pipeline, then the first
+    // statement's description. A failed BEGIN leaves the statements to run outside a transaction: their answer is read
+    // and dropped, and the BEGIN's error is what the caller sees.
     internal async ValueTask StartAsync(CancellationToken cancellationToken)
     {
+        if (_reset)
+        {
+            await ReadResetAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         DatabaseServerException? beginFailure = _begin ? await ReadBeginAsync(cancellationToken).ConfigureAwait(false) : null;
         if (beginFailure is null)
         {
@@ -74,6 +93,41 @@ internal sealed class PostgresRowReader : RowReader
         await DisposeAsync().ConfigureAwait(false);
         StaleStatement = false;
         throw beginFailure;
+    }
+
+    // The reset's statements answer with their tags (and pg_advisory_unlock_all's row), then ReadyForQuery. The command
+    // went out in the same write and has run by now, so an error here, a cancel landing on the reset included, leaves
+    // its outcome unknown and the session's state too: the connection breaks (spec §3.4).
+    private async ValueTask ReadResetAsync(CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            BackendMessage message = await _connection.ReadMessageAsync(cancellationToken).ConfigureAwait(false);
+            switch (message.Type)
+            {
+                case (byte)'Z':
+                    return;
+                case (byte)'C' or (byte)'T' or (byte)'D':
+                    break;
+                case (byte)'E':
+                    DatabaseServerException error = ServerErrors.ToException(
+                        message.ReadErrorFields(),
+                        _connection.Options,
+                        statementIndex: null
+                    );
+                    _state = State.Finished;
+                    _connection.Break();
+                    throw new DatabaseConnectionException(
+                        "The state reset sent ahead of the command failed, so the connection is closed; the command went out with it and may have run.",
+                        isTransient: false,
+                        outcomeUnknown: true,
+                        error
+                    );
+                default:
+                    _state = State.Finished;
+                    throw Unexpected(message);
+            }
+        }
     }
 
     // CommandComplete or ErrorResponse, then ReadyForQuery; the error a non-fatal failure returns.
@@ -333,8 +387,10 @@ internal sealed class PostgresRowReader : RowReader
         return fits ? value : throw OutOfRange(ordinal, nameof(GetTimeSpan));
     }
 
-    // Reads what remains of the result, so the connection is ready for the next command. A server error read there
-    // is not rethrown: the caller abandoned the result, and the connection is consistent after ReadyForQuery.
+    // Brings the connection to idle (the idle rule, spec §3.4): what remains of the answer is drained up to
+    // MaxDrainBytes and Cancellation Timeout; past either a cancel is sent, and the connection breaks unless the server
+    // ends the command within Cancellation Timeout. An error read here is not rethrown: the caller abandoned the result,
+    // and the connection is either ready after ReadyForQuery or marked broken.
     public override async ValueTask DisposeAsync()
     {
         if (_disposed)
@@ -342,21 +398,31 @@ internal sealed class PostgresRowReader : RowReader
             return;
         }
 
+        using var drain = new CancellationTokenSource();
         try
         {
-            // Every remaining statement's answer is read through to ReadyForQuery, so the next command starts in step.
-            while (
-                _state != State.Finished
-                && !_connection.IsBroken
-                && await NextResultAsync(CancellationToken.None).ConfigureAwait(false)
-            ) { }
+            if (_state != State.Finished && !_connection.IsBroken)
+            {
+                TimeSpan bound = _connection.Options.CancellationTimeout;
+                if (bound > TimeSpan.Zero)
+                {
+                    drain.CancelAfter(bound);
+                }
+
+                _drain = drain;
+                // Every remaining statement's answer is read through to ReadyForQuery, so the next command starts in step.
+                while (
+                    _state != State.Finished && !_connection.IsBroken && await NextResultAsync(drain.Token).ConfigureAwait(false)
+                ) { }
+            }
         }
-        catch (Exception e) when (e is DatabaseException or NotSupportedException)
+        catch (Exception e) when (e is DatabaseException or NotSupportedException or OperationCanceledException)
         {
-            // A broken connection is marked so by now; a server error or a refused COPY left it ready.
+            // A broken connection is marked so by now; a server error, a refused COPY or an answered cancel left it ready.
         }
         finally
         {
+            _drain = null;
             _disposed = true;
             _connection.ReaderClosed(this);
         }
@@ -497,13 +563,25 @@ internal sealed class PostgresRowReader : RowReader
         }
 
         BackendMessage message = next.Result;
+        Drained(message);
         return message.Type == (byte)'E' ? FailAsync(message, cancellationToken) : new ValueTask<BackendMessage>(message);
     }
 
     private async ValueTask<BackendMessage> NextSlowAsync(ValueTask<BackendMessage> next, CancellationToken cancellationToken)
     {
         BackendMessage message = await next.ConfigureAwait(false);
+        Drained(message);
         return message.Type == (byte)'E' ? await FailAsync(message, cancellationToken).ConfigureAwait(false) : message;
+    }
+
+    // Counts what a drain reads; past MaxDrainBytes its token is cancelled, so the next wait for the server sends the
+    // cancel. Nothing is armed between waits, so cancelling here sends nothing by itself.
+    private void Drained(BackendMessage message)
+    {
+        if (_drain is { } drain && (_drained += 5 + message.Body.Length) > _connection.Options.Limits.MaxDrainBytes)
+        {
+            drain.Cancel();
+        }
     }
 
     private async ValueTask<BackendMessage> FailAsync(BackendMessage error, CancellationToken cancellationToken)

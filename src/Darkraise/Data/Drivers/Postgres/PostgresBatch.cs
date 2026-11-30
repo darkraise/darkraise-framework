@@ -3,11 +3,13 @@ using System.Diagnostics.CodeAnalysis;
 namespace Darkraise.Data.Drivers.Postgres;
 
 // Statements sent as one pipeline (Parse, Bind, Describe and Execute each, one Sync), so the batch is one round trip
-// and, outside an explicit transaction, one implicit transaction. It runs under the source's Command Timeout.
+// and, outside an explicit transaction, one implicit transaction. It runs under the source's Command Timeout, and only
+// within the rent it was created in.
 [Experimental("DRDATA001")]
 internal sealed class PostgresBatch(PostgresConnection connection) : DatabaseBatch
 {
     private readonly List<(string Sql, PostgresParameterWriter Parameters)> _statements = [];
+    private readonly int _lease = connection.Lease;
 
     public override ParameterWriter Add(string sql)
     {
@@ -19,6 +21,7 @@ internal sealed class PostgresBatch(PostgresConnection connection) : DatabaseBat
 
     public override async ValueTask<long> ExecuteAsync(CancellationToken cancellationToken = default)
     {
+        connection.CheckLease(_lease);
         PostgresRowReader reader = await connection
             .ExecuteBatchAsync(_statements, timeout: null, cancellationToken)
             .ConfigureAwait(false);
@@ -36,6 +39,9 @@ internal sealed class PostgresBatch(PostgresConnection connection) : DatabaseBat
         }
     }
 
-    public override async ValueTask<RowReader> ExecuteReaderAsync(CancellationToken cancellationToken = default) =>
-        await connection.ExecuteBatchAsync(_statements, timeout: null, cancellationToken).ConfigureAwait(false);
+    public override async ValueTask<RowReader> ExecuteReaderAsync(CancellationToken cancellationToken = default)
+    {
+        connection.CheckLease(_lease);
+        return await connection.ExecuteBatchAsync(_statements, timeout: null, cancellationToken).ConfigureAwait(false);
+    }
 }

@@ -262,6 +262,8 @@ public sealed class ConnectionTests
             Username = "user",
             Password = Password,
             SslMode = PostgresSslMode.Disable,
+            // These tests inspect the connection itself, which only an unpooled source hands out.
+            Pooling = false,
         };
 
     private static List<(string, string)> StartupPairs(byte[] body)

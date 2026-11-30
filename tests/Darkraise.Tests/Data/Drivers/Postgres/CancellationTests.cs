@@ -305,6 +305,8 @@ public sealed class CancellationTests
             Username = "user",
             SslMode = PostgresSslMode.Disable,
             MaxAutoPrepare = 0,
+            // These tests inspect the connection itself, which only an unpooled source hands out.
+            Pooling = false,
         };
 
     private static byte[] Selected(params int[] values) =>

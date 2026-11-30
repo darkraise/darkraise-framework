@@ -6,7 +6,8 @@ using Darkraise.Logging;
 namespace Darkraise.Data.Drivers.Pooling;
 
 // PoolName is host:port/database. Null times take the defaults of spec §3.4: idle lifetime 300 s, pruning every 10 s, a
-// wait bounded by 15 s (the source's connect Timeout).
+// wait bounded by 15 s (the source's connect Timeout). Timeout.InfiniteTimeSpan turns pruning off, or lets a wait last
+// until its token ends it.
 [Experimental("DRDATA001")]
 internal sealed record ConnectionPoolOptions(
     string PoolName,
@@ -60,13 +61,16 @@ internal sealed class ConnectionPool<TConnection> : IAsyncDisposable
             throw new ArgumentException("The driver's pool name differs from the options' pool name.", nameof(driver));
         }
 
-        TimeSpan pruning = Positive(options.PruningInterval ?? TimeSpan.FromSeconds(10), nameof(options.PruningInterval));
+        TimeSpan pruning = PositiveOrInfinite(
+            options.PruningInterval ?? TimeSpan.FromSeconds(10),
+            nameof(options.PruningInterval)
+        );
         _driver = driver;
         _name = options.PoolName;
         _minimum = options.MinimumSize;
         _maximum = options.MaximumSize;
         _idleLifetime = Positive(options.IdleLifetime ?? TimeSpan.FromSeconds(300), nameof(options.IdleLifetime));
-        _waitTimeout = Positive(options.WaitTimeout ?? TimeSpan.FromSeconds(15), nameof(options.WaitTimeout));
+        _waitTimeout = PositiveOrInfinite(options.WaitTimeout ?? TimeSpan.FromSeconds(15), nameof(options.WaitTimeout));
         _logger = options.Logger;
         _time = options.Time ?? TimeProvider.System;
         _metrics = new PoolMetrics(_name, Counts, () => Waiting);
@@ -463,6 +467,9 @@ internal sealed class ConnectionPool<TConnection> : IAsyncDisposable
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(value, TimeSpan.Zero, name);
         return value;
     }
+
+    private static TimeSpan PositiveOrInfinite(TimeSpan value, string name) =>
+        value == Timeout.InfiniteTimeSpan ? value : Positive(value, name);
 
     private sealed class Waiter(ConnectionPool<TConnection> pool)
         : TaskCompletionSource<TConnection?>(TaskCreationOptions.RunContinuationsAsynchronously)

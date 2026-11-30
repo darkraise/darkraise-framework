@@ -17,6 +17,11 @@ internal sealed class PostgresConnection : DatabaseConnection
     // Bounds what a server can make the connection keep by naming ever new parameters.
     internal const int MaxServerParameters = 1024;
 
+    // The state reset a pooled connection's next command carries after a return (spec §3.4); it keeps prepared
+    // statements, which DISCARD ALL would drop.
+    internal const string ResetSql =
+        "SET SESSION AUTHORIZATION DEFAULT; RESET ALL; CLOSE ALL; UNLISTEN *; SELECT pg_advisory_unlock_all(); DISCARD SEQUENCES; DISCARD TEMP";
+
     private readonly PostgresSourceOptions _options;
     private readonly Stream _stream;
     private readonly MessageReader _reader;
@@ -32,6 +37,16 @@ internal sealed class PostgresConnection : DatabaseConnection
     private PostgresRowReader? _activeReader;
     private volatile bool _broken;
     private PostgresTransaction? _transaction;
+
+    // Null over a test stream; polled while the connection sits idle in the pool.
+    private Socket? _socket;
+
+    // Counts the returns to the pool: a command or batch created before the last return no longer runs.
+    private int _lease;
+
+    // Whether a pipeline or query ran since the last state reset was sent, and whether the next pipeline sends one.
+    private bool _ranSinceReset;
+    private bool _resetPending;
 
     // The BEGIN the next pipeline opens with, as a simple Query; set until the transaction's first command is sent.
     private string? _begin;
@@ -58,6 +73,12 @@ internal sealed class PostgresConnection : DatabaseConnection
     internal bool IsBroken => _broken;
 
     internal bool IsClosed => Volatile.Read(ref _disposed) != 0;
+
+    internal int Lease => _lease;
+
+    // Idle as the pool hands connections out: no reader open, no transaction open or pending, not broken (the idle rule).
+    internal bool IsIdle =>
+        !_broken && !IsClosed && _activeReader is null && _transaction is null && TransactionStatus == (byte)'I';
 
     internal CommandCancellation Cancellation => _cancellation;
 
@@ -133,7 +154,11 @@ internal sealed class PostgresConnection : DatabaseConnection
                 throw;
             }
 
-            var connection = new PostgresConnection(stream, options, usesTls) { RemoteEndPoint = socket.RemoteEndPoint };
+            var connection = new PostgresConnection(stream, options, usesTls)
+            {
+                RemoteEndPoint = socket.RemoteEndPoint,
+                _socket = socket,
+            };
             try
             {
                 await connection.StartAsync(timeout.Token).ConfigureAwait(false);
@@ -257,6 +282,82 @@ internal sealed class PostgresConnection : DatabaseConnection
     {
         _transaction = null;
         _begin = null;
+    }
+
+    // A command or batch runs only on the rent it was created in.
+    internal void CheckLease(int lease)
+    {
+        if (lease != _lease)
+        {
+            throw new ObjectDisposedException(
+                nameof(DatabaseConnection),
+                "The connection this command was created on went back to the pool; create the command on an open connection."
+            );
+        }
+    }
+
+    // The idle rule on a return to the pool (spec §3.4): an open reader is drained within MaxDrainBytes and Cancellation
+    // Timeout, else cancelled, else the connection breaks; an open transaction is then rolled back. The next command
+    // carries the state reset when this rent ran anything. Returns whether the connection is idle; a failure breaks it.
+    internal async ValueTask<bool> ReturnToIdleAsync()
+    {
+        _lease++;
+        try
+        {
+            if (_activeReader is { } reader)
+            {
+                await reader.DisposeAsync().ConfigureAwait(false);
+            }
+
+            if (!_broken && TransactionStatus is (byte)'T' or (byte)'E')
+            {
+                await SimpleQueryAsync("ROLLBACK", CancellationToken.None).ConfigureAwait(false);
+            }
+
+            ForgetTransaction();
+        }
+        catch (Exception e) when (e is DatabaseException or OperationCanceledException)
+        {
+            // The rollback failed or timed out: the session's state is unknown, so the pool must not hand it out.
+            DriverLog.ReturnFailed(_options, e);
+            Break();
+        }
+
+        if (_ranSinceReset && !_options.NoResetOnClose)
+        {
+            _resetPending = true;
+        }
+
+        _ranSinceReset = false;
+        return IsIdle;
+    }
+
+    // Why the pool must not hand the connection out: it broke, or its socket is readable while idle (the server closed
+    // it, reset it, or sent a message such as the FATAL of a shutdown).
+    internal bool Unusable([NotNullWhen(true)] out string? reason)
+    {
+        reason =
+            _broken ? "the connection broke"
+            : IsClosed ? "the connection was closed"
+            : null;
+        if (reason is not null || _socket is not { } socket)
+        {
+            return reason is not null;
+        }
+
+        try
+        {
+            if (socket.Poll(0, SelectMode.SelectRead))
+            {
+                reason = socket.Available == 0 ? "closed by the server" : "the server sent a message while it was idle";
+            }
+        }
+        catch (Exception e) when (e is SocketException or ObjectDisposedException)
+        {
+            reason = "its socket failed";
+        }
+
+        return reason is not null;
     }
 
     public override async ValueTask DisposeAsync()
@@ -489,10 +590,13 @@ internal sealed class PostgresConnection : DatabaseConnection
             cancellationToken.ThrowIfCancellationRequested();
             _cancellation.Begin(timeout);
             bool begin = _begin is not null;
+            bool reset = _resetPending;
             int count = WritePipeline(sql, parameters, statements, prepare);
             _begin = null;
-            await SendAsync(begin ? 2 : 1, timeout, cancellationToken).ConfigureAwait(false);
-            var reader = new PostgresRowReader(this, _reader, count, batch: statements is not null, begin);
+            _resetPending = false;
+            _ranSinceReset = true;
+            await SendAsync(1 + (begin ? 1 : 0) + (reset ? 1 : 0), timeout, cancellationToken).ConfigureAwait(false);
+            var reader = new PostgresRowReader(this, _reader, count, batch: statements is not null, begin, reset);
             _activeReader = reader;
             try
             {
@@ -512,7 +616,8 @@ internal sealed class PostgresConnection : DatabaseConnection
         }
     }
 
-    // Plans every statement first, so the Closes the plans need lead the pipeline; a pending BEGIN goes before them.
+    // Plans every statement first, so the Closes the plans need lead the pipeline; a pending state reset, then a pending
+    // BEGIN, go before them.
     private int WritePipeline(
         string? sql,
         PostgresParameterWriter? parameters,
@@ -529,6 +634,11 @@ internal sealed class PostgresConnection : DatabaseConnection
             {
                 (string text, PostgresParameterWriter values) = statements is null ? (sql!, parameters!) : statements[i];
                 _plans.Add(prepare ? _statements.Plan(text, Types(values), _pipeline) : default);
+            }
+
+            if (_resetPending)
+            {
+                _writer.WriteQuery(ResetSql);
             }
 
             if (_begin is not null)
@@ -612,6 +722,7 @@ internal sealed class PostgresConnection : DatabaseConnection
     {
         TimeSpan timeout = CommandTimeout(null);
         _cancellation.Begin(timeout);
+        _ranSinceReset = true;
         _writer.WriteQuery(sql);
         await SendAsync(expectedReady: 1, timeout, cancellationToken).ConfigureAwait(false);
         string? tag = null;

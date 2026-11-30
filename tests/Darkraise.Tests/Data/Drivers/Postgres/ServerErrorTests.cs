@@ -412,6 +412,8 @@ public sealed class ServerErrorTests
             Username = "user",
             Password = Password,
             SslMode = PostgresSslMode.Disable,
+            // These tests inspect the connection itself, which only an unpooled source hands out.
+            Pooling = false,
         };
 
     private readonly record struct LogLine(LogLevel Level, string Text);

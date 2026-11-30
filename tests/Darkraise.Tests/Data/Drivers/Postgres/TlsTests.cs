@@ -277,6 +277,8 @@ public sealed class TlsTests : IDisposable
             Username = "user",
             Password = Password,
             SslMode = mode,
+            // These tests inspect the connection itself, which only an unpooled source hands out.
+            Pooling = false,
         };
 
     // A self-signed server certificate for 127.0.0.1, its PEM written to rootPath for Root Certificate.
