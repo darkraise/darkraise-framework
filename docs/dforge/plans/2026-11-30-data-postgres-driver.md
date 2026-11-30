@@ -22,6 +22,8 @@
 
 **Worktree setup:** none
 
+**Plan review:** 2026-11-30 — dforge:judge-opus — executability 15 / coherence 14 / coverage 16 / assumptions 16 (round 2)
+
 ## Global Constraints
 
 - Core (`Darkraise`) references only the .NET BCL; the driver references only `Darkraise.Data.Drivers`, `Darkraise.Logging` and the BCL (guard G5, architecture §3.10); no third-party package anywhere in `src/Darkraise`.
@@ -68,6 +70,8 @@
 
 **C-11 Fuzz targets:** ids `data-postgres-messages`, `data-postgres-values`, `data-postgres-scram`, `data-postgres-connstring` (pattern `^[a-z0-9-]+$`); register assets `fuzz.<id>`. `FuzzTarget` gains `Func<Exception, bool>? Expected` (null keeps today's rule: `FileFormatException` and not `CodecFaultException`).
 
+**C-13 Pool construction:** `internal sealed record ConnectionPoolOptions(string PoolName, int MinimumSize = 0, int MaximumSize = 100, TimeSpan? IdleLifetime = null /* 300 s */, TimeSpan? PruningInterval = null /* 10 s */, TimeSpan? WaitTimeout = null /* 15 s */, ISimpleLogger? Logger = null, TimeProvider? Time = null /* TimeProvider.System */)`; `new ConnectionPool<TConnection>(ConnectionPoolOptions options, PooledConnectionDriver<TConnection> driver)`; `PoolName` is `host:port/database`; tests pass a hand-written `TimeProvider` subclass (no package).
+
 **C-12 Benchmark runners:** `BenchCommand` rows `data.postgres.driver.bykey`, `data.postgres.driver.list`, `data.postgres.driver.insert` as `AsyncRowRunner`s reading `connection-postgres.json`, connecting with `SSL Mode=Disable`, returning `RowResult` with `AllocBytesPerOp`.
 
 ## Assumptions (evidence)
@@ -76,7 +80,7 @@
 - Fuzz target ids must match `^[a-z0-9-]+$` (`tools/fuzz/run.py:41`, `.github/workflows/ci.yml:345`, `tools/tests/test_workflows.py:572`), so the spec's `fuzz.data.postgres.*` names become `fuzz.data-postgres-*` (C-11); the guard of A35 matches `fuzz.data-<name>-`. A forced rename, not a choice.
 - `BehaviourRegistration` finds tests only in namespace `Darkraise.Data.Testing.Behaviour`; Task 5 widens it to that namespace and its sub-namespaces so `Behaviour/Postgres/` is found (C-7). The spec's `tests/Darkraise.Data.Testing/Postgres/` path becomes `Behaviour/Postgres/` for that reason.
 - `Darkraise.Data.Testing.csproj` has no reference to `Darkraise.csproj` today; Task 5 adds it (`DataTestingProjectTests` forbids only `PackageReference`).
-- `test_workflows.py`, `test_data_servers.py`, `test_data_ci_services_acceptance.py` (`SERVICES`, `ENTRY_KEYS`) and `test_data_aot_test_app_acceptance.py` pin exact CI and compose lines; Tasks 8 and 21 edit those pins with the lines they change.
+- `test_workflows.py`, `test_data_servers.py`, `test_data_ci_services_acceptance.py` (`SERVICES`, `ENTRY_KEYS`) and `test_data_aot_test_app_acceptance.py` pin exact CI and compose lines; Task 8 edits the compose pins and the `DARKRAISE_DATA_REQUIRE` lines of `portable-tests.yml` with their pins; Task 21 edits the publish, map-check, openssl and suite-size lines with theirs.
 - `.dforge/suites.tsv` holds no passing run of the core suite with a duration, so the Task check is rule 4 (full suite every 3 tasks).
 - `initdb` refuses a non-empty data directory and a file copied under a created container's tmpfs mount point is hidden: unverified — Task 8 verifies both images on the dev host.
 - `openssl` is `/usr/bin/openssl`, OpenSSL 3.5.6 on the dev host (spec, 2026-11-30); on the pool hosts unverified — the end-of-epic push (Task 23) verifies it, and `tools/ci-tool-check.sh` names it if missing.
@@ -202,7 +206,7 @@ git commit -m "feat(data): add the driver contract types"
 - `MessageReaderTests::Rejects_malformed_bytes` (unit, theory: a length below 4, a negative field length other than -1, a `T` whose column count overruns the body, an unknown message type, a C-string without terminator, invalid UTF-8 in a column name): each throws `DatabaseProtocolException`, never another type.
 - `MessageReaderTests::Checks_the_token_once_per_message` (unit): a cancelled token after the first of three messages makes the second `ReadAsync` throw `OperationCanceledException`.
 - `MessageWriterTests::Writes_the_documented_layouts` (unit): `Parse("", "SELECT $1", [23])`, `Bind` with one binary int4 parameter and result-format binary, `Describe('P', "")`, `Execute("", 0)`, `Sync` produce byte-for-byte the layouts of the PostgreSQL 18 protocol documentation §55.7 (vectors written inline in the test).
-- `MessageWriterTests::Rejects_what_the_wire_cannot_carry` (unit): 65,536 parameters, and U+0000 in SQL text, a statement name or a startup value, each throw `ArgumentException` naming the limit (`65535 parameters`, `U+0000`) before anything is written.
+- `MessageWriterTests::Rejects_what_the_wire_cannot_carry` (unit): a message length of `int.MaxValue + 1L` passed to the writer's internal length check (`MessageWriter.CheckLength(long)`), 65,536 parameters, and U+0000 in SQL text, a statement name or a startup value, each throw `ArgumentException` naming the limit (`65535 parameters`, `U+0000`) before anything is written.
 
 - [ ] **Step 2: Run test to verify it fails**
 
@@ -251,9 +255,9 @@ git commit -m "feat(data): read and write PostgreSQL messages"
 
 - [ ] **Step 1: Write the failing test**
 
-- `ConnectionStringTests::Every_keyword_and_alias_sets_its_option` (unit, theory with one row per keyword and per Npgsql alias of spec §3.2, e.g. `Server`, `User ID`, `SslMode`, `Trust Server Certificate`, `Command Timeout`, `Maximum Pool Size`): `Parse("<alias>=<value>")` sets the C-4 property to the value; keyword matching ignores case and spaces (`sslmode`, `SSL Mode`).
+- `ConnectionStringTests::Every_keyword_and_alias_sets_its_option` (unit, theory with one row per canonical keyword of spec §3.2 (`Host`, `Port`, `Database`, `Username`, `Password`, `SSL Mode`, `Trust Server Certificate`, `Root Certificate`, `Timeout`, `Command Timeout`, `Cancellation Timeout`, `Application Name`, `Search Path`, `Pooling`, `Minimum Pool Size`, `Maximum Pool Size`, `Connection Idle Lifetime`, `Connection Pruning Interval`, `Max Auto Prepare`, `Auto Prepare Min Usages`, `No Reset On Close`, `Include Error Detail`, `Log Parameters`) and one per alias: `Server`→Host, `DB`→Database, `User Name`/`UserId`/`User Id`/`UID`→Username, `PSW`/`PWD`→Password, `MinPoolSize`→MinimumPoolSize, `MaxPoolSize`→MaximumPoolSize; the session confirms each alias against Npgsql 10.0's builder, and an alias Npgsql lacks is dropped from the theory and the table together, noted in the ledger): `Parse("<alias>=<value>")` sets the C-4 property to the value; keyword matching ignores case and spaces (`sslmode`, `SSL Mode`).
 - `ConnectionStringTests::Uri_forms_map_to_the_same_options` (unit): `postgresql://u%40x:p%3Aw@db.example:6543/app?sslmode=verify-full&application_name=a%20b` and the `postgres://` scheme give `Username="u@x"`, `Password="p:w"`, `Host="db.example"`, `Port=6543`, `Database="app"`, `SslMode=VerifyFull`, `ApplicationName="a b"`.
-- `ConnectionStringTests::Refusals_name_the_keyword_and_never_echo_values` (unit, theory): an unknown keyword `Colour=red`, `Multiplexing=true`, `Load Balance Hosts=true`, `Host=a,b`, `Host=/tmp`, `Host=@abstract`, `sslmode=allow` (message names `Prefer`), `Trust Server Certificate=true;SSL Mode=VerifyFull`, a string without `Host`, and one without `Username` each throw `ArgumentException` whose message names the keyword and does not contain `S3cr3t!` when the string also holds `Password=S3cr3t!` (A25, F16).
+- `ConnectionStringTests::Refusals_name_the_keyword_and_never_echo_values` (unit, theory): an unknown keyword `Colour=red`, `Multiplexing=true`, `Load Balance Hosts=true`, `Host=a,b`, `Host=/tmp`, `Host=@abstract`, `sslmode=allow` (message names `Prefer`), `Trust Server Certificate=true;SSL Mode=VerifyFull`, `Trust Server Certificate=true;SSL Mode=VerifyCA`, a string without `Host`, and one without `Username` each throw `ArgumentException` whose message names the keyword and does not contain `S3cr3t!` when the string also holds `Password=S3cr3t!` (A25, F16).
 - `ConnectionStringTests::ToString_masks_the_password` (unit): `Parse("Host=h;Username=u;Password=S3cr3t!").ToString()` contains `Password=***` and not `S3cr3t!`.
 - `ConnectionStringTests::Defaults_match_the_spec` (unit): a parsed `Host=h;Username=u` has `SslMode == Require`, `Port == 5432`, `Timeout == 15 s`, `CommandTimeout == 30 s`, `CancellationTimeout == 2 s`, `MaximumPoolSize == 100`, `MaxAutoPrepare == 64`, `AutoPrepareMinUsages == 2`, `IncludeErrorDetail == false`, `LogParameters == false`.
 
@@ -366,9 +370,10 @@ git commit -m "feat(data): authenticate with SCRAM, MD5 and cleartext"
 - [ ] **Step 1: Write the failing test**
 
 - `ConnectionTests::Startup_sends_protocol_3_0_and_the_session_settings` (unit, scripted server): with `SslMode=Disable`, `ApplicationName="app"`, `SearchPath="s"`, the startup message has protocol `196608`, `user`, `database`, `client_encoding=UTF8`, `DateStyle=ISO, MDY`, `application_name=app`, `search_path=s` and no other key.
-- `ConnectionTests::A_server_error_before_ready_is_a_connection_exception` (unit, scripted server): `ErrorResponse` `C=28P01` after startup throws `DatabaseConnectionException` with `IsTransient == false` and an inner `DatabaseServerException` with `SqlState == "28P01"`; `C=53300` gives `IsTransient == true`; `C=3D000` gives false (C1).
+- `ConnectionTests::A_server_error_before_ready_is_a_connection_exception` (unit, scripted server): `ErrorResponse` `C=28P01` after startup throws `DatabaseConnectionException` with `IsTransient == false` and an inner `DatabaseServerException` with `SqlState == "28P01"`; `C=53300`, `C=57P01` and `C=57P03` give `IsTransient == true`; `C=3D000` gives false (C1).
 - `ConnectionTests::NegotiateProtocolVersion_is_a_protocol_error` (unit, scripted server): throws `DatabaseProtocolException`.
 - `ConnectionTests::Every_resolved_address_is_tried_in_order` (unit): an internal resolver seam returning `[::1 (no listener), 127.0.0.1 (scripted server)]` connects to the second (F17).
+- `ConnectionTests::Dns_failure_and_connect_timeout_are_transient` (unit): the resolver seam throwing `SocketException(HostNotFound)`, and a scripted listener that accepts but never answers with `Timeout = 200 ms`, each fail with `DatabaseConnectionException`, `IsTransient == true`, within 2 seconds.
 - `ConnectionTests::A_refused_connect_is_transient` (unit): a closed port fails with `DatabaseConnectionException`, `IsTransient == true`, message naming host and port and not the password.
 - `BehaviourRegistrationTests::The_suite_lists_every_behaviour_test_once` (extended): now scans `Darkraise.Data.Testing.Behaviour` and sub-namespaces and finds `Connecting.Opens_from_options_string_and_uri` registered with provider `postgres`; `The_skeleton_suite_holds_only_the_opening_exchange_for_every_provider` is replaced by `The_opening_exchange_runs_for_every_provider` (the opening exchange keeps empty `Providers`).
 - Behaviour test `Connecting.Opens_from_options_string_and_uri` (integration, every postgres server): `PostgresSource` built from `PostgresServers.Options(server)`, from its `ToString()`-equivalent keyword string with the password, and from a `postgresql://` URI each opens a connection and disposes it without error (A1, `SELECT 1` added in Task 6).
@@ -509,6 +514,9 @@ git commit -m "feat(bench): add the PostgreSQL driver rows"
 - Create: `tools/data/postgres/darkraise-roles.sql`
 - Modify: `tools/tests/test_data_servers.py`
 - Modify: `tools/tests/test_data_ci_services_acceptance.py` (SERVICES, ENTRY_KEYS, compose pins)
+- Modify: `.github/workflows/portable-tests.yml` (DARKRAISE_DATA_REQUIRE gains postgres-14 in both data steps)
+- Modify: `tools/tests/test_workflows.py`
+- Modify: `tools/tests/test_data_aot_test_app_acceptance.py`
 - Modify: `tests/Darkraise.Data.Testing/DatabaseServer.cs`
 - Modify: `tests/Darkraise.Data.Testing/DatabaseServers.cs`
 - Test: `tests/Darkraise.Tests/Data/Behaviour/DatabaseServersTests.cs`
@@ -530,6 +538,7 @@ git commit -m "feat(bench): add the PostgreSQL driver rows"
 - `test_data_servers.py::ServersDownTests::test_down_removes_the_certificate_directory` (unit).
 - `test_data_servers.py::ServersUpTests::test_cp_falls_back_to_docker_cp` (unit): when `docker compose cp` exits non-zero, `docker cp` with the id from `docker compose ps -a -q <svc>` is used.
 - `test_data_ci_services_acceptance.py` and `ComposeRulesTests` (extended): `SERVICES` holds `postgres-14`; the compose check accepts `postgres-14` (pinned digest, labels version 14, tmpfs at `/var/lib/postgresql/data`); the pinned postgres commands are one `sh -c` line installing the key mode 0600 owned by `postgres` then `exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/etc/darkraise/server.crt -c ssl_key_file=/etc/darkraise/server.key -c hba_file=/etc/darkraise/pg_hba.conf -c max_wal_size=48MB -c min_wal_size=32MB`.
+- `test_workflows.py::DatabaseServersTests::test_data_tests_run_only_against_started_servers`, `DataAotStepsTests` and `test_data_ci_services_acceptance.py::WorkflowTests::test_A10_the_required_ids_are_exactly_the_services_of_the_compose_file` (existing): pass with `DARKRAISE_DATA_REQUIRE: postgres-14,postgres-18,mysql-8.4,sqlserver-2022` in both data steps of `portable-tests.yml`, which this task sets.
 - `DatabaseServersTests::Reads_ca_and_roles` (unit): an entry with `ca` and `roles` gives `DatabaseServer.Ca` and `Roles["md5"] == new DatabaseRole("darkraise_md5", "<pw>")`; an entry without them gives `Ca == null`, empty `Roles`.
 
 - [ ] **Step 2: Run test to verify it fails**
@@ -551,7 +560,7 @@ Expected: PASS
 - [ ] **Step 5: Commit**
 
 ```bash
-git add tools/data tools/tests tests/Darkraise.Data.Testing tests/Darkraise.Tests/Data
+git add tools/data tools/tests .github/workflows/portable-tests.yml tests/Darkraise.Data.Testing tests/Darkraise.Tests/Data
 git commit -m "feat(ci): add PostgreSQL 14, TLS and auth roles"
 ```
 
@@ -579,6 +588,7 @@ git commit -m "feat(ci): add PostgreSQL 14, TLS and auth roles"
 
 - `TlsTests::A_server_refusing_tls_under_require_names_disable` (unit, scripted server answering `N`): `DatabaseConnectionException` whose message contains `SSL Mode=Disable`; `Received` holds only the `SSLRequest` (no password) (A2).
 - `TlsTests::Prefer_falls_back_to_plaintext_on_N` (unit, scripted): connects in plaintext.
+- Behaviour test `Tls.Prefer_validates_when_tls_is_used` (integration): `Prefer` without `RootCertificate` against a TLS server fails naming `RemoteCertificateChainErrors`; with the CA it connects over TLS (`SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()` reads `true`).
 - `TlsTests::An_answer_other_than_S_or_N_fails_without_echo` (unit, scripted answering `E` then text): `DatabaseProtocolException` whose message does not contain the text.
 - `TlsTests::Ssl_request_answer_is_read_unbuffered` (unit, scripted sending `S` followed immediately by a TLS ServerHello byte): the `SslStream` receives the following byte (no read-ahead).
 - Behaviour test `Tls.Default_mode_rejects_an_untrusted_certificate` (integration): options with no `SslMode` and no `RootCertificate` fail with `DatabaseConnectionException` naming `RemoteCertificateChainErrors`, `IsTransient == false` (A2).
@@ -900,6 +910,7 @@ git commit -m "feat(data): cache prepared statements per connection"
 - [ ] **Step 1: Write the failing test**
 
 - `TransactionTests::Begin_is_pipelined_with_the_first_command` (unit, scripted): `BeginTransactionAsync(ReadCommitted)` writes nothing; the first command's single write starts with `Query("BEGIN ISOLATION LEVEL READ COMMITTED")`; `Unspecified` writes `BEGIN`.
+- `TransactionTests::A_begin_error_surfaces_on_the_first_command` (unit, scripted answering the `BEGIN` with `ErrorResponse 25001`): the first command throws `DatabaseServerException` with `SqlState == "25001"`.
 - `TransactionTests::Unsupported_levels_throw_before_io` (unit): `Snapshot` and `Chaos` throw `NotSupportedException` and `WriteObserver` sees no call.
 - `TransactionTests::Commit_of_a_failed_transaction_throws` (unit, scripted: `COMMIT` answered with tag `ROLLBACK`): `CommitAsync` throws `DatabaseException` whose message says `rolled back` (F12).
 - Behaviour test `Transactions.Levels_rollback_and_dispose` (integration): each of the four levels shows the matching `current_setting('transaction_isolation')`; disposing an uncommitted transaction after an insert into a schema-scoped table leaves no row; `CommitAsync` after a failed statement throws (A13).
@@ -992,7 +1003,7 @@ git commit -m "feat(data): time out and cancel PostgreSQL commands"
 
 **Interfaces:**
 - Consumes: C-2, C-3
-- Produces: internal `ConnectionPool<TConnection>` (`RentAsync(CancellationToken)`, `Return(TConnection)`, `DisposeAsync`), internal `PooledConnectionDriver<TConnection>` (`OpenAsync`, `ResetAsync`/`IsIdle`, `IsBroken`, `CloseAsync`, `PoolName`), `PoolMetrics` (per-pool `Meter` named `Darkraise.Data` with the four instruments of spec §3.4)
+- Produces: C-13; internal `ConnectionPool<TConnection>` (`RentAsync(CancellationToken)`, `Return(TConnection)`, `DisposeAsync`), internal `PooledConnectionDriver<TConnection>` (`OpenAsync`, `ResetAsync`/`IsIdle`, `IsBroken`, `CloseAsync`, `PoolName`), `PoolMetrics` (per-pool `Meter` named `Darkraise.Data` with the four instruments of spec §3.4)
 
 **Items:** 4, 6, 8
 
@@ -1003,8 +1014,8 @@ git commit -m "feat(data): time out and cancel PostgreSQL commands"
 
 - [ ] **Step 1: Write the failing test**
 
-- `ConnectionPoolTests::Sizes_fifo_and_idle_lifetime` (unit, `FakeDriver`, fake clock): `MinimumPoolSize = 1`, `MaximumPoolSize = 2`; three renters: the third waits and is served first-in-first-out on return; idle connections past `ConnectionIdleLifetime` close down to 1 at the pruning tick.
-- `ConnectionPoolTests::Wait_timeout_message` (unit): with max size 1 held and `Timeout = 100 ms`, `RentAsync` throws `DatabaseTimeoutException` whose message contains `host:5432/db`, `maximum size 1`, `1 in use` and `1 waiting`, and `IsTransient == true` (A17).
+- `ConnectionPoolTests::Sizes_fifo_and_idle_lifetime` (unit, `FakeDriver`, fake clock): `MinimumSize = 1`, `MaximumSize = 2` (C-13); three renters: the third waits and is served first-in-first-out on return; idle connections past `IdleLifetime` close down to 1 at the pruning tick.
+- `ConnectionPoolTests::Wait_timeout_message` (unit): with `MaximumSize = 1` held and `WaitTimeout = 100 ms`, `RentAsync` throws `DatabaseTimeoutException` whose message contains `host:5432/db`, `maximum size 1`, `1 in use` and `1 waiting`, and `IsTransient == true` (A17).
 - `ConnectionPoolTests::Hand_off_races` (unit, 10,000 iterations): a rent whose timeout or token fires as a connection is handed over leaves the connection in the pool, in-use 0 and every slot rentable; an open that fails for a waiter releases its slot (F25).
 - `ConnectionPoolTests::Broken_connections_are_evicted` (unit): a returned connection with `IsBroken` is closed and not handed out.
 - `ConnectionPoolTests::Concurrent_stress` (unit): 16 tasks × 2,000 rent/use/return against max size 4 end with no fake connection ever above 4 open, in-use 0, waiters 0 (A16 fake half).
@@ -1059,6 +1070,7 @@ git commit -m "feat(data): add the connection pool"
 - [ ] **Step 1: Write the failing test**
 
 - `PoolDriverTests::Reset_is_pipelined_before_the_next_command` (unit, scripted): after a used connection returns, the next command's single write starts with `Query("SET SESSION AUTHORIZATION DEFAULT; RESET ALL; CLOSE ALL; UNLISTEN *; SELECT pg_advisory_unlock_all(); DISCARD SEQUENCES; DISCARD TEMP")`; `NoResetOnClose = true` omits it; prepared statements survive.
+- `PoolDriverTests::Pooling_false_opens_per_rent` (unit, scripted): with `Pooling = false`, two sequential open/dispose cycles produce two TCP connections and each dispose sends `Terminate` and closes the socket.
 - `PoolDriverTests::A_failed_reset_breaks_the_connection` (unit, scripted erroring on the reset): the command fails with `DatabaseConnectionException`, `OutcomeUnknown == true`; the connection is evicted (F10).
 - `PoolDriverTests::A_readable_idle_socket_is_discarded_at_rent` (unit, scripted closing the idle connection): the next rent succeeds with no exception reaching the caller and the eviction is logged with reason `closed by the server` (A17, F11).
 - `PoolDriverTests::Idle_rule_order` (unit, scripted): an unread result under `MaxDrainBytes` is drained; above it a `CancelRequest` is sent and `ReadyForQuery` awaited for `CancellationTimeout`; with neither, the connection is closed, never handed out.
@@ -1139,7 +1151,7 @@ Expected: FAIL
 - [ ] **Step 3: Implement**
 
 1. `FuzzTarget.Expected` (C-11); the oracle uses it when set, installs `DatabaseBuffers.RequestedForTests` beside `CodecBuffers.AcquiredForTests` on its worker thread.
-2. Four targets in `FuzzTargets.All`: messages (reader over an in-memory stream of the input, covering startup, auth, row description, data rows, errors, `ParameterStatus`, `NoticeResponse`, `NotificationResponse`, `NegotiateProtocolVersion`, copy responses), values (first byte selects the kind; `Expected` also allows `InvalidCastException`), scram (server-first and server-final parser), connstring (`PostgresSourceOptions.Parse`, `Expected` = `ArgumentException`). Each drives the async reader over an in-memory stream so awaits complete on the oracle's thread; `SourcePaths` lists each target's own file and the driver folders it reaches.
+2. Four targets in `FuzzTargets.All`: messages (reader over an in-memory stream of the input, covering startup, auth, row description, data rows, errors, `ParameterStatus`, `NoticeResponse`, `NotificationResponse`, `NegotiateProtocolVersion`, copy responses), values (first byte selects the kind; `Expected` also allows `InvalidCastException`), scram (server-first and server-final parser), connstring (`PostgresSourceOptions.Parse`, `Expected` = `ArgumentException`). Each drives the async reader over an in-memory stream so awaits complete on the oracle's thread; `SourcePaths` lists each target's own file and the driver folders it reaches. Each target sets `DatabaseLimits` with `MaxMessageBytes = MaxRowBytes = MaxFieldBytes = 1 MiB` (and `MaxColumns = 1,664`, `MaxScramIterations = 4,096`), `FuzzBudgets.MaxRequest` = 1 MiB for messages and values and 64 KiB for scram and connstring, and `IdentifyBudget`, `BufferBudget` and `HeapCeiling` in the same ratios to `MaxRequest` as `PngDecodeTarget.Target`.
 3. Stores, seeds (one valid message sequence, one value per kind, the RFC 7677 messages, three connection strings), register assets `{"id":"fuzz.data-postgres-<x>","kind":"corpus","requirementIds":["R4"],"owningDoc":"fuzz/README.md","pathGlob":"fuzz/data-postgres-<x>/**","storage":"git","gate":"commit"}`.
 
 - [ ] **Step 4: Run test to verify it passes**
@@ -1175,7 +1187,7 @@ git commit -m "test(data): add the PostgreSQL fuzz targets"
 
 - [ ] **Step 1: Write the failing test**
 
-- `BehaviourRowsTests::Filter_keeps_named_tests` (unit): with `DARKRAISE_DATA_TESTS = "Arrays,Tls.Verification"` (passed through an overload taking the value), rows hold only tests whose name contains one of the parts; unset and empty keep every test (A34).
+- `BehaviourRowsTests::Filter_keeps_named_tests` (unit): names stay bare method names; with `DARKRAISE_DATA_TESTS = "Every_kind_through_unnest,Verification_modes"` (passed through an overload taking the value), rows hold only `Every_kind_through_unnest_and_any` and `Verification_modes`; unset and empty keep every test (A34).
 - `test_workflows.py::DataFilterTests::test_no_workflow_sets_the_test_filter` (unit): no file under `.github/workflows` contains `DARKRAISE_DATA_TESTS`.
 - `BehaviourIsolationTests::Postgres_tests_create_no_permanent_objects` (unit, source scan of `tests/Darkraise.Data.Testing/Behaviour/Postgres/*.cs`): every `CREATE TABLE` is `CREATE TEMP TABLE` or qualified by a `drt_` schema created in the same method with a `DROP SCHEMA ... CASCADE` in a `finally`; no `CREATE ROLE`, `ALTER SYSTEM` or `CREATE DATABASE` (register row 12).
 
@@ -1211,7 +1223,7 @@ git commit -m "test(data): filter behaviour tests and keep reruns clean"
 - Modify: `tests/Darkraise.Data.Testing/Behaviour/Postgres/*.cs` (wrapped in the symbol)
 - Modify: `tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj` (`IlcGenerateMapFile`)
 - Create: `tools/data/map_check.py`
-- Modify: `.github/workflows/portable-tests.yml` (second publish with `-p:DataDrivers=none` to `$RUNNER_TEMP/data-aot-none` before the servers start, the map-check step; `DARKRAISE_DATA_REQUIRE` gains `postgres-14` in both data steps; `--minimum-expected-tests` and timeouts for the grown suite; `tools/ci-tool-check.sh openssl` before `servers.py up`)
+- Modify: `.github/workflows/portable-tests.yml` (second publish with `-p:DataDrivers=none` to `$RUNNER_TEMP/data-aot-none` before the servers start, the map-check step; `--minimum-expected-tests` and timeouts for the grown suite; `tools/ci-tool-check.sh openssl` before `servers.py up`)
 - Modify: `.github/workflows/ci.yml` (bench job: openssl check before its `servers.py up`)
 - Modify: `tools/tests/test_workflows.py`
 - Modify: `tools/tests/test_data_aot_test_app_acceptance.py`
@@ -1233,7 +1245,7 @@ git commit -m "test(data): filter behaviour tests and keep reruns clean"
 - `tools/tests/test_map_check.py::test_passes_when_postgres_only_in_default` (unit, fixture maps): a default map containing a mangled `PostgresSource` symbol and a none map without any `Darkraise_Data_Drivers_Postgres` symbol, default binary larger → exit 0, prints `driver selection: postgres removed`.
 - `test_map_check.py::test_fails_vacuously_matching_maps` (unit): a default map without `PostgresSource` → exit 1, `matcher found PostgresSource in neither map` (positive control).
 - `test_map_check.py::test_fails_when_none_holds_the_driver` and `test_fails_when_default_not_larger` (unit): exit 1 with the reason.
-- `test_workflows.py::DataAotStepsTests` (extended): the none publish line is exactly `dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj -c Release -r linux-x64 -p:DataDrivers=none -o "$RUNNER_TEMP/data-aot-none" -m:2` and runs before `Start database servers`; `Data driver selection` runs after it; `DARKRAISE_DATA_REQUIRE` equals the compose services in both data steps; the openssl tool check precedes every `servers.py up`.
+- `test_workflows.py::DataAotStepsTests` (extended): the none publish line is exactly `dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj -c Release -r linux-x64 -p:DataDrivers=none -o "$RUNNER_TEMP/data-aot-none" -m:2` and runs before `Start database servers`; `Data driver selection` runs after it; the openssl tool check precedes every `servers.py up`.
 - `DataCiServicesAcceptanceTests` / `DataAotTestAppAcceptanceTests` keep passing with the project changes (the AOT app references only `Darkraise.Data.Testing`).
 
 - [ ] **Step 2: Run test to verify it fails**
@@ -1282,7 +1294,7 @@ git commit -m "feat(ci): prove the one-provider data build"
 - [ ] **Step 1: Write the failing test**
 
 - `DriverDocumentationTests::Readme_sample_equals_the_test_body` (unit): the code block under the README's driver section equals the body of `Readme_sample_runs` between `// README:postgres-driver` and `// README:end` (as `CodecDocumentationTests` compares), and `Readme_sample_runs` compiles (it skips without servers) (A26).
-- `DriverDocumentationTests::Every_public_driver_type_is_documented` (unit): every public type and member in `Darkraise.Data.Drivers*` has a `<summary>` in `Darkraise.xml` (A26).
+- A26's documentation half is the build itself: CS1591 is an error under `src/Darkraise/Data/.editorconfig`, so an undocumented public member fails every earlier task's build.
 
 - [ ] **Step 2: Run test to verify it fails**
 
@@ -1323,9 +1335,7 @@ git commit -m "docs(data): document the PostgreSQL driver"
 
 **Evaluation:** files 0 - spec 2 - coupling 1 - risk 1 = 4
 
-- [ ] **Step 1: Covered by Task 21's test `test_passes_when_postgres_only_in_default`**
-
-The fault this task catches: a pool-only difference (Docker, `openssl`, git version, CPU) that the dev host did not show — the CI map check, the data runs agreement and the behaviour suite on both pool hosts run the earlier tasks' tests there.
+- [ ] **Step 1: No new test, because this task adds no code: it runs the earlier tasks' tests on the pool (where a Docker, `openssl` or git difference the dev host did not show would surface) and records the fuzz campaigns gate 4 counts**
 
 - [ ] **Step 2: Run the local end-to-end checks**
 
