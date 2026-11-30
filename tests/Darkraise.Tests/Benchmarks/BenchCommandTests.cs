@@ -33,7 +33,14 @@ public sealed class BenchCommandTests : IDisposable
         var (exit, output, _) = Run("list");
 
         Assert.Equal(0, exit);
-        string[] ids = ["png.decode", "png.encode", "data.postgres.driver.bykey", "data.postgres.driver.list"];
+        string[] ids =
+        [
+            "png.decode",
+            "png.encode",
+            "data.postgres.driver.bykey",
+            "data.postgres.driver.list",
+            "data.postgres.driver.insert",
+        ];
         Assert.Equal(string.Concat(ids.Select(id => id + Environment.NewLine)), output);
     }
 

@@ -106,7 +106,13 @@ public sealed class DataBenchmarkRowsAcceptance : IDisposable
         var stdout = new StringWriter();
         Assert.Equal(0, BenchCommand.Run(["list"], stdout, new StringWriter()));
         Assert.Equal(
-            ["png.decode", "png.encode", "data.postgres.driver.bykey", "data.postgres.driver.list"],
+            [
+                "png.decode",
+                "png.encode",
+                "data.postgres.driver.bykey",
+                "data.postgres.driver.list",
+                "data.postgres.driver.insert",
+            ],
             stdout.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.TrimEnd('\r'))
         );
     }
