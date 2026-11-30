@@ -728,6 +728,7 @@ def base_text(path):
 PORTABLE = ".github/workflows/portable-tests.yml"
 PUBLISH_V3 = "Publish the AOT test app (x86-64-v3)"
 TEST_V3 = "AOT tests (linux-x64, x86-64-v3)"
+REBUILD = "Rebuild reports from journals"
 PUBLISH = "Publish the AOT test app"
 TEST = "AOT tests (linux-x64)"
 
@@ -797,10 +798,16 @@ class PortableWorkflowTests(unittest.TestCase):
     def test_a10_no_v3_result_is_written_under_test_results_aot(self):
         for name in (PUBLISH_V3, TEST_V3):
             self.assertNotRegex(step(self.steps, name), r"test-results/aot(/|\b(?!-))")
-        results = re.findall(r"test-results/aot/", self.text)
+        # The rebuild step names the default run's own report, which it writes only when that run left a journal alone.
+        rebuild = step(self.steps, REBUILD)
+        self.assertEqual(
+            ["test-results/aot/aot.trx.journal", "test-results/aot/aot.trx"],
+            re.findall(r'test-results/aot/[^"\s]*', rebuild),
+        )
+        results = re.findall(r"test-results/aot/", self.text.replace(rebuild, ""))
         self.assertEqual(1, len(results), "only the default AOT run writes under test-results/aot/")
         for name, block in self.steps:
-            if name not in (TEST, "Summary"):
+            if name not in (TEST, "Summary", REBUILD):
                 self.assertNotIn("test-results/aot/", block, name)
         self.assertEqual(1, len(re.findall(r"--results [^\n]*test-results/aot/", self.text)))
 
