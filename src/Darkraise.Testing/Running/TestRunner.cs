@@ -67,7 +67,7 @@ public static class TestRunner
             if (options.Banner is { } banner)
                 writer.Banner(banner);
 
-            using (cancellationToken.Register(() => EndEarly("the run was cancelled")))
+            using (cancellationToken.Register(() => Guarded(() => EndEarly("the run was cancelled"))))
             {
                 int workers = Math.Min(options.Workers, cases.Count);
                 workersRunning = workers;
@@ -116,8 +116,7 @@ public static class TestRunner
             }
             catch (Exception exception)
             {
-                Interlocked.CompareExchange(ref failure, ExceptionDispatchInfo.Capture(exception), null);
-                scheduler.Stop();
+                Fail(exception);
             }
             finally
             {
@@ -155,7 +154,7 @@ public static class TestRunner
             TestContext.Enter(context);
             ITimer? limitTimer =
                 run.Limit > TimeSpan.Zero
-                    ? timeProvider.CreateTimer(_ => OnLimit(run), null, run.Limit, Timeout.InfiniteTimeSpan)
+                    ? timeProvider.CreateTimer(_ => Guarded(() => OnLimit(run)), null, run.Limit, Timeout.InfiniteTimeSpan)
                     : null;
             Exception? thrown = null;
             long before = timeProvider.GetTimestamp();
@@ -212,7 +211,7 @@ public static class TestRunner
                     return;
                 run.TimedOut = true;
                 run.GraceTimer = timeProvider.CreateTimer(
-                    _ => OnGraceExpired(run),
+                    _ => Guarded(() => OnGraceExpired(run)),
                     null,
                     options.GracePeriod,
                     Timeout.InfiniteTimeSpan
@@ -247,7 +246,7 @@ public static class TestRunner
                 }
                 running = [.. inProgress.Values.Select(run => run.Cancellation)];
                 endTimer = timeProvider.CreateTimer(
-                    _ => ConcludeAfterGrace(),
+                    _ => Guarded(ConcludeAfterGrace),
                     null,
                     options.GracePeriod,
                     Timeout.InfiniteTimeSpan
@@ -304,17 +303,31 @@ public static class TestRunner
             finished.TrySetResult();
         }
 
-        private static void Cancel(CancellationTokenSource cancellation)
+        // The token is cancelled at once, but its callbacks, and so a body's continuations, run on the thread pool,
+        // never on the timer thread or the thread that cancelled the run. A callback that throws faults only the
+        // returned task, which nothing awaits: the body sees the cancellation either way.
+        private static void Cancel(CancellationTokenSource cancellation) => _ = cancellation.CancelAsync();
+
+        // A timer or token callback that throws would end the process; a failure there fails the run instead.
+        private void Guarded(Action callback)
         {
             try
             {
-                cancellation.Cancel();
+                callback();
             }
-            catch (AggregateException)
+            catch (Exception exception)
             {
-                // A callback a body registered on its own token threw. The body sees the cancellation either way,
-                // and the exception must not escape onto a timer thread, where it would end the process.
+                Fail(exception);
             }
+        }
+
+        // An exception outside a body (a writer that throws) stops the run, and RunAsync rethrows it without waiting
+        // for a body that may never return.
+        private void Fail(Exception exception)
+        {
+            Interlocked.CompareExchange(ref failure, ExceptionDispatchInfo.Capture(exception), null);
+            scheduler.Stop();
+            finished.TrySetResult();
         }
 
         private static string TimeoutMessage(TimeSpan limit) =>
