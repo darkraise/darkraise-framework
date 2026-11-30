@@ -1,0 +1,84 @@
+# Darkraise.Testing
+
+`Darkraise.Testing` is this repository's own test framework: a runner that schedules test cases under a worker cap with groups, resources and timeouts and writes a journal, TRX and JUnit reports; an authoring surface with xUnit's names and a reflection-free `Assert`; and, in `Darkraise.Testing.Generators`, a source generator that turns attributed test methods into a registry and an entry point, so a test project runs under the JIT and NativeAOT alike.
+
+## Assertion census
+
+The census was taken on 2026-11-30 at commit 34e361ce2: every `Xunit.Assert` and `Xunit.Record` overload that `tests/Darkraise.Tests` binds, by semantic model, with its uses in the whole suite and in the proof slice (`tests/Darkraise.Tests/IO` and `tests/Darkraise.Tests/Text`).
+
+| Overload | Core suite uses | Slice uses | Status |
+|---|---|---|---|
+| `Assert.All<T>(System.Collections.Generic.IEnumerable<T>, System.Action<T>)` | 213 | 19 | pending |
+| `Assert.Collection<T>(System.Collections.Generic.IEnumerable<T>, params System.Action<T>[])` | 4 | 0 | pending |
+| `Assert.Contains(string, string)` | 265 | 19 | pending |
+| `Assert.Contains(string, string, System.StringComparison)` | 294 | 69 | pending |
+| `Assert.Contains<T>(System.Collections.Generic.IEnumerable<T>, System.Predicate<T>)` | 168 | 9 | pending |
+| `Assert.Contains<T>(T, System.Collections.Generic.HashSet<T>)` | 25 | 3 | pending |
+| `Assert.Contains<T>(T, System.Collections.Generic.IEnumerable<T>)` | 175 | 18 | pending |
+| `Assert.Contains<T>(T, System.Collections.Generic.IReadOnlySet<T>)` | 6 | 0 | pending |
+| `Assert.Contains<T>(T, System.Collections.Generic.SortedSet<T>)` | 14 | 0 | pending |
+| `Assert.DoesNotContain(string, string)` | 22 | 3 | pending |
+| `Assert.DoesNotContain(string, string, System.StringComparison)` | 50 | 0 | pending |
+| `Assert.DoesNotContain<T>(System.Collections.Generic.IEnumerable<T>, System.Predicate<T>)` | 99 | 0 | pending |
+| `Assert.DoesNotContain<T>(T, System.Collections.Generic.HashSet<T>)` | 7 | 0 | pending |
+| `Assert.DoesNotContain<T>(T, System.Collections.Generic.IEnumerable<T>)` | 28 | 1 | pending |
+| `Assert.DoesNotContain<T>(T, System.Collections.Generic.IReadOnlySet<T>)` | 2 | 0 | pending |
+| `Assert.DoesNotMatch(string, string)` | 1 | 0 | pending |
+| `Assert.Empty(System.Collections.IEnumerable)` | 491 | 38 | pending |
+| `Assert.Empty(string)` | 5 | 0 | pending |
+| `Assert.EndsWith(string, string)` | 22 | 0 | pending |
+| `Assert.EndsWith(string, string, System.StringComparison)` | 10 | 0 | pending |
+| `Assert.Equal(System.DateTime, System.DateTime)` | 12 | 0 | pending |
+| `Assert.Equal(System.DateTimeOffset, System.DateTimeOffset)` | 7 | 0 | pending |
+| `Assert.Equal(double, double, double)` | 61 | 0 | pending |
+| `Assert.Equal(double, double, int)` | 71 | 0 | pending |
+| `Assert.Equal(float, float, float)` | 49 | 0 | pending |
+| `Assert.Equal(float, float, int)` | 137 | 0 | pending |
+| `Assert.Equal(string, string)` | 2509 | 252 | pending |
+| `Assert.Equal(string, string, bool, bool, bool, bool)` | 8 | 0 | pending |
+| `Assert.Equal<T>(System.Collections.Generic.IEnumerable<T>, System.Collections.Generic.IEnumerable<T>)` | 383 | 19 | pending |
+| `Assert.Equal<T>(System.ReadOnlySpan<T>, System.ReadOnlySpan<T>)` | 1 | 0 | pending |
+| `Assert.Equal<T>(System.ReadOnlySpan<T>, T[])` | 61 | 3 | pending |
+| `Assert.Equal<T>(T, T)` | 6246 | 288 | pending |
+| `Assert.Equal<T>(T, T, System.Collections.Generic.IEqualityComparer<T>)` | 1 | 0 | pending |
+| `Assert.Equal<T>(T[], T[])` | 789 | 49 | pending |
+| `Assert.Equivalent(object, object, bool)` | 1 | 0 | excluded: not in the surface of spec §3.3 |
+| `Assert.Fail(string)` | 32 | 0 | pending |
+| `Assert.False(bool)` | 831 | 40 | pending |
+| `Assert.False(bool, string)` | 67 | 0 | pending |
+| `Assert.False(bool?)` | 3 | 0 | pending |
+| `Assert.InRange<T>(T, T, T)` | 243 | 3 | pending |
+| `Assert.IsAssignableFrom<T>(object)` | 14 | 0 | pending |
+| `Assert.IsType<T>(object)` | 327 | 15 | pending |
+| `Assert.IsType<T>(object, bool)` | 1 | 0 | pending |
+| `Assert.Matches(System.Text.RegularExpressions.Regex, string)` | 1 | 0 | pending |
+| `Assert.Matches(string, string)` | 34 | 0 | pending |
+| `Assert.NotEmpty(System.Collections.IEnumerable)` | 73 | 4 | pending |
+| `Assert.NotEqual<T>(T, T)` | 142 | 2 | pending |
+| `Assert.NotEqual<T>(T[], T[])` | 24 | 0 | pending |
+| `Assert.NotInRange<T>(T, T, T)` | 1 | 0 | pending |
+| `Assert.NotNull(object)` | 440 | 106 | pending |
+| `Assert.NotNull<T>(T?)` | 45 | 0 | pending |
+| `Assert.NotSame(object, object)` | 41 | 4 | pending |
+| `Assert.Null(object)` | 625 | 56 | pending |
+| `Assert.Null<T>(T?)` | 76 | 1 | pending |
+| `Assert.Same(object, object)` | 387 | 111 | pending |
+| `Assert.Single<T>(System.Collections.Generic.IEnumerable<T>)` | 565 | 46 | pending |
+| `Assert.Single<T>(System.Collections.Generic.IEnumerable<T>, System.Predicate<T>)` | 50 | 0 | pending |
+| `Assert.Skip(string)` | 15 | 0 | pending |
+| `Assert.SkipUnless(bool, string)` | 36 | 0 | pending |
+| `Assert.StartsWith(string, string)` | 43 | 0 | pending |
+| `Assert.StartsWith(string, string, System.StringComparison)` | 31 | 0 | pending |
+| `Assert.Throws(System.Type, System.Func<object>)` | 1 | 0 | pending |
+| `Assert.Throws<T>(System.Action)` | 209 | 53 | pending |
+| `Assert.Throws<T>(System.Func<object>)` | 607 | 123 | pending |
+| `Assert.ThrowsAny<T>(System.Action)` | 14 | 0 | pending |
+| `Assert.ThrowsAny<T>(System.Func<object>)` | 50 | 12 | pending |
+| `Assert.ThrowsAnyAsync<T>(System.Func<System.Threading.Tasks.Task>)` | 64 | 0 | pending |
+| `Assert.ThrowsAsync<T>(System.Func<System.Threading.Tasks.Task>)` | 241 | 1 | pending |
+| `Assert.True(bool)` | 1744 | 73 | pending |
+| `Assert.True(bool, string)` | 1171 | 8 | pending |
+| `Assert.True(bool?)` | 7 | 0 | pending |
+| `Record.Exception(System.Action)` | 10 | 2 | pending |
+| `Record.Exception(System.Func<object>)` | 1 | 1 | pending |
+| `Record.ExceptionAsync(System.Func<System.Threading.Tasks.Task>)` | 10 | 0 | pending |
