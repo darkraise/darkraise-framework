@@ -229,8 +229,8 @@ jobs:
           if [ "${{ steps.aot.outcome }}" = success ]; then suites+=(--suite aot=test-results/aot); fi
           if [ "${{ steps.aot-v3.outcome }}" = success ]; then suites+=(--suite aot-v3=test-results/aot-v3); fi
           if [ "${{ steps.data-aot.outcome }}" = "success" ]; then suites+=(--suite data-aot=test-results/data-aot); fi
-          if [ -d test-results/core-tests ]; then suites+=(--suite core-tests=test-results/core-tests); fi
-          if [ -d test-results/core-tests-aot ]; then suites+=(--suite core-tests-aot=test-results/core-tests-aot); fi
+          if [ "${{ steps.core-tests.outcome }}" = success ]; then suites+=(--suite core-tests=test-results/core-tests); fi
+          if [ "${{ steps.core-tests-aot.outcome }}" = success ]; then suites+=(--suite core-tests-aot=test-results/core-tests-aot); fi
           python3 tools/ci-summary.py "${suites[@]}"
 
       - name: Shut down the build server
@@ -291,6 +291,15 @@ jobs:
           dotnet tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll --minimum-expected-tests 959
           --results "$GITHUB_WORKSPACE/test-results/core-tests/core-tests.trx" --journal "$RUNNER_TEMP/core-tests.journal"
 
+      # A host that crashed leaves a journal and no report; a failed rebuild never fails the job.
+      - name: Rebuild reports from journals
+        if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
+        run: |
+          journal="$RUNNER_TEMP/core-tests.journal" report="test-results/core-tests/core-tests.trx"
+          if [ -f "$journal" ] && [ ! -f "$report" ]; then
+            dotnet tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll --report-from "$journal" --results "$report" || true
+          fi
+
       - name: Summary
         if: always()
         continue-on-error: true
@@ -298,7 +307,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           suites=(--suite core=test-results/core)
-          if [ -d test-results/core-tests ]; then suites+=(--suite core-tests=test-results/core-tests); fi
+          if [ "${{ steps.core-tests.outcome }}" = success ]; then suites+=(--suite core-tests=test-results/core-tests); fi
           python3 tools/ci-summary.py "${suites[@]}"
 
       - name: Shut down the build server
