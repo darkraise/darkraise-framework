@@ -102,6 +102,42 @@ public sealed class GitRunnerOutputTests : IDisposable
     }
 
     [Fact]
+    public async Task A_cap_larger_than_any_array_returns_the_whole_output()
+    {
+        var (repository, blob) = await CommitBlobAsync(_environment, BlobBytes);
+
+        var result = await _environment.Runner.RunAsync(ReadBlob(repository) with { MaxOutputBytes = long.MaxValue });
+
+        Assert.True(result.Success, result.StandardError);
+        Assert.False(result.IsTruncated);
+        Assert.Equal(blob, result.StandardOutput);
+    }
+
+    [Fact]
+    public async Task A_failure_git_already_reported_is_not_held_back_by_a_descendant_holding_stdout()
+    {
+        var progress = new ThrowingProgress();
+        var run = _environment.Runner.RunAsync(
+            new GitInvocation(
+                _environment.Root,
+                ["-c", "alias.orphan=!sleep 20 2>/dev/null & echo 'Counting objects:  50% (1/2)' >&2", "orphan"]
+            )
+            {
+                Progress = progress,
+            }
+        );
+
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => run.WaitAsync(TimeSpan.FromSeconds(10)));
+
+        Assert.Equal("progress failed", failure.Message);
+    }
+
+    private sealed class ThrowingProgress : IProgress<GitProgress>
+    {
+        public void Report(GitProgress value) => throw new InvalidOperationException("progress failed");
+    }
+
+    [Fact]
     public async Task An_uncapped_read_past_the_output_limit_throws_and_stops_git()
     {
         var run = _environment.Runner.RunAsync(

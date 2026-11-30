@@ -48,14 +48,21 @@ public sealed class GitRunner(GitExecutable git, GitRunnerOptions? options = nul
     public async Task<GitRunResult> RunAsync(GitInvocation invocation, CancellationToken cancellationToken = default)
     {
         var run = Prepare(invocation);
-        using var slot = await AcquireSlotAsync(invocation, run.OperationId, cancellationToken).ConfigureAwait(false);
+        using var slot = await AcquireSlotAsync(invocation, run, cancellationToken).ConfigureAwait(false);
         slot?.MarkFlow();
         var process = Launch(run, invocation, reportCompletion: false, slot, cancellationToken);
         await using (process.ConfigureAwait(false))
         {
             try
             {
-                var (bytes, truncated) = await ReadOutputAsync(invocation, process, cancellationToken).ConfigureAwait(false);
+                var read = ReadOutputAsync(invocation, process, cancellationToken);
+                // A descendant that inherited stdout can hold the read open after git failed; the failure must not wait.
+                if (await Task.WhenAny(read, process.Completion).ConfigureAwait(false) != read && process.Completion.IsFaulted)
+                {
+                    ObserveLater(read);
+                    await process.Completion.ConfigureAwait(false);
+                }
+                var (bytes, truncated) = await read.ConfigureAwait(false);
                 var result = await process.Completion.ConfigureAwait(false);
                 process.ReportCompleted(DecodePreview(bytes.AsSpan(0, Math.Min(bytes.Length, OutputPreviewBytes))));
                 return result with { StandardOutput = bytes, IsTruncated = truncated };
@@ -88,8 +95,9 @@ public sealed class GitRunner(GitExecutable git, GitRunnerOptions? options = nul
         CancellationToken cancellationToken
     )
     {
-        var capped = invocation.MaxOutputBytes is not null;
-        var limit = invocation.MaxOutputBytes ?? invocation.OutputLimitForTest ?? Array.MaxLength;
+        // A cap above what one array can hold is no cap: output past Array.MaxLength throws as it does without one.
+        var capped = invocation.MaxOutputBytes <= Array.MaxLength;
+        var limit = Math.Min(invocation.MaxOutputBytes ?? invocation.OutputLimitForTest ?? Array.MaxLength, Array.MaxLength);
         var head = new byte[(int)Math.Min(invocation.ExpectedOutputBytes ?? 0, limit)];
         var headLength = 0;
         var pieces = new List<byte[]>();
@@ -160,7 +168,7 @@ public sealed class GitRunner(GitExecutable git, GitRunnerOptions? options = nul
     // Hands standard output to onOutput as git writes it; a piece is valid only during the call. Returning false stops
     // the run: git's tree is killed as on cancellation, and the result reports IsTruncated rather than a failure. The
     // result's StandardOutput is empty, since the consumer had every byte. The consumer is synchronous and must not block
-    // on other git work; a git run it starts belongs to this run's slot, so it is admitted at once and traced.
+    // on other git work; a git run it starts while git runs belongs to this run's slot, so it is admitted at once and traced.
     public async Task<GitRunResult> RunStreamingAsync(
         GitInvocation invocation,
         Func<ReadOnlyMemory<byte>, bool> onOutput,
@@ -169,7 +177,7 @@ public sealed class GitRunner(GitExecutable git, GitRunnerOptions? options = nul
     {
         ArgumentNullException.ThrowIfNull(onOutput);
         var run = Prepare(invocation);
-        using var slot = await AcquireSlotAsync(invocation, run.OperationId, cancellationToken).ConfigureAwait(false);
+        using var slot = await AcquireSlotAsync(invocation, run, cancellationToken).ConfigureAwait(false);
         slot?.MarkFlow();
         var process = Launch(run, invocation, reportCompletion: false, slot, cancellationToken);
         await using (process.ConfigureAwait(false))
@@ -220,6 +228,15 @@ public sealed class GitRunner(GitExecutable git, GitRunnerOptions? options = nul
         }
     }
 
+    // The read ends when disposal closes the pipe; its exception then has nobody to see it.
+    private static void ObserveLater(Task task) =>
+        _ = task.ContinueWith(
+            static faulted => _ = faulted.Exception,
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default
+        );
+
     // The cap can split a character; decoding its leading bytes would end the preview in U+FFFD.
     private static string DecodePreview(ReadOnlySpan<byte> preview)
     {
@@ -238,19 +255,16 @@ public sealed class GitRunner(GitExecutable git, GitRunnerOptions? options = nul
         return Encoding.UTF8.GetString(preview.Length - lead < length ? preview[..lead] : preview);
     }
 
-    private ValueTask<GitSlot?> AcquireSlotAsync(
-        GitInvocation invocation,
-        string operationId,
-        CancellationToken cancellationToken
-    )
+    private ValueTask<GitSlot?> AcquireSlotAsync(GitInvocation invocation, PreparedRun run, CancellationToken cancellationToken)
     {
         if (Options.Scheduler is not { } scheduler)
             return ValueTask.FromResult<GitSlot?>(null);
+        var (operationId, workingDirectory) = (run.OperationId, run.StartInfo.WorkingDirectory);
         var (priority, lane) = GitProcessScheduler.Resolve(invocation.IsRead, Options.NonInteractive, _lanePriority);
         var request = new GitSlotRequest(
             operationId,
-            _laneKey ?? invocation.WorkingDirectory,
-            invocation.Arguments,
+            _laneKey ?? (workingDirectory.Length == 0 ? Environment.CurrentDirectory : workingDirectory),
+            invocation.Arguments.ToArray(),
             priority,
             lane
         );
@@ -288,7 +302,10 @@ public sealed class GitRunner(GitExecutable git, GitRunnerOptions? options = nul
         );
         var startInfo = new ProcessStartInfo(Git.Path)
         {
-            WorkingDirectory = invocation.WorkingDirectory,
+            // Resolved now, so a current directory that changes while the run is queued moves neither its key nor git.
+            WorkingDirectory = string.IsNullOrEmpty(invocation.WorkingDirectory)
+                ? invocation.WorkingDirectory
+                : Path.GetFullPath(invocation.WorkingDirectory),
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardInput = true,
@@ -607,13 +624,30 @@ public sealed class GitProcess : IAsyncDisposable
         }
     }
 
+    // Nothing observes this task until disposal, so a fault is traced here or it would vanish with the git still running.
     private void KillTreeThenScope()
     {
-        KillOwnTree();
-        lock (_terminationGate)
+        try
         {
-            if (!_terminationClosed)
-                _scope.Terminate();
+            KillOwnTree();
+        }
+        catch (Exception exception)
+        {
+            Trace.TraceWarning($"git runner: killing the tree of git {_process.Id} failed: {exception.Message}");
+        }
+        try
+        {
+            lock (_terminationGate)
+            {
+                if (!_terminationClosed)
+                    _scope.Terminate();
+            }
+        }
+        catch (Exception exception)
+        {
+            Trace.TraceWarning(
+                $"git runner: the containment scope of git {_process.Id} failed to terminate: {exception.Message}"
+            );
         }
     }
 
@@ -690,8 +724,8 @@ public sealed class GitProcess : IAsyncDisposable
     {
         var stopwatch = Stopwatch.StartNew();
 
-        // Anonymous pipes are synchronous handles, so these loops run on the thread pool rather than
-        // inside the constructor, where a full pipe would block Start().
+        // A git the runner started itself has synchronous anonymous pipes, so these loops run on the thread pool rather
+        // than inside the constructor, where a full pipe would block Start().
         // Not the run's token: a token cancelled before these start would skip the drain Completion promises.
         var input = Task.Run(
             () =>

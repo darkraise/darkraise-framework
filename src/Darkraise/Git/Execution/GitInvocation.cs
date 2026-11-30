@@ -50,7 +50,8 @@ public sealed record GitRunResult(
 {
     private readonly OutputTextCache _outputText = new();
 
-    // A with-copy gets its own cache, so decoding through the copy never replaces the original's text.
+    // A with-copy gets its own cache, so decoding through the copy never replaces the original's text. Every property
+    // is copied by hand here: one added to the record and left out of this list comes back as its default from `with`.
     private GitRunResult(GitRunResult original)
     {
         Arguments = original.Arguments;
