@@ -153,7 +153,7 @@ public sealed class CodecTests
         Assert.Equal(Timestamptz, Encode(p => p.AddNull(ScalarKind.DateTime)).Oid);
         Assert.Null(Encode(p => p.AddNull(ScalarKind.DateTime)).Value);
 
-        var parameters = new PostgresParameterWriter();
+        var parameters = new PostgresParameterWriter(new DatabaseLimits());
         ArgumentException local = Assert.Throws<ArgumentException>(() =>
             parameters.Add(new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Local))
         );
@@ -268,9 +268,9 @@ public sealed class CodecTests
         };
 
     // The single parameter's type and value bytes (null for a NULL) as they go into the Bind.
-    private static (uint Oid, byte[]? Value) Encode(Action<ParameterWriter> add)
+    internal static (uint Oid, byte[]? Value) Encode(Action<ParameterWriter> add)
     {
-        var parameters = new PostgresParameterWriter();
+        var parameters = new PostgresParameterWriter(new DatabaseLimits());
         add(parameters);
         Assert.Equal(1, parameters.Count);
         Span<uint> types = stackalloc uint[1];

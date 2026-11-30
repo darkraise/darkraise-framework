@@ -7,7 +7,7 @@ namespace Darkraise.Data.Drivers.Postgres;
 [Experimental("DRDATA001")]
 internal sealed class PostgresCommand(PostgresConnection connection, string sql) : DatabaseCommand
 {
-    private readonly PostgresParameterWriter _parameters = new();
+    private readonly PostgresParameterWriter _parameters = new(connection.Options.Limits);
 
     public override ParameterWriter Parameters => _parameters;
 
