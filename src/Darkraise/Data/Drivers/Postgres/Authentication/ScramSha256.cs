@@ -108,10 +108,11 @@ internal sealed class ScramSha256
             throw Malformed(ServerFirst, "its nonce is empty or not printable ASCII");
         }
 
-        if (!nonce.StartsWith(_clientNonce))
+        // RFC 5802: the server appends its own nonce; one equal to the client's would replay the client's.
+        if (!nonce.StartsWith(_clientNonce) || nonce.Length == _clientNonce.Length)
         {
             throw new DatabaseConnectionException(
-                "The server's SCRAM nonce does not begin with the client nonce; the exchange is refused.",
+                "The server's SCRAM server-first nonce does not extend the client nonce; the exchange is refused.",
                 isTransient: false,
                 outcomeUnknown: false
             );
@@ -177,7 +178,7 @@ internal sealed class ScramSha256
     {
         byte[] expected = _serverSignature ?? throw new InvalidOperationException("The server-first message has not been read.");
         int position = 0;
-        if (!TryNext(serverFinal, ref position, out ReadOnlySpan<byte> attribute))
+        if (serverFinal.IsEmpty || !TryNext(serverFinal, ref position, out ReadOnlySpan<byte> attribute))
         {
             throw Malformed(ServerFinal, "it is empty");
         }

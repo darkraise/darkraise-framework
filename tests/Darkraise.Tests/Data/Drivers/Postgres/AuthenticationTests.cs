@@ -90,6 +90,7 @@ public sealed class AuthenticationTests
     [InlineData("r={0}srv,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=-1")]
     [InlineData("r={0}srv,s=W22ZaJ0SNY7soEsUEjb6gQ==")]
     [InlineData("r={0}s rv,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096")]
+    [InlineData("r={0},s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096")]
     public void Scram_refuses_a_malformed_server_first(string format)
     {
         var scram = new ScramSha256("*", Password, VectorNonce, maxIterations: 100_000);
@@ -103,7 +104,7 @@ public sealed class AuthenticationTests
     }
 
     [Theory]
-    [InlineData("", "server-final")]
+    [InlineData("", "it is empty")]
     [InlineData("x=1", "server-final")]
     [InlineData("v=***", "server-final")]
     [InlineData("v=AAAA", "server signature")]
@@ -267,11 +268,60 @@ public sealed class AuthenticationTests
         string ligature = "ﬁ";
         string unchanged = Final(ligature, static p => p);
 
-        Assert.Equal(Final("fi", null), Final(ligature, null));
+        if (CanNormalise())
+        {
+            Assert.Equal(Final("fi", null), Final(ligature, null));
+        }
+
         Assert.Equal(unchanged, Final(ligature, static _ => throw new PlatformNotSupportedException()));
         Assert.Equal(unchanged, Final(ligature, static _ => null));
         Assert.NotEqual(Final("fi", null), unchanged);
         Assert.Equal(Final("pencil", static p => p), Final("pencil", static _ => throw new InvalidOperationException("called")));
+    }
+
+    [Fact]
+    public async Task A_write_failure_is_a_connection_exception()
+    {
+        var stream = new WriteFailingStream(Backend.Message('R', Backend.Int32(5), [1, 2, 3, 4]));
+
+        var error = await Assert.ThrowsAsync<DatabaseConnectionException>(() => AuthenticateAsync(stream, overTls: false));
+
+        Assert.IsType<IOException>(error.InnerException);
+        Assert.False(error.IsTransient);
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(5)]
+    [InlineData(10)]
+    public async Task Only_ok_may_follow_a_sent_credential(int second)
+    {
+        byte[] data = second switch
+        {
+            5 => [1, 2, 3, 4],
+            10 => Backend.Join(Backend.CString("SCRAM-SHA-256"), [0]),
+            _ => [],
+        };
+        var stream = new ScriptedStream(
+            Backend.Join(Backend.Message('R', Backend.Int32(5), [1, 2, 3, 4]), Backend.Message('R', Backend.Int32(second), data))
+        );
+
+        var error = await Assert.ThrowsAsync<DatabaseConnectionException>(() => AuthenticateAsync(stream, overTls: true));
+
+        Assert.Contains("out of sequence", error.Message, StringComparison.Ordinal);
+        Assert.Equal(1, stream.Written.Count(b => b == (byte)'p'));
+    }
+
+    private static bool CanNormalise()
+    {
+        try
+        {
+            return "\uFB01".Normalize(NormalizationForm.FormKC) == "fi";
+        }
+        catch (PlatformNotSupportedException)
+        {
+            return false;
+        }
     }
 
     private static Func<ScriptedSession, CancellationToken, Task> ScramServer(
@@ -364,7 +414,7 @@ public sealed class AuthenticationTests
         return new Outcome(error, elapsed, Assert.Single(server.Sessions).Received);
     }
 
-    private static async Task AuthenticateAsync(ScriptedStream stream, bool overTls, PostgresSourceOptions? options = null)
+    private static async Task AuthenticateAsync(Stream stream, bool overTls, PostgresSourceOptions? options = null)
     {
         options ??= Options("user", Password);
         using var reader = new MessageReader(stream, options.Limits);
@@ -393,6 +443,52 @@ public sealed class AuthenticationTests
     private static byte[] Bytes(string text) => Encoding.UTF8.GetBytes(text);
 
     private static string Ascii(byte[] bytes) => Encoding.ASCII.GetString(bytes);
+
+    // Reads a fixed script; every write fails as a reset socket's would.
+    private sealed class WriteFailingStream(byte[] data) : Stream
+    {
+        private readonly ScriptedStream _reads = new(data);
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => true;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            _reads.ReadAsync(buffer, cancellationToken);
+
+        public override int Read(byte[] buffer, int offset, int count) => _reads.Read(buffer, offset, count);
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) =>
+            ValueTask.FromException(new IOException("Connection reset by peer"));
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new IOException("Connection reset by peer");
+
+        public override void Flush() { }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _reads.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
+    }
 
     private sealed record Outcome(Exception? Error, TimeSpan Elapsed, IReadOnlyList<ReceivedMessage> Received);
 }
