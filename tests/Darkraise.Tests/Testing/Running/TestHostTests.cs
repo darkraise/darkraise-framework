@@ -5,6 +5,39 @@ namespace Darkraise.Tests.Testing.Running;
 
 public sealed class TestHostTests : IDisposable
 {
+    // Spec 3.1: only the two-argument overload listens for SIGINT and SIGTERM; the six-argument one is for embedding.
+    [Fact]
+    public void Only_the_two_argument_overload_listens_for_signals()
+    {
+        string[] lines = File.ReadAllLines(
+            Path.Combine(Census.CallSiteCensus.RepositoryRoot(), "src", "Darkraise.Testing", "Running", "TestHost.cs")
+        );
+        int start = Array.FindIndex(
+            lines,
+            line => line.Contains("RunAsync(string[] args, IReadOnlyList<TestCase> cases)", StringComparison.Ordinal)
+        );
+        Assert.True(start >= 0, "TestHost.cs has no two-argument RunAsync");
+        int end = Array.FindIndex(
+            lines,
+            start + 1,
+            line => line.TrimStart().StartsWith("public static", StringComparison.Ordinal)
+        );
+        int[] listening =
+        [
+            .. Enumerable
+                .Range(0, lines.Length)
+                .Where(i =>
+                    System.Text.RegularExpressions.Regex.IsMatch(
+                        lines[i],
+                        @"PosixSignalRegistration|Console\.CancelKeyPress|ProcessExit|Environment\.Exit"
+                    )
+                ),
+        ];
+
+        Assert.Equal(2, listening.Count(i => lines[i].Contains("PosixSignalRegistration.Create", StringComparison.Ordinal)));
+        Assert.All(listening, i => Assert.InRange(i, start, end));
+    }
+
     private static readonly XNamespace Trx = "http://microsoft.com/schemas/VisualStudio/TeamTest/2010";
     private static readonly string[] Options =
     [
@@ -158,7 +191,7 @@ public sealed class TestHostTests : IDisposable
         (int code, string output) defaultLimit = await TimedAsync([], TimeSpan.FromSeconds(600));
         (int code, string output) fiveSeconds = await TimedAsync(["--timeout", "5"], TimeSpan.FromSeconds(5));
 
-        ManualTimeProvider clock = new();
+        ManualClock clock = new();
         TaskCompletionSource entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         using CancellationTokenSource cancellation = new();
         Task<int> unlimited = TestHost.RunAsync(
@@ -300,7 +333,7 @@ public sealed class TestHostTests : IDisposable
 
     private static async Task<(int Code, string Output)> TimedAsync(string[] args, TimeSpan advance)
     {
-        ManualTimeProvider clock = new();
+        ManualClock clock = new();
         TaskCompletionSource entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         StringWriter output = new();
         Task<int> run = TestHost.RunAsync(args, [Waiting(entered)], output, new StringWriter(), clock, default);

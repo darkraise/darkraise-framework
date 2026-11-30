@@ -161,7 +161,8 @@ public sealed class OutcomeTests
     public async Task A_culture_a_test_sets_does_not_reach_the_next()
     {
         CultureInfo starting = CultureInfo.CurrentCulture;
-        CultureInfo turkish = CultureInfo.GetCultureInfo("tr-TR");
+        // A culture other than the one the process started with, whatever the host's culture is.
+        CultureInfo turkish = CultureInfo.GetCultureInfo(CultureInfo.CurrentCulture.Name == "tr-TR" ? "fr-FR" : "tr-TR");
         CultureInfo? seen = null;
         TestCase[] cases =
         [
