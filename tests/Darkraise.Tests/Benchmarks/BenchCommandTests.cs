@@ -141,6 +141,53 @@ public sealed class BenchCommandTests : IDisposable
     }
 
     [Fact]
+    public void An_async_row_writes_through_the_given_output_and_reports_allocations()
+    {
+        BenchRow row = new(
+            "test.async",
+            async (inputs, options, warmup, passes, output) =>
+            {
+                await Task.Yield();
+                await output.WriteLineAsync("first-row");
+                return new RowResult([], "00000000000000aa", null, AllocBytesPerOp: 12.5);
+            },
+            TakesOptions: true
+        );
+
+        var (exit, output, error) = RunWith(
+            [row],
+            "run",
+            "test.async",
+            "--warmup",
+            "0",
+            "--passes",
+            "1",
+            "--options",
+            "{}",
+            _file
+        );
+
+        Assert.Equal(0, exit);
+        Assert.Equal("", error);
+        string[] lines = output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(2, lines.Length);
+        Assert.Equal("first-row", lines[0]);
+        using JsonDocument json = JsonDocument.Parse(lines[1]);
+        Assert.Equal(12.5, json.RootElement.GetProperty("allocBytesPerOp").GetDouble());
+        Assert.Equal(0, json.RootElement.GetProperty("passesMs").GetArrayLength());
+    }
+
+    [Fact]
+    public void A_row_without_allocations_prints_no_allocation_key()
+    {
+        var (exit, output, _) = Run("run", "png.decode", "--warmup", "0", "--passes", "1", "--options", "{}", _file);
+
+        Assert.Equal(0, exit);
+        using JsonDocument json = SingleObject(output);
+        Assert.False(json.RootElement.TryGetProperty("allocBytesPerOp", out _));
+    }
+
+    [Fact]
     public void Unknown_row_exits_2()
     {
         var calls = new List<string>();
