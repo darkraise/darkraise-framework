@@ -144,10 +144,15 @@ if len(sys.argv) == 4 and sys.argv[1] == "replay":
             sys.stderr.write(f"frame {i}\\n")
         sys.stderr.flush()
         os.kill(os.getpid(), signal.SIGABRT)
+    if plan.get("noVerdict"):
+        sys.exit(plan["exit"])
     kind = plan.get("kind", "pass")
-    print(json.dumps({"file": sys.argv[3], "kind": kind, "message": kind + " message", "exceptionType": plan.get("exceptionType"),
-                      "stackTrace": plan.get("stackTrace"), "maxRequestBytes": 0, "identifyBytes": 0, "bufferBytes": 0,
-                      "heapBytes": 0, "elapsedMs": 1}))
+    verdict = {"file": sys.argv[3], "kind": kind, "message": kind + " message", "exceptionType": plan.get("exceptionType"),
+               "stackTrace": plan.get("stackTrace"), "maxRequestBytes": 0, "identifyBytes": 0, "bufferBytes": 0,
+               "heapBytes": 0, "elapsedMs": 1}
+    if plan.get("dropKind"):
+        del verdict["kind"]
+    print(json.dumps(verdict))
     sys.exit(plan["exit"])
 sys.exit(2)
 """)
@@ -260,7 +265,8 @@ sys.exit(int(os.environ.get("FAKE_SHARPFUZZ_EXIT", "0")))
         environment.update(env or {})
         return environment
 
-    def run(self, *extra, target="png-decode", minutes="2", env=None, clock=None):
+    def run(self, *extra, target="png-decode", minutes="2", env=None, clock=None, patch=None):
+        """patch, when given, maps the loaded run module to {attribute: replacement} for this run."""
         run = load_run()
         argv = self.argv(*extra, target=target, minutes=minutes)
         environment = self.environment(env)
@@ -274,6 +280,8 @@ sys.exit(int(os.environ.get("FAKE_SHARPFUZZ_EXIT", "0")))
                 os.environ.pop("GITHUB_RUN_ATTEMPT", None)
             if clock is not None:
                 stack.enter_context(mock.patch.object(run, "clock", side_effect=clock))
+            for name, replacement in (patch(run) if patch else {}).items():
+                stack.enter_context(mock.patch.object(run, name, replacement))
             stack.enter_context(contextlib.redirect_stdout(stdout))
             stack.enter_context(contextlib.redirect_stderr(stderr))
             code = run.main(argv)
@@ -379,7 +387,8 @@ class CampaignCommandTests(FixtureTest):
 class ReportTests(FixtureTest):
     FIELDS = ["schemaVersion", "target", "runId", "runAttempt", "commit", "codeHash", "host", "startedAt", "seconds",
               "libFuzzerSeconds", "workers", "execs", "featuresInit", "featuresFinal", "corpusUnits", "corpusIn",
-              "corpusOut", "findings", "slowUnits", "versions", "libFuzzerExit", "mergeError", "cancelled", "ledger"]
+              "corpusOut", "findings", "slowUnits", "versions", "libFuzzerExit", "mergeError", "harnessError",
+              "cancelled", "ledger"]
     LEDGER = ["runId", "runAttempt", "commit", "codeHash", "startedAt", "seconds", "workers", "cpuSeconds", "execs", "featuresFinal",
               "findings", "host", "sourcePaths"]
 
@@ -628,6 +637,7 @@ class ProcessTests(FixtureTest):
             report = self.fixture.report()
             self.assertTrue(report["cancelled"])
             self.assertIsNone(report["ledger"])
+            self.assertIsNone(report["harnessError"])
             with self.assertRaises(ProcessLookupError):
                 os.killpg(pgid, 0)
 
@@ -637,6 +647,16 @@ class ProcessTests(FixtureTest):
             report = self.fixture.report()
             self.assertEqual([], report["findings"])
             self.assertIsNone(report["ledger"])
+
+        with self.subTest("a replay refusal stops every group"):
+            self.fixture.forget("driver-pgid", "driver-sleeping")
+            with open(os.path.join(self.fixture.dir, "replay.json"), "w", encoding="utf-8") as handle:
+                json.dump({"crash-a": {"exit": 2}}, handle)
+            code, _, stderr = self.fixture.run(env={"FAKE_DRIVER_CHILD": "1", "FAKE_FINDINGS": "crash-a"})
+            self.assertEqual(2, code, stderr)
+            self.assertIsNotNone(self.fixture.report()["harnessError"])
+            with self.assertRaises(ProcessLookupError):
+                os.killpg(self.pgid(), 0)
 
 
 class TakeTests(unittest.TestCase):
@@ -831,6 +851,99 @@ class RunAttemptTests(FixtureTest):
                 self.assertNotIn("Traceback", stderr)
                 self.assertEqual(before, self.ledger_text())
                 self.assertEqual([".gitkeep"], self.listing("repros"))
+
+
+
+class HarnessErrorReportTests(FixtureTest):
+    setUp_take = TakeTests.setUp
+    artifact = TakeTests.artifact
+    take = TakeTests.take
+    ledger_text = TakeTests.ledger_text
+    listing = TakeTests.listing
+
+    def setUp(self):
+        super().setUp()
+        self.setUp_take()
+
+    def plan(self, plans):
+        with open(os.path.join(self.fixture.dir, "replay.json"), "w", encoding="utf-8") as handle:
+            json.dump(plans, handle)
+
+    def test_replay_refusal_leaves_a_report(self):
+        for name, second, message in (("refused", {"exit": 2}, "darkraise-fuzz replay refused"),
+                                      ("no verdict", {"exit": 1, "noVerdict": True}, "exited 1 with no verdict line")):
+            with self.subTest(name):
+                self.plan({"crash-a": {"exit": 1, "kind": "overcap"}, "crash-b": second})
+                code, _, stderr = self.fixture.run(env={"FAKE_FINDINGS": "crash-a,crash-b"})
+                self.assertEqual(2, code, stderr)
+                report = self.fixture.report()
+                self.assertIsNotNone(report, stderr)
+                self.assertIn("darkraise-fuzz replay", report["harnessError"])
+                self.assertIn(message, report["harnessError"])
+                self.assertIsNone(report["ledger"])
+                for key in ("execs", "featuresFinal", "libFuzzerExit"):
+                    self.assertIsNotNone(report[key], key)
+                self.assertEqual(["findings/crash-a"], [finding["file"] for finding in report["findings"]])
+
+    def test_unexpected_errors_and_early_failures_leave_a_report(self):
+        with self.subTest("a verdict line without kind"):
+            self.plan({"crash-a": {"exit": 1, "dropKind": True}})
+            code, _, stderr = self.fixture.run(env={"FAKE_FINDINGS": "crash-a"})
+            self.assertEqual(2, code, stderr)
+            report = self.fixture.report()
+            self.assertIsNotNone(report, stderr)
+            self.assertTrue(report["harnessError"].startswith("KeyError("), report["harnessError"])
+            self.assertIsNone(report["ledger"])
+
+        with self.subTest("the driver build fails"):
+            code, _, stderr = self.fixture.run(env={"FAKE_CLANG_EXIT": "1"})
+            self.assertEqual(2, code, stderr)
+            report = self.fixture.report()
+            self.assertIsNotNone(report, stderr)
+            self.assertIn("driver build failed", report["harnessError"])
+            self.assertIsNone(report["runId"])
+
+    def test_a_late_error_keeps_the_ledger_line(self):
+        def failing_merge(run):
+            return {"merge": mock.Mock(side_effect=run.HarnessError("cannot start the merge"))}
+
+        code, _, stderr = self.fixture.run(clock=[1000.0, 1004.0, 1125.5], patch=failing_merge)
+        self.assertEqual(2, code, stderr)
+        self.assertIn("cannot start the merge", stderr)
+        report = self.fixture.report()
+        self.assertEqual("cannot start the merge", report["harnessError"])
+        self.assertIsNotNone(report["ledger"])
+        os.makedirs(os.path.join(self.fixture.out, "findings"), exist_ok=True)
+        code, stderr = self.take(self.fixture.out)
+        self.assertEqual(0, code, stderr)
+        self.assertEqual(report["ledger"], json.loads(self.ledger_text().splitlines()[-1]))
+
+    def test_take_refuses_a_harness_error_report(self):
+        for name, changes, message in (
+            ("harnessError set", {"ledger": None, "harnessError": "boom"},
+             "the report has no ledger line (harness error: boom)"),
+            ("no harnessError key", {"ledger": None}, "the report has no ledger line"),
+        ):
+            with self.subTest(name):
+                artifact, _ = self.artifact(f"harness-{len(changes)}", corpus_bytes=16, **changes)
+                before = self.ledger_text()
+                code, stderr = self.take(artifact, "--repros")
+                self.assertEqual(2, code, stderr)
+                self.assertIn(message, stderr)
+                if "harnessError" not in changes:
+                    self.assertNotIn("harness error", stderr)
+                self.assertEqual(before, self.ledger_text())
+                self.assertEqual([".gitkeep"], self.listing("repros"))
+
+    def test_handler_write_failure_keeps_the_original_error(self):
+        def failing(run):
+            return {"build_driver": mock.Mock(side_effect=run.HarnessError("first")),
+                    "write_report": mock.Mock(side_effect=OSError("disk full"))}
+
+        code, _, stderr = self.fixture.run(patch=failing)
+        self.assertEqual(2, code, stderr)
+        self.assertIn("run.py: cannot write the report: disk full", stderr)
+        self.assertIn("run.py: first", stderr)
 
 
 if __name__ == "__main__":
