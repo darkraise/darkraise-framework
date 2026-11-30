@@ -63,6 +63,29 @@ public sealed class FailureMessageTests
         X.Equal(DifferentialOutcome.Fail, Differential.Outcome(() => D.Superset(new HashSet<int>(subset), null)));
     }
 
+    [Fact]
+    public void IsNotType_agrees_with_xunit()
+    {
+        object derived = new ArgumentNullException("p");
+        Action[] passing =
+        [
+            () => X.IsNotType<ArgumentException>(derived),
+            () => D.IsNotType<ArgumentException>(derived),
+            () => X.IsNotType<ArgumentException>(null),
+            () => D.IsNotType<ArgumentException>(null),
+        ];
+        Action[] failing =
+        [
+            () => X.IsNotType<ArgumentNullException>(derived),
+            () => D.IsNotType<ArgumentNullException>(derived),
+            () => X.IsNotType<int>(5),
+            () => D.IsNotType<int>(5),
+        ];
+
+        X.All(passing, action => X.Equal(DifferentialOutcome.Pass, Differential.Outcome(action)));
+        X.All(failing, action => X.Equal(DifferentialOutcome.Fail, Differential.Outcome(action)));
+    }
+
     [Theory]
     [InlineData("null", "null")]
     [InlineData("string", "\"a\\\"b\\n\"")]

@@ -10,24 +10,24 @@ The census was taken on 2026-11-30 at commit 34e361ce2: every `Xunit.Assert` and
 |---|---|---|---|
 | `Assert.All<T>(System.Collections.Generic.IEnumerable<T>, System.Action<T>)` | 213 | 19 | implemented |
 | `Assert.Collection<T>(System.Collections.Generic.IEnumerable<T>, params System.Action<T>[])` | 4 | 0 | implemented |
-| `Assert.Contains(string, string)` | 265 | 19 | pending |
-| `Assert.Contains(string, string, System.StringComparison)` | 294 | 69 | pending |
+| `Assert.Contains(string, string)` | 265 | 19 | implemented |
+| `Assert.Contains(string, string, System.StringComparison)` | 294 | 69 | implemented |
 | `Assert.Contains<T>(System.Collections.Generic.IEnumerable<T>, System.Predicate<T>)` | 168 | 9 | implemented |
 | `Assert.Contains<T>(T, System.Collections.Generic.HashSet<T>)` | 25 | 3 | implemented |
 | `Assert.Contains<T>(T, System.Collections.Generic.IEnumerable<T>)` | 175 | 18 | implemented |
 | `Assert.Contains<T>(T, System.Collections.Generic.IReadOnlySet<T>)` | 6 | 0 | implemented |
 | `Assert.Contains<T>(T, System.Collections.Generic.SortedSet<T>)` | 14 | 0 | implemented |
-| `Assert.DoesNotContain(string, string)` | 22 | 3 | pending |
-| `Assert.DoesNotContain(string, string, System.StringComparison)` | 50 | 0 | pending |
+| `Assert.DoesNotContain(string, string)` | 22 | 3 | implemented |
+| `Assert.DoesNotContain(string, string, System.StringComparison)` | 50 | 0 | implemented |
 | `Assert.DoesNotContain<T>(System.Collections.Generic.IEnumerable<T>, System.Predicate<T>)` | 99 | 0 | implemented |
 | `Assert.DoesNotContain<T>(T, System.Collections.Generic.HashSet<T>)` | 7 | 0 | implemented |
 | `Assert.DoesNotContain<T>(T, System.Collections.Generic.IEnumerable<T>)` | 28 | 1 | implemented |
 | `Assert.DoesNotContain<T>(T, System.Collections.Generic.IReadOnlySet<T>)` | 2 | 0 | implemented |
-| `Assert.DoesNotMatch(string, string)` | 1 | 0 | pending |
+| `Assert.DoesNotMatch(string, string)` | 1 | 0 | implemented |
 | `Assert.Empty(System.Collections.IEnumerable)` | 491 | 38 | implemented |
 | `Assert.Empty(string)` | 5 | 0 | implemented |
-| `Assert.EndsWith(string, string)` | 22 | 0 | pending |
-| `Assert.EndsWith(string, string, System.StringComparison)` | 10 | 0 | pending |
+| `Assert.EndsWith(string, string)` | 22 | 0 | implemented |
+| `Assert.EndsWith(string, string, System.StringComparison)` | 10 | 0 | implemented |
 | `Assert.Equal(System.DateTime, System.DateTime)` | 12 | 0 | implemented |
 | `Assert.Equal(System.DateTimeOffset, System.DateTimeOffset)` | 7 | 0 | implemented |
 | `Assert.Equal(double, double, double)` | 61 | 0 | implemented |
@@ -47,16 +47,16 @@ The census was taken on 2026-11-30 at commit 34e361ce2: every `Xunit.Assert` and
 | `Assert.False(bool)` | 831 | 40 | implemented |
 | `Assert.False(bool, string)` | 67 | 0 | implemented |
 | `Assert.False(bool?)` | 3 | 0 | implemented |
-| `Assert.InRange<T>(T, T, T)` | 243 | 3 | pending |
-| `Assert.IsAssignableFrom<T>(object)` | 14 | 0 | pending |
-| `Assert.IsType<T>(object)` | 327 | 15 | pending |
-| `Assert.IsType<T>(object, bool)` | 1 | 0 | pending |
-| `Assert.Matches(System.Text.RegularExpressions.Regex, string)` | 1 | 0 | pending |
-| `Assert.Matches(string, string)` | 34 | 0 | pending |
+| `Assert.InRange<T>(T, T, T)` | 243 | 3 | implemented |
+| `Assert.IsAssignableFrom<T>(object)` | 14 | 0 | implemented |
+| `Assert.IsType<T>(object)` | 327 | 15 | implemented |
+| `Assert.IsType<T>(object, bool)` | 1 | 0 | implemented |
+| `Assert.Matches(System.Text.RegularExpressions.Regex, string)` | 1 | 0 | implemented |
+| `Assert.Matches(string, string)` | 34 | 0 | implemented |
 | `Assert.NotEmpty(System.Collections.IEnumerable)` | 73 | 4 | implemented |
 | `Assert.NotEqual<T>(T, T)` | 142 | 2 | implemented |
 | `Assert.NotEqual<T>(T[], T[])` | 24 | 0 | implemented |
-| `Assert.NotInRange<T>(T, T, T)` | 1 | 0 | pending |
+| `Assert.NotInRange<T>(T, T, T)` | 1 | 0 | implemented |
 | `Assert.NotNull(object)` | 440 | 106 | implemented |
 | `Assert.NotNull<T>(T?)` | 45 | 0 | implemented |
 | `Assert.NotSame(object, object)` | 41 | 4 | implemented |
@@ -67,18 +67,18 @@ The census was taken on 2026-11-30 at commit 34e361ce2: every `Xunit.Assert` and
 | `Assert.Single<T>(System.Collections.Generic.IEnumerable<T>, System.Predicate<T>)` | 50 | 0 | implemented |
 | `Assert.Skip(string)` | 15 | 0 | implemented |
 | `Assert.SkipUnless(bool, string)` | 36 | 0 | implemented |
-| `Assert.StartsWith(string, string)` | 43 | 0 | pending |
-| `Assert.StartsWith(string, string, System.StringComparison)` | 31 | 0 | pending |
-| `Assert.Throws(System.Type, System.Func<object>)` | 1 | 0 | pending |
-| `Assert.Throws<T>(System.Action)` | 209 | 53 | pending |
-| `Assert.Throws<T>(System.Func<object>)` | 607 | 123 | pending |
-| `Assert.ThrowsAny<T>(System.Action)` | 14 | 0 | pending |
-| `Assert.ThrowsAny<T>(System.Func<object>)` | 50 | 12 | pending |
-| `Assert.ThrowsAnyAsync<T>(System.Func<System.Threading.Tasks.Task>)` | 64 | 0 | pending |
-| `Assert.ThrowsAsync<T>(System.Func<System.Threading.Tasks.Task>)` | 241 | 1 | pending |
+| `Assert.StartsWith(string, string)` | 43 | 0 | implemented |
+| `Assert.StartsWith(string, string, System.StringComparison)` | 31 | 0 | implemented |
+| `Assert.Throws(System.Type, System.Func<object>)` | 1 | 0 | implemented |
+| `Assert.Throws<T>(System.Action)` | 209 | 53 | implemented |
+| `Assert.Throws<T>(System.Func<object>)` | 607 | 123 | implemented |
+| `Assert.ThrowsAny<T>(System.Action)` | 14 | 0 | implemented |
+| `Assert.ThrowsAny<T>(System.Func<object>)` | 50 | 12 | implemented |
+| `Assert.ThrowsAnyAsync<T>(System.Func<System.Threading.Tasks.Task>)` | 64 | 0 | implemented |
+| `Assert.ThrowsAsync<T>(System.Func<System.Threading.Tasks.Task>)` | 241 | 1 | implemented |
 | `Assert.True(bool)` | 1744 | 73 | implemented |
 | `Assert.True(bool, string)` | 1171 | 8 | implemented |
 | `Assert.True(bool?)` | 7 | 0 | implemented |
-| `Record.Exception(System.Action)` | 10 | 2 | pending |
-| `Record.Exception(System.Func<object>)` | 1 | 1 | pending |
-| `Record.ExceptionAsync(System.Func<System.Threading.Tasks.Task>)` | 10 | 0 | pending |
+| `Record.Exception(System.Action)` | 10 | 2 | implemented |
+| `Record.Exception(System.Func<object>)` | 1 | 1 | implemented |
+| `Record.ExceptionAsync(System.Func<System.Threading.Tasks.Task>)` | 10 | 0 | implemented |
