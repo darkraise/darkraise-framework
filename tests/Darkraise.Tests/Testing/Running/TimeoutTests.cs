@@ -409,6 +409,119 @@ public sealed class TimeoutTests
         Assert.Equal("start running\n", error.ToString());
     }
 
+    [Fact]
+    public async Task A_limit_that_falls_due_after_the_run_failed_arms_nothing_and_writes_nothing()
+    {
+        ManualClock clock = new();
+        ManualResetEventSlim gate = new();
+        TaskCompletionSource entered = NewSignal();
+        TestCase[] cases =
+        [
+            new()
+            {
+                Id = "blocked",
+                Timeout = TimeSpan.FromSeconds(30),
+                Body = _ =>
+                {
+                    entered.TrySetResult();
+                    return Block(gate);
+                },
+            },
+            Passing("second"),
+        ];
+        StringWriter output = new();
+        StartFailingWriter error = new("start second\n", entered.Task);
+
+        try
+        {
+            await Assert.ThrowsAsync<IOException>(() =>
+                TestRunner
+                    .RunAsync(cases, new TestRunOptions { Workers = 2 }, output, error, clock, default)
+                    .WaitAsync(RunProbe.Limit)
+            );
+            Assert.Equal(1, clock.Armed);
+            clock.Advance(TimeSpan.FromSeconds(30));
+            Assert.Equal(0, clock.Armed);
+            clock.Advance(TimeSpan.FromHours(1));
+
+            Assert.Equal("", output.ToString());
+            Assert.Equal("start blocked\n", error.ToString());
+        }
+        finally
+        {
+            gate.Set();
+        }
+    }
+
+    [Fact]
+    public async Task A_grace_period_that_falls_due_after_its_body_returned_does_not_end_the_run()
+    {
+        ManualClock clock = new() { FiresDisposedTimers = true };
+        TaskCompletionSource limitedEntered = NewSignal();
+        TaskCompletionSource otherEntered = NewSignal();
+        TaskCompletionSource release = NewSignal();
+        TestCase[] cases =
+        [
+            new()
+            {
+                Id = "limited",
+                Timeout = TimeSpan.FromSeconds(10),
+                Body = async context =>
+                {
+                    limitedEntered.TrySetResult();
+                    try
+                    {
+                        await Task.Delay(Timeout.Infinite, context.CancellationToken);
+                    }
+                    catch (OperationCanceledException) { }
+                },
+            },
+            new()
+            {
+                Id = "other",
+                Body = async _ =>
+                {
+                    otherEntered.TrySetResult();
+                    await release.Task.WaitAsync(RunProbe.Limit);
+                },
+            },
+        ];
+        SignallingWriter output = new("FAIL limited ");
+
+        Task<TestRunSummary> run = TestRunner.RunAsync(
+            cases,
+            new TestRunOptions { Workers = 2, DefaultTimeout = TimeSpan.Zero },
+            output,
+            new StringWriter(),
+            clock,
+            default
+        );
+        await Task.WhenAll(limitedEntered.Task, otherEntered.Task).WaitAsync(RunProbe.Limit);
+        clock.Advance(TimeSpan.FromSeconds(10));
+        await output.Seen.WaitAsync(RunProbe.Limit);
+        clock.Advance(TimeSpan.FromSeconds(5));
+        release.TrySetResult();
+        TestRunSummary summary = await run.WaitAsync(RunProbe.Limit);
+
+        Assert.False(summary.EndedEarly);
+        Assert.Equal((TestOutcome.Failed, "timed out after 10 s"), (summary.Results[0].Outcome, summary.Results[0].Message));
+        Assert.Equal(TestOutcome.Passed, summary.Results[1].Outcome);
+    }
+
+    private sealed class SignallingWriter(string prefix) : StringWriter
+    {
+        private readonly TaskCompletionSource seen = NewSignal();
+
+        public Task Seen => seen.Task;
+
+        public override void Write(string? value)
+        {
+            base.Write(value);
+            if (value is not null && value.StartsWith(prefix, StringComparison.Ordinal))
+                seen.TrySetResult();
+        }
+    }
+
     private sealed class StartFailingWriter(string line, Task after) : StringWriter
     {
         public override void Write(string? value)
