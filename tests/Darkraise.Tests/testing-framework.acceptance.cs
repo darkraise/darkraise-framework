@@ -2356,6 +2356,23 @@ public sealed class TestingFrameworkAssertionAcceptanceTests
                 () => FwAssert.ThrowsAnyAsync<Exception>(asyncOk).GetAwaiter().GetResult(),
                 false
             ),
+            ("Contains<T>(T,SortedSet) pass", () => Assert.Contains(2, sorted), () => FwAssert.Contains(2, sorted), true),
+            ("DoesNotContain(IEnumerable,Predicate) pass", () => Assert.DoesNotContain(list, x => x == 9), () => FwAssert.DoesNotContain(list, x => x == 9), true),
+            ("Matches(Regex,string) fail", () => Assert.Matches(new Regex("^z"), "hello"), () => FwAssert.Matches(new Regex("^z"), "hello"), false),
+            ("Throws(Type,Func<object>) fail wrong type", () => Assert.Throws(typeof(ArgumentException), funcThrows), () => FwAssert.Throws(typeof(ArgumentException), funcThrows), false),
+            ("Throws<T>(Func<object>) fail none", () => Assert.Throws<InvalidOperationException>(() => (object)1), () => FwAssert.Throws<InvalidOperationException>(() => (object)1), false),
+            ("ThrowsAny<T>(Func<object>) fail none", () => Assert.ThrowsAny<Exception>(() => (object)1), () => FwAssert.ThrowsAny<Exception>(() => (object)1), false),
+            ("IsType(object,bool) fail", () => Assert.IsType<string>(1, false), () => FwAssert.IsType<string>(1, false), false),
+            ("Equal(float,float,float) fail", () => Assert.Equal(1.5f, 1.9f, 0.1f), () => FwAssert.Equal(1.5f, 1.9f, 0.1f), false),
+            ("Equal(float,float,int) pass", () => Assert.Equal(1.501f, 1.502f, 2), () => FwAssert.Equal(1.501f, 1.502f, 2), true),
+            ("False(bool,string) pass", () => Assert.False(false, "m"), () => FwAssert.False(false, "m"), true),
+            ("False(bool,string) fail", () => Assert.False(true, "m"), () => FwAssert.False(true, "m"), false),
+            ("True(bool,string) pass", () => Assert.True(true, "m"), () => FwAssert.True(true, "m"), true),
+            ("True(bool?) pass", () => Assert.True((bool?)true), () => FwAssert.True((bool?)true), true),
+            ("False(bool?) fail", () => Assert.False((bool?)true), () => FwAssert.False((bool?)true), false),
+            ("NotInRange boundary fail", () => Assert.NotInRange(9, 1, 9), () => FwAssert.NotInRange(9, 1, 9), false),
+            ("Equal(string) null vs empty fail", () => Assert.Equal("", (string?)null), () => FwAssert.Equal("", (string?)null), false),
+            ("Equal(T[]) null both pass", () => Assert.Equal((int[]?)null, (int[]?)null), () => FwAssert.Equal((int[]?)null, (int[]?)null), true),
             ("Fail always fails", () => Assert.Fail("x"), () => FwAssert.Fail("x"), false),
         ];
 
