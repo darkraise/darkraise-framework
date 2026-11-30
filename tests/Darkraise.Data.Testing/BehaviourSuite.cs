@@ -1,11 +1,13 @@
 using Darkraise.Data.Testing.Behaviour;
+using Darkraise.Data.Testing.Behaviour.Postgres;
 
 namespace Darkraise.Data.Testing;
 
 /// <summary>Every behaviour test, listed by hand so that a host needs no reflection to find them.</summary>
 public static class BehaviourSuite
 {
-    public static IReadOnlyList<BehaviourTest> All { get; } = [Test(OpeningExchange.Server_answers_its_opening_exchange)];
+    public static IReadOnlyList<BehaviourTest> All { get; } =
+    [Test(OpeningExchange.Server_answers_its_opening_exchange), Test(Connecting.Opens_from_options_string_and_uri, "postgres")];
 
     public static BehaviourTest Test(Func<DatabaseServer, CancellationToken, Task> method, params string[] providers)
     {
