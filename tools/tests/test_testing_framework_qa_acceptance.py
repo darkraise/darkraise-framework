@@ -203,7 +203,7 @@ class ToolScript(unittest.TestCase):
     def test_a41_test_sh_carries_the_second_executable_and_the_tool_test_pins_it(self):
         script = read("tools/test.sh")
         for needle in (
-            "tests/Darkraise.Core.Tests/bin/$config/net10.0/darkraise-core-tests.exe",
+            "tests/Darkraise.Core.Tests/bin/$config/net10.0/darkraise-core-tests$EXE_SUFFIX",
             "tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj",
             "--filter",
             "--not-trait",

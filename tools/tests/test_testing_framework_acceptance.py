@@ -124,7 +124,7 @@ class TestingFrameworkAcceptance(unittest.TestCase):
 
     def test_a41_test_sh_runs_the_second_core_host(self):
         text = read("tools/test.sh")
-        self.assertRegex(text, r"tests/Darkraise\.Core\.Tests/bin/[^/]+/net10\.0/darkraise-core-tests\.exe")
+        self.assertRegex(text, r"tests/Darkraise\.Core\.Tests/bin/[^/]+/net10\.0/darkraise-core-tests\$EXE_SUFFIX")
         self.assertRegex(text, r"dotnet build [^\n]*tests/Darkraise\.Core\.Tests/Darkraise\.Core\.Tests\.csproj")
         for option in ("--filter", "--not-trait", "--results", "--junit"):
             self.assertIn(option, text)
