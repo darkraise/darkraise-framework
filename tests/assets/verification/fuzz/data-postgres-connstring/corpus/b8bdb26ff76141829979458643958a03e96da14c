@@ -1,0 +1,1 @@
+Host=db.example;Timeout=5;Maximum Pool Size=10;Application Name=fuzz;Include Error Detail=true

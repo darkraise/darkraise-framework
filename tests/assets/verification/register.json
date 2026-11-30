@@ -292,6 +292,50 @@
       "pathGlob": "fuzz/isobmff/**",
       "storage": "git",
       "gate": "commit"
+    },
+    {
+      "id": "fuzz.data-postgres-messages",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/data-postgres-messages/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.data-postgres-values",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/data-postgres-values/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.data-postgres-scram",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/data-postgres-scram/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.data-postgres-connstring",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/data-postgres-connstring/**",
+      "storage": "git",
+      "gate": "commit"
     }
   ]
 }

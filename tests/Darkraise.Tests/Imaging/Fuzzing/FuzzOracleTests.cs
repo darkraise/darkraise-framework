@@ -1,3 +1,4 @@
+using Darkraise.Data.Drivers;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Testing.Fuzzing;
 using Xunit;
@@ -326,5 +327,29 @@ public sealed class FuzzOracleTests
         var verdict = new FuzzVerdict(FuzzKind.Overcap, "MaxRequest 2097152 > 1048576", null, null, 0, 0, 0, 0, TimeSpan.Zero);
 
         Assert.Equal("overcap: MaxRequest 2097152 > 1048576", new FuzzFindingException(verdict).Message);
+    }
+
+    [Theory]
+    [InlineData("database exception", FuzzKind.Pass, "Darkraise.Data.Drivers.DatabaseProtocolException")]
+    [InlineData("index", FuzzKind.Crash, "System.IndexOutOfRangeException")]
+    [InlineData("format exception", FuzzKind.Crash, "Darkraise.Imaging.MalformedFileException")]
+    [InlineData("database buffer over MaxRequest", FuzzKind.Overcap, null)]
+    public void Expected_family_is_honoured(string row, FuzzKind kind, string? type)
+    {
+        Action<ReadOnlyMemory<byte>, FuzzContext> run = row switch
+        {
+            "database exception" => (_, _) => throw new DatabaseProtocolException("malformed"),
+            "index" => (_, _) => throw Error("index", CancellationToken.None),
+            "format exception" => (_, _) => throw new MalformedFileException("a codec's refusal"),
+            _ => (_, _) => DatabaseBuffers.Return(DatabaseBuffers.Rent((int)(2 * MiB))),
+        };
+        FuzzTarget target = Target(run, Budgets(maxRequest: MiB)) with { Expected = e => e is DatabaseException };
+
+        FuzzVerdict verdict = Evaluate(target);
+
+        Assert.Equal(kind, verdict.Kind);
+        Assert.Equal(type, verdict.ExceptionType);
+        if (kind == FuzzKind.Overcap)
+            Assert.Equal(2 * MiB, verdict.MaxRequestBytes);
     }
 }
