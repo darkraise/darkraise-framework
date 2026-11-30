@@ -11,6 +11,10 @@ public static class BehaviourSuite
         Test(OpeningExchange.Server_answers_its_opening_exchange),
         Test(Connecting.Opens_from_options_string_and_uri, "postgres"),
         Test(Executing.Select_one_and_parameters, "postgres"),
+        Test(Tls.Prefer_validates_when_tls_is_used, "postgres"),
+        Test(Tls.Default_mode_rejects_an_untrusted_certificate, "postgres"),
+        Test(Tls.Verification_modes, "postgres"),
+        Test(Tls.Password_methods, "postgres"),
     ];
 
     public static BehaviourTest Test(Func<DatabaseServer, CancellationToken, Task> method, params string[] providers)

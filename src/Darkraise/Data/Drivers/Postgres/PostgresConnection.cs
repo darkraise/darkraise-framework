@@ -26,10 +26,11 @@ internal sealed class PostgresConnection : DatabaseConnection
     private PostgresRowReader? _activeReader;
     private volatile bool _broken;
 
-    private PostgresConnection(Stream stream, PostgresSourceOptions options)
+    private PostgresConnection(Stream stream, PostgresSourceOptions options, bool usesTls)
     {
         _options = options;
         _stream = stream;
+        UsesTls = usesTls;
         _reader = new MessageReader(_stream, options.Limits);
         _writer = new MessageWriter();
     }
@@ -37,6 +38,9 @@ internal sealed class PostgresConnection : DatabaseConnection
     internal PostgresSourceOptions Options => _options;
 
     internal bool IsBroken => _broken;
+
+    // Whether the protocol runs over TLS; a cancel request goes over TLS exactly when its connection does.
+    internal bool UsesTls { get; }
 
     internal int ProcessId { get; private set; }
 
@@ -49,7 +53,7 @@ internal sealed class PostgresConnection : DatabaseConnection
 
     // A connection over a stream already in the post-startup state (as after ReadyForQuery); tests script the server.
     internal static PostgresConnection ForStream(Stream stream, PostgresSourceOptions options) =>
-        new(stream, options) { TransactionStatus = (byte)'I' };
+        new(stream, options, usesTls: false) { TransactionStatus = (byte)'I' };
 
     internal static async ValueTask<PostgresConnection> OpenAsync(
         PostgresSourceOptions options,
@@ -57,11 +61,6 @@ internal sealed class PostgresConnection : DatabaseConnection
         CancellationToken cancellationToken
     )
     {
-        if (options.SslMode != PostgresSslMode.Disable)
-        {
-            throw new NotSupportedException("TLS arrives in a later task; connect with SSL Mode=Disable.");
-        }
-
         string host = options.Host!;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         if (options.Timeout > TimeSpan.Zero)
@@ -72,7 +71,20 @@ internal sealed class PostgresConnection : DatabaseConnection
         try
         {
             Socket socket = await ConnectAsync(host, options.Port, resolver, timeout.Token).ConfigureAwait(false);
-            var connection = new PostgresConnection(new NetworkStream(socket, ownsSocket: true), options);
+            var network = new NetworkStream(socket, ownsSocket: true);
+            Stream stream;
+            bool usesTls;
+            try
+            {
+                (stream, usesTls) = await TlsNegotiation.NegotiateAsync(network, options, timeout.Token).ConfigureAwait(false);
+            }
+            catch
+            {
+                await network.DisposeAsync().ConfigureAwait(false);
+                throw;
+            }
+
+            var connection = new PostgresConnection(stream, options, usesTls);
             try
             {
                 await connection.StartAsync(timeout.Token).ConfigureAwait(false);
@@ -403,7 +415,7 @@ internal sealed class PostgresConnection : DatabaseConnection
         await SendAsync(cancellationToken).ConfigureAwait(false);
 
         await Authenticator
-            .RunAsync(_reader, _writer, _stream, _options, overTls: false, cancellationToken)
+            .RunAsync(_reader, _writer, _stream, _options, overTls: UsesTls, cancellationToken)
             .ConfigureAwait(false);
         while (true)
         {
