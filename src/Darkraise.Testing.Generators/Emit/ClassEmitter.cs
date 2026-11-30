@@ -54,24 +54,33 @@ internal static class ClassEmitter
             return;
         string id = Literals.String(method.Id);
         string body = BodyName(index);
-        text.Append("            {\n");
-        text.Append("                var attribute = ").Append(method.Attribute).Append(";\n");
-        text.Append("                var traits = Traits(classTraits, new ")
-            .Append(TraitType)
-            .Append("[] { ")
-            .Append(string.Join(", ", method.Traits))
-            .Append(" });\n");
-        text.Append("                string name = attribute.DisplayName ?? ").Append(id).Append(";\n");
+        string methodTraits =
+            method.Traits.Count == 0 ? "null" : "new " + TraitType + "[] { " + string.Join(", ", method.Traits) + " }";
+        // Every registration is compiled when the host starts, so a fact is one call: its IL is what a large suite
+        // waits for under the JIT. The delegate is created explicitly because a method group conversion is cached in
+        // a static field, which costs a field and a class-initialization check per test.
         if (!method.IsTheory)
         {
-            text.Append("                cases.Add(Case(")
+            text.Append("            cases.Add(Fact(")
                 .Append(id)
-                .Append(", name, attribute.Skip, attribute.Timeout, traits, ")
+                .Append(", ")
+                .Append(method.Attribute)
+                .Append(", classTraits, ")
+                .Append(methodTraits)
+                .Append(", new global::System.Func<")
+                .Append(ContextType)
+                .Append(", ")
+                .Append(ValueTaskType)
+                .Append(">(")
                 .Append(body)
-                .Append("));\n");
-            text.Append("            }\n");
+                .Append(")));\n");
             return;
         }
+
+        text.Append("            {\n");
+        text.Append("                var attribute = ").Append(method.Attribute).Append(";\n");
+        text.Append("                var traits = Traits(classTraits, ").Append(methodTraits).Append(");\n");
+        text.Append("                string name = attribute.DisplayName ?? ").Append(id).Append(";\n");
 
         // A member is read when the registry is built; if it throws, the method is one failed case and none of its rows.
         bool reads = method.Sources.Any(source => source.Member is not null);
@@ -193,16 +202,34 @@ internal static class ClassEmitter
         text.Append("                Body = body,\n");
         text.Append("            };\n");
 
+        text.Append("\n        private static ")
+            .Append(CaseType)
+            .Append(" Fact(string id, global::Darkraise.Testing.FactAttribute attribute, ")
+            .Append(TraitType)
+            .Append("[] classTraits, ")
+            .Append(TraitType)
+            .Append("[]? methodTraits, global::System.Func<")
+            .Append(ContextType)
+            .Append(", ")
+            .Append(ValueTaskType)
+            .Append("> body) =>\n");
+        text.Append(
+            "            Case(id, attribute.DisplayName ?? id, attribute.Skip, attribute.Timeout, Traits(classTraits, methodTraits), body);\n"
+        );
+
         text.Append("\n        private static string Row(string id, int row) =>\n");
         text.Append(
             "            id + \"[\" + row.ToString(global::System.Globalization.CultureInfo.InvariantCulture) + \"]\";\n"
         );
 
         text.Append("\n        private static ").Append(TraitPair).Append("[] Traits(").Append(TraitType).Append("[] first, ");
-        text.Append(TraitType).Append("[] second) =>\n");
+        text.Append(TraitType).Append("[]? second) =>\n");
+        text.Append("            first.Length == 0 && (second is null || second.Length == 0)\n");
+        text.Append("                ? global::System.Array.Empty<").Append(TraitPair).Append(">()\n");
         text.Append(
-            "            global::System.Linq.Enumerable.ToArray(global::System.Linq.Enumerable.SelectMany(global::System.Linq.Enumerable.Concat(first, second), attribute => attribute.GetTraits()));\n"
+            "                : global::System.Linq.Enumerable.ToArray(global::System.Linq.Enumerable.SelectMany(global::System.Linq.Enumerable.Concat(first, second ?? global::System.Array.Empty<"
         );
+        text.Append(TraitType).Append(">()), attribute => attribute.GetTraits()));\n");
     }
 
     // A body is async only when it awaits something, so a plain void fact compiles without CS1998.
