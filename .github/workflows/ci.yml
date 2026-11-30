@@ -399,7 +399,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: fuzz-${{ inputs.fuzz }}
+          name: fuzz-${{ inputs.fuzz }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/fuzz-out/fuzz-report.json
             ${{ runner.temp }}/fuzz-out/corpus
