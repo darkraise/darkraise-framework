@@ -40,7 +40,8 @@ remaining plans" are the roadmap's epics: what each waits for decides which can 
 dforge 5.3.0 executes every plan inline in one session and never creates a worktree from inside a linked worktree
 (`skills/using-git-worktrees/SKILL.md`, Step 0). Parallelism therefore comes from the harness: an orchestrating
 session starts sub-sessions or sub-agents with the harness's own worktree isolation, which places each worktree under
-the session checkout's `.claude/worktrees/` (git-ignored, `.gitignore` line 382).
+the primary checkout's `.claude/worktrees/` (`../darkraise-framework/.claude/worktrees/<name>`, git-ignored,
+`.gitignore` line 382), whichever worktree the session runs in, on a branch the harness names, based at `origin/master`.
 
 ## 2. Scope
 
@@ -66,9 +67,15 @@ repository.
 ### 3.2 Epic sub-sessions
 
 - Each epic runs in one sub-session or sub-agent started by the home session with the harness's worktree isolation.
-  Its worktree is `../darkraise-framework-imaging/.claude/worktrees/<name>`, on branch `feat/<slug>` cut from the
-  home's HEAD, which is `master` at the time of the start (the home refreshes with `git switch --detach master`
-  before each start).
+  The harness places its worktree at `../darkraise-framework/.claude/worktrees/<name>` (under the primary checkout,
+  git-ignored; the primary checkout itself stays on `master`) on a branch it names, based at `origin/master`, not at
+  local `master` (probe, 2026-11-30). The epic session's first commands therefore put it on `feat/<slug>` at local
+  `master`: `git branch -m feat/<slug>`, then `git reset --keep master` (`git switch -c feat/<slug> master` when HEAD
+  is detached); it confirms `git rev-parse HEAD` equals `git rev-parse master` before any other work.
+- Sub-agents (the harness's `isolation: "worktree"`) are the unattended default: the probe found the Skill and Agent
+  tools and `plan-worktree check` exit 4 there. A headless sub-session (`claude -p -w <name>`) is refused every Bash
+  command that needs approval, so the home session starts one only after the owner has given sub-sessions a
+  permission mode or allowlist; it never chooses one itself.
 - Inside it, the sub-session runs the full dforge flow for its epic as a single session does today: brainstorming,
   spec, plan, execution, gates, final review. Inside a linked worktree dforge creates no further worktree.
 - An epic starts only when every epic in its "Waits for" cell (§4) is merged into `master`, and a darkcloud epic only
@@ -93,9 +100,9 @@ repository.
 - The home session merges the branch into `master` in the primary checkout, in completion order, not roadmap order.
   Before the merge the sub-session merges `master` into its branch and reruns the gates that read changed paths
   (`docs/dforge/gates.md`) when `master` moved since its gates ran (A12).
-- After the merge the home session removes the temporary worktree (`git worktree remove`) and deletes the local
-  branch (`git branch -d`). The harness removes an unchanged worktree by itself; an epic's worktree is never
-  unchanged, so this step is the home session's.
+- After the merge the home session removes the temporary worktree (`git worktree remove`), after `git worktree unlock`
+  when the harness left it locked, and deletes the local branch (`git branch -d`). The harness removes an unchanged
+  worktree by itself; an epic's worktree is never unchanged, so this step is the home session's.
 - Milestones still close in order, through dforge:closing-a-milestone.
 
 ## 4. Epic dependencies
@@ -196,7 +203,7 @@ No code changes, no CI change and no change to the data programme's documents.
 ## Acceptance
 
 A1. [demo, high] `CLAUDE.md`'s Git Workflow section has an imaging paragraph naming `../darkraise-framework-imaging` as the only persistent worktree for the scope of §2, idle detached at `master` between runs.
-A2. [demo, high] The imaging paragraph says each parallel epic runs as a sub-session or sub-agent with the harness's worktree isolation under `../darkraise-framework-imaging/.claude/worktrees/`, on `feat/<slug>` cut from a freshly detached `master`, and that the home session merges it into `master` in the primary checkout and then removes the worktree and the local branch.
+A2. [demo, high] The imaging paragraph says each parallel epic runs as a sub-session or sub-agent with the harness's worktree isolation, in the worktree the harness places under the primary checkout's `.claude/worktrees/`, on `feat/<slug>` moved to local `master` as the epic session's first commands (the harness bases it on `origin/master`), and that the home session merges it into `master` in the primary checkout and then removes the worktree and the local branch.
 A3. [demo, neg, high] No document this change edits tells a session to create `../darkraise-framework-<slug>` for imaging work: `rg -n 'darkraise-framework-<slug>' CLAUDE.md docs/dforge/specs/2026-11-24-portable-media-stack-design.md` prints nothing.
 A4. [test, high] The programme spec's §8 table has the columns Epic, Milestone, Requirements, Waits for and Wave, and each of its 66 M2-M14 epics has a non-empty Waits for cell and a Wave cell.
 A5. [demo, high] Every Waits for cell names only epics of the §8 table, a release tag, an owner ruling, or "every … epic", and no epic waits, directly or through others, for itself.
@@ -215,5 +222,10 @@ That a sub-session or sub-agent started from the home worktree with the harness'
 under `../darkraise-framework-imaging/.claude/worktrees/`, based at the home's HEAD, and can run dforge's skills
 there (Skill tool, `scripts/plan-worktree check` exit 4). Evidence so far: `.gitignore` lines 380-382 ignore
 `.worktrees/` and `.claude/worktrees/`; the Agent tool documents `isolation: "worktree"` as "gives the agent its own
-git worktree (auto-cleaned if unchanged)". Base commit and Skill access: unverified — the plan's first task verifies
-it.
+git worktree (auto-cleaned if unchanged)". Probed 2026-11-30, the assumption was wrong on placement and base: a
+sub-agent (`isolation: "worktree"`) and a headless sub-session (`claude -p -w probe-subsession`), both started from
+the home worktree, got `../darkraise-framework/.claude/worktrees/<name>` under the primary checkout, on a
+harness-named branch (`worktree-<name>`) at `origin/master` (883e91171, 140 commits behind local `master`). The
+sub-agent had the Skill and Agent tools and `plan-worktree check` exit 4, and the harness removed its unchanged
+worktree; the sub-session had both tools, but its Bash call was refused for approval, and its worktree stayed locked
+after exit. §1, §3.2, §3.4 and A2 follow these results.
