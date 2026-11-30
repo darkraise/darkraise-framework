@@ -170,7 +170,6 @@ public sealed class ContainmentTests : IDisposable
             Fixture + "Kind06BlockForeground.BlocksWithAForegroundThread",
             FailFast,
             Slow,
-            Fixture + "Kind09Readme.Writes_to_its_output",
             Fixture + "Kind09Readme.Adds_two_numbers",
             Fixture + "Kind09Readme.Counts_characters[0]",
             Fixture + "Kind09Readme.Counts_characters[1]",
@@ -178,6 +177,7 @@ public sealed class ContainmentTests : IDisposable
             Fixture + "Kind09Readme.Adds[1]",
             Fixture + "Kind09Readme.Parses_nested_tables",
             Fixture + "Kind09Readme.Reads_the_registry",
+            Fixture + "Kind09ReadmeLifetime.Writes_to_its_output",
             .. After,
         ];
         Assert.Equal(string.Concat(expected.Select(id => id + "\n")), first.Output);

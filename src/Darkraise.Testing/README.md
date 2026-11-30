@@ -89,28 +89,31 @@ A class that implements `IAsyncLifetime` is initialized before each of its tests
 
 <!-- sample: lifetime -->
 ```csharp
-private readonly ITestOutputHelper output;
-private string? connection;
-
-public Kind09Readme(ITestOutputHelper output) => this.output = output;
-
-public ValueTask InitializeAsync()
+public sealed class Kind09ReadmeLifetime : IAsyncLifetime
 {
-    connection = "open";
-    return default;
-}
+    private readonly ITestOutputHelper output;
+    private string? connection;
 
-public ValueTask DisposeAsync()
-{
-    connection = null;
-    return default;
-}
+    public Kind09ReadmeLifetime(ITestOutputHelper output) => this.output = output;
 
-[Fact]
-public void Writes_to_its_output()
-{
-    output.WriteLine("connection: " + connection);
-    Assert.Equal("open", connection);
+    public ValueTask InitializeAsync()
+    {
+        connection = "open";
+        return default;
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        connection = null;
+        return default;
+    }
+
+    [Fact]
+    public void Writes_to_its_output()
+    {
+        output.WriteLine("connection: " + connection);
+        Assert.Equal("open", connection);
+    }
 }
 ```
 
@@ -127,7 +130,7 @@ Namespace `Darkraise.Testing`, with xUnit's names so that moving a file is a `us
 | Helpers | `Record.Exception`, `Record.ExceptionAsync`, `TheoryData<T1..T8>`, `TestContext.Current` (`CancellationToken`, `TestOutputHelper`), `ITestOutputHelper` (`WriteLine`), `IAsyncLifetime` |
 | Exceptions | `AssertionFailedException`, `SkipException` |
 
-Every overload passes or fails for the same inputs as xUnit 4.0.2's, which the differential tests of `tests/Darkraise.Tests/Testing/Assertions` hold against `Xunit.Assert`, and binds where xUnit's binds (`SliceBindingTests`). Comparison uses `EqualityComparer<T>.Default` and no reflection; a failure's first line is `Assert.<Name>() Failure: <reason>`, values formatted in the invariant culture. The layer below, `Darkraise.Testing.Running` (`TestCase`, `TestRunner`, `TestHost`) and `Darkraise.Testing.Reporting`, runs any list of cases, which is how `darkraise-aot` runs its checks without the generator.
+Every overload passes or fails for the same inputs as xUnit 4.0.2's, which the differential tests of `tests/Darkraise.Tests/Testing/Assertions` hold against `Xunit.Assert`, and binds where xUnit's binds (`SliceBindingTests`), with one exception: comparison uses no reflection, so a set is compared as a set only where its element type is static (`Equal<T>(IEnumerable<T>, IEnumerable<T>)`); a set reached through `Equal<T>(T, T)`, as `Assert.Equal(new HashSet<int> { 1, 2 }, new HashSet<int> { 2, 1 })` binds, or nested in another collection is compared in its enumeration order, where xUnit compares it as a set (cast to `IEnumerable<T>` to compare it as one). A sequence is compared by its contents before its own `IEquatable<T>`, and other values by `IEquatable<T>`, `IComparable<T>` and `Equals`; a failure's first line is `Assert.<Name>() Failure: <reason>`, values formatted in the invariant culture. The layer below, `Darkraise.Testing.Running` (`TestCase`, `TestRunner`, `TestHost`) and `Darkraise.Testing.Reporting`, runs any list of cases, which is how `darkraise-aot` runs its checks without the generator.
 
 ## Assertion census
 
@@ -221,7 +224,7 @@ Every host takes the same options (`TestHost.RunAsync`); `darkraise-aot` keeps i
 | `--not-trait NAME=VALUE` | leave out the tests that carry this trait; repeatable |
 | `--list` | print the selected ids in registry order, one per line, and run nothing |
 | `--workers N` | run at most N tests at the same time (1 or more; default the processor count) |
-| `--timeout SECONDS` | the limit of a test that declares none (default 600; `0` means no limit) |
+| `--timeout SECONDS` | the limit of a test that declares none (default 600; `0` means no limit; at most 4294967) |
 | `--results FILE` | write a TRX report when the run ends |
 | `--junit FILE` | write a JUnit report when the run ends |
 | `--journal FILE` | write the run's journal as it goes |
@@ -254,7 +257,7 @@ The error stream gets `start <id>` before each test, so a crash names the test t
 | a test starts | `start`, id |
 | a test ends | `end`, id, outcome (`Passed`, `Failed`, `Skipped`, `NotRun`), duration in ticks, message, output |
 
-A skipped test and a test that never started have an `end` line and no `start` line. When a host crashed, its TRX and JUnit reports were never written; `--report-from JOURNAL --results FILE [--junit FILE]` writes them from the journal: a test with `start` and no `end` is `Failed` with `the process ended while this test was running`, a test with neither is `NotRun` with `the process ended before this test started`, and a last line with no line end is ignored. It exits 1 when the journal holds a failed or unfinished test, 5 when it cannot be read, else 0. Any host can rebuild any journal of the runner, `darkraise-aot`'s included (`<results>.journal`).
+A skipped test and a test that never started have an `end` line and no `start` line. When a host crashed, its TRX and JUnit reports were never written; `--report-from JOURNAL --results FILE [--junit FILE]` writes them from the journal: a test with `start` and no `end` is `Failed` with `the process ended while this test was running`, a test with neither is `NotRun` with `the process ended before this test started`, and a last line with no line end is ignored. It exits 5 when the journal cannot be read, else 1 when the journal holds a failed or unfinished test, else 5 when a report cannot be written, else 0. Any host can rebuild any journal of the runner, `darkraise-aot`'s included (`<results>.journal`).
 
 ## Diagnostics
 
@@ -267,7 +270,7 @@ The generator reports these errors; a method with one builds no case, and the re
 | `DRTEST003` | a parameter the registry cannot pass: `params`, `ref`, `out`, `in`, a pointer or a ref struct |
 | `DRTEST004` | an `async void` test method |
 | `DRTEST005` | a test method or class the registry cannot reach: private, protected or private protected |
-| `DRTEST006` | a class it cannot construct: a constructor parameter other than `ITestOutputHelper`, or more than one public constructor |
+| `DRTEST006` | a class it cannot construct: a constructor parameter other than `ITestOutputHelper`, or more than one public or internal constructor, or none |
 | `DRTEST007` | two test methods of one class with the same name |
 | `DRTEST008` | a `[Theory]` with no data attribute |
 | `DRTEST009` | an `[InlineData]` row whose count or types do not fit the parameters |
