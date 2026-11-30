@@ -511,8 +511,32 @@ public sealed class GitRunnerSchedulingTests : IDisposable
         Assert.Same(runner.Options, bound.Options);
     }
 
+    [Fact]
+    public async Task An_unscheduled_runner_takes_no_slot_from_the_shared_scheduler()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        var observer = new RecordingObserver();
+        var runner = Runner(scheduler: null, observer);
+        var holder = await HoldAsync(runner, repository, operationId: NewId("unscheduled"));
+        try
+        {
+            await WaitUntilAsync(() => observer.StartedOn.ContainsKey(holder.OperationId), "the unscheduled run to start");
+
+            var snapshot = GitProcessScheduler.Shared.Snapshot();
+
+            Assert.DoesNotContain(snapshot.Holders, entry => entry.OperationId == holder.OperationId);
+            Assert.DoesNotContain(snapshot.Waiters, entry => entry.OperationId == holder.OperationId);
+            holder.Release();
+            Assert.True((await holder.Run.WaitAsync(TimeSpan.FromSeconds(10))).Success);
+        }
+        finally
+        {
+            await ReleaseAsync(holder);
+        }
+    }
+
     private GitRunner Runner(
-        GitProcessScheduler scheduler,
+        GitProcessScheduler? scheduler,
         IGitRunObserver? observer = null,
         bool nonInteractive = false,
         IGitProcessContainment? containment = null
