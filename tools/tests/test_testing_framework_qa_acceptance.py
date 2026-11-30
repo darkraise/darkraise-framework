@@ -49,6 +49,24 @@ def branch_base():
     return newest
 
 
+def branch_changes(paths):
+    """The branch's own commits that change paths, plus any uncommitted change to them.
+
+    origin/master can lag the local master the branch merged, so a diff against a fork point would count that master's
+    changes as the branch's. The branch's own line is its first-parent chain: each merge is compared with its second
+    (master) side, any other commit with its parent.
+    """
+    changed = []
+    for commit in git("rev-list", "--first-parent", branch_base() + "..HEAD").split():
+        parents = git("rev-list", "--parents", "-n", "1", commit).split()[1:]
+        side = parents[1] if len(parents) > 1 else parents[0]
+        if git("diff", "--name-only", side, commit, "--", *paths).strip():
+            changed.append(commit)
+    if git("diff", "--name-only", "HEAD", "--", *paths).strip():
+        changed.append("the working tree")
+    return changed
+
+
 def source_files(folder, suffixes):
     found = []
     for directory, names, files in os.walk(path(folder)):
@@ -265,7 +283,7 @@ class AotApp(unittest.TestCase):
             "tests/Darkraise.AotTests/CheckRegistry.cs",
             "tests/Darkraise.AotTests/Platform.cs",
         ]
-        self.assertEqual("", git("diff", branch_base(), "--", *untouched))
+        self.assertEqual([], branch_changes(untouched))
         self.assertFalse(os.path.exists(path("tests/Darkraise.AotTests/TrxReport.cs")))
         for file in source_files("tests/Darkraise.AotTests", (".cs",)):
             with open(file, encoding="utf-8") as handle:
