@@ -985,7 +985,8 @@ class DataRunTests(unittest.TestCase):
     def test_steady_row_requires_allocations(self):
         for case, extra in (("missing", {"noAlloc": True}), ("null", {"extra": {"allocBytesPerOp": None}}), ("text", {"extra": {"allocBytesPerOp": "1"}}),
                             ("negative", {"extra": {"allocBytesPerOp": -1}}), ("bool", {"extra": {"allocBytesPerOp": True}}),
-                            ("nan", {"extra": {"allocBytesPerOp": float("nan")}})):
+                            ("nan", {"extra": {"allocBytesPerOp": float("nan")}}),
+                            ("too large for a float", {"extra": {"allocBytesPerOp": 10**400}})):
             with self.subTest(case):
                 fixture = data_fixture(self, [("sqlite", "orm.bykey")])
                 fixture.config["native"] = {"orm.bykey": extra}

@@ -186,7 +186,7 @@ def write_connection(directory, provider, server):
 
 
 def seed(binary, connection, args):
-    """Runs the reference tool's seed: (serverVersion, None), or (None, (message, stderr lines)) when it failed."""
+    """Runs the reference tool's seed: (serverVersion, None), or (None, stderr lines) when it failed."""
     try:
         proc = subprocess.run([binary, "seed", connection], capture_output=True, text=True, timeout=args.timeout)
     except subprocess.TimeoutExpired as e:
@@ -522,7 +522,7 @@ def result_problem(row, side, result, passes):
         if spec["operation"] == COLD_START:
             if alloc is not None:
                 return f"{side} returned an allocBytesPerOp for a cold start, which has none"
-        elif not is_number(alloc) or not math.isfinite(alloc) or alloc < 0:
+        elif not is_number(alloc) or (alloc != 0 and not is_positive(alloc)):
             return f"{side} returned an invalid allocBytesPerOp: expected a number of bytes"
     if spec["operation"] == "encode":
         sizes = result.get("bytesOut")
