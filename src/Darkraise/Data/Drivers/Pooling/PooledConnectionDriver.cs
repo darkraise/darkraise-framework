@@ -7,6 +7,9 @@ namespace Darkraise.Data.Drivers.Pooling;
 internal abstract class PooledConnectionDriver<TConnection>
     where TConnection : class
 {
+    // host:port/database; the pool's options carry the same name (C-13).
+    public abstract string PoolName { get; }
+
     public abstract ValueTask<TConnection> OpenAsync(CancellationToken cancellationToken);
 
     // Whether a returned connection is idle: no command or reader running, no transaction open.

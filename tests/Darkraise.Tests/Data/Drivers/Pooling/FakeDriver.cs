@@ -36,6 +36,10 @@ internal sealed class FakeDriver : PooledConnectionDriver<FakeConnection>
 
     public bool ResetSucceeds { get; set; } = true;
 
+    public bool ResetThrows { get; set; }
+
+    public override string PoolName => "host:5432/db";
+
     // The next opens to fail with a DatabaseConnectionException.
     public void FailOpens(int count) => Volatile.Write(ref _failures, count);
 
@@ -62,6 +66,11 @@ internal sealed class FakeDriver : PooledConnectionDriver<FakeConnection>
 
     public override ValueTask<bool> ResetAsync(FakeConnection connection)
     {
+        if (ResetThrows)
+        {
+            throw new InvalidOperationException("The fake reset failed.");
+        }
+
         connection.Idle = ResetSucceeds;
         return ValueTask.FromResult(ResetSucceeds);
     }
