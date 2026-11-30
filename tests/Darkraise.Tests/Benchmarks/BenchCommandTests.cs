@@ -33,7 +33,8 @@ public sealed class BenchCommandTests : IDisposable
         var (exit, output, _) = Run("list");
 
         Assert.Equal(0, exit);
-        Assert.Equal($"png.decode{Environment.NewLine}png.encode{Environment.NewLine}", output);
+        string[] ids = ["png.decode", "png.encode", "data.postgres.driver.bykey", "data.postgres.driver.list"];
+        Assert.Equal(string.Concat(ids.Select(id => id + Environment.NewLine)), output);
     }
 
     [Fact]
