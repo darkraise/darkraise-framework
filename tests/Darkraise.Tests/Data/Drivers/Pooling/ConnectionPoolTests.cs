@@ -13,7 +13,7 @@ public sealed class ConnectionPoolTests
     [Fact]
     public async Task Sizes_fifo_and_idle_lifetime()
     {
-        var time = new FakeTime();
+        var time = new ManualClock();
         var driver = new FakeDriver();
         await using var pool = new ConnectionPool<FakeConnection>(
             new ConnectionPoolOptions(PoolName, MinimumSize: 1, MaximumSize: 2, Time: time),
@@ -76,7 +76,7 @@ public sealed class ConnectionPoolTests
     [Fact]
     public async Task Hand_off_races()
     {
-        var time = new FakeTime();
+        var time = new ManualClock();
         var driver = new FakeDriver();
         await using var pool = new ConnectionPool<FakeConnection>(
             new ConnectionPoolOptions(PoolName, MaximumSize: 1, WaitTimeout: TimeSpan.FromSeconds(1), Time: time),
@@ -182,7 +182,7 @@ public sealed class ConnectionPoolTests
     [Fact]
     public async Task Metrics_report_state()
     {
-        var time = new FakeTime();
+        var time = new ManualClock();
         var driver = new FakeDriver();
         await using var pool = new ConnectionPool<FakeConnection>(
             new ConnectionPoolOptions(PoolName, MaximumSize: 4, WaitTimeout: TimeSpan.FromSeconds(5), Time: time),
@@ -312,7 +312,7 @@ public sealed class ConnectionPoolTests
     public async Task Pool_events_are_logged_without_secrets()
     {
         var logger = new CapturingLogger();
-        var time = new FakeTime();
+        var time = new ManualClock();
         var driver = new FakeDriver();
         await using (
             var pool = new ConnectionPool<FakeConnection>(
