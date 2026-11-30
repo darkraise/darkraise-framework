@@ -1,3 +1,4 @@
+using System.Linq;
 using Darkraise.Testing.Generators.Emit;
 using Darkraise.Testing.Generators.Model;
 using Microsoft.CodeAnalysis;
@@ -18,11 +19,19 @@ public sealed class TestRegistryGenerator : IIncrementalGenerator
     {
         IncrementalValueProvider<EquatableArray<TestClassModel>> classes = context
             .SyntaxProvider.CreateSyntaxProvider(
-                static (node, _) => node is ClassDeclarationSyntax declaration && ModelBuilder.HasAttributedMethod(declaration),
+                static (node, _) => node is ClassDeclarationSyntax declaration && ModelBuilder.MayHoldTests(declaration),
                 ModelBuilder.Build
             )
             .Collect()
             .Select(static (models, _) => ModelBuilder.Merge(models));
+
+        IncrementalValueProvider<EquatableArray<CollectionDefinitionModel>> definitions = context
+            .SyntaxProvider.CreateSyntaxProvider(
+                static (node, _) => ModelBuilder.MayDefineCollection(node),
+                ModelBuilder.BuildDefinition
+            )
+            .Collect()
+            .Select(static (models, _) => ModelBuilder.MergeDefinitions(models));
 
         IncrementalValueProvider<bool> needsMain = context.CompilationProvider.Select(
             static (compilation, cancellationToken) =>
@@ -30,17 +39,29 @@ public sealed class TestRegistryGenerator : IIncrementalGenerator
                 && compilation.GetEntryPoint(cancellationToken) is null
         );
 
-        context.RegisterSourceOutput(classes.Combine(needsMain), static (output, input) => Emit(output, input.Left, input.Right));
+        context.RegisterSourceOutput(
+            classes.Combine(definitions).Combine(needsMain),
+            static (output, input) => Emit(output, input.Left.Left, input.Left.Right, input.Right)
+        );
     }
 
-    private static void Emit(SourceProductionContext output, EquatableArray<TestClassModel> classes, bool needsMain)
+    private static void Emit(
+        SourceProductionContext output,
+        EquatableArray<TestClassModel> classes,
+        EquatableArray<CollectionDefinitionModel> definitions,
+        bool needsMain
+    )
     {
         if (classes.Count == 0)
             return;
         foreach (TestClassModel model in classes)
         {
-            if (model.Methods.Count > 0)
-                output.AddSource(Names.ClassHint(model.FullName), ClassEmitter.Emit(model));
+            if (model.Methods.Count == 0)
+                continue;
+            bool runsAlone = definitions.Any(definition =>
+                definition.DisableParallelization && definition.Name == model.Collection
+            );
+            output.AddSource(Names.ClassHint(model.FullName), ClassEmitter.Emit(model, runsAlone));
         }
         output.AddSource(RegistryEmitter.RegistryHint, RegistryEmitter.EmitRegistry(classes));
         if (needsMain)
