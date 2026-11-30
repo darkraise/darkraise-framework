@@ -1,3 +1,4 @@
+#if DATA_DRIVER_POSTGRES
 using System.Data;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
@@ -423,3 +424,4 @@ public static class Pooling
         while (await reader.ReadAsync(cancellation).ConfigureAwait(false)) { }
     }
 }
+#endif

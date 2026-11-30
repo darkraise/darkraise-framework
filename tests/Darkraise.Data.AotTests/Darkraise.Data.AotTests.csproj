@@ -14,6 +14,8 @@
     <IsAotCompatible>true</IsAotCompatible>
     <PublishAot>true</PublishAot>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- The map file lets CI check which driver types the native binary holds (tools/data/map_check.py). -->
+    <IlcGenerateMapFile>true</IlcGenerateMapFile>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Darkraise.Data.Testing/Darkraise.Data.Testing.csproj" />

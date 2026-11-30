@@ -1,5 +1,7 @@
 using Darkraise.Data.Testing.Behaviour;
+#if DATA_DRIVER_POSTGRES
 using Darkraise.Data.Testing.Behaviour.Postgres;
+#endif
 
 namespace Darkraise.Data.Testing;
 
@@ -9,6 +11,7 @@ public static class BehaviourSuite
     public static IReadOnlyList<BehaviourTest> All { get; } =
     [
         Test(OpeningExchange.Server_answers_its_opening_exchange),
+#if DATA_DRIVER_POSTGRES
         Test(Connecting.Opens_from_options_string_and_uri, "postgres"),
         Test(Executing.Select_one_and_parameters, "postgres"),
         Test(Tls.Prefer_validates_when_tls_is_used, "postgres"),
@@ -27,6 +30,7 @@ public static class BehaviourSuite
         Test(Pooling.Idle_rule_cases, "postgres"),
         Test(Pooling.Concurrent_stress, "postgres"),
         Test(Pooling.Reset_and_advisory_lock, "postgres"),
+#endif
     ];
 
     public static BehaviourTest Test(Func<DatabaseServer, CancellationToken, Task> method, params string[] providers)

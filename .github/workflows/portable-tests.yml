@@ -108,13 +108,32 @@ jobs:
         run: |
           tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev
           dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/data-aot" -m:2
+          cp tests/Darkraise.Data.AotTests/obj/Release/net10.0/linux-x64/native/darkraise-data-tests.map.xml "$RUNNER_TEMP/data-aot.map.xml"
+
+      # The same app with no driver built in. Both publishes write their map to one intermediate directory, so each
+      # map is copied out right after its publish.
+      - name: Publish the data test app without a driver
+        id: data-aot-none
+        if: ${{ !cancelled() && steps.data-aot.outcome == 'success' }}
+        run: |
+          dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj -c Release -r linux-x64 -p:DataDrivers=none -o "$RUNNER_TEMP/data-aot-none" -m:2
+          cp tests/Darkraise.Data.AotTests/obj/Release/net10.0/linux-x64/native/darkraise-data-tests.map.xml "$RUNNER_TEMP/data-aot-none.map.xml"
+
+      # The trimmer drops the whole driver when no behaviour test references it, and the default build still holds it.
+      - name: Data driver selection
+        if: ${{ !cancelled() && steps.data-aot-none.outcome == 'success' }}
+        run: >-
+          python3 tools/data/map_check.py --default "$RUNNER_TEMP/data-aot.map.xml" --none "$RUNNER_TEMP/data-aot-none.map.xml"
+          --default-binary "$RUNNER_TEMP/data-aot/darkraise-data-tests" --none-binary "$RUNNER_TEMP/data-aot-none/darkraise-data-tests"
 
       # After both suites, so the servers never hold memory beside them. The script takes ghr's per-runner compose
       # project, which ghr removes when the runner ends, so a killed job leaves no server behind.
       - name: Start database servers
         id: data-servers
         if: ${{ !cancelled() && inputs.database && steps.build.outcome == 'success' }}
-        run: python3 tools/data/servers.py up --out "$RUNNER_TEMP/data-servers.json"
+        run: |
+          tools/ci-tool-check.sh openssl
+          python3 tools/data/servers.py up --out "$RUNNER_TEMP/data-servers.json"
 
       # The ids are written out here on purpose: a server missing from the file the script wrote fails the run.
       - name: Data tests
@@ -124,7 +143,7 @@ jobs:
           DARKRAISE_DATA_REQUIRE: postgres-14,postgres-18,mysql-8.4,sqlserver-2022
         run: >-
           dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll
-          --no-ansi --filter-trait "Category=Database" --minimum-expected-tests 4
+          --no-ansi --filter-trait "Category=Database" --minimum-expected-tests 40
           --timeout 600s --report-trx --results-directory "$GITHUB_WORKSPACE/test-results/data"
 
       # The same servers file and the same required ids as the Data tests step, on purpose.
@@ -136,7 +155,7 @@ jobs:
           DARKRAISE_DATA_REQUIRE: postgres-14,postgres-18,mysql-8.4,sqlserver-2022
         run: >-
           "$RUNNER_TEMP/data-aot/darkraise-data-tests"
-          --results "$GITHUB_WORKSPACE/test-results/data-aot/data-aot.trx" --minimum-expected-tests 4
+          --results "$GITHUB_WORKSPACE/test-results/data-aot/data-aot.trx" --minimum-expected-tests 40
 
       # Both hosts of the suite ran the same number of tests and skipped the same number.
       - name: Data runs agree
