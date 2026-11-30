@@ -61,10 +61,16 @@ dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r 
 "$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 67 --results test-results/aot/aot.trx
 ```
 
+The pool runs both builds on every push: the one above and the x86-64-v3 build of the table's pool row, into
+`$RUNNER_TEMP/aot-v3` with results in `test-results/aot-v3/aot.trx`. A host without the x86-64-v3 instructions
+aborts the v3 binary at start: the Summary row then reads `aot-v3 | no results`, and the job log's "Machine name"
+line names the host.
+
 The hosted legs, from an `aot=true` dispatch of `ci.yml`:
 
 | Leg | Publish | Run |
 |---|---|---|
+| linux-x64, x86-64-v3 (pool) | `-r linux-x64 -p:IlcInstructionSet=x86-64-v3` | `--expect v128,v256` |
 | win-x64 | `-r win-x64` | `--expect v128` |
 | win-x64, x86-64-v3 | `-r win-x64 -p:IlcInstructionSet=x86-64-v3` | `--expect v128,v256` |
 | linux-arm64 | `-r linux-arm64` | `--expect v128` |
@@ -75,8 +81,9 @@ host, publish under the memory cap and run with `--expect v128` (the default bui
 host and both pool hosts have AVX2, which `-p:IlcInstructionSet=x86-64-v3` reaches):
 
 ```bash
-export AOT_OUT=$(mktemp -d)
-systemd-run --scope -q -p MemoryMax=6G -p CPUQuota=800% -- bash -c 'timeout 900 dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64 -o "$AOT_OUT" -m:2'
+export AOT_OUT=$(mktemp -d) AOT_V3=$(mktemp -d)
+systemd-run --scope -q -p MemoryMax=6G -p CPUQuota=800% -- bash -c 'timeout 900 dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64 -o "$AOT_OUT" -m:2 && timeout 900 dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64 -p:IlcInstructionSet=x86-64-v3 -o "$AOT_V3" -m:2'
 dotnet build-server shutdown
 "$AOT_OUT/darkraise-aot" --expect v128
+"$AOT_V3/darkraise-aot" --expect v128,v256
 ```
