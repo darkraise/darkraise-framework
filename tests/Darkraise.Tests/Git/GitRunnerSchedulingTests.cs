@@ -384,6 +384,133 @@ public sealed class GitRunnerSchedulingTests : IDisposable
         Assert.All(results, types => Assert.Equal(Enumerable.Repeat("commit", 5), types));
     }
 
+    [Fact]
+    public async Task A29_two_worktrees_bound_to_one_common_dir_share_its_limit()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "a.txt", "a\n", "first");
+        var worktree = Path.Combine(_environment.Root, "linked");
+        await _environment.GitAsync(repository, "worktree", "add", "-q", worktree);
+        var commonDir = (await RepositoryLocator.OpenAsync(_environment.Runner, worktree)).Layout!.CommonDir;
+        var scheduler = new GitProcessScheduler(8, 1);
+        var main = Runner(scheduler).ForRepository(commonDir, () => GitPriority.Visible);
+        var linked = Runner(scheduler).ForRepository(commonDir + Path.DirectorySeparatorChar, () => GitPriority.Visible);
+        var holder = await HoldAsync(main, repository);
+        Task<GitRunResult>? queued = null;
+        try
+        {
+            await WaitHoldingAsync(scheduler, holder.OperationId);
+            var id = NewId("a29-linked");
+            queued = linked.RunAsync(new GitInvocation(worktree, ["--version"]) { OperationId = id });
+            await WaitWaitingAsync(scheduler, id);
+
+            var snapshot = scheduler.Snapshot();
+
+            Assert.Equal(
+                Assert.Single(snapshot.Holders, entry => entry.OperationId == holder.OperationId).Repository,
+                Assert.Single(snapshot.Waiters, entry => entry.OperationId == id).Repository
+            );
+            holder.Release();
+            Assert.True((await queued.WaitAsync(TimeSpan.FromSeconds(10))).Success);
+        }
+        finally
+        {
+            await ReleaseAsync(holder);
+            if (queued is not null)
+                await IgnoreOutcomeAsync(queued, TimeSpan.FromSeconds(10));
+        }
+    }
+
+    [Fact]
+    public async Task A10_a_bound_runners_reads_follow_the_lane_and_rise_on_refresh()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        var scheduler = new GitProcessScheduler(8, 4);
+        var plain = Runner(scheduler);
+        var holders = new List<Holder>();
+        Task<GitRunResult>? read = null;
+        try
+        {
+            for (var index = 0; index < 4; index++)
+            {
+                var other = await _environment.InitRepositoryAsync($"background-{index}");
+                var background = await HoldAsync(plain, other, priority: GitPriority.Background);
+                holders.Add(background);
+                await WaitHoldingAsync(scheduler, background.OperationId);
+            }
+            var value = GitPriority.Background;
+            var lane = Runner(scheduler).ForRepository(repository, () => value);
+            var readId = NewId("a10-read");
+            read = lane.RunAsync(new GitInvocation(repository, ["--version"]) { OperationId = readId });
+            await WaitWaitingAsync(scheduler, readId);
+            Assert.Equal(
+                GitPriority.Background,
+                Assert.Single(scheduler.Snapshot().Waiters, entry => entry.OperationId == readId).Priority
+            );
+
+            value = GitPriority.Visible;
+            scheduler.Refresh();
+
+            Assert.True((await read.WaitAsync(TimeSpan.FromSeconds(10))).Success);
+            var write = await HoldAsync(lane, repository, isRead: false);
+            holders.Add(write);
+            await WaitHoldingAsync(scheduler, write.OperationId);
+            Assert.Equal(
+                GitPriority.Interactive,
+                Assert.Single(scheduler.Snapshot().Holders, entry => entry.OperationId == write.OperationId).Priority
+            );
+            await ReleaseAsync(write);
+            var nonInteractive = Runner(scheduler, nonInteractive: true).ForRepository(repository, () => value);
+            var quiet = await HoldAsync(nonInteractive, repository, isRead: false);
+            holders.Add(quiet);
+            await WaitHoldingAsync(scheduler, quiet.OperationId);
+            Assert.Equal(
+                GitPriority.Visible,
+                Assert.Single(scheduler.Snapshot().Holders, entry => entry.OperationId == quiet.OperationId).Priority
+            );
+        }
+        finally
+        {
+            foreach (var holder in holders)
+                await ReleaseAsync(holder);
+            if (read is not null)
+                await IgnoreOutcomeAsync(read, TimeSpan.FromSeconds(10));
+        }
+    }
+
+    [Fact]
+    public async Task A30_a_lane_that_throws_first_fails_the_run_before_it_starts()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        var scheduler = new GitProcessScheduler(8, 4);
+        var observer = new RecordingObserver();
+        var runner = Runner(scheduler, observer).ForRepository(repository, () => throw new InvalidOperationException("lane"));
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            runner.RunAsync(new GitInvocation(repository, ["--version"]))
+        );
+
+        Assert.Equal("lane", error.Message);
+        Assert.Empty(observer.StartedOn);
+        var snapshot = scheduler.Snapshot();
+        Assert.Empty(snapshot.Holders);
+        Assert.Empty(snapshot.Waiters);
+    }
+
+    [Fact]
+    public void ForRepository_rejects_a_missing_key_or_function()
+    {
+        var runner = Runner(new GitProcessScheduler());
+
+        Assert.Throws<ArgumentNullException>(() => runner.ForRepository(null!, () => GitPriority.Visible));
+        Assert.Throws<ArgumentNullException>(() => runner.ForRepository("key", null!));
+        Assert.Throws<ArgumentException>(() => runner.ForRepository("", () => GitPriority.Visible));
+        Assert.Throws<ArgumentException>(() => runner.ForRepository("  ", () => GitPriority.Visible));
+        var bound = runner.ForRepository("key", () => GitPriority.Visible);
+        Assert.Same(runner.Git, bound.Git);
+        Assert.Same(runner.Options, bound.Options);
+    }
+
     private GitRunner Runner(
         GitProcessScheduler scheduler,
         IGitRunObserver? observer = null,
