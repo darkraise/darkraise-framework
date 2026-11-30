@@ -140,8 +140,12 @@ STUB = textwrap.dedent(
         result["zlib"] = "1.0"
         if "settings" in behaviour:
             result["settings"] = behaviour["settings"]
+    if SIDE == "native":
+        result["allocBytesPerOp"] = 64
     if "alloc" in behaviour:
         result["allocBytesPerOp"] = behaviour["alloc"][call %% len(behaviour["alloc"])]
+    if behaviour.get("noAlloc"):
+        del result["allocBytesPerOp"]
     result.update(behaviour.get("extra", {}))
     print(json.dumps(result))
     '''
@@ -832,6 +836,16 @@ class DataRunTests(unittest.TestCase):
         self.assertEqual(line["servers"], report["host"]["servers"])
         self.assertEqual(line["rows"][0]["pending"], True)
         self.assertEqual(line["rows"][0]["allocBytesPerOp"], {"managed": None, "native": 200})
+
+    def test_steady_row_requires_allocations(self):
+        for case, extra in (("missing", {"noAlloc": True}), ("null", {"extra": {"allocBytesPerOp": None}}), ("text", {"extra": {"allocBytesPerOp": "1"}})):
+            with self.subTest(case):
+                fixture = data_fixture(self, [("sqlite", "orm.bykey")])
+                fixture.config["native"] = {"orm.bykey": extra}
+                proc = fixture.run("--rows", "data.*", "--rounds", "1")
+                self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+                row = fixture.row(fixture.report(), "data.sqlite.orm.bykey")
+                self.assertEqual(row["error"], "native returned an invalid allocBytesPerOp: expected a number of bytes")
 
     def test_report_written_after_each_row(self):
         fixture = Fixture(self)
