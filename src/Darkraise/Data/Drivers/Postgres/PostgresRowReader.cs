@@ -119,52 +119,142 @@ internal sealed class PostgresRowReader : RowReader
         return _messages.IsNull(ordinal);
     }
 
-    public override bool GetBoolean(int ordinal) => throw NotReadable(ordinal, nameof(GetBoolean));
+    public override bool GetBoolean(int ordinal)
+    {
+        ReadOnlySpan<byte> data = Value(ordinal, nameof(GetBoolean), out uint oid);
+        return oid == TypeOids.Bool ? BooleanCodec.Read(data) : throw Mismatch(ordinal, nameof(GetBoolean));
+    }
 
     public override short GetInt16(int ordinal)
     {
-        long value = ReadInteger(ordinal, nameof(GetInt16));
-        return value is >= short.MinValue and <= short.MaxValue ? (short)value : throw OutOfRange(ordinal, nameof(GetInt16));
+        ReadOnlySpan<byte> data = Integer(ordinal, nameof(GetInt16), out uint oid);
+        return Int16Codec.TryRead(data, oid, out short value) ? value : throw OutOfRange(ordinal, nameof(GetInt16));
     }
 
     public override int GetInt32(int ordinal)
     {
-        ReadOnlySpan<byte> data = Value(ordinal, nameof(GetInt32), out uint oid);
-        if (!Int64Codec.Reads(oid))
-        {
-            throw Mismatch(ordinal, nameof(GetInt32));
-        }
-
+        ReadOnlySpan<byte> data = Integer(ordinal, nameof(GetInt32), out uint oid);
         return Int32Codec.TryRead(data, oid, out int value) ? value : throw OutOfRange(ordinal, nameof(GetInt32));
     }
 
-    public override long GetInt64(int ordinal) => ReadInteger(ordinal, nameof(GetInt64));
+    public override long GetInt64(int ordinal)
+    {
+        ReadOnlySpan<byte> data = Integer(ordinal, nameof(GetInt64), out uint oid);
+        return Int64Codec.Read(data, oid);
+    }
 
-    public override float GetSingle(int ordinal) => throw NotReadable(ordinal, nameof(GetSingle));
+    public override float GetSingle(int ordinal)
+    {
+        ReadOnlySpan<byte> data = Value(ordinal, nameof(GetSingle), out uint oid);
+        return oid == TypeOids.Float4 ? FloatCodecs.ReadSingle(data) : throw Mismatch(ordinal, nameof(GetSingle));
+    }
 
-    public override double GetDouble(int ordinal) => throw NotReadable(ordinal, nameof(GetDouble));
+    public override double GetDouble(int ordinal)
+    {
+        ReadOnlySpan<byte> data = Value(ordinal, nameof(GetDouble), out uint oid);
+        return oid is TypeOids.Float4 or TypeOids.Float8
+            ? FloatCodecs.ReadDouble(data, oid)
+            : throw Mismatch(ordinal, nameof(GetDouble));
+    }
 
-    public override decimal GetDecimal(int ordinal) => throw NotReadable(ordinal, nameof(GetDecimal));
+    public override decimal GetDecimal(int ordinal)
+    {
+        ReadOnlySpan<byte> data = Value(ordinal, nameof(GetDecimal), out uint oid);
+        if (oid != TypeOids.Numeric)
+        {
+            throw Mismatch(ordinal, nameof(GetDecimal));
+        }
+
+        return NumericCodec.TryRead(data, out decimal value) ? value : throw OutOfRange(ordinal, nameof(GetDecimal));
+    }
 
     public override string GetString(int ordinal)
     {
         ReadOnlySpan<byte> data = Value(ordinal, nameof(GetString), out uint oid);
-        return TextCodec.Reads(oid) ? TextCodec.Read(data) : throw Mismatch(ordinal, nameof(GetString));
+        return TextCodec.Reads(oid) ? TextCodec.Read(data, oid) : throw Mismatch(ordinal, nameof(GetString));
     }
 
-    public override byte[] GetBytes(int ordinal) => throw NotReadable(ordinal, nameof(GetBytes));
+    public override byte[] GetBytes(int ordinal)
+    {
+        ReadOnlySpan<byte> data = Value(ordinal, nameof(GetBytes), out uint oid);
+        return oid == TypeOids.Bytea ? ByteaCodec.Read(data) : throw Mismatch(ordinal, nameof(GetBytes));
+    }
 
-    public override Guid GetGuid(int ordinal) => throw NotReadable(ordinal, nameof(GetGuid));
+    public override Guid GetGuid(int ordinal)
+    {
+        ReadOnlySpan<byte> data = Value(ordinal, nameof(GetGuid), out uint oid);
+        return oid == TypeOids.Uuid ? UuidCodec.Read(data) : throw Mismatch(ordinal, nameof(GetGuid));
+    }
 
-    public override DateOnly GetDateOnly(int ordinal) => throw NotReadable(ordinal, nameof(GetDateOnly));
+    public override DateOnly GetDateOnly(int ordinal)
+    {
+        ReadOnlySpan<byte> data = Value(ordinal, nameof(GetDateOnly), out uint oid);
+        if (oid != TypeOids.Date)
+        {
+            throw Mismatch(ordinal, nameof(GetDateOnly));
+        }
 
-    public override TimeOnly GetTimeOnly(int ordinal) => throw NotReadable(ordinal, nameof(GetTimeOnly));
+        return DateTimeCodecs.TryReadDate(data, out DateOnly value) ? value : throw OutOfRange(ordinal, nameof(GetDateOnly));
+    }
 
-    public override DateTime GetDateTime(int ordinal) => throw NotReadable(ordinal, nameof(GetDateTime));
+    public override TimeOnly GetTimeOnly(int ordinal)
+    {
+        ReadOnlySpan<byte> data = Value(ordinal, nameof(GetTimeOnly), out uint oid);
+        if (oid != TypeOids.Time)
+        {
+            throw Mismatch(ordinal, nameof(GetTimeOnly));
+        }
 
-    public override DateTimeOffset GetDateTimeOffset(int ordinal) => throw NotReadable(ordinal, nameof(GetDateTimeOffset));
+        return DateTimeCodecs.TryReadTime(data, out TimeOnly value) ? value : throw OutOfRange(ordinal, nameof(GetTimeOnly));
+    }
 
-    public override TimeSpan GetTimeSpan(int ordinal) => throw NotReadable(ordinal, nameof(GetTimeSpan));
+    public override DateTime GetDateTime(int ordinal)
+    {
+        ReadOnlySpan<byte> data = Value(ordinal, nameof(GetDateTime), out uint oid);
+        DateTimeKind kind = oid switch
+        {
+            TypeOids.Timestamptz => DateTimeKind.Utc,
+            TypeOids.Timestamp => DateTimeKind.Unspecified,
+            _ => throw Mismatch(ordinal, nameof(GetDateTime)),
+        };
+        return DateTimeCodecs.TryReadTimestamp(data, oid, out long ticks)
+            ? new DateTime(ticks, kind)
+            : throw OutOfRange(ordinal, nameof(GetDateTime));
+    }
+
+    public override DateTimeOffset GetDateTimeOffset(int ordinal)
+    {
+        ReadOnlySpan<byte> data = Value(ordinal, nameof(GetDateTimeOffset), out uint oid);
+        if (oid != TypeOids.Timestamptz)
+        {
+            throw Mismatch(ordinal, nameof(GetDateTimeOffset));
+        }
+
+        return DateTimeCodecs.TryReadTimestamp(data, oid, out long ticks)
+            ? new DateTimeOffset(ticks, TimeSpan.Zero)
+            : throw OutOfRange(ordinal, nameof(GetDateTimeOffset));
+    }
+
+    public override TimeSpan GetTimeSpan(int ordinal)
+    {
+        ReadOnlySpan<byte> data = Value(ordinal, nameof(GetTimeSpan), out uint oid);
+        TimeSpan value;
+        bool fits;
+        if (oid == TypeOids.Interval)
+        {
+            fits = IntervalCodec.TryRead(data, out value);
+        }
+        else if (oid == TypeOids.Time)
+        {
+            fits = DateTimeCodecs.TryReadTime(data, out value);
+        }
+        else
+        {
+            throw Mismatch(ordinal, nameof(GetTimeSpan));
+        }
+
+        return fits ? value : throw OutOfRange(ordinal, nameof(GetTimeSpan));
+    }
 
     // Reads what remains of the result, so the connection is ready for the next command. A server error read there
     // is not rethrown: the caller abandoned the result, and the connection is consistent after ReadyForQuery.
@@ -334,17 +424,10 @@ internal sealed class PostgresRowReader : RowReader
         return _messages.GetField(ordinal);
     }
 
-    private long ReadInteger(int ordinal, string getter)
+    private ReadOnlySpan<byte> Integer(int ordinal, string getter, out uint oid)
     {
-        ReadOnlySpan<byte> data = Value(ordinal, getter, out uint oid);
-        return Int64Codec.Reads(oid) ? Int64Codec.Read(data, oid) : throw Mismatch(ordinal, getter);
-    }
-
-    // The kinds whose codecs arrive in a later task: no column type is readable by them yet.
-    private InvalidCastException NotReadable(int ordinal, string getter)
-    {
-        Value(ordinal, getter, out _);
-        return Mismatch(ordinal, getter);
+        ReadOnlySpan<byte> data = Value(ordinal, getter, out oid);
+        return Int64Codec.Reads(oid) ? data : throw Mismatch(ordinal, getter);
     }
 
     private InvalidCastException Mismatch(int ordinal, string getter) =>
@@ -354,6 +437,6 @@ internal sealed class PostgresRowReader : RowReader
 
     private InvalidCastException OutOfRange(int ordinal, string getter) =>
         new(
-            $"Column {_columns[ordinal].Name} ({TypeOids.Describe(_columns[ordinal].TypeOid)}) holds a value outside the range {getter} returns."
+            $"Column {_columns[ordinal].Name} ({TypeOids.Describe(_columns[ordinal].TypeOid)}) holds a value that the type {getter} returns cannot hold."
         );
 }

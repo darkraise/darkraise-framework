@@ -4,13 +4,23 @@ using Darkraise.Data.Drivers.Postgres.Protocol;
 
 namespace Darkraise.Data.Drivers.Postgres.Types;
 
-// text in both formats (the binary form is the UTF-8 bytes). Strict UTF-8 both ways; no message repeats the value or
-// the decoder's own exception, whose message names the offending bytes.
+// text in both formats (the binary form is the UTF-8 bytes; jsonb's has a version byte first). Strict UTF-8 both
+// ways; no message repeats the value or the decoder's own exception, whose message names the offending bytes.
 [Experimental("DRDATA001")]
 internal static class TextCodec
 {
+    private const byte JsonbVersion = 1;
+
     public static bool Reads(uint oid) =>
-        oid is TypeOids.Text or TypeOids.Varchar or TypeOids.Bpchar or TypeOids.Name or TypeOids.Unknown;
+        oid
+            is TypeOids.Text
+                or TypeOids.Varchar
+                or TypeOids.Bpchar
+                or TypeOids.Name
+                or TypeOids.Json
+                or TypeOids.Jsonb
+                or TypeOids.Xml
+                or TypeOids.Unknown;
 
     // Checks the value before anything is written and returns its encoded length.
     public static int ByteCount(string value)
@@ -33,11 +43,22 @@ internal static class TextCodec
         }
     }
 
-    public static void Write(MessageWriter writer, string value, int byteCount) =>
-        BackendMessage.StrictUtf8.GetBytes(value, writer.WriteBindValue(byteCount));
+    public static void Write(Span<byte> destination, string value) => BackendMessage.StrictUtf8.GetBytes(value, destination);
 
-    public static string Read(ReadOnlySpan<byte> data)
+    public static string Read(ReadOnlySpan<byte> data, uint oid)
     {
+        if (oid == TypeOids.Jsonb)
+        {
+            if (data.IsEmpty || data[0] != JsonbVersion)
+            {
+                throw new DatabaseProtocolException(
+                    "The server sent a jsonb value in a binary version the driver does not read."
+                );
+            }
+
+            data = data[1..];
+        }
+
         try
         {
             return BackendMessage.StrictUtf8.GetString(data);

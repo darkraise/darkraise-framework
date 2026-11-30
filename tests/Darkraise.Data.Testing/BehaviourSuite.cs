@@ -15,6 +15,8 @@ public static class BehaviourSuite
         Test(Tls.Default_mode_rejects_an_untrusted_certificate, "postgres"),
         Test(Tls.Verification_modes, "postgres"),
         Test(Tls.Password_methods, "postgres"),
+        Test(Values.Every_kind_and_null_round_trip, "postgres"),
+        Test(Values.Timestamps_ignore_the_session_time_zone, "postgres"),
     ];
 
     public static BehaviourTest Test(Func<DatabaseServer, CancellationToken, Task> method, params string[] providers)
