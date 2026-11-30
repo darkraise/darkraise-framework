@@ -18,6 +18,7 @@ SOLUTION = "Darkraise Framework.slnx"
 SRC_PROJECTS = "tools/gates/src-projects.txt"
 XUNIT_SUITE = "tests/Darkraise.Tests/Darkraise.Tests.csproj"
 README = "src/Darkraise.Testing/README.md"
+REGISTER = "docs/dforge/registers/2026-11-30-testing-framework.md"
 CENSUS_COLUMNS = ["Overload", "Core suite uses", "Slice uses", "Status"]
 
 
@@ -139,6 +140,23 @@ class TestingFrameworkAcceptance(unittest.TestCase):
     def test_a41_test_sh_parses(self):
         result = subprocess.run(["bash", "-n", path("tools/test.sh")], capture_output=True, text=True, timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_a20_the_minimum_is_the_recorded_slice_count(self):
+        register = read(REGISTER)
+        row = next(line for line in register.splitlines() if re.match(r"^\| 5 \|", line))
+        match = re.search(r"darkraise-core-tests --list prints (\d+)", row)
+        self.assertIsNotNone(match, row)
+        minimums, checks = [], []
+        for name in ("portable-tests.yml", "ci.yml"):
+            text = read(f".github/workflows/{name}")
+            for command in re.split(r"\n\s*\n", text):
+                if "darkraise-core-tests" in command or "matrix.tests_exe" in command:
+                    minimums += re.findall(r"--minimum-expected-tests (\d+)", command)
+            checks += re.findall(r"--minimum-expected-checks (\d+)", text)
+        self.assertGreaterEqual(len(minimums), 4, minimums)
+        self.assertEqual(set(minimums), {match.group(1)})
+        self.assertTrue(checks)
+        self.assertEqual(set(checks), {"67"})
 
 
 if __name__ == "__main__":

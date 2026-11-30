@@ -101,6 +101,56 @@ jobs:
           "$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 67
           --results "$GITHUB_WORKSPACE/test-results/aot/aot.trx"
 
+      - name: Build the framework tests
+        id: core-tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: dotnet build tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -m:2
+
+      - name: Framework tests (JIT)
+        if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
+        run: |
+          dotnet tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll --list > "$RUNNER_TEMP/core-tests.list"
+          dotnet tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll --minimum-expected-tests 959 \
+            --results "$GITHUB_WORKSPACE/test-results/core-tests/core-tests.trx" --journal "$RUNNER_TEMP/core-tests.journal"
+
+      # The native compiler runs before the database servers start, so the two never hold memory together.
+      - name: Publish the framework tests
+        id: core-tests-aot
+        if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
+        timeout-minutes: 15
+        run: |
+          tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev
+          dotnet publish tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/core-tests-aot" -m:2
+
+      - name: Framework tests (linux-x64)
+        if: ${{ !cancelled() && steps.core-tests-aot.outcome == 'success' }}
+        timeout-minutes: 10
+        run: |
+          "$RUNNER_TEMP/core-tests-aot/darkraise-core-tests" --list > "$RUNNER_TEMP/core-tests-aot.list"
+          "$RUNNER_TEMP/core-tests-aot/darkraise-core-tests" --minimum-expected-tests 959 \
+            --results "$GITHUB_WORKSPACE/test-results/core-tests-aot/core-tests-aot.trx" --journal "$RUNNER_TEMP/core-tests-aot.journal"
+
+      # Both hosts ran the same tests: the same counts in their reports and the same listing.
+      - name: Framework runs agree
+        if: ${{ !cancelled() && steps.core-tests.outcome == 'success' && steps.core-tests-aot.outcome == 'success' }}
+        run: |
+          python3 tools/ci-summary.py --same-counts core-tests=test-results/core-tests core-tests-aot=test-results/core-tests-aot
+          cmp "$RUNNER_TEMP/core-tests.list" "$RUNNER_TEMP/core-tests-aot.list"
+
+      # A host that crashed leaves a journal and no report; the rebuilt report shows how far it got. A failed rebuild
+      # never fails the job, so the red step stays the run's own.
+      - name: Rebuild reports from journals
+        if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
+        run: |
+          journals=("test-results/aot/aot.trx.journal" "$RUNNER_TEMP/core-tests.journal" "$RUNNER_TEMP/core-tests-aot.journal")
+          reports=("test-results/aot/aot.trx" "test-results/core-tests/core-tests.trx" "test-results/core-tests-aot/core-tests-aot.trx")
+          for i in "${!journals[@]}"; do
+            journal="${journals[$i]}" report="${reports[$i]}"
+            if [ -f "$journal" ] && [ ! -f "$report" ]; then
+              dotnet tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll --report-from "$journal" --results "$report" || true
+            fi
+          done
+
       # Before the servers start, so the native compiler never holds memory beside them.
       - name: Publish the data test app
         id: data-aot
@@ -158,6 +208,8 @@ jobs:
           if [ -d test-results/data ]; then suites+=(--suite data=test-results/data); fi
           if [ "${{ steps.aot.outcome }}" = success ]; then suites+=(--suite aot=test-results/aot); fi
           if [ "${{ steps.data-aot.outcome }}" = "success" ]; then suites+=(--suite data-aot=test-results/data-aot); fi
+          if [ -d test-results/core-tests ]; then suites+=(--suite core-tests=test-results/core-tests); fi
+          if [ -d test-results/core-tests-aot ]; then suites+=(--suite core-tests-aot=test-results/core-tests-aot); fi
           python3 tools/ci-summary.py "${suites[@]}"
 
       - name: Shut down the build server
@@ -207,12 +259,26 @@ jobs:
           --no-ansi --filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus"
           --minimum-expected-tests 4000 --timeout 3600s --report-trx --results-directory "$GITHUB_WORKSPACE/test-results/core"
 
+      - name: Build the framework tests
+        id: core-tests
+        if: ${{ !cancelled() }}
+        run: dotnet build tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -m:2
+
+      - name: Framework tests (JIT)
+        if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
+        run: >-
+          dotnet tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll --minimum-expected-tests 959
+          --results "$GITHUB_WORKSPACE/test-results/core-tests/core-tests.trx" --journal "$RUNNER_TEMP/core-tests.journal"
+
       - name: Summary
         if: always()
         continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 tools/ci-summary.py --suite core=test-results/core
+        run: |
+          suites=(--suite core=test-results/core)
+          if [ -d test-results/core-tests ]; then suites+=(--suite core-tests=test-results/core-tests); fi
+          python3 tools/ci-summary.py "${suites[@]}"
 
       - name: Shut down the build server
         if: always()

@@ -276,6 +276,9 @@ class PoolWorkflowAcceptance(unittest.TestCase):
                 self.assertNotIn("steps.aot", json.dumps(step), step.get("name"))
         self.assertNotIn("continue-on-error", named(self.steps, "Publish the AOT test app"))
         self.assertNotIn("continue-on-error", named(self.steps, "AOT tests (linux-x64)"))
+        rebuild = named(self.steps, "Rebuild reports from journals")
+        self.assertNotIn("steps.aot", json.dumps(rebuild))
+        self.assertIn("steps.core-tests.outcome == 'success'", condition(rebuild))
 
     def test_a14_publish_yml_calls_the_pool_workflow(self):
         """§3.7: publish.yml gets the same two steps through portable-tests.yml."""
@@ -356,7 +359,7 @@ class HostedWorkflowAcceptance(unittest.TestCase):
         """A15: every publish and run uses its own directory, widths, timeouts, results path and summary suite."""
         text = json.dumps(self.job["steps"])
         steps = self.job["steps"]
-        publish = [s for s in steps if "dotnet publish" in s.get("run", "")]
+        publish = [s for s in steps if "dotnet publish tests/Darkraise.AotTests/" in s.get("run", "")]
         self.assertEqual(2, len(publish))
         plain = [s for s in publish if "IlcInstructionSet" not in s["run"]]
         v3 = [s for s in publish if "-p:IlcInstructionSet=x86-64-v3" in s["run"]]
