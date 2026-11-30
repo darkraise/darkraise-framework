@@ -317,7 +317,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Stop the database servers
-        if: always()
+        if: always() && steps.plan.outputs.services != ''
         run: python3 tools/data/servers.py down --out "$RUNNER_TEMP/servers.json"
 
       - name: Shut down the build server

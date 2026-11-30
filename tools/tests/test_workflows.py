@@ -546,7 +546,7 @@ class BenchJobTests(unittest.TestCase):
         self.assertNotIn("--project", up_text)
         self.assertIn("if: steps.plan.outputs.services != ''", [line.strip() for line in up])
         down = self.step_with("python3 tools/data/servers.py down")
-        self.assertIn("if: always()", [line.strip() for line in down])
+        self.assertIn("if: always() && steps.plan.outputs.services != ''", [line.strip() for line in down])
         self.assertIn('--out "$RUNNER_TEMP/servers.json"', "\n".join(down))
         bench = "\n".join(self.step_with("python3 tools/benchmarks/run.py --managed"))
         self.assertIn('--rows "$BENCH_ROWS"', bench)
