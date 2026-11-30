@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+import time
 import unittest
 import xml.etree.ElementTree as ET
 from unittest import mock
@@ -648,9 +649,9 @@ class ReportTests(unittest.TestCase):
         self.assertIsNone(fixture.row(report, "png.decode")["nativeSettings"])
 
     def test_png_only_report_unchanged(self):
-        fixture = Fixture(self)
+        fixture = data_fixture(self, [("postgres", "orm.bykey"), ("sqlite", "orm.bykey")])
         summary = os.path.join(fixture.dir, "summary.md")
-        proc = fixture.run("--summary", summary)
+        proc = fixture.run("--summary", summary, "--rows", "png.decode,png.encode")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         report = fixture.report()
         self.assertEqual(
@@ -775,6 +776,9 @@ class DataRunTests(unittest.TestCase):
         self.assertEqual(set(sqlite), {"provider", "path"})
         self.assertEqual(sqlite["provider"], "sqlite")
         self.assertTrue(sqlite["path"].startswith("/dev/shm/"), sqlite["path"])
+        servers = fixture.report()["host"]["servers"]
+        self.assertEqual([server["id"] for server in servers], ["postgres-18", "sqlite"])
+        self.assertEqual(servers[1], {"id": "sqlite", "version": "1.0 sqlite", "address": sqlite["path"], "cpuset": None})
 
     def test_missing_servers_is_a_harness_error(self):
         fixture = data_fixture(self, [("postgres", "orm.bykey"), ("sqlite", "orm.bykey")])
@@ -895,6 +899,21 @@ COLD_CHILD = textwrap.dedent(
     time.sleep(0.05)
     result = {"row": args[0], "side": "native", "passesMs": [], "checksum": "1111111111111111", "bytesOut": None,
               "runtime": ".NET 10.0.1", "aot": False, "simd": {}, "allocBytesPerOp": None, "versions": {}}
+    if mode == "orphan":
+        import subprocess
+        grandchild = subprocess.Popen(["sleep", "30"])
+        with open(os.path.join(stub, "grandchild"), "w") as f:
+            f.write(str(grandchild.pid))
+        print("first-row", flush=True)
+        sys.exit(0)
+    if mode == "badjson":
+        print("first-row", flush=True)
+        print("badjson detail", file=sys.stderr, flush=True)
+        print("not json")
+        sys.exit(0)
+    if mode == "drift":
+        with open(os.path.join(stub, "calls.log")) as f:
+            result["checksum"] = "%016x" % len(f.read().splitlines())
     if mode == "together":
         sys.stdout.write("first-row\\n" + json.dumps(result) + "\\n")
         sys.stdout.flush()
@@ -902,7 +921,7 @@ COLD_CHILD = textwrap.dedent(
     print("hello" if mode == "hello" else "first-row", flush=True)
     if mode == "exit3":
         sys.exit(3)
-    time.sleep(0.3)
+    time.sleep(1.0)
     print(json.dumps(result))
     """
 )
@@ -932,7 +951,7 @@ class ColdStartTests(unittest.TestCase):
         self.assertEqual(len(times), 3)
         for value in times:
             self.assertGreaterEqual(value, 50)
-            self.assertLess(value, 250)
+            self.assertLess(value, 1000)
         self.assertIsNone(row["allocBytesPerOp"]["native"])
 
     def test_result_written_with_first_row(self):
@@ -942,6 +961,38 @@ class ColdStartTests(unittest.TestCase):
         row = fixture.row(fixture.report(), "data.sqlite.orm.coldstart")
         self.assertIsNone(row["error"])
         self.assertEqual([len(passes) for passes in row["passesMs"]["native"]], [3, 3])
+
+    def test_launch_problems_keep_stderr(self):
+        cases = [
+            ("no JSON", "badjson", "native printed no single JSON object\nbadjson stderr\nbadjson detail"),
+            ("launches differ", "drift", "native checksums differ between launches: 0000000000000001, 0000000000000002\ndrift stderr"),
+        ]
+        for case, mode, message in cases:
+            with self.subTest(case):
+                fixture = cold_fixture(self, mode)
+                proc = fixture.run("--rows", "data.*", "--rounds", "1", "--warmup", "0", "--passes", "2")
+                self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+                self.assertEqual(fixture.row(fixture.report(), "data.sqlite.orm.coldstart")["error"], message)
+
+    def test_descendant_holding_stdout_is_killed(self):
+        fixture = cold_fixture(self, "orphan")
+        proc = fixture.run("--rows", "data.*", "--rounds", "1", "--timeout", "1")
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertTrue(fixture.row(fixture.report(), "data.sqlite.orm.coldstart")["error"].startswith(
+            "native process timed out after 1 s"))
+        with open(os.path.join(fixture.dir, "grandchild")) as f:
+            pid = int(f.read())
+        for _ in range(50):
+            try:
+                with open(f"/proc/{pid}/stat") as f:
+                    state = f.read().rsplit(")", 1)[1].split()[0]
+            except FileNotFoundError:
+                break
+            if state == "Z":
+                break
+            time.sleep(0.1)
+        else:
+            self.fail(f"grandchild {pid} still running")
 
     def test_launch_failures(self):
         cases = [

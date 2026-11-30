@@ -427,12 +427,15 @@ def cold_start(row, side, natives, cpu, args):
     times = []
     result = None
     for number in range(args.warmup + args.passes):
-        elapsed, stdout, failure = launch(command, side, args.timeout)
+        elapsed, stdout, lines, failure = launch(command, side, args.timeout)
         if failure is not None:
             return None, failure
-        result, failure = check_result(row, side, stdout, [], 0)
+        first = result
+        result, failure = check_result(row, side, stdout, lines, 0)
         if failure is not None:
             return None, failure
+        if first is not None and result["checksum"] != first["checksum"]:
+            return None, (f"{side} checksums differ between launches: {first['checksum']}, {result['checksum']}", lines)
         if number >= args.warmup:
             times.append(elapsed)
     result["passesMs"] = times
@@ -440,13 +443,17 @@ def cold_start(row, side, natives, cpu, args):
 
 
 def launch(command, side, timeout):
-    """One launch in its own session: (ms to first-row, the rest of stdout, None), or a failure; a late group is killed."""
+    """One launch in its own session: (ms to first-row, the rest of stdout, stderr lines, None), or a failure; the
+    session's group is killed after every launch, so a descendant that outlives the child does not survive it."""
     deadline = time.monotonic() + timeout
     with tempfile.TemporaryFile("w+", encoding="utf-8") as err:
 
-        def failed(message):
+        def stderr_lines():
             err.seek(0)
-            return None, None, (message, tail(err.read()))
+            return tail(err.read())
+
+        def failed(message):
+            return None, None, None, (message, stderr_lines())
 
         start = time.perf_counter()
         try:
@@ -454,7 +461,7 @@ def launch(command, side, timeout):
             # communicate() then never sees, since it reads the pipe itself.
             proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=err, bufsize=0, start_new_session=True)
         except OSError as e:
-            return None, None, (f"{side} process could not start: {e}", [])
+            return None, None, None, (f"{side} process could not start: {e}", [])
         try:
             first = []
             reader = threading.Thread(target=lambda: first.append(proc.stdout.readline()), daemon=True)
@@ -472,13 +479,12 @@ def launch(command, side, timeout):
                 return failed(f"{side} process timed out after {timeout:g} s")
             if proc.returncode != 0:
                 return failed(f"{side} process exited {proc.returncode}")
-            return elapsed, rest.decode("utf-8", "replace"), None
+            return elapsed, rest.decode("utf-8", "replace"), stderr_lines(), None
         finally:
-            if proc.poll() is None:
-                try:
-                    os.killpg(proc.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
             proc.wait()
             proc.stdout.close()
 
@@ -806,6 +812,8 @@ def seed_provider(table, provider, servers, binary, directory, args, report):
         report["host"]["servers"].append(
             {"id": server["id"], "version": version, "address": f"{server['host']}:{server['port']}", "cpuset": None}
         )
+    else:
+        report["host"]["servers"].append({"id": "sqlite", "version": version, "address": SQLITE_PATH, "cpuset": None})
     if failure is not None:
         return None, failure
     return connection, None
