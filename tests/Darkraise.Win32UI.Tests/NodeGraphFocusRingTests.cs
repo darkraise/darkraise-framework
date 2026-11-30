@@ -48,7 +48,10 @@ public class NodeGraphFocusRingTests
         VisualTreeRenderer.PaintFocusRing(ctx, W, H, graph.CurrentBoxStyle);
         Assert.Equal(2, ctx.Rects.Count);
         // The backend rasterises a stroke inside its rectangle, so a rectangle within the bounds paints within them.
-        Assert.All(ctx.Rects, rect => Assert.True(rect.X >= 0 && rect.Y >= 0 && rect.X + rect.W <= W && rect.Y + rect.H <= H, $"{rect}"));
+        Assert.All(
+            ctx.Rects,
+            rect => Assert.True(rect.X >= 0 && rect.Y >= 0 && rect.X + rect.W <= W && rect.Y + rect.H <= H, $"{rect}")
+        );
     }
 
     [Fact]

@@ -81,7 +81,7 @@ public sealed class PngEncoderTests
         var format = wide ? PixelFormat.Bgra16 : PixelFormat.Bgra8;
         byte[] file = Encode(new byte[5 * 3 * format.BytesPerPixel(0)], new SizeI(5, 3), format);
 
-        var png = PngChunkReader.Read(ByteSource.FromMemory(file), readImageData: true);
+        var png = PngChunkReader.Read(ByteSource.FromMemory(file));
 
         Assert.Equal(new PngHeader(5, 3, depth, PngColorType.Rgba, Interlaced: false), png.Header);
         Assert.Equal(new[] { "IHDR", "IDAT", "IEND" }, PngFixture.ChunkTypes(file));
@@ -106,7 +106,7 @@ public sealed class PngEncoderTests
 
         byte[] file = Encode(pixels, size, PixelFormat.Bgra8);
 
-        var segments = PngChunkReader.Read(ByteSource.FromMemory(file), readImageData: true).ImageData;
+        var segments = PngChunkReader.Read(ByteSource.FromMemory(file)).ImageData;
         Assert.True(segments.Count >= 2);
         Assert.All(segments.Take(segments.Count - 1), segment => Assert.Equal(1024 * 1024, segment.Length));
         Assert.InRange(segments[^1].Length, 1, 1024 * 1024);

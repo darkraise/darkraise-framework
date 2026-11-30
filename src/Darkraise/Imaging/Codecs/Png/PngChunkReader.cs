@@ -49,6 +49,13 @@ internal static class PngChunkReader
     public const int MaxMetadataBytes = 16 * 1024 * 1024;
 
     private const int CrcSliceBytes = 64 * 1024;
+    private const int CancelEverySlices = 16;
+    private const int InflateScratchBytes = 81_920;
+
+    // FDICT in a zlib stream's header asks for a preset dictionary. PNG forbids one, and zlib reports it as an error
+    // ZLibStream throws as neither InvalidDataException nor end of data, so every stream is checked before inflating.
+    private const byte PresetDictionaryFlag = 0x20;
+    private const string IdatCrcMessage = "The PNG IDAT chunk fails its CRC check.";
 
     private const uint Ihdr = 0x49484452;
     private const uint Plte = 0x504C5445;
@@ -63,9 +70,10 @@ internal static class PngChunkReader
 
     private static ReadOnlySpan<byte> XmpKeyword => "XML:com.adobe.xmp"u8;
 
-    // Reads chunk headers through ReadAt and the payloads of the chunks it keeps; IDAT payloads are read (for their
-    // CRC) only with readImageData, so an identify touches nothing proportional to the pixel data.
-    public static PngFile Read(IByteSource source, bool readImageData, CancellationToken cancellationToken = default)
+    // Reads chunk headers through ReadAt and the payloads of the chunks it keeps, never an IDAT payload, so nothing
+    // proportional to the pixel data is read before the caller has checked the declared size; VerifyImageData then
+    // checks the IDAT CRCs.
+    public static PngFile Read(IByteSource source, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(source);
         long fileLength = source.Length;
@@ -123,8 +131,9 @@ internal static class PngChunkReader
             pos += 12 + (long)dataLength;
             if (tag == Idat)
             {
-                if (readImageData && !CrcMatches(source, dataOffset, dataLength, type))
-                    throw new MalformedFileException($"The PNG {Encoding.ASCII.GetString(type)} chunk fails its CRC check.");
+                // An empty IDAT records no segment for VerifyImageData, so its CRC is checked here.
+                if (dataLength == 0 && !CrcMatches(source, dataOffset, dataLength, type))
+                    throw new MalformedFileException(IdatCrcMessage);
                 idatSeen = true;
                 if (dataLength > 0)
                     imageData.Add((dataOffset, dataLength));
@@ -234,28 +243,86 @@ internal static class PngChunkReader
 
     private static bool Keeps(uint tag) => tag is Ihdr or Plte or Iend or Trns or Iccp or Exif or Itxt;
 
-    private static bool CrcMatches(IByteSource source, long dataOffset, int dataLength, ReadOnlySpan<byte> type)
+    // Reads the zlib header across IDAT segments, since the first one may hold a single byte.
+    public static bool ImageDataSetsPresetDictionary(IByteSource source, PngFile png)
     {
-        Span<byte> crcBytes = stackalloc byte[4];
-        ReadExactly(source, dataOffset + dataLength, crcBytes);
-        // In slices, so a chunk as long as the file never needs a buffer of its own size.
-        byte[] data = CodecBuffers.Rent(Math.Min(dataLength, CrcSliceBytes));
+        Span<byte> header = stackalloc byte[2];
+        int have = 0;
+        foreach (var (offset, length) in png.ImageData)
+        {
+            int take = Math.Min(length, header.Length - have);
+            if (take > 0)
+                have += source.ReadAt(offset, header.Slice(have, take));
+            if (have == header.Length)
+                return (header[1] & PresetDictionaryFlag) != 0;
+        }
+        return false;
+    }
+
+    // CRC-checks every IDAT segment Read recorded, in file order. The slice count runs across segments, so a file
+    // of many small IDATs is as cancellable as one large one.
+    public static void VerifyImageData(IByteSource source, PngFile png, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(png);
+        int largest = 0;
+        foreach (var (_, length) in png.ImageData)
+            largest = Math.Max(largest, length);
+        byte[] slice = CodecBuffers.Rent(Math.Min(largest, CrcSliceBytes));
         try
         {
-            uint crc = Crc32.Update(0xFFFFFFFFu, type);
-            for (int done = 0; done < dataLength; )
+            long slices = 0;
+            foreach (var (offset, length) in png.ImageData)
             {
-                var slice = data.AsSpan(0, Math.Min(data.Length, dataLength - done));
-                ReadExactly(source, dataOffset + done, slice);
-                crc = Crc32.Update(crc, slice);
-                done += slice.Length;
+                if (!CrcMatches(source, offset, length, "IDAT"u8, slice, ref slices, cancellationToken))
+                    throw new MalformedFileException(IdatCrcMessage);
             }
-            return (crc ^ 0xFFFFFFFFu) == BinaryPrimitives.ReadUInt32BigEndian(crcBytes);
         }
         finally
         {
-            CodecBuffers.Return(data);
+            CodecBuffers.Return(slice);
         }
+    }
+
+    private static bool CrcMatches(IByteSource source, long dataOffset, int dataLength, ReadOnlySpan<byte> type)
+    {
+        // In slices, so a chunk as long as the file never needs a buffer of its own size.
+        byte[] slice = CodecBuffers.Rent(Math.Min(dataLength, CrcSliceBytes));
+        try
+        {
+            long slices = 0;
+            return CrcMatches(source, dataOffset, dataLength, type, slice, ref slices, CancellationToken.None);
+        }
+        finally
+        {
+            CodecBuffers.Return(slice);
+        }
+    }
+
+    // Folds the chunk's CRC through `slice`, checking the token before every sixteenth slice read.
+    private static bool CrcMatches(
+        IByteSource source,
+        long dataOffset,
+        int dataLength,
+        ReadOnlySpan<byte> type,
+        byte[] slice,
+        ref long slices,
+        CancellationToken cancellationToken
+    )
+    {
+        Span<byte> crcBytes = stackalloc byte[4];
+        ReadExactly(source, dataOffset + dataLength, crcBytes);
+        uint crc = Crc32.Update(0xFFFFFFFFu, type);
+        for (int done = 0; done < dataLength; )
+        {
+            if (slices++ % CancelEverySlices == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+            var part = slice.AsSpan(0, Math.Min(slice.Length, dataLength - done));
+            ReadExactly(source, dataOffset + done, part);
+            crc = Crc32.Update(crc, part);
+            done += part.Length;
+        }
+        return (crc ^ 0xFFFFFFFFu) == BinaryPrimitives.ReadUInt32BigEndian(crcBytes);
     }
 
     // The caller has checked the range lies inside the source, so a short read means the source shrank underneath.
@@ -291,12 +358,12 @@ internal static class PngChunkReader
         return new PngHeader((int)width, (int)height, depth, colorType, data[12] == 1);
     }
 
-    private static byte[]? ReadIccp(ReadOnlySpan<byte> data)
+    private static byte[]? ReadIccp(byte[] chunk)
     {
-        int nul = data.IndexOf((byte)0);
-        if (nul < 1 || nul > 79 || data.Length < nul + 2 || data[nul + 1] != 0)
+        int nul = chunk.AsSpan().IndexOf((byte)0);
+        if (nul < 1 || nul > 79 || chunk.Length < nul + 2 || chunk[nul + 1] != 0)
             return null;
-        return Inflate(data[(nul + 2)..]);
+        return Inflate(chunk, nul + 2, chunk.Length - (nul + 2));
     }
 
     private static bool IsXmpKeyword(ReadOnlySpan<byte> data)
@@ -305,48 +372,79 @@ internal static class PngChunkReader
         return nul >= 0 && data[..nul].SequenceEqual(XmpKeyword);
     }
 
-    private static byte[]? ReadXmp(ReadOnlySpan<byte> data)
+    private static byte[]? ReadXmp(byte[] chunk)
     {
+        ReadOnlySpan<byte> data = chunk;
         int nul = data.IndexOf((byte)0);
         if (data.Length < nul + 3)
             return null;
         byte compressed = data[nul + 1];
         byte method = data[nul + 2];
-        var rest = data[(nul + 3)..];
-        int language = rest.IndexOf((byte)0);
+        int language = data[(nul + 3)..].IndexOf((byte)0);
         if (language < 0)
             return null;
-        rest = rest[(language + 1)..];
-        int translated = rest.IndexOf((byte)0);
+        int afterLanguage = nul + 3 + language + 1;
+        int translated = data[afterLanguage..].IndexOf((byte)0);
         if (translated < 0)
             return null;
-        var text = rest[(translated + 1)..];
+        int start = afterLanguage + translated + 1;
+        int count = chunk.Length - start;
         if (compressed == 0)
-            return text.IsEmpty ? null : text.ToArray();
-        return compressed == 1 && method == 0 ? Inflate(text) : null;
+        {
+            if (count == 0)
+                return null;
+            byte[] packet = CodecBuffers.Allocate(count);
+            data[start..].CopyTo(packet);
+            return packet;
+        }
+        return compressed == 1 && method == 0 ? Inflate(chunk, start, count) : null;
     }
 
-    private static byte[]? Inflate(ReadOnlySpan<byte> compressed)
+    private static byte[]? Inflate(byte[] array, int offset, int count)
     {
+        if (count >= 2 && (array[offset + 1] & PresetDictionaryFlag) != 0)
+            return null;
+        byte[] scratch = CodecBuffers.Rent(InflateScratchBytes);
+        byte[]? output = null;
         try
         {
-            using var input = new MemoryStream(compressed.ToArray(), writable: false);
+            using var input = new MemoryStream(array, offset, count, writable: false);
             using var zlib = new ZLibStream(input, CompressionMode.Decompress);
-            using var output = new MemoryStream();
-            var buffer = new byte[81920];
+            int length = 0;
             int read;
-            while ((read = zlib.Read(buffer)) > 0)
+            while ((read = zlib.Read(scratch, 0, InflateScratchBytes)) > 0)
             {
-                if (output.Length + read > MaxMetadataBytes)
+                if (length + read > MaxMetadataBytes)
                     return null;
-                output.Write(buffer, 0, read);
+                if (output is null || length + read > output.Length)
+                {
+                    int size = output is null ? InflateScratchBytes : Math.Max(length + read, output.Length * 2);
+                    byte[] grown = CodecBuffers.Rent(Math.Min(size, MaxMetadataBytes));
+                    if (output is not null)
+                    {
+                        output.AsSpan(0, length).CopyTo(grown);
+                        CodecBuffers.Return(output);
+                    }
+                    output = grown;
+                }
+                scratch.AsSpan(0, read).CopyTo(output.AsSpan(length));
+                length += read;
             }
-            byte[] inflated = output.ToArray();
-            return inflated.Length == 0 || !EndsWithAdler32Of(compressed, inflated) ? null : inflated;
+            if (output is null || !EndsWithAdler32Of(array.AsSpan(offset, count), output.AsSpan(0, length)))
+                return null;
+            byte[] inflated = CodecBuffers.Allocate(length);
+            output.AsSpan(0, length).CopyTo(inflated);
+            return inflated;
         }
         catch (InvalidDataException)
         {
             return null;
+        }
+        finally
+        {
+            CodecBuffers.Return(scratch);
+            if (output is not null)
+                CodecBuffers.Return(output);
         }
     }
 

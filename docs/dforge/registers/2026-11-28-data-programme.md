@@ -1,0 +1,36 @@
+# Data module programme — epics
+
+**Source:** owner's request, 2026-11-28: "porting Current EF core to nativeAOT, support SQL server, SQlite, My SQL and postgres ... include in Darkraise framework as a core data module and built-in support for above providers"; base first, advanced features later.
+**Covers:** docs/dforge/specs/2026-11-28-data-module-design.md
+
+| # | Item | Assigned | Acceptance | State | Note |
+| 1 | D0: Programme brief approved | D0: Programme brief approved | owner approves spec sections 1-3 | done | owner approved the programme spec, 2026-11-29 |
+| 2 | D0: Requirement list approved | D0: Requirement list approved | owner approves spec section 6 | done | owner approved the programme spec, 2026-11-29 |
+| 3 | D0: Non-goals approved | D0: Non-goals approved | owner approves spec sections 4-5 | done | owner approved the programme spec, 2026-11-29 |
+| 4 | D1: Architecture: module layout, driver contract, model and query pipeline | docs/dforge/specs/2026-11-29-data-architecture-design.md | R1, R2, R9 | verify | plan complete and merged; the six review rows are closed (pool run 46209852942); awaiting the owner's check of A10: src/Darkraise/Data/README.md and the Data entries of CLAUDE.md |
+| 5 | D1: NativeAOT feasibility spike | branch feat/data-aot-spike (throwaway spike, no spec) | R10 | deferred | Linux half met and recorded in spec section 12; the projection IL2026 warnings were ruled by architecture decision 3 (support all, document it); the Windows half is still refused by GitHub billing (dispatch 46209387834, 2026-11-29) and is carried by epic 7's win-x64 job; the branch stays on origin, so the spike itself needs only gh workflow run ci.yml --ref feat/data-aot-spike -f windows=true; the Windows half of R10 closes with a win-x64 run of the data test app at or after epic 11 (register 2026-11-29-data-aot-test-app row 6) |
+| 6 | D1: CI database services and the provider behaviour suite | docs/dforge/specs/2026-11-29-data-ci-services-design.md | R11 | verify | plan complete and merged (a7dbadb73); the three final re-review rows are closed (pool run 46227782243); the Windows job (its register row 4) is deferred until hosted runners return; QA recorded A12 and A13 as demos |
+| 7 | D1: NativeAOT data test app | docs/dforge/specs/2026-11-29-data-aot-test-app-design.md | R3 | verify | plan complete and merged (3cee9a41c); R3 on linux-x64 passes in CI (pool run 46241534778, data and data-aot rows both 4 \| 4 \| 0 \| 0); R3 on win-x64 and R10's Windows half are register 2026-11-29-data-aot-test-app rows 4 to 6: hosted Windows runners are refused for billing until the owner restores them; QA recorded A14 and two other statements as demos |
+| 8 | D1: Data gates declared | D1: Data gates declared | R4, R5, R6, R7, R12 | open | - |
+| 9 | D1: Data benchmark rows and reference stack | D1: Data benchmark rows and reference stack | R8 | open | - |
+| 10 | D2: PostgreSQL driver | D2: PostgreSQL driver | R13, R14, R15, R16 | open | inherits register 2026-11-29-data-aot-test-app rows 7, 8 and 10: R1's one-provider proof, the second-run rule (a behaviour test passes when the suite already ran once against the server in the same job), and the one-test filter |
+| 11 | D2: Entity model and typed accessors | D2: Entity model and typed accessors | R17, R18, R19 | open | inherits register 2026-11-29-data-aot-test-app row 6 |
+| 12 | D2: Context, change tracking and saving | D2: Context, change tracking and saving | R20, R21, R22, R23 | open | - |
+| 13 | D2: Basic LINQ queries and the PostgreSQL dialect | D2: Basic LINQ queries and the PostgreSQL dialect | R24, R25, R26 | open | inherits register 2026-11-29-data-aot-test-app row 9 |
+| 14 | D2: Raw SQL and schema creation | D2: Raw SQL and schema creation | R27 | open | - |
+| 15 | D2: Base exit: sample app and EF Core porting guide | D2: Base exit: sample app and EF Core porting guide | R28 | open | - |
+| 16 | D3: Relationships, Include and joins | D3: Relationships, Include and joins | R29 | open | - |
+| 17 | D3: Grouping, set operations and subqueries | D3: Grouping, set operations and subqueries | R30 | open | - |
+| 18 | D3: Bulk statements, concurrency tokens and savepoints | D3: Bulk statements, concurrency tokens and savepoints | R31 | open | - |
+| 19 | D3: Job storage on the data module | D3: Job storage on the data module | R32 | open | - |
+| 20 | D4: MySQL driver | D4: MySQL driver | R33 | open | - |
+| 21 | D4: MySQL dialect and provider | D4: MySQL dialect and provider | R34 | open | - |
+| 22 | D5: SQL Server driver (TDS) | D5: SQL Server driver (TDS) | R35 | open | - |
+| 23 | D5: SQL Server dialect and provider | D5: SQL Server dialect and provider | R36 | open | - |
+| 24 | D6: SQLite storage engine | D6: SQLite storage engine | R37 | open | - |
+| 25 | D6: SQLite SQL front end | D6: SQLite SQL front end | R38 | open | - |
+| 26 | D6: SQLite dialect and provider | D6: SQLite dialect and provider | R39 | open | - |
+| 27 | D7: Migrations | D7: Migrations | R40 | open | - |
+| 28 | D8: Fuzz campaigns and security review | D8: Fuzz campaigns and security review | R41 | open | - |
+| 29 | D8: Performance budget met | D8: Performance budget met | R42 | open | - |
+| 30 | D8: Stable API and documentation | D8: Stable API and documentation | R43 | open | - |

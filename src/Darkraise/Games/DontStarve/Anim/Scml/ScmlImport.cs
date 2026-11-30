@@ -156,6 +156,11 @@ public static class ScmlImport
                 try
                 {
                     using var source = ByteSource.FromMemory(bytes);
+                    var info = Registry.Identify(source, ImageLimits, cancellationToken: ct);
+                    // Each image is bounded by the decoder; thousands of them together are not.
+                    decodedBytes += (long)info.Width * info.Height * 4;
+                    if (decodedBytes > maxDecodedBytes)
+                        throw Unreadable(file.Name, scml, $"the project's images take more than {ByteText(maxDecodedBytes)} decoded");
                     decoded = Registry.DecodeToBuffer(source, limits: ImageLimits, target: PixelFormat.Rgba8, cancellationToken: ct);
                 }
                 catch (Exception ex) when (ex is FileFormatException or ArgumentException or InvalidDataException)
@@ -164,10 +169,6 @@ public static class ScmlImport
                 }
                 using (decoded)
                 {
-                    // Each image is bounded by the decoder; thousands of them together are not.
-                    decodedBytes += decoded.GetPlane(0).Length;
-                    if (decodedBytes > maxDecodedBytes)
-                        throw Unreadable(file.Name, scml, $"the project's images take more than {ByteText(maxDecodedBytes)} decoded");
                     sizes[file.Name] = size = (decoded.Width, decoded.Height);
                     images.TryAdd(
                         PackKey(file.Name),

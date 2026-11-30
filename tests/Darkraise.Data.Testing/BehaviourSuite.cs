@@ -1,0 +1,15 @@
+using Darkraise.Data.Testing.Behaviour;
+
+namespace Darkraise.Data.Testing;
+
+/// <summary>Every behaviour test, listed by hand so that a host needs no reflection to find them.</summary>
+public static class BehaviourSuite
+{
+    public static IReadOnlyList<BehaviourTest> All { get; } = [Test(OpeningExchange.Server_answers_its_opening_exchange)];
+
+    public static BehaviourTest Test(Func<DatabaseServer, CancellationToken, Task> method, params string[] providers)
+    {
+        ArgumentNullException.ThrowIfNull(method);
+        return new BehaviourTest(method.Method.Name, method, providers);
+    }
+}

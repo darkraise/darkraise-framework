@@ -1,0 +1,119 @@
+{
+  "services": {
+    "postgres-18": {
+      "image": "postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328",
+      "labels": {
+        "darkraise.provider": "postgres",
+        "darkraise.version": "18",
+        "darkraise.port": "5432"
+      },
+      "environment": {
+        "POSTGRES_USER": "darkraise",
+        "POSTGRES_PASSWORD": "Darkraise_test_1",
+        "POSTGRES_DB": "darkraise_test"
+      },
+      "ports": [
+        {
+          "target": 5432,
+          "host_ip": "127.0.0.1",
+          "protocol": "tcp"
+        }
+      ],
+      "mem_limit": "512m",
+      "volumes": [
+        {
+          "type": "tmpfs",
+          "target": "/var/lib/postgresql",
+          "tmpfs": {
+            "size": 134217728
+          }
+        }
+      ],
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "pg_isready -h 127.0.0.1 -U darkraise -d darkraise_test && psql -h 127.0.0.1 -U darkraise -d darkraise_test -Atc 'select 1'"
+        ],
+        "interval": "2s",
+        "timeout": "5s",
+        "retries": 5,
+        "start_period": "180s"
+      }
+    },
+    "mysql-8.4": {
+      "image": "mysql:8.4@sha256:8c233bad33d520a7aae1c1e619c3a9775f4a1ba2d463d692fada04ec7f40be00",
+      "labels": {
+        "darkraise.provider": "mysql",
+        "darkraise.version": "8.4",
+        "darkraise.port": "3306"
+      },
+      "environment": {
+        "MYSQL_USER": "darkraise",
+        "MYSQL_PASSWORD": "Darkraise_test_1",
+        "MYSQL_DATABASE": "darkraise_test",
+        "MYSQL_ROOT_PASSWORD": "Darkraise_test_1"
+      },
+      "ports": [
+        {
+          "target": 3306,
+          "host_ip": "127.0.0.1",
+          "protocol": "tcp"
+        }
+      ],
+      "mem_limit": "1536m",
+      "volumes": [
+        {
+          "type": "tmpfs",
+          "target": "/var/lib/mysql",
+          "tmpfs": {
+            "size": 536870912
+          }
+        }
+      ],
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "mysql -h 127.0.0.1 --protocol=TCP -u\"$$MYSQL_USER\" -p\"$$MYSQL_PASSWORD\" \"$$MYSQL_DATABASE\" -e 'select 1'"
+        ],
+        "interval": "2s",
+        "timeout": "5s",
+        "retries": 5,
+        "start_period": "180s"
+      }
+    },
+    "sqlserver-2022": {
+      "image": "mcr.microsoft.com/mssql/server:2022-latest@sha256:4525e3efac9f3e241cb003bb2ff2a82818b502f37e12049d788b1a9fa7e13b7f",
+      "labels": {
+        "darkraise.provider": "sqlserver",
+        "darkraise.version": "2022",
+        "darkraise.port": "1433"
+      },
+      "environment": {
+        "ACCEPT_EULA": "Y",
+        "MSSQL_PID": "Developer",
+        "MSSQL_SA_PASSWORD": "Darkraise_test_1",
+        "DARKRAISE_USER": "darkraise",
+        "DARKRAISE_PASSWORD": "Darkraise_test_1",
+        "DARKRAISE_DATABASE": "darkraise_test"
+      },
+      "ports": [
+        {
+          "target": 1433,
+          "host_ip": "127.0.0.1",
+          "protocol": "tcp"
+        }
+      ],
+      "mem_limit": "2560m",
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "/opt/mssql-tools18/bin/sqlcmd -S 127.0.0.1 -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -b -Q 'select 1'"
+        ],
+        "interval": "2s",
+        "timeout": "5s",
+        "retries": 5,
+        "start_period": "180s"
+      }
+    }
+  }
+}

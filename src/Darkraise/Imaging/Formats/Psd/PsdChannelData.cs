@@ -17,6 +17,7 @@ internal static class PsdChannelData
     private const int RleCompression = 1;
     private const int ZipCompression = 2;
     private const int ZipPredictedCompression = 3;
+    private const byte PresetDictionaryFlag = 0x20;
 
     internal static void Decode(ReadOnlySpan<byte> channel, int width, int height, int depth, Span<byte> destination)
     {
@@ -88,6 +89,11 @@ internal static class PsdChannelData
     // there is no growth path a decompression bomb could exploit (NFR-10).
     private static void Inflate(ReadOnlySpan<byte> payload, Span<byte> destination)
     {
+        // A zlib header with FDICT set asks for a preset dictionary, which zlib reports as an error ZLibStream
+        // throws as neither InvalidDataException nor end of data.
+        if (payload.Length >= 2 && (payload[1] & PresetDictionaryFlag) != 0)
+            throw new MalformedFileException("PSD layer channel's zlib stream asks for a preset dictionary.");
+
         byte[] rented = ArrayPool<byte>.Shared.Rent(payload.Length);
         try
         {

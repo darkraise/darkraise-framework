@@ -3,6 +3,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
     <OutputType>Exe</OutputType>
@@ -25,7 +26,10 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Darkraise/Darkraise.csproj" />
     <ProjectReference Include="../Darkraise.Tests.AskpassHost/Darkraise.Tests.AskpassHost.csproj" />
+    <ProjectReference Include="../Darkraise.Benchmarks/Darkraise.Benchmarks.csproj" />
     <ProjectReference Include="../Darkraise.Imaging.Testing/Darkraise.Imaging.Testing.csproj" />
+    <ProjectReference Include="../Darkraise.Data.Testing/Darkraise.Data.Testing.csproj" />
+    <ProjectReference Include="../Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -482,18 +482,16 @@ public class CodeDisplayChromeRenderingTests
     {
         var words = Enumerable.Range(0, 40).Select(i => "word" + i).ToArray();
         var cd = Editor("abc");
-        cd.SetDiagnostics(
-            [
-                new Diagnostic
-                {
-                    Line = 0,
-                    StartColumn = 0,
-                    EndColumn = 3,
-                    Severity = DiagnosticSeverity.Error,
-                    Message = string.Join(' ', words),
-                },
-            ]
-        );
+        cd.SetDiagnostics([
+            new Diagnostic
+            {
+                Line = 0,
+                StartColumn = 0,
+                EndColumn = 3,
+                Severity = DiagnosticSeverity.Error,
+                Message = string.Join(' ', words),
+            },
+        ]);
         cd.DebugShowHover(0, 1);
 
         var rows = Render(cd).Texts.Where(t => t.Text.Contains("word")).ToList();

@@ -123,10 +123,7 @@ public sealed class ModalDialogsAcceptanceTests
     public void a18_modify_selection_refuses_an_outside_press()
     {
         using var window = new Window();
-        _ = ModifySelectionDialog.AskAsync(
-            window,
-            new ModifyField("Feather", "Radius", ValueFormat.Pixels, 0, 250, 5)
-        );
+        _ = ModifySelectionDialog.AskAsync(window, new ModifyField("Feather", "Radius", ValueFormat.Pixels, 0, 250, 5));
 
         AssertRefusesOutsidePress(LastDialog(window), "Modify Selection");
     }

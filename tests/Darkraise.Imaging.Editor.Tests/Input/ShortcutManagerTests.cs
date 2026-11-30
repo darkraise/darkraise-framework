@@ -307,8 +307,22 @@ public sealed class ShortcutManagerTests
     {
         int ran = 0;
         var d = new CommandDispatcher();
-        d.Register(CommandId.Save, () => { ran++; return Task.CompletedTask; });
-        d.Register(CommandId.ToolBrush, () => { ran++; return Task.CompletedTask; });
+        d.Register(
+            CommandId.Save,
+            () =>
+            {
+                ran++;
+                return Task.CompletedTask;
+            }
+        );
+        d.Register(
+            CommandId.ToolBrush,
+            () =>
+            {
+                ran++;
+                return Task.CompletedTask;
+            }
+        );
         bool modal = true;
         var mgr = new ShortcutManager(d, () => false, isModalOpen: () => modal);
 

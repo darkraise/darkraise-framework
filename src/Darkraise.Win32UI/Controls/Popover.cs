@@ -1101,9 +1101,15 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
             // `Text.Length * 7` heuristic clipped CJK, italic, and most non-Latin
             // text; it also over-padded narrow Latin strings.
             // A MaxWidth wraps the text within it; unset keeps the one-line measure.
-            var (textW, textH) = MaxWidth > 0
-                ? ThemeRenderer.MeasureText(Text, Tokens.FontSizeSm, maxWidth: Math.Max(MaxWidth - textPad, 1), wordWrap: true)
-                : ThemeRenderer.MeasureText(Text, Tokens.FontSizeSm);
+            var (textW, textH) =
+                MaxWidth > 0
+                    ? ThemeRenderer.MeasureText(
+                        Text,
+                        Tokens.FontSizeSm,
+                        maxWidth: Math.Max(MaxWidth - textPad, 1),
+                        wordWrap: true
+                    )
+                    : ThemeRenderer.MeasureText(Text, Tokens.FontSizeSm);
             int w = (int)MathF.Ceiling(textW) + textPad;
             int h = (int)MathF.Ceiling(textH) + textPad;
             return (Math.Max(w, 60), Math.Max(h, 28));

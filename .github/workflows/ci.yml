@@ -2,7 +2,7 @@ name: CI
 
 # Pushes to feat/** run the portable suite on the ghr pool. Windows and macOS run only from the
 # workflow_dispatch inputs. Pushes to master and v* tags are built, tested and published by
-# publish.yml instead, which gates on Linux and macOS. No build or test runs on the dev host.
+# publish.yml instead, which gates on Linux and macOS. The pool run is the gate for every change.
 on:
   push:
     branches:
@@ -17,15 +17,37 @@ on:
         description: Also run the portable suite on macos-latest.
         type: boolean
         default: false
+      references:
+        description: Generate a format's conformance references on the pool (<format>, or <format>:verify).
+        type: string
+        default: ''
+      corpus:
+        description: Also fetch and run every corpus gate (nightly and milestone) in the portable suite.
+        type: boolean
+        default: false
+      bench:
+        description: Run the portable benchmark harness alone on the pool.
+        type: boolean
+        default: false
+      fuzz:
+        description: Run a fuzz campaign of this target alone on the pool.
+        type: string
+        default: ''
+      fuzz_minutes:
+        description: Fuzz campaign length in minutes (1-300).
+        type: number
+        default: 60
 
 # Summary steps read their own job's queue time from the Actions API; a called workflow cannot widen this token.
 permissions:
   contents: read
   actions: read
 
-# The event name keeps a push from cancelling a dispatched run of the same ref.
+# The event name keeps a push from cancelling a dispatched run of the same ref, and the dispatch inputs keep a
+# generator dispatch and a corpus dispatch of one branch from cancelling each other. A fuzz dispatch adds its run id,
+# so a second campaign never cancels a running one.
 concurrency:
-  group: "ci-${{ github.ref }}-${{ github.event_name }}"
+  group: "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}-${{ inputs.fuzz }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
   cancel-in-progress: true
 
 jobs:
@@ -68,6 +90,17 @@ jobs:
         shell: bash
         run: tools/test.sh --project editor --no-build -c Release --exclude-trait Category=Timing --trx "$GITHUB_WORKSPACE/test-results/editor"
 
+      - name: Publish the data test app
+        id: data-aot
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj -c Release -r win-x64 -o "${{ runner.temp }}/data-aot"
+
+      # No database server is reachable from this job, so the app reports its two skipped results.
+      - name: Data test app (no server)
+        if: ${{ !cancelled() && steps.data-aot.outcome == 'success' }}
+        timeout-minutes: 10
+        run: '& "${{ runner.temp }}/data-aot/darkraise-data-tests.exe" --results "${{ github.workspace }}/test-results/data-aot/data-aot.trx"'
+
       - name: Summary
         if: always()
         continue-on-error: true
@@ -79,6 +112,7 @@ jobs:
           --suite core="$GITHUB_WORKSPACE/test-results/core"
           --suite win32ui="$GITHUB_WORKSPACE/test-results/win32ui"
           --suite editor="$GITHUB_WORKSPACE/test-results/editor"
+          --suite data-aot="$GITHUB_WORKSPACE/test-results/data-aot"
 
       - name: Upload test results
         # Only a failed run needs its results kept, and a full storage quota must not fail the run.
@@ -91,7 +125,306 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  references:
+    if: github.event_name == 'workflow_dispatch' && inputs.references != ''
+    runs-on: [self-hosted, homelab, darkraise-linux]
+    timeout-minutes: 15
+    # The value reaches the shell only through the environment, never as interpolated script text.
+    env:
+      REFERENCES: ${{ inputs.references }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+
+      - name: Validate the references value
+        id: value
+        run: |
+          [[ "$REFERENCES" =~ ^[a-z0-9-]+(:verify)?$ ]] || { echo "::error::bad references value"; exit 1; }
+          format="${REFERENCES%:verify}"
+          [ -f "tests/assets/verification/conformance/$format/source.json" ] \
+            || { echo "::error::no tests/assets/verification/conformance/$format/source.json"; exit 1; }
+          echo "format=$format" >> "$GITHUB_OUTPUT"
+
+      - name: Tool check
+        run: |
+          # The tool list is one line of space-separated specs, split into arguments on purpose.
+          tools/ci-tool-check.sh $(python3 tools/conformance/generate.py "${REFERENCES%:verify}" --tools)
+
+      - name: Persistence probe
+        env:
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          cache="${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"
+          mkdir -p "$cache"
+          marker="$cache/.persistence-marker"
+          if [ -s "$marker" ]; then
+            echo "persistence: marker from run $(cat "$marker") found on $(hostname)"
+          else
+            echo "persistence: no earlier marker on $(hostname)"
+          fi
+          echo "$RUN_ID" > "$marker"
+
+      - name: Committed corpus
+        run: |
+          dir="tests/assets/verification/conformance/${REFERENCES%:verify}"
+          if [ -f "$dir/manifest.json" ]; then
+            tools/ci-tool-check.sh git-lfs
+            git lfs install --local --skip-smudge
+            git config lfs.storage "${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"
+            git lfs pull --include "$dir/**"
+          else
+            echo "no committed corpus: first generation"
+          fi
+
+      - name: Generate twice
+        run: |
+          format="${REFERENCES%:verify}"
+          dir="tests/assets/verification/conformance/$format"
+          carry=()
+          if [ -f "$dir/manifest.json" ]; then carry=(--carry-from "$dir"); fi
+          rm -rf "$RUNNER_TEMP/gen1" "$RUNNER_TEMP/gen2"
+          python3 tools/conformance/generate.py "$format" "$RUNNER_TEMP/gen1" "${carry[@]}"
+          python3 tools/conformance/generate.py "$format" "$RUNNER_TEMP/gen2" "${carry[@]}"
+          diff -r "$RUNNER_TEMP/gen1" "$RUNNER_TEMP/gen2"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: conformance-${{ steps.value.outputs.format }}
+          path: ${{ runner.temp }}/gen1
+          if-no-files-found: error
+          retention-days: 7
+
+      # A plain dispatch regenerates on purpose, so its differences are notices; <format>:verify fails on them.
+      - name: Verify against the committed corpus
+        run: |
+          format="${REFERENCES%:verify}"
+          dir="tests/assets/verification/conformance/$format"
+          if [ ! -f "$dir/manifest.json" ]; then
+            case "$REFERENCES" in
+              *:verify) echo "::error::no committed corpus to verify"; exit 1 ;;
+            esac
+            echo "no committed corpus: nothing to verify"
+            exit 0
+          fi
+          status=0
+          python3 tools/conformance/generate.py "$format" --verify "$RUNNER_TEMP/gen1" "$dir" > "$RUNNER_TEMP/verify.txt" || status=$?
+          case "$REFERENCES" in
+            *:verify) cat "$RUNNER_TEMP/verify.txt"; exit "$status" ;;
+            *) sed '/^::/!s/^/::notice::/' "$RUNNER_TEMP/verify.txt"; exit 0 ;;
+          esac
+
+  bench:
+    if: github.event_name == 'workflow_dispatch' && inputs.bench
+    runs-on: [self-hosted, homelab, darkraise-linux]
+    timeout-minutes: 45
+    steps:
+      # Timings taken while other jobs share the host are not comparable, so the bench dispatch runs nothing else.
+      - name: Refuse combined inputs
+        if: ${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.fuzz != '' }}
+        run: |
+          echo "::error::bench runs alone: unset windows, macos, corpus and references"
+          exit 1
+
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+
+      - name: Host check
+        run: tools/ci-host-check.sh --min-free-gb 10
+
+      - name: Tool check
+        run: |
+          # The tool list is one line of space-separated specs, split into arguments on purpose.
+          tools/ci-tool-check.sh $(python3 tools/benchmarks/run.py --tools)
+
+      - name: LFS objects
+        run: |
+          tools/ci-tool-check.sh git-lfs
+          git lfs install --local --skip-smudge
+          cache="${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"
+          mkdir -p "$cache"
+          git config lfs.storage "$cache"
+          before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          include="$(python3 tools/lfs-include.py --asset benchmark.png)"
+          if [ -n "$include" ]; then git lfs pull --include "$include"; fi
+          after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          downloaded=$((after - before))
+          echo "lfs: $downloaded objects downloaded into $cache on $(hostname)"
+
+      - uses: ./.github/actions/setup-dotnet
+
+      - name: Publish
+        run: dotnet publish tests/Darkraise.Benchmarks/Darkraise.Benchmarks.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/bench"
+
+      - name: Benchmark
+        run: |
+          python3 tools/benchmarks/run.py --managed "$RUNNER_TEMP/bench/darkraise-bench" --out "$RUNNER_TEMP/bench-report.json" --summary "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-report
+          path: ${{ runner.temp }}/bench-report.json
+          retention-days: 90
+          if-no-files-found: warn
+
+      - name: Shut down the build server
+        if: always()
+        run: dotnet build-server shutdown || true
+
+  fuzz:
+    if: github.event_name == 'workflow_dispatch' && inputs.fuzz != ''
+    runs-on: [self-hosted, homelab, darkraise-linux]
+    timeout-minutes: 360
+    # The values reach the shell only through the environment, never as interpolated script text.
+    env:
+      FUZZ: ${{ inputs.fuzz }}
+      FUZZ_MINUTES: ${{ inputs.fuzz_minutes }}
+    steps:
+      # A campaign holds a pool host for its whole length, so it runs nothing else.
+      - name: Inputs
+        env:
+          COMBINED: ${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.bench }}
+        run: |
+          if [ "$COMBINED" = true ]; then
+            echo "::error::fuzz runs alone: unset windows, macos, corpus, references and bench"
+            exit 1
+          fi
+          if ! [[ "$FUZZ" =~ ^[a-z0-9-]+$ ]]; then
+            echo "::error::fuzz must match ^[a-z0-9-]+$"
+            exit 1
+          fi
+          if ! [[ "$FUZZ_MINUTES" =~ ^[0-9]+$ ]] || [ "$FUZZ_MINUTES" -lt 1 ] || [ "$FUZZ_MINUTES" -gt 300 ]; then
+            echo "::error::fuzz_minutes must be an integer in 1-300"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+
+      - name: Host check
+        run: tools/ci-host-check.sh --min-free-gb 10
+
+      - name: Tool check
+        run: |
+          # The tool list is one line of space-separated specs, split into arguments on purpose.
+          tools/ci-tool-check.sh $(python3 tools/fuzz/run.py --tools)
+
+      - name: Link check
+        run: |
+          major=$(clang -dumpversion | cut -d. -f1)
+          package=libclang-rt-$major-dev
+          printf '%s\n' '#include <stddef.h>' '#include <stdint.h>' \
+            'int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) { return 0; }' > "$RUNNER_TEMP/link-check.c"
+          link_check() { clang -O2 -fsanitize=fuzzer "$@" "$RUNNER_TEMP/link-check.c" -o "$RUNNER_TEMP/link-check"; }
+          fail() {
+            echo "::error::clang $major cannot link -fsanitize=fuzzer on $(hostname): install $package (libfuzzer-$major-dev before Ubuntu 23.04)"
+            exit 1
+          }
+          if link_check; then
+            echo "clang $major links -fsanitize=fuzzer on $(hostname)"
+            exit 0
+          fi
+          # Without the runtime package installed, take it from the host's own apt sources without root: extract it
+          # into a cache and link through a resource directory that keeps the host clang's headers.
+          host_res=$(clang -print-resource-dir)
+          cache="${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}-fuzz-runtime"
+          mkdir -p "$cache"
+          version=$(dpkg-query -W -f='${Version}' "clang-$major" 2> /dev/null || true)
+          tree=
+          if [ -n "$version" ] && [ -d "$cache/${package}_$version" ]; then tree=$cache/${package}_$version; fi
+          if [ -z "$tree" ]; then
+            download=$(mktemp -d "$RUNNER_TEMP/fuzz-runtime.XXXXXX")
+            (cd "$download" && { { [ -n "$version" ] && apt-get download "$package=$version"; } || apt-get download "$package"; }) || fail
+            deb=$(ls "$download"/*.deb)
+            got=$(dpkg-deb -f "$deb" Version)
+            tree=$cache/${package}_$got
+            if [ ! -d "$tree" ]; then
+              staging=$(mktemp -d "$cache/.staging.XXXXXX")
+              dpkg-deb -x "$deb" "$staging"
+              mv -T "$staging" "$tree" 2> /dev/null || rm -rf "$staging"
+            fi
+          fi
+          echo "runtime: $(basename "$tree") from $cache on $(hostname)"
+          [ -d "$tree$host_res/lib" ] || fail
+          res=$RUNNER_TEMP/fuzz-resource-dir
+          rm -rf "$res"
+          mkdir -p "$res"
+          for entry in "$host_res"/*; do
+            case $(basename "$entry") in lib | share) ;; *) ln -s "$entry" "$res/" ;; esac
+          done
+          ln -s "$tree$host_res/lib" "$res/lib"
+          if [ -d "$tree$host_res/share" ]; then ln -s "$tree$host_res/share" "$res/share"; fi
+          link_check -resource-dir "$res" || fail
+          echo "::warning::clang $major links -fsanitize=fuzzer on $(hostname) only through a rootless copy of $package; install $package there once to retire it"
+          echo "FUZZ_RESOURCE_DIR=$res" >> "$GITHUB_ENV"
+
+      - name: LFS objects
+        run: |
+          tools/ci-tool-check.sh git-lfs
+          git lfs install --local --skip-smudge
+          cache="${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"
+          mkdir -p "$cache"
+          git config lfs.storage "$cache"
+          before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          include=""
+          if [ "$FUZZ" = png-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.png)"; fi
+          if [ -n "$include" ]; then git lfs pull --include "$include"; fi
+          after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          downloaded=$((after - before))
+          echo "lfs: $downloaded objects downloaded into $cache on $(hostname)"
+
+      - uses: ./.github/actions/setup-dotnet
+
+      - name: SharpFuzz
+        run: dotnet tool install SharpFuzz.CommandLine --version 2.3.0 --tool-path "$RUNNER_TEMP/tools"
+
+      - name: Publish
+        run: dotnet publish tests/Darkraise.Fuzzing/Darkraise.Fuzzing.csproj -c Release -r linux-x64 --self-contained -o "$RUNNER_TEMP/fuzz"
+
+      - name: Campaign
+        run: |
+          seeds=()
+          if [ "$FUZZ" = png-decode ]; then seeds=(--seeds tests/assets/verification/conformance/png/cases); fi
+          python3 tools/fuzz/run.py --target "$FUZZ" --minutes "$FUZZ_MINUTES" --published "$RUNNER_TEMP/fuzz" \
+            --sharpfuzz "$RUNNER_TEMP/tools/sharpfuzz" "${seeds[@]}" \
+            --out "$RUNNER_TEMP/fuzz-out" --summary "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fuzz-${{ inputs.fuzz }}
+          path: |
+            ${{ runner.temp }}/fuzz-out/fuzz-report.json
+            ${{ runner.temp }}/fuzz-out/corpus
+            ${{ runner.temp }}/fuzz-out/findings
+            ${{ runner.temp }}/fuzz-out/libfuzzer.log
+          retention-days: 90
+          if-no-files-found: warn
+
+      - name: Process check
+        if: always()
+        run: |
+          # Only this job's processes: the published and instrumented copies both live under its runner temp.
+          pattern="$RUNNER_TEMP/fuzz.*darkraise-fuzz"
+          if pids=$(pgrep -f "$pattern"); then
+            echo "::error::darkraise-fuzz processes outlived the campaign on $(hostname)"
+            ps -o pid,pgid,etime,args -p "$(echo "$pids" | paste -sd, -)" || true
+            pkill -KILL -f "$pattern" || true
+            exit 1
+          fi
+          echo "no darkraise-fuzz process left on $(hostname)"
+
+      - name: Shut down the build server
+        if: always()
+        run: dotnet build-server shutdown || true
+
   portable:
+    if: github.event_name != 'workflow_dispatch' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '')
     uses: ./.github/workflows/portable-tests.yml
     with:
       macos: ${{ github.event_name == 'workflow_dispatch' && inputs.macos }}
+      corpus: ${{ github.event_name == 'workflow_dispatch' && inputs.corpus && inputs.references == '' }}
+      database: true

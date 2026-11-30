@@ -1,0 +1,174 @@
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+FAKE_GH = os.path.join(ROOT, "tools", "tests", "fixtures", "fake-gh")
+CI_WAIT = os.path.join(ROOT, "tools", "ci-wait.sh")
+CI_DISPATCH = os.path.join(ROOT, "tools", "ci-dispatch.sh")
+BRANCH = "feat/x"
+GIT_ENV = {
+    "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_AUTHOR_NAME": "gates",
+    "GIT_AUTHOR_EMAIL": "gates@example.invalid",
+    "GIT_COMMITTER_NAME": "gates",
+    "GIT_COMMITTER_EMAIL": "gates@example.invalid",
+}
+
+
+def job(name, conclusion="success", steps=None):
+    return {"id": hash(name) & 0xFFFF, "name": name, "status": "completed", "conclusion": conclusion,
+            "runner_name": "ghr-1", "labels": ["self-hosted", "homelab"], "steps": steps or []}
+
+
+class CiFixture:
+    def __init__(self):
+        self.dir = tempfile.mkdtemp(prefix="ci-wait-")
+        self.origin = os.path.join(self.dir, "origin.git")
+        self.work = os.path.join(self.dir, "work")
+        self.scenario = os.path.join(self.dir, "scenario.json")
+        self.log = os.path.join(self.dir, "gh.log")
+        self.git(self.dir, "init", "-q", "--bare", self.origin)
+        self.git(self.dir, "init", "-q", "-b", BRANCH, self.work)
+        with open(os.path.join(self.work, "a.txt"), "w", encoding="utf-8") as handle:
+            handle.write("a\n")
+        self.git(self.work, "add", "-A")
+        self.git(self.work, "commit", "-q", "-m", "a")
+        self.git(self.work, "remote", "add", "origin", self.origin)
+        self.git(self.work, "push", "-q", "origin", BRANCH)
+        self.head = self.git(self.work, "rev-parse", "HEAD").strip()
+
+    def close(self):
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def git(self, cwd, *args):
+        return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True, timeout=60,
+                              env={**os.environ, **GIT_ENV}).stdout
+
+    def run_record(self, run_id, event, conclusion="success", jobs=None, status="completed", log=""):
+        return {"databaseId": run_id, "event": event, "headSha": self.head, "workflow": "ci.yml", "status": status,
+                "conclusion": conclusion, "jobs": jobs if jobs is not None else [job(f"job-{run_id}", conclusion)],
+                "log": log}
+
+    def scenario_with(self, runs, dispatch=(), late=()):
+        with open(self.scenario, "w", encoding="utf-8") as handle:
+            json.dump({"repo": "owner/repo", "runs": list(runs), "dispatch": list(dispatch), "late": list(late)}, handle)
+
+    def run(self, script, *args):
+        env = {**os.environ, **GIT_ENV, "PATH": FAKE_GH + os.pathsep + os.environ["PATH"],
+               "FAKE_GH_SCENARIO": self.scenario, "FAKE_GH_LOG": self.log}
+        result = subprocess.run(["bash", script, *args], cwd=self.work, capture_output=True, text=True, timeout=120,
+                                env=env)
+        return result.returncode, result.stdout, result.stderr
+
+    def gh_calls(self):
+        if not os.path.exists(self.log):
+            return []
+        with open(self.log, encoding="utf-8") as handle:
+            return [json.loads(line) for line in handle]
+
+
+class CiWaitTests(unittest.TestCase):
+    def fixture(self):
+        fixture = CiFixture()
+        self.addCleanup(fixture.close)
+        return fixture
+
+    def test_event_filter_reads_the_push_run(self):
+        f = self.fixture()
+        f.scenario_with([f.run_record(11, "push"), f.run_record(12, "workflow_dispatch", "failure")])
+        code, out, err = f.run(CI_WAIT, "--event", "push")
+        self.assertEqual(0, code, out + err)
+        self.assertIn("https://github.com/owner/repo/actions/runs/11", out)
+        self.assertNotIn("job-12", out)
+
+    def test_red_run_prints_failed_log(self):
+        f = self.fixture()
+        f.scenario_with([f.run_record(11, "push", "failure", log="boom\n")])
+        code, out, err = f.run(CI_WAIT)
+        self.assertEqual(1, code, out + err)
+        self.assertIn("job-11 | failure", out)
+        self.assertIn("boom", out)
+
+    def test_red_run_without_failed_log_prints_the_failed_steps_job_log(self):
+        f = self.fixture()
+        corpus = job("corpus", "failure", steps=[
+            {"name": "Build", "conclusion": "success", "started_at": "2026-11-29T04:00:00Z",
+             "completed_at": "2026-11-29T04:00:59Z"},
+            {"name": "Corpus tests", "conclusion": "failure", "started_at": "2026-11-29T04:01:00Z",
+             "completed_at": "2026-11-29T04:02:05Z"},
+        ])
+        corpus["log"] = ("2026-11-29T04:00:30.1234567Z building\r\n"
+                         "2026-11-29T04:01:10.0000000Z failed row DownloadStream\r\n"
+                         "2026-11-29T04:02:05.9000000Z end of step\r\n"
+                         "2026-11-29T04:02:06.0000000Z post step\r\n")
+        f.scenario_with([f.run_record(11, "push", "failure", jobs=[corpus])])
+        code, out, err = f.run(CI_WAIT)
+        self.assertEqual(1, code, out + err)
+        self.assertIn("--- failed step: Corpus tests", out)
+        self.assertIn("failed row DownloadStream", out)
+        self.assertIn("end of step", out)
+        self.assertNotIn("building", out)
+        self.assertNotIn("post step", out)
+        self.assertNotIn("\r", out)
+
+    def test_dispatch_waits_for_its_own_run(self):
+        f = self.fixture()
+        f.scenario_with(
+            [f.run_record(20, "workflow_dispatch"), f.run_record(21, "workflow_dispatch", None, status="in_progress")],
+            [f.run_record(22, "workflow_dispatch", "failure")],
+        )
+        code, out, err = f.run(CI_DISPATCH, "corpus=true")
+        self.assertEqual(1, code, out + err)
+        self.assertIn("job-22 | failure", out)
+        self.assertNotIn("job-20", out)
+        self.assertIn(["workflow", "run", "ci.yml", "--ref", BRANCH, "-f", "corpus=true"], f.gh_calls())
+
+    def test_expect_step(self):
+        for step, expected in (("skipped", 1), ("success", 0)):
+            with self.subTest(step):
+                f = self.fixture()
+                corpus = job("corpus", steps=[{"name": "Build", "conclusion": "success"},
+                                              {"name": "Corpus tests", "conclusion": step}])
+                f.scenario_with([], [f.run_record(22, "workflow_dispatch", jobs=[corpus])])
+                code, out, err = f.run(CI_DISPATCH, "--expect-step", "Corpus tests", "corpus=true")
+                self.assertEqual(expected, code, out + err)
+
+    def test_dispatch_refuses_two_new_runs(self):
+        f = self.fixture()
+        f.scenario_with([], [f.run_record(22, "workflow_dispatch"), f.run_record(23, "workflow_dispatch")])
+        code, out, err = f.run(CI_DISPATCH, "corpus=true")
+        self.assertEqual(2, code, out + err)
+        self.assertIn("ambiguous dispatch runs: 22 23", err)
+
+    def test_dispatch_refuses_a_run_listed_after_a_foreign_one(self):
+        f = self.fixture()
+        f.scenario_with([], [f.run_record(22, "workflow_dispatch")], [f.run_record(23, "workflow_dispatch")])
+        code, out, err = f.run(CI_DISPATCH, "corpus=true")
+        self.assertEqual(2, code, out + err)
+        self.assertIn("ambiguous dispatch runs: 22 23", err)
+        self.assertNotIn("job-22", out)
+
+    def test_dispatch_refuses_unpushed_head(self):
+        def detached(f):
+            f.git(f.work, "switch", "-q", "--detach")
+
+        def ahead(f):
+            f.git(f.work, "commit", "-q", "--allow-empty", "-m", "ahead")
+
+        for arrange in (detached, ahead):
+            with self.subTest(arrange.__name__):
+                f = self.fixture()
+                f.scenario_with([], [f.run_record(22, "workflow_dispatch")])
+                arrange(f)
+                code, out, err = f.run(CI_DISPATCH, "corpus=true")
+                self.assertEqual(2, code, out + err)
+                self.assertFalse([c for c in f.gh_calls() if c[:2] == ["workflow", "run"]])
+
+
+if __name__ == "__main__":
+    unittest.main()

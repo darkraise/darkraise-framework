@@ -1076,6 +1076,7 @@ internal sealed partial class InputRouter
 
     private Menu? _menuBarActive;
     private Control? _menuBarRestore;
+
     // Menu mode a click entered rather than Alt/F10; true only while _menuBarActive is set.
     private bool _menuBarByClick;
 

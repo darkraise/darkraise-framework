@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -21,6 +20,7 @@ public sealed class RestClientBodyTimeoutTests
     [InlineData("OpenResponse", true)]
     [InlineData("DownloadStream", false)]
     [InlineData("DownloadStream", true)]
+    [Trait("Category", "Timing")]
     public async Task ResponseBody_StallObservesDefaultOrExplicitDeadline(string operation, bool explicitTimeout)
     {
         await using var server = new LocalServer(stallBody: true);
@@ -45,6 +45,7 @@ public sealed class RestClientBodyTimeoutTests
         }
     }
 
+    [Trait("Category", "Timing")]
     [Theory]
     [InlineData("Execute")]
     [InlineData("OpenResponse")]
@@ -127,6 +128,7 @@ public sealed class RestClientBodyTimeoutTests
         }
     }
 
+    [Trait("Category", "Timing")]
     [Fact]
     public async Task StreamingBody_ExplicitDeadlineRunsWhileConsumerIsIdle()
     {
@@ -262,6 +264,7 @@ public sealed class RestClientBodyTimeoutTests
         }
     }
 
+    [Trait("Category", "Timing")]
     [Fact]
     public async Task DownloadStream_NonSuccessDoesNotUseRetryPolicy()
     {
@@ -287,6 +290,7 @@ public sealed class RestClientBodyTimeoutTests
         }
     }
 
+    [Trait("Category", "Timing")]
     [Theory]
     [InlineData("OpenResponse")]
     [InlineData("DownloadStream")]
@@ -312,6 +316,7 @@ public sealed class RestClientBodyTimeoutTests
         }
     }
 
+    [Trait("Category", "Timing")]
     [Theory]
     [InlineData("OpenResponse")]
     [InlineData("DownloadStream")]
@@ -354,6 +359,7 @@ public sealed class RestClientBodyTimeoutTests
         }
     }
 
+    [Trait("Category", "Timing")]
     [Theory]
     [InlineData("OpenResponse")]
     [InlineData("DownloadStream")]
@@ -651,105 +657,6 @@ public sealed class RestClientBodyTimeoutTests
             await _serve.WaitAsync(TimeSpan.FromSeconds(3));
             _stop.Dispose();
             Trickle.Dispose();
-        }
-    }
-
-    private sealed class ManualClock : TimeProvider
-    {
-        private readonly object _gate = new();
-        private readonly List<ManualTimer> _timers = [];
-        private DateTimeOffset _now = new(2026, 11, 10, 0, 0, 0, TimeSpan.Zero);
-
-        public override DateTimeOffset GetUtcNow()
-        {
-            lock (_gate)
-                return _now;
-        }
-
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
-        {
-            var timer = new ManualTimer(this, callback, state);
-            timer.Change(dueTime, period);
-            return timer;
-        }
-
-        public void Advance(TimeSpan duration)
-        {
-            ManualTimer[] due;
-            lock (_gate)
-            {
-                _now += duration;
-                due = _timers.Where(timer => timer.DueUtc <= _now).ToArray();
-                foreach (var timer in due)
-                    _timers.Remove(timer);
-            }
-            foreach (var timer in due)
-                timer.Fire();
-        }
-
-        // Waits for a read blocked on another thread to arm its timeout, so advancing cannot race it.
-        public async Task AdvanceWhenArmedAsync(TimeSpan duration)
-        {
-            var waited = Stopwatch.StartNew();
-            while (true)
-            {
-                lock (_gate)
-                {
-                    if (_timers.Count > 0)
-                        break;
-                }
-                if (waited.Elapsed > TimeSpan.FromSeconds(3))
-                    throw new TimeoutException("No timeout was armed.");
-                await Task.Delay(1);
-            }
-            Advance(duration);
-        }
-
-        private sealed class ManualTimer(ManualClock clock, TimerCallback callback, object? state) : ITimer
-        {
-            private bool _disposed;
-
-            public DateTimeOffset DueUtc { get; private set; }
-
-            public bool Change(TimeSpan dueTime, TimeSpan period)
-            {
-                lock (clock._gate)
-                {
-                    if (_disposed)
-                        return false;
-                    clock._timers.Remove(this);
-                    if (dueTime == Timeout.InfiniteTimeSpan)
-                        return true;
-                    DueUtc = clock._now + dueTime;
-                    clock._timers.Add(this);
-                }
-                return true;
-            }
-
-            public void Fire()
-            {
-                lock (clock._gate)
-                {
-                    if (_disposed)
-                        return;
-                }
-                callback(state);
-            }
-
-            public void Dispose()
-            {
-                lock (clock._gate)
-                {
-                    _disposed = true;
-                    clock._timers.Remove(this);
-                }
-            }
-
-            public ValueTask DisposeAsync()
-            {
-                Dispose();
-                return ValueTask.CompletedTask;
-            }
         }
     }
 }

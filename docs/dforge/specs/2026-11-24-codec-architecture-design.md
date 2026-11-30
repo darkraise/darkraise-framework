@@ -158,7 +158,7 @@ exceeds it before asking any codec. `maxBufferedBytes` only bounds the copy a no
   also overrides `bool SniffWithHint(ReadOnlySpan<byte> header, string extension)` (default false; `extension` lower
   case with its dot), which the registry asks only after every codec's `Sniff` has missed.
 - `ImageInfo Identify(IByteSource, DecodeLimits, CancellationToken)` — format id, width, height, native
-  `PixelFormat`, `BitsPerSample` (the source depth), frame count (null when only a full scan could tell),
+  `PixelFormat`, `BitsPerSample` (the source depth, for a palette image the index depth), frame count (null when only a full scan could tell),
   orientation, ICC profile, and the raw EXIF, XMP and IPTC blocks; it allocates nothing proportional to the pixel count.
 - `ImageInfo Decode(IByteSource, DecodeRequest, IPixelSink, CancellationToken)` — the sink path; it returns the same
   `ImageInfo` `Identify` would (EXIF, XMP, frame count when known), so a caller never parses a file twice.
@@ -214,16 +214,17 @@ exception. Fuzz targets (R3) call codecs directly.
 
 `CodecRegistryBuilder` collects codecs with `Add(IImageCodec, int priority = 0)` and builds an immutable,
 thread-safe `CodecRegistry`. `CodecRegistry.CreateDefault()` holds the built-ins (PNG, BMP, GIF encode), and
-`CodecRegistry.ToBuilder()` returns a builder holding its codecs and priorities. For each operation the registry
-picks, among the codecs with the needed capability, the one with the highest priority, then the earliest added.
+`CodecRegistry.ToBuilder()` returns a builder holding its codecs and priorities. For encoding and `Find` the registry
+picks, among the codecs with the needed capability, the one with the highest priority, then the earliest added;
+detection asks in that order and decoding uses the codec that matched; A10 holds when both codecs recognise the content.
 Built-ins register at 0; the Windows codecs at `CodecPriority.SystemFallback` (-100), so a portable codec for the
 same id wins once it exists; a host codec defaults to 0 and passes a higher priority to override a built-in.
 `CodecRegistry.Codecs` (`IReadOnlyList<IImageCodec>`) lists the codecs in resolution order.
 
 `CodecRegistry` offers `Detect(IByteSource, string? extensionHint = null)` (reads the longest `SniffLength` once and
 asks only codecs with `Decode`, in priority order, then — only when every `Sniff` missed and a hint was given —
-their `SniffWithHint` in the same order; returns an `ImageFormatInfo?` — a format, not a codec — null when none matches; decoding then
-resolves `Find(id, Decode)`), `Find(string formatId, CodecCapabilities needed)`, and the convenience calls `Identify`,
+their `SniffWithHint` in the same order; returns an `ImageFormatInfo?` — a format, not a codec — null when none matches; decoding uses the
+codec whose `Sniff` (or `SniffWithHint`) matched), `Find(string formatId, CodecCapabilities needed)`, and the convenience calls `Identify`,
 `Decode(source, request, sink)`, `DecodeToBuffer(source, frame, limits, PixelFormat? target, ct)`, `DecodeRegion(...)`
 and `Encode(formatId, frames, output, options, ct)`. The registry also holds a table of known-format signatures
 independent of the codecs (JPEG, TIFF, GIF, WebP, BMP, PNG, HEIF/AVIF, JPEG XL, PSD), so content no codec claims but

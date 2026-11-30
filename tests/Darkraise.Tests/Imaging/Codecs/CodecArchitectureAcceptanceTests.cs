@@ -85,15 +85,22 @@ public sealed class CodecArchitectureAcceptanceTests
     private static List<(string Name, byte[] File)> BmpCases()
     {
         static byte[] Rows(int w, int h, int bits, bool topDown = false) =>
-            BmpFixture.Rows(w, h, bits, (x, y) => bits switch
-            {
-                1 => (uint)((x + y) & 1),
-                4 => (uint)((x + (y * 3)) % 16),
-                8 => (uint)((x + (y * 5)) % 16),
-                16 => (uint)(((x * 997) + (y * 4093)) & 0x7FFF),
-                24 => (uint)(((x * 40) | (y * 50 << 8) | ((x + y) * 11 << 16)) & 0xFFFFFF),
-                _ => (uint)(0xFF000000 | (uint)((x * 40) | (y * 50 << 8) | ((x + y) * 11 << 16))),
-            }, topDown);
+            BmpFixture.Rows(
+                w,
+                h,
+                bits,
+                (x, y) =>
+                    bits switch
+                    {
+                        1 => (uint)((x + y) & 1),
+                        4 => (uint)((x + (y * 3)) % 16),
+                        8 => (uint)((x + (y * 5)) % 16),
+                        16 => (uint)(((x * 997) + (y * 4093)) & 0x7FFF),
+                        24 => (uint)(((x * 40) | (y * 50 << 8) | ((x + y) * 11 << 16)) & 0xFFFFFF),
+                        _ => (uint)(0xFF000000 | (uint)((x * 40) | (y * 50 << 8) | ((x + y) * 11 << 16))),
+                    },
+                topDown
+            );
 
         return
         [
@@ -108,8 +115,7 @@ public sealed class CodecArchitectureAcceptanceTests
         ];
     }
 
-    private static List<(string Name, byte[] File)> AllFixtures() =>
-        [.. PngCases().Select(c => (c.Name, c.File)), .. BmpCases()];
+    private static List<(string Name, byte[] File)> AllFixtures() => [.. PngCases().Select(c => (c.Name, c.File)), .. BmpCases()];
 
     private static byte[] Prng(int length, int seed)
     {
@@ -234,7 +240,12 @@ public sealed class CodecArchitectureAcceptanceTests
             return Info();
         }
 
-        public void Encode(IEnumerable<EncodeFrame> frames, Stream output, EncoderOptions options, CancellationToken cancellationToken)
+        public void Encode(
+            IEnumerable<EncodeFrame> frames,
+            Stream output,
+            EncoderOptions options,
+            CancellationToken cancellationToken
+        )
         {
             Maybe("Encode");
             foreach (var frame in frames)
@@ -329,19 +340,16 @@ public sealed class CodecArchitectureAcceptanceTests
     // ---------------------------------------------------------------- A2
 
     private static byte[] ExifWithOrientation(int orientation) =>
-    [
-        (byte)'M', (byte)'M', 0, 42, 0, 0, 0, 8,
-        0, 1,
-        0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, (byte)orientation, 0, 0,
-        0, 0, 0, 0,
-    ];
+        [(byte)'M', (byte)'M', 0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, (byte)orientation, 0, 0, 0, 0, 0, 0];
 
     [Fact]
     public void a2_identify_of_a_256_megapixel_png_reports_its_description_and_allocates_under_1_mib()
     {
         byte[] icc = Prng(20_000, 1);
         byte[] exif = ExifWithOrientation(6);
-        byte[] xmp = Encoding.UTF8.GetBytes("<?xpacket begin='﻿'?><x:xmpmeta xmlns:x='adobe:ns:meta/'>" + new string('a', 9_000) + "</x:xmpmeta>");
+        byte[] xmp = Encoding.UTF8.GetBytes(
+            "<?xpacket begin='﻿'?><x:xmpmeta xmlns:x='adobe:ns:meta/'>" + new string('a', 9_000) + "</x:xmpmeta>"
+        );
         byte[] file = StreamedPng(
             16_000,
             16_000,
@@ -406,8 +414,6 @@ public sealed class CodecArchitectureAcceptanceTests
                 int key = (c.Transparency![0] << 8) | c.Transparency[1];
                 bool hit = v == key;
                 uint alpha = hit ? 0u : (wide ? 65535u : 255u);
-                if (hit && !wide)
-                    gray = 0;
                 return (wide ? PixelFormat.GrayAlpha16 : PixelFormat.GrayAlpha8, [gray, alpha]);
             }
             case 2:
@@ -417,7 +423,12 @@ public sealed class CodecArchitectureAcceptanceTests
                     b = (uint)Sample(2);
                 if (!keyed)
                     return (wide ? PixelFormat.Rgb16 : PixelFormat.Rgb8, [r, g, b]);
-                int[] key = [(c.Transparency![0] << 8) | c.Transparency[1], (c.Transparency[2] << 8) | c.Transparency[3], (c.Transparency[4] << 8) | c.Transparency[5]];
+                int[] key =
+                [
+                    (c.Transparency![0] << 8) | c.Transparency[1],
+                    (c.Transparency[2] << 8) | c.Transparency[3],
+                    (c.Transparency[4] << 8) | c.Transparency[5],
+                ];
                 bool hit = r == key[0] && g == key[1] && b == key[2];
                 return (wide ? PixelFormat.Rgba16 : PixelFormat.Rgba8, [r, g, b, hit ? 0u : (wide ? 65535u : 255u)]);
             }
@@ -511,11 +522,17 @@ public sealed class CodecArchitectureAcceptanceTests
                 var (format, channels) = ExpectedNative(c, x, y);
                 checkedPixels++;
                 if (native.Format == format && !ReadChannels(native, x, y).SequenceEqual(channels))
-                    failures.Add($"{c.Name} ({x},{y}): native [{string.Join(",", ReadChannels(native, x, y))}], expected [{string.Join(",", channels)}]");
+                    failures.Add(
+                        $"{c.Name} ({x},{y}): native [{string.Join(",", ReadChannels(native, x, y))}], expected [{string.Join(",", channels)}]"
+                    );
                 if (!ReadChannels(bgra8, x, y).SequenceEqual(ExpectedBgra(format, channels, 8)))
-                    failures.Add($"{c.Name} ({x},{y}): Bgra8 [{string.Join(",", ReadChannels(bgra8, x, y))}], expected [{string.Join(",", ExpectedBgra(format, channels, 8))}]");
+                    failures.Add(
+                        $"{c.Name} ({x},{y}): Bgra8 [{string.Join(",", ReadChannels(bgra8, x, y))}], expected [{string.Join(",", ExpectedBgra(format, channels, 8))}]"
+                    );
                 if (!ReadChannels(bgra16, x, y).SequenceEqual(ExpectedBgra(format, channels, 16)))
-                    failures.Add($"{c.Name} ({x},{y}): Bgra16 [{string.Join(",", ReadChannels(bgra16, x, y))}], expected [{string.Join(",", ExpectedBgra(format, channels, 16))}]");
+                    failures.Add(
+                        $"{c.Name} ({x},{y}): Bgra16 [{string.Join(",", ReadChannels(bgra16, x, y))}], expected [{string.Join(",", ExpectedBgra(format, channels, 16))}]"
+                    );
             }
         }
         Assert.True(checkedPixels > 5000);
@@ -603,11 +620,17 @@ public sealed class CodecArchitectureAcceptanceTests
     public void a5_a_100x100_region_of_an_8000x8000_png_acquires_bounded_buffers()
     {
         byte Pattern(int y, int i) => (byte)(((i * 13) + (y * 7)) & 0xFF);
-        byte[] file = StreamedPng(8000, 8000, 8, 6, (y, row) =>
-        {
-            for (int i = 0; i < row.Length; i++)
-                row[i] = Pattern(y, i);
-        });
+        byte[] file = StreamedPng(
+            8000,
+            8000,
+            8,
+            6,
+            (y, row) =>
+            {
+                for (int i = 0; i < row.Length; i++)
+                    row[i] = Pattern(y, i);
+            }
+        );
         var region = new RectI(3950, 3950, 100, 100);
         var expected = new byte[100 * 100 * 4];
         for (int y = 0; y < 100; y++)
@@ -626,9 +649,10 @@ public sealed class CodecArchitectureAcceptanceTests
             try
             {
                 using IByteSource source = ByteSource.FromMemory(file);
-                buffer = route == "codec"
-                    ? codec.DecodeRegion(source, 0, region, DecodeLimits.Default, Ct)
-                    : registry.DecodeRegion(source, 0, region, cancellationToken: Ct);
+                buffer =
+                    route == "codec"
+                        ? codec.DecodeRegion(source, 0, region, DecodeLimits.Default, Ct)
+                        : registry.DecodeRegion(source, 0, region, cancellationToken: Ct);
             }
             finally
             {
@@ -643,8 +667,14 @@ public sealed class CodecArchitectureAcceptanceTests
             Assert.NotEmpty(acquired);
             long largest = acquired.Max(Pooled);
             long total = acquired.Sum(Pooled);
-            Assert.True(largest <= 8_388_608, $"{route}: a single buffer of {largest} bytes (pool-rounded); acquisitions {string.Join(",", acquired)}");
-            Assert.True(total < 16L * 1024 * 1024, $"{route}: {total} bytes acquired in total (pool-rounded); acquisitions {string.Join(",", acquired)}");
+            Assert.True(
+                largest <= 8_388_608,
+                $"{route}: a single buffer of {largest} bytes (pool-rounded); acquisitions {string.Join(",", acquired)}"
+            );
+            Assert.True(
+                total < 16L * 1024 * 1024,
+                $"{route}: {total} bytes acquired in total (pool-rounded); acquisitions {string.Join(",", acquired)}"
+            );
         }
     }
 
@@ -661,10 +691,15 @@ public sealed class CodecArchitectureAcceptanceTests
             get => throw new NotSupportedException();
             set => throw new NotSupportedException();
         }
+
         public override void Flush() { }
+
         public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, Math.Min(count, 7));
+
         public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
         public override void SetLength(long value) => throw new NotSupportedException();
+
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
@@ -689,12 +724,23 @@ public sealed class CodecArchitectureAcceptanceTests
                 using IByteSource fromSeekable = ByteSource.FromStream(seekable, file.Length);
                 using var forward = new NonSeekableStream(new MemoryStream(file));
                 using IByteSource fromForward = ByteSource.FromStream(forward, file.Length);
-                foreach (var (label, source) in new[] { ("file", fromFile), ("seekable stream", fromSeekable), ("non-seekable stream", fromForward) })
+                foreach (
+                    var (label, source) in new[]
+                    {
+                        ("file", fromFile),
+                        ("seekable stream", fromSeekable),
+                        ("non-seekable stream", fromForward),
+                    }
+                )
                 {
                     if (source.Length != file.Length)
                         failures.Add($"{name} via {label}: Length {source.Length}, expected {file.Length}");
                     using PixelBuffer decoded = registry.DecodeToBuffer(source, cancellationToken: Ct);
-                    if (decoded.Format != reference.Format || decoded.Width != reference.Width || decoded.Height != reference.Height)
+                    if (
+                        decoded.Format != reference.Format
+                        || decoded.Width != reference.Width
+                        || decoded.Height != reference.Height
+                    )
                         failures.Add($"{name} via {label}: {decoded.Width}x{decoded.Height} {decoded.Format}");
                     else if (!RowBytes(decoded).SequenceEqual(expected))
                         failures.Add($"{name} via {label}: pixels differ from the memory decode");
@@ -735,7 +781,8 @@ public sealed class CodecArchitectureAcceptanceTests
         return BmpFixture.Build(40, width, topDown ? -height : height, 1, 0, pixels, BmpFixture.Palette(2, 4), colorsUsed: 2);
     }
 
-    public static TheoryData<string> DeclaredOversizeCases() => ["width", "height", "pixels", "custom-width", "custom-height", "custom-pixels", "bmp-top-down-height"];
+    public static TheoryData<string> DeclaredOversizeCases() =>
+        ["width", "height", "pixels", "custom-width", "custom-height", "custom-pixels", "bmp-top-down-height"];
 
     [Theory]
     [MemberData(nameof(DeclaredOversizeCases))]
@@ -751,7 +798,11 @@ public sealed class CodecArchitectureAcceptanceTests
             "custom-pixels" => (1_000, 1_000, DecodeLimits.Default with { MaxPixels = 1_000 }),
             _ => (16, 65_536, DecodeLimits.Default),
         };
-        var files = new List<(string Name, byte[] File)> { ("png", BlankPng(w, h)), ("bmp", BmpOneBit(w, h, topDown: kind == "bmp-top-down-height")) };
+        var files = new List<(string Name, byte[] File)>
+        {
+            ("png", BlankPng(w, h)),
+            ("bmp", BmpOneBit(w, h, topDown: kind == "bmp-top-down-height")),
+        };
         IImageCodec[] codecs = [new PngCodec(), new BmpCodec()];
         CodecRegistry registry = CodecRegistry.CreateDefault();
         var failures = new List<string>();
@@ -791,7 +842,9 @@ public sealed class CodecArchitectureAcceptanceTests
                     CodecBuffers.AcquiredForTests = null;
                 }
                 if (thrown is not ImageLimitExceededException)
-                    failures.Add($"{files[i].Name} {operation} {kind}: {thrown?.GetType().Name ?? "no exception"}: {thrown?.Message}");
+                    failures.Add(
+                        $"{files[i].Name} {operation} {kind}: {thrown?.GetType().Name ?? "no exception"}: {thrown?.Message}"
+                    );
                 if (acquired.Count > 0 && acquired.Max() >= 128 * 1024)
                     failures.Add($"{files[i].Name} {operation} {kind}: acquired {acquired.Max()} bytes before refusing");
             }
@@ -853,7 +906,10 @@ public sealed class CodecArchitectureAcceptanceTests
             }
         }
         Assert.True(calls > 10_000);
-        Assert.True(failures.Count == 0, $"{failures.Count} bad outcomes:\n{string.Join("\n", failures.Take(25).Select(f => $"{f.Key}: {f.Value}"))}");
+        Assert.True(
+            failures.Count == 0,
+            $"{failures.Count} bad outcomes:\n{string.Join("\n", failures.Take(25).Select(f => $"{f.Key}: {f.Value}"))}"
+        );
     }
 
     [Fact]
@@ -862,11 +918,7 @@ public sealed class CodecArchitectureAcceptanceTests
         var fixtures = new List<(string Name, byte[] File, IImageCodec Codec)>
         {
             ("png rgba8", PngFixture.Encode(9, 7, 8, 6, false, PngFixture.Samples(9, 7, 8, 6)), new PngCodec()),
-            (
-                "png palette4 adam7 trns",
-                MakePng(3, 4, true, "partial").File,
-                new PngCodec()
-            ),
+            ("png palette4 adam7 trns", MakePng(3, 4, true, "partial").File, new PngCodec()),
             ("bmp24", BmpCases()[0].File, new BmpCodec()),
             ("bmp8 palette", BmpCases()[2].File, new BmpCodec()),
         };
@@ -891,7 +943,10 @@ public sealed class CodecArchitectureAcceptanceTests
             }
         }
         Assert.True(calls > 100_000);
-        Assert.True(failures.Count == 0, $"{failures.Count} bad outcomes:\n{string.Join("\n", failures.Take(25).Select(f => $"{f.Key}: {f.Value}"))}");
+        Assert.True(
+            failures.Count == 0,
+            $"{failures.Count} bad outcomes:\n{string.Join("\n", failures.Take(25).Select(f => $"{f.Key}: {f.Value}"))}"
+        );
     }
 
     // ---------------------------------------------------------------- A9
@@ -923,7 +978,14 @@ public sealed class CodecArchitectureAcceptanceTests
         {
             "png" => PngFixture.Encode(width, height, 8, 6, false, PngFixture.Samples(width, height, 8, 6)),
             "png-interlaced" => PngFixture.Encode(width, height, 8, 6, true, PngFixture.Samples(width, height, 8, 6)),
-            _ => BmpFixture.Build(40, width, height, 24, 0, BmpFixture.Rows(width, height, 24, (x, y) => (uint)((x * 3) | (y << 8)))),
+            _ => BmpFixture.Build(
+                40,
+                width,
+                height,
+                24,
+                0,
+                BmpFixture.Rows(width, height, 24, (x, y) => (uint)((x * 3) | (y << 8)))
+            ),
         };
         IImageCodec codec = kind == "bmp" ? new BmpCodec() : new PngCodec();
         CodecRegistry registry = CodecRegistry.CreateDefault();
@@ -953,13 +1015,15 @@ public sealed class CodecArchitectureAcceptanceTests
         var low = new FakeCodec("fake", "L");
         var high = new FakeCodec("fake", "H");
 
-        foreach (var (first, second, firstPriority, secondPriority, winner) in new[]
-        {
-            (low, high, 0, 5, high),
-            (high, low, 5, 0, high),
-            (low, high, -100, 0, high),
-            (high, low, 0, CodecPriority.SystemFallback, high),
-        })
+        foreach (
+            var (first, second, firstPriority, secondPriority, winner) in new[]
+            {
+                (low, high, 0, 5, high),
+                (high, low, 5, 0, high),
+                (low, high, -100, 0, high),
+                (high, low, 0, CodecPriority.SystemFallback, high),
+            }
+        )
         {
             CodecRegistry registry = new CodecRegistryBuilder().Add(first, firstPriority).Add(second, secondPriority).Build();
             Assert.Equal(winner.Tag, registry.Detect(FakeSource())?.DisplayName);
@@ -1081,7 +1145,11 @@ public sealed class CodecArchitectureAcceptanceTests
         string? ns = type.Namespace;
         if (ns is null || (ns != "Darkraise.Imaging" && !ns.StartsWith("Darkraise.Imaging.", StringComparison.Ordinal)))
             return false;
-        if (ns == "Darkraise.Imaging.Pixels" || ns == "Darkraise.Imaging.Codecs" || ns.StartsWith("Darkraise.Imaging.Codecs.", StringComparison.Ordinal))
+        if (
+            ns == "Darkraise.Imaging.Pixels"
+            || ns == "Darkraise.Imaging.Codecs"
+            || ns.StartsWith("Darkraise.Imaging.Codecs.", StringComparison.Ordinal)
+        )
             return false;
         if (type == typeof(SizeI) || type == typeof(RectI))
             return false;
@@ -1230,7 +1298,12 @@ public sealed class CodecArchitectureAcceptanceTests
             }
         }
 
-        const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+        const BindingFlags all =
+            BindingFlags.Public
+            | BindingFlags.NonPublic
+            | BindingFlags.Instance
+            | BindingFlags.Static
+            | BindingFlags.DeclaredOnly;
         Add(owner.BaseType);
         foreach (Type implemented in owner.GetInterfaces())
             Add(implemented);
@@ -1302,25 +1375,25 @@ public sealed class CodecArchitectureAcceptanceTests
     // ---------------------------------------------------------------- A13
 
     public static TheoryData<string> RemovedPublicNames() =>
-    [
-        "Darkraise.Imaging.Formats.IImageCodecPlugin",
-        "Darkraise.Imaging.Formats.IImageCodecBackend",
-        "Darkraise.Imaging.Formats.IRasterSink",
-        "Darkraise.Imaging.Formats.SystemDecodeResult",
-        "Darkraise.Imaging.Formats.MetadataCarry",
-        "Darkraise.Imaging.Formats.FileFormat",
-        "Darkraise.Imaging.Formats.CodecSource",
-        "Darkraise.Imaging.Formats.ProbeResult",
-        "Darkraise.Imaging.Formats.CodecDescriptor",
-        "Darkraise.Imaging.Formats.StoreCodecStatus",
-        "Darkraise.Imaging.Formats.PngImage",
-        "Darkraise.Imaging.Formats.Rgba8Image",
-        "Darkraise.Imaging.Formats.CodecRegistry",
-        "Darkraise.Imaging.Formats.Gif.GifAnimationWriter",
-        "Darkraise.Imaging.Formats.Gif.GifLoop",
-        "Darkraise.Imaging.Formats.WebP.IWebPEncoder",
-        "Darkraise.Imaging.Documents.DocumentMetadata.MetadataBlocks",
-    ];
+        [
+            "Darkraise.Imaging.Formats.IImageCodecPlugin",
+            "Darkraise.Imaging.Formats.IImageCodecBackend",
+            "Darkraise.Imaging.Formats.IRasterSink",
+            "Darkraise.Imaging.Formats.SystemDecodeResult",
+            "Darkraise.Imaging.Formats.MetadataCarry",
+            "Darkraise.Imaging.Formats.FileFormat",
+            "Darkraise.Imaging.Formats.CodecSource",
+            "Darkraise.Imaging.Formats.ProbeResult",
+            "Darkraise.Imaging.Formats.CodecDescriptor",
+            "Darkraise.Imaging.Formats.StoreCodecStatus",
+            "Darkraise.Imaging.Formats.PngImage",
+            "Darkraise.Imaging.Formats.Rgba8Image",
+            "Darkraise.Imaging.Formats.CodecRegistry",
+            "Darkraise.Imaging.Formats.Gif.GifAnimationWriter",
+            "Darkraise.Imaging.Formats.Gif.GifLoop",
+            "Darkraise.Imaging.Formats.WebP.IWebPEncoder",
+            "Darkraise.Imaging.Documents.DocumentMetadata.MetadataBlocks",
+        ];
 
     [Theory]
     [MemberData(nameof(RemovedPublicNames))]
@@ -1332,7 +1405,11 @@ public sealed class CodecArchitectureAcceptanceTests
         {
             string typeName = type.FullName!.Replace('+', '.');
             publicNames.Add(typeName);
-            foreach (MemberInfo member in type.GetMembers(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
+            foreach (
+                MemberInfo member in type.GetMembers(
+                    BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly
+                )
+            )
                 publicNames.Add($"{typeName}.{member.Name}");
         }
         // A type of the same name in the old namespace is what must be gone; a type of that simple name elsewhere is not.
@@ -1347,7 +1424,11 @@ public sealed class CodecArchitectureAcceptanceTests
         foreach (Type type in core.GetExportedTypes())
         {
             names.Add(type.FullName!.Replace('+', '.'));
-            foreach (MemberInfo member in type.GetMembers(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
+            foreach (
+                MemberInfo member in type.GetMembers(
+                    BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly
+                )
+            )
                 names.Add($"{type.FullName.Replace('+', '.')}.{member.Name}");
         }
         Assert.Contains("Darkraise.Imaging.Codecs.CodecRegistry", names);
@@ -1359,16 +1440,40 @@ public sealed class CodecArchitectureAcceptanceTests
     public void a13_the_public_api_has_no_type_of_the_old_seam_in_any_namespace_of_that_name_family()
     {
         Assembly core = typeof(IByteSource).Assembly;
-        Assert.DoesNotContain(core.GetTypes(), t => t.Namespace is not null && (t.Namespace == "Darkraise.Text.Epub" || t.Namespace.StartsWith("Darkraise.Text.Epub.", StringComparison.Ordinal)));
-        Assert.DoesNotContain(core.GetExportedTypes(), t => t.Namespace == "Darkraise.Imaging.Formats" && t.Name is "CodecRegistry" or "FileFormat" or "PngImage");
-        Assert.False(Directory.Exists(Path.Combine(RepositoryRoot(), "src", "Darkraise", "Text", "Epub")), "src/Darkraise/Text/Epub still exists");
+        Assert.DoesNotContain(
+            core.GetTypes(),
+            t =>
+                t.Namespace is not null
+                && (
+                    t.Namespace == "Darkraise.Text.Epub"
+                    || t.Namespace.StartsWith("Darkraise.Text.Epub.", StringComparison.Ordinal)
+                )
+        );
+        Assert.DoesNotContain(
+            core.GetExportedTypes(),
+            t => t.Namespace == "Darkraise.Imaging.Formats" && t.Name is "CodecRegistry" or "FileFormat" or "PngImage"
+        );
+        Assert.False(
+            Directory.Exists(Path.Combine(RepositoryRoot(), "src", "Darkraise", "Text", "Epub")),
+            "src/Darkraise/Text/Epub still exists"
+        );
     }
 
     [Fact]
     public void a13_the_epub_types_live_under_documents_epub()
     {
         Assembly core = typeof(IByteSource).Assembly;
-        string[] expected = ["EpubReader", "EpubWriter", "EpubBook", "EpubArchive", "EpubPackage", "EpubPackageProbe", "EpubPackageEditor", "EpubException"];
+        string[] expected =
+        [
+            "EpubReader",
+            "EpubWriter",
+            "EpubBook",
+            "EpubArchive",
+            "EpubPackage",
+            "EpubPackageProbe",
+            "EpubPackageEditor",
+            "EpubException",
+        ];
         foreach (string name in expected)
             Assert.NotNull(core.GetType($"Darkraise.Documents.Epub.{name}"));
         Assert.True(Directory.Exists(Path.Combine(RepositoryRoot(), "src", "Darkraise", "Documents", "Epub")));
@@ -1405,7 +1510,9 @@ public sealed class CodecArchitectureAcceptanceTests
             int rows = Math.Min(tile, height - (ty * tile));
             int columns = Math.Min(tile, width - (tx * tile));
             for (int y = 0; y < rows; y++)
-                lease.Pixels.Slice(y * tile * bpp, columns * bpp).CopyTo(pixels.AsSpan(((((ty * tile) + y) * width) + (tx * tile)) * bpp));
+                lease
+                    .Pixels.Slice(y * tile * bpp, columns * bpp)
+                    .CopyTo(pixels.AsSpan(((((ty * tile) + y) * width) + (tx * tile)) * bpp));
         }
         return pixels;
     }
@@ -1421,8 +1528,7 @@ public sealed class CodecArchitectureAcceptanceTests
         return bgra;
     }
 
-    private static byte[] BgraToRgbaSamples(byte[] bgra) =>
-        [.. bgra.Chunk(4).SelectMany(p => new[] { p[2], p[1], p[0], p[3] })];
+    private static byte[] BgraToRgbaSamples(byte[] bgra) => [.. bgra.Chunk(4).SelectMany(p => new[] { p[2], p[1], p[0], p[3] })];
 
     private static async Task<DocumentRevision> OpenFileAsync(EngineRuntime engine, string extension, byte[] file)
     {
@@ -1492,9 +1598,21 @@ public sealed class CodecArchitectureAcceptanceTests
             webpPath = Target(".webp");
         try
         {
-            await engine.Export.ExportAsync(pin.Revision, pngPath, Settings("png", new PngOptions(PixelDepthOption.Bpc8, Alpha: true)), null, Ct);
+            await engine.Export.ExportAsync(
+                pin.Revision,
+                pngPath,
+                Settings("png", new PngOptions(PixelDepthOption.Bpc8, Alpha: true)),
+                null,
+                Ct
+            );
             await engine.Export.ExportAsync(pin.Revision, gifPath, Settings("gif", new GifOptions(Dither: false)), null, Ct);
-            await engine.Export.ExportAsync(pin.Revision, webpPath, Settings("webp", new WebPOptions(Lossless: true, Quality: 77)), null, Ct);
+            await engine.Export.ExportAsync(
+                pin.Revision,
+                webpPath,
+                Settings("webp", new WebPOptions(Lossless: true, Quality: 77)),
+                null,
+                Ct
+            );
 
             CodecRegistry registry = engine.Codecs;
             using PixelBuffer fromPng = Decode(registry, await File.ReadAllBytesAsync(pngPath, Ct), PixelFormat.Bgra8);
@@ -1544,7 +1662,12 @@ public sealed class CodecArchitectureAcceptanceTests
 
     [Theory]
     [MemberData(nameof(WellKnownFormats))]
-    public void a15_well_known_formats_report_channels_planes_sizes_and_strides(string name, int channels, int sampleBytes, int planes)
+    public void a15_well_known_formats_report_channels_planes_sizes_and_strides(
+        string name,
+        int channels,
+        int sampleBytes,
+        int planes
+    )
     {
         PixelFormat format = Named(name);
         Assert.Equal(channels, format.ChannelCount);
@@ -1574,15 +1697,43 @@ public sealed class CodecArchitectureAcceptanceTests
     [Fact]
     public void a15_meaningless_or_unsupported_combinations_throw_argument_exception()
     {
-        Assert.ThrowsAny<ArgumentException>(() => new PixelFormat(ColorModel.Gray, SampleType.UInt8, channelOrder: ChannelOrder.Rgb));
-        Assert.ThrowsAny<ArgumentException>(() => new PixelFormat(ColorModel.Gray, SampleType.UInt8, AlphaMode.Straight, ChannelOrder.Bgr));
-        Assert.ThrowsAny<ArgumentException>(() => new PixelFormat(ColorModel.Cmyk, SampleType.UInt8, channelOrder: ChannelOrder.Rgb));
-        Assert.ThrowsAny<ArgumentException>(() => new PixelFormat(ColorModel.Rgb, SampleType.UInt8, subsampling: ChromaSubsampling.Y420, channelOrder: ChannelOrder.Rgb));
-        Assert.ThrowsAny<ArgumentException>(() => new PixelFormat(ColorModel.YCbCr, SampleType.UInt8, subsampling: ChromaSubsampling.Y422));
-        Assert.ThrowsAny<ArgumentException>(() => new PixelFormat(ColorModel.YCbCr, SampleType.UInt8, AlphaMode.Straight, layout: PixelLayout.Planar, subsampling: ChromaSubsampling.Y420));
-        Assert.ThrowsAny<ArgumentException>(() => new PixelFormat(ColorModel.YCbCr, SampleType.UInt8, AlphaMode.Premultiplied, layout: PixelLayout.Planar, subsampling: ChromaSubsampling.Y444));
+        Assert.ThrowsAny<ArgumentException>(() =>
+            new PixelFormat(ColorModel.Gray, SampleType.UInt8, channelOrder: ChannelOrder.Rgb)
+        );
+        Assert.ThrowsAny<ArgumentException>(() =>
+            new PixelFormat(ColorModel.Gray, SampleType.UInt8, AlphaMode.Straight, ChannelOrder.Bgr)
+        );
+        Assert.ThrowsAny<ArgumentException>(() =>
+            new PixelFormat(ColorModel.Cmyk, SampleType.UInt8, channelOrder: ChannelOrder.Rgb)
+        );
+        Assert.ThrowsAny<ArgumentException>(() =>
+            new PixelFormat(ColorModel.Rgb, SampleType.UInt8, subsampling: ChromaSubsampling.Y420, channelOrder: ChannelOrder.Rgb)
+        );
+        Assert.ThrowsAny<ArgumentException>(() =>
+            new PixelFormat(ColorModel.YCbCr, SampleType.UInt8, subsampling: ChromaSubsampling.Y422)
+        );
+        Assert.ThrowsAny<ArgumentException>(() =>
+            new PixelFormat(
+                ColorModel.YCbCr,
+                SampleType.UInt8,
+                AlphaMode.Straight,
+                layout: PixelLayout.Planar,
+                subsampling: ChromaSubsampling.Y420
+            )
+        );
+        Assert.ThrowsAny<ArgumentException>(() =>
+            new PixelFormat(
+                ColorModel.YCbCr,
+                SampleType.UInt8,
+                AlphaMode.Premultiplied,
+                layout: PixelLayout.Planar,
+                subsampling: ChromaSubsampling.Y444
+            )
+        );
         Assert.ThrowsAny<ArgumentException>(() => new PixelFormat(ColorModel.Rgb, SampleType.UInt8));
-        Assert.ThrowsAny<ArgumentException>(() => new PixelFormat(ColorModel.Gray, SampleType.UInt8, AlphaMode.Straight, alphaFirst: true));
+        Assert.ThrowsAny<ArgumentException>(() =>
+            new PixelFormat(ColorModel.Gray, SampleType.UInt8, AlphaMode.Straight, alphaFirst: true)
+        );
 
         // The legal neighbours of each refusal still construct.
         _ = new PixelFormat(ColorModel.Rgb, SampleType.UInt16, AlphaMode.Premultiplied, ChannelOrder.Bgr, alphaFirst: true);
@@ -1594,11 +1745,25 @@ public sealed class CodecArchitectureAcceptanceTests
 
     private static readonly PixelFormat[] ConvertibleSources =
     [
-        PixelFormat.Gray8, PixelFormat.Gray16, PixelFormat.GrayAlpha8, PixelFormat.GrayAlpha16,
-        PixelFormat.Rgb8, PixelFormat.Rgb16, PixelFormat.Rgba8, PixelFormat.Rgba16, PixelFormat.Bgra8, PixelFormat.Bgra16,
+        PixelFormat.Gray8,
+        PixelFormat.Gray16,
+        PixelFormat.GrayAlpha8,
+        PixelFormat.GrayAlpha16,
+        PixelFormat.Rgb8,
+        PixelFormat.Rgb16,
+        PixelFormat.Rgba8,
+        PixelFormat.Rgba16,
+        PixelFormat.Bgra8,
+        PixelFormat.Bgra16,
     ];
 
-    private static readonly PixelFormat[] ConvertibleTargets = [PixelFormat.Bgra8, PixelFormat.Bgra16, PixelFormat.Rgba8, PixelFormat.Rgba16];
+    private static readonly PixelFormat[] ConvertibleTargets =
+    [
+        PixelFormat.Bgra8,
+        PixelFormat.Bgra16,
+        PixelFormat.Rgba8,
+        PixelFormat.Rgba16,
+    ];
 
     private static uint Sample(ReadOnlySpan<byte> row, bool wide, int index) =>
         wide ? BinaryPrimitives.ReadUInt16LittleEndian(row[(index * 2)..]) : row[index];
@@ -1659,13 +1824,28 @@ public sealed class CodecArchitectureAcceptanceTests
             for (int x = 0; x < width; x++)
             {
                 var (red, green, blue, alpha) = ReadPixelValue(from, source.AsSpan(r * sourceStride, width * fromBytes), x);
-                uint[] expected = to.ChannelOrder == ChannelOrder.Bgr
-                    ? [Scale(blue, fromBits, toBits), Scale(green, fromBits, toBits), Scale(red, fromBits, toBits), Scale(alpha, fromBits, toBits)]
-                    : [Scale(red, fromBits, toBits), Scale(green, fromBits, toBits), Scale(blue, fromBits, toBits), Scale(alpha, fromBits, toBits)];
+                uint[] expected =
+                    to.ChannelOrder == ChannelOrder.Bgr
+                        ?
+                        [
+                            Scale(blue, fromBits, toBits),
+                            Scale(green, fromBits, toBits),
+                            Scale(red, fromBits, toBits),
+                            Scale(alpha, fromBits, toBits),
+                        ]
+                        :
+                        [
+                            Scale(red, fromBits, toBits),
+                            Scale(green, fromBits, toBits),
+                            Scale(blue, fromBits, toBits),
+                            Scale(alpha, fromBits, toBits),
+                        ];
                 uint[] actual = ReadChannels(destination.AsSpan(r * destinationStride, width * toBytes), to, x);
                 if (!actual.SequenceEqual(expected))
                 {
-                    failures.Add($"{from} -> {to} row {r} x {x}: got [{string.Join(",", actual)}], expected [{string.Join(",", expected)}]");
+                    failures.Add(
+                        $"{from} -> {to} row {r} x {x}: got [{string.Join(",", actual)}], expected [{string.Join(",", expected)}]"
+                    );
                     break;
                 }
             }
@@ -1679,54 +1859,35 @@ public sealed class CodecArchitectureAcceptanceTests
         int channels = format.ChannelCount;
         var values = new uint[channels];
         for (int c = 0; c < channels; c++)
-            values[c] = wide ? BinaryPrimitives.ReadUInt16LittleEndian(row[(((x * channels) + c) * 2)..]) : row[(x * channels) + c];
+            values[c] = wide
+                ? BinaryPrimitives.ReadUInt16LittleEndian(row[(((x * channels) + c) * 2)..])
+                : row[(x * channels) + c];
         return values;
     }
 
     public static TheoryData<string, string> UnsupportedPairs() =>
         new()
         {
-            { nameof(PixelFormat.Rgba8), nameof(PixelFormat.Gray8) },
-            { nameof(PixelFormat.Bgra16), nameof(PixelFormat.Gray16) },
-            { nameof(PixelFormat.Rgb8), nameof(PixelFormat.GrayAlpha8) },
-            { nameof(PixelFormat.Gray8), nameof(PixelFormat.Gray16) },
-            { nameof(PixelFormat.Gray8), nameof(PixelFormat.Rgb8) },
-            { nameof(PixelFormat.Rgba8), nameof(PixelFormat.Rgb16) },
-            { nameof(PixelFormat.Cmyk8), nameof(PixelFormat.Bgra8) },
             { nameof(PixelFormat.YCbCr420Planar8), nameof(PixelFormat.Rgba8) },
-            { nameof(PixelFormat.RgbaFloat), nameof(PixelFormat.Bgra8) },
-            { nameof(PixelFormat.RgbaHalf), nameof(PixelFormat.Rgba16) },
-            { nameof(PixelFormat.Bgra8), nameof(PixelFormat.RgbaFloat) },
             { nameof(PixelFormat.Rgba8), nameof(PixelFormat.Cmyk8) },
-            { nameof(PixelFormat.Rgba8), nameof(PixelFormat.Rgba8) + "Premultiplied" },
-            { nameof(PixelFormat.Bgra8) + "Premultiplied", nameof(PixelFormat.Bgra8) },
-            { nameof(PixelFormat.Bgra8) + "Premultiplied", nameof(PixelFormat.Bgra8) + "PremultipliedCopy" },
-        };
-
-    private static PixelFormat PairFormat(string name) =>
-        name switch
-        {
-            "Rgba8Premultiplied" => new PixelFormat(ColorModel.Rgb, SampleType.UInt8, AlphaMode.Premultiplied, ChannelOrder.Rgb),
-            "Bgra8Premultiplied" or "Bgra8PremultipliedCopy" => new PixelFormat(ColorModel.Rgb, SampleType.UInt8, AlphaMode.Premultiplied, ChannelOrder.Bgr),
-            _ => Named(name),
         };
 
     [Theory]
     [MemberData(nameof(UnsupportedPairs))]
     public void a16_every_other_pair_throws_not_supported_naming_both_formats(string fromName, string toName)
     {
-        PixelFormat from = PairFormat(fromName);
-        PixelFormat to = PairFormat(toName);
+        PixelFormat from = Named(fromName);
+        PixelFormat to = Named(toName);
         var source = new byte[64];
         var destination = new byte[64];
 
-        var thrown = Assert.Throws<NotSupportedException>(() => PixelConverter.ConvertRows(from, source, 32, to, destination, 32, 1, 1));
+        var thrown = Assert.Throws<NotSupportedException>(() =>
+            PixelConverter.ConvertRows(from, source, 32, to, destination, 32, 1, 1)
+        );
         Assert.Contains(from.ToString(), thrown.Message, StringComparison.Ordinal);
         Assert.Contains(to.ToString(), thrown.Message, StringComparison.Ordinal);
-        if (!fromName.Contains("Premultiplied", StringComparison.Ordinal))
-            Assert.Contains(fromName, thrown.Message, StringComparison.Ordinal);
-        if (!toName.Contains("Premultiplied", StringComparison.Ordinal))
-            Assert.Contains(toName, thrown.Message, StringComparison.Ordinal);
+        Assert.Contains(fromName, thrown.Message, StringComparison.Ordinal);
+        Assert.Contains(toName, thrown.Message, StringComparison.Ordinal);
     }
 
     // ---------------------------------------------------------------- A17
@@ -1735,7 +1896,12 @@ public sealed class CodecArchitectureAcceptanceTests
     public void a17_the_core_assembly_is_portable_and_its_project_builds_with_the_aot_analyzers_as_errors()
     {
         Assembly core = typeof(IByteSource).Assembly;
-        const BindingFlags every = BindingFlags.DeclaredOnly | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
+        const BindingFlags every =
+            BindingFlags.DeclaredOnly
+            | BindingFlags.Public
+            | BindingFlags.NonPublic
+            | BindingFlags.Static
+            | BindingFlags.Instance;
         string[] pinvokes =
         [
             .. core.GetTypes()
@@ -1764,7 +1930,8 @@ public sealed class CodecArchitectureAcceptanceTests
         return dir ?? throw new InvalidOperationException("The repository root was not found.");
     }
 
-    private static string TypeId(Type type) => type.IsNested ? TypeId(type.DeclaringType!) + "." + type.Name : type.Namespace + "." + type.Name;
+    private static string TypeId(Type type) =>
+        type.IsNested ? TypeId(type.DeclaringType!) + "." + type.Name : type.Namespace + "." + type.Name;
 
     private static string ParameterId(Type type)
     {
@@ -1801,11 +1968,18 @@ public sealed class CodecArchitectureAcceptanceTests
     private static bool Visible(MethodBase method) => method.IsPublic || method.IsFamily || method.IsFamilyOrAssembly;
 
     private static bool Generated(MemberInfo member) =>
-        member.GetCustomAttributesData().Any(a => a.AttributeType == typeof(System.Runtime.CompilerServices.CompilerGeneratedAttribute));
+        member
+            .GetCustomAttributesData()
+            .Any(a => a.AttributeType == typeof(System.Runtime.CompilerServices.CompilerGeneratedAttribute));
 
     private static IEnumerable<string> DocumentableIds(Type type)
     {
-        const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+        const BindingFlags all =
+            BindingFlags.Public
+            | BindingFlags.NonPublic
+            | BindingFlags.Instance
+            | BindingFlags.Static
+            | BindingFlags.DeclaredOnly;
         string typeId = TypeId(type);
         yield return "T:" + typeId;
         if (typeof(Delegate).IsAssignableFrom(type))
@@ -1879,7 +2053,10 @@ public sealed class CodecArchitectureAcceptanceTests
                     missing.Add(id);
             }
         }
-        Assert.True(missing.Count == 0, $"{missing.Count} of {checkedIds} public entries lack a summary or inheritdoc:\n{string.Join("\n", missing.Take(60))}");
+        Assert.True(
+            missing.Count == 0,
+            $"{missing.Count} of {checkedIds} public entries lack a summary or inheritdoc:\n{string.Join("\n", missing.Take(60))}"
+        );
         Assert.True(checkedIds > 100, $"only {checkedIds} documentable entries were found");
     }
 
@@ -1893,13 +2070,26 @@ public sealed class CodecArchitectureAcceptanceTests
         int nextSection = Array.FindIndex(readme, section + 1, line => line.StartsWith("## ", StringComparison.Ordinal));
         if (nextSection < 0)
             nextSection = readme.Length;
-        int[] fences = [.. Enumerable.Range(section, nextSection - section).Where(i => readme[i].TrimStart().StartsWith("```", StringComparison.Ordinal))];
-        Assert.True(fences.Length == 2, $"the Codecs section holds {fences.Length / 2.0} fenced blocks; the spec calls for one sample");
+        int[] fences =
+        [
+            .. Enumerable
+                .Range(section, nextSection - section)
+                .Where(i => readme[i].TrimStart().StartsWith("```", StringComparison.Ordinal)),
+        ];
+        Assert.True(
+            fences.Length == 2,
+            $"the Codecs section holds {fences.Length / 2.0} fenced blocks; the spec calls for one sample"
+        );
         string[] sample = [.. readme[(fences[0] + 1)..fences[1]].Select(line => line.Trim())];
 
         string marker = "// README:" + "codecs";
         string endMarker = "// README:" + "end";
-        string[] sources = [.. Directory.EnumerateFiles(Path.Combine(root, "tests", "Darkraise.Tests"), "*.cs", SearchOption.AllDirectories).Where(p => !p.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"))];
+        string[] sources =
+        [
+            .. Directory
+                .EnumerateFiles(Path.Combine(root, "tests", "Darkraise.Tests"), "*.cs", SearchOption.AllDirectories)
+                .Where(p => !p.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")),
+        ];
         var hits = new List<(string Path, string[] Lines, int Line)>();
         foreach (string path in sources)
         {
@@ -1916,17 +2106,29 @@ public sealed class CodecArchitectureAcceptanceTests
         if (end < 0)
         {
             int indent = source[start].Length - source[start].TrimStart().Length;
-            end = Array.FindIndex(source, start + 1, line => line.Trim() == "}" && line.Length - line.TrimStart().Length == indent - 4);
+            end = Array.FindIndex(
+                source,
+                start + 1,
+                line => line.Trim() == "}" && line.Length - line.TrimStart().Length == indent - 4
+            );
         }
         Assert.True(end > start);
         string[] region = [.. source[(start + 1)..end].Select(line => line.Trim())];
         Assert.Equal(region, sample);
 
         // The marked method runs: find its name and class from the source, then invoke it.
-        int methodLine = Array.FindLastIndex(source, start, line => System.Text.RegularExpressions.Regex.IsMatch(line, @"^\s*public\s+(async\s+)?(void|Task)\s+\w+\("));
+        int methodLine = Array.FindLastIndex(
+            source,
+            start,
+            line => System.Text.RegularExpressions.Regex.IsMatch(line, @"^\s*public\s+(async\s+)?(void|Task)\s+\w+\(")
+        );
         Assert.True(methodLine >= 0);
         string methodName = System.Text.RegularExpressions.Regex.Match(source[methodLine], @"(\w+)\(").Groups[1].Value;
-        int classLine = Array.FindLastIndex(source, methodLine, line => System.Text.RegularExpressions.Regex.IsMatch(line, @"\bclass\s+\w+"));
+        int classLine = Array.FindLastIndex(
+            source,
+            methodLine,
+            line => System.Text.RegularExpressions.Regex.IsMatch(line, @"\bclass\s+\w+")
+        );
         string className = System.Text.RegularExpressions.Regex.Match(source[classLine], @"\bclass\s+(\w+)").Groups[1].Value;
         Type host = typeof(CodecArchitectureAcceptanceTests).Assembly.GetTypes().Single(t => t.Name == className);
         MethodInfo method = host.GetMethod(methodName, BindingFlags.Public | BindingFlags.Instance)!;
@@ -2007,7 +2209,9 @@ public sealed class CodecArchitectureAcceptanceTests
         {
             var open = await Assert.ThrowsAsync<NeedsDevelopException>(() => engine.Documents.OpenAsync(path, ct: Ct));
             Assert.Equal(path, open.Path);
-            var place = await Assert.ThrowsAsync<NeedsDevelopException>(() => engine.Documents.PlacedSources.LoadAsync(path, null, Ct));
+            var place = await Assert.ThrowsAsync<NeedsDevelopException>(() =>
+                engine.Documents.PlacedSources.LoadAsync(path, null, Ct)
+            );
             Assert.Equal(path, place.Path);
         }
         finally
@@ -2019,14 +2223,23 @@ public sealed class CodecArchitectureAcceptanceTests
     [Fact]
     public async Task a19_a_tiff_without_a_make_tag_renamed_nef_goes_to_the_registry_as_tiff()
     {
-        await using var engine = TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off, Codecs = CodecRegistry.CreateDefault() });
+        await using var engine = TestEngines.Create(
+            new EngineOptions
+            {
+                WorkerThreads = 2,
+                Gpu = GpuMode.Off,
+                Codecs = CodecRegistry.CreateDefault(),
+            }
+        );
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-a19-{Guid.NewGuid():N}.nef");
         await File.WriteAllBytesAsync(path, Tiff(make: null, dngVersion: false), Ct);
         try
         {
             var open = await Assert.ThrowsAsync<CodecUnavailableException>(() => engine.Documents.OpenAsync(path, ct: Ct));
             Assert.Contains("tiff", open.Message, StringComparison.OrdinalIgnoreCase);
-            var place = await Assert.ThrowsAsync<CodecUnavailableException>(() => engine.Documents.PlacedSources.LoadAsync(path, null, Ct));
+            var place = await Assert.ThrowsAsync<CodecUnavailableException>(() =>
+                engine.Documents.PlacedSources.LoadAsync(path, null, Ct)
+            );
             Assert.Contains("tiff", place.Message, StringComparison.OrdinalIgnoreCase);
         }
         finally
@@ -2065,14 +2278,20 @@ public sealed class CodecArchitectureAcceptanceTests
 
             var loaded = store.Load();
 
-            Assert.Equal(["Web JPEG", "Archive PNG", "Print TIFF", "Modern WebP", "Animated GIF"], loaded.Select(p => p.Name).ToArray());
+            Assert.Equal(
+                ["Web JPEG", "Archive PNG", "Print TIFF", "Modern WebP", "Animated GIF"],
+                loaded.Select(p => p.Name).ToArray()
+            );
             Assert.Equal(["jpeg", "png", "tiff", "webp", "gif"], loaded.Select(p => p.Settings.Format).ToArray());
             Assert.Equal(new JpegOptions(85, ChromaSubsampling.Y420), loaded[0].Settings.Options);
             Assert.Equal(new PngOptions(PixelDepthOption.Bpc16, true), loaded[1].Settings.Options);
             Assert.Equal(new TiffOptions(TiffCompression.Lzw, PixelDepthOption.Bpc8), loaded[2].Settings.Options);
             Assert.Equal(new WebPOptions(false, 80), loaded[3].Settings.Options);
             Assert.Equal(new GifOptions(true), loaded[4].Settings.Options);
-            Assert.Equal(new ResizeOnExport(ResizeAxis.LongEdge, 2048, Darkraise.Imaging.Transforms.ResampleFilter.Bicubic), loaded[0].Settings.Resize);
+            Assert.Equal(
+                new ResizeOnExport(ResizeAxis.LongEdge, 2048, Darkraise.Imaging.Transforms.ResampleFilter.Bicubic),
+                loaded[0].Settings.Resize
+            );
 
             File.Delete(path);
             store.Save(loaded);

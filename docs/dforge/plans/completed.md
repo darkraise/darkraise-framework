@@ -40,4 +40,13 @@
 - 2026-10-23 `docs/dforge/plans/2026-10-22-autotext-input-hold.md` — merged into `master` at 0b0626f7
 - 2026-11-25 `docs/dforge/plans/2026-11-24-codec-architecture.md` — merged into `master` at 37480951
 - 2026-11-25 `docs/dforge/plans/2026-11-25-ci-on-ghr.md` — merged into `master` at 2e025110
+- 2026-11-27 `docs/dforge/plans/2026-11-25-register-sweep-1.md` — merged into `master` at 69a6e3f9
+- 2026-11-27 `docs/dforge/plans/2026-11-27-conformance-corpora.md` — merged into `master` at 4b040956
+- 2026-11-27 `docs/dforge/plans/2026-11-27-portable-benchmark-harness.md` — merged into `master` at e78adece
+- 2026-11-28 `docs/dforge/plans/2026-11-27-fuzz-harness.md` — merged into `master` at f81cf775
+- 2026-11-29 `docs/dforge/plans/2026-11-28-shared-codec-primitives.md` — merged into `master` at fdd823d7
+- 2026-11-29 `docs/dforge/plans/2026-11-29-data-architecture.md` — merged into `master` at ea97c737
+- 2026-11-29 `docs/dforge/plans/2026-11-29-data-ci-services.md` — merged into `master` at a7dbadb73
+- 2026-11-29 `docs/dforge/plans/2026-11-29-gates-declared.md` — merged into `master` at 7bb38dcf8
+- 2026-11-29 `docs/dforge/plans/2026-11-29-data-aot-test-app.md` — merged into `master` at 3cee9a41c
 - 2026-11-27 `docs/dforge/plans/2026-11-27-many-cards-render-cost.md` — merged into `darkunel/main` at 7ed7cba4, into `master` at d5dcdc09

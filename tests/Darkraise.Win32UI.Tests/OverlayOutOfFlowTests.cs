@@ -107,7 +107,13 @@ public class OverlayOutOfFlowTests
         var (host, _) = DockedHost();
         var without = host.MeasureOverride(new Size(800, 600));
 
-        host.Add(new ModalDialog { Content = new Panel { Width = 200, Height = 100 }, IsOpen = true });
+        host.Add(
+            new ModalDialog
+            {
+                Content = new Panel { Width = 200, Height = 100 },
+                IsOpen = true,
+            }
+        );
 
         Assert.Equal(without, host.MeasureOverride(new Size(800, 600)));
     }
@@ -119,7 +125,13 @@ public class OverlayOutOfFlowTests
         panel.Add(new Panel { Height = 40 });
         var without = panel.MeasureOverride(new Size(800, 600));
 
-        panel.Add(new ModalDialog { Content = new Panel { Width = 200, Height = 100 }, IsOpen = true });
+        panel.Add(
+            new ModalDialog
+            {
+                Content = new Panel { Width = 200, Height = 100 },
+                IsOpen = true,
+            }
+        );
 
         Assert.Equal(without, panel.MeasureOverride(new Size(800, 600)));
     }

@@ -39,10 +39,23 @@ public class AutomatorV10QaFocusRingAcceptance
         control.IsFocusVisible = true;
         var focused = Render(control);
         control.IsFocusVisible = false;
-        return [.. focused.Where(op => !plain.Any(old => old.Op == op.Op && old.X == op.X && old.Y == op.Y && old.W == op.W && old.H == op.H && old.Color.Equals(op.Color)))];
+        return
+        [
+            .. focused.Where(op =>
+                !plain.Any(old =>
+                    old.Op == op.Op
+                    && old.X == op.X
+                    && old.Y == op.Y
+                    && old.W == op.W
+                    && old.H == op.H
+                    && old.Color.Equals(op.Color)
+                )
+            ),
+        ];
     }
 
-    static double Contrast(Color a, Color b) => ColorHelper.GetContrastRatio(ColorHelper.GetLuminance(a), ColorHelper.GetLuminance(b));
+    static double Contrast(Color a, Color b) =>
+        ColorHelper.GetContrastRatio(ColorHelper.GetLuminance(a), ColorHelper.GetLuminance(b));
 
     [Theory(DisplayName = "A7: CheckBox and RadioButton focus rings surround the indicator only")]
     [InlineData("check", ControlSize.Sm)]
@@ -53,9 +66,10 @@ public class AutomatorV10QaFocusRingAcceptance
     [InlineData("radio", ControlSize.Lg)]
     public void A7_rings_stay_on_the_indicator(string kind, ControlSize size)
     {
-        Control control = kind == "check"
-            ? new CheckBox { Text = "Ignore case this label is long enough to be told apart", Size = size }
-            : new RadioButton { Text = "Ignore case this label is long enough to be told apart", Size = size };
+        Control control =
+            kind == "check"
+                ? new CheckBox { Text = "Ignore case this label is long enough to be told apart", Size = size }
+                : new RadioButton { Text = "Ignore case this label is long enough to be told apart", Size = size };
         var indicator = kind == "check" ? ((CheckBox)control).IndicatorSize : ((RadioButton)control).IndicatorSize;
         var gap = kind == "check" ? ((CheckBox)control).IndicatorGap : ((RadioButton)control).IndicatorGap;
 
@@ -65,12 +79,17 @@ public class AutomatorV10QaFocusRingAcceptance
         foreach (var op in ring)
         {
             Assert.True(op.W <= indicator + 8, $"{op.Op} is {op.W} px wide for a {indicator} px indicator");
-            Assert.True(op.X + op.W <= indicator + gap, $"{op.Op} reaches {op.X + op.W}, into the label that starts at {indicator + gap}");
+            Assert.True(
+                op.X + op.W <= indicator + gap,
+                $"{op.Op} reaches {op.X + op.W}, into the label that starts at {indicator + gap}"
+            );
             Assert.True(op.H <= indicator + 8, $"{op.Op} is {op.H} px tall for a {indicator} px indicator");
         }
     }
 
-    [Theory(DisplayName = "A9: the focus ring is at least 3:1 against a Primary Button fill, a checked CheckBox and a selected RadioButton")]
+    [Theory(
+        DisplayName = "A9: the focus ring is at least 3:1 against a Primary Button fill, a checked CheckBox and a selected RadioButton"
+    )]
     [InlineData(AppTheme.Light)]
     [InlineData(AppTheme.Dark)]
     public void A9_ring_meets_three_to_one_against_primary_fills(AppTheme mode)
@@ -78,15 +97,41 @@ public class AutomatorV10QaFocusRingAcceptance
         ThemeManager.Initialize(mode);
         var cases = new (string Name, Control Control, Func<List<RecordingDrawingContext.RecordedRect>, Color> Fill)[]
         {
-            ("Primary Button", new Button { Text = "Save", Variant = ButtonVariant.Primary }, rects => rects.OrderByDescending(r => r.W * r.H).First().Color),
-            ("checked CheckBox", new CheckBox { Text = "Ignore case", IsChecked = true }, rects => rects.Last(r => r.Op.StartsWith("Fill", StringComparison.Ordinal) && Math.Abs(r.W - new CheckBox().IndicatorSize) < 0.5f).Color),
-            ("selected RadioButton", new RadioButton { Text = "Ignore case", IsSelected = true }, rects => rects.Last(r => r.Op.StartsWith("Fill", StringComparison.Ordinal) && Math.Abs(r.W - new RadioButton().IndicatorSize) < 0.5f).Color),
+            (
+                "Primary Button",
+                new Button { Text = "Save", Variant = ButtonVariant.Primary },
+                rects => rects.OrderByDescending(r => r.W * r.H).First().Color
+            ),
+            (
+                "checked CheckBox",
+                new CheckBox { Text = "Ignore case", IsChecked = true },
+                rects =>
+                    rects
+                        .Last(r =>
+                            r.Op.StartsWith("Fill", StringComparison.Ordinal)
+                            && Math.Abs(r.W - new CheckBox().IndicatorSize) < 0.5f
+                        )
+                        .Color
+            ),
+            (
+                "selected RadioButton",
+                new RadioButton { Text = "Ignore case", IsSelected = true },
+                rects =>
+                    rects
+                        .Last(r =>
+                            r.Op.StartsWith("Fill", StringComparison.Ordinal)
+                            && Math.Abs(r.W - new RadioButton().IndicatorSize) < 0.5f
+                        )
+                        .Color
+            ),
         };
         foreach (var (name, control, fillOf) in cases)
         {
             control.IsFocusVisible = false;
             var fill = fillOf(Render(control));
-            var ring = RingOps(control).Where(op => op.Color.A == 255 && op.Op.StartsWith("Draw", StringComparison.Ordinal)).ToList();
+            var ring = RingOps(control)
+                .Where(op => op.Color.A == 255 && op.Op.StartsWith("Draw", StringComparison.Ordinal))
+                .ToList();
 
             Assert.NotEmpty(ring);
             var best = ring.Max(op => Contrast(op.Color, fill));
@@ -101,14 +146,26 @@ public class AutomatorV10QaFocusRingAcceptance
     {
         ThemeManager.Initialize(mode);
         var valid = new CheckBox { Text = "Ignore case", IsChecked = true };
-        var fill = Render(valid).Last(r => r.Op.StartsWith("Fill", StringComparison.Ordinal) && Math.Abs(r.W - valid.IndicatorSize) < 0.5f).Color;
-        var invalid = new CheckBox { Text = "Ignore case", IsChecked = true, HasError = true };
+        var fill = Render(valid)
+            .Last(r => r.Op.StartsWith("Fill", StringComparison.Ordinal) && Math.Abs(r.W - valid.IndicatorSize) < 0.5f)
+            .Color;
+        var invalid = new CheckBox
+        {
+            Text = "Ignore case",
+            IsChecked = true,
+            HasError = true,
+        };
         var plain = Render(valid);
 
-        var stroke = Render(invalid).Where(op => op.Op.StartsWith("Draw", StringComparison.Ordinal) && op.Color.A == 255 && !plain.Contains(op)).ToList();
+        var stroke = Render(invalid)
+            .Where(op => op.Op.StartsWith("Draw", StringComparison.Ordinal) && op.Color.A == 255 && !plain.Contains(op))
+            .ToList();
 
         Assert.NotEmpty(stroke);
-        Assert.True(stroke.Max(op => Contrast(op.Color, fill)) >= 3.0, $"{mode}: the invalid stroke is {stroke.Max(op => Contrast(op.Color, fill)):F2}:1 against the fill");
+        Assert.True(
+            stroke.Max(op => Contrast(op.Color, fill)) >= 3.0,
+            $"{mode}: the invalid stroke is {stroke.Max(op => Contrast(op.Color, fill)):F2}:1 against the fill"
+        );
     }
 
     static string DesignDoc(string name)
@@ -166,14 +223,24 @@ public class AutomatorV10QaScrollAcceptance
             var line = new Panel { Layout = new StackLayout(Orientation.Horizontal, 0) };
             for (var col = 0; col < 8; col++)
             {
-                var button = new Button { Text = $"{row},{col}", Width = cell, Height = 40 };
+                var button = new Button
+                {
+                    Text = $"{row},{col}",
+                    Width = cell,
+                    Height = 40,
+                };
                 if (row == 6 && col == 6)
                     target = button;
                 line.Add(button);
             }
             rows.Add(line);
         }
-        var viewer = new ScrollViewer { Width = 300, Height = 200, Overflow = ScrollOverflow.Both };
+        var viewer = new ScrollViewer
+        {
+            Width = 300,
+            Height = 200,
+            Overflow = ScrollOverflow.Both,
+        };
         viewer.Add(rows);
         var window = new Window { IsVisualNode = true };
         window.Add(viewer);
@@ -195,7 +262,9 @@ public class AutomatorV10QaScrollAcceptance
 [Collection("MessageLoop")]
 public class AutomatorV10QaMessageLoopAcceptance
 {
-    [Fact(DisplayName = "A24: MessageLoop.Initialize treats a live HWND owned by another thread as dead and creates a new dispatcher")]
+    [Fact(
+        DisplayName = "A24: MessageLoop.Initialize treats a live HWND owned by another thread as dead and creates a new dispatcher"
+    )]
     public void A24_initialize_replaces_a_dispatcher_owned_by_another_thread()
     {
         MessageLoop.ResetForTest();
@@ -220,7 +289,10 @@ public class AutomatorV10QaMessageLoopAcceptance
 
             Assert.NotEqual(first, MessageLoop.DispatcherHwnd);
             Assert.True(MessageLoop.CheckAccess());
-            Assert.Equal(NativeMethods.GetCurrentThreadId(), NativeMethods.GetWindowThreadProcessId(MessageLoop.DispatcherHwnd, out _));
+            Assert.Equal(
+                NativeMethods.GetCurrentThreadId(),
+                NativeMethods.GetWindowThreadProcessId(MessageLoop.DispatcherHwnd, out _)
+            );
         }
         finally
         {
@@ -312,7 +384,8 @@ public class AutomatorV10QaControlsAcceptance
 
         public HashSet<long> Released { get; } = [];
 
-        static ElementInfo Make(ElementHandle handle) => new(handle, "Button", "n" + handle.Id, "0/1", AutoRect.FromXYWH(0, 0, 10, 10), 0);
+        static ElementInfo Make(ElementHandle handle) =>
+            new(handle, "Button", "n" + handle.Id, "0/1", AutoRect.FromXYWH(0, 0, 10, 10), 0);
 
         ElementHandle Fresh(long generation) => new(Interlocked.Increment(ref _next), generation);
 
@@ -324,14 +397,17 @@ public class AutomatorV10QaControlsAcceptance
 
         public ElementInfo? Describe(ElementHandle handle) => Make(handle);
 
-        public IReadOnlyList<ElementInfo> FindAll(nint window, ElementFindQuery query, int limit) => [Make(Fresh(1)), Make(Fresh(1))];
+        public IReadOnlyList<ElementInfo> FindAll(nint window, ElementFindQuery query, int limit) =>
+            [Make(Fresh(1)), Make(Fresh(1))];
 
         public void Release(long id) => Released.Add(id);
 
         public void ReleaseAll() { }
     }
 
-    [Fact(DisplayName = "A36: elements from LookupAt are released when the next LookupAt replaces them, and a released handle answers stale")]
+    [Fact(
+        DisplayName = "A36: elements from LookupAt are released when the next LookupAt replaces them, and a released handle answers stale"
+    )]
     public async Task A36_lookup_at_releases_the_previous_element()
     {
         var backend = new QaBackend();

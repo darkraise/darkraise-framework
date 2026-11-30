@@ -64,11 +64,7 @@ public sealed class PngDecoderTests
                 case 0:
                     r = g = b = samples[s];
                     if (transparency is not null && samples[s] == ((transparency[0] << 8) | transparency[1]))
-                    {
                         a = 0;
-                        if (!wide)
-                            r = g = b = 0;
-                    }
                     break;
                 case 2:
                     (r, g, b) = (samples[s], samples[s + 1], samples[s + 2]);

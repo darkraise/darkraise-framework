@@ -1,0 +1,593 @@
+#!/usr/bin/env python3
+"""Runs the benchmark rows of tests/Darkraise.Benchmarks/rows.json: managed against native, on one pinned CPU."""
+import argparse
+import datetime
+import json
+import os
+import platform
+import socket
+import statistics
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+DEFAULT_TABLE = os.path.join(ROOT, "tests", "Darkraise.Benchmarks", "rows.json")
+DEFAULT_ASSETS = os.path.join(ROOT, "tests", "assets", "verification")
+HARNESS_TOOLS = ["clang", "pkg:zlib=zlib1g-dev", "python3", "git-lfs", "taskset=util-linux"]
+COMPARE_MODES = ("exact",)
+KEPT_STDERR = 20
+ROW_KEYS = ("id", "corpus", "native", "operation", "compare", "options", "bar", "gated")
+BUILD_TIMEOUT = 600
+CPUINFO = "/proc/cpuinfo"
+V3_FLAGS = ("avx2", "bmi1", "bmi2", "fma", "abm", "movbe")
+
+
+class BadArguments(Exception):
+    pass
+
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        raise BadArguments(message)
+
+
+def parse(argv):
+    if argv[:1] == ["ledger"]:
+        parser = Parser(prog="run.py ledger")
+        parser.add_argument("command")
+        parser.add_argument("report")
+        parser.add_argument("results")
+        return parser.parse_args(argv)
+    parser = Parser(prog="run.py")
+    parser.add_argument("--managed")
+    parser.add_argument("--out")
+    parser.add_argument("--summary")
+    parser.add_argument("--rows")
+    parser.add_argument("--rounds", type=int, default=5)
+    parser.add_argument("--passes", type=int, default=5)
+    parser.add_argument("--warmup", type=int, default=1)
+    parser.add_argument("--timeout", type=float, default=300)
+    parser.add_argument("--table", default=DEFAULT_TABLE)
+    parser.add_argument("--assets-root", default=DEFAULT_ASSETS)
+    parser.add_argument("--tools", action="store_true")
+    args = parser.parse_args(argv)
+    args.command = "tools" if args.tools else "run"
+    if args.command == "run":
+        if not args.managed or not args.out:
+            raise BadArguments("--managed and --out are required")
+        if args.rounds < 1 or args.passes < 1 or args.warmup < 0:
+            raise BadArguments("--rounds and --passes must be at least 1, --warmup at least 0")
+    return args
+
+
+def load_table(path):
+    with open(path, encoding="utf-8") as f:
+        table = json.load(f)
+    if not isinstance(table, dict) or not isinstance(table.get("rows"), list) or not isinstance(table.get("natives"), dict):
+        raise ValueError("expected an object with rows and natives")
+    for key, native in table["natives"].items():
+        if not isinstance(native, dict) or not all(isinstance(native.get(k), str) for k in ("source", "build")):
+            raise ValueError(f"native {key} needs a source and a build")
+    seen = set()
+    for row in table["rows"]:
+        if not isinstance(row, dict) or any(k not in row for k in ROW_KEYS):
+            raise ValueError(f"every row needs {', '.join(ROW_KEYS)}")
+        if row["id"] in seen:
+            raise ValueError(f"duplicate row id {row['id']}")
+        if row["native"] not in table["natives"]:
+            raise ValueError(f"row {row['id']} names an unknown native {row['native']}")
+        seen.add(row["id"])
+    return table
+
+
+def tools_line(table):
+    seen = []
+    for native in table["natives"].values():
+        for spec in native.get("tools", []):
+            if spec not in seen:
+                seen.append(spec)
+    for spec in HARNESS_TOOLS:
+        if spec not in seen:
+            seen.append(spec)
+    return " ".join(seen)
+
+
+def commit():
+    sha = os.environ.get("GITHUB_SHA")
+    if sha:
+        return sha
+    proc = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, timeout=60)
+    return proc.stdout.strip()
+
+
+def utc_now():
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def tail(text):
+    return [line for line in text.splitlines() if line.strip()][-KEPT_STDERR:]
+
+
+def fail_row(row, where, message, stderr_lines=()):
+    row["error"] = "\n".join([message, *stderr_lines])
+    print(f"::error::{row['id']} {where}: {message}")
+    for line in stderr_lines:
+        print(f"::error::{line}")
+
+
+def resolve_corpus(assets_root, corpus):
+    """The sorted input paths of a register asset, or the error message that refuses them."""
+    try:
+        return read_corpus(assets_root, corpus)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        return None, f"cannot read the corpus {corpus}: {e!r}"
+
+
+def read_corpus(assets_root, corpus):
+    with open(os.path.join(assets_root, "register.json"), encoding="utf-8") as f:
+        register = json.load(f)
+    asset = next((a for a in register.get("assets", []) if a.get("id") == corpus), None)
+    if asset is None:
+        return None, f"unknown corpus {corpus}"
+    path_glob = asset["pathGlob"]
+    if not path_glob.endswith("/**"):
+        return None, f"corpus {corpus} has pathGlob {path_glob}, not <dir>/**"
+    directory = os.path.join(assets_root, path_glob[: -len("/**")])
+    images = os.path.join(directory, "images")
+    try:
+        with open(os.path.join(directory, "source.json"), encoding="utf-8") as f:
+            pins = {entry["name"]: entry["size"] for entry in json.load(f)["files"]}
+    except OSError:
+        return None, "input missing: source.json"
+    present = sorted(os.listdir(images)) if os.path.isdir(images) else []
+    for name in sorted(pins):
+        if name not in present:
+            return None, f"input missing: {name}"
+    for name in sorted(pins):
+        if os.path.getsize(os.path.join(images, name)) != pins[name]:
+            return None, f"input not fetched (LFS pointer or wrong size): {name}"
+    for name in present:
+        if name not in pins:
+            return None, f"input not pinned in source.json: {name}"
+    return [os.path.join(images, name) for name in present], None
+
+
+def build_natives(table, rows, build_dir):
+    """Builds each native tool a row still needs, once; returns {key: path} and fails the rows of a failed build."""
+    built = {}
+    failed = {}
+    for row in rows:
+        if row["error"] is not None:
+            continue
+        key = row["spec"]["native"]
+        if key not in built and key not in failed:
+            native = table["natives"][key]
+            source = native["source"]
+            if not os.path.isabs(source):
+                source = os.path.join(ROOT, source)
+            out = os.path.join(build_dir, key)
+            command = native["build"].replace("{source}", source).replace("{out}", out)
+            try:
+                proc = subprocess.run(["bash", "-c", command], cwd=ROOT, capture_output=True, text=True, timeout=BUILD_TIMEOUT)
+            except subprocess.TimeoutExpired as e:
+                failed[key] = (f"native {key} failed to build: timed out after {BUILD_TIMEOUT} s", tail(as_text(e.stderr)))
+            else:
+                if proc.returncode == 0:
+                    built[key] = out
+                else:
+                    failed[key] = (f"native {key} failed to build: exit {proc.returncode}", tail(proc.stderr))
+        if key in failed:
+            message, lines = failed[key]
+            fail_row(row, "build", message, lines)
+    return built
+
+
+def missing_v3_flags():
+    if platform.machine() not in ("x86_64", "AMD64") or not os.path.exists(CPUINFO):
+        return []
+    flags = proc_field(CPUINFO, "flags")
+    if flags is None:
+        # An x86_64 host whose flags cannot be read is refused: the binary is built for x86-64-v3.
+        return [f"none readable from {CPUINFO}"]
+    present = set(flags.split())
+    return [name for name in V3_FLAGS if name not in present]
+
+
+def proc_field(path, key):
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                name, _, value = line.partition(":")
+                if name.strip() == key:
+                    return value.strip()
+    except OSError:
+        pass
+    return None
+
+
+def os_name():
+    try:
+        with open("/etc/os-release", encoding="utf-8") as f:
+            for line in f:
+                if line.startswith("PRETTY_NAME="):
+                    return line.split("=", 1)[1].strip().strip('"')
+    except OSError:
+        pass
+    return None
+
+
+def virtualization():
+    try:
+        proc = subprocess.run(["systemd-detect-virt"], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return "unknown"
+    return proc.stdout.strip() or "unknown"
+
+
+def loadavg():
+    with open("/proc/loadavg", encoding="utf-8") as f:
+        return " ".join(f.read().split()[:3])
+
+
+def first_line(command):
+    try:
+        proc = subprocess.run(command, capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    lines = proc.stdout.splitlines()
+    return lines[0] if lines else None
+
+
+def host_block(cpu):
+    mem = proc_field("/proc/meminfo", "MemTotal")
+    return {
+        "hostname": socket.gethostname(),
+        "cpu": proc_field("/proc/cpuinfo", "model name"),
+        "logicalCpus": os.cpu_count(),
+        "memTotalKb": int(mem.split()[0]) if mem else None,
+        "kernel": platform.release(),
+        "os": os_name(),
+        "virtualization": virtualization(),
+        "pinnedCpu": cpu,
+        "loadavgBefore": loadavg(),
+        "loadavgAfter": None,
+    }
+
+
+def as_text(value):
+    if isinstance(value, bytes):
+        return value.decode("utf-8", "replace")
+    return value or ""
+
+
+def is_positive(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0
+
+
+def side_command(row, side, natives, args):
+    spec = row["spec"]
+    options = json.dumps(spec["options"], separators=(",", ":"))
+    common = ["--warmup", str(args.warmup), "--passes", str(args.passes), "--options", options, *row["inputs"]]
+    if side == "managed":
+        return [args.managed, "run", spec["id"], *common]
+    return [natives[spec["native"]], spec["operation"], *common]
+
+
+def run_side(row, side, natives, cpu, args):
+    """One process of one side pinned to cpu: (result, None), or (None, (message, stderr lines)) when it failed."""
+    command = ["taskset", "-c", str(cpu), *side_command(row, side, natives, args)]
+    try:
+        proc = subprocess.run(command, capture_output=True, text=True, timeout=args.timeout)
+    except subprocess.TimeoutExpired as e:
+        # TimeoutExpired can carry bytes even under text=True.
+        return None, (f"{side} process timed out after {args.timeout:g} s", tail(as_text(e.stderr)))
+    except OSError as e:
+        return None, (f"{side} process could not start: {e}", [])
+    lines = tail(proc.stderr)
+    if proc.returncode != 0:
+        return None, (f"{side} process exited {proc.returncode}", lines)
+    try:
+        result = json.loads(proc.stdout.strip())
+    except ValueError:
+        result = None
+    if not isinstance(result, dict):
+        return None, (f"{side} printed no single JSON object", lines)
+    passes = result.get("passesMs")
+    if not isinstance(passes, list) or len(passes) != args.passes or not all(is_positive(v) for v in passes):
+        return None, (f"{side} returned an invalid passesMs: expected {args.passes} positive values", lines)
+    if row["spec"]["operation"] == "encode":
+        sizes = result.get("bytesOut")
+        count = len(row["inputs"])
+        if not isinstance(sizes, list) or len(sizes) != count or not all(is_positive(v) for v in sizes):
+            return None, (f"{side} returned an invalid bytesOut: expected {count} positive sizes", lines)
+    if not isinstance(result.get("checksum"), str):
+        return None, (f"{side} returned no checksum", lines)
+    if side == "managed" and result.get("aot") is not True:
+        return None, ("not a NativeAOT build", lines)
+    return result, None
+
+
+def checksum_problem(results, side, checksum):
+    """The error for a result whose checksum differs from the row's first result, or None."""
+    if checksum == (results["managed"] or results["native"])[0]["checksum"]:
+        return None
+    own = results[side][0]["checksum"]
+    if checksum != own:
+        return f"{side} checksums differ between rounds: {own}, {checksum}"
+    return f"checksum differs: managed {results['managed'][0]['checksum']}, native {results['native'][0]['checksum']}"
+
+
+def measure(row, natives, cpu, args, toolchain):
+    """Runs the row's rounds, odd rounds managed first; stops at the row's first failure."""
+    results = row["results"]
+    key = row["spec"]["native"]
+    for number in range(1, args.rounds + 1):
+        for side in ("managed", "native") if number % 2 == 1 else ("native", "managed"):
+            result, failure = run_side(row, side, natives, cpu, args)
+            if failure is not None:
+                fail_row(row, side, *failure)
+                return
+            results[side].append(result)
+            if side == "managed" and toolchain["runtime"] is None:
+                toolchain["runtime"] = result.get("runtime")
+                toolchain["aot"] = result.get("aot")
+                toolchain["simd"] = result.get("simd")
+            if side == "native" and key not in toolchain["natives"]:
+                toolchain["natives"][key] = {"library": result.get("library"), "zlib": result.get("zlib")}
+            problem = checksum_problem(results, side, result["checksum"])
+            if problem is not None:
+                fail_row(row, "checksum", problem)
+                return
+
+
+def check_encodes(rows):
+    """An encode row must reproduce the pixels its corpus's decode row checksummed."""
+    decoded = {}
+    for row in rows:
+        if row["spec"]["operation"] == "decode" and row["error"] is None:
+            decoded[row["spec"]["corpus"]] = row["results"]["managed"][0]["checksum"]
+    for row in rows:
+        spec = row["spec"]
+        if spec["operation"] != "encode" or row["error"] is not None or spec["corpus"] not in decoded:
+            continue
+        checksum = row["results"]["managed"][0]["checksum"]
+        if checksum != decoded[spec["corpus"]]:
+            fail_row(row, "checksum", f"encode checksum {checksum} differs from the decode checksum {decoded[spec['corpus']]}")
+
+
+def report_row(row):
+    spec = row["spec"]
+    results = row["results"]
+    passes = {side: [r["passesMs"] for r in results[side]] for side in ("managed", "native")}
+    encode = spec["operation"] == "encode"
+    bytes_out = None
+    if encode and results["managed"] and results["native"]:
+        bytes_out = {side: results[side][-1]["bytesOut"] for side in ("managed", "native")}
+    first = (results["managed"] or results["native"] or [None])[0]
+    out = {
+        "id": spec["id"],
+        "compare": spec["compare"],
+        "managedMs": None,
+        "nativeMs": None,
+        "ratio": None,
+        "spread": None,
+        "bar": spec["bar"],
+        "gated": spec["gated"],
+        "overBar": None,
+        "sizeRatio": None,
+        "nativeSettings": results["native"][0].get("settings") if results["native"] else None,
+        "bytesOut": bytes_out,
+        "checksum": first["checksum"] if first else None,
+        "passesMs": passes,
+        "error": row["error"],
+    }
+    if row["error"] is None:
+        managed = float(statistics.median([v for p in passes["managed"] for v in p]))
+        native = float(statistics.median([v for p in passes["native"] for v in p]))
+        rounds = [statistics.median(m) / statistics.median(n) for m, n in zip(passes["managed"], passes["native"])]
+        out["managedMs"] = managed
+        out["nativeMs"] = native
+        out["ratio"] = managed / native
+        out["spread"] = [min(rounds), max(rounds)]
+        out["overBar"] = out["ratio"] > spec["bar"]
+        if encode:
+            out["sizeRatio"] = sum(bytes_out["managed"]) / sum(bytes_out["native"])
+    return out
+
+
+def flag(value):
+    return "unknown" if value is None else str(value).lower()
+
+
+def summary_lines(report):
+    if report["errors"]:
+        return ["Harness errors: " + "; ".join(report["errors"])]
+    lines = [
+        "| Row | Managed ms | Native ms | Ratio | Spread | Size ratio | Bar | Gated |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for row in report["rows"]:
+        gated = "yes" if row["gated"] else "no"
+        if row["error"] is not None:
+            lines.append(f"| {row['id']} | error: {row['error'].splitlines()[0]} | | | | | {row['bar']:.1f} | {gated} |")
+            continue
+        ratio = f"{row['ratio']:.2f}"
+        if row["overBar"]:
+            ratio += f", over {row['bar']:.1f}x ({'gated' if row['gated'] else 'not gated'})"
+        low, high = row["spread"]
+        size = "-" if row["sizeRatio"] is None else f"{row['sizeRatio']:.2f}"
+        lines.append(
+            f"| {row['id']} | {row['managedMs']:.2f} | {row['nativeMs']:.2f} | {ratio} | {low:.2f}–{high:.2f} | {size} "
+            f"| {row['bar']:.1f} | {gated} |"
+        )
+    host = report["host"]
+    simd = report["toolchain"]["simd"] or {}
+    lines += [
+        "",
+        f"Host {host['hostname']}: {host['cpu']}, pinned CPU {host['pinnedCpu']}, virtualization {host['virtualization']}; "
+        f"managed SIMD vector128 {flag(simd.get('vector128'))}, vector256 {flag(simd.get('vector256'))}",
+    ]
+    return lines
+
+
+def ledger(report_path, results_path):
+    with open(report_path, encoding="utf-8") as f:
+        report = json.load(f)
+    if report["errors"]:
+        return "the report has errors"
+    for row in report["rows"]:
+        if row["error"] is not None:
+            return f"row {row['id']} has an error"
+    if os.path.exists(results_path):
+        with open(results_path, encoding="utf-8") as f:
+            for text in f:
+                if text.strip() and json.loads(text).get("runId") == report["runId"]:
+                    return f"run {report['runId']} is already in the ledger"
+    host, toolchain = report["host"], report["toolchain"]
+    line = {
+        "commit": report["commit"],
+        "runId": report["runId"],
+        "startedUtc": report["startedUtc"],
+        "hostname": host["hostname"],
+        "cpu": host["cpu"],
+        "pinnedCpu": host["pinnedCpu"],
+        "virtualization": host["virtualization"],
+        "natives": toolchain["natives"],
+        "runtime": toolchain["runtime"],
+        "simd": toolchain["simd"],
+        "protocol": report["protocol"],
+        "rows": [
+            {key: row[key] for key in ("id", "managedMs", "nativeMs", "ratio", "spread", "sizeRatio", "nativeSettings")}
+            for row in report["rows"]
+        ],
+    }
+    with open(results_path, "a", encoding="utf-8") as f:
+        f.write(json.dumps(line, separators=(",", ":")) + "\n")
+    return None
+
+
+def write_report(path, report):
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(report, f, indent=2)
+        f.write("\n")
+
+
+def run(args):
+    report = {
+        "schemaVersion": 1,
+        "commit": commit(),
+        "runId": os.environ.get("GITHUB_RUN_ID") or "local",
+        "startedUtc": utc_now(),
+        "host": None,
+        "toolchain": None,
+        "protocol": {"rounds": args.rounds, "passes": args.passes, "warmup": args.warmup},
+        "errors": [],
+        "rows": [],
+    }
+    try:
+        table = load_table(args.table)
+    except (OSError, ValueError) as e:
+        report["errors"].append(f"cannot read the table: {e}")
+        return finish(args, report)
+    table_ids = [row["id"] for row in table["rows"]]
+    selected = table_ids
+    if args.rows:
+        selected = args.rows.split(",")
+        for row_id in selected:
+            if row_id not in table_ids:
+                print(f"unknown row {row_id}", file=sys.stderr)
+                return 2
+
+    missing = missing_v3_flags()
+    if missing:
+        report["errors"].append(f"host lacks x86-64-v3 CPU flags: {', '.join(missing)}")
+        return finish(args, report)
+
+    try:
+        proc = subprocess.run([args.managed, "list"], capture_output=True, text=True, timeout=args.timeout)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        report["errors"].append(f"darkraise-bench list failed: {e}")
+        return finish(args, report)
+    if proc.returncode != 0:
+        report["errors"].append(f"darkraise-bench list failed: exit {proc.returncode}")
+        return finish(args, report)
+    listed = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+    for row_id in table_ids:
+        if row_id not in listed:
+            report["errors"].append(f"row {row_id} is in the table but darkraise-bench does not list it")
+    for row_id in listed:
+        if row_id not in table_ids:
+            report["errors"].append(f"row {row_id} is listed by darkraise-bench but not in the table")
+    if report["errors"]:
+        return finish(args, report)
+
+    rows = []
+    for spec in table["rows"]:
+        if spec["id"] not in selected:
+            continue
+        row = {"id": spec["id"], "error": None, "spec": spec, "results": {"managed": [], "native": []}}
+        rows.append(row)
+        if spec["compare"] not in COMPARE_MODES:
+            fail_row(row, "table", f"compare mode {spec['compare']} is not implemented")
+            continue
+        inputs, message = resolve_corpus(args.assets_root, spec["corpus"])
+        if message is not None:
+            fail_row(row, "inputs", message)
+            continue
+        row["inputs"] = inputs
+
+    with tempfile.TemporaryDirectory() as build_dir:
+        natives = build_natives(table, rows, build_dir)
+        cpu = max(os.sched_getaffinity(0))
+        report["host"] = host_block(cpu)
+        toolchain = {"cc": first_line(["cc", "--version"]), "runtime": None, "aot": None, "simd": None, "natives": {}}
+        report["toolchain"] = toolchain
+        for row in rows:
+            if row["error"] is None:
+                measure(row, natives, cpu, args, toolchain)
+    check_encodes(rows)
+    report["host"]["loadavgAfter"] = loadavg()
+    report["rows"] = [report_row(row) for row in rows]
+    return finish(args, report)
+
+
+def finish(args, report):
+    if report["errors"]:
+        report["rows"] = []
+        for error in report["errors"]:
+            print(f"::error::{error}")
+    write_report(args.out, report)
+    if args.summary:
+        with open(args.summary, "a", encoding="utf-8") as f:
+            f.write("\n".join(summary_lines(report)) + "\n")
+    failed = bool(report["errors"]) or any(
+        row["error"] is not None or (row["gated"] and row["overBar"]) for row in report["rows"]
+    )
+    return 1 if failed else 0
+
+
+def main(argv: list[str]) -> int:
+    try:
+        args = parse(argv)
+    except BadArguments as e:
+        print(f"run.py: {e}", file=sys.stderr)
+        return 2
+    if args.command == "tools":
+        try:
+            print(tools_line(load_table(args.table)))
+        except (OSError, ValueError) as e:
+            print(f"cannot read the table: {e}", file=sys.stderr)
+            return 1
+        return 0
+    if args.command == "ledger":
+        refusal = ledger(args.report, args.results)
+        if refusal is not None:
+            print(f"ledger refused: {refusal}", file=sys.stderr)
+            return 1
+        return 0
+    return run(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

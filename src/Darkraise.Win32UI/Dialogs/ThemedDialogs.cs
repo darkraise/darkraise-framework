@@ -54,7 +54,7 @@ public static class ThemedDialogs
     /// chooses <paramref name="confirmText"/>; Esc and the title-bar close answer false.</summary>
     public static bool Confirm(string message, string? title, string confirmText, string cancelText = "Cancel") =>
         DialogModalHost.Run(BuildConfirm(message, title, confirmText, cancelText), DialogModalHost.ActiveOwnerWindow())
-            == DialogResult.OK;
+        == DialogResult.OK;
 
     /// <summary>Shows a caller-built dialog as a blocking modal over the active window, as the built-in dialogs are
     /// shown, and returns its result once it closes.</summary>

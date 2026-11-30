@@ -32,10 +32,32 @@ public sealed record RegisterAsset(
     string? PassCriteriaRef = null
 );
 
+// Every field is nullable so ConformanceManifest.Load names a missing one instead of the serializer's message.
+public sealed record ConformanceManifestFile(
+    int SchemaVersion,
+    string? Format,
+    string? ToleranceId,
+    ConformanceReferenceRow? Reference,
+    ConformanceCaseRow[]? Cases
+);
+
+public sealed record ConformanceReferenceRow(string? Library, string? Version, string? Compiler, string? Os, string? Canonical);
+
+public sealed record ConformanceCaseRow(
+    string? Id,
+    string? Input,
+    string? Sha256,
+    string? Outcome,
+    string? Reference = null,
+    string? ReferenceMessage = null,
+    string? Pending = null
+);
+
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     ReadCommentHandling = JsonCommentHandling.Skip
 )]
 [JsonSerializable(typeof(ToleranceFile))]
 [JsonSerializable(typeof(RegisterFile))]
+[JsonSerializable(typeof(ConformanceManifestFile))]
 public sealed partial class ImagingTestingJsonContext : JsonSerializerContext;

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times start="2026-11-29T12:00:00.0000000Z" finish="2026-11-29T12:00:07.0000000Z" />
+  <Results>
+    <UnitTestResult testName="Announcement_is_usable" outcome="Passed" duration="00:00:00.2500000" />
+    <UnitTestResult testName="Server_answers_its_opening_exchange(mysql-8.4)" outcome="Failed" duration="00:00:05.0000000">
+      <Output>
+        <ErrorInfo>
+          <Message>mysql-8.4: no answer within 5000 ms
+second line</Message>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult testName="Behaviour_suite" outcome="NotExecuted" duration="00:00:00.0000000">
+      <Output>
+        <ErrorInfo>
+          <Message>no database server announced (DARKRAISE_DATA_SERVERS)</Message>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+  </Results>
+</TestRun>

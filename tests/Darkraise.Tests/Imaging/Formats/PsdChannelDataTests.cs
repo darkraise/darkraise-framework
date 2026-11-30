@@ -99,6 +99,17 @@ public sealed class PsdChannelDataTests
     }
 
     [Fact]
+    public void Zip_HeaderAskingForAPresetDictionary_IsRefused()
+    {
+        // FDICT in the zlib header (0x78 0x20, still a valid header checksum), a dictionary id, then the
+        // original deflate data: zlib stops at the header and asks for a dictionary PSD never supplies.
+        byte[] zip = Zip(2, [10, 5, 3, 100, 1, 2]);
+        byte[] channel = [0, 2, 0x78, 0x20, 0, 0, 0, 1, .. zip.AsSpan(4)];
+
+        Assert.Throws<MalformedFileException>(() => Decode(channel, 3, 2, 8));
+    }
+
+    [Fact]
     public void UnknownCompressionMethod_IsRefusedRatherThanGuessed()
     {
         byte[] channel = [0, 9, 1, 2, 3, 4, 5, 6];

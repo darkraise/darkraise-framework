@@ -11,7 +11,6 @@
     <Description>Zero-dependency, cross-platform .NET application framework core: DI container, repository pattern, CQRS, logging, jobs, REST client, SMTP, Telegram, HTML/XPath parsing, shared MVVM abstractions, and a tiled, layered image engine.</Description>
     <PackageTags>framework;dependency-injection;ioc;cqrs;repository;logging;jobs;cron;rest;http-client;smtp;email;telegram;html;xpath;mvvm;cross-platform;zero-dependencies;imaging;image-editor</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <NoWarn>$(NoWarn);CS1591</NoWarn>
     <WarningsAsErrors>$(WarningsAsErrors);CA1416</WarningsAsErrors>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AnalysisLevel>latest-recommended</AnalysisLevel>

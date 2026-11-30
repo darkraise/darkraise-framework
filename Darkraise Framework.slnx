@@ -30,9 +30,13 @@
     <Project Path="tests/Darkraise.Tests.AskpassHost/Darkraise.Tests.AskpassHost.csproj" />
     <Project Path="tests/Darkraise.Tests/Darkraise.Tests.csproj" />
     <Project Path="tests/Darkraise.Win32UI.Tests/Darkraise.Win32UI.Tests.csproj" />
+    <Project Path="tests/Darkraise.Benchmarks/Darkraise.Benchmarks.csproj" />
+    <Project Path="tests/Darkraise.Fuzzing/Darkraise.Fuzzing.csproj" />
     <Project Path="tests/Darkraise.Imaging.Benchmarks/Darkraise.Imaging.Benchmarks.csproj" />
     <Project Path="tests/Darkraise.Imaging.Benchmarks.Runner/Darkraise.Imaging.Benchmarks.Runner.csproj" />
     <Project Path="tests/Darkraise.Imaging.Testing/Darkraise.Imaging.Testing.csproj" />
+    <Project Path="tests/Darkraise.Data.Testing/Darkraise.Data.Testing.csproj" />
+    <Project Path="tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj" />
     <Project Path="tests/Darkraise.Imaging.Editor.Testing/Darkraise.Imaging.Editor.Testing.csproj" />
     <Project Path="tests/Darkraise.Imaging.Editor.Tests/Darkraise.Imaging.Editor.Tests.csproj" />
   </Folder>

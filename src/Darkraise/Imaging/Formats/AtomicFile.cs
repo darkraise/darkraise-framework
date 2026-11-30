@@ -22,6 +22,7 @@ internal sealed record AtomicWriteChannel(string TempWrite, string TempWritten, 
     public static readonly AtomicWriteChannel Recovery = Of("recovery");
     public static readonly AtomicWriteChannel Export = Of("export");
     public static readonly AtomicWriteChannel Preset = Of("preset");
+    public static readonly AtomicWriteChannel PresetBackup = Of("preset-backup");
 
     private static AtomicWriteChannel Of(string prefix) =>
         new($"{prefix}.temp-write", $"{prefix}.temp-written", $"{prefix}.pre-rename");
@@ -90,7 +91,7 @@ internal static class AtomicFile
         }
     }
 
-    private static Exception Translate(Exception ex, string finalPath, long neededBytes) =>
+    internal static Exception Translate(Exception ex, string finalPath, long neededBytes) =>
         ex switch
         {
             IOException io when IoErrors.Classify(io) == IoFailure.DiskFull => new DiskFullException(
