@@ -37,10 +37,20 @@ internal static class Authenticator
         CancellationToken cancellationToken
     )
     {
+        // Once a credential has been sent, only AuthenticationOk may follow: a second request would let a relay that
+        // saw a strong exchange ask again for a weaker one.
+        bool answered = false;
         while (true)
         {
             BackendMessage message = await ReadRequestAsync(reader, options, cancellationToken).ConfigureAwait(false);
-            switch (message.AuthenticationCode())
+            int code = message.AuthenticationCode();
+            if (answered && code != Ok)
+            {
+                throw OutOfSequence(message);
+            }
+
+            answered = true;
+            switch (code)
             {
                 case Ok:
                     return;
@@ -79,7 +89,7 @@ internal static class Authenticator
                     throw Unsupported("SSPI");
                 case GssContinue or SaslContinue or SaslFinal:
                     throw OutOfSequence(message);
-                case int code:
+                default:
                     throw Unsupported(string.Create(CultureInfo.InvariantCulture, $"code {code}"));
             }
         }
@@ -189,6 +199,16 @@ internal static class Authenticator
         {
             await stream.WriteAsync(writer.Written, cancellationToken).ConfigureAwait(false);
             await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (IOException e)
+        {
+            // Nothing the server could apply has been sent, so the outcome is known.
+            throw new DatabaseConnectionException(
+                "The connection to the server broke while authenticating.",
+                isTransient: false,
+                outcomeUnknown: false,
+                e
+            );
         }
         finally
         {
