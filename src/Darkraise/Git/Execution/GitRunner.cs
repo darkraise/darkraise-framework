@@ -20,6 +20,27 @@ public sealed class GitRunner(GitExecutable git, GitRunnerOptions? options = nul
 
     public GitRunnerOptions Options { get; } = options ?? new GitRunnerOptions();
 
+    private readonly string? _laneKey;
+    private readonly Func<GitPriority>? _lanePriority;
+
+    private GitRunner(GitExecutable git, GitRunnerOptions options, string laneKey, Func<GitPriority> lanePriority)
+        : this(git, options)
+    {
+        _laneKey = laneKey;
+        _lanePriority = lanePriority;
+    }
+
+    // Runs of the returned runner share one scheduler key and take their priority from the function, except a write the
+    // user started, which stays Interactive. The function may run on any thread under the scheduler's lock: it must be
+    // cheap and thread-safe, and must not call the scheduler.
+    public GitRunner ForRepository(string repositoryKey, Func<GitPriority> priority)
+    {
+        ArgumentNullException.ThrowIfNull(repositoryKey);
+        ArgumentNullException.ThrowIfNull(priority);
+        ArgumentException.ThrowIfNullOrWhiteSpace(repositoryKey);
+        return new GitRunner(Git, Options, repositoryKey, priority);
+    }
+
     // Takes no scheduler slot: the caller reads the output at its own pace, so a slot could be held indefinitely.
     public GitProcess Start(GitInvocation invocation, CancellationToken cancellationToken = default) =>
         Launch(Prepare(invocation), invocation, reportCompletion: true, slot: null, cancellationToken);
@@ -225,8 +246,14 @@ public sealed class GitRunner(GitExecutable git, GitRunnerOptions? options = nul
     {
         if (Options.Scheduler is not { } scheduler)
             return ValueTask.FromResult<GitSlot?>(null);
-        var (priority, lane) = GitProcessScheduler.Resolve(invocation.IsRead, Options.NonInteractive, lane: null);
-        var request = new GitSlotRequest(operationId, invocation.WorkingDirectory, invocation.Arguments, priority, lane);
+        var (priority, lane) = GitProcessScheduler.Resolve(invocation.IsRead, Options.NonInteractive, _lanePriority);
+        var request = new GitSlotRequest(
+            operationId,
+            _laneKey ?? invocation.WorkingDirectory,
+            invocation.Arguments,
+            priority,
+            lane
+        );
         return AwaitSlotAsync(scheduler.AcquireAsync(request, cancellationToken));
 
         static async ValueTask<GitSlot?> AwaitSlotAsync(Task<GitSlot> slot) => await slot.ConfigureAwait(false);
