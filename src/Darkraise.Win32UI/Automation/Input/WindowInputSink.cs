@@ -51,5 +51,8 @@ internal class WindowInputSink
         return NativeMethods.GetGUIThreadInfo(thread, ref info) ? info.HwndFocus : 0;
     }
 
+    /// <summary>The parent of a child window, or the desktop or 0 for a top-level one (never its owner).</summary>
+    public virtual nint Parent(nint hwnd) => NativeMethods.GetAncestor(hwnd, NativeMethods.GA_PARENT);
+
     public virtual void Wait(int ms, CancellationToken cancellationToken) => AutomationWait.Ms(ms, cancellationToken);
 }

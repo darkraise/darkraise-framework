@@ -138,6 +138,115 @@ public static class WindowInput
         return new WindowHandle(target);
     }
 
+    /// <summary>
+    /// Types <paramref name="text"/> into the key target: one <c>WM_CHAR</c> per UTF-16 code unit, every line break
+    /// (<c>\r\n</c>, <c>\n</c> or <c>\r</c>) as one return.
+    /// </summary>
+    /// <returns>The key target: the focus window of the window's thread when it lies inside the window, else the window.</returns>
+    /// <exception cref="WindowInputException">The window cannot take input; nothing was posted.</exception>
+    public static WindowHandle SendText(WindowHandle window, string text, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        cancellationToken.ThrowIfCancellationRequested();
+        var sink = WindowInputSink.Current;
+        CheckWindow(sink, window.Handle);
+        var target = KeyTarget(sink, window.Handle);
+        PostText(sink, target, text, cancellationToken);
+        return new WindowHandle(target);
+    }
+
+    /// <summary>
+    /// Sends a key-sequence expression, in the grammar of <see cref="Keyboard.SendKeys"/>, to the key target. Each key
+    /// is held for at least <see cref="MinimumHoldMilliseconds"/>; quoted text goes as <see cref="SendText"/>.
+    /// </summary>
+    /// <returns>The key target: the focus window of the window's thread when it lies inside the window, else the window.</returns>
+    /// <exception cref="ArgumentException">The expression is malformed; nothing was posted.</exception>
+    /// <exception cref="WindowInputException">The window cannot take input; nothing was posted.</exception>
+    public static WindowHandle SendKeys(WindowHandle window, string expression, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(expression);
+        var actions = KeyExpression.ParseSequence(expression);
+        cancellationToken.ThrowIfCancellationRequested();
+        var sink = WindowInputSink.Current;
+        CheckWindow(sink, window.Handle);
+        var target = KeyTarget(sink, window.Handle);
+
+        foreach (var action in actions)
+        {
+            switch (action)
+            {
+                case KeyComboAction { Modifiers: ModifierKeys.None } key:
+                    PressKey(sink, target, key.Key, cancellationToken);
+                    break;
+                case KeyComboAction:
+                    throw new NotSupportedException("Key combinations are added in the next task.");
+                case KeyPressAction press:
+                    for (var i = 0; i < press.Count; i++)
+                        PressKey(sink, target, press.Key, cancellationToken);
+                    break;
+                case KeyTextAction text:
+                    PostText(sink, target, text.Text, cancellationToken);
+                    break;
+            }
+        }
+        return new WindowHandle(target);
+    }
+
+    static nint KeyTarget(WindowInputSink sink, nint window)
+    {
+        var focus = sink.FocusWindow(window);
+        // A bounded walk: a reparenting race must not loop forever.
+        for (var (hwnd, steps) = (focus, 0); hwnd != 0 && steps < 64; hwnd = sink.Parent(hwnd), steps++)
+        {
+            if (hwnd == window)
+                return focus;
+        }
+        return window;
+    }
+
+    static void PostText(WindowInputSink sink, nint target, string text, CancellationToken cancellationToken)
+    {
+        var speed = AutomationSettings.Keyboard.TextSpeed;
+        for (var i = 0; i < text.Length; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var ch = text[i];
+            if (ch == '\r' && i + 1 < text.Length && text[i + 1] == '\n')
+                i++;
+            else if (ch == '\n')
+                ch = '\r';
+            PostOrThrow(sink, target, NativeConstants.WM_CHAR, ch, 1);
+            Pause(sink, speed, cancellationToken);
+        }
+    }
+
+    static void PressKey(WindowInputSink sink, nint target, KeyCode key, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var hold = Math.Max(AutomationSettings.Keyboard.KeySpeed, MinimumHoldMilliseconds);
+        var down = KeyLParam(key);
+        PostOrThrow(sink, target, NativeConstants.WM_KEYDOWN, (nint)key, down);
+        try
+        {
+            sink.Wait(hold, cancellationToken);
+        }
+        finally
+        {
+            sink.Post(target, NativeConstants.WM_KEYUP, (nint)key, (nint)(down | KeyUpBits));
+        }
+    }
+
+    /// <summary>Repeat count 1, the scan code in bits 16-23 and the extended bit 24.</summary>
+    internal static nint KeyLParam(KeyCode key)
+    {
+        var scan = NativeMethods.MapVirtualKeyW((uint)key, 0) & 0xFF;
+        var extended = Keyboard.IsExtendedKey(key) ? 1u << 24 : 0;
+        return (nint)(1 | (scan << 16) | extended);
+    }
+
+    /// <summary>The previous-state (30) and transition (31) bits of a key-up.</summary>
+    internal const long KeyUpBits = 0xC0000000L;
+
     static void CheckTarget(WindowInputSink sink, nint window, AutoPoint clientPoint)
     {
         CheckWindow(sink, window);

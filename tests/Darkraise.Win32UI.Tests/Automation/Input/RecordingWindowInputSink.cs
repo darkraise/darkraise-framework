@@ -94,6 +94,8 @@ internal sealed class RecordingWindowInputSink : WindowInputSink, IDisposable
 
     public override nint FocusWindow(nint top) => Focus;
 
+    public override nint Parent(nint hwnd) => _nodes.FirstOrDefault(n => n.Handle == hwnd)?.Parent ?? 0;
+
     public override void Wait(int ms, CancellationToken cancellationToken)
     {
         Record(nameof(Wait), 0, 0, 0, 0, ms);
