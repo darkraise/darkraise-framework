@@ -389,8 +389,10 @@ internal sealed class PostgresRowReader : RowReader
 
     // Brings the connection to idle (the idle rule, spec §3.4): what remains of the answer is drained up to
     // MaxDrainBytes and Cancellation Timeout; past either a cancel is sent, and the connection breaks unless the server
-    // ends the command within Cancellation Timeout. An error read here is not rethrown: the caller abandoned the result,
-    // and the connection is either ready after ReadyForQuery or marked broken.
+    // ends the command within Cancellation Timeout. An error read here is not rethrown when the caller abandoned a
+    // result, and the connection is either ready after ReadyForQuery or marked broken. Once every statement's result was
+    // read to its end, a server error can only be the end of the implicit transaction failing (a deferred constraint, a
+    // serialization failure at commit): the writes were rolled back, so it is rethrown.
     public override async ValueTask DisposeAsync()
     {
         if (_disposed)
@@ -398,6 +400,7 @@ internal sealed class PostgresRowReader : RowReader
             return;
         }
 
+        bool everyResultRead = _state == State.ResultDone && _completed == _statements;
         using var drain = new CancellationTokenSource();
         try
         {
@@ -416,12 +419,21 @@ internal sealed class PostgresRowReader : RowReader
                 ) { }
             }
         }
-        catch (Exception e) when (e is DatabaseException or NotSupportedException or OperationCanceledException)
+        catch (Exception e)
+            when (e is DatabaseException or NotSupportedException or OperationCanceledException
+                && !(everyResultRead && e is DatabaseServerException)
+            )
         {
             // A broken connection is marked so by now; a server error, a refused COPY or an answered cancel left it ready.
         }
         finally
         {
+            // A drain that ended before ReadyForQuery for any other reason leaves the protocol out of step.
+            if (_state != State.Finished && !_connection.IsBroken)
+            {
+                _connection.Break();
+            }
+
             _drain = null;
             _disposed = true;
             _connection.ReaderClosed(this);

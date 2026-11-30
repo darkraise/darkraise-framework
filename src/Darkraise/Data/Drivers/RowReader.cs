@@ -130,7 +130,11 @@ public abstract class RowReader : IAsyncDisposable
     /// <returns>The value.</returns>
     public abstract TimeSpan GetTimeSpan(int ordinal);
 
-    /// <summary>Reads and discards what remains of every result, leaving the connection ready for the next command.</summary>
+    /// <summary>
+    /// Reads and discards what remains of every result, leaving the connection ready for the next command. A server error
+    /// in a result the caller abandoned is not thrown; one read after every result was read to its end is.
+    /// </summary>
     /// <returns>A task that completes once the connection is idle.</returns>
+    /// <exception cref="DatabaseServerException">Every result had been read, and the server then failed the statements' end, as a deferred constraint or a serialization failure at commit does; their writes were rolled back.</exception>
     public abstract ValueTask DisposeAsync();
 }
