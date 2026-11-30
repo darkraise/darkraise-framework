@@ -20,22 +20,38 @@ public sealed class RestClientBodyTimeoutTests
     [InlineData("OpenResponse", true)]
     [InlineData("DownloadStream", false)]
     [InlineData("DownloadStream", true)]
-    [Trait("Category", "Timing")]
     public async Task ResponseBody_StallObservesDefaultOrExplicitDeadline(string operation, bool explicitTimeout)
     {
         await using var server = new LocalServer(stallBody: true);
+        var clock = new ManualClock();
+        // The client's own timeout outlasts an explicit one, so only the explicit deadline can fire.
         using var client = new RestClient(
-            new RestClientOptions { Timeout = explicitTimeout ? TimeSpan.FromSeconds(10) : TimeSpan.FromMilliseconds(250) }
+            new RestClientOptions { Timeout = explicitTimeout ? ClientTimeout * 2 : ClientTimeout },
+            clock
         );
-        var request = new RestRequest(HttpMethod.Get, server.Url)
+        var request = new RestRequest(HttpMethod.Get, server.Url) { Timeout = explicitTimeout ? ClientTimeout : null };
+        async Task<Exception?> ReadAsync()
         {
-            Timeout = explicitTimeout ? TimeSpan.FromMilliseconds(250) : null,
-        };
-        var read = ReadResponseAsync(client, request, operation);
+            if (operation == "Execute")
+            {
+                // One deadline covers Execute's headers and body alike, so the clock need not wait for the headers.
+                var execute = client.ExecuteAsync(request);
+                await server.HeadersSent.Task;
+                await clock.AdvanceWhenArmedAsync(ClientTimeout);
+                return (await execute).ErrorException;
+            }
+            await using var response = operation == "OpenResponse" ? await client.OpenResponseAsync(request) : null;
+            await using var stream = response?.Content ?? await client.DownloadStreamAsync(request);
+            var first = new byte[1];
+            Assert.Equal(1, await stream.ReadAsync(first));
+            var rest = stream.CopyToAsync(Stream.Null);
+            await clock.AdvanceWhenArmedAsync(ClientTimeout);
+            return await Record.ExceptionAsync(() => rest);
+        }
+        var read = ReadAsync();
         try
         {
-            var exception = await read.WaitAsync(TimeSpan.FromSeconds(3));
-            Assert.IsAssignableFrom<OperationCanceledException>(exception);
+            Assert.IsAssignableFrom<OperationCanceledException>(await read.WaitAsync(TimeSpan.FromSeconds(3)));
         }
         finally
         {
