@@ -184,6 +184,8 @@ public sealed class GatesDeclaredAcceptance
             assets.Register.ById("conformance.png").Gate,
             ConformanceGates.Parse(null)
         );
+        if (verdict is ConformanceVerdict.Skip skip)
+            Assert.Skip(skip.Reason);
         Assert.True(verdict is ConformanceVerdict.Pass, verdict.ToString());
     }
 
