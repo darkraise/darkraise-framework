@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Globalization;
 using Darkraise.Benchmarks;
+using Darkraise.Benchmarks.Data;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Pixels;
@@ -185,6 +186,212 @@ public sealed class BenchRowsTests
         return hash.ToString("x16", CultureInfo.InvariantCulture);
     }
 
+    [Fact]
+    public void Dataset_rows_are_deterministic()
+    {
+        for (int i = 0; i < BenchDataset.RowCount; i++)
+        {
+            BenchCustomer a = BenchDataset.Row(i);
+            BenchCustomer b = BenchDataset.Row(i);
+            Assert.Equal(i + 1, a.Id);
+            Assert.Equal(a.Id, b.Id);
+            Assert.Equal(a.Name, b.Name);
+            Assert.Equal(a.Email, b.Email);
+            Assert.Equal(a.Country, b.Country);
+            Assert.Equal(a.IsActive, b.IsActive);
+            Assert.Equal(a.Visits, b.Visits);
+            Assert.Equal(a.Balance, b.Balance);
+            Assert.Equal(a.Score, b.Score);
+            Assert.Equal(a.Created, b.Created);
+            Assert.Equal(a.ExternalId, b.ExternalId);
+            Assert.Equal(a.Notes, b.Notes);
+        }
+    }
+
+    [Fact]
+    public void Dataset_values_meet_the_generator_rules()
+    {
+        Assert.Equal(BenchDataset.CountryCount, BenchDataset.Countries.Count);
+        Assert.All(BenchDataset.Countries, country => Assert.Equal(2, country.Length));
+        int active = 0;
+        for (int i = 0; i < BenchDataset.RowCount; i++)
+        {
+            BenchCustomer row = BenchDataset.Row(i);
+            AssertText(row.Name, 64);
+            AssertText(row.Email, 128);
+            Assert.Contains(row.Country, BenchDataset.Countries);
+            Assert.True(double.IsFinite(row.Score));
+            Assert.False(double.IsNegative(row.Score) && row.Score == 0, "negative zero");
+            Assert.Equal(DateTimeKind.Utc, row.Created.Kind);
+            Assert.Equal(0, row.Created.Ticks % TimeSpan.TicksPerMillisecond);
+            Assert.True(row.Balance.Scale <= 2, $"scale {row.Balance.Scale}");
+            Assert.True(Math.Abs(row.Balance) < 10_000_000_000_000_000m);
+            if ((i + 1) % 3 == 0)
+                Assert.Null(row.Notes);
+            else
+                AssertText(row.Notes!, 256);
+            if (row.IsActive)
+                active++;
+        }
+
+        Assert.Equal(7_500, active);
+    }
+
+    [Fact]
+    public void Every_fixed_page_is_full()
+    {
+        var activeByCountry = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (int i = 0; i < BenchDataset.RowCount; i++)
+        {
+            BenchCustomer row = BenchDataset.Row(i);
+            if (row.IsActive)
+                activeByCountry[row.Country] = activeByCountry.GetValueOrDefault(row.Country) + 1;
+        }
+
+        for (int i = 0; i < 100; i++)
+        {
+            (string country, int page) = BenchDataset.Page(i);
+            Assert.Contains(country, BenchDataset.Countries);
+            Assert.True(page >= 0, $"page {page}");
+            Assert.True(
+                activeByCountry.GetValueOrDefault(country) >= (page + 1) * 50,
+                $"Page({i}) = ({country}, {page}) is not full"
+            );
+        }
+    }
+
+    [Fact]
+    public void Keys_and_starts_are_in_range()
+    {
+        for (int i = 0; i < 1000; i++)
+            Assert.InRange(BenchDataset.Key(i), 1, 10_000);
+        for (int i = 0; i < 20; i++)
+            Assert.InRange(BenchDataset.Start(i), 1, 9_001);
+        for (int b = 0; b < 10; b++)
+        {
+            for (int k = 0; k < 100; k++)
+                Assert.Equal(b * 100 + k + 1, BenchDataset.InsertRow(b, k).Id);
+        }
+    }
+
+    [Fact]
+    public void Row_checksum_matches_the_spec_bytes()
+    {
+        var checksum = new RowChecksum();
+        checksum.Add((long?)null);
+        checksum.Add((int?)null);
+        checksum.Add((bool?)null);
+        checksum.Add((double?)null);
+        checksum.Add((decimal?)null);
+        checksum.Add((string?)null);
+        checksum.Add((DateTime?)null);
+        checksum.Add((Guid?)null);
+        checksum.Add(long.MinValue);
+        checksum.Add(7);
+        checksum.Add(true);
+        checksum.Add(-0.25);
+        checksum.Add(1.50m);
+        checksum.Add("ü€");
+        checksum.Add(new DateTime(638000000000000000L, DateTimeKind.Utc));
+        checksum.Add(new Guid("00112233-4455-6677-8899-aabbccddeeff"));
+
+        byte[][] expected =
+        [
+            [0x00],
+            [0x00],
+            [0x00],
+            [0x00],
+            [0x00],
+            [0x00],
+            [0x00],
+            [0x00],
+            [0x01, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
+            [0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x07],
+            [0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01],
+            [0x01, 0xBF, 0xD0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
+            [0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0F],
+            [0x01, 0x00, 0x00, 0x00, 0x05, 0xC3, 0xBC, 0xE2, 0x82, 0xAC],
+            [0x01, 0x08, 0xDA, 0xA1, 0x9E, 0xA6, 0xB3, 0x00, 0x00],
+            [0x01, 0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF],
+        ];
+        ulong hash = 0xcbf29ce484222325;
+        foreach (byte b in expected.SelectMany(bytes => bytes))
+            hash = unchecked((hash ^ b) * 0x100000001b3);
+
+        Assert.Equal(hash.ToString("x16", CultureInfo.InvariantCulture), checksum.ToHex());
+    }
+
+    [Fact]
+    public void Row_checksum_is_value_canonical()
+    {
+        Assert.Equal(Single((ref RowChecksum c) => c.Add(1.5m)), Single((ref RowChecksum c) => c.Add(1.50m)));
+        string utc = Single((ref RowChecksum c) => c.Add(new DateTime(638000000000000000L, DateTimeKind.Utc)));
+        Assert.Equal(utc, Single((ref RowChecksum c) => c.Add(new DateTime(638000000000000000L, DateTimeKind.Local))));
+        Assert.Equal(utc, Single((ref RowChecksum c) => c.Add(new DateTime(638000000000000000L, DateTimeKind.Unspecified))));
+        Assert.NotEqual(Single((ref RowChecksum c) => c.Add((long?)null)), Single((ref RowChecksum c) => c.Add(0L)));
+    }
+
+    [Fact]
+    public void Dataset_checksum_regression()
+    {
+        var all = new RowChecksum();
+        for (int i = 0; i < BenchDataset.RowCount; i++)
+            all.AddCustomer(BenchDataset.Row(i));
+        Assert.Equal("979e29c14393087e", all.ToHex());
+
+        Assert.Equal("1c4f1861aea113b5", RowChecksum.Expected("orm.coldstart", "{}"));
+        Assert.Equal("1f8ff63530e3bdb9", RowChecksum.Expected("orm.bykey", "{\"lookups\":1000}"));
+        Assert.Equal("9b37cfcd06ffc4ff", RowChecksum.Expected("orm.list", ListOptions));
+        Assert.Equal("9b37cfcd06ffc4ff", RowChecksum.Expected("orm.list-tracked", ListOptions));
+        Assert.Equal("492083709727f3b3", RowChecksum.Expected("orm.page", "{\"pageSize\":50,\"pages\":100}"));
+        Assert.Equal("460304a72b2d303d", RowChecksum.Expected("orm.projection", ListOptions));
+        Assert.Equal("38a0a2de2f97c5a4", RowChecksum.Expected("orm.insert", InsertOptions));
+        Assert.Equal("1f8ff63530e3bdb9", RowChecksum.Expected("driver.bykey", "{\"lookups\":1000}"));
+        Assert.Equal("9b37cfcd06ffc4ff", RowChecksum.Expected("driver.list", ListOptions));
+        Assert.Equal("38a0a2de2f97c5a4", RowChecksum.Expected("driver.insert", InsertOptions));
+
+        Assert.NotEqual(RowChecksum.Expected("orm.list", ListOptions), RowChecksum.Expected("orm.projection", ListOptions));
+        var bykey = new RowChecksum();
+        for (int i = 0; i < 1000; i++)
+            bykey.AddCustomer(BenchDataset.Row((int)BenchDataset.Key(i) - 1));
+        Assert.Equal(bykey.ToHex(), RowChecksum.Expected("orm.bykey", "{\"lookups\":1000}"));
+    }
+
+    [Fact]
+    public void Row_checksum_does_not_allocate()
+    {
+        BenchCustomer row = BenchDataset.Row(1);
+        var checksum = new RowChecksum();
+        checksum.AddCustomer(row);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++)
+            checksum.AddCustomer(row);
+        long after = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert.Equal(before, after);
+    }
+
+    private const string ListOptions = "{\"rows\":1000,\"queries\":20}";
+    private const string InsertOptions = "{\"batch\":100,\"batches\":10}";
+
+    private delegate void ChecksumStep(ref RowChecksum checksum);
+
+    private static string Single(ChecksumStep step)
+    {
+        var checksum = new RowChecksum();
+        step(ref checksum);
+        return checksum.ToHex();
+    }
+
+    private static void AssertText(string value, int maxLength)
+    {
+        Assert.NotNull(value);
+        Assert.InRange(value.Length, 1, maxLength);
+        Assert.Equal(value.Trim(), value);
+        foreach (char c in value)
+            Assert.False(char.IsSurrogate(c), $"surrogate in {value}");
+    }
+
     private static List<byte[]> Inputs(CodecRegistry registry) =>
         [Encode(registry, Generated(7, 5, varyAlpha: false)), Encode(registry, Generated(16, 16, varyAlpha: true))];
 
@@ -250,5 +457,62 @@ public sealed class BenchRowsTests
         for (int y = 0; y < height; y++)
             bytes.AsSpan(y * width * 4, width * 4).CopyTo(buffer.GetRow(0, y));
         return buffer;
+    }
+}
+
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class BenchTimingCollectionDefinition
+{
+    public const string Name = "BenchTiming";
+}
+
+// GC.GetTotalAllocatedBytes is process-wide: a test beside it would add its allocations to the pass count.
+[Collection(BenchTimingCollectionDefinition.Name)]
+public sealed class BenchTimingTests
+{
+    [Fact]
+    public async Task TimeAsync_counts_only_timed_passes()
+    {
+        int setups = 0;
+        byte[]? held = null;
+        TimedPasses timed = await BenchProtocol.TimeAsync(
+            2,
+            3,
+            () =>
+            {
+                setups++;
+                held = new byte[1_000_000];
+                return Task.CompletedTask;
+            },
+            () =>
+            {
+                for (int i = 0; i < 10; i++)
+                    held = new byte[1_000];
+                return Task.CompletedTask;
+            }
+        );
+
+        Assert.NotNull(held);
+        Assert.Equal(3, timed.PassesMs.Length);
+        Assert.Equal(5, setups);
+        Assert.InRange(timed.AllocatedBytes, 30_000, 999_999);
+
+        var clock = Stopwatch.StartNew();
+        var calls = new List<TimeSpan>();
+        TimedPasses floored = await BenchProtocol.TimeAsync(
+            1,
+            1,
+            null,
+            async () =>
+            {
+                calls.Add(clock.Elapsed);
+                await Task.Delay(10);
+            },
+            TimeSpan.FromMilliseconds(200)
+        );
+
+        Assert.Single(floored.PassesMs);
+        Assert.True(calls.Count >= 2, $"{calls.Count} calls");
+        Assert.True(calls[^1] >= TimeSpan.FromMilliseconds(200), $"first timed pass at {calls[^1]}");
     }
 }
