@@ -287,6 +287,90 @@ public sealed class TimeoutTests
         Assert.False(summary.EndedEarly);
     }
 
+    [Fact]
+    public async Task A_writer_that_throws_on_a_timer_thread_fails_the_run()
+    {
+        ManualResetEventSlim gate = new();
+        TestCase[] cases =
+        [
+            new()
+            {
+                Id = "blocked",
+                Timeout = TimeSpan.FromMilliseconds(100),
+                Body = _ => Block(gate),
+            },
+        ];
+        TestRunOptions options = new() { GracePeriod = TimeSpan.FromMilliseconds(100) };
+
+        try
+        {
+            IOException error = await Assert.ThrowsAsync<IOException>(() =>
+                TestRunner
+                    .RunAsync(cases, options, new FailingWriter(), new StringWriter(), TimeProvider.System, default)
+                    .WaitAsync(TimeSpan.FromSeconds(10))
+            );
+            Assert.Equal("the output is gone", error.Message);
+        }
+        finally
+        {
+            gate.Set();
+        }
+    }
+
+    [Fact]
+    public async Task Cancelling_the_run_returns_while_a_body_still_handles_the_cancellation()
+    {
+        using CancellationTokenSource cancel = new();
+        TaskCompletionSource entered = NewSignal();
+        ManualResetEventSlim cleanup = new();
+        TestCase[] cases =
+        [
+            new()
+            {
+                Id = "slow-cleanup",
+                Body = async context =>
+                {
+                    entered.TrySetResult();
+                    try
+                    {
+                        await Task.Delay(Timeout.Infinite, context.CancellationToken);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        cleanup.Wait(RunProbe.Limit);
+                    }
+                },
+            },
+        ];
+
+        Task<TestRunSummary> run = TestRunner.RunAsync(
+            cases,
+            new TestRunOptions(),
+            new StringWriter(),
+            new StringWriter(),
+            TimeProvider.System,
+            cancel.Token
+        );
+        await entered.Task.WaitAsync(RunProbe.Limit);
+        Task cancelling = Task.Run(cancel.Cancel);
+        await cancelling.WaitAsync(TimeSpan.FromSeconds(5));
+        cleanup.Set();
+        TestRunSummary summary = await run.WaitAsync(RunProbe.Limit);
+
+        Assert.True(summary.EndedEarly);
+        Assert.Equal(TestOutcome.Passed, summary.Results[0].Outcome);
+    }
+
+    private sealed class FailingWriter : StringWriter
+    {
+        public override void Write(string? value)
+        {
+            if (value is not null && value.StartsWith("FAIL ", StringComparison.Ordinal))
+                throw new IOException("the output is gone");
+            base.Write(value);
+        }
+    }
+
     private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     private static ValueTask Block(ManualResetEventSlim gate)
