@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Security;
 using System.Text;
 using Darkraise.Git.Execution;
@@ -26,11 +27,13 @@ public sealed class WindowsProcessLauncherTests : IDisposable
     }
 
     // Outside any repository, with no user or system config, so only the arguments decide what git does.
-    private ProcessStartInfo Info(params string[] arguments)
+    private ProcessStartInfo Info(params string[] arguments) => StartInfo(_git, _root, arguments);
+
+    internal static ProcessStartInfo StartInfo(string git, string root, params string[] arguments)
     {
-        var info = new ProcessStartInfo(_git)
+        var info = new ProcessStartInfo(git)
         {
-            WorkingDirectory = _root,
+            WorkingDirectory = root,
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardInput = true,
@@ -41,8 +44,8 @@ public sealed class WindowsProcessLauncherTests : IDisposable
             info.ArgumentList.Add(argument);
         info.Environment["LC_ALL"] = "C.UTF-8";
         info.Environment["GIT_CONFIG_NOSYSTEM"] = "1";
-        info.Environment["GIT_CONFIG_GLOBAL"] = Path.Combine(_root, "empty.gitconfig");
-        info.Environment["GIT_CEILING_DIRECTORIES"] = Path.GetDirectoryName(_root)!;
+        info.Environment["GIT_CONFIG_GLOBAL"] = Path.Combine(root, "empty.gitconfig");
+        info.Environment["GIT_CEILING_DIRECTORIES"] = Path.GetDirectoryName(root)!;
         info.Environment["LAUNCHER_VALUE"] = Value;
         return info;
     }
@@ -303,6 +306,236 @@ public sealed class WindowsProcessLauncherTests : IDisposable
                     child.Dispose();
                 }
             }
+        }
+    }
+
+    [Fact]
+    public async Task A1_every_standard_stream_of_a_launched_git_is_an_async_file_stream()
+    {
+        using var job = new JobObject();
+        var (process, standardInput, standardOutput, standardError) = WindowsProcessLauncher.Launch(
+            Info("--version"),
+            job.Handle,
+            WindowsProcessLauncher.ProcessStartLock.Value!
+        );
+        using (process)
+        {
+            try
+            {
+                foreach (var stream in new[] { standardInput, standardOutput, standardError })
+                    Assert.True(Assert.IsType<FileStream>(stream).IsAsync);
+            }
+            finally
+            {
+                await CloseAsync(process, standardInput, standardOutput, standardError);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A3_a_second_client_cannot_open_a_launched_gits_pipe()
+    {
+        var prefix = $@"\\.\pipe\darkraise-git-test-{Guid.NewGuid():N}";
+        var names = new List<string>();
+
+        var missing = NativeMethods.CreateFileW(
+            $"{prefix}-missing",
+            NativeMethods.GENERIC_WRITE,
+            0,
+            0,
+            NativeMethods.OPEN_EXISTING,
+            0,
+            0
+        );
+        Assert.Equal(NativeMethods.INVALID_HANDLE_VALUE, missing);
+        Assert.Equal(NativeMethods.ERROR_FILE_NOT_FOUND, Marshal.GetLastPInvokeError());
+        var server = CreateServer($"{prefix}-control");
+        try
+        {
+            var client = NativeMethods.CreateFileW(
+                $"{prefix}-control",
+                NativeMethods.GENERIC_WRITE,
+                0,
+                0,
+                NativeMethods.OPEN_EXISTING,
+                0,
+                0
+            );
+            Assert.NotEqual(NativeMethods.INVALID_HANDLE_VALUE, client);
+            _ = NativeMethods.CloseHandle(client);
+        }
+        finally
+        {
+            _ = NativeMethods.CloseHandle(server);
+        }
+
+        using var job = new JobObject();
+        var (process, standardInput, standardOutput, standardError) = WindowsProcessLauncher.Launch(
+            Info("hash-object", "--stdin"),
+            job.Handle,
+            WindowsProcessLauncher.ProcessStartLock.Value!,
+            () =>
+            {
+                var name = $"{prefix}-{names.Count}";
+                names.Add(name);
+                return name;
+            }
+        );
+        using (process)
+        {
+            try
+            {
+                Assert.Equal(3, names.Count);
+                uint[] access = [NativeMethods.GENERIC_READ, NativeMethods.GENERIC_WRITE, NativeMethods.GENERIC_WRITE];
+                for (var index = 0; index < names.Count; index++)
+                {
+                    var intruder = NativeMethods.CreateFileW(
+                        names[index],
+                        access[index],
+                        0,
+                        0,
+                        NativeMethods.OPEN_EXISTING,
+                        0,
+                        0
+                    );
+                    var lastError = Marshal.GetLastPInvokeError();
+                    if (intruder != NativeMethods.INVALID_HANDLE_VALUE)
+                        _ = NativeMethods.CloseHandle(intruder);
+                    Assert.Equal(NativeMethods.INVALID_HANDLE_VALUE, intruder);
+                    Assert.Equal(NativeMethods.ERROR_PIPE_BUSY, lastError);
+                }
+            }
+            finally
+            {
+                await CloseAsync(process, standardInput, standardOutput, standardError);
+            }
+            Assert.Equal(0, process.ExitCode);
+        }
+    }
+
+    internal static nint CreateServer(string name)
+    {
+        var server = NativeMethods.CreateNamedPipeW(
+            name,
+            NativeMethods.PIPE_ACCESS_INBOUND | NativeMethods.FILE_FLAG_FIRST_PIPE_INSTANCE,
+            NativeMethods.PIPE_TYPE_BYTE | NativeMethods.PIPE_REJECT_REMOTE_CLIENTS,
+            1,
+            65536,
+            65536,
+            0,
+            0
+        );
+        Assert.NotEqual(NativeMethods.INVALID_HANDLE_VALUE, server);
+        return server;
+    }
+
+    // Closes stdin, drains both outputs and waits for exit, so the test leaves no git running.
+    internal static async Task CloseAsync(Process process, Stream standardInput, Stream standardOutput, Stream standardError)
+    {
+        await standardInput.DisposeAsync();
+        var output = new StreamReader(standardOutput).ReadToEndAsync();
+        var error = new StreamReader(standardError).ReadToEndAsync();
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        await Task.WhenAll(output, error).WaitAsync(TimeSpan.FromSeconds(30));
+        await standardOutput.DisposeAsync();
+        await standardError.DisposeAsync();
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_root))
+            Directory.Delete(_root, recursive: true);
+    }
+}
+
+[CollectionDefinition("GitProcessHandles", DisableParallelization = true)]
+public sealed class GitProcessHandlesCollectionDefinition;
+
+[Collection("GitProcessHandles")]
+public sealed class WindowsProcessLauncherHandleTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "darkraise-git-tests", Guid.NewGuid().ToString("N"));
+    private readonly string _git;
+
+    public WindowsProcessLauncherHandleTests()
+    {
+        Directory.CreateDirectory(_root);
+        File.WriteAllText(Path.Combine(_root, "empty.gitconfig"), string.Empty);
+        _git = (
+            GitExecutable.ResolveAsync().GetAwaiter().GetResult()
+            ?? throw new InvalidOperationException("git 2.43.1+ is required to run these tests.")
+        ).Path;
+    }
+
+    [Fact]
+    public async Task A31_a_pipe_that_cannot_be_created_throws_and_leaks_nothing()
+    {
+        var startLock = WindowsProcessLauncher.ProcessStartLock.Value!;
+        using (var warmUpJob = new JobObject())
+        {
+            var (process, standardInput, standardOutput, standardError) = WindowsProcessLauncher.Launch(
+                WindowsProcessLauncherTests.StartInfo(_git, _root, "--version"),
+                warmUpJob.Handle,
+                startLock
+            );
+            using (process)
+                await WindowsProcessLauncherTests.CloseAsync(process, standardInput, standardOutput, standardError);
+        }
+
+        // Repeated, so a launcher that leaks even one handle per failed launch clears the margin left for other threads.
+        const int launches = 10;
+        var prefix = $@"\\.\pipe\darkraise-git-test-{Guid.NewGuid():N}";
+        var squatters = Enumerable
+            .Range(0, launches)
+            .Select(launch => WindowsProcessLauncherTests.CreateServer($"{prefix}-{launch}-2"))
+            .ToArray();
+        try
+        {
+            using var job = new JobObject();
+            int before;
+            using (var self = Process.GetCurrentProcess())
+                before = self.HandleCount;
+
+            for (var launch = 0; launch < launches; launch++)
+            {
+                var next = 0;
+                string[] names = [$"{prefix}-{launch}-1", $"{prefix}-{launch}-2", $"{prefix}-{launch}-3"];
+                Assert.Throws<Win32Exception>(() =>
+                    WindowsProcessLauncher.Launch(
+                        WindowsProcessLauncherTests.StartInfo(_git, _root, "--version"),
+                        job.Handle,
+                        startLock,
+                        () => names[next++]
+                    )
+                );
+            }
+
+            var accounting = new JOBOBJECT_BASIC_ACCOUNTING_INFORMATION();
+            Assert.True(
+                NativeMethods.QueryInformationJobObject(
+                    job.Handle,
+                    NativeMethods.JobObjectBasicAccountingInformation,
+                    ref accounting,
+                    (uint)Marshal.SizeOf<JOBOBJECT_BASIC_ACCOUNTING_INFORMATION>(),
+                    out _
+                )
+            );
+            Assert.Equal(0u, accounting.TotalProcesses);
+            var after = int.MaxValue;
+            for (var attempt = 0; attempt < 3; attempt++)
+            {
+                using (var self = Process.GetCurrentProcess())
+                    after = self.HandleCount;
+                if (after <= before + 2)
+                    break;
+                await Task.Delay(100);
+            }
+            Assert.True(after <= before + 2, $"handles before {before}, after {launches} failed launches {after}");
+        }
+        finally
+        {
+            foreach (var squatter in squatters)
+                _ = NativeMethods.CloseHandle(squatter);
         }
     }
 

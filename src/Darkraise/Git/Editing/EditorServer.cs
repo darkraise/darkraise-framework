@@ -7,7 +7,8 @@ namespace Darkraise.Git.Editing;
 // Listens on a named pipe for EditorClient helpers that git starts as GIT_EDITOR / GIT_SEQUENCE_EDITOR, and hands
 // each file to the host's IGitEditor. It shares AskpassServer's listener (HelperPipeServer): one task per connection,
 // current user only, and the request strings use AskpassProtocol's framing. The reply is one status byte (Answered
-// or Cancelled).
+// or Cancelled). An editor that runs git uses a runner with Scheduler = null, since the requesting git holds its
+// scheduler slot while it waits.
 public sealed class EditorServer : IAsyncDisposable
 {
     private readonly IGitEditor _editor;

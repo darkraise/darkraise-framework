@@ -525,6 +525,15 @@ own syntax (comments, quoting, repeated keys). `GitCommitGraph` checks for a com
 tree and surfaces as `TimeoutException`; `GitInvocation.StandardInputStream` streams stdin (never together with
 `StandardInput`).
 
+Runners share `GitProcessScheduler.Shared` (8 gits at once, 4 per repository, `Interactive` before `Visible` before
+`Background`, and `Background` holding at most half of either limit); a run's slot is freed when git exits.
+`ForRepository(key, priority)` binds a runner to one scheduler key and a priority function for its reads.
+`GitProcessScheduler.Prioritize(GitPriority.Interactive)` marks the awaited flow of a user action, and
+`Prioritize(null)` clears it for detached work started inside it. `Start` takes no slot. A helper handler (askpass,
+editor) runs git through a runner with `Scheduler = null`, because the git waiting on it holds a slot.
+`GitInvocation.ExpectedOutputBytes` sizes `RunAsync`'s output buffer and `MaxOutputBytes` caps it (`IsTruncated`);
+`GitTree.ReadBlobPreviewAsync` reads a capped blob.
+
 ### Proxy Service
 
 ```csharp

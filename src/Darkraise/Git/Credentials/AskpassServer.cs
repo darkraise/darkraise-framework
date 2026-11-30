@@ -5,7 +5,8 @@ namespace Darkraise.Git.Credentials;
 
 // Listens on a named pipe for AskpassClient helpers that git and ssh start, and answers each through the host's
 // IGitCredentialPrompt. Every connection is served on its own task, so prompts from parallel operations do not wait
-// for each other. The pipe accepts the current user only.
+// for each other. The pipe accepts the current user only. A prompt that runs git uses a runner with Scheduler = null,
+// since the requesting git holds its scheduler slot while it waits.
 public sealed class AskpassServer : IAsyncDisposable
 {
     private readonly IGitCredentialPrompt _prompt;

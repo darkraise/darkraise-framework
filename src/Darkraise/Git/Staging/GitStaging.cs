@@ -1,5 +1,4 @@
 using System.Text;
-using System.Text.Unicode;
 using Darkraise.Git.Diff;
 using Darkraise.Git.Errors;
 using Darkraise.Git.Execution;
@@ -314,20 +313,43 @@ public static class GitStaging
         string[] blobs = mode == ApplyMode.Unstage ? ["HEAD:" + path, ":0:" + path] : [":0:" + path];
         foreach (var blob in blobs)
         {
+            // One validator per blob: a shared one would join the end of one blob to the start of the next.
+            var validator = new Utf8Validator();
             var result = await runner
-                .RunAsync(new GitInvocation(layout.CommandDirectory, ["cat-file", "blob", blob]), cancellationToken)
+                .RunStreamingAsync(
+                    new GitInvocation(layout.CommandDirectory, ["cat-file", "blob", blob]),
+                    chunk => validator.Append(chunk.Span),
+                    cancellationToken
+                )
                 .ConfigureAwait(false);
-            if (result.Success && !Utf8.IsValid(result.StandardOutput))
+            if (result.Success && (result.IsTruncated || !validator.Complete()))
                 return path;
         }
 
         if (mode != ApplyMode.Unstage && layout.WorkTree is { } workTree)
         {
             var file = Path.Combine(workTree, path);
-            if (File.Exists(file) && !Utf8.IsValid(await File.ReadAllBytesAsync(file, cancellationToken).ConfigureAwait(false)))
+            if (File.Exists(file) && !await IsUtf8FileAsync(file, cancellationToken).ConfigureAwait(false))
                 return path;
         }
         return null;
+    }
+
+    private static async Task<bool> IsUtf8FileAsync(string file, CancellationToken cancellationToken)
+    {
+        var validator = new Utf8Validator();
+        var buffer = new byte[GitRunner.StreamChunkBytes];
+        var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 4096, useAsync: true);
+        await using (stream.ConfigureAwait(false))
+        {
+            int read;
+            while ((read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+            {
+                if (!validator.Append(buffer.AsSpan(0, read)))
+                    return false;
+            }
+        }
+        return validator.Complete();
     }
 
     // The file a PartialPatchBuilder patch changes: its "+++" name, or its "---" name for a deletion.
