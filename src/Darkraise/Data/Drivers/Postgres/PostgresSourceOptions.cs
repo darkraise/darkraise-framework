@@ -191,11 +191,11 @@ public sealed class PostgresSourceOptions
             );
         }
 
-        NotNegative(Timeout, Keyword.Timeout);
+        TimerBound(Timeout, Keyword.Timeout);
         NotNegative(CommandTimeout, Keyword.CommandTimeout);
-        NotNegative(CancellationTimeout, Keyword.CancellationTimeout);
-        NotNegative(ConnectionIdleLifetime, Keyword.ConnectionIdleLifetime);
-        NotNegative(ConnectionPruningInterval, Keyword.ConnectionPruningInterval);
+        TimerBound(CancellationTimeout, Keyword.CancellationTimeout);
+        TimerBound(ConnectionIdleLifetime, Keyword.ConnectionIdleLifetime);
+        TimerBound(ConnectionPruningInterval, Keyword.ConnectionPruningInterval);
         if (MinimumPoolSize < 0 || MaximumPoolSize < 0 || MinimumPoolSize > MaximumPoolSize)
         {
             throw Invalid(
@@ -222,7 +222,53 @@ public sealed class PostgresSourceOptions
         }
     }
 
+    // Timers and CancellationTokenSource.CancelAfter refuse a delay above uint.MaxValue - 1 milliseconds (about 49.7
+    // days); Command Timeout is exempt because each command treats a longer bound as none.
+    private static void TimerBound(TimeSpan value, Keyword keyword)
+    {
+        NotNegative(value, keyword);
+        if (value.TotalMilliseconds > uint.MaxValue - 1)
+        {
+            throw Invalid($"{Keywords.Name(keyword)} is longer than 49 days.");
+        }
+    }
+
     private static ArgumentException Invalid(string message) => new(message);
+
+    // The source keeps this copy, so a later change to the caller's options cannot bypass Validate. DatabaseLimits is
+    // immutable and shared.
+    internal PostgresSourceOptions Snapshot() =>
+        new()
+        {
+            Host = Host,
+            Port = Port,
+            Database = Database,
+            Username = Username,
+            Password = Password,
+            SslMode = SslMode,
+            TrustServerCertificate = TrustServerCertificate,
+            RootCertificate = RootCertificate,
+            Timeout = Timeout,
+            CommandTimeout = CommandTimeout,
+            CancellationTimeout = CancellationTimeout,
+            ApplicationName = ApplicationName,
+            SearchPath = SearchPath,
+            Pooling = Pooling,
+            MinimumPoolSize = MinimumPoolSize,
+            MaximumPoolSize = MaximumPoolSize,
+            ConnectionIdleLifetime = ConnectionIdleLifetime,
+            ConnectionPruningInterval = ConnectionPruningInterval,
+            MaxAutoPrepare = MaxAutoPrepare,
+            AutoPrepareMinUsages = AutoPrepareMinUsages,
+            NoResetOnClose = NoResetOnClose,
+            IncludeErrorDetail = IncludeErrorDetail,
+            LogParameters = LogParameters,
+            Logger = Logger,
+            Limits = Limits,
+            WriteObserver = WriteObserver,
+            BeforeCancelSend = BeforeCancelSend,
+            SocketBufferSize = SocketBufferSize,
+        };
 
     private static void AppendChanged<T>(StringBuilder text, Keyword keyword, T value, T defaultValue)
         where T : IEquatable<T>
