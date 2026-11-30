@@ -1,0 +1,133 @@
+using Darkraise.AotTests;
+using Darkraise.AotTests.Modules;
+using Darkraise.Imaging.Pixels;
+
+namespace Darkraise.Tests.Aot;
+
+public sealed class CheckRegistryTests
+{
+    private static readonly string[] RequiredModules =
+    [
+        "IO",
+        "IO/Bits",
+        "IO/Compression",
+        "IO/Containers",
+        "Imaging/Codecs",
+        "Imaging/Codecs/Png",
+        "Imaging/Codecs/Bmp",
+        "Imaging/Codecs/Gif",
+        "Imaging/Pixels",
+        "Imaging",
+    ];
+
+    private static readonly (string Module, string Name)[] PrimitiveSimdChecks =
+    [
+        ("Imaging/Codecs/Dct", "simd JpegIdct.Islow8x8"),
+        ("Imaging/Codecs/Dct", "simd JpegFdct.Islow8x8"),
+        ("Imaging/Codecs/Dct", "simd JpegFdct.Quantize"),
+        ("Imaging/Pixels", "simd JpegColor.YCbCrToRgb"),
+        ("Imaging/Pixels", "simd JpegColor.RgbToYCbCr"),
+        ("Imaging/Pixels", "simd JpegResample.UpsampleH2V1Fancy"),
+        ("Imaging/Pixels", "simd JpegResample.UpsampleH2V2Fancy"),
+        ("Imaging/Pixels", "simd JpegResample.DownsampleH2V1"),
+        ("Imaging/Pixels", "simd JpegResample.DownsampleH2V2"),
+        ("Imaging/Pixels", "simd YCbCrMatrix.Convert"),
+        ("Imaging/Pixels", "simd PixelConverter.ConvertRows"),
+        ("Imaging/Pixels", "simd SimdOps.MultiplyAddAdjacent"),
+        ("Imaging/Pixels", "simd SimdOps.Shuffle"),
+        ("Imaging/Kernels", "simd InvertKernel.ProcessRow"),
+        ("Imaging/Develop/Pipeline", "simd ColorRows.Clamp"),
+        ("Imaging/Develop/Pipeline", "simd ColorRows.Gather"),
+        ("Imaging/Develop/Pipeline", "simd ColorRows.SampleUnitLut"),
+        ("Imaging/Develop/Pipeline", "simd ColorRows.PerLane"),
+        ("Imaging/Develop/Pipeline", "simd ColorRows.Decode"),
+        ("Imaging/Develop/Pipeline", "simd ColorRows.Encode"),
+        ("Imaging/Develop/Pipeline", "simd ColorRows.Max"),
+        ("Imaging/Develop/Pipeline", "simd ColorRows.Min"),
+        ("Imaging/Color", "simd Matrix3.Apply"),
+        ("Imaging/Compositing", "simd CompositeKernels.Quantize"),
+        ("Imaging/Compositing", "simd PyramidMath.Downsample2x2"),
+        ("Imaging/Compositing", "simd CompositeKernels.OverNormal8"),
+        ("Imaging/Compositing", "simd CompositeKernels.OverNormal16"),
+        ("Imaging/Compositing", "simd CompositeKernels.OverNormalUniform"),
+        ("Imaging/Develop/Pipeline", "simd CompiledDevelopPlan.FrontRow"),
+        ("Imaging/Develop/Pipeline", "simd CompiledDevelopPlan.BackRow"),
+        ("Imaging/Develop/Pipeline/Spatial", "simd SpatialKernels.B3Smooth"),
+        ("Imaging/Develop/Pipeline/Spatial", "simd SpatialKernels.Gaussian"),
+        ("Imaging/Develop/Pipeline/Spatial", "simd SpatialKernels.Range3x3"),
+        ("Imaging/Develop/Pipeline/Spatial", "simd Sharpening.Apply"),
+        ("Imaging/Develop/Pipeline/Spatial", "simd NoiseReduction.Apply"),
+        ("Imaging/Develop/Pipeline/Spatial", "simd PixelPack.Bgra8"),
+        ("Imaging/Develop/Pipeline/Spatial", "simd CoefficientMap.SampleRow"),
+        ("Imaging/Develop/Pipeline/Spatial", "simd DehazeOp.ApplyRow"),
+    ];
+
+    public static TheoryData<string, string> Checks()
+    {
+        TheoryData<string, string> data = [];
+        foreach (Check check in CheckRegistry.All)
+            data.Add(check.Module, check.Name);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(Checks))]
+    public void Every_check_passes_under_the_jit(string module, string name)
+    {
+        Check check = CheckRegistry.All.Single(c => c.Module == module && c.Name == name);
+        using StringWriter output = new();
+        using StringWriter error = new();
+
+        int exit = CheckHost.Run([], [check], Platform.Current(), output, error, () => DateTimeOffset.UtcNow);
+
+        Assert.True(exit == 0, output.ToString());
+    }
+
+    [Fact]
+    public void The_module_checks_exist()
+    {
+        foreach (string module in RequiredModules)
+            Assert.Contains(CheckRegistry.All, c => c.Module == module);
+
+        foreach ((string module, string name) in PrimitiveSimdChecks)
+            Assert.True(CheckRegistry.All.Any(c => c.Module == module && c.Name == name), $"no check {module} {name}");
+
+        Assert.Equal(CheckRegistry.All.Count, CheckRegistry.All.Select(c => (c.Module, c.Name)).Distinct().Count());
+
+        string source = Path.Combine(RepositoryRoot(), "src", "Darkraise");
+        foreach (string module in CheckRegistry.All.Select(c => c.Module).Distinct())
+            Assert.True(Directory.Exists(Path.Combine(source, module)), $"no folder src/Darkraise/{module}");
+    }
+
+    [Fact]
+    public void A_wrong_expectation_fails_its_check()
+    {
+        Check wrong = new(
+            "Imaging/Codecs/Png",
+            "a changed pixel",
+            c =>
+            {
+                using PixelBuffer source = PixelBuffer.Allocate(37, 23, PixelFormat.Rgba8);
+                Random random = new(1);
+                for (int y = 0; y < source.Height; y++)
+                    random.NextBytes(source.GetRow(0, y));
+                CodecChecks.RoundTrip(c, source, decoded => decoded.GetRow(0, 0)[0] ^= 0xFF);
+            }
+        );
+        using StringWriter output = new();
+        using StringWriter error = new();
+
+        int exit = CheckHost.Run([], [wrong], Platform.Current(), output, error, () => DateTimeOffset.UtcNow);
+
+        Assert.Equal(1, exit);
+        Assert.Contains("FAIL Imaging/Codecs/Png a changed pixel", output.ToString(), StringComparison.Ordinal);
+    }
+
+    private static string RepositoryRoot()
+    {
+        string? dir = AppContext.BaseDirectory;
+        while (dir is not null && !File.Exists(Path.Combine(dir, "Darkraise Framework.slnx")))
+            dir = Path.GetDirectoryName(dir);
+        return dir ?? throw new InvalidOperationException("The repository root was not found.");
+    }
+}

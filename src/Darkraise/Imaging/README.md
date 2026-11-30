@@ -76,11 +76,10 @@ A decode can also stream rows into an `IPixelSink` (`registry.Decode`), or decod
 
 ## Performance floor
 
-Several of the engine's row kernels (`KernelRunner`, those without `HasV128`) have 256-bit and scalar paths only.
-darkfoto publishes with `<IlcInstructionSet>x86-64-v3</IlcInstructionSet>`; an AOT consumer without that floor gets
-those kernels' scalar paths, which are correct but slower.
-
-The codec primitives (bit coding, DCTs, colour and pixel conversion) have scalar, 128-bit and 256-bit paths
-(2026-11-28). A NativeAOT consumer on x64 sets `<IlcInstructionSet>x86-64-v3</IlcInstructionSet>` to reach the 256-bit
-paths; without it NativeAOT compiles for the SDK's default instruction set and the 128-bit paths run. A JIT-compiled
-app picks the widest path the CPU supports at run time.
+Every SIMD kernel of the engine and of the codec primitives (bit coding, DCTs, colour and pixel conversion,
+compositing, the develop rows, the spatial, detail, coarse and packing kernels) has scalar, 128-bit and 256-bit paths,
+which agree bit for bit, except for the payload of a NaN when the inputs mix NaN patterns or infinities
+(2026-11-29). The default path is the widest one `SimdSupport.Detected` reports. A NativeAOT
+consumer gets the 128-bit paths by default on x64 and arm64, since NativeAOT compiles for the SDK's default instruction
+set; on x64 it reaches the 256-bit paths with `-p:IlcInstructionSet=x86-64-v3`, as darkfoto does. A JIT-compiled app
+picks the widest path the CPU supports at run time. `tests/Darkraise.AotTests` checks every path on each platform.

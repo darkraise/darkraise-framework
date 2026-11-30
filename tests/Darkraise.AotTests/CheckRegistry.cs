@@ -1,0 +1,19 @@
+using Darkraise.AotTests.Modules;
+
+namespace Darkraise.AotTests;
+
+internal static class CheckRegistry
+{
+    public static IReadOnlyList<Check> All { get; } = Build();
+
+    private static List<Check> Build()
+    {
+        List<Check> checks = [];
+        IoChecks.Register(checks);
+        CodecChecks.Register(checks);
+        PixelChecks.Register(checks);
+        EngineChecks.Register(checks);
+        SimdChecks.Register(checks);
+        return checks;
+    }
+}

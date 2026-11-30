@@ -41,6 +41,10 @@ on:
         description: Fuzz campaign length in minutes (1-300).
         type: number
         default: 60
+      aot:
+        description: Also publish and run the NativeAOT test app on win-x64, linux-arm64 and osx-arm64
+        type: boolean
+        default: false
 
 # Summary steps read their own job's queue time from the Actions API; a called workflow cannot widen this token.
 permissions:
@@ -51,7 +55,7 @@ permissions:
 # generator dispatch and a corpus dispatch of one branch from cancelling each other. A fuzz dispatch adds its run id,
 # so a second campaign never cancels a running one.
 concurrency:
-  group: "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
+  group: "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.aot }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
   cancel-in-progress: true
 
 jobs:
@@ -225,9 +229,9 @@ jobs:
     steps:
       # Timings taken while other jobs share the host are not comparable, so the bench dispatch runs nothing else.
       - name: Refuse combined inputs
-        if: ${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.fuzz != '' }}
+        if: ${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.fuzz != '' || inputs.aot }}
         run: |
-          echo "::error::bench runs alone: unset windows, macos, corpus and references"
+          echo "::error::bench runs alone: unset windows, macos, corpus, references, aot and fuzz"
           exit 1
 
       - uses: actions/checkout@v4
@@ -332,10 +336,10 @@ jobs:
       # A campaign holds a pool host for its whole length, so it runs nothing else.
       - name: Inputs
         env:
-          COMBINED: ${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.bench }}
+          COMBINED: ${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.bench || inputs.aot }}
         run: |
           if [ "$COMBINED" = true ]; then
-            echo "::error::fuzz runs alone: unset windows, macos, corpus, references and bench"
+            echo "::error::fuzz runs alone: unset windows, macos, corpus, references, bench and aot"
             exit 1
           fi
           if ! [[ "$FUZZ" =~ ^[a-z0-9-]+$ ]]; then
@@ -466,6 +470,97 @@ jobs:
 
       - name: Shut down the build server
         if: always()
+        run: dotnet build-server shutdown || true
+
+  # The hosted legs of the NativeAOT check app; the pool's linux-x64 leg runs in the portable job of the same dispatch.
+  aot:
+    if: github.event_name == 'workflow_dispatch' && inputs.aot && inputs.references == '' && !inputs.bench && inputs.fuzz == ''
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            os: windows-latest
+            exe: darkraise-aot.exe
+            python: python
+          - rid: linux-arm64
+            os: ubuntu-24.04-arm
+            exe: darkraise-aot
+            python: python3
+          - rid: osx-arm64
+            os: macos-latest
+            exe: darkraise-aot
+            python: python3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Tool check
+        if: matrix.rid == 'linux-arm64'
+        shell: bash
+        run: tools/ci-tool-check.sh clang
+
+      - name: Publish the AOT test app
+        id: publish
+        timeout-minutes: 15
+        shell: bash
+        run: dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r ${{ matrix.rid }} -o "$RUNNER_TEMP/aot-${{ matrix.rid }}" -m:2
+
+      - name: AOT tests (${{ matrix.rid }})
+        if: ${{ !cancelled() && steps.publish.outcome == 'success' }}
+        timeout-minutes: 10
+        shell: bash
+        run: >-
+          "$RUNNER_TEMP/aot-${{ matrix.rid }}/${{ matrix.exe }}" --expect v128 --minimum-expected-checks 67
+          --results "$GITHUB_WORKSPACE/test-results/aot/${{ matrix.rid }}/aot.trx"
+
+      # Runs whatever the first publish did, so one red leg does not hide the other's result.
+      - name: Publish the AOT test app (x86-64-v3)
+        id: publish-v3
+        if: ${{ !cancelled() && matrix.rid == 'win-x64' }}
+        timeout-minutes: 15
+        shell: bash
+        run: dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r win-x64 -p:IlcInstructionSet=x86-64-v3 -o "$RUNNER_TEMP/aot-win-x64-v3" -m:2
+
+      - name: AOT tests (win-x64, x86-64-v3)
+        if: ${{ !cancelled() && matrix.rid == 'win-x64' && steps.publish-v3.outcome == 'success' }}
+        timeout-minutes: 10
+        shell: bash
+        run: >-
+          "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 67
+          --results "$GITHUB_WORKSPACE/test-results/aot/win-x64-v3/aot.trx"
+
+      - name: Upload test results
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: aot-${{ matrix.rid }}
+          path: test-results/aot
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Summary
+        if: always()
+        continue-on-error: true
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          suites=(--suite aot-${{ matrix.rid }}=test-results/aot/${{ matrix.rid }})
+          if [ "${{ matrix.rid }}" = win-x64 ]; then suites+=(--suite aot-win-x64-v3=test-results/aot/win-x64-v3); fi
+          ${{ matrix.python }} tools/ci-summary.py "${suites[@]}"
+
+      - name: Shut down the build server
+        if: always()
+        shell: bash
         run: dotnet build-server shutdown || true
 
   portable:

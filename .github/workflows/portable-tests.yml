@@ -85,6 +85,22 @@ jobs:
           --no-ansi --filter-trait "Category=Corpus" --filter-not-trait "Category=Timing" --minimum-expected-tests 1
           --timeout 3600s --report-trx --results-directory "$GITHUB_WORKSPACE/test-results/corpus"
 
+      # The native compiler runs before the database servers start, so the two never hold memory together.
+      - name: Publish the AOT test app
+        id: aot
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 15
+        run: |
+          tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev
+          dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/aot" -m:2
+
+      - name: AOT tests (linux-x64)
+        if: ${{ !cancelled() && steps.aot.outcome == 'success' }}
+        timeout-minutes: 10
+        run: >-
+          "$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 67
+          --results "$GITHUB_WORKSPACE/test-results/aot/aot.trx"
+
       # Before the servers start, so the native compiler never holds memory beside them.
       - name: Publish the data test app
         id: data-aot
@@ -140,6 +156,7 @@ jobs:
           suites=(--suite core=test-results/core)
           if [ -d test-results/corpus ]; then suites+=(--suite corpus=test-results/corpus); fi
           if [ -d test-results/data ]; then suites+=(--suite data=test-results/data); fi
+          if [ "${{ steps.aot.outcome }}" = success ]; then suites+=(--suite aot=test-results/aot); fi
           if [ "${{ steps.data-aot.outcome }}" = "success" ]; then suites+=(--suite data-aot=test-results/data-aot); fi
           python3 tools/ci-summary.py "${suites[@]}"
 
