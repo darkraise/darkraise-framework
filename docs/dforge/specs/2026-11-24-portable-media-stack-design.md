@@ -3,8 +3,10 @@
 **Written 2026-11-24** from a discovery interview with the owner (questions and answers in §11). darkraise-framework
 at `e3cb121d`; darkcloud at `abac08eb1`.
 
-**Execution strategy:** parallel tracks — one framework worktree and branch per epic, built and tested only on the
-ghr runner pool through CI (§7).
+**Execution strategy:** parallel tracks from the one home worktree `../darkraise-framework-imaging`, each epic a
+sub-agent or sub-session in a temporary harness worktree under the primary checkout's `.claude/worktrees/`, on
+`feat/<slug>` moved to local `master` first, merged into `master` in completion order; builds and tests run locally
+under the memory cap, and CI runs once per epic on the ghr runner pool (§7).
 
 ## 1. Problem
 
@@ -243,93 +245,103 @@ Every requirement belongs to exactly one epic (§8).
 - **Layering:** primitives (R12) → codecs and fonts → canvas → PDF and SVG → OCR. The editor engine sits beside the
   codecs and consumes them through R13; the serving pipeline does not use the document model. Video reuses the
   ISOBMFF parser, the AV1 and HEVC intra decoders, the resampler and the SIMD kernels.
-- **Parallel tracks:** each epic is one worktree `../darkraise-framework-<slug>` on branch `feat/<slug>`, pushed for
-  CI on ghr, merged into `master` in the primary checkout in roadmap order. Tracks never share a branch; a track
-  needing an unmerged primitive waits for its merge.
+- **Parallel tracks** (imaging parallel tracks design §3): the home worktree `../darkraise-framework-imaging` idles
+  detached at `master` and runs the orchestrating session. Each epic runs in a sub-agent or sub-session with the
+  harness's worktree isolation, on `feat/<slug>` moved to local `master` as its first commands, and pushes its branch
+  for one CI run on ghr. At most three epics are in flight, with builds and tests in the shared
+  `darkraise-build.slice` under its memory cap. Before the merge the epic branch merges `master` and reruns the gates
+  that read changed paths when `master` moved; the home session then merges it into `master` in the primary
+  checkout in completion order and removes the temporary worktree and the local branch. Tracks never share a branch;
+  a track needing an unmerged primitive waits for its merge.
 - **Reference outputs** come from the native libraries, run once offline on the ghr host; the libraries are never a
   dependency of any project.
 
 ## 8. Epics
 
-| Epic | Milestone | Requirements |
-|---|---|---|
-| Product brief approved | M0 | - |
-| Requirement list approved | M0 | - |
-| Non-goals approved | M0 | - |
-| Architecture: module layout, pixel buffer, codec registry | M1 | R1, R13 |
-| CI on ghr for feature branches | M1 | R8 |
-| Conformance corpora and reference outputs | M1 | R9 |
-| Portable benchmark harness | M1 | R10 |
-| Fuzz harness | M1 | R11 |
-| Shared codec primitives | M1 | R12 |
-| Gates declared | M1 | R14 |
-| NativeAOT platform matrix | M1 | R58 |
-| JPEG codec | M2 | R15, R16 |
-| PNG and APNG | M2 | R17 |
-| GIF codec | M2 | R18 |
-| WebP codec | M2 | R19 |
-| Simple formats: BMP, ICO, TGA, PNM, QOI | M2 | R20 |
-| Resampling and colour | M2 | R31, R32 |
-| Image metadata | M2 | R34 |
-| Serving pipeline | M2 | R33 |
-| darkcloud off ImageSharp and MetadataExtractor | M2 | R51 |
-| Font parsing | M3 | R35 |
-| Glyph rasterization | M3 | R36 |
-| Shaping and layout | M3 | R37 |
-| Portable text backend and subsetting | M3 | R38, R39 |
-| Vector canvas | M3 | R40 |
-| SVG renderer | M3 | R41 |
-| darkcloud sketches and SVG thumbnails | M3 | R52 |
-| PDF parser and security | M4 | R42 |
-| PDF image filters: JBIG2, CCITT, JPEG 2000 | M4 | R22, R23 |
-| PDF text extraction | M4 | R43 |
-| PDF renderer | M4 | R44 |
-| darkcloud PDF on the framework | M4 | R53 |
-| PDF writer | M5 | R45 |
-| PDF editing, forms and signatures | M5 | R46 |
-| TIFF codec | M5 | R21 |
-| Engine on managed codecs | M5 | R56 |
-| EPUB polish | M6 | R69 |
-| Kindle formats | M6 | R70 |
-| FictionBook | M6 | R71 |
-| DjVu | M6 | R72 |
-| Archives and comics | M6 | R73 |
-| HTML5 DOM and sanitizer | M6 | R74 |
-| Markdown | M6 | R79 |
-| Office documents | M6 | R80 |
-| Audio metadata | M6 | R81 |
-| darkcloud library on the framework | M6 | R82 |
-| CSS parsing and cascade | M7 | R75 |
-| Layout engine | M7 | R76 |
-| Pagination and page rendering | M7 | R77 |
-| Ebook conversion | M7 | R78 |
-| AVIF decode | M8 | R24 |
-| AVIF encode | M8 | R25 |
-| HEIC decode | M8 | R26 |
-| HEIC encode | M8 | R27 |
-| JPEG XL codec | M8 | R28 |
-| darkcloud HEIC/AVIF without heif-convert | M8 | R54 |
-| DNG decode | M9 | R29 |
-| Vendor raw decode | M9 | R30 |
-| Inference kernels | M10 | R47 |
-| OCR preprocessing and layout | M10 | R48 |
-| OCR recognition | M10 | R49 |
-| Searchable PDF and darkcloud OCR | M10 | R50, R55 |
-| Media containers | M11 | R59 |
-| Royalty-free video decode | M11 | R60 |
-| H.264 and HEVC decode | M11 | R61 |
-| Audio decode | M11 | R62 |
-| Streaming packaging | M11 | R63 |
-| Royalty-free video encode | M12 | R64 |
-| H.264 and HEVC encode | M12 | R65 |
-| Audio encode | M12 | R66 |
-| Transcoding pipeline | M12 | R67 |
-| darkcloud off ffmpeg | M12 | R68 |
-| Fuzz campaigns complete | M13 | R2, R3 |
-| Performance budget met | M13 | R4, R5 |
-| Ported-code notices audited | M13 | R6 |
-| API documentation and samples | M13 | R7 |
-| Release per milestone and final darkcloud move | M14 | R57 |
+| Epic | Milestone | Requirements | Waits for | Wave |
+|---|---|---|---|---|
+| Product brief approved | M0 | - | - | - |
+| Requirement list approved | M0 | - | - | - |
+| Non-goals approved | M0 | - | - | - |
+| Architecture: module layout, pixel buffer, codec registry | M1 | R1, R13 | - | - |
+| CI on ghr for feature branches | M1 | R8 | - | - |
+| Conformance corpora and reference outputs | M1 | R9 | - | - |
+| Portable benchmark harness | M1 | R10 | - | - |
+| Fuzz harness | M1 | R11 | - | - |
+| Shared codec primitives | M1 | R12 | - | - |
+| Gates declared | M1 | R14 | - | - |
+| NativeAOT platform matrix | M1 | R58 | - | - |
+| JPEG codec | M2 | R15, R16 | - | 1 |
+| PNG and APNG | M2 | R17 | - | 1 |
+| GIF codec | M2 | R18 | - | 1 |
+| WebP codec | M2 | R19 | - | 1 |
+| Simple formats: BMP, ICO, TGA, PNM, QOI | M2 | R20 | - | 1 |
+| Resampling and colour | M2 | R31, R32 | - | 1 |
+| Image metadata | M2 | R34 | - | 1 |
+| Serving pipeline | M2 | R33 | JPEG codec, Resampling and colour, Image metadata | 2 |
+| darkcloud off ImageSharp and MetadataExtractor | M2 | R51 | every other M2 epic; tag v2.1.0 | 3 |
+| Font parsing | M3 | R35 | - | 1 |
+| Glyph rasterization | M3 | R36 | Font parsing, Vector canvas | 2 |
+| Shaping and layout | M3 | R37 | Font parsing | 2 |
+| Portable text backend and subsetting | M3 | R38, R39 | Glyph rasterization, Shaping and layout | 3 |
+| Vector canvas | M3 | R40 | - | 1 |
+| SVG renderer | M3 | R41 | Vector canvas, Glyph rasterization, Shaping and layout | 3 |
+| darkcloud sketches and SVG thumbnails | M3 | R52 | SVG renderer; tag v2.2.0 | 4 |
+| PDF parser and security | M4 | R42 | - | 1 |
+| PDF image filters: JBIG2, CCITT, JPEG 2000 | M4 | R22, R23 | - | 1 |
+| PDF text extraction | M4 | R43 | PDF parser and security, Font parsing | 2 |
+| PDF renderer | M4 | R44 | PDF parser and security, PDF image filters: JBIG2, CCITT, JPEG 2000, Vector canvas, Glyph rasterization, JPEG codec, Resampling and colour | 3 |
+| darkcloud PDF on the framework | M4 | R53 | PDF renderer, PDF text extraction; tag v2.3.0 | 4 |
+| PDF writer | M5 | R45 | PDF parser and security, Portable text backend and subsetting | 4 |
+| PDF editing, forms and signatures | M5 | R46 | PDF writer; the CMS ruling (programme spec §10) | 5 |
+| TIFF codec | M5 | R21 | JPEG codec, PDF image filters: JBIG2, CCITT, JPEG 2000 | 2 |
+| Engine on managed codecs | M5 | R56 | JPEG codec, PNG and APNG, GIF codec, WebP codec, Simple formats: BMP, ICO, TGA, PNM, QOI, TIFF codec, PDF image filters: JBIG2, CCITT, JPEG 2000 | 3 |
+| EPUB polish | M6 | R69 | - | 1 |
+| Kindle formats | M6 | R70 | - | 1 |
+| FictionBook | M6 | R71 | - | 1 |
+| DjVu | M6 | R72 | - | 1 |
+| Archives and comics | M6 | R73 | - | 1 |
+| HTML5 DOM and sanitizer | M6 | R74 | - | 1 |
+| Markdown | M6 | R79 | HTML5 DOM and sanitizer | 2 |
+| Office documents | M6 | R80 | - | 1 |
+| Audio metadata | M6 | R81 | - | 1 |
+| darkcloud library on the framework | M6 | R82 | every other M6 epic; tag v2.5.0 | 3 |
+| CSS parsing and cascade | M7 | R75 | HTML5 DOM and sanitizer | 2 |
+| Layout engine | M7 | R76 | CSS parsing and cascade, Shaping and layout | 3 |
+| Pagination and page rendering | M7 | R77 | Layout engine, Glyph rasterization, EPUB polish, Kindle formats, FictionBook | 4 |
+| Ebook conversion | M7 | R78 | Pagination and page rendering, PDF writer, DjVu | 5 |
+| AVIF decode | M8 | R24 | - | 1 |
+| AVIF encode | M8 | R25 | AVIF decode | 2 |
+| HEIC decode | M8 | R26 | - | 1 |
+| HEIC encode | M8 | R27 | HEIC decode | 2 |
+| JPEG XL codec | M8 | R28 | JPEG codec | 2 |
+| darkcloud HEIC/AVIF without heif-convert | M8 | R54 | AVIF decode, HEIC decode, Serving pipeline; tag v2.7.0 | 3 |
+| DNG decode | M9 | R29 | TIFF codec, JPEG codec | 3 |
+| Vendor raw decode | M9 | R30 | DNG decode | 4 |
+| Inference kernels | M10 | R47 | - | 1 |
+| OCR preprocessing and layout | M10 | R48 | Resampling and colour | 2 |
+| OCR recognition | M10 | R49 | Inference kernels, OCR preprocessing and layout | 3 |
+| Searchable PDF and darkcloud OCR | M10 | R50, R55 | OCR recognition, PDF writer; tag v2.9.0 | 5 |
+| Media containers | M11 | R59 | - | 1 |
+| Royalty-free video decode | M11 | R60 | Media containers, AVIF decode, WebP codec | 2 |
+| H.264 and HEVC decode | M11 | R61 | Media containers, HEIC decode; the licensing ruling | 2 |
+| Audio decode | M11 | R62 | Media containers (AAC part: the licensing ruling) | 2 |
+| Streaming packaging | M11 | R63 | Media containers | 2 |
+| Royalty-free video encode | M12 | R64 | Royalty-free video decode, AVIF encode | 3 |
+| H.264 and HEVC encode | M12 | R65 | H.264 and HEVC decode, HEIC encode; the licensing ruling | 3 |
+| Audio encode | M12 | R66 | Audio decode (AAC part: the licensing ruling) | 3 |
+| Transcoding pipeline | M12 | R67 | Royalty-free video decode, Royalty-free video encode, Audio decode, Audio encode, Resampling and colour, Streaming packaging | 4 |
+| darkcloud off ffmpeg | M12 | R68 | every other M11 and M12 epic; tag v2.11.0 | 5 |
+| Fuzz campaigns complete | M13 | R2, R3 | every M2-M12 epic | last |
+| Performance budget met | M13 | R4, R5 | every M2-M12 epic | last |
+| Ported-code notices audited | M13 | R6 | every M2-M12 epic | last |
+| API documentation and samples | M13 | R7 | every M2-M12 epic | last |
+| Release per milestone and final darkcloud move | M14 | R57 | every M13 epic | last |
+
+Waits for and Wave are defined as in the imaging parallel tracks design §4: Waits for lists the epics that must be
+merged into `master` before an epic starts, and Wave is 1 + the highest wave it waits for. A session that finds a
+missing dependency adds it here and records the change as a ruling. "Engine on managed codecs" covers the codecs
+merged by M5; AVIF, HEIC, JPEG XL, DNG and vendor raw each add their format to the engine in their own epic.
 
 ## 9. Milestones
 
@@ -351,8 +363,8 @@ Every requirement belongs to exactly one epic (§8).
 | M13 | Hardening | every R3 campaign complete; R4 budget met or each miss ruled by the owner; notices audited; documentation complete |
 | M14 | Release | final tagged release; darkcloud on it with every listed dependency removed and its suites green; changelog and handover |
 
-Epics of different milestones may run in parallel tracks; a milestone closes only in order, through
-dforge:closing-a-milestone.
+Epics run in parallel as soon as every epic in their Waits for cell (§8) is merged, at most three in flight, and are
+merged in completion order; milestones close in order, through dforge:closing-a-milestone.
 
 ## 10. Risks
 
@@ -361,8 +373,7 @@ dforge:closing-a-milestone.
   before committing to the full build.
 - **CI-only builds lengthen each TDD cycle** to a push and a runner job. Each track batches its red-green steps per
   push; whether a single-project local compile is allowed for iteration is open for M1's CI epic.
-- **ghr capacity:** the pool runs one job at a time today; parallel tracks queue behind each other. M1's CI epic
-  measures queue time and sizes the pool.
+- **ghr capacity:** parallel tracks queue on the pool's two runners; the three-epic width bounds the queue.
 - **Digital signatures need CMS/X.509:** `System.Security.Cryptography.Pkcs` is a Microsoft package outside the
   shared framework; R46's epic decides between it (relaxing constraint 1 for one Microsoft package) and a managed CMS.
 - **Patent pools:** H.264, HEVC (video, beyond HEIC stills) and AAC are covered by patent pools. Their epics (R61,
