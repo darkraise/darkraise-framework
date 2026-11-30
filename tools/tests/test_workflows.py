@@ -630,6 +630,16 @@ class FuzzJobTests(unittest.TestCase):
         self.assertIn("exit 1", [line.strip() for line in check_script.splitlines()])
         self.assertFalse(any("spike.sh" in text for text in texts))
 
+class DataFilterTests(unittest.TestCase):
+    def test_no_workflow_sets_the_test_filter(self):
+        """DARKRAISE_DATA_TESTS narrows a local behaviour run; CI always runs every behaviour test."""
+        names = sorted(os.listdir(WORKFLOWS))
+        self.assertTrue(names)
+        for name in names:
+            with open(os.path.join(WORKFLOWS, name), encoding="utf-8") as handle:
+                self.assertNotIn("DARKRAISE_DATA_TESTS", handle.read(), name)
+
+
 class DatabaseServersTests(unittest.TestCase):
     START_IF = "${{ !cancelled() && inputs.database && steps.build.outcome == 'success' }}"
     STOP_IF = "${{ always() && inputs.database }}"
