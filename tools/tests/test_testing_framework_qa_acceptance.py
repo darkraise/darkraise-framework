@@ -27,14 +27,26 @@ def git(*args):
 
 
 def branch_base():
-    """The commit this branch forked from; a CI checkout has origin/master and no local master."""
+    """The newest commit of master this branch contains.
+
+    A CI checkout may have no local master, or a stale one left by a reused workspace, and a dev checkout may have a
+    stale origin/master, so the newest merge base of the two wins.
+    """
+    bases = []
     for ref in ("master", "origin/master"):
         found = subprocess.run(
             ["git", "rev-parse", "--verify", "--quiet", ref + "^{commit}"], cwd=ROOT, capture_output=True, timeout=60
         )
         if found.returncode == 0:
-            return git("merge-base", ref, "HEAD").strip()
-    raise AssertionError("neither master nor origin/master exists in this checkout")
+            bases.append(git("merge-base", ref, "HEAD").strip())
+    if not bases:
+        raise AssertionError("neither master nor origin/master exists in this checkout")
+    newest = bases[0]
+    for base in bases[1:]:
+        ancestor = subprocess.run(["git", "merge-base", "--is-ancestor", newest, base], cwd=ROOT, timeout=60)
+        if ancestor.returncode == 0:
+            newest = base
+    return newest
 
 
 def source_files(folder, suffixes):
