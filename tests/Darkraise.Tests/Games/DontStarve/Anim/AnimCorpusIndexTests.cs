@@ -147,11 +147,15 @@ public sealed class AnimCorpusIndexTests : IDisposable
         string locked = Path.Combine(mod, "locked");
         Directory.CreateDirectory(locked);
         SetListing(locked, allowed: false);
+        bool lockHolds = OperatingSystem.IsWindows() || !Environment.IsPrivilegedProcess;
         try
         {
-            Assert.Throws<UnauthorizedAccessException>(() => Directory.GetFileSystemEntries(locked));
+            if (lockHolds)
+                Assert.Throws<UnauthorizedAccessException>(() => Directory.GetFileSystemEntries(locked));
             var index = AnimCorpusIndex.Scan([mod, Path.Combine(root, "gone")], data, null, default);
             Assert.NotEmpty(index.Sources);
+            if (!lockHolds)
+                Assert.Skip("root lists a mode-000 folder, so only the missing-root half ran");
         }
         finally
         {
