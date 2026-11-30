@@ -168,7 +168,8 @@ the containers off the bench CPU worth building (register row 8 of
 `docs/dforge/registers/2026-11-29-data-benchmark-rows.md` holds its figures); `host.servers[].cpuset` is null.
 
 **Selecting rows.** The dispatch input `bench_rows` takes ids and prefixes ending in `*`, comma-separated; empty runs
-every row. A selection with server rows starts only the database servers it needs (`run.py --plan` names them) and
+every row, the data rows included, and `ledger` refuses a report with any failed row: a PNG baseline passes
+`bench_rows='png.*'` so a data row's failure cannot cost it its ledger line. A selection with server rows starts only the database servers it needs (`run.py --plan` names them) and
 stops them afterwards:
 
 ```bash
