@@ -362,7 +362,8 @@ Amended 2026-11-29, register sweep 2:
 - A row's `stderr` holds, for each side, the last 20 non-empty stderr lines of its round-one process (partial output
   when it timed out), empty lists when it printed nothing or never ran, on success as on failure.
 - Each result's `side` must be the side that printed it, a managed result's `row` the row id, and a native result's
-  `row` `<native key>.<operation>`; an encode row's `bytesOut` must be equal across rounds for each side, else the
+  `row` `<native key>.<operation>`, except on a provider row, whose reference tool names it
+  `data.<provider>.<operation>`, the row id; an encode row's `bytesOut` must be equal across rounds for each side, else the
   error names the side, the input index and both sizes, and the report's `bytesOut` is round one's.
 - `read_corpus` checks each file's sha256 against its pin, refusing a pin without `sha256` ("input not pinned by hash:
   <name>") and a mismatch ("input does not match its sha256 pin: <name>").
