@@ -37,9 +37,11 @@ public sealed class FailureMessageTests
     }
 
     [Fact]
-    public void Single_returns_its_element()
+    public void Single_and_NotNull_return_what_they_checked()
     {
         X.Equal(7, D.Single(new[] { 7 }));
+        X.Equal(2, D.Single(new[] { 1, 2, 3 }, x => x == 2));
+        X.Equal(3, D.NotNull((int?)3));
 
         var two = X.Throws<Darkraise.Testing.AssertionFailedException>(() => D.Single(new[] { 1, 2 }));
         var none = X.Throws<Darkraise.Testing.AssertionFailedException>(() => D.Single(Array.Empty<int>()));

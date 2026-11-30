@@ -131,7 +131,7 @@ internal static class CallSiteCensus
         return dir ?? throw new InvalidOperationException("The repository root was not found.");
     }
 
-    private static string Signature(IMethodSymbol method)
+    internal static string Signature(IMethodSymbol method)
     {
         StringBuilder text = new();
         text.Append(method.ContainingType.Name).Append('.').Append(method.Name);
@@ -154,7 +154,7 @@ internal static class CallSiteCensus
         return (parameter.IsParams ? "params " : "") + modifier + TypeName(parameter.Type);
     }
 
-    private static string TypeName(ITypeSymbol type)
+    internal static string TypeName(ITypeSymbol type)
     {
         switch (type)
         {

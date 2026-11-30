@@ -268,13 +268,7 @@ internal static partial class DifferentialCases
     private static IEnumerable<DifferentialCase> Singles()
     {
         const string single = "Assert.Single<T>(System.Collections.Generic.IEnumerable<T>)";
-        yield return Case(
-            single,
-            "one item",
-            true,
-            () => X.Equal(7, X.Single(new[] { 7 })),
-            () => X.Equal(7, D.Single(new[] { 7 }))
-        );
+        yield return Case(single, "one item", true, () => X.Single(new[] { 7 }), () => D.Single(new[] { 7 }));
         yield return Case(single, "two items", false, () => X.Single(new[] { 1, 2 }), () => D.Single(new[] { 1, 2 }));
         yield return Case(single, "no item", false, () => X.Single(Array.Empty<int>()), () => D.Single(Array.Empty<int>()));
 
@@ -283,8 +277,8 @@ internal static partial class DifferentialCases
             matching,
             "one item matches",
             true,
-            () => X.Equal(2, X.Single(OneTwoThree, x => x == 2)),
-            () => X.Equal(2, D.Single(OneTwoThree, x => x == 2))
+            () => X.Single(OneTwoThree, x => x == 2),
+            () => D.Single(OneTwoThree, x => x == 2)
         );
         yield return Case(
             matching,
