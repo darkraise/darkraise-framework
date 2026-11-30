@@ -25,8 +25,9 @@ darkraise-aot [--module PREFIX]... [--expect WIDTHS] [--results FILE] [--minimum
   the report from the journal.
 - `--minimum-expected-checks` fails the run when fewer checks ran.
 
-A usage error exits 2. Otherwise the exit code is 1 when a check failed, fewer than the minimum ran, or the results
-file could not be written, and 0 otherwise. The output:
+A usage error exits 2. Otherwise the exit code is 1 when a check failed, the run ended early, a check was left not run,
+fewer than the minimum ran, `--expect` named other widths than the host has, or the results file or its journal could
+not be written, and 0 otherwise. The output:
 
 ```
 darkraise-aot: linux-x64, Vector128+ Vector256-, Ssse3+ Sse41+ Avx2-, 67 checks
