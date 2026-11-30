@@ -19,6 +19,8 @@ public static class BehaviourSuite
         Test(Values.Timestamps_ignore_the_session_time_zone, "postgres"),
         Test(Arrays.Every_kind_through_unnest_and_any, "postgres"),
         Test(Errors.Unique_violation_and_cast_failure, "postgres"),
+        Test(Batches.One_round_trip_and_statement_index, "postgres"),
+        Test(Batches.Copy_is_refused, "postgres"),
     ];
 
     public static BehaviourTest Test(Func<DatabaseServer, CancellationToken, Task> method, params string[] providers)

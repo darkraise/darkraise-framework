@@ -26,6 +26,9 @@ internal sealed class MessageReader : IDisposable
     private int _walkCount;
     private int _walkField;
     private int _walkPosition;
+    private long _aheadOffset;
+    private int _readyAhead;
+    private bool _aheadStopped;
     private bool _disposed;
 
     public MessageReader(Stream stream, DatabaseLimits limits)
@@ -76,6 +79,46 @@ internal sealed class MessageReader : IDisposable
         }
 
         return ReadSlowAsync(cancellationToken);
+    }
+
+    // The ReadyForQuery messages among the bytes read ahead; the read-ahead walks only message headers to count them.
+    public int ReadyAhead => _readyAhead;
+
+    // False once MaxDrainBytes are buffered unread, or once a header read ahead is malformed (the reader reports it).
+    public bool CanReadAhead => !_aheadStopped && _filled - _position < _limits.MaxDrainBytes;
+
+    // Starts reading ahead while a long write is in flight (WritePump), from the unread bytes already buffered.
+    public void BeginReadAhead()
+    {
+        _aheadOffset = 0;
+        _readyAhead = 0;
+        _aheadStopped = false;
+        CountReady();
+    }
+
+    // One read from the stream into the buffer, unparsed, keeping at most MaxDrainBytes unread; returns the bytes read
+    // (0 at the end of the stream). Must not overlap any other read of this reader.
+    public async ValueTask<int> ReadAheadAsync()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        int unread = _filled - _position;
+        if (_filled == _buffer.Length)
+        {
+            if (_position > 0)
+            {
+                Compact();
+            }
+            else
+            {
+                Grow((int)Math.Min(2L * _buffer.Length, _limits.MaxDrainBytes));
+            }
+        }
+
+        int room = Math.Min(_buffer.Length - _filled, _limits.MaxDrainBytes - unread);
+        int read = await _stream.ReadAsync(_buffer.AsMemory(_filled, room)).ConfigureAwait(false);
+        _filled += read;
+        CountReady();
+        return read;
     }
 
     // Returns an oversized buffer to the pool once the connection is idle.
@@ -341,6 +384,33 @@ internal sealed class MessageReader : IDisposable
         _buffer.AsSpan(_position, _filled - _position).CopyTo(_buffer);
         _filled -= _position;
         _position = 0;
+    }
+
+    private void CountReady()
+    {
+        long largest = Math.Max(_limits.MaxMessageBytes, _limits.MaxRowBytes);
+        while (!_aheadStopped)
+        {
+            long at = _position + _aheadOffset;
+            if (_filled - at < HeaderSize)
+            {
+                return;
+            }
+
+            int length = BinaryPrimitives.ReadInt32BigEndian(_buffer.AsSpan((int)at + 1));
+            if (length < 4 || length - 4L > largest)
+            {
+                _aheadStopped = true;
+                return;
+            }
+
+            if (_buffer[(int)at] == (byte)'Z')
+            {
+                _readyAhead++;
+            }
+
+            _aheadOffset += 1L + length;
+        }
     }
 
     // A row that needs bytes beyond its declared body is malformed; asking for them would wait on bytes that belong to

@@ -97,6 +97,9 @@ public sealed class PostgresSourceOptions
     // Awaited before a CancelRequest is sent.
     internal Func<CancellationToken, Task>? BeforeCancelSend { get; set; }
 
+    // Fixes the socket's send and receive buffer sizes, which turns off the kernel's autotuning of both.
+    internal int? SocketBufferSize { get; set; }
+
     /// <summary>
     /// Parses an Npgsql-style keyword string (<c>Host=h;Username=u;…</c>) or a <c>postgresql://</c> or
     /// <c>postgres://</c> URI. A failure throws <see cref="ArgumentException"/> naming the keyword, never the string

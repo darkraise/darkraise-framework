@@ -14,7 +14,7 @@ public sealed class PostgresDriverRowsTests : IDisposable
     [Fact]
     public void Runners_are_registered_and_rows_lose_managed()
     {
-        string[] ids = ["data.postgres.driver.bykey", "data.postgres.driver.list"];
+        string[] ids = ["data.postgres.driver.bykey", "data.postgres.driver.list", "data.postgres.driver.insert"];
         foreach (string id in ids)
         {
             BenchRow row = Assert.Single(BenchCommand.DefaultRows, r => r.Id == id);
@@ -29,9 +29,10 @@ public sealed class PostgresDriverRowsTests : IDisposable
             .Split('\n', StringSplitOptions.RemoveEmptyEntries)
             .Select(l => l.TrimEnd('\r'))
             .ToArray();
-        Assert.Contains(ids[0], listed);
-        Assert.Contains(ids[1], listed);
-        Assert.DoesNotContain("data.postgres.driver.insert", listed);
+        foreach (string id in ids)
+        {
+            Assert.Contains(id, listed);
+        }
 
         using JsonDocument table = JsonDocument.Parse(File.ReadAllText(RowsJson()));
         JsonElement[] rows = [.. table.RootElement.GetProperty("rows").EnumerateArray()];
@@ -40,9 +41,6 @@ public sealed class PostgresDriverRowsTests : IDisposable
             JsonElement row = Assert.Single(rows, r => r.GetProperty("id").GetString() == id);
             Assert.False(row.TryGetProperty("managed", out _), id);
         }
-
-        JsonElement insert = Assert.Single(rows, r => r.GetProperty("id").GetString() == "data.postgres.driver.insert");
-        Assert.Equal("pending", insert.GetProperty("managed").GetString());
     }
 
     [Fact]

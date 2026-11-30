@@ -5,23 +5,29 @@ using Darkraise.Data.Drivers.Postgres.Types;
 
 namespace Darkraise.Data.Drivers.Postgres;
 
-// Reads one command's result from the connection's read buffer. ReadAsync completes synchronously while whole rows
-// are buffered, and the getters decode straight from the buffer, so a row costs no allocation beyond the values
-// returned. A getter's failure names the column, its server type and the getter, never the value.
+// Reads the results of a command or a batch from the connection's read buffer, one statement's result at a time.
+// ReadAsync completes synchronously while whole rows are buffered, and the getters decode straight from the buffer, so
+// a row costs no allocation beyond the values returned. A getter's failure names the column, its server type and the
+// getter, never the value.
 [Experimental("DRDATA001")]
 internal sealed class PostgresRowReader : RowReader
 {
     private readonly PostgresConnection _connection;
     private readonly MessageReader _messages;
+    private readonly int _statements;
+    private readonly bool _batch;
     private ColumnDescription[] _columns = [];
     private State _state;
     private long _recordsAffected = -1;
+    private int _completed;
     private bool _disposed;
 
-    internal PostgresRowReader(PostgresConnection connection, MessageReader messages)
+    internal PostgresRowReader(PostgresConnection connection, MessageReader messages, int statements, bool batch)
     {
         _connection = connection;
         _messages = messages;
+        _statements = statements;
+        _batch = batch;
     }
 
     private enum State
@@ -36,21 +42,9 @@ internal sealed class PostgresRowReader : RowReader
 
     public override long RecordsAffected => _recordsAffected;
 
-    // Reads ParseComplete, BindComplete and the portal's RowDescription or NoData.
-    internal async ValueTask StartAsync(CancellationToken cancellationToken)
-    {
-        Expect(await NextAsync(cancellationToken).ConfigureAwait(false), (byte)'1');
-        Expect(await NextAsync(cancellationToken).ConfigureAwait(false), (byte)'2');
-        BackendMessage description = await NextAsync(cancellationToken).ConfigureAwait(false);
-        if (description.Type == (byte)'T')
-        {
-            _columns = description.ReadRowDescription(_connection.Options.Limits);
-        }
-        else
-        {
-            Expect(description, (byte)'n');
-        }
-    }
+    // Reads the first statement's ParseComplete, BindComplete and its portal's RowDescription or NoData.
+    internal async ValueTask StartAsync(CancellationToken cancellationToken) =>
+        await DescribeAsync(await NextAsync(cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
 
     public override ValueTask<bool> ReadAsync(CancellationToken cancellationToken = default)
     {
@@ -61,7 +55,13 @@ internal sealed class PostgresRowReader : RowReader
         }
 
         ValueTask<BackendMessage> next = NextAsync(cancellationToken);
-        return next.IsCompletedSuccessfully ? new ValueTask<bool>(OnMessage(next.Result)) : ReadSlowAsync(next);
+        if (!next.IsCompletedSuccessfully)
+        {
+            return ReadSlowAsync(next, cancellationToken);
+        }
+
+        BackendMessage message = next.Result;
+        return message.Type == (byte)'G' ? RefuseCopyAsync(cancellationToken) : new ValueTask<bool>(OnMessage(message));
     }
 
     public override async ValueTask<bool> NextResultAsync(CancellationToken cancellationToken = default)
@@ -72,14 +72,25 @@ internal sealed class PostgresRowReader : RowReader
             await ReadAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        if (_state == State.ResultDone)
+        if (_state != State.ResultDone)
         {
-            BackendMessage ready = await NextAsync(cancellationToken).ConfigureAwait(false);
-            Expect(ready, (byte)'Z');
-            Finish(ready);
+            return false;
         }
 
-        return false;
+        BackendMessage next = await NextAsync(cancellationToken).ConfigureAwait(false);
+        if (next.Type == (byte)'Z')
+        {
+            Finish(next);
+            return false;
+        }
+
+        if (_completed >= _statements)
+        {
+            throw Unexpected(next);
+        }
+
+        await DescribeAsync(next, cancellationToken).ConfigureAwait(false);
+        return true;
     }
 
     public override string GetFieldName(int ordinal) => _columns[CheckOrdinal(ordinal)].Name;
@@ -295,7 +306,59 @@ internal sealed class PostgresRowReader : RowReader
         return Utf8Parser.TryParse(last, out long count, out int consumed) && consumed == last.Length && count >= 0 ? count : 0;
     }
 
-    private async ValueTask<bool> ReadSlowAsync(ValueTask<BackendMessage> next) => OnMessage(await next.ConfigureAwait(false));
+    private async ValueTask<bool> ReadSlowAsync(ValueTask<BackendMessage> next, CancellationToken cancellationToken)
+    {
+        BackendMessage message = await next.ConfigureAwait(false);
+        return message.Type == (byte)'G' ? await RefuseCopyAsync(cancellationToken).ConfigureAwait(false) : OnMessage(message);
+    }
+
+    // parseComplete is the statement's first message, already read.
+    private async ValueTask DescribeAsync(BackendMessage parseComplete, CancellationToken cancellationToken)
+    {
+        Expect(parseComplete, (byte)'1');
+        Expect(await NextAsync(cancellationToken).ConfigureAwait(false), (byte)'2');
+        BackendMessage description = await NextAsync(cancellationToken).ConfigureAwait(false);
+        if (description.Type == (byte)'T')
+        {
+            _columns = description.ReadRowDescription(_connection.Options.Limits);
+        }
+        else
+        {
+            Expect(description, (byte)'n');
+            _columns = [];
+        }
+
+        _state = State.BeforeRow;
+        _recordsAffected = -1;
+    }
+
+    // A COPY FROM STDIN waits for data no command sends. The server ignores the pipeline's Sync during the copy, so the
+    // CopyFail goes with a Sync of its own, which one ReadyForQuery answers. A statement after the COPY in the same
+    // pipeline reaches the server during the copy, and the server ends the session (it has read only that message's
+    // type, so protocol synchronization is lost): the connection is closed at once instead.
+    private async ValueTask<bool> RefuseCopyAsync(CancellationToken cancellationToken)
+    {
+        if (_completed + 1 < _statements)
+        {
+            _state = State.Finished;
+            _connection.Break();
+            throw new NotSupportedException(
+                "COPY FROM STDIN does not run through a batch; the server ends the session when the batch's next statement arrives during the copy, so the connection is closed."
+            );
+        }
+
+        await _connection.RefuseCopyAsync(cancellationToken).ConfigureAwait(false);
+        BackendMessage message;
+        do
+        {
+            message = await _connection.ReadMessageAsync(cancellationToken).ConfigureAwait(false);
+        } while (message.Type != (byte)'Z');
+
+        Finish(message);
+        throw new NotSupportedException(
+            "COPY FROM STDIN does not run through a command or batch; the driver ended it with CopyFail."
+        );
+    }
 
     private bool OnMessage(BackendMessage message)
     {
@@ -315,11 +378,18 @@ internal sealed class PostgresRowReader : RowReader
             case (byte)'C':
                 _recordsAffected = RecordsFrom(message.Body);
                 _state = State.ResultDone;
+                _completed++;
                 return false;
             case (byte)'I':
                 _recordsAffected = 0;
                 _state = State.ResultDone;
+                _completed++;
                 return false;
+            case (byte)'H' or (byte)'W':
+                _connection.Break();
+                throw new DatabaseProtocolException(
+                    $"The server sent {message.Name}: COPY TO STDOUT and replication do not run through a command, so the connection is closed."
+                );
             default:
                 throw Unexpected(message);
         }
@@ -347,7 +417,7 @@ internal sealed class PostgresRowReader : RowReader
     private async ValueTask<BackendMessage> FailAsync(BackendMessage error, CancellationToken cancellationToken)
     {
         ErrorFields fields = error.ReadErrorFields();
-        DatabaseServerException exception = ServerErrors.ToException(fields, _connection.Options, statementIndex: null);
+        DatabaseServerException exception = ServerErrors.ToException(fields, _connection.Options, _batch ? _completed : null);
         bool fatal = ServerErrors.IsFatal(fields);
         if (fatal)
         {
