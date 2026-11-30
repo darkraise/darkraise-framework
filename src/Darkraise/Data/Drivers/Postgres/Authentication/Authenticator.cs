@@ -222,17 +222,34 @@ internal static class Authenticator
     // A server error read before the first ReadyForQuery: the outer message names only the SQLSTATE.
     internal static DatabaseConnectionException ServerError(ErrorFields fields, PostgresSourceOptions options)
     {
-        string severity = fields.SeverityInvariant ?? fields.Severity;
         bool transient = fields.Code is "53300" or "57P01" or "57P03";
         string text = fields.Code.StartsWith("28", StringComparison.Ordinal)
             ? $"Authentication failed: the server reported SQLSTATE {fields.Code}."
             : $"The server refused the connection: SQLSTATE {fields.Code}.";
-        var server = new DatabaseServerException(
+        return new DatabaseConnectionException(
+            text,
+            isTransient: transient,
+            outcomeUnknown: false,
+            ServerException(fields, options, transient, outcomeUnknown: false)
+        );
+    }
+
+    // Detail and Hint only with Include Error Detail; the message holds the SQLSTATE and severity, never server text.
+    internal static DatabaseServerException ServerException(
+        ErrorFields fields,
+        PostgresSourceOptions options,
+        bool isTransient,
+        bool outcomeUnknown
+    )
+    {
+        string severity = fields.SeverityInvariant ?? fields.Severity;
+        return new DatabaseServerException(
             $"The server reported SQLSTATE {fields.Code} ({severity}).",
             fields.Code,
             severity,
             fields.Message,
-            isTransient: transient,
+            isTransient: isTransient,
+            outcomeUnknown: outcomeUnknown,
             detail: options.IncludeErrorDetail ? fields.Detail : null,
             hint: options.IncludeErrorDetail ? fields.Hint : null,
             position: fields.Position,
@@ -241,7 +258,6 @@ internal static class Authenticator
             columnName: fields.Column,
             constraintName: fields.Constraint
         );
-        return new DatabaseConnectionException(text, isTransient: transient, outcomeUnknown: false, server);
     }
 
     // The driver asks for protocol 3.0 and supports no extension; the server's option names are not repeated.

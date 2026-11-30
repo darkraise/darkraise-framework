@@ -18,19 +18,25 @@ internal sealed class PostgresConnection : DatabaseConnection
     internal const int MaxServerParameters = 1024;
 
     private readonly PostgresSourceOptions _options;
-    private readonly NetworkStream _stream;
+    private readonly Stream _stream;
     private readonly MessageReader _reader;
     private readonly MessageWriter _writer;
     private readonly Dictionary<string, string> _serverParameters = new(StringComparer.Ordinal);
     private int _disposed;
+    private PostgresRowReader? _activeReader;
+    private volatile bool _broken;
 
-    private PostgresConnection(Socket socket, PostgresSourceOptions options)
+    private PostgresConnection(Stream stream, PostgresSourceOptions options)
     {
         _options = options;
-        _stream = new NetworkStream(socket, ownsSocket: true);
+        _stream = stream;
         _reader = new MessageReader(_stream, options.Limits);
         _writer = new MessageWriter();
     }
+
+    internal PostgresSourceOptions Options => _options;
+
+    internal bool IsBroken => _broken;
 
     internal int ProcessId { get; private set; }
 
@@ -40,6 +46,10 @@ internal sealed class PostgresConnection : DatabaseConnection
     internal byte TransactionStatus { get; private set; }
 
     internal IReadOnlyDictionary<string, string> ServerParameters => _serverParameters;
+
+    // A connection over a stream already in the post-startup state (as after ReadyForQuery); tests script the server.
+    internal static PostgresConnection ForStream(Stream stream, PostgresSourceOptions options) =>
+        new(stream, options) { TransactionStatus = (byte)'I' };
 
     internal static async ValueTask<PostgresConnection> OpenAsync(
         PostgresSourceOptions options,
@@ -62,7 +72,7 @@ internal sealed class PostgresConnection : DatabaseConnection
         try
         {
             Socket socket = await ConnectAsync(host, options.Port, resolver, timeout.Token).ConfigureAwait(false);
-            var connection = new PostgresConnection(socket, options);
+            var connection = new PostgresConnection(new NetworkStream(socket, ownsSocket: true), options);
             try
             {
                 await connection.StartAsync(timeout.Token).ConfigureAwait(false);
@@ -93,8 +103,12 @@ internal sealed class PostgresConnection : DatabaseConnection
         }
     }
 
-    public override DatabaseCommand CreateCommand(string sql) =>
-        throw new NotSupportedException("Commands arrive in a later task.");
+    public override DatabaseCommand CreateCommand(string sql)
+    {
+        ArgumentNullException.ThrowIfNull(sql);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        return new PostgresCommand(this, sql);
+    }
 
     public override DatabaseBatch CreateBatch() => throw new NotSupportedException("Batches arrive in a later task.");
 
@@ -107,6 +121,12 @@ internal sealed class PostgresConnection : DatabaseConnection
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
         {
+            return;
+        }
+
+        if (_broken)
+        {
+            Close();
             return;
         }
 
@@ -124,6 +144,180 @@ internal sealed class PostgresConnection : DatabaseConnection
         finally
         {
             Close();
+        }
+    }
+
+    internal async ValueTask<PostgresRowReader> ExecuteAsync(
+        string sql,
+        PostgresParameterWriter parameters,
+        CancellationToken cancellationToken
+    )
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        if (_activeReader is not null)
+        {
+            throw new InvalidOperationException("A reader is open on this connection; dispose it before the next command.");
+        }
+
+        if (_broken)
+        {
+            throw new DatabaseConnectionException(
+                "The connection broke earlier and cannot run commands; open another.",
+                isTransient: false,
+                outcomeUnknown: false
+            );
+        }
+
+        WriteCommand(sql, parameters);
+        await SendAsync(cancellationToken).ConfigureAwait(false);
+        var reader = new PostgresRowReader(this, _reader);
+        _activeReader = reader;
+        try
+        {
+            await reader.StartAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            // The caller never sees this reader, so it cannot dispose it.
+            _activeReader = null;
+            throw;
+        }
+
+        return reader;
+    }
+
+    // The next message of a command's answer; ParameterStatus, NoticeResponse and NotificationResponse are taken in
+    // between. Any failure but a server error leaves the protocol state unknown, so it breaks the connection.
+    internal ValueTask<BackendMessage> ReadMessageAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            while (true)
+            {
+                ValueTask<BackendMessage> next = _reader.ReadAsync(cancellationToken);
+                if (!next.IsCompletedSuccessfully)
+                {
+                    return ReadSlowAsync(next, cancellationToken);
+                }
+
+                BackendMessage message = next.Result;
+                if (!TakeAsynchronous(message))
+                {
+                    return new ValueTask<BackendMessage>(message);
+                }
+            }
+        }
+        catch
+        {
+            Break();
+            throw;
+        }
+    }
+
+    internal void ReaderFinished(byte transactionStatus)
+    {
+        TransactionStatus = transactionStatus;
+        _reader.Reset();
+    }
+
+    internal void ReaderClosed(PostgresRowReader reader)
+    {
+        if (ReferenceEquals(_activeReader, reader))
+        {
+            _activeReader = null;
+        }
+    }
+
+    // The protocol state is unknown: no command may run, and the socket is closed so the server ends the session.
+    internal void Break()
+    {
+        _broken = true;
+        _stream.Dispose();
+    }
+
+    private async ValueTask<BackendMessage> ReadSlowAsync(ValueTask<BackendMessage> next, CancellationToken cancellationToken)
+    {
+        try
+        {
+            BackendMessage message = await next.ConfigureAwait(false);
+            while (TakeAsynchronous(message))
+            {
+                message = await _reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            return message;
+        }
+        catch
+        {
+            Break();
+            throw;
+        }
+    }
+
+    private bool TakeAsynchronous(BackendMessage message)
+    {
+        switch (message.Type)
+        {
+            case (byte)'S':
+                RecordParameter(message.ReadParameterStatus());
+                return true;
+            case (byte)'N':
+            case (byte)'A':
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private void WriteCommand(string sql, PostgresParameterWriter parameters)
+    {
+        int count = parameters.Count;
+        Span<uint> types = count <= 64 ? stackalloc uint[count] : new uint[count];
+        parameters.WriteTypes(types);
+        try
+        {
+            _writer.WriteParse("", sql, types);
+            _writer.BeginBind("", "", count == 0 ? [] : [1], count);
+            parameters.WriteValues(_writer);
+            _writer.EndBind([1]);
+            _writer.WriteDescribe((byte)'P', "");
+            _writer.WriteExecute("", 0);
+            _writer.WriteSync();
+        }
+        catch
+        {
+            _writer.Clear();
+            throw;
+        }
+    }
+
+    // Sends what the writer holds in one write, which the WriteObserver sees. A failed write sent no complete command.
+    private async ValueTask SendAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            _options.WriteObserver?.Invoke(_writer.Written);
+            await _stream.WriteAsync(_writer.Written, cancellationToken).ConfigureAwait(false);
+            await _stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (IOException e)
+        {
+            Break();
+            throw new DatabaseConnectionException(
+                "The connection to the server broke while sending.",
+                isTransient: true,
+                outcomeUnknown: false,
+                e
+            );
+        }
+        catch
+        {
+            Break();
+            throw;
+        }
+        finally
+        {
+            _writer.Clear();
         }
     }
 
@@ -206,24 +400,7 @@ internal sealed class PostgresConnection : DatabaseConnection
     private async Task StartAsync(CancellationToken cancellationToken)
     {
         _writer.WriteStartupMessage(StartupParameters(_options));
-        try
-        {
-            await _stream.WriteAsync(_writer.Written, cancellationToken).ConfigureAwait(false);
-            await _stream.FlushAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (IOException e)
-        {
-            throw new DatabaseConnectionException(
-                "The connection to the server broke while sending the startup message.",
-                isTransient: true,
-                outcomeUnknown: false,
-                e
-            );
-        }
-        finally
-        {
-            _writer.Clear();
-        }
+        await SendAsync(cancellationToken).ConfigureAwait(false);
 
         await Authenticator
             .RunAsync(_reader, _writer, _stream, _options, overTls: false, cancellationToken)

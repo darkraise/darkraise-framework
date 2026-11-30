@@ -7,7 +7,11 @@ namespace Darkraise.Data.Testing;
 public static class BehaviourSuite
 {
     public static IReadOnlyList<BehaviourTest> All { get; } =
-    [Test(OpeningExchange.Server_answers_its_opening_exchange), Test(Connecting.Opens_from_options_string_and_uri, "postgres")];
+    [
+        Test(OpeningExchange.Server_answers_its_opening_exchange),
+        Test(Connecting.Opens_from_options_string_and_uri, "postgres"),
+        Test(Executing.Select_one_and_parameters, "postgres"),
+    ];
 
     public static BehaviourTest Test(Func<DatabaseServer, CancellationToken, Task> method, params string[] providers)
     {
