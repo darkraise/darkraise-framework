@@ -160,7 +160,10 @@ allocates nothing.
 with `darkraise-bench list`, runs only the native side for every round, and reports `managedMs`, `ratio` and `spread`
 null with `pending: true`; the summary prints `pending` beside the reference median. A pending row that `list` prints
 is a harness error (`row <id> is pending but darkraise-bench lists it`), and `ledger` accepts those nulls only on
-pending rows. Every data row is pending today.
+pending rows. Every data row is pending today. The reference baseline kept on 2026-11-30 (ledger run 46326536191) is not stable: 29 of
+its 36 steady rows miss a 10% spread between rounds or a 5% drift within them (worst 52.4% and 26.9%). The owner
+accepted it as recorded; compare a later data run against it only with that spread in mind, and see register row 12
+of `docs/dforge/registers/2026-11-29-data-benchmark-rows.md` for the open remedies.
 
 **Network path.** Connections use the port each container publishes on `127.0.0.1`, so the path includes Docker's
 userland proxy. The probe found neither the container's bridge address (lower spread at a higher median) nor pinning
