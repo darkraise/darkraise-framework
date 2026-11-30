@@ -14,8 +14,8 @@ internal static class DateTimeCodecs
     public const int TimeSize = 8;
     public const int TimestampSize = 8;
 
-    private const int EpochDayNumber = 730_119; // new DateOnly(2000, 1, 1).DayNumber
-    private const long EpochTicks = 630_822_816_000_000_000; // new DateTime(2000, 1, 1).Ticks
+    public const int EpochDayNumber = 730_119; // new DateOnly(2000, 1, 1).DayNumber
+    public const long EpochTicks = 630_822_816_000_000_000; // new DateTime(2000, 1, 1).Ticks
     private const long MicrosecondsPerDay = 86_400_000_000;
 
     public static int DateValue(DateOnly value) => value.DayNumber - EpochDayNumber;
