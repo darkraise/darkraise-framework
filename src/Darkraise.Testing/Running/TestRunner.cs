@@ -132,7 +132,7 @@ public static class TestRunner
             lock (gate)
             {
                 // A case handed out as the run ends never starts; the conclusion records it as not run.
-                if (endReason is not null)
+                if (endReason is not null || concluded)
                     return;
                 if (testCase.Skip is { } reason)
                 {
@@ -174,8 +174,8 @@ public static class TestRunner
             {
                 run.BodyReturned = true;
                 run.GraceTimer?.Dispose();
-                // The run was concluded while this body ran; its result is already recorded.
-                if (results[run.Index] is not null)
+                // The run was concluded while this body ran: its result is already recorded, or the run failed.
+                if (results[run.Index] is not null || concluded)
                     return;
                 Record(run.Index, Outcome(run, thrown, duration));
             }
@@ -207,7 +207,7 @@ public static class TestRunner
         {
             lock (gate)
             {
-                if (run.BodyReturned || results[run.Index] is not null)
+                if (concluded || run.BodyReturned || results[run.Index] is not null)
                     return;
                 run.TimedOut = true;
                 run.GraceTimer = timeProvider.CreateTimer(
@@ -224,7 +224,7 @@ public static class TestRunner
         {
             lock (gate)
             {
-                if (run.BodyReturned || results[run.Index] is not null)
+                if (concluded || run.BodyReturned || results[run.Index] is not null)
                     return;
             }
             EndEarly($"the run ended: {run.Case.Id} did not stop after its timeout");
@@ -235,7 +235,7 @@ public static class TestRunner
             CancellationTokenSource[] running;
             lock (gate)
             {
-                if (endReason is not null || recorded == cases.Count)
+                if (concluded || endReason is not null || recorded == cases.Count)
                     return;
                 endReason = reason;
                 scheduler.Stop();
@@ -321,12 +321,25 @@ public static class TestRunner
             }
         }
 
-        // An exception outside a body (a writer that throws) stops the run, and RunAsync rethrows it without waiting
-        // for a body that may never return.
+        // An exception outside a body (a writer that throws) concludes the run at once: every case in progress is
+        // told to stop, no timer fires into it and nothing more is written, and RunAsync rethrows the exception
+        // without waiting for a body that may never return.
         private void Fail(Exception exception)
         {
-            Interlocked.CompareExchange(ref failure, ExceptionDispatchInfo.Capture(exception), null);
-            scheduler.Stop();
+            CancellationTokenSource[] running = [];
+            lock (gate)
+            {
+                failure ??= ExceptionDispatchInfo.Capture(exception);
+                scheduler.Stop();
+                concluded = true;
+                endTimer?.Dispose();
+                foreach (CaseRun run in inProgress.Values)
+                    run.GraceTimer?.Dispose();
+                running = [.. inProgress.Values.Select(run => run.Cancellation)];
+                inProgress.Clear();
+            }
+            foreach (CancellationTokenSource cancellation in running)
+                Cancel(cancellation);
             finished.TrySetResult();
         }
 
