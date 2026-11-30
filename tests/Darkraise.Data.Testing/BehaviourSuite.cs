@@ -30,6 +30,7 @@ public static class BehaviourSuite
         Test(Pooling.Idle_rule_cases, "postgres"),
         Test(Pooling.Concurrent_stress, "postgres"),
         Test(Pooling.Reset_and_advisory_lock, "postgres"),
+        Test(Readme.Sample, "postgres"),
 #endif
     ];
 
