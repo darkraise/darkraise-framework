@@ -2,8 +2,8 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace Darkraise.Data.Drivers.Postgres;
 
-// One statement run through the extended query protocol: an unnamed Parse, Bind, Describe, Execute and Sync sent in
-// one write, every parameter and every result column in binary.
+// One statement run through the extended query protocol: an unnamed Parse, Bind, Describe, Execute and Sync sent as
+// one pipeline, every parameter and every result column in binary.
 [Experimental("DRDATA001")]
 internal sealed class PostgresCommand(PostgresConnection connection, string sql) : DatabaseCommand
 {
@@ -13,7 +13,9 @@ internal sealed class PostgresCommand(PostgresConnection connection, string sql)
 
     public override async ValueTask<long> ExecuteAsync(CancellationToken cancellationToken = default)
     {
-        PostgresRowReader reader = await connection.ExecuteAsync(sql, _parameters, cancellationToken).ConfigureAwait(false);
+        PostgresRowReader reader = await connection
+            .ExecuteAsync(sql, _parameters, Timeout, cancellationToken)
+            .ConfigureAwait(false);
         await using (reader.ConfigureAwait(false))
         {
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) { }
@@ -26,5 +28,5 @@ internal sealed class PostgresCommand(PostgresConnection connection, string sql)
     }
 
     public override async ValueTask<RowReader> ExecuteReaderAsync(CancellationToken cancellationToken = default) =>
-        await connection.ExecuteAsync(sql, _parameters, cancellationToken).ConfigureAwait(false);
+        await connection.ExecuteAsync(sql, _parameters, Timeout, cancellationToken).ConfigureAwait(false);
 }

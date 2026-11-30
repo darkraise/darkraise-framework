@@ -11,9 +11,11 @@ internal static class PostgresDriverRows
 {
     public const string ByKeyId = "data.postgres.driver.bykey";
     public const string ListId = "data.postgres.driver.list";
+    public const string InsertId = "data.postgres.driver.insert";
 
     private const string Columns = "id, name, email, country, is_active, visits, balance, score, created, external_id, notes";
     private const string ByKeySql = "SELECT " + Columns + " FROM bench_customer WHERE id = $1";
+    private const string InsertTable = "bench_insert";
 
     public static Task<RowResult> ByKeyAsync(
         IReadOnlyList<byte[]> inputs,
@@ -54,6 +56,54 @@ internal static class PostgresDriverRows
             "driver.list",
             "queries",
             (source, state, units) => QueryEachAsync(source, state, units, sql, BenchDataset.Start)
+        );
+    }
+
+    // Each unit is one INSERT of `batch` parameterized rows on a newly opened connection; before each pass, untimed, the
+    // table is read back against the dataset (after the first) and emptied.
+    public static async Task<RowResult> InsertAsync(
+        IReadOnlyList<byte[]> inputs,
+        string options,
+        int warmup,
+        int passes,
+        TextWriter stdout
+    )
+    {
+        if (inputs.Count != 1)
+        {
+            throw new BenchUsageException("a driver row takes one input, the connection file");
+        }
+
+        int batches = Option(options, "batches");
+        int batch = Option(options, "batch");
+        string sql = InsertSql(batch);
+        string expected = RowChecksum.Expected("driver.insert", options);
+        var state = new PassState();
+        await using var source = new PostgresSource(Options(inputs[0]));
+        TimedPasses timed = await BenchProtocol
+            .TimeAsync(
+                warmup,
+                passes,
+                async () =>
+                {
+                    if (state.Ran)
+                    {
+                        await ReadBackAsync(source, state, expected).ConfigureAwait(false);
+                    }
+
+                    await ExecuteAsync(source, "DELETE FROM " + InsertTable).ConfigureAwait(false);
+                    state.Checksum = default;
+                    state.Ran = false;
+                },
+                () => InsertEachAsync(source, state, sql, batches, batch)
+            )
+            .ConfigureAwait(false);
+        await ReadBackAsync(source, state, expected).ConfigureAwait(false);
+        return new RowResult(
+            timed.PassesMs,
+            state.Checksum.ToHex(),
+            null,
+            (double)timed.AllocatedBytes / ((long)passes * batches)
         );
     }
 
@@ -147,6 +197,96 @@ internal static class PostgresDriverRows
         }
 
         state.Ran = true;
+    }
+
+    private static string InsertSql(int batch)
+    {
+        var sql = new System.Text.StringBuilder("INSERT INTO " + InsertTable + " (" + Columns + ") VALUES ");
+        for (int k = 0; k < batch; k++)
+        {
+            sql.Append(k == 0 ? "(" : ", (");
+            for (int c = 0; c < 11; c++)
+            {
+                sql.Append(c == 0 ? "$" : ", $").Append(k * 11 + c + 1);
+            }
+
+            sql.Append(')');
+        }
+
+        return sql.ToString();
+    }
+
+    private static async Task InsertEachAsync(PostgresSource source, PassState state, string sql, int batches, int batch)
+    {
+        for (int b = 0; b < batches; b++)
+        {
+            DatabaseConnection connection = await source.OpenConnectionAsync().ConfigureAwait(false);
+            await using (connection.ConfigureAwait(false))
+            {
+                DatabaseCommand command = connection.CreateCommand(sql);
+                for (int k = 0; k < batch; k++)
+                {
+                    AddRow(command.Parameters, BenchDataset.InsertRow(b, k));
+                }
+
+                await command.ExecuteAsync().ConfigureAwait(false);
+            }
+        }
+
+        state.Ran = true;
+    }
+
+    private static void AddRow(ParameterWriter parameters, BenchCustomer row)
+    {
+        parameters.Add(row.Id);
+        parameters.Add(row.Name);
+        parameters.Add(row.Email);
+        parameters.Add(row.Country);
+        parameters.Add(row.IsActive);
+        parameters.Add(row.Visits);
+        parameters.Add(row.Balance);
+        parameters.Add(row.Score);
+        parameters.Add(row.Created);
+        parameters.Add(row.ExternalId);
+        if (row.Notes is null)
+        {
+            parameters.AddNull(ScalarKind.String);
+        }
+        else
+        {
+            parameters.Add(row.Notes);
+        }
+    }
+
+    private static async Task ReadBackAsync(PostgresSource source, PassState state, string expected)
+    {
+        DatabaseConnection connection = await source.OpenConnectionAsync().ConfigureAwait(false);
+        await using (connection.ConfigureAwait(false))
+        {
+            RowReader reader = await connection
+                .CreateCommand("SELECT " + Columns + " FROM " + InsertTable + " ORDER BY id")
+                .ExecuteReaderAsync()
+                .ConfigureAwait(false);
+            await using (reader.ConfigureAwait(false))
+            {
+                state.Checksum = default;
+                while (await reader.ReadAsync().ConfigureAwait(false))
+                {
+                    Hash(reader, ref state.Checksum);
+                }
+            }
+        }
+
+        state.Verify(expected);
+    }
+
+    private static async Task ExecuteAsync(PostgresSource source, string sql)
+    {
+        DatabaseConnection connection = await source.OpenConnectionAsync().ConfigureAwait(false);
+        await using (connection.ConfigureAwait(false))
+        {
+            await connection.CreateCommand(sql).ExecuteAsync().ConfigureAwait(false);
+        }
     }
 
     private static void Hash(RowReader reader, ref RowChecksum checksum)

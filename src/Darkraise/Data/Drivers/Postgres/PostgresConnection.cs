@@ -21,6 +21,7 @@ internal sealed class PostgresConnection : DatabaseConnection
     private readonly Stream _stream;
     private readonly MessageReader _reader;
     private readonly MessageWriter _writer;
+    private readonly WritePump _pump;
     private readonly Dictionary<string, string> _serverParameters = new(StringComparer.Ordinal);
     private int _disposed;
     private PostgresRowReader? _activeReader;
@@ -33,6 +34,7 @@ internal sealed class PostgresConnection : DatabaseConnection
         UsesTls = usesTls;
         _reader = new MessageReader(_stream, options.Limits);
         _writer = new MessageWriter();
+        _pump = new WritePump(_stream, _reader, options, Break);
     }
 
     internal PostgresSourceOptions Options => _options;
@@ -89,7 +91,8 @@ internal sealed class PostgresConnection : DatabaseConnection
 
         try
         {
-            Socket socket = await ConnectAsync(host, options.Port, resolver, timeout.Token).ConfigureAwait(false);
+            Socket socket = await ConnectAsync(host, options.Port, options.SocketBufferSize, resolver, timeout.Token)
+                .ConfigureAwait(false);
             var network = new NetworkStream(socket, ownsSocket: true);
             Stream stream;
             bool usesTls;
@@ -141,7 +144,11 @@ internal sealed class PostgresConnection : DatabaseConnection
         return new PostgresCommand(this, sql);
     }
 
-    public override DatabaseBatch CreateBatch() => throw new NotSupportedException("Batches arrive in a later task.");
+    public override DatabaseBatch CreateBatch()
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        return new PostgresBatch(this);
+    }
 
     public override ValueTask<DatabaseTransaction> BeginTransactionAsync(
         IsolationLevel isolationLevel,
@@ -182,41 +189,69 @@ internal sealed class PostgresConnection : DatabaseConnection
     internal async ValueTask<PostgresRowReader> ExecuteAsync(
         string sql,
         PostgresParameterWriter parameters,
+        TimeSpan? timeout,
         CancellationToken cancellationToken
     )
     {
-        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-        if (_activeReader is not null)
-        {
-            throw new InvalidOperationException("A reader is open on this connection; dispose it before the next command.");
-        }
-
-        if (_broken)
-        {
-            throw new DatabaseConnectionException(
-                "The connection broke earlier and cannot run commands; open another.",
-                isTransient: false,
-                outcomeUnknown: false
-            );
-        }
-
+        CheckReady();
+        TimeSpan bound = CommandTimeout(timeout);
         DriverLog.Executing(_options, sql, parameters);
-        WriteCommand(sql, parameters);
-        await SendAsync(cancellationToken).ConfigureAwait(false);
-        var reader = new PostgresRowReader(this, _reader);
-        _activeReader = reader;
         try
         {
-            await reader.StartAsync(cancellationToken).ConfigureAwait(false);
+            WriteStatement(sql, parameters);
+            _writer.WriteSync();
         }
         catch
         {
-            // The caller never sees this reader, so it cannot dispose it.
-            _activeReader = null;
+            _writer.Clear();
             throw;
         }
 
-        return reader;
+        return await RunAsync(1, batch: false, bound, cancellationToken).ConfigureAwait(false);
+    }
+
+    // Parse, Bind, Describe and Execute per statement and one Sync, in one pipeline: PostgreSQL runs the statements in
+    // one implicit transaction outside an explicit one, and skips the rest after an error.
+    internal async ValueTask<PostgresRowReader> ExecuteBatchAsync(
+        IReadOnlyList<(string Sql, PostgresParameterWriter Parameters)> statements,
+        TimeSpan? timeout,
+        CancellationToken cancellationToken
+    )
+    {
+        CheckReady();
+        if (statements.Count == 0)
+        {
+            throw new InvalidOperationException("The batch holds no statement; add one with Add first.");
+        }
+
+        TimeSpan bound = CommandTimeout(timeout);
+        try
+        {
+            for (int i = 0; i < statements.Count; i++)
+            {
+                (string sql, PostgresParameterWriter parameters) = statements[i];
+                DriverLog.Executing(_options, sql, parameters);
+                WriteStatement(sql, parameters);
+            }
+
+            _writer.WriteSync();
+        }
+        catch
+        {
+            _writer.Clear();
+            throw;
+        }
+
+        return await RunAsync(statements.Count, batch: true, bound, cancellationToken).ConfigureAwait(false);
+    }
+
+    // Ends a COPY FROM STDIN the server started: it ignores the pipeline's Sync while it waits for data, so CopyFail
+    // goes with a Sync of its own.
+    internal ValueTask RefuseCopyAsync(CancellationToken cancellationToken)
+    {
+        _writer.WriteCopyFail("COPY FROM STDIN is not supported through a command or batch.");
+        _writer.WriteSync();
+        return SendAsync(Timeout.InfiniteTimeSpan, cancellationToken);
     }
 
     // The next message of a command's answer; ParameterStatus, NoticeResponse and NotificationResponse are taken in
@@ -304,36 +339,75 @@ internal sealed class PostgresConnection : DatabaseConnection
         }
     }
 
-    private void WriteCommand(string sql, PostgresParameterWriter parameters)
+    // Null uses the source's Command Timeout; zero means none.
+    private TimeSpan CommandTimeout(TimeSpan? timeout)
+    {
+        TimeSpan value = timeout ?? _options.CommandTimeout;
+        ArgumentOutOfRangeException.ThrowIfLessThan(value, TimeSpan.Zero, nameof(DatabaseCommand.Timeout));
+        return value == TimeSpan.Zero || value.TotalMilliseconds >= uint.MaxValue - 1 ? Timeout.InfiniteTimeSpan : value;
+    }
+
+    private void CheckReady()
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        if (_activeReader is not null)
+        {
+            throw new InvalidOperationException("A reader is open on this connection; dispose it before the next command.");
+        }
+
+        if (_broken)
+        {
+            throw new DatabaseConnectionException(
+                "The connection broke earlier and cannot run commands; open another.",
+                isTransient: false,
+                outcomeUnknown: false
+            );
+        }
+    }
+
+    private async ValueTask<PostgresRowReader> RunAsync(
+        int statements,
+        bool batch,
+        TimeSpan timeout,
+        CancellationToken cancellationToken
+    )
+    {
+        await SendAsync(timeout, cancellationToken).ConfigureAwait(false);
+        var reader = new PostgresRowReader(this, _reader, statements, batch);
+        _activeReader = reader;
+        try
+        {
+            await reader.StartAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            // The caller never sees this reader, so it cannot dispose it.
+            _activeReader = null;
+            throw;
+        }
+
+        return reader;
+    }
+
+    private void WriteStatement(string sql, PostgresParameterWriter parameters)
     {
         int count = parameters.Count;
         Span<uint> types = count <= 64 ? stackalloc uint[count] : new uint[count];
         parameters.WriteTypes(types);
-        try
-        {
-            _writer.WriteParse("", sql, types);
-            _writer.BeginBind("", "", count == 0 ? [] : [1], count);
-            parameters.WriteValues(_writer);
-            _writer.EndBind([1]);
-            _writer.WriteDescribe((byte)'P', "");
-            _writer.WriteExecute("", 0);
-            _writer.WriteSync();
-        }
-        catch
-        {
-            _writer.Clear();
-            throw;
-        }
+        _writer.WriteParse("", sql, types);
+        _writer.BeginBind("", "", count == 0 ? [] : [1], count);
+        parameters.WriteValues(_writer);
+        _writer.EndBind([1]);
+        _writer.WriteDescribe((byte)'P', "");
+        _writer.WriteExecute("", 0);
     }
 
-    // Sends what the writer holds in one write, which the WriteObserver sees. A failed write sent no complete command.
-    private async ValueTask SendAsync(CancellationToken cancellationToken)
+    // Sends what the writer holds, ending in one Sync, through the pump. A failed write sent no complete pipeline.
+    private async ValueTask SendAsync(TimeSpan timeout, CancellationToken cancellationToken)
     {
         try
         {
-            _options.WriteObserver?.Invoke(_writer.Written);
-            await _stream.WriteAsync(_writer.Written, cancellationToken).ConfigureAwait(false);
-            await _stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+            await _pump.SendAsync(_writer.Written, expectedReady: 1, timeout, cancellationToken).ConfigureAwait(false);
         }
         catch (IOException e)
         {
@@ -352,13 +426,14 @@ internal sealed class PostgresConnection : DatabaseConnection
         }
         finally
         {
-            _writer.Clear();
+            _writer.Reset();
         }
     }
 
     private static async Task<Socket> ConnectAsync(
         string host,
         int port,
+        int? bufferSize,
         Func<string, CancellationToken, Task<IPAddress[]>> resolver,
         CancellationToken cancellationToken
     )
@@ -385,6 +460,12 @@ internal sealed class PostgresConnection : DatabaseConnection
             try
             {
                 socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+                if (bufferSize is int size)
+                {
+                    socket.SendBufferSize = size;
+                    socket.ReceiveBufferSize = size;
+                }
+
                 await socket.ConnectAsync(new IPEndPoint(address, port), cancellationToken).ConfigureAwait(false);
                 return socket;
             }
@@ -435,7 +516,7 @@ internal sealed class PostgresConnection : DatabaseConnection
     private async Task StartAsync(CancellationToken cancellationToken)
     {
         _writer.WriteStartupMessage(StartupParameters(_options));
-        await SendAsync(cancellationToken).ConfigureAwait(false);
+        await SendAsync(Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
 
         await Authenticator
             .RunAsync(_reader, _writer, _stream, _options, overTls: UsesTls, cancellationToken)

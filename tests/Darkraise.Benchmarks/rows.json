@@ -177,8 +177,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "postgres",
-      "managed": "pending"
+      "provider": "postgres"
     },
     {
       "id": "data.mysql.orm.coldstart",

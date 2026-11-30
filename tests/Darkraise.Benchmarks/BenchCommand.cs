@@ -26,6 +26,7 @@ internal static class BenchCommand
         ),
         new(PostgresDriverRows.ByKeyId, PostgresDriverRows.ByKeyAsync, TakesOptions: true),
         new(PostgresDriverRows.ListId, PostgresDriverRows.ListAsync, TakesOptions: true),
+        new(PostgresDriverRows.InsertId, PostgresDriverRows.InsertAsync, TakesOptions: true),
     ];
 
     public static int Run(string[] args, TextWriter stdout, TextWriter stderr) => Run(args, stdout, stderr, DefaultRows);

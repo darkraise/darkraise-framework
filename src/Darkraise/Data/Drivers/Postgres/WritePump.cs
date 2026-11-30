@@ -1,0 +1,164 @@
+using System.Diagnostics.CodeAnalysis;
+using Darkraise.Data.Drivers.Postgres.Protocol;
+
+namespace Darkraise.Data.Drivers.Postgres;
+
+// Sends a connection's pipelines. One that fits a part is one write. A longer one is written in parts while the read
+// buffer takes what the server already answers (at most MaxDrainBytes until the caller reads), so a server that fills
+// its send buffer while the driver is still writing cannot deadlock it. The timeout and the token bound the whole send;
+// an abandoned send breaks the connection, because the server may have taken part of the pipeline.
+[Experimental("DRDATA001")]
+internal sealed class WritePump(Stream stream, MessageReader reader, PostgresSourceOptions options, Action abandon)
+{
+    internal const int PartSize = 64 * 1024;
+
+    // Whether the current pipeline was written whole; a timeout after that leaves its outcome unknown.
+    private bool _sent;
+
+    // expectedReady is the number of ReadyForQuery messages the pipeline's answer ends with; once that many are read
+    // ahead, no read waits on a server that has nothing more to send. A timeout of Timeout.InfiniteTimeSpan is none.
+    public ValueTask SendAsync(
+        ReadOnlyMemory<byte> bytes,
+        int expectedReady,
+        TimeSpan timeout,
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        _sent = false;
+        if (bytes.Length <= PartSize)
+        {
+            options.WriteObserver?.Invoke(bytes);
+            ValueTask write = stream.WriteAsync(bytes, CancellationToken.None);
+            if (write.IsCompletedSuccessfully)
+            {
+                return new ValueTask(stream.FlushAsync(CancellationToken.None));
+            }
+
+            return BoundAsync(write.AsTask(), timeout, cancellationToken);
+        }
+
+        return BoundAsync(PumpAsync(bytes, expectedReady), timeout, cancellationToken);
+    }
+
+    private static async Task SettleAsync(Task task)
+    {
+        try
+        {
+            await task.ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // The send was abandoned; its own failure follows from the closed stream.
+        }
+    }
+
+    private async ValueTask BoundAsync(Task send, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await send.WaitAsync(timeout, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TimeoutException e)
+        {
+            if (!send.IsCompletedSuccessfully)
+            {
+                abandon();
+                await SettleAsync(send).ConfigureAwait(false);
+                throw _sent
+                    ? new DatabaseTimeoutException(
+                        "The server did not answer within the command timeout; the connection is closed.",
+                        isTransient: false,
+                        outcomeUnknown: true,
+                        e
+                    )
+                    : new DatabaseTimeoutException(
+                        "The server did not take the command within the command timeout; the connection is closed.",
+                        isTransient: true,
+                        outcomeUnknown: false,
+                        e
+                    );
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            if (!send.IsCompletedSuccessfully)
+            {
+                abandon();
+                await SettleAsync(send).ConfigureAwait(false);
+                throw;
+            }
+        }
+
+        await stream.FlushAsync(CancellationToken.None).ConfigureAwait(false);
+    }
+
+    private async Task PumpAsync(ReadOnlyMemory<byte> bytes, int expectedReady)
+    {
+        reader.BeginReadAhead();
+        Task write = WritePartsAsync(bytes);
+        Task<int>? read = null;
+        bool reading = true;
+        while (!write.IsCompleted)
+        {
+            if (read is null && reading)
+            {
+                if (reader.ReadyAhead >= expectedReady || !reader.CanReadAhead)
+                {
+                    reading = false;
+                }
+                else
+                {
+                    read = reader.ReadAheadAsync().AsTask();
+                }
+            }
+
+            if (read is null)
+            {
+                break;
+            }
+
+            await Task.WhenAny(write, read).ConfigureAwait(false);
+            if (read.IsCompleted)
+            {
+                // An end of stream or a read failure stops the read-ahead; the reader meets it again when it reads.
+                reading = read.IsCompletedSuccessfully && read.Result > 0;
+                _ = read.Exception;
+                read = null;
+            }
+        }
+
+        try
+        {
+            await write.ConfigureAwait(false);
+        }
+        catch
+        {
+            if (read is not null)
+            {
+                abandon();
+                await SettleAsync(read).ConfigureAwait(false);
+            }
+
+            throw;
+        }
+
+        _sent = true;
+
+        // The pipeline is sent and the server still owes an answer, so this read ends.
+        if (read is not null)
+        {
+            await SettleAsync(read).ConfigureAwait(false);
+        }
+    }
+
+    private async Task WritePartsAsync(ReadOnlyMemory<byte> bytes)
+    {
+        for (int offset = 0; offset < bytes.Length; offset += PartSize)
+        {
+            ReadOnlyMemory<byte> part = bytes.Slice(offset, Math.Min(PartSize, bytes.Length - offset));
+            options.WriteObserver?.Invoke(part);
+            await stream.WriteAsync(part, CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+}
