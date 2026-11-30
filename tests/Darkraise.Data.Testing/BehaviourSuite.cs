@@ -17,6 +17,7 @@ public static class BehaviourSuite
         Test(Tls.Password_methods, "postgres"),
         Test(Values.Every_kind_and_null_round_trip, "postgres"),
         Test(Values.Timestamps_ignore_the_session_time_zone, "postgres"),
+        Test(Arrays.Every_kind_through_unnest_and_any, "postgres"),
     ];
 
     public static BehaviourTest Test(Func<DatabaseServer, CancellationToken, Task> method, params string[] providers)
