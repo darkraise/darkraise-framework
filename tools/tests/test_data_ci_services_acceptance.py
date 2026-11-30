@@ -21,8 +21,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 SERVERS = os.path.join(ROOT, "tools", "data", "servers.py")
 COMPOSE = os.path.join(ROOT, "tools", "data", "compose.yml")
 WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
-SERVICES = ("postgres-18", "mysql-8.4", "sqlserver-2022")
-ENTRY_KEYS = {"id", "provider", "version", "host", "port", "user", "password", "database"}
+SERVICES = ("postgres-14", "postgres-18", "mysql-8.4", "sqlserver-2022")
+ENTRY_KEYS = {"id", "provider", "version", "host", "port", "user", "password", "database", "ca", "roles"}
+POSTGRES_START = (
+    "chown postgres:postgres /etc/darkraise/server.key && chmod 0600 /etc/darkraise/server.key"
+    " && exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/etc/darkraise/server.crt"
+    " -c ssl_key_file=/etc/darkraise/server.key -c hba_file=/etc/darkraise/pg_hba.conf -c max_wal_size=48MB -c min_wal_size=32MB"
+)
 DIGEST_IMAGE = re.compile(r"@sha256:[0-9a-f]{64}$")
 
 FAKE_DOCKER = textwrap.dedent(
@@ -79,12 +84,14 @@ FAKE_DOCKER = textwrap.dedent(
         print("\\n".join(lines[-int(tail):] if tail else lines))
     elif sub == "down":
         save([])
+    elif sub in ("create", "cp"):
+        pass
     else:
         sys.exit(65)
     '''
 )
 
-DEFAULT_REPORTED = {"postgres-18": "18.1 (Debian 18.1-1)", "mysql-8.4": "8.4.3", "sqlserver-2022": "16"}
+DEFAULT_REPORTED = {"postgres-14": "14.20 (Debian 14.20-1)", "postgres-18": "18.1 (Debian 18.1-1)", "mysql-8.4": "8.4.3", "sqlserver-2022": "16"}
 
 
 class Listener:
@@ -134,6 +141,9 @@ class Harness:
         with open(fake, "w", encoding="utf-8") as f:
             f.write(FAKE_DOCKER.replace("{python}", sys.executable))
         os.chmod(fake, os.stat(fake).st_mode | stat.S_IXUSR)
+        # The postgres services' test certificates come from the real openssl.
+        if shutil.which("openssl"):
+            os.symlink(shutil.which("openssl"), os.path.join(self.bin, "openssl"))
         self.empty_bin = os.path.join(self.dir, "empty-bin")
         os.makedirs(self.empty_bin)
         self.listeners = {}
@@ -240,6 +250,7 @@ class UpTests(unittest.TestCase):
         self.assertEqual(list(SERVICES), [entry["id"] for entry in entries])
         by_id = {entry["id"]: entry for entry in entries}
         for service, provider, version in (
+            ("postgres-14", "postgres", "14"),
             ("postgres-18", "postgres", "18"),
             ("mysql-8.4", "mysql", "8.4"),
             ("sqlserver-2022", "sqlserver", "2022"),
@@ -253,6 +264,15 @@ class UpTests(unittest.TestCase):
             self.assertEqual("darkraise", entry["user"])
             self.assertEqual("Darkraise_test_1", entry["password"])
             self.assertEqual("darkraise_test", entry["database"])
+            if provider == "postgres":
+                self.assertEqual(h.out + ".certs/ca.crt", entry["ca"])
+                self.assertEqual(["scram", "password", "md5", "scram_nfkc"], list(entry["roles"]))
+                self.assertEqual({"user", "password"}, set(entry["roles"]["scram"]))
+            else:
+                self.assertEqual((None, {}), (entry["ca"], entry["roles"]))
+        for service in ("postgres-14", "postgres-18"):
+            prepared = [call[5] for call in calls if call[0] == "compose" and call[5] != "pull" and any(a == service or a.startswith(service + ":") for a in call[6:])]
+            self.assertEqual(["create", "cp", "cp", "up"], prepared[:4], service)
         self.assertEqual(set(SERVICES), set(compose["services"]))
 
     def test_A1_up_checks_the_available_memory_before_pulling_or_starting(self):
@@ -461,6 +481,7 @@ class ComposeRuleTests(unittest.TestCase):
         os.makedirs(data)
         script = os.path.join(data, "servers.py")
         shutil.copy(SERVERS, script)
+        shutil.copytree(os.path.join(os.path.dirname(SERVERS), "postgres"), os.path.join(data, "postgres"))
         with open(os.path.join(data, "compose.yml"), "w", encoding="utf-8") as f:
             json.dump(document, f, indent=2)
         return script
@@ -486,9 +507,15 @@ class ComposeRuleTests(unittest.TestCase):
                 self.assertGreaterEqual(seconds, 180)
                 for volume in service.get("volumes", []):
                     self.assertEqual("tmpfs", volume["type"])
-        for service_id in ("postgres-18", "mysql-8.4"):
+        for service_id in ("postgres-14", "postgres-18", "mysql-8.4"):
             mounts = document["services"][service_id]["volumes"]
             self.assertTrue(any(m["type"] == "tmpfs" and m["tmpfs"]["size"] > 0 for m in mounts), service_id)
+        postgres_14 = document["services"]["postgres-14"]
+        self.assertEqual("14", postgres_14["labels"]["darkraise.version"])
+        self.assertTrue(postgres_14["image"].startswith("postgres:14@sha256:"))
+        self.assertEqual(["/var/lib/postgresql/data"], [m["target"] for m in postgres_14["volumes"] if m["type"] == "tmpfs"])
+        for service_id in ("postgres-14", "postgres-18"):
+            self.assertEqual(["sh", "-c", POSTGRES_START], document["services"][service_id]["command"], service_id)
 
     def test_A4_a_compose_file_that_follows_the_rules_is_accepted(self):
         h = Harness(self)
