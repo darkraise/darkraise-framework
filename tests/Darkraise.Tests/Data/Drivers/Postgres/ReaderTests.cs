@@ -151,6 +151,71 @@ public sealed class ReaderTests
         Assert.Equal(5, reader.GetInt32(0));
     }
 
+    [Fact]
+    public async Task Dispose_throws_a_server_error_read_after_every_result()
+    {
+        byte[] answer = Backend.Join(
+            Prologue(("id", Int4, 4)),
+            Row(Backend.Int32(1)),
+            Backend.Message('C', Backend.CString("INSERT 0 1")),
+            Backend.Message('E', Backend.Fields(('S', "ERROR"), ('V', "ERROR"), ('C', "23505"), ('M', "duplicate key"))),
+            Backend.Message('Z', [(byte)'I']),
+            Prologue(("a", Int4, 4)),
+            Row(Backend.Int32(5)),
+            Complete("SELECT 1")
+        );
+        await using PostgresConnection connection = Connect(answer, null, out _);
+        RowReader reader = await connection.CreateCommand("INSERT INTO t VALUES (1) RETURNING id").ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        Assert.False(await reader.ReadAsync());
+
+        var error = await Assert.ThrowsAsync<DatabaseServerException>(() => reader.DisposeAsync().AsTask());
+
+        Assert.Equal("23505", error.SqlState);
+        await using RowReader next = await connection.CreateCommand("SELECT 5").ExecuteReaderAsync();
+        Assert.True(await next.ReadAsync());
+        Assert.Equal(5, next.GetInt32(0));
+    }
+
+    [Fact]
+    public async Task Dispose_does_not_throw_a_server_error_in_an_abandoned_result()
+    {
+        byte[] answer = Backend.Join(
+            Prologue(("id", Int4, 4)),
+            Row(Backend.Int32(1)),
+            Row(Backend.Int32(2)),
+            Backend.Message('E', Backend.Fields(('S', "ERROR"), ('V', "ERROR"), ('C', "22012"), ('M', "division by zero"))),
+            Backend.Message('Z', [(byte)'I'])
+        );
+        await using PostgresConnection connection = Connect(answer, null, out _);
+        RowReader reader = await connection.CreateCommand("SELECT 1 / (2 - id) FROM t").ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+
+        await reader.DisposeAsync();
+
+        Assert.False(connection.IsBroken);
+    }
+
+    [Fact]
+    public async Task A_drain_that_fails_unexpectedly_breaks_the_connection()
+    {
+        byte[] answer = Backend.Join(
+            Prologue(("id", Int4, 4)),
+            Row(Backend.Int32(1)),
+            Row(Backend.Int32(2)),
+            Complete("SELECT 2")
+        );
+        await using PostgresConnection connection = Connect(answer, null, out _);
+        RowReader reader = await connection.CreateCommand("SELECT id FROM t").ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        // Validate refuses this value; set behind its back, CancelAfter throws before the drain reads anything.
+        connection.Options.CancellationTimeout = TimeSpan.FromDays(60);
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => reader.DisposeAsync().AsTask());
+
+        Assert.True(connection.IsBroken);
+    }
+
     private static PostgresConnection Connect(byte[] answer, Action? onWrite, out ScriptedStream stream)
     {
         stream = new ScriptedStream(answer);
