@@ -190,7 +190,7 @@ internal sealed class MessageReader : IDisposable
         {
             if (available < 2)
             {
-                return 2;
+                return Need(2, bodyLength);
             }
 
             int count = BinaryPrimitives.ReadInt16BigEndian(body);
@@ -230,7 +230,7 @@ internal sealed class MessageReader : IDisposable
         {
             if (available < _walkPosition + 4)
             {
-                return _walkPosition + 4;
+                return Need(_walkPosition + 4, bodyLength);
             }
 
             int length = BinaryPrimitives.ReadInt32BigEndian(body[_walkPosition..]);
@@ -279,6 +279,11 @@ internal sealed class MessageReader : IDisposable
     // `total`, the size of the current message with its header) only when it cannot hold them.
     private async ValueTask EnsureAsync(int needed, int total, CancellationToken cancellationToken)
     {
+        if (needed > total)
+        {
+            throw new UnreachableException("A read needed more bytes than its message holds.");
+        }
+
         while (_filled - _position < needed)
         {
             if (_buffer.Length - _position < needed)
@@ -337,6 +342,11 @@ internal sealed class MessageReader : IDisposable
         _filled -= _position;
         _position = 0;
     }
+
+    // A row that needs bytes beyond its declared body is malformed; asking for them would wait on bytes that belong to
+    // the next message.
+    private static int Need(int bytes, int bodyLength) =>
+        bytes <= bodyLength ? bytes : throw BackendMessage.Malformed("DataRow", "its fields overrun its body");
 
     private int CheckOrdinal(int ordinal) =>
         (uint)ordinal < (uint)_fieldCount ? ordinal : throw new ArgumentOutOfRangeException(nameof(ordinal));

@@ -224,6 +224,8 @@ public sealed class MessageReaderTests
             "invalid UTF-8 in a column name",
             "trailing bytes in a row",
             "ReadyForQuery of two bytes",
+            "row shorter than its field count",
+            "field header past the row body",
         };
 
     [Theory]
@@ -244,17 +246,24 @@ public sealed class MessageReaderTests
                 Backend.ColumnTail(23, 4)
             ),
             "trailing bytes in a row" => Backend.Message('D', Backend.Int16(1), Backend.Int32(1), [7], [0]),
+            "row shorter than its field count" => Backend.Message('D', [0]),
+            "field header past the row body" => Backend.Message('D', Backend.Int16(2), Backend.Int32(4), [1, 2, 3, 4]),
             _ => Backend.Message('Z', [(byte)'I', (byte)'I']),
         };
-        using var reader = new MessageReader(new ScriptedStream(stream), new DatabaseLimits());
-
-        Exception? failure = await Record.ExceptionAsync(async () =>
+        // Whole-message reads take the buffered path, one-byte reads the incremental one; both must refuse the bytes.
+        foreach (int maxRead in new[] { int.MaxValue, 1 })
         {
-            BackendMessage message = await reader.ReadAsync(CancellationToken.None);
-            Backend.Decode(message);
-        });
+            using var reader = new MessageReader(new ScriptedStream(stream, maxRead), new DatabaseLimits());
+            using var guard = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 
-        Assert.IsType<DatabaseProtocolException>(failure);
+            Exception? failure = await Record.ExceptionAsync(async () =>
+            {
+                BackendMessage message = await reader.ReadAsync(guard.Token);
+                Backend.Decode(message);
+            });
+
+            Assert.IsType<DatabaseProtocolException>(failure);
+        }
     }
 
     [Fact]
