@@ -39,11 +39,19 @@ internal sealed class Scheduler
                     index = -1;
                     return false;
                 }
+                // A group's cases start in registry order: once one waits, its later cases wait behind it.
+                HashSet<string>? waitingGroups = null;
                 for (int i = 0; i < ordinary.Count; i++)
                 {
                     TestCase candidate = cases[ordinary[i]];
-                    if (!IsFree(candidate))
+                    bool behind =
+                        candidate.Skip is null && candidate.Group is { } group && waitingGroups?.Contains(group) == true;
+                    if (behind || !IsFree(candidate))
+                    {
+                        if (candidate.Group is { } waiting)
+                            (waitingGroups ??= []).Add(waiting);
                         continue;
+                    }
                     index = ordinary[i];
                     ordinary.RemoveAt(i);
                     Hold(candidate);
