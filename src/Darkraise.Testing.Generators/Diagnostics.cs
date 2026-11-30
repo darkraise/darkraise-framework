@@ -115,6 +115,15 @@ internal static class Diagnostics
         isEnabledByDefault: true
     );
 
+    public static readonly DiagnosticDescriptor StructTest = new(
+        "DRTEST013",
+        "Test method in a struct",
+        "Test method '{0}' is declared in a struct; the registry runs the tests of classes only",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     public static readonly IReadOnlyList<DiagnosticDescriptor> All =
     [
         GenericMethod,
@@ -129,5 +138,6 @@ internal static class Diagnostics
         MemberData,
         ReturnType,
         FactParameters,
+        StructTest,
     ];
 }

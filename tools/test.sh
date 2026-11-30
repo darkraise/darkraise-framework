@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Run the test suites the safe way: each suite's own executable (Microsoft Testing Platform), every test
 # process bounded by a timeout, failures printed once, skipped tests named, leftover test processes killed, the
-# build server shut down afterwards. A Windows tool: Git Bash on a developer machine and the Windows CI jobs.
+# build server shut down afterwards. Git Bash on Windows (developer machines, the Windows CI jobs) runs every suite;
+# Linux runs core.
 #
 #   tools/test.sh                                  core, then win32ui
 #   tools/test.sh --project all                    core, win32ui, editor (or a comma list of them)
@@ -17,17 +18,18 @@
 #   tools/test.sh --raw                            also print the untouched test output
 #
 # core and win32ui run whole, in Debug, so Debug-only facts keep running; editor runs in Release, one process per
-# namespace. core then runs tests/Darkraise.Core.Tests, the framework's own host (darkraise-core-tests.exe), with
+# namespace. core then runs tests/Darkraise.Core.Tests, the framework's own host (darkraise-core-tests), with
 # the same filter text and excluded traits; its reports are core-native.trx and core-native.xml. The imaging corpus tests (Category=Corpus) read Git LFS fixtures and fail on a checkout without them:
 # --exclude-trait Category=Corpus leaves them out. win32ui and editor share the desktop, so a run waits for any other
 # worktree's run of them to finish (a machine-wide lock, held until this run exits).
 # A suite in which the filter matched nothing prints "<suite>: no match", never "passed".
+# Off Windows only core runs: the default and all select it alone, and naming win32ui or editor is refused.
 # Exit: 0 when a suite ran a test and every suite that ran passed, 1 otherwise (none ran a test included),
 # 2 for bad arguments.
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-TIMEOUT=1800; TEXT=""; NOBUILD=""; RAW=""; PROJECT="core,win32ui"; CONFIG=""; TRX_DIR=""; JUNIT_DIR=""
+TIMEOUT=1800; TEXT=""; NOBUILD=""; RAW=""; PROJECT=""; CONFIG=""; TRX_DIR=""; JUNIT_DIR=""
 SHARDS=(); EXCLUDES=()
 bad_arguments() { echo "$1" >&2; exit 2; }
 needs_value() { [ $# -ge 2 ] || bad_arguments "$1 needs a value"; }
@@ -42,7 +44,7 @@ while [ $# -gt 0 ]; do
     --junit) needs_value "$@"; JUNIT_DIR="$2"; shift 2 ;;
     --no-build) NOBUILD=1; shift ;;
     --raw) RAW=1; shift ;;
-    -h|--help) sed -n '2,26p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,28p' "$0"; exit 0 ;;
     -*) bad_arguments "unknown option '$1'" ;;
     *) [ -z "$TEXT" ] || bad_arguments "one filter text at most: '$TEXT' and '$1'"; TEXT="$1"; shift ;;
   esac
@@ -53,7 +55,11 @@ case "$CONFIG" in ""|Debug|Release) ;; *) bad_arguments "-c takes Debug or Relea
 for trait in ${EXCLUDES[@]+"${EXCLUDES[@]}"}; do
   [[ "$trait" =~ ^[^=]+=.+$ ]] || bad_arguments "--exclude-trait takes Name=Value, not '$trait'"
 done
-[ "$PROJECT" = all ] && PROJECT="core,win32ui,editor"
+if [ -z "$ON_WINDOWS" ]; then
+  case "$PROJECT" in "" | all) PROJECT=core ;; esac
+else
+  case "$PROJECT" in "") PROJECT="core,win32ui" ;; all) PROJECT="core,win32ui,editor" ;; esac
+fi
 # read -a drops a trailing empty field, which the loop below would otherwise never see.
 case "$PROJECT" in *,) bad_arguments "an empty suite name in --project '$PROJECT'" ;; esac
 IFS=',' read -r -a SUITES <<<"$PROJECT"
@@ -61,6 +67,7 @@ IFS=',' read -r -a SUITES <<<"$PROJECT"
 for suite in "${SUITES[@]}"; do
   [ -n "$suite" ] || bad_arguments "an empty suite name in --project '$PROJECT'"
   suite_info "$suite" || bad_arguments "unknown suite '$suite' (core, win32ui, editor or all)"
+  [ -n "$ON_WINDOWS" ] || [ "$suite" = core ] || bad_arguments "$suite runs on Windows only"
   if [ ${#SHARDS[@]} -gt 0 ] && [ "$SUITE_MODE" != sharded ]; then
     bad_arguments "--shard applies to editor only, not to $suite"
   fi
@@ -271,7 +278,7 @@ done
 # Runs on every exit, an interrupt included: bash runs it once the command in flight returns.
 cleanup() {
   trap - EXIT
-  kill_spawned_since "^($IMAGES)\\.exe\$" "$START"
+  kill_spawned_since "^($IMAGES)${EXE_SUFFIX//./\\.}\$" "$START"
   # Only after the leftover kill: a run that takes the lock earlier would have its fresh test host killed here.
   release_desktop_lock
   build_server_shutdown
@@ -287,7 +294,7 @@ OVERALL=0; ANY_RAN=""
 for suite in "${SUITES[@]}"; do
   suite_info "$suite"
   config=${CONFIG:-$SUITE_CONFIG}
-  exe="$ROOT/tests/$SUITE_ASM/bin/$config/$SUITE_TFM/$SUITE_ASM.exe"
+  exe="$ROOT/tests/$SUITE_ASM/bin/$config/$SUITE_TFM/$SUITE_ASM$EXE_SUFFIX"
   NO_MATCH=0
   LOG="$RUN_DIR/test-$suite-$(date +%Y%m%d-%H%M%S).log"
   echo "=== $suite: $SUITE_ASM ($config, $SUITE_MODE, timeout ${TIMEOUT}s per process, log: $(winpath "$LOG"))"
@@ -308,7 +315,7 @@ for suite in "${SUITES[@]}"; do
   if [ "$suite" != core ] && ! acquire_desktop_lock; then echo "$suite: FAILED"; OVERALL=1; continue; fi
 
   if [ "$SUITE_MODE" = sharded ]; then run_sharded "$suite" "$exe"
-  elif [ "$suite" = core ]; then run_core "$exe" "$ROOT/tests/Darkraise.Core.Tests/bin/$config/net10.0/darkraise-core-tests.exe"
+  elif [ "$suite" = core ]; then run_core "$exe" "$ROOT/tests/Darkraise.Core.Tests/bin/$config/net10.0/darkraise-core-tests$EXE_SUFFIX"
   else run_whole "$suite" "$exe"; fi
   if [ $? -ne 0 ]; then echo "$suite: FAILED"; OVERALL=1
   elif [ "$NO_MATCH" -eq 0 ]; then echo "$suite: passed"; ANY_RAN=1; fi
