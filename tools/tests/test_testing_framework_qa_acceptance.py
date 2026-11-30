@@ -119,19 +119,22 @@ class SliceMove(unittest.TestCase):
             with open(file, encoding="utf-8") as handle:
                 self.assertNotIn("Xunit", handle.read(), file)
 
-    def test_a20_the_workflow_minimum_equals_the_registered_slice_count(self):
+    def test_a20_the_workflow_minimum_covers_the_registered_slice_count(self):
+        # The minimum may rise as tests are added to the suite, never below the slice that moved; every host agrees.
         register = read("docs/dforge/registers/2026-11-30-testing-framework.md")
         recorded = re.search(r"xUnit listed (\d+) cases for IO and Text", register)
         self.assertIsNotNone(recorded)
+        minimums = set()
         for workflow in ("portable-tests.yml", "ci.yml"):
-            minimums = [
-                re.search(r"--minimum-expected-tests (\d+)", line).group(1)
+            found = [
+                int(re.search(r"--minimum-expected-tests (\d+)", line).group(1))
                 for line in read(f".github/workflows/{workflow}").splitlines()
                 if "--minimum-expected-tests" in line and ("core-tests" in line or "tests_exe" in line)
             ]
-            self.assertTrue(minimums, workflow)
-            for value in minimums:
-                self.assertEqual(recorded.group(1), value, workflow)
+            self.assertTrue(found, workflow)
+            minimums.update(found)
+        self.assertEqual(1, len(minimums), f"the framework hosts' minimums differ: {sorted(minimums)}")
+        self.assertGreaterEqual(minimums.pop(), int(recorded.group(1)))
 
 
 class Workflows(unittest.TestCase):
