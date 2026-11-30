@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using System.Text;
 using System.Text.Json;
+using Darkraise.Benchmarks.Data;
 using Darkraise.Imaging.Codecs;
 
 namespace Darkraise.Benchmarks;
@@ -12,7 +13,7 @@ internal static class BenchCommand
 {
     private const string Usage = "usage: darkraise-bench list | run <row> --warmup <w> --passes <p> --options <json> <file>...";
 
-    private static readonly BenchRow[] DefaultRows =
+    internal static readonly BenchRow[] DefaultRows =
     [
         new(
             PngDecodeRow.Id,
@@ -24,6 +25,8 @@ internal static class BenchCommand
             (inputs, _, warmup, passes) => PngEncodeRow.Run(CodecRegistry.CreateDefault(), inputs, warmup, passes),
             TakesOptions: false
         ),
+        new(PostgresDriverRows.ByKeyId, PostgresDriverRows.ByKeyAsync, TakesOptions: true),
+        new(PostgresDriverRows.ListId, PostgresDriverRows.ListAsync, TakesOptions: true),
     ];
 
     public static int Run(string[] args, TextWriter stdout, TextWriter stderr) => Run(args, stdout, stderr, DefaultRows);
@@ -145,6 +148,11 @@ internal static class BenchCommand
 
             result = entry.RunAsync(inputs, options, warmup.Value, passes.Value, stdout).GetAwaiter().GetResult();
         }
+        catch (BenchUsageException e)
+        {
+            stderr.WriteLine(e.Message);
+            return 2;
+        }
         catch (Exception e)
         {
             stderr.WriteLine(e.Message);
@@ -227,6 +235,9 @@ internal delegate Task<RowResult> AsyncRowRunner(
     int passes,
     TextWriter stdout
 );
+
+// A runner's refusal of its arguments or input file: the process exits 2, as for a bad command line.
+internal sealed class BenchUsageException(string message) : Exception(message);
 
 internal sealed record BenchRow(string Id, AsyncRowRunner RunAsync, bool TakesOptions)
 {

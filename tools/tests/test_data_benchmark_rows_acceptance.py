@@ -27,6 +27,8 @@ RUN = os.path.join(ROOT, "tools", "benchmarks", "run.py")
 REAL_TABLE = os.path.join(ROOT, "tests", "Darkraise.Benchmarks", "rows.json")
 BASE_COMMIT = "f1de573c7"
 PROVIDERS = ("postgres", "mysql", "sqlserver", "sqlite")
+# Rows whose Darkraise side darkraise-bench runs; every other data row is pending.
+MANAGED_ROWS = ("data.postgres.driver.bykey", "data.postgres.driver.list")
 SERVER_PROVIDERS = ("postgres", "mysql", "sqlserver")
 SERVICES = {"postgres": "postgres-18", "mysql": "mysql-8.4", "sqlserver": "sqlserver-2022"}
 OPERATIONS = [
@@ -143,6 +145,8 @@ STUB = textwrap.dedent(
         "aot": SIDE == "managed",
         "simd": {"vector128": True, "vector256": False},
     }
+    if SIDE == "managed" and key.startswith("data."):
+        result["allocBytesPerOp"] = pick(behaviour.get("alloc", [1000.0]))
     if SIDE == "native" and provider is not None:
         result["allocBytesPerOp"] = None if cold else pick(behaviour.get("alloc", [1000.0]))
         result["versions"] = {"packages": {"stub": "1"}}
@@ -290,7 +294,8 @@ class RowTable(unittest.TestCase):
         self.assertEqual(len(data), 40)
         expected = [
             {"id": f"data.{provider}.{operation}", "corpus": None, "native": "efcore", "operation": operation,
-             "compare": "exact", "options": options, "bar": bar, "gated": False, "provider": provider, "managed": "pending"}
+             "compare": "exact", "options": options, "bar": bar, "gated": False, "provider": provider,
+             **({} if f"data.{provider}.{operation}" in MANAGED_ROWS else {"managed": "pending"})}
             for provider in PROVIDERS for operation, options, bar in OPERATIONS
         ]
         self.assertEqual(data, expected)
@@ -314,7 +319,7 @@ class Selection(unittest.TestCase):
             real = json.load(f)
         box.table["rows"] = real["rows"]
         box.table["servers"] = real["servers"]
-        box.config["list"] = ["png.decode", "png.encode"]
+        box.config["list"] = ["png.decode", "png.encode", *MANAGED_ROWS]
 
     def test_A10_prefix_selects_exactly_the_ten_postgres_rows(self):
         box = Sandbox(self)
