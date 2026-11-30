@@ -20,12 +20,16 @@ public sealed class GitRunner(GitExecutable git, GitRunnerOptions? options = nul
 
     public GitRunnerOptions Options { get; } = options ?? new GitRunnerOptions();
 
+    // Takes no scheduler slot: the caller reads the output at its own pace, so a slot could be held indefinitely.
     public GitProcess Start(GitInvocation invocation, CancellationToken cancellationToken = default) =>
-        StartCore(invocation, reportCompletion: true, cancellationToken);
+        Launch(Prepare(invocation), invocation, reportCompletion: true, slot: null, cancellationToken);
 
     public async Task<GitRunResult> RunAsync(GitInvocation invocation, CancellationToken cancellationToken = default)
     {
-        var process = StartCore(invocation, reportCompletion: false, cancellationToken);
+        var run = Prepare(invocation);
+        using var slot = await AcquireSlotAsync(invocation, run.OperationId, cancellationToken).ConfigureAwait(false);
+        slot?.MarkFlow();
+        var process = Launch(run, invocation, reportCompletion: false, slot, cancellationToken);
         await using (process.ConfigureAwait(false))
         {
             try
@@ -134,7 +138,8 @@ public sealed class GitRunner(GitExecutable git, GitRunnerOptions? options = nul
 
     // Hands standard output to onOutput as git writes it; a piece is valid only during the call. Returning false stops
     // the run: git's tree is killed as on cancellation, and the result reports IsTruncated rather than a failure. The
-    // result's StandardOutput is empty, since the consumer had every byte.
+    // result's StandardOutput is empty, since the consumer had every byte. The consumer is synchronous and must not block
+    // on other git work; a git run it starts belongs to this run's slot, so it is admitted at once and traced.
     public async Task<GitRunResult> RunStreamingAsync(
         GitInvocation invocation,
         Func<ReadOnlyMemory<byte>, bool> onOutput,
@@ -142,7 +147,10 @@ public sealed class GitRunner(GitExecutable git, GitRunnerOptions? options = nul
     )
     {
         ArgumentNullException.ThrowIfNull(onOutput);
-        var process = StartCore(invocation, reportCompletion: false, cancellationToken);
+        var run = Prepare(invocation);
+        using var slot = await AcquireSlotAsync(invocation, run.OperationId, cancellationToken).ConfigureAwait(false);
+        slot?.MarkFlow();
+        var process = Launch(run, invocation, reportCompletion: false, slot, cancellationToken);
         await using (process.ConfigureAwait(false))
         {
             var buffer = new byte[StreamChunkBytes];
@@ -209,7 +217,25 @@ public sealed class GitRunner(GitExecutable git, GitRunnerOptions? options = nul
         return Encoding.UTF8.GetString(preview.Length - lead < length ? preview[..lead] : preview);
     }
 
-    private GitProcess StartCore(GitInvocation invocation, bool reportCompletion, CancellationToken cancellationToken)
+    private ValueTask<GitSlot?> AcquireSlotAsync(
+        GitInvocation invocation,
+        string operationId,
+        CancellationToken cancellationToken
+    )
+    {
+        if (Options.Scheduler is not { } scheduler)
+            return ValueTask.FromResult<GitSlot?>(null);
+        var (priority, lane) = GitProcessScheduler.Resolve(invocation.IsRead, Options.NonInteractive, lane: null);
+        var request = new GitSlotRequest(operationId, invocation.WorkingDirectory, invocation.Arguments, priority, lane);
+        return AwaitSlotAsync(scheduler.AcquireAsync(request, cancellationToken));
+
+        static async ValueTask<GitSlot?> AwaitSlotAsync(Task<GitSlot> slot) => await slot.ConfigureAwait(false);
+    }
+
+    private readonly record struct PreparedRun(ProcessStartInfo StartInfo, IReadOnlyList<string> Arguments, string OperationId);
+
+    // Validates and builds the start info without side effects, so a run that will be refused fails before it queues.
+    private PreparedRun Prepare(GitInvocation invocation)
     {
         ArgumentNullException.ThrowIfNull(invocation);
         if (invocation.StandardInput is not null && invocation.StandardInputStream is not null)
@@ -246,22 +272,35 @@ public sealed class GitRunner(GitExecutable git, GitRunnerOptions? options = nul
         foreach (var argument in arguments)
             startInfo.ArgumentList.Add(argument);
         GitEnvironment.Apply(startInfo.Environment, Options, invocation.IsRead, operationId, invocation.UseEditor);
+        return new PreparedRun(startInfo, arguments, operationId);
+    }
 
+    // The slot, when there is one, is freed the moment git exits, not when its output drains: a descendant that
+    // inherited stdout can keep the drain open long after git is gone.
+    private GitProcess Launch(
+        PreparedRun run,
+        GitInvocation invocation,
+        bool reportCompletion,
+        GitSlot? slot,
+        CancellationToken cancellationToken
+    )
+    {
         var observer = Options.Observer;
         GitRunNotifier.Started(
             observer,
-            new GitRunStarted(operationId, invocation.WorkingDirectory, arguments, DateTimeOffset.Now)
+            new GitRunStarted(run.OperationId, invocation.WorkingDirectory, run.Arguments, DateTimeOffset.Now)
         );
         try
         {
             return GitProcess.Start(
-                startInfo,
+                run.StartInfo,
                 Options.Containment ?? NoProcessContainment.Instance,
-                arguments,
+                run.Arguments,
                 invocation,
-                operationId,
+                run.OperationId,
                 observer,
                 reportCompletion,
+                slot is null ? null : slot.Dispose,
                 cancellationToken
             );
         }
@@ -271,7 +310,7 @@ public sealed class GitRunner(GitExecutable git, GitRunnerOptions? options = nul
             GitRunNotifier.Completed(
                 observer,
                 new GitRunCompleted(
-                    operationId,
+                    run.OperationId,
                     null,
                     exception is OperationCanceledException,
                     TimeSpan.Zero,
@@ -337,6 +376,7 @@ public sealed class GitProcess : IAsyncDisposable
     private readonly string _operationId;
     private readonly IGitRunObserver? _observer;
     private readonly bool _reportOnCompletion;
+    private readonly Action? _exited;
     private readonly CancellationTokenRegistration _cancellation;
     private readonly CancellationTokenSource? _timeout;
     private readonly CancellationTokenRegistration _timeoutRegistration;
@@ -363,6 +403,7 @@ public sealed class GitProcess : IAsyncDisposable
         string operationId,
         IGitRunObserver? observer,
         bool reportOnCompletion,
+        Action? exited,
         CancellationToken cancellationToken
     )
     {
@@ -375,6 +416,7 @@ public sealed class GitProcess : IAsyncDisposable
         _operationId = operationId;
         _observer = observer;
         _reportOnCompletion = reportOnCompletion;
+        _exited = exited;
         StandardOutput = launched.StandardOutput;
         _cancellation = cancellationToken.Register(static state => ((GitProcess)state!).Terminate(), this);
         if (invocation.Timeout is { } timeout)
@@ -397,6 +439,7 @@ public sealed class GitProcess : IAsyncDisposable
         string operationId,
         IGitRunObserver? observer,
         bool reportOnCompletion,
+        Action? exited,
         CancellationToken cancellationToken
     )
     {
@@ -414,6 +457,7 @@ public sealed class GitProcess : IAsyncDisposable
             operationId,
             observer,
             reportOnCompletion,
+            exited,
             cancellationToken
         );
     }
@@ -630,6 +674,7 @@ public sealed class GitProcess : IAsyncDisposable
         var error = Task.Run(() => ReadErrorAsync(invocation.Progress), CancellationToken.None);
 
         await _process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+        NotifyExited();
         var timedOut = Interlocked.CompareExchange(ref _timeoutState, TimeoutAfterExit, TimeoutPending) == TimeoutExpired;
         _inputStop.Cancel();
         var (standardError, observerFailure) = await error.ConfigureAwait(false);
@@ -652,6 +697,18 @@ public sealed class GitProcess : IAsyncDisposable
         if (timedOut)
             throw new TimeoutException($"git {string.Join(' ', _arguments)} did not finish within {invocation.Timeout}.");
         return new GitRunResult(_arguments, _process.ExitCode, [], standardError, _duration) { OperationId = _operationId };
+    }
+
+    private void NotifyExited()
+    {
+        try
+        {
+            _exited?.Invoke();
+        }
+        catch (Exception)
+        {
+            // The hook belongs to the runner; its failure must not change git's result.
+        }
     }
 
     // After git has exited the input copy gets a short grace, and none when the run was stopped: a source that ignores
