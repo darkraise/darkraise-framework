@@ -246,7 +246,7 @@ public sealed class TestingFrameworkRunnerAcceptanceTests
     [Fact]
     public async Task A6_a_test_without_a_timeout_fails_after_600_seconds_and_timeout_0_removes_the_default()
     {
-        ManualTimeProvider time = new();
+        ManualClock time = new();
         TaskCompletionSource started = new(TaskCreationOptions.RunContinuationsAsynchronously);
         FwCase hang = QaFramework.Case(
             "D.Hang",
@@ -279,7 +279,7 @@ public sealed class TestingFrameworkRunnerAcceptanceTests
         Assert.Equal(1, code);
         Assert.Contains("timed out after 600 s", output + error);
 
-        ManualTimeProvider noLimitTime = new();
+        ManualClock noLimitTime = new();
         TaskCompletionSource startedAgain = new(TaskCreationOptions.RunContinuationsAsynchronously);
         ManualResetEventSlim release = new();
         FwCase held = QaFramework.Case(
@@ -673,7 +673,7 @@ public sealed class TestingFrameworkRunnerAcceptanceTests
     [Fact]
     public async Task A30_the_runner_returns_ended_early_in_process_and_never_ends_the_process_or_registers_a_signal()
     {
-        ManualTimeProvider time = new();
+        ManualClock time = new();
         using ManualResetEventSlim release = new();
         TaskCompletionSource started = new(TaskCreationOptions.RunContinuationsAsynchronously);
         FwCase blocked = QaFramework.Case(

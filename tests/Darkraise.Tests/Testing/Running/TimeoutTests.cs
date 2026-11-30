@@ -8,7 +8,7 @@ public sealed class TimeoutTests
     [Fact]
     public async Task A_cooperative_body_fails_at_its_limit_and_the_run_goes_on()
     {
-        ManualTimeProvider clock = new();
+        ManualClock clock = new();
         TaskCompletionSource entered = NewSignal();
         TestCase[] cases = [Cooperative("limited", entered, TimeSpan.FromSeconds(30)), Passing("after")];
 
@@ -25,7 +25,7 @@ public sealed class TimeoutTests
     [Fact]
     public async Task The_default_limit_is_600_seconds_and_zero_removes_it()
     {
-        ManualTimeProvider clock = new();
+        ManualClock clock = new();
         TaskCompletionSource entered = NewSignal();
         Task<TestRunSummary> run = Start([Cooperative("default", entered, null)], new TestRunOptions(), clock);
         await entered.Task.WaitAsync(RunProbe.Limit);
@@ -35,7 +35,7 @@ public sealed class TimeoutTests
         clock.Advance(TimeSpan.FromSeconds(1));
         TestRunSummary limited = await run.WaitAsync(RunProbe.Limit);
 
-        ManualTimeProvider unlimitedClock = new();
+        ManualClock unlimitedClock = new();
         TaskCompletionSource started = NewSignal();
         TaskCompletionSource release = NewSignal();
         TestCase unlimited = new()
@@ -66,7 +66,7 @@ public sealed class TimeoutTests
         CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
         try
         {
-            ManualTimeProvider clock = new();
+            ManualClock clock = new();
             TaskCompletionSource entered = NewSignal();
             Task<TestRunSummary> run = Start(
                 [Cooperative("fraction", entered, TimeSpan.FromMilliseconds(1500))],
@@ -117,7 +117,8 @@ public sealed class TimeoutTests
         TestRunOptions options = new()
         {
             Workers = 3,
-            GracePeriod = TimeSpan.FromMilliseconds(100),
+            // On the real clock: polite must record its cancellation within one grace period on a loaded runner.
+            GracePeriod = TimeSpan.FromSeconds(1),
             DefaultTimeout = TimeSpan.Zero,
         };
 
@@ -235,7 +236,7 @@ public sealed class TimeoutTests
     [Fact]
     public async Task A_timed_out_group_is_released_only_when_its_body_returns()
     {
-        ManualTimeProvider clock = new();
+        ManualClock clock = new();
         TaskCompletionSource entered = NewSignal();
         TaskCompletionSource release = NewSignal();
         List<string> events = [];

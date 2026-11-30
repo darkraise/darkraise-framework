@@ -140,13 +140,15 @@ public sealed class CallSiteCensusTests
             .Where(path => Path.GetRelativePath(suite, path).Split(separator)[0] is not ("bin" or "obj"))
             .Select(path => (path, File.ReadAllText(path)))
             .ToList();
+        // The moved slice binds the same overloads under xUnit (SliceBindingTests), so it is counted with the suite it
+        // came from; its sources carry repository-relative paths.
+        sources.AddRange(SliceSources.Read());
 
         CSharpCompilation compilation = CallSiteCensus.Compile("Darkraise.Tests", sources, ["Xunit"], withSdkGenerators: true);
 
-        string[] slice = [Path.Combine(suite, "IO") + separator, Path.Combine(suite, "Text") + separator];
         Dictionary<string, int> sliceUses = CallSiteCensus
             .Sites(compilation, "Xunit")
-            .Where(site => slice.Any(folder => site.Path.StartsWith(folder, StringComparison.Ordinal)))
+            .Where(site => SliceSources.Directories.Any(folder => site.Path.StartsWith(folder + "/", StringComparison.Ordinal)))
             .GroupBy(site => site.Signature, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
 
