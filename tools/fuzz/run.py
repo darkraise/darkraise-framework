@@ -349,10 +349,9 @@ def status_text(status):
     return f"replay exited {status}"
 
 
-def classify(published, target_id, work, log_text):
-    """Replays each libFuzzer artifact uninstrumented; returns (findings, slow units)."""
+def classify(published, target_id, work, log_text, report):
+    """Replays each libFuzzer artifact uninstrumented, adding each to the report's findings or slow units at once."""
     executable = str(Path(published) / "darkraise-fuzz")
-    findings, slow_units = [], []
     for path in visible_files(work / "findings"):
         artifact = "slow-unit" if path.name.startswith("slow-unit-") else path.name.split("-", 1)[0]
         finding = {
@@ -372,7 +371,7 @@ def classify(published, target_id, work, log_text):
             finding.update(kind="hang", message=f"replay did not finish within {REPLAY_TIMEOUT} s")
         elif result.status == 0:
             if artifact == "slow-unit":
-                slow_units.append({"file": finding["file"], "sha256": finding["sha256"]})
+                report["slowUnits"].append({"file": finding["file"], "sha256": finding["sha256"]})
                 continue
             finding.update(kind="unconfirmed", message=last_exception_line(log_text) or "replay passed")
         elif result.status == 1:
@@ -388,8 +387,7 @@ def classify(published, target_id, work, log_text):
         else:
             finding.update(kind="crash", message=status_text(result.status),
                            stackTrace="\n".join(result.stderr.splitlines()[-40:]))
-        findings.append(finding)
-    return findings, slow_units
+        report["findings"].append(finding)
 
 
 def merge(driver, copy, target_id, work, directories):
@@ -490,6 +488,7 @@ def new_report(target, repo):
         },
         "libFuzzerExit": None,
         "mergeError": None,
+        "harnessError": None,
         "cancelled": False,
         "ledger": None,
     }
@@ -520,6 +519,14 @@ def campaign(args):
         write_report(work, report)
         print(f"run.py: cancelled by {cancel}; partial report written", file=sys.stderr)
         return 2
+    except Exception as error:
+        stop_all()
+        report["harnessError"] = str(error) if isinstance(error, HarnessError) else repr(error)
+        try:
+            write_report(work, report)
+        except OSError as write_error:
+            print(f"run.py: cannot write the report: {write_error}", file=sys.stderr)
+        raise
 
 
 def run_steps(args, target, minutes, repo, work, clean, report):
@@ -551,7 +558,7 @@ def run_steps(args, target, minutes, repo, work, clean, report):
     log_text = (work / "libfuzzer.log").read_text(encoding="utf-8", errors="replace")
     figures = parse_log(log_text)
     report.update(figures, seconds=seconds, libFuzzerExit=status)
-    report["findings"], report["slowUnits"] = classify(args.published, target["id"], work, log_text)
+    classify(args.published, target["id"], work, log_text, report)
 
     found = bool(report["findings"])
     ended = figures["libFuzzerSeconds"] is not None or found
@@ -605,7 +612,8 @@ def take(args):
         raise HarnessError(f"{target} is a self-test target; its campaigns are not kept")
     ledger = report.get("ledger")
     if ledger is None:
-        raise HarnessError("the report has no ledger line")
+        error = report.get("harnessError")
+        raise HarnessError("the report has no ledger line" + (f" (harness error: {error})" if error else ""))
     if not valid_attempt(ledger.get("runAttempt")):
         raise HarnessError(f"runAttempt {ledger.get('runAttempt')!r} is not a positive integer")
     store = Path(args.store) / target
