@@ -341,9 +341,14 @@ public sealed class GitProcess : IAsyncDisposable
     private readonly CancellationTokenSource? _timeout;
     private readonly CancellationTokenRegistration _timeoutRegistration;
     private readonly CancellationTokenSource _inputStop = new();
+    private readonly bool _launched;
+    private readonly Lock _terminationGate = new();
+    private bool _terminationClosed;
+    private Task? _treeKill;
     private int _timeoutState;
     private volatile bool _inputFailed;
     private int _reported;
+    private int _treeKills;
     private volatile bool _abandoned;
     private int? _exitCode;
     private bool _cancelled;
@@ -352,6 +357,7 @@ public sealed class GitProcess : IAsyncDisposable
 
     private GitProcess(
         GitLaunchedProcess launched,
+        bool wasLaunched,
         IReadOnlyList<string> arguments,
         GitInvocation invocation,
         string operationId,
@@ -362,6 +368,7 @@ public sealed class GitProcess : IAsyncDisposable
     {
         _process = launched.Process;
         _scope = launched.Scope;
+        _launched = wasLaunched;
         _input = launched.StandardInput;
         _error = new StreamReader(launched.StandardError, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, 4096);
         _arguments = arguments;
@@ -395,8 +402,20 @@ public sealed class GitProcess : IAsyncDisposable
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var launched = (containment as IGitProcessLauncher)?.Launch(startInfo) ?? StartThenContain(startInfo, containment);
-        return new GitProcess(launched, arguments, invocation, operationId, observer, reportOnCompletion, cancellationToken);
+        // Not inferred from the type: StartThenContain builds a GitLaunchedProcess too.
+        var launched = (containment as IGitProcessLauncher)?.Launch(startInfo);
+        var wasLaunched = launched is not null;
+        launched ??= StartThenContain(startInfo, containment);
+        return new GitProcess(
+            launched,
+            wasLaunched,
+            arguments,
+            invocation,
+            operationId,
+            observer,
+            reportOnCompletion,
+            cancellationToken
+        );
     }
 
     // The containment takes the process after Start rather than atomically at creation, so a child started in that gap
@@ -463,6 +482,7 @@ public sealed class GitProcess : IAsyncDisposable
             // Disposing the registration waits for a timeout callback already running, so none outlives the process.
             _timeoutRegistration.Dispose();
             _timeout?.Dispose();
+            await CloseTerminationAsync().ConfigureAwait(false);
             try
             {
                 _scope.Dispose();
@@ -500,10 +520,68 @@ public sealed class GitProcess : IAsyncDisposable
         Terminate();
     }
 
+    // A launched git's scope ends every process it started, so the process table is never walked for it. Any other
+    // git's tree is walked once, on the pool: the walk reads the whole table and the caller may be a cancelling UI
+    // thread. Scope calls hold the gate, so none overlaps disposal.
     private void Terminate()
     {
+        lock (_terminationGate)
+        {
+            if (_terminationClosed)
+                return;
+            if (_launched)
+                _scope.Terminate();
+            else
+                _treeKill ??= Task.Run(KillTreeThenScope);
+        }
+    }
+
+    private void KillTreeThenScope()
+    {
+        KillOwnTree();
+        lock (_terminationGate)
+        {
+            if (!_terminationClosed)
+                _scope.Terminate();
+        }
+    }
+
+    // The queued tree kill finishes, its scope call included, before termination closes; after that no Terminate (a
+    // late input failure, a second cancel) reaches the scope, which is disposed next.
+    private async Task CloseTerminationAsync()
+    {
+        Task? kill;
+        lock (_terminationGate)
+            kill = _treeKill;
+        await ObserveAsync(kill).ConfigureAwait(false);
+        lock (_terminationGate)
+        {
+            _terminationClosed = true;
+            kill = ReferenceEquals(kill, _treeKill) ? null : _treeKill;
+        }
+        await ObserveAsync(kill).ConfigureAwait(false);
+    }
+
+    private static async Task ObserveAsync(Task? task)
+    {
+        if (task is null)
+            return;
+        try
+        {
+            await task.ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // A host scope that failed to terminate is not the disposer's failure.
+        }
+    }
+
+    private void KillOwnTree()
+    {
+        TreeKillThreadIdForTest = Environment.CurrentManagedThreadId;
+        TreeKillOnThreadPoolForTest = Thread.CurrentThread.IsThreadPoolThread;
+        Interlocked.Increment(ref _treeKills);
         KillTree(_process);
-        _scope.Terminate();
     }
 
     // Only a running git has timed out. After git exits the timer stays armed until disposal, because a descendant that
@@ -667,6 +745,12 @@ public sealed class GitProcess : IAsyncDisposable
     // True when a failed input's stdin was closed while git was still running; always false unless the ordering above
     // breaks.
     internal bool FailedInputClosedWhileRunningForTest { get; private set; }
+
+    internal int TreeKillsForTest => Volatile.Read(ref _treeKills);
+
+    internal int TreeKillThreadIdForTest { get; private set; }
+
+    internal bool TreeKillOnThreadPoolForTest { get; private set; }
 
     private void CloseInput()
     {

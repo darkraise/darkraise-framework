@@ -44,8 +44,11 @@ public sealed class WindowsJobRunnerTests : IDisposable
 
         cancellation.Cancel();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => process.Completion.WaitAsync(TimeSpan.FromSeconds(10)));
-        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(10), $"took {stopwatch.Elapsed}");
+        // Completion waits for the stderr drain the backgrounded sleep inherited, so it ends only once that is gone.
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => process.Completion.WaitAsync(TimeSpan.FromSeconds(2)));
+        Assert.Equal("", await reader.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(2)));
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(4), $"took {stopwatch.Elapsed}");
+        Assert.Equal(0, process.TreeKillsForTest);
     }
 
     // sh backgrounds a 120-second sleep that inherits stdout and stderr and exits, so git exits 0 within moments while
