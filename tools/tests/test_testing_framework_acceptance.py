@@ -6,6 +6,7 @@ Run: python3 -m unittest tools/tests/test_testing_framework_acceptance.py
 import glob
 import os
 import re
+import subprocess
 import unittest
 import xml.etree.ElementTree as ET
 
@@ -119,6 +120,25 @@ class TestingFrameworkAcceptance(unittest.TestCase):
             self.assertRegex(status, r"^(pending|implemented|excluded: \S.*)$", overload)
             if int(slice_uses) > 0:
                 self.assertFalse(status.startswith("excluded"), overload)
+
+    def test_a41_test_sh_runs_the_second_core_host(self):
+        text = read("tools/test.sh")
+        self.assertRegex(text, r"tests/Darkraise\.Core\.Tests/bin/[^/]+/net10\.0/darkraise-core-tests\.exe")
+        self.assertRegex(text, r"dotnet build [^\n]*tests/Darkraise\.Core\.Tests/Darkraise\.Core\.Tests\.csproj")
+        for option in ("--filter", "--not-trait", "--results", "--junit"):
+            self.assertIn(option, text)
+        self.assertIn("core-native.trx", text)
+        self.assertIn("core-native.xml", text)
+        self.assertRegex(text, r"-eq 3\b")
+        cleanup = re.search(r"\ncleanup\(\) \{\n(.*?)\n\}", text, re.S)
+        self.assertIsNotNone(cleanup)
+        images = re.search(r'\nIMAGES=.*?(?=\n# |\ncleanup)', text, re.S)
+        self.assertIsNotNone(images)
+        self.assertIn("darkraise-core-tests", images.group(0) + cleanup.group(1))
+
+    def test_a41_test_sh_parses(self):
+        result = subprocess.run(["bash", "-n", path("tools/test.sh")], capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 if __name__ == "__main__":
