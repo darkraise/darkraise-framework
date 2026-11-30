@@ -30,6 +30,10 @@ internal sealed class PostgresConnection : DatabaseConnection
     private int _disposed;
     private PostgresRowReader? _activeReader;
     private volatile bool _broken;
+    private PostgresTransaction? _transaction;
+
+    // The BEGIN the next pipeline opens with, as a simple Query; set until the transaction's first command is sent.
+    private string? _begin;
 
     private PostgresConnection(Stream stream, PostgresSourceOptions options, bool usesTls)
     {
@@ -50,6 +54,12 @@ internal sealed class PostgresConnection : DatabaseConnection
     internal List<StatementPlan> Plans => _plans;
 
     internal bool IsBroken => _broken;
+
+    internal bool IsClosed => Volatile.Read(ref _disposed) != 0;
+
+    // The transaction BeginTransactionAsync opened and nothing has ended yet. Whether the server holds it open is
+    // TransactionStatus: T open, E failed, I none (its BEGIN failed, or a statement ended it).
+    internal PostgresTransaction? Transaction => _transaction;
 
     // Whether the protocol runs over TLS; a cancel request goes over TLS exactly when its connection does.
     internal bool UsesTls { get; }
@@ -160,10 +170,87 @@ internal sealed class PostgresConnection : DatabaseConnection
         return new PostgresBatch(this);
     }
 
+    // No round trip: the BEGIN leads the transaction's first command in the same write.
     public override ValueTask<DatabaseTransaction> BeginTransactionAsync(
         IsolationLevel isolationLevel,
         CancellationToken cancellationToken = default
-    ) => throw new NotSupportedException("Transactions arrive in a later task.");
+    )
+    {
+        string begin = isolationLevel switch
+        {
+            IsolationLevel.Unspecified => "BEGIN",
+            IsolationLevel.ReadUncommitted => "BEGIN ISOLATION LEVEL READ UNCOMMITTED",
+            IsolationLevel.ReadCommitted => "BEGIN ISOLATION LEVEL READ COMMITTED",
+            IsolationLevel.RepeatableRead => "BEGIN ISOLATION LEVEL REPEATABLE READ",
+            IsolationLevel.Serializable => "BEGIN ISOLATION LEVEL SERIALIZABLE",
+            IsolationLevel.Snapshot or IsolationLevel.Chaos => throw new NotSupportedException(
+                $"PostgreSQL has no isolation level {isolationLevel}; use RepeatableRead or Serializable."
+            ),
+            _ => throw new ArgumentOutOfRangeException(nameof(isolationLevel), "The value is not an IsolationLevel."),
+        };
+        cancellationToken.ThrowIfCancellationRequested();
+        CheckReady();
+        if (_transaction is not null || TransactionStatus != (byte)'I')
+        {
+            throw new InvalidOperationException(
+                "A transaction is already open on this connection; commit or roll it back before beginning another."
+            );
+        }
+
+        _begin = begin;
+        _transaction = new PostgresTransaction(this);
+        return new ValueTask<DatabaseTransaction>(_transaction);
+    }
+
+    // Commits or rolls back the connection's transaction. One whose BEGIN was never sent ends without a round trip,
+    // and one the server no longer holds (TransactionStatus I) cannot commit. The server answers the COMMIT of a failed
+    // transaction with the tag ROLLBACK and no error.
+    internal async ValueTask EndTransactionAsync(
+        PostgresTransaction transaction,
+        bool commit,
+        CancellationToken cancellationToken
+    )
+    {
+        if (!ReferenceEquals(_transaction, transaction))
+        {
+            throw new InvalidOperationException("The transaction was already committed or rolled back.");
+        }
+
+        CheckReady();
+        _transaction = null;
+        if (_begin is not null)
+        {
+            _begin = null;
+            return;
+        }
+
+        if (TransactionStatus == (byte)'I')
+        {
+            if (commit)
+            {
+                throw new DatabaseException(
+                    "The transaction is not open on the server: its BEGIN failed or a statement ended it, so nothing was committed."
+                );
+            }
+
+            return;
+        }
+
+        string tag = await SimpleQueryAsync(commit ? "COMMIT" : "ROLLBACK", cancellationToken).ConfigureAwait(false);
+        if (commit && tag == "ROLLBACK")
+        {
+            throw new DatabaseException(
+                "The transaction was rolled back because a statement in it failed; nothing was committed."
+            );
+        }
+    }
+
+    // The connection broke or closed, which ended the transaction on the server.
+    internal void ForgetTransaction()
+    {
+        _transaction = null;
+        _begin = null;
+    }
 
     public override async ValueTask DisposeAsync()
     {
@@ -238,7 +325,7 @@ internal sealed class PostgresConnection : DatabaseConnection
     {
         _writer.WriteCopyFail("COPY FROM STDIN is not supported through a command or batch.");
         _writer.WriteSync();
-        return SendAsync(Timeout.InfiniteTimeSpan, cancellationToken);
+        return SendAsync(expectedReady: 1, Timeout.InfiniteTimeSpan, cancellationToken);
     }
 
     // The next message of a command's answer; ParameterStatus, NoticeResponse and NotificationResponse are taken in
@@ -366,9 +453,11 @@ internal sealed class PostgresConnection : DatabaseConnection
     {
         for (bool prepare = true; ; prepare = false)
         {
+            bool begin = _begin is not null;
             int count = WritePipeline(sql, parameters, statements, prepare);
-            await SendAsync(timeout, cancellationToken).ConfigureAwait(false);
-            var reader = new PostgresRowReader(this, _reader, count, batch: statements is not null);
+            _begin = null;
+            await SendAsync(begin ? 2 : 1, timeout, cancellationToken).ConfigureAwait(false);
+            var reader = new PostgresRowReader(this, _reader, count, batch: statements is not null, begin);
             _activeReader = reader;
             try
             {
@@ -388,7 +477,7 @@ internal sealed class PostgresConnection : DatabaseConnection
         }
     }
 
-    // Plans every statement first, so the Closes the plans need lead the pipeline.
+    // Plans every statement first, so the Closes the plans need lead the pipeline; a pending BEGIN goes before them.
     private int WritePipeline(
         string? sql,
         PostgresParameterWriter? parameters,
@@ -405,6 +494,11 @@ internal sealed class PostgresConnection : DatabaseConnection
             {
                 (string text, PostgresParameterWriter values) = statements is null ? (sql!, parameters!) : statements[i];
                 _plans.Add(prepare ? _statements.Plan(text, Types(values), _pipeline) : default);
+            }
+
+            if (_begin is not null)
+            {
+                _writer.WriteQuery(_begin);
             }
 
             foreach (string name in _statements.Closes)
@@ -478,12 +572,59 @@ internal sealed class PostgresConnection : DatabaseConnection
         _writer.WriteExecute("", 0);
     }
 
-    // Sends what the writer holds, ending in one Sync, through the pump. A failed write sent no complete pipeline.
-    private async ValueTask SendAsync(TimeSpan timeout, CancellationToken cancellationToken)
+    // Runs a statement without parameters as a simple Query and returns its CommandComplete tag.
+    private async ValueTask<string> SimpleQueryAsync(string sql, CancellationToken cancellationToken)
+    {
+        _writer.WriteQuery(sql);
+        await SendAsync(expectedReady: 1, CommandTimeout(null), cancellationToken).ConfigureAwait(false);
+        string? tag = null;
+        DatabaseServerException? failure = null;
+        while (true)
+        {
+            BackendMessage message = await ReadMessageAsync(cancellationToken).ConfigureAwait(false);
+            switch (message.Type)
+            {
+                case (byte)'C' when tag is null && failure is null:
+                    tag = message.ReadCommandTag();
+                    break;
+                case (byte)'E' when tag is null && failure is null:
+                    ErrorFields fields = message.ReadErrorFields();
+                    failure = ServerErrors.ToException(fields, _options, statementIndex: null);
+                    if (ServerErrors.IsFatal(fields))
+                    {
+                        Break();
+                        throw failure;
+                    }
+
+                    break;
+                case (byte)'Z':
+                    TransactionStatus = message.TransactionStatus();
+                    _reader.Reset();
+                    if (failure is not null)
+                    {
+                        throw failure;
+                    }
+
+                    return tag ?? throw Unexpected(message);
+                default:
+                    throw Unexpected(message);
+            }
+        }
+    }
+
+    private DatabaseProtocolException Unexpected(BackendMessage message)
+    {
+        Break();
+        return new DatabaseProtocolException($"The server sent {message.Name} where the driver did not expect it.");
+    }
+
+    // Sends what the writer holds, ending in one Sync or Query, through the pump; expectedReady is the number of
+    // ReadyForQuery messages that answer it. A failed write sent no complete pipeline.
+    private async ValueTask SendAsync(int expectedReady, TimeSpan timeout, CancellationToken cancellationToken)
     {
         try
         {
-            await _pump.SendAsync(_writer.Written, expectedReady: 1, timeout, cancellationToken).ConfigureAwait(false);
+            await _pump.SendAsync(_writer.Written, expectedReady, timeout, cancellationToken).ConfigureAwait(false);
         }
         catch (IOException e)
         {
@@ -592,7 +733,7 @@ internal sealed class PostgresConnection : DatabaseConnection
     private async Task StartAsync(CancellationToken cancellationToken)
     {
         _writer.WriteStartupMessage(StartupParameters(_options));
-        await SendAsync(Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
+        await SendAsync(expectedReady: 1, Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
 
         await Authenticator
             .RunAsync(_reader, _writer, _stream, _options, overTls: UsesTls, cancellationToken)
