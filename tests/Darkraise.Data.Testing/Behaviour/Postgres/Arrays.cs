@@ -1,3 +1,4 @@
+#if DATA_DRIVER_POSTGRES
 using System.Globalization;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Drivers.Postgres;
@@ -170,3 +171,4 @@ public static class Arrays
         return string.Join(',', values);
     }
 }
+#endif

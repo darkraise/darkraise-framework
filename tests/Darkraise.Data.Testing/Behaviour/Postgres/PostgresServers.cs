@@ -1,3 +1,4 @@
+#if DATA_DRIVER_POSTGRES
 using Darkraise.Data.Drivers.Postgres;
 
 namespace Darkraise.Data.Testing.Behaviour.Postgres;
@@ -26,3 +27,4 @@ public static class PostgresServers
         };
     }
 }
+#endif

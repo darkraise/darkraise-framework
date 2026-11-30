@@ -1,3 +1,4 @@
+#if DATA_DRIVER_POSTGRES
 using System.Diagnostics;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Drivers.Postgres;
@@ -52,3 +53,4 @@ public static class Cancelling
         }
     }
 }
+#endif

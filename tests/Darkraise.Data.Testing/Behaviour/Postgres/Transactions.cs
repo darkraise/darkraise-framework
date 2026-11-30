@@ -1,3 +1,4 @@
+#if DATA_DRIVER_POSTGRES
 using System.Data;
 using System.Security.Cryptography;
 using Darkraise.Data.Drivers;
@@ -142,3 +143,4 @@ public static class Transactions
         }
     }
 }
+#endif

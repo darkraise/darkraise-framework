@@ -1,3 +1,4 @@
+#if DATA_DRIVER_POSTGRES
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Drivers.Postgres;
 
@@ -33,3 +34,4 @@ public static class Connecting
     // The keyword grammar's double quotes, the quote doubled inside.
     private static string Quote(string value) => $"\"{value.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
 }
+#endif

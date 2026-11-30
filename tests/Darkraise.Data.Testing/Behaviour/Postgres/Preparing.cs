@@ -1,3 +1,4 @@
+#if DATA_DRIVER_POSTGRES
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Drivers.Postgres;
 
@@ -118,3 +119,4 @@ public static class Preparing
         }
     }
 }
+#endif

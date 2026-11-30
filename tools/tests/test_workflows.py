@@ -667,7 +667,10 @@ class DatabaseServersTests(unittest.TestCase):
         start_at, start = linux["Start database servers"]
         self.assertIn("        id: data-servers", start)
         self.assertIn(f"        if: {self.START_IF}", start)
-        self.assertIn(f"        run: python3 tools/data/servers.py up {self.SERVERS_FILE}", start)
+        self.assertEqual(
+            [line for line in step_script(start).splitlines() if line],
+            ["tools/ci-tool-check.sh openssl", f"python3 tools/data/servers.py up {self.SERVERS_FILE}"],
+        )
         self.assertGreater(start_at, linux["Test"][0])
         self.assertGreater(start_at, linux["Corpus tests"][0])
 
@@ -695,7 +698,7 @@ class DatabaseServersTests(unittest.TestCase):
         self.assertGreater(data_at, linux["Start database servers"][0])
         self.assertLess(data_at, linux["Stop database servers"][0])
         self.assertIn('--filter-trait "Category=Database"', data)
-        self.assertRegex(data, r"--minimum-expected-tests 4\s")
+        self.assertRegex(data, r"--minimum-expected-tests 40\s")
         self.assertIn("--timeout 600s", data)
         self.assertIn('--results-directory "$GITHUB_WORKSPACE/test-results/data"', data)
         self.assertIn("          DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json", data_lines)
@@ -723,7 +726,18 @@ class DataAotStepsTests(unittest.TestCase):
         "dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj"
         ' -c Release -r linux-x64 -o "$RUNNER_TEMP/data-aot" -m:2'
     )
-    NAMES = ("Publish the data test app", "Data tests (NativeAOT)", "Data runs agree")
+    PUBLISH_NONE = (
+        "dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj"
+        ' -c Release -r linux-x64 -p:DataDrivers=none -o "$RUNNER_TEMP/data-aot-none" -m:2'
+    )
+    MAP = "tests/Darkraise.Data.AotTests/obj/Release/net10.0/linux-x64/native/darkraise-data-tests.map.xml"
+    NAMES = (
+        "Publish the data test app",
+        "Publish the data test app without a driver",
+        "Data driver selection",
+        "Data tests (NativeAOT)",
+        "Data runs agree",
+    )
 
     def linux(self):
         return DatabaseServersTests.named_steps(jobs(read("portable-tests.yml"))["linux"])
@@ -745,6 +759,46 @@ class DataAotStepsTests(unittest.TestCase):
             ["tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev", self.PUBLISH],
         )
 
+    def test_linux_publishes_without_a_driver_and_checks_the_maps_before_the_servers_start(self):
+        linux = self.linux()
+        self.assertIn("Publish the data test app without a driver", linux)
+        self.assertIn("Data driver selection", linux)
+        default_at, default = linux["Publish the data test app"]
+        none_at, none = linux["Publish the data test app without a driver"]
+        check_at, check = linux["Data driver selection"]
+        self.assertEqual(
+            [line for line in step_script(default).splitlines() if line][2:],
+            [f'cp {self.MAP} "$RUNNER_TEMP/data-aot.map.xml"'],
+        )
+        self.assertIn("        id: data-aot-none", none)
+        self.assertIn("        if: ${{ !cancelled() && steps.data-aot.outcome == 'success' }}", none)
+        self.assertEqual(
+            [line for line in step_script(none).splitlines() if line],
+            [self.PUBLISH_NONE, f'cp {self.MAP} "$RUNNER_TEMP/data-aot-none.map.xml"'],
+        )
+        self.assertIn("        if: ${{ !cancelled() && steps.data-aot-none.outcome == 'success' }}", check)
+        self.assertEqual(
+            " ".join(" ".join(check[check.index("        run: >-") + 1 :]).split()),
+            'python3 tools/data/map_check.py --default "$RUNNER_TEMP/data-aot.map.xml"'
+            ' --none "$RUNNER_TEMP/data-aot-none.map.xml"'
+            ' --default-binary "$RUNNER_TEMP/data-aot/darkraise-data-tests"'
+            ' --none-binary "$RUNNER_TEMP/data-aot-none/darkraise-data-tests"',
+        )
+        self.assertEqual([default_at + 1, default_at + 2], [none_at, check_at])
+        self.assertLess(check_at, linux["Start database servers"][0])
+
+    def test_openssl_is_checked_before_every_server_start(self):
+        found = 0
+        for name in ("portable-tests.yml", "ci.yml", "publish.yml"):
+            for body in jobs(read(name)).values():
+                for step in steps(body):
+                    lines = [line.strip() for line in step_script(step).splitlines()] if step_script(step) else []
+                    ups = [i for i, line in enumerate(lines) if "tools/data/servers.py up" in line]
+                    for up in ups:
+                        found += 1
+                        self.assertIn("tools/ci-tool-check.sh openssl", lines[:up], f"{name}: {step[0]}")
+        self.assertEqual(2, found)
+
     def test_linux_runs_the_app_against_the_same_servers(self):
         linux = self.linux()
         self.assertIn("Data tests (NativeAOT)", linux)
@@ -754,7 +808,7 @@ class DataAotStepsTests(unittest.TestCase):
         self.assertLess(at, linux["Stop database servers"][0])
         self.assertIn(f"        if: {self.AOT_IF}", step)
         self.assertIn("        timeout-minutes: 10", step)
-        self.assertRegex(text, r"--minimum-expected-tests 4(\s|$)")
+        self.assertRegex(text, r"--minimum-expected-tests 40(\s|$)")
         self.assertIn('--results "$GITHUB_WORKSPACE/test-results/data-aot/data-aot.trx"', text)
         for body in jobs(read("portable-tests.yml")).values():
             for other in steps(body):

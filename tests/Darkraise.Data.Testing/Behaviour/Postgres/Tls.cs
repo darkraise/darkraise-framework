@@ -1,3 +1,4 @@
+#if DATA_DRIVER_POSTGRES
 using System.Net.Security;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Drivers.Postgres;
@@ -112,3 +113,4 @@ public static class Tls
         }
     }
 }
+#endif
