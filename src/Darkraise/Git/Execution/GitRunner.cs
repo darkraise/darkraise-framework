@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.ExceptionServices;
@@ -13,6 +14,8 @@ public sealed class GitRunner(GitExecutable git, GitRunnerOptions? options = nul
     // The largest piece of standard output RunStreamingAsync hands its consumer at once.
     internal const int StreamChunkBytes = 81920;
 
+    internal const int OutputPieceMaxBytes = 1048576;
+
     public GitExecutable Git { get; } = git ?? throw new ArgumentNullException(nameof(git));
 
     public GitRunnerOptions Options { get; } = options ?? new GitRunnerOptions();
@@ -25,30 +28,98 @@ public sealed class GitRunner(GitExecutable git, GitRunnerOptions? options = nul
         var process = StartCore(invocation, reportCompletion: false, cancellationToken);
         await using (process.ConfigureAwait(false))
         {
-            using var output = new MemoryStream();
-            Task? copy = null;
             try
             {
-                copy = process.StandardOutput.CopyToAsync(output, cancellationToken);
+                var (bytes, truncated) = await ReadOutputAsync(invocation, process, cancellationToken).ConfigureAwait(false);
                 var result = await process.Completion.ConfigureAwait(false);
-                await copy.ConfigureAwait(false);
-                var bytes = output.ToArray();
                 process.ReportCompleted(DecodePreview(bytes.AsSpan(0, Math.Min(bytes.Length, OutputPreviewBytes))));
-                return result with { StandardOutput = bytes };
+                return result with { StandardOutput = bytes, IsTruncated = truncated };
             }
             catch
             {
-                // Not awaited: the copy can run until disposal closes the pipe. Observing its fault keeps it from
-                // surfacing later as an unobserved task exception.
-                _ = copy?.ContinueWith(
-                    static task => _ = task.Exception,
-                    CancellationToken.None,
-                    TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
-                    TaskScheduler.Default
-                );
+                // Nobody reads git's output any more; a git left writing to the full pipe would never exit.
+                process.Stop();
                 process.ReportCompleted(null);
                 throw;
             }
+        }
+    }
+
+    // Reads into one array of the hinted size, then into pooled pieces, and copies once into an exact array unless the
+    // hinted array is exactly the output. Each read asks for at most one byte past the limit, so crossing it is seen
+    // on the read that crosses it, even for a producer that never stops.
+    private static async Task<(byte[] Bytes, bool Truncated)> ReadOutputAsync(
+        GitInvocation invocation,
+        GitProcess process,
+        CancellationToken cancellationToken
+    )
+    {
+        var capped = invocation.MaxOutputBytes is not null;
+        var limit = invocation.MaxOutputBytes ?? invocation.OutputLimitForTest ?? Array.MaxLength;
+        var head = new byte[(int)Math.Min(invocation.ExpectedOutputBytes ?? 0, limit)];
+        var headLength = 0;
+        var pieces = new List<byte[]>();
+        var lastPieceLength = 0;
+        var nextPieceBytes = StreamChunkBytes;
+        long total = 0;
+        var truncated = false;
+        try
+        {
+            while (true)
+            {
+                Memory<byte> target;
+                if (headLength < head.Length)
+                {
+                    target = head.AsMemory(headLength);
+                }
+                else
+                {
+                    if (pieces.Count == 0 || lastPieceLength == pieces[^1].Length)
+                    {
+                        pieces.Add(ArrayPool<byte>.Shared.Rent(nextPieceBytes));
+                        lastPieceLength = 0;
+                        nextPieceBytes = Math.Min(nextPieceBytes * 2, OutputPieceMaxBytes);
+                    }
+                    target = pieces[^1].AsMemory(lastPieceLength);
+                }
+
+                var request = (int)Math.Min(target.Length, limit - total + 1);
+                var read = await process.StandardOutput.ReadAsync(target[..request], cancellationToken).ConfigureAwait(false);
+                if (read == 0)
+                    break;
+                if (headLength < head.Length)
+                    headLength += read;
+                else
+                    lastPieceLength += read;
+                total += read;
+                if (total > limit)
+                {
+                    process.Stop();
+                    if (!capped)
+                        throw new InvalidOperationException("git output exceeds the largest array .NET can allocate");
+                    truncated = true;
+                    break;
+                }
+            }
+
+            var kept = (int)Math.Min(total, limit);
+            if (kept == head.Length && headLength == head.Length)
+                return (head, truncated);
+            var bytes = new byte[kept];
+            var copied = Math.Min(headLength, kept);
+            head.AsSpan(0, copied).CopyTo(bytes);
+            for (var index = 0; index < pieces.Count && copied < kept; index++)
+            {
+                var length = Math.Min(index == pieces.Count - 1 ? lastPieceLength : pieces[index].Length, kept - copied);
+                pieces[index].AsSpan(0, length).CopyTo(bytes.AsSpan(copied));
+                copied += length;
+            }
+            return (bytes, truncated);
+        }
+        finally
+        {
+            foreach (var piece in pieces)
+                ArrayPool<byte>.Shared.Return(piece);
         }
     }
 
@@ -139,6 +210,11 @@ public sealed class GitRunner(GitExecutable git, GitRunnerOptions? options = nul
                 nameof(invocation),
                 timeout,
                 "A git timeout must be positive and at most 49.7 days."
+            );
+        if (invocation.ExpectedOutputBytes < 0 || invocation.MaxOutputBytes < 0)
+            throw new ArgumentOutOfRangeException(
+                nameof(invocation),
+                "ExpectedOutputBytes and MaxOutputBytes must not be negative."
             );
 
         var operationId = string.IsNullOrEmpty(invocation.OperationId) ? Guid.NewGuid().ToString("N") : invocation.OperationId;

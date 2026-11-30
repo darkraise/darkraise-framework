@@ -26,8 +26,20 @@ public sealed record GitInvocation(string WorkingDirectory, IReadOnlyList<string
     // Copied to git's stdin while git runs, then stdin is closed; the caller owns the stream. Exclusive with
     // StandardInput.
     public Stream? StandardInputStream { get; init; }
+
+    // RunAsync's expected output size: the output is read into one array of this size and returned as is when it fits
+    // exactly. RunStreamingAsync and Start ignore it.
+    public long? ExpectedOutputBytes { get; init; }
+
+    // RunAsync stops git once its output passes this many bytes and returns the first MaxOutputBytes with IsTruncated.
+    // RunStreamingAsync and Start ignore it.
+    public long? MaxOutputBytes { get; init; }
+
+    // Replaces Array.MaxLength as the uncapped output limit for this invocation only.
+    internal long? OutputLimitForTest { get; init; }
 }
 
+// StandardOutput's bytes must not be changed after OutputText is read: the decoded text is cached per array.
 public sealed record GitRunResult(
     IReadOnlyList<string> Arguments,
     int ExitCode,
@@ -36,6 +48,22 @@ public sealed record GitRunResult(
     TimeSpan Duration
 )
 {
+    private readonly OutputTextCache _outputText = new();
+
+    // A with-copy gets its own cache, so decoding through the copy never replaces the original's text.
+    private GitRunResult(GitRunResult original)
+    {
+        Arguments = original.Arguments;
+        ExitCode = original.ExitCode;
+        StandardOutput = original.StandardOutput;
+        StandardError = original.StandardError;
+        Duration = original.Duration;
+        OperationId = original.OperationId;
+        IsTruncated = original.IsTruncated;
+        StandardOutputBytesRead = original.StandardOutputBytesRead;
+        _outputText = new OutputTextCache();
+    }
+
     public string OperationId { get; init; } = "";
 
     // RunStreamingAsync's consumer stopped the run and git was killed: the output read is a prefix of the whole, and
@@ -47,7 +75,36 @@ public sealed record GitRunResult(
 
     public bool Success => ExitCode == 0 || IsTruncated;
 
-    public string OutputText => Encoding.UTF8.GetString(StandardOutput);
+    public string OutputText
+    {
+        get
+        {
+            var bytes = StandardOutput;
+            if (_outputText.Entry is { } entry && ReferenceEquals(entry.Source, bytes))
+                return entry.Text;
+            var text = Encoding.UTF8.GetString(bytes);
+            _outputText.Entry = new OutputTextEntry(bytes, text);
+            return text;
+        }
+    }
+
+    private sealed record OutputTextEntry(byte[] Source, string Text);
+
+    // Equal to every other cache, so a result that has decoded its text still equals one that has not.
+    private sealed class OutputTextCache
+    {
+        private volatile OutputTextEntry? _entry;
+
+        public OutputTextEntry? Entry
+        {
+            get => _entry;
+            set => _entry = value;
+        }
+
+        public override bool Equals(object? obj) => obj is OutputTextCache;
+
+        public override int GetHashCode() => 0;
+    }
 }
 
 public sealed class GitCommandException(GitRunResult result)
