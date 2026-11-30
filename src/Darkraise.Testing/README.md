@@ -8,24 +8,24 @@ The census was taken on 2026-11-30 at commit 34e361ce2: every `Xunit.Assert` and
 
 | Overload | Core suite uses | Slice uses | Status |
 |---|---|---|---|
-| `Assert.All<T>(System.Collections.Generic.IEnumerable<T>, System.Action<T>)` | 213 | 19 | pending |
-| `Assert.Collection<T>(System.Collections.Generic.IEnumerable<T>, params System.Action<T>[])` | 4 | 0 | pending |
+| `Assert.All<T>(System.Collections.Generic.IEnumerable<T>, System.Action<T>)` | 213 | 19 | implemented |
+| `Assert.Collection<T>(System.Collections.Generic.IEnumerable<T>, params System.Action<T>[])` | 4 | 0 | implemented |
 | `Assert.Contains(string, string)` | 265 | 19 | pending |
 | `Assert.Contains(string, string, System.StringComparison)` | 294 | 69 | pending |
-| `Assert.Contains<T>(System.Collections.Generic.IEnumerable<T>, System.Predicate<T>)` | 168 | 9 | pending |
-| `Assert.Contains<T>(T, System.Collections.Generic.HashSet<T>)` | 25 | 3 | pending |
-| `Assert.Contains<T>(T, System.Collections.Generic.IEnumerable<T>)` | 175 | 18 | pending |
-| `Assert.Contains<T>(T, System.Collections.Generic.IReadOnlySet<T>)` | 6 | 0 | pending |
-| `Assert.Contains<T>(T, System.Collections.Generic.SortedSet<T>)` | 14 | 0 | pending |
+| `Assert.Contains<T>(System.Collections.Generic.IEnumerable<T>, System.Predicate<T>)` | 168 | 9 | implemented |
+| `Assert.Contains<T>(T, System.Collections.Generic.HashSet<T>)` | 25 | 3 | implemented |
+| `Assert.Contains<T>(T, System.Collections.Generic.IEnumerable<T>)` | 175 | 18 | implemented |
+| `Assert.Contains<T>(T, System.Collections.Generic.IReadOnlySet<T>)` | 6 | 0 | implemented |
+| `Assert.Contains<T>(T, System.Collections.Generic.SortedSet<T>)` | 14 | 0 | implemented |
 | `Assert.DoesNotContain(string, string)` | 22 | 3 | pending |
 | `Assert.DoesNotContain(string, string, System.StringComparison)` | 50 | 0 | pending |
-| `Assert.DoesNotContain<T>(System.Collections.Generic.IEnumerable<T>, System.Predicate<T>)` | 99 | 0 | pending |
-| `Assert.DoesNotContain<T>(T, System.Collections.Generic.HashSet<T>)` | 7 | 0 | pending |
-| `Assert.DoesNotContain<T>(T, System.Collections.Generic.IEnumerable<T>)` | 28 | 1 | pending |
-| `Assert.DoesNotContain<T>(T, System.Collections.Generic.IReadOnlySet<T>)` | 2 | 0 | pending |
+| `Assert.DoesNotContain<T>(System.Collections.Generic.IEnumerable<T>, System.Predicate<T>)` | 99 | 0 | implemented |
+| `Assert.DoesNotContain<T>(T, System.Collections.Generic.HashSet<T>)` | 7 | 0 | implemented |
+| `Assert.DoesNotContain<T>(T, System.Collections.Generic.IEnumerable<T>)` | 28 | 1 | implemented |
+| `Assert.DoesNotContain<T>(T, System.Collections.Generic.IReadOnlySet<T>)` | 2 | 0 | implemented |
 | `Assert.DoesNotMatch(string, string)` | 1 | 0 | pending |
-| `Assert.Empty(System.Collections.IEnumerable)` | 491 | 38 | pending |
-| `Assert.Empty(string)` | 5 | 0 | pending |
+| `Assert.Empty(System.Collections.IEnumerable)` | 491 | 38 | implemented |
+| `Assert.Empty(string)` | 5 | 0 | implemented |
 | `Assert.EndsWith(string, string)` | 22 | 0 | pending |
 | `Assert.EndsWith(string, string, System.StringComparison)` | 10 | 0 | pending |
 | `Assert.Equal(System.DateTime, System.DateTime)` | 12 | 0 | implemented |
@@ -36,12 +36,12 @@ The census was taken on 2026-11-30 at commit 34e361ce2: every `Xunit.Assert` and
 | `Assert.Equal(float, float, int)` | 137 | 0 | implemented |
 | `Assert.Equal(string, string)` | 2509 | 252 | implemented |
 | `Assert.Equal(string, string, bool, bool, bool, bool)` | 8 | 0 | implemented |
-| `Assert.Equal<T>(System.Collections.Generic.IEnumerable<T>, System.Collections.Generic.IEnumerable<T>)` | 383 | 19 | pending |
-| `Assert.Equal<T>(System.ReadOnlySpan<T>, System.ReadOnlySpan<T>)` | 1 | 0 | pending |
-| `Assert.Equal<T>(System.ReadOnlySpan<T>, T[])` | 61 | 3 | pending |
+| `Assert.Equal<T>(System.Collections.Generic.IEnumerable<T>, System.Collections.Generic.IEnumerable<T>)` | 383 | 19 | implemented |
+| `Assert.Equal<T>(System.ReadOnlySpan<T>, System.ReadOnlySpan<T>)` | 1 | 0 | implemented |
+| `Assert.Equal<T>(System.ReadOnlySpan<T>, T[])` | 61 | 3 | implemented |
 | `Assert.Equal<T>(T, T)` | 6246 | 288 | implemented |
 | `Assert.Equal<T>(T, T, System.Collections.Generic.IEqualityComparer<T>)` | 1 | 0 | implemented |
-| `Assert.Equal<T>(T[], T[])` | 789 | 49 | pending |
+| `Assert.Equal<T>(T[], T[])` | 789 | 49 | implemented |
 | `Assert.Equivalent(object, object, bool)` | 1 | 0 | excluded: not in the surface of spec §3.3 |
 | `Assert.Fail(string)` | 32 | 0 | implemented |
 | `Assert.False(bool)` | 831 | 40 | implemented |
@@ -53,9 +53,9 @@ The census was taken on 2026-11-30 at commit 34e361ce2: every `Xunit.Assert` and
 | `Assert.IsType<T>(object, bool)` | 1 | 0 | pending |
 | `Assert.Matches(System.Text.RegularExpressions.Regex, string)` | 1 | 0 | pending |
 | `Assert.Matches(string, string)` | 34 | 0 | pending |
-| `Assert.NotEmpty(System.Collections.IEnumerable)` | 73 | 4 | pending |
+| `Assert.NotEmpty(System.Collections.IEnumerable)` | 73 | 4 | implemented |
 | `Assert.NotEqual<T>(T, T)` | 142 | 2 | implemented |
-| `Assert.NotEqual<T>(T[], T[])` | 24 | 0 | pending |
+| `Assert.NotEqual<T>(T[], T[])` | 24 | 0 | implemented |
 | `Assert.NotInRange<T>(T, T, T)` | 1 | 0 | pending |
 | `Assert.NotNull(object)` | 440 | 106 | implemented |
 | `Assert.NotNull<T>(T?)` | 45 | 0 | implemented |
@@ -63,8 +63,8 @@ The census was taken on 2026-11-30 at commit 34e361ce2: every `Xunit.Assert` and
 | `Assert.Null(object)` | 625 | 56 | implemented |
 | `Assert.Null<T>(T?)` | 76 | 1 | implemented |
 | `Assert.Same(object, object)` | 387 | 111 | implemented |
-| `Assert.Single<T>(System.Collections.Generic.IEnumerable<T>)` | 565 | 46 | pending |
-| `Assert.Single<T>(System.Collections.Generic.IEnumerable<T>, System.Predicate<T>)` | 50 | 0 | pending |
+| `Assert.Single<T>(System.Collections.Generic.IEnumerable<T>)` | 565 | 46 | implemented |
+| `Assert.Single<T>(System.Collections.Generic.IEnumerable<T>, System.Predicate<T>)` | 50 | 0 | implemented |
 | `Assert.Skip(string)` | 15 | 0 | implemented |
 | `Assert.SkipUnless(bool, string)` | 36 | 0 | implemented |
 | `Assert.StartsWith(string, string)` | 43 | 0 | pending |

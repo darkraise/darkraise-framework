@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Globalization;
 using Darkraise.Testing.Internal;
 
@@ -11,8 +12,12 @@ public static partial class Assert
     /// <param name="actual">The actual value.</param>
     public static void Equal<T>(T? expected, T? actual)
     {
-        if (!AreEqual(expected, actual))
-            throw ValuesDiffer(expected, actual);
+        int mismatch = SequenceEquality.Mismatch(expected, actual);
+        if (mismatch == SequenceEquality.Same)
+            return;
+        if (mismatch >= 0 && expected is IEnumerable expectedItems && actual is IEnumerable actualItems)
+            throw SequencesDiffer(mismatch, expectedItems, actualItems);
+        throw ValuesDiffer(expected, actual);
     }
 
     /// <summary>Passes when <paramref name="comparer"/> finds the two values equal.</summary>
@@ -148,14 +153,7 @@ public static partial class Assert
             throw ValuesDiffer(expected, actual);
     }
 
-    internal static bool AreEqual<T>(T? expected, T? actual)
-    {
-        if (expected is null)
-            return actual is null;
-        if (actual is null)
-            return false;
-        return EqualityComparer<T>.Default.Equals(expected, actual);
-    }
+    internal static bool AreEqual<T>(T? expected, T? actual) => SequenceEquality.AreEqual(expected, actual);
 
     private static int StringMismatch(
         string expected,
@@ -231,6 +229,14 @@ public static partial class Assert
             "Values differ",
             "Expected: " + ValueFormatter.Format(expected),
             "Actual:   " + ValueFormatter.Format(actual)
+        );
+
+    private static AssertionFailedException SequencesDiffer(int index, IEnumerable expected, IEnumerable actual) =>
+        Failure(
+            "Equal",
+            "Sequences differ at index " + index.ToString(CultureInfo.InvariantCulture),
+            "Expected: " + ValueFormatter.Sequence(expected, index + 1),
+            "Actual:   " + ValueFormatter.Sequence(actual, index + 1)
         );
 
     private static AssertionFailedException StringsDiffer(int index, string? expected, string? actual) =>
