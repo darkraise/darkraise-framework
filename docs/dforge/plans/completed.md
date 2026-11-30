@@ -53,3 +53,5 @@
 - 2026-11-29 `docs/dforge/plans/2026-11-29-data-gates.md` — merged into `master` at 11e9f87ef
 - 2026-11-29 `docs/dforge/plans/2026-11-29-aot-matrix.md` — merged into `master` at 9edbe50a2
 - 2026-11-30 `docs/dforge/plans/2026-11-29-data-benchmark-rows.md` — merged into `master` at 244890748
+- 2026-11-30 `docs/dforge/plans/2026-11-29-register-sweep-2.md` — merged into `master` at b9ec1344a
+- 2026-11-30 `docs/dforge/plans/2026-11-30-register-sweep-3.md` — merged into `master` at b9ec1344a
