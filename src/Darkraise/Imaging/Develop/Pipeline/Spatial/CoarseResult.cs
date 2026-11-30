@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Runtime.Intrinsics;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Develop;
@@ -118,10 +119,10 @@ internal sealed class CoefficientMap(int level, int width, int height, float[] a
     /// <summary><see cref="Sample"/> for <paramref name="count"/> pixels along row <paramref name="y"/> from
     /// <paramref name="x"/>, into the first <paramref name="count"/> entries of the two arrays. The lane form
     /// runs the scalar operations in the scalar order, so the two agree bit for bit.</summary>
-    internal void SampleRow(int level, int x, int y, int count, float[] a, float[] b, bool vectorize)
+    internal void SampleRow(int level, int x, int y, int count, float[] a, float[] b, SimdWidth width)
     {
         int k = 0;
-        if (vectorize && count >= ColorRows.Lanes)
+        if (width == SimdWidth.V256 && count >= ColorRows.Lanes)
         {
             var lane = Vector256.Create(0, 1, 2, 3, 4, 5, 6, 7);
             var zero = Vector256<int>.Zero;
@@ -160,6 +161,45 @@ internal sealed class CoefficientMap(int level, int width, int height, float[] a
                 }
             }
         }
+        else if (width == SimdWidth.V128 && count >= ColorRows.Lanes128)
+        {
+            var lane = Vector128.Create(0, 1, 2, 3);
+            var zero = Vector128<int>.Zero;
+            var lastX = Vector128.Create(Width - 1);
+            if (level >= Level)
+            {
+                var row = Vector128.Create(Math.Clamp(y, 0, Height - 1) * Width);
+                for (; k + ColorRows.Lanes128 <= count; k += ColorRows.Lanes128)
+                {
+                    var xs = Vector128.Create(x + k) + lane;
+                    var at = row + Vector128.Min(Vector128.Max(xs, zero), lastX);
+                    ColorRows.Store(ColorRows.Gather(A, at), a, k);
+                    ColorRows.Store(ColorRows.Gather(B, at), b, k);
+                }
+            }
+            else
+            {
+                float scale = 1f / (1 << (Level - level));
+                float fy = (y + 0.5f) * scale - 0.5f;
+                int y0 = (int)MathF.Floor(fy);
+                var ty = Vector128.Create(fy - y0);
+                var ya = Vector128.Create(Math.Clamp(y0, 0, Height - 1) * Width);
+                var yb = Vector128.Create(Math.Clamp(y0 + 1, 0, Height - 1) * Width);
+                var vScale = Vector128.Create(scale);
+                var half = Vector128.Create(0.5f);
+                for (; k + ColorRows.Lanes128 <= count; k += ColorRows.Lanes128)
+                {
+                    var xs = Vector128.Create(x + k) + lane;
+                    var fx = (Vector128.ConvertToSingle(xs) + half) * vScale - half;
+                    var x0 = Vector128.ConvertToInt32(Vector128.Floor(fx));
+                    var tx = fx - Vector128.ConvertToSingle(x0);
+                    var xa = Vector128.Min(Vector128.Max(x0, zero), lastX);
+                    var xb = Vector128.Min(Vector128.Max(x0 + Vector128<int>.One, zero), lastX);
+                    ColorRows.Store(Bilinear(A, ya, yb, xa, xb, tx, ty), a, k);
+                    ColorRows.Store(Bilinear(B, ya, yb, xa, xb, tx, ty), b, k);
+                }
+            }
+        }
         for (; k < count; k++)
             Sample(level, x + k, y, out a[k], out b[k]);
     }
@@ -179,7 +219,24 @@ internal sealed class CoefficientMap(int level, int width, int height, float[] a
             ty
         );
 
+    private static Vector128<float> Bilinear(
+        float[] table,
+        Vector128<int> ya,
+        Vector128<int> yb,
+        Vector128<int> xa,
+        Vector128<int> xb,
+        Vector128<float> tx,
+        Vector128<float> ty
+    ) =>
+        Lerp(
+            Lerp(ColorRows.Gather(table, ya + xa), ColorRows.Gather(table, ya + xb), tx),
+            Lerp(ColorRows.Gather(table, yb + xa), ColorRows.Gather(table, yb + xb), tx),
+            ty
+        );
+
     private static Vector256<float> Lerp(Vector256<float> p, Vector256<float> q, Vector256<float> t) => p + (q - p) * t;
+
+    private static Vector128<float> Lerp(Vector128<float> p, Vector128<float> q, Vector128<float> t) => p + (q - p) * t;
 
     private static float Lerp(float p, float q, float t) => p + (q - p) * t;
 }

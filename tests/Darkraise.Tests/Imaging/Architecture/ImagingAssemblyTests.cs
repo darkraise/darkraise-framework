@@ -16,7 +16,13 @@ public sealed class ImagingAssemblyTests
     private static readonly Assembly Core = typeof(ImagingException).Assembly;
 
     // D-IM11: internals reach the test projects and the test support library, and nothing else.
-    private static readonly string[] AllowedGrants = ["Darkraise.Imaging.Testing", "Darkraise.Tests", "Darkraise.Win32UI.Tests"];
+    private static readonly string[] AllowedGrants =
+    [
+        "Darkraise.Imaging.Testing",
+        "Darkraise.Tests",
+        "Darkraise.Win32UI.Tests",
+        "darkraise-aot",
+    ];
 
     // D-IM7
     [Fact]

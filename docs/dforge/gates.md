@@ -114,3 +114,11 @@ Applies: changes under `src/Darkraise/Data/`
 Why: data R5 is not machine-checked until its driver epics add tests (data gates spec, decision 7), and the
   origin-header scan reads only files that open with an origin header, so a port that omits it (data R6) is seen
   only by a reviewer.
+
+## 10. NativeAOT matrix
+Command: `tools/ci-dispatch.sh --expect-step "AOT tests (linux-x64)" --expect-step "AOT tests (win-x64)" --expect-step "AOT tests (win-x64, x86-64-v3)" --expect-step "AOT tests (linux-arm64)" --expect-step "AOT tests (osx-arm64)" aot=true`
+Green: exit 0
+Evidence: exit
+Applies: a milestone close (`GATES_BASE=all`)
+Why: R58, the app passes on the four platforms with every width compiled; each push already runs the linux-x64 leg
+  (gate 5).
