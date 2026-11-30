@@ -38,9 +38,12 @@ public static class TestRunner
             if (!ids.Add(testCase.Id))
                 throw new ArgumentException("duplicate test id: " + testCase.Id);
         }
-        return new Run(cases, options, new RunWriter(output, error, options.Verbose), timeProvider).ExecuteAsync(
-            cancellationToken
-        );
+        return new Run(
+            cases,
+            options,
+            new RunWriter(output, error, options.Verbose, options.ProgramName),
+            timeProvider
+        ).ExecuteAsync(cancellationToken);
     }
 
     // One lock guards every case's state, the results and the early end, and covers each start and end event, so no
@@ -64,36 +67,54 @@ public static class TestRunner
             await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
             // The reports carry the run's start and end times.
             DateTimeOffset startedAt = timeProvider.GetUtcNow();
-            if (options.Banner is { } banner)
-                writer.Banner(banner);
-
-            using (cancellationToken.Register(() => Guarded(() => EndEarly("the run was cancelled"))))
+            if (options.JournalPath is { } journalPath && !writer.OpenJournal(journalPath, cases))
             {
-                int workers = Math.Min(options.Workers, cases.Count);
-                workersRunning = workers;
-                if (workers == 0)
-                    finished.TrySetResult();
-                for (int i = 0; i < workers; i++)
-                    new Thread(Work) { IsBackground = true, Name = $"darkraise-testing worker {i + 1}" }.Start();
-                await finished.Task.ConfigureAwait(false);
+                TestResult[] unrun =
+                [
+                    .. cases.Select(testCase => new TestResult(testCase, TestOutcome.NotRun, TimeSpan.Zero, null, "")),
+                ];
+                return new TestRunSummary(0, 0, 0, unrun.Length, unrun, EndedEarly: false, WriteFailed: true);
             }
-            failure?.Throw();
-            DateTimeOffset endedAt = timeProvider.GetUtcNow();
 
             TestResult[] snapshot;
             bool endedEarly;
-            lock (gate)
+            try
             {
-                snapshot = [.. results.Select(result => result!)];
-                endedEarly = endReason is not null;
-                endTimer?.Dispose();
+                if (options.Banner is { } banner)
+                    writer.Banner(banner);
+
+                using (cancellationToken.Register(() => Guarded(() => EndEarly("the run was cancelled"))))
+                {
+                    int workers = Math.Min(options.Workers, cases.Count);
+                    workersRunning = workers;
+                    if (workers == 0)
+                        finished.TrySetResult();
+                    for (int i = 0; i < workers; i++)
+                        new Thread(Work) { IsBackground = true, Name = $"darkraise-testing worker {i + 1}" }.Start();
+                    await finished.Task.ConfigureAwait(false);
+                }
+                failure?.Throw();
+
+                lock (gate)
+                {
+                    snapshot = [.. results.Select(result => result!)];
+                    endedEarly = endReason is not null;
+                    endTimer?.Dispose();
+                }
             }
+            finally
+            {
+                // Once the run has concluded no case writes again, so the journal can close under a body still running.
+                writer.CloseJournal();
+            }
+            DateTimeOffset endedAt = timeProvider.GetUtcNow();
+
             int passed = snapshot.Count(result => result.Outcome == TestOutcome.Passed);
             int failed = snapshot.Count(result => result.Outcome == TestOutcome.Failed);
             int skipped = snapshot.Count(result => result.Outcome == TestOutcome.Skipped);
             int notRun = snapshot.Count(result => result.Outcome == TestOutcome.NotRun);
             writer.Result(passed, failed, skipped, notRun);
-            return new TestRunSummary(passed, failed, skipped, notRun, snapshot, endedEarly, WriteFailed: false);
+            return new TestRunSummary(passed, failed, skipped, notRun, snapshot, endedEarly, writer.WriteFailed);
         }
 
         private void Work()
