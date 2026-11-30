@@ -245,10 +245,21 @@ public sealed class RegisterSweep2AcceptanceTests : IDisposable
         var (listExit, listed, _) = Bench("list");
         Assert.Equal(0, listExit);
         string[] ids = listed.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        Assert.Equal(["png.decode", "png.encode"], ids);
+        Assert.Equal(
+            [
+                "png.decode",
+                "png.encode",
+                "data.postgres.driver.bykey",
+                "data.postgres.driver.list",
+                "data.postgres.driver.insert",
+            ],
+            ids
+        );
         string file = WriteInput();
 
-        foreach (string id in ids)
+        // The PostgreSQL driver rows, listed since this sweep, run only against a server's connection file;
+        // BenchCommandTests.Run_EveryListedId_RoutesToItsOwnRow checks that each reaches its own option check.
+        foreach (string id in ids.Where(id => !id.StartsWith("data.", StringComparison.Ordinal)))
         {
             var (exit, stdout, stderr) = Bench("run", id, "--warmup", "0", "--passes", "1", "--options", "{}", file);
 
