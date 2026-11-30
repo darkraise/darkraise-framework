@@ -16,6 +16,7 @@ internal sealed class PostgresRowReader : RowReader
     private readonly MessageReader _messages;
     private readonly int _statements;
     private readonly bool _batch;
+    private readonly bool _begin;
     private ColumnDescription[] _columns = [];
     private State _state;
     private long _recordsAffected = -1;
@@ -23,12 +24,14 @@ internal sealed class PostgresRowReader : RowReader
     private bool _started;
     private bool _disposed;
 
-    internal PostgresRowReader(PostgresConnection connection, MessageReader messages, int statements, bool batch)
+    // begin: the pipeline opens with a transaction's BEGIN, whose answer comes first.
+    internal PostgresRowReader(PostgresConnection connection, MessageReader messages, int statements, bool batch, bool begin)
     {
         _connection = connection;
         _messages = messages;
         _statements = statements;
         _batch = batch;
+        _begin = begin;
     }
 
     private enum State
@@ -47,8 +50,58 @@ internal sealed class PostgresRowReader : RowReader
     // outside an explicit transaction, so it may be sent again unprepared.
     internal bool StaleStatement { get; private set; }
 
-    // Reads the CloseComplete messages that lead the pipeline, then the first statement's description.
+    // Reads the BEGIN's answer, then the CloseComplete messages that lead the pipeline, then the first statement's
+    // description. A failed BEGIN leaves the statements to run outside a transaction: their answer is read and dropped,
+    // and the BEGIN's error is what the caller sees.
     internal async ValueTask StartAsync(CancellationToken cancellationToken)
+    {
+        DatabaseServerException? beginFailure = _begin ? await ReadBeginAsync(cancellationToken).ConfigureAwait(false) : null;
+        if (beginFailure is null)
+        {
+            await StartStatementsAsync(cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        try
+        {
+            await StartStatementsAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is DatabaseException or NotSupportedException)
+        {
+            // The statements' own failure is dropped with their answer.
+        }
+
+        await DisposeAsync().ConfigureAwait(false);
+        StaleStatement = false;
+        throw beginFailure;
+    }
+
+    // CommandComplete or ErrorResponse, then ReadyForQuery; the error a non-fatal failure returns.
+    private async ValueTask<DatabaseServerException?> ReadBeginAsync(CancellationToken cancellationToken)
+    {
+        BackendMessage message = await _connection.ReadMessageAsync(cancellationToken).ConfigureAwait(false);
+        DatabaseServerException? failure = null;
+        if (message.Type == (byte)'E')
+        {
+            ErrorFields fields = message.ReadErrorFields();
+            failure = ServerErrors.ToException(fields, _connection.Options, statementIndex: null);
+            if (ServerErrors.IsFatal(fields))
+            {
+                _state = State.Finished;
+                _connection.Break();
+                throw failure;
+            }
+        }
+        else
+        {
+            Expect(message, (byte)'C');
+        }
+
+        Expect(await _connection.ReadMessageAsync(cancellationToken).ConfigureAwait(false), (byte)'Z');
+        return failure;
+    }
+
+    private async ValueTask StartStatementsAsync(CancellationToken cancellationToken)
     {
         BackendMessage first;
         do
