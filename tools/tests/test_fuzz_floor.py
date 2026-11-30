@@ -207,6 +207,14 @@ class AttemptTests(unittest.TestCase):
         self.assertEqual(0, code, err)
         self.assertEqual([f"t1: 3600.0 s at {f.code_hash()[:7]}", "fuzz floor: met (1 targets)"], out)
 
+    def test_an_absent_attempt_is_attempt_1(self):
+        f = self.fixture()
+        line = f.line("r1", 1800.0)
+        f.ledger("t1", line, dict(line, runAttempt=1))
+        code, out, err = f.run()
+        self.assertEqual(1, code, err)
+        self.assertEqual(["t1: below floor — 1800 s of 3600"], out)
+
     def test_an_invalid_committed_attempt_is_a_harness_error(self):
         path = "tests/assets/verification/fuzz/t1/campaigns.jsonl"
         for attempt, shown in ((0, "0"), (-1, "-1"), ("2", "'2'"), (True, "True"), (1.0, "1.0")):
