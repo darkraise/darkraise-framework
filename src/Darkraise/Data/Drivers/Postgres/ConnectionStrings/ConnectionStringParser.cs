@@ -167,7 +167,8 @@ internal static class ConnectionStringParser
                     : keyword.Length == 0 ? "An element of the connection string has an empty keyword."
                     : keyword.Contains('=', StringComparison.Ordinal)
                         ? "An unknown keyword holds '=' (written '=='); quote a value that starts with '=', as in Password=\"=…\"."
-                    : $"{keyword} is not a PostgreSQL connection-string keyword."
+                    : IsIdentifier(keyword) ? $"{keyword} is not a PostgreSQL connection-string keyword."
+                    : "An element of the connection string has an unknown keyword, not quoted here; a URI must start with postgresql:// or postgres://."
                 );
             }
 
@@ -175,6 +176,11 @@ internal static class ConnectionStringParser
             afterUnquotedPassword |= found == Keyword.Password && !quoted;
         }
     }
+
+    // Only text shaped like a keyword is quoted back: a URI of another scheme (jdbc:postgresql://…) or other stray text
+    // reads as one long keyword that can hold a password.
+    private static bool IsIdentifier(string keyword) =>
+        keyword.Length <= 64 && keyword.All(c => char.IsAsciiLetterOrDigit(c) || c is ' ' or '_');
 
     private static string ReadQuoted(ReadOnlySpan<char> text, ref int i, string keyword, bool afterUnquotedPassword)
     {
