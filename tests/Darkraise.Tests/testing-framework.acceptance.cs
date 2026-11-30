@@ -1218,6 +1218,38 @@ public sealed class TestingFrameworkProcessAcceptanceTests : IDisposable
     }
 
     [Fact]
+    public void A24_darkraise_aot_prints_the_pass_fail_start_and_result_lines_of_its_readme()
+    {
+        Check[] checks =
+        [
+            new("Qa", "ok", _ => { }),
+            new("Qa", "plain", _ => throw new CheckFailedException("bad thing")),
+            new("Qa", "other", _ => throw new InvalidOperationException("oops")),
+        ];
+        StringWriter output = new();
+        StringWriter error = new();
+
+        int code = CheckHost.Run(["--module", "Qa", "--minimum-expected-checks", "3"], checks, AotPlatform.Current(), output, error, () => DateTimeOffset.UtcNow);
+
+        Assert.Equal(1, code);
+        string[] lines = output.ToString().Replace("\r\n", "\n").Split('\n');
+        Assert.Matches(@"^pass Qa ok \d+\.\d\d s$", lines.Single(l => l.StartsWith("pass ", StringComparison.Ordinal)));
+        int plain = Array.FindIndex(lines, l => l.StartsWith("FAIL Qa plain ", StringComparison.Ordinal));
+        Assert.True(plain >= 0);
+        Assert.Matches(@"^FAIL Qa plain \d+\.\d\d s$", lines[plain]);
+        Assert.Equal("  bad thing", lines[plain + 1]);
+        int other = Array.FindIndex(lines, l => l.StartsWith("FAIL Qa other ", StringComparison.Ordinal));
+        Assert.Equal("  InvalidOperationException: oops", lines[other + 1]);
+        Assert.Contains("result: 1 passed, 2 failed", lines);
+        Assert.Equal(["start Qa ok", "start Qa plain", "start Qa other"], error.ToString().Replace("\r\n", "\n").Split('\n', StringSplitOptions.RemoveEmptyEntries).Where(l => l.StartsWith("start ", StringComparison.Ordinal)));
+
+        StringWriter shortOutput = new();
+        int few = CheckHost.Run(["--minimum-expected-checks", "9"], [checks[0]], AotPlatform.Current(), shortOutput, new StringWriter(), () => DateTimeOffset.UtcNow);
+        Assert.Equal(1, few);
+        Assert.Equal(2, CheckHost.Run(["--nonsense"], [checks[0]], AotPlatform.Current(), new StringWriter(), new StringWriter(), () => DateTimeOffset.UtcNow));
+    }
+
+    [Fact]
     public void A36_in_process_the_report_does_not_exist_while_the_run_goes_on_and_the_journal_grows()
     {
         string results = F("inproc.trx");
