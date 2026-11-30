@@ -54,6 +54,9 @@ public sealed class TestRegistryGenerator : IIncrementalGenerator
     {
         if (classes.Count == 0)
             return;
+        // A base class's problem is found once per concrete class that inherits it.
+        foreach (DiagnosticModel diagnostic in classes.SelectMany(model => model.Diagnostics).Distinct())
+            output.ReportDiagnostic(diagnostic.ToDiagnostic());
         foreach (TestClassModel model in classes)
         {
             if (model.Methods.Count == 0)

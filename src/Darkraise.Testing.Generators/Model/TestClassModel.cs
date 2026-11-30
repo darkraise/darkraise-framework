@@ -10,7 +10,8 @@ internal enum Construction
 
 // FullName is the class's namespace, containing types and name joined by dots (the id prefix and the group);
 // TypeName is the class as generated code names it, with global::. Traits holds the creation expressions of the
-// class's ITraitAttribute attributes; Collection is its [Collection] name.
+// class's ITraitAttribute attributes; Collection is its [Collection] name. Diagnostics are the shapes the class or
+// its methods have that the registry cannot run; a method with one is not in Methods.
 internal sealed record TestClassModel(
     string FullName,
     string TypeName,
@@ -20,7 +21,8 @@ internal sealed record TestClassModel(
     bool IsDisposable,
     EquatableArray<string> Traits,
     string? Collection,
-    EquatableArray<TestMethodModel> Methods
+    EquatableArray<TestMethodModel> Methods,
+    EquatableArray<DiagnosticModel> Diagnostics
 );
 
 internal sealed record CollectionDefinitionModel(string Name, bool DisableParallelization);
