@@ -67,6 +67,30 @@ public sealed class SchedulingTests
     }
 
     [Fact]
+    public async Task A_later_case_of_a_group_waits_behind_an_earlier_one_waiting_for_a_resource()
+    {
+        RunProbe probe = new();
+        TestCase[] cases =
+        [
+            probe.Case("c1", group: "g1", resources: ["a"], held: true),
+            probe.Case("c2", group: "g2", resources: ["a"]),
+            probe.Case("c3", group: "g2"),
+            probe.Case("c4", group: "g3"),
+        ];
+
+        Task<TestRunSummary> run = Run(cases, 3);
+
+        Assert.True(probe.WaitForExited("c4", RunProbe.Limit));
+        Assert.True(probe.WaitForStarted("c1", RunProbe.Limit));
+        Assert.Equal(["c1", "c4"], probe.Started.Order(StringComparer.Ordinal));
+        probe.Open();
+        TestRunSummary summary = await run.WaitAsync(RunProbe.Limit);
+
+        Assert.Equal(4, summary.Passed);
+        Assert.Equal(["c2", "c3"], probe.Started.Where(id => id is "c2" or "c3"));
+    }
+
+    [Fact]
     public async Task A_case_waiting_for_a_resource_does_not_hold_back_a_free_one()
     {
         RunProbe probe = new();
