@@ -36,11 +36,15 @@ internal static class DriverLog
         }
     }
 
-    internal static void Evicted(PostgresSourceOptions options, string reason)
+    // The exception's type only, as for a failed cancel: what the pool logs next is the eviction.
+    internal static void ReturnFailed(PostgresSourceOptions options, Exception exception)
     {
-        if (Enabled(options, LogLevel.Information, out ISimpleLogger? logger))
+        if (Enabled(options, LogLevel.Warning, out ISimpleLogger? logger))
         {
-            logger.Log(LogLevel.Information, $"Evicted a pooled connection to {Target(options)}: {reason}.");
+            logger.Log(
+                LogLevel.Warning,
+                $"A connection to {Target(options)} could not be brought to idle on its return to the pool: {exception.GetType().Name}."
+            );
         }
     }
 
@@ -50,20 +54,6 @@ internal static class DriverLog
         if (Enabled(options, LogLevel.Warning, out ISimpleLogger? logger))
         {
             logger.Log(LogLevel.Warning, $"A cancel request to {Target(options)} failed: {exception.GetType().Name}.");
-        }
-    }
-
-    internal static void PoolTimedOut(PostgresSourceOptions options, TimeSpan waited)
-    {
-        if (Enabled(options, LogLevel.Warning, out ISimpleLogger? logger))
-        {
-            logger.Log(
-                LogLevel.Warning,
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"No pooled connection to {Target(options)} became free within {waited.TotalSeconds:0.###} s."
-                )
-            );
         }
     }
 

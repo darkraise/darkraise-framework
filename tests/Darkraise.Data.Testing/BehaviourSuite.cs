@@ -24,6 +24,9 @@ public static class BehaviourSuite
         Test(Preparing.Deallocate_and_alter_table, "postgres"),
         Test(Transactions.Levels_rollback_and_dispose, "postgres"),
         Test(Cancelling.Sleep_timeout_and_token, "postgres"),
+        Test(Pooling.Idle_rule_cases, "postgres"),
+        Test(Pooling.Concurrent_stress, "postgres"),
+        Test(Pooling.Reset_and_advisory_lock, "postgres"),
     ];
 
     public static BehaviourTest Test(Func<DatabaseServer, CancellationToken, Task> method, params string[] providers)

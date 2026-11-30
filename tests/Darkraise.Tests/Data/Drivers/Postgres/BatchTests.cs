@@ -56,6 +56,9 @@ public sealed class BatchTests
 
         // The script answers every statement as an unnamed one; the batch repeats one statement, which would be prepared.
         options.MaxAutoPrepare = 0;
+
+        // The script ends when the connection closes, which a pooled connection does only with its source.
+        options.Pooling = false;
         await using var source = new PostgresSource(options);
         DatabaseConnection connection = await source.OpenConnectionAsync(timeout.Token);
         await using (connection)
