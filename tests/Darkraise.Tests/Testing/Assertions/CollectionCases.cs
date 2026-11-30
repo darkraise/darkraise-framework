@@ -448,6 +448,37 @@ internal static partial class DifferentialCases
             () => X.Equal<object?>(new List<int>(), null),
             () => D.Equal<object?>(new List<int>(), null)
         );
+        // ImmutableArray<T> is IEquatable by reference; the contents decide, as for any sequence.
+        yield return Case(
+            generic,
+            "two immutable arrays with equal contents",
+            true,
+            () =>
+                X.Equal(
+                    System.Collections.Immutable.ImmutableArray.Create(1, 2),
+                    System.Collections.Immutable.ImmutableArray.Create(1, 2)
+                ),
+            () =>
+                D.Equal(
+                    System.Collections.Immutable.ImmutableArray.Create(1, 2),
+                    System.Collections.Immutable.ImmutableArray.Create(1, 2)
+                )
+        );
+        yield return Case(
+            generic,
+            "two immutable arrays with differing contents",
+            false,
+            () =>
+                X.Equal(
+                    System.Collections.Immutable.ImmutableArray.Create(1, 2),
+                    System.Collections.Immutable.ImmutableArray.Create(2, 1)
+                ),
+            () =>
+                D.Equal(
+                    System.Collections.Immutable.ImmutableArray.Create(1, 2),
+                    System.Collections.Immutable.ImmutableArray.Create(2, 1)
+                )
+        );
 
         const string notGeneric = "Assert.NotEqual<T>(T, T)";
         yield return Case(
@@ -463,6 +494,21 @@ internal static partial class DifferentialCases
             true,
             () => X.NotEqual(new List<int> { 1, 2 }, new List<int> { 1, 3 }),
             () => D.NotEqual(new List<int> { 1, 2 }, new List<int> { 1, 3 })
+        );
+        yield return Case(
+            notGeneric,
+            "two immutable arrays with equal contents",
+            false,
+            () =>
+                X.NotEqual(
+                    System.Collections.Immutable.ImmutableArray.Create(1, 2),
+                    System.Collections.Immutable.ImmutableArray.Create(1, 2)
+                ),
+            () =>
+                D.NotEqual(
+                    System.Collections.Immutable.ImmutableArray.Create(1, 2),
+                    System.Collections.Immutable.ImmutableArray.Create(1, 2)
+                )
         );
     }
 

@@ -21,10 +21,11 @@ internal static class SequenceEquality
             return Same;
         if (x is string xText && y is string yText)
             return Result(string.Equals(xText, yText, StringComparison.Ordinal));
-        if (x is IEquatable<T> equatable)
-            return Result(equatable.Equals(y));
+        // A sequence is compared by its contents before its own equality: ImmutableArray<T> is IEquatable by reference.
         if (x is IEnumerable xSequence && y is IEnumerable ySequence && x is not string && y is not string)
             return Compare(xSequence, ySequence);
+        if (x is IEquatable<T> equatable)
+            return Result(equatable.Equals(y));
         return Result(Others(x, y));
     }
 
