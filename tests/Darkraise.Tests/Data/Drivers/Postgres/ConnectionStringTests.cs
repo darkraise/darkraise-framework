@@ -135,6 +135,11 @@ public sealed class ConnectionStringTests
             { $"postgresql://u:{Secret}%zz@h/app", "Password" },
             { $"postgresql://u:{Secret}@h/app?target_session_attrs=any", "target_session_attrs" },
             { $"postgresql://u:{Secret}@h/app?colour=red", "sslmode" },
+            // 4,294,968 seconds is past the 4,294,967,294 milliseconds a timer can wait.
+            { $"Password={Secret};Host=h;Username=u;Timeout=4294968", "Timeout" },
+            { $"Password={Secret};Host=h;Username=u;Cancellation Timeout=4294968", "Cancellation Timeout" },
+            { $"Password={Secret};Host=h;Username=u;Connection Idle Lifetime=4294968", "Connection Idle Lifetime" },
+            { $"Password={Secret};Host=h;Username=u;Connection Pruning Interval=4294968", "Connection Pruning Interval" },
         };
 
     [Theory]
@@ -214,6 +219,81 @@ public sealed class ConnectionStringTests
         Assert.Equal(0, again.MaxAutoPrepare);
         Assert.Null(again.Password);
         Assert.DoesNotContain("Password", options.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Timeouts_a_timer_can_wait_are_accepted_and_a_long_command_timeout_is_too()
+    {
+        PostgresSourceOptions options = PostgresSourceOptions.Parse(
+            "Host=h;Username=u;Timeout=4294967;Cancellation Timeout=4294967;Connection Idle Lifetime=4294967;"
+                + "Connection Pruning Interval=4294967;Command Timeout=2147483647"
+        );
+
+        Assert.Equal(TimeSpan.FromSeconds(4294967), options.Timeout);
+        Assert.Equal(TimeSpan.FromSeconds(int.MaxValue), options.CommandTimeout);
+    }
+
+    [Fact]
+    public async Task A_source_keeps_a_copy_of_its_options()
+    {
+        var defaults = new PostgresSourceOptions();
+        var options = new PostgresSourceOptions
+        {
+            Host = "h",
+            Port = 6000,
+            Database = "d",
+            Username = "u",
+            Password = Secret,
+            SslMode = PostgresSslMode.VerifyFull,
+            TrustServerCertificate = false,
+            RootCertificate = "/ca.crt",
+            Timeout = TimeSpan.FromSeconds(4),
+            CommandTimeout = TimeSpan.FromSeconds(5),
+            CancellationTimeout = TimeSpan.FromSeconds(6),
+            ApplicationName = "app",
+            SearchPath = "s",
+            Pooling = false,
+            MinimumPoolSize = 1,
+            MaximumPoolSize = 9,
+            ConnectionIdleLifetime = TimeSpan.FromSeconds(7),
+            ConnectionPruningInterval = TimeSpan.FromSeconds(8),
+            MaxAutoPrepare = 3,
+            AutoPrepareMinUsages = 4,
+            NoResetOnClose = true,
+            IncludeErrorDetail = true,
+            LogParameters = true,
+            Logger = new Darkraise.Logging.SimpleLogger("test"),
+            Limits = new Darkraise.Data.Drivers.DatabaseLimits { MaxColumns = 10 },
+            WriteObserver = _ => { },
+            BeforeCancelSend = _ => Task.CompletedTask,
+            SocketBufferSize = 4096,
+        };
+        await using var source = new PostgresSource(options);
+
+        PostgresSourceOptions kept = source.Options;
+        Assert.NotSame(options, kept);
+        foreach (
+            System.Reflection.PropertyInfo property in typeof(PostgresSourceOptions).GetProperties(
+                System.Reflection.BindingFlags.Instance
+                    | System.Reflection.BindingFlags.Public
+                    | System.Reflection.BindingFlags.NonPublic
+            )
+        )
+        {
+            object? value = property.GetValue(options);
+            Assert.Equal(value, property.GetValue(kept));
+            // TrustServerCertificate=true contradicts VerifyFull; every other setting differs from its default, so a
+            // setting the copy leaves out fails here.
+            if (property.Name != nameof(PostgresSourceOptions.TrustServerCertificate))
+            {
+                Assert.NotEqual(property.GetValue(defaults), value);
+            }
+        }
+
+        options.Host = null;
+        options.SslMode = PostgresSslMode.Disable;
+        Assert.Equal("h", kept.Host);
+        Assert.Equal(PostgresSslMode.VerifyFull, kept.SslMode);
     }
 
     [Fact]

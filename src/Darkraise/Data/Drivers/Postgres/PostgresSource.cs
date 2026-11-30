@@ -19,12 +19,14 @@ public sealed class PostgresSource : DatabaseSource
     private volatile bool _disposed;
 
     /// <summary>Creates a source from options.</summary>
-    /// <param name="options">The settings; they are checked here and must not change afterwards.</param>
+    /// <param name="options">The settings; they are checked and copied here, so a later change to them has no effect on the source.</param>
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
     /// <exception cref="ArgumentException">The options are incomplete or contradict each other; the message names the keywords.</exception>
     public PostgresSource(PostgresSourceOptions options)
         : base(Checked(options).Limits)
     {
+        // A copy: the caller's options stay settable, and a change to them must not bypass the check above.
+        options = options.Snapshot();
         _options = options;
         if (options.Pooling)
         {
