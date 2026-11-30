@@ -4,9 +4,9 @@ namespace Darkraise.Data.Drivers;
 
 /// <summary>
 /// Steps through the rows of one or more results. The reader is reused for every row and allocates nothing but the
-/// values it returns. A getter throws <see cref="InvalidCastException"/> when the column's value cannot be read as the
-/// requested type or does not fit it, and <see cref="InvalidOperationException"/> when the value is NULL or no row is
-/// current.
+/// values it returns. A getter throws <see cref="InvalidCastException"/> when the column's value is NULL (check
+/// <see cref="IsNull(int)"/> first), cannot be read as the requested type or does not fit it, and
+/// <see cref="InvalidOperationException"/> when no row is current.
 /// </summary>
 [Experimental("DRDATA001")]
 public abstract class RowReader : IAsyncDisposable
@@ -36,8 +36,11 @@ public abstract class RowReader : IAsyncDisposable
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="ordinal"/> is not a column.</exception>
     public abstract string GetFieldName(int ordinal);
 
-    /// <summary>The ordinal of the first column of the current result with the given name.</summary>
-    /// <param name="name">The column name, compared ordinally.</param>
+    /// <summary>
+    /// The ordinal of the first column of the current result with the given name: an exact match first, then, when none
+    /// matches exactly, the first match ignoring case, as ADO.NET's readers do.
+    /// </summary>
+    /// <param name="name">The column name.</param>
     /// <returns>The zero-based column ordinal.</returns>
     /// <exception cref="IndexOutOfRangeException">No column has that name.</exception>
     public abstract int GetOrdinal(string name);
