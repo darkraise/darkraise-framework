@@ -28,7 +28,7 @@ REAL_TABLE = os.path.join(ROOT, "tests", "Darkraise.Benchmarks", "rows.json")
 BASE_COMMIT = "f1de573c7"
 PROVIDERS = ("postgres", "mysql", "sqlserver", "sqlite")
 # Rows whose Darkraise side darkraise-bench runs; every other data row is pending.
-MANAGED_ROWS = ("data.postgres.driver.bykey", "data.postgres.driver.list")
+MANAGED_ROWS = ("data.postgres.driver.bykey", "data.postgres.driver.list", "data.postgres.driver.insert")
 SERVER_PROVIDERS = ("postgres", "mysql", "sqlserver")
 SERVICES = {"postgres": "postgres-18", "mysql": "mysql-8.4", "sqlserver": "sqlserver-2022"}
 OPERATIONS = [
