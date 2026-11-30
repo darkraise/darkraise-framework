@@ -10,8 +10,18 @@ namespace Darkraise.Tests.Data.Drivers.Postgres;
 public sealed class CodecTests
 {
     private const uint Bool = 16;
+    private const uint Name = 19;
+    private const uint Int8 = 20;
     private const uint Int2 = 21;
+    private const uint Int4 = 23;
+    private const uint Text = 25;
+    private const uint Json = 114;
+    private const uint Xml = 142;
+    private const uint Float4 = 700;
     private const uint Float8 = 701;
+    private const uint Unknown = 705;
+    private const uint Bpchar = 1042;
+    private const uint Varchar = 1043;
     private const uint Date = 1082;
     private const uint Time = 1083;
     private const uint Timestamp = 1114;
@@ -104,6 +114,33 @@ public sealed class CodecTests
                 "2147483647"
             },
             { "float8 into GetSingle", Float8, Hex("3FF0000000000000"), ScalarKind.Single, "1" },
+            { "int8 past Int32", Int8, Int64(1L << 40), ScalarKind.Int32, "1099511627776" },
+            { "int8 past Int16", Int8, Int64(-40_000), ScalarKind.Int16, "40000" },
+            { "int4 past Int16", Int4, Hex("00011170"), ScalarKind.Int16, "70000" },
+        };
+
+    // Spec §3.5's reads beyond each kind's own written type: integers of any width (range-checked), float4 widened to
+    // Double, every text-like type into String, and time into TimeSpan.
+    public static TheoryData<string, uint, byte[], ScalarKind, object> Accepted =>
+        new()
+        {
+            { "int2 into Int32", Int2, Hex("FFFE"), ScalarKind.Int32, -2 },
+            { "int2 into Int64", Int2, Hex("FFFE"), ScalarKind.Int64, -2L },
+            { "int4 into Int16", Int4, Hex("0000012C"), ScalarKind.Int16, (short)300 },
+            { "int4 into Int64", Int4, Hex("FFFFFFFB"), ScalarKind.Int64, -5L },
+            { "int8 into Int16", Int8, Int64(-5), ScalarKind.Int16, (short)-5 },
+            { "int8 into Int32", Int8, Int64(70_000), ScalarKind.Int32, 70_000 },
+            { "float4 into Single", Float4, Hex("3FC00000"), ScalarKind.Single, 1.5f },
+            { "float4 into Double", Float4, Hex("3FC00000"), ScalarKind.Double, 1.5 },
+            { "float4 into Double, not exact", Float4, Hex("3DCCCCCD"), ScalarKind.Double, (double)0.1f },
+            { "varchar", Varchar, "abc"u8.ToArray(), ScalarKind.String, "abc" },
+            { "bpchar", Bpchar, "ab "u8.ToArray(), ScalarKind.String, "ab " },
+            { "name", Name, "pg_class"u8.ToArray(), ScalarKind.String, "pg_class" },
+            { "json", Json, "{\"a\": 1}"u8.ToArray(), ScalarKind.String, "{\"a\": 1}" },
+            { "xml", Xml, "<a/>"u8.ToArray(), ScalarKind.String, "<a/>" },
+            { "unknown", Unknown, "lit"u8.ToArray(), ScalarKind.String, "lit" },
+            { "text", Text, "é"u8.ToArray(), ScalarKind.String, "é" },
+            { "time into TimeSpan", Time, Int64(3_723_000_004), ScalarKind.TimeSpan, new TimeSpan(37_230_000_040) },
         };
 
     [Theory]
@@ -143,6 +180,21 @@ public sealed class CodecTests
         Assert.Contains(Describe(oid), error.Message, StringComparison.Ordinal);
         Assert.Contains("column v", error.Message, StringComparison.OrdinalIgnoreCase);
         Assert.False(error.Message.Contains(valueText, StringComparison.Ordinal), $"{label}: {error.Message}");
+    }
+
+    [Theory]
+    [MemberData(nameof(Accepted))]
+    public async Task Each_getter_reads_every_type_it_accepts(
+        string label,
+        uint oid,
+        byte[] data,
+        ScalarKind getter,
+        object expected
+    )
+    {
+        object read = await DecodeAsync(oid, data, reader => Get(reader, getter));
+
+        Assert.True(expected.Equals(read), $"{label}: {read} ({read.GetType().Name})");
     }
 
     [Fact]
@@ -324,6 +376,9 @@ public sealed class CodecTests
             Timestamptz => "timestamptz",
             Interval => "interval",
             Float8 => "float8",
+            Int2 => "int2",
+            Int4 => "int4",
+            Int8 => "int8",
             _ => throw new ArgumentOutOfRangeException(nameof(oid)),
         };
 

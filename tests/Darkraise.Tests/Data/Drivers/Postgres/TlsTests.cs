@@ -187,6 +187,64 @@ public sealed class TlsTests : IDisposable
         Assert.Single(Assert.Single(server.Sessions).Received);
     }
 
+    [Fact]
+    public async Task A_cancel_goes_over_tls_when_the_connection_does()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var cancelled = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        int sessions = 0;
+        await using ScriptedServer server = await ScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                // AcceptTlsAsync asserts that the socket starts with an SSLRequest, the cancel socket included.
+                await using SslStream tls = await AcceptTlsAsync(session, sendFirstByteEarly: false, cancellation);
+                if (Interlocked.Increment(ref sessions) > 1)
+                {
+                    byte[] length = new byte[4];
+                    await tls.ReadExactlyAsync(length, cancellation);
+                    byte[] request = new byte[BinaryPrimitives.ReadInt32BigEndian(length) - 4];
+                    await tls.ReadExactlyAsync(request, cancellation);
+                    cancelled.TrySetResult(request);
+                    // The driver reads the cancel socket to its end; SslStream leaves the socket open.
+                    await session.CloseAsync();
+                    return;
+                }
+
+                await ReadStartupAsync(tls, cancellation);
+                await SendAsync(tls, Backend.Message('R', Backend.Int32(0)), cancellation);
+                await SendAsync(tls, Backend.Message('K', Backend.Int32(42), [1, 2, 3, 4]), cancellation);
+                await SendAsync(tls, Backend.Message('Z', [(byte)'I']), cancellation);
+                while ((await ReadMessageAsync(tls, cancellation)).Type != (byte)'S') { }
+                await cancelled.Task.WaitAsync(cancellation);
+                await SendAsync(
+                    tls,
+                    Backend.Join(
+                        Backend.Message('E', Backend.Fields(('S', "ERROR"), ('V', "ERROR"), ('C', "57014"), ('M', "canceled"))),
+                        Backend.Message('Z', [(byte)'I'])
+                    ),
+                    cancellation
+                );
+                await ReadMessageAsync(tls, cancellation);
+            }
+        );
+        PostgresSourceOptions options = Options(server.Port, PostgresSslMode.Require);
+        options.TrustServerCertificate = true;
+
+        await using (var source = new PostgresSource(options))
+        {
+            await using DatabaseConnection connection = await source.OpenConnectionAsync(timeout.Token);
+            DatabaseCommand command = connection.CreateCommand("SELECT pg_sleep(10)");
+            command.Timeout = TimeSpan.FromMilliseconds(200);
+            await Assert.ThrowsAsync<DatabaseTimeoutException>(() => command.ExecuteAsync(timeout.Token).AsTask());
+        }
+
+        await server.WhenScriptsCompleteAsync().WaitAsync(timeout.Token);
+        byte[] cancel = await cancelled.Task;
+        Assert.Equal(80877102, BinaryPrimitives.ReadInt32BigEndian(cancel));
+        Assert.Equal(42, BinaryPrimitives.ReadInt32BigEndian(cancel.AsSpan(4)));
+        Assert.Equal([1, 2, 3, 4], cancel[8..]);
+    }
+
     private static async Task<Exception?> OpenAsync(
         ScriptedServer server,
         PostgresSourceOptions options,
