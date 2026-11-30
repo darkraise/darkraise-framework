@@ -51,10 +51,15 @@ internal sealed class RecordingWindowInputSink : WindowInputSink, IDisposable
 
     public bool AttachResult { get; set; } = true;
 
+    public bool DetachResult { get; set; } = true;
+
     /// <summary>The state <see cref="GetKeyState"/> answers a copy of; null makes the read fail.</summary>
     public byte[]? KeyState { get; set; } = new byte[256];
 
     public bool SetKeyStateResult { get; set; } = true;
+
+    /// <summary>Overrides <see cref="SetKeyStateResult"/> by the index of the write among all writes.</summary>
+    public Dictionary<int, bool> SetKeyStateResults { get; } = [];
 
     /// <summary>A copy of every state passed to <see cref="SetKeyState"/>, in order.</summary>
     public List<byte[]> WrittenStates { get; } = [];
@@ -119,7 +124,7 @@ internal sealed class RecordingWindowInputSink : WindowInputSink, IDisposable
     public override bool Attach(nint top, bool attach)
     {
         Record(nameof(Attach), top, 0, attach ? 1 : 0, 0, 0);
-        return AttachResult;
+        return attach ? AttachResult : DetachResult;
     }
 
     public override byte[]? GetKeyState()
@@ -132,7 +137,7 @@ internal sealed class RecordingWindowInputSink : WindowInputSink, IDisposable
     {
         Record(nameof(SetKeyState), 0, 0, 0, 0, 0);
         WrittenStates.Add((byte[])state.Clone());
-        return SetKeyStateResult;
+        return SetKeyStateResults.GetValueOrDefault(WrittenStates.Count - 1, SetKeyStateResult);
     }
 
     public override uint ForegroundThread() => ForegroundThreadId;

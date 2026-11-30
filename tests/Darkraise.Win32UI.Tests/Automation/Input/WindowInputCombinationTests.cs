@@ -91,6 +91,39 @@ public sealed class WindowInputCombinationTests : IDisposable
         Assert.Equal(Down, _sink.WrittenStates[0][(int)KeyCode.Alt] & Down);
     }
 
+    [Fact]
+    public void CtrlAltCombination_PostsPlainKeysWithTheContextBit()
+    {
+        WindowInput.SendKeys(_window, "Ctrl+Alt+F");
+
+        var posts = _sink.Posts.ToList();
+        Assert.Equal(
+            [(NativeConstants.WM_KEYDOWN, (nint)KeyCode.F), (NativeConstants.WM_KEYUP, (nint)KeyCode.F)],
+            posts.Select(p => (p.Message, p.WParam))
+        );
+        Assert.All(posts, p => Assert.Equal(1, Bits(p.LParam, 29, 1)));
+        var marked = _sink.WrittenStates[0];
+        Assert.Equal(Down, marked[(int)KeyCode.Control] & Down);
+        Assert.Equal(Down, marked[(int)KeyCode.Alt] & Down);
+    }
+
+    [Theory]
+    [InlineData("restore")]
+    [InlineData("detach")]
+    public void CleanupFailureAfterTheKeys_ThrowsKeysNotTaken(string failing)
+    {
+        if (failing == "restore")
+            _sink.SetKeyStateResults[1] = false;
+        else
+            _sink.DetachResult = false;
+
+        var refused = Assert.Throws<WindowInputException>(() => WindowInput.SendKeys(_window, "Ctrl+S"));
+
+        Assert.Equal(WindowInputFailure.KeysNotTaken, refused.Reason);
+        Assert.Equal([NativeConstants.WM_KEYDOWN, NativeConstants.WM_KEYUP], _sink.Posts.Select(p => p.Message));
+        Assert.Equal([("SetKeyState", (nint)0), ("Attach", 0)], _sink.Calls.TakeLast(2).Select(c => (c.Member, c.WParam)));
+    }
+
     [Theory]
     [InlineData("Win+R")]
     [InlineData("Enter Win+R")]
@@ -157,15 +190,17 @@ public sealed class WindowInputCombinationTests : IDisposable
         Assert.Empty(_sink.Calls);
     }
 
-    [Fact]
-    public void RoundTripTimeout_RestoresDetachesAndThrows()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void RoundTripTimeout_RestoresDetachesAndThrows(int failing)
     {
-        _sink.RoundTripResults[0] = false;
+        _sink.RoundTripResults[failing] = false;
 
         var refused = Assert.Throws<WindowInputException>(() => WindowInput.SendKeys(_window, "Ctrl+S"));
 
         Assert.Equal(WindowInputFailure.KeysNotTaken, refused.Reason);
-        Assert.Single(_sink.Calls, c => c.Member == "RoundTrip");
+        Assert.Equal(failing + 1, _sink.Calls.Count(c => c.Member == "RoundTrip"));
         Assert.Equal(
             [("Post", NativeConstants.WM_KEYUP), ("SetKeyState", 0u), ("Attach", 0u)],
             _sink.Calls.TakeLast(3).Select(c => (c.Member, c.Message))

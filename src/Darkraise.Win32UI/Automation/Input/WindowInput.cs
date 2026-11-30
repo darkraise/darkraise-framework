@@ -170,8 +170,10 @@ public static class WindowInput
     /// <exception cref="NotSupportedException">The expression holds the Win key; nothing was posted.</exception>
     /// <exception cref="WindowInputException">
     /// The window cannot take input, or the foreground window belongs to its thread while the expression holds a
-    /// combination; nothing was posted. With <see cref="WindowInputFailure.KeysNotTaken"/>, the window did not take a
-    /// combination in time, or its thread's key state could not be set; the keys before it were posted.
+    /// combination. Nothing was posted when the check failed before the first step; a later combination can fail with
+    /// <see cref="WindowInputFailure.SameThreadCombination"/> after earlier keys were posted. With
+    /// <see cref="WindowInputFailure.KeysNotTaken"/>, the window did not take a combination in time, or its thread's key
+    /// state could not be set or restored; the keys before it were posted.
     /// </exception>
     public static WindowHandle SendKeys(WindowHandle window, string expression, CancellationToken cancellationToken = default)
     {
@@ -272,6 +274,7 @@ public static class WindowInput
             throw KeysNotTaken("The window's thread could not be attached to set the modifier keys.");
 
         byte[]? saved = null;
+        var released = false;
         try
         {
             saved = sink.GetKeyState() ?? throw KeysNotTaken("The key state of the window's thread could not be read.");
@@ -309,10 +312,12 @@ public static class WindowInput
         }
         finally
         {
-            if (saved is not null)
-                sink.SetKeyState(saved);
-            sink.Attach(window, false);
+            var restored = saved is null || sink.SetKeyState(saved);
+            released = sink.Attach(window, false) && restored;
         }
+        // Reached only when nothing else was thrown: a cleanup failure must not hide the exception in flight.
+        if (!released)
+            throw KeysNotTaken("The modifier keys could not be released in the window's thread.");
     }
 
     // A thread retrieves sent messages before posted ones, so two answered round trips show the window came back to
