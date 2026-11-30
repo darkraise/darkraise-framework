@@ -121,6 +121,7 @@ public sealed class AotProjectTests
             {
                 Path.Combine(root, "tests", "Darkraise.AotTests"),
                 Path.Combine(root, "src", "Darkraise"),
+                Path.Combine(root, "src", "Darkraise.Testing"),
             }
         )
         {
