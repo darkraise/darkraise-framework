@@ -234,7 +234,7 @@ The repository's own test framework (`net10.0`, no dependency, no reflection, AO
 - **Running/** (`Darkraise.Testing.Running`) - `TestCase` (id, display name, group, resources, traits, timeout, skip, body), `TestRunner.RunAsync` (a worker cap; one test per group, a resource held by one test, `RunsAlone`; timeouts and an early end, code 4, when a test does not stop), `TestHost.RunAsync` (the command line and exit codes; the two-argument overload listens for SIGINT and SIGTERM), `TestRunOptions`, `TestRunSummary`.
 - **Reporting/** (`Darkraise.Testing.Reporting`) - the journal (one line per event, flushed; `--report-from` rebuilds the reports after a crash), TRX (the subset `tools/ci-summary.py` reads) and JUnit.
 - Root namespace `Darkraise.Testing` - xUnit's names: `Fact`, `Theory`, `InlineData`, `MemberData`, `Trait`, `Collection`, `CollectionDefinition`, `TheoryData<…>`, `Assert` (the overloads of the census in the README, same outcome as xUnit 4.0.2), `Record`, `TestContext`, `ITestOutputHelper`, `IAsyncLifetime`.
-- **Darkraise.Testing.Generators** (`netstandard2.0`, Roslyn 4.8.0) - `TestRegistryGenerator` writes `DarkraiseTestRegistry.Build()` and a `Main` from the attributed methods, reports `DRTEST001`-`DRTEST012`, and an internal suppressor hides CA1822 on test methods. Its only public type is the generator.
+- **Darkraise.Testing.Generators** (`netstandard2.0`, Roslyn 4.8.0) - `TestRegistryGenerator` writes `DarkraiseTestRegistry.Build()` and a `Main` from the attributed methods, reports `DRTEST001`-`DRTEST013`, and an internal suppressor hides CA1822 on test methods. Its only public type is the generator.
 
 ### External Dependency Projects
 

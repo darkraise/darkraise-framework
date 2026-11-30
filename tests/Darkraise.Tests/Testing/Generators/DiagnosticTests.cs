@@ -108,6 +108,8 @@ public sealed class DiagnosticTests
             },
             { "DRTEST011", "public class C { [Fact] public int Bad() => 1; }", "Bad()", "Bad", "N.C.Bad" },
             { "DRTEST012", "public class C { [Fact] public void Bad(int x) { } }", "Bad(", "Bad", "N.C.Bad" },
+            { "DRTEST013", "public struct C { [Fact] public void Bad() { } }", "Bad()", "Bad", "N.C.Bad" },
+            { "DRTEST013", "public record struct C { [Fact] public void Bad() { } }", "Bad()", "Bad", "N.C.Bad" },
         };
 
     [Theory]
@@ -196,7 +198,7 @@ public sealed class DiagnosticTests
                 .Select(cells => (cells[0], cells[2])),
         ];
 
-        Assert.Equal(12, Diagnostics.All.Count);
+        Assert.Equal(13, Diagnostics.All.Count);
         Assert.Equal(Diagnostics.All.Select(d => (d.Id, "Error")), rows);
         Assert.All(Diagnostics.All, d => Assert.Equal(DiagnosticSeverity.Error, d.DefaultSeverity));
     }

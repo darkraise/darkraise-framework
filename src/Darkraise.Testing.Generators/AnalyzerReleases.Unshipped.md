@@ -17,3 +17,4 @@ DRTEST009 | Darkraise.Testing | Error | InlineData row that does not fit
 DRTEST010 | Darkraise.Testing | Error | MemberData member the registry cannot read
 DRTEST011 | Darkraise.Testing | Error | Unsupported test return type
 DRTEST012 | Darkraise.Testing | Error | Fact with parameters
+DRTEST013 | Darkraise.Testing | Error | Test method in a struct

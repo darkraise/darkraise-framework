@@ -15,13 +15,15 @@ internal static class ModelBuilder
 {
     private const string Root = "Darkraise.Testing.";
 
-    // A class or record class can hold tests through an attributed method of its own or one it inherits.
+    // A class or record class can hold tests through an attributed method of its own or one it inherits. A struct's
+    // own attributed methods are read only to be reported.
     public static bool MayHoldTests(SyntaxNode node) =>
         AsClass(node) is { } declaration
-        && (
-            declaration.BaseList is not null
-            || declaration.Members.Any(member => member is MethodDeclarationSyntax { AttributeLists.Count: > 0 })
-        );
+            ? declaration.BaseList is not null || HasAttributedMethod(declaration)
+            : node is StructDeclarationSyntax or RecordDeclarationSyntax && HasAttributedMethod((TypeDeclarationSyntax)node);
+
+    private static bool HasAttributedMethod(TypeDeclarationSyntax declaration) =>
+        declaration.Members.Any(member => member is MethodDeclarationSyntax { AttributeLists.Count: > 0 });
 
     public static bool MayDefineCollection(SyntaxNode node) => AsClass(node) is { AttributeLists.Count: > 0 };
 
@@ -62,8 +64,20 @@ internal static class ModelBuilder
         Construction construction = Construction.None;
         List<TestMethodModel> methods = [];
         List<DiagnosticModel> diagnostics = [];
+        // xUnit discovers no test in a struct either; each is reported rather than dropped without a word.
+        if (type.TypeKind == TypeKind.Struct)
+        {
+            foreach ((IMethodSymbol method, _) in attributed)
+                diagnostics.Add(
+                    DiagnosticModel.Create(
+                        Diagnostics.StructTest,
+                        method.Locations.FirstOrDefault(),
+                        fullName + "." + method.Name
+                    )
+                );
+        }
         // An abstract class runs through its concrete subclasses, which report what they inherit.
-        if (!type.IsAbstract)
+        else if (!type.IsAbstract)
         {
             if (IsGeneric(type))
                 diagnostics.Add(DiagnosticModel.Create(Diagnostics.GenericClass, type.Locations.FirstOrDefault(), fullName));
