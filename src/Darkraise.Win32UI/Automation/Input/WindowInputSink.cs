@@ -55,12 +55,31 @@ internal class WindowInputSink
     /// <summary>The parent of a child window, or the desktop or 0 for a top-level one (never its owner).</summary>
     public virtual nint Parent(nint hwnd) => NativeMethods.GetAncestor(hwnd, NativeMethods.GA_PARENT);
 
-    /// <summary>Attaches the calling thread's input to <paramref name="top"/>'s thread, or detaches it.</summary>
+    [ThreadStatic]
+    static uint _attachedThread;
+
+    /// <summary>
+    /// Attaches the calling thread's input to <paramref name="top"/>'s thread, or detaches it from the thread it last
+    /// attached to.
+    /// </summary>
     public virtual bool Attach(nint top, bool attach)
     {
+        var current = NativeMethods.GetCurrentThreadId();
+        if (!attach)
+        {
+            // The window may be gone by now (the keys can close it), so detach by the remembered thread, not the handle.
+            var attached = _attachedThread != 0 ? _attachedThread : ThreadOf(top);
+            _attachedThread = 0;
+            return CaptureNative.AttachThreadInput(current, attached, false);
+        }
+
         // A thread has no message queue until it calls a USER function, and AttachThreadInput fails without one.
         NativeMethods.PeekMessageW(out _, 0, 0, 0, NativeConstants.PM_NOREMOVE);
-        return CaptureNative.AttachThreadInput(NativeMethods.GetCurrentThreadId(), ThreadOf(top), attach);
+        var thread = ThreadOf(top);
+        if (!CaptureNative.AttachThreadInput(current, thread, true))
+            return false;
+        _attachedThread = thread;
+        return true;
     }
 
     /// <summary>
