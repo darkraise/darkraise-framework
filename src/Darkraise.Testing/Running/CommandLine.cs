@@ -39,6 +39,9 @@ internal static class CommandLine
 {
     public const string ProgramName = "darkraise-testing";
 
+    // A System.Threading timer takes a due time of at most 4,294,967,294 ms; a longer limit would throw in the runner.
+    private const int MaximumTimeoutSeconds = 4_294_967;
+
     public const string Usage =
         "usage: darkraise-testing [options]\n"
         + "  --filter TEXT                 run the tests whose id contains TEXT (repeatable; any one matches)\n"
@@ -127,9 +130,9 @@ internal static class CommandLine
                     parsed.Workers = workers;
                     break;
                 case "--timeout":
-                    if (!TryInteger(value, 0, out int seconds))
+                    if (!TryInteger(value, 0, out int seconds) || seconds > MaximumTimeoutSeconds)
                     {
-                        problem = $"--timeout needs an integer of 0 or more, not {value}";
+                        problem = $"--timeout needs an integer from 0 to {MaximumTimeoutSeconds}, not {value}";
                         return false;
                     }
                     parsed.TimeoutSeconds = seconds;
