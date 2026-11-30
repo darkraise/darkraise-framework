@@ -152,8 +152,10 @@ Every requirement belongs to exactly one epic (§8).
 - **R15** Round-trips, including NULL: `bool`, `short`, `int`, `long`, `float`, `double`, `decimal`, `string`,
   `byte[]`, `Guid`, `DateOnly`, `TimeOnly`, `DateTime`, `DateTimeOffset`, `TimeSpan`, JSON as text, enums as
   integer or text, and arrays of those scalars as parameters.
-- **R16** A connection pool behind a data-source object: minimum and maximum size, idle lifetime, state reset on
-  return, eviction of broken connections, correct under concurrent rent and return (stress test).
+- **R16** A connection pool behind a data-source object: minimum and maximum size, idle lifetime, state reset
+  before the next use, eviction of broken connections, correct under concurrent rent and return (stress test).
+  (Amended 2026-11-30 by the owner at the PostgreSQL driver spec review, from "state reset on return": the reset is
+  pipelined with the next command, as in Npgsql.)
 
 ### Entity model and typed accessors (D2)
 

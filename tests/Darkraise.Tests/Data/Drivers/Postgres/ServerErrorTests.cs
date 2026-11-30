@@ -1,0 +1,459 @@
+using Darkraise.Data.Drivers;
+using Darkraise.Data.Drivers.Postgres;
+using Darkraise.Data.Drivers.Postgres.Protocol;
+using Darkraise.Logging;
+
+namespace Darkraise.Tests.Data.Drivers.Postgres;
+
+public sealed class ServerErrorTests
+{
+    private const string Secret = "S3cr3t";
+    private const string Password = "S3cr3t-password";
+
+    [Fact]
+    public void Message_holds_codes_and_names_only_by_default()
+    {
+        ErrorFields fields = Fields(
+            ('S', "ERROR"),
+            ('V', "ERROR"),
+            ('C', "22P02"),
+            ('M', $"invalid input syntax for type integer: \"{Secret}\""),
+            ('D', $"detail {Secret}"),
+            ('H', $"hint {Secret}"),
+            ('s', "public"),
+            ('t', "orders"),
+            ('c', "id"),
+            ('n', "orders_pk")
+        );
+
+        DatabaseServerException redacted = ServerErrors.ToException(fields, new PostgresSourceOptions(), statementIndex: null);
+        foreach (
+            string expected in new[] { "22P02", "invalid_text_representation", "ERROR", "public", "orders", "id", "orders_pk" }
+        )
+        {
+            Assert.Contains(expected, redacted.Message, StringComparison.Ordinal);
+        }
+
+        Assert.DoesNotContain(Secret, redacted.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(Secret, redacted.ToString(), StringComparison.Ordinal);
+        Assert.Equal("22P02", redacted.SqlState);
+        Assert.Null(redacted.MessageText);
+        Assert.Null(redacted.Detail);
+        Assert.Null(redacted.Hint);
+        Assert.Equal(
+            ("public", "orders", "id", "orders_pk"),
+            (redacted.SchemaName, redacted.TableName, redacted.ColumnName, redacted.ConstraintName)
+        );
+        Assert.Null(redacted.StatementIndex);
+
+        DatabaseServerException detailed = ServerErrors.ToException(
+            fields,
+            new PostgresSourceOptions { IncludeErrorDetail = true },
+            statementIndex: null
+        );
+        Assert.Equal($"invalid input syntax for type integer: \"{Secret}\"", detailed.MessageText);
+        Assert.Equal($"detail {Secret}", detailed.Detail);
+        Assert.Equal($"hint {Secret}", detailed.Hint);
+        Assert.Contains(Secret, detailed.Message, StringComparison.Ordinal);
+
+        DatabaseServerException missing = ServerErrors.ToException(
+            Fields(('S', "ERROR"), ('V', "ERROR"), ('C', "42P01"), ('M', "relation \"orders\" does not exist"), ('P', "15")),
+            new PostgresSourceOptions(),
+            statementIndex: 2
+        );
+        Assert.Equal("relation \"orders\" does not exist", missing.MessageText);
+        Assert.Contains("undefined_table", missing.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("does not exist", missing.Message, StringComparison.Ordinal);
+        Assert.Equal(15, missing.Position);
+        Assert.Equal(2, missing.StatementIndex);
+
+        DatabaseServerException unknown = ServerErrors.ToException(
+            Fields(('S', "ERROR"), ('C', "ZZ999"), ('M', "m")),
+            new PostgresSourceOptions(),
+            statementIndex: null
+        );
+        Assert.Contains("ZZ999", unknown.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("40001", "ERROR", true, false)]
+    [InlineData("40P01", "ERROR", true, false)]
+    [InlineData("23505", "ERROR", false, false)]
+    [InlineData("57P01", "FATAL", false, true)]
+    [InlineData("XX000", "PANIC", false, true)]
+    public void Transient_codes(string code, string severity, bool transient, bool outcomeUnknown)
+    {
+        DatabaseServerException error = ServerErrors.ToException(
+            Fields(('S', severity), ('V', severity), ('C', code), ('M', "m")),
+            new PostgresSourceOptions(),
+            statementIndex: null
+        );
+
+        Assert.Equal(transient, error.IsTransient);
+        Assert.Equal(outcomeUnknown, error.OutcomeUnknown);
+    }
+
+    [Fact]
+    public void Severity_comes_from_the_unlocalised_field()
+    {
+        Assert.Equal(
+            "ERROR",
+            ServerErrors
+                .ToException(
+                    Fields(('S', "FEHLER"), ('V', "ERROR"), ('C', "42P01"), ('M', "m")),
+                    new PostgresSourceOptions(),
+                    null
+                )
+                .Severity
+        );
+        Assert.Equal(
+            "FEHLER",
+            ServerErrors
+                .ToException(Fields(('S', "FEHLER"), ('C', "42P01"), ('M', "m")), new PostgresSourceOptions(), null)
+                .Severity
+        );
+        Assert.False(
+            ServerErrors
+                .ToException(
+                    Fields(('S', "FATAL"), ('V', "ERROR"), ('C', "42P01"), ('M', "m")),
+                    new PostgresSourceOptions(),
+                    null
+                )
+                .OutcomeUnknown
+        );
+    }
+
+    [Fact]
+    public async Task A_connect_error_is_redacted_inside_and_out()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await using ScriptedServer server = await ScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                await session.ReadStartupAsync(cancellation);
+                await session.SendErrorAsync(
+                    new Dictionary<char, string>
+                    {
+                        ['S'] = "FATAL",
+                        ['V'] = "FATAL",
+                        ['C'] = "28P01",
+                        ['M'] = "password authentication failed for user \"user\"",
+                        ['D'] = $"detail {Secret}",
+                    },
+                    cancellation
+                );
+                await session.CloseAsync();
+            }
+        );
+
+        await using var source = new PostgresSource(Options(server.Port));
+        var error = await Assert.ThrowsAsync<DatabaseConnectionException>(() =>
+            source.OpenConnectionAsync(timeout.Token).AsTask()
+        );
+        await server.WhenScriptsCompleteAsync().WaitAsync(timeout.Token);
+
+        Assert.False(error.IsTransient);
+        Assert.Contains("28P01", error.Message, StringComparison.Ordinal);
+        Assert.Contains("invalid_password", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(Secret, error.Message, StringComparison.Ordinal);
+        var inner = Assert.IsType<DatabaseServerException>(error.InnerException);
+        Assert.Null(inner.Detail);
+        Assert.False(inner.OutcomeUnknown);
+        Assert.DoesNotContain(Secret, inner.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(Secret, error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Fatal_after_write_is_outcome_unknown()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await using ScriptedServer server = await ScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                await HandshakeAsync(session, cancellation);
+                await ReadCommandAsync(session, cancellation);
+                await session.SendErrorAsync(
+                    new Dictionary<char, string>
+                    {
+                        ['S'] = "FATAL",
+                        ['V'] = "FATAL",
+                        ['C'] = "57P01",
+                        ['M'] = "terminating connection due to administrator command",
+                    },
+                    cancellation
+                );
+                await session.CloseAsync();
+            }
+        );
+
+        await using var source = new PostgresSource(Options(server.Port));
+        var connection = (PostgresConnection)await source.OpenConnectionAsync(timeout.Token);
+        await using (connection)
+        {
+            var error = await Assert.ThrowsAsync<DatabaseServerException>(() =>
+                connection.CreateCommand("UPDATE t SET v = 1").ExecuteAsync(timeout.Token).AsTask()
+            );
+            Assert.Equal("57P01", error.SqlState);
+            Assert.True(error.OutcomeUnknown);
+            Assert.False(error.IsTransient);
+            Assert.True(connection.IsBroken);
+            await Assert.ThrowsAsync<DatabaseConnectionException>(() =>
+                connection.CreateCommand("SELECT 1").ExecuteAsync(timeout.Token).AsTask()
+            );
+        }
+
+        await server.WhenScriptsCompleteAsync().WaitAsync(timeout.Token);
+    }
+
+    [Fact]
+    public async Task Socket_break_flags()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using (
+            ScriptedServer afterWrite = await ScriptedServer.StartAsync(
+                async (session, cancellation) =>
+                {
+                    await HandshakeAsync(session, cancellation);
+                    await ReadCommandAsync(session, cancellation);
+                    await session.AbortAsync();
+                }
+            )
+        )
+        {
+            await using var source = new PostgresSource(Options(afterWrite.Port));
+            DatabaseConnection connection = await source.OpenConnectionAsync(timeout.Token);
+            await using (connection)
+            {
+                var error = await Assert.ThrowsAsync<DatabaseConnectionException>(() =>
+                    connection.CreateCommand("UPDATE t SET v = 1").ExecuteAsync(timeout.Token).AsTask()
+                );
+                Assert.True(error.OutcomeUnknown);
+                Assert.False(error.IsTransient);
+            }
+
+            await afterWrite.WhenScriptsCompleteAsync().WaitAsync(timeout.Token);
+        }
+
+        await using (
+            ScriptedServer duringWrite = await ScriptedServer.StartAsync(
+                async (session, cancellation) =>
+                {
+                    await HandshakeAsync(session, cancellation);
+                    byte[] first = new byte[1];
+                    await session.Stream.ReadExactlyAsync(first, cancellation);
+                    await session.AbortAsync();
+                },
+                new ScriptedServerOptions { ReceiveBufferSize = 4096 }
+            )
+        )
+        {
+            await using var source = new PostgresSource(Options(duringWrite.Port));
+            DatabaseConnection connection = await source.OpenConnectionAsync(timeout.Token);
+            await using (connection)
+            {
+                DatabaseCommand command = connection.CreateCommand("INSERT INTO t VALUES ($1)");
+                command.Parameters.Add(new string('x', 4 * 1024 * 1024));
+                var error = await Assert.ThrowsAsync<DatabaseConnectionException>(() =>
+                    command.ExecuteAsync(timeout.Token).AsTask()
+                );
+                Assert.True(error.IsTransient);
+                Assert.False(error.OutcomeUnknown);
+            }
+
+            await duringWrite.WhenScriptsCompleteAsync().WaitAsync(timeout.Token);
+        }
+    }
+
+    [Fact]
+    public async Task Logs_carry_no_secret()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        int sessions = 0;
+        await using ScriptedServer server = await ScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                if (Interlocked.Increment(ref sessions) == 2)
+                {
+                    await session.ReadStartupAsync(cancellation);
+                    await session.SendErrorAsync(
+                        new Dictionary<char, string>
+                        {
+                            ['S'] = "FATAL",
+                            ['V'] = "FATAL",
+                            ['C'] = "28P01",
+                            ['M'] = $"password {Password} authentication failed",
+                            ['D'] = $"detail {Secret}",
+                        },
+                        cancellation
+                    );
+                    await session.CloseAsync();
+                    return;
+                }
+
+                await HandshakeAsync(session, cancellation);
+                await ReadCommandAsync(session, cancellation);
+                await session.SendRawAsync(
+                    Backend.Join(
+                        Backend.Message('1'),
+                        Backend.Message('2'),
+                        Backend.Message('n'),
+                        Backend.Message(
+                            'N',
+                            Backend.Fields(('S', "WARNUNG"), ('V', "WARNING"), ('C', "01000"), ('M', $"notice {Secret}"))
+                        ),
+                        Backend.Message('C', Backend.CString("SELECT 0")),
+                        Backend.Message('Z', [(byte)'I'])
+                    ),
+                    cancellation
+                );
+                await ReadCommandAsync(session, cancellation);
+                await session.SendRawAsync(
+                    Backend.Join(
+                        Backend.Message(
+                            'E',
+                            Backend.Fields(
+                                ('S', "ERROR"),
+                                ('V', "ERROR"),
+                                ('C', "22P02"),
+                                ('M', $"invalid input syntax for type json: \"{Secret}\""),
+                                ('D', $"Token \"{Secret}\" is invalid.")
+                            )
+                        ),
+                        Backend.Message('Z', [(byte)'I'])
+                    ),
+                    cancellation
+                );
+                await session.ReadMessageAsync(cancellation);
+            }
+        );
+
+        var quiet = new CapturingLogger();
+        PostgresSourceOptions options = Options(server.Port);
+        options.Logger = quiet;
+        await using (var source = new PostgresSource(options))
+        {
+            await RunCommandsAsync(source, timeout.Token);
+            await Assert.ThrowsAsync<DatabaseConnectionException>(() => source.OpenConnectionAsync(timeout.Token).AsTask());
+        }
+
+        var verbose = new CapturingLogger();
+        PostgresSourceOptions logged = Options(server.Port);
+        logged.Logger = verbose;
+        logged.LogParameters = true;
+        await using (var source = new PostgresSource(logged))
+        {
+            await RunCommandsAsync(source, timeout.Token);
+        }
+
+        await server.WhenScriptsCompleteAsync().WaitAsync(timeout.Token);
+
+        Assert.NotEmpty(quiet.Lines);
+        Assert.All(quiet.Lines, line => Assert.DoesNotContain(Secret, line.Text, StringComparison.Ordinal));
+        Assert.Contains(quiet.Lines, l => l.Level == LogLevel.Debug && l.Text.Contains("Opened", StringComparison.Ordinal));
+        Assert.Contains(
+            quiet.Lines,
+            l => l.Level == LogLevel.Debug && l.Text.Contains("SELECT $1::text", StringComparison.Ordinal)
+        );
+        Assert.Contains(
+            quiet.Lines,
+            l =>
+                l.Level == LogLevel.Debug
+                && l.Text.Contains("WARNING", StringComparison.Ordinal)
+                && l.Text.Contains("01000", StringComparison.Ordinal)
+        );
+        Assert.Contains(quiet.Lines, l => l.Level == LogLevel.Warning && l.Text.Contains("28P01", StringComparison.Ordinal));
+        Assert.Contains(quiet.Lines, l => l.Level == LogLevel.Debug && l.Text.Contains("Closed", StringComparison.Ordinal));
+        Assert.All(quiet.Lines, line => Assert.Contains("127.0.0.1", line.Text, StringComparison.Ordinal));
+
+        LogLine parameters = Assert.Single(
+            verbose.Lines,
+            l => l.Level == LogLevel.Debug && l.Text.Contains("SELECT $1::text", StringComparison.Ordinal)
+        );
+        Assert.Contains($"$1='{Secret}'", parameters.Text, StringComparison.Ordinal);
+        Assert.All(verbose.Lines, line => Assert.DoesNotContain(Password, line.Text, StringComparison.Ordinal));
+    }
+
+    private static async Task RunCommandsAsync(PostgresSource source, CancellationToken cancellation)
+    {
+        DatabaseConnection connection = await source.OpenConnectionAsync(cancellation);
+        await using (connection)
+        {
+            DatabaseCommand command = connection.CreateCommand("SELECT $1::text");
+            command.Parameters.Add(Secret);
+            await command.ExecuteAsync(cancellation);
+            DatabaseCommand failing = connection.CreateCommand("SELECT $1::jsonb");
+            failing.Parameters.Add("{" + Secret);
+            await Assert.ThrowsAsync<DatabaseServerException>(() => failing.ExecuteAsync(cancellation).AsTask());
+        }
+    }
+
+    private static async Task HandshakeAsync(ScriptedSession session, CancellationToken cancellation)
+    {
+        await session.ReadStartupAsync(cancellation);
+        await session.SendAuthenticationOkAsync(cancellation);
+        await session.SendReadyForQueryAsync((byte)'I', cancellation);
+    }
+
+    // Parse, Bind, Describe, Execute and Sync.
+    private static async Task ReadCommandAsync(ScriptedSession session, CancellationToken cancellation)
+    {
+        while ((await session.ReadMessageAsync(cancellation))?.Type is not ((byte)'S' or null)) { }
+    }
+
+    private static ErrorFields Fields(params (char Code, string Value)[] fields) =>
+        ErrorFields.Parse(Backend.Fields(fields), "ErrorResponse");
+
+    private static PostgresSourceOptions Options(int port) =>
+        new()
+        {
+            Host = "127.0.0.1",
+            Port = port,
+            Database = "db",
+            Username = "user",
+            Password = Password,
+            SslMode = PostgresSslMode.Disable,
+            // These tests inspect the connection itself, which only an unpooled source hands out.
+            Pooling = false,
+        };
+
+    private readonly record struct LogLine(LogLevel Level, string Text);
+
+    private sealed class CapturingLogger : ISimpleLogger
+    {
+        private readonly List<LogLine> _lines = [];
+
+        public string CategoryName => "test";
+
+        public IReadOnlyList<LogLine> Lines
+        {
+            get
+            {
+                lock (_lines)
+                {
+                    return [.. _lines];
+                }
+            }
+        }
+
+        public bool IsEnabled(LogLevel level) => true;
+
+        public void Log(LogLevel level, string message, Exception? exception = null) => Add(level, message, exception);
+
+        public void Log(
+            LogLevel level,
+            string message,
+            IReadOnlyList<LogEventProperty> properties,
+            Exception? exception = null
+        ) => Add(level, message + string.Join(",", properties.Select(p => p.ToString())), exception);
+
+        public void Log(LogEvent logEvent) => Add(logEvent.Level, logEvent.RenderedMessage, logEvent.Exception);
+
+        private void Add(LogLevel level, string message, Exception? exception)
+        {
+            lock (_lines)
+            {
+                _lines.Add(new LogLine(level, exception is null ? message : $"{message} {exception}"));
+            }
+        }
+    }
+}

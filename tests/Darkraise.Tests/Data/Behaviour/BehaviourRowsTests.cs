@@ -36,6 +36,28 @@ public sealed class BehaviourRowsTests
     }
 
     [Fact]
+    public void Filter_keeps_named_tests()
+    {
+        IReadOnlyList<BehaviourTest> all = BehaviourSuite.All;
+        DatabaseAnnouncement postgres = new(true, [S1], []);
+
+        Assert.Equal(
+            ["Every_kind_through_unnest_and_any", "Verification_modes"],
+            BehaviourRows
+                .For(postgres, all, " Every_kind_through_unnest , Verification_modes")
+                .Select(row => row.Test)
+                .Order(StringComparer.Ordinal)
+        );
+        string[] every = [.. all.Where(test => test.AppliesTo(S1)).Select(test => test.Name)];
+        Assert.Equal(every, BehaviourRows.For(postgres, all, null).Select(row => row.Test));
+        Assert.Equal(every, BehaviourRows.For(postgres, all, "").Select(row => row.Test));
+        Assert.Equal(
+            [new BehaviourRow("-", "-", "no database server announced (DARKRAISE_DATA_SERVERS)", null)],
+            BehaviourRows.For(new DatabaseAnnouncement(false, [], []), all, "Verification_modes")
+        );
+    }
+
+    [Fact]
     public async Task A_test_past_its_limit_fails_and_does_not_hang()
     {
         TimeSpan limit = TimeSpan.FromMilliseconds(200);

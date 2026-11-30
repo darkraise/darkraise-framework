@@ -299,6 +299,7 @@ jobs:
         env:
           SERVICES: ${{ steps.plan.outputs.services }}
         run: |
+          tools/ci-tool-check.sh openssl
           # The service list is space-separated ids, split into arguments on purpose.
           python3 tools/data/servers.py up $SERVICES --out "$RUNNER_TEMP/servers.json"
 

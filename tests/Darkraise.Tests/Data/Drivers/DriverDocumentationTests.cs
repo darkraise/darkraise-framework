@@ -1,0 +1,40 @@
+using Xunit;
+
+namespace Darkraise.Tests.Data.Drivers;
+
+// Gate 8: the README's driver sample is the code the behaviour suite runs (Readme.Sample, against every postgres server).
+public sealed class DriverDocumentationTests
+{
+    [Fact]
+    public void Readme_sample_equals_the_test_body()
+    {
+        string root = RepositoryRoot();
+        string[] readme = File.ReadAllLines(Path.Combine(root, "src", "Darkraise", "Data", "README.md"));
+        int section = Array.FindIndex(readme, line => line.Trim() == "## PostgreSQL driver");
+        Assert.True(section >= 0, "the README has no '## PostgreSQL driver' section");
+        int open = Array.FindIndex(readme, section, line => line.TrimStart().StartsWith("```", StringComparison.Ordinal));
+        Assert.True(open >= 0, "the driver section has no code block");
+        int close = Array.FindIndex(readme, open + 1, line => line.TrimStart().StartsWith("```", StringComparison.Ordinal));
+        string[] sample = [.. readme[(open + 1)..close].Select(line => line.Trim())];
+
+        string[] source = File.ReadAllLines(
+            Path.Combine(root, "tests", "Darkraise.Data.Testing", "Behaviour", "Postgres", "Readme.cs")
+        );
+        int start = Array.FindIndex(source, line => line.Trim() == "// README:postgres-driver");
+        int end = Array.FindIndex(source, start + 1, line => line.Trim() == "// README:end");
+        Assert.True(start >= 0 && end > start, "Readme.cs has no README:postgres-driver ... README:end block");
+        string[] body = [.. source[(start + 1)..end].Select(line => line.Trim())];
+
+        Assert.NotEmpty(body);
+        Assert.Equal(body, sample);
+    }
+
+    private static string RepositoryRoot()
+    {
+        string? root = AppContext.BaseDirectory;
+        while (root is not null && !File.Exists(Path.Combine(root, "src", "Darkraise", "Darkraise.csproj")))
+            root = Path.GetDirectoryName(root);
+        Assert.NotNull(root);
+        return root;
+    }
+}

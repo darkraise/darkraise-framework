@@ -5,9 +5,23 @@ public sealed record BehaviourRow(string Server, string Test, string? Skip, stri
 
 public static class BehaviourRows
 {
-    public static IReadOnlyList<BehaviourRow> For(DatabaseAnnouncement announcement, IReadOnlyList<BehaviourTest> tests)
+    /// <summary>
+    /// The variable that narrows a run: comma-separated substrings, and a test runs when its name contains one of them.
+    /// Unset or empty runs every test. No CI workflow sets it.
+    /// </summary>
+    public const string FilterVariable = "DARKRAISE_DATA_TESTS";
+
+    public static IReadOnlyList<BehaviourRow> For(DatabaseAnnouncement announcement, IReadOnlyList<BehaviourTest> tests) =>
+        For(announcement, tests, Environment.GetEnvironmentVariable(FilterVariable));
+
+    public static IReadOnlyList<BehaviourRow> For(
+        DatabaseAnnouncement announcement,
+        IReadOnlyList<BehaviourTest> tests,
+        string? filter
+    )
     {
         ArgumentNullException.ThrowIfNull(announcement);
+        string[] names = filter?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) ?? [];
         if (!announcement.Announced)
             return [new BehaviourRow("-", "-", DatabaseServers.NotAnnounced, null)];
         if (announcement.Servers.Count == 0)
@@ -17,6 +31,7 @@ public static class BehaviourRows
             .. from server in announcement.Servers
             from test in tests
             where test.AppliesTo(server)
+            where names.Length == 0 || names.Any(name => test.Name.Contains(name, StringComparison.Ordinal))
             select new BehaviourRow(server.Id, test.Name, null, null),
         ];
     }

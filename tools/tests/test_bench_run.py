@@ -293,7 +293,10 @@ class RowTableTests(unittest.TestCase):
             self.assertEqual(row, {"id": row["id"], "corpus": None, "native": "efcore", "operation": operation,
                                    "compare": "exact", "options": DATA_OPTIONS[operation],
                                    "bar": 0.5 if operation == "orm.coldstart" else 1.2, "gated": False,
-                                   "provider": provider, "managed": "pending"})
+                                   "provider": provider,
+                                   **({} if row["id"] in ("data.postgres.driver.bykey", "data.postgres.driver.list",
+                                                    "data.postgres.driver.insert")
+                                      else {"managed": "pending"})})
 
     def test_table_rejects_bad_data_rows(self):
         module = load_run_module()
