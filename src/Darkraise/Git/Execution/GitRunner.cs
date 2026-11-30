@@ -39,6 +39,15 @@ public sealed class GitRunner(GitExecutable git, GitRunnerOptions? options = nul
             {
                 // Nobody reads git's output any more; a git left writing to the full pipe would never exit.
                 process.Stop();
+                // The observer's report must carry git's real outcome, which exists only once Completion has finished.
+                try
+                {
+                    await process.Completion.ConfigureAwait(false);
+                }
+                catch (Exception)
+                {
+                    // The outer exception is the one the caller sees.
+                }
                 process.ReportCompleted(null);
                 throw;
             }
