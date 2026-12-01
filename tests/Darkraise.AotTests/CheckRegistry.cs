@@ -19,6 +19,7 @@ internal static class CheckRegistry
         NetChecks.Register(checks);
         ExtensionsChecks.Register(checks);
         BusinessChecks.Register(checks);
+        JobsChecks.Register(checks);
         return checks;
     }
 }
