@@ -380,10 +380,7 @@ public sealed class JobClient : IJobClient
 
     private (int MaxRetries, int? TimeoutSeconds, int? RetryBaseDelaySeconds) ReadRecurringAttributes(string storedJobName)
     {
-        if (_registry is null)
-            return (_options.MaxRetries, null, null);
-
-        if (!_registry.TryGet(storedJobName, out var entry))
+        if (_registry is null || !_registry.TryGet(storedJobName, out var entry))
             throw new InvalidOperationException(JobRegistry.UnregisteredMessage(storedJobName));
 
         return JobAttributeReader.Read(entry.JobType, _options);

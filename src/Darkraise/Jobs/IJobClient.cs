@@ -146,5 +146,9 @@ public interface IJobClient
     /// </summary>
     /// <param name="recurringJobId">The recurring job identifier.</param>
     /// <returns>The job identifier of the triggered instance.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// The recurring job does not exist, or its job type is not registered with <c>AddJob</c> (always the case for a
+    /// client built with the public constructor, which has no registry).
+    /// </exception>
     Task<string> TriggerRecurringAsync(string recurringJobId);
 }

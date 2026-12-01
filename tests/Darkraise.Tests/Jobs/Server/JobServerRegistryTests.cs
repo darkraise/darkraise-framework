@@ -280,6 +280,27 @@ public sealed class JobServerRegistryTests : IDisposable
         Assert.Equal(7, job.MaxRetries);
     }
 
+    [Fact]
+    public async Task Trigger_on_a_client_without_a_registry_throws()
+    {
+        var storage = Storage();
+        string name = JobTypeResolver.GetTypeName<RanJob>();
+        await storage.UpsertRecurringJobAsync(
+            new RecurringJobRecord
+            {
+                Id = "ran",
+                JobTypeName = name,
+                CronExpression = "0 0 * * *",
+            }
+        );
+        var client = new JobClient(storage, _options);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => client.TriggerRecurringAsync("ran"));
+
+        Assert.Equal($"Cannot resolve job type: {name}; register it with AddJob", ex.Message);
+        Assert.Empty(await storage.GetJobsByStateAsync(JobState.Enqueued, 0, 10));
+    }
+
     private sealed class RecordingLogger : ISimpleLogger
     {
         private readonly ConcurrentQueue<(LogLevel Level, string Message)> _entries = new();
