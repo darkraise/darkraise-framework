@@ -351,11 +351,20 @@ public sealed class JpegMarkerReaderTests
         Assert.True(source.Furthest <= afterDqt, $"read to {source.Furthest}, past the DQT ending at {afterDqt}");
     }
 
-    [Fact]
-    public void Cancels_while_skipping_bytes_before_a_marker()
+    [Theory]
+    [InlineData("zeros")]
+    [InlineData("fill")]
+    [InlineData("stuffed-pairs")]
+    public void Cancels_while_skipping_bytes_before_a_marker(string payload)
     {
         using var cts = new CancellationTokenSource();
-        var builder = new JpegStreamBuilder().Soi().Dqt(0).Raw(new byte[200_000]);
+        byte[] skipped = new byte[200_000];
+        if (payload == "fill")
+            skipped.AsSpan().Fill(0xFF);
+        else if (payload == "stuffed-pairs")
+            for (int i = 0; i < skipped.Length; i += 2)
+                skipped[i] = 0xFF;
+        var builder = new JpegStreamBuilder().Soi().Dqt(0).Raw(skipped);
         byte[] file = builder.Sof(0xC0, 8, 17, 9, Ycc420).Dht(0, 0).Dht(1, 0).Sos(YccScan).Eoi().ToArray();
         var source = new CountingSource(
             file,

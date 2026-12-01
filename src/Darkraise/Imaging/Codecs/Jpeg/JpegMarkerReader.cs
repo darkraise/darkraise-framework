@@ -343,10 +343,12 @@ internal static class JpegMarkerReader
     }
 
     // next_marker, returning -1 when the file ends first. A file source reads the skipped bytes one at a time, so the
-    // token is checked every SkipCheckInterval of them: a long run of garbage stays cancellable.
+    // token is checked every SkipCheckInterval bytes read, fill FFs and stuffed FF 00 pairs included: a long run of
+    // garbage stays cancellable.
     private static int TryNextMarker(JpegInput input, JpegHeaders headers, CancellationToken ct, out long offset)
     {
         offset = -1;
+        long scanned = 0;
         while (true)
         {
             input.Prefetch(2);
@@ -355,13 +357,16 @@ internal static class JpegMarkerReader
             {
                 if (c < 0)
                     return -1;
-                if (++headers.DiscardedBytes % SkipCheckInterval == 0)
+                headers.DiscardedBytes++;
+                if (++scanned % SkipCheckInterval == 0)
                     ct.ThrowIfCancellationRequested();
                 c = input.ReadByte();
             }
             do
             {
                 c = input.ReadByte();
+                if (++scanned % SkipCheckInterval == 0)
+                    ct.ThrowIfCancellationRequested();
                 if (c < 0)
                     return -1;
             } while (c == 0xFF);
