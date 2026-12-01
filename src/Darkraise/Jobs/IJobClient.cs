@@ -146,8 +146,5 @@ public interface IJobClient
     /// </summary>
     /// <param name="recurringJobId">The recurring job identifier.</param>
     /// <returns>The job identifier of the triggered instance.</returns>
-    [RequiresUnreferencedCode(
-        "Resolves the recurring job type from its stored name via reflection; the job type must be preserved for trimming."
-    )]
     Task<string> TriggerRecurringAsync(string recurringJobId);
 }

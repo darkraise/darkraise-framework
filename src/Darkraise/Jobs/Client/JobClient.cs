@@ -276,22 +276,15 @@ public sealed class JobClient : IJobClient
     }
 
     /// <inheritdoc />
-    [RequiresUnreferencedCode(
-        "Resolves the recurring job type from its stored name via reflection; the job type must be preserved for trimming."
-    )]
     public async Task<string> TriggerRecurringAsync(string recurringJobId)
     {
         var recurring =
             await _storage.GetRecurringJobAsync(recurringJobId)
             ?? throw new InvalidOperationException($"Recurring job '{recurringJobId}' not found.");
 
-        var jobType =
-            JobTypeResolver.ResolveType(recurring.JobTypeName)
-            ?? throw new InvalidOperationException($"Cannot resolve job type: {recurring.JobTypeName}");
-
+        var (maxRetries, timeoutSeconds, retryBaseDelaySeconds) = ReadRecurringAttributes(recurring.JobTypeName);
         var id = JobIdGenerator.NewId();
         var now = DateTime.UtcNow;
-        var (maxRetries, timeoutSeconds, retryBaseDelaySeconds) = JobAttributeReader.Read(jobType, _options);
 
         var job = new JobRecord
         {
@@ -383,6 +376,17 @@ public sealed class JobClient : IJobClient
         {
             throw new InvalidOperationException($"Job type {typeof(TJob).FullName} is not registered; register it with AddJob");
         }
+    }
+
+    private (int MaxRetries, int? TimeoutSeconds, int? RetryBaseDelaySeconds) ReadRecurringAttributes(string storedJobName)
+    {
+        if (_registry is null)
+            return (_options.MaxRetries, null, null);
+
+        if (!_registry.TryGet(storedJobName, out var entry))
+            throw new InvalidOperationException(JobRegistry.UnregisteredMessage(storedJobName));
+
+        return JobAttributeReader.Read(entry.JobType, _options);
     }
 
     private string SerializeArgs<TArgs>(TArgs args) =>
