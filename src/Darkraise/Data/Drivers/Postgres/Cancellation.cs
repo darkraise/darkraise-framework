@@ -231,12 +231,13 @@ internal sealed class CommandCancellation(PostgresConnection connection) : IDisp
     }
 
     // A timer may call back a little early, or late for a wait that already ended: only a wait past its deadline fires,
-    // and an early call sets the timer again for the rest.
-    private void OnTimer()
+    // and an early call sets the timer again for the rest. A late call that lands in a wait with no timeout is the
+    // previous wait's, whose deadline it would otherwise compare.
+    internal void OnTimer()
     {
         lock (_gate)
         {
-            if (!_waiting || _fired)
+            if (!_waiting || _fired || _timeout == Timeout.InfiniteTimeSpan)
             {
                 return;
             }

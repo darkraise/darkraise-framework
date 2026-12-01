@@ -135,6 +135,12 @@ public abstract class RowReader : IAsyncDisposable
     /// in a result the caller abandoned is not thrown; one read after every result was read to its end is.
     /// </summary>
     /// <returns>A task that completes once the connection is idle.</returns>
+    /// <remarks>
+    /// Dispose a reader before its connection: a provider may only log the statements'-end error of a reader still open
+    /// when its connection is disposed or returned to the pool. Inside <c>await using</c>, an error this method throws
+    /// replaces an exception the block threw; calling <see cref="NextResultAsync"/> until it returns false raises the
+    /// error inside the block instead.
+    /// </remarks>
     /// <exception cref="DatabaseServerException">Every result had been read, and the server then failed the statements' end, as a deferred constraint or a serialization failure at commit does; their writes were rolled back.</exception>
     public abstract ValueTask DisposeAsync();
 }

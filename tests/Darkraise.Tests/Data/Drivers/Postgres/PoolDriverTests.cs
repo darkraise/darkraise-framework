@@ -127,6 +127,135 @@ public sealed class PoolDriverTests
     }
 
     [Fact]
+    public async Task A_fatal_ending_an_undisposed_reader_is_logged_when_its_connection_closes()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var logger = new CapturingLogger();
+        var state = new Server
+        {
+            Execute = async (sql, session, cancellation) =>
+            {
+                if (sql != "SELECT many")
+                {
+                    return true;
+                }
+
+                await session.SendRawAsync(Backend.Join(Row(1), Done("SELECT 1"), Fatal("57P01")), cancellation);
+                return false;
+            },
+        };
+        await using ScriptedServer server = await ScriptedServer.StartAsync(
+            (session, cancellation) => ServeAsync(session, state, cancellation)
+        );
+        PostgresSourceOptions options = Options(server.Port);
+        options.Pooling = false;
+        options.Logger = logger;
+        await using var source = new PostgresSource(options);
+        DatabaseConnection connection = await source.OpenConnectionAsync(timeout.Token);
+        RowReader reader = await connection.CreateCommand("SELECT many").ExecuteReaderAsync(timeout.Token);
+        while (await reader.ReadAsync(timeout.Token)) { }
+
+        await connection.DisposeAsync();
+
+        Assert.Equal(
+            [
+                "The statements' implicit transaction was rolled back when the reader was disposed with its connection: 57P01 (admin_shutdown).",
+            ],
+            logger.Entries.Where(e => e.Level == LogLevel.Warning).Select(e => e.Message)
+        );
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_undisposed_fully_read_reader_keeps_its_connection(bool pooled)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var events = new ConcurrentQueue<string>();
+        var logger = new CapturingLogger(events.Enqueue);
+        var state = new Server
+        {
+            Execute = async (sql, session, cancellation) =>
+            {
+                if (sql == "SELECT many")
+                {
+                    // The statement completes; the end of its implicit transaction then fails (a deferred constraint).
+                    await session.SendRawAsync(Backend.Join(Row(1), Row(2), Done("INSERT 0 1"), Error("23505")), cancellation);
+                }
+
+                return true;
+            },
+        };
+        await using ScriptedServer server = await ScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                await ServeAsync(session, state, cancellation);
+                if (session.Received[^1].Type == (byte)'X')
+                {
+                    events.Enqueue("terminate");
+                }
+            }
+        );
+        PostgresSourceOptions options = Options(server.Port);
+        options.Pooling = pooled;
+        options.Logger = logger;
+
+        await using (var source = new PostgresSource(options))
+        {
+            DatabaseConnection connection = await source.OpenConnectionAsync(timeout.Token);
+            RowReader reader = await connection.CreateCommand("SELECT many").ExecuteReaderAsync(timeout.Token);
+            while (await reader.ReadAsync(timeout.Token)) { }
+
+            await connection.DisposeAsync();
+
+            if (pooled)
+            {
+                await using DatabaseConnection next = await source.OpenConnectionAsync(timeout.Token);
+                Assert.Equal(1, await ValueAsync(next, "SELECT 1", timeout.Token));
+                Assert.Single(server.Sessions);
+            }
+        }
+
+        await server.WhenScriptsCompleteAsync().WaitAsync(timeout.Token);
+        const string warning =
+            "The statements' implicit transaction was rolled back when the reader was disposed with its connection: 23505 (unique_violation).";
+        Assert.Equal([warning], logger.Entries.Where(e => e.Level == LogLevel.Warning).Select(e => e.Message));
+        if (!pooled)
+        {
+            List<string> order = [.. events];
+            Assert.Contains("terminate", order);
+            Assert.True(order.IndexOf(warning) < order.IndexOf("terminate"), string.Join(" | ", order));
+        }
+    }
+
+    [Fact]
+    public async Task A_failed_rollback_on_return_names_its_sqlstate()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var logger = new CapturingLogger();
+        var state = new Server
+        {
+            // The session is inside a transaction block, so the return rolls it back, and the server refuses the ROLLBACK.
+            Status = () => 'T',
+            Query = sql => sql == "ROLLBACK" ? Backend.Join(Error("57P01"), Ready('I')) : Done("SET"),
+        };
+        await using ScriptedServer server = await ScriptedServer.StartAsync(
+            (session, cancellation) => ServeAsync(session, state, cancellation)
+        );
+        PostgresSourceOptions options = Options(server.Port);
+        options.Logger = logger;
+
+        await using (var source = new PostgresSource(options))
+        {
+            await using DatabaseConnection connection = await source.OpenConnectionAsync(timeout.Token);
+            Assert.Equal(1, await ValueAsync(connection, "SELECT 1", timeout.Token));
+        }
+
+        string line = Assert.Single(logger.Lines, l => l.Contains("could not be brought to idle", StringComparison.Ordinal));
+        Assert.EndsWith(": 57P01 (admin_shutdown).", line, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_readable_idle_socket_is_discarded_at_rent()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
@@ -182,6 +311,8 @@ public sealed class PoolDriverTests
     [InlineData("drained")]
     [InlineData("cancelled")]
     [InlineData("closed")]
+    [InlineData("slow")]
+    [InlineData("notice")]
     public async Task Idle_rule_order(string outcome)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
@@ -198,7 +329,17 @@ public sealed class PoolDriverTests
                     return true;
                 }
 
-                // 200 rows of 15 bytes: under the default MaxDrainBytes, over the 1,024 the other cases set.
+                if (outcome is "slow" or "notice")
+                {
+                    // One row (and a notice the driver buffers with it), then nothing until the cancel: only the drain's
+                    // Cancellation Timeout sends it.
+                    await session.SendRawAsync(outcome == "notice" ? Backend.Join(Row(1), Notice()) : Row(1), cancellation);
+                    await cancelled.Task.WaitAsync(cancellation);
+                    await session.SendRawAsync(Error("57014"), cancellation);
+                    return true;
+                }
+
+                // 200 rows of 15 bytes: under the default MaxDrainBytes, over the 1,024 the cancelled and closed cases set.
                 await session.SendRawAsync(Backend.Join([.. many.Select(Row)]), cancellation);
                 switch (outcome)
                 {
@@ -233,7 +374,7 @@ public sealed class PoolDriverTests
         PostgresSourceOptions options = Options(server.Port);
         // The cancelled case gets a long bound, so only the drain limit can send the cancel in time.
         options.CancellationTimeout = outcome == "cancelled" ? TimeSpan.FromSeconds(10) : TimeSpan.FromMilliseconds(500);
-        if (outcome != "drained")
+        if (outcome is "cancelled" or "closed")
         {
             options.Limits = new DatabaseLimits { MaxDrainBytes = 1024 };
         }
@@ -244,12 +385,18 @@ public sealed class PoolDriverTests
             await using (DatabaseConnection first = await source.OpenConnectionAsync(timeout.Token))
             {
                 var clock = new Stopwatch();
-                await using (RowReader reader = await first.CreateCommand("SELECT many").ExecuteReaderAsync(timeout.Token))
+                DatabaseCommand command = first.CreateCommand("SELECT many");
+                if (outcome is "slow" or "notice")
                 {
-                    Assert.True(await reader.ReadAsync(timeout.Token));
-                    Assert.Equal(1, reader.GetInt32(0));
-                    clock.Start();
+                    command.Timeout = TimeSpan.Zero;
                 }
+
+                RowReader reader = await command.ExecuteReaderAsync(timeout.Token);
+                Assert.True(await reader.ReadAsync(timeout.Token));
+                Assert.Equal(1, reader.GetInt32(0));
+                clock.Start();
+                // Bounded, so a drain that waits with no token fails here instead of hanging the run.
+                await reader.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5), timeout.Token);
 
                 Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2), $"the reader was disposed after {clock.Elapsed}");
 
@@ -361,7 +508,7 @@ public sealed class PoolDriverTests
 
                     break;
                 case 'S':
-                    await session.SendRawAsync(Ready('I'), cancellation);
+                    await session.SendRawAsync(Ready(state.Status()), cancellation);
                     if (state.Stop())
                     {
                         return;
@@ -403,6 +550,12 @@ public sealed class PoolDriverTests
 
     private static byte[] Ready(char status) => Backend.Message('Z', [(byte)status]);
 
+    private static byte[] Notice() =>
+        Backend.Message('N', Backend.Fields(('S', "NOTICE"), ('V', "NOTICE"), ('C', "00000"), ('M', "the scripted notice")));
+
+    private static byte[] Fatal(string code) =>
+        Backend.Message('E', Backend.Fields(('S', "FATAL"), ('V', "FATAL"), ('C', code), ('M', "the scripted error")));
+
     private static byte[] Error(string code) =>
         Backend.Message('E', Backend.Fields(('S', "ERROR"), ('V', "ERROR"), ('C', code), ('M', "the scripted error")));
 
@@ -417,27 +570,39 @@ public sealed class PoolDriverTests
             (_, _, _) => Task.FromResult(true);
 
         public Func<bool> Stop { get; init; } = () => false;
+
+        // The transaction status each Sync's ReadyForQuery reports.
+        public Func<char> Status { get; init; } = () => 'I';
     }
 
-    private sealed class CapturingLogger : ISimpleLogger
+    // Records every line with its level, and passes each message to also, when given.
+    private sealed class CapturingLogger(Action<string>? also = null) : ISimpleLogger
     {
-        private readonly ConcurrentQueue<string> _lines = new();
+        private readonly ConcurrentQueue<(LogLevel Level, string Message)> _entries = new();
 
         public string CategoryName => "test";
 
-        public IReadOnlyList<string> Lines => [.. _lines];
+        public IReadOnlyList<(LogLevel Level, string Message)> Entries => [.. _entries];
+
+        public IReadOnlyList<string> Lines => [.. _entries.Select(e => e.Message)];
 
         public bool IsEnabled(LogLevel level) => true;
 
-        public void Log(LogLevel level, string message, Exception? exception = null) => _lines.Enqueue(message);
+        public void Log(LogLevel level, string message, Exception? exception = null) => Add(level, message);
 
         public void Log(
             LogLevel level,
             string message,
             IReadOnlyList<LogEventProperty> properties,
             Exception? exception = null
-        ) => _lines.Enqueue(message);
+        ) => Add(level, message);
 
-        public void Log(LogEvent logEvent) => _lines.Enqueue(logEvent.RenderedMessage);
+        public void Log(LogEvent logEvent) => Add(logEvent.Level, logEvent.RenderedMessage);
+
+        private void Add(LogLevel level, string message)
+        {
+            _entries.Enqueue((level, message));
+            also?.Invoke(message);
+        }
     }
 }

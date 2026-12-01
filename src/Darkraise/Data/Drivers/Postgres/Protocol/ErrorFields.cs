@@ -1,5 +1,7 @@
+using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Text;
 
 namespace Darkraise.Data.Drivers.Postgres.Protocol;
 
@@ -8,6 +10,9 @@ namespace Darkraise.Data.Drivers.Postgres.Protocol;
 [Experimental("DRDATA001")]
 internal sealed class ErrorFields
 {
+    private const int MaxRefusedCodeChars = 16;
+    private static readonly SearchValues<char> SqlStateChars = SearchValues.Create("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+
     public string Severity { get; private set; } = "";
 
     public string? SeverityInvariant { get; private set; }
@@ -109,6 +114,15 @@ internal sealed class ErrorFields
             throw BackendMessage.Malformed(messageType, "it lacks a severity, code or message field");
         }
 
+        if (!IsSqlState(fields.Code))
+        {
+            var reason = new StringBuilder("its SQLSTATE '");
+            LogText.Append(reason, fields.Code, MaxRefusedCodeChars);
+            throw BackendMessage.Malformed(messageType, reason.Append("' is not five characters of 0-9 and A-Z").ToString());
+        }
+
         return fields;
     }
+
+    private static bool IsSqlState(string code) => code.Length == 5 && code.AsSpan().IndexOfAnyExcept(SqlStateChars) < 0;
 }

@@ -1,5 +1,6 @@
 using System.Buffers.Text;
 using System.Diagnostics.CodeAnalysis;
+using System.Text;
 using Darkraise.Data.Drivers.Postgres.Protocol;
 using Darkraise.Data.Drivers.Postgres.Types;
 
@@ -12,12 +13,17 @@ namespace Darkraise.Data.Drivers.Postgres;
 [Experimental("DRDATA001")]
 internal sealed class PostgresRowReader : RowReader
 {
+    private const int MaxColumnNameChars = 128;
+
     private readonly PostgresConnection _connection;
     private readonly MessageReader _messages;
     private readonly int _statements;
     private readonly bool _batch;
     private readonly bool _begin;
     private readonly bool _reset;
+
+    // Set while the BEGIN's answer is being read: an error then is the BEGIN's, which belongs to no statement.
+    private bool _beginPending;
     private ColumnDescription[] _columns = [];
     private State _state;
     private long _recordsAffected = -1;
@@ -25,12 +31,16 @@ internal sealed class PostgresRowReader : RowReader
     private bool _started;
     private bool _disposed;
 
-    // Set while DisposeAsync drains: cancelled past MaxDrainBytes or Cancellation Timeout, which sends the cancel.
+    // Set while DisposeAsync drains: its reads skip the caller's token check and wait under the drain's token.
+    private bool _draining;
+
+    // The drain's source, created at its first read that may wait: cancelled past MaxDrainBytes or Cancellation Timeout,
+    // which sends the cancel. A drain that reads only buffered messages creates none.
     private CancellationTokenSource? _drain;
     private long _drained;
 
-    // reset: the pipeline opens with the pool's state reset, whose answer comes first; begin: then with a transaction's
-    // BEGIN, whose answer comes next.
+    // reset: the pipeline opens with the pool's state reset, whose answer comes first; begin: a transaction's BEGIN follows
+    // the pipeline's Closes, and its answer follows theirs.
     internal PostgresRowReader(
         PostgresConnection connection,
         MessageReader messages,
@@ -64,9 +74,12 @@ internal sealed class PostgresRowReader : RowReader
     // outside an explicit transaction, so it may be sent again unprepared.
     internal bool StaleStatement { get; private set; }
 
-    // Reads the state reset's answer, the BEGIN's, then the CloseComplete messages that lead the pipeline, then the first
-    // statement's description. A failed BEGIN leaves the statements to run outside a transaction: their answer is read
-    // and dropped, and the BEGIN's error is what the caller sees.
+    // Every statement's result was read to its end; what remains is the end of the statements (an error, ReadyForQuery).
+    internal bool EveryResultRead => _state == State.ResultDone && _completed == _statements;
+
+    // Reads the state reset's answer, the CloseComplete messages that lead the pipeline, the BEGIN's ParseComplete,
+    // BindComplete and CommandComplete, then the first statement's description. A failed BEGIN made the server skip the
+    // statements up to the Sync, so its error is what the caller sees, read to ReadyForQuery like a statement's.
     internal async ValueTask StartAsync(CancellationToken cancellationToken)
     {
         if (_reset)
@@ -74,25 +87,19 @@ internal sealed class PostgresRowReader : RowReader
             await ReadResetAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        DatabaseServerException? beginFailure = _begin ? await ReadBeginAsync(cancellationToken).ConfigureAwait(false) : null;
-        if (beginFailure is null)
+        _beginPending = _begin;
+        BackendMessage first = await FirstAfterClosesAsync(cancellationToken).ConfigureAwait(false);
+        if (_begin)
         {
-            await StartStatementsAsync(cancellationToken).ConfigureAwait(false);
-            return;
+            Expect(first, (byte)'1');
+            Expect(await NextAsync(cancellationToken).ConfigureAwait(false), (byte)'2');
+            Expect(await NextAsync(cancellationToken).ConfigureAwait(false), (byte)'C');
+            _beginPending = false;
+            first = await NextAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        try
-        {
-            await StartStatementsAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception e) when (e is DatabaseException or NotSupportedException)
-        {
-            // The statements' own failure is dropped with their answer.
-        }
-
-        await DisposeAsync().ConfigureAwait(false);
-        StaleStatement = false;
-        throw beginFailure;
+        await DescribeAsync(first, cancellationToken).ConfigureAwait(false);
+        _started = true;
     }
 
     // The reset's statements answer with their tags (and pg_advisory_unlock_all's row), then ReadyForQuery. The command
@@ -111,7 +118,7 @@ internal sealed class PostgresRowReader : RowReader
                     break;
                 case (byte)'E':
                     DatabaseServerException error = ServerErrors.ToException(
-                        message.ReadErrorFields(),
+                        ReadErrorFields(message),
                         _connection.Options,
                         statementIndex: null
                     );
@@ -130,32 +137,7 @@ internal sealed class PostgresRowReader : RowReader
         }
     }
 
-    // CommandComplete or ErrorResponse, then ReadyForQuery; the error a non-fatal failure returns.
-    private async ValueTask<DatabaseServerException?> ReadBeginAsync(CancellationToken cancellationToken)
-    {
-        BackendMessage message = await _connection.ReadMessageAsync(cancellationToken).ConfigureAwait(false);
-        DatabaseServerException? failure = null;
-        if (message.Type == (byte)'E')
-        {
-            ErrorFields fields = message.ReadErrorFields();
-            failure = ServerErrors.ToException(fields, _connection.Options, statementIndex: null);
-            if (ServerErrors.IsFatal(fields))
-            {
-                _state = State.Finished;
-                _connection.Break();
-                throw failure;
-            }
-        }
-        else
-        {
-            Expect(message, (byte)'C');
-        }
-
-        Expect(await _connection.ReadMessageAsync(cancellationToken).ConfigureAwait(false), (byte)'Z');
-        return failure;
-    }
-
-    private async ValueTask StartStatementsAsync(CancellationToken cancellationToken)
+    private async ValueTask<BackendMessage> FirstAfterClosesAsync(CancellationToken cancellationToken)
     {
         BackendMessage first;
         do
@@ -163,13 +145,13 @@ internal sealed class PostgresRowReader : RowReader
             first = await NextAsync(cancellationToken).ConfigureAwait(false);
         } while (first.Type == (byte)'3');
 
-        await DescribeAsync(first, cancellationToken).ConfigureAwait(false);
-        _started = true;
+        return first;
     }
 
     public override ValueTask<bool> ReadAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        ThrowIfCancelled(cancellationToken);
         if (_state is not (State.BeforeRow or State.OnRow))
         {
             return new ValueTask<bool>(false);
@@ -188,6 +170,7 @@ internal sealed class PostgresRowReader : RowReader
     public override async ValueTask<bool> NextResultAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        ThrowIfCancelled(cancellationToken);
         while (_state is State.BeforeRow or State.OnRow)
         {
             await ReadAsync(cancellationToken).ConfigureAwait(false);
@@ -400,22 +383,17 @@ internal sealed class PostgresRowReader : RowReader
             return;
         }
 
-        bool everyResultRead = _state == State.ResultDone && _completed == _statements;
-        using var drain = new CancellationTokenSource();
+        bool everyResultRead = EveryResultRead;
         try
         {
             if (_state != State.Finished && !_connection.IsBroken)
             {
-                TimeSpan bound = _connection.Options.CancellationTimeout;
-                if (bound > TimeSpan.Zero)
-                {
-                    drain.CancelAfter(bound);
-                }
-
-                _drain = drain;
+                _draining = true;
                 // Every remaining statement's answer is read through to ReadyForQuery, so the next command starts in step.
                 while (
-                    _state != State.Finished && !_connection.IsBroken && await NextResultAsync(drain.Token).ConfigureAwait(false)
+                    _state != State.Finished
+                    && !_connection.IsBroken
+                    && await NextResultAsync(CancellationToken.None).ConfigureAwait(false)
                 ) { }
             }
         }
@@ -434,6 +412,8 @@ internal sealed class PostgresRowReader : RowReader
                 _connection.Break();
             }
 
+            _draining = false;
+            _drain?.Dispose();
             _drain = null;
             _disposed = true;
             _connection.ReaderClosed(this);
@@ -517,11 +497,12 @@ internal sealed class PostgresRowReader : RowReader
             );
         }
 
-        await _connection.RefuseCopyAsync(cancellationToken).ConfigureAwait(false);
+        await _connection.RefuseCopyAsync(_draining ? DrainToken() : cancellationToken).ConfigureAwait(false);
         BackendMessage message;
         do
         {
-            message = await _connection.ReadMessageAsync(cancellationToken).ConfigureAwait(false);
+            message = await ReceiveAsync(cancellationToken).ConfigureAwait(false);
+            Drained(message);
         } while (message.Type != (byte)'Z');
 
         Finish(message);
@@ -568,7 +549,7 @@ internal sealed class PostgresRowReader : RowReader
     // The next message, a server error turned into its exception once the connection is ready again.
     private ValueTask<BackendMessage> NextAsync(CancellationToken cancellationToken)
     {
-        ValueTask<BackendMessage> next = _connection.ReadMessageAsync(cancellationToken);
+        ValueTask<BackendMessage> next = ReceiveAsync(cancellationToken);
         if (!next.IsCompletedSuccessfully)
         {
             return NextSlowAsync(next, cancellationToken);
@@ -586,21 +567,92 @@ internal sealed class PostgresRowReader : RowReader
         return message.Type == (byte)'E' ? await FailAsync(message, cancellationToken).ConfigureAwait(false) : message;
     }
 
+    // The caller's token is observed at entry, since a buffered message is served without the wait that otherwise
+    // observes it. When a statement is still running and its next message is not buffered, the cancel goes to the server
+    // as a wait would send it (Arm on a cancelled token fires it), so the drain reads the server's answer to it instead
+    // of waiting out Cancellation Timeout; with a message buffered the rest of the answer may be too, so none is sent.
+    private void ThrowIfCancelled(CancellationToken cancellationToken)
+    {
+        if (_draining || !cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+
+        if (_state != State.Finished && !EveryResultRead && !_connection.IsBroken && !_messages.HasBufferedMessage)
+        {
+            CommandCancellation cancellation = _connection.Cancellation;
+            cancellation.Arm(cancellationToken);
+            cancellation.Disarm();
+        }
+
+        throw new OperationCanceledException(cancellationToken);
+    }
+
+    // The connection's next message. A drain reads a message buffered whole with no token, and every later message
+    // under its own token.
+    private ValueTask<BackendMessage> ReceiveAsync(CancellationToken cancellationToken) =>
+        _connection.ReadMessageAsync(_draining ? (BufferedReply() ? CancellationToken.None : DrainToken()) : cancellationToken);
+
+    // Whether the next read is served from the buffer. The connection consumes ParameterStatus, NoticeResponse and
+    // NotificationResponse itself and reads on, so a buffered one does not mean the read will not wait.
+    private bool BufferedReply() =>
+        _drain is null && _messages.HasBufferedMessage && _messages.BufferedType is not ((byte)'S' or (byte)'N' or (byte)'A');
+
+    // Creates the drain's source at its first wait, bounded by Cancellation Timeout and already cancelled when the
+    // buffered messages read before passed MaxDrainBytes. No source is reused: a CancelAfter callback already running
+    // could cancel the next drain.
+    private CancellationToken DrainToken()
+    {
+        if (_drain is null)
+        {
+            _drain = new CancellationTokenSource();
+            TimeSpan bound = _connection.Options.CancellationTimeout;
+            if (bound > TimeSpan.Zero)
+            {
+                _drain.CancelAfter(bound);
+            }
+
+            if (_drained > _connection.Options.Limits.MaxDrainBytes)
+            {
+                _drain.Cancel();
+            }
+        }
+
+        return _drain.Token;
+    }
+
     // Counts what a drain reads; past MaxDrainBytes its token is cancelled, so the next wait for the server sends the
     // cancel. Nothing is armed between waits, so cancelling here sends nothing by itself.
     private void Drained(BackendMessage message)
     {
-        if (_drain is { } drain && (_drained += 5 + message.Body.Length) > _connection.Options.Limits.MaxDrainBytes)
+        if (_draining && (_drained += 5 + message.Body.Length) > _connection.Options.Limits.MaxDrainBytes)
         {
-            drain.Cancel();
+            _drain?.Cancel();
+        }
+    }
+
+    private ErrorFields ReadErrorFields(BackendMessage error)
+    {
+        try
+        {
+            return _connection.ReadErrorFields(error);
+        }
+        catch (DatabaseProtocolException)
+        {
+            _state = State.Finished;
+            throw;
         }
     }
 
     private async ValueTask<BackendMessage> FailAsync(BackendMessage error, CancellationToken cancellationToken)
     {
-        ErrorFields fields = error.ReadErrorFields();
-        DatabaseServerException exception = ServerErrors.ToException(fields, _connection.Options, _batch ? _completed : null);
-        PreparedStatement? stale = StaleEntry(fields);
+        ErrorFields fields = ReadErrorFields(error);
+        DatabaseServerException exception = ServerErrors.ToException(
+            fields,
+            _connection.Options,
+            _batch && !_beginPending ? _completed : null
+        );
+        PreparedStatement? stale = _beginPending ? null : StaleEntry(fields);
         if (stale is not null)
         {
             _connection.Statements.Drop(stale);
@@ -617,7 +669,8 @@ internal sealed class PostgresRowReader : RowReader
         BackendMessage message;
         do
         {
-            message = await _connection.ReadMessageAsync(cancellationToken).ConfigureAwait(false);
+            message = await ReceiveAsync(cancellationToken).ConfigureAwait(false);
+            Drained(message);
         } while (message.Type != (byte)'Z');
 
         Exception thrown = await _connection.Cancellation.AnsweredAsync(exception).ConfigureAwait(false);
@@ -687,7 +740,7 @@ internal sealed class PostgresRowReader : RowReader
         if (_messages.IsNull(ordinal))
         {
             throw new InvalidCastException(
-                $"Column {_columns[ordinal].Name} ({TypeOids.Describe(oid)}) is NULL; {getter} cannot read it. Check IsNull first."
+                $"Column {ColumnName(ordinal)} ({TypeOids.Describe(oid)}) is NULL; {getter} cannot read it. Check IsNull first."
             );
         }
 
@@ -702,11 +755,18 @@ internal sealed class PostgresRowReader : RowReader
 
     private InvalidCastException Mismatch(int ordinal, string getter) =>
         new(
-            $"Column {_columns[ordinal].Name} has the server type {TypeOids.Describe(_columns[ordinal].TypeOid)}, which {getter} does not read."
+            $"Column {ColumnName(ordinal)} has the server type {TypeOids.Describe(_columns[ordinal].TypeOid)}, which {getter} does not read."
         );
 
     private InvalidCastException OutOfRange(int ordinal, string getter) =>
         new(
-            $"Column {_columns[ordinal].Name} ({TypeOids.Describe(_columns[ordinal].TypeOid)}) holds a value that the type {getter} returns cannot hold."
+            $"Column {ColumnName(ordinal)} ({TypeOids.Describe(_columns[ordinal].TypeOid)}) holds a value that the type {getter} returns cannot hold."
         );
+
+    private string ColumnName(int ordinal)
+    {
+        var name = new StringBuilder();
+        LogText.Append(name, _columns[ordinal].Name, MaxColumnNameChars);
+        return name.ToString();
+    }
 }

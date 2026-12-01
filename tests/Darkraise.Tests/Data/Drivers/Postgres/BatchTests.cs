@@ -98,6 +98,96 @@ public sealed class BatchTests
     }
 
     [Fact]
+    public async Task A_small_pipeline_with_a_large_answer_does_not_deadlock()
+    {
+        const int statements = 3;
+        const int rows = 2048;
+        byte[] value = Encoding.ASCII.GetBytes(new string('v', 1024 - 11));
+        byte[] row = Backend.Message('D', Backend.Int16(1), Backend.Int32(value.Length), value);
+        byte[] description = Backend.Join(
+            Backend.Message('1'),
+            Backend.Message('2'),
+            Backend.Message('T', Backend.Int16(1), Backend.Column("v", TextOid, -1))
+        );
+        byte[] large = Backend.Join(
+            description,
+            Backend.Join([.. Enumerable.Repeat(row, rows)]),
+            Backend.Message('C', Backend.CString($"SELECT {rows}"))
+        );
+        byte[] empty = Backend.Join(description, Backend.Message('C', Backend.CString("SELECT 0")));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using ScriptedServer server = await ScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                await HandshakeAsync(session, cancellation);
+
+                // The first statement's answer goes out before the rest of the pipeline is read.
+                await ReadThroughExecuteAsync(session, cancellation);
+                await session.SendRawAsync(large, cancellation);
+                for (int i = 1; i < statements; i++)
+                {
+                    await ReadThroughExecuteAsync(session, cancellation);
+                    await session.SendRawAsync(empty, cancellation);
+                }
+
+                Assert.Equal((byte)'S', (await session.ReadMessageAsync(cancellation))?.Type);
+                await session.SendReadyForQueryAsync((byte)'I', cancellation);
+                await session.ReadMessageAsync(cancellation);
+            },
+            new ScriptedServerOptions { ReceiveBufferSize = 4096, SendBufferSize = 4096 }
+        );
+
+        int lastWrite = 0;
+        PostgresSourceOptions options = Options(server.Port);
+        options.SocketBufferSize = 4096;
+        options.CommandTimeout = TimeSpan.Zero;
+        options.MaxAutoPrepare = 0;
+        options.Pooling = false;
+        options.WriteObserver = bytes => lastWrite = bytes.Length;
+        await using var source = new PostgresSource(options);
+        DatabaseConnection connection = await source.OpenConnectionAsync(timeout.Token);
+        await using (connection)
+        {
+            DatabaseBatch batch = connection.CreateBatch();
+            string parameter = new('p', 17 * 1024);
+            for (int i = 0; i < statements; i++)
+            {
+                batch.Add("SELECT $1::text AS v").Add(parameter);
+            }
+
+            int read = 0;
+            async Task ReadAllAsync()
+            {
+                await using RowReader reader = await batch.ExecuteReaderAsync(timeout.Token);
+                do
+                {
+                    while (await reader.ReadAsync(timeout.Token))
+                    {
+                        read++;
+                    }
+                } while (await reader.NextResultAsync(timeout.Token));
+            }
+
+            Task run = ReadAllAsync();
+            if (await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(10), timeout.Token)) != run)
+            {
+                foreach (ScriptedSession session in server.Sessions)
+                {
+                    await session.AbortAsync();
+                }
+
+                Assert.Fail("The batch and its rows did not complete within 10 s.");
+            }
+
+            await run;
+            Assert.Equal(rows, read);
+            Assert.InRange(lastWrite, 48 * 1024, 64 * 1024);
+        }
+
+        await server.WhenScriptsCompleteAsync().WaitAsync(timeout.Token);
+    }
+
+    [Fact]
     public async Task A_server_that_never_reads_times_out()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
@@ -255,6 +345,11 @@ public sealed class BatchTests
         await session.ReadStartupAsync(cancellation);
         await session.SendAuthenticationOkAsync(cancellation);
         await session.SendReadyForQueryAsync((byte)'I', cancellation);
+    }
+
+    private static async Task ReadThroughExecuteAsync(ScriptedSession session, CancellationToken cancellation)
+    {
+        while ((await session.ReadMessageAsync(cancellation))?.Type is not ((byte)'E' or null)) { }
     }
 
     private static async Task ReadThroughSyncAsync(ScriptedSession session, CancellationToken cancellation)

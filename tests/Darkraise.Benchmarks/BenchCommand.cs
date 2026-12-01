@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using System.Text;
@@ -208,7 +207,7 @@ internal static class BenchCommand
             }
 
             json.WriteString("runtime", RuntimeInformation.FrameworkDescription);
-            json.WriteBoolean("aot", !RuntimeFeature.IsDynamicCodeSupported);
+            json.WriteBoolean("aot", System.Runtime.JitInfo.GetCompiledMethodCount() == 0);
             json.WriteStartObject("simd");
             json.WriteBoolean("vector128", Vector128.IsHardwareAccelerated);
             json.WriteBoolean("vector256", Vector256.IsHardwareAccelerated);
