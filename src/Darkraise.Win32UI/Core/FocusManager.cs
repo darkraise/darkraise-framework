@@ -29,7 +29,7 @@ internal static class FocusManager
             return all[(idx + 1) % all.Count];
     }
 
-    private static List<Control> GetFocusableControls(Control root)
+    internal static List<Control> GetFocusableControls(Control root)
     {
         var result = new List<Control>();
         CollectFocusable(root, result);

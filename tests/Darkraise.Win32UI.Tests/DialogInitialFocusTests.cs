@@ -7,8 +7,9 @@ using Darkraise.Win32UI.Theming;
 namespace Darkraise.Win32UI.Tests;
 
 /// <summary>
-/// modals.md: a WindowDialog opens on its safest button (Cancel where present, else the default);
-/// a ModalDialog opens on the first focusable body control, else its default footer button.
+/// modals.md: a WindowDialog opens on its nominated InitialFocusButton, else its first enabled, visible, writable
+/// text field in Tab order, else its safest button (Cancel where present, else the default); a ModalDialog opens on
+/// the first focusable body control, else its default footer button.
 /// </summary>
 [Collection("ThemeManager")]
 public class DialogInitialFocusTests
@@ -43,7 +44,7 @@ public class DialogInitialFocusTests
     {
         var dialog = new WindowDialog { Buttons = buttons };
 
-        Assert.Equal(expected, dialog.InitialFocusTarget()?.Text);
+        Assert.Equal(expected, (dialog.InitialFocusTarget() as Button)?.Text);
     }
 
     [Fact]
@@ -73,7 +74,7 @@ public class DialogInitialFocusTests
             CancelButton = nominateCancel ? discard : null,
         };
 
-        Assert.Equal(expected, dialog.InitialFocusTarget()?.Text);
+        Assert.Equal(expected, (dialog.InitialFocusTarget() as Button)?.Text);
     }
 
     [Theory]
@@ -95,7 +96,7 @@ public class DialogInitialFocusTests
             InitialFocusButton = save,
         };
 
-        Assert.Equal(expected, dialog.InitialFocusTarget()?.Text);
+        Assert.Equal(expected, (dialog.InitialFocusTarget() as Button)?.Text);
     }
 
     [Fact]
@@ -171,5 +172,149 @@ public class DialogInitialFocusTests
 
         // ModalDialog is focusable, so the scope's own first-focusable walk lands on the dialog.
         Assert.Same(dialog, router.FocusedControl);
+    }
+
+    private static Panel Body(params Control[] controls)
+    {
+        var body = new Panel { Layout = new StackLayout(Orientation.Vertical) };
+        foreach (var control in controls)
+            body.Add(control);
+        return body;
+    }
+
+    private static WindowDialog Opened(Control body, DialogButtons? buttons = DialogButtons.OKCancel, bool modal = true)
+    {
+        var dialog = new WindowDialog
+        {
+            Buttons = buttons,
+            Content = body,
+            IsModal = modal,
+        };
+        dialog.OpenForHostTest();
+        return dialog;
+    }
+
+    private static TextBox Field(bool multiline, string text = "") =>
+        multiline ? new Textarea { Text = text } : new TextBox { Text = text };
+
+    private static string? FocusedButtonText(WindowDialog dialog) => (dialog.FocusedControl as Button)?.Text;
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ADialogWithATextField_OpensInTheFirstWritableOne(bool multiline)
+    {
+        var first = Field(multiline);
+        var dialog = Opened(Body(new Label { Text = "Name" }, new CheckBox { Text = "Track" }, first, Field(multiline)));
+
+        Assert.Same(first, dialog.FocusedControl);
+        Assert.True(first.IsFocusVisible);
+    }
+
+    [Theory]
+    [InlineData("read-only")]
+    [InlineData("disabled")]
+    [InlineData("hidden")]
+    public void SkippedFields_DoNotTakeTheInitialFocus(string skipped)
+    {
+        var field = skipped switch
+        {
+            "read-only" => new TextBox { IsReadOnly = true },
+            "disabled" => new TextBox { Enabled = false },
+            _ => new TextBox { Visible = false },
+        };
+        var writable = new TextBox();
+        var dialog = Opened(Body(field, writable));
+
+        Assert.Same(writable, dialog.FocusedControl);
+    }
+
+    [Fact]
+    public void SkippedFields_ChoiceControlsNeverTakeTheInitialFocus()
+    {
+        var combo = new ComboBox();
+        combo.Items.AddRange(["one", "two"]);
+        var list = new ListBox();
+        list.Items.AddRange(["one", "two"]);
+        var dialog = Opened(
+            Body(new CheckBox { Text = "Check" }, combo, new RadioGroup().AddOption("One", "1").AddOption("Two", "2"), list)
+        );
+
+        Assert.Equal("Cancel", FocusedButtonText(dialog));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void InitialFocusButton_WinsOverTheTextField(bool okEnabled)
+    {
+        var ok = new Button { Text = "OK", Enabled = okEnabled };
+        var cancel = new Button { Text = "Cancel" };
+        var row = new Panel();
+        row.Add(ok);
+        row.Add(cancel);
+        var field = new TextBox();
+        var dialog = new WindowDialog
+        {
+            Buttons = null,
+            Footer = row,
+            DefaultButton = ok,
+            CancelButton = cancel,
+            InitialFocusButton = ok,
+            Content = Body(field),
+        };
+
+        dialog.OpenForHostTest();
+
+        Assert.Same(okEnabled ? ok : field, dialog.FocusedControl);
+    }
+
+    [Fact]
+    public void PrefilledText_IsSelectedOnlyInASingleLineField()
+    {
+        var box = new TextBox { Text = "feature/login" };
+        var dialog = Opened(Body(box));
+        Assert.Equal((0, 13), box.PendingSelectionForTest);
+
+        var area = new Textarea { Text = "first line\nsecond line" };
+        Opened(Body(area));
+        Assert.Equal((0, 0), area.PendingSelectionForTest);
+
+        box.Select(3, 0);
+        Assert.NotSame(box, dialog.MoveFocusForHostTest()!.Value.Control);
+        dialog.SetFocus(box, focusVisible: true);
+        Assert.Equal((3, 3), box.PendingSelectionForTest);
+    }
+
+    [Fact]
+    public void Enter_InTheInitialField_RunsTheDefaultActionOnlyWhereItShould()
+    {
+        var single = Opened(Body(new TextBox()));
+        DialogResult? singleResult = null;
+        single.Closed += result => singleResult = result;
+
+        Assert.True(Assert.IsType<TextBox>(single.FocusedControl).HandleEnterKeyDown(shift: false, ctrl: false));
+        Assert.Equal(DialogResult.OK, singleResult);
+
+        var multi = Opened(Body(new Textarea()));
+        DialogResult? multiResult = null;
+        multi.Closed += result => multiResult = result;
+        var area = Assert.IsType<Textarea>(multi.FocusedControl);
+
+        Assert.False(area.HandleEnterKeyDown(shift: false, ctrl: false));
+        Assert.Null(multiResult);
+        Assert.True(area.HandleEnterKeyDown(shift: false, ctrl: true));
+        Assert.Equal(DialogResult.OK, multiResult);
+    }
+
+    [Fact]
+    public void ANonModalWindowDialog_FollowsTheSameRule()
+    {
+        var field = new TextBox();
+        var withField = Opened(Body(field), modal: false);
+        var withoutField = Opened(Body(new Label { Text = "Nothing to type" }), modal: false);
+
+        Assert.Same(field, withField.FocusedControl);
+        Assert.Equal("Cancel", FocusedButtonText(withoutField));
     }
 }
