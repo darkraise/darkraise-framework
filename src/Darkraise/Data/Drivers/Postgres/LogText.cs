@@ -3,8 +3,9 @@ using System.Text;
 
 namespace Darkraise.Data.Drivers.Postgres;
 
-// Text from a caller or a server written into a log line or an exception message: escaping line breaks, controls and
-// bidirectional marks keeps it from forging a line or reordering what a reader sees, and the cap bounds its size.
+// Text from a caller or a server written into a log line or an exception message: escaping line breaks, controls,
+// bidirectional controls and zero-width characters keeps it from forging a line, reordering what a reader sees or
+// hiding part of it, and the cap bounds its size.
 internal static class LogText
 {
     public static void Append(StringBuilder line, string value, int maxChars)
@@ -66,7 +67,9 @@ internal static class LogText
         || char.IsControl(c)
         || c is (char)0x2028 or (char)0x2029
         || c is >= (char)0x202A and <= (char)0x202E
-        || c is >= (char)0x2066 and <= (char)0x2069;
+        || c is >= (char)0x2066 and <= (char)0x2069
+        || c is (char)0x061C or (char)0x2060 or (char)0xFEFF
+        || c is >= (char)0x200B and <= (char)0x200F;
 
     private static void AppendOmitted(StringBuilder line, int omitted)
     {

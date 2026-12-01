@@ -19,6 +19,13 @@ public sealed class LogTextTests
     [InlineData("\u202E", @"\u202E")]
     [InlineData("\u2066", @"\u2066")]
     [InlineData("\u2069", @"\u2069")]
+    [InlineData("\u061C", @"\u061C")]
+    [InlineData("\u200B", @"\u200B")]
+    [InlineData("\u200D", @"\u200D")]
+    [InlineData("\u200E", @"\u200E")]
+    [InlineData("\u200F", @"\u200F")]
+    [InlineData("\u2060", @"\u2060")]
+    [InlineData("\uFEFF", @"\uFEFF")]
     [InlineData("it's", "it's")]
     [InlineData("café 中", "café 中")]
     public void Escapes_line_breaks_controls_and_bidi_marks(string value, string expected)
