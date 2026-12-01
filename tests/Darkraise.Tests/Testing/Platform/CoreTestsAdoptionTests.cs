@@ -1,0 +1,77 @@
+using System.Diagnostics;
+using System.Text.Json;
+using System.Xml.Linq;
+using Darkraise.Tests.Testing.Census;
+
+namespace Darkraise.Tests.Testing.Platform;
+
+public sealed class CoreTestsAdoptionTests
+{
+    private const string CoverageReference = "Microsoft.Testing.Extensions.CodeCoverage";
+
+    [Fact]
+    public async Task Core_tests_list_through_the_platform()
+    {
+        string configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
+        string dll = Path.Combine(
+            CallSiteCensus.RepositoryRoot(),
+            $"tests/Darkraise.Core.Tests/bin/{configuration}/net10.0/darkraise-core-tests.dll"
+        );
+        Assert.True(File.Exists(dll), $"darkraise-core-tests is not built in {configuration}");
+        ProcessStartInfo start = new("dotnet")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        foreach (string arg in new[] { dll, "--list-tests", "json" })
+            start.ArgumentList.Add(arg);
+
+        using Process process = Process.Start(start)!;
+        Task<string> output = process.StandardOutput.ReadToEndAsync();
+        Task<string> error = process.StandardError.ReadToEndAsync();
+        if (!process.WaitForExit(TimeSpan.FromSeconds(120)))
+        {
+            process.Kill(entireProcessTree: true);
+            Assert.Fail("darkraise-core-tests --list-tests json did not exit within 120 s");
+        }
+        string text = await output;
+        string problems = await error;
+
+        Assert.True(process.ExitCode == 0, $"exit {process.ExitCode}: {text}{problems}");
+        using JsonDocument document = JsonDocument.Parse(text);
+        string[] uids =
+        [
+            .. document.RootElement.GetProperty("tests").EnumerateArray().Select(test => test.GetProperty("uid").GetString()!),
+        ];
+        Assert.True(uids.Length >= 959, $"{uids.Length} uids");
+        Assert.Equal(uids.Length, uids.Distinct(StringComparer.Ordinal).Count());
+    }
+
+    [Fact]
+    public void The_xunit_suite_does_not_restore_coverage()
+    {
+        string assets = Path.Combine(CallSiteCensus.RepositoryRoot(), "tests/Darkraise.Tests/obj/project.assets.json");
+
+        Assert.DoesNotContain(CoverageReference, File.ReadAllText(assets), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void The_platform_packages_reach_the_native_build()
+    {
+        XDocument project = XDocument.Load(
+            Path.Combine(CallSiteCensus.RepositoryRoot(), "tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj")
+        );
+        XElement[] references = [.. project.Descendants("PackageReference")];
+        XElement Reference(string name) =>
+            Assert.Single(references, reference => (string?)reference.Attribute("Include") == name);
+
+        foreach (string name in new[] { "Microsoft.Testing.Platform.MSBuild", "Microsoft.Testing.Extensions.TrxReport" })
+        {
+            XElement reference = Reference(name);
+            Assert.Null(reference.Attribute("PrivateAssets"));
+            Assert.Null(reference.Element("PrivateAssets"));
+        }
+        Assert.Equal("all", (string?)Reference(CoverageReference).Attribute("PrivateAssets"));
+    }
+}
