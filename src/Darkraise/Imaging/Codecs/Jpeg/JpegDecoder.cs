@@ -62,7 +62,10 @@ internal static class JpegDecoder
         stage = new JpegOutputStage(frame, JpegColorSpaceRules.Resolve(headers), JpegScalePlan.Full(frame), sink);
         var state = new JpegDecodeState(input, headers, store);
         if (multiScan)
+        {
             DecodeScans(jpegInput, headers, store, state, limits, cancellationToken);
+            store.LastGoodMcuRow = state.LastGoodMcuRow;
+        }
         else
             HuffmanScanDecoder.DecodeScan(headers.FirstScan, state, cancellationToken);
         store.Finish();
@@ -103,7 +106,7 @@ internal static class JpegDecoder
                         $"SOS at offset {offset}: the scans make {visits} block visits, over the budget of {MaxBlockVisitsPerBlock} visits for each of the frame's {frameBlocks} blocks."
                     )
                 );
-            store.Latch(scan, headers.QuantTables);
+            store.BeginScan(scan, headers.QuantTables);
             if (frame.Progressive)
                 HuffmanScanDecoder.DecodeProgressiveScan(scan, state, cancellationToken);
             else
