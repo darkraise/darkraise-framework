@@ -31,7 +31,12 @@
     <PackageReference Include="Microsoft.Testing.Platform.MSBuild" Version="$(TestingPlatformVersion)" />
     <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" Version="$(TestingPlatformVersion)" />
   </ItemGroup>
-  <!-- Coverage works under the JIT only, so nothing NativeAOT-published references it. -->
+  <!-- Coverage works under the JIT only, so nothing NativeAOT-published references it. PublishAot would otherwise write
+       IsDynamicCodeSupported=false into the JIT runtimeconfig, and the coverage provider then runs in process and
+       instruments nothing. -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == '' and '$(_IsPublishing)' != 'true'">
+    <DynamicCodeSupport>true</DynamicCodeSupport>
+  </PropertyGroup>
   <ItemGroup Condition="'$(RuntimeIdentifier)' == '' and '$(_IsPublishing)' != 'true'">
     <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" Version="$(TestingCodeCoverageVersion)" PrivateAssets="all" />
   </ItemGroup>

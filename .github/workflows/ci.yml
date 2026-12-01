@@ -555,7 +555,8 @@ jobs:
         shell: bash
         run: >-
           "$RUNNER_TEMP/core-tests-${{ matrix.rid }}/${{ matrix.tests_exe }}" --minimum-expected-tests 959
-          --results "$GITHUB_WORKSPACE/test-results/core-tests-aot/${{ matrix.rid }}/core-tests-aot.trx"
+          --results-directory "$GITHUB_WORKSPACE/test-results/core-tests-aot/${{ matrix.rid }}"
+          --report-trx --report-trx-filename core-tests-aot.trx
           --journal "$RUNNER_TEMP/core-tests-aot-${{ matrix.rid }}.journal"
 
       # A host that crashed leaves a journal and no report; a failed rebuild never fails the job.
