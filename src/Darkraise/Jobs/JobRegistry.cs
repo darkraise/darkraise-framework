@@ -59,6 +59,9 @@ internal sealed class JobRegistry
         return result.ToString();
     }
 
+    public static string UnregisteredMessage(string storedJobName) =>
+        $"Cannot resolve job type: {storedJobName}; register it with AddJob";
+
     public bool TryGet(string storedJobName, [MaybeNullWhen(false)] out JobRegistryEntry entry) =>
         _byName.TryGetValue(Normalize(storedJobName), out entry);
 

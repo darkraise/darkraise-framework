@@ -69,7 +69,7 @@ internal sealed class JobExecutor
 
             if (!_registry.TryGet(job.JobTypeName, out var entry))
             {
-                var message = $"Cannot resolve job type: {job.JobTypeName}; register it with AddJob";
+                var message = JobRegistry.UnregisteredMessage(job.JobTypeName);
                 _logger?.Error($"Job {job.Id} failed: {message}");
                 await MarkUnregistered(job, startedAt, message);
                 return;
