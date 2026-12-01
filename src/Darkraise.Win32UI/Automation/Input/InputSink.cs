@@ -18,7 +18,8 @@ internal class InputSink
 
     /// <summary>
     /// Throws while <see cref="AutomationSettings.RefuseRealInput"/> is in force. Callers run it before reaching
-    /// <see cref="Current"/>, so a replaced sink records nothing for a refused call.
+    /// <see cref="Current"/>, before any side effect such as a clipboard write; <see cref="SendInput"/> and
+    /// <see cref="SetCursorPos"/> run it again, so a replaced sink records nothing for a refused call.
     /// </summary>
     internal static void ThrowIfRefused()
     {
@@ -26,10 +27,27 @@ internal class InputSink
             throw new InvalidOperationException(message);
     }
 
-    public virtual void SendInput(INPUT[] inputs) =>
+    /// <summary>Injects <paramref name="inputs"/>, unless real input is refused.</summary>
+    /// <exception cref="InvalidOperationException">Real input is refused; nothing was injected.</exception>
+    public void SendInput(INPUT[] inputs)
+    {
+        // Checked here as well as by callers, so no sink a test or host installs can inject while input is refused.
+        ThrowIfRefused();
+        SendInputCore(inputs);
+    }
+
+    /// <summary>Moves the cursor, unless real input is refused.</summary>
+    /// <exception cref="InvalidOperationException">Real input is refused; the cursor did not move.</exception>
+    public void SetCursorPos(int x, int y)
+    {
+        ThrowIfRefused();
+        SetCursorPosCore(x, y);
+    }
+
+    protected virtual void SendInputCore(INPUT[] inputs) =>
         _ = NativeMethods.SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
 
-    public virtual void SetCursorPos(int x, int y) => NativeMethods.SetCursorPos(x, y);
+    protected virtual void SetCursorPosCore(int x, int y) => NativeMethods.SetCursorPos(x, y);
 
     public virtual AutoPoint GetCursorPos()
     {
