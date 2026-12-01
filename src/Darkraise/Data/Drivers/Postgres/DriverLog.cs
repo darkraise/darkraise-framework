@@ -67,6 +67,19 @@ internal static class DriverLog
         }
     }
 
+    // Says only that the password was not normalised: any part of it would be a fragment of the secret.
+    internal static void PasswordNotNormalised(PostgresSourceOptions options)
+    {
+        if (Enabled(options, LogLevel.Warning, out ISimpleLogger? logger))
+        {
+            logger.Log(
+                LogLevel.Warning,
+                "The SCRAM password is not ASCII and this runtime cannot normalise it; it is sent unnormalised, which "
+                    + "fails unless it is already in SASLprep form."
+            );
+        }
+    }
+
     // The exception's type only: a socket or TLS failure message can carry no secret, but its type is what helps.
     internal static void CancelFailed(PostgresSourceOptions options, Exception exception)
     {

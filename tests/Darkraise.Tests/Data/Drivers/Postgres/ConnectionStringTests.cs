@@ -267,6 +267,7 @@ public sealed class ConnectionStringTests
             WriteObserver = _ => { },
             BeforeCancelSend = _ => Task.CompletedTask,
             SocketBufferSize = 4096,
+            ScramNormaliserForTests = static p => p,
         };
         await using var source = new PostgresSource(options);
 
