@@ -1,5 +1,3 @@
-using Darkraise.Extensions;
-
 namespace Darkraise.Win32UI.Application;
 
 using System.Diagnostics.CodeAnalysis;
