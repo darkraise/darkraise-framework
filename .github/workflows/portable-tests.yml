@@ -69,6 +69,17 @@ jobs:
         id: build
         run: dotnet build tests/Darkraise.Tests/Darkraise.Tests.csproj -c Release -m:2
 
+      # A generated corpus (register storage "generated") is not in LFS: it is rebuilt from its pinned sources into a
+      # host cache keyed by its manifest's hash, checked against that manifest, and copied beside it.
+      - name: Generate the nightly corpora
+        if: ${{ inputs.corpus }}
+        timeout-minutes: 30
+        run: |
+          names="$(python3 -c 'import json; print("\n".join(a["pathGlob"].removeprefix("conformance/").removesuffix("/**") for a in json.load(open("tests/assets/verification/register.json"))["assets"] if a.get("storage") == "generated"))')"
+          for name in $names; do
+            python3 tools/conformance/generate.py "$name" --materialize "tests/assets/verification/conformance/$name"
+          done
+
       # Wall-clock gates (Category=Timing) are calibrated to a dev machine; the corpus tests read LFS.
       # tools/test.sh is a Windows tool, so this job runs the suite's dll itself.
       # A relative --results-directory resolves against the dll's directory, not the workspace.
