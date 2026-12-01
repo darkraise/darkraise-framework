@@ -394,8 +394,8 @@ internal static class CodecChecks
         BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(10), pixelOffset);
     }
 
-    // conformance/jpeg/cases/synthetic-arith-seq-420-q90.jpg
-    private const string ArithmeticJpeg =
+    // conformance/jpeg/cases/synthetic-arith-seq-420-q90.jpg; Darkraise.Tests reads it too, so it runs without LFS.
+    internal const string ArithmeticJpeg =
         "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMU"
         + "FRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU"
         + "FBQUFBQUFBT/yQARCAAgACADASIAAhEBAxEB/8wACgAQEAUBEBEF/9oADAMBAAIRAxEAPwDS318gDuT5cugvcHw1cmjPoUndIplf"
