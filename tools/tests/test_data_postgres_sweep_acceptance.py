@@ -25,9 +25,13 @@ def run(command, seconds):
 
 
 def capped(command):
-    """The memory cap of CLAUDE.md for a build or test run, where systemd-run exists."""
-    if shutil.which("systemd-run"):
-        return ["systemd-run", "--scope", "-q", "-p", "MemoryMax=6G", "-p", "CPUQuota=800%", "--", *command]
+    """The memory cap of CLAUDE.md for a build or test run, where systemd-run can start a scope.
+
+    A CI runner has systemd-run but is refused a transient scope ("Access denied"), so the cap is probed first.
+    """
+    cap = ["systemd-run", "--scope", "-q", "-p", "MemoryMax=6G", "-p", "CPUQuota=800%", "--"]
+    if shutil.which("systemd-run") and subprocess.run([*cap, "true"], capture_output=True, timeout=60).returncode == 0:
+        return [*cap, *command]
     return command
 
 
