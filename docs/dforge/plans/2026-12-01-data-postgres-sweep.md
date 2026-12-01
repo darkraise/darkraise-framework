@@ -116,16 +116,21 @@ gain range checks, and one internal helper (`LogText`) is added.
 
 ### Task 1: Extended-protocol BEGIN and the failed-transaction guard
 
-Items: 74, 36. Acceptance: A1, A2, A3, A35, A36, part of A32 (the ReadyForQuery count `1 + (reset ? 1 : 0)`).
-Spec §2.1 #74 and #36. Files: `src/Darkraise/Data/Drivers/Postgres/PostgresConnection.cs` (`RunAsync`,
-`WritePipeline`, `CheckReady`, the `_begin` comments), `PostgresRowReader.cs` (`StartAsync`, remove `ReadBeginAsync`,
-`NextAsync`/`FailAsync` with a BEGIN-pending flag: `statementIndex: null`, no `StaleEntry`), `Protocol/MessageWriter.cs`
-if a BEGIN writer helper is needed; tests `tests/Darkraise.Tests/Data/Drivers/Postgres/TransactionTests.cs`
-(rewrite `A_begin_error_surfaces_on_the_first_command`; refusal after a failed BEGIN and after a statement ended the
-transaction), `CancellationTests.cs` (57014 on BEGIN: timeout and token), behaviour
-`tests/Darkraise.Data.Testing/Behaviour/Postgres/Transactions*.cs` (A2 isolation levels; A35 refused BEGIN through an
-internal seam substituting an invalid BEGIN text). Riskiest assumption: A2 and A35 against PostgreSQL 14 and 18 run
-first (`python3 tools/data/servers.py up`).
+**Files:**
+- Modify: `src/Darkraise/Data/Drivers/Postgres/PostgresConnection.cs` (`RunAsync`, `WritePipeline`, the `_begin` comments)
+- Modify: `src/Darkraise/Data/Drivers/Postgres/PostgresRowReader.cs` (`StartAsync`, remove `ReadBeginAsync`, `FailAsync`)
+- Test: `tests/Darkraise.Tests/Data/Drivers/Postgres/TransactionTests.cs`, `tests/Darkraise.Tests/Data/Drivers/Postgres/CancellationTests.cs`
+- Test: the behaviour suite's PostgreSQL transaction file under `tests/Darkraise.Data.Testing/Behaviour/Postgres/`
+
+**Interfaces:**
+- Produces: C1 (Task 2 relies on the ReadyForQuery count).
+
+**Items:** 74, 36
+
+**Depends on:** none
+
+(Expansion pending: Step 1 test contracts for A1, A2, A3, A35 and the C1 count; Step 3 per spec §2.1 #74 and #36.
+The guard of C2 and A36 is the separate next task after the renumbering in the draft note.)
 
 ### Task 2: Write pump read-ahead for writes that do not complete at once
 
