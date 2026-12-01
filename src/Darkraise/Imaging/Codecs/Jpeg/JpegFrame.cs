@@ -82,6 +82,15 @@ internal sealed class JpegHeaders
     public JpegArithmeticConditioning ArithmeticConditioning { get; } = new();
     public int RestartInterval { get; set; }
 
+    /// <summary>The last JFIF APP0 read before the first scan, or null.</summary>
+    public JfifInfo? Jfif { get; set; }
+
+    /// <summary>The last Adobe APP14 read before the first scan, or null.</summary>
+    public AdobeInfo? Adobe { get; set; }
+
+    /// <summary>The metadata blocks read before the first scan.</summary>
+    public JpegMetadata Metadata { get; set; } = new();
+
     /// <summary>The offset of the first SOS marker's <c>FF</c>.</summary>
     public long FirstSosOffset { get; set; }
     public JpegScan FirstScan { get; set; } = null!;

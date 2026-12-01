@@ -29,6 +29,10 @@ internal static class JpegMarkerReader
     private const int Dnl = 0xDC;
     private const int Dri = 0xDD;
     private const int App0 = 0xE0;
+    private const int App1 = 0xE1;
+    private const int App2 = 0xE2;
+    private const int App13 = 0xED;
+    private const int App14 = 0xEE;
     private const int App15 = 0xEF;
     private const int Com = 0xFE;
     private const int Tem = 0x01;
@@ -120,6 +124,7 @@ internal static class JpegMarkerReader
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(limits);
         var headers = new JpegHeaders();
+        var metadata = new JpegMetadataCollector(limits);
         FirstMarker(input);
         ct.ThrowIfCancellationRequested();
         while (true)
@@ -140,6 +145,9 @@ internal static class JpegMarkerReader
                         throw Malformed(marker, offset, "the scan comes before any frame header");
                     headers.FirstSosOffset = offset;
                     headers.FirstScan = ReadSos(input, headers.Frame, offset);
+                    headers.Jfif = metadata.Jfif;
+                    headers.Adobe = metadata.Adobe;
+                    headers.Metadata = metadata.Build();
                     if (!stopAtFirstSos)
                         StartScan(headers, headers.FirstScan, offset, firstScan: true);
                     return headers;
@@ -158,6 +166,12 @@ internal static class JpegMarkerReader
                     break;
                 case Dri:
                     headers.RestartInterval = ReadDri(input, offset);
+                    break;
+                case App0 or App14:
+                    ExamineApp(input, marker, offset, metadata);
+                    break;
+                case App1 or App2 or App13:
+                    CollectApp(input, marker, offset, metadata);
                     break;
                 case >= App0 and <= App15 or Com or Dnl:
                     SkipVariable(input, marker, offset);
@@ -306,6 +320,52 @@ internal static class JpegMarkerReader
         int length = (lengthBytes[0] << 8) | lengthBytes[1];
         if (length > 2)
             input.Position = Math.Min(input.Position + length - 2, input.Length);
+    }
+
+    // get_interesting_appn: the first 14 bytes at most go to examine_app0 or examine_app14, the rest is skipped.
+    private static void ExamineApp(JpegInput input, int marker, long offset, JpegMetadataCollector metadata)
+    {
+        int length = ReadAppLength(input, marker, offset);
+        long end = input.Position + length;
+        ReadOnlySpan<byte> data = ReadAppBytes(input, marker, offset, Math.Min(length, 14));
+        if (marker == App0)
+            metadata.ExamineApp0(data);
+        else
+            metadata.ExamineApp14(data);
+        input.Position = Math.Min(end, input.Length);
+    }
+
+    // An APP1, APP2 or APP13 body the collector may keep: it sees the signature first and charges the kept bytes before
+    // the whole body is read.
+    private static void CollectApp(JpegInput input, int marker, long offset, JpegMetadataCollector metadata)
+    {
+        int length = ReadAppLength(input, marker, offset);
+        long start = input.Position;
+        ReadOnlySpan<byte> prefix = ReadAppBytes(input, marker, offset, Math.Min(length, JpegMetadataCollector.PrefixLength));
+        JpegMetadataBlock block = metadata.Charge(marker, prefix, length);
+        if (block != JpegMetadataBlock.None)
+        {
+            input.Position = start;
+            metadata.Keep(block, ReadAppBytes(input, marker, offset, length));
+        }
+        input.Position = Math.Min(start + length, input.Length);
+    }
+
+    // The body length of an APPn; a declared length below 2 leaves an empty body, as libjpeg reads it.
+    private static int ReadAppLength(JpegInput input, int marker, long offset)
+    {
+        ReadOnlySpan<byte> lengthBytes = input.Read(2);
+        if (lengthBytes.Length < 2)
+            throw Malformed(marker, offset, "the segment runs past the end of the file");
+        return Math.Max(0, ((lengthBytes[0] << 8) | lengthBytes[1]) - 2);
+    }
+
+    private static ReadOnlySpan<byte> ReadAppBytes(JpegInput input, int marker, long offset, int count)
+    {
+        ReadOnlySpan<byte> bytes = input.Read(count);
+        if (bytes.Length < count)
+            throw Malformed(marker, offset, "the segment runs past the end of the file");
+        return bytes;
     }
 
     // get_sof plus the frame checks of jdinput.c's initial_setup, made here so the refusal names the frame header.
