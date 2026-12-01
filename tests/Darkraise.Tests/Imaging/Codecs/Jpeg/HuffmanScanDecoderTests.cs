@@ -170,28 +170,6 @@ public sealed class HuffmanScanDecoderTests
         Assert.Equal(["sequential"], calls);
     }
 
-    [Fact]
-    public void Wrong_restart_marker_is_malformed()
-    {
-        byte[] file = new JpegStreamBuilder()
-            .Soi()
-            .Dqt(0)
-            .Sof(0xC0, 8, 16, 8, (1, 1, 1, 0))
-            .Dht(0, 0, Dc)
-            .Dht(1, 0, Ac)
-            .Dri(1)
-            .Sos([(1, 0, 0)])
-            .HuffmanBlocks(Dc, Ac, Zigzag((0, 5)))
-            .Raw(0xFF, 0xD3)
-            .HuffmanBlocks(Dc, Ac, Zigzag((0, 5)))
-            .Eoi()
-            .ToArray();
-
-        var error = Assert.Throws<MalformedFileException>(() => Decode(file));
-        Assert.Contains("entropy data at offset", error.Message);
-        Assert.Contains("RST0", error.Message);
-    }
-
     private static void Write(Darkraise.IO.Bits.MsbBitWriter writer, JpegHuffmanSpec table, int symbol)
     {
         (int code, int length) = table.Codes[symbol];

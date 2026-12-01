@@ -136,28 +136,58 @@ internal sealed class JpegInput
     /// <summary>The end of the furthest byte read so far.</summary>
     public long BytesRead { get; private set; }
 
+    /// <summary>
+    /// When set, the bytes past the end read as <c>FF D9</c> repeated, as libjpeg's source manager supplies them once the
+    /// file runs out, and a position past the end is kept rather than clamped.
+    /// </summary>
+    public bool PadWithEoi { get; set; }
+
+    /// <summary>True once a read in <see cref="PadWithEoi"/> mode has gone past the end.</summary>
+    public bool ReadPastEnd { get; private set; }
+
     /// <summary>Makes the next <paramref name="count"/> bytes available with one read, so the reads that follow cost none.</summary>
     public void Prefetch(int count) => Ensure(count);
 
-    /// <summary>The next byte, or -1 at the end.</summary>
+    /// <summary>The next byte, or -1 at the end (never in <see cref="PadWithEoi"/> mode).</summary>
     public int ReadByte()
     {
         if (Ensure(1) < 1)
-            return -1;
+            return PadWithEoi ? Pad(Position++) : -1;
         return _window[(int)(Position++ - _windowStart)];
     }
 
-    /// <summary>Up to <paramref name="count"/> bytes; fewer only at the end. Valid until the next read.</summary>
+    /// <summary>
+    /// Up to <paramref name="count"/> bytes; fewer only at the end, and never fewer in <see cref="PadWithEoi"/> mode.
+    /// Valid until the next read.
+    /// </summary>
     public ReadOnlySpan<byte> Read(int count)
     {
         int available = Ensure(count);
+        if (available < count && PadWithEoi)
+        {
+            byte[] padded = new byte[count];
+            if (available > 0)
+                _window.AsSpan((int)(Position - _windowStart), available).CopyTo(padded);
+            for (int i = available; i < count; i++)
+                padded[i] = (byte)Pad(Position + i);
+            Position += count;
+            return padded;
+        }
         var span = _window.AsSpan((int)(Position - _windowStart), Math.Min(count, available));
         Position += span.Length;
         return span;
     }
 
+    private int Pad(long position)
+    {
+        ReadPastEnd = true;
+        return ((position - Length) & 1) == 0 ? 0xFF : 0xD9;
+    }
+
     private int Ensure(int count)
     {
+        if (Position >= Length)
+            return 0;
         long end = Math.Min(Position + count, Length);
         if (Position >= _windowStart && end <= _windowStart + _windowLength)
         {

@@ -12,7 +12,8 @@ namespace Darkraise.Imaging.Codecs.Jpeg;
 /// Decodes the Huffman-coded scans of a DCT frame into <see cref="JpegDecodeState.Coefficients"/> as libjpeg's
 /// <c>decode_mcu</c> does: raw quantized coefficients, DC predicted per component, restart markers resetting the
 /// predictions. Once the data runs out (a marker, or the end of the file), the reader supplies zero bits for the MCU in
-/// progress and every later MCU of the restart interval is left zero.
+/// progress and every later MCU of the restart interval is left zero. A restart marker out of place is recovered from as
+/// <c>jdmarker.c</c> recovers.
 /// </summary>
 internal static partial class HuffmanScanDecoder
 {
@@ -103,9 +104,11 @@ internal static partial class HuffmanScanDecoder
         ];
 
     private const int RestartMarker0 = 0xD0;
+    private const int Sof0 = 0xC0;
+    private const int Eoi = 0xD9;
 
     /// <summary>Decodes one sequential scan, leaving <see cref="JpegDecodeState.Position"/> just past its entropy data.</summary>
-    /// <exception cref="MalformedFileException">A table the scan names is missing or invalid, or a restart marker is not the one expected.</exception>
+    /// <exception cref="MalformedFileException">A table the scan names is missing or invalid.</exception>
     /// <exception cref="OperationCanceledException">The token was cancelled; it is checked once per MCU row.</exception>
     public static void DecodeScan(JpegScan scan, JpegDecodeState state, CancellationToken cancellationToken)
     {
@@ -122,6 +125,11 @@ internal static partial class HuffmanScanDecoder
             dcTables[i] = Derive(headers.HuffmanDc, scan.DcTable[i], isDc: true, frame.Lossless, sosOffset);
             acTables[i] = Derive(headers.HuffmanAc, scan.AcTable[i], isDc: false, frame.Lossless, sosOffset);
         }
+
+        // start_pass_huff_decoder: progressive parameters on a sequential scan are a warning, as some baseline files have
+        // zeros there.
+        if (scan.Ss != 0 || scan.Se != 63 || scan.Ah != 0 || scan.Al != 0)
+            state.Warnings.Corrupt("Invalid SOS parameters for sequential JPEG.");
 
         // A single-component scan is not interleaved: its MCU is one block and it covers only the component's own blocks.
         bool interleaved = count > 1;
@@ -146,11 +154,13 @@ internal static partial class HuffmanScanDecoder
             {
                 if (interval != 0 && restartsToGo == 0)
                 {
-                    segmentStart = ReadRestartMarker(state, segmentStart + reader.BytePosition);
+                    segmentStart = ReadRestartMarker(state, segmentStart + reader.BytePosition, out bool markerLeft);
                     reader = new MsbBitReader(state.Input.AsSpan(segmentStart), ByteStuffing.Jpeg);
                     lastDc.Clear();
                     restartsToGo = interval;
-                    insufficient = false;
+                    // Left against a marker, the next segment is empty: the flag stays as it was.
+                    if (!markerLeft)
+                        insufficient = false;
                 }
 
                 bool skip = insufficient;
@@ -170,13 +180,39 @@ internal static partial class HuffmanScanDecoder
                         }
                     }
                 }
-                if (reader.OverrunBits > 0)
+                if (!insufficient && reader.OverrunBits > 0)
+                {
                     insufficient = true;
+                    HitMarker(state, reader.Marker);
+                }
+                ReportBadCodes(state, dcTables);
+                ReportBadCodes(state, acTables);
                 if (interval != 0)
                     restartsToGo--;
             }
         }
         state.Position = segmentStart + reader.BytePosition;
+    }
+
+    // jpeg_fill_bit_buffer needing bits past the end of the segment: JWRN_HIT_MARKER, or at the end of the file, the
+    // virtual EOI the source manager inserted there.
+    internal static void HitMarker(JpegDecodeState state, int marker)
+    {
+        if (marker < 0)
+            state.Warnings.InputEnded();
+        else
+            state.Warnings.Corrupt("Corrupt JPEG data: premature end of data segment.");
+    }
+
+    internal static void ReportBadCodes(JpegDecodeState state, JpegHuffmanDerivedTable?[] tables)
+    {
+        foreach (JpegHuffmanDerivedTable? table in tables)
+        {
+            if (table is null || !table.BadCode)
+                continue;
+            table.BadCode = false;
+            state.Warnings.Corrupt("Corrupt JPEG data: bad Huffman code.");
+        }
     }
 
     // decode_mcu_slow for one block: the DC difference added to the component's prediction, then the AC run/size symbols.
@@ -217,46 +253,95 @@ internal static partial class HuffmanScanDecoder
     // HUFF_EXTEND: the s-bit value x read as a signed magnitude category.
     private static int Extend(int x, int s) => x < (1 << (s - 1)) ? x + (-1 << s) + 1 : x;
 
-    // read_restart_marker after process_restart: the bits left in the reader are dropped, bytes before the next marker
-    // skipped, and the marker must be the RSTn expected. Returns the offset of the data after it.
-    internal static int ReadRestartMarker(JpegDecodeState state, int from)
+    // read_restart_marker after process_restart, with jpeg_resync_to_restart when the marker found is not the RSTn
+    // expected. The bits left in the reader are dropped and the next marker is found from where its data ended. Any other
+    // marker takes libjpeg's recovery action by its distance from the one expected: 1 passes it, 2 scans on to the next
+    // marker and decides again, 3 leaves it unread, so that the segment after it reads as empty and the marker is met
+    // again at the next restart. Returns the offset where the next segment's data starts.
+    internal static int ReadRestartMarker(JpegDecodeState state, int from, out bool markerLeft)
+    {
+        int desired = state.NextRestart;
+        (int marker, int at) = NextMarker(state, from);
+        int resume = at + 2;
+        markerLeft = false;
+        if (marker != RestartMarker0 + desired)
+        {
+            state.Warnings.Corrupt($"Corrupt JPEG data: found marker 0x{marker:x2} instead of RST{desired}.");
+            while (true)
+            {
+                int action = ResyncAction(marker, desired);
+                if (action == 2)
+                {
+                    (marker, at) = NextMarker(state, at + 2);
+                    continue;
+                }
+                markerLeft = action == 3;
+                resume = markerLeft ? at : at + 2;
+                break;
+            }
+        }
+        state.NextRestart = (desired + 1) & 7;
+        return resume;
+    }
+
+    // jpeg_resync_to_restart's choice: 2 for an invalid marker or one of the two restarts before the one desired, 3 for
+    // any other non-restart marker or one of the next two restarts, 1 for the rest.
+    private static int ResyncAction(int marker, int desired)
+    {
+        if (marker < Sof0)
+            return 2;
+        if (marker is < RestartMarker0 or > RestartMarker0 + 7)
+            return 3;
+        int distance = (marker - RestartMarker0 - desired) & 7;
+        return distance switch
+        {
+            1 or 2 => 3,
+            6 or 7 => 2,
+            _ => 1,
+        };
+    }
+
+    /// <summary>
+    /// <c>next_marker</c> over the entropy data from <paramref name="from"/>: non-FF bytes and stuffed FF 00 pairs before
+    /// the marker are discarded, with a corrupt-data warning, and fill FFs are not. The end of the file reads as the EOI
+    /// marker libjpeg's source manager inserts there, at the file's length.
+    /// </summary>
+    /// <returns>The marker code and the offset of the FF just before it.</returns>
+    internal static (int Marker, int At) NextMarker(JpegDecodeState state, int from)
     {
         byte[] input = state.Input;
         int at = from;
-        int marker = -1;
-        int markerAt = input.Length;
-        while (at < input.Length)
+        long discarded = 0;
+        int marker;
+        while (true)
         {
-            if (input[at] != 0xFF)
+            while (at < input.Length && input[at] != 0xFF)
             {
                 at++;
-                continue;
+                discarded++;
             }
             int next = at + 1;
             while (next < input.Length && input[next] == 0xFF)
                 next++;
             if (next >= input.Length)
-                break;
-            if (input[next] == 0)
             {
-                at = next + 1;
-                continue;
+                state.Warnings.InputEnded();
+                marker = Eoi;
+                at = input.Length;
+                break;
             }
-            marker = input[next];
-            markerAt = next - 1;
-            break;
+            if (input[next] != 0)
+            {
+                marker = input[next];
+                at = next - 1;
+                break;
+            }
+            discarded += 2;
+            at = next + 1;
         }
-
-        int expected = RestartMarker0 + state.NextRestart;
-        if (marker != expected)
-        {
-            string found = marker < 0 ? "the end of the file" : $"marker 0x{marker:X2}";
-            throw new MalformedFileException(
-                $"entropy data at offset {markerAt}: RST{state.NextRestart} was expected, {found} was found."
-            );
-        }
-        state.NextRestart = (state.NextRestart + 1) & 7;
-        return markerAt + 2;
+        if (discarded > 0)
+            state.Warnings.Corrupt($"Corrupt JPEG data: {discarded} extraneous bytes before marker 0x{marker:x2}.");
+        return (marker, at);
     }
 
     internal static JpegHuffmanDerivedTable Derive(JpegHuffmanTable?[] slots, int slot, bool isDc, bool lossless, long sosOffset)

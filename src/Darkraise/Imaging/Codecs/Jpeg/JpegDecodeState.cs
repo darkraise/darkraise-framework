@@ -67,7 +67,10 @@ internal sealed class JpegDecodeState
     public JpegWarnings Warnings { get; } = new();
 }
 
-/// <summary>The warnings of one decode, each code kept once with its first message.</summary>
+/// <summary>
+/// The warnings of one decode, each code kept once with its first message. The end of the input is libjpeg's virtual EOI:
+/// once it is reached, no recovery that follows adds a warning.
+/// </summary>
 internal sealed class JpegWarnings
 {
     /// <summary>The entropy data ended before the image did.</summary>
@@ -81,8 +84,26 @@ internal sealed class JpegWarnings
     /// <summary>The warnings recorded, in the order of their first occurrence.</summary>
     public IReadOnlyList<DecodeWarning> All => _warnings;
 
-    /// <summary>Records <paramref name="code"/> unless it is already recorded.</summary>
-    public void Add(string code, string message)
+    /// <summary>Whether a read went past the end of the input (libjpeg's <c>JWRN_JPEG_EOF</c>).</summary>
+    public bool EndReached { get; private set; }
+
+    /// <summary>Records that the input ended before its EOI marker.</summary>
+    public void InputEnded()
+    {
+        if (EndReached)
+            return;
+        EndReached = true;
+        Add(Truncated, "Premature end of JPEG file.");
+    }
+
+    /// <summary>Records a recovery from corrupt data, unless the input has already ended.</summary>
+    public void Corrupt(string message)
+    {
+        if (!EndReached)
+            Add(CorruptData, message);
+    }
+
+    private void Add(string code, string message)
     {
         foreach (DecodeWarning warning in _warnings)
             if (warning.Code == code)

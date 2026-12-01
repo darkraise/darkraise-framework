@@ -88,8 +88,7 @@
       "sha256": "b2ef86409ca6c45ad3fdcfb22be3f120eba28e35b1816f7a854c2e6cdbec335b",
       "outcome": "decode",
       "reference": "references/photo-huff-base-420-q90-rst1-bad-restart.pam",
-      "referenceSha256": "c1f9574424a3bb96afa84cae6cf24af4e013f7d4db169296c47e16fb4c9fe1e7",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "c1f9574424a3bb96afa84cae6cf24af4e013f7d4db169296c47e16fb4c9fe1e7"
     },
     {
       "id": "photo-huff-base-420-q90-rst1-flip-huffman",
@@ -113,8 +112,7 @@
       "sha256": "a47486fe48e3e605e81a57fcc6c32f384103583c1ef5008156c329dbb8b00d33",
       "outcome": "decode",
       "reference": "references/photo-huff-base-420-q90-rst1-trunc-50.pam",
-      "referenceSha256": "d28bb544408a620d4590881924f73faa8785b2f3628343a8b0e50379e6ab9c72",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "d28bb544408a620d4590881924f73faa8785b2f3628343a8b0e50379e6ab9c72"
     },
     {
       "id": "photo-huff-base-420-q90-rst1-trunc-after-sos",
@@ -122,8 +120,7 @@
       "sha256": "8165b7894e0f50000f734f4801e04ab80267ebc8e8670c041c2efdeea91d7ab7",
       "outcome": "decode",
       "reference": "references/photo-huff-base-420-q90-rst1-trunc-after-sos.pam",
-      "referenceSha256": "165323a7570a5d074c05f748c96a09e5ef48fb0465ff54ac9134e085a0df3079",
-      "pending": "docs/dforge/registers/2026-12-01-jpeg-codec.md#1"
+      "referenceSha256": "165323a7570a5d074c05f748c96a09e5ef48fb0465ff54ac9134e085a0df3079"
     },
     {
       "id": "photo-huff-base-420-q90-rst1-trunc-sos-header",
