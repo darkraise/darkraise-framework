@@ -145,10 +145,15 @@ internal sealed class PostgresRowReader : RowReader
     public override ValueTask<bool> ReadAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (!_draining)
+        // A buffered message is served without a wait for the server, which is where the token is otherwise observed; an
+        // unbuffered read hands the cancelled token to the wait, which sends the cancel at once.
+        if (
+            !_draining
+            && cancellationToken.IsCancellationRequested
+            && (_state is not (State.BeforeRow or State.OnRow) || _messages.HasBufferedMessage)
+        )
         {
-            // A buffered row is served without a wait for the server, which is where the token is otherwise observed.
-            cancellationToken.ThrowIfCancellationRequested();
+            throw new OperationCanceledException(cancellationToken);
         }
 
         if (_state is not (State.BeforeRow or State.OnRow))
@@ -169,9 +174,9 @@ internal sealed class PostgresRowReader : RowReader
     public override async ValueTask<bool> NextResultAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (!_draining)
+        if (!_draining && cancellationToken.IsCancellationRequested && (_state == State.Finished || _messages.HasBufferedMessage))
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            throw new OperationCanceledException(cancellationToken);
         }
 
         while (_state is State.BeforeRow or State.OnRow)
