@@ -407,6 +407,7 @@ internal sealed class PostgresConnection : DatabaseConnection
     )
     {
         CheckReady();
+        CheckTransactionOpen();
         TimeSpan bound = CommandTimeout(timeout);
         DriverLog.Executing(_options, sql, parameters);
         return await RunAsync(sql, parameters, statements: null, bound, cancellationToken).ConfigureAwait(false);
@@ -421,6 +422,7 @@ internal sealed class PostgresConnection : DatabaseConnection
     )
     {
         CheckReady();
+        CheckTransactionOpen();
         if (statements.Count == 0)
         {
             throw new InvalidOperationException("The batch holds no statement; add one with Add first.");
@@ -578,6 +580,18 @@ internal sealed class PostgresConnection : DatabaseConnection
                 "The connection broke earlier and cannot run commands; open another.",
                 isTransient: false,
                 outcomeUnknown: false
+            );
+        }
+    }
+
+    // A transaction whose BEGIN was sent but which the server does not hold (its BEGIN failed or was cancelled, or a
+    // statement ended it) refuses commands until it is rolled back: a command sent now would run in autocommit.
+    private void CheckTransactionOpen()
+    {
+        if (_transaction is not null && _begin is null && TransactionStatus == (byte)'I')
+        {
+            throw new InvalidOperationException(
+                "The transaction is not open on the server: its BEGIN failed or a statement ended it. Call RollbackAsync before running another command."
             );
         }
     }

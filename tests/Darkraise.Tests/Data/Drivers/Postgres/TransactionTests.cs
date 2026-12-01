@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Collections.Concurrent;
 using System.Data;
 using System.Text;
 using Darkraise.Data.Drivers;
@@ -9,6 +10,10 @@ namespace Darkraise.Tests.Data.Drivers.Postgres;
 public sealed class TransactionTests
 {
     private const int Int4 = 23;
+    private const int CancelCode = 80877102;
+
+    private const string Refusal =
+        "The transaction is not open on the server: its BEGIN failed or a statement ended it. Call RollbackAsync before running another command.";
 
     [Fact]
     public async Task Begin_is_pipelined_with_the_first_command()
@@ -127,6 +132,132 @@ public sealed class TransactionTests
         await afterReset.RollbackAsync();
     }
 
+    [Theory]
+    [InlineData("begin failed")]
+    [InlineData("begin cancelled")]
+    [InlineData("a statement ended it")]
+    public async Task Commands_are_refused_until_the_failed_transaction_ends(string ending)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        // One release per cancel request: each connection's script waits for its own.
+        using var cancels = new SemaphoreSlim(0);
+        var followUps = new ConcurrentQueue<string>();
+        await using ScriptedServer server = await ScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                ReceivedMessage? startup = await session.ReadStartupAsync(cancellation);
+                if (BinaryPrimitives.ReadInt32BigEndian(startup!.Value.Body) == CancelCode)
+                {
+                    cancels.Release();
+                    await session.CloseAsync();
+                    return;
+                }
+
+                await session.SendAuthenticationOkAsync(cancellation);
+                await session.SendAsync((byte)'K', Backend.Join(Backend.Int32(42), [1, 2, 3, 4]), cancellation);
+                await session.SendReadyForQueryAsync((byte)'I', cancellation);
+                await ReadPipelineAsync(session, cancellation);
+                switch (ending)
+                {
+                    case "begin failed":
+                        await session.SendRawAsync(Backend.Join(Error("25001"), Ready('I')), cancellation);
+                        break;
+                    case "begin cancelled":
+                        await cancels.WaitAsync(cancellation);
+                        await session.SendRawAsync(Backend.Join(Error("57014"), Ready('I')), cancellation);
+                        break;
+                    default:
+                        await session.SendRawAsync(
+                            Backend.Join(
+                                Begun(),
+                                Backend.Message('1'),
+                                Backend.Message('2'),
+                                Backend.Message('n'),
+                                Tag("COMMIT"),
+                                Ready('I')
+                            ),
+                            cancellation
+                        );
+                        break;
+                }
+
+                // The refused commands sent nothing: the next message is the Parse of the command after the transaction.
+                ReceivedMessage? next = await session.ReadMessageAsync(cancellation);
+                Assert.Equal((byte)'P', next!.Value.Type);
+                followUps.Enqueue(ParseText(next.Value.Body));
+                await ReadPipelineAsync(session, cancellation);
+                await session.SendRawAsync(Selected('I'), cancellation);
+                await session.ReadMessageAsync(cancellation);
+            }
+        );
+
+        int written = 0;
+        await using var source = new PostgresSource(
+            new PostgresSourceOptions
+            {
+                Host = "127.0.0.1",
+                Port = server.Port,
+                Username = "user",
+                SslMode = PostgresSslMode.Disable,
+                MaxAutoPrepare = 0,
+                Pooling = false,
+                WriteObserver = _ => Interlocked.Increment(ref written),
+            }
+        );
+
+        foreach (bool commit in new[] { false, true })
+        {
+            await using var connection = (PostgresConnection)await source.OpenConnectionAsync(timeout.Token);
+            DatabaseTransaction transaction = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, timeout.Token);
+            switch (ending)
+            {
+                case "begin failed":
+                    DatabaseServerException failure = await Assert.ThrowsAsync<DatabaseServerException>(() =>
+                        connection.CreateCommand("SELECT a").ExecuteAsync(timeout.Token).AsTask()
+                    );
+                    Assert.Equal("25001", failure.SqlState);
+                    break;
+                case "begin cancelled":
+                    DatabaseCommand slow = connection.CreateCommand("SELECT pg_sleep(10)");
+                    slow.Timeout = TimeSpan.FromSeconds(1);
+                    await Assert.ThrowsAsync<DatabaseTimeoutException>(() => slow.ExecuteAsync(timeout.Token).AsTask());
+                    break;
+                default:
+                    await connection.CreateCommand("COMMIT").ExecuteAsync(timeout.Token);
+                    break;
+            }
+
+            Assert.Equal((byte)'I', connection.TransactionStatus);
+            int before = Volatile.Read(ref written);
+            InvalidOperationException refused = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                connection.CreateCommand("SELECT a").ExecuteAsync(timeout.Token).AsTask()
+            );
+            Assert.Equal(Refusal, refused.Message);
+            DatabaseBatch batch = connection.CreateBatch();
+            batch.Add("SELECT a");
+            InvalidOperationException refusedBatch = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                batch.ExecuteAsync(timeout.Token).AsTask()
+            );
+            Assert.Equal(Refusal, refusedBatch.Message);
+            Assert.False(connection.IsBroken);
+
+            if (commit)
+            {
+                await Assert.ThrowsAsync<DatabaseException>(() => transaction.CommitAsync(timeout.Token).AsTask());
+            }
+            else
+            {
+                await transaction.RollbackAsync(timeout.Token);
+            }
+
+            Assert.Equal(before, Volatile.Read(ref written));
+            Assert.Equal(7, await ValueAsync(connection, "SELECT after"));
+        }
+
+        await server.WhenScriptsCompleteAsync().WaitAsync(timeout.Token);
+        Assert.Equal(["SELECT after", "SELECT after"], followUps);
+    }
+
     [Fact]
     public async Task Unsupported_levels_throw_before_io()
     {
@@ -170,6 +301,15 @@ public sealed class TransactionTests
             MaxAutoPrepare = 0,
             WriteObserver = bytes => writes.Add(bytes.ToArray()),
         };
+
+    private static async Task ReadPipelineAsync(ScriptedSession session, CancellationToken cancellation)
+    {
+        ReceivedMessage? message;
+        do
+        {
+            message = await session.ReadMessageAsync(cancellation);
+        } while (message is { Type: not (byte)'S' });
+    }
 
     // The text of the simple Query that opens the write.
     private static string QueryText(byte[] write)
