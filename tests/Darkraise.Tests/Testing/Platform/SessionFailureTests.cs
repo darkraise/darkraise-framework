@@ -113,6 +113,35 @@ public sealed partial class SessionFailureTests : IDisposable
         Assert.Equal(new SessionOutcome(false, message, ForceExit: false), outcome);
     }
 
+    [Theory]
+    [InlineData(null, "cannot publish a result: lost")]
+    [InlineData("cannot write /r/u.xml: denied", "cannot write /r/u.xml: denied")]
+    public async Task A_publish_that_throws_is_a_session_failure(string? writeFailure, string message)
+    {
+        RunSession session = new(
+            (selected, options, _, _, _, _) =>
+            {
+                options.Observer!.OnStarted(selected[0]);
+                return Task.FromResult(
+                    new TestRunSummary(0, 0, 0, selected.Count, [], EndedEarly: false, WriteFailed: writeFailure is not null)
+                    {
+                        WriteFailure = writeFailure,
+                    }
+                );
+            }
+        );
+
+        SessionOutcome outcome = await session.RunAsync(
+            [Case("a")],
+            new TestRunOptions(),
+            new NodePublisher(_ => throw new IOException("lost")),
+            TextWriter.Null,
+            CancellationToken.None
+        );
+
+        Assert.Equal(new SessionOutcome(false, message, ForceExit: false), outcome);
+    }
+
     [Fact]
     public void An_unwritable_junit_is_a_session_failure()
     {
