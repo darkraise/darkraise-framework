@@ -100,6 +100,7 @@ public static class WindowInput
         var dy = to.Y - from.Y;
         var current = start;
 
+        PostOrThrow(sink, target, NativeConstants.WM_MOUSEMOVE, 0, Pack(start.X, start.Y));
         PostOrThrow(sink, target, flags.Down, flags.WParam, Pack(start.X, start.Y));
         var up = 0;
         try
@@ -125,17 +126,26 @@ public static class WindowInput
     /// <summary>Turns the wheel of the deepest child at <paramref name="clientPoint"/> by whole notches.</summary>
     /// <param name="window">The window whose child receives the message.</param>
     /// <param name="clientPoint">The point in <paramref name="window"/>'s client coordinates.</param>
-    /// <param name="notches">Positive turns away from the user (scrolls up), negative towards.</param>
-    /// <returns>The window that received the message.</returns>
+    /// <param name="notches">
+    /// Positive turns away from the user (scrolls up), negative towards; 0 runs the checks and posts nothing.
+    /// </param>
+    /// <returns>The window that would receive the message.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="notches"/> lies outside -273 to 273; nothing was posted.
+    /// </exception>
     /// <exception cref="WindowInputException">
     /// The window cannot take input: a failed check posts nothing, and a failed post comes after the posts before it.
     /// </exception>
     public static WindowHandle Wheel(WindowHandle window, AutoPoint clientPoint, int notches)
     {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(notches, MaximumWheelNotches);
+        ArgumentOutOfRangeException.ThrowIfLessThan(notches, -MaximumWheelNotches);
         var sink = WindowInputSink.Current;
         CheckTarget(sink, window.Handle, clientPoint);
 
         var (target, _) = DeepestChild(sink, window.Handle, clientPoint);
+        if (notches == 0)
+            return new WindowHandle(target);
         var origin = sink.ClientRectOnScreen(window.Handle);
         var delta = (nint)(short)(notches * 120) << 16;
         PostOrThrow(
@@ -450,6 +460,9 @@ public static class WindowInput
 
     const int RoundTripBudgetMilliseconds = 2000;
 
+    // The most notches one wheel message carries: 273 × 120 is the largest multiple of 120 a short holds.
+    const int MaximumWheelNotches = 273;
+
     /// <summary>
     /// The longest single wait for a window's answer; a round trip waits in slices this long so a stop is seen between
     /// them.
@@ -516,13 +529,22 @@ public static class WindowInput
             );
     }
 
-    /// <summary>Descends from <paramref name="window"/> to the deepest child at the point, one step at a time.</summary>
+    /// <summary>
+    /// Descends from <paramref name="window"/> to the deepest child at the point, one step at a time, refusing a mirrored
+    /// window on the way.
+    /// </summary>
     static (nint Target, AutoPoint Point) DeepestChild(WindowInputSink sink, nint window, AutoPoint clientPoint)
     {
         var current = window;
         var point = clientPoint;
         while (true)
         {
+            // A mirrored window's client x runs from its right edge, so a point measured from the left would land elsewhere.
+            if (new WindowHandle(current).IsLaidOutRightToLeft)
+                throw new WindowInputException(
+                    WindowInputFailure.RightToLeft,
+                    "The window is laid out right to left, so a point in it cannot be reached."
+                );
             var child = sink.ChildAt(current, point);
             if (child == 0 || child == current)
                 return (current, point);
