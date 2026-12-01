@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Codecs.Bmp;
 using Darkraise.Imaging.Codecs.Gif;
+using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
@@ -27,10 +28,10 @@ public sealed class CodecRegistry
     /// <summary>The codecs in resolution order.</summary>
     public IReadOnlyList<IImageCodec> Codecs { get; }
 
-    /// <summary>A registry of the built-in PNG, BMP and GIF codecs at <see cref="CodecPriority.Default"/>.</summary>
+    /// <summary>A registry of the built-in PNG, BMP, GIF and JPEG codecs at <see cref="CodecPriority.Default"/>.</summary>
     /// <returns>The registry.</returns>
     public static CodecRegistry CreateDefault() =>
-        new CodecRegistryBuilder().Add(new PngCodec()).Add(new BmpCodec()).Add(new GifCodec()).Build();
+        new CodecRegistryBuilder().Add(new PngCodec()).Add(new BmpCodec()).Add(new GifCodec()).Add(new JpegCodec()).Build();
 
     /// <summary>A builder holding this registry's codecs with their priorities, to add more to.</summary>
     /// <returns>The builder.</returns>

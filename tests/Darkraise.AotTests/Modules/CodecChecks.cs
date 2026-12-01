@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Bmp;
 using Darkraise.Imaging.Codecs.Gif;
+using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
@@ -17,7 +18,8 @@ internal static class CodecChecks
     private const int Height = 23;
     private static readonly RectI Region = new(5, 3, 17, 11);
 
-    internal static IReadOnlyList<Type> Codecs { get; } = [typeof(PngCodec), typeof(BmpCodec), typeof(GifCodec)];
+    internal static IReadOnlyList<Type> Codecs { get; } =
+    [typeof(PngCodec), typeof(BmpCodec), typeof(GifCodec), typeof(JpegCodec)];
 
     private static readonly (string Name, PixelFormat Format)[] PngFormats =
     [
@@ -47,7 +49,25 @@ internal static class CodecChecks
         checks.Add(new("Imaging/Codecs/Bmp", "24-bit file decodes", c => Bmp(c, bitsPerPixel: 24)));
         checks.Add(new("Imaging/Codecs/Bmp", "32-bit BI_BITFIELDS file decodes", c => Bmp(c, bitsPerPixel: 32)));
         checks.Add(new("Imaging/Codecs/Gif", "opaque palette image encodes", Gif));
-        checks.Add(new("Imaging/Codecs", "the default registry holds the three codecs", Registry));
+        checks.Add(new("Imaging/Codecs/Jpeg", "baseline header identifies", JpegIdentify));
+        checks.Add(new("Imaging/Codecs", "the default registry holds the built-in codecs", Registry));
+    }
+
+    // SOI, one quantization table, a 37x23 three-component SOF0, two one-code Huffman tables, the first SOS and EOI.
+    private static void JpegIdentify(CheckContext context)
+    {
+        List<byte> file = [0xFF, 0xD8, 0xFF, 0xDB, 0x00, 0x43, 0x00, .. Enumerable.Repeat((byte)1, 64)];
+        file.AddRange([0xFF, 0xC0, 0x00, 0x11, 0x08, 0x00, Height, 0x00, Width, 0x03]);
+        file.AddRange([0x01, 0x22, 0x00, 0x02, 0x11, 0x00, 0x03, 0x11, 0x00]);
+        foreach (byte tableClass in new byte[] { 0x00, 0x10 })
+            file.AddRange([0xFF, 0xC4, 0x00, 0x14, tableClass, 0x01, .. new byte[15], 0x00]);
+        file.AddRange([0xFF, 0xDA, 0x00, 0x0C, 0x03, 0x01, 0x00, 0x02, 0x00, 0x03, 0x00, 0x00, 0x3F, 0x00, 0x00, 0xFF, 0xD9]);
+
+        using IByteSource source = ByteSource.FromMemory(file.ToArray());
+        ImageInfo info = CodecRegistry.CreateDefault().Identify(source);
+        context.Require(info.FormatId == "jpeg", $"the file was identified as {info.FormatId}");
+        context.Require((info.Width, info.Height) == (Width, Height), $"the size reads {info.Width}x{info.Height}");
+        context.Require(info.PixelFormat == PixelFormat.Rgb8, $"the pixel format reads {info.PixelFormat}");
     }
 
     internal static void RoundTrip(CheckContext context, PixelBuffer source, Action<PixelBuffer> afterDecode)

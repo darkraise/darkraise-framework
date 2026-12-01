@@ -16,7 +16,6 @@ public sealed class CodecRegistryOperationTests
     public static TheoryData<string, byte[]> KnownButUnclaimed() =>
         new()
         {
-            { "jpeg", Padded(0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, (byte)'J', (byte)'F', (byte)'I', (byte)'F', 0) },
             { "tiff", Padded((byte)'I', (byte)'I', 0x2A, 0x00, 0x08, 0x00, 0x00, 0x00) },
             { "gif", Padded("GIF89a\u0001\u0000\u0001\u0000"u8.ToArray()) },
             { "webp", Padded([.. "RIFF"u8, 0x24, 0, 0, 0, .. "WEBPVP8 "u8]) },
