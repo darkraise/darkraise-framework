@@ -39,7 +39,7 @@ public sealed class CheckIsolationTests
             {
                 Type? type = member as Type ?? member.DeclaringType;
                 string ownerType = owner.Split('.')[0];
-                bool reaches = type is not null && Reaches(ownerType, type);
+                bool reaches = type is not null && (Reaches(ownerType, type) || OpensItsOwnSocket(member));
                 if (reaches && !allowed.Contains(owner) && !allowed.Contains(ownerType + ".*"))
                     problems.Add($"{owner} references {type!.FullName}.{member.Name}");
                 if (member is MethodInfo called && called == create)
@@ -63,6 +63,14 @@ public sealed class CheckIsolationTests
     public void Net_types_are_allowed_only_in_the_http_checks(string ownerType, Type type, bool expected)
     {
         Assert.Equal(expected, Reaches(ownerType, type));
+    }
+
+    [Fact]
+    public void An_http_client_takes_a_handler()
+    {
+        Assert.True(OpensItsOwnSocket(typeof(HttpClient).GetConstructor(Type.EmptyTypes)!));
+        Assert.False(OpensItsOwnSocket(typeof(HttpClient).GetConstructor([typeof(HttpMessageHandler)])!));
+        Assert.False(OpensItsOwnSocket(typeof(HttpClient).GetConstructor([typeof(HttpMessageHandler), typeof(bool)])!));
     }
 
     [Fact]
@@ -103,6 +111,12 @@ public sealed class CheckIsolationTests
         return type.Namespace is not ("System.Net.Http" or "System.Net.Http.Headers")
             && type != typeof(System.Net.HttpStatusCode);
     }
+
+    // HttpClient() builds its SocketsHttpHandler inside the BCL, so the handler type never shows in the check's IL.
+    internal static bool OpensItsOwnSocket(MemberInfo member) =>
+        member is ConstructorInfo constructor
+        && constructor.DeclaringType == typeof(HttpClient)
+        && !constructor.GetParameters().Any(p => typeof(HttpMessageHandler).IsAssignableFrom(p.ParameterType));
 
     private static IEnumerable<(string Owner, MethodBase Method)> Methods()
     {
