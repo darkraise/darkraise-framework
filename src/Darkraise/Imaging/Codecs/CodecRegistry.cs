@@ -119,7 +119,8 @@ public sealed class CodecRegistry
 
     /// <summary>
     /// Decodes one frame of <paramref name="source"/> into a new buffer carrying the image's ICC profile and orientation,
-    /// in <paramref name="target"/> when given and in the codec's native format otherwise.
+    /// in <paramref name="target"/> when given and in the codec's native format otherwise. The decode's
+    /// <see cref="ImageInfo.Warnings"/> are dropped: a caller that needs them decodes with <see cref="Decode"/>.
     /// </summary>
     /// <param name="source">The encoded image.</param>
     /// <param name="frame">The frame index.</param>
