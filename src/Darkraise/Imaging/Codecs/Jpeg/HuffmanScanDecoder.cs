@@ -14,7 +14,7 @@ namespace Darkraise.Imaging.Codecs.Jpeg;
 /// predictions. Once the data runs out (a marker, or the end of the file), the reader supplies zero bits for the MCU in
 /// progress and every later MCU of the restart interval is left zero.
 /// </summary>
-internal static class HuffmanScanDecoder
+internal static partial class HuffmanScanDecoder
 {
     // jpeg_natural_order: zigzag position to natural position, with 16 extra 63s so that a corrupt run past the end of a
     // block stores into position 63 instead of outside it.

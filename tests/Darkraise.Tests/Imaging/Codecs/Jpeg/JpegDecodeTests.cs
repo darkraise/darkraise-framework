@@ -83,11 +83,30 @@ public sealed class JpegDecodeTests
     }
 
     [Fact]
+    public void Baseline_without_dht_decodes_with_standard_tables()
+    {
+        // No DHT segment: libjpeg's jinit_huff_decoder installs the standard tables the stream is coded with.
+        byte[] file = new JpegStreamBuilder()
+            .Soi()
+            .Dqt(0)
+            .Sof(0xC0, 8, 8, 8, [(1, 1, 1, 0)])
+            .Sos([(1, 0, 0)])
+            .HuffmanBlocks(Dc, Ac, [new short[64]])
+            .Eoi()
+            .ToArray();
+        var sink = new ChoosingSink();
+
+        new JpegCodec().Decode(ByteSource.FromMemory(file), new DecodeRequest(), sink, CancellationToken.None);
+
+        Assert.Equal(8, sink.Rows);
+    }
+
+    [Fact]
     public void Later_mode_refused_naming_sof_and_offset()
     {
-        var builder = new JpegStreamBuilder().Soi().Dqt(0).Sof(0xC2, 8, 8, 8, [(1, 1, 1, 0)]);
+        var builder = new JpegStreamBuilder().Soi().Sof(0xC3, 8, 8, 8, [(1, 1, 1, 0)]);
         int sofOffset = builder.LastOffset;
-        byte[] file = builder.Dht(0, 0, Dc).Sos([(1, 0, 0)], se: 0).Eoi().ToArray();
+        byte[] file = builder.Dht(0, 0, Dc).Sos([(1, 0, 0)], ss: 1, se: 0).Eoi().ToArray();
 
         var ex = Assert.Throws<UnsupportedFormatException>(() =>
             new JpegCodec().Decode(
@@ -98,7 +117,7 @@ public sealed class JpegDecodeTests
             )
         );
 
-        Assert.Equal($"SOF2 at offset {sofOffset}: progressive decoding is not supported yet.", ex.Message);
+        Assert.Equal($"SOF3 at offset {sofOffset}: lossless decoding is not supported yet.", ex.Message);
     }
 
     [Fact]
