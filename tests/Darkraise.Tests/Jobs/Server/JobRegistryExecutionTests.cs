@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
+using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using Darkraise.DependencyInjection;
 using Darkraise.Jobs;
 using Darkraise.Jobs.Client;
@@ -151,6 +153,36 @@ public sealed class JobRegistryExecutionTests : IDisposable
 
         Assert.Equal(JobState.Succeeded, updated.State);
         Assert.Equal(["typed 7"], _log.Calls);
+    }
+
+    [Fact]
+    public async Task Executor_reads_arguments_with_its_own_resolver()
+    {
+        var container = Container(b => b.AddJob<TypedJob, TypedArgs>());
+        await StoreAsync("own", ShortName(typeof(TypedJob)), ShortName(typeof(TypedArgs)), """{"n":4}""");
+        var resolver = new RecordingResolver();
+        var options = new JobsOptions { JobTimeout = TimeSpan.FromSeconds(5), TypeInfoResolver = resolver };
+        var record = await _storage.GetJobAsync("own");
+        Assert.NotNull(record);
+
+        await new JobExecutor(container, _storage, options, null, container.GetRequiredService<JobRegistry>()).ExecuteAsync(
+            record,
+            CancellationToken.None
+        );
+
+        Assert.Equal(["typed 4"], _log.Calls);
+        Assert.Contains(typeof(TypedArgs), resolver.Requested);
+    }
+
+    private sealed class RecordingResolver : IJsonTypeInfoResolver
+    {
+        public ConcurrentQueue<Type> Requested { get; } = new();
+
+        public JsonTypeInfo? GetTypeInfo(Type type, JsonSerializerOptions options)
+        {
+            Requested.Enqueue(type);
+            return ((IJsonTypeInfoResolver)JobRegistryExecutionJsonContext.Default).GetTypeInfo(type, options);
+        }
     }
 
     [Fact]
