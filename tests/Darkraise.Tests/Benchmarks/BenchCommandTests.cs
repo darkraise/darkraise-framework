@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Globalization;
+using System.Reflection;
 using System.Text.Json;
 using Darkraise.Benchmarks;
 using Darkraise.Imaging.Codecs;
@@ -93,6 +95,57 @@ public sealed class BenchCommandTests : IDisposable
         JsonElement simd = root.GetProperty("simd");
         Assert.True(simd.GetProperty("vector128").ValueKind is JsonValueKind.True or JsonValueKind.False);
         Assert.True(simd.GetProperty("vector256").ValueKind is JsonValueKind.True or JsonValueKind.False);
+    }
+
+    // The built (JIT) bench carries PublishAot's runtimeconfig, which turns IsDynamicCodeSupported off, so only a child
+    // process started from that build shows what the report says off NativeAOT.
+    [Fact]
+    public async Task The_jit_build_reports_aot_false()
+    {
+        string configuration = typeof(BenchCommandTests)
+            .Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()!
+            .Configuration;
+        string bench = Path.Combine(
+            RepositoryRoot(),
+            "tests",
+            "Darkraise.Benchmarks",
+            "bin",
+            configuration,
+            "net10.0",
+            "darkraise-bench.dll"
+        );
+        Assert.True(File.Exists(bench), bench);
+        var start = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (
+            string argument in new[] { bench, "run", "png.decode", "--warmup", "0", "--passes", "1", "--options", "{}", _file }
+        )
+            start.ArgumentList.Add(argument);
+        using var process = Process.Start(start)!;
+        Task<string> output = process.StandardOutput.ReadToEndAsync();
+        Task<string> error = process.StandardError.ReadToEndAsync();
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        try
+        {
+            await process.WaitForExitAsync(limit.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            process.Kill(entireProcessTree: true);
+            throw;
+        }
+
+        Assert.True(process.ExitCode == 0, await error);
+        using JsonDocument document = SingleObject(await output);
+        Assert.Equal(JsonValueKind.False, document.RootElement.GetProperty("aot").ValueKind);
+    }
+
+    private static string RepositoryRoot()
+    {
+        string? root = AppContext.BaseDirectory;
+        while (root is not null && !File.Exists(Path.Combine(root, "Darkraise Framework.slnx")))
+            root = Path.GetDirectoryName(root);
+        Assert.NotNull(root);
+        return root;
     }
 
     [Fact]

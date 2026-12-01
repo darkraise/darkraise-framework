@@ -70,7 +70,7 @@ internal static class OrmRows
                     await ReadBackAsync(Context, state, row.Expected).ConfigureAwait(false);
                 var context = Context();
                 await using (context.ConfigureAwait(false))
-                    await context.Database.ExecuteSqlRawAsync("DELETE FROM " + BenchContext.InsertTable).ConfigureAwait(false);
+                    await context.Database.ExecuteSqlRawAsync(DriverRows.EmptyInsertTable(provider)).ConfigureAwait(false);
                 state.Checksum = default;
                 state.Ran = false;
             }

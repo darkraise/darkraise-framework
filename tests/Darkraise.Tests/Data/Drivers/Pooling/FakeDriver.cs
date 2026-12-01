@@ -38,6 +38,10 @@ internal sealed class FakeDriver : PooledConnectionDriver<FakeConnection>
 
     public bool ResetThrows { get; set; }
 
+    public TaskCompletionSource? CloseGate { get; set; }
+
+    public TaskCompletionSource? ResetGate { get; set; }
+
     public override string PoolName => "host:5432/db";
 
     // The next opens to fail with a DatabaseConnectionException.
@@ -64,15 +68,20 @@ internal sealed class FakeDriver : PooledConnectionDriver<FakeConnection>
 
     public override bool IsIdle(FakeConnection connection) => connection.Idle;
 
-    public override ValueTask<bool> ResetAsync(FakeConnection connection)
+    public override async ValueTask<bool> ResetAsync(FakeConnection connection)
     {
+        if (ResetGate is { } gate)
+        {
+            await gate.Task.ConfigureAwait(false);
+        }
+
         if (ResetThrows)
         {
             throw new InvalidOperationException("The fake reset failed.");
         }
 
         connection.Idle = ResetSucceeds;
-        return ValueTask.FromResult(ResetSucceeds);
+        return ResetSucceeds;
     }
 
     public override bool IsBroken(FakeConnection connection, [NotNullWhen(true)] out string? reason)
@@ -81,14 +90,17 @@ internal sealed class FakeDriver : PooledConnectionDriver<FakeConnection>
         return connection.Broken;
     }
 
-    public override ValueTask CloseAsync(FakeConnection connection)
+    public override async ValueTask CloseAsync(FakeConnection connection)
     {
+        if (CloseGate is { } gate)
+        {
+            await gate.Task.ConfigureAwait(false);
+        }
+
         if (!connection.Closed)
         {
             connection.Closed = true;
             Interlocked.Decrement(ref _open);
         }
-
-        return ValueTask.CompletedTask;
     }
 }

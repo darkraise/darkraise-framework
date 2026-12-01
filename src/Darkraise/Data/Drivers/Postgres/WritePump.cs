@@ -3,10 +3,12 @@ using Darkraise.Data.Drivers.Postgres.Protocol;
 
 namespace Darkraise.Data.Drivers.Postgres;
 
-// Sends a connection's pipelines. One that fits a part is one write. A longer one is written in parts while the read
-// buffer takes what the server already answers (at most MaxDrainBytes until the caller reads), so a server that fills
-// its send buffer while the driver is still writing cannot deadlock it. The timeout and the token bound the whole send;
-// an abandoned send breaks the connection, because the server may have taken part of the pipeline.
+// Sends a connection's pipelines. One that fits a part is one write; a longer one is written in parts. While a write is
+// pending, whatever its size, the read buffer takes what the server already answers (at most MaxDrainBytes until the
+// caller reads, and no further than the pipeline's last ReadyForQuery), so a server that fills its send buffer while
+// the driver is still writing cannot deadlock it. A write the socket takes at once reads nothing ahead. The timeout and
+// the token bound the whole send; an abandoned send breaks the connection, because the server may have taken part of
+// the pipeline.
 [Experimental("DRDATA001")]
 internal sealed class WritePump(Stream stream, MessageReader reader, PostgresSourceOptions options, Action abandon)
 {
@@ -16,7 +18,8 @@ internal sealed class WritePump(Stream stream, MessageReader reader, PostgresSou
     private bool _sent;
 
     // expectedReady is the number of ReadyForQuery messages the pipeline's answer ends with; once that many are read
-    // ahead, no read waits on a server that has nothing more to send. A timeout of Timeout.InfiniteTimeSpan is none.
+    // ahead, no read waits on a server that has nothing more to send; 0 reads nothing ahead. A timeout of
+    // Timeout.InfiniteTimeSpan is none.
     public ValueTask SendAsync(
         ReadOnlyMemory<byte> bytes,
         int expectedReady,
@@ -35,10 +38,12 @@ internal sealed class WritePump(Stream stream, MessageReader reader, PostgresSou
                 return new ValueTask(stream.FlushAsync(CancellationToken.None));
             }
 
-            return BoundAsync(write.AsTask(), timeout, cancellationToken);
+            return expectedReady > 0
+                ? BoundAsync(PumpAsync(write.AsTask(), expectedReady), timeout, cancellationToken)
+                : BoundAsync(write.AsTask(), timeout, cancellationToken);
         }
 
-        return BoundAsync(PumpAsync(bytes, expectedReady), timeout, cancellationToken);
+        return BoundAsync(PumpAsync(WritePartsAsync(bytes), expectedReady), timeout, cancellationToken);
     }
 
     private static async Task SettleAsync(Task task)
@@ -93,10 +98,10 @@ internal sealed class WritePump(Stream stream, MessageReader reader, PostgresSou
         await stream.FlushAsync(CancellationToken.None).ConfigureAwait(false);
     }
 
-    private async Task PumpAsync(ReadOnlyMemory<byte> bytes, int expectedReady)
+    // Reads ahead while the started write is pending.
+    private async Task PumpAsync(Task write, int expectedReady)
     {
         reader.BeginReadAhead();
-        Task write = WritePartsAsync(bytes);
         Task<int>? read = null;
         bool reading = true;
         while (!write.IsCompleted)

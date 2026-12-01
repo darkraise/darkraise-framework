@@ -251,6 +251,9 @@ public static class Pooling
         finally
         {
             await stop.CancelAsync().ConfigureAwait(false);
+            // A worker's failure leaves the block before the watch is awaited, so the watch would still be querying
+            // when the sources are disposed.
+            await ((Task)watch).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
 
         int most = await watch.ConfigureAwait(false);

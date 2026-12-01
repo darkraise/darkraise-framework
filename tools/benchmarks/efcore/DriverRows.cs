@@ -12,6 +12,11 @@ internal static class DriverRows
     // EF Core's SQLite form of a DateTime stored as TEXT.
     private const string SqliteDateTime = "yyyy-MM-dd HH:mm:ss.FFFFFFF";
 
+    // TRUNCATE leaves no dead rows behind on the servers' tmpfs; SQLite has no TRUNCATE and empties a table on an
+    // unqualified DELETE.
+    public static string EmptyInsertTable(string provider) =>
+        (provider == "sqlite" ? "DELETE FROM " : "TRUNCATE TABLE ") + BenchContext.InsertTable;
+
     public static async Task<RowOutcome> RunAsync(string operation, RowContext row)
     {
         string provider = row.Connection.Provider;
@@ -48,7 +53,7 @@ internal static class DriverRows
             {
                 if (state.Ran)
                     await ReadBackAsync(provider, connectionString, state, row.Expected).ConfigureAwait(false);
-                await ExecuteAsync(provider, connectionString, "DELETE FROM " + BenchContext.InsertTable).ConfigureAwait(false);
+                await ExecuteAsync(provider, connectionString, EmptyInsertTable(provider)).ConfigureAwait(false);
                 state.Checksum = default;
                 state.Ran = false;
             }

@@ -26,6 +26,8 @@ public static class BehaviourSuite
         Test(Batches.Copy_is_refused, "postgres"),
         Test(Preparing.Deallocate_and_alter_table, "postgres"),
         Test(Transactions.Levels_rollback_and_dispose, "postgres"),
+        Test(Transactions.Begin_commits_only_on_commit, "postgres"),
+        Test(Transactions.A_refused_begin_runs_no_statement, "postgres"),
         Test(Cancelling.Sleep_timeout_and_token, "postgres"),
         Test(Pooling.Idle_rule_cases, "postgres"),
         Test(Pooling.Concurrent_stress, "postgres"),

@@ -216,8 +216,10 @@ proxy needs; §3.3 and the README say both.
 
 **Transactions:** `BEGIN ISOLATION LEVEL …` for `ReadUncommitted`, `ReadCommitted`, `RepeatableRead`, `Serializable`
 (`Unspecified` uses the server default); `Snapshot` and `Chaos` throw `NotSupportedException` before any I/O.
-`BeginTransactionAsync` is not its own round trip: the `BEGIN` is a simple `Query` prefixed to the transaction's
-first command in the same write, and an error it raises surfaces on that command. `COMMIT` of a failed transaction
+`BeginTransactionAsync` is not its own round trip: the `BEGIN` goes in the write of the transaction's first command,
+which holds, in order, the state reset `Query` (when pending), the `Close`s, the `BEGIN` as an unnamed `Parse`,
+`Bind` and `Execute`, the statements and one `Sync`. An error the `BEGIN` raises surfaces on that command, and the
+server skips the statements up to the `Sync`. `COMMIT` of a failed transaction
 returns the tag `ROLLBACK` and no error: `CommitAsync` reads the tag and then throws `DatabaseException` saying the
 transaction was rolled back. Disposing an uncommitted transaction rolls it back.
 
@@ -237,7 +239,9 @@ cancel socket to its end within the same bound before treating the connection as
   `DatabaseConnectionException` with `OutcomeUnknown`.
 
 A command ends only after its timer and token registration are disposed, which waits for a cancel callback already
-running, so no `CancelRequest` is sent for an ended command.
+running. The guarantee is about where a cancel lands, not whether one is sent: a cancel fired for a command reaches
+that command, which answers 57014 and keeps its connection, or reaches a connection already closed behind a command
+that completed despite it; it never reaches a later command.
 
 **Reading** (no allocation per row beyond returned values): the connection owns one read buffer (8 KiB, grown up to
 `DatabaseLimits.MaxRowBytes` for a larger row and shrunk back on return to the pool), and the reader decodes
@@ -269,9 +273,11 @@ landing on it included) breaks the connection, and the command fails with `Datab
 out otherwise. The sequence: an unread result is drained up to `DatabaseLimits.MaxDrainBytes` and
 `Cancellation Timeout`; past either, a `CancelRequest` is sent and the driver waits `Cancellation Timeout` for
 `ReadyForQuery`; otherwise the connection breaks. An open transaction is then rolled back. Inside an explicit
-transaction a cancel that lands aborts the transaction, so the next command in it fails with 25P02; the README says
-so. Starting a command while a reader is open on the connection throws `InvalidOperationException`. A connection
-whose socket broke, or that failed a protocol check, is evicted.
+transaction a cancel that lands aborts the transaction, so the next command in it fails with 25P02; a transaction
+whose `BEGIN` failed or was cancelled, or which a statement ended, refuses every command with
+`InvalidOperationException` and writes nothing until `RollbackAsync`; the README says so. Starting a command while a
+reader is open on the connection throws `InvalidOperationException`. A connection whose socket broke, or that failed a
+protocol check, is evicted.
 
 The pool hands out an idle connection without a round trip, but checks it first: a connection whose socket is
 readable while idle (`Socket.Poll(0, SelectRead)`: end of stream, a reset, or an unsolicited message such as the
