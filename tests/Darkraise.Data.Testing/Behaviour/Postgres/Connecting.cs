@@ -15,7 +15,7 @@ public static class Connecting
         string host = server.Host.Contains(':', StringComparison.Ordinal) ? $"[{server.Host}]" : server.Host;
         string uri =
             $"postgresql://{Uri.EscapeDataString(server.User)}:{Uri.EscapeDataString(server.Password)}@{host}:{server.Port}"
-            + $"/{Uri.EscapeDataString(server.Database)}?sslmode=disable";
+            + $"/{Uri.EscapeDataString(server.Database)}?sslmode=verify-full&sslrootcert={Uri.EscapeDataString(server.Ca!)}";
 
         await OpenAsync(new PostgresSource(PostgresServers.Options(server)), cancellation).ConfigureAwait(false);
         await OpenAsync(new PostgresSource(keywords), cancellation).ConfigureAwait(false);
