@@ -180,6 +180,7 @@ public static class TestRunner
                 run = new CaseRun(index, testCase, testCase.Timeout ?? options.DefaultTimeout);
                 inProgress.Add(index, run);
                 writer.Start(testCase);
+                options.Observer?.OnStarted(testCase);
             }
             // Each case runs on a fresh copy of the worker's starting context, so a culture or an ambient value a
             // body sets never reaches the next case.
@@ -307,6 +308,7 @@ public static class TestRunner
             recorded++;
             inProgress.Remove(index);
             writer.End(result);
+            options.Observer?.OnEnded(result);
             if (endReason is not null && inProgress.Count == 0)
                 Conclude();
         }
@@ -336,6 +338,7 @@ public static class TestRunner
                 results[index] = result;
                 recorded++;
                 writer.End(result);
+                options.Observer?.OnEnded(result);
             }
             inProgress.Clear();
             finished.TrySetResult();
