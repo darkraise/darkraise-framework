@@ -311,13 +311,23 @@ public sealed class ConnectionPoolTests
     [Theory]
     [InlineData("eviction")]
     [InlineData("reset then close")]
+    [InlineData("pruning")]
     public async Task Disposal_awaits_background_closes(string path)
     {
+        var time = new ManualClock();
         var driver = new FakeDriver { CloseGate = new(TaskCreationOptions.RunContinuationsAsynchronously) };
-        var pool = new ConnectionPool<FakeConnection>(new ConnectionPoolOptions(PoolName, MaximumSize: 2), driver);
+        var pool = new ConnectionPool<FakeConnection>(new ConnectionPoolOptions(PoolName, MaximumSize: 2, Time: time), driver);
         FakeConnection connection = await pool.RentAsync(CancellationToken.None);
         Task disposal;
-        if (path == "eviction")
+        if (path == "pruning")
+        {
+            pool.Return(connection);
+            Assert.Equal(1, pool.Idle);
+            // Past the default 300 s idle lifetime: the pruning timer closes it in the background.
+            time.Advance(TimeSpan.FromSeconds(320));
+            disposal = pool.DisposeAsync().AsTask();
+        }
+        else if (path == "eviction")
         {
             connection.Broken = true;
             pool.Return(connection);

@@ -29,7 +29,7 @@ public static class BehaviourRows
         // A misspelt filter would otherwise run nothing and pass.
         if (names.Length > 0 && !tests.Any(test => names.Any(name => test.Name.Contains(name, StringComparison.Ordinal))))
             return [new BehaviourRow("-", "-", null, $"{FilterVariable} matches no behaviour test")];
-        return
+        BehaviourRow[] rows =
         [
             .. from server in announcement.Servers
             from test in tests
@@ -37,5 +37,9 @@ public static class BehaviourRows
             where names.Length == 0 || names.Any(name => test.Name.Contains(name, StringComparison.Ordinal))
             select new BehaviourRow(server.Id, test.Name, null, null),
         ];
+        // Likewise a filter naming only tests of a provider no announced server runs.
+        if (names.Length > 0 && rows.Length == 0)
+            return [new BehaviourRow("-", "-", null, $"{FilterVariable} matches no behaviour test an announced server runs")];
+        return rows;
     }
 }
