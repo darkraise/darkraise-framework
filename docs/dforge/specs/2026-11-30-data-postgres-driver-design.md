@@ -239,7 +239,9 @@ cancel socket to its end within the same bound before treating the connection as
   `DatabaseConnectionException` with `OutcomeUnknown`.
 
 A command ends only after its timer and token registration are disposed, which waits for a cancel callback already
-running, so no `CancelRequest` is sent for an ended command.
+running. The guarantee is about where a cancel lands, not whether one is sent: a cancel fired for a command reaches
+that command, which answers 57014 and keeps its connection, or reaches a connection already closed behind a command
+that completed despite it; it never reaches a later command.
 
 **Reading** (no allocation per row beyond returned values): the connection owns one read buffer (8 KiB, grown up to
 `DatabaseLimits.MaxRowBytes` for a larger row and shrunk back on return to the pool), and the reader decodes
