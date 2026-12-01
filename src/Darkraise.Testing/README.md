@@ -395,7 +395,7 @@ The generator reports these errors; a method with one builds no case, and the re
 
 1. Move the files with `git mv` into a project made like the model above, and delete their `using Xunit;` lines: the project's `<Using Include="Darkraise.Testing" />` supplies the same names. Change nothing else; a test that does not compile or pass unchanged is a framework defect to fix here.
 2. Grant the project's assembly name the internals it needs (`src/Darkraise/Darkraise.csproj` grants `darkraise-core-tests`).
-3. Compare the counts: xUnit's `--list-tests` over the moved tests before the move, the host's `--list` after it, and a run under the JIT and as a NativeAOT binary, which must publish with no trim or AOT warning.
+3. Compare the counts: xUnit's `--list-tests` over the moved tests before the move, the host's `--list` after it (`--list-tests` once the project is on the platform), and a run under the JIT and as a NativeAOT binary, which must publish with no trim or AOT warning.
 4. Run the host where the suite ran: `tools/test.sh --project core` runs both core hosts, and the CI steps run it with `--minimum-expected-tests` set to the moved count.
 
 A file stays on xUnit when it uses what this framework leaves out: fixtures (`IClassFixture`, `ICollectionFixture`, assembly fixtures), `[ClassData]`, `Assert.Equivalent` (it compares by reflection), test orderers, or an overload the census marks excluded. The framework's own tests stay on xUnit too, in `tests/Darkraise.Tests/Testing`, because `Xunit.Assert` is the oracle every assertion here is measured against.
