@@ -11,17 +11,24 @@ public class CoreAotGuardTests
 
     private static IEnumerable<(string Owner, MemberInfo? Member, CustomAttributeData Attribute)> CoreAttributes() =>
         typeof(ServiceContainer)
-            .Assembly.GetTypes()
-            .SelectMany(type =>
-                type.CustomAttributes.Select(a => (type.FullName ?? type.Name, (MemberInfo?)type, a))
-                    .Concat(
-                        type.GetMethods(Declared)
-                            .Cast<MemberInfo>()
-                            .Concat(type.GetConstructors(Declared))
-                            .Concat(type.GetProperties(Declared))
-                            .Concat(type.GetFields(Declared))
-                            .SelectMany(member =>
-                                member.CustomAttributes.Select(a => ($"{type.FullName}.{member.Name}", (MemberInfo?)member, a))
+            .Assembly.CustomAttributes.Select(a => ("assembly", (MemberInfo?)null, a))
+            .Concat(typeof(ServiceContainer).Module.CustomAttributes.Select(a => ("module", (MemberInfo?)null, a)))
+            .Concat(
+                typeof(ServiceContainer)
+                    .Assembly.GetTypes()
+                    .SelectMany(type =>
+                        type.CustomAttributes.Select(a => (type.FullName ?? type.Name, (MemberInfo?)type, a))
+                            .Concat(
+                                type.GetMethods(Declared)
+                                    .Cast<MemberInfo>()
+                                    .Concat(type.GetConstructors(Declared))
+                                    .Concat(type.GetProperties(Declared))
+                                    .Concat(type.GetFields(Declared))
+                                    .SelectMany(member =>
+                                        member.CustomAttributes.Select(a =>
+                                            ($"{type.FullName}.{member.Name}", (MemberInfo?)member, a)
+                                        )
+                                    )
                             )
                     )
             );
