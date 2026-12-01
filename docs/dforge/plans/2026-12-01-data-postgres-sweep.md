@@ -176,6 +176,44 @@ Run the Step 2 commands. Expected: all pass, and `tools/test.sh --project core "
 
 `git commit -m "fix(data): send BEGIN in the statements' segment"` with the files above.
 
+### Task 1b: Refuse commands after a failed BEGIN
+
+**Files:**
+- Modify: `src/Darkraise/Data/Drivers/Postgres/PostgresConnection.cs` (`CheckReady` or the command entry points)
+- Test: `tests/Darkraise.Tests/Data/Drivers/Postgres/TransactionTests.cs`
+
+**Interfaces:**
+- Consumes: C1. Produces: C2.
+
+**Items:** 74
+
+**Depends on:** Task 1
+
+- [ ] **Step 1: Write the failing test**
+
+- `TransactionTests.cs::Commands_are_refused_until_the_failed_transaction_ends` (unit, a theory over "begin failed"
+  (`Error("25001")`, `Ready('I')`) and "a statement ended it" (BEGIN ok, a statement answering `CommandComplete
+  "COMMIT"`, `Ready('I')`)): asserts a following `ExecuteAsync` and `ExecuteBatchAsync` throw
+  `InvalidOperationException` with C2's message and add no write; after `RollbackAsync` (no write) the next command
+  runs; a `CommitAsync` that throws also ends the refusal; fails today because `CheckReady` ignores the transaction.
+
+- [ ] **Step 2: Run the test to verify it fails**
+
+Run: `tools/test.sh --project core Commands_are_refused_until_the_failed_transaction_ends`. Expected: FAIL.
+
+- [ ] **Step 3: Implement**
+
+Before a write, when `_transaction` is set, its BEGIN was sent and `TransactionStatus` is `I`, throw C2's
+`InvalidOperationException`. `EndTransactionAsync`'s no-round-trip path at status `I` and `ForgetTransaction` end it.
+
+- [ ] **Step 4: Run the test to verify it passes**
+
+Run the Step 2 command, then `tools/test.sh --project core "FullyQualifiedName~Data.Drivers.Postgres"`. Expected: PASS.
+
+- [ ] **Step 5: Commit**
+
+`git commit -m "fix(data): refuse commands after a failed BEGIN"`.
+
 ### Task 2: Write pump read-ahead for writes that do not complete at once
 
 Items: 32. Acceptance: A8, A32. Spec §2.1 #32. Files: `WritePump.cs` (`SendAsync` hands a non-synchronous single write
