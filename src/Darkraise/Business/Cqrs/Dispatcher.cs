@@ -17,6 +17,11 @@ public sealed class Dispatcher : IDispatcher
     private readonly ISimpleLogger? _logger;
     private static readonly ConcurrentDictionary<Type, MethodInfo> MethodCache = new();
 
+    /// <summary>
+    /// Creates a dispatcher that resolves handlers from <paramref name="resolver"/>.
+    /// </summary>
+    /// <param name="resolver">The resolver handlers come from.</param>
+    /// <param name="logger">The logger for dispatch timings and failures, or <see langword="null"/>.</param>
     public Dispatcher(IServiceResolver resolver, ISimpleLogger? logger = null)
     {
         _resolver = resolver;
