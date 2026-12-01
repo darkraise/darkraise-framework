@@ -90,12 +90,29 @@ public sealed class CoreTestsAdoptionTests
 
         Assert.NotEmpty(sample.Elements());
         foreach (XElement item in sample.Elements().SelectMany(group => group.Elements()))
+            Assert.Contains(Siblings(project, item), candidate => XNode.DeepEquals(candidate, item));
+        foreach (XElement item in project.Elements().SelectMany(group => group.Elements()).Where(OptsIn))
+            Assert.Contains(Siblings(sample, item), candidate => XNode.DeepEquals(candidate, item));
+    }
+
+    private static IEnumerable<XElement> Siblings(XElement project, XElement item)
+    {
+        string? condition = (string?)item.Parent!.Attribute("Condition");
+        return project.Elements(item.Parent.Name).Where(group => (string?)group.Attribute("Condition") == condition).Elements();
+    }
+
+    private static bool OptsIn(XElement item)
+    {
+        string include = (string?)item.Attribute("Include") ?? "";
+        return item.Name.LocalName switch
         {
-            string? condition = (string?)item.Parent!.Attribute("Condition");
-            Assert.Contains(
-                project.Elements(item.Parent.Name).Where(group => (string?)group.Attribute("Condition") == condition).Elements(),
-                candidate => XNode.DeepEquals(candidate, item)
-            );
-        }
+            "IsTestingPlatformApplication"
+            or "GenerateTestingPlatformEntryPoint"
+            or "GenerateSelfRegisteredExtensions"
+            or "DynamicCodeSupport" => true,
+            "ProjectReference" => include.EndsWith("/Darkraise.Testing.Platform.csproj", StringComparison.Ordinal),
+            "PackageReference" => include.StartsWith("Microsoft.Testing.", StringComparison.Ordinal),
+            _ => false,
+        };
     }
 }

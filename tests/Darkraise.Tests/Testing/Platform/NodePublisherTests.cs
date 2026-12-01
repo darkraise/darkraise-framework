@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Darkraise.Testing.Platform;
 using Microsoft.Testing.Platform.Extensions.Messages;
 
@@ -57,15 +56,21 @@ public sealed class NodePublisherTests
             published.Add(node.Uid.Value);
         });
 
-        Stopwatch watch = Stopwatch.StartNew();
-        for (int i = 0; i < 1000; i++)
-            publisher.Enqueue(Node(i.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-        watch.Stop();
-
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), $"1000 enqueues took {watch.Elapsed}");
-        Assert.Empty(published);
+        // The loop runs off the test thread and the gate opens before any assertion, so an Enqueue that waits for the
+        // publish fails this test instead of hanging the suite.
+        Task enqueued = Task.Run(() =>
+        {
+            for (int i = 0; i < 1000; i++)
+                publisher.Enqueue(Node(i.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        });
+        bool returned = await Task.WhenAny(enqueued, Task.Delay(TimeSpan.FromSeconds(5))) == enqueued;
+        int publishedWhileClosed = published.Count;
         gate.SetResult();
+        await enqueued.WaitAsync(TimeSpan.FromSeconds(30));
         await publisher.CompleteAsync();
+
+        Assert.True(returned, "1000 enqueues waited for the publish");
+        Assert.Equal(0, publishedWhileClosed);
         Assert.Equal(
             Enumerable.Range(0, 1000).Select(i => i.ToString(System.Globalization.CultureInfo.InvariantCulture)),
             published
@@ -98,9 +103,25 @@ public sealed class NodePublisherTests
         publisher.Enqueue(Node("e"));
 
         Assert.Same(failure, await Assert.ThrowsAsync<InvalidOperationException>(publisher.CompleteAsync));
-        publisher.Enqueue(Node("f"));
         Assert.Equal(["a", "b"], published);
         Assert.Equal(3, calls);
+    }
+
+    [Fact]
+    public async Task A_node_enqueued_after_completion_throws()
+    {
+        List<string> published = [];
+        NodePublisher publisher = new(node =>
+        {
+            published.Add(node.Uid.Value);
+            return Task.CompletedTask;
+        });
+        publisher.Enqueue(Node("a"));
+        await publisher.CompleteAsync();
+
+        InvalidOperationException late = Assert.Throws<InvalidOperationException>(() => publisher.Enqueue(Node("b")));
+        Assert.Equal("the result of b was published after the session completed", late.Message);
+        Assert.Equal(["a"], published);
     }
 
     private static TestNode Node(string uid) => new() { Uid = uid, DisplayName = uid };
