@@ -264,6 +264,83 @@ public sealed class ServerErrorTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Server_text_in_messages_is_escaped_and_capped(bool connect)
+    {
+        string severity = "SEV\r\n" + new string('s', 9_995);
+        string table = new string('t', 300);
+        string text = "m\r\n\u2028\u202E" + new string('m', 9_995);
+        string detail = "d\r\n\u2028\u202E" + new string('d', 9_995);
+        ErrorFields fields = Fields(
+            ('S', severity),
+            ('C', "23505"),
+            ('M', text),
+            ('D', detail),
+            ('t', table),
+            ('n', "c\r\nforged")
+        );
+        var options = new PostgresSourceOptions { IncludeErrorDetail = true };
+
+        DatabaseServerException error;
+        if (connect)
+        {
+            DatabaseConnectionException refused = ServerErrors.ConnectFailure(fields, options);
+            AssertNoLineBreakOrBidi(refused.Message);
+            error = Assert.IsType<DatabaseServerException>(refused.InnerException);
+        }
+        else
+        {
+            error = ServerErrors.ToException(fields, options, statementIndex: null);
+        }
+
+        string message = error.Message;
+        AssertNoLineBreakOrBidi(message);
+        Assert.Contains($@"severity SEV\r\n{new string('s', 27)}…(+9968 chars)", message, StringComparison.Ordinal);
+        Assert.Contains($"table {new string('t', 128)}…(+172 chars)", message, StringComparison.Ordinal);
+        Assert.Contains(@"constraint c\r\nforged", message, StringComparison.Ordinal);
+        Assert.Contains($@" m\r\n\u2028\u202E{new string('m', 4_091)}…(+5904 chars)", message, StringComparison.Ordinal);
+        Assert.Contains($@" Detail: d\r\n\u2028\u202E{new string('d', 4_091)}…(+5904 chars)", message, StringComparison.Ordinal);
+
+        Assert.Equal(severity, error.Severity);
+        Assert.Equal(table, error.TableName);
+        Assert.Equal("c\r\nforged", error.ConstraintName);
+        Assert.Equal(text, error.MessageText);
+        Assert.Equal(detail, error.Detail);
+    }
+
+    [Fact]
+    public async Task Getter_failures_escape_the_column_name()
+    {
+        string name = "a\r\nb" + new string('x', 200);
+        byte[] answer = Backend.Join(
+            Backend.Message('1'),
+            Backend.Message('2'),
+            Backend.Message('T', [Backend.Int16(2), Backend.Column(name, 23, 4), Backend.Column(name, 23, 4)]),
+            Backend.Message('D', [Backend.Int16(2), Backend.Int32(4), Backend.Int32(70000), Backend.Int32(-1)]),
+            Backend.Message('C', Backend.CString("SELECT 1")),
+            Backend.Message('Z', [(byte)'I'])
+        );
+        await using PostgresConnection connection = PostgresConnection.ForStream(new ScriptedStream(answer), Options(5432));
+        await using RowReader reader = await connection.CreateCommand("SELECT a, b FROM t").ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+
+        string escaped = $@"Column a\r\nb{new string('x', 124)}…(+76 chars) ";
+        foreach (
+            InvalidCastException failure in new[]
+            {
+                Assert.Throws<InvalidCastException>(() => reader.GetInt32(1)),
+                Assert.Throws<InvalidCastException>(() => reader.GetString(0)),
+                Assert.Throws<InvalidCastException>(() => reader.GetInt16(0)),
+            }
+        )
+        {
+            Assert.StartsWith(escaped, failure.Message, StringComparison.Ordinal);
+            AssertNoLineBreakOrBidi(failure.Message);
+        }
+    }
+
     [Fact]
     public void Logged_values_and_sql_cannot_forge_lines()
     {
@@ -428,6 +505,23 @@ public sealed class ServerErrorTests
     private static async Task ReadCommandAsync(ScriptedSession session, CancellationToken cancellation)
     {
         while ((await session.ReadMessageAsync(cancellation))?.Type is not ((byte)'S' or null)) { }
+    }
+
+    private static void AssertNoLineBreakOrBidi(string text)
+    {
+        foreach (char c in text)
+        {
+            Assert.False(
+                c
+                    is '\r'
+                        or '\n'
+                        or (char)0x2028
+                        or (char)0x2029
+                        or (>= (char)0x202A and <= (char)0x202E)
+                        or (>= (char)0x2066 and <= (char)0x2069),
+                $"U+{(int)c:X4} in: {text}"
+            );
+        }
     }
 
     private static ErrorFields Fields(params (char Code, string Value)[] fields) =>
