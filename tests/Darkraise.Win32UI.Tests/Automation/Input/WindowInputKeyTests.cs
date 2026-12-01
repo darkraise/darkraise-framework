@@ -177,8 +177,8 @@ public sealed class WindowInputKeyTests : IDisposable
     {
         WindowInput.SendText(_window, "ab");
 
-        Assert.Equal(["Post", "RoundTrip", "Wait", "Post", "RoundTrip", "Wait"], _sink.Calls.Select(c => c.Member));
-        Assert.All(_sink.Calls.Where(c => c.Member == "RoundTrip"), c => Assert.Equal(Edit, c.Hwnd));
+        Assert.Equal(["Post", "RoundTripSlice", "Wait", "Post", "RoundTripSlice", "Wait"], _sink.Calls.Select(c => c.Member));
+        Assert.All(_sink.Calls.Where(c => c.Member == "RoundTripSlice"), c => Assert.Equal(Edit, c.Hwnd));
         Assert.All(_sink.Calls.Where(c => c.Member == "Wait"), c => Assert.True(c.Ms >= 10, $"{c.Ms} ms"));
     }
 

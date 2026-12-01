@@ -1,8 +1,10 @@
+using System.Diagnostics;
 using Darkraise.Win32UI.Automation;
 using Darkraise.Win32UI.Automation.Input;
 using Darkraise.Win32UI.Automation.Types;
 using Darkraise.Win32UI.Automation.Windows;
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Tests.Automation.Windows;
 
 namespace Darkraise.Win32UI.Tests.Automation.Input;
 
@@ -42,8 +44,8 @@ public sealed class WindowInputCombinationTests : IDisposable
                 ("SetKeyState", 0, 0u, 0),
                 ("Post", Edit, NativeConstants.WM_KEYDOWN, (nint)KeyCode.S),
                 ("Wait", 0, 0u, 0),
-                ("RoundTrip", Edit, 0u, 0),
-                ("RoundTrip", Edit, 0u, 0),
+                ("RoundTripSlice", Edit, 0u, 0),
+                ("RoundTripSlice", Edit, 0u, 0),
                 ("Post", Edit, NativeConstants.WM_KEYUP, (nint)KeyCode.S),
                 ("GetKeyState", 0, 0u, 0),
                 ("SetKeyState", 0, 0u, 0),
@@ -52,8 +54,8 @@ public sealed class WindowInputCombinationTests : IDisposable
             _sink.Calls.Select(c => (c.Member, c.Hwnd, c.Message, c.WParam))
         );
         Assert.Equal(Math.Max(AutomationSettings.Keyboard.KeySpeed, 40), _sink.Calls[5].Ms);
-        Assert.Equal(2000, _sink.Calls[6].Ms);
-        Assert.InRange(_sink.Calls[7].Ms, 1, 2000);
+        Assert.Equal(WindowInput.RoundTripSliceMilliseconds, _sink.Calls[6].Ms);
+        Assert.Equal(WindowInput.RoundTripSliceMilliseconds, _sink.Calls[7].Ms);
 
         var marked = _sink.WrittenStates[0];
         Assert.Equal(Down, marked[(int)KeyCode.Control] & Down);
@@ -202,7 +204,7 @@ public sealed class WindowInputCombinationTests : IDisposable
         var refused = Assert.Throws<WindowInputException>(() => WindowInput.SendKeys(_window, "Ctrl+S"));
 
         Assert.Equal(WindowInputFailure.KeysNotTaken, refused.Reason);
-        Assert.Equal(failing + 1, _sink.Calls.Count(c => c.Member == "RoundTrip"));
+        Assert.Equal(failing + 1, _sink.Calls.Count(c => c.Member == "RoundTripSlice"));
         Assert.Equal(
             [("Post", NativeConstants.WM_KEYUP), ("GetKeyState", 0u), ("SetKeyState", 0u), ("Attach", 0u)],
             _sink.Calls.TakeLast(4).Select(c => (c.Member, c.Message))
@@ -398,6 +400,86 @@ public sealed class WindowInputCombinationTests : IDisposable
 
     [Fact]
     public void ActiveWindowOf_AThreadOfZero_IsNoWindow() => Assert.Equal(0, new WindowInputSink().ActiveWindowOf(0));
+
+    [Fact]
+    public void RoundTrip_ThrowsCanceled_WithinOneSlice()
+    {
+        _sink.RoundTripSliceAnswers = _ => RoundTripAnswer.TimedOut;
+        using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+        var clock = Stopwatch.StartNew();
+
+        Assert.ThrowsAny<OperationCanceledException>(() => _sink.RoundTrip(Edit, 2000, cancel.Token));
+
+        Assert.InRange(clock.ElapsedMilliseconds, 0, 100 + WindowInput.RoundTripSliceMilliseconds + 100);
+        Assert.All(Slices(), s => Assert.InRange(s.Ms, 1, WindowInput.RoundTripSliceMilliseconds));
+    }
+
+    [Fact]
+    public void RoundTrip_EndsAtOnce_OnAFailureThatIsNotATimeout()
+    {
+        _sink.RoundTripSliceAnswers = i => i == 0 ? RoundTripAnswer.Failed : RoundTripAnswer.TimedOut;
+
+        Assert.False(_sink.RoundTrip(Edit, 2000, CancellationToken.None));
+
+        Assert.Single(Slices());
+    }
+
+    [Fact]
+    public void RoundTrip_TimedOutSlices_SpendTheBudget()
+    {
+        _sink.RoundTripSliceAnswers = _ => RoundTripAnswer.TimedOut;
+
+        Assert.False(_sink.RoundTrip(Edit, 200, CancellationToken.None));
+
+        Assert.Equal(200, Slices().Sum(s => s.Ms));
+        Assert.All(Slices(), s => Assert.InRange(s.Ms, 1, WindowInput.RoundTripSliceMilliseconds));
+    }
+
+    [Fact]
+    public void RoundTripSlice_OnADestroyedWindow_IsFailed()
+    {
+        nint handle;
+        using (var window = new PumpedTestWindow(nameof(RoundTripSlice_OnADestroyedWindow_IsFailed)))
+            handle = window.Handle;
+        var clock = Stopwatch.StartNew();
+
+        var answer = new WindowInputSink().RoundTripSlice(handle, 50);
+
+        Assert.Equal(RoundTripAnswer.Failed, answer);
+        Assert.True(clock.ElapsedMilliseconds < 50, $"{clock.ElapsedMilliseconds} ms");
+    }
+
+    [Fact]
+    public void SecondRoundTripFails_RestoresAndDetaches()
+    {
+        _sink.RoundTripSliceAnswers = i => i == 1 ? RoundTripAnswer.Failed : null;
+
+        var refused = Assert.Throws<WindowInputException>(() => WindowInput.SendKeys(_window, "Ctrl+S"));
+
+        Assert.Equal(WindowInputFailure.KeysNotTaken, refused.Reason);
+        Assert.Equal(2, Slices().Count());
+        Assert.Equal(_saved, _sink.WrittenStates[^1]);
+        var attaches = _sink.Calls.Where(c => c.Member == "Attach").ToList();
+        Assert.Equal([(Top, (nint)1), (Top, (nint)0)], attaches.Select(c => (c.Hwnd, c.WParam)));
+        Assert.Equal("Attach", _sink.Calls[^1].Member);
+    }
+
+    [Fact]
+    public void SharedBudgetRunsOut_RestoresAndDetaches()
+    {
+        _sink.RoundTripSliceAnswers = _ => RoundTripAnswer.TimedOut;
+        var clock = Stopwatch.StartNew();
+
+        var refused = Assert.Throws<WindowInputException>(() => WindowInput.SendKeys(_window, "Ctrl+S"));
+
+        Assert.Equal(WindowInputFailure.KeysNotTaken, refused.Reason);
+        Assert.InRange(clock.ElapsedMilliseconds, 1700, 2300);
+        Assert.Equal(_saved, _sink.WrittenStates[^1]);
+        Assert.Equal([("Attach", (nint)0)], _sink.Calls.TakeLast(1).Select(c => (c.Member, c.WParam)));
+    }
+
+    IEnumerable<(string Member, nint Hwnd, uint Message, nint WParam, nint LParam, int Ms)> Slices() =>
+        _sink.Calls.Where(c => c.Member == "RoundTripSlice");
 
     static long Bits(nint value, int shift, int width) => ((long)value >> shift) & ((1L << width) - 1);
 }

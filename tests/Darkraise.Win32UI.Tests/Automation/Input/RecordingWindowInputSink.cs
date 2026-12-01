@@ -87,10 +87,21 @@ internal sealed class RecordingWindowInputSink : WindowInputSink, IDisposable
     /// <summary>A copy of every state passed to <see cref="SetKeyState"/>, in order.</summary>
     public List<byte[]> WrittenStates { get; } = [];
 
-    /// <summary>What <see cref="RoundTrip"/> answers, by the index of the round trip among all round trips.</summary>
+    /// <summary>
+    /// Whether each round trip answers, by its index among all round trips: <c>false</c> makes its first slice answer
+    /// <see cref="RoundTripAnswer.Failed"/>. A round trip ends on a slice that does not time out.
+    /// </summary>
     public Dictionary<int, bool> RoundTripResults { get; } = [];
 
+    /// <summary>
+    /// What each <see cref="RoundTripSlice"/> answers, by its index among all slices; null falls back to
+    /// <see cref="RoundTripResults"/>, then <see cref="RoundTripAnswer.Answered"/>. A timed-out slice waits its timeout.
+    /// </summary>
+    public Func<int, RoundTripAnswer?> RoundTripSliceAnswers { get; set; } = _ => null;
+
     int _roundTrips;
+    int _slices;
+    bool _midRoundTrip;
 
     (int CallIndex, CancellationTokenSource Source)? _cancel;
 
@@ -189,12 +200,35 @@ internal sealed class RecordingWindowInputSink : WindowInputSink, IDisposable
         return ForegroundWindowHandle;
     }
 
-    public override bool RoundTrip(nint hwnd, int timeoutMs)
+    public override RoundTripAnswer RoundTripSlice(nint hwnd, int timeoutMs)
     {
+        RoundTripAnswer answer;
         lock (Calls)
         {
-            Record(nameof(RoundTrip), hwnd, 0, 0, 0, timeoutMs);
-            return RoundTripResults.GetValueOrDefault(_roundTrips++, true);
+            var scripted = RoundTripSliceAnswers(_slices++);
+            var failsHere = !_midRoundTrip && !RoundTripResults.GetValueOrDefault(_roundTrips, true);
+            answer = scripted ?? (failsHere ? RoundTripAnswer.Failed : RoundTripAnswer.Answered);
+            _midRoundTrip = answer == RoundTripAnswer.TimedOut;
+            if (!_midRoundTrip)
+                _roundTrips++;
+            Record(nameof(RoundTripSlice), hwnd, 0, 0, 0, timeoutMs);
+        }
+        if (answer == RoundTripAnswer.TimedOut)
+            Hold(timeoutMs);
+        return answer;
+    }
+
+    // Thread.Sleep rounds up to the 15.6 ms timer tick, which would stretch a budget of many slices well past its length.
+    static void Hold(int ms)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (clock.ElapsedMilliseconds < ms)
+        {
+            var left = ms - (int)clock.ElapsedMilliseconds;
+            if (left > 20)
+                Thread.Sleep(left - 20);
+            else
+                Thread.Yield();
         }
     }
 
