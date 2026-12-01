@@ -169,8 +169,8 @@ jobs:
             --coverage --coverage-output-format cobertura --coverage-output core-tests.cobertura.xml
           grep -q 'src/Darkraise/' "$GITHUB_WORKSPACE/test-results/core-tests-coverage/core-tests.cobertura.xml"
 
-      # A host that crashed leaves a journal and no report; the rebuilt report shows how far it got. A failed rebuild
-      # never fails the job, so the red step stays the run's own.
+      # A host that crashed leaves a journal and no report, or under the platform a report with no result; the rebuilt
+      # report shows how far it got. A failed rebuild never fails the job, so the red step stays the run's own.
       - name: Rebuild reports from journals
         if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
         run: |
@@ -178,7 +178,7 @@ jobs:
           reports=("test-results/aot/aot.trx" "test-results/aot-v3/aot.trx" "test-results/core-tests/core-tests.trx" "test-results/core-tests-aot/core-tests-aot.trx")
           for i in "${!journals[@]}"; do
             journal="${journals[$i]}" report="${reports[$i]}"
-            if [ -f "$journal" ] && [ ! -f "$report" ]; then
+            if [ -f "$journal" ] && ! grep -qs '<UnitTestResult ' "$report"; then
               dotnet tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll --report-from "$journal" --results "$report" || true
             fi
           done
@@ -323,12 +323,13 @@ jobs:
           --results-directory "$GITHUB_WORKSPACE/test-results/core-tests" --report-trx --report-trx-filename core-tests.trx
           --journal "$RUNNER_TEMP/core-tests.journal"
 
-      # A host that crashed leaves a journal and no report; a failed rebuild never fails the job.
+      # A host that crashed leaves a journal and no report, or under the platform a report with no result; a failed
+      # rebuild never fails the job.
       - name: Rebuild reports from journals
         if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
         run: |
           journal="$RUNNER_TEMP/core-tests.journal" report="test-results/core-tests/core-tests.trx"
-          if [ -f "$journal" ] && [ ! -f "$report" ]; then
+          if [ -f "$journal" ] && ! grep -qs '<UnitTestResult ' "$report"; then
             dotnet tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll --report-from "$journal" --results "$report" || true
           fi
 
