@@ -27,9 +27,14 @@ public sealed partial class BehaviourIsolationTests
         Assert.Equal(["T.cs: CREATE ROLE"], Problems("T.cs", Method("CREATE ROLE x")));
         Assert.Equal(["T.cs: ALTER SYSTEM"], Problems("T.cs", Method("alter system set work_mem = '1MB'")));
         Assert.Equal(["T.cs: CREATE DATABASE"], Problems("T.cs", Method("CREATE DATABASE x")));
+        Assert.Equal(["T.cs: CREATE UNLOGGED TABLE"], Problems("T.cs", Method("CREATE UNLOGGED TABLE t (id int)")));
+        Assert.Equal(["T.cs: CREATE USER"], Problems("T.cs", Method("CREATE USER u")));
+        Assert.Equal(["T.cs: CREATE SEQUENCE"], Problems("T.cs", Method("CREATE SEQUENCE s")));
+        Assert.Equal(["T.cs: CREATE VIEW"], Problems("T.cs", Method("CREATE VIEW v AS SELECT 1")));
 
         Assert.Empty(Problems("T.cs", Method("CREATE TEMP TABLE drt_items (id int)")));
         Assert.Empty(Problems("T.cs", Method("CREATE TEMPORARY TABLE drt_items (id int)")));
+        Assert.Empty(Problems("T.cs", Method("CREATE TEMP VIEW v AS SELECT 1")));
         Assert.Empty(
             Problems(
                 "T.cs",
@@ -102,7 +107,10 @@ public sealed partial class BehaviourIsolationTests
         return root;
     }
 
-    [GeneratedRegex(@"\b(?:CREATE\s+ROLE|ALTER\s+SYSTEM|CREATE\s+DATABASE)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(
+        @"\b(?:CREATE\s+(?:ROLE|USER|GROUP|DATABASE|TABLESPACE|EXTENSION|PUBLICATION|SUBSCRIPTION|UNLOGGED\s+TABLE|SEQUENCE|VIEW|TYPE|DOMAIN|FUNCTION|PROCEDURE)|ALTER\s+(?:SYSTEM|ROLE|USER|DATABASE))\b",
+        RegexOptions.IgnoreCase
+    )]
     private static partial Regex Forbidden();
 
     [GeneratedRegex(@"static\s+(?:async\s+)?(?:Value)?Task(?:<[^>]*>)?\s+(?<name>\w+)\s*\(")]

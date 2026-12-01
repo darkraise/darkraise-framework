@@ -19,9 +19,14 @@ public static class Tls
 
         PostgresSourceOptions trusted = PostgresServers.Options(server);
         trusted.SslMode = PostgresSslMode.Prefer;
-        string ssl = await QueryTextAsync(trusted, "SELECT ssl::text FROM pg_stat_ssl WHERE pid = pg_backend_pid()", cancellation)
+        bool ssl = await QueryAsync(
+                trusted,
+                "SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()",
+                reader => reader.GetBoolean(0),
+                cancellation
+            )
             .ConfigureAwait(false);
-        Check.Equal("true", ssl, "pg_stat_ssl.ssl under Prefer with the CA");
+        Check.True(ssl, "pg_stat_ssl.ssl under Prefer with the CA");
     }
 
     public static async Task Default_mode_rejects_an_untrusted_certificate(DatabaseServer server, CancellationToken cancellation)
@@ -71,18 +76,24 @@ public static class Tls
         ArgumentNullException.ThrowIfNull(server);
         foreach (string role in new[] { "scram", "password", "scram_nfkc", "md5" })
         {
-            string user = await QueryTextAsync(PostgresServers.Options(server, role), "SELECT current_user::text", cancellation)
+            string user = await QueryAsync(
+                    PostgresServers.Options(server, role),
+                    "SELECT current_user",
+                    reader => reader.GetString(0),
+                    cancellation
+                )
                 .ConfigureAwait(false);
             Check.Equal(server.Roles[role].User, user, $"current_user of the {role} role");
         }
 
-        string md5 = await QueryTextAsync(
+        bool md5 = await QueryAsync(
                 PostgresServers.Options(server),
-                "SELECT (rolpassword LIKE 'md5%')::text FROM pg_authid WHERE rolname = 'darkraise_md5'",
+                "SELECT rolpassword LIKE 'md5%' FROM pg_authid WHERE rolname = 'darkraise_md5'",
+                reader => reader.GetBoolean(0),
                 cancellation
             )
             .ConfigureAwait(false);
-        Check.Equal("true", md5, "darkraise_md5's stored password is an MD5 hash");
+        Check.True(md5, "darkraise_md5's stored password is an MD5 hash");
     }
 
     private static void Names(DatabaseConnectionException exception, SslPolicyErrors errors, string what) =>
@@ -98,7 +109,13 @@ public static class Tls
         await connection.DisposeAsync().ConfigureAwait(false);
     }
 
-    private static async Task<string> QueryTextAsync(PostgresSourceOptions options, string sql, CancellationToken cancellation)
+    // The first row's value as the getter reads it, so the column keeps its server type.
+    private static async Task<T> QueryAsync<T>(
+        PostgresSourceOptions options,
+        string sql,
+        Func<RowReader, T> read,
+        CancellationToken cancellation
+    )
     {
         await using var source = new PostgresSource(options);
         DatabaseConnection connection = await source.OpenConnectionAsync(cancellation).ConfigureAwait(false);
@@ -108,7 +125,7 @@ public static class Tls
             await using (reader.ConfigureAwait(false))
             {
                 Check.True(await reader.ReadAsync(cancellation).ConfigureAwait(false), $"{sql} returns a row");
-                return reader.GetString(0);
+                return read(reader);
             }
         }
     }
