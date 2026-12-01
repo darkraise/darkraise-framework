@@ -5,7 +5,7 @@
 
 | # | Item | Assigned | Acceptance | State | Note |
 |---|---|---|---|---|---|
-| 1 | dotnet test + Test Explorer: A Microsoft Testing Platform 2.5.1 adapter: dotnet test runs a Darkraise.Testing project, and VS / VS Code / Rider Test Explorer discover, run, filter and jump to tests (file and line). | docs/dforge/plans/2026-12-01-testing-platform-tooling.md | A1, A2, A3, A4, A8, A13 | verify | owner check: A13 demo — on Linux, VS Code (C# Dev Kit) Test Explorer lists Darkraise.Core.Tests by namespace and class, runs one test, and Go to test opens its source line |
+| 1 | dotnet test + Test Explorer: A Microsoft Testing Platform 2.5.1 adapter: dotnet test runs a Darkraise.Testing project, and VS / VS Code / Rider Test Explorer discover, run, filter and jump to tests (file and line). | docs/dforge/plans/2026-12-01-testing-platform-tooling.md | A1, A2, A3, A4, A8, A13 | done | owner 2026-12-01: confirmed as tested (A13 Test Explorer check), will re-check later |
 | 2 | Sharding (--shard I/N): split a run into N disjoint shards by class, for CI fan-out and the future editor-suite move. | docs/dforge/plans/2026-12-01-testing-platform-tooling.md | A9 | done | - |
 | 3 | TRX and reports via platform: When run under the platform, TRX/JUnit/journal and --minimum-expected-tests keep working (platform options or extensions), so CI can switch to dotnet test. | docs/dforge/plans/2026-12-01-testing-platform-tooling.md | A5, A6, A12, A15, A16 | done | - |
 | 4 | Code coverage: Microsoft CodeCoverage (Microsoft.Testing.Extensions.CodeCoverage), on the JIT build. | docs/dforge/plans/2026-12-01-testing-platform-tooling.md | A10 | done | - |
