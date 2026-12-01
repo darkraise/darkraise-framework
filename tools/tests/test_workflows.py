@@ -1081,6 +1081,45 @@ class FrameworkTestsStepsTests(unittest.TestCase):
                     if (name, job, step_name) != ("portable-tests.yml", "linux", "Framework coverage"):
                         self.assertNotIn("--coverage", "\n".join(step), f"{name} {job} {step_name}")
 
+    def test_the_rebuild_treats_a_report_with_no_result_as_missing(self):
+        # Under the platform a crashed test host leaves an empty TRX at the report path, so a guard on the file's
+        # existence alone would never rebuild it.
+        script = step_script(self.named("linux")["Rebuild reports from journals"][1])
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        bin_dir, temp = os.path.join(root, "bin"), os.path.join(root, "runner")
+        os.makedirs(bin_dir)
+        os.makedirs(temp)
+        calls = os.path.join(root, "calls")
+        with open(os.path.join(bin_dir, "dotnet"), "w", encoding="utf-8") as handle:
+            handle.write(f'#!/bin/sh\nprintf "%s\\n" "$*" >> "{calls}"\n')
+        os.chmod(os.path.join(bin_dir, "dotnet"), 0o755)
+        reports = {
+            "core-tests": ("$RUNNER_TEMP/core-tests.journal", "test-results/core-tests/core-tests.trx", "<TestRun><Results /></TestRun>"),
+            "core-tests-aot": (
+                "$RUNNER_TEMP/core-tests-aot.journal",
+                "test-results/core-tests-aot/core-tests-aot.trx",
+                '<TestRun><Results><UnitTestResult testName="t" outcome="Passed" /></Results></TestRun>',
+            ),
+            "aot": ("test-results/aot/aot.trx.journal", "test-results/aot/aot.trx", None),
+        }
+        for journal, report, content in reports.values():
+            journal = os.path.join(root, journal.replace("$RUNNER_TEMP", "runner"))
+            os.makedirs(os.path.dirname(journal), exist_ok=True)
+            open(journal, "w", encoding="utf-8").close()
+            if content is not None:
+                os.makedirs(os.path.join(root, os.path.dirname(report)), exist_ok=True)
+                with open(os.path.join(root, report), "w", encoding="utf-8") as handle:
+                    handle.write(content)
+        env = dict(os.environ, PATH=bin_dir + os.pathsep + os.environ["PATH"], RUNNER_TEMP=temp)
+        result = subprocess.run(["bash", "-c", script], cwd=root, env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(0, result.returncode, result.stderr)
+        with open(calls, encoding="utf-8") as handle:
+            rebuilt = handle.read()
+        self.assertIn("--results test-results/core-tests/core-tests.trx", rebuilt)
+        self.assertIn("--results test-results/aot/aot.trx", rebuilt)
+        self.assertNotIn("core-tests-aot.trx", rebuilt)
+
     def test_a_crashed_run_gets_its_report_from_the_journal(self):
         linux = self.named("linux")
         self.assertIn("Rebuild reports from journals", linux)
@@ -1099,7 +1138,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
             self.assertIn(f'"{report}"', script)
         self.assertIn(self.DLL, script)
         self.assertIn('--report-from "$journal" --results "$report" || true', script)
-        self.assertIn('[ -f "$journal" ] && [ ! -f "$report" ]', script)
+        self.assertIn('[ -f "$journal" ] && ! grep -qs \'<UnitTestResult \' "$report"', script)
         for line in script.splitlines():
             if "--report-from" in line:
                 self.assertTrue(line.rstrip().endswith("|| true"), line)

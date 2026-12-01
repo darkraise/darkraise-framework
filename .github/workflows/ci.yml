@@ -559,7 +559,8 @@ jobs:
           --report-trx --report-trx-filename core-tests-aot.trx
           --journal "$RUNNER_TEMP/core-tests-aot-${{ matrix.rid }}.journal"
 
-      # A host that crashed leaves a journal and no report; a failed rebuild never fails the job.
+      # A host that crashed leaves a journal and no report, or under the platform a report with no result; a failed
+      # rebuild never fails the job.
       # Without the published host (its publish failed), the JIT host rebuilds the check app's reports.
       - name: Rebuild reports from journals
         if: ${{ !cancelled() }}
@@ -577,7 +578,7 @@ jobs:
           reports=("test-results/aot/${{ matrix.rid }}/aot.trx" "test-results/aot/win-x64-v3/aot.trx" "test-results/core-tests-aot/${{ matrix.rid }}/core-tests-aot.trx")
           for i in "${!journals[@]}"; do
             journal="${journals[$i]}" report="${reports[$i]}"
-            if [ -f "$journal" ] && [ ! -f "$report" ]; then
+            if [ -f "$journal" ] && ! grep -qs '<UnitTestResult ' "$report"; then
               rebuild --report-from "$journal" --results "$report" || true
             fi
           done

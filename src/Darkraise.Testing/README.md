@@ -344,7 +344,7 @@ In the platform's TRX, a timed-out test is `Failed` and is counted under `timeou
 
 ### Reports after a crash
 
-`--report-from JOURNAL [--results FILE] [--junit FILE]` is handled before the platform starts, exactly as [The journal](#the-journal) describes, and keeps the framework's exit codes 0, 1, 2 and 5. With `--report-trx`, the platform runs a controller process and a test-host child. Killing the controller leaves no TRX and leaves the child running, so a harness that stops a run kills the whole process tree. The journal is the record a crash leaves either way.
+`--report-from JOURNAL [--results FILE] [--junit FILE]` is handled before the platform starts, exactly as [The journal](#the-journal) describes, and keeps the framework's exit codes 0, 1, 2 and 5. With `--report-trx`, the platform runs a controller process and a test-host child. Killing the controller leaves no TRX and leaves the child running, so a harness that stops a run kills the whole process tree. When the test host alone dies, the controller writes a TRX with no result at the report path, so CI's rebuild step treats a report without a `<UnitTestResult` as missing. The journal is the record a crash leaves either way.
 
 ### Sharding
 

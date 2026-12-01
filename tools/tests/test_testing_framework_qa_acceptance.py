@@ -187,7 +187,7 @@ class Workflows(unittest.TestCase):
         steps = self.steps("portable-tests.yml", "linux")
         rebuild = steps["Rebuild reports from journals"]
         self.assertIn("--report-from", rebuild)
-        self.assertRegex(rebuild, r"\[ ! -f \"\$report\" \]")
+        self.assertIn("! grep -qs '<UnitTestResult ' \"$report\"", rebuild)
         self.assertIn("!cancelled()", rebuild)
         self.assertNotIn("success()", rebuild.splitlines()[1] if len(rebuild.splitlines()) > 1 else "")
         for journal in ("aot.trx.journal", "core-tests.journal", "core-tests-aot.journal"):
